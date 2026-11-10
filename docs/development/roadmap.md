@@ -1,30 +1,46 @@
 # Roadmap — phases, batches and versions
 
-Mandatory implementation sequence. The batches (`L001`–`L142`) are work groups; each one becomes one
-or more files in `tasks/` when its phase approaches (numbering rule:
-[ADR-008](../architecture/decisions/ADR-008-documentation-and-task-governance.md)). The tasks of a
-phase are created only after the previous phase has been validated.
+Phases, batches, milestones and versions. Every batch has its own task file in `tasks/`
+(task number = batch number + 10; rule in
+[ADR-008](../architecture/decisions/ADR-008-documentation-and-task-governance.md)). **Phases** group
+the batches by subject and describe what each part of the system is for. **Milestones** set the
+execution order so the software becomes usable as early as possible
+([ADR-010](../architecture/decisions/ADR-010-milestone-ordered-execution.md)); the ordered tasks,
+dependencies, recommended model and status of each milestone are in the milestone indexes linked
+from ../../tasks/INDEX.md.
 
-Model categories: **E** economy, **I** intermediate, **A** advanced.
+Batches `L001`–`L142` are the original sequence. Batches `L143`–`L165` were added for features that
+had no batch of their own; they are listed under "Additional batches" in their phase. Batches
+`L166`–`L185` are the post-1.0 epics of Phase 16.
 
-## Versions
+Model categories: **E** economy, **I** intermediate, **A** advanced; each task names the Claude model
+and effort ([ADR-011](../architecture/decisions/ADR-011-claude-model-recommendation.md)).
 
-| Version | Goal | Phases |
-|---|---|---|
-| 0.1 | Foundation, server and interface | 0, 1, 2 |
-| 0.2 | Dashboard and monitoring | 3 (L021–L023) |
-| 0.3 | JSON configuration | 3 (L017–L020, L024) |
-| 0.4 | SDR management | 4 |
-| 0.5 | Spectrum and Waterfall | 5 |
-| 0.6 | IQ acquisition | 6 |
-| 0.7 | GOES HRIT pipeline | 7, 8 (L065–L070) |
-| 0.8 | Decoding and reconstruction | 8 (L071–L076) |
-| 0.9 | Image manager | 9 |
-| 0.10 | Advanced tools | 10, 11 |
-| 1.0 | First complete stable version | 12–15 |
+## Milestones and versions
+
+| Milestone | Version | Usable result | Main content |
+|---|---|---|---|
+| M0 | — | Repository ready for independent sessions | Phase 0 |
+| M1 | 0.1 | GOES-R HRIT received unattended with the Airspy Mini; products on disk; status on the dashboard | Phase 1; Phase 2 status views; configuration validation; platform profiles; SDR-HAL, Airspy family driver, Bias-T; IQ acquisition, recording, playback; pipeline engine; GOES HRIT decoder |
+| M2 | 0.2 | Signal visible and tunable in the browser | Phase 5; SDR control API |
+| M3 | 0.3 | Products browsed, viewed and exported from the browser | Phase 9; SQLite metadata |
+| M4 | 0.4 | Remote, secure operation: configuration, monitoring, logs, backup, administration | Phase 3 remainder; authentication, authorization, sessions, REST security, network hardening, administration |
+| M5 | 0.5 | Every priority SDR managed from the interface | RTL-SDR, PlutoSDR, SoapySDR drivers; hardware campaign; SDR Manager; dashboard SDR block |
+| M6 | 0.6 | Image enhancement | Phase 10 |
+| M7 | 0.7 | Antenna alignment tools | Phase 11 |
+| M8 | 0.8 | Security hardening complete | Phase 12 remainder |
+| M9 | 0.9 | Validated on every supported platform | Phase 13 |
+| M10 | 0.9 | Packages for end users | Phase 14 |
+| M11 | 1.0 | First complete stable version | Phase 15 |
+| M12 | after 1.0 | Future features, by owner decision | Phase 16 |
 
 Each version has: implemented features, tests, documentation, release notes, known compatibility
 and known limitations. A version is not done because it compiles.
+
+**Milestone-boundary review.** Before a milestone starts, its task files are reviewed against what
+the previous milestones actually produced (document names, crate names, contracts), and corrected
+where they diverge; corrections are noted in each task's Execution log ("Plan review: …"). M1 is
+reviewed in groups (backend, interface, SDR, IQ, pipeline, GOES HRIT) before each group starts.
 
 ## Phases and batches
 
@@ -45,6 +61,7 @@ configuration · L008 Basic automated tests.
 L009 Frontend initialization · L010 Design System · L011 Main layout · L012 Menus and navigation ·
 L013 Initial Dashboard · L014 REST communication · L015 WebSocket communication · L016 State and
 error handling.
+**Additional batches:** L145 Internationalization infrastructure (English default, Brazilian Portuguese option).
 **Outcome:** functional web interface, accessible from the browser.
 
 ### Phase 3 — Configuration and monitoring · I/A · medium/high
@@ -52,6 +69,8 @@ error handling.
 L017 JSON manager · L018 Configuration validation · L019 Atomic persistence · L020 Backup and
 restore · L021 System monitoring · L022 CPU and memory information · L023 Storage monitoring · L024
 Configuration through the interface.
+**Additional batches:** L143 Platform detection and performance profiles · L144 SQLite metadata store and migrations ·
+L146 Logs module · L147 System Monitor screen · L148 Recovery after unexpected shutdown.
 **Outcome:** system configurable and monitorable through the web interface.
 
 ### Phase 4 — SDR Hardware Abstraction Layer · A · high/very high
@@ -59,6 +78,8 @@ Configuration through the interface.
 L025 SDR-HAL architecture · L026 Device contracts · L027 Discovery · L028 Connection management ·
 L029 Capability detection · L030 RTL-SDR driver · L031 Airspy driver · L032 Airspy Mini driver ·
 L033 PlutoSDR driver · L034 Bias-T management · L035 Hardware tests · L036 Simulated tests.
+**Additional batches:** L149 SDR control API · L150 SDR Manager screen · L151 SoapySDR optional driver · L152
+Dashboard SDR block.
 **Outcome:** SDR management available in the interface.
 
 ### Phase 5 — Spectrum and Waterfall · A · high
@@ -72,12 +93,15 @@ L042 Average · L043 Markers · L044 Gain adjustment through the interface · L0
 L046 IQ acquisition · L047 Buffers · L048 Queues · L049 Backpressure · L050 Thread management ·
 L051 Frequency Correction · L052 Filtering · L053 Resampling · L054 IQ recording · L055 IQ
 playback · L056 Processing metrics.
+**Additional batches:** L153 DC offset removal.
 **Outcome:** sample acquisition and processing working in a controlled manner.
 
 ### Phase 7 — Pipeline Engine · A · very high
 
 L057 Pipeline architecture · L058 Processing contracts · L059 Stage management · L060 Execution
 control · L061 Pipeline states · L062 Error management · L063 Metrics · L064 Management interface.
+**Additional batches:** L154 Plugin Manager · L155 Satellite Manager and profiles · L156 Dashboard processing
+block.
 **Outcome:** protocol-independent pipeline engine.
 
 ### Phase 8 — GOES-R HRIT · A · very high
@@ -86,6 +110,8 @@ L065 Goestools study · L066 Protocol documentation · L067 Reference data prepa
 Demodulation · L069 Synchronization · L070 Error correction · L071 Decoding · L072 Packet
 reconstruction · L073 LRIT/HRIT reconstruction · L074 EMWIN processing · L075 Image processing ·
 L076 Compatibility tests.
+**Additional batches:** L157 GOES-16, GOES-18 and GOES-19 satellite profiles · L158 GOES HRIT plugin end-to-end
+integration · L159 Message and text product processing.
 **Outcome:** first functional reception and reconstruction of GOES-R HRIT products.
 
 ### Phase 9 — Image Manager · I · medium
@@ -93,6 +119,7 @@ L076 Compatibility tests.
 L077 Storage Manager · L078 Image index · L079 Image Gallery · L080 Image Viewer · L081 Zoom and
 navigation · L082 Filters and organization · L083 Metadata · L084 Display of incomplete images ·
 L085 Export.
+**Additional batches:** L160 Reception History · L161 Retention policies · L162 Image comparison.
 **Outcome:** functional gallery of meteorological images.
 
 ### Phase 10 — Image Enhancement · I/A · medium/high
@@ -114,6 +141,7 @@ Signal monitoring · L105 Alignment assistant.
 L106 Authentication · L107 Authorization · L108 Session management · L109 REST security · L110
 WebSocket security · L111 Rate Limiting · L112 File protection · L113 Dependency audit · L114
 Network hardening · L115 Security tests.
+**Additional batches:** L163 Administration screen and first access.
 **Important:** basic controls do not wait for this phase; they exist since the foundation
 ([../security/baseline.md](../security/baseline.md)) and are deepened here.
 
@@ -128,6 +156,7 @@ tests · L125 Compatibility adjustments.
 
 L126 Linux build · L127 Windows build · L128 ARM64 build · L129 Packaging · L130 Installation ·
 L131 Update · L132 Uninstallation · L133 Installation documentation.
+**Additional batches:** L164 Release automation.
 **Outcome:** simplified distribution for the end user.
 
 ### Phase 15 — Stabilization and release · A · high
@@ -135,7 +164,20 @@ L131 Update · L132 Uninstallation · L133 Installation documentation.
 L134 Full tests · L135 Regression tests · L136 Long-duration tests · L137 Stress tests · L138
 Security audit · L139 Documentation audit · L140 Compatibility review · L141 Final fixes · L142
 Release 1.0.
+**Additional batches:** L165 User guide consolidation.
 **Outcome:** first stable, documented version.
+
+### Phase 16 — Future features (post-1.0) · A · high/very high
+
+L166 GOES GRB · L167 GOES GVAR · L168 HimawariCast · L169 GK-2A LRIT/HRIT · L170 NOAA APT · L171
+NOAA HRPT · L172 Meteor LRPT · L173 Other LRIT/HRIT systems · L174 Antenna rotator integration ·
+L175 Automatic satellite tracking · L176 Configurable alerts · L177 Georeferencing and cartographic
+reprojection · L178 Map overlays · L179 Temporal animations · L180 Temporal comparison · L181
+Derived meteorological products · L182 Data export and external tool integration · L183 Public API
+for third-party applications · L184 Multi-station management · L185 External plugin loading.
+**Outcome:** none before version 1.0. These are epics: each one is scheduled only by decision of the
+project owner and is split into session-sized tasks first. They are planned so that contracts are
+checked against them, not so that they are built early.
 
 ## Planning rules
 

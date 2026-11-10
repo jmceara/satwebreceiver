@@ -14,7 +14,9 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-006](ADR-006-persistence.md) | JSON for configuration, SQLite for metadata, files for products | Accepted |
 | [ADR-007](ADR-007-project-license.md) | Main license GPL-3.0-or-later | Accepted |
 | [ADR-008](ADR-008-documentation-and-task-governance.md) | Modular documentation and one file per task | Accepted |
-| [ADR-009](ADR-009-sdr-hal-native-drivers.md) | SDR-HAL with native drivers; SoapySDR optional | Proposed — confirm with tests (Phase 4) |
+| [ADR-009](ADR-009-sdr-hal-native-drivers.md) | SDR-HAL with native drivers; SoapySDR optional | Proposed — confirm with tests (task 045) |
+| [ADR-010](ADR-010-milestone-ordered-execution.md) | Execution ordered by milestones; first usable receiver first | Accepted |
+| [ADR-011](ADR-011-claude-model-recommendation.md) | Claude model and effort recommended per task | Accepted |
 
 ## How to create an ADR
 

@@ -13,5 +13,10 @@ advance; each one enters the roadmap by decision of the project owner.
 - Public API for third-party applications.
 - Management of multiple stations.
 
+Each item is planned as a post-1.0 epic in Phase 16, milestone M12
+(../../tasks/milestones/m12-post-1-0-epics.md), together with the protocols
+listed in [plugins-satellites.md](plugins-satellites.md) that are not part of version 1.0 (GOES
+GVAR, NOAA APT, other LRIT/HRIT systems) and with external plugin loading.
+
 When designing a contract, check whether it prevents any of these items; if it does, record it in
 the task and adjust the contract, without implementing the feature.
