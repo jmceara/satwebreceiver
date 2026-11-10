@@ -11,7 +11,7 @@ Uma decisão por arquivo. ADR aceita só muda por outra ADR que a substitua (a a
 | [ADR-004](ADR-004-technology-stack.md) | Pilha tecnológica | Aceita (versões na tarefa 003) |
 | [ADR-005](ADR-005-frontend-visual-identity.md) | Identidade visual portada do tema de referência | Aceita |
 | [ADR-006](ADR-006-persistence.md) | JSON para configuração, SQLite para metadados, arquivos para produtos | Aceita |
-| [ADR-007](ADR-007-project-license.md) | Licença principal GPL-3.0-or-later | **Proposta — aguarda validação** |
+| [ADR-007](ADR-007-project-license.md) | Licença principal GPL-3.0-or-later | Aceita |
 | [ADR-008](ADR-008-documentation-and-task-governance.md) | Documentação modular e tarefas por arquivo | Aceita |
 | [ADR-009](ADR-009-sdr-hal-native-drivers.md) | SDR-HAL com drivers nativos; SoapySDR opcional | Proposta — confirmar com testes (Fase 4) |
 

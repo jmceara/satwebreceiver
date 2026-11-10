@@ -1,7 +1,7 @@
 # ADR-007 — Licença principal do projeto
 
-- **Estado:** Proposta — aguarda validação do responsável pelo projeto
-- **Data:** 2026-11-10
+- **Estado:** Aceita
+- **Data:** 2026-11-10 (proposta e validação pelo responsável pelo projeto)
 
 ## Contexto
 
@@ -22,9 +22,9 @@ e reaproveitar Goestools e SatDump e ligar-se a bibliotecas nativas de SDR. Lice
 O repositório `lxdengar/goestools` indicado como referência é um fork de `pietern/goestools`, com a
 mesma licença.
 
-## Decisão proposta
+## Decisão
 
-Licenciar o projeto sob **GPL-3.0-or-later**.
+O projeto é licenciado sob **GPL-3.0-or-later**.
 
 Motivos: o driver de RTL-SDR (equipamento prioritário) usa biblioteca GPL e é ligado ao binário, o
 que já exige licença compatível com GPL para a distribuição; GPL-3.0 é a única opção que permite
@@ -34,16 +34,11 @@ portar ou derivar código do SatDump; é compatível com BSD-2-Clause, MIT, BSL-
 
 - Quem distribuir binários deve oferecer o código-fonte correspondente.
 - Código próprio não poderá ser relicenciado como proprietário sem remover ou isolar as partes GPL.
-- Enquanto esta ADR estiver como "Proposta": não há arquivo `LICENSE` no repositório e nenhum código
-  de terceiros pode ser incorporado.
+- Código de terceiros só pode ser incorporado depois de concluída a tarefa 009, que adiciona o
+  arquivo `LICENSE`, os cabeçalhos SPDX e o inventário de terceiros.
 
-## Alternativas
+## Alternativas consideradas
 
 - **MIT ou Apache-2.0:** exigiria não derivar nada do SatDump e isolar o suporte a RTL-SDR fora do
   binário distribuído (processo separado ou componente opcional compilado pelo usuário).
 - **Proprietária:** mesmas restrições, mais rigorosas; inviabiliza o driver RTL-SDR embutido.
-
-## Para aceitar
-
-O responsável confirma a licença; a tarefa 009 adiciona `LICENSE`, cabeçalhos SPDX e o inventário de
-terceiros, e esta ADR passa a "Aceita".

@@ -2,10 +2,11 @@
 
 ## Situação
 
-A licença principal proposta é **GPL-3.0-or-later** e aguarda validação
-([ADR-007](../architecture/decisions/ADR-007-project-license.md)). Até a aceitação: não há arquivo
-`LICENSE` e **nenhum código de terceiros pode ser incorporado**. Estudar código de terceiros para
-entender algoritmos, formatos e protocolos é permitido.
+A licença principal é **GPL-3.0-or-later**
+([ADR-007](../architecture/decisions/ADR-007-project-license.md)). Até a conclusão da tarefa 009
+(arquivo `LICENSE`, cabeçalhos SPDX e inventário de terceiros), **nenhum código de terceiros pode
+ser incorporado**. Estudar código de terceiros para entender algoritmos, formatos e protocolos é
+permitido.
 
 ## Procedimento para reutilizar código
 
@@ -49,7 +50,7 @@ ou parâmetros, citar a fonte e a data.
 
 ## Pendências (tarefa 009)
 
-- Validação da licença principal pelo responsável e adição do `LICENSE`.
+- Adição do `LICENSE`.
 - Cabeçalhos SPDX e arquivo de avisos de terceiros.
 - Confirmação das licenças marcadas como "A confirmar".
 - Configuração da verificação automática de licenças na CI.

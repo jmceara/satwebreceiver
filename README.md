@@ -37,7 +37,7 @@ comunicação por REST e WebSocket; configuração em `satwebreceiver.json`. Dec
 
 ## Licença
 
-A licença principal está em definição: a proposta registrada é GPL-3.0-or-later
-([ADR-007](docs/architecture/decisions/ADR-007-project-license.md)) e aguarda validação. Nenhum código
-de terceiros é incorporado antes dessa definição. Estratégia de conformidade:
+GPL-3.0-or-later ([ADR-007](docs/architecture/decisions/ADR-007-project-license.md)). O arquivo
+`LICENSE` e o inventário de terceiros são adicionados pela tarefa 009; até lá, nenhum código de
+terceiros é incorporado. Estratégia de conformidade:
 [docs/compliance/licensing.md](docs/compliance/licensing.md).
