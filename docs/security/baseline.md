@@ -1,62 +1,64 @@
-# Linha de base de segurança
+# Security baseline
 
-Controles que valem desde o primeiro lote de código. A Fase 12 aprofunda; não os inaugura. Versão
-inicial: a tarefa 008 acrescenta o modelo de ameaças e os documentos de hardening.
+Controls that apply from the first batch of code. Phase 12 deepens them; it does not introduce them.
+Initial version: task 008 adds the threat model and the hardening documents.
 
-## Rede
+## Network
 
-- Configuração inicial escuta apenas em endereço local (`127.0.0.1`).
-- Acesso remoto exige configuração explícita do operador e autenticação ativa. O sistema não inicia
-  exposto em rede sem autenticação configurada.
-- Suporte a HTTPS e a mecanismos seguros de acesso remoto (proxy reverso, VPN, túnel) é previsto.
-- Nenhuma interface administrativa fica exposta sem proteção.
+- The initial configuration listens on a local address only (`127.0.0.1`).
+- Remote access requires explicit configuration by the operator and active authentication. The
+  system does not start exposed on the network without authentication configured.
+- Support for HTTPS and for secure remote access mechanisms (reverse proxy, VPN, tunnel) is planned.
+- No administrative interface is exposed without protection.
 
-## API REST
+## REST API
 
-- Validação de todas as entradas, com tipos e limites explícitos.
-- Autenticação e autorização em todos os endpoints, exceto os estritamente públicos e documentados.
-- Limites de tamanho de requisição e de taxa (*rate limiting*).
-- Erros retornam mensagem segura, sem detalhes internos; o detalhe vai para o log.
-- Sessões gerenciadas com segurança (expiração, invalidação ao sair, cookies com atributos seguros).
+- Validation of all inputs, with explicit types and limits.
+- Authentication and authorization on all endpoints, except the strictly public and documented ones.
+- Limits on request size and on request rate (rate limiting).
+- Errors return a safe message, with no internal details; the detail goes to the log.
+- Sessions are managed securely (expiration, invalidation on sign-out, cookies with secure
+  attributes).
 
 ## WebSocket
 
-Autenticação e autorização na conexão; validação de mensagens; limite de tamanho de mensagem; limite
-de conexões; tratamento de desconexão; proteção contra abuso; fila limitada por cliente.
+Authentication and authorization on connection; message validation; message size limit; connection
+limit; disconnection handling; protection against abuse; bounded queue per client.
 
-## Arquivos e comandos
+## Files and commands
 
-- Proteção contra *path traversal*: todo caminho vindo de fora é normalizado e confinado aos
-  diretórios de dados configurados.
-- Proteção contra injeção de comandos: a aplicação não monta comandos de shell com dados externos.
-- Arquivos recebidos e enviados (restauração de backup, importação de IQ) são validados em tipo,
-  tamanho e conteúdo antes do uso.
-- Dados vindos do ar são entrada não confiável: analisadores de pacotes e de arquivos LRIT/HRIT
-  validam tamanhos e limites, e são alvo de *fuzz*.
+- Protection against path traversal: every path coming from outside is normalized and confined to
+  the configured data directories.
+- Protection against command injection: the application does not build shell commands with external
+  data.
+- Files received and sent (backup restore, IQ import) are validated for type, size and content
+  before use.
+- Data coming from the air is untrusted input: packet parsers and LRIT/HRIT file parsers validate
+  sizes and limits, and are fuzz targets.
 
-## Segredos e credenciais
+## Secrets and credentials
 
-- Senhas e segredos nunca em texto puro no `satwebreceiver.json`, no repositório ou em logs.
-- Senhas armazenadas somente como hash com algoritmo próprio para senhas; armazenamento de
-  credenciais separado, com permissões restritas.
-- Logs não registram senhas, tokens ou informações sensíveis.
+- Passwords and secrets are never in plain text in `satwebreceiver.json`, in the repository or in
+  logs.
+- Passwords are stored only as a hash produced by an algorithm designed for passwords; credential
+  storage is separate, with restricted permissions.
+- Logs do not record passwords, tokens or sensitive information.
 
-## Operação
+## Operation
 
-- Permissões mínimas: o serviço não roda como administrador; acesso ao SDR por regra de permissão do
-  dispositivo.
-- Arquivos de configuração e de credenciais com permissões restritas.
-- Limites de recursos: filas, conexões, tamanho de logs e uso de disco são limitados.
-- Backups e recuperação após falhas ([../requirements/backup.md](../requirements/backup.md)).
-- Arquivos recebidos nunca são excluídos sem política de retenção explícita e configurada.
+- Least privilege: the service does not run as administrator; access to the SDR is granted by a
+  device permission rule.
+- Configuration and credential files have restricted permissions.
+- Resource limits: queues, connections, log size and disk usage are bounded.
+- Backups and recovery after failures ([../requirements/backup.md](../requirements/backup.md)).
+- Received files are never deleted without an explicit, configured retention policy.
 
-## Dependências
+## Dependencies
 
-Auditoria automática (`cargo audit`, `cargo deny`, auditoria de pacotes do frontend) na CI;
-vulnerabilidades conhecidas são verificadas; bibliotecas abandonadas são evitadas; atualizações são
-controladas.
+Automatic audit (`cargo audit`, `cargo deny`, frontend package audit) in CI; known vulnerabilities
+are checked; abandoned libraries are avoided; updates are controlled.
 
-## Regra de alteração
+## Change rule
 
-Configurações de segurança não são modificadas sem justificativa registrada na tarefa. Relaxar um
-controle desta página exige ADR.
+Security settings are not modified without a justification recorded in the task. Relaxing a control
+on this page requires an ADR.

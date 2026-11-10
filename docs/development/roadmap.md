@@ -1,149 +1,148 @@
-# Roadmap — fases, lotes e versões
+# Roadmap — phases, batches and versions
 
-Sequência obrigatória de implementação. Os lotes (`L001`–`L142`) são grupos de trabalho; cada um vira
-um ou mais arquivos em `tasks/` quando a fase se aproxima (regra de numeração:
-[ADR-008](../architecture/decisions/ADR-008-documentation-and-task-governance.md)). As tarefas de uma
-fase só são criadas depois de validada a fase anterior.
+Mandatory implementation sequence. The batches (`L001`–`L142`) are work groups; each one becomes one
+or more files in `tasks/` when its phase approaches (numbering rule:
+[ADR-008](../architecture/decisions/ADR-008-documentation-and-task-governance.md)). The tasks of a
+phase are created only after the previous phase has been validated.
 
-Categorias de modelo: **E** econômico, **I** intermediário, **A** avançado.
+Model categories: **E** economy, **I** intermediate, **A** advanced.
 
-## Versões
+## Versions
 
-| Versão | Objetivo | Fases |
+| Version | Goal | Phases |
 |---|---|---|
-| 0.1 | Fundação, servidor e interface | 0, 1, 2 |
-| 0.2 | Dashboard e monitoramento | 3 (L021–L023) |
-| 0.3 | Configurações JSON | 3 (L017–L020, L024) |
-| 0.4 | Gerenciamento SDR | 4 |
-| 0.5 | Spectrum e Waterfall | 5 |
-| 0.6 | Aquisição IQ | 6 |
-| 0.7 | Pipeline GOES HRIT | 7, 8 (L065–L070) |
-| 0.8 | Decodificação e reconstrução | 8 (L071–L076) |
-| 0.9 | Gerenciador de imagens | 9 |
-| 0.10 | Ferramentas avançadas | 10, 11 |
-| 1.0 | Primeira versão estável completa | 12–15 |
+| 0.1 | Foundation, server and interface | 0, 1, 2 |
+| 0.2 | Dashboard and monitoring | 3 (L021–L023) |
+| 0.3 | JSON configuration | 3 (L017–L020, L024) |
+| 0.4 | SDR management | 4 |
+| 0.5 | Spectrum and Waterfall | 5 |
+| 0.6 | IQ acquisition | 6 |
+| 0.7 | GOES HRIT pipeline | 7, 8 (L065–L070) |
+| 0.8 | Decoding and reconstruction | 8 (L071–L076) |
+| 0.9 | Image manager | 9 |
+| 0.10 | Advanced tools | 10, 11 |
+| 1.0 | First complete stable version | 12–15 |
 
-Cada versão tem: funcionalidades implementadas, testes, documentação, notas de versão,
-compatibilidade conhecida e limitações conhecidas. Versão não está pronta porque compila.
+Each version has: implemented features, tests, documentation, release notes, known compatibility
+and known limitations. A version is not done because it compiles.
 
-## Fases e lotes
+## Phases and batches
 
-### Fase 0 — Fundação e governança · A · dificuldade alta
+### Phase 0 — Foundation and governance · A · high difficulty
 
-Tarefas 001–010 em ../../tasks/INDEX.md. Resultado: estrutura pronta para
-receber novas sessões de desenvolvimento. Nenhuma funcionalidade meteorológica.
+Tasks 001–010 in ../../tasks/INDEX.md. Outcome: structure ready to receive
+new development sessions. No meteorological functionality.
 
-### Fase 1 — Estrutura do backend · I · média
+### Phase 1 — Backend structure · I · medium
 
-L001 Estrutura inicial do projeto Rust · L002 Organização dos módulos · L003 Configuração de
-compilação · L004 Inicialização da aplicação · L005 Sistema de logs · L006 Tratamento centralizado
-de erros · L007 Configuração inicial · L008 Testes automatizados básicos.
-**Resultado:** aplicação compilando e inicializando corretamente.
+L001 Initial Rust project structure · L002 Module organization · L003 Build configuration · L004
+Application initialization · L005 Logging system · L006 Centralized error handling · L007 Initial
+configuration · L008 Basic automated tests.
+**Outcome:** application compiling and starting correctly.
 
-### Fase 2 — Interface web inicial · I · média
+### Phase 2 — Initial web interface · I · medium
 
-L009 Inicialização do frontend · L010 Design System · L011 Layout principal · L012 Menus e
-navegação · L013 Dashboard inicial · L014 Comunicação REST · L015 Comunicação WebSocket · L016
-Tratamento de estados e erros.
-**Resultado:** interface web funcional, acessível pelo navegador.
+L009 Frontend initialization · L010 Design System · L011 Main layout · L012 Menus and navigation ·
+L013 Initial Dashboard · L014 REST communication · L015 WebSocket communication · L016 State and
+error handling.
+**Outcome:** functional web interface, accessible from the browser.
 
-### Fase 3 — Configuração e monitoramento · I/A · média/alta
+### Phase 3 — Configuration and monitoring · I/A · medium/high
 
-L017 Gerenciador JSON · L018 Validação de configurações · L019 Persistência atômica · L020 Backup e
-restauração · L021 Monitoramento do sistema · L022 Informações de CPU e memória · L023
-Monitoramento de armazenamento · L024 Configurações pela interface.
-**Resultado:** sistema configurável e monitorável pela interface web.
+L017 JSON manager · L018 Configuration validation · L019 Atomic persistence · L020 Backup and
+restore · L021 System monitoring · L022 CPU and memory information · L023 Storage monitoring · L024
+Configuration through the interface.
+**Outcome:** system configurable and monitorable through the web interface.
 
-### Fase 4 — SDR Hardware Abstraction Layer · A · alta/muito alta
+### Phase 4 — SDR Hardware Abstraction Layer · A · high/very high
 
-L025 Arquitetura SDR-HAL · L026 Contratos dos dispositivos · L027 Discovery · L028 Gerenciamento de
-conexão · L029 Detecção de capacidades · L030 Driver RTL-SDR · L031 Driver Airspy · L032 Driver
-Airspy Mini · L033 Driver PlutoSDR · L034 Gerenciamento de Bias-T · L035 Testes de hardware · L036
-Testes simulados.
-**Resultado:** gerenciamento de SDR disponível na interface.
+L025 SDR-HAL architecture · L026 Device contracts · L027 Discovery · L028 Connection management ·
+L029 Capability detection · L030 RTL-SDR driver · L031 Airspy driver · L032 Airspy Mini driver ·
+L033 PlutoSDR driver · L034 Bias-T management · L035 Hardware tests · L036 Simulated tests.
+**Outcome:** SDR management available in the interface.
 
-### Fase 5 — Spectrum e Waterfall · A · alta
+### Phase 5 — Spectrum and Waterfall · A · high
 
-L037 Motor FFT · L038 API de espectro · L039 Spectrum Analyzer · L040 Waterfall · L041 Peak Hold ·
-L042 Average · L043 Marcadores · L044 Ajuste de ganho pela interface · L045 Indicadores de qualidade.
-**Resultado:** visualização real do sinal SDR em tempo real.
+L037 FFT engine · L038 Spectrum API · L039 Spectrum Analyzer · L040 Waterfall · L041 Peak Hold ·
+L042 Average · L043 Markers · L044 Gain adjustment through the interface · L045 Quality indicators.
+**Outcome:** real visualization of the SDR signal in real time.
 
-### Fase 6 — Aquisição e processamento IQ · A · muito alta
+### Phase 6 — IQ acquisition and processing · A · very high
 
-L046 Aquisição IQ · L047 Buffers · L048 Filas · L049 Backpressure · L050 Gerenciamento de threads ·
-L051 Frequency Correction · L052 Filtering · L053 Resampling · L054 Gravação IQ · L055 Reprodução
-IQ · L056 Métricas de processamento.
-**Resultado:** aquisição e processamento de amostras funcionando de maneira controlada.
+L046 IQ acquisition · L047 Buffers · L048 Queues · L049 Backpressure · L050 Thread management ·
+L051 Frequency Correction · L052 Filtering · L053 Resampling · L054 IQ recording · L055 IQ
+playback · L056 Processing metrics.
+**Outcome:** sample acquisition and processing working in a controlled manner.
 
-### Fase 7 — Pipeline Engine · A · muito alta
+### Phase 7 — Pipeline Engine · A · very high
 
-L057 Arquitetura de pipelines · L058 Contratos de processamento · L059 Gerenciamento de etapas ·
-L060 Controle de execução · L061 Estados do pipeline · L062 Gerenciamento de erros · L063 Métricas ·
-L064 Interface de gerenciamento.
-**Resultado:** motor de pipelines independente do protocolo.
+L057 Pipeline architecture · L058 Processing contracts · L059 Stage management · L060 Execution
+control · L061 Pipeline states · L062 Error management · L063 Metrics · L064 Management interface.
+**Outcome:** protocol-independent pipeline engine.
 
-### Fase 8 — GOES-R HRIT · A · muito alta
+### Phase 8 — GOES-R HRIT · A · very high
 
-L065 Estudo do Goestools · L066 Documentação do protocolo · L067 Preparação dos dados de
-referência · L068 Demodulação · L069 Sincronização · L070 Correção de erros · L071 Decodificação ·
-L072 Reconstrução de pacotes · L073 Reconstrução LRIT/HRIT · L074 Processamento EMWIN · L075
-Processamento de imagens · L076 Testes de compatibilidade.
-**Resultado:** primeira recepção e reconstrução funcional de produtos GOES-R HRIT.
+L065 Goestools study · L066 Protocol documentation · L067 Reference data preparation · L068
+Demodulation · L069 Synchronization · L070 Error correction · L071 Decoding · L072 Packet
+reconstruction · L073 LRIT/HRIT reconstruction · L074 EMWIN processing · L075 Image processing ·
+L076 Compatibility tests.
+**Outcome:** first functional reception and reconstruction of GOES-R HRIT products.
 
-### Fase 9 — Image Manager · I · média
+### Phase 9 — Image Manager · I · medium
 
-L077 Storage Manager · L078 Índice de imagens · L079 Image Gallery · L080 Image Viewer · L081 Zoom e
-navegação · L082 Filtros e organização · L083 Metadados · L084 Visualização de imagens incompletas ·
-L085 Exportação.
-**Resultado:** galeria funcional de imagens meteorológicas.
+L077 Storage Manager · L078 Image index · L079 Image Gallery · L080 Image Viewer · L081 Zoom and
+navigation · L082 Filters and organization · L083 Metadata · L084 Display of incomplete images ·
+L085 Export.
+**Outcome:** functional gallery of meteorological images.
 
-### Fase 10 — Image Enhancement · I/A · média/alta
+### Phase 10 — Image Enhancement · I/A · medium/high
 
-L086 Ajustes básicos · L087 Brilho e contraste · L088 Gamma · L089 Histogram Equalization · L090
-CLAHE · L091 Sharpen · L092 Noise Reduction · L093 LUT · L094 RGB Composition · L095 False Color ·
-L096 Histórico de processamento.
-**Resultado:** ferramentas de processamento e melhoria de imagens.
+L086 Basic adjustments · L087 Brightness and contrast · L088 Gamma · L089 Histogram Equalization ·
+L090 CLAHE · L091 Sharpen · L092 Noise Reduction · L093 LUT · L094 RGB Composition · L095 False
+Color · L096 Processing history.
+**Outcome:** image processing and enhancement tools.
 
-### Fase 11 — Antenna Alignment · A · alta
+### Phase 11 — Antenna Alignment · A · high
 
-L097 Cadastro da estação · L098 Cadastro da antena · L099 Cadastro de satélites · L100 Dados
-orbitais · L101 Cálculo de azimute · L102 Cálculo de elevação · L103 Indicadores de apontamento ·
-L104 Monitoramento do sinal · L105 Assistente de alinhamento.
-**Resultado:** ferramentas de apontamento e calibração disponíveis.
+L097 Station registration · L098 Antenna registration · L099 Satellite registration · L100 Orbital
+data · L101 Azimuth calculation · L102 Elevation calculation · L103 Pointing indicators · L104
+Signal monitoring · L105 Alignment assistant.
+**Outcome:** pointing and calibration tools available.
 
-### Fase 12 — Segurança e hardening · A · alta
+### Phase 12 — Security and hardening · A · high
 
-L106 Autenticação · L107 Autorização · L108 Gerenciamento de sessões · L109 Segurança REST · L110
-Segurança WebSocket · L111 Rate Limiting · L112 Proteção de arquivos · L113 Auditoria de
-dependências · L114 Hardening de rede · L115 Testes de segurança.
-**Importante:** controles básicos não esperam esta fase; existem desde a fundação
-([../security/baseline.md](../security/baseline.md)) e são aprofundados aqui.
+L106 Authentication · L107 Authorization · L108 Session management · L109 REST security · L110
+WebSocket security · L111 Rate Limiting · L112 File protection · L113 Dependency audit · L114
+Network hardening · L115 Security tests.
+**Important:** basic controls do not wait for this phase; they exist since the foundation
+([../security/baseline.md](../security/baseline.md)) and are deepened here.
 
-### Fase 13 — Multiplataforma e otimização · A · muito alta
+### Phase 13 — Cross-platform and optimization · A · very high
 
 L116 Linux ARM64 · L117 Raspberry Pi 3 · L118 Raspberry Pi 4 · L119 Raspberry Pi 5 · L120 Linux
-x86_64 · L121 Windows x86_64 · L122 Otimização de CPU · L123 Otimização de memória · L124 Testes de
-desempenho · L125 Ajustes de compatibilidade.
-**Resultado:** aplicação validada nas plataformas suportadas.
+x86_64 · L121 Windows x86_64 · L122 CPU optimization · L123 Memory optimization · L124 Performance
+tests · L125 Compatibility adjustments.
+**Outcome:** application validated on the supported platforms.
 
-### Fase 14 — Empacotamento e distribuição · A · alta
+### Phase 14 — Packaging and distribution · A · high
 
-L126 Build Linux · L127 Build Windows · L128 Build ARM64 · L129 Empacotamento · L130 Instalação ·
-L131 Atualização · L132 Desinstalação · L133 Documentação de instalação.
-**Resultado:** distribuição simplificada para o usuário final.
+L126 Linux build · L127 Windows build · L128 ARM64 build · L129 Packaging · L130 Installation ·
+L131 Update · L132 Uninstallation · L133 Installation documentation.
+**Outcome:** simplified distribution for the end user.
 
-### Fase 15 — Estabilização e lançamento · A · alta
+### Phase 15 — Stabilization and release · A · high
 
-L134 Testes completos · L135 Testes de regressão · L136 Testes de longa duração · L137 Testes de
-estresse · L138 Auditoria de segurança · L139 Auditoria de documentação · L140 Revisão de
-compatibilidade · L141 Correções finais · L142 Release 1.0.
-**Resultado:** primeira versão estável e documentada.
+L134 Full tests · L135 Regression tests · L136 Long-duration tests · L137 Stress tests · L138
+Security audit · L139 Documentation audit · L140 Compatibility review · L141 Final fixes · L142
+Release 1.0.
+**Outcome:** first stable, documented version.
 
-## Regras de planejamento
+## Planning rules
 
-- Lotes pequenos, de preferência executáveis em uma única sessão; lote grande é subdividido.
-- A interface evolui junto com o backend: cada módulo aparece assim que tem implementação funcional.
-- Qualidade não é sacrificada para reduzir contexto; a economia vem de documentação modular, índices
-  curtos, tarefas independentes, contratos estáveis, consultas direcionadas e testes automatizados.
-- Funcionalidades futuras ([../requirements/future.md](../requirements/future.md)) não são
-  implementadas antecipadamente.
+- Small batches, preferably executable in a single session; a large batch is subdivided.
+- The interface evolves together with the backend: each module appears as soon as it has a
+  functional implementation.
+- Quality is not sacrificed to reduce context; the savings come from modular documentation, short
+  indexes, independent tasks, stable contracts, targeted lookups and automated tests.
+- Future features ([../requirements/future.md](../requirements/future.md)) are not implemented
+  ahead of time.

@@ -1,24 +1,23 @@
-# Requisitos — logs e diagnóstico
+# Requirements — logs and diagnostics
 
-Sistema centralizado de logs.
+Centralized logging system.
 
-## Categorias
+## Categories
 
 System, SDR, Acquisition, Processing, Decoder, Satellite, Pipeline, Storage, Image, Network,
 Security, Frontend.
 
-## Funcionalidades
+## Features
 
-Visualização em tempo real; filtros; pesquisa; níveis de log; histórico; exportação; diagnóstico de
-falhas.
+Real-time viewing; filters; search; log levels; history; export; failure diagnostics.
 
-## Restrições
+## Restrictions
 
-- Não registrar senhas, tokens ou informações sensíveis.
-- Rotação de logs e limites de armazenamento.
-- Nos caminhos críticos de recepção não há log por bloco de amostras; usam-se contadores e métricas
-  ([../architecture/data-flow.md](../architecture/data-flow.md)).
+- Do not log passwords, tokens, or sensitive information.
+- Log rotation and storage limits.
+- On the critical reception paths there is no log per sample block; counters and metrics are used
+  instead ([../architecture/data-flow.md](../architecture/data-flow.md)).
 
-## Entrega progressiva
+## Progressive delivery
 
-Fase 1 (L005): sistema de logs no backend. Fase 3: módulo Logs na interface.
+Phase 1 (L005): logging system in the backend. Phase 3: Logs module in the interface.

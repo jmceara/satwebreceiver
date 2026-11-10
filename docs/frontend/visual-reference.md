@@ -1,71 +1,71 @@
-# Análise da referência visual (`gerencia_eventos`)
+# Analysis of the visual reference (`gerencia_eventos`)
 
-Análise realizada em 2026-11-10, limitada aos arquivos de layout e tema. Não é necessário repeti-la:
-os padrões adotados estão em [design-system.md](design-system.md), [components.md](components.md) e
-[navigation.md](navigation.md).
+Analysis carried out on 2026-11-10, limited to the layout and theme files. There is no need to
+repeat it: the adopted patterns are in [design-system.md](design-system.md),
+[components.md](components.md), and [navigation.md](navigation.md).
 
-## O que o projeto de referência é
+## What the reference project is
 
-Aplicação Laravel (PHP) com páginas Blade, Alpine.js e Vite. Toda a identidade visual está em um
-pacote separado e reutilizável, `packages/fearp/laravel-fearp-theme` (licença MIT declarada), feito
-de CSS puro baseado em tokens, componentes Blade e pequenos módulos JavaScript. Não usa React,
-framework de CSS nem biblioteca de componentes de terceiros.
+Laravel (PHP) application with Blade pages, Alpine.js, and Vite. The entire visual identity lives
+in a separate, reusable package, `packages/fearp/laravel-fearp-theme` (MIT license declared), made
+of pure token-based CSS, Blade components, and small JavaScript modules. It does not use React, a
+CSS framework, or a third-party component library.
 
-## Arquivos consultados
+## Files consulted
 
-Todos em `packages/fearp/laravel-fearp-theme/`, salvo indicação:
+All in `packages/fearp/laravel-fearp-theme/`, unless otherwise noted:
 
-| Assunto | Arquivo |
+| Subject | File |
 |---|---|
-| Tokens (cores, tipografia, espaçamento, raios, sombras) | `resources/css/tokens.css` |
-| Base e utilitários | `resources/css/base.css` |
-| Estrutura da área autenticada | `resources/css/layouts/shell.css`, `resources/views/master.blade.php` |
-| Menu lateral | `resources/css/components/rail.css`, `resources/views/components/rail.blade.php` |
-| Barra superior e trilha | `resources/css/components/topbar.css` |
-| Botões, formulários, cartões, selos, avisos, abas | `resources/css/components/{buttons,form,card,badge,alert,tabs}.css` |
-| Tabelas | `resources/css/components/data-table.css` |
-| Modais e confirmação | `resources/css/components/modal.css` |
-| Notificações | `resources/css/components/toast.css` |
-| Indicadores | `resources/css/components/stat.css` |
-| Regras de layout e de navegação | `docs/rules/layout-theme.md`, `docs/rules/navigation.md` (raiz do projeto) |
+| Tokens (colors, typography, spacing, radii, shadows) | `resources/css/tokens.css` |
+| Base and utilities | `resources/css/base.css` |
+| Structure of the authenticated area | `resources/css/layouts/shell.css`, `resources/views/master.blade.php` |
+| Side menu | `resources/css/components/rail.css`, `resources/views/components/rail.blade.php` |
+| Top bar and breadcrumb | `resources/css/components/topbar.css` |
+| Buttons, forms, cards, badges, alerts, tabs | `resources/css/components/{buttons,form,card,badge,alert,tabs}.css` |
+| Tables | `resources/css/components/data-table.css` |
+| Modals and confirmation | `resources/css/components/modal.css` |
+| Notifications | `resources/css/components/toast.css` |
+| Stat tiles | `resources/css/components/stat.css` |
+| Layout and navigation rules | `docs/rules/layout-theme.md`, `docs/rules/navigation.md` (project root) |
 
-Outros componentes existentes no tema e não analisados em detalhe: `meter`, `bar-chart`, `steps`,
-`switch`, `popover`, `file-upload`, `empty-state`, `segments`, `multiselect`. Consultar o arquivo
-correspondente apenas quando o componente for implementado.
+Other components that exist in the theme and were not analyzed in detail: `meter`, `bar-chart`,
+`steps`, `switch`, `popover`, `file-upload`, `empty-state`, `segments`, `multiselect`. Consult the
+corresponding file only when the component is implemented.
 
-## Padrões identificados
+## Patterns identified
 
-1. **Estrutura:** grade de duas colunas — menu lateral fixo de 252 px e conteúdo; barra superior
-   fixa com trilha de navegação; conteúdo em pilha vertical de cartões.
-2. **Menu:** itens de topo e grupos recolhíveis; cada item tem ícone; só o ícone recebe a cor do
-   grupo; rodapé com conta, idioma, alternância claro/escuro e versão; recolhe para só ícones no
-   computador e vira gaveta abaixo de 880 px.
-3. **Cores:** superfícies neutras azuladas; cinco acentos por papel semântico (info, success,
-   attention, identity, error); temas claro e escuro pelos mesmos tokens.
-4. **Tipografia:** Sora nos títulos, Manrope na interface, JetBrains Mono em números e códigos;
-   fontes servidas pela aplicação.
-5. **Formulários:** rótulo pequeno acima do campo, campo com fundo `surface-2` e cantos de 8 px,
-   ajuda e erro por campo, grade de duas colunas que vira uma no celular.
-6. **Tabelas:** dentro de cartão; cabeçalho em maiúsculas pequenas; busca em pílula; filtros por
-   coluna; ordenação; seleção em massa; ações por linha com botões de ícone; paginação; rolagem
-   horizontal dentro do cartão, nunca da página.
-7. **Notificações:** avisos rápidos empilhados no canto inferior direito com faixa colorida à
-   esquerda; alertas em linha por papel semântico; diálogo de confirmação para ações destrutivas.
-8. **Modais:** cabeçalho e rodapé fixos, só o corpo rola; fecham apenas por ação explícita.
-9. **Indicadores:** blocos com rótulo em maiúsculas pequenas e valor em fonte mono, com faixa ou
-   ícone na cor do papel.
-10. **Acessibilidade:** contraste WCAG AA nos dois temas, anel de foco sempre visível, link "pular
-    para o conteúdo", rótulos em todo controle.
+1. **Structure:** two-column grid — fixed 252 px side menu and content; fixed top bar with
+   breadcrumb; content as a vertical stack of cards.
+2. **Menu:** top-level items and collapsible groups; each item has an icon; only the icon receives
+   the group color; footer with account, language, light/dark toggle, and version; collapses to
+   icons only on desktop and becomes a drawer below 880 px.
+3. **Colors:** bluish neutral surfaces; five accents by semantic role (info, success, attention,
+   identity, error); light and dark themes from the same tokens.
+4. **Typography:** Sora for headings, Manrope for the interface, JetBrains Mono for numbers and
+   codes; fonts served by the application.
+5. **Forms:** small label above the field, field with `surface-2` background and 8 px corners, help
+   and error per field, two-column grid that becomes one column on mobile.
+6. **Tables:** inside a card; header in small uppercase; pill-shaped search; per-column filters;
+   sorting; bulk selection; per-row actions with icon buttons; pagination; horizontal scrolling
+   inside the card, never of the page.
+7. **Notifications:** toasts stacked in the bottom-right corner with a colored stripe on the left;
+   inline alerts by semantic role; confirmation dialog for destructive actions.
+8. **Modals:** fixed header and footer, only the body scrolls; they close only by explicit action.
+9. **Stat tiles:** blocks with a small uppercase label and a value in mono font, with a stripe or
+   icon in the role color.
+10. **Accessibility:** WCAG AA contrast in both themes, focus ring always visible, "skip to
+    content" link, labels on every control.
 
-## O que não se copia
+## What is not copied
 
-Sem relação com o sistema meteorológico: tokens e botão de Senha Única USP (`--acc-usp`,
-`button-usp`), tour guiado, mapas (Leaflet), leitor de QR Code, editor de layout de certificados,
-perfis "Usuário/Gerente", e todas as regras de negócio de eventos, inscrições e certificados.
+Unrelated to the weather system: Senha Única USP tokens and button (`--acc-usp`, `button-usp`),
+guided tour, maps (Leaflet), QR Code reader, certificate layout editor, "User/Manager" profiles,
+and all the business rules for events, registrations, and certificates.
 
-## Pendências
+## Open items
 
-- O tema declara licença MIT no `composer.json`, mas não foi localizado arquivo de licença no
-  pacote. Confirmar titular e texto antes de portar o CSS (tarefa 009).
-- A cor de destaque (azul `#258CCD`) é a identidade institucional do projeto de referência. Foi
-  mantida por instrução de preservar a identidade visual; a troca exigiria ADR.
+- The theme declares the MIT license in `composer.json`, but no license file was found in the
+  package. Confirm the copyright holder and the text before porting the CSS (task 009).
+- The highlight color (blue `#258CCD`) is the institutional identity of the reference project. It
+  was kept by instruction to preserve the visual identity; changing it would require an ADR.

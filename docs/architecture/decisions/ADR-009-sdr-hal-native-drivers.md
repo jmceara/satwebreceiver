@@ -1,40 +1,40 @@
-# ADR-009 — SDR-HAL com drivers nativos e SoapySDR opcional
+# ADR-009 — SDR-HAL with native drivers and optional SoapySDR
 
-- **Estado:** Proposta — a decisão definitiva depende de testes de compatibilidade e desempenho (Fase 4)
-- **Data:** 2026-11-10
+- **Status:** Proposed — the final decision depends on compatibility and performance tests (Phase 4)
+- **Date:** 2026-11-10
 
-## Contexto
+## Context
 
-Equipamentos prioritários: Airspy Mini, Airspy, RTL-SDR Blog V3 e PlutoSDR. O sistema não pode
-depender de fabricante ou modelo, precisa de controle fino (Bias-T, ganhos por estágio, detecção de
-perda de amostras) e deve funcionar em Raspberry Pi 3.
+Priority equipment: Airspy Mini, Airspy, RTL-SDR Blog V3 and PlutoSDR. The system cannot depend on
+a vendor or model, needs fine control (Bias-T, per-stage gains, sample loss detection) and must
+work on a Raspberry Pi 3.
 
-## Decisão proposta
+## Proposed decision
 
-- Uma camada **SDR-HAL** define o contrato único de dispositivo
-  ([../../requirements/sdr-hal.md](../../requirements/sdr-hal.md)); o restante do sistema só conhece
-  esse contrato.
-- **Drivers nativos** para os equipamentos prioritários: `libairspy` (Airspy e Airspy Mini),
-  `librtlsdr` (RTL-SDR) e `libiio` (PlutoSDR), por FFI.
-- **SoapySDR** como driver adicional e opcional para outros dispositivos.
-- Cada driver é uma *feature* de compilação, para que uma plataforma sem determinada biblioteca
-  continue compilando e o suporte ausente apareça como `Unsupported`.
-- Um driver de **arquivo IQ** e um driver **simulado** implementam o mesmo contrato, para testes sem
+- An **SDR-HAL** layer defines the single device contract
+  ([../../requirements/sdr-hal.md](../../requirements/sdr-hal.md)); the rest of the system only knows
+  that contract.
+- **Native drivers** for the priority equipment: `libairspy` (Airspy and Airspy Mini),
+  `librtlsdr` (RTL-SDR) and `libiio` (PlutoSDR), through FFI.
+- **SoapySDR** as an additional, optional driver for other devices.
+- Each driver is a build *feature*, so that a platform without a given library keeps compiling and
+  the missing support appears as `Unsupported`.
+- An **IQ file** driver and a **simulated** driver implement the same contract, for tests without
   hardware.
-- Cada dispositivo informa capacidades reais; recurso inexistente não é simulado.
+- Each device reports real capabilities; a nonexistent feature is not simulated.
 
-## Consequências
+## Consequences
 
-- Menos camadas e menos sobrecarga no caminho de amostras; acesso direto a recursos específicos.
-- Mais código de integração e de compilação cruzada por biblioteca.
-- `librtlsdr` é GPL-2.0, o que condiciona a licença do binário ([ADR-007](ADR-007-project-license.md)).
+- Fewer layers and less overhead in the sample path; direct access to specific features.
+- More integration and cross-compilation code per library.
+- `librtlsdr` is GPL-2.0, which constrains the license of the binary ([ADR-007](ADR-007-project-license.md)).
 
-## Alternativas consideradas
+## Alternatives considered
 
-- Somente SoapySDR: um único caminho de integração, mas dependência de módulos externos instalados,
-  menor controle de recursos específicos e mais uma camada no caminho crítico.
+- SoapySDR only: a single integration path, but dependence on installed external modules, less
+  control of specific features and one more layer in the critical path.
 
-## Para aceitar
+## To accept
 
-Medir, com hardware real, perda de amostras e uso de CPU dos drivers nativos e do SoapySDR nas
-plataformas-alvo (lotes L030–L036) e registrar o resultado aqui.
+Measure, with real hardware, sample loss and CPU usage of the native drivers and of SoapySDR on the
+target platforms (batches L030–L036) and record the result here.

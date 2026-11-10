@@ -1,21 +1,21 @@
-# Documentação — índice geral
+# Documentation — general index
 
-Ponto de entrada da documentação. Abra o índice da seção e, dele, somente o documento necessário.
-Regras de escrita: [development/documentation.md](development/documentation.md).
+Entry point of the documentation. Open the section index and, from it, only the document you need.
+Writing rules: [development/documentation.md](development/documentation.md).
 
-| Seção | Conteúdo | Consultar quando |
+| Section | Content | Consult when |
 |---|---|---|
-| [requirements/](requirements/INDEX.md) | Requisitos funcionais por área (o que o sistema deve fazer) | Antes de projetar ou implementar um módulo |
-| [architecture/](architecture/INDEX.md) | Visão geral, módulos, fluxo de dados e decisões (ADRs) | Ao criar ou alterar módulos, contratos ou fluxo |
-| [development/](development/INDEX.md) | Padrões, testes, documentação, roadmap | Em toda tarefa de código; ao planejar lotes |
-| [frontend/](frontend/INDEX.md) | Identidade visual, componentes e navegação | Em toda tarefa de interface |
-| [security/](security/INDEX.md) | Controles de segurança obrigatórios | Ao expor API, tratar arquivos, credenciais ou rede |
-| [compliance/](compliance/INDEX.md) | Licenças e reutilização de código de terceiros | Antes de adicionar dependência ou portar código |
-| [hardware/](hardware/INDEX.md) | Receptores SDR e particularidades | Ao trabalhar no SDR-HAL e nos drivers |
-| [protocols/](protocols/INDEX.md) | Protocolos de transmissão (GOES HRIT, LRIT, EMWIN…) | Ao trabalhar em demodulação e decodificação |
-| [modules/](modules/INDEX.md) | Documentação específica de cada módulo implementado | Ao alterar um módulo existente |
-| [operations/](operations/INDEX.md) | Instalação, configuração, backup, diagnóstico | Ao alterar instalação ou operação |
-| [user-guide/](user-guide/INDEX.md) | Instruções para o operador, sem programação | Ao alterar algo visível ao operador |
+| [requirements/](requirements/INDEX.md) | Functional requirements by area (what the system must do) | Before designing or implementing a module |
+| [architecture/](architecture/INDEX.md) | Overview, modules, data flow and decisions (ADRs) | When creating or changing modules, contracts or flow |
+| [development/](development/INDEX.md) | Standards, testing, documentation, roadmap | In every code task; when planning batches |
+| [frontend/](frontend/INDEX.md) | Visual identity, components and navigation | In every interface task |
+| [security/](security/INDEX.md) | Mandatory security controls | When exposing an API, handling files, credentials or network |
+| [compliance/](compliance/INDEX.md) | Licenses and reuse of third-party code | Before adding a dependency or porting code |
+| [hardware/](hardware/INDEX.md) | SDR receivers and their particularities | When working on the SDR-HAL and the drivers |
+| [protocols/](protocols/INDEX.md) | Transmission protocols (GOES HRIT, LRIT, EMWIN…) | When working on demodulation and decoding |
+| [modules/](modules/INDEX.md) | Specific documentation of each implemented module | When changing an existing module |
+| [operations/](operations/INDEX.md) | Installation, configuration, backup, diagnostics | When changing installation or operation |
+| [user-guide/](user-guide/INDEX.md) | Instructions for the operator, no programming | When changing something visible to the operator |
 
-Relações: `requirements/` diz **o quê**; `architecture/` diz **como se organiza**; `modules/` diz
-**como cada parte foi feita**; `user-guide/` diz **como se usa**.
+Related: `requirements/` says **what**; `architecture/` says **how it is organized**; `modules/` says
+**how each part was built**; `user-guide/` says **how it is used**.

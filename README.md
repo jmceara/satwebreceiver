@@ -1,43 +1,43 @@
 # SatWebReceiver
 
-Plataforma de recepção, decodificação, processamento e visualização de imagens e dados de satélites
-meteorológicos com receptores SDR, operada inteiramente por interface web.
+A platform for receiving, decoding, processing and visualizing weather satellite images and data
+with SDR receivers, operated entirely through a web interface.
 
-A aquisição de sinais, a decodificação, a reconstrução de imagens e o armazenamento acontecem na
-máquina onde o software está instalado; o operador administra a estação pelo navegador.
+Signal acquisition, decoding, image reconstruction and storage happen on the machine where the
+software is installed; the operator manages the station from the browser.
 
-## Estado atual
+## Current status
 
-**Fase 0 — Fundação e governança.** O repositório contém regras de desenvolvimento, arquitetura
-inicial, decisões registradas, requisitos por área e o plano de tarefas. Ainda não há código de
-aplicação nem funcionalidade de recepção.
+**Phase 0 — Foundation and governance.** The repository contains development rules, the initial
+architecture, recorded decisions, requirements by area and the task plan. There is no application
+code or reception functionality yet.
 
-Andamento: tasks/INDEX.md. Plano de fases e versões:
+Progress: tasks/INDEX.md. Phase and version plan:
 [docs/development/roadmap.md](docs/development/roadmap.md).
 
-## Objetivos
+## Goals
 
-- Estação meteorológica SDR completa em uma única aplicação, sem programas auxiliares.
-- Primeiro pipeline completo: GOES-R HRIT (funcionalidades de `goesrecv`, `goeslrit` e `goesproc`).
-- Arquitetura modular para novos satélites, protocolos e receptores.
-- Plataformas de 64 bits: Raspberry Pi 3/4/5 (Linux ARM64), Linux x86_64 e Windows x86_64.
-- Receptores prioritários: Airspy Mini, Airspy, RTL-SDR Blog V3 e PlutoSDR.
+- A complete SDR weather station in a single application, without auxiliary programs.
+- First complete pipeline: GOES-R HRIT (functionality of `goesrecv`, `goeslrit` and `goesproc`).
+- Modular architecture for new satellites, protocols and receivers.
+- 64-bit platforms: Raspberry Pi 3/4/5 (Linux ARM64), Linux x86_64 and Windows x86_64.
+- Priority receivers: Airspy Mini, Airspy, RTL-SDR Blog V3 and PlutoSDR.
 
-## Tecnologias
+## Technologies
 
-Backend em Rust (Tokio, Axum, Serde, Tracing, SQLite); frontend em React, TypeScript e Vite;
-comunicação por REST e WebSocket; configuração em `satwebreceiver.json`. Decisões e justificativas:
-[docs/architecture/decisions/INDEX.md](docs/architecture/decisions/INDEX.md).
+Backend in Rust (Tokio, Axum, Serde, Tracing, SQLite); frontend in React, TypeScript and Vite;
+communication over REST and WebSocket; configuration in `satwebreceiver.json`. Decisions and
+rationale: [docs/architecture/decisions/INDEX.md](docs/architecture/decisions/INDEX.md).
 
-## Documentação
+## Documentation
 
-- AGENTS.md — regras permanentes de desenvolvimento (leitura obrigatória).
-- [docs/INDEX.md](docs/INDEX.md) — índice da documentação técnica e de usuário.
-- tasks/INDEX.md — tarefas pendentes, bloqueadas e concluídas.
+- AGENTS.md — permanent development rules (required reading).
+- [docs/INDEX.md](docs/INDEX.md) — index of the technical and user documentation.
+- tasks/INDEX.md — pending, blocked and completed tasks.
 
-## Licença
+## License
 
-GPL-3.0-or-later ([ADR-007](docs/architecture/decisions/ADR-007-project-license.md)). O arquivo
-`LICENSE` e o inventário de terceiros são adicionados pela tarefa 009; até lá, nenhum código de
-terceiros é incorporado. Estratégia de conformidade:
+GPL-3.0-or-later ([ADR-007](docs/architecture/decisions/ADR-007-project-license.md)). The
+`LICENSE` file and the third-party inventory are added by task 009; until then, no third-party
+code is incorporated. Compliance strategy:
 [docs/compliance/licensing.md](docs/compliance/licensing.md).

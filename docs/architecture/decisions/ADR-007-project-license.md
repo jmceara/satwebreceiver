@@ -1,44 +1,45 @@
-# ADR-007 — Licença principal do projeto
+# ADR-007 — Main project license
 
-- **Estado:** Aceita
-- **Data:** 2026-11-10 (proposta e validação pelo responsável pelo projeto)
+- **Status:** Accepted
+- **Date:** 2026-11-10 (proposal and validation by the project owner)
 
-## Contexto
+## Context
 
-A licença precisa estar definida antes de incorporar código de terceiros. O projeto pretende estudar
-e reaproveitar Goestools e SatDump e ligar-se a bibliotecas nativas de SDR. Licenças verificadas em
-2026-11-10 nos repositórios oficiais:
+The license needs to be defined before incorporating third-party code. The project intends to study
+and reuse Goestools and SatDump and to link to native SDR libraries. Licenses verified on
+2026-11-10 in the official repositories:
 
-| Componente | Licença | Efeito sobre o projeto |
+| Component | License | Effect on the project |
 |---|---|---|
-| Goestools (`pietern/goestools`) | BSD-2-Clause | Permissiva: pode ser portado mantendo aviso e atribuição |
-| SatDump | GPL-3.0 | Copyleft: código derivado obriga distribuição sob GPL-3.0 |
-| librtlsdr (`osmocom/rtl-sdr`) | GPL-2.0 | Copyleft: ligar ao binário obriga licença compatível com GPL |
-| libiio (PlutoSDR) | LGPL-2.1 | Ligação dinâmica permitida; manter possibilidade de substituição |
-| SoapySDR | BSL-1.0 | Permissiva |
-| libairspy (`airspy/airspyone_host`) | Não identificada automaticamente | Confirmar no repositório (tarefa 009) |
-| Tema de referência (`fearp/laravel-fearp-theme`) | MIT (declarada no `composer.json`) | Permissiva; confirmar titular e arquivo de licença |
+| Goestools (`pietern/goestools`) | BSD-2-Clause | Permissive: can be ported keeping notice and attribution |
+| SatDump | GPL-3.0 | Copyleft: derived code requires distribution under GPL-3.0 |
+| librtlsdr (`osmocom/rtl-sdr`) | GPL-2.0 | Copyleft: linking to the binary requires a GPL-compatible license |
+| libiio (PlutoSDR) | LGPL-2.1 | Dynamic linking allowed; keep the possibility of replacement |
+| SoapySDR | BSL-1.0 | Permissive |
+| libairspy (`airspy/airspyone_host`) | Not identified automatically | Confirm in the repository (task 009) |
+| Reference theme (`fearp/laravel-fearp-theme`) | MIT (declared in `composer.json`) | Permissive; confirm holder and license file |
 
-O repositório `lxdengar/goestools` indicado como referência é um fork de `pietern/goestools`, com a
-mesma licença.
+The `lxdengar/goestools` repository indicated as a reference is a fork of `pietern/goestools`, with
+the same license.
 
-## Decisão
+## Decision
 
-O projeto é licenciado sob **GPL-3.0-or-later**.
+The project is licensed under **GPL-3.0-or-later**.
 
-Motivos: o driver de RTL-SDR (equipamento prioritário) usa biblioteca GPL e é ligado ao binário, o
-que já exige licença compatível com GPL para a distribuição; GPL-3.0 é a única opção que permite
-portar ou derivar código do SatDump; é compatível com BSD-2-Clause, MIT, BSL-1.0 e LGPL-2.1.
+Reasons: the RTL-SDR driver (priority equipment) uses a GPL library and is linked to the binary,
+which already requires a GPL-compatible license for distribution; GPL-3.0 is the only option that
+allows porting or deriving code from SatDump; it is compatible with BSD-2-Clause, MIT, BSL-1.0 and
+LGPL-2.1.
 
-## Consequências
+## Consequences
 
-- Quem distribuir binários deve oferecer o código-fonte correspondente.
-- Código próprio não poderá ser relicenciado como proprietário sem remover ou isolar as partes GPL.
-- Código de terceiros só pode ser incorporado depois de concluída a tarefa 009, que adiciona o
-  arquivo `LICENSE`, os cabeçalhos SPDX e o inventário de terceiros.
+- Whoever distributes binaries must offer the corresponding source code.
+- Own code cannot be relicensed as proprietary without removing or isolating the GPL parts.
+- Third-party code can only be incorporated after task 009 is completed, which adds the `LICENSE`
+  file, the SPDX headers and the third-party inventory.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- **MIT ou Apache-2.0:** exigiria não derivar nada do SatDump e isolar o suporte a RTL-SDR fora do
-  binário distribuído (processo separado ou componente opcional compilado pelo usuário).
-- **Proprietária:** mesmas restrições, mais rigorosas; inviabiliza o driver RTL-SDR embutido.
+- **MIT or Apache-2.0:** would require deriving nothing from SatDump and isolating RTL-SDR support
+  outside the distributed binary (separate process or optional component compiled by the user).
+- **Proprietary:** same restrictions, stricter; makes the embedded RTL-SDR driver unfeasible.

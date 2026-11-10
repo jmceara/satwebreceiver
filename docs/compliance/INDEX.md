@@ -1,12 +1,12 @@
-# Conformidade — índice
+# Compliance — index
 
-| Documento | Finalidade | Consultar quando |
+| Document | Purpose | Consult when |
 |---|---|---|
-| [licensing.md](licensing.md) | Estratégia de licenciamento, procedimento de reutilização e inventário inicial de terceiros | Antes de adicionar dependência, portar ou adaptar código de terceiros |
+| [licensing.md](licensing.md) | Licensing strategy, reuse procedure and initial third-party inventory | Before adding a dependency, or porting or adapting third-party code |
 
-Planejado (tarefa 009): `third-party.md` — inventário completo com avisos e obrigações de
-distribuição, criado quando a primeira dependência entrar.
+Planned (task 009): `third-party.md` — complete inventory with notices and distribution
+obligations, created when the first dependency comes in.
 
-Relações: decisão da licença em
+Related: license decision in
 [../architecture/decisions/ADR-007-project-license.md](../architecture/decisions/ADR-007-project-license.md);
-critérios de dependências em [../development/standards.md](../development/standards.md#dependências).
+dependency criteria in [../development/standards.md](../development/standards.md#dependencies).

@@ -1,38 +1,38 @@
-# Requisitos — plugins e satélites
+# Requirements — plugins and satellites
 
-## Objetivo
+## Objective
 
-Adicionar suporte a novos satélites sem reescrever o núcleo. Cada protocolo ou família de
-transmissão tem um plugin ou módulo especializado.
+Add support for new satellites without rewriting the core. Each protocol or transmission family
+has a specialized plugin or module.
 
-## Estratégia
+## Strategy
 
-- Começar com plugins internos, compilados junto com a aplicação.
-- Interfaces versionadas, preparando a possibilidade futura de plugins externos.
-- Não implementar carregamento dinâmico de bibliotecas antes de existir necessidade real.
+- Start with internal plugins, compiled together with the application.
+- Versioned interfaces, preparing for the future possibility of external plugins.
+- Do not implement dynamic library loading before a real need exists.
 
-## Informações obrigatórias de cada plugin
+## Required information for each plugin
 
-Identificador, nome, versão, descrição, protocolo, satélites suportados, capacidades, requisitos de
-hardware, parâmetros de configuração, pipelines disponíveis, formatos de saída, dependências e
-compatibilidade.
+Identifier, name, version, description, protocol, supported satellites, capabilities, hardware
+requirements, configuration parameters, available pipelines, output formats, dependencies, and
+compatibility.
 
-## Satélites e protocolos previstos (implementação progressiva)
+## Planned satellites and protocols (progressive implementation)
 
-GOES-R HRIT (primeiro), GOES GRB, GOES GVAR, HimawariCast, GK-2A, NOAA APT, NOAA HRPT, Meteor LRPT e
-outros sistemas LRIT/HRIT. A lista não é limitadora: a arquitetura permite novos protocolos e
-formatos.
+GOES-R HRIT (first), GOES GRB, GOES GVAR, HimawariCast, GK-2A, NOAA APT, NOAA HRPT, Meteor LRPT,
+and other LRIT/HRIT systems. The list is not limiting: the architecture allows new protocols and
+formats.
 
-## Perfis de satélite
+## Satellite profiles
 
-- Características do satélite são separadas das características do protocolo: um mesmo protocolo
-  pode ser usado por satélites diferentes.
-- Cada perfil tem parâmetros próprios e versionados.
-- Informações operacionais, frequências e características de transmissão são verificadas em fontes
-  técnicas confiáveis e atualizadas, com fonte e data registradas no perfil.
+- Satellite characteristics are separated from protocol characteristics: the same protocol can be
+  used by different satellites.
+- Each profile has its own versioned parameters.
+- Operational information, frequencies, and transmission characteristics are verified against
+  reliable, up-to-date technical sources, with source and date recorded in the profile.
 
 ## Pipeline Engine
 
-Infraestrutura modular e independente de protocolo: arquitetura de pipelines, contratos de
-processamento, gerenciamento de etapas, controle de execução, estados, gerenciamento de erros,
-métricas e interface de gerenciamento (Fase 7).
+Modular, protocol-independent infrastructure: pipeline architecture, processing contracts, stage
+management, execution control, states, error handling, metrics, and management interface
+(Phase 7).

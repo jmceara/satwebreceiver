@@ -1,42 +1,42 @@
-# Requisitos — SDR Hardware Abstraction Layer
+# Requirements — SDR Hardware Abstraction Layer
 
-## Objetivo
+## Objective
 
-Camada independente de gerenciamento dos receptores (SDR-HAL). O restante do sistema não depende de
-fabricante ou modelo.
+Independent layer for managing the receivers (SDR-HAL). The rest of the system does not depend on
+manufacturer or model.
 
-## Equipamentos prioritários
+## Priority devices
 
 1. Airspy Mini · 2. Airspy · 3. RTL-SDR Blog V3 · 4. PlutoSDR.
 
-Bibliotecas a avaliar: libairspy, librtlsdr, libiio, SoapySDR e outras específicas quando
-necessário. Direção: drivers nativos para os equipamentos principais e SoapySDR como alternativa
-para dispositivos adicionais; decisão definitiva fundamentada em testes de compatibilidade e
-desempenho ([ADR-009](../architecture/decisions/ADR-009-sdr-hal-native-drivers.md)).
+Libraries to evaluate: libairspy, librtlsdr, libiio, SoapySDR, and other specific ones when
+necessary. Direction: native drivers for the main devices and SoapySDR as an alternative for
+additional devices; the final decision is based on compatibility and performance tests
+([ADR-009](../architecture/decisions/ADR-009-sdr-hal-native-drivers.md)).
 
-## Interface padronizada
+## Standardized interface
 
-Operações do contrato comum: Discovery, Connect, Disconnect, Configure, SetFrequency, SetSampleRate,
-SetBandwidth, SetGain, SetAGC, SetBiasTee, StartStream, StopStream, ReadSamples, GetCapabilities,
-GetDeviceStatus.
+Operations of the common contract: Discovery, Connect, Disconnect, Configure, SetFrequency,
+SetSampleRate, SetBandwidth, SetGain, SetAGC, SetBiasTee, StartStream, StopStream, ReadSamples,
+GetCapabilities, GetDeviceStatus.
 
-Cada dispositivo informa suas capacidades reais. Suporte a recurso inexistente não é simulado.
+Each device reports its actual capabilities. Support for a nonexistent feature is not simulated.
 
 ## Bias-T
 
-Quando suportado pelo equipamento: identificar o suporte; permitir ativação e desativação; informar
-limitações; impedir comandos incompatíveis; exibir o estado real. Não presumir que todo equipamento
-possua Bias-T.
+When supported by the device: identify the support; allow enabling and disabling; report
+limitations; block incompatible commands; display the actual state. Do not assume that every device
+has Bias-T.
 
-## Recursos adicionais
+## Additional features
 
-Detecção automática; identificação de fabricante e modelo; controle de dispositivos ocupados;
-reconexão automática; tratamento de desconexão inesperada; monitoramento de temperatura quando
-disponível; monitoramento de perdas de amostras; configurações específicas por equipamento.
+Automatic detection; identification of manufacturer and model; handling of busy devices; automatic
+reconnection; handling of unexpected disconnection; temperature monitoring when available; sample
+loss monitoring; device-specific settings.
 
-O gerenciamento do dispositivo é centralizado, evitando acessos concorrentes ao mesmo SDR.
+Device management is centralized, avoiding concurrent access to the same SDR.
 
-## Testes
+## Tests
 
-Driver simulado e driver de arquivo IQ para testes sem hardware; testes com hardware real marcados
-separadamente ([../development/testing.md](../development/testing.md#hardware-dois-níveis)).
+Simulated driver and IQ file driver for tests without hardware; tests with real hardware are marked
+separately ([../development/testing.md](../development/testing.md#hardware-two-levels)).

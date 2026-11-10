@@ -1,37 +1,37 @@
-# ADR-008 — Documentação modular e tarefas por arquivo
+# ADR-008 — Modular documentation and one file per task
 
-- **Estado:** Aceita
-- **Data:** 2026-11-10
+- **Status:** Accepted
+- **Date:** 2026-11-10
 
-## Contexto
+## Context
 
-O desenvolvimento é feito em sessões independentes, sem memória compartilhada, e deve consumir o
-mínimo de contexto. Cada sessão precisa encontrar rapidamente o que fazer e o que ler.
+Development is done in independent sessions, without shared memory, and must consume as little
+context as possible. Each session needs to quickly find what to do and what to read.
 
-## Decisão
+## Decision
 
-- **Regras globais** em `AGENTS.md`, curto, com ponteiros.
-- **Documentação** em `docs/`, hierárquica: um `INDEX.md` curto por seção e documentos
-  especializados. Um assunto, um documento. Proibido documento único concentrador.
-- **Requisitos** do produto em `docs/requirements/`, um arquivo por área, para que nenhuma tarefa
-  dependa de material externo ao repositório.
-- **Tarefas** em `tasks/`, um arquivo por lote de trabalho, com o modelo de `tasks/TEMPLATE.md`.
-  Concluídas vão para `tasks/done/`; nunca são apagadas; parciais não são movidas.
-- **Estado entre sessões** fica no "Registro de execução" da tarefa e no `tasks/INDEX.md`.
-- **Numeração:** arquivos de tarefa usam numeração sequencial global (`NNN-titulo.md`). As tarefas
-  001–010 são a Fase 0. Os lotes do plano de fases são identificados por `L001`–`L142` em
-  [../../development/roadmap.md](../../development/roadmap.md); cada tarefa criada a partir deles cita
-  os lotes que cobre. Um lote pode virar várias tarefas e lotes pequenos e contíguos podem ser
-  agrupados, desde que caibam em uma sessão.
-- **Classificação de modelo** por categoria (Econômico, Intermediário, Avançado), sem nome de modelo
-  específico, salvo quando houver informação confiável sobre disponibilidade.
+- **Global rules** in `AGENTS.md`, short, with pointers.
+- **Documentation** in `docs/`, hierarchical: one short `INDEX.md` per section and specialized
+  documents. One subject, one document. A single all-in-one document is forbidden.
+- **Requirements** of the product in `docs/requirements/`, one file per area, so that no task
+  depends on material outside the repository.
+- **Tasks** in `tasks/`, one file per work batch, using the template in `tasks/TEMPLATE.md`.
+  Completed ones go to `tasks/done/`; they are never deleted; partial ones are not moved.
+- **State between sessions** is kept in the "Execution log" of the task and in `tasks/INDEX.md`.
+- **Numbering:** task files use global sequential numbering (`NNN-title.md`). Tasks 001–010 are
+  Phase 0. The batches of the phase plan are identified by `L001`–`L142` in
+  [../../development/roadmap.md](../../development/roadmap.md); each task created from them cites
+  the batches it covers. A batch can become several tasks, and small, contiguous batches can be
+  grouped, as long as they fit in one session.
+- **Model classification** by category (Economy, Intermediate, Advanced), without a specific model
+  name, except when there is reliable information about availability.
 
-## Consequências
+## Consequences
 
-- Custo fixo pequeno por sessão: `AGENTS.md`, `tasks/INDEX.md`, a tarefa e os documentos que ela cita.
-- Índices precisam ser mantidos a cada alteração de estado; índice desatualizado é defeito.
+- Small fixed cost per session: `AGENTS.md`, `tasks/INDEX.md`, the task and the documents it cites.
+- Indexes need to be maintained at every state change; an outdated index is a defect.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- Arquivo único de plano e arquivo único de tarefas: simples no início, mas cresce sem limite e
-  obriga cada sessão a ler tudo.
+- Single plan file and single task file: simple at first, but grows without limit and forces each
+  session to read everything.

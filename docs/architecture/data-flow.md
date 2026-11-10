@@ -1,79 +1,80 @@
-# Arquitetura — fluxo de dados
+# Architecture — data flow
 
-Regra obrigatória: a aquisição IQ é separada do processamento posterior
+Mandatory rule: IQ acquisition is separated from later processing
 ([ADR-003](decisions/ADR-003-acquisition-processing-separation.md)).
 
-## Caminho das amostras
+## Sample path
 
 ```
 SDR
- │  callback/leitura do driver (thread dedicada de aquisição)
+ │  driver callback/read (dedicated acquisition thread)
  v
-IQ ACQUISITION ──────────────► contadores de perda de amostras
- │  blocos pré-alocados e reutilizados
+IQ ACQUISITION ──────────────► sample loss counters
+ │  pre-allocated, reused blocks
  v
-BUFFER MANAGEMENT (pool de blocos)
- │  fila limitada
+BUFFER MANAGEMENT (block pool)
+ │  bounded queue
  v
-PROCESSING QUEUE ─────┬──────► tomada para FFT (assinante com perdas)
- │                    └──────► gravação IQ (opcional)
+PROCESSING QUEUE ─────┬──────► FFT tap (lossy subscriber)
+ │                    └──────► IQ recording (optional)
  v
-SIGNAL PROCESSING (filtro, correção de frequência, reamostragem, demodulação)
+SIGNAL PROCESSING (filter, frequency correction, resampling, demodulation)
  v
-DECODING (sincronização, correção de erros, pacotes)
+DECODING (synchronization, error correction, packets)
  v
-DATA RECONSTRUCTION (arquivos LRIT/HRIT, imagens, mensagens)
+DATA RECONSTRUCTION (LRIT/HRIT files, images, messages)
  v
-STORAGE (arquivos + índice SQLite)
+STORAGE (files + SQLite index)
  v
-WEB INTERFACE (REST para consulta, WebSocket para tempo real)
+WEB INTERFACE (REST for queries, WebSocket for real time)
 ```
 
-## Regras
+## Rules
 
-1. **A aquisição nunca bloqueia.** A thread de aquisição só copia o bloco para um buffer do pool e o
-   enfileira. Não faz E/S de disco, não toma locks disputados, não aloca, não registra logs por bloco.
-2. **Filas sempre limitadas.** Toda fila entre estágios tem capacidade fixa, definida pelo perfil de
-   hardware. Nenhuma estrutura cresce sem limite.
-3. **Fila cheia = descarte contado.** Se a fila de processamento encher, o bloco é descartado e a
-   perda entra nos contadores de `Sample Loss` e `Buffer Overrun`. O driver nunca é atrasado.
-4. **Backpressure a partir do processamento.** Entre estágios posteriores à fila de processamento, o
-   estágio lento segura o anterior (backpressure), nunca o SDR.
-5. **Visualização é assinante com perdas.** Espectro e waterfall recebem cópias decimadas; se o
-   consumidor atrasar, quadros são descartados. A FFT é calculada no backend; o frontend recebe apenas
-   os valores necessários ao desenho, com taxa de atualização limitada e configurável. Amostras IQ
-   completas não são enviadas continuamente ao navegador.
-6. **WebSocket por cliente com fila limitada.** Cliente lento perde atualizações; não acumula memória
-   nem atrasa os demais.
-7. **Processamento em blocos, buffers reaproveitados.** Sem alocação por amostra ou por bloco nos
-   caminhos críticos.
-8. **Falha isolada.** Erro em um estágio posterior não derruba a aquisição; o pipeline registra o
-   erro, expõe o estado e tenta recuperar.
-9. **Um dono por dispositivo.** O Device Manager centraliza o acesso; não há leitura concorrente do
-   mesmo SDR.
+1. **Acquisition never blocks.** The acquisition thread only copies the block into a pool buffer and
+   enqueues it. It does no disk I/O, takes no contended locks, does not allocate, does not log per
+   block.
+2. **Queues are always bounded.** Every queue between stages has a fixed capacity, defined by the
+   hardware profile. No structure grows without limit.
+3. **Full queue = counted drop.** If the processing queue fills up, the block is dropped and the
+   loss goes into the `Sample Loss` and `Buffer Overrun` counters. The driver is never delayed.
+4. **Backpressure from processing onward.** Between stages after the processing queue, the slow
+   stage holds back the previous one (backpressure), never the SDR.
+5. **Visualization is a lossy subscriber.** Spectrum and waterfall receive decimated copies; if the
+   consumer falls behind, frames are dropped. The FFT is computed in the backend; the frontend
+   receives only the values needed for drawing, with a limited and configurable update rate. Full IQ
+   samples are not sent continuously to the browser.
+6. **Per-client WebSocket with a bounded queue.** A slow client loses updates; it does not
+   accumulate memory or delay the others.
+7. **Block processing, reused buffers.** No per-sample or per-block allocation in the critical
+   paths.
+8. **Isolated failure.** An error in a later stage does not bring down acquisition; the pipeline
+   records the error, exposes the state and tries to recover.
+9. **One owner per device.** The Device Manager centralizes access; there is no concurrent reading
+   of the same SDR.
 
-## Degradação controlada
+## Controlled degradation
 
-Sob carga elevada, preservar nesta ordem (o de baixo cede primeiro):
+Under high load, preserve in this order (the lowest one yields first):
 
-1. Aquisição de amostras SDR.
-2. Preservação dos buffers de recepção.
-3. Processamento e decodificação.
-4. Armazenamento dos dados recebidos.
-5. Atualização das informações operacionais.
-6. Atualizações visuais secundárias.
+1. SDR sample acquisition.
+2. Preservation of the reception buffers.
+3. Processing and decoding.
+4. Storage of the received data.
+5. Update of operational information.
+6. Secondary visual updates.
 
-Recursos não essenciais reduzem a frequência de atualização. A interface nunca compromete a recepção.
+Non-essential features reduce their update frequency. The interface never compromises reception.
 
-## Métricas obrigatórias
+## Required metrics
 
-Buffer Overruns, Buffer Underruns, Sample Loss, Processing Latency, Throughput, CPU Utilization e
-Memory Usage — medidas reais, expostas ao Monitoring e à interface.
+Buffer Overruns, Buffer Underruns, Sample Loss, Processing Latency, Throughput, CPU Utilization and
+Memory Usage — real measurements, exposed to Monitoring and to the interface.
 
-## Reprodutibilidade
+## Reproducibility
 
-Um arquivo IQ gravado entra no mesmo ponto que o SDR (fonte de amostras alternativa do SDR-HAL), de
-modo que todo o caminho posterior é exercitado de forma idêntica em testes
-([../development/testing.md](../development/testing.md#dados-de-referência)).
+A recorded IQ file enters at the same point as the SDR (alternative sample source of the SDR-HAL),
+so that the entire later path is exercised identically in tests
+([../development/testing.md](../development/testing.md#reference-data)).
 
-Planejado (tarefa 002): `threading.md` com o mapa de threads, prioridades e uso do runtime Tokio.
+Planned (task 002): `threading.md` with the thread map, priorities and use of the Tokio runtime.

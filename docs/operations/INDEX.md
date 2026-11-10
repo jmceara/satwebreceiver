@@ -1,16 +1,17 @@
-# Operações — índice
+# Operations — index
 
-Instalação, configuração, backup e diagnóstico da estação, para quem administra o sistema.
+Installation, configuration, backup and diagnostics of the station, for those who administer the
+system.
 
-Ainda não há documentos nesta seção. Planejados:
+There are no documents in this section yet. Planned:
 
-| Documento | Finalidade | Criado em |
+| Document | Purpose | Created in |
 |---|---|---|
-| `installation.md` | Instalação por plataforma | Fase 14 (L133); versão de desenvolvimento na Fase 1 |
-| `configuration.md` | Referência do `satwebreceiver.json` | Fase 3 (L017) |
-| `backup.md` | Backup, restauração e retenção | Fase 3 (L020) |
-| `troubleshooting.md` | Diagnóstico de problemas comuns | A partir da Fase 4 |
+| `installation.md` | Installation per platform | Phase 14 (L133); development version in Phase 1 |
+| `configuration.md` | Reference for `satwebreceiver.json` | Phase 3 (L017) |
+| `backup.md` | Backup, restore and retention | Phase 3 (L020) |
+| `troubleshooting.md` | Diagnosis of common problems | From Phase 4 onward |
 
-Relações: requisitos em [../requirements/configuration.md](../requirements/configuration.md) e
-[../requirements/backup.md](../requirements/backup.md); guia do operador em
+Related: requirements in [../requirements/configuration.md](../requirements/configuration.md) and
+[../requirements/backup.md](../requirements/backup.md); operator guide in
 [../user-guide/](../user-guide/INDEX.md).

@@ -1,35 +1,36 @@
-# Navegação
+# Navigation
 
 ## Layout
 
-- Menu lateral (rail) fixo à esquerda, 252 px; conteúdo à direita.
-- Barra superior fixa com a trilha de navegação; no celular, também o botão que abre o menu.
-- Conteúdo: cabeçalho de página (título, subtítulo, ações) seguido de cartões em pilha vertical.
-- Abaixo de 880 px o menu vira gaveta sobreposta. Acima, pode ser recolhido para só ícones (escolha
-  lembrada no navegador), com o nome do item como dica.
+- Side menu (rail) fixed on the left, 252 px; content on the right.
+- Fixed top bar with the breadcrumb; on mobile, also the button that opens the menu.
+- Content: page header (title, subtitle, actions) followed by cards in a vertical stack.
+- Below 880 px the menu becomes an overlay drawer. Above that, it can be collapsed to icons only
+  (choice remembered in the browser), with the item name as a tooltip.
 
-## Menu lateral
+## Side menu
 
-De cima para baixo: marca (nome e subtítulo da aplicação) · botão de recolher · itens de topo ·
-grupos recolhíveis · rodapé (conta e sair, idioma, alternância claro/escuro, versão).
+From top to bottom: brand (application name and subtitle) · collapse button · top-level items ·
+collapsible groups · footer (account and sign out, language, light/dark toggle, version).
 
-Regras:
+Rules:
 
-1. Todo item tem ícone e rótulo.
-2. A cor vem do grupo e só o ícone a recebe; o texto fica neutro.
-3. O grupo da página atual abre sozinho; o item ativo recebe `aria-current="page"`.
-4. Item que o usuário não tem permissão de usar não aparece; grupo sem itens visíveis some.
-5. O menu é montado a partir de um registro único de itens (rota, rótulo, ícone, grupo, ordem,
-   permissão, estado), não de listas espalhadas pelas telas.
+1. Every item has an icon and a label.
+2. The color comes from the group and only the icon receives it; the text stays neutral.
+3. The group of the current page opens by itself; the active item receives `aria-current="page"`.
+4. An item the user has no permission to use does not appear; a group with no visible items
+   disappears.
+5. The menu is built from a single registry of items (route, label, icon, group, order,
+   permission, state), not from lists scattered across the screens.
 
-## Grupos e módulos
+## Groups and modules
 
-Os 16 módulos obrigatórios e sua posição. A coluna "Estado" reflete a implementação real e é
-atualizada pela tarefa que entrega o módulo.
+The 16 required modules and their position. The "State" column reflects the actual implementation
+and is updated by the task that delivers the module.
 
-| Grupo | Cor | Módulo | Fase | Estado |
+| Group | Color | Module | Phase | State |
 |---|---|---|---|---|
-| (topo) | info | Dashboard | 2 | Not Implemented |
+| (top) | info | Dashboard | 2 | Not Implemented |
 | Reception | success | SDR Manager | 4 | Not Implemented |
 | Reception | success | Spectrum Analyzer | 5 | Not Implemented |
 | Reception | success | Waterfall | 5 | Not Implemented |
@@ -46,28 +47,30 @@ atualizada pela tarefa que entrega o módulo.
 | System | identity | Configuration | 3 | Not Implemented |
 | System | identity | Administration | 12 | Not Implemented |
 
-Image Viewer e Image Enhancement são alcançados a partir da galeria; podem não ter item próprio no
-menu. Sair usa a cor de erro, no rodapé.
+Image Viewer and Image Enhancement are reached from the gallery; they may not have their own menu
+item. Sign out uses the error color, in the footer.
 
-## Disponibilidade progressiva
+## Progressive availability
 
-Cada módulo aparece assim que possui implementação funcional. Módulo ainda não implementado pode
-aparecer no menu, desde que a tela informe claramente o estado `Not Implemented` (componente de
-estado vazio) — nunca uma tela que simule a funcionalidade.
+Each module appears as soon as it has a functional implementation. A module not yet implemented may
+appear in the menu, provided the screen clearly reports the `Not Implemented` state (empty state
+component) — never a screen that simulates the feature.
 
-## Estados padronizados
+## Standard states
 
-Usados em módulos, dispositivos, pipelines e serviços, na API e na interface, sempre com estes nomes:
+Used in modules, devices, pipelines, and services, in the API and in the interface, always with
+these names:
 
-| Estado | Significado | Apresentação |
+| State | Meaning | Presentation |
 |---|---|---|
-| `Available` | Pronto para uso, parado por não ter sido iniciado | Selo info |
-| `Running` | Em execução | Selo success |
-| `Stopped` | Parado por ação do operador | Selo neutro |
-| `Initializing` | Iniciando | Selo attention, com indicador de atividade |
-| `Warning` | Funcionando com problema que requer atenção | Selo attention |
-| `Error` | Falhou | Selo error |
-| `Not Implemented` | Ainda não existe nesta versão | Selo neutro, tracejado |
-| `Unsupported` | Não suportado por este hardware ou plataforma | Selo neutro |
+| `Available` | Ready for use, stopped because it has not been started | Info badge |
+| `Running` | Running | Success badge |
+| `Stopped` | Stopped by operator action | Neutral badge |
+| `Initializing` | Starting | Attention badge, with activity indicator |
+| `Warning` | Working with a problem that requires attention | Attention badge |
+| `Error` | Failed | Error badge |
+| `Not Implemented` | Does not exist yet in this version | Neutral badge, dashed |
+| `Unsupported` | Not supported by this hardware or platform | Neutral badge |
 
-O estado é sempre mostrado com o texto, nunca só pela cor. `Warning` e `Error` trazem o motivo.
+The state is always shown with the text, never by color alone. `Warning` and `Error` include the
+reason.

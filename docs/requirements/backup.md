@@ -1,21 +1,21 @@
-# Requisitos — backup, recuperação e retenção
+# Requirements — backup, recovery, and retention
 
-## Implementar
+## Implement
 
-Backup das configurações; backup dos metadados; backup dos históricos importantes; restauração;
-verificação de integridade; recuperação de configurações inválidas; recuperação após encerramento
-inesperado.
+Backup of the settings; backup of the metadata; backup of the important histories; restore;
+integrity verification; recovery from invalid configurations; recovery after unexpected shutdown.
 
-## Fora do backup automático
+## Outside automatic backup
 
-Arquivos IQ e imagens não entram no backup automático, pois podem ocupar muito espaço.
+IQ files and images are not included in the automatic backup, since they can take up a lot of
+space.
 
-## Retenção
+## Retention
 
-- Políticas de retenção configuráveis.
-- Arquivos recebidos nunca são excluídos sem uma política explícita e configurada.
+- Configurable retention policies.
+- Received files are never deleted without an explicit, configured policy.
 
-## Segurança
+## Security
 
-Arquivo de backup enviado para restauração é entrada não confiável: validar tipo, tamanho, versão de
-esquema e conteúdo antes de aplicar ([../security/baseline.md](../security/baseline.md)).
+A backup file uploaded for restore is untrusted input: validate type, size, schema version, and
+content before applying it ([../security/baseline.md](../security/baseline.md)).

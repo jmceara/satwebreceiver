@@ -1,60 +1,60 @@
-# Requisitos — GOES-R HRIT
+# Requirements — GOES-R HRIT
 
-Primeiro pipeline completo do sistema.
+First complete pipeline of the system.
 
-## Referências obrigatórias
+## Mandatory references
 
-- Goestools: <https://github.com/lxdengar/goestools> (fork de <https://github.com/pietern/goestools>).
+- Goestools: <https://github.com/lxdengar/goestools> (fork of <https://github.com/pietern/goestools>).
 - SatDump: <https://github.com/SatDump/SatDump>.
-- Documentação oficial do sistema GOES.
+- Official documentation of the GOES system.
 
-Licenças e condições de reutilização: [../compliance/licensing.md](../compliance/licensing.md).
+Licenses and reuse conditions: [../compliance/licensing.md](../compliance/licensing.md).
 
-## Objetivo de compatibilidade
+## Compatibility goal
 
-Incorporar as funcionalidades de `goesrecv`, `goeslrit` e `goesproc`. O usuário não executa esses
-programas separadamente.
+Incorporate the functionality of `goesrecv`, `goeslrit`, and `goesproc`. The user does not run
+these programs separately.
 
-## Funcionalidades (implementação progressiva, documentadas individualmente)
+## Features (progressive implementation, individually documented)
 
-Recepção; demodulação; sincronização; correção de erros; decodificação; reconstrução de pacotes;
-reconstrução LRIT/HRIT; processamento de imagens; processamento de mensagens; processamento de
-EMWIN; armazenamento; recuperação de arquivos incompletos, quando possível.
+Reception; demodulation; synchronization; error correction; decoding; packet reconstruction;
+LRIT/HRIT reconstruction; image processing; message processing; EMWIN processing; storage; recovery
+of incomplete files, when possible.
 
-## Estratégia
+## Strategy
 
-Não reescrever tudo do zero sem necessidade. Primeiro estudar o Goestools e identificar: algoritmos,
-formatos, estruturas de dados, protocolos, fluxos de processamento, funcionalidades e dependências.
+Do not rewrite everything from scratch unnecessarily. First study Goestools and identify:
+algorithms, formats, data structures, protocols, processing flows, features, and dependencies.
 
-Para cada componente, avaliar se será: portado diretamente; reimplementado em Rust; integrado por
-biblioteca nativa; ou substituído por alternativa tecnicamente superior. Substituições são
-progressivas.
+For each component, assess whether it will be: ported directly; reimplemented in Rust; integrated
+through a native library; or replaced by a technically superior alternative. Replacements are
+progressive.
 
-## Validação
+## Validation
 
-Comparar com resultados de referência. Testes com: arquivos IQ, pacotes conhecidos, arquivos
-LRIT/HRIT, imagens reconstruídas, casos de erro e transmissões incompletas. A implementação não é
-considerada funcional apenas porque compila.
+Compare against reference results. Tests with: IQ files, known packets, LRIT/HRIT files,
+reconstructed images, error cases, and incomplete transmissions. The implementation is not
+considered functional merely because it compiles.
 
-## Satélites
+## Satellites
 
-- O código não é acoplado ao GOES-16: o protocolo GOES-R HRIT é implementado de forma genérica.
-- GOES-16, GOES-18 e GOES-19 têm perfis próprios.
-- A situação operacional de cada satélite é verificada antes de definir configurações de recepção.
-- A arquitetura permite usar satélites diferentes conforme a disponibilidade de transmissão.
+- The code is not coupled to GOES-16: the GOES-R HRIT protocol is implemented generically.
+- GOES-16, GOES-18, and GOES-19 have their own profiles.
+- The operational status of each satellite is verified before defining reception settings.
+- The architecture allows using different satellites according to transmission availability.
 
-## Situação operacional (informativa; reverificar antes de criar os perfis)
+## Operational status (informative; re-verify before creating the profiles)
 
-Levantamento de 2026-11-10 em fontes públicas, sem confirmação direta na página de estado da NOAA
-nessa data:
+Survey of 2026-11-10 from public sources, without direct confirmation on the NOAA status page on
+that date:
 
-| Satélite | Papel | Observação |
+| Satellite | Role | Note |
 |---|---|---|
-| GOES-19 | GOES-East (operacional desde abril de 2025) | Transmite HRIT/EMWIN |
-| GOES-18 | GOES-West | Transmite HRIT/EMWIN |
-| GOES-16 | Reserva em órbita | Não considerar fonte de transmissão sem verificar |
+| GOES-19 | GOES-East (operational since April 2025) | Transmits HRIT/EMWIN |
+| GOES-18 | GOES-West | Transmits HRIT/EMWIN |
+| GOES-16 | On-orbit spare | Do not treat as a transmission source without verifying |
 
-Enlace HRIT/EMWIN publicado: 1694,1 MHz. Fontes: página de estado do OSPO/NOAA
-(<https://www.ospo.noaa.gov/Operations/GOES/status.html>), página EMWIN do NWS
-(<https://www.weather.gov/emwin>) e base OSCAR da OMM. Parâmetros de modulação e de quadro são
-levantados no lote L066 a partir da documentação oficial e do Goestools.
+Published HRIT/EMWIN link: 1694.1 MHz. Sources: OSPO/NOAA status page
+(<https://www.ospo.noaa.gov/Operations/GOES/status.html>), NWS EMWIN page
+(<https://www.weather.gov/emwin>), and the WMO OSCAR database. Modulation and frame parameters are
+gathered in batch L066 from the official documentation and from Goestools.

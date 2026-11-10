@@ -1,38 +1,38 @@
-# ADR-005 — Identidade visual portada do tema de referência
+# ADR-005 — Visual identity ported from the reference theme
 
-- **Estado:** Aceita
-- **Data:** 2026-11-10
+- **Status:** Accepted
+- **Date:** 2026-11-10
 
-## Contexto
+## Context
 
-A interface deve preservar a identidade visual e os padrões de usabilidade do projeto
-`gerencia_eventos`. A análise ([../../frontend/visual-reference.md](../../frontend/visual-reference.md))
-mostrou que ele não usa React nem biblioteca de componentes de terceiros: é Laravel + Blade +
-Alpine.js, com um tema próprio (`fearp/laravel-fearp-theme`, licença MIT) feito de CSS puro baseado
-em tokens (variáveis CSS). Não existe, portanto, biblioteca React "compatível" pronta.
+The interface must preserve the visual identity and the usability patterns of the `gerencia_eventos`
+project. The analysis ([../../frontend/visual-reference.md](../../frontend/visual-reference.md))
+showed that it uses neither React nor a third-party component library: it is Laravel + Blade +
+Alpine.js, with its own theme (`fearp/laravel-fearp-theme`, MIT license) made of plain CSS based on
+tokens (CSS variables). Therefore, there is no ready-made "compatible" React library.
 
-## Decisão
+## Decision
 
-- Portar os **tokens de design** e as **regras de estilo dos componentes** do tema de referência
-  para CSS próprio do frontend, preservando nomes de tokens e classes sempre que fizer sentido.
-- Implementar os componentes como componentes React finos sobre essas classes
+- Port the **design tokens** and the **component style rules** of the reference theme to the
+  frontend's own CSS, preserving token and class names whenever it makes sense.
+- Implement the components as thin React components on top of those classes
   ([../../frontend/components.md](../../frontend/components.md)).
-- Não adotar framework de CSS nem biblioteca de componentes de terceiros.
-- Fontes servidas pela própria aplicação (sem CDN): a estação deve funcionar sem internet.
-- Não portar o que é regra de negócio ou identidade institucional do projeto de referência (tokens
-  `--acc-usp`, botão de Senha Única, tour guiado, mapas, QR Code, editor de layout).
-- Mudança de identidade visual (cores, raios, tipografia, menu lateral) exige nova ADR.
+- Do not adopt a CSS framework or a third-party component library.
+- Fonts served by the application itself (no CDN): the station must work without internet.
+- Do not port what is a business rule or institutional identity of the reference project (tokens
+  `--acc-usp`, Senha Única button, guided tour, maps, QR Code, layout editor).
+- A change of visual identity (colors, radii, typography, side menu) requires a new ADR.
 
-## Consequências
+## Consequences
 
-- Fidelidade visual alta com pouco código e sem dependência pesada — relevante para o Raspberry Pi,
-  que serve os arquivos, e para navegadores em equipamentos modestos.
-- Os componentes precisam ser escritos e testados no projeto (acessibilidade incluída).
-- O código portado do tema é MIT: manter o aviso de copyright e registrar a origem em
+- High visual fidelity with little code and no heavy dependency — relevant for the Raspberry Pi,
+  which serves the files, and for browsers on modest equipment.
+- The components need to be written and tested in the project (accessibility included).
+- The code ported from the theme is MIT: keep the copyright notice and record the origin in
   [../../compliance/licensing.md](../../compliance/licensing.md).
 
-## Alternativas consideradas
+## Alternatives considered
 
-- Biblioteca de componentes React de terceiros com tema customizado: aproximaria, mas não
-  reproduziria o menu lateral, os selos e os tokens; acrescentaria peso e uma camada de tema.
-- Framework de CSS utilitário: reescreveria os estilos em outra notação, sem ganho.
+- Third-party React component library with a custom theme: would come close, but would not
+  reproduce the side menu, the badges and the tokens; would add weight and a theme layer.
+- Utility CSS framework: would rewrite the styles in another notation, with no gain.

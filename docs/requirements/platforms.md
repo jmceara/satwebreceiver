@@ -1,33 +1,32 @@
-# Requisitos — plataformas e hardware
+# Requirements — platforms and hardware
 
-## Plataformas obrigatórias
+## Required platforms
 
-Raspberry Pi 3, Raspberry Pi 4, Raspberry Pi 5, Linux ARM64, Linux x86_64 e Windows x86_64. Todas
-com sistema operacional de 64 bits. Não há suporte a 32 bits.
+Raspberry Pi 3, Raspberry Pi 4, Raspberry Pi 5, Linux ARM64, Linux x86_64, and Windows x86_64. All
+with a 64-bit operating system. There is no 32-bit support.
 
-## Perfis de desempenho
+## Performance profiles
 
-O sistema identifica a plataforma em que roda e adapta as configurações de desempenho. Perfis
-específicos para: Raspberry Pi 3, Raspberry Pi 4, Raspberry Pi 5, computadores Linux e computadores
-Windows.
+The system identifies the platform it runs on and adapts the performance settings. Specific
+profiles for: Raspberry Pi 3, Raspberry Pi 4, Raspberry Pi 5, Linux computers, and Windows
+computers.
 
-Diferenças a considerar: capacidade de processamento, quantidade de núcleos, memória disponível,
-instruções SIMD, largura de banda de memória, desempenho de armazenamento e recursos para
-processamento paralelo.
+Differences to consider: processing capacity, number of cores, available memory, SIMD instructions,
+memory bandwidth, storage performance, and resources for parallel processing.
 
-- Não presumir que recursos do Raspberry Pi 5 existam no Raspberry Pi 3.
-- A aplicação funciona adequadamente em hardware limitado, priorizando a continuidade da recepção.
+- Do not assume that Raspberry Pi 5 resources exist on the Raspberry Pi 3.
+- The application works properly on limited hardware, prioritizing continuity of reception.
 
-## Degradação controlada
+## Controlled degradation
 
-Sob carga elevada, priorizar: (1) aquisição de amostras SDR; (2) preservação dos buffers de
-recepção; (3) processamento e decodificação; (4) armazenamento dos dados recebidos; (5) atualização
-das informações operacionais; (6) atualizações visuais secundárias.
+Under high load, prioritize: (1) SDR sample acquisition; (2) preservation of the reception
+buffers; (3) processing and decoding; (4) storage of the received data; (5) updating of the
+operational information; (6) secondary visual updates.
 
-Recursos não essenciais podem reduzir a frequência de atualização. A interface nunca compromete a
-recepção. Implementação: [../architecture/data-flow.md](../architecture/data-flow.md#degradação-controlada).
+Non-essential features may reduce their update rate. The interface never compromises reception.
+Implementation: [../architecture/data-flow.md](../architecture/data-flow.md#controlled-degradation).
 
-## Declaração de suporte
+## Support declaration
 
-Suporte a uma plataforma só é declarado após validação nela própria (Fase 13); compilar em outra
-plataforma não conta.
+Support for a platform is declared only after validation on that platform itself (Phase 13);
+compiling on another platform does not count.

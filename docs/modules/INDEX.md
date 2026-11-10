@@ -1,11 +1,11 @@
-# Módulos — índice
+# Modules — index
 
-Documentação específica de cada módulo implementado: o que faz, contrato público, configuração,
-erros, métricas e testes. Um arquivo por módulo, com o nome do crate (ex.: `swr-config.md`).
+Documentation specific to each implemented module: what it does, public contract, configuration,
+errors, metrics and tests. One file per module, named after the crate (e.g., `swr-config.md`).
 
-Ainda não há módulos implementados. O documento de um módulo é criado pela tarefa que o implementa
-e listado aqui com finalidade e quando consultar.
+There are no implemented modules yet. The document of a module is created by the task that
+implements it and listed here with its purpose and when to consult it.
 
-Relações: lista e dependências dos módulos em
-[../architecture/modules.md](../architecture/modules.md); requisitos em
+Related: list and dependencies of the modules in
+[../architecture/modules.md](../architecture/modules.md); requirements in
 [../requirements/](../requirements/INDEX.md).

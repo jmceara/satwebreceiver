@@ -1,56 +1,56 @@
-# Estratégia de licenciamento
+# Licensing strategy
 
-## Situação
+## Status
 
-A licença principal é **GPL-3.0-or-later**
-([ADR-007](../architecture/decisions/ADR-007-project-license.md)). Até a conclusão da tarefa 009
-(arquivo `LICENSE`, cabeçalhos SPDX e inventário de terceiros), **nenhum código de terceiros pode
-ser incorporado**. Estudar código de terceiros para entender algoritmos, formatos e protocolos é
-permitido.
+The main license is **GPL-3.0-or-later**
+([ADR-007](../architecture/decisions/ADR-007-project-license.md)). Until task 009 is completed
+(`LICENSE` file, SPDX headers and third-party inventory), **no third-party code may be
+incorporated**. Studying third-party code to understand algorithms, formats and protocols is
+allowed.
 
-## Procedimento para reutilizar código
+## Procedure for reusing code
 
-Antes de portar, adaptar ou copiar qualquer trecho:
+Before porting, adapting or copying any excerpt:
 
-1. Identificar a origem (repositório, arquivo, versão ou commit).
-2. Identificar a licença do arquivo e do projeto.
-3. Verificar a compatibilidade com a licença do projeto.
-4. Preservar os avisos obrigatórios (copyright, texto de licença).
-5. Preservar as atribuições.
-6. Registrar as modificações feitas.
-7. Registrar as obrigações de distribuição.
+1. Identify the origin (repository, file, version or commit).
+2. Identify the license of the file and of the project.
+3. Verify compatibility with the project license.
+4. Preserve the mandatory notices (copyright, license text).
+5. Preserve the attributions.
+6. Record the modifications made.
+7. Record the distribution obligations.
 
-O registro vai no inventário de terceiros e no cabeçalho do arquivo que recebeu o código. Não copiar
-código indiscriminadamente. Licenças copyleft são avaliadas caso a caso.
+The record goes into the third-party inventory and into the header of the file that received the
+code. Do not copy code indiscriminately. Copyleft licenses are evaluated case by case.
 
-A mesma verificação vale para cada dependência nova (crate, pacote do frontend, biblioteca nativa),
-inclusive suas dependências transitivas; a CI verifica licenças automaticamente (`cargo deny`).
+The same verification applies to every new dependency (crate, frontend package, native library),
+including its transitive dependencies; CI checks licenses automatically (`cargo deny`).
 
-## Inventário inicial de referências
+## Initial inventory of references
 
-Licenças verificadas em 2026-11-10 nos repositórios oficiais. Reverificar ao incorporar.
+Licenses verified on 2026-11-10 in the official repositories. Reverify when incorporating.
 
-| Projeto | Licença | Uso previsto | Observações |
+| Project | License | Intended use | Notes |
 |---|---|---|---|
-| Goestools (`pietern/goestools`; fork `lxdengar/goestools`) | BSD-2-Clause | Referência principal de GOES HRIT; candidato a porte | Suas dependências têm licenças próprias, a analisar individualmente no lote L065 |
-| SatDump (`SatDump/SatDump`) | GPL-3.0 | Referência de algoritmos e pipelines | Código derivado só é possível com o projeto sob GPL-3.0 |
-| librtlsdr (`osmocom/rtl-sdr`) | GPL-2.0 | Driver RTL-SDR | Ligada ao binário: condiciona a licença de distribuição |
-| libairspy (`airspy/airspyone_host`) | A confirmar | Drivers Airspy e Airspy Mini | Licença não identificada automaticamente; ler os arquivos do repositório |
-| libiio (`analogdevicesinc/libiio`) | LGPL-2.1 | Driver PlutoSDR | Preferir ligação dinâmica |
-| SoapySDR (`pothosware/SoapySDR`) | BSL-1.0 | Driver opcional | Módulos de dispositivo têm licenças próprias |
-| Tema `fearp/laravel-fearp-theme` | MIT (declarada) | Tokens e estilos da interface | Confirmar titular e texto da licença; manter aviso ao portar |
-| Fontes Sora, Manrope, JetBrains Mono | A confirmar (distribuídas como fontes abertas) | Tipografia | Verificar a licença de cada fonte ao incorporar |
+| Goestools (`pietern/goestools`; fork `lxdengar/goestools`) | BSD-2-Clause | Main GOES HRIT reference; candidate for porting | Its dependencies have their own licenses, to be analyzed individually in batch L065 |
+| SatDump (`SatDump/SatDump`) | GPL-3.0 | Reference for algorithms and pipelines | Derived code is only possible with the project under GPL-3.0 |
+| librtlsdr (`osmocom/rtl-sdr`) | GPL-2.0 | RTL-SDR driver | Linked into the binary: it constrains the distribution license |
+| libairspy (`airspy/airspyone_host`) | To be confirmed | Airspy and Airspy Mini drivers | License not identified automatically; read the files in the repository |
+| libiio (`analogdevicesinc/libiio`) | LGPL-2.1 | PlutoSDR driver | Prefer dynamic linking |
+| SoapySDR (`pothosware/SoapySDR`) | BSL-1.0 | Optional driver | Device modules have their own licenses |
+| `fearp/laravel-fearp-theme` theme | MIT (declared) | Interface tokens and styles | Confirm the holder and the license text; keep the notice when porting |
+| Sora, Manrope, JetBrains Mono fonts | To be confirmed (distributed as open fonts) | Typography | Verify the license of each font when incorporating |
 
-Bibliotecas DSP e demais dependências entram neste inventário quando forem escolhidas (tarefa 003).
+DSP libraries and other dependencies enter this inventory when they are chosen (task 003).
 
-## Documentação oficial e dados
+## Official documentation and data
 
-Documentação oficial do sistema GOES e dados orbitais são fontes de consulta; ao reproduzir tabelas
-ou parâmetros, citar a fonte e a data.
+Official documentation of the GOES system and orbital data are reference sources; when reproducing
+tables or parameters, cite the source and the date.
 
-## Pendências (tarefa 009)
+## Open items (task 009)
 
-- Adição do `LICENSE`.
-- Cabeçalhos SPDX e arquivo de avisos de terceiros.
-- Confirmação das licenças marcadas como "A confirmar".
-- Configuração da verificação automática de licenças na CI.
+- Addition of the `LICENSE` file.
+- SPDX headers and third-party notices file.
+- Confirmation of the licenses marked as "To be confirmed".
+- Configuration of the automatic license check in CI.

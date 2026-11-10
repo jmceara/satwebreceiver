@@ -1,17 +1,17 @@
-# Requisitos — funcionalidades futuras
+# Requirements — future features
 
-A arquitetura deve **permitir** a inclusão posterior destes itens. Eles **não** são implementados
-antecipadamente; cada um entra no roadmap por decisão do responsável pelo projeto.
+The architecture must **allow** these items to be added later. They are **not** implemented in
+advance; each one enters the roadmap by decision of the project owner.
 
-- GOES GRB, HimawariCast, GK-2A, NOAA HRPT, Meteor LRPT e outros satélites meteorológicos.
-- Integração com rotadores de antena; rastreamento automático.
-- Alertas configuráveis.
-- Processamento geoespacial; sobreposição de mapas.
-- Animações temporais; comparação de imagens.
-- Produtos meteorológicos derivados.
-- Exportação de dados; integração com ferramentas externas.
-- API pública para aplicações de terceiros.
-- Gerenciamento de múltiplas estações.
+- GOES GRB, HimawariCast, GK-2A, NOAA HRPT, Meteor LRPT, and other weather satellites.
+- Integration with antenna rotators; automatic tracking.
+- Configurable alerts.
+- Geospatial processing; map overlay.
+- Temporal animations; image comparison.
+- Derived weather products.
+- Data export; integration with external tools.
+- Public API for third-party applications.
+- Management of multiple stations.
 
-Ao projetar um contrato, verificar se ele impede algum destes itens; se impedir, registrar na tarefa
-e ajustar o contrato, sem implementar a funcionalidade.
+When designing a contract, check whether it prevents any of these items; if it does, record it in
+the task and adjust the contract, without implementing the feature.

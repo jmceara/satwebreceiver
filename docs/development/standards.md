@@ -1,82 +1,82 @@
-# Padrões de desenvolvimento
+# Development standards
 
-Versão inicial. A tarefa 006 completa com configurações de lint, formatação e exemplos, quando o
-workspace existir.
+Initial version. Task 006 completes it with lint and formatting configurations and examples, once
+the workspace exists.
 
-## Código
+## Code
 
-- Idioma: inglês para identificadores, comentários, logs e chaves de API/configuração
-  ([ADR-001](../architecture/decisions/ADR-001-project-identity.md)).
-- Rust: `cargo fmt` e `cargo clippy` sem avisos são condição de aceitação. `unsafe` somente em FFI e
-  em pontos de desempenho medidos, sempre com comentário `// SAFETY:` explicando a invariante.
-- Erros: tipos de erro por módulo, propagados com contexto; sem `unwrap`/`expect` fora de testes e
-  de invariantes comprovadas; sem `panic` em caminhos de recepção.
-- Caminhos críticos (aquisição, DSP): sem alocação por bloco, sem E/S bloqueante, sem logs por bloco.
-- TypeScript: modo estrito, ESLint sem avisos, sem `any` implícito.
-- CSS: somente tokens (`var(--token)`); nenhuma cor ou medida crua em componentes
+- Language: English for identifiers, comments, logs, API and configuration keys, documentation and
+  commit messages ([ADR-001](../architecture/decisions/ADR-001-project-identity.md)).
+- Rust: `cargo fmt` and `cargo clippy` with no warnings are an acceptance condition. `unsafe` only in
+  FFI and in measured performance hot spots, always with a `// SAFETY:` comment explaining the
+  invariant.
+- Errors: error types per module, propagated with context; no `unwrap`/`expect` outside tests and
+  proven invariants; no `panic` in reception paths.
+- Critical paths (acquisition, DSP): no per-block allocation, no blocking I/O, no per-block logs.
+- TypeScript: strict mode, ESLint with no warnings, no implicit `any`.
+- CSS: tokens only (`var(--token)`); no raw color or measurement in components
   ([../frontend/design-system.md](../frontend/design-system.md)).
-- Comentários explicam o porquê, não o quê. Sem código morto nem trechos comentados.
-- Cabeçalho SPDX em arquivos de código, após a definição da licença
+- Comments explain the why, not the what. No dead code and no commented-out code.
+- SPDX header in code files, once the license is defined
   ([ADR-007](../architecture/decisions/ADR-007-project-license.md)).
 
 ## Commits
 
-Formato Conventional Commits, em inglês, no imperativo:
+Conventional Commits format, in English, imperative mood:
 
 ```
-<tipo>(<escopo>): <resumo com até 72 caracteres>
+<type>(<scope>): <summary of up to 72 characters>
 
-<corpo opcional: o que mudou e por quê>
+<optional body: what changed and why>
 
 Task: NNN
 ```
 
-- Tipos: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`.
-- Escopo: módulo ou área (`sdr-hal`, `dsp`, `api`, `frontend`, `docs`, `tasks`…).
-- Um commit trata de um assunto. Refatoração não se mistura com funcionalidade.
-- O texto descreve exclusivamente a alteração técnica. Sem referências a ferramentas automatizadas,
-  sem linhas de coautoria ou assinaturas geradas por ferramentas (seção 7 do `AGENTS.md`).
-- Nunca versionar segredos, arquivos de configuração locais, bancos ou gravações IQ.
+- Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`.
+- Scope: module or area (`sdr-hal`, `dsp`, `api`, `frontend`, `docs`, `tasks`…).
+- One commit covers one subject. Refactoring is not mixed with features.
+- The text describes the technical change only. No references to automated tools, no co-authorship
+  lines or tool-generated signatures (section 7 of `AGENTS.md`).
+- Never commit secrets, local configuration files, databases or IQ recordings.
 
 ## Branches
 
-- `main` é a branch principal e deve permanecer íntegra: nada entra com falha não justificada nos
-  testes obrigatórios.
-- Trabalho em branch por tarefa: `task/NNN-titulo-curto`. Integração por pull request com a CI
-  aprovada, quando o repositório remoto e a CI existirem.
+- `main` is the main branch and must remain sound: nothing gets in with an unjustified failure in
+  the mandatory tests.
+- Work happens in one branch per task: `task/NNN-short-title`. Integration through pull request with
+  CI approved, once the remote repository and CI exist.
 
-## Dependências
+## Dependencies
 
-Antes de adicionar uma dependência, avaliar e registrar na tarefa:
+Before adding a dependency, evaluate and record in the task:
 
-1. Licença (compatível com [../compliance/licensing.md](../compliance/licensing.md)).
-2. Manutenção (atividade recente, mantenedores).
-3. Maturidade (versão estável, adoção).
-4. Vulnerabilidades conhecidas.
-5. Desempenho e consumo de memória.
-6. Compatibilidade com Linux ARM64, Linux x86_64 e Windows x86_64.
+1. License (compatible with [../compliance/licensing.md](../compliance/licensing.md)).
+2. Maintenance (recent activity, maintainers).
+3. Maturity (stable version, adoption).
+4. Known vulnerabilities.
+5. Performance and memory consumption.
+6. Compatibility with Linux ARM64, Linux x86_64 and Windows x86_64.
 
-Versões fixadas; `Cargo.lock` e `package-lock.json` versionados; atualização em tarefa própria.
-Preferir a biblioteca padrão e o que já está no projeto. Biblioteca madura não é reimplementada sem
-motivo técnico; biblioteca abandonada não é adotada.
+Versions are pinned; `Cargo.lock` and `package-lock.json` are committed; updates happen in a
+dedicated task. Prefer the standard library and what is already in the project. A mature library is
+not reimplemented without a technical reason; an abandoned library is not adopted.
 
-## Refatoração
+## Refactoring
 
-Antes de refatorar, responder na tarefa:
+Before refactoring, answer in the task:
 
-1. Qual problema concreto será resolvido?
-2. Qual o impacto?
-3. Existe uma solução menor?
-4. Quais módulos serão afetados?
-5. Quais testes protegem a alteração?
-6. A refatoração é realmente necessária?
+1. Which concrete problem will be solved?
+2. What is the impact?
+3. Is there a smaller solution?
+4. Which modules will be affected?
+5. Which tests protect the change?
+6. Is the refactoring really necessary?
 
-Estratégias obrigatórias: alterações localizadas; interfaces estáveis; contratos documentados;
-testes de regressão; migrações graduais; *feature flags* quando apropriado; versionamento de
-esquemas; revisão de diffs; CI obrigatória.
+Mandatory strategies: localized changes; stable interfaces; documented contracts; regression tests;
+gradual migrations; feature flags when appropriate; schema versioning; diff review; mandatory CI.
 
-## Contratos
+## Contracts
 
-Mudança em trait pública, API REST/WebSocket, esquema do JSON, esquema do SQLite ou metadados de
-plugin exige: levantamento dos consumidores, versão nova quando incompatível, migração e atualização
-do documento do contrato na mesma alteração.
+A change to a public trait, the REST/WebSocket API, the JSON schema, the SQLite schema or plugin
+metadata requires: a survey of the consumers, a new version when incompatible, a migration and an
+update of the contract document in the same change.

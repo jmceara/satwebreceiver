@@ -1,34 +1,34 @@
-# Requisitos — processamento de sinais
+# Requirements — signal processing
 
-Motor modular de processamento de sinais. Cada etapa é independente e testável.
+Modular signal processing engine. Each stage is independent and testable.
 
-## Componentes previstos
+## Planned components
 
 IQ Acquisition, DC Offset Removal, Filtering, Frequency Correction, Resampling, FFT, Demodulation,
 Symbol Synchronization, Frame Synchronization, Error Correction, Packet Decoding, Stream
 Reconstruction.
 
-## Regras
+## Rules
 
-- Processamento em blocos.
-- Reaproveitar buffers sempre que possível.
-- Evitar alocações desnecessárias em caminhos críticos.
-- Aquisição separada do processamento, com buffers reutilizáveis, filas limitadas, backpressure,
-  monitoramento de perda de amostras, controle de concorrência, recuperação de falhas e isolamento
-  de operações críticas; sem crescimento ilimitado de memória
+- Block-based processing.
+- Reuse buffers whenever possible.
+- Avoid unnecessary allocations on critical paths.
+- Acquisition separated from processing, with reusable buffers, bounded queues, backpressure,
+  sample loss monitoring, concurrency control, failure recovery, and isolation of critical
+  operations; no unbounded memory growth
   ([../architecture/data-flow.md](../architecture/data-flow.md)).
 
-## Métricas a monitorar
+## Metrics to monitor
 
 Buffer Overruns, Buffer Underruns, Sample Loss, Processing Latency, Throughput, CPU Utilization,
 Memory Usage.
 
-## Processamento reproduzível
+## Reproducible processing
 
-- Suporte a arquivos IQ gravados, que permitem reproduzir uma recepção anterior.
-- Finalidades: desenvolvimento, depuração, testes, comparação de algoritmos, validação de desempenho
-  e regressão.
-- Conjuntos de dados de referência com metadados e resultados esperados.
-- O software não depende exclusivamente de transmissões reais para ser testado.
+- Support for recorded IQ files, which make it possible to replay a previous reception.
+- Purposes: development, debugging, testing, algorithm comparison, performance validation, and
+  regression.
+- Reference data sets with metadata and expected results.
+- The software does not depend exclusively on real transmissions to be tested.
 
-Política de dados de referência: [../development/testing.md](../development/testing.md#dados-de-referência).
+Reference data policy: [../development/testing.md](../development/testing.md#reference-data).

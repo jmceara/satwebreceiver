@@ -1,14 +1,14 @@
-# Frontend — índice
+# Frontend — index
 
-Identidade visual, componentes e navegação da interface web. A identidade vem do projeto de
-referência `gerencia_eventos` ([ADR-005](../architecture/decisions/ADR-005-frontend-visual-identity.md)).
+Visual identity, components, and navigation of the web interface. The identity comes from the
+reference project `gerencia_eventos` ([ADR-005](../architecture/decisions/ADR-005-frontend-visual-identity.md)).
 
-| Documento | Finalidade | Consultar quando |
+| Document | Purpose | Consult when |
 |---|---|---|
-| [visual-reference.md](visual-reference.md) | Resultado da análise do projeto de referência: o que foi consultado, o que se adota e o que não se copia | Ao questionar a origem de um padrão visual; para não repetir a análise |
-| [design-system.md](design-system.md) | Tokens (cores, tipografia, espaçamento, raios, sombras), temas, responsividade, acessibilidade | Em toda tarefa de estilo |
-| [components.md](components.md) | Catálogo de componentes a implementar e suas regras | Ao criar ou usar um componente |
-| [navigation.md](navigation.md) | Layout, menu lateral, grupos, os 16 módulos e estados padronizados | Ao adicionar tela, item de menu ou indicador de estado |
+| [visual-reference.md](visual-reference.md) | Result of the analysis of the reference project: what was consulted, what is adopted, and what is not copied | When questioning the origin of a visual pattern; to avoid repeating the analysis |
+| [design-system.md](design-system.md) | Tokens (colors, typography, spacing, radii, shadows), themes, responsiveness, accessibility | In every styling task |
+| [components.md](components.md) | Catalog of components to implement and their rules | When creating or using a component |
+| [navigation.md](navigation.md) | Layout, side menu, groups, the 16 modules, and standard states | When adding a screen, menu item, or state indicator |
 
-Relações: requisitos da interface em [../requirements/web-interface.md](../requirements/web-interface.md);
-padrões de código em [../development/standards.md](../development/standards.md).
+Related: interface requirements in [../requirements/web-interface.md](../requirements/web-interface.md);
+coding standards in [../development/standards.md](../development/standards.md).

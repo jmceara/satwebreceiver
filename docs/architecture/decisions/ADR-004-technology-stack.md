@@ -1,55 +1,55 @@
-# ADR-004 — Pilha tecnológica
+# ADR-004 — Technology stack
 
-- **Estado:** Aceita (versões e bibliotecas marcadas como "candidata" são fixadas na tarefa 003)
-- **Data:** 2026-11-10
+- **Status:** Accepted (versions and libraries marked as "candidate" are fixed in task 003)
+- **Date:** 2026-11-10
 
-## Contexto
+## Context
 
-O sistema faz processamento de sinais em tempo real em ARM64 e x86_64, em Linux e Windows, com
-memória limitada, e é operado por navegador.
+The system does real-time signal processing on ARM64 and x86_64, on Linux and Windows, with limited
+memory, and is operated through a browser.
 
-## Decisão
+## Decision
 
-| Área | Escolha | Observação |
+| Area | Choice | Note |
 |---|---|---|
-| Linguagem principal | Rust (edição estável) | Desempenho nativo, segurança de memória e de concorrência |
-| Runtime assíncrono | Tokio | Somente para E/S e API; DSP e aquisição usam threads dedicadas |
-| HTTP e WebSocket | Axum | |
-| Serialização | Serde (JSON) | |
-| Logs e diagnóstico | Tracing | |
-| Banco de metadados | SQLite | Biblioteca de acesso: candidata (`rusqlite` com SQLite embutido) |
-| FFT e DSP | Candidatas: `rustfft` e blocos próprios; bibliotecas nativas quando houver ganho medido | |
-| Drivers SDR | Bibliotecas nativas por FFI ([ADR-009](ADR-009-sdr-hal-native-drivers.md)) | |
-| Frontend | React + TypeScript (modo estrito) + Vite | |
-| Estilo da interface | CSS próprio com tokens ([ADR-005](ADR-005-frontend-visual-identity.md)) | Sem framework de CSS |
-| Gráficos em tempo real | Canvas próprio para espectro e waterfall; biblioteca de séries: candidata | Avaliar na Fase 5 |
-| Testes E2E | Playwright | |
-| Comunicação | REST (JSON) + WebSocket | Dados de espectro em mensagens binárias |
-| Distribuição | Binário único com o frontend embutido | |
-| CI | GitHub Actions | Matriz Linux x86_64, Linux ARM64, Windows x86_64 |
+| Main language | Rust (stable edition) | Native performance, memory safety and concurrency safety |
+| Asynchronous runtime | Tokio | Only for I/O and API; DSP and acquisition use dedicated threads |
+| HTTP and WebSocket | Axum | |
+| Serialization | Serde (JSON) | |
+| Logs and diagnostics | Tracing | |
+| Metadata database | SQLite | Access library: candidate (`rusqlite` with bundled SQLite) |
+| FFT and DSP | Candidates: `rustfft` and own blocks; native libraries when there is a measured gain | |
+| SDR drivers | Native libraries through FFI ([ADR-009](ADR-009-sdr-hal-native-drivers.md)) | |
+| Frontend | React + TypeScript (strict mode) + Vite | |
+| Interface styling | Own CSS with tokens ([ADR-005](ADR-005-frontend-visual-identity.md)) | No CSS framework |
+| Real-time charts | Own canvas for spectrum and waterfall; series library: candidate | Evaluate in Phase 5 |
+| E2E tests | Playwright | |
+| Communication | REST (JSON) + WebSocket | Spectrum data in binary messages |
+| Distribution | Single binary with the frontend embedded | |
+| CI | GitHub Actions | Matrix Linux x86_64, Linux ARM64, Windows x86_64 |
 
-Outras linguagens são usadas com justificativa técnica: C/C++ para bibliotecas nativas, DSP e SDKs;
-TypeScript, HTML e CSS para a interface. Bibliotecas maduras não são reimplementadas apenas para
-manter uma única linguagem.
+Other languages are used with technical justification: C/C++ for native libraries, DSP and SDKs;
+TypeScript, HTML and CSS for the interface. Mature libraries are not reimplemented just to keep a
+single language.
 
-Versões de dependências são fixadas (`Cargo.lock` e `package-lock.json` versionados) e atualizadas
-de forma controlada. Critérios de avaliação: [../../development/standards.md](../../development/standards.md#dependências).
+Dependency versions are pinned (`Cargo.lock` and `package-lock.json` versioned) and updated in a
+controlled way. Evaluation criteria: [../../development/standards.md](../../development/standards.md#dependencies).
 
-## Consequências
+## Consequences
 
-- FFI com bibliotecas C exige cuidados de compilação cruzada para ARM64 e Windows (tratados nas
-  Fases 4, 13 e 14).
-- Frontend embutido implica que a compilação de lançamento depende do Node.js; a execução não.
+- FFI with C libraries requires cross-compilation care for ARM64 and Windows (handled in Phases 4,
+  13 and 14).
+- An embedded frontend implies that the release build depends on Node.js; execution does not.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- C++ (como Goestools e SatDump): reaproveitamento direto de código, com custo de segurança de
-  memória e de concorrência.
-- Interface renderizada no servidor, como no projeto de referência: inadequada para espectro e
-  waterfall em tempo real.
+- C++ (like Goestools and SatDump): direct reuse of code, at a cost in memory safety and concurrency
+  safety.
+- Server-rendered interface, as in the reference project: unsuitable for real-time spectrum and
+  waterfall.
 
-## Pendências
+## Open items
 
-O ambiente em que a Fase 0 foi executada não tinha a cadeia de ferramentas Rust instalada; nenhuma
-versão foi verificada por compilação. A tarefa 003 verifica versões, licenças e compatibilidade
-ARM64/Windows de cada dependência.
+The environment in which Phase 0 was executed did not have the Rust toolchain installed; no version
+was verified by compilation. Task 003 verifies versions, licenses and ARM64/Windows compatibility
+of each dependency.

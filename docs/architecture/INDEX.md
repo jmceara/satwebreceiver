@@ -1,16 +1,16 @@
-# Arquitetura — índice
+# Architecture — index
 
-Como o sistema se organiza. As decisões que sustentam estes documentos estão em
+How the system is organized. The decisions that support these documents are in
 [decisions/](decisions/INDEX.md).
 
-| Documento | Finalidade | Consultar quando |
+| Document | Purpose | Consult when |
 |---|---|---|
-| [overview.md](overview.md) | Modelo arquitetural, camadas e princípios | Primeiro contato; ao propor mudança estrutural |
-| [modules.md](modules.md) | Os 17 módulos, responsabilidades e dependências permitidas | Ao criar módulo ou dependência entre módulos |
-| [data-flow.md](data-flow.md) | Caminho das amostras do SDR à interface; filas, backpressure e prioridades | Ao tocar em aquisição, DSP, filas, WebSocket de dados |
-| [decisions/INDEX.md](decisions/INDEX.md) | Lista das ADRs | Antes de contrariar ou revisar uma decisão |
+| [overview.md](overview.md) | Architectural model, layers and principles | First contact; when proposing a structural change |
+| [modules.md](modules.md) | The 17 modules, responsibilities and allowed dependencies | When creating a module or a dependency between modules |
+| [data-flow.md](data-flow.md) | Sample path from the SDR to the interface; queues, backpressure and priorities | When touching acquisition, DSP, queues, data WebSocket |
+| [decisions/INDEX.md](decisions/INDEX.md) | List of ADRs | Before contradicting or revising a decision |
 
-Planejado (tarefa 002): `threading.md` — modelo de threads e runtime; contratos detalhados em `modules.md`.
+Planned (task 002): `threading.md` — thread model and runtime; detailed contracts in `modules.md`.
 
-Relações: requisitos em [../requirements/](../requirements/INDEX.md); documentação de cada módulo
-implementado em [../modules/](../modules/INDEX.md).
+Related: requirements in [../requirements/](../requirements/INDEX.md); documentation of each
+implemented module in [../modules/](../modules/INDEX.md).

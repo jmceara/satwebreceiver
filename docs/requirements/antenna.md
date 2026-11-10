@@ -1,27 +1,27 @@
-# Requisitos — ferramentas de antena
+# Requirements — antenna tools
 
-Módulo especializado para apontamento e calibração da antena.
+Specialized module for antenna pointing and calibration.
 
-## Configuração (cadastros)
+## Configuration (registered data)
 
-Localização geográfica da estação; latitude; longitude; altitude; tipo de antena; diâmetro;
-características do feed; polarização; equipamentos utilizados.
+Geographic location of the station; latitude; longitude; altitude; antenna type; diameter; feed
+characteristics; polarization; equipment used.
 
-## Apontamento
+## Pointing
 
-Seleção do satélite; cálculo de azimute; cálculo de elevação; visualização gráfica; informações
-orbitais; distância estimada; ângulo de elevação; histórico do sinal.
+Satellite selection; azimuth calculation; elevation calculation; graphical visualization; orbital
+information; estimated distance; elevation angle; signal history.
 
-Usar dados orbitais atualizados e fontes confiáveis. Considerar cálculos de visibilidade e geometria
-de apontamento.
+Use up-to-date orbital data and reliable sources. Consider visibility calculations and pointing
+geometry.
 
-## Assistente de alinhamento
+## Alignment assistant
 
-Permite: (1) selecionar o satélite; (2) informar a localização; (3) calcular o apontamento;
-(4) visualizar os ângulos; (5) monitorar o sinal; (6) registrar alterações; (7) comparar resultados;
-(8) identificar o melhor alinhamento encontrado.
+Allows: (1) selecting the satellite; (2) entering the location; (3) calculating the pointing;
+(4) viewing the angles; (5) monitoring the signal; (6) recording changes; (7) comparing results;
+(8) identifying the best alignment found.
 
-## Evolução futura (apenas preparar)
+## Future evolution (prepare only)
 
-Integração com rotadores de antena, motores de posicionamento, controladores externos e sistemas de
-rastreamento automático.
+Integration with antenna rotators, positioning motors, external controllers, and automatic tracking
+systems.

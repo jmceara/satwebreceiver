@@ -1,17 +1,17 @@
-# Protocolos — índice
+# Protocols — index
 
-Protocolos de transmissão: modulação, quadros, correção de erros, pacotes e formatos de arquivo.
+Transmission protocols: modulation, frames, error correction, packets and file formats.
 
-Ainda não há documentos nesta seção. Planejados para a Fase 8:
+There are no documents in this section yet. Planned for Phase 8:
 
-| Documento | Finalidade | Criado em |
+| Document | Purpose | Created in |
 |---|---|---|
-| `goes-hrit.md` | Enlace GOES-R HRIT: modulação, sincronização, correção de erros, canais virtuais | L066 |
-| `lrit.md` | Formato de arquivo LRIT/HRIT: cabeçalhos, segmentação, compressão | L066 |
-| `emwin.md` | Produtos EMWIN transportados no HRIT | L074 |
+| `goes-hrit.md` | GOES-R HRIT link: modulation, synchronization, error correction, virtual channels | L066 |
+| `lrit.md` | LRIT/HRIT file format: headers, segmentation, compression | L066 |
+| `emwin.md` | EMWIN products carried in HRIT | L074 |
 
-Todo parâmetro leva fonte e data de verificação. Protocolos seguintes (GRB, HimawariCast, LRPT…)
-ganham documento próprio quando entrarem no roadmap.
+Every parameter carries its source and verification date. Later protocols (GRB, HimawariCast,
+LRPT…) get their own document when they enter the roadmap.
 
-Relações: requisitos em [../requirements/goes-hrit.md](../requirements/goes-hrit.md) e
+Related: requirements in [../requirements/goes-hrit.md](../requirements/goes-hrit.md) and
 [../requirements/plugins-satellites.md](../requirements/plugins-satellites.md).

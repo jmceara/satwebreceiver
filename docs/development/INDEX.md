@@ -1,15 +1,15 @@
-# Desenvolvimento — índice
+# Development — index
 
-Como trabalhar no projeto.
+How to work on the project.
 
-| Documento | Finalidade | Consultar quando |
+| Document | Purpose | Consult when |
 |---|---|---|
-| [standards.md](standards.md) | Padrões de código, commits, dependências, refatoração | Em toda tarefa de código |
-| [testing.md](testing.md) | Política de testes, níveis, hardware, dados de referência, CI | Ao criar funcionalidade, corrigir bug ou mexer em CI |
-| [documentation.md](documentation.md) | Regras de escrita da documentação e dos índices | Ao criar ou alterar documentos |
-| [roadmap.md](roadmap.md) | Fases, lotes (L001–L142) e versões | Ao planejar ou criar tarefas |
+| [standards.md](standards.md) | Standards for code, commits, dependencies, refactoring | In every code task |
+| [testing.md](testing.md) | Testing policy, levels, hardware, reference data, CI | When creating a feature, fixing a bug or changing CI |
+| [documentation.md](documentation.md) | Writing rules for the documentation and the indexes | When creating or changing documents |
+| [roadmap.md](roadmap.md) | Phases, batches (L001–L142) and versions | When planning or creating tasks |
 
-Planejados: `setup.md` e `build.md` (Fase 1, com a criação do workspace), `release.md` (tarefa 010).
+Planned: `setup.md` and `build.md` (Phase 1, with the creation of the workspace), `release.md` (task 010).
 
-Relações: regras globais em ../../AGENTS.md; tarefas em
+Related: global rules in ../../AGENTS.md; tasks in
 ../../tasks/INDEX.md.

@@ -1,35 +1,35 @@
-# ADR-006 — Persistência: JSON, SQLite e arquivos
+# ADR-006 — Persistence: JSON, SQLite and files
 
-- **Estado:** Aceita
-- **Data:** 2026-11-10
+- **Status:** Accepted
+- **Date:** 2026-11-10
 
-## Contexto
+## Context
 
-O operador precisa de uma configuração legível, portátil e recuperável. O sistema também acumula
-metadados, históricos e índices consultáveis, além de arquivos grandes (imagens, LRIT/HRIT, IQ).
+The operator needs a configuration that is readable, portable and recoverable. The system also
+accumulates queryable metadata, histories and indexes, as well as large files (images, LRIT/HRIT, IQ).
 
-## Decisão
+## Decision
 
-- **`satwebreceiver.json`** é a fonte principal de todas as configurações. Tem número de versão de
-  esquema, valores padrão, validação antes de salvar, migração entre versões, escrita atômica
-  (arquivo temporário + renomeação), backup e recuperação de arquivo inválido.
-- **SQLite** guarda metadados, históricos, estatísticas, índices e informações operacionais. Não
-  substitui o arquivo de configuração. Esquema versionado por migrações.
-- **Arquivos independentes** para imagens, produtos recebidos, arquivos LRIT/HRIT e gravações IQ. O
-  banco referencia; não armazena o conteúdo.
-- **Segredos fora do JSON.** Senhas e segredos não ficam em texto puro no arquivo de configuração;
-  credenciais usam armazenamento próprio com hash e permissões restritas
+- **`satwebreceiver.json`** is the main source of all settings. It has a schema version number,
+  default values, validation before saving, migration between versions, atomic write (temporary
+  file + rename), backup and recovery from an invalid file.
+- **SQLite** stores metadata, histories, statistics, indexes and operational information. It does
+  not replace the configuration file. Schema versioned by migrations.
+- **Independent files** for images, received products, LRIT/HRIT files and IQ recordings. The
+  database references them; it does not store the content.
+- **Secrets outside the JSON.** Passwords and secrets are not kept in plain text in the
+  configuration file; credentials use their own storage with hashing and restricted permissions
   ([../../security/baseline.md](../../security/baseline.md)).
-- Originais recebidos nunca são modificados; operações de melhoria geram derivados com os parâmetros
-  registrados. Nada recebido é excluído sem política de retenção explícita e configurada.
+- Received originals are never modified; enhancement operations produce derived versions with the
+  parameters recorded. Nothing received is deleted without an explicit, configured retention policy.
 
-## Consequências
+## Consequences
 
-- O banco pode ser reconstruído a partir dos arquivos em caso de perda (reindexação), exceto
-  históricos operacionais — por isso entram no backup.
-- Backup de configuração e metadados é pequeno; IQ e imagens ficam fora do backup automático.
+- The database can be rebuilt from the files in case of loss (reindexing), except for operational
+  histories — which is why they are included in the backup.
+- The backup of configuration and metadata is small; IQ and images stay out of the automatic backup.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- Configuração no banco: dificulta edição, inspeção, cópia e recuperação manual.
-- Apenas arquivos, sem banco: consultas de galeria e histórico ficariam lentas em hardware limitado.
+- Configuration in the database: makes manual editing, inspection, copying and recovery harder.
+- Files only, without a database: gallery and history queries would be slow on limited hardware.

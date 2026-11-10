@@ -1,30 +1,30 @@
-# Requisitos — Image Manager
+# Requirements — Image Manager
 
-Um dos módulos mais importantes da aplicação: gerenciador completo de imagens meteorológicas.
+One of the most important modules of the application: a complete manager for weather images.
 
-## Organização
+## Organization
 
-Organizar imagens por: satélite, canal, data, horário, região, tipo de produto, formato e status de
-recepção.
+Organize images by: satellite, channel, date, time, region, product type, format, and reception
+status.
 
-## Visualizador
+## Viewer
 
-Tela cheia; zoom; pan; comparação de imagens; navegação entre imagens; informações do produto;
-metadados; histórico; visualização de imagens incompletas.
+Full screen; zoom; pan; image comparison; navigation between images; product information; metadata;
+history; viewing of incomplete images.
 
-## Image Enhancement (progressivo)
+## Image Enhancement (progressive)
 
 Brightness, Contrast, Gamma, Histogram Equalization, CLAHE, Sharpen, Noise Reduction, Color Mapping,
 LUT, RGB Composition, False Color.
 
-## Processamento avançado (preparar a arquitetura)
+## Advanced processing (prepare the architecture)
 
-Composição RGB; sobreposição de mapas; georreferenciamento; recorte de regiões; reprojeção
-cartográfica; animações temporais; comparação temporal; exportação de produtos.
+RGB composition; map overlay; georeferencing; region cropping; cartographic reprojection; temporal
+animations; temporal comparison; product export.
 
-## Preservação dos originais
+## Preservation of originals
 
-- Nunca modificar destrutivamente os arquivos originais recebidos.
-- Operações de melhoria geram versões derivadas.
-- É sempre possível retornar ao arquivo original.
-- Os parâmetros usados em cada processamento são registrados.
+- Never destructively modify the original files received.
+- Enhancement operations generate derived versions.
+- It is always possible to return to the original file.
+- The parameters used in each processing run are recorded.

@@ -1,42 +1,48 @@
-# ADR-001 — Identidade do projeto
+# ADR-001 — Project identity
 
-- **Estado:** Aceita
-- **Data:** 2026-11-10
+- **Status:** Accepted
+- **Date:** 2026-11-10 (language policy revised the same day by the project owner)
 
-## Contexto
+## Context
 
-O projeto precisa de nome e identificadores estáveis antes de existir código: o arquivo de
-configuração leva o nome do projeto e os crates, o binário e os caminhos derivam dele.
+The project needs a stable name and stable identifiers before any code exists: the configuration
+file is named after the project, and crates, the binary and paths derive from it. It also needs a
+single language policy so that every artifact is written consistently.
 
-## Decisão
+## Decision
 
-| Item | Valor |
+| Item | Value |
 |---|---|
-| Nome do projeto | SatWebReceiver |
-| Binário e crate principal | `satwebreceiver` |
-| Arquivo de configuração | `satwebreceiver.json` |
-| Prefixo dos crates | `swr-` |
-| Prefixo de variáveis de ambiente | `SATWEBRECEIVER_` |
+| Project name | SatWebReceiver |
+| Binary and main crate | `satwebreceiver` |
+| Configuration file | `satwebreceiver.json` |
+| Crate prefix | `swr-` |
+| Environment variable prefix | `SATWEBRECEIVER_` |
 
-Idiomas:
+Language:
 
-- Documentação (`docs/`, `tasks/`, `AGENTS.md`, `README.md`): português do Brasil. Nomes de arquivo
-  em inglês, minúsculos, com hífens.
-- Código, identificadores, comentários, chaves de API e de configuração, mensagens de log e de
-  commit: inglês.
-- Interface: textos por catálogo de tradução, com português do Brasil e inglês desde o início. Nomes
-  de módulos e estados padronizados permanecem em inglês (Dashboard, Running…).
+- **English is the main language for everything:** documentation (`docs/`, `tasks/`, `AGENTS.md`,
+  `README.md`), code, identifiers, comments, API and configuration keys, log messages and commit
+  messages. File names are English, lowercase, hyphen-separated.
+- **User interface:** English is the default language. Brazilian Portuguese (`pt-BR`) is available
+  as an option the operator can select. All interface text goes through a translation catalog from
+  the first frontend batch; no hard-coded strings in components.
+- Module names and standard states (Dashboard, Running, …) are the same in every language.
+- The user guide is written in English; a Brazilian Portuguese edition may be added later by
+  decision of the project owner.
 
-Identidade dos artefatos: técnica, profissional e neutra, conforme a seção 7 do `AGENTS.md`.
+Artifact identity: technical, professional and neutral, as stated in section 7 of `AGENTS.md`.
 
-## Consequências
+## Consequences
 
-- Renomear o projeto depois exige migração do arquivo de configuração e dos pacotes.
-- A interface precisa de infraestrutura de tradução desde o lote do Design System.
+- Renaming the project later requires migrating the configuration file and the packages.
+- The interface needs translation infrastructure from the Design System batch onward, and every
+  new screen ships with both English and Brazilian Portuguese text.
+- Technical references (Goestools, SatDump, vendor documentation) can be cited without translation.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- Tudo em inglês: facilitaria contribuições externas, mas a operação e a manutenção previstas são em
-  português.
-- Tudo em português: identificadores e mensagens de log em português dificultam o uso de referências
-  técnicas (Goestools, SatDump) e de ferramentas.
+- Documentation in Brazilian Portuguese with code in English: the initial choice, replaced by the
+  project owner in favor of a single main language.
+- Everything in Brazilian Portuguese: identifiers and log messages in Portuguese make technical
+  references and tooling harder to use.

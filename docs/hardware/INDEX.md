@@ -1,18 +1,18 @@
-# Hardware — índice
+# Hardware — index
 
-Receptores SDR, particularidades de cada equipamento e registro de testes com hardware real.
+SDR receivers, the particularities of each device and the record of tests with real hardware.
 
-Ainda não há documentos nesta seção. Planejados para a Fase 4:
+There are no documents in this section yet. Planned for Phase 4:
 
-| Documento | Finalidade | Criado em |
+| Document | Purpose | Created in |
 |---|---|---|
-| `sdr-overview.md` | Visão geral do SDR-HAL e comparação dos equipamentos | L025 |
-| `rtl-sdr.md` | RTL-SDR Blog V3: capacidades, limites, Bias-T, testes realizados | L030 |
-| `airspy.md` | Airspy e Airspy Mini: capacidades, limites, Bias-T, testes realizados | L031–L032 |
-| `plutosdr.md` | PlutoSDR: capacidades, limites, testes realizados | L033 |
+| `sdr-overview.md` | Overview of the SDR-HAL and comparison of the devices | L025 |
+| `rtl-sdr.md` | RTL-SDR Blog V3: capabilities, limits, Bias-T, tests performed | L030 |
+| `airspy.md` | Airspy and Airspy Mini: capabilities, limits, Bias-T, tests performed | L031–L032 |
+| `plutosdr.md` | PlutoSDR: capabilities, limits, tests performed | L033 |
 
-Cada documento registra os testes com hardware real (equipamento, plataforma, data, resultado);
-compatibilidade só é declarada com esse registro.
+Each document records the tests with real hardware (equipment, platform, date, result);
+compatibility is declared only with that record.
 
-Relações: requisitos em [../requirements/sdr-hal.md](../requirements/sdr-hal.md); decisão em
+Related: requirements in [../requirements/sdr-hal.md](../requirements/sdr-hal.md); decision in
 [../architecture/decisions/ADR-009-sdr-hal-native-drivers.md](../architecture/decisions/ADR-009-sdr-hal-native-drivers.md).

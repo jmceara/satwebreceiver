@@ -1,64 +1,64 @@
-# Arquitetura — visão geral
+# Architecture — overview
 
-## Modelo
+## Model
 
-Monólito modular ([ADR-002](decisions/ADR-002-modular-monolith.md)): um único processo, um único
-binário, organizado como workspace Cargo com um crate por módulo. O frontend é uma aplicação React
-compilada para arquivos estáticos e servida pelo próprio binário. Sem microserviços.
+Modular monolith ([ADR-002](decisions/ADR-002-modular-monolith.md)): a single process, a single
+binary, organized as a Cargo workspace with one crate per module. The frontend is a React application
+compiled to static files and served by the binary itself. No microservices.
 
 ```
-                    Navegador (React + TypeScript)
+                    Browser (React + TypeScript)
                           │  REST + WebSocket
 ┌─────────────────────────┴───────────────────────────────────────┐
-│ Camada 4  Web API · Authentication and Authorization            │
+│ Layer 4  Web API · Authentication and Authorization             │
 ├─────────────────────────────────────────────────────────────────┤
-│ Camada 3  Satellite Manager · Plugin Manager · Pipeline Engine  │
-│           Decoder Engine · Image Processing · Image Manager     │
+│ Layer 3  Satellite Manager · Plugin Manager · Pipeline Engine   │
+│          Decoder Engine · Image Processing · Image Manager      │
 ├─────────────────────────────────────────────────────────────────┤
-│ Camada 2  Device Manager · SDR-HAL · Signal Processing Engine   │
+│ Layer 2  Device Manager · SDR-HAL · Signal Processing Engine    │
 ├─────────────────────────────────────────────────────────────────┤
-│ Camada 1  Configuration · Storage · Logging · Monitoring        │
+│ Layer 1  Configuration · Storage · Logging · Monitoring         │
 ├─────────────────────────────────────────────────────────────────┤
-│ Camada 0  Application Core (tipos, erros, estados, eventos)     │
+│ Layer 0  Application Core (types, errors, states, events)       │
 └─────────────────────────────────────────────────────────────────┘
-        SDR (USB/rede)                     Disco (JSON, SQLite, arquivos)
+        SDR (USB/network)                  Disk (JSON, SQLite, files)
 ```
 
-## Princípios
+## Principles
 
-1. **Dependências apontam para baixo.** Um módulo usa apenas camadas inferiores ou a própria, por
-   contratos públicos (traits e tipos). Sem dependências circulares; sem acesso a estruturas internas
-   de outro módulo. O binário (`app`) é a raiz de composição: só ele conhece todos os módulos.
-2. **Aquisição isolada.** A aquisição IQ é separada de todo processamento posterior e nunca espera
-   por ele ([ADR-003](decisions/ADR-003-acquisition-processing-separation.md), [data-flow.md](data-flow.md)).
-3. **Independência de fabricante.** O restante do sistema fala com o SDR-HAL, não com drivers
+1. **Dependencies point downward.** A module uses only lower layers or its own, through public
+   contracts (traits and types). No circular dependencies; no access to the internal structures of
+   another module. The binary (`app`) is the composition root: only it knows all the modules.
+2. **Isolated acquisition.** IQ acquisition is separated from all later processing and never waits
+   for it ([ADR-003](decisions/ADR-003-acquisition-processing-separation.md), [data-flow.md](data-flow.md)).
+3. **Vendor independence.** The rest of the system talks to the SDR-HAL, not to drivers
    ([ADR-009](decisions/ADR-009-sdr-hal-native-drivers.md)).
-4. **Protocolo separado de satélite.** Plugins implementam protocolos; perfis descrevem satélites.
-   Plugins são internos, compilados com a aplicação, com contrato versionado.
-5. **Interface é cliente.** O frontend só conhece a API REST/WebSocket. Toda operação rotineira é
-   possível pela interface web.
-6. **Honestidade de estado.** Cada módulo expõe um dos estados padronizados
-   ([../frontend/navigation.md](../frontend/navigation.md#estados-padronizados)); nada é simulado.
-7. **Adaptação ao hardware.** A aplicação detecta a plataforma e aplica um perfil de desempenho
-   ([../requirements/platforms.md](../requirements/platforms.md)); sob carga, degrada na ordem definida
-   em [data-flow.md](data-flow.md#degradação-controlada).
-8. **Seguro por padrão.** Escuta local; acesso remoto exige configuração explícita
+4. **Protocol separated from satellite.** Plugins implement protocols; profiles describe satellites.
+   Plugins are internal, compiled with the application, with a versioned contract.
+5. **The interface is a client.** The frontend only knows the REST/WebSocket API. Every routine
+   operation is possible through the web interface.
+6. **State honesty.** Each module exposes one of the standard states
+   ([../frontend/navigation.md](../frontend/navigation.md#standard-states)); nothing is simulated.
+7. **Hardware adaptation.** The application detects the platform and applies a performance profile
+   ([../requirements/platforms.md](../requirements/platforms.md)); under load, it degrades in the order
+   defined in [data-flow.md](data-flow.md#controlled-degradation).
+8. **Secure by default.** Local listening; remote access requires explicit configuration
    ([../security/baseline.md](../security/baseline.md)).
 
-## Persistência
+## Persistence
 
-`satwebreceiver.json` é a fonte das configurações; SQLite guarda metadados, históricos e índices;
-imagens, arquivos LRIT/HRIT e gravações IQ são arquivos independentes
+`satwebreceiver.json` is the source of the settings; SQLite stores metadata, histories and indexes;
+images, LRIT/HRIT files and IQ recordings are independent files
 ([ADR-006](decisions/ADR-006-persistence.md)).
 
-## Estrutura de diretórios prevista
+## Planned directory structure
 
 ```
-crates/      um crate por módulo (ver modules.md)
-frontend/    aplicação React + TypeScript + Vite
-docs/        documentação modular
-tasks/       tarefas pendentes e concluídas
-tests/       testes de integração e dados de referência
+crates/      one crate per module (see modules.md)
+frontend/    React + TypeScript + Vite application
+docs/        modular documentation
+tasks/       pending and completed tasks
+tests/       integration tests and reference data
 ```
 
-A criação efetiva dos diretórios de código ocorre na Fase 1 (lote L001).
+The code directories are actually created in Phase 1 (batch L001).

@@ -1,32 +1,33 @@
-# ADR-003 — Aquisição IQ separada do processamento
+# ADR-003 — IQ acquisition separated from processing
 
-- **Estado:** Aceita
-- **Data:** 2026-11-10
+- **Status:** Accepted
+- **Date:** 2026-11-10
 
-## Contexto
+## Context
 
-Um receptor SDR entrega amostras em ritmo fixo. Se o consumidor atrasar, o driver perde amostras e a
-decodificação perde sincronismo. Processamento, disco e interface têm latência variável, sobretudo
-em hardware limitado.
+An SDR receiver delivers samples at a fixed rate. If the consumer falls behind, the driver loses
+samples and decoding loses synchronization. Processing, disk and interface have variable latency,
+especially on limited hardware.
 
-## Decisão
+## Decision
 
-- A aquisição roda em thread dedicada, fora do runtime assíncrono, e apenas copia blocos para
-  buffers pré-alocados de um pool e os enfileira.
-- Toda fila tem capacidade limitada. Fila de processamento cheia resulta em descarte **contado**
-  (perda de amostras medida), nunca em bloqueio do driver nem em crescimento de memória.
-- A partir da fila de processamento, os estágios aplicam backpressure entre si.
-- Visualização (FFT, waterfall) e clientes WebSocket são assinantes com perdas.
-- Sob carga, a degradação segue a ordem de prioridades de
-  [../data-flow.md](../data-flow.md#degradação-controlada).
+- Acquisition runs on a dedicated thread, outside the asynchronous runtime, and only copies blocks
+  into pre-allocated buffers from a pool and enqueues them.
+- Every queue has a bounded capacity. A full processing queue results in a **counted** drop
+  (measured sample loss), never in blocking the driver or in memory growth.
+- From the processing queue onward, the stages apply backpressure to each other.
+- Visualization (FFT, waterfall) and WebSocket clients are lossy subscribers.
+- Under load, degradation follows the priority order of
+  [../data-flow.md](../data-flow.md#controlled-degradation).
 
-## Consequências
+## Consequences
 
-- A perda de amostras passa a ser um número visível, não um efeito colateral silencioso.
-- Exige disciplina nos caminhos críticos: sem alocação, sem E/S e sem locks disputados na aquisição.
-- Arquivos IQ gravados entram pelo mesmo ponto de entrada, permitindo testes reproduzíveis.
+- Sample loss becomes a visible number, not a silent side effect.
+- It requires discipline in the critical paths: no allocation, no I/O and no contended locks in
+  acquisition.
+- Recorded IQ files enter through the same entry point, allowing reproducible tests.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- Processar no callback do driver: mais simples, porém qualquer atraso vira perda de amostras.
-- Filas ilimitadas: escondem o problema até esgotar a memória.
+- Processing in the driver callback: simpler, but any delay becomes sample loss.
+- Unbounded queues: they hide the problem until memory runs out.

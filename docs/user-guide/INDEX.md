@@ -1,17 +1,17 @@
-# Guia do usuário — índice
+# User guide — index
 
-Instruções para o operador da estação, escritas para quem não programa.
+Instructions for the station operator, written for those who do not program.
 
-Ainda não há documentos nesta seção: cada um é criado quando a funcionalidade correspondente
-estiver disponível na interface. Planejados:
+There are no documents in this section yet: each one is created when the corresponding feature
+becomes available in the interface. Planned:
 
-| Documento | Finalidade | Criado em |
+| Document | Purpose | Created in |
 |---|---|---|
-| `getting-started.md` | Instalação, primeiro acesso e configuração inicial | Fase 2 |
-| `dashboard.md` | Como ler o dashboard | Fases 2–3 |
-| `sdr-configuration.md` | Conexão do SDR, frequência, ganho, Bias-T | Fase 4 |
-| `antenna-alignment.md` | Apontamento da antena | Fase 11 |
-| `image-management.md` | Recepção, visualização e processamento de imagens | Fases 9–10 |
-| `administration.md` | Administração e solução de problemas | Fase 12 |
+| `getting-started.md` | Installation, first access and initial configuration | Phase 2 |
+| `dashboard.md` | How to read the dashboard | Phases 2–3 |
+| `sdr-configuration.md` | SDR connection, frequency, gain, Bias-T | Phase 4 |
+| `antenna-alignment.md` | Antenna pointing | Phase 11 |
+| `image-management.md` | Reception, viewing and processing of images | Phases 9–10 |
+| `administration.md` | Administration and troubleshooting | Phase 12 |
 
-Assuntos a cobrir: [../development/documentation.md](../development/documentation.md#documentação-de-usuário).
+Subjects to cover: [../development/documentation.md](../development/documentation.md#user-documentation).

@@ -1,45 +1,47 @@
-# Regras de documentação
+# Documentation rules
 
-## Estrutura
+## Structure
 
-- A documentação é hierárquica: [../INDEX.md](../INDEX.md) → `INDEX.md` da seção → documento.
-- Um assunto tem um único documento. Os demais apontam para ele; não repetem.
-- Proibido concentrar a documentação em um único arquivo. Documento que passa de cerca de 200 linhas
-  ou trata de dois assuntos deve ser dividido.
-- A estrutura pode evoluir: seção nova entra no índice geral; documento novo, no índice da seção.
+- The documentation is hierarchical: [../INDEX.md](../INDEX.md) → section `INDEX.md` → document.
+- A subject has a single document. The others point to it; they do not repeat it.
+- Concentrating the documentation in a single file is forbidden. A document that exceeds about 200
+  lines or covers two subjects must be split.
+- The structure may evolve: a new section goes into the general index; a new document, into the
+  section index.
 
-## Índices
+## Indexes
 
-Cada `INDEX.md` contém, de forma curta: descrição da seção; lista dos documentos; finalidade de cada
-um; quando consultar; relações com outras seções. Índice não contém conteúdo técnico.
+Each `INDEX.md` contains, briefly: a description of the section; the list of documents; the purpose
+of each one; when to consult it; relations with other sections. An index contains no technical
+content.
 
-Documento planejado e ainda inexistente aparece no índice como "Planejado", com a tarefa ou fase que
-o cria. Não criar arquivos vazios.
+A document that is planned and does not exist yet appears in the index as "Planned", with the task
+or phase that creates it. Do not create empty files.
 
-## Escrita
+## Writing
 
-- Português do Brasil; nomes de arquivo em inglês, minúsculos, com hífens.
-- Direta e verificável: o que é, como funciona, onde está. Sem histórico de como se chegou lá (isso
-  fica nas ADRs e nos commits).
-- Links relativos entre documentos. Referência a código por caminho do arquivo.
-- Informação externa sujeita a mudança (frequências, estado operacional de satélites, licenças) leva
-  a fonte e a data de verificação.
-- Estimativas e dados demonstrativos são identificados como tais.
-- Identidade neutra: sem referências a ferramentas automatizadas ou agentes de desenvolvimento.
+- English; file names in English, lowercase, hyphen-separated.
+- Direct and verifiable: what it is, how it works, where it is. No history of how it got there (that
+  belongs in the ADRs and in the commits).
+- Relative links between documents. References to code by file path.
+- External information subject to change (frequencies, operational status of satellites, licenses)
+  carries the source and the verification date.
+- Estimates and demonstrative data are identified as such.
+- Neutral identity: no references to automated tools or development agents.
 
-## Quando documentar
+## When to document
 
-Toda implementação ou alteração atualiza, na mesma tarefa: o documento do módulo (`docs/modules/`),
-o contrato afetado, o guia do usuário quando algo visível ao operador mudar, e os índices.
+Every implementation or change updates, in the same task: the module document (`docs/modules/`), the
+affected contract, the user guide when something visible to the operator changes, and the indexes.
 
-## Documentação de usuário
+## User documentation
 
-Em `docs/user-guide/`, escrita para quem não programa. Deve cobrir: instalação, primeiro acesso,
-configuração inicial, conexão do SDR, configuração da frequência, ativação do Bias-T, configuração
-de satélites, apontamento da antena, recepção, visualização e processamento de imagens,
-administração e solução de problemas.
+In `docs/user-guide/`, written in English for operators who do not program. It must cover:
+installation, first access, initial configuration, SDR connection, frequency configuration, Bias-T
+activation, satellite configuration, antenna pointing, reception, image viewing and processing,
+administration and troubleshooting.
 
-## Consulta
+## Lookup
 
-Antes de implementar: `AGENTS.md` → `tasks/INDEX.md` → `docs/INDEX.md` → documentos relevantes.
-Abrir somente o necessário. Sem buscas globais sem justificativa técnica.
+Before implementing: `AGENTS.md` → `tasks/INDEX.md` → `docs/INDEX.md` → relevant documents.
+Open only what is necessary. No global searches without a technical justification.

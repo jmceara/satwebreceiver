@@ -1,36 +1,36 @@
-# ADR-002 — Monólito modular em workspace Cargo
+# ADR-002 — Modular monolith in a Cargo workspace
 
-- **Estado:** Aceita
-- **Data:** 2026-11-10
+- **Status:** Accepted
+- **Date:** 2026-11-10
 
-## Contexto
+## Context
 
-A estação roda em uma única máquina, muitas vezes um Raspberry Pi 3 com 1 GB de memória. O sistema
-tem 17 módulos com responsabilidades distintas e precisa evoluir por anos sem reescritas, com
-tarefas pequenas e independentes.
+The station runs on a single machine, often a Raspberry Pi 3 with 1 GB of memory. The system has 17
+modules with distinct responsibilities and needs to evolve for years without rewrites, with small,
+independent tasks.
 
-## Decisão
+## Decision
 
-- Um único processo e um único binário.
-- Workspace Cargo com um crate por módulo ([../modules.md](../modules.md)). O limite de crate impõe
-  em tempo de compilação a direção das dependências e a visibilidade dos contratos.
-- Camadas com dependências apenas para baixo; o crate binário é a única raiz de composição.
-- Plugins de protocolo são crates internos compilados com a aplicação, registrados na raiz de
-  composição, com contrato de metadados versionado. Sem carregamento dinâmico de bibliotecas até
-  existir necessidade real.
-- Microserviços só com necessidade comprovada e nova ADR.
+- A single process and a single binary.
+- Cargo workspace with one crate per module ([../modules.md](../modules.md)). The crate boundary
+  enforces at compile time the direction of dependencies and the visibility of contracts.
+- Layers with dependencies only downward; the binary crate is the only composition root.
+- Protocol plugins are internal crates compiled with the application, registered in the composition
+  root, with a versioned metadata contract. No dynamic library loading until there is a real need.
+- Microservices only with a proven need and a new ADR.
 
-## Consequências
+## Consequences
 
-- Implantação simples (um executável) e comunicação entre módulos sem serialização.
-- Uma falha grave em qualquer módulo afeta o processo; por isso o isolamento de falhas é feito por
-  threads, filas e tratamento de erros ([../data-flow.md](../data-flow.md)), e a recuperação após
-  encerramento inesperado é requisito.
-- Tempo de compilação cresce com o número de crates; mitigado por compilação incremental.
+- Simple deployment (one executable) and communication between modules without serialization.
+- A serious failure in any module affects the process; therefore failure isolation is done through
+  threads, queues and error handling ([../data-flow.md](../data-flow.md)), and recovery after an
+  unexpected shutdown is a requirement.
+- Compile time grows with the number of crates; mitigated by incremental compilation.
 
-## Alternativas consideradas
+## Alternatives considered
 
-- Crate único com módulos: mais simples, mas não impede dependências circulares nem acesso indevido
-  a estruturas internas.
-- Processos separados (aquisição × aplicação): isolaria falhas, mas adiciona IPC, cópia de amostras e
-  complexidade operacional em hardware limitado. Pode ser reavaliado se medições mostrarem necessidade.
+- Single crate with modules: simpler, but does not prevent circular dependencies or improper access
+  to internal structures.
+- Separate processes (acquisition × application): would isolate failures, but adds IPC, sample
+  copying and operational complexity on limited hardware. Can be reassessed if measurements show a
+  need.

@@ -1,12 +1,12 @@
-# Segurança — índice
+# Security — index
 
-| Documento | Finalidade | Consultar quando |
+| Document | Purpose | Consult when |
 |---|---|---|
-| [baseline.md](baseline.md) | Controles obrigatórios desde a fundação | Em toda tarefa que exponha API, trate arquivos, credenciais, rede ou logs |
+| [baseline.md](baseline.md) | Controls that are mandatory since the foundation | In every task that exposes an API or handles files, credentials, network or logs |
 
-Planejados: `threat-model.md` (tarefa 008); `hardening.md`, `authentication.md` e
-`network-security.md` (tarefa 008 em versão inicial; aprofundados na Fase 12, L106–L115).
+Planned: `threat-model.md` (task 008); `hardening.md`, `authentication.md` and
+`network-security.md` (task 008 in an initial version; deepened in Phase 12, L106–L115).
 
-Relações: persistência de segredos em
+Related: persistence of secrets in
 [../architecture/decisions/ADR-006-persistence.md](../architecture/decisions/ADR-006-persistence.md);
-auditoria de dependências em [../development/testing.md](../development/testing.md).
+dependency audit in [../development/testing.md](../development/testing.md).

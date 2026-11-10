@@ -1,27 +1,27 @@
-# Requisitos — dashboard e monitoramento
+# Requirements — dashboard and monitoring
 
-O dashboard apresenta informações **reais** da estação. Estimativas não são apresentadas como
-medições sem identificação explícita. Informação ainda indisponível aparece como indisponível.
+The dashboard presents **real** information from the station. Estimates are not presented as
+measurements without explicit identification. Information not yet available appears as unavailable.
 
-## Informações gerais
+## General information
 
-Estado do sistema; tempo de funcionamento; CPU; memória; temperatura; armazenamento; espaço
-disponível; sistema operacional; modelo do hardware; versão do software.
+System state; uptime; CPU; memory; temperature; storage; available space; operating system;
+hardware model; software version.
 
-## Informações do SDR
+## SDR information
 
-Dispositivo conectado; fabricante; modelo; frequência; sample rate; ganho; AGC; Bias-T; estado da
-recepção; SNR; RSSI (quando disponível ou calculado); qualidade do sinal; perda de amostras.
+Connected device; manufacturer; model; frequency; sample rate; gain; AGC; Bias-T; reception state;
+SNR; RSSI (when available or calculated); signal quality; sample loss.
 
-## Informações do processamento
+## Processing information
 
-Satélite selecionado; pipeline ativo; taxa de processamento; pacotes recebidos; pacotes perdidos;
-erros de decodificação; arquivos reconstruídos; imagens recebidas; última recepção.
+Selected satellite; active pipeline; processing rate; packets received; packets lost; decoding
+errors; reconstructed files; images received; last reception.
 
-## Entrega progressiva
+## Progressive delivery
 
-- Fase 2 (L013): dashboard inicial com as informações gerais que o backend já fornecer.
-- Fase 3 (L021–L023): monitoramento do sistema, CPU, memória e armazenamento.
-- Fase 4 em diante: bloco do SDR. Fase 7 em diante: bloco do processamento.
+- Phase 2 (L013): initial dashboard with the general information the backend already provides.
+- Phase 3 (L021–L023): monitoring of the system, CPU, memory, and storage.
+- Phase 4 onward: SDR block. Phase 7 onward: processing block.
 
-Blocos cujos dados ainda não existem aparecem com o estado `Not Implemented`.
+Blocks whose data does not exist yet appear with the `Not Implemented` state.

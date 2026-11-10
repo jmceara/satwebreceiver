@@ -1,30 +1,30 @@
-# Requisitos — configuração JSON
+# Requirements — JSON configuration
 
-## Arquivo principal
+## Main file
 
-Todas as configurações principais ficam em um arquivo JSON com o nome do projeto:
+All main settings are kept in a JSON file named after the project:
 `satwebreceiver.json` ([ADR-001](../architecture/decisions/ADR-001-project-identity.md)).
 
-## Seções
+## Sections
 
 General, Network, Interface, Security, SDR, Satellites, Antenna, Pipelines, Processing, Storage,
 Images, Monitoring, Plugins.
 
-## Interface de configuração
+## Configuration interface
 
-Todas as opções operacionais suportadas são administráveis pela interface web. Implementar:
-validação; valores padrão; migração de esquema; backup; restauração; validação antes de salvar;
-escrita atômica; recuperação de configurações inválidas.
+All supported operational options can be administered through the web interface. Implement:
+validation; default values; schema migration; backup; restore; validation before saving; atomic
+write; recovery from invalid configurations.
 
-## Segurança
+## Security
 
-Senhas e segredos não são armazenados em texto puro no arquivo JSON. Credenciais usam mecanismo
-apropriado de armazenamento ([../security/baseline.md](../security/baseline.md)).
+Passwords and secrets are not stored in plain text in the JSON file. Credentials use an appropriate
+storage mechanism ([../security/baseline.md](../security/baseline.md)).
 
-## Persistência
+## Persistence
 
-- O arquivo JSON é a fonte principal das configurações.
-- O SQLite pode armazenar metadados, históricos, estatísticas, índices e informações operacionais.
-- O banco de dados não substitui o arquivo de configuração principal.
+- The JSON file is the main source of the settings.
+- SQLite may store metadata, histories, statistics, indexes, and operational information.
+- The database does not replace the main configuration file.
 
-Decisão: [ADR-006](../architecture/decisions/ADR-006-persistence.md).
+Decision: [ADR-006](../architecture/decisions/ADR-006-persistence.md).
