@@ -1,0 +1,13 @@
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.sqlite binary
+*.iq binary
+*.cf32 binary
+*.cs16 binary
+*.cu8 binary
+*.sigmf-data binary
+*.lrit binary

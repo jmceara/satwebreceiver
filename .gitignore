@@ -1,0 +1,37 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Frontend
+node_modules/
+/frontend/dist/
+*.tsbuildinfo
+
+# Dados de execução (configuração local, banco, logs, produtos recebidos)
+/satwebreceiver.json
+/satwebreceiver.json.bak*
+/data/
+/logs/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Gravações IQ (grandes; conjuntos de referência seguem a política de docs/development/testing.md)
+*.iq
+*.cf32
+*.cs16
+*.cu8
+*.sigmf-data
+
+# Segredos
+.env
+.env.*
+*.pem
+*.key
+
+# Editor e sistema
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
