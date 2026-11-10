@@ -1,15 +1,18 @@
 # Architecture — modules
 
-The 17 modules, their responsibilities and what they may depend on. Initial version: the contract
-signatures (traits, types, events) are defined in task 002 and then maintained in `docs/modules/`.
+The 17 modules, their responsibilities, what they may depend on and their conceptual contracts.
+Signatures are defined by the implementation tasks and maintained in `docs/modules/`.
 
-The crate names are the initial proposal (`swr-` from SatWebReceiver); task 002 confirms them.
+## Modules and crates
+
+Crate names are confirmed. Each module crate lives in `crates/<crate>`; the binary crate lives in
+`crates/app`.
 
 | # | Module | Crate | Layer | Responsibility | May depend on |
 |---|---|---|---|---|---|
-| 1 | Application Core | `swr-core` | 0 | Shared types, errors, standard states, event bus, platform identification | — |
+| 1 | Application Core | `swr-core` | 0 | Shared types, errors, standard states, event bus, metrics, sample path primitives, platform identification | — |
 | 2 | SDR Hardware Abstraction Layer | `swr-sdr-hal` | 2 | Single SDR device contract, per-device drivers and IQ file source (playback) | core |
-| 3 | Device Manager | `swr-device` | 2 | Discovery, exclusive device ownership, reconnection, state | core, sdr-hal, config |
+| 3 | Device Manager | `swr-device` | 2 | Discovery, exclusive device ownership, acquisition thread, reconnection, state | core, sdr-hal, config |
 | 4 | Signal Processing Engine | `swr-dsp` | 2 | Independent, testable DSP blocks; FFT; IQ recording | core |
 | 5 | Satellite Manager | `swr-satellite` | 3 | Versioned satellite profiles and their selection | core, config |
 | 6 | Plugin Manager | `swr-plugin` | 3 | Registry of internal plugins and their metadata | core |
@@ -32,15 +35,107 @@ modules and connects them at startup.
 
 - Only downward or within the same layer, and only according to the "May depend on" column.
   A new dependency requires updating this table in the same change.
-- Communication between modules of the same layer that cannot reference each other happens through
-  `swr-core` events or through injection done in the composition root.
+- Communication between modules that cannot reference each other happens through `swr-core`
+  primitives (events, metrics, queues, product descriptor) or through interfaces injected by the
+  composition root ([ADR-013](decisions/ADR-013-runtime-agnostic-core.md)).
 - Only `swr-sdr-hal` contains SDR driver FFI. Only `swr-device` opens devices.
-- Only `swr-storage` opens the SQLite database. Only `swr-config` reads and writes the configuration
-  JSON.
+- Only `swr-storage` opens the SQLite database and decides file locations. Only `swr-config` reads
+  and writes the configuration JSON.
 - Only `swr-api` knows HTTP and WebSocket.
-- Protocol plugins (GOES HRIT and the following ones) live in their own crates
-  (`swr-plugin-<protocol>`), depend on `core`, `dsp`, `decoder` and `plugin`, and are registered in
-  the composition root.
+- Modules emit log records through the `tracing` facade (a library, not a module dependency);
+  `swr-logging` installs the subscriber that stores them.
+- Protocol plugins live in their own crates (`swr-plugin-<protocol>`, first: `swr-plugin-goes-hrit`),
+  depend on `core`, `dsp`, `decoder` and `plugin`, and are registered in the composition root.
+
+## Conceptual contracts
+
+For each module: what it **provides**, what it **receives** and the **events** it publishes. All
+modules expose a state report per component and register their metrics
+([core-concepts.md](core-concepts.md)). Threads: [threading.md](threading.md).
+
+**`swr-core`** — Provides the concepts of [core-concepts.md](core-concepts.md). Receives nothing.
+
+**`swr-config`** — Provides: load at startup (with recovery from an invalid file and backup), the
+validated typed configuration by section, validated replacement of a section (atomic write, schema
+version, migration), defaults, backup and restore. The schema of every section is plain data
+defined here, so that `swr-config` depends on no other module. Receives: file path from the
+composition root; section changes from `swr-api`. Events: configuration changed (section).
+
+**`swr-storage`** — Provides: data directory layout and path allocation (confined to the data
+directories), safe file writing (temporary + rename) through the storage writer thread, the SQLite
+database (migrations, single write connection, read connections), retention execution, free-space
+information. Receives: data directory from the composition root, retention section from
+`swr-config`, product descriptors through the product queue. Events: product stored, retention
+applied, storage warning.
+
+**`swr-logging`** — Provides: log subscriber with the categories of
+[../requirements/logging.md](../requirements/logging.md), levels, rotation with size limits, query
+of recent records by category, level and time. Receives: logging section of the configuration.
+Events: log alert (records at `Warning` or `Error`).
+
+**`swr-monitor`** — Provides: periodic snapshots of CPU (total and per named thread when the OS
+allows it), memory, temperature when available, disk usage of the data directory, and of the
+metrics registry; bounded history for charts. Receives: interval from the profile, data directory
+path from the composition root. Events: metrics snapshot, threshold warnings.
+
+**`swr-sdr-hal`** — Provides: the device contract (operations of
+[../requirements/sdr-hal.md](../requirements/sdr-hal.md)), real capabilities per device, drivers
+behind build features (native, simulated, IQ file playback). A driver writes samples into pool
+blocks handed to it and never allocates per block. Receives: commands from `swr-device` only.
+Events: none (it reports to `swr-device`).
+
+**`swr-device`** — Provides: discovery, the device list with identity, capabilities and state,
+exclusive opening, configuration commands serialized per device, the acquisition thread with its
+block pool and output queue, loss counters, reconnection. Receives: device sections of the
+configuration; commands from `swr-api`. Output: the acquisition queue and taps, connected by the
+composition root. Events: device attached/detached, device state.
+
+**`swr-dsp`** — Provides: blocks with a common shape (configure, process one block into a reused
+output buffer, reset), format conversion from each native format, DC removal, frequency
+correction, filters, resampling, demodulators, symbol synchronization; FFT engine and spectrum tap;
+IQ recorder writing to a destination allocated by `swr-storage` and injected by the composition
+root. Receives: sample blocks. Events: spectrum frame; recording started/stopped.
+
+**`swr-decoder`** — Provides: protocol-independent decoding blocks (frame synchronization, error
+correction, packet layers, LRIT/HRIT file reconstruction) used by plugins; parsers validate every
+size and limit of data from the air ([../security/baseline.md](../security/baseline.md)). Receives:
+symbol or bit streams from DSP stages. Events: none directly (the pipeline publishes).
+
+**`swr-plugin`** — Provides: registry of internal plugins with versioned metadata (identifier,
+version, protocols, required capabilities, stage factory, contract version). Receives:
+registrations from the composition root. Events: none.
+
+**`swr-satellite`** — Provides: versioned satellite profiles (frequencies, protocol, plugin,
+default parameters) and the active selection. Receives: profile files and the satellite section of
+the configuration. Events: active satellite changed.
+
+**`swr-pipeline`** — Provides: assembly of a pipeline from a satellite profile and a plugin's
+stages, execution on the signal and decode segments, start/stop, states, per-stage metrics, error
+isolation and restart, product output as product descriptors on the product queue. Receives: the
+acquisition queue of a device and the selected profile, injected by the composition root. Events:
+pipeline state, product completed.
+
+**`swr-image-proc`** — Provides: enhancement and composition operations that read an original and
+write a derived version with its parameters recorded; image worker jobs. Receives: jobs from
+`swr-image` and `swr-api`. Events: job finished.
+
+**`swr-image`** — Provides: index of images and products (from stored product descriptors), query
+by satellite, channel, time and completeness; thumbnails; access to originals and derived
+versions. Receives: product stored events. Events: image indexed.
+
+**`swr-auth`** — Provides: users, password hashing, sessions, permission checks (milestone M4).
+Receives: credential storage from `swr-storage`, policy from `swr-config`. Events: security
+events (sign-in, failure, lockout) for the Security log category.
+
+**`swr-api`** — Provides: REST endpoints and WebSocket channels following
+[api-conventions.md](api-conventions.md); serves the embedded frontend. Receives: references to the
+service interfaces of layers 0–3 and `swr-auth`, injected by the composition root; subscribes to
+the event bus to feed channels. Events: none of its own besides connection counters.
+
+**Frontend** — Consumes only the Web API ([api-conventions.md](api-conventions.md)).
+
+Modules of Phases 4 onward are described here only to the level needed by Phases 1–3 and by the
+thread map; their tasks refine them in `docs/modules/`.
 
 ## Stable contracts
 

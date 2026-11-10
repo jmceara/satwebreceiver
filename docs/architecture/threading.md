@@ -1,0 +1,97 @@
+# Architecture — threading model
+
+Where each stage of the [data flow](data-flow.md) runs, with which priority, and how the execution
+contexts talk to each other. Basis: [ADR-003](decisions/ADR-003-acquisition-processing-separation.md),
+[ADR-004](decisions/ADR-004-technology-stack.md) and
+[ADR-013](decisions/ADR-013-runtime-agnostic-core.md). Sizing values come from the performance
+profile ([../requirements/platforms.md](../requirements/platforms.md); catalog by task 153).
+
+## Thread map
+
+| Context | Count | Owner | Runs | Never does |
+|---|---|---|---|---|
+| **Acquisition** | 1 per streaming device | `swr-device` (thread), `swr-sdr-hal` (driver code) | Driver read loop or driver callback; copy into a pool block; enqueue; update loss counters | Allocate, log per block, disk or network I/O, take a lock shared with another context, wait for a consumer |
+| **Signal segment** | 1 per running pipeline | `swr-pipeline` | Format conversion, DC removal, frequency correction, filtering, resampling, demodulation, symbol synchronization | Disk or network I/O, wait on the Tokio runtime |
+| **Decode segment** | 1 per running pipeline | `swr-pipeline` (stages from plugins) | Frame synchronization, error correction, packet decoding, LRIT/HRIT reconstruction in memory | Disk or network I/O (products leave through the product queue) |
+| **Spectrum tap** | 1 per device with spectrum subscribers | `swr-dsp` | Decimated copies of blocks → FFT → frames for the event bus | Hold a block the pool needs; publish faster than the configured rate |
+| **IQ recorder** | 1 per active recording | `swr-dsp` | Write received blocks to the recording file | Delay acquisition (it is a lossy subscriber with its own counter) |
+| **Storage writer** | 1 | `swr-storage` | Product files (temporary + rename), SQLite writes (single write connection) | Run code of other modules |
+| **Image workers** | profile value (≥ 1) | `swr-image-proc` / `swr-image` | Thumbnails, enhancement, composition jobs from a bounded job queue | Modify originals |
+| **Log writer** | 1 | `swr-logging` | Format and write log records, rotation | Block a producer (full queue = counted drop) |
+| **Tokio runtime** | profile value | `crates/app` (created), all async modules | HTTP, WebSocket, configuration I/O, monitoring sampling, timers, event fan-out to clients | CPU-heavy work, blocking calls outside `spawn_blocking` |
+| **Tokio blocking pool** | bounded, profile value | Tokio | Short blocking calls: SQLite reads (read connections), file reads, OS queries, SDR control commands | Long-running loops (those get a dedicated thread) |
+
+When a driver library owns the streaming thread and delivers samples by callback (libairspy,
+librtlsdr asynchronous mode), that callback **is** the acquisition context and follows the same
+rules. Only one of the two forms exists per device.
+
+Splitting a pipeline into a signal segment and a decode segment is the default. A profile may merge
+both segments into one thread (limited hardware) or a plugin may declare more segments; the total is
+capped by the profile's DSP worker count. Stages inside a segment run sequentially on the same block.
+
+## Priorities
+
+Priorities follow the [degradation order](data-flow.md#controlled-degradation):
+
+1. Acquisition — requests an elevated OS priority, best effort. Failure to obtain it is logged once
+   as `Warning` and reception continues. The service is not given extra privileges for this by
+   default ([../security/baseline.md](../security/baseline.md), least privilege).
+2. Signal and decode segments — normal priority.
+3. Storage writer — normal priority.
+4. Tokio runtime, log writer — normal priority.
+5. Spectrum tap, IQ recorder, image workers — lowered priority where the OS allows it without
+   privileges.
+
+No thread is pinned to a CPU by default. A profile may enable pinning of the acquisition thread
+after a measurement shows a gain (Phase 13).
+
+## Communication between contexts
+
+| From → To | Mechanism | When full |
+|---|---|---|
+| Acquisition → signal segment | Bounded single-producer queue of pool blocks (`swr-core`) | Block dropped; `Sample Loss` and `Buffer Overrun` incremented; next delivered block flagged with a gap |
+| Acquisition → spectrum tap, IQ recorder | Bounded lossy queue per subscriber | Block skipped for that subscriber; its own counter incremented |
+| Signal → decode segment | Bounded blocking queue | Signal segment waits (backpressure) |
+| Decode segment → storage writer | Bounded product queue | Decode segment waits (backpressure); acquisition keeps dropping only if the backlog reaches the processing queue |
+| Any context → Tokio | `swr-core` event bus (publish never blocks) | Oldest event dropped per subscriber and counted |
+| Tokio → dedicated thread | Bounded command queue owned by the thread; reply through a one-shot channel | Command refused with the `temporarily unavailable` error class |
+| Any context → Monitoring | `swr-core` metrics registry (atomic counters and gauges) | Not applicable (no queue) |
+
+Rules:
+
+- Pool blocks return to the pool when the last holder releases them; a consumer that keeps a block
+  reduces the free count and shows as `Buffer Underrun` pressure, never as an allocation.
+- A dedicated thread never calls into the Tokio runtime and waits (no `block_on`). A Tokio task
+  never waits on a blocking queue; it uses the asynchronous side of the primitive or
+  `spawn_blocking`.
+- SDR control commands (frequency, gain, Bias-T) run outside the acquisition context, serialized
+  per device by `swr-device`. The acquisition context does not take the lock that serializes them.
+- Every thread is named (`swr-acq-<device>`, `swr-sig-<pipeline>`, `swr-dec-<pipeline>`,
+  `swr-fft-<device>`, `swr-rec-<device>`, `swr-storage`, `swr-img-<n>`, `swr-log`,
+  `swr-tokio-<n>`) so that monitoring and diagnostics can attribute CPU time.
+
+## Tokio runtime
+
+Created by the composition root (task 014): multi-threaded runtime, worker threads and blocking pool
+limit taken from the profile. Initial values until task 153 measures them:
+
+| Parameter | Raspberry Pi 3 | Raspberry Pi 4 / 5 | Linux and Windows computers |
+|---|---|---|---|
+| Worker threads | 1 | 2 | `min(4, logical cores / 2)`, at least 1 |
+| Blocking pool limit | 8 | 16 | 32 |
+
+These are starting values, not measured ones; task 153 replaces them with the profile catalog.
+
+## Profile parameters
+
+Defined per profile by task 153 and overridable within hard limits: block size (samples) and pool
+block count; capacity of each queue in the table above; whether the pipeline segments are merged;
+DSP worker count; FFT size limit and frame rate; image worker count; Tokio worker threads and
+blocking pool limit; per-client WebSocket queue capacity; monitoring and interface update intervals.
+
+## Shutdown order
+
+Reverse of the data flow, within the timeout of task 014: stop accepting API requests → close
+WebSocket clients → stop acquisition (drivers stop streaming) → drain and stop the pipeline segments
+→ flush and stop the storage writer → stop image workers → stop the Tokio runtime → flush the log
+writer last.
