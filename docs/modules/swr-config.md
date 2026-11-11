@@ -25,6 +25,14 @@ layer and state. It returns no sample data.
 Implemented by task(s) 017 (loading), 027, 028, 029, 030. Errors, events and the module traits are added by the tasks that own
 them.
 
+## Errors
+
+Error type `ConfigError` (`src/error.rs`), convertible into `swr_core::Error`.
+
+| Code | Class | Meaning |
+|---|---|---|
+| `config.not_implemented` | `not_implemented` | The module does not exist yet in this version |
+
 ## Tests
 
 `cargo test -p swr-config`: the descriptor reports the right identifier, layer and `Not Implemented`.

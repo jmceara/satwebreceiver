@@ -7,11 +7,40 @@ mod datadir;
 mod exit;
 mod lifecycle;
 mod modules;
+mod panic_hook;
 mod run;
 mod signals;
 
+use std::panic::{self, AssertUnwindSafe};
 use std::process::ExitCode;
 
+/// Runs `f`; a panic that reaches the top level becomes the fatal exit status.
+fn guarded(f: impl FnOnce() -> exit::ExitStatus) -> exit::ExitStatus {
+    panic::catch_unwind(AssertUnwindSafe(f)).unwrap_or(exit::ExitStatus::Fatal)
+}
+
 fn main() -> ExitCode {
-    ExitCode::from(run::run(std::env::args_os().skip(1)).code())
+    panic_hook::install();
+    let status = guarded(|| run::run(std::env::args_os().skip(1)));
+    ExitCode::from(status.code())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use exit::ExitStatus;
+
+    #[test]
+    fn panic_at_top_level_maps_to_the_fatal_exit_code() {
+        let status = guarded(|| {
+            panic!("deliberate test panic");
+        });
+        assert_eq!(status, ExitStatus::Fatal);
+        assert_ne!(status.code(), 0);
+    }
+
+    #[test]
+    fn normal_status_passes_through() {
+        assert_eq!(guarded(|| ExitStatus::Usage), ExitStatus::Usage);
+    }
 }

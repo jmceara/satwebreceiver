@@ -49,6 +49,27 @@ pub enum ConfigError {
 }
 ```
 
+Each module error converts into the common `swr_core::Error` at the public boundary, through a
+`From` implementation that chooses the stable code, the class and the safe operator message and keeps
+the original error as the cause (real example: `crates/swr-config/src/error.rs`):
+
+```rust
+impl From<ConfigError> for swr_core::Error {
+    fn from(error: ConfigError) -> Self {
+        swr_core::Error::new("config", error.code(), error.class(), error.safe_message())
+            .with_source(error)
+    }
+}
+```
+
+Rules: the operator message is fixed English text with no path, identifier or secret; paths and
+internal detail go in `with_detail` or in the cause, which only the log reads; values that are
+secret are wrapped in `swr_core::Sensitive`; codes are `<module>.<snake_case_name>`, listed in the
+crate's `ERROR_CODES` and never reused (a workspace test checks uniqueness); no `unwrap`, `expect`,
+`panic!` or `dbg!` outside tests (workspace lints); `anyhow`-style catch-all errors are not used in
+library crates. Code on the critical reception paths does not create errors: it counts them and the
+count is reported outside the path.
+
 ## `unsafe`
 
 Denied by the workspace lint. Allowed only in FFI bindings and measured hot spots, with a local

@@ -26,6 +26,14 @@ visible. Task 015 replaces the body of `init()` without changing the call.
 Implemented by task(s) 015. Errors, events and the module traits are added by the tasks that own
 them.
 
+## Errors
+
+Error type `LoggingError` (`src/error.rs`), convertible into `swr_core::Error`.
+
+| Code | Class | Meaning |
+|---|---|---|
+| `logging.not_implemented` | `not_implemented` | The module does not exist yet in this version |
+
 ## Tests
 
 `cargo test -p swr-logging`: the descriptor reports the right identifier, layer and `Not Implemented`.

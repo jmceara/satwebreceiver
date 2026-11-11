@@ -2,10 +2,14 @@
 
 //! Shared foundation of `SatWebReceiver` (layer 0, no workspace dependencies).
 
+mod error;
+mod redact;
 mod service;
 mod shutdown;
 mod state;
 
+pub use error::{Error, ErrorClass, FieldError, is_valid_code};
+pub use redact::{REDACTED, Sensitive};
 pub use service::{Service, ServiceError};
 pub use shutdown::ShutdownSignal;
 pub use state::{ModuleDescriptor, StandardState, StateReason};

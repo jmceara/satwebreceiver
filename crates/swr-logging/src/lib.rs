@@ -6,6 +6,10 @@
 //!
 //! Not implemented yet beyond a minimal console output (task 015 replaces its body).
 
+mod error;
+
+pub use error::{ERROR_CODES, LoggingError};
+
 use swr_core::{ModuleDescriptor, StandardState};
 
 /// Installs the global log subscriber: console output, level from `RUST_LOG`, default `info`.

@@ -6,6 +6,10 @@
 //!
 //! Not implemented yet: the crate only reports its module descriptor.
 
+mod error;
+
+pub use error::{ConfigError, ERROR_CODES};
+
 use swr_core::{ModuleDescriptor, StandardState};
 
 /// Module descriptor of this crate.

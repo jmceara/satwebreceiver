@@ -71,6 +71,13 @@ at least 1; blocking pool limit 32. These are the initial values of
 [threading.md](../architecture/threading.md) for computers; the Raspberry Pi values come with the
 performance profiles of task 153.
 
+## Panics
+
+`panic_hook::install()` runs first in `main`. The hook records every panic as an error event (thread,
+location, message) and then delegates to the previous hook; it does not try to continue. A panic that
+reaches the top level of `main` is caught and returned as exit code 1 (fatal). Panics in other
+threads follow the isolation rules of [data-flow.md](../architecture/data-flow.md).
+
 ## Tests
 
 `cargo test -p satwebreceiver`: argument parsing, exit code uniqueness, data directory creation and

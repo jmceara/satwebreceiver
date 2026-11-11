@@ -25,6 +25,14 @@ layer and state. It returns no sample data.
 Implemented by task(s) M4 tasks (authentication, authorization, sessions). Errors, events and the module traits are added by the tasks that own
 them.
 
+## Errors
+
+Error type `AuthError` (`src/error.rs`), convertible into `swr_core::Error`.
+
+| Code | Class | Meaning |
+|---|---|---|
+| `auth.not_implemented` | `not_implemented` | The module does not exist yet in this version |
+
 ## Tests
 
 `cargo test -p swr-auth`: the descriptor reports the right identifier, layer and `Not Implemented`.
