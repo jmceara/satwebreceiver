@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Portions derived from fearp/laravel-fearp-theme (gerencia_eventos repository, commit a269c80,
+ * resources/css/components/toast.css), Copyright (c) Jonis Maurin Ceará, MIT.
+ * Modifications: comments translated, spacing mapped to tokens, role stripe and icon for the four
+ * roles (info, success, attention, error), live-region groups, dismiss button. */
+
+/* Toasts stacked in the bottom-right corner, with a colored stripe on the left. The icon repeats
+   the role, so it is not communicated by color alone. Tokens only. */
+.toast-stack {
+  position: fixed; right: var(--space-6); bottom: var(--space-6); z-index: 80;
+  display: flex; flex-direction: column; gap: var(--space-2); width: min(380px, calc(100vw - 2 * var(--space-4)));
+  pointer-events: none;
+}
+.toast-group { display: flex; flex-direction: column; gap: var(--space-2); }
+.toast {
+  pointer-events: auto; display: flex; align-items: center; gap: var(--space-3); background: var(--surface);
+  border: 1px solid var(--border); border-left: 3px solid var(--acc-success); color: var(--text);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow-lg); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); font-size: 14px;
+}
+.toast > .icon { width: 18px; height: 18px; flex: none; color: var(--acc-success-fg); }
+.toast.info { border-left-color: var(--acc-info); }
+.toast.info > .icon { color: var(--acc-info-fg); }
+.toast.attention { border-left-color: var(--acc-attention); }
+.toast.attention > .icon { color: var(--acc-attention-fg); }
+.toast.error { border-left-color: var(--acc-error); }
+.toast.error > .icon { color: var(--acc-error-fg); }
+.toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-close {
+  border: 0; background: none; color: var(--text-muted); cursor: pointer; padding: var(--space-1); display: inline-flex;
+  border-radius: var(--radius-sm);
+}
+.toast-close:hover { color: var(--text); background: var(--surface-2); }
+.toast-close:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.toast-close .icon { width: 16px; height: 16px; }
+@media (max-width: 560px) { .toast-stack { right: var(--space-4); bottom: var(--space-4); } }

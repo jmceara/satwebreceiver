@@ -9,16 +9,16 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { PermissionsProvider } from '../app/permissions';
 import { routes } from '../app/routes';
 import { applyTheme } from '../app/theme';
-import { I18nProvider } from '../i18n/I18nProvider';
 import { accessibilityViolations } from '../test/axe';
 import { installMatchMedia, setNarrow } from '../test/matchMedia';
 import { MENU_STORAGE_KEY, parseCollapsed } from './menuState';
+import { TestProviders } from '../test/providers';
 
 function renderAt(path = '/', granted?: ReadonlySet<string>) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const app = <RouterProvider router={router} />;
   const view = render(
-    <I18nProvider>{granted === undefined ? app : <PermissionsProvider granted={granted}>{app}</PermissionsProvider>}</I18nProvider>,
+    <TestProviders>{granted === undefined ? app : <PermissionsProvider granted={granted}>{app}</PermissionsProvider>}</TestProviders>,
   );
   return { router, ...view };
 }

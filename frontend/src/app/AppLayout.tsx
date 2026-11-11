@@ -3,7 +3,9 @@
 import { useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router';
 
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useI18n } from '../i18n/useI18n';
+import { ConnectionIndicator } from '../layout/ConnectionIndicator';
 import { useMenuCollapsed } from '../layout/menuState';
 import { usePageMeta } from '../layout/pageMeta';
 import { Rail } from '../layout/Rail';
@@ -44,9 +46,12 @@ export function AppLayout() {
       crumbs={meta?.crumbs ?? []}
       mainRef={mainRef}
       menuCollapsed={collapsed}
+      topBarEnd={<ConnectionIndicator />}
       menu={<Rail collapsed={collapsed} canCollapse={!drawer} onToggle={toggleCollapsed} />}
     >
-      <Outlet />
+      <ErrorBoundary resetKey={pathname}>
+        <Outlet />
+      </ErrorBoundary>
     </Shell>
   );
 }

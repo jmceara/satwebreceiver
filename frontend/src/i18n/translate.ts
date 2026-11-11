@@ -10,6 +10,8 @@ export type TranslationValues = Readonly<Record<string, string | number>>;
 export interface Translator {
   /** Text of a key in the selected language, with the values interpolated. */
   readonly t: (key: TranslationKey, values?: TranslationValues) => string;
+  /** Whether the selected language has a text for the key (no fallback is applied). */
+  readonly has: (key: string) => boolean;
   /** Text for an error code of the API (`errors.<code>`), or the generic message for an unknown code. */
   readonly translateError: (code: string) => string;
 }
@@ -79,5 +81,5 @@ export function createTranslator({
     return own.has(key) ? t(key as TranslationKey) : t('errors.unknown');
   }
 
-  return { t, translateError };
+  return { t, has: (key) => own.has(key), translateError };
 }

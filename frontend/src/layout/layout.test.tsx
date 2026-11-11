@@ -8,11 +8,11 @@ import { RouterProvider } from 'react-router/dom';
 
 import { AppLayout } from '../app/AppLayout';
 import { routes } from '../app/routes';
-import { I18nProvider } from '../i18n/I18nProvider';
 import { accessibilityViolations } from '../test/axe';
 import type { RouteHandle } from './pageMeta';
 import { PageHeader } from './PageHeader';
 import { Shell } from './Shell';
+import { TestProviders } from '../test/providers';
 
 let narrow = false;
 const listeners = new Set<() => void>();
@@ -51,7 +51,7 @@ afterEach(() => {
 
 function ShellHarness() {
   return (
-    <I18nProvider>
+    <TestProviders>
       <MemoryRouter>
         <Shell
           crumbs={[{ labelKey: 'modules.dashboard' }]}
@@ -61,7 +61,7 @@ function ShellHarness() {
           <PageHeader title="Page" />
         </Shell>
       </MemoryRouter>
-    </I18nProvider>
+    </TestProviders>
   );
 }
 
@@ -81,9 +81,9 @@ function renderApp(path = '/') {
   ];
   const router = createMemoryRouter(testRoutes, { initialEntries: [path] });
   render(
-    <I18nProvider>
+    <TestProviders>
       <RouterProvider router={router} />
-    </I18nProvider>,
+    </TestProviders>,
   );
   return router;
 }
@@ -121,13 +121,13 @@ describe('Shell', () => {
 
   it('supports the collapsed menu width', () => {
     const { container } = render(
-      <I18nProvider>
+      <TestProviders>
         <MemoryRouter>
           <Shell crumbs={[]} menuCollapsed>
             <p>Body</p>
           </Shell>
         </MemoryRouter>
-      </I18nProvider>,
+      </TestProviders>,
     );
     expect(container.querySelector('.app-shell')).toHaveClass('menu-collapsed');
   });

@@ -17,13 +17,18 @@ exist yet. Implemented components live in `frontend/src/components/` ([frontend.
 | Switch | `switch` | On/off (AGC, Bias-T) | Implemented (task 020): `Switch` |
 | Badge and chip | `badge`, `chip` | States and markings | Implemented (task 020): `Badge`, `Chip` |
 | Alert | `alert info\|success\|attention\|error` | Inline notice | Implemented (task 020): `Alert` |
-| Toast | `toast-stack`, `toast` | Action confirmation, transient error | Planned (L016) |
+| Toast | `toast-stack`, `toast` | Action confirmation, transient error | Implemented (task 026): `ToastProvider`, `useToast` |
 | Modal and confirmation | `modal`, `modal-backdrop`, `confirm-*` | Create/edit; confirm destructive action | Implemented (task 020): `Modal`, `ConfirmDialog` |
 | Tabs | `tabs`, `tab`, `section-nav` | Sections of a screen (e.g., Configuration) | Implemented (task 020): `Tabs`, `TabPanel`, `SectionNav` |
 | Stat tile | `stats`, `stat` | Dashboard numbers | Planned (L013) |
 | Meter | `meter` | CPU, memory, disk usage | Planned (L013) |
 | Data table | `table`, `table-toolbar`, `table-search`, `pager` | Listings (history, logs, images) | Planned (Phase 3) |
-| Empty state | `empty-state` | List with no items; `Not Implemented` module | Planned (L016) |
+| Empty state | `empty-state` | List with no items; `Not Implemented` module | Implemented (task 026): `EmptyState` |
+| State badge | `badge`, `state-badge`, `state-reason` | The eight standard states | Implemented (task 026): `StateBadge` |
+| Loading indicator | `loading-area`, `spinner` | Content area while data loads | Implemented (task 026): `LoadingIndicator` |
+| Error block and boundary | `alert error`, `error-block-*` | Failed request; unexpected rendering failure | Implemented (task 026): `ErrorBlock`, `ErrorBoundary` |
+| Value | `value`, `value-unit`, `value-mark` | Real-time and operational values | Implemented (task 026): `Value` |
+| Connection indicator | `connection` | Top bar: connected, reconnecting, disconnected | Implemented (task 026): `ConnectionIndicator` |
 | Icon | Stroke SVG, 24×24, `stroke: currentColor` | Menu and buttons | Implemented (task 020): `Icon` (with `lucide-react`) |
 
 ## Rules
@@ -40,7 +45,84 @@ exist yet. Implemented components live in `frontend/src/components/` ([frontend.
 - **Notifications:** toast for the result of an operator action; inline alert for a persistent
   condition of the screen; operational events of the station go to the Logs module, not to toasts.
 - **Real-time data:** a missing value appears as "—", never as zero; an estimated or demonstration
-  value carries a visible marking.
+  value carries a visible marking. The `Value` component implements it ([below](#values)).
+
+## Notifications
+
+Task 026. Three channels, one per kind of message:
+
+| Message | Channel |
+|---|---|
+| The result of an operator action (saved, deleted, failed) | Toast: `useToast().notify({ role, message })` |
+| A persistent condition of the screen | Inline `Alert` |
+| An operational event of the station | The Logs module, never a toast |
+
+- Toasts stack in the bottom-right corner (`MAX_VISIBLE_TOASTS` = 4; a new one pushes the oldest out)
+  with a stripe, an icon and a role name for `info`, `success`, `attention` and `error`.
+- A toast other than an error goes away after `TOAST_DURATION_MS` (6 s); an error stays until it is
+  dismissed. The time stops while the pointer or the focus is on the toast. The close button and Esc
+  (with focus inside the toast) dismiss it.
+- Two live regions exist from the first render: `role="status"` (polite) for results and
+  `role="alert"` (assertive) for errors. A toast never takes focus.
+
+## Loading, empty and error patterns
+
+- **Loading:** `LoadingIndicator` fills the content area (minimum height 160 px, so the layout does not
+  jump) and shows the spinner and text only after `LOADING_DELAY_MS` (300 ms); a faster answer shows
+  nothing. It is `role="status"` with `aria-busy`.
+- **Empty:** `EmptyState` (icon, title, one sentence, optional action and badge) for a list with no
+  items and for a module that does not exist yet.
+- **Error:** `ErrorBlock` shows the translated message, the request identifier and a retry button.
+  `ErrorBoundary` wraps the page outlet of the shell: an unexpected rendering failure shows a recovery
+  message and "Reload this screen", the menu and top bar keep working, and the failure goes to the
+  browser console only. Navigation clears it.
+- **Data request helper:** `useRequest(load)` (`src/api/useRequest.ts`) returns `loading`, `success`
+  or `error` with the last data kept, `reload()`, and cancels the request when the screen is left or
+  the request is superseded; a cancelled request never changes the state. `load` must be stable.
+
+## Standard state badge
+
+`StateBadge` accepts only the eight standard states ([navigation.md](navigation.md#standard-states)),
+always with the exact English name as text (never translated or abbreviated). The type requires a
+`reason` for `Warning` and `Error` and forbids it for the others. `Initializing` has an activity icon;
+`Not Implemented` has a dashed border. The text of a reason comes from `presentStateReason`.
+
+## Values
+
+`Value` presents an operational value: mono font; numbers formatted for the language; the unit written
+next to the number; "—" with the accessible name "No value available" when the value is `null` or
+`undefined` (zero is shown as zero); marks for `estimated`, `demo` and `stale`.
+
+## Connection status
+
+`ConnectionProvider` is the single source of truth: it starts the shared WebSocket connection and
+publishes `{ status, stale }` through `useConnection()`; screens never inspect the socket.
+
+| Client state | Indicator | Real-time values |
+|---|---|---|
+| `open` | Connected | Current |
+| `connecting` (first attempt) | Reconnecting | Current |
+| `reconnecting` | Reconnecting | Stale |
+| `closed` | Disconnected | Stale |
+
+The indicator is in the top bar with an icon and text; below 560 px the text is visually hidden but
+stays in the accessible name. Stale values carry the mark "outdated".
+
+## Error presentation
+
+`presentApiError(error, translator)` (`src/api/present.ts`) is the only way an error reaches the
+screen:
+
+1. The text of the code, `errors.<code>`; then the text of the class, `errorClasses.<class>`; then the
+   English `message` sent by the backend (only when it is a backend error and no key exists); then
+   `errors.unknown`.
+2. A network failure, a timeout and a server error have distinct texts (`errors.client.network_error`,
+   `errors.client.timeout`, `errors.api.internal_error`). The messages of the client's own errors are
+   developer text and are never shown.
+3. Validation problems are returned per field (`fields[field]`, the first problem of each field) for
+   the form to show next to the control.
+4. The request identifier is shown (`Request ID: …`) so the operator can find the entry in the log.
+5. Causes, stacks, status lines and exception texts are never displayed.
 
 ## New components (no equivalent in the reference)
 

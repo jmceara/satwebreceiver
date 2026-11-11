@@ -76,4 +76,5 @@ these names:
 | `Unsupported` | Not supported by this hardware or platform | Neutral badge |
 
 The state is always shown with the text, never by color alone. `Warning` and `Error` include the
-reason.
+reason. The `StateBadge` component is the only presentation of a state and enforces these rules
+([components.md](components.md#standard-state-badge)).

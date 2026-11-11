@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Patterns for what is happening: loading area, error block, state badge, value and the connection
+   indicator. Original to this project. Tokens only. */
+
+/* Loading: the area keeps a minimum height while the indicator waits for its delay. */
+.loading-area {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: 160px;
+  color: var(--text-muted); font-size: 14px;
+}
+.spinner { display: inline-flex; }
+.spinner .icon, .state-badge .badge .icon { animation: spin 1s linear infinite; }
+.spinner .icon { width: 20px; height: 20px; }
+.state-badge .badge .icon { width: 12px; height: 12px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner .icon, .state-badge .badge .icon { animation: none; } }
+
+/* Error block: message, request identifier and retry inside an alert. */
+.error-block-message, .error-block-request { margin: 0 0 var(--space-2); }
+.error-block-request { font-family: var(--font-mono); font-size: 12.5px; color: var(--text-muted); overflow-wrap: anywhere; }
+
+/* State badge: the badge plus the reason of a warning or an error. `Not Implemented` is dashed. */
+.state-badge { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.state-reason { font-size: 13px; color: var(--text-muted); }
+.badge.dashed { border-style: dashed; }
+
+/* Value: mono font, explicit unit, marks. A stale value is dimmed and carries a text mark. */
+.value { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); font-family: var(--font-mono); }
+.value-unit { color: var(--text-muted); font-size: .85em; }
+.value-missing { color: var(--text-faint); }
+.value-mark {
+  font: 700 10.5px/1 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--acc-attention-fg);
+  border: 1px solid color-mix(in srgb, var(--acc-attention) 40%, transparent); border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-2);
+}
+.value.stale .value-number, .value.stale .value-missing { opacity: .6; }
+
+/* Connection indicator (top bar). Icon and text, never color alone. */
+.connection { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--text-muted); }
+.connection .icon { width: 16px; height: 16px; }
+.connection.connected .icon { color: var(--acc-success-fg); }
+.connection.reconnecting .icon { color: var(--acc-attention-fg); }
+.connection.disconnected .icon { color: var(--acc-error-fg); }
+@media (max-width: 560px) { .connection-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }

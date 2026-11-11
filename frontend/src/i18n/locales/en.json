@@ -58,11 +58,83 @@
     "administration": "Administration"
   },
   "errors": {
-    "unknown": "Something went wrong. Try again."
+    "unknown": "Something went wrong. Try again.",
+    "api": {
+      "not_found": "The requested item was not found.",
+      "method_not_allowed": "This operation is not allowed here.",
+      "request_timeout": "The server took too long to answer. Try again.",
+      "body_too_large": "The data sent is too large.",
+      "malformed_body": "The data sent is not valid.",
+      "unsupported_media_type": "The data format sent is not supported.",
+      "precondition_required": "The item changed or its version is missing. Reload and try again.",
+      "host_not_allowed": "This address is not allowed to use the application.",
+      "origin_not_allowed": "This page is not allowed to use the application.",
+      "internal_error": "The application failed to handle the request. Try again.",
+      "not_implemented": "This function is not available in this version."
+    },
+    "config": {
+      "invalid_value": "A setting has an invalid value.",
+      "out_of_range": "The value is outside the allowed range."
+    },
+    "client": {
+      "network_error": "The application could not be reached. Check that it is running and try again.",
+      "timeout": "The application did not answer in time. Try again.",
+      "malformed_response": "The answer received is not valid. Try again.",
+      "unexpected_response": "The answer received is not valid. Try again."
+    }
   },
   "pages": {
     "notAvailable": "This module is not available in this version.",
     "notFoundTitle": "Page not found",
     "notFoundText": "There is no page at this address."
+  },
+  "errorClasses": {
+    "invalid_input": "Some of the data is not valid. Check the fields and try again.",
+    "not_authenticated": "You are not signed in.",
+    "not_permitted": "You do not have permission to do this.",
+    "not_found": "The requested item was not found.",
+    "conflict": "The item was changed by someone else. Reload and try again.",
+    "unsupported": "This is not supported by this hardware or platform.",
+    "resource_limit_exceeded": "Too many requests. Wait a moment and try again.",
+    "internal": "The application failed to handle the request. Try again.",
+    "not_implemented": "This function is not available in this version.",
+    "temporarily_unavailable": "The application is temporarily unavailable. Try again shortly."
+  },
+  "toast": {
+    "region": "Notifications",
+    "info": "Information",
+    "success": "Success",
+    "attention": "Attention",
+    "error": "Error",
+    "dismiss": "Dismiss notification"
+  },
+  "loading": {
+    "label": "Loading…"
+  },
+  "errorBlock": {
+    "title": "The data could not be loaded",
+    "retry": "Try again",
+    "requestId": "Request ID: {id}"
+  },
+  "boundary": {
+    "title": "This screen stopped working",
+    "text": "The menu and the rest of the application are still available.",
+    "recover": "Reload this screen"
+  },
+  "values": {
+    "missing": "No value available",
+    "estimated": "estimated",
+    "demo": "demonstration",
+    "stale": "outdated"
+  },
+  "stateBadge": {
+    "reason": "Reason: {reason}"
+  },
+  "connection": {
+    "label": "Connection to the application",
+    "connected": "Connected",
+    "reconnecting": "Reconnecting",
+    "disconnected": "Disconnected",
+    "staleNote": "Real-time values are outdated until the connection returns."
   }
 }

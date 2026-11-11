@@ -6,15 +6,15 @@ import { RouterProvider } from 'react-router/dom';
 import { describe, expect, it } from 'vitest';
 
 import indexHtml from '../../index.html?raw';
-import { I18nProvider } from '../i18n/I18nProvider';
 import { accessibilityViolations } from '../test/axe';
 import { routes } from './routes';
+import { TestProviders } from '../test/providers';
 
 function renderApplication() {
   return render(
-    <I18nProvider>
+    <TestProviders>
       <RouterProvider router={createMemoryRouter(routes)} />
-    </I18nProvider>,
+    </TestProviders>,
   );
 }
 

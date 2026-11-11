@@ -6,9 +6,9 @@ import { RouterProvider } from 'react-router/dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { CATALOGS } from '../i18n/catalog';
-import { I18nProvider } from '../i18n/I18nProvider';
 import { GROUPS, MODULES, entriesOfGroup, visibleModules, type ModuleEntry } from './modules';
 import { routes } from './routes';
+import { TestProviders } from '../test/providers';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -95,9 +95,9 @@ describe('permission filtering', () => {
 describe('routes', () => {
   function renderAt(path: string) {
     render(
-      <I18nProvider>
+      <TestProviders>
         <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
-      </I18nProvider>,
+      </TestProviders>,
     );
   }
 
@@ -114,6 +114,9 @@ describe('routes', () => {
     const main = screen.getByRole('main');
     expect(main).toHaveTextContent('Not Implemented');
     expect(main).toHaveTextContent('This module is not available in this version.');
+    // The empty state and the standard state badge of task 026.
+    expect(main.querySelector('.empty-state')).not.toBeNull();
+    expect(screen.getByText('Not Implemented')).toHaveClass('badge', 'dashed');
     expect(document.title).toBe(`${name} · SatWebReceiver`);
     // Nothing of the future module is simulated: a header and one card, no fields or charts.
     expect(main.querySelectorAll('input, select, textarea, canvas, table')).toHaveLength(0);

@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Portions derived from fearp/laravel-fearp-theme (gerencia_eventos repository, commit a269c80,
+ * resources/css/components/misc.css, `.empty-state` rules), Copyright (c) Jonis Maurin Ceará, MIT.
+ * Modifications: comments translated, spacing mapped to tokens, text and action elements added. */
+
+/* Empty state: icon, title, one sentence and an optional action. Tokens only. */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2);
+  padding: var(--space-8) var(--space-4); color: var(--text-muted);
+}
+.empty-state > .icon { width: 32px; height: 32px; color: var(--text-faint); }
+.empty-state p { margin: 0; }
+.empty-state-title { font-weight: 700; color: var(--text); }
+.empty-state-text { max-width: 60ch; }
+.empty-state-action { margin-top: var(--space-2); }

@@ -8,7 +8,7 @@ only the Web API and never reads files of the backend. Visual identity, componen
 ## Current state
 
 Tool chain (task 019), design system (task 020), translation infrastructure (task 155), main layout
-(task 021) and navigation (task 022). The interface has the shell, the menu built from the module
+(task 021), navigation (task 022) and the interface state and error patterns (task 026). The interface has the shell, the menu built from the module
 registry, and one `Not Implemented` screen per module; no module has real content yet. The REST client
 (task 024) and the WebSocket client (task 025) are in `src/api/`; the first content is added by the
 module tasks (the dashboard, task 023, is the first).
@@ -137,8 +137,8 @@ the registry or an entry has none. The route of each module is in
   no entry requires a permission yet. Task 117 fills the provider.
 - **Module screens**: `ModulePage` shows the page header, a badge with the state as text and the
   statement that the module is not available; nothing of the future module is simulated. `NotFoundPage`
-  handles unknown paths inside the shell. Task 026 replaces the provisional presentation with the empty
-  state component.
+  handles unknown paths inside the shell. Since task 026 the screen is the empty state with the module icon, the
+  standard state badge and one sentence.
 
 ## Deviations from tool defaults
 
@@ -230,6 +230,15 @@ with task 023.
 | Built-in browser (Chromium): no horizontal scroll at 1040, 880, 640 and 560 px; grid 252 px + content at 1040; single column and menu button from 880 px down; drawer opens as a fixed 252 px dialog with focus inside, overlay and scroll lock; Esc closes it; body zoom 2 at 560 px with no horizontal scroll | Executed, passed |
 | Keyboard-only walkthrough by a person, screen reader pass, real browser zoom at 200% | Not executed |
 
+## Verification status of the interface state and error handling (task 026)
+
+| Item | Result |
+|---|---|
+| 347 tests in total (52 new): toast roles, stacking limit, automatic dismissal and persistence of errors with controlled timers, keyboard dismissal, live regions; the eight states, type-level rejection of an unknown state and of a missing reason; empty state, loading delay, error block with retry, boundary recovery; value rules; error presentation (known code, class and generic fallback, fields, network, timeout, server, no internal detail, request identifier); request helper (success, error, reload, cancellation); connection conditions and stale; `Not Implemented` screens; `axe-core` in both themes | Executed, passed (Windows x86_64, Node.js 24.19.0) |
+| Lint, type check and production build | Executed, passed |
+| Manual check that every state is understood without color | Not executed in a browser: by construction every state has its exact name as text and the connection indicator has icon and text |
+| Keyboard-only walk and screen reader pass on the toast stack | Not executed |
+
 ## Verification status of the navigation (task 022)
 
 | Item | Result |
@@ -237,6 +246,32 @@ with task 023.
 | 242 tests (47 new): registry shape, groups and colors, unique routes and icons, permission filtering, routes generated from the registry, each module screen, unknown route, breadcrumb, active item, group opening, icon-only color, collapse persistence and tooltips, drawer, language, theme, version, `axe-core` on the rail expanded, collapsed and as a drawer in both themes | Executed, passed (Windows x86_64) |
 | Built-in browser (Chromium): menu with groups and colored icons, collapsed width 72 px with 16 icon links and no horizontal scroll, dark theme toggle, collapse stored, drawer at 640 px always expanded without the collapse button | Executed, passed |
 | Keyboard-only walk through the whole menu by a person, screen reader pass | Not executed |
+
+## Interface state and error handling
+
+Task 026. Patterns, rules and texts are in [../frontend/components.md](../frontend/components.md#notifications).
+
+- **Providers** (`src/app/Providers.tsx`, outermost first): `I18nProvider`, `ConnectionProvider` (starts
+  the shared socket, takes the client as a prop so tests pass a simulated one) and `ToastProvider`.
+- **Components** (`src/components/`): `ToastProvider` with `useToast` (`toastContext.ts`), `EmptyState`,
+  `LoadingIndicator`, `ErrorBlock`, `ErrorBoundary`, `StateBadge`, `Value`. `ConnectionIndicator` is in
+  `src/layout/` and fills the top bar's `end` area; `AppLayout` wraps the page outlet in the boundary.
+- **API helpers** (`src/api/`): `presentApiError` and `presentStateReason` (`present.ts`), `useRequest`
+  (`useRequest.ts`), `useConnection` and `connectionFromState` (`connection.ts`). The translator gained
+  `has(key)` so the error presentation can tell a missing text from a present one.
+- **Catalog**: new groups `toast`, `loading`, `errorBlock`, `boundary`, `values`, `stateBadge`,
+  `connection` and `errorClasses`; `errors` has the nested codes of the backend (`api.*`, `config.*`) and
+  of the client (`client.*`). State names stay English in both languages (ADR-001). Each module task adds
+  its own error codes to `errors` in both languages.
+- **Styles**: `toast.css`, `empty-state.css` (ported from the reference theme) and `feedback.css`
+  (original: loading, error block, state badge, value, connection indicator). Tokens only; the spinner
+  stops under `prefers-reduced-motion`.
+- **Tests** (`src/test/providers.tsx` has `TestProviders` and `fakeSocketClient`): `feedback.test.tsx`
+  (toast roles, limit, timers, error persistence, keyboard, live regions; the eight states; empty,
+  loading delay, error block, boundary; value rules), `present.test.ts`, `useRequest.test.tsx`,
+  `connection.test.tsx`. Every component is also checked with `axe-core` in both themes.
+- **Limitation**: the first connection attempt (`connecting`) is shown as "Reconnecting" with current
+  values; the three conditions are the contract of the requirement.
 
 ## API client
 

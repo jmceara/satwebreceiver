@@ -58,11 +58,83 @@
     "administration": "Administration"
   },
   "errors": {
-    "unknown": "Algo deu errado. Tente novamente."
+    "unknown": "Algo deu errado. Tente novamente.",
+    "api": {
+      "not_found": "O item solicitado não foi encontrado.",
+      "method_not_allowed": "Esta operação não é permitida aqui.",
+      "request_timeout": "O servidor demorou demais para responder. Tente novamente.",
+      "body_too_large": "Os dados enviados são grandes demais.",
+      "malformed_body": "Os dados enviados não são válidos.",
+      "unsupported_media_type": "O formato dos dados enviados não é aceito.",
+      "precondition_required": "O item mudou ou falta a sua versão. Recarregue e tente novamente.",
+      "host_not_allowed": "Este endereço não tem permissão para usar a aplicação.",
+      "origin_not_allowed": "Esta página não tem permissão para usar a aplicação.",
+      "internal_error": "A aplicação falhou ao tratar a requisição. Tente novamente.",
+      "not_implemented": "Esta função não está disponível nesta versão."
+    },
+    "config": {
+      "invalid_value": "Uma configuração tem valor inválido.",
+      "out_of_range": "O valor está fora da faixa permitida."
+    },
+    "client": {
+      "network_error": "Não foi possível acessar a aplicação. Verifique se ela está em execução e tente novamente.",
+      "timeout": "A aplicação não respondeu a tempo. Tente novamente.",
+      "malformed_response": "A resposta recebida não é válida. Tente novamente.",
+      "unexpected_response": "A resposta recebida não é válida. Tente novamente."
+    }
   },
   "pages": {
     "notAvailable": "Este módulo não está disponível nesta versão.",
     "notFoundTitle": "Página não encontrada",
     "notFoundText": "Não existe página neste endereço."
+  },
+  "errorClasses": {
+    "invalid_input": "Alguns dados não são válidos. Verifique os campos e tente novamente.",
+    "not_authenticated": "Você não está autenticado.",
+    "not_permitted": "Você não tem permissão para fazer isto.",
+    "not_found": "O item solicitado não foi encontrado.",
+    "conflict": "O item foi alterado por outra pessoa. Recarregue e tente novamente.",
+    "unsupported": "Isto não é suportado por este hardware ou plataforma.",
+    "resource_limit_exceeded": "Requisições demais. Aguarde um instante e tente novamente.",
+    "internal": "A aplicação falhou ao tratar a requisição. Tente novamente.",
+    "not_implemented": "Esta função não está disponível nesta versão.",
+    "temporarily_unavailable": "A aplicação está temporariamente indisponível. Tente novamente em instantes."
+  },
+  "toast": {
+    "region": "Notificações",
+    "info": "Informação",
+    "success": "Sucesso",
+    "attention": "Atenção",
+    "error": "Erro",
+    "dismiss": "Dispensar notificação"
+  },
+  "loading": {
+    "label": "Carregando…"
+  },
+  "errorBlock": {
+    "title": "Não foi possível carregar os dados",
+    "retry": "Tentar novamente",
+    "requestId": "ID da requisição: {id}"
+  },
+  "boundary": {
+    "title": "Esta tela parou de funcionar",
+    "text": "O menu e o restante da aplicação continuam disponíveis.",
+    "recover": "Recarregar esta tela"
+  },
+  "values": {
+    "missing": "Nenhum valor disponível",
+    "estimated": "estimado",
+    "demo": "demonstração",
+    "stale": "desatualizado"
+  },
+  "stateBadge": {
+    "reason": "Motivo: {reason}"
+  },
+  "connection": {
+    "label": "Conexão com a aplicação",
+    "connected": "Conectado",
+    "reconnecting": "Reconectando",
+    "disconnected": "Desconectado",
+    "staleNote": "Os valores em tempo real ficam desatualizados até a conexão voltar."
   }
 }
