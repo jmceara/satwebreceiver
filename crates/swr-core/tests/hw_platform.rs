@@ -12,7 +12,8 @@
 //! `raspberry_pi_4`, `raspberry_pi_5`, `linux_computer`, `windows_computer`). The test prints the
 //! description and a capture of the sources in the format of `tests/data/platform/`; when
 //! `SWR_HW_CAPTURE` names a file, the capture is also written there, to be committed as a recorded
-//! sample. The result is recorded in the Execution log of the task and in `docs/hardware/`.
+//! sample. `SWR_HW_DATA_DIR` names the data directory whose storage is classified (default: the
+//! current directory). The result is recorded in the Execution log of the task and in `docs/hardware/`.
 
 #![allow(
     clippy::unwrap_used,
@@ -34,7 +35,10 @@ fn hw_detects_the_board_and_selects_its_profile() {
         .into_iter()
         .find(|id| id.name() == expected)
         .unwrap_or_else(|| panic!("unknown profile {expected}"));
-    let data_dir = std::env::current_dir().unwrap();
+    // The storage class is the one of the data directory: a checkout on a memory file system
+    // (`/tmp` is `tmpfs` on Raspberry Pi OS) has none, so the directory can be named apart.
+    let data_dir = std::env::var_os("SWR_HW_DATA_DIR")
+        .map_or_else(|| std::env::current_dir().unwrap(), std::path::PathBuf::from);
     let platform = Platform::detect(&data_dir, &ProfileOverrides::new());
     let description = platform.description();
     println!("{description:#?}");
@@ -64,7 +68,13 @@ fn hw_detects_the_board_and_selects_its_profile() {
             "every supported Raspberry Pi has NEON"
         );
         assert_eq!(description.logical_cores(), Some(4));
-        assert_ne!(description.storage(), StorageClass::Unknown);
+        assert_ne!(
+            description.storage(),
+            StorageClass::Unknown,
+            "the data directory {} is not on a block device; set SWR_HW_DATA_DIR to a directory \
+             on the board storage",
+            data_dir.display()
+        );
     }
     // On Linux the capture holds every source, so it reads back into the same description (on
     // other systems the values come from operating system calls, which a capture does not hold).

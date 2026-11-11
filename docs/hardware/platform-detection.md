@@ -19,7 +19,15 @@ SWR_HW_EXPECTED_PROFILE=raspberry_pi_4 SWR_HW_CAPTURE=/tmp/raspberry-pi-4-captur
 
 `SWR_HW_EXPECTED_PROFILE` is the profile the machine must get. The test prints the description and a
 capture of the sources in the format of `tests/data/platform/`; `SWR_HW_CAPTURE` also writes it to a
-file, which can replace the reconstructed sample of that board.
+file, which can replace the reconstructed sample of that board. The storage class is read for the
+data directory, by default the current directory; when the checkout is on a memory file system
+(`/tmp` is `tmpfs` on Raspberry Pi OS 13), set `SWR_HW_DATA_DIR` to a directory on the board storage,
+such as `$HOME`.
+
+The profiles of the Raspberry Pi boards need a 64-bit operating system (64-bit userland and
+toolchain, `aarch64`). On a 32-bit system (`armv7`, even with a 64-bit kernel) detection identifies
+the board but selects the Raspberry Pi 3 profile as fallback (`unsupported_platform`), as the
+selection rules state.
 
 ## Runs
 
@@ -27,6 +35,7 @@ file, which can replace the reconstructed sample of that board.
 |---|---|---|---|---|---|
 | 2026-11-11 | Desktop `x86_64` (product `DC2C-T`), 4 cores / 8 threads, 16 GB | Windows 11 (26100) | `windows_computer` | Passed | SSE4.2 and AVX2 detected, no AVX-512; storage class `unknown` (not determined on Windows in this version) |
 | — | Raspberry Pi 3 | Raspberry Pi OS 64-bit | `raspberry_pi_3` | Pending | Board available to the project owner |
+| 2026-11-11 | Raspberry Pi 4 Model B Rev 1.4, 2 GB, SD card | Raspbian 11 32-bit (`armv7` userland, 64-bit kernel) | `raspberry_pi_3` fallback, `unsupported_platform` | Behaves as specified | Not a supported system: board `raspberry_pi_4`, 4 cores, storage `sd_card` read; architecture `arm` gives the fallback, NEON not probed on `armv7`. Does not replace the 64-bit run |
 | — | Raspberry Pi 4 | Raspberry Pi OS 64-bit | `raspberry_pi_4` | Pending | Board available to the project owner |
 | — | Raspberry Pi 5 | Raspberry Pi OS 64-bit | `raspberry_pi_5` | Pending | No board available; detection covered only by the reconstructed sample |
 | — | Linux `x86_64` computer | — | `linux_computer` | Pending | |
