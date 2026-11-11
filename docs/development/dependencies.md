@@ -118,6 +118,9 @@ Recorded candidates, not added to any manifest yet.
 |---|---|---|---|---|
 | `rustfft` | 6.4.1 | MIT OR Apache-2.0 | 5 · 047 | Preferred FFT; pure Rust with SIMD (AVX, NEON). Verified compiling on the three targets |
 | `realfft` | 3.5.1 | MIT | 5 · 047 | Real-input wrapper over `rustfft`, only if a real-input path appears |
+| `proptest` | — | — | first property test | Property-based tests ([testing](testing.md#rust-test-conventions)); version and evaluation in that task |
+| `cargo-fuzz` (tool) | — | — | first parser task | Fuzz targets in `fuzz/`, nightly toolchain, outside the workspace |
+| `@axe-core/playwright` | — | — | first E2E task | Automated accessibility scan; evaluated before adoption |
 | Native DSP libraries | — | — | 6 | Only with a measured gain ([ADR-004](../architecture/decisions/ADR-004-technology-stack.md)) |
 | SDR driver libraries | — | see [licensing](../compliance/licensing.md) | 4 | License verification in task 009; linking in Phase 4 |
 

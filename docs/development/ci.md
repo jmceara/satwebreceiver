@@ -1,0 +1,72 @@
+# Continuous integration
+
+Workflow: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) (GitHub Actions). Policy:
+[testing.md](testing.md#continuous-integration). Commands: [build.md](build.md).
+
+## Triggers
+
+Push to `main`, every pull request, and manual dispatch. A new push to the same branch cancels the
+run in progress. The workflow token is read-only (`permissions: contents: read`).
+
+## Jobs
+
+| Job | Runs when | Platforms | Checks |
+|---|---|---|---|
+| `detect` | always | Linux x86_64 | Whether `Cargo.toml` and `frontend/package.json` exist |
+| `docs` | always | Linux x86_64 | `python3 scripts/check-docs.py` |
+| `rust-format` | Cargo workspace exists | Linux x86_64 | `cargo fmt --all --check` |
+| `rust` | Cargo workspace exists | Linux x86_64, Linux ARM64, Windows x86_64 | clippy (`-D warnings`), build, level 1 tests |
+| `rust-msrv` | Cargo workspace exists | Linux x86_64 | `cargo +1.95 check` (MSRV in [dependencies.md](dependencies.md)) |
+| `rust-dependencies` | Cargo workspace exists | Linux x86_64 | `cargo deny check`, `cargo audit` |
+| `frontend` | frontend project exists | Linux x86_64, Linux ARM64, Windows x86_64 | `npm ci`, lint, typecheck, tests, build |
+| `frontend-audit` | frontend project exists | Linux x86_64 | `npm audit --omit=dev --audit-level=moderate` |
+| `report` | always (after all others) | Linux x86_64 | Test report in the run summary; fails if any job failed or was cancelled |
+
+Formatting, MSRV and audits are platform-independent and run once. Lint, build and tests run on the
+three platforms because native code (`rusqlite` bundled SQLite, Vite's native bindings) differs per
+target. Passing on a runner proves the build on that platform, not support on the target hardware
+(Raspberry Pi validation: milestone M9).
+
+Runners: `ubuntu-24.04`, `ubuntu-24.04-arm` and `windows-2025`. The ARM64 Linux runner is free for
+public repositories only; for a private repository it requires a paid larger runner or a
+self-hosted ARM64 runner with the same label.
+
+Level 2 (hardware) tests and tests that need external reference data never run in CI; the report
+lists hardware tests as "Requires real hardware". Playwright E2E is added to the `frontend` job by
+the task that creates the first E2E test.
+
+## Report
+
+The `report` job writes the four-category table of [testing.md](testing.md#test-report) to the run
+summary. A skipped job appears as "Not executed" with its reason (no Cargo workspace, no frontend
+project), so a green run with no code never reads as "tests passed".
+
+## Action versions
+
+Actions are referenced by major version tag (`actions/checkout@v5`, `actions/setup-node@v5`,
+`Swatinem/rust-cache@v2`, `taiki-e/install-action@v2`). Pinning to commit SHAs with automated
+update is a hardening item of the dependency audit (task 123).
+
+## Main branch protection
+
+Rules to apply in the repository settings (rule set on `main`) once the remote exists:
+
+| Rule | Setting |
+|---|---|
+| Require a pull request before merging | On; approvals: 0 while the project has a single maintainer |
+| Required status check | `Test report` (the `report` job), plus `Documentation links and indexes` |
+| Require branches to be up to date | On |
+| Block force pushes and deletion | On |
+| Require linear history | On (squash or rebase merge) |
+| Bypass | Repository administrators only, for emergencies recorded in a task |
+
+Requiring only the `report` job keeps the rule valid while jobs are skipped or added. Application
+of these rules is verified in task 018.
+
+## Local equivalent
+
+```bash
+python3 scripts/check-docs.py
+```
+
+On Windows use `python` instead of `python3`. Rust and frontend commands: [build.md](build.md).

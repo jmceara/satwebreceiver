@@ -1,6 +1,7 @@
 # Testing policy
 
-Initial version. Task 007 details the tools, the reference data format and the CI configuration.
+Principles, conventions and levels of the tests. Reference data format:
+[reference-data.md](reference-data.md). CI: [ci.md](ci.md). Commands: [build.md](build.md).
 
 ## Principles
 
@@ -27,7 +28,68 @@ and security.
 ## Tools
 
 - Rust: `cargo fmt`, `cargo clippy`, `cargo test`, `cargo audit`, `cargo deny`.
-- Frontend: ESLint, TypeScript in strict mode, unit and component tests, Playwright (E2E).
+- Frontend: ESLint, TypeScript in strict mode, Vitest with Testing Library, Playwright (E2E).
+- Versions: [dependencies.md](dependencies.md).
+
+## Rust test conventions
+
+- **Unit tests** live in the module (`#[cfg(test)] mod tests`) and test private behavior.
+- **Integration tests** live in `<crate>/tests/` and use only the public surface of the crate.
+- **Shared test helpers** (fixtures, synthetic signal generators, the SDR-HAL contract suite) live
+  behind a `test-support` Cargo feature of the crate that owns them, enabled by consumers in
+  `[dev-dependencies]`. They are never part of the default build.
+- **Synthetic data** is generated in the test (tone, noise with fixed seed, known symbol sequence);
+  randomness always has a fixed, printed seed.
+- **`#[ignore]` is reserved** for two cases, with a fixed reason prefix and test name prefix:
+
+| Case | Attribute | Name prefix | How to run |
+|---|---|---|---|
+| Real hardware (level 2) | `#[ignore = "hardware: <device>"]` | `hw_` | `cargo test -p <crate> --features <driver> -- --ignored hw_` |
+| External reference data | `#[ignore = "external-data: <set-id>"]` | `ext_` | `cargo test -p <crate> -- --ignored ext_` |
+
+  Hardware tests live in `tests/hw_<device>.rs` of the driver crate; the device is chosen by the
+  `SWR_HW_DEVICE` environment variable (serial number) when more than one is connected. CI never
+  passes `--ignored`. Any other use of `#[ignore]` is a review failure.
+- **Property tests** (parsers, DSP invariants, configuration round trips) use `proptest`, added by
+  the first task that needs it after the dependency evaluation; regression seeds are committed.
+- **Fuzz targets** for every parser of over-the-air data (frames, packets, LRIT/HRIT headers) live in
+  `fuzz/`, a `cargo-fuzz` project outside the workspace (nightly toolchain). They are not run in
+  pull request CI; each parser task runs its target locally and records duration and result.
+  Crashes found become regression tests in the crate.
+- **Performance tests** measure on the target platforms and are recorded, not asserted in CI
+  (milestone M9).
+
+## SDR-HAL contract suite
+
+One suite, defined once in `swr-sdr-hal` (`test-support` feature), parameterized by a driver
+factory and run by every driver: the simulated driver and the IQ file driver in level 1, each native
+driver in level 2 (`hw_` tests). It checks, against the reported capabilities:
+
+1. Discovery returns stable identifiers; connecting to a busy device fails with a typed error.
+2. Capabilities are consistent (ranges non-empty, sample formats listed, Bias-T flag present).
+3. Every setter accepts values inside the reported range and rejects values outside it; an
+   unsupported feature (Bias-T, AGC) returns `Unsupported` and changes nothing.
+4. Stream lifecycle: start, read, stop, restart; stop is idempotent; disconnect while streaming
+   ends the stream cleanly.
+5. Sample blocks: native format as reported, count within capacity, sequence numbers strictly
+   increasing, sample rate and center frequency matching the configuration.
+6. Sample loss: a forced gap (simulated driver, truncated file) is reported, never hidden.
+7. Status reports the real state after each operation.
+
+The IQ file driver additionally replays a SigMF recording bit-exactly.
+
+## Frontend strategy
+
+| Level | Tool | Scope |
+|---|---|---|
+| Unit | Vitest | Pure functions: formatting, unit conversion, state reducers, API client parsing |
+| Component | Vitest + Testing Library (jsdom) | One component: rendering of each standard state (loading, empty, error, `Not Implemented`, `Unsupported`), user interaction |
+| Integration | Vitest + Testing Library | A screen with the API client replaced by a typed fake at the module boundary (no network) |
+| E2E | Playwright | The built frontend served by the real backend with the simulated driver; Chromium in CI |
+| Accessibility | Testing Library and Playwright | Queries by role and accessible name; keyboard navigation through menus and dialogs; contrast tokens checked in the design system task. An automated rule scan (axe) is evaluated with the first E2E task |
+
+Components are queried by role and label, not by CSS class. Snapshot tests of whole screens are
+not used.
 
 ## Hardware: two levels
 
@@ -35,8 +97,7 @@ and security.
 data, protocol tests and driver tests with a simulated interface.
 
 **Level 2 — real hardware (manual, recorded execution):** Airspy, Airspy Mini, RTL-SDR Blog V3 and
-PlutoSDR. These tests are marked separately (ignored by default and enabled by an explicit option)
-and never block CI.
+PlutoSDR. These tests are marked separately (see the table above) and never block CI.
 
 Physical compatibility is declared only after the corresponding level 2 test, with a record of
 equipment, platform, date and result in `docs/hardware/`.
@@ -46,20 +107,21 @@ equipment, platform, date and result in `docs/hardware/`.
 - IQ recordings make it possible to reproduce a reception for development, debugging, algorithm
   comparison, performance validation and regression. The system does not depend on real
   transmissions alone.
-- Each data set has metadata (origin, satellite, frequency, sample rate, format, date) and expected
-  results. Candidate metadata format: SigMF (to be decided in task 007).
+- Format: SigMF recordings and a per-set manifest with expected results
+  ([reference-data.md](reference-data.md)).
 - Small data sets (packets, frames, LRIT/HRIT files, expected images) stay in the repository under
-  `tests/data/`. Large IQ recordings stay outside Git, with their location and checksum documented.
+  `tests/data/`. Large IQ recordings stay outside Git, identified by size and SHA-256.
 - For GOES HRIT, compare against reference results using: IQ files, known packets, LRIT/HRIT files,
   reconstructed images, error cases and incomplete transmissions.
 
 ## Continuous integration
 
 Platform: GitHub Actions. Checks: formatting, lint, build, unit tests, applicable integration tests,
-dependency verification, security audit and documentation verification (index links).
+dependency verification, security audit and documentation verification (links, anchors and index
+coverage). Matrix: Linux x86_64, Linux ARM64 and Windows x86_64. Support for a platform is not
+declared because the code compiles on another one. Jobs and branch protection: [ci.md](ci.md).
 
-Matrix: Linux x86_64, Linux ARM64 and Windows x86_64. Support for a platform is not declared because
-the code compiles on another one.
+## Test report
 
 Every test report (in CI and in the "Execution log" of the tasks) distinguishes:
 
@@ -69,5 +131,15 @@ Every test report (in CI and in the "Execution log" of the tasks) distinguishes:
 | Not executed | It did not run; report the reason |
 | Blocked | Depends on something unavailable |
 | Requires real hardware | Level 2 test pending |
+
+Template for the "Execution log" of a task:
+
+```markdown
+**Tests**
+- Executed: <command or suite> — <platform> — passed | failed (<detail>)
+- Not executed: <test> — <reason>
+- Blocked: <test> — <missing dependency>
+- Requires real hardware: <test> — <device>
+```
 
 No change is approved with an unjustified failure in the mandatory tests.

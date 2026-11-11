@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Continuous integration. Description, matrix and branch protection: docs/development/ci.md.
+# Rust and frontend jobs run only when their project exists in the repository; the documentation
+# check always runs. The "report" job is the single required status check.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  detect:
+    name: Detect projects
+    runs-on: ubuntu-24.04
+    outputs:
+      rust: ${{ steps.detect.outputs.rust }}
+      frontend: ${{ steps.detect.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: detect
+        run: |
+          if [ -f Cargo.toml ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -f frontend/package.json ]; then echo "frontend=true" >> "$GITHUB_OUTPUT"; else echo "frontend=false" >> "$GITHUB_OUTPUT"; fi
+
+  docs:
+    name: Documentation links and indexes
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/check-docs.py
+
+  rust-format:
+    name: Rust format
+    needs: detect
+    if: needs.detect.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - run: cargo fmt --all --check
+
+  rust:
+    name: Rust lint, build and tests (${{ matrix.platform }})
+    needs: detect
+    if: needs.detect.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            os: ubuntu-24.04
+          - platform: linux-arm64
+            os: ubuntu-24.04-arm
+          - platform: windows-x86_64
+            os: windows-2025
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo build --workspace --locked
+      # Level 1 only: hardware tests are #[ignore]d and never enabled here (testing.md).
+      - run: cargo test --workspace --locked
+
+  rust-msrv:
+    name: Rust MSRV check
+    needs: detect
+    if: needs.detect.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install 1.95 --profile minimal
+      - run: cargo +1.95 check --workspace --all-targets --locked
+
+  rust-dependencies:
+    name: Rust licenses, advisories and sources
+    needs: detect
+    if: needs.detect.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-audit
+      - run: cargo deny --locked check
+      - run: cargo audit
+
+  frontend:
+    name: Frontend lint, types, tests and build (${{ matrix.platform }})
+    needs: detect
+    if: needs.detect.outputs.frontend == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            os: ubuntu-24.04
+          - platform: linux-arm64
+            os: ubuntu-24.04-arm
+          - platform: windows-x86_64
+            os: windows-2025
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  frontend-audit:
+    name: Frontend dependency audit
+    needs: detect
+    if: needs.detect.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm audit --omit=dev --audit-level=moderate
+
+  report:
+    name: Test report
+    needs: [detect, docs, rust-format, rust, rust-msrv, rust-dependencies, frontend, frontend-audit]
+    if: always()
+    runs-on: ubuntu-24.04
+    env:
+      HAS_RUST: ${{ needs.detect.outputs.rust }}
+      HAS_FRONTEND: ${{ needs.detect.outputs.frontend }}
+      R_DETECT: ${{ needs.detect.result }}
+      R_DOCS: ${{ needs.docs.result }}
+      R_RUST_FORMAT: ${{ needs.rust-format.result }}
+      R_RUST: ${{ needs.rust.result }}
+      R_RUST_MSRV: ${{ needs.rust-msrv.result }}
+      R_RUST_DEPS: ${{ needs.rust-dependencies.result }}
+      R_FRONTEND: ${{ needs.frontend.result }}
+      R_FRONTEND_AUDIT: ${{ needs.frontend-audit.result }}
+    steps:
+      - name: Write the report and fail on any failed check
+        run: |
+          failed=0
+          {
+            echo "## Test report"
+            echo
+            echo "| Check | Category | Detail |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          row() {
+            name="$1"; result="$2"; skip_reason="$3"
+            case "$result" in
+              success) category="Executed"; detail="passed" ;;
+              failure) category="Executed"; detail="**failed**"; failed=1 ;;
+              cancelled) category="Not executed"; detail="cancelled"; failed=1 ;;
+              skipped) category="Not executed"; detail="$skip_reason" ;;
+              *) category="Blocked"; detail="result '$result'"; failed=1 ;;
+            esac
+            echo "| $name | $category | $detail |" >> "$GITHUB_STEP_SUMMARY"
+          }
+          no_rust="no Cargo workspace in the repository"
+          no_frontend="no frontend project in the repository"
+          [ "$R_DETECT" = "success" ] || { no_rust="project detection failed"; no_frontend="$no_rust"; }
+          row "Project detection" "$R_DETECT" ""
+          row "Documentation links and indexes" "$R_DOCS" ""
+          row "Rust format" "$R_RUST_FORMAT" "$no_rust"
+          row "Rust lint, build and tests (3 platforms)" "$R_RUST" "$no_rust"
+          row "Rust MSRV check" "$R_RUST_MSRV" "$no_rust"
+          row "Rust licenses, advisories and sources" "$R_RUST_DEPS" "$no_rust"
+          row "Frontend lint, types, tests and build (3 platforms)" "$R_FRONTEND" "$no_frontend"
+          row "Frontend dependency audit" "$R_FRONTEND_AUDIT" "$no_frontend"
+          echo "| Level 2 hardware tests | Requires real hardware | manual, recorded in docs/hardware/ |" >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
+          exit "$failed"

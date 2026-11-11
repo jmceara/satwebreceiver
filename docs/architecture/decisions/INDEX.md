@@ -19,6 +19,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-011](ADR-011-claude-model-recommendation.md) | Claude model and effort recommended per task | Accepted |
 | [ADR-012](ADR-012-version-and-build-number.md) | Tracked SemVer plus untracked per-host build number | Accepted |
 | [ADR-013](ADR-013-runtime-agnostic-core.md) | Runtime-agnostic `swr-core` with shared real-time primitives; native-format sample blocks | Accepted |
+| [ADR-014](ADR-014-reference-data-format.md) | Reference data: SigMF recordings in native format plus a set manifest | Accepted |
 
 ## How to create an ADR
 
