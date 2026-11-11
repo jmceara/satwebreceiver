@@ -13,11 +13,11 @@ and reuse Goestools and SatDump and to link to native SDR libraries. Licenses ve
 |---|---|---|
 | Goestools (`pietern/goestools`) | BSD-2-Clause | Permissive: can be ported keeping notice and attribution |
 | SatDump | GPL-3.0 | Copyleft: derived code requires distribution under GPL-3.0 |
-| librtlsdr (`osmocom/rtl-sdr`) | GPL-2.0 | Copyleft: linking to the binary requires a GPL-compatible license |
+| librtlsdr (`osmocom/rtl-sdr`) | GPL-2.0-or-later (source headers) | Copyleft: linking to the binary requires a GPL-compatible license |
 | libiio (PlutoSDR) | LGPL-2.1 | Dynamic linking allowed; keep the possibility of replacement |
 | SoapySDR | BSL-1.0 | Permissive |
-| libairspy (`airspy/airspyone_host`) | Not identified automatically | Confirm in the repository (task 009) |
-| Reference theme (`fearp/laravel-fearp-theme`) | MIT (declared in `composer.json`) | Permissive; confirm holder and license file |
+| libairspy (`airspy/airspyone_host`) | BSD-3-Clause (source headers; confirmed in task 009) | Permissive |
+| Reference theme (`fearp/laravel-fearp-theme`) | MIT (declared in `composer.json`) | Permissive; holder not stated ([third-party](../../compliance/third-party.md#open-items-for-the-project-owner)) |
 
 The `lxdengar/goestools` repository indicated as a reference is a fork of `pietern/goestools`, with
 the same license.
@@ -35,8 +35,9 @@ LGPL-2.1.
 
 - Whoever distributes binaries must offer the corresponding source code.
 - Own code cannot be relicensed as proprietary without removing or isolating the GPL parts.
-- Third-party code can only be incorporated after task 009 is completed, which adds the `LICENSE`
-  file, the SPDX headers and the third-party inventory.
+- Third-party code is incorporated only through the procedure in
+  [../../compliance/licensing.md](../../compliance/licensing.md), with its row in the third-party
+  inventory (`LICENSE`, SPDX header and inventory added by task 009).
 
 ## Alternatives considered
 

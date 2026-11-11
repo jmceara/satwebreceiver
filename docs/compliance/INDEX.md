@@ -2,10 +2,11 @@
 
 | Document | Purpose | Consult when |
 |---|---|---|
-| [licensing.md](licensing.md) | Licensing strategy, reuse procedure and initial third-party inventory | Before adding a dependency, or porting or adapting third-party code |
+| [licensing.md](licensing.md) | Licensing strategy, reuse procedure, accepted licenses, inventory summary | Before adding a dependency, or porting or adapting third-party code |
+| [third-party.md](third-party.md) | Inventory of incorporated code, native libraries and assets with obligations; license survey of Goestools and SatDump dependencies | When incorporating, linking or redistributing a third-party component |
 
-Planned (task 009): `third-party.md` — complete inventory with notices and distribution
-obligations, created when the first dependency comes in.
+Notices shipped with the software: [../../THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md);
+license text: [../../LICENSE](../../LICENSE).
 
 Related: license decision in
 [../architecture/decisions/ADR-007-project-license.md](../architecture/decisions/ADR-007-project-license.md);

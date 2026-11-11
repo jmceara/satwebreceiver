@@ -1,0 +1,87 @@
+# Third-party inventory
+
+Every third-party component that the project incorporates, links or redistributes, with its
+obligations. Strategy and procedure: [licensing.md](licensing.md). Notices shipped with the
+software: [`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md). Rust crates and npm packages:
+[../development/dependencies.md](../development/dependencies.md) (one row per package, checked by
+`cargo deny` and `npm audit` in CI).
+
+All licenses below were read in the primary source (license file or source header of the official
+repository) on **2026-11-10**.
+
+## Incorporated code
+
+Code copied, ported or adapted into this repository. One row per origin; the receiving files also
+carry the notice in their header.
+
+| Origin (repository, file, commit) | License | Files in this project | Modifications | Task |
+|---|---|---|---|---|
+| — | — | — | — | — |
+
+No third-party code is incorporated yet.
+
+## Native libraries (linked, Phase 4)
+
+| Component | Source verified | License | Linking | Distribution obligations |
+|---|---|---|---|---|
+| libairspy (`airspy/airspyone_host`, `libairspy/`) | Header of `libairspy/src/airspy.c`; the repository has no license file | BSD-3-Clause (third clause names "AirSpy") | Static or dynamic | Reproduce copyright notices, conditions and disclaimer in the documentation; do not use the AirSpy name to promote the product |
+| librtlsdr (`osmocom/rtl-sdr`) | Header of `src/librtlsdr.c` | GPL-2.0-or-later | Static or dynamic | Combined work distributed under GPL-3.0-or-later; offer the corresponding source |
+| libiio (`analogdevicesinc/libiio`) | `README.md` | Library LGPL-2.1-or-later; tools GPL-2.0-or-later (not used) | Dynamic preferred | Keep the library replaceable; reproduce the notice; offer its source when shipped |
+| SoapySDR (`pothosware/SoapySDR`), optional | Repository license (verified in task 001, not re-read) | BSL-1.0 | Dynamic | None for binaries; device modules have their own licenses, checked when one is supported |
+| SQLite (bundled by `rusqlite`) | Recorded in task 003, not re-read | Public domain | Static | None |
+
+## Bundled assets (frontend)
+
+| Component | Source verified | License | Copyright | Obligations |
+|---|---|---|---|---|
+| Sora font | `google/fonts`, `ofl/sora/OFL.txt` | OFL-1.1 | 2019 The Sora Project Authors (`sora-xor/sora-font`) | Ship the copyright and license text; do not sell the font by itself; a modified font must not use a reserved font name |
+| Manrope font | `google/fonts`, `ofl/manrope/OFL.txt` | OFL-1.1 | 2018 The Manrope Project Authors (`googlefonts/manrope`) | Same |
+| JetBrains Mono font | `JetBrains/JetBrainsMono`, `OFL.txt` | OFL-1.1 | 2020 The JetBrains Mono Project Authors | Same |
+| Visual tokens and styles of `fearp/laravel-fearp-theme` (in the `gerencia_eventos` repository) | Package `composer.json` (commit `a269c80`, 2026-11-07); no license file and no copyright line in the package | MIT (declared only in `composer.json`) | **Not stated** | Keep the MIT notice with the holder's name; see open items |
+
+Fonts reach the build through the `@fontsource` packages, which repackage the same OFL files.
+
+## Survey: dependencies of the reference projects for GOES HRIT
+
+A survey of licenses, not of code: it says what each reference project relies on for the GOES HRIT
+chain and under which license, so that porting decisions (task 075 onward) start from facts.
+
+### Goestools (`pietern/goestools`, BSD-2-Clause, copyright 2017 Pieter Noordhuis)
+
+| Dependency | How it enters | Used for | License |
+|---|---|---|---|
+| libcorrect (`pietern/libcorrect`, fork of `quiet/libcorrect`) | Submodule `vendor/libcorrect` | Viterbi and Reed-Solomon decoding | BSD-3-Clause |
+| libaec (`k202009/libaec` on gitlab.dkrz.de, mirror of `Deutsches-Klimarechenzentrum/libaec`) | Submodule `vendor/libaec` | CCSDS Rice decompression of image segments | BSD-2-Clause |
+| nlohmann/json 3.2.0 | Header copied in `vendor/json` | Configuration and packet metadata | MIT |
+| tinytoml (`mayah/tinytoml`) | Submodule, header-only | Configuration files | BSD-2-Clause |
+| nanomsg (`nanomsg/nanomsg`) | Submodule | Publishing samples and packets between programs | MIT |
+| sanitizers-cmake | Submodule | Build only (sanitizers) | Not distributed; not surveyed |
+| libairspy, librtlsdr | System, optional (`goesrecv`) | SDR input | See native libraries above |
+| OpenCV (`opencv/opencv`) | System, required by `goesproc` | Image writing and processing | Apache-2.0 (version 4.5 and later) |
+| PROJ (`OSGeo/PROJ`) | System, optional (`goesproc`) | Map overlays | MIT |
+| libzip (`nih-at/libzip`) | System, required by `goesproc` | Reading zipped products (EMWIN) | BSD-3-Clause |
+
+### SatDump (`SatDump/SatDump`, GPL-3.0)
+
+| Dependency | How it enters | Used for | License |
+|---|---|---|---|
+| `plugins/goes_support`, `plugins/xrit_support` | Own code | GOES HRIT/LRIT decoding and xRIT file handling | GPL-3.0 (project) |
+| `src-core/libs/correct` | Copy of libcorrect | FEC decoding | Upstream BSD-3-Clause; the license file of SatDump's copy was not located |
+| `src-core/libs/aec` | Copy of libaec (`Copyright.txt` present) | Rice decompression | Upstream BSD-2-Clause; text of SatDump's `Copyright.txt` not read |
+| `src-core/libs/openjp2` (OpenJPEG) | Compiled into `goes_support` | JPEG 2000 (other xRIT systems) | Upstream BSD-2-Clause; not re-read |
+| VOLK (`gnuradio/volk`) | System, required | SIMD DSP kernels | LGPL-3.0 (`COPYING`, version 3 and later) |
+| FFTW3, libpng, libtiff, libcurl, SQLite, NNG, jemalloc | System, required | General purpose (FFT, image files, network, storage) | Not surveyed: not specific to GOES HRIT; the project uses its own Rust stack ([dependencies](../development/dependencies.md)) |
+
+Consequences for porting: Goestools and its HRIT dependencies are permissive and can be ported with
+their notices. Code derived from SatDump is GPL-3.0 and fits the project license; its copies of
+libcorrect and libaec must be traced to the upstream file and notice before use. VOLK is not needed
+(Rust SIMD and `rustfft`).
+
+## Open items for the project owner
+
+1. **Theme copyright holder.** `fearp/laravel-fearp-theme` declares MIT in `composer.json` but has
+   no license file and names no holder. Before porting its CSS (task 020), the project owner records
+   the holder (and adds a `LICENSE` to the package, or a written statement) so the MIT notice can be
+   reproduced. If the owner is also the author, a statement in this table is enough.
+2. **Notices for crates and npm packages in binaries.** The tool that generates the full notice
+   list from the lock files is chosen by the packaging task (139), after the dependency evaluation.

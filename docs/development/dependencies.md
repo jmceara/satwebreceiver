@@ -122,7 +122,7 @@ Recorded candidates, not added to any manifest yet.
 | `cargo-fuzz` (tool) | — | — | first parser task | Fuzz targets in `fuzz/`, nightly toolchain, outside the workspace |
 | `@axe-core/playwright` | — | — | first E2E task | Automated accessibility scan; evaluated before adoption |
 | Native DSP libraries | — | — | 6 | Only with a measured gain ([ADR-004](../architecture/decisions/ADR-004-technology-stack.md)) |
-| SDR driver libraries | — | see [licensing](../compliance/licensing.md) | 4 | License verification in task 009; linking in Phase 4 |
+| SDR driver libraries | — | see [third-party](../compliance/third-party.md#native-libraries-linked-phase-4) | 4 | Licenses verified in task 009; linking in Phase 4 |
 
 ## Verification
 

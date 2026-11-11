@@ -37,7 +37,10 @@ rationale: [docs/architecture/decisions/INDEX.md](docs/architecture/decisions/IN
 
 ## License
 
-GPL-3.0-or-later ([ADR-007](docs/architecture/decisions/ADR-007-project-license.md)). The
-`LICENSE` file and the third-party inventory are added by task 009; until then, no third-party
-code is incorporated. Compliance strategy:
+SatWebReceiver is free software, licensed under the GNU General Public License, version 3 or (at
+your option) any later version (`GPL-3.0-or-later`). Full text: [LICENSE](LICENSE). Decision:
+[ADR-007](docs/architecture/decisions/ADR-007-project-license.md).
+
+Third-party components and their notices: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and
+[docs/compliance/third-party.md](docs/compliance/third-party.md). Reuse procedure:
 [docs/compliance/licensing.md](docs/compliance/licensing.md).

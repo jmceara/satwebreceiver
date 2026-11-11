@@ -3,10 +3,11 @@
 ## Status
 
 The main license is **GPL-3.0-or-later**
-([ADR-007](../architecture/decisions/ADR-007-project-license.md)). Until task 009 is completed
-(`LICENSE` file, SPDX headers and third-party inventory), **no third-party code may be
-incorporated**. Studying third-party code to understand algorithms, formats and protocols is
-allowed.
+([ADR-007](../architecture/decisions/ADR-007-project-license.md)); the official text is in
+[`LICENSE`](../../LICENSE) (identical to <https://www.gnu.org/licenses/gpl-3.0.txt>, checked on
+2026-11-10). Third-party code may be incorporated only through the procedure below, with its row in
+the [third-party inventory](third-party.md). Studying third-party code to understand algorithms,
+formats and protocols is always allowed.
 
 ## Procedure for reusing code
 
@@ -14,54 +15,57 @@ Before porting, adapting or copying any excerpt:
 
 1. Identify the origin (repository, file, version or commit).
 2. Identify the license of the file and of the project.
-3. Verify compatibility with the project license.
+3. Verify compatibility with the project license (accepted list below).
 4. Preserve the mandatory notices (copyright, license text).
 5. Preserve the attributions.
 6. Record the modifications made.
 7. Record the distribution obligations.
 
-The record goes into the third-party inventory and into the header of the file that received the
-code. Do not copy code indiscriminately. Copyleft licenses are evaluated case by case.
+The record goes into the "Incorporated code" table of [third-party.md](third-party.md), into
+[`THIRD-PARTY-NOTICES.md`](../../THIRD-PARTY-NOTICES.md) and into the header of the file that
+received the code, below the SPDX line (example; the file path is illustrative):
+
+```rust
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Portions derived from goestools (https://github.com/pietern/goestools, commit <sha>,
+// src/lrit/file.cc), Copyright (c) 2017, Pieter Noordhuis, BSD-2-Clause.
+// Modifications: ported to Rust; see docs/compliance/third-party.md.
+```
+
+Do not copy code indiscriminately. Copyleft licenses are evaluated case by case. Questions of legal
+interpretation are recorded as open items for the project owner, not resolved by assumption.
 
 The same verification applies to every new dependency (crate, frontend package, native library),
-including its transitive dependencies; CI checks licenses automatically (`cargo deny`).
+including its transitive dependencies; CI checks crate licenses automatically (`cargo deny`).
 
-## Initial inventory of references
+## Accepted licenses
 
-Licenses verified on 2026-11-10 in the official repositories. Reverify when incorporating.
+| Kind | Licenses | Where enforced |
+|---|---|---|
+| Crates and code (permissive) | MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unlicense, BSL-1.0, Unicode-3.0 | `deny.toml` |
+| Fonts | OFL-1.1 | `deny.toml`, review |
+| Copyleft compatible with GPL-3.0-or-later | GPL-3.0-or-later, GPL-2.0-or-later, LGPL-2.1-or-later, LGPL-3.0-or-later | Native libraries only, each recorded in [third-party.md](third-party.md); crates under them need an explicit `deny.toml` exception with the reason |
+| Not accepted | GPL-2.0-only, proprietary, non-commercial, no license | — |
 
-| Project | License | Intended use | Notes |
-|---|---|---|---|
-| Goestools (`pietern/goestools`; fork `lxdengar/goestools`) | BSD-2-Clause | Main GOES HRIT reference; candidate for porting | Its dependencies have their own licenses, to be analyzed individually in batch L065 |
-| SatDump (`SatDump/SatDump`) | GPL-3.0 | Reference for algorithms and pipelines | Derived code is only possible with the project under GPL-3.0 |
-| librtlsdr (`osmocom/rtl-sdr`) | GPL-2.0 | RTL-SDR driver | Linked into the binary: it constrains the distribution license |
-| libairspy (`airspy/airspyone_host`) | To be confirmed | Airspy and Airspy Mini drivers | License not identified automatically; read the files in the repository |
-| libiio (`analogdevicesinc/libiio`) | LGPL-2.1 | PlutoSDR driver | Prefer dynamic linking |
-| SoapySDR (`pothosware/SoapySDR`) | BSL-1.0 | Optional driver | Device modules have their own licenses |
-| `fearp/laravel-fearp-theme` theme | MIT (declared) | Interface tokens and styles | Confirm the holder and the license text; keep the notice when porting |
-| Sora, Manrope, JetBrains Mono fonts | OFL-1.1 (declared by the `@fontsource` packages) | Typography | Confirm against the upstream font repositories when incorporating (task 009) |
+## Inventory
 
-### Libraries
-
-Rust crates and frontend packages are listed, with version and license, in
-[../development/dependencies.md](../development/dependencies.md) (verified 2026-11-10). Summary:
+Licenses of references, native libraries and assets, verified in primary sources:
+[third-party.md](third-party.md). Rust crates and frontend packages, with version and license:
+[../development/dependencies.md](../development/dependencies.md). Summary:
 
 | Group | Licenses | Notes |
 |---|---|---|
-| Rust crates (direct and transitive, 160 in the verification build) | MIT, Apache-2.0, Unlicense, Zlib, BSD-2-Clause, BSD-3-Clause, BSL-1.0, Unicode-3.0 | All compatible with GPL-3.0-or-later |
+| Goestools | BSD-2-Clause | Main GOES HRIT reference; candidate for porting |
+| SatDump | GPL-3.0 | Reference for algorithms and pipelines; derived code fits the project license |
+| SDR libraries | libairspy BSD-3-Clause, librtlsdr GPL-2.0-or-later, libiio LGPL-2.1-or-later, SoapySDR BSL-1.0 | Linked in Phase 4 |
+| Rust crates (160 in the verification build) | MIT, Apache-2.0, Unlicense, Zlib, BSD-2-Clause, BSD-3-Clause, BSL-1.0, Unicode-3.0 | All compatible |
 | SQLite (bundled by `rusqlite`) | Public domain | Compiled into the binary |
 | Frontend runtime packages | MIT, ISC | Bundled into the embedded frontend |
-| `@fontsource` font packages | OFL-1.1 | Fonts redistributed with the binary; keep the license text (task 009) |
+| Fonts (Sora, Manrope, JetBrains Mono) | OFL-1.1 | License text shipped with the binary |
+| Reference theme `fearp/laravel-fearp-theme` | MIT (declared) | Holder not stated: open item in [third-party.md](third-party.md#open-items-for-the-project-owner) |
 | Frontend development tools | MIT, Apache-2.0 | Not distributed |
 
 ## Official documentation and data
 
 Official documentation of the GOES system and orbital data are reference sources; when reproducing
 tables or parameters, cite the source and the date.
-
-## Open items (task 009)
-
-- Addition of the `LICENSE` file.
-- SPDX headers and third-party notices file.
-- Confirmation of the licenses marked as "To be confirmed".
-- Configuration of the automatic license check in CI.

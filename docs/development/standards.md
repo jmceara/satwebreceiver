@@ -17,9 +17,12 @@ Rules for code, commits and dependencies. Tool configuration: [tooling.md](tooli
 - CSS: tokens only (`var(--token)`); no raw color or measurement in components
   ([../frontend/design-system.md](../frontend/design-system.md)).
 - Comments explain the why, not the what. No dead code and no commented-out code.
-- SPDX header in code files ([ADR-007](../architecture/decisions/ADR-007-project-license.md)):
-  `// SPDX-License-Identifier: GPL-3.0-or-later` (`//` in Rust and TypeScript, `/* */` in CSS).
-  The `LICENSE` file and the header rollout belong to task 009.
+- SPDX header on the first line of every code file
+  ([ADR-007](../architecture/decisions/ADR-007-project-license.md), text in `LICENSE`):
+  `SPDX-License-Identifier: GPL-3.0-or-later` — `//` in Rust and TypeScript, `/* */` in CSS, `#` in
+  TOML, YAML, Python and shell (after a shebang line), `<!-- -->` in HTML. JSON and Markdown carry
+  none. Files with third-party code add the origin lines of
+  [licensing](../compliance/licensing.md#procedure-for-reusing-code).
 
 ## Naming and organization
 
