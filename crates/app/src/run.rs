@@ -10,6 +10,7 @@ use std::io::Write;
 use std::time::Duration;
 
 use swr_core::{Service, ShutdownSignal};
+use swr_logging::LogSettings;
 
 use crate::args::{self, Command, Options, USAGE};
 use crate::datadir::{self, Paths};
@@ -18,6 +19,10 @@ use crate::lifecycle::{Lifecycle, StopOutcome};
 use crate::modules;
 use crate::signals::Terminator;
 
+/// Directory of the log files, inside the data directory.
+const LOG_DIR: &str = "logs";
+/// Maximum time to write the pending log entries at the end.
+const LOG_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 /// Maximum time to stop all services after a termination signal.
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(15);
 /// Maximum time to wind the runtime down after the services stopped.
@@ -54,29 +59,48 @@ where
 }
 
 fn serve(options: &Options) -> ExitStatus {
-    if let Err(error) = swr_logging::init() {
-        let _ = writeln!(
-            std::io::stderr(),
-            "error: cannot initialize logging: {error}"
-        );
-        return ExitStatus::Fatal;
-    }
     let paths = match datadir::resolve(options.data_dir.as_deref(), options.config.as_deref()) {
         Ok(paths) => paths,
         Err(error) => {
-            tracing::error!(%error, "cannot resolve the configured paths");
-            return ExitStatus::Startup;
+            return startup_failure(&format!("cannot resolve the configured paths: {error}"));
         }
     };
-    banner(&paths);
     if let Err(error) = datadir::prepare(&paths.data_dir) {
-        tracing::error!(%error, "data directory is not usable");
-        return ExitStatus::Startup;
+        return startup_failure(&format!("data directory is not usable: {error}"));
     }
+    let settings = LogSettings {
+        directory: Some(paths.data_dir.join(LOG_DIR)),
+        ..LogSettings::default()
+    };
+    let logging = match swr_logging::init(settings) {
+        Ok(handle) => handle,
+        Err(error) => {
+            let _ = writeln!(
+                std::io::stderr(),
+                "error: cannot initialize logging: {error}"
+            );
+            return ExitStatus::Fatal;
+        }
+    };
+    let status = start(&paths);
+    if !logging.shutdown(LOG_FLUSH_TIMEOUT) {
+        let _ = writeln!(std::io::stderr(), "error: log writer did not stop in time");
+    }
+    status
+}
+
+/// Failure before logging exists: the message goes to standard error.
+fn startup_failure(message: &str) -> ExitStatus {
+    let _ = writeln!(std::io::stderr(), "error: {message}");
+    ExitStatus::Startup
+}
+
+fn start(paths: &Paths) -> ExitStatus {
+    banner(paths);
     let runtime = match build_runtime() {
         Ok(runtime) => runtime,
         Err(error) => {
-            tracing::error!(%error, "cannot start the asynchronous runtime");
+            swr_logging::system!(error, %error, "cannot start the asynchronous runtime");
             return ExitStatus::Startup;
         }
     };
@@ -86,7 +110,7 @@ fn serve(options: &Options) -> ExitStatus {
 }
 
 fn banner(paths: &Paths) {
-    tracing::info!(
+    swr_logging::system!(info,
         name = swr_core::APP_NAME,
         version = swr_core::APP_VERSION,
         os = std::env::consts::OS,
@@ -97,7 +121,8 @@ fn banner(paths: &Paths) {
         "starting"
     );
     for module in modules::descriptors() {
-        tracing::info!(
+        swr_logging::system!(
+            info,
             module = module.id(),
             layer = module.layer(),
             state = module.state().name(),
@@ -130,7 +155,7 @@ async fn supervise() -> ExitStatus {
     let mut terminator = match Terminator::install() {
         Ok(terminator) => terminator,
         Err(error) => {
-            tracing::error!(%error, "cannot register the termination signal handlers");
+            swr_logging::system!(error, %error, "cannot register the termination signal handlers");
             return ExitStatus::Startup;
         }
     };
@@ -138,7 +163,7 @@ async fn supervise() -> ExitStatus {
     // Configuration loading is filled by task 017 at this point of the sequence.
     let mut lifecycle = Lifecycle::new(services());
     if let Err(failure) = lifecycle.start(&shutdown, SHUTDOWN_TIMEOUT) {
-        tracing::error!(
+        swr_logging::system!(error,
             service = failure.service,
             message = failure.message,
             rollback = ?failure.rollback,
@@ -146,29 +171,29 @@ async fn supervise() -> ExitStatus {
         );
         return ExitStatus::Startup;
     }
-    tracing::info!("ready");
+    swr_logging::system!(info, "ready");
 
     let reason = terminator.wait().await;
-    tracing::info!(reason, "termination requested, stopping");
+    swr_logging::system!(info, reason, "termination requested, stopping");
     shutdown.trigger();
     let stopping = tokio::task::spawn_blocking(move || lifecycle.stop(SHUTDOWN_TIMEOUT));
     let status = tokio::select! {
         outcome = stopping => match outcome {
             Ok(StopOutcome::Clean) => ExitStatus::Success,
             Ok(StopOutcome::TimedOut(service)) => {
-                tracing::error!(service, "shutdown timed out");
+                swr_logging::system!(error, service, "shutdown timed out");
                 ExitStatus::ShutdownForced
             }
             Err(error) => {
-                tracing::error!(%error, "shutdown task failed");
+                swr_logging::system!(error, %error, "shutdown task failed");
                 ExitStatus::Fatal
             }
         },
         second = terminator.wait() => {
-            tracing::error!(signal = second, "second termination signal, forcing exit");
+            swr_logging::system!(error, signal = second, "second termination signal, forcing exit");
             ExitStatus::ShutdownForced
         }
     };
-    tracing::info!(reason, exit_code = status.code(), "stopped");
+    swr_logging::system!(info, reason, exit_code = status.code(), "stopped");
     status
 }

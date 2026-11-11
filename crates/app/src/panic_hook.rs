@@ -29,7 +29,8 @@ fn record(info: &PanicHookInfo<'_>) {
         "non-text panic payload".to_owned()
     };
     let thread = std::thread::current();
-    tracing::error!(
+    swr_logging::system!(
+        error,
         thread = thread.name().unwrap_or("unnamed"),
         location,
         message,

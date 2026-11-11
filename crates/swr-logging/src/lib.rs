@@ -4,34 +4,38 @@
 //!
 //! Exclusive resource: the log files and the subscriber that stores log records.
 //!
-//! Not implemented yet beyond a minimal console output (task 015 replaces its body).
+//! Built on `tracing`: every event has a level and one of the twelve [`Category`] values, goes to
+//! the console and to size-rotated JSON Lines files through a dedicated writer, and the latest
+//! entries are kept in a bounded [`RecentBuffer`]. Callers are never delayed: when the writer
+//! queue is full the entry is dropped and counted.
 
+mod buffer;
+mod category;
 mod error;
+mod layer;
+mod macros;
+mod settings;
+mod writer;
 
+#[doc(hidden)]
+pub use tracing as __tracing;
+
+pub use buffer::{
+    Entry, MAX_FIELD_CHARS, MAX_FIELDS, MAX_MESSAGE_CHARS, RecentBuffer, Subscription, TRUNCATED,
+    level_name,
+};
+pub use category::Category;
 pub use error::{ERROR_CODES, LoggingError};
+pub use layer::{LogHandle, LogLayer, build, init};
+pub use settings::{LogSettings, MIN_FILE_BYTES};
+pub use writer::{FILE_STEM, console_line, json_line};
 
 use swr_core::{ModuleDescriptor, StandardState};
-
-/// Installs the global log subscriber: console output, level from `RUST_LOG`, default `info`.
-///
-/// Task 015 replaces the body with the full logging system; the call does not change.
-///
-/// # Errors
-/// Returns the reason when a global subscriber is already installed.
-pub fn init() -> Result<(), String> {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_target(false)
-        .try_init()
-        .map_err(|e| e.to_string())
-}
 
 /// Module descriptor of this crate.
 #[must_use]
 pub fn descriptor() -> ModuleDescriptor {
-    ModuleDescriptor::new("swr-logging", "Logging", 1, StandardState::NotImplemented)
+    ModuleDescriptor::new("swr-logging", "Logging", 1, StandardState::Available)
 }
 
 #[cfg(test)]
@@ -39,10 +43,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn descriptor_reports_not_implemented() {
+    fn descriptor_reports_available() {
         let d = descriptor();
         assert_eq!(d.id(), "swr-logging");
         assert_eq!(d.layer(), 1);
-        assert_eq!(d.state(), &StandardState::NotImplemented);
+        assert_eq!(d.state(), &StandardState::Available);
     }
 }

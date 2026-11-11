@@ -74,7 +74,7 @@ impl Lifecycle {
                 });
             }
             self.started = index + 1;
-            tracing::info!(service = name, "service started");
+            swr_logging::system!(info, service = name, "service started");
         }
         Ok(())
     }
@@ -114,7 +114,7 @@ impl Lifecycle {
             match rx.recv_timeout(remaining) {
                 Ok(Progress::Stopping(name)) => {
                     current = name;
-                    tracing::info!(service = name, "stopping service");
+                    swr_logging::system!(info, service = name, "stopping service");
                 }
                 Ok(Progress::Done) => return StopOutcome::Clean,
                 Err(_) => return StopOutcome::TimedOut(current),

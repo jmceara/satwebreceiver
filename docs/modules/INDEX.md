@@ -11,7 +11,7 @@ The document of a module is created by the task that implements it and listed he
 | [swr-core.md](swr-core.md) | Layer 0 crate: application identity and, later, shared types, errors and events | Adding anything shared by several crates |
 | [swr-config.md](swr-config.md) | Configuration Manager: current state and allowed dependencies (`Not Implemented`) | Working on or depending on this crate |
 | [swr-storage.md](swr-storage.md) | Storage Manager: current state and allowed dependencies (`Not Implemented`) | Working on or depending on this crate |
-| [swr-logging.md](swr-logging.md) | Logging: current state and allowed dependencies (`Not Implemented`) | Working on or depending on this crate |
+| [swr-logging.md](swr-logging.md) | Logging: categories, levels, outputs, rotation, recent-entries buffer, what may be logged | Logging from any module; working on the Logs module |
 | [swr-monitor.md](swr-monitor.md) | Monitoring: current state and allowed dependencies (`Not Implemented`) | Working on or depending on this crate |
 | [swr-auth.md](swr-auth.md) | Authentication and Authorization: current state and allowed dependencies (`Not Implemented`) | Working on or depending on this crate |
 | [swr-api.md](swr-api.md) | Web API: current state and allowed dependencies (`Not Implemented`) | Working on or depending on this crate |

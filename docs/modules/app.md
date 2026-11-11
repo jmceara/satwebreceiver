@@ -7,12 +7,11 @@ creates, connects, starts and stops them ([modules.md](../architecture/modules.m
 
 1. Parse arguments (`--version` and `--help` print and exit with code 0; a malformed command line
    prints the usage text to standard error and exits with code 2).
-2. Initialize logging (`swr_logging::init`, minimal console output until task 015).
-3. Resolve the data directory and the configuration path to absolute paths and emit the startup
+2. Resolve paths and prepare the data directory (failures go to standard error, logging does not exist yet), then initialize logging (`swr_logging::init`): console plus files in `<data directory>/logs`.
+3. Emit the startup
    banner as log events: name, version, operating system, architecture (compile-time values), process
    identifier, configuration path, data directory, and every module with layer and state. No secret
    appears in it.
-4. Create the data directory when missing and check that it is writable.
 5. Start the Tokio runtime ([threading.md](../architecture/threading.md)).
 6. Register the termination signal handlers.
 7. Load the configuration (entry point filled by task 017; not implemented yet).
@@ -27,7 +26,7 @@ task adds its service there.
 On the first signal the shared `ShutdownSignal` (`swr-core`) is triggered and the services are stopped
 in the reverse order of their start, within 15 s in total. A second signal, or the timeout, forces the
 exit with code 5. A service that fails to start aborts the startup; the services already started are
-stopped in reverse order first. Finally the runtime is wound down (1 s grace) and the stop is logged.
+stopped in reverse order first. Finally the runtime is wound down (1 s grace), the stop is logged and the log writer is flushed (5 s limit).
 
 Signals: Linux, `SIGINT` and `SIGTERM`; Windows, Ctrl+C, Ctrl+Break, console close, logoff and system
 shutdown.
