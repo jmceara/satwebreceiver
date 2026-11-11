@@ -74,6 +74,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo build --workspace --locked
+      - run: cargo build --workspace --release --locked
       # Level 1 only: hardware tests are #[ignore]d and never enabled here (testing.md).
       - run: cargo test --workspace --locked
 

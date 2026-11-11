@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Only settings that are required. Documentation: docs/development/build.md.
+
+# Deterministic PE timestamp and debug-directory GUID, so two release builds of the same source
+# are byte-identical (without it the MSVC linker embeds a build-dependent value).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/Brepro"]

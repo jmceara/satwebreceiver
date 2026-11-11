@@ -15,7 +15,7 @@ run in progress. The workflow token is read-only (`permissions: contents: read`)
 | `detect` | always | Linux x86_64 | Whether `Cargo.toml` and `frontend/package.json` exist |
 | `docs` | always | Linux x86_64 | `python3 scripts/check-docs.py` |
 | `rust-format` | Cargo workspace exists | Linux x86_64 | `cargo fmt --all --check` |
-| `rust` | Cargo workspace exists | Linux x86_64, Linux ARM64, Windows x86_64 | clippy (`-D warnings`), build, level 1 tests |
+| `rust` | Cargo workspace exists | Linux x86_64, Linux ARM64, Windows x86_64 | clippy (`-D warnings`), build (`dev` and `release`, `--locked`), level 1 tests |
 | `rust-msrv` | Cargo workspace exists | Linux x86_64 | `cargo +1.95 check` (MSRV in [dependencies.md](dependencies.md)) |
 | `rust-dependencies` | Cargo workspace exists | Linux x86_64 | `cargo deny check`, `cargo audit` |
 | `frontend` | frontend project exists | Linux x86_64, Linux ARM64, Windows x86_64 | `npm ci`, lint, typecheck, tests, build |
