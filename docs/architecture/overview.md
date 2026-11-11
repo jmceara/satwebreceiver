@@ -61,4 +61,4 @@ tasks/       pending and completed tasks
 tests/       integration tests and reference data
 ```
 
-The code directories are actually created in Phase 1 (batch L001).
+The Cargo workspace exists since task 011 (`crates/app` and `crates/swr-core`); the other module crates are created by their own tasks, and `frontend/` and `tests/` by theirs.

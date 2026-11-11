@@ -26,6 +26,8 @@ confidence-threshold = 0.9
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# Workspace members are referenced by path and are not published (publish = false).
+allow-wildcard-paths = true
 
 [advisories]
 yanked = "deny"

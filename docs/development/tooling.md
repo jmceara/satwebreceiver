@@ -10,7 +10,7 @@ Concrete configuration of the verification tools. Rules they enforce:
 | `rust-toolchain.toml` | Stable channel with `rustfmt` and `clippy`, minimal profile | None. MSRV 1.95 is enforced by `rust-version` and checked in CI |
 | `rustfmt.toml` | Formatting | `max_width = 100` stated explicitly, edition 2024 |
 | `clippy.toml` | Thresholds | `unwrap`/`expect`/`panic` allowed inside tests only |
-| `deny.toml` | Licenses, advisories, bans, sources | License allow-list limited to the permissive set in [licensing](../compliance/licensing.md) plus GPL-3.0-or-later; wildcard versions denied; unknown registries and git sources denied |
+| `deny.toml` | Licenses, advisories, bans, sources | License allow-list limited to the permissive set in [licensing](../compliance/licensing.md) plus GPL-3.0-or-later; wildcard versions denied except path references to workspace members (`allow-wildcard-paths`, because the crates are not published); unknown registries and git sources denied |
 
 ## Workspace lint policy
 
