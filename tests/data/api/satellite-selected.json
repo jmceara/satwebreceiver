@@ -1,0 +1,13 @@
+{
+  "notTransmitting": false,
+  "revision": "r-1",
+  "selection": {
+    "pipelineId": "default",
+    "profileId": "example-geo-1",
+    "source": "configured",
+    "staleProfileId": null,
+    "status": "transmitting"
+  },
+  "status": "transmitting",
+  "warnings": []
+}

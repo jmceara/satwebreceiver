@@ -166,7 +166,18 @@ export type ServerMessage =
 
 /** Kind of a configuration field (`FieldKind` of `swr-config`). */
 export type ConfigFieldKind =
-  | { type: 'boolean' | 'integer' | 'path' | 'ipAddress' | 'networkList' | 'hostNameList' | 'profileOverrides' }
+  | {
+      type:
+        | 'boolean'
+        | 'integer'
+        | 'path'
+        | 'ipAddress'
+        | 'networkList'
+        | 'hostNameList'
+        | 'profileOverrides'
+        | 'satelliteSelection'
+        | 'satelliteFrequencyOverrides';
+    }
   | { type: 'enumeration'; values: string[] };
 
 /** Metadata of one option, from `GET /api/v1/config/schema`. */
@@ -229,4 +240,88 @@ export interface ConfigSaved {
 /** Body of `GET /api/v1/system/restart`. */
 export interface RestartCapability {
   available: boolean;
+}
+
+/** Operational status of a satellite (`OperationalStatus` of `swr-satellite`). */
+export type SatelliteStatus = 'transmitting' | 'standby' | 'not-transmitting' | 'decommissioned';
+
+/** A value with the source it was checked against and the date of the check. */
+export interface Verified<T> {
+  value: T;
+  source: string;
+  /** `YYYY-MM-DD`. */
+  verifiedOn: string;
+}
+
+export type SatelliteOrbit =
+  | { type: 'geostationary'; longitudeDegrees: Verified<number> }
+  | { type: 'other'; orbitalDataReference: Verified<string> };
+
+export interface SatelliteTransmission {
+  id: string;
+  /** Identifier of the protocol plugin. */
+  plugin: string;
+  frequencyHz: Verified<number>;
+  polarization: string;
+  symbolRateReference: string | null;
+}
+
+/** A satellite profile as verified, with its sources and dates. */
+export interface SatelliteProfile {
+  schemaVersion: number;
+  id: string;
+  name: string;
+  operator: string;
+  profileVersion: number;
+  /** An invented example, not data about a real satellite. */
+  synthetic: boolean;
+  orbit: SatelliteOrbit;
+  status: Verified<SatelliteStatus>;
+  transmissions: SatelliteTransmission[];
+}
+
+/** A transmission with the frequency in effect; an operator override is identified. */
+export interface EffectiveTransmission {
+  id: string;
+  frequencyHz: number;
+  profileFrequencyHz: number;
+  overridden: boolean;
+}
+
+export interface SatelliteProfileView {
+  profile: SatelliteProfile;
+  effectiveTransmissions: EffectiveTransmission[];
+  /** The first-use suggestion while nothing is selected. */
+  suggested: boolean;
+  selectedBy: string[];
+}
+
+export type SelectionSource = 'configured' | 'suggested' | 'none';
+
+export interface SatelliteSelectionView {
+  pipelineId: string;
+  profileId: string | null;
+  source: SelectionSource;
+  status: SatelliteStatus | null;
+  staleProfileId: string | null;
+}
+
+/** Body of `GET /api/v1/satellites`. */
+export interface SatelliteList {
+  /** Revision to send with a selection. */
+  revision: string;
+  profiles: SatelliteProfileView[];
+  skipped: { origin: string; reasons: string[] }[];
+  ignoredOverrides: { key: string; reason: string }[];
+  selections: SatelliteSelectionView[];
+  suggestion: string | null;
+}
+
+/** Body of `PUT /api/v1/satellites/selection/{pipeline}`. */
+export interface SatelliteSelected {
+  revision: string;
+  selection: SatelliteSelectionView;
+  status: SatelliteStatus;
+  notTransmitting: boolean;
+  warnings: ConfigIssue[];
 }

@@ -37,6 +37,23 @@ interface SectionFormProps {
 
 const label = (field: ConfigField) => `configLabel.${field.key}` as TranslationKey;
 
+/** Message of each way a draft cannot be read. */
+const PARSE_PROBLEMS = {
+  notInteger: 'configuration.notInteger',
+  badOverride: 'configuration.badOverride',
+  badSelection: 'configuration.badSelection',
+  badFrequency: 'configuration.badFrequency',
+} as const satisfies Record<string, TranslationKey>;
+
+/** Kinds edited as several lines of text. */
+const WIDE_KINDS: readonly string[] = [
+  'networkList',
+  'hostNameList',
+  'profileOverrides',
+  'satelliteSelection',
+  'satelliteFrequencyOverrides',
+];
+
 /** The field a problem path belongs to: `network.allowedHosts[2]` belongs to `network.allowedHosts`. */
 function fieldKey(path: string): string {
   const bracket = path.indexOf('[');
@@ -71,7 +88,7 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
     for (const field of fields) {
       const parsed = fromDraft(field, drafts[field.key] ?? '');
       if (parsed.ok) values[optionOf(field)] = parsed.value;
-      else problems[field.key] = t(parsed.reason === 'notInteger' ? 'configuration.notInteger' : 'configuration.badOverride');
+      else problems[field.key] = t(PARSE_PROBLEMS[parsed.reason]);
     }
     setErrors(problems);
     return Object.keys(problems).length === 0 ? values : null;
@@ -177,6 +194,8 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
       case 'networkList':
       case 'hostNameList':
       case 'profileOverrides':
+      case 'satelliteSelection':
+      case 'satelliteFrequencyOverrides':
         return (
           <Textarea {...extra} id={id} rows={4} value={text} onChange={(event) => { onText(event.target.value); }} />
         );
@@ -236,7 +255,7 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
               help={help}
               error={errors[field.key]}
               flag={flag}
-              wide={field.kind.type === 'networkList' || field.kind.type === 'hostNameList' || field.kind.type === 'profileOverrides'}
+              wide={WIDE_KINDS.includes(field.kind.type)}
             >
               {(controlProps) => (
                 <>

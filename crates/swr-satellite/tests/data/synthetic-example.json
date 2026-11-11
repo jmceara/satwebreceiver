@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "example-geo-1",
+  "name": "Example Geostationary 1 (synthetic)",
+  "operator": "Synthetic Example Agency",
+  "profileVersion": 3,
+  "synthetic": true,
+  "orbit": {
+    "type": "geostationary",
+    "longitudeDegrees": {
+      "value": -75.0,
+      "source": "Synthetic test data, not a real publication",
+      "verifiedOn": "2026-01-15"
+    }
+  },
+  "status": {
+    "value": "transmitting",
+    "source": "Synthetic test data, not a real publication",
+    "verifiedOn": "2026-01-15"
+  },
+  "transmissions": [
+    {
+      "id": "main",
+      "plugin": "example-protocol",
+      "frequencyHz": {
+        "value": 1700000000,
+        "source": "Synthetic test data, not a real publication",
+        "verifiedOn": "2026-01-15"
+      },
+      "polarization": "right-hand-circular",
+      "symbolRateReference": "default-symbol-rate"
+    },
+    {
+      "id": "backup",
+      "plugin": "example-protocol",
+      "frequencyHz": {
+        "value": 1700500000,
+        "source": "Synthetic test data, not a real publication",
+        "verifiedOn": "2026-01-15"
+      },
+      "polarization": "left-hand-circular"
+    }
+  ]
+}

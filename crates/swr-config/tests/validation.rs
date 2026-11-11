@@ -916,3 +916,92 @@ fn hostile_input_never_panics_and_stays_bounded() {
         let _ = validator.dry_run_text(&text);
     }
 }
+
+// ---- satellites section (task 165) --------------------------------------------------------
+
+#[test]
+fn satellite_options_inside_the_limits_are_accepted_and_typed() {
+    let document = json!({
+        "schemaVersion": 1,
+        "satellites": {
+            "selection": { "default": "sat-1", "second": "sat-2" },
+            "frequencyOverrides": { "sat-1/main": 1_694_100_000_u64 }
+        }
+    });
+    let valid = validator().validate(&document).unwrap();
+    let satellites = &valid.settings.satellites;
+    assert_eq!(satellites.selection["default"], "sat-1");
+    assert_eq!(satellites.frequency_overrides["sat-1/main"], 1_694_100_000);
+    assert_eq!(
+        valid.settings.to_value().unwrap()["satellites"],
+        document["satellites"]
+    );
+}
+
+#[test]
+fn satellite_options_report_each_problem_at_its_own_path() {
+    let report = report_of(&json!({
+        "satellites": {
+            "selection": { "Bad Pipeline": "sat-1", "default": 7, "other": "NOT OK" },
+            "frequencyOverrides": {
+                "no-slash": 1_700_000_000_u64,
+                "sat-1/main": 5,
+                "sat-1/low": -3,
+                "sat-1/text": "1.7e9",
+                "sat-1/high": 50_000_000_000_u64
+            }
+        }
+    }));
+    assert_eq!(
+        code_at(&report, "satellites.selection.Bad Pipeline"),
+        issue_code::INVALID_FORMAT
+    );
+    assert_eq!(
+        code_at(&report, "satellites.selection.default"),
+        issue_code::INVALID_TYPE
+    );
+    assert_eq!(
+        code_at(&report, "satellites.selection.other"),
+        issue_code::INVALID_FORMAT
+    );
+    assert_eq!(
+        code_at(&report, "satellites.frequencyOverrides.no-slash"),
+        issue_code::INVALID_FORMAT
+    );
+    for key in ["sat-1/main", "sat-1/low", "sat-1/high"] {
+        assert_eq!(
+            code_at(&report, &format!("satellites.frequencyOverrides.{key}")),
+            issue_code::OUT_OF_RANGE
+        );
+    }
+    assert_eq!(
+        code_at(&report, "satellites.frequencyOverrides.sat-1/text"),
+        issue_code::INVALID_TYPE
+    );
+}
+
+#[test]
+fn satellite_options_must_be_bounded_objects() {
+    let report = report_of(&json!({ "satellites": { "selection": [], "frequencyOverrides": 3 } }));
+    assert_eq!(
+        code_at(&report, "satellites.selection"),
+        issue_code::INVALID_TYPE
+    );
+    assert_eq!(
+        code_at(&report, "satellites.frequencyOverrides"),
+        issue_code::INVALID_TYPE
+    );
+    let many: serde_json::Map<String, Value> = (0..=swr_config::MAX_SATELLITE_ENTRIES)
+        .map(|i| (format!("p{i}"), json!("sat-1")))
+        .collect();
+    let report = report_of(&json!({ "satellites": { "selection": many } }));
+    assert_eq!(
+        code_at(&report, "satellites.selection"),
+        issue_code::TOO_MANY_ITEMS
+    );
+    let report = report_of(&json!({ "satellites": { "unknown": 1 } }));
+    assert_eq!(
+        code_at(&report, "satellites.unknown"),
+        issue_code::UNKNOWN_KEY
+    );
+}

@@ -19,7 +19,7 @@ use crate::error::ConfigError;
 use crate::migration::{self, OLDEST_VERSION};
 use crate::schema::{
     DEFAULT_DATA_DIR, InterfaceLanguage, LogLevel, Network, SCHEMA_VERSION, SCHEMA_VERSION_KEY,
-    Section, Settings,
+    Satellites, Section, Settings,
 };
 use crate::settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
 
@@ -275,6 +275,11 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         },
     ));
 
+    settings.satellites = load_satellites(
+        section(input.path, document.as_ref(), "satellites", &mut notes)?,
+        &mut origins,
+    );
+
     let (value, origin) = pick(
         "processing.profileOverrides",
         None,
@@ -292,6 +297,48 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         origins,
         notes,
     })
+}
+
+/// The `satellites` section. Like the language, its options come only from the file (no
+/// environment variable or argument); their shape was checked with the whole document.
+fn load_satellites(
+    section: Option<&Map<String, Value>>,
+    origins: &mut Vec<(&'static str, Origin)>,
+) -> Satellites {
+    let selection = section
+        .and_then(|s| s.get("selection"))
+        .and_then(Value::as_object);
+    let frequencies = section
+        .and_then(|s| s.get("frequencyOverrides"))
+        .and_then(Value::as_object);
+    let origin = |present: bool| {
+        if present {
+            Origin::File
+        } else {
+            Origin::Default
+        }
+    };
+    origins.push(("satellites.selection", origin(selection.is_some())));
+    origins.push((
+        "satellites.frequencyOverrides",
+        origin(frequencies.is_some()),
+    ));
+    Satellites {
+        selection: selection
+            .map(|map| {
+                map.iter()
+                    .filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        frequency_overrides: frequencies
+            .map(|map| {
+                map.iter()
+                    .filter_map(|(key, value)| Some((key.clone(), value.as_u64()?)))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
 }
 
 /// The `network` section: every key with its precedence and validation.
@@ -464,11 +511,16 @@ fn reserved_sections(
     let Some(document) = document else {
         return Ok(());
     };
-    // `general`, `network`, `interface` and `processing` are read by `load` with their options.
+    // `general`, `network`, `interface`, `satellites` and `processing` are read by `load` with
+    // their options.
     for reserved in Section::ALL.into_iter().filter(|s| {
         !matches!(
             s,
-            Section::General | Section::Network | Section::Interface | Section::Processing
+            Section::General
+                | Section::Network
+                | Section::Interface
+                | Section::Satellites
+                | Section::Processing
         )
     }) {
         if document.contains_key(reserved.key()) {

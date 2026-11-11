@@ -14,6 +14,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("swr-storage", &["swr-core", "swr-config"]),
     ("swr-logging", &["swr-core"]),
     ("swr-monitor", &["swr-core"]),
+    ("swr-satellite", &["swr-core", "swr-config"]),
     ("swr-auth", &["swr-core", "swr-config", "swr-storage"]),
     (
         "swr-api",
@@ -23,6 +24,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "swr-storage",
             "swr-logging",
             "swr-monitor",
+            "swr-satellite",
             "swr-auth",
         ],
     ),
@@ -34,6 +36,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "swr-storage",
             "swr-logging",
             "swr-monitor",
+            "swr-satellite",
             "swr-auth",
             "swr-api",
         ],

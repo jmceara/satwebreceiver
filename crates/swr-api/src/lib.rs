@@ -20,6 +20,7 @@ mod monitor;
 mod platform;
 mod response;
 mod router;
+mod satellites;
 mod server;
 mod system;
 mod ws;
@@ -46,6 +47,7 @@ pub use response::{ApiFailure, RequestId};
 pub use router::{
     MONITOR_HISTORY_PATH, MONITOR_SNAPSHOT_PATH, SYSTEM_INFO_PATH, SYSTEM_PLATFORM_PATH, router,
 };
+pub use satellites::{SATELLITE_PATH, SATELLITE_SELECTION_PATH, SATELLITES_PATH};
 pub use server::ApiServer;
 pub use system::{
     ApiContext, Clock, SystemClock, SystemInfo, SystemStatus, SystemStatusData, format_time,

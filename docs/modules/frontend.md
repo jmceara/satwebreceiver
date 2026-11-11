@@ -8,7 +8,7 @@ only the Web API and never reads files of the backend. Visual identity, componen
 ## Current state
 
 Tool chain (task 019), design system (task 020), translation infrastructure (task 155), main layout
-(task 021), navigation (task 022), the interface state and error patterns (task 026) and the Dashboard (task 023). The interface has the shell, the menu built from the module
+(task 021), navigation (task 022), the interface state and error patterns (task 026), the Dashboard (task 023) and the Satellite Manager (task 165). The interface has the shell, the menu built from the module
 registry, and one `Not Implemented` screen per module; no module has real content yet. The REST client
 (task 024) and the WebSocket client (task 025) are in `src/api/`; the first content is added by the
 module tasks (the dashboard, task 023, is the first).
@@ -338,6 +338,25 @@ its own. The restart button appears only when `GET /api/v1/system/restart` says 
 confirmation. Translation keys: `configuration.*`, `configLabel.<section>.<option>`,
 `config.<section>.<option>` (the `descriptionKey` of the metadata) and `configIssue.*`. Tests:
 `src/modules/configuration/configuration.test.tsx`.
+
+## Satellite Manager module
+
+Task 165. `SatelliteManagerPage` (`src/modules/satellite-manager/`) reads `GET /api/v1/satellites` and shows the
+active satellite of each pipeline (a configured selection, or the first-use suggestion marked as not
+applied), the profiles as a list of buttons (status badge, *Suggested*, *Synthetic example, not real data*,
+the pipelines that use it) and, for the chosen profile, `ProfileDetail`: the operator, version, orbit and
+status with the **source and verification date of every verified value**, and a table of transmissions
+with the frequency in effect (an operator override is badged and shows the verified value next to it).
+**Select as active satellite** sends `PUT /api/v1/satellites/selection/default` with the revision of the
+list; a `409` offers to load the current state, a satellite that is not transmitting raises an attention
+alert with its status, other failures show the translated reason. Profile files that were not accepted and
+overrides that match nothing are listed in alerts. With no profile the screen is the empty state *No
+satellite profiles are included in this version*: nothing is simulated. The Configuration page edits the
+two satellite options as `key=value` lines (`satelliteSelection`, `satelliteFrequencyOverrides` in
+`fieldModel.ts`). Translation keys: `satellites.*`, the labels and descriptions of the two options and
+`errors.satellite.*`; both languages have the same keys (tested). Tests:
+`src/modules/satellite-manager/satelliteManager.test.tsx`, `src/modules/configuration/satelliteFields.test.ts`;
+the API samples are the shared ones of `tests/data/api/`.
 
 ## Dashboard
 

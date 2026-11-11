@@ -9,6 +9,7 @@ mod interface;
 mod network;
 mod processing;
 mod reserved;
+mod satellites;
 
 use serde::Serialize;
 
@@ -18,8 +19,10 @@ pub use general::{DEFAULT_DATA_DIR, General, LogLevel};
 pub use interface::{Interface, InterfaceLanguage};
 pub use network::{DEFAULT_PORT, Network};
 pub use processing::Processing;
-pub use reserved::{
-    Antenna, Images, Monitoring, Pipelines, Plugins, Satellites, Sdr, Security, Storage,
+pub use reserved::{Antenna, Images, Monitoring, Pipelines, Plugins, Sdr, Security, Storage};
+pub use satellites::{
+    MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ, Satellites,
+    is_identifier, override_key, split_override_key,
 };
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments
@@ -250,6 +253,8 @@ mod tests {
                 serde_json::json!({ "profileOverrides": {} })
             } else if *section == Section::Interface {
                 serde_json::json!({ "language": "en" })
+            } else if *section == Section::Satellites {
+                serde_json::json!({ "selection": {}, "frequencyOverrides": {} })
             } else {
                 serde_json::json!({})
             };

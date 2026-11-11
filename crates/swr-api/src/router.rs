@@ -17,6 +17,7 @@ use crate::middleware::{envelope, guard, is_api_path};
 use crate::monitor;
 use crate::platform;
 use crate::response::ApiFailure;
+use crate::satellites;
 use crate::system::{self, ApiContext};
 use crate::ws;
 
@@ -47,6 +48,12 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(
             config::SYSTEM_RESTART_PATH,
             get(config::restart_capability).post(config::restart),
+        )
+        .route(satellites::SATELLITES_PATH, get(satellites::list))
+        .route(satellites::SATELLITE_PATH, get(satellites::detail))
+        .route(
+            satellites::SATELLITE_SELECTION_PATH,
+            put(satellites::select),
         )
         .route(ws::WS_PATH, get(ws::upgrade))
         .merge(extra)

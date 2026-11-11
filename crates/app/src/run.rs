@@ -23,6 +23,7 @@ use swr_monitor::{
     Category, GeneralFacts, GeneralSource, Monitor, MonitorService, MonitorSettings,
     StorageCategory,
 };
+use swr_satellite::{Catalog, SatelliteManager};
 
 use crate::args::{self, Command, Options, USAGE};
 use crate::datadir::{self, Paths};
@@ -653,8 +654,30 @@ fn api_server(
     .with_monitor(monitor)
     // No service manager is integrated yet (packaging, milestone 10), so no restart control:
     // the restart resource answers `unsupported` and the interface says so.
-    .with_config(ConfigServices::new(Arc::clone(configuration), None));
+    .with_config(ConfigServices::new(Arc::clone(configuration), None))
+    .with_satellites(satellite_manager());
     Box::new(ApiServer::new(plan, context))
+}
+
+/// The Satellite Manager over the built-in profiles. A profile that fails validation is reported
+/// in the log and skipped; the application starts with the others.
+fn satellite_manager() -> Arc<SatelliteManager> {
+    let catalog = Catalog::builtin();
+    for skipped in catalog.skipped() {
+        swr_logging::system!(
+            warn,
+            profile = skipped.origin.as_str(),
+            reasons = skipped.reasons.join("; ").as_str(),
+            "a built-in satellite profile is not valid and was skipped"
+        );
+    }
+    swr_logging::system!(
+        info,
+        profiles = catalog.profiles().len(),
+        skipped = catalog.skipped().len(),
+        "satellite profiles loaded"
+    );
+    Arc::new(SatelliteManager::new(catalog))
 }
 
 async fn supervise(services: Vec<Box<dyn Service>>) -> ExitStatus {

@@ -553,3 +553,32 @@ fn lists_are_bounded() {
     let vars = env(&[(env_names::ALLOWED_HOSTS, many.as_str())]);
     assert!(run(None, &CommandLine::default(), &vars).is_err());
 }
+
+#[test]
+fn satellite_options_come_from_the_file_and_default_to_empty() {
+    let loaded = from_file(
+        r#"{"satellites": {"selection": {"default": "sat-1"},
+            "frequencyOverrides": {"sat-1/main": 1694100000}}}"#,
+    )
+    .unwrap();
+    assert_eq!(loaded.settings.satellites.selection["default"], "sat-1");
+    assert_eq!(
+        loaded.settings.satellites.frequency_overrides["sat-1/main"],
+        1_694_100_000
+    );
+    assert_eq!(loaded.origin("satellites.selection"), Some(Origin::File));
+    let empty = from_file("{}").unwrap();
+    assert!(empty.settings.satellites.selection.is_empty());
+    assert!(empty.settings.satellites.frequency_overrides.is_empty());
+    assert_eq!(
+        empty.origin("satellites.frequencyOverrides"),
+        Some(Origin::Default)
+    );
+}
+
+#[test]
+fn an_invalid_satellite_option_in_the_file_is_refused_at_load() {
+    let error =
+        from_file(r#"{"satellites": {"frequencyOverrides": {"sat-1/main": 5}}}"#).unwrap_err();
+    assert!(matches!(error, ConfigError::Validation(_)), "{error:?}");
+}

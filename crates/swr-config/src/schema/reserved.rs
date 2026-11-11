@@ -18,8 +18,6 @@ reserved_section!(
     Security,
     /// `sdr` section (receivers and their parameters).
     Sdr,
-    /// `satellites` section (satellite profiles).
-    Satellites,
     /// `antenna` section (station and antenna alignment).
     Antenna,
     /// `pipelines` section (reception pipelines).

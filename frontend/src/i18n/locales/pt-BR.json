@@ -81,6 +81,10 @@
       "timeout": "A aplicação não respondeu a tempo. Tente novamente.",
       "malformed_response": "A resposta recebida não é válida. Tente novamente.",
       "unexpected_response": "A resposta recebida não é válida. Tente novamente."
+    },
+    "satellite": {
+      "unknown_profile": "Esse perfil de satélite não existe.",
+      "invalid_identifier": "O nome do pipeline ou do perfil não é válido."
     }
   },
   "pages": {
@@ -220,7 +224,9 @@
     "restartFailed": "Não foi possível pedir o reinício.",
     "conflictTitle": "A configuração mudou nesse meio tempo",
     "conflictText": "Outra pessoa salvou uma alteração depois que esta página foi carregada. Nada foi salvo. Carregue a configuração atual e faça a alteração de novo.",
-    "reload": "Carregar a configuração atual"
+    "reload": "Carregar a configuração atual",
+    "badSelection": "Escreva um pipeline=perfil por linha, com os dois nomes em letras minúsculas, dígitos e hífens.",
+    "badFrequency": "Escreva um perfil/transmissão=hertz por linha, com um número inteiro de hertz."
   },
   "configLabel": {
     "general": {
@@ -239,6 +245,10 @@
     },
     "processing": {
       "profileOverrides": "Ajustes do perfil de desempenho"
+    },
+    "satellites": {
+      "selection": "Satélite ativo por pipeline",
+      "frequencyOverrides": "Ajustes de frequência de satélites"
     }
   },
   "config": {
@@ -258,6 +268,10 @@
     },
     "processing": {
       "profileOverrides": "Substitui valores individuais do perfil de desempenho. Um nome=valor por linha; veja os nomes e limites na página da plataforma."
+    },
+    "satellites": {
+      "selection": "O perfil de satélite usado por cada pipeline, um pipeline=perfil por linha. O Gerenciador de Satélites altera isso por você.",
+      "frequencyOverrides": "Substitui a frequência verificada de uma transmissão de um perfil, um perfil/transmissão=hertz por linha. É mostrado como ajuste, nunca como dado verificado."
     }
   },
   "configIssue": {
@@ -282,5 +296,76 @@
     "duplicateEntry": "Este identificador é usado mais de uma vez.",
     "unknownReference": "Isto se refere a uma entrada que não existe.",
     "notPowerOfTwo": "O número deve ser uma potência de dois."
+  },
+  "satellites": {
+    "intro": "Um perfil de satélite descreve um satélite à parte do protocolo que o decodifica. Cada valor verificado mostra sua fonte e a data da verificação.",
+    "listTitle": "Perfis de satélite",
+    "listLabel": "Perfis de satélite",
+    "emptyTitle": "Nenhum perfil de satélite está incluído nesta versão",
+    "emptyText": "Perfis só são adicionados com dados verificados. Até lá, nada pode ser selecionado.",
+    "selectionTitle": "Satélite ativo",
+    "pipeline": "Pipeline {id}",
+    "noSelection": "Nenhum satélite está selecionado e nenhum pode ser sugerido.",
+    "sourceConfigured": "Selecionado",
+    "sourceSuggested": "Sugestão, só vale depois que você selecionar",
+    "stale": "A seleção guardada \"{id}\" não está mais disponível.",
+    "status": {
+      "transmitting": "Transmitindo",
+      "standby": "Em espera",
+      "not-transmitting": "Sem transmitir",
+      "decommissioned": "Desativado"
+    },
+    "synthetic": "Exemplo sintético, não são dados reais",
+    "suggested": "Sugerido",
+    "inUse": "Selecionado por {pipelines}",
+    "open": "Mostrar detalhes de {name}",
+    "detailTitle": "Detalhes de {name}",
+    "noDetail": "Escolha um perfil para ver seus detalhes.",
+    "operator": "Operador",
+    "profileVersion": "Versão do perfil",
+    "orbit": "Órbita",
+    "geostationary": "Geoestacionária",
+    "otherOrbit": "Outra órbita",
+    "longitude": "Longitude",
+    "orbitalData": "Referência dos dados orbitais",
+    "statusLabel": "Situação operacional",
+    "verified": "Valor verificado",
+    "source": "Fonte",
+    "verifiedOn": "Verificado em",
+    "transmissions": "Transmissões",
+    "transmission": "Transmissão",
+    "plugin": "Plugin de protocolo",
+    "frequency": "Frequência",
+    "polarization": "Polarização",
+    "symbolRate": "Referência da taxa de símbolos",
+    "noSymbolRate": "Padrão do protocolo",
+    "polarizations": {
+      "horizontal": "Horizontal",
+      "vertical": "Vertical",
+      "right-hand-circular": "Circular à direita",
+      "left-hand-circular": "Circular à esquerda"
+    },
+    "override": "Ajuste do operador",
+    "verifiedFrequency": "Verificada: {frequency}",
+    "select": "Selecionar como satélite ativo",
+    "selectedHere": "Este é o satélite ativo do pipeline {id}.",
+    "selectedToast": "Satélite selecionado.",
+    "selectFailed": "Não foi possível selecionar o satélite.",
+    "notTransmittingTitle": "Este satélite não está transmitindo",
+    "notTransmittingText": "Sua situação é \"{status}\". Ele foi selecionado como você pediu, mas nenhum sinal é esperado dele.",
+    "skippedTitle": "Alguns arquivos de perfil não foram aceitos",
+    "skippedText": "Estes arquivos falharam na validação e não aparecem na lista. Os motivos técnicos estão em inglês.",
+    "ignoredTitle": "Alguns ajustes não correspondem a nada",
+    "ignoredText": "Estes ajustes de frequência estão guardados mas não são aplicados, porque nenhum perfil e transmissão carregados têm esse nome.",
+    "ignoredReason": {
+      "invalid_key": "não é um nome perfil/transmissão",
+      "unknown_profile": "perfil inexistente",
+      "unknown_transmission": "transmissão inexistente"
+    },
+    "conflictTitle": "A configuração mudou nesse meio tempo",
+    "conflictText": "Nada foi salvo. Carregue o estado atual e selecione de novo.",
+    "reload": "Carregar o estado atual",
+    "megahertz": "{value} MHz",
+    "degrees": "{value} graus"
   }
 }

@@ -9,6 +9,12 @@ import type {
   ConfigSchema,
   ConfigValidation,
   RestartCapability,
+  SatelliteList,
+  SatelliteProfile,
+  SatelliteProfileView,
+  SatelliteSelected,
+  SatelliteSelectionView,
+  Verified,
   FieldProblem,
   Measurement,
   MonitorHistory,
@@ -216,6 +222,8 @@ const CONFIG_KIND_TYPES = [
   'networkList',
   'hostNameList',
   'profileOverrides',
+  'satelliteSelection',
+  'satelliteFrequencyOverrides',
 ];
 
 function isNumberOrNull(value: unknown): value is number | null {
@@ -307,4 +315,119 @@ export function isRestartCapability(value: unknown): value is RestartCapability 
 /** Whether a parsed body is the answer to a restart request. */
 export function isRestartAccepted(value: unknown): value is { restarting: boolean } {
   return isObject(value) && typeof value['restarting'] === 'boolean';
+}
+
+const SATELLITE_STATUSES = ['transmitting', 'standby', 'not-transmitting', 'decommissioned'];
+const SELECTION_SOURCES = ['configured', 'suggested', 'none'];
+
+function isVerified<T>(value: unknown, isValue: (item: unknown) => item is T): value is Verified<T> {
+  return (
+    isObject(value) &&
+    isValue(value['value']) &&
+    isText(value['source']) &&
+    isText(value['verifiedOn'])
+  );
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isSatelliteStatus(value: unknown): value is string {
+  return isText(value) && SATELLITE_STATUSES.includes(value);
+}
+
+function isSatelliteOrbit(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  if (value['type'] === 'geostationary') return isVerified(value['longitudeDegrees'], isFiniteNumber);
+  if (value['type'] === 'other') return isVerified(value['orbitalDataReference'], isText);
+  return false;
+}
+
+function isSatelliteTransmission(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isText(value['plugin']) &&
+    isVerified(value['frequencyHz'], isFiniteNumber) &&
+    isText(value['polarization']) &&
+    isTextOrNull(value['symbolRateReference'])
+  );
+}
+
+/** Whether a parsed value is a satellite profile (`Profile` of `swr-satellite`). */
+export function isSatelliteProfile(value: unknown): value is SatelliteProfile {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isText(value['name']) &&
+    isText(value['operator']) &&
+    isCount(value['profileVersion']) &&
+    typeof value['synthetic'] === 'boolean' &&
+    isSatelliteOrbit(value['orbit']) &&
+    isVerified(value['status'], isSatelliteStatus) &&
+    Array.isArray(value['transmissions']) &&
+    value['transmissions'].every(isSatelliteTransmission)
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/satellites/{id}`. */
+export function isSatelliteProfileView(value: unknown): value is SatelliteProfileView {
+  return (
+    isObject(value) &&
+    isSatelliteProfile(value['profile']) &&
+    Array.isArray(value['effectiveTransmissions']) &&
+    value['effectiveTransmissions'].every(
+      (item) =>
+        isObject(item) &&
+        isText(item['id']) &&
+        isFiniteNumber(item['frequencyHz']) &&
+        isFiniteNumber(item['profileFrequencyHz']) &&
+        typeof item['overridden'] === 'boolean',
+    ) &&
+    typeof value['suggested'] === 'boolean' &&
+    isTextList(value['selectedBy'])
+  );
+}
+
+function isSelectionView(value: unknown): value is SatelliteSelectionView {
+  return (
+    isObject(value) &&
+    isText(value['pipelineId']) &&
+    isTextOrNull(value['profileId']) &&
+    isText(value['source']) &&
+    SELECTION_SOURCES.includes(value['source']) &&
+    (value['status'] === null || isSatelliteStatus(value['status'])) &&
+    isTextOrNull(value['staleProfileId'])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/satellites`. */
+export function isSatelliteList(value: unknown): value is SatelliteList {
+  return (
+    isObject(value) &&
+    isText(value['revision']) &&
+    Array.isArray(value['profiles']) &&
+    value['profiles'].every(isSatelliteProfileView) &&
+    Array.isArray(value['skipped']) &&
+    value['skipped'].every((item) => isObject(item) && isText(item['origin']) && isTextList(item['reasons'])) &&
+    Array.isArray(value['ignoredOverrides']) &&
+    value['ignoredOverrides'].every((item) => isObject(item) && isText(item['key']) && isText(item['reason'])) &&
+    Array.isArray(value['selections']) &&
+    value['selections'].every(isSelectionView) &&
+    isTextOrNull(value['suggestion'])
+  );
+}
+
+/** Whether a parsed body has the shape of the answer to a selection. */
+export function isSatelliteSelected(value: unknown): value is SatelliteSelected {
+  return (
+    isObject(value) &&
+    isText(value['revision']) &&
+    isSelectionView(value['selection']) &&
+    isSatelliteStatus(value['status']) &&
+    typeof value['notTransmitting'] === 'boolean' &&
+    Array.isArray(value['warnings']) &&
+    value['warnings'].every(isConfigIssue)
+  );
 }

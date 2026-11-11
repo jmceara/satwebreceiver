@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import detail from '../../../../tests/data/api/satellite-detail.json';
+import selected from '../../../../tests/data/api/satellite-selected.json';
+import listSample from '../../../../tests/data/api/satellites-list.json';
+import { ApiClientError } from '../../api/errors';
+import {
+  isSatelliteList,
+  isSatelliteProfileView,
+  isSatelliteSelected,
+} from '../../api/guards';
+import type { SatelliteList, SatelliteProfileView, SatelliteSelected } from '../../api/types';
+import { CATALOGS } from '../../i18n/catalog';
+import { TestProviders } from '../../test/providers';
+import { expectAccessibleInBothThemes } from '../../test/themes';
+import { SatelliteManagerPage, type SatelliteApi } from './SatelliteManagerPage';
+
+// The samples are verified by the backend tests (crates/swr-api/tests/satellites.rs).
+const LIST = listSample as SatelliteList;
+const SELECTED = selected as SatelliteSelected;
+
+function withProfile(change: (view: SatelliteProfileView) => SatelliteProfileView): SatelliteList {
+  const [first, ...rest] = LIST.profiles;
+  if (first === undefined) throw new Error('the sample has a profile');
+  return { ...LIST, profiles: [change(first), ...rest] };
+}
+
+interface Harness {
+  readonly api: SatelliteApi;
+  readonly select: ReturnType<typeof vi.fn<SatelliteApi['selectSatellite']>>;
+  readonly load: ReturnType<typeof vi.fn<SatelliteApi['getSatellites']>>;
+}
+
+function harness(
+  list: SatelliteList = LIST,
+  outcome: SatelliteSelected | Error = SELECTED,
+): Harness {
+  const load = vi.fn<SatelliteApi['getSatellites']>(() => Promise.resolve(list));
+  const select = vi.fn<SatelliteApi['selectSatellite']>(() =>
+    outcome instanceof Error ? Promise.reject(outcome) : Promise.resolve(outcome),
+  );
+  return { api: { getSatellites: load, selectSatellite: select }, select, load };
+}
+
+const settle = () =>
+  act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+async function open(h: Harness, language?: 'pt-BR') {
+  render(
+    <TestProviders language={language}>
+      <SatelliteManagerPage api={h.api} />
+    </TestProviders>,
+  );
+  await settle();
+}
+
+describe('the satellite samples', () => {
+  it('are accepted by the guards and refused when a field is wrong', () => {
+    expect(isSatelliteList(LIST)).toBe(true);
+    expect(isSatelliteProfileView(detail)).toBe(true);
+    expect(isSatelliteSelected(SELECTED)).toBe(true);
+    expect(isSatelliteList({ ...LIST, revision: 1 })).toBe(false);
+    expect(isSatelliteList({ ...LIST, selections: [{ pipelineId: 'default', source: 'guess' }] })).toBe(false);
+    expect(isSatelliteList({ ...LIST, skipped: [{ origin: 'a' }] })).toBe(false);
+    expect(isSatelliteProfileView({ ...detail, suggested: 'yes' })).toBe(false);
+    expect(isSatelliteSelected({ ...SELECTED, status: 'unknown' })).toBe(false);
+    const profile = { ...detail.profile, orbit: { type: 'lunar' } };
+    expect(isSatelliteProfileView({ ...detail, profile })).toBe(false);
+  });
+});
+
+describe('the Satellite Manager screen', () => {
+  it('lists the profiles with their status, the suggestion and the synthetic marking', async () => {
+    await open(harness());
+    expect(screen.getByRole('heading', { level: 1, name: 'Satellite Manager' })).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Satellite profiles' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    const first = within(list).getByRole('button', { name: 'Show details of Example Geostationary 1 (synthetic)' });
+    expect(first).toHaveTextContent('Transmitting');
+    expect(first).toHaveTextContent('Suggested');
+    expect(first).toHaveTextContent('Synthetic example, not real data');
+    expect(within(list).getByRole('button', { name: /Silent/u })).toHaveTextContent('Not transmitting');
+    // Nothing is selected yet: the suggestion is shown as such.
+    expect(screen.getByText('Suggestion, not applied until you select it')).toBeInTheDocument();
+    expect(screen.getByText('Pipeline default')).toBeInTheDocument();
+  });
+
+  it('shows the details with the source and the date of every verified value', async () => {
+    await open(harness());
+    const sources = screen.getAllByText(/Synthetic test data, not a real publication/u);
+    // Longitude, status and two transmissions.
+    expect(sources.length).toBeGreaterThanOrEqual(4);
+    expect(screen.getAllByText(/Checked on: 2026-01-15/u).length).toBeGreaterThanOrEqual(4);
+    expect(screen.getAllByText('Synthetic Example Agency').length).toBeGreaterThan(1);
+    expect(screen.getByText('Geostationary')).toBeInTheDocument();
+    expect(screen.getByText(/75 degrees/u)).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('1,700 MHz')).toBeInTheDocument();
+    expect(within(table).getByText('Right-hand circular')).toBeInTheDocument();
+    expect(within(table).getAllByText('example-protocol')).toHaveLength(2);
+    expect(within(table).getByText('default-symbol-rate')).toBeInTheDocument();
+    expect(within(table).getByText('Protocol default')).toBeInTheDocument();
+  });
+
+  it('shows another profile when it is chosen', async () => {
+    const second = withProfile((view) => view);
+    const other = second.profiles[0];
+    if (other === undefined) throw new Error('profile');
+    const silent: SatelliteProfileView = {
+      ...other,
+      suggested: false,
+      profile: {
+        ...other.profile,
+        id: 'silent-1',
+        name: 'Silent One',
+        status: { ...other.profile.status, value: 'not-transmitting' },
+      },
+    };
+    await open(harness({ ...LIST, profiles: [other, silent] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show details of Silent One' }));
+    expect(screen.getByRole('heading', { name: 'Details of Silent One' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show details of Silent One' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('identifies an operator override next to the verified frequency', async () => {
+    const overridden = withProfile((view) => ({
+      ...view,
+      effectiveTransmissions: view.effectiveTransmissions.map((item, index) =>
+        index === 0 ? { ...item, frequencyHz: 1_700_123_000, overridden: true } : item,
+      ),
+    }));
+    await open(harness(overridden));
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('1,700.123 MHz')).toBeInTheDocument();
+    expect(within(table).getByText('Operator override')).toBeInTheDocument();
+    expect(within(table).getByText('Verified: 1,700 MHz')).toBeInTheDocument();
+  });
+
+  it('selects the satellite with the revision of the list and reloads', async () => {
+    const h = harness();
+    await open(h);
+    fireEvent.click(screen.getByRole('button', { name: 'Select as active satellite' }));
+    await settle();
+    await settle();
+    expect(h.select).toHaveBeenCalledWith('default', 'example-geo-1', LIST.revision);
+    expect(h.load).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Satellite selected.')).toBeInTheDocument();
+    expect(screen.queryByText('This satellite is not transmitting')).toBeNull();
+  });
+
+  it('tells that a selected satellite is not transmitting', async () => {
+    const h = harness(LIST, { ...SELECTED, status: 'not-transmitting', notTransmitting: true });
+    await open(h);
+    fireEvent.click(screen.getByRole('button', { name: 'Select as active satellite' }));
+    await settle();
+    await settle();
+    expect(screen.getByText('This satellite is not transmitting')).toBeInTheDocument();
+    expect(screen.getByText(/Its status is "Not transmitting"/u)).toBeInTheDocument();
+  });
+
+  it('shows a configured selection as selected and disables selecting it again', async () => {
+    const configured: SatelliteList = {
+      ...withProfile((view) => ({ ...view, suggested: false, selectedBy: ['default'] })),
+      selections: [{ pipelineId: 'default', profileId: 'example-geo-1', source: 'configured', status: 'transmitting', staleProfileId: null }],
+    };
+    await open(harness(configured));
+    expect(screen.getByRole('button', { name: 'Select as active satellite' })).toBeDisabled();
+    expect(screen.getByText('This is the active satellite of pipeline default.')).toBeInTheDocument();
+    expect(screen.getByText('Selected by default')).toBeInTheDocument();
+  });
+
+  it('reports a stored selection that no profile matches', async () => {
+    const stale: SatelliteList = {
+      ...LIST,
+      selections: [{ pipelineId: 'default', profileId: 'example-geo-1', source: 'suggested', status: 'transmitting', staleProfileId: 'gone-1' }],
+    };
+    await open(harness(stale));
+    expect(screen.getByText('The stored selection "gone-1" is no longer available.')).toBeInTheDocument();
+  });
+
+  it('asks to reload when the configuration changed meanwhile', async () => {
+    const conflict = new ApiClientError({
+      kind: 'api',
+      code: 'config.stale_revision',
+      message: 'stale',
+      status: 409,
+      errorClass: 'conflict',
+      requestId: 'req-1',
+      fields: [],
+    });
+    const h = harness(LIST, conflict);
+    await open(h);
+    fireEvent.click(screen.getByRole('button', { name: 'Select as active satellite' }));
+    await settle();
+    await settle();
+    expect(screen.getByText('The configuration changed meanwhile')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Load the current state' }));
+    await settle();
+    expect(h.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the translated reason when the selection is refused', async () => {
+    const refused = new ApiClientError({
+      kind: 'api',
+      code: 'satellite.unknown_profile',
+      message: 'The satellite profile does not exist.',
+      status: 404,
+      errorClass: 'not_found',
+      requestId: 'req-2',
+      fields: [],
+    });
+    await open(harness(LIST, refused));
+    fireEvent.click(screen.getByRole('button', { name: 'Select as active satellite' }));
+    await settle();
+    await settle();
+    expect(screen.getByText('The satellite could not be selected.')).toBeInTheDocument();
+    expect(screen.getByText('That satellite profile does not exist.')).toBeInTheDocument();
+  });
+
+  it('says honestly that no profile is included and offers nothing to select', async () => {
+    await open(
+      harness({
+        ...LIST,
+        profiles: [],
+        suggestion: null,
+        selections: [{ pipelineId: 'default', profileId: null, source: 'none', status: null, staleProfileId: null }],
+      }),
+    );
+    expect(screen.getByText('No satellite profiles are included in this version')).toBeInTheDocument();
+    expect(screen.getByText('No satellite is selected and none can be suggested.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Select as active satellite' })).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('lists the files that were not accepted and the overrides that match nothing', async () => {
+    await open(
+      harness({
+        ...LIST,
+        skipped: [{ origin: 'broken.json', reasons: ['`status.source` is required'] }],
+        ignoredOverrides: [{ key: 'ghost/main', reason: 'unknown_profile' }],
+      }),
+    );
+    expect(screen.getByText('Some profile files were not accepted')).toBeInTheDocument();
+    expect(screen.getByText('broken.json')).toBeInTheDocument();
+    expect(screen.getByText(/status\.source` is required/u)).toBeInTheDocument();
+    expect(screen.getByText('Some overrides match nothing')).toBeInTheDocument();
+    expect(screen.getByText(/no such profile/u)).toBeInTheDocument();
+  });
+
+  it('shows an error block with a retry when the list cannot be read', async () => {
+    const load = vi.fn<SatelliteApi['getSatellites']>(() =>
+      Promise.reject(
+        new ApiClientError({ kind: 'network', code: 'client.network_error', message: 'x', status: null }),
+      ),
+    );
+    render(
+      <TestProviders>
+        <SatelliteManagerPage api={{ getSatellites: load, selectSatellite: vi.fn() }} />
+      </TestProviders>,
+    );
+    await settle();
+    expect(document.querySelector('.alert.error')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('is in Brazilian Portuguese', async () => {
+    await open(harness(), 'pt-BR');
+    expect(screen.getByRole('heading', { level: 1, name: 'Satellite Manager' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Selecionar como satélite ativo' })).toBeInTheDocument();
+    expect(screen.getByText('Sugestão, só vale depois que você selecionar')).toBeInTheDocument();
+    expect(screen.getAllByText(/Fonte: Synthetic test data/u).length).toBeGreaterThan(0);
+    expect(screen.getByText('Circular à direita')).toBeInTheDocument();
+  });
+
+  it('has the same satellite keys in both languages', () => {
+    const keys = (language: 'en' | 'pt-BR') =>
+      [...CATALOGS[language].keys()].filter((key) => key.startsWith('satellites.')).sort();
+    expect(keys('pt-BR')).toEqual(keys('en'));
+    expect(keys('en').length).toBeGreaterThan(40);
+  });
+
+  it('has no accessibility violation in either theme', async () => {
+    await expectAccessibleInBothThemes(
+      <TestProviders>
+        <SatelliteManagerPage api={harness().api} />
+      </TestProviders>,
+    );
+  });
+});

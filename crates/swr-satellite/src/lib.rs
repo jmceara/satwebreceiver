@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Satellite Manager (layer 3).
+//!
+//! Versioned satellite profiles, separate from the protocol that decodes them, and the selection
+//! of the active satellite per pipeline. Profiles are data: built-in files embedded at build time
+//! and validated at startup, with operator overrides and the selection kept in the `satellites`
+//! section of the configuration (`swr-config` is the only writer of that file).
+//!
+//! The built-in list is empty until verified profiles ship (task 167); the manager says so
+//! instead of listing satellites it has no verified data for.
+
+mod catalog;
+mod error;
+mod manager;
+mod overrides;
+mod profile;
+mod selection;
+
+pub use catalog::{BUILTIN_PROFILES, Catalog, SkippedProfile};
+pub use error::{ERROR_CODES, SatelliteError};
+pub use manager::{Overview, ProfileView, SatelliteManager, Selected};
+pub use overrides::{
+    EffectiveTransmission, IgnoredOverride, IgnoredReason, effective_transmissions,
+    ignored_overrides,
+};
+pub use profile::{
+    MAX_PROFILE_BYTES, MAX_TEXT_CHARS, MAX_TRANSMISSIONS, OperationalStatus, Orbit,
+    PROFILE_SCHEMA_VERSION, Polarization, Profile, Transmission, Verified, parse as parse_profile,
+    validate as validate_profile,
+};
+pub use selection::{
+    DEFAULT_PIPELINE_ID, SelectionSource, SelectionView, resolve, resolve_all, suggest,
+};
+
+use swr_core::{ModuleDescriptor, StandardState};
+
+/// Module descriptor of this crate.
+#[must_use]
+pub fn descriptor() -> ModuleDescriptor {
+    ModuleDescriptor::new(
+        "swr-satellite",
+        "Satellite Manager",
+        3,
+        StandardState::Available,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn descriptor_reports_available_in_layer_three() {
+        let d = descriptor();
+        assert_eq!(d.id(), "swr-satellite");
+        assert_eq!(d.layer(), 3);
+        assert_eq!(d.state(), &StandardState::Available);
+    }
+}

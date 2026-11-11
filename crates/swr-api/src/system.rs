@@ -12,6 +12,7 @@ use axum::response::Response;
 use serde::Serialize;
 use swr_core::{BuildInfo, ChannelEvent, EventBus, Parameter, Platform, StandardState};
 use swr_monitor::{Monitor, MonitorSettings};
+use swr_satellite::SatelliteManager;
 use tokio::sync::Notify;
 
 use crate::access::AccessPolicy;
@@ -131,6 +132,7 @@ struct Inner {
     hub: Hub,
     monitor: Monitor,
     config: ConfigServices,
+    satellites: Option<Arc<SatelliteManager>>,
 }
 
 impl ApiContext {
@@ -168,6 +170,7 @@ impl ApiContext {
                 hub,
                 monitor,
                 config: ConfigServices::default(),
+                satellites: None,
             }),
         }
     }
@@ -242,6 +245,18 @@ impl ApiContext {
     #[must_use]
     pub fn with_config(self, config: ConfigServices) -> Self {
         self.rebuild(|inner| inner.config = config)
+    }
+
+    /// The same context serving the satellite resources from this manager. The resources also
+    /// need the configuration services ([`ApiContext::with_config`]): the selection is saved
+    /// through the configuration manager.
+    #[must_use]
+    pub fn with_satellites(self, satellites: Arc<SatelliteManager>) -> Self {
+        self.rebuild(|inner| inner.satellites = Some(satellites))
+    }
+
+    pub(crate) fn satellites(&self) -> Option<&Arc<SatelliteManager>> {
+        self.inner.satellites.as_ref()
     }
 
     pub(crate) fn config(&self) -> &ConfigServices {

@@ -60,7 +60,7 @@ impl ConfigServices {
     }
 }
 
-fn manager(context: &ApiContext) -> Result<&Arc<ConfigManager>, ApiFailure> {
+pub(crate) fn manager(context: &ApiContext) -> Result<&Arc<ConfigManager>, ApiFailure> {
     context
         .config()
         .manager
@@ -73,7 +73,7 @@ fn etag(revision: Revision) -> String {
     format!("\"{revision}\"")
 }
 
-fn with_etag(mut response: Response, revision: Revision) -> Response {
+pub(crate) fn with_etag(mut response: Response, revision: Revision) -> Response {
     if let Ok(value) = HeaderValue::from_str(&etag(revision)) {
         response.headers_mut().insert(header::ETAG, value);
     }
@@ -132,7 +132,7 @@ pub(crate) struct ValidateRequest {
     values: Value,
 }
 
-fn current_document(manager: &ConfigManager) -> Result<Value, ApiFailure> {
+pub(crate) fn current_document(manager: &ConfigManager) -> Result<Value, ApiFailure> {
     manager
         .snapshot()
         .settings()
@@ -141,7 +141,11 @@ fn current_document(manager: &ConfigManager) -> Result<Value, ApiFailure> {
 }
 
 /// The current document with `section` replaced by `values`.
-fn candidate(manager: &ConfigManager, section: &str, values: Value) -> Result<Value, ApiFailure> {
+pub(crate) fn candidate(
+    manager: &ConfigManager,
+    section: &str,
+    values: Value,
+) -> Result<Value, ApiFailure> {
     if Section::from_key(section).is_none() {
         return Err(ApiFailure::api(ApiError::NotFound));
     }
@@ -199,7 +203,7 @@ pub(crate) async fn validate(
 }
 
 /// The revision of an `If-Match` header: the token, with or without quotes.
-fn if_match(headers: &HeaderMap) -> Result<Revision, ApiFailure> {
+pub(crate) fn if_match(headers: &HeaderMap) -> Result<Revision, ApiFailure> {
     let text = headers
         .get(header::IF_MATCH)
         .ok_or_else(|| ApiFailure::api(ApiError::PreconditionRequired))?

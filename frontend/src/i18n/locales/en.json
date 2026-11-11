@@ -81,6 +81,10 @@
       "timeout": "The application did not answer in time. Try again.",
       "malformed_response": "The answer received is not valid. Try again.",
       "unexpected_response": "The answer received is not valid. Try again."
+    },
+    "satellite": {
+      "unknown_profile": "That satellite profile does not exist.",
+      "invalid_identifier": "The pipeline or profile name is not valid."
     }
   },
   "pages": {
@@ -220,7 +224,9 @@
     "restartFailed": "The restart could not be requested.",
     "conflictTitle": "The configuration changed meanwhile",
     "conflictText": "Someone else saved a change after this page was loaded. Nothing was saved. Load the current configuration and make your change again.",
-    "reload": "Load the current configuration"
+    "reload": "Load the current configuration",
+    "badSelection": "Write one pipeline=profile per line, with both names in lowercase letters, digits and hyphens.",
+    "badFrequency": "Write one profile/transmission=hertz per line, with a whole number of hertz."
   },
   "configLabel": {
     "general": {
@@ -239,6 +245,10 @@
     },
     "processing": {
       "profileOverrides": "Performance profile overrides"
+    },
+    "satellites": {
+      "selection": "Active satellite per pipeline",
+      "frequencyOverrides": "Satellite frequency overrides"
     }
   },
   "config": {
@@ -258,6 +268,10 @@
     },
     "processing": {
       "profileOverrides": "Replaces individual values of the performance profile. One name=value per line; see the platform page for the names and limits."
+    },
+    "satellites": {
+      "selection": "The satellite profile used by each pipeline, one pipeline=profile per line. The Satellite Manager changes it for you.",
+      "frequencyOverrides": "Replaces the verified frequency of one transmission of a profile, one profile/transmission=hertz per line. Shown as an override, never as verified data."
     }
   },
   "configIssue": {
@@ -282,5 +296,76 @@
     "duplicateEntry": "This identifier is used more than once.",
     "unknownReference": "This refers to an entry that does not exist.",
     "notPowerOfTwo": "The number must be a power of two."
+  },
+  "satellites": {
+    "intro": "A satellite profile describes one satellite apart from the protocol that decodes it. Every verified value shows its source and the date it was checked.",
+    "listTitle": "Satellite profiles",
+    "listLabel": "Satellite profiles",
+    "emptyTitle": "No satellite profiles are included in this version",
+    "emptyText": "Profiles are added only with verified data. Until then nothing can be selected.",
+    "selectionTitle": "Active satellite",
+    "pipeline": "Pipeline {id}",
+    "noSelection": "No satellite is selected and none can be suggested.",
+    "sourceConfigured": "Selected",
+    "sourceSuggested": "Suggestion, not applied until you select it",
+    "stale": "The stored selection \"{id}\" is no longer available.",
+    "status": {
+      "transmitting": "Transmitting",
+      "standby": "Standby",
+      "not-transmitting": "Not transmitting",
+      "decommissioned": "Decommissioned"
+    },
+    "synthetic": "Synthetic example, not real data",
+    "suggested": "Suggested",
+    "inUse": "Selected by {pipelines}",
+    "open": "Show details of {name}",
+    "detailTitle": "Details of {name}",
+    "noDetail": "Choose a profile to see its details.",
+    "operator": "Operator",
+    "profileVersion": "Profile version",
+    "orbit": "Orbit",
+    "geostationary": "Geostationary",
+    "otherOrbit": "Other orbit",
+    "longitude": "Longitude",
+    "orbitalData": "Orbital data reference",
+    "statusLabel": "Operational status",
+    "verified": "Verified value",
+    "source": "Source",
+    "verifiedOn": "Checked on",
+    "transmissions": "Transmissions",
+    "transmission": "Transmission",
+    "plugin": "Protocol plugin",
+    "frequency": "Frequency",
+    "polarization": "Polarization",
+    "symbolRate": "Symbol rate reference",
+    "noSymbolRate": "Protocol default",
+    "polarizations": {
+      "horizontal": "Horizontal",
+      "vertical": "Vertical",
+      "right-hand-circular": "Right-hand circular",
+      "left-hand-circular": "Left-hand circular"
+    },
+    "override": "Operator override",
+    "verifiedFrequency": "Verified: {frequency}",
+    "select": "Select as active satellite",
+    "selectedHere": "This is the active satellite of pipeline {id}.",
+    "selectedToast": "Satellite selected.",
+    "selectFailed": "The satellite could not be selected.",
+    "notTransmittingTitle": "This satellite is not transmitting",
+    "notTransmittingText": "Its status is \"{status}\". It was selected as you asked, but no signal is expected from it.",
+    "skippedTitle": "Some profile files were not accepted",
+    "skippedText": "These files failed validation and are not listed. The technical reasons are in English.",
+    "ignoredTitle": "Some overrides match nothing",
+    "ignoredText": "These frequency overrides are stored but not applied, because no loaded profile and transmission has that name.",
+    "ignoredReason": {
+      "invalid_key": "not a profile/transmission name",
+      "unknown_profile": "no such profile",
+      "unknown_transmission": "no such transmission"
+    },
+    "conflictTitle": "The configuration changed meanwhile",
+    "conflictText": "Nothing was saved. Load the current state and select again.",
+    "reload": "Load the current state",
+    "megahertz": "{value} MHz",
+    "degrees": "{value} degrees"
   }
 }

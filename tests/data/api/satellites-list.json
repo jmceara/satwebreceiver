@@ -1,0 +1,150 @@
+{
+  "ignoredOverrides": [],
+  "profiles": [
+    {
+      "effectiveTransmissions": [
+        {
+          "frequencyHz": 1700000000,
+          "id": "main",
+          "overridden": false,
+          "profileFrequencyHz": 1700000000
+        },
+        {
+          "frequencyHz": 1700500000,
+          "id": "backup",
+          "overridden": false,
+          "profileFrequencyHz": 1700500000
+        }
+      ],
+      "profile": {
+        "id": "example-geo-1",
+        "name": "Example Geostationary 1 (synthetic)",
+        "operator": "Synthetic Example Agency",
+        "orbit": {
+          "longitudeDegrees": {
+            "source": "Synthetic test data, not a real publication",
+            "value": -75.0,
+            "verifiedOn": "2026-01-15"
+          },
+          "type": "geostationary"
+        },
+        "profileVersion": 3,
+        "schemaVersion": 1,
+        "status": {
+          "source": "Synthetic test data, not a real publication",
+          "value": "transmitting",
+          "verifiedOn": "2026-01-15"
+        },
+        "synthetic": true,
+        "transmissions": [
+          {
+            "frequencyHz": {
+              "source": "Synthetic test data, not a real publication",
+              "value": 1700000000,
+              "verifiedOn": "2026-01-15"
+            },
+            "id": "main",
+            "plugin": "example-protocol",
+            "polarization": "right-hand-circular",
+            "symbolRateReference": "default-symbol-rate"
+          },
+          {
+            "frequencyHz": {
+              "source": "Synthetic test data, not a real publication",
+              "value": 1700500000,
+              "verifiedOn": "2026-01-15"
+            },
+            "id": "backup",
+            "plugin": "example-protocol",
+            "polarization": "left-hand-circular",
+            "symbolRateReference": null
+          }
+        ]
+      },
+      "selectedBy": [],
+      "suggested": true
+    },
+    {
+      "effectiveTransmissions": [
+        {
+          "frequencyHz": 1700000000,
+          "id": "main",
+          "overridden": false,
+          "profileFrequencyHz": 1700000000
+        },
+        {
+          "frequencyHz": 1700500000,
+          "id": "backup",
+          "overridden": false,
+          "profileFrequencyHz": 1700500000
+        }
+      ],
+      "profile": {
+        "id": "silent-1",
+        "name": "Silent Example (synthetic)",
+        "operator": "Synthetic Example Agency",
+        "orbit": {
+          "longitudeDegrees": {
+            "source": "Synthetic test data, not a real publication",
+            "value": -75.0,
+            "verifiedOn": "2026-01-15"
+          },
+          "type": "geostationary"
+        },
+        "profileVersion": 3,
+        "schemaVersion": 1,
+        "status": {
+          "source": "Synthetic test data, not a real publication",
+          "value": "not-transmitting",
+          "verifiedOn": "2026-01-15"
+        },
+        "synthetic": true,
+        "transmissions": [
+          {
+            "frequencyHz": {
+              "source": "Synthetic test data, not a real publication",
+              "value": 1700000000,
+              "verifiedOn": "2026-01-15"
+            },
+            "id": "main",
+            "plugin": "example-protocol",
+            "polarization": "right-hand-circular",
+            "symbolRateReference": "default-symbol-rate"
+          },
+          {
+            "frequencyHz": {
+              "source": "Synthetic test data, not a real publication",
+              "value": 1700500000,
+              "verifiedOn": "2026-01-15"
+            },
+            "id": "backup",
+            "plugin": "example-protocol",
+            "polarization": "left-hand-circular",
+            "symbolRateReference": null
+          }
+        ]
+      },
+      "selectedBy": [],
+      "suggested": false
+    }
+  ],
+  "revision": "r-1",
+  "selections": [
+    {
+      "pipelineId": "default",
+      "profileId": "example-geo-1",
+      "source": "suggested",
+      "staleProfileId": null,
+      "status": "transmitting"
+    }
+  ],
+  "skipped": [
+    {
+      "origin": "broken.json",
+      "reasons": [
+        "`schemaVersion` is required"
+      ]
+    }
+  ],
+  "suggestion": "example-geo-1"
+}

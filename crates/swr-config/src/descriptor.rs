@@ -7,7 +7,9 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::schema::{InterfaceLanguage, LogLevel, Settings};
+use crate::schema::{
+    InterfaceLanguage, LogLevel, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, Settings,
+};
 
 /// Type of an option's value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -35,6 +37,24 @@ pub enum FieldKind {
     /// The parameters, units and limits are those of `swr_core::Parameter`, reported with the
     /// profile by `GET /api/v1/system/platform`.
     ProfileOverrides,
+    /// The active satellite profile per pipeline: an object whose keys are pipeline identifiers
+    /// and whose values are satellite profile identifiers. Whether a profile exists is decided by
+    /// `swr-satellite`.
+    SatelliteSelection,
+    /// Corrected transmission frequencies of satellite profiles: an object whose keys are
+    /// `<profile id>/<transmission id>` and whose values are frequencies in hertz.
+    SatelliteFrequencyOverrides,
+}
+
+impl FieldKind {
+    /// Whether the value is an object edited as a whole (its keys are data, not options).
+    #[must_use]
+    pub const fn is_map(self) -> bool {
+        matches!(
+            self,
+            Self::ProfileOverrides | Self::SatelliteSelection | Self::SatelliteFrequencyOverrides
+        )
+    }
 }
 
 /// Metadata of one option.
@@ -191,6 +211,32 @@ const SPECS: &[Spec] = &[
             "config.processing.profileOverrides",
         )
     },
+    Spec {
+        // Read when a pipeline is assembled; the selection screen applies it at once.
+        restart_required: false,
+        max_items: Some(MAX_SATELLITE_ENTRIES),
+        max_length: Some(MAX_IDENTIFIER_BYTES),
+        // Changing the satellite of a running pipeline changes what is received.
+        affects_reception: true,
+        ..Spec::new(
+            "satellites.selection",
+            FieldKind::SatelliteSelection,
+            "config.satellites.selection",
+        )
+    },
+    Spec {
+        restart_required: false,
+        max_items: Some(MAX_SATELLITE_ENTRIES),
+        minimum: Some(1_000_000),
+        maximum: Some(40_000_000_000),
+        unit: Some("Hz"),
+        affects_reception: true,
+        ..Spec::new(
+            "satellites.frequencyOverrides",
+            FieldKind::SatelliteFrequencyOverrides,
+            "config.satellites.frequencyOverrides",
+        )
+    },
 ];
 
 /// Descriptors of every option of the document, in schema order.
@@ -252,9 +298,7 @@ mod tests {
     /// Every option key of a document: the dotted path of each value that is not an object, and
     /// of the options whose value is an object.
     fn leaf_keys(prefix: &str, value: &Value, keys: &mut Vec<String>) {
-        let object_option = fields()
-            .iter()
-            .any(|f| f.key == prefix && f.kind == FieldKind::ProfileOverrides);
+        let object_option = fields().iter().any(|f| f.key == prefix && f.kind.is_map());
         match value {
             Value::Object(_) if object_option => keys.push(prefix.to_owned()),
             Value::Object(map) => {
@@ -298,12 +342,13 @@ mod tests {
         for field in fields() {
             assert_ne!(field.default, Value::Null, "{}", field.key);
             assert_eq!(field.description_key, format!("config.{}", field.key));
-            // Only the file sets the language: it has no environment variable.
+            // Only the file sets the language and the satellite options: no environment variable.
             assert!(
                 field
                     .environment
                     .is_some_and(|e| e.starts_with(crate::ENV_PREFIX))
                     || field.key == "interface.language"
+                    || field.key.starts_with("satellites.")
             );
             assert!(!field.secret, "{}", field.key);
         }

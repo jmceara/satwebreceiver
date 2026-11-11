@@ -1,0 +1,137 @@
+# swr-satellite
+
+Satellite Manager (`crates/swr-satellite`), layer 3 ([modules.md](../architecture/modules.md)).
+Operator guide: [satellite-manager.md](../user-guide/satellite-manager.md). Requirements:
+[plugins-satellites.md](../requirements/plugins-satellites.md#satellite-profiles).
+
+## Purpose and state
+
+Defines the satellite profile contract, separate from the protocol that decodes the satellite, and the
+selection of the active satellite per pipeline. `Available` (task 165): the contract and its
+validation, the loader of built-in profiles, the operator overrides, the selection rules and the
+service the API reads. **The built-in list is empty**: the first verified profiles (GOES-R) are task
+167. The product never lists a satellite it has no verified data for; the interface says so.
+
+## Layer and allowed dependencies
+
+Layer 3. May depend on `swr-core` and `swr-config` (it reads the `Satellites` section type and the
+identifier and frequency limits). It has no dependency on the API, the plugins or the pipelines.
+Enforced by the manifest and `crates/app/tests/dependency_direction.rs`. Third-party crates: `serde`,
+`serde_json`, `thiserror`, all already pinned for the workspace.
+
+## Exclusive resource
+
+None. The profile files are embedded in the binary; the selection and the overrides live in the
+`satellites` section of `satwebreceiver.json`, which only `swr-config` writes.
+
+## Profile contract
+
+A profile is a JSON file, `schemaVersion` 1 (`PROFILE_SCHEMA_VERSION`), at most 64 KiB, with no
+unknown field. Every value checked against a technical source is a **verified value**:
+`{ "value": ..., "source": "...", "verifiedOn": "YYYY-MM-DD" }`. A verified value without a source or
+with a date that is not a calendar date makes the profile invalid ([requirements](../requirements/plugins-satellites.md#satellite-profiles)).
+
+| Field | Meaning |
+|---|---|
+| `schemaVersion` | Version of the file format; any other value is refused |
+| `id` | Identifier, unique among profiles: lowercase letters, digits and hyphens, 1 to 64 characters |
+| `name`, `operator` | Display name; operator or agency (at most 256 characters) |
+| `profileVersion` | Version of the content, from 1; raised whenever a verified value changes |
+| `synthetic` | Optional, default `false`: the profile is an invented example, not data about a satellite |
+| `orbit` | `{"type": "geostationary", "longitudeDegrees": <verified, -180 to 180>}` or `{"type": "other", "orbitalDataReference": <verified text>}` (the position comes from orbital data, Phase 11) |
+| `status` | Verified operational status: `transmitting`, `standby`, `not-transmitting` or `decommissioned` |
+| `transmissions` | 1 to 16 entries (below) |
+
+A transmission: `id` (unique in the profile), `plugin` (identifier of the **protocol plugin**; the
+profile never copies protocol parameters), `frequencyHz` (verified, 1 MHz to 40 GHz),
+`polarization` (`horizontal`, `vertical`, `right-hand-circular`, `left-hand-circular`) and the optional
+`symbolRateReference` (the name of the symbol rate in the plugin, for protocols whose rate differs per
+satellite; the value is the plugin's).
+
+`parse_profile(text)` returns the profile or **every** reason it is not accepted, each naming the
+field (for example ``"`transmissions[0].frequencyHz.source` is required"``). `validate_profile` is the
+same check on a parsed value.
+
+## Built-in profiles
+
+Data files under `crates/swr-satellite/profiles/`, embedded at build time with `include_str!` through
+`BUILTIN_PROFILES` (file name and text). **Adding a satellite is adding a file and one line to that
+list**; a test fails when a file of the directory is not listed. `Catalog::builtin()` validates them at
+startup: a file that fails (or repeats the identifier of an earlier profile) is **skipped and reported**
+(`Catalog::skipped()`: file name and reasons); the composition root logs each one as a warning and the
+application still starts. The Satellite Manager screen lists the skipped files. Profiles are sorted
+by identifier.
+
+The only profile in the repository is the synthetic example `tests/data/synthetic-example.json`
+(`"synthetic": true`, invented values and sources). It is used by the tests, is **not** in
+`BUILTIN_PROFILES` and never reaches the product list.
+
+## Overrides
+
+`satellites.frequencyOverrides` replaces the verified frequency of one transmission:
+`{ "<profile id>/<transmission id>": <hertz> }` (1 MHz to 40 GHz, at most 64 entries, validated by the
+configuration gate). The profile is never edited: `effective_transmissions` returns, per transmission,
+the frequency in effect, the verified frequency and `overridden`; the interface shows an override as
+such, next to the verified value. An entry that matches no loaded profile or transmission is not
+applied and is reported (`ignored_overrides`: `invalid_key`, `unknown_profile`, `unknown_transmission`).
+No other profile value can be overridden: a different orbit, status or plugin is a different profile.
+
+## Selection
+
+`satellites.selection` is `{ "<pipeline id>": "<profile id>" }`. No pipeline exists yet (Phase 7), so
+the stored key is the **pipeline identifier** and the identifier used until pipelines give their own
+is `default` (`DEFAULT_PIPELINE_ID`). Rules (`selection.rs`):
+
+- Nothing is selected until the operator selects. **First use:** the suggestion is the first
+  transmitting profile in identifier order. It is shown as a suggestion (`source: "suggested"`), is
+  never stored or applied by itself, and exists only while no valid selection is stored. With no
+  transmitting profile (or none loaded) nothing is suggested (`source: "none"`).
+- A satellite that is not transmitting (`standby`, `not-transmitting`, `decommissioned`) is **never
+  suggested**. The operator can still select one; the selection answers with its status and
+  `notTransmitting: true`, and the screen says so.
+- A stored selection whose profile is not loaded (a profile removed in an update) is **stale**: it is
+  reported (`staleProfileId`), not used, and the suggestion shows instead.
+- `SatelliteManager::select` returns the new `satellites` section; it saves nothing. The API saves it
+  through `ConfigManager::apply_document` with the revision of the configuration (`ETag`/`If-Match`),
+  so there is one persistence mechanism. A change of the section publishes the configuration change
+  event for `satellites`; there is no separate event.
+
+## Configuration options
+
+Added to the `satellites` section ([configuration.md](../operations/configuration.md#options)):
+`selection` and `frequencyOverrides`. Both are read from the file only (no environment variable), take
+effect without a restart, and are marked as affecting the reception (changing the satellite of a
+running pipeline changes what is received). `swr-config` checks only their shape and limits; whether a
+profile exists is decided here, so an option naming a missing profile is reported, not rejected.
+
+## API and interface
+
+Resources in [swr-api.md](swr-api.md#satellites): `GET /api/v1/satellites`,
+`GET /api/v1/satellites/{id}`, `PUT /api/v1/satellites/selection/{pipeline}`. Screen:
+[frontend.md](frontend.md#satellite-manager-module).
+
+## Errors
+
+| Code | Class | Meaning |
+|---|---|---|
+| `satellite.unknown_profile` | `not_found` | No loaded profile has this identifier |
+| `satellite.invalid_identifier` | `invalid_input` | A pipeline or profile identifier is not valid |
+
+## Tests
+
+`cargo test -p swr-satellite`: valid profile; missing source or verification date, wrong or missing
+schema version, unknown fields and wrong types, range and format of every value, orbit `other`,
+real calendar dates, serialization round trip (`profile.rs`); the embedded list matches the files of
+the directory, every built-in profile is valid and not synthetic, sorting, invalid sources skipped and
+reported without stopping the others, repeated identifier, empty catalog (`catalog.rs`); overrides
+applied and identified, the profile untouched, entries that match nothing reported (`overrides.rs`);
+suggestion rules (non-transmitting never suggested), first use not stored, selecting a silent satellite,
+stale selection, pipelines listed (`selection.rs`); the manager overview, selection, refusals and JSON
+shape (`manager.rs`); error codes. API contract tests: `crates/swr-api/tests/satellites.rs`
+(samples `tests/data/api/satellites-list.json`, `satellite-detail.json`, `satellite-selected.json`).
+Configuration options: `crates/swr-config/tests/validation.rs` and `tests/loader.rs`.
+
+## Not delivered
+
+The GOES profiles (task 167); pipelines that consume the selection (Phase 7); orbital data and pointing
+(Phase 11); the protocol parameters, which belong to the plugins.

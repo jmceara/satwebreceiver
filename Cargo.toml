@@ -10,6 +10,7 @@ members = [
     "crates/swr-core",
     "crates/swr-logging",
     "crates/swr-monitor",
+    "crates/swr-satellite",
     "crates/swr-storage",
 ]
 
@@ -28,6 +29,7 @@ swr-config = { path = "crates/swr-config" }
 swr-core = { path = "crates/swr-core" }
 swr-logging = { path = "crates/swr-logging" }
 swr-monitor = { path = "crates/swr-monitor" }
+swr-satellite = { path = "crates/swr-satellite" }
 swr-storage = { path = "crates/swr-storage" }
 async-channel = "=2.5.0"
 futures-util = { version = "=0.3.34", default-features = false, features = ["std", "sink"] }

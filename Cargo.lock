@@ -660,6 +660,7 @@ dependencies = [
  "swr-core",
  "swr-logging",
  "swr-monitor",
+ "swr-satellite",
  "swr-storage",
  "tempfile",
  "tokio",
@@ -787,6 +788,7 @@ dependencies = [
  "swr-core",
  "swr-logging",
  "swr-monitor",
+ "swr-satellite",
  "swr-storage",
  "tempfile",
  "thiserror",
@@ -849,6 +851,17 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "swr-satellite"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "swr-config",
+ "swr-core",
+ "thiserror",
 ]
 
 [[package]]

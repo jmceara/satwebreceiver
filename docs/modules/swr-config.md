@@ -47,6 +47,8 @@ pre-migration files, recovery record, temporary files of a save
   `Interface`, `Security`, `Sdr`, `Satellites`, `Antenna`, `Pipelines`, `Processing`, `Storage`,
   `Images`, `Monitoring`, `Plugins`), each with `Default`. A section whose consumer does not exist is
   an empty struct (`src/schema/reserved.rs`); the task that implements the consumer adds its options.
+  `Satellites` has `selection` and `frequency_overrides` (task 165, `src/schema/satellites.rs`: maps of identifiers and of
+  hertz, with the identifier and frequency limits and `is_identifier`, `override_key`, `split_override_key`).
   `Processing` has `profile_overrides` (`swr_core::ProfileOverrides`, task 153), written as the object
   `processing.profileOverrides` (flags as `true`/`false`).
   `Section` names the sections (`key()`, `from_key()`, `ALL` in schema order) and
@@ -147,7 +149,7 @@ loading:
 
 `fields()` (and `field(key)`) return a `FieldDescriptor` per option, in schema order: `key`, `kind`
 (`boolean`, `integer`, `path`, `enumeration` with its values, `ipAddress`, `networkList`,
-`hostNameList`, `profileOverrides`: an object of profile parameters whose keys, units and limits are
+`hostNameList`, `satelliteSelection` (object of pipeline identifier to profile identifier), `satelliteFrequencyOverrides` (object of `<profile>/<transmission>` to hertz; `FieldKind::is_map` tells the kinds that are objects edited as a whole), `profileOverrides`: an object of profile parameters whose keys, units and limits are
 those of `swr_core::Parameter`, reported with the profile by `GET /api/v1/system/platform`), `default` (taken from `Settings::default()`), `minimum`, `maximum`, `maxLength`,
 `maxItems`, `unit`, `restartRequired`, `affectsReception`, `environment` and `descriptionKey`
 (`config.<section>.<option>`, translated by the interface in task 034). Serializable as JSON
@@ -269,6 +271,17 @@ acknowledged; bound of preserved files; corrupt record file; unreadable file (Un
 names, atomic write steps, leftovers, hash comparison, record file round trip, migration write-back with
 synthetic versions. Fuzz target `config_document` (`fuzz/`, parse and
 validate; seed corpus `tests/data/config/`).
+
+## Satellite options (task 165)
+
+`satellites.selection` and `satellites.frequencyOverrides` ([swr-satellite.md](swr-satellite.md)) are the
+first options of the `satellites` section. The loader reads them from the file only (no environment
+variable); validation checks the shape (an object of at most 64 entries, identifiers of lowercase
+letters, digits and hyphens up to 64 bytes, `<profile>/<transmission>` keys, frequencies from 1 MHz to
+40 GHz), reported at `satellites.<option>.<key>`. Whether a profile or transmission exists is not
+checked here (this crate depends on no other module): `swr-satellite` reports what matches nothing. Both
+descriptors are `restartRequired: false` and `affectsReception: true`. Tests: `tests/validation.rs`,
+`tests/loader.rs`.
 
 ## Configuration screen support (task 034)
 

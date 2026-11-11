@@ -5,12 +5,13 @@
 use std::collections::BTreeSet;
 
 fn all_codes() -> Vec<(&'static str, &'static str)> {
-    let lists: [(&str, &[&str]); 7] = [
+    let lists: [(&str, &[&str]); 8] = [
         ("config", swr_config::ERROR_CODES),
         ("config", swr_config::ISSUE_CODES),
         ("storage", swr_storage::ERROR_CODES),
         ("logging", swr_logging::ERROR_CODES),
         ("monitor", swr_monitor::ERROR_CODES),
+        ("satellite", swr_satellite::ERROR_CODES),
         ("auth", swr_auth::ERROR_CODES),
         ("api", swr_api::ERROR_CODES),
     ];

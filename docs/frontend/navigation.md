@@ -36,7 +36,7 @@ and is updated by the task that delivers the module.
 | Reception | success | Waterfall | `/waterfall` | 5 | Not Implemented |
 | Reception | success | Antenna Alignment | `/antenna-alignment` | 11 | Not Implemented |
 | Reception | success | Reception History | `/reception-history` | 9 | Not Implemented |
-| Processing | attention | Satellite Manager | `/satellite-manager` | 7–8 | Not Implemented |
+| Processing | attention | Satellite Manager | `/satellite-manager` | 7–8 | Available (task 165): lists the loaded profiles with their sources and dates and selects the active satellite; with no verified profile it says so |
 | Processing | attention | Plugin Manager | `/plugin-manager` | 7 | Not Implemented |
 | Processing | attention | Pipeline Manager | `/pipeline-manager` | 7 | Not Implemented |
 | Images | info | Image Gallery | `/image-gallery` | 9 | Not Implemented |

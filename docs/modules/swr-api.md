@@ -12,7 +12,7 @@ per-client queues and its limits (task 025).
 
 ## Layer and allowed dependencies
 
-Layer 4. May depend on: `swr-core`, `swr-config`, `swr-storage`, `swr-logging`, `swr-monitor`, `swr-auth`. The rule is enforced by the manifest and by the test
+Layer 4. May depend on: `swr-core`, `swr-config`, `swr-storage`, `swr-logging`, `swr-monitor`, `swr-satellite`, `swr-auth`. The rule is enforced by the manifest and by the test
 `crates/app/tests/dependency_direction.rs`.
 
 ## Exclusive resource
@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031). Not delivered: authentication (116–118, 120), REST security
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165). Not delivered: authentication (116–118, 120), REST security
 hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
 
 ## Server
@@ -154,6 +154,25 @@ service manager) brings it back. None is integrated yet (packaging, milestone 10
 `GET /api/v1/system/restart` answers `available: false`, the action is `unsupported` and the interface says
 to restart from the service manager. The mechanism is tested with a fake control.
 
+### Satellites
+
+Task 165. Source: the `SatelliteManager` of [swr-satellite.md](swr-satellite.md), given to the context with
+`ApiContext::with_satellites`; the resources also need the configuration services (the selection is saved
+through the configuration manager), and without either of them answer `501 api.not_implemented`. Public at
+this stage like every endpoint.
+
+| Resource | Meaning |
+|---|---|
+| `GET /api/v1/satellites` | `revision` (also the `ETag`, to send with a selection), `profiles` (each: `profile` as verified with sources and dates, `effectiveTransmissions` with the override identified, `suggested`, `selectedBy`), `skipped` (profile files not accepted: `origin`, `reasons`), `ignoredOverrides` (`key`, `reason`), `selections` (per pipeline: `pipelineId`, `profileId`, `source` `configured`/`suggested`/`none`, `status`, `staleProfileId`) and `suggestion`. An empty `profiles` is the honest state of a build with no verified profile |
+| `GET /api/v1/satellites/{id}` | One profile view, as in the list. Unknown identifier: `404 satellite.unknown_profile` |
+| `PUT /api/v1/satellites/selection/{pipeline}` | Body `{"profileId": "<id>"}`; **`If-Match: "<revision>"` required**, the revision of the configuration. Saves `satellites.selection` through `ConfigManager::apply_document` (the same validation, atomic write and conflict rules as `PUT /config/sections/{section}`) and answers `{revision, selection, status, notTransmitting, warnings}` with the new `ETag`. A satellite that is not transmitting can be selected: `notTransmitting` is `true` |
+
+Errors: unknown profile `404 satellite.unknown_profile`; invalid pipeline or profile identifier `400
+satellite.invalid_identifier`; missing `If-Match` `428 api.precondition_required`; stale revision `409
+config.stale_revision`; body without `profileId` `400 api.malformed_body`. Samples shared with the
+frontend tests: `tests/data/api/satellites-list.json`, `satellite-detail.json`, `satellite-selected.json`
+(contract tests in `tests/satellites.rs`).
+
 ### `GET /api/v1/system/platform`
 
 Task 153. The platform detected at startup, the selected performance profile with the overrides in
@@ -239,7 +258,8 @@ before the upgrade use the error format of the REST API:
 |---|---|---|
 | Not a valid upgrade request (no `Upgrade`, wrong version, no key…) | 400 | `api.ws_handshake_invalid` |
 | `Origin` missing or not allowed | 403 | `api.origin_not_allowed` |
-| `Host` not allowed | 421 | `api.host_not_allowed` |
+| `Host` not allowed | 421 | `satellite.unknown_profile`, `satellite.invalid_identifier` | `not_found`, `invalid_input` | 404, 400 | Codes of the satellite resources, owned by `swr-satellite` |
+| `api.host_not_allowed` |
 | Connection limit reached, or the application is stopping | 503 | `api.ws_connection_limit` |
 
 The handshake has one place for the authentication step (`authorize_handshake` in `src/ws/mod.rs`):

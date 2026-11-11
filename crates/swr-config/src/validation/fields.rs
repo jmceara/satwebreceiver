@@ -13,7 +13,8 @@ use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use crate::descriptor::{FieldDescriptor, FieldKind};
 use crate::loader::valid_host;
 use crate::schema::{
-    General, Interface, InterfaceLanguage, LogLevel, Network, Processing, Settings,
+    General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
+    Processing, Satellites, Settings, is_identifier, split_override_key,
 };
 
 /// Checks every option present in the document. A missing option is valid (its default applies).
@@ -77,7 +78,93 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
             }
         }),
         FieldKind::ProfileOverrides => check_overrides(path, value, report),
+        FieldKind::SatelliteSelection => check_selection(field, value, report),
+        FieldKind::SatelliteFrequencyOverrides => check_frequency_overrides(field, value, report),
     }
+}
+
+/// An object of at most `max_items` entries; `None` (after reporting) when it is not one.
+fn bounded_object<'a>(
+    field: &FieldDescriptor,
+    value: &'a Value,
+    report: &mut ValidationReport,
+) -> Option<&'a Map<String, Value>> {
+    let Value::Object(map) = value else {
+        report.push(wrong_type(field.key, "object", value));
+        return None;
+    };
+    if let Some(max) = field.max_items.filter(|max| map.len() > *max) {
+        report.push(ValidationIssue::error(field.key, code::TOO_MANY_ITEMS).with("maxItems", max));
+        return None;
+    }
+    Some(map)
+}
+
+fn entry_path(field: &FieldDescriptor, key: &str) -> String {
+    format!(
+        "{}.{}",
+        field.key,
+        key.chars().take(MAX_KEY_CHARS).collect::<String>()
+    )
+}
+
+/// Satellite selection: pipeline identifier to profile identifier, both valid identifiers.
+fn check_selection(field: &FieldDescriptor, value: &Value, report: &mut ValidationReport) {
+    let Some(map) = bounded_object(field, value, report) else {
+        return;
+    };
+    for (key, value) in map {
+        let entry = entry_path(field, key);
+        if !is_identifier(key) {
+            report.push(
+                ValidationIssue::error(entry.clone(), code::INVALID_FORMAT)
+                    .with("format", "identifier"),
+            );
+        }
+        match value.as_str() {
+            Some(text) if is_identifier(text) => {}
+            Some(_) => report.push(
+                ValidationIssue::error(entry, code::INVALID_FORMAT).with("format", "identifier"),
+            ),
+            None => report.push(wrong_type(&entry, "string", value)),
+        }
+    }
+}
+
+/// Frequency overrides: `<profile id>/<transmission id>` to a frequency in hertz inside the
+/// limits.
+fn check_frequency_overrides(
+    field: &FieldDescriptor,
+    value: &Value,
+    report: &mut ValidationReport,
+) {
+    let Some(map) = bounded_object(field, value, report) else {
+        return;
+    };
+    for (key, value) in map {
+        let entry = entry_path(field, key);
+        if split_override_key(key).is_none() {
+            report.push(
+                ValidationIssue::error(entry.clone(), code::INVALID_FORMAT)
+                    .with("format", "profile_and_transmission"),
+            );
+        }
+        match value {
+            Value::Number(number) => match number.as_u64() {
+                Some(hz) if (MIN_FREQUENCY_HZ..=MAX_FREQUENCY_HZ).contains(&hz) => {}
+                Some(_) => report.push(frequency_range(&entry)),
+                None if number.is_i64() => report.push(frequency_range(&entry)),
+                None => report.push(wrong_type(&entry, "integer", value)),
+            },
+            _ => report.push(wrong_type(&entry, "integer", value)),
+        }
+    }
+}
+
+fn frequency_range(path: &str) -> ValidationIssue {
+    ValidationIssue::error(path, code::OUT_OF_RANGE)
+        .with("minimum", MIN_FREQUENCY_HZ)
+        .with("maximum", MAX_FREQUENCY_HZ)
 }
 
 /// Longest override key echoed in a path, in characters.
@@ -283,10 +370,26 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
         }
         processing.profile_overrides = overrides;
     }
+    let mut satellites = Satellites::default();
+    if let Some(value) = lookup(document, "satellites.selection") {
+        for (key, value) in value.as_object()? {
+            satellites
+                .selection
+                .insert(key.clone(), value.as_str()?.to_owned());
+        }
+    }
+    if let Some(value) = lookup(document, "satellites.frequencyOverrides") {
+        for (key, value) in value.as_object()? {
+            satellites
+                .frequency_overrides
+                .insert(key.clone(), value.as_u64()?);
+        }
+    }
     Some(Settings {
         general,
         network,
         interface,
+        satellites,
         processing,
         ..defaults
     })

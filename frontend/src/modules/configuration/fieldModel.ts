@@ -7,7 +7,7 @@ export type Draft = string | boolean;
 
 export type Parsed =
   | { readonly ok: true; readonly value: unknown }
-  | { readonly ok: false; readonly reason: 'notInteger' | 'badOverride' };
+  | { readonly ok: false; readonly reason: 'notInteger' | 'badOverride' | 'badSelection' | 'badFrequency' };
 
 /** The option name of a key: `network.port` becomes `port`. */
 export function optionOf(field: ConfigField): string {
@@ -48,6 +48,8 @@ export function toDraft(field: ConfigField, value: unknown): Draft {
     case 'hostNameList':
       return lines(value);
     case 'profileOverrides':
+    case 'satelliteSelection':
+    case 'satelliteFrequencyOverrides':
       return overrideLines(value);
     case 'integer':
     case 'path':
@@ -82,6 +84,32 @@ function parseOverrides(text: string): Parsed {
   return { ok: true, value: result };
 }
 
+/** `pipeline=profile` lines: both sides are text; whether the profile exists is the server's. */
+function parseSelection(text: string): Parsed {
+  const result: Record<string, string> = {};
+  for (const line of splitLines(text)) {
+    const at = line.indexOf('=');
+    const name = line.slice(0, at).trim();
+    const raw = line.slice(at + 1).trim();
+    if (at <= 0 || raw === '') return { ok: false, reason: 'badSelection' };
+    result[name] = raw;
+  }
+  return { ok: true, value: result };
+}
+
+/** `profile/transmission=hertz` lines. */
+function parseFrequencies(text: string): Parsed {
+  const result: Record<string, number> = {};
+  for (const line of splitLines(text)) {
+    const at = line.indexOf('=');
+    const name = line.slice(0, at).trim();
+    const raw = line.slice(at + 1).trim();
+    if (at <= 0 || !/^-?\d+$/.test(raw)) return { ok: false, reason: 'badFrequency' };
+    result[name] = Number(raw);
+  }
+  return { ok: true, value: result };
+}
+
 /**
  * The value a control's draft stands for. Only the shape is checked here (a whole number, a
  * `name=value` line); every rule about limits and formats is the server's, which answers with the
@@ -99,6 +127,10 @@ export function fromDraft(field: ConfigField, draft: Draft): Parsed {
       return { ok: true, value: splitLines(draft) };
     case 'profileOverrides':
       return parseOverrides(draft);
+    case 'satelliteSelection':
+      return parseSelection(draft);
+    case 'satelliteFrequencyOverrides':
+      return parseFrequencies(draft);
     case 'boolean':
     case 'path':
     case 'enumeration':

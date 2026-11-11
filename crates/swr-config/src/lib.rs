@@ -35,8 +35,10 @@ pub use persistence::{
 };
 pub use schema::{
     Antenna, DEFAULT_DATA_DIR, DEFAULT_PORT, General, Images, Interface, InterfaceLanguage,
-    LogLevel, Monitoring, Network, Pipelines, Plugins, Processing, SCHEMA_VERSION,
-    SCHEMA_VERSION_KEY, Satellites, Sdr, Section, Security, Settings, Storage,
+    LogLevel, MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ,
+    Monitoring, Network, Pipelines, Plugins, Processing, SCHEMA_VERSION, SCHEMA_VERSION_KEY,
+    Satellites, Sdr, Section, Security, Settings, Storage, is_identifier, override_key,
+    split_override_key,
 };
 pub use settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
 pub use validation::{

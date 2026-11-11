@@ -94,7 +94,11 @@ export const MODULES: readonly ModuleEntry[] = [
   entry('waterfall', '/waterfall', 'modules.waterfall', Waves, 'reception', 3),
   entry('antenna-alignment', '/antenna-alignment', 'modules.antennaAlignment', Compass, 'reception', 4),
   entry('reception-history', '/reception-history', 'modules.receptionHistory', History, 'reception', 5),
-  entry('satellite-manager', '/satellite-manager', 'modules.satelliteManager', Satellite, 'processing', 1),
+  // Delivered (task 165): it lists only the profiles the server loaded, and says so when there are none.
+  {
+    ...entry('satellite-manager', '/satellite-manager', 'modules.satelliteManager', Satellite, 'processing', 1),
+    state: 'available',
+  },
   entry('plugin-manager', '/plugin-manager', 'modules.pluginManager', Puzzle, 'processing', 2),
   entry('pipeline-manager', '/pipeline-manager', 'modules.pipelineManager', Workflow, 'processing', 3),
   entry('image-gallery', '/image-gallery', 'modules.imageGallery', Images, 'images', 1),

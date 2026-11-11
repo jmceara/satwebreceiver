@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Satellite Manager: the selection summary, the profile list and the detail with its sources. Tokens only. */
+.satellite-layout { display: flex; flex-direction: column; gap: var(--space-4); }
+.satellite-selections { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.satellite-selections p { margin: var(--space-1) 0 0; color: var(--text-muted); }
+.satellite-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.satellite-item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); width: 100%; text-align: left;
+  padding: var(--space-4); background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius-lg); cursor: pointer; font: inherit;
+}
+.satellite-item:hover { background: var(--surface-2); }
+.satellite-item[aria-pressed="true"] { border-color: var(--acc-info); box-shadow: 0 0 0 1px var(--acc-info); }
+.satellite-item:focus-visible { outline: 2px solid var(--acc-info); outline-offset: 2px; }
+.satellite-item-name { font-weight: 700; font-family: var(--font-display); }
+.satellite-item-operator { color: var(--text-muted); font-size: 13px; }
+.satellite-item-badges { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.satellite-facts { margin: var(--space-4) 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.satellite-fact { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.satellite-fact dt { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.satellite-fact dd { margin: 0; display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; overflow-wrap: anywhere; }
+.satellite-provenance { display: block; font-size: 12px; color: var(--text-muted); }
+.satellite-subtitle { font-size: 14px; margin: var(--space-4) 0 var(--space-2); }
+.satellite-table-wrap { overflow-x: auto; }
+.satellite-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.satellite-table th, .satellite-table td { text-align: left; vertical-align: top; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-soft); }
+.satellite-table thead th { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }

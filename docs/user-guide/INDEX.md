@@ -11,6 +11,7 @@ Available:
 | [getting-started.md](getting-started.md) | Starting the application and opening the interface |
 | [dashboard.md](dashboard.md) | How to read the Dashboard |
 | [configuration.md](configuration.md) | Changing the settings of the station in the interface |
+| [satellite-manager.md](satellite-manager.md) | Satellite profiles, their sources and dates, and selecting the active satellite |
 
 Planned:
 

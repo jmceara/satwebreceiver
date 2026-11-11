@@ -11,6 +11,9 @@ import {
   isMonitorSnapshot,
   isRestartAccepted,
   isRestartCapability,
+  isSatelliteList,
+  isSatelliteProfileView,
+  isSatelliteSelected,
   isSystemInfo,
 } from './guards';
 import type {
@@ -21,6 +24,9 @@ import type {
   MonitorHistory,
   MonitorSnapshot,
   RestartCapability,
+  SatelliteList,
+  SatelliteProfileView,
+  SatelliteSelected,
   SystemInfo,
 } from './types';
 
@@ -93,6 +99,20 @@ export interface ApiClient {
   getRestartCapability: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<RestartCapability>;
   /** `POST /api/v1/system/restart`, after the operator confirmed. */
   requestRestart: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ restarting: boolean }>;
+  /** `GET /api/v1/satellites`. */
+  getSatellites: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<SatelliteList>;
+  /** `GET /api/v1/satellites/{id}`. */
+  getSatellite: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SatelliteProfileView>;
+  /** `PUT /api/v1/satellites/selection/{pipeline}` with `If-Match: "<revision>"`. */
+  selectSatellite: (
+    pipelineId: string,
+    profileId: string,
+    revision: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SatelliteSelected>;
   /** `GET /api/v1/monitor/history/{name}`. */
   getMonitorHistory: (
     name: string,
@@ -183,6 +203,16 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         ...requestOptions,
         method: 'POST',
         body: { confirm: true },
+      }),
+    getSatellites: (requestOptions) => request('/api/v1/satellites', isSatelliteList, requestOptions),
+    getSatellite: (id, requestOptions) =>
+      request(`/api/v1/satellites/${encodeURIComponent(id)}`, isSatelliteProfileView, requestOptions),
+    selectSatellite: (pipelineId, profileId, revision, requestOptions) =>
+      request(`/api/v1/satellites/selection/${encodeURIComponent(pipelineId)}`, isSatelliteSelected, {
+        ...requestOptions,
+        method: 'PUT',
+        body: { profileId },
+        headers: { 'If-Match': `"${revision}"` },
       }),
     getMonitorSnapshot: (requestOptions) =>
       request('/api/v1/monitor/snapshot', isMonitorSnapshot, requestOptions),

@@ -17,6 +17,7 @@ swr-config.workspace = true
 swr-core.workspace = true
 swr-logging.workspace = true
 swr-monitor.workspace = true
+swr-satellite.workspace = true
 swr-storage.workspace = true
 tokio.workspace = true
 tracing.workspace = true
