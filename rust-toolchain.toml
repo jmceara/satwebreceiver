@@ -1,0 +1,6 @@
+# Stable channel; the minimum supported version (1.95) is enforced by `rust-version` in Cargo.toml
+# and checked in CI (see docs/development/dependencies.md).
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

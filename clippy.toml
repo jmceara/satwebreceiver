@@ -1,0 +1,5 @@
+# Lint levels live in [workspace.lints] (docs/development/tooling.md). Only thresholds are set here.
+# unwrap/expect are denied in production code but allowed where tests use them.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

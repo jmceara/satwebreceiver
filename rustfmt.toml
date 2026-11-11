@@ -1,0 +1,4 @@
+# Edition follows the workspace (Cargo.toml). Only deviations from the defaults are listed.
+edition = "2024"
+# Default is 100; kept explicit so the limit is a documented project decision.
+max_width = 100

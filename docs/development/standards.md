@@ -1,7 +1,7 @@
 # Development standards
 
-Initial version. Task 006 completes it with lint and formatting configurations and examples, once
-the workspace exists.
+Rules for code, commits and dependencies. Tool configuration: [tooling.md](tooling.md). Commands:
+[build.md](build.md).
 
 ## Code
 
@@ -17,8 +17,40 @@ the workspace exists.
 - CSS: tokens only (`var(--token)`); no raw color or measurement in components
   ([../frontend/design-system.md](../frontend/design-system.md)).
 - Comments explain the why, not the what. No dead code and no commented-out code.
-- SPDX header in code files, once the license is defined
-  ([ADR-007](../architecture/decisions/ADR-007-project-license.md)).
+- SPDX header in code files ([ADR-007](../architecture/decisions/ADR-007-project-license.md)):
+  `// SPDX-License-Identifier: GPL-3.0-or-later` (`//` in Rust and TypeScript, `/* */` in CSS).
+  The `LICENSE` file and the header rollout belong to task 009.
+
+## Naming and organization
+
+- Rust: `snake_case` for functions, modules and files; `UpperCamelCase` for types and traits;
+  `SCREAMING_SNAKE_CASE` for constants. Crates are named `swr-<module>`.
+- TypeScript: `camelCase` values, `PascalCase` components and types; one component per file named
+  after it; CSS classes in `kebab-case`.
+- A crate has `src/lib.rs` (public surface, re-exports), one module per responsibility, `error.rs`
+  for its error type, unit tests in the module (`#[cfg(test)]`) and integration tests in `tests/`.
+  Keep the public surface small; everything else is `pub(crate)`.
+
+## Errors
+
+One `thiserror` enum per module, with context in each variant; callers add context with `?` and
+`map_err`. Example:
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("cannot read configuration file {path}")]
+    Read { path: PathBuf, #[source] source: std::io::Error },
+    #[error("invalid value for `{key}`: {reason}")]
+    Invalid { key: &'static str, reason: String },
+}
+```
+
+## `unsafe`
+
+Denied by the workspace lint. Allowed only in FFI bindings and measured hot spots, with a local
+`#[allow(unsafe_code)]`, a `// SAFETY:` comment stating the invariant, a test, and a mention in the
+task. Safe abstractions wrap it; callers never see `unsafe`.
 
 ## Commits
 

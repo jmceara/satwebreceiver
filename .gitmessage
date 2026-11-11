@@ -1,0 +1,10 @@
+# <type>(<scope>): <summary, imperative, up to 72 characters>
+#
+# Types: feat fix docs test refactor perf build ci chore
+# Scope: sdr-hal dsp api frontend docs tasks ...
+#
+# Body (optional): what changed and why. Wrap at 100 columns.
+#
+# Describe the technical change only: no tool references, no co-author lines.
+
+Task: NNN
