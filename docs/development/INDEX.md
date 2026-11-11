@@ -14,9 +14,8 @@ How to work on the project.
 | [ci.md](ci.md) | CI workflow jobs, platform matrix, report, main branch protection | When changing CI or the repository rules |
 | [documentation.md](documentation.md) | Writing rules for the documentation and the indexes | When creating or changing documents |
 | [roadmap.md](roadmap.md) | Phases, batches (L001–L185) and versions | When planning or creating tasks |
+| [release.md](release.md) | Version numbering, release requirements, procedure, release notes template | Before tagging a version |
 | traceability.md | Which tasks cover each part of the specification | Before creating a task; to find the tasks of an area |
-
-Planned: `release.md` (task 010).
 
 Related: global rules in ../../AGENTS.md; tasks in
 ../../tasks/INDEX.md.

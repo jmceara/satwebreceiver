@@ -40,7 +40,7 @@ and known limitations. A version is not done because it compiles.
 **Milestone-boundary review.** Before a milestone starts, its task files are reviewed against what
 the previous milestones actually produced (document names, crate names, contracts), and corrected
 where they diverge; corrections are noted in each task's Execution log ("Plan review: …"). M1 is
-reviewed in groups (backend, interface, SDR, IQ, pipeline, GOES HRIT) before each group starts.
+reviewed in groups (backend, interface, SDR, IQ, pipeline, GOES HRIT) before each group starts. The first group (tasks 011–026 and 155) was reviewed in task 010 and matches tasks 002, 003, 006 and 007. Release process: [release.md](release.md).
 
 ## Phases and batches
 
