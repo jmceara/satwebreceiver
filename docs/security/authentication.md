@@ -68,6 +68,8 @@ Whoever can read a file on the host can create the administrator; nobody on the 
 
 ## Before M4
 
-Milestones M1–M3 have no authentication. The server is reachable only on loopback
+Milestones M1–M3 have no authentication. The server is reachable on loopback, and on the local
+network only with the explicit opt-in of
+[ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md)
 ([network-security](network-security.md#listening-and-remote-access)); endpoints are designed with
 their future permission named in the endpoint reference, so M4 adds checks without changing paths.

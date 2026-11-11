@@ -33,7 +33,7 @@ host administrator is out of scope.
 
 | ID | Boundary | Threat [category] | Controls |
 |---|---|---|---|
-| T1 | B1 | Unauthenticated use of the API from the LAN [Spoofing, Elevation] | NET-1, NET-2, API-2, NET-7 |
+| T1 | B1 | Unauthenticated use of the API from the LAN [Spoofing, Elevation] | NET-1, NET-2, NET-8, API-2, NET-7 |
 | T2 | B1 | A web page in the operator's browser sends requests to the local server (CSRF) [Tampering] | NET-4, API-6, AUTH-3 |
 | T3 | B1 | DNS rebinding reaches the loopback server through the browser [Spoofing] | NET-3, NET-4 |
 | T4 | B1, B2 | Interface framed, script injection or content sniffing [Tampering] | NET-5, API-1, API-5 |
@@ -68,6 +68,10 @@ check in its execution log.
 
 ## Accepted risks
 
+- Milestones M1–M3, with `network.allowUnauthenticatedRemote` on
+  ([ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md)): any host on the
+  allowed networks has full unauthenticated access (T1, T24). Valid only on a LAN the operator
+  trusts; ends when authentication lands in M4.
 - A user with administrator role is trusted with the host configuration of the service.
 - Radio jamming of the downlink is out of scope; the system reports signal loss, it cannot prevent
   it.

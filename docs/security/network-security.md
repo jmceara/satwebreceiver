@@ -7,7 +7,7 @@ Controls: [baseline](baseline.md#network).
 
 | Milestone | Accepted listen addresses |
 |---|---|
-| M1–M3 (no authentication) | Loopback only (`127.0.0.1`, `::1`). Any other address is a configuration validation error. Remote viewing uses an SSH tunnel (`ssh -L <port>:127.0.0.1:<port> <host>`) |
+| M1–M3 (no authentication) | Loopback (`127.0.0.1`, `::1`) by default. Any other address, for example `0.0.0.0` or the LAN address, needs `network.allowUnauthenticatedRemote: true` ([ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md)); without it the configuration is rejected. While it is on: connections are accepted only from `network.allowedClientNetworks` (default loopback and private ranges), the state is `Warning` (`network.unauthenticated_remote`) and the interface shows a permanent banner. LAN trusted by the operator only; never forward the port to the internet. The zero-risk alternative is an SSH tunnel (`ssh -L <port>:127.0.0.1:<port> <host>`) |
 | M4 onward | Any address, when authentication is active and an administrator exists. Otherwise the server falls back to loopback and reports the reason as a `Warning` state |
 
 On a non-loopback address the operator chooses one of:
@@ -25,7 +25,8 @@ On a non-loopback address the operator chooses one of:
 ## Host and Origin checks
 
 - **Host allow-list:** `localhost`, `127.0.0.1`, `[::1]`, plus the names in `network.allowedHosts`
-  (and the listen address itself). A request with another `Host` is refused with `421` before
+  (and the listen address itself). With `allowUnauthenticatedRemote` on, IP literals are also
+  accepted, since DNS rebinding needs a name; a name must still be in `network.allowedHosts`. A request with another `Host` is refused with `421` before
   routing. This blocks DNS rebinding against the loopback server.
 - **Origin:** `POST`, `PUT`, `PATCH`, `DELETE` and the WebSocket handshake require an `Origin`
   header whose host is in the allow-list and whose scheme matches the connection; otherwise `403`.

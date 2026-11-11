@@ -100,7 +100,9 @@ Protocol-level errors produced by `swr-api` itself use these statuses and codes:
 
 Session cookie, implemented by the authentication tasks (milestone M4); design in
 [../security/authentication.md](../security/authentication.md). Until they exist, the server
-listens on loopback only ([../security/baseline.md](../security/baseline.md#network)). Endpoints
+listens on loopback, or on the LAN with the explicit opt-in of
+[ADR-016](decisions/ADR-016-lan-access-before-authentication.md)
+([../security/baseline.md](../security/baseline.md#network)). Endpoints
 that stay public are listed as such in the endpoint reference.
 
 ### First endpoint
