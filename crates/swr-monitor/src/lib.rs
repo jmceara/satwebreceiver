@@ -15,6 +15,7 @@ mod history;
 mod monitor;
 mod service;
 mod source;
+mod sources;
 
 pub use error::{ERROR_CODES, MonitorError};
 pub use general::{
@@ -24,12 +25,20 @@ pub use general::{
 pub use history::{History, HistoryPoint};
 pub use monitor::{
     CPU_LOAD_MEASUREMENT, HISTORY_WINDOW, HistorySeries, MAX_HISTORY_POINTS, MAX_MEASUREMENTS,
-    MIN_HISTORY_POINTS, MeasurementSnapshot, Monitor, MonitorSettings, Snapshot, SourceStatus,
+    MEMORY_LOAD_MEASUREMENT, MIN_HISTORY_POINTS, MeasurementSnapshot, Monitor, MonitorSettings,
+    Snapshot, SourceStatus,
 };
 pub use service::MonitorService;
 pub use source::{
-    IntervalGroup, MeasurementSource, MeasurementSpec, Provenance, Reading, SourceFailure, Value,
-    is_valid_name,
+    IntervalGroup, MeasurementSource, MeasurementSpec, Provenance, Reading, SourceFailure,
+    Thresholds, Value, is_valid_name,
+};
+pub use sources::{
+    CPU_PROCESS, CPU_USAGE, CpuReader, CpuSource, CpuUsage, LinuxThermal, MAX_CORES,
+    MEMORY_AVAILABLE, MEMORY_PROCESS, MEMORY_TOTAL, MEMORY_USED, MEMORY_USED_PERCENT, MemoryReader,
+    MemorySource, MemoryUsage, SysinfoCpu, SysinfoMemory, TEMPERATURE_CPU, TEMPERATURE_THROTTLED,
+    TemperatureSource, ThermalFs, core_name, cpu_temperature, parse_millidegrees, parse_throttled,
+    system_sources,
 };
 
 use swr_core::{ModuleDescriptor, StandardState};

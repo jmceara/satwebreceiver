@@ -18,10 +18,19 @@ import { CATALOGS } from '../../i18n/catalog';
 import { fakeSocketClient, TestProviders, type FakeSocketClient } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { DashboardPage } from './DashboardPage';
+import type { MonitorServices } from './useMonitor';
 import { UPTIME_TICK_MS, type DashboardServices } from './useSystemOverview';
 
 const SAMPLE = sample as SystemInfo;
 const ABSENT = absentValues as SystemInfo;
+
+const NO_MONITOR: MonitorServices = {
+  api: {
+    getMonitorSnapshot: () =>
+      Promise.resolve({ sequence: 0, time: '2026-11-10T14:03:07.120Z', degradationLevel: 'normal', measurements: [] }),
+  },
+  socket: { subscribeMonitor: () => () => undefined },
+};
 
 interface Harness {
   readonly services: DashboardServices;
@@ -63,7 +72,7 @@ function harness(answer: () => Promise<SystemInfo>): Harness {
 function renderDashboard(h: Harness, language?: 'en' | 'pt-BR') {
   return render(
     <TestProviders socketClient={h.client} language={language}>
-      <DashboardPage services={h.services} />
+      <DashboardPage services={h.services} monitorServices={NO_MONITOR} />
     </TestProviders>,
   );
 }
@@ -121,11 +130,11 @@ describe('Dashboard', () => {
     expect(tile('Operating system')).toHaveTextContent(/^Operating systemWindows$/);
   });
 
-  it('shows the three blocks that are not available as Not Implemented, with no field values', async () => {
+  it('shows the two blocks that are not available as Not Implemented, with no field values', async () => {
     const h = harness(() => Promise.resolve(SAMPLE));
     renderDashboard(h);
     await settle();
-    for (const title of ['System resources', 'SDR', 'Processing']) {
+    for (const title of ['SDR', 'Processing']) {
       const card = screen.getByRole('heading', { level: 2, name: title }).closest('section');
       expect(card).not.toBeNull();
       expect(within(card as HTMLElement).getByText('Not Implemented')).toHaveClass('badge', 'dashed');
@@ -141,7 +150,8 @@ describe('Dashboard', () => {
     ];
     const h = harness(() => (answers.shift() as () => Promise<SystemInfo>)());
     renderDashboard(h);
-    expect(screen.getByRole('status', { busy: true })).toBeInTheDocument();
+    // The general information card and the resources card are loading.
+    expect(screen.getAllByRole('status', { busy: true })).toHaveLength(2);
     await settle();
     expect(screen.getByText('The data could not be loaded')).toBeInTheDocument();
     expect(screen.getByText('Request ID: REQ-9')).toBeInTheDocument();

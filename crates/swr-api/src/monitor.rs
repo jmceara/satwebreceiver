@@ -45,6 +45,13 @@ struct MeasurementBody {
     value: Option<ValueBody>,
     provenance: &'static str,
     sampled_at: Option<String>,
+    thresholds: Option<ThresholdsBody>,
+}
+
+#[derive(Debug, Serialize)]
+struct ThresholdsBody {
+    warning: f64,
+    error: f64,
 }
 
 impl From<MeasurementSnapshot> for MeasurementBody {
@@ -55,6 +62,10 @@ impl From<MeasurementSnapshot> for MeasurementBody {
             value: measurement.value.map(ValueBody::from),
             provenance: measurement.provenance.name(),
             sampled_at: measurement.sampled_at.map(format_time),
+            thresholds: measurement.thresholds.map(|t| ThresholdsBody {
+                warning: t.warning,
+                error: t.error,
+            }),
         }
     }
 }

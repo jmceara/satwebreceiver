@@ -844,6 +844,7 @@ name = "swr-monitor"
 version = "0.1.0"
 dependencies = [
  "swr-core",
+ "sysinfo",
  "thiserror",
  "tokio",
 ]

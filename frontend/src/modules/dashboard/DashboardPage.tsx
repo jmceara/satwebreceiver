@@ -10,15 +10,25 @@ import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { GeneralInformation } from './GeneralInformation';
 import { NotImplementedBlock } from './NotImplementedBlock';
+import { ResourcesBlock } from './ResourcesBlock';
+import type { MonitorServices } from './useMonitor';
 import { useSystemOverview, type DashboardServices } from './useSystemOverview';
 
 const APPLICATION_SERVICES: DashboardServices = { api, socket };
+const APPLICATION_MONITOR: MonitorServices = { api, socket };
 
 /**
- * The Dashboard: the general information block with the real data of the backend, and a block in the
- * `Not Implemented` state for each kind of information that does not exist yet. Nothing is simulated.
+ * The Dashboard: the general information block and the resources block (CPU, memory, temperature)
+ * with the real data of the backend, and a block in the `Not Implemented` state for each kind of
+ * information that does not exist yet. Nothing is simulated.
  */
-export function DashboardPage({ services = APPLICATION_SERVICES }: { readonly services?: DashboardServices }) {
+export function DashboardPage({
+  services = APPLICATION_SERVICES,
+  monitorServices = APPLICATION_MONITOR,
+}: {
+  readonly services?: DashboardServices;
+  readonly monitorServices?: MonitorServices;
+}) {
   const { t } = useI18n();
   const overview = useSystemOverview(services);
 
@@ -41,8 +51,13 @@ export function DashboardPage({ services = APPLICATION_SERVICES }: { readonly se
             )}
           </CardBody>
         </Card>
+        <Card>
+          <CardHeader title={t('dashboard.resourcesTitle')} />
+          <CardBody>
+            <ResourcesBlock services={monitorServices} />
+          </CardBody>
+        </Card>
         <div className="dashboard-blocks">
-          <NotImplementedBlock title={t('dashboard.resourcesTitle')} text={t('dashboard.resourcesText')} />
           <NotImplementedBlock title={t('dashboard.sdrTitle')} text={t('dashboard.sdrText')} />
           <NotImplementedBlock title={t('dashboard.processingTitle')} text={t('dashboard.processingText')} />
         </div>

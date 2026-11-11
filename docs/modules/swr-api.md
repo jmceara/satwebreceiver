@@ -178,6 +178,7 @@ data of the `monitor.snapshot` channel):
 | `value` | number, text or `null` | `null` exactly when `provenance` is `unavailable` (never zero) |
 | `provenance` | text | `measured`, `calculated`, `estimate`, `unavailable` |
 | `sampledAt` | text or `null` | RFC 3339 UTC; `null` before the first sample |
+| `thresholds` | object or `null` | `{warning, error}`: values from which the interface marks a warning and an error, from the performance profile; `null` when the measurement has none |
 
 `GET /api/v1/monitor/history/{name}` answers `200` with `name`, `unit`, `capacity` (0 for a measurement
 without history) and `points`: `{time, value}` oldest first, `value` `null` for a moment the measurement

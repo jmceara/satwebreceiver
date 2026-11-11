@@ -86,18 +86,10 @@ impl MeasurementSource for GeneralSource {
     }
 
     fn specs(&self) -> Vec<MeasurementSpec> {
-        let text = |name| MeasurementSpec {
-            name,
-            unit: "text",
-            history: false,
-        };
+        let text = |name| MeasurementSpec::new(name, "text", false);
         vec![
             text(GENERAL_STATE),
-            MeasurementSpec {
-                name: GENERAL_UPTIME,
-                unit: "s",
-                history: false,
-            },
+            MeasurementSpec::new(GENERAL_UPTIME, "s", false),
             text(GENERAL_OS),
             text(GENERAL_HARDWARE_MODEL),
             text(GENERAL_ARCHITECTURE),

@@ -191,6 +191,8 @@ impl DegradationThresholds {
 pub struct LoadSignal {
     /// CPU utilization of the whole system, percent.
     pub cpu_percent: Option<u8>,
+    /// Memory in use (without reclaimable cache), percent of the installed memory.
+    pub memory_used_percent: Option<u8>,
     /// Fill of the most loaded processing queue, percent of its capacity.
     pub processing_queue_fill_percent: Option<u8>,
 }
@@ -201,6 +203,7 @@ impl LoadSignal {
     pub fn load_percent(&self) -> Option<u8> {
         self.cpu_percent
             .into_iter()
+            .chain(self.memory_used_percent)
             .chain(self.processing_queue_fill_percent)
             .max()
             .map(|load| load.min(100))
@@ -292,6 +295,7 @@ mod tests {
     fn cpu(percent: u8) -> LoadSignal {
         LoadSignal {
             cpu_percent: Some(percent),
+            memory_used_percent: None,
             processing_queue_fill_percent: None,
         }
     }
@@ -370,9 +374,10 @@ mod tests {
     fn the_load_is_the_highest_known_input() {
         let signal = LoadSignal {
             cpu_percent: Some(30),
+            memory_used_percent: Some(85),
             processing_queue_fill_percent: Some(80),
         };
-        assert_eq!(signal.load_percent(), Some(80));
+        assert_eq!(signal.load_percent(), Some(85));
         assert_eq!(LoadSignal::default().load_percent(), None);
         assert_eq!(cpu(250).load_percent(), Some(100));
     }

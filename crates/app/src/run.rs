@@ -540,6 +540,12 @@ fn build_monitor(platform: &Platform, status: &SystemStatus) -> Monitor {
     if let Err(error) = monitor.register(Box::new(general)) {
         swr_logging::system!(error, %error, "cannot register the general information source");
     }
+    for source in swr_monitor::system_sources(platform.profile()) {
+        let id = source.id();
+        if let Err(error) = monitor.register(source) {
+            swr_logging::system!(error, %error, source = id, "cannot register a measurement source");
+        }
+    }
     monitor
 }
 

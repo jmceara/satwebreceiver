@@ -17,12 +17,16 @@ use tokio::sync::Notify;
 use crate::error::MonitorError;
 use crate::history::{History, HistoryPoint};
 use crate::source::{
-    IntervalGroup, MeasurementSource, MeasurementSpec, Provenance, Reading, Value, is_valid_name,
+    IntervalGroup, MeasurementSource, MeasurementSpec, Provenance, Reading, Thresholds, Value,
+    is_valid_name,
 };
 
 /// Name of the measurement the degradation level is derived from (task 032 provides it). While no
 /// source provides it, the monitor does not change the level.
 pub const CPU_LOAD_MEASUREMENT: &str = "cpu.usage_percent";
+/// Name of the measurement of memory in use, percent of the total, the second input of the load
+/// signal (task 032 provides it).
+pub const MEMORY_LOAD_MEASUREMENT: &str = "memory.used_percent";
 
 /// How much time the history of a measurement covers.
 pub const HISTORY_WINDOW: Duration = Duration::from_secs(600);
@@ -90,6 +94,8 @@ pub struct MeasurementSnapshot {
     pub provenance: Provenance,
     /// When the value was sampled; `None` before the first sample.
     pub sampled_at: Option<SystemTime>,
+    /// Warning and error thresholds, when the measurement has them.
+    pub thresholds: Option<Thresholds>,
 }
 
 /// Every measurement at one moment.
@@ -336,23 +342,31 @@ impl Monitor {
         }
     }
 
-    /// Feeds the CPU load, when a source provides it, to the degradation controller.
+    /// Feeds the CPU load and the memory in use, when sources provide them, to the degradation
+    /// controller.
     fn apply_load(&self) {
-        let cpu = {
+        let (cpu, memory) = {
             let state = lock(&self.shared.state);
-            state
-                .index
-                .get(CPU_LOAD_MEASUREMENT)
-                .and_then(|&p| state.entries.get(p))
-                .filter(|entry| entry.provenance != Provenance::Unavailable)
-                .and_then(|entry| entry.value.as_ref().and_then(Value::as_f64))
+            let percent = |name: &str| {
+                state
+                    .index
+                    .get(name)
+                    .and_then(|&p| state.entries.get(p))
+                    .filter(|entry| entry.provenance != Provenance::Unavailable)
+                    .and_then(|entry| entry.value.as_ref().and_then(Value::as_f64))
+                    .map(whole_percent)
+            };
+            (
+                percent(CPU_LOAD_MEASUREMENT),
+                percent(MEMORY_LOAD_MEASUREMENT),
+            )
         };
-        let Some(cpu) = cpu else { return };
-        // The value is clamped to 0..=100 before the conversion, so it always fits.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let percent = cpu.clamp(0.0, 100.0).round() as u8;
+        if cpu.is_none() && memory.is_none() {
+            return;
+        }
         lock(&self.shared.controller).update(LoadSignal {
-            cpu_percent: Some(percent),
+            cpu_percent: cpu,
+            memory_used_percent: memory,
             processing_queue_fill_percent: None,
         });
     }
@@ -374,6 +388,7 @@ impl Monitor {
                     value: entry.value.clone(),
                     provenance: entry.provenance,
                     sampled_at: entry.sampled_at,
+                    thresholds: entry.spec.thresholds,
                 })
                 .collect(),
         }
@@ -441,6 +456,14 @@ impl Monitor {
     pub async fn changed(&self) {
         self.shared.changed.notified().await;
     }
+}
+
+/// A percentage clamped to 0..=100 and rounded.
+fn whole_percent(value: f64) -> u8 {
+    // The value is clamped before the conversion, so it always fits.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let percent = value.clamp(0.0, 100.0).round() as u8;
+    percent
 }
 
 fn record(entry: &mut Entry, value: Option<Value>, provenance: Provenance, now: SystemTime) {

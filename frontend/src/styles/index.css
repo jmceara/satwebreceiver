@@ -14,6 +14,7 @@
 @import './components/empty-state.css';
 @import './components/feedback.css';
 @import './components/stat.css';
+@import './components/meter.css';
 @import './components/tabs.css';
 @import './components/modal.css';
 @import './components/shell.css';

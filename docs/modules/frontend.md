@@ -301,6 +301,22 @@ blocks (tasks 032, 033) use the store. Tests: `src/api/monitor.test.ts` (guards,
 samples) and `src/modules/dashboard/useMonitor.test.tsx` (real, unavailable and estimated values in both
 languages, newest snapshot wins, stale marking, unsubscribe).
 
+## Meter and the resources block
+
+Task 032. `Meter` (`src/components/Meter.tsx`): label, value with unit, a bar and, from a threshold, a
+text mark ("warning level reached", "error level reached") next to the value; the bar color repeats the
+text and is never the only signal. A value is exposed as `role="meter"` with `aria-valuemin`,
+`aria-valuemax`, `aria-valuenow` and `aria-valuetext`; an unavailable value cannot be a meter (the role
+requires a value), so the bar becomes an image labelled "<label>: No value available" and the value is
+"—". `meterLevel(value, thresholds)` is the single rule: at or above `error`, at or above `warning`,
+else normal. The fill width is set through the style object (CSSOM, allowed by the content security
+policy). `ResourcesBlock` (`src/modules/dashboard/ResourcesBlock.tsx`) shows CPU (with the share of this
+application and the core count), memory (in bytes and application memory), temperature (with the
+throttling state only when the platform reports it) and storage as `Not Implemented`. The thresholds
+come from the backend (`thresholds` of each measurement), never from constants in the interface; the
+temperature scale is 100 °C or the error threshold, whichever is larger. Tests:
+`src/components/meter.test.tsx`, `src/modules/dashboard/resources.test.tsx`.
+
 ## Dashboard
 
 Task 023. `src/modules/dashboard/`; the route is the index route (`/`), delivered through `SCREENS` in

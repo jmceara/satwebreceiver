@@ -39,11 +39,7 @@ impl MeasurementSource for Counting {
         self.group
     }
     fn specs(&self) -> Vec<MeasurementSpec> {
-        vec![MeasurementSpec {
-            name: self.name,
-            unit: "count",
-            history: true,
-        }]
+        vec![MeasurementSpec::new(self.name, "count", true)]
     }
     fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
         let count = self.samples.fetch_add(1, Ordering::SeqCst) + 1;
@@ -87,11 +83,7 @@ impl MeasurementSource for Scripted {
         IntervalGroup::Fast
     }
     fn specs(&self) -> Vec<MeasurementSpec> {
-        vec![MeasurementSpec {
-            name: self.name,
-            unit: "percent",
-            history: true,
-        }]
+        vec![MeasurementSpec::new(self.name, "percent", true)]
     }
     fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
         match &*self.mode.lock().unwrap() {
@@ -241,11 +233,7 @@ fn a_missing_reading_is_unavailable() {
             IntervalGroup::Fast
         }
         fn specs(&self) -> Vec<MeasurementSpec> {
-            vec![MeasurementSpec {
-                name: "test.silent",
-                unit: "s",
-                history: false,
-            }]
+            vec![MeasurementSpec::new("test.silent", "s", false)]
         }
         fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
             Ok(Vec::new())
@@ -493,11 +481,7 @@ fn the_registry_is_limited() {
             NAMES
                 .iter()
                 .take(self.0)
-                .map(|name| MeasurementSpec {
-                    name,
-                    unit: "s",
-                    history: false,
-                })
+                .map(|name| MeasurementSpec::new(name, "s", false))
                 .collect()
         }
         fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
@@ -507,4 +491,79 @@ fn the_registry_is_limited() {
     let monitor = Monitor::new(settings(500));
     assert!(monitor.register(Box::new(Many(0))).is_err());
     assert!(monitor.register(Box::new(Many(3))).is_ok());
+}
+
+#[test]
+fn memory_pressure_also_lowers_the_sampling_rate() {
+    let monitor = Monitor::new(settings(1000));
+    let (memory, mode) = scripted("memory", MEMORY_LOAD_MEASUREMENT, Mode::Value(40.0));
+    monitor.register(memory).unwrap();
+    monitor.sample_group(IntervalGroup::Fast);
+    assert_eq!(monitor.snapshot().degradation, DegradationLevel::Normal);
+    *mode.lock().unwrap() = Mode::Value(95.0);
+    monitor.sample_group(IntervalGroup::Fast);
+    assert_eq!(monitor.snapshot().degradation, DegradationLevel::Critical);
+    assert_eq!(
+        monitor.next_period(IntervalGroup::Fast),
+        Duration::from_secs(10)
+    );
+}
+
+#[test]
+fn the_load_is_the_highest_of_cpu_and_memory() {
+    struct Both;
+    impl MeasurementSource for Both {
+        fn id(&self) -> &'static str {
+            "both"
+        }
+        fn group(&self) -> IntervalGroup {
+            IntervalGroup::Fast
+        }
+        fn specs(&self) -> Vec<MeasurementSpec> {
+            vec![
+                MeasurementSpec::new(CPU_LOAD_MEASUREMENT, "percent", false),
+                MeasurementSpec::new(MEMORY_LOAD_MEASUREMENT, "percent", false),
+            ]
+        }
+        fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
+            Ok(vec![
+                Reading::calculated(CPU_LOAD_MEASUREMENT, Value::Number(20.0)),
+                Reading::calculated(MEMORY_LOAD_MEASUREMENT, Value::Number(80.0)),
+            ])
+        }
+    }
+    let monitor = Monitor::new(settings(1000));
+    monitor.register(Box::new(Both)).unwrap();
+    monitor.sample_group(IntervalGroup::Fast);
+    assert_eq!(monitor.snapshot().degradation, DegradationLevel::High);
+}
+
+#[test]
+fn thresholds_reach_the_snapshot_and_the_error_is_never_below_the_warning() {
+    struct Limited;
+    impl MeasurementSource for Limited {
+        fn id(&self) -> &'static str {
+            "limited"
+        }
+        fn group(&self) -> IntervalGroup {
+            IntervalGroup::Fast
+        }
+        fn specs(&self) -> Vec<MeasurementSpec> {
+            vec![
+                MeasurementSpec::new("test.a", "percent", false).with_thresholds(80.0, 95.0),
+                MeasurementSpec::new("test.b", "percent", false).with_thresholds(90.0, 60.0),
+                MeasurementSpec::new("test.c", "percent", false),
+            ]
+        }
+        fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
+            Ok(Vec::new())
+        }
+    }
+    let monitor = Monitor::new(settings(1000));
+    monitor.register(Box::new(Limited)).unwrap();
+    let measurements = monitor.snapshot().measurements;
+    let pair = |i: usize| measurements[i].thresholds.map(|t| (t.warning, t.error));
+    assert_eq!(pair(0), Some((80.0, 95.0)));
+    assert_eq!(pair(1), Some((90.0, 90.0)));
+    assert_eq!(pair(2), None);
 }

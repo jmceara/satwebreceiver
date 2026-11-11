@@ -5,6 +5,7 @@
       "name": "general.uptime",
       "provenance": "measured",
       "sampledAt": "2026-11-10T14:03:07.120Z",
+      "thresholds": null,
       "unit": "s",
       "value": 3725
     },
@@ -12,6 +13,7 @@
       "name": "general.os",
       "provenance": "measured",
       "sampledAt": "2026-11-10T14:03:07.120Z",
+      "thresholds": null,
       "unit": "text",
       "value": "Debian GNU/Linux 12"
     },
@@ -19,6 +21,7 @@
       "name": "general.hardware_model",
       "provenance": "unavailable",
       "sampledAt": "2026-11-10T14:03:07.120Z",
+      "thresholds": null,
       "unit": "text",
       "value": null
     },
@@ -26,6 +29,10 @@
       "name": "memory.used_percent",
       "provenance": "calculated",
       "sampledAt": "2026-11-10T14:03:07.120Z",
+      "thresholds": {
+        "error": 92.0,
+        "warning": 80.0
+      },
       "unit": "percent",
       "value": 41.5
     },
@@ -33,6 +40,7 @@
       "name": "cpu.temperature_celsius",
       "provenance": "estimate",
       "sampledAt": "2026-11-10T14:03:07.120Z",
+      "thresholds": null,
       "unit": "celsius",
       "value": 52.0
     }

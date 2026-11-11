@@ -17,6 +17,28 @@ Five values, kept up to date while the page is open:
 
 A value the computer could not tell is shown as **—**. It never means zero; it means *not available*.
 
+## System resources
+
+The **System resources** card shows how busy the computer is, while the page is open:
+
+| Meter | Meaning |
+|---|---|
+| CPU | Use of the whole processor, in percent. Under the bar: how much of it SatWebReceiver uses and how many cores the computer has. |
+| Memory | Memory in use, in percent. Memory that the system can free at once (cache) counts as free. Under the bar: used and installed memory and the memory of SatWebReceiver. |
+| Temperature | Processor temperature in °C. On a Raspberry Pi the line under the bar says whether the board is **throttling** (the firmware is lowering the speed because of heat or low voltage). |
+| Storage | `Not Implemented` in this version. |
+
+When a value reaches its **warning** or **error** level, the meter says so in words
+(*warning level reached*, *error level reached*) and changes color. The levels depend on the board and
+can be changed in the configuration (`cpuWarningPercent`, `cpuErrorPercent`, `memoryWarningPercent`,
+`memoryErrorPercent`, `temperatureWarningCelsius`, `temperatureErrorCelsius` in
+`processing.profileOverrides`; see the [configuration guide](../operations/configuration.md)).
+
+A meter with **—** has no value: the computer does not offer it (for example, the temperature on
+Windows or on a board without a sensor), or the first reading is not ready yet (the CPU needs two
+readings). It never means zero. A value marked **estimated** is a guess, not a measurement. Under heavy
+load the card refreshes less often, to leave the processor to the reception.
+
 ## When the connection is lost
 
 The top bar shows the connection. While the browser cannot reach the application, the values that change
@@ -29,12 +51,11 @@ matching line in the log.
 
 ## Information that is not available yet
 
-Three more blocks are on the page. Each shows its name, the state `Not Implemented` and one sentence,
+Two more blocks are on the page. Each shows its name, the state `Not Implemented` and one sentence,
 and nothing else:
 
 | Block | Will show | Available from |
 |---|---|---|
-| System resources | CPU, memory, temperature and storage | A later version |
 | SDR | The connected receiver and its settings | A later version |
 | Processing | The satellite, the pipeline and the results of the reception | A later version |
 

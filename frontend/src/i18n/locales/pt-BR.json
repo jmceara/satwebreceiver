@@ -147,10 +147,25 @@
     "uptimeWithDays": "{days} d {time}",
     "noReason": "Nenhum motivo foi informado.",
     "resourcesTitle": "Recursos do sistema",
-    "resourcesText": "CPU, memória, temperatura e armazenamento não são medidos nesta versão.",
     "sdrTitle": "SDR",
     "sdrText": "As informações do dispositivo SDR não estão disponíveis nesta versão.",
     "processingTitle": "Processamento",
-    "processingText": "As informações de processamento não estão disponíveis nesta versão."
+    "processingText": "As informações de processamento não estão disponíveis nesta versão.",
+    "cpu": "CPU",
+    "cpuApplication": "Esta aplicação",
+    "cpuCores_one": "{count} núcleo",
+    "cpuCores_other": "{count} núcleos",
+    "memory": "Memória",
+    "memoryDetail": "{used} de {total}",
+    "memoryApplication": "aplicação {size}",
+    "temperature": "Temperatura",
+    "throttling": "Limitação térmica",
+    "throttlingActive": "ativa",
+    "throttlingNone": "nenhuma",
+    "storage": "Armazenamento"
+  },
+  "meter": {
+    "warning": "nível de aviso atingido",
+    "error": "nível de erro atingido"
   }
 }

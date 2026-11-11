@@ -23,9 +23,9 @@ The system information sources (CPU, memory, temperature, disk).
 
 ## Current state
 
-`Available`: the source contract, the sampling service, the history, the registration point and the
-general information source (task 031). No CPU, memory, temperature or storage source exists yet
-(tasks 032 and 033); the dashboard still shows those blocks as `Not Implemented`.
+`Available`: the source contract, the sampling service, the history, the registration point, the
+general information source (task 031) and the CPU, memory and temperature sources (task 032). No
+storage source exists yet (task 033); the dashboard shows storage as `Not Implemented`.
 
 ## Source contract
 
@@ -101,6 +101,51 @@ The Dashboard general block keeps reading the same facts from `GET /api/v1/syste
 `system.status` (task 023); the monitor publishes them as measurements for the System Monitor
 (task 157) and for consumers that read only the monitoring channel.
 
+## Host sources (task 032)
+
+`system_sources(profile)` builds the sources of the running system; the composition root registers them.
+All are in the `Fast` group. Readers are behind traits (`CpuReader`, `MemoryReader`, `ThermalFs`), so the
+logic runs on recorded values in tests.
+
+| Measurement | Unit | Provenance | Source |
+|---|---|---|---|
+| `cpu.usage_percent` | percent | calculated | `sysinfo`, from two consecutive readings; thresholds `cpuWarningPercent`, `cpuErrorPercent` |
+| `cpu.process_percent` | percent | calculated | This process, as a share of the total capacity (the usage of one core divided by the core count) |
+| `cpu.core<N>_percent` | percent | calculated | Each core, up to 64; further cores count only in the total |
+| `memory.total_bytes` | bytes | measured | Installed memory |
+| `memory.available_bytes` | bytes | measured | Memory available without swapping (the reclaimable cache counts as available) |
+| `memory.used_bytes` | bytes | calculated | Total minus available |
+| `memory.used_percent` | percent | calculated | Used over total; thresholds `memoryWarningPercent`, `memoryErrorPercent` |
+| `memory.process_bytes` | bytes | measured | Resident memory of this process |
+| `temperature.cpu_celsius` | celsius | measured | See below; thresholds `temperatureWarningCelsius`, `temperatureErrorCelsius` |
+| `temperature.throttled` | flag | measured | `1` while the Raspberry Pi firmware reports under-voltage, a capped frequency, throttling or the soft temperature limit; `0` otherwise; `unavailable` elsewhere |
+
+- **CPU warm-up.** Usage is a difference, so the first reading after the start has nothing to compare
+  with: the measurements are `unavailable` until the second reading, at least `MINIMUM_CPU_UPDATE_INTERVAL`
+  (200 ms) after the first. A reading is never zero for lack of data.
+- **Temperature, Linux.** Only local files, no external command. Thermal zones first
+  (`/sys/class/thermal/thermal_zone*`, by `type`: `cpu-thermal` of the Raspberry Pi SoC, `x86_pkg_temp`,
+  `soc-thermal`, `k10temp`; an `acpitz` zone is not the processor and is not used), then `hwmon`
+  (`coretemp` package sensor, `k10temp` `Tctl`, `zenpower` `Tdie`, `cpu_thermal`). Values are in
+  thousandths of a degree; a value outside -40 to 150 °C is a faulty sensor and is ignored. The throttling
+  word is read from `/sys/devices/platform/soc/soc:firmware/get_throttled` (hexadecimal; bits 0 to 3 mean
+  "now", the higher bits mean "it happened" and do not set the flag).
+- **Temperature, Windows.** No standard API gives the processor temperature without elevated
+  privileges, so the measurements are `unavailable`. Nothing is estimated.
+- **Thresholds.** `MeasurementSpec::with_thresholds` carries the warning and error values to the snapshot
+  (`thresholds` of each measurement). They come from the performance profile and its overrides
+  ([platforms.md](../requirements/platforms.md)); an error value below its warning value is raised to it.
+- **Failure behavior.** An absent sensor is not a failure. Zero installed memory reported by the system
+  is treated as a failing reader (the memory measurements become `unavailable`).
+
+### Load signal
+
+The monitor feeds `cpu.usage_percent` and `memory.used_percent` (as `LoadSignal.cpu_percent` and
+`memory_used_percent`) to the `DegradationController` after every sample; the load is the highest known
+input. The level reaches the other modules through `Monitor::degradation_state()` and sets the sampling
+period of the monitor itself. Memory counts without the reclaimable cache, so the normal file cache of
+Linux does not raise the load.
+
 ## Errors
 
 Error type `MonitorError` (`src/error.rs`), convertible into `swr_core::Error`.
@@ -119,3 +164,13 @@ a missing reading is unavailable); the interval of each group respected by the r
 service stopping; the change notification; the period by group and treatment; a rising CPU load lowers
 the sampling rate and a falling one restores it; no level change without a CPU source; memory bounded
 after 5 000 samples; registry limits; the general source (real values, absent values never invented).
+Task 032: CPU source (declared measurements and thresholds, per-core names, warm-up gives no reading,
+clamping, failing reader, more than 64 cores); memory source (used and percentage from total and
+available, clamping, zero memory is a failure, thresholds only on the percentage); temperature parsers
+and selection on recorded `/sys` samples of a Raspberry Pi 3, 4 and 5, an `x86_64` computer with
+`x86_pkg_temp`, `coretemp`, `k10temp` and a nameless `cpu_thermal` sensor, a non-processor zone, a
+missing sensor and an implausible value; the throttling word; the load signal (memory pressure, the
+highest of CPU and memory); thresholds in the snapshot; profile thresholds and overrides reaching the
+sources; real readers on the machine running the tests (sanity checks that tolerate any machine).
+**Requires real hardware** (not run): the temperature and throttling values on a Raspberry Pi 3, 4 and 5
+and on an `x86_64` Linux computer.

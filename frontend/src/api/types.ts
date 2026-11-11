@@ -109,6 +109,8 @@ export interface Measurement {
   provenance: Provenance;
   /** RFC 3339, UTC; `null` before the first sample. */
   sampledAt: string | null;
+  /** Values from which a warning and an error are shown, from the performance profile; `null` when none. */
+  thresholds: { warning: number; error: number } | null;
 }
 
 /** Body of `GET /api/v1/monitor/snapshot` and data of the `monitor.snapshot` channel. */

@@ -76,12 +76,22 @@ count (2 when unknown).
 | `wsClientQueueCapacity` | messages | 8–1024 | 32 | 64 | 64 | 64 | Outgoing queue of one WebSocket client (16 clients at most) |
 | `monitoringIntervalMs` | ms | 500–60 000 | 5000 | 2000 | 1000 | 1000 | Sampling CPU, memory and temperature costs CPU time; the Pi 3 samples least often |
 | `interfaceUpdateIntervalMs` | ms | 250–10 000 | 500 | 250 | 250 | 250 | Shortest interval between two updates of a state channel; 250 ms keeps the 4-per-second channel contract |
+| `cpuWarningPercent` | percent | 50–99 | 80 | 80 | 80 | 85 | CPU usage from which the dashboard marks a warning (task 032) |
+| `cpuErrorPercent` | percent | 60–100 | 95 | 95 | 95 | 95 | CPU usage from which it marks an error |
+| `memoryWarningPercent` | percent | 50–99 | 80 | 80 | 80 | 85 | Memory in use (without reclaimable cache) from which it marks a warning |
+| `memoryErrorPercent` | percent | 60–100 | 92 | 92 | 92 | 95 | Memory in use from which it marks an error; leaves headroom on the 1 GB Pi 3 |
+| `temperatureWarningCelsius` | °C | 40–100 | 70 | 70 | 70 | 75 | CPU temperature from which it marks a warning; the Raspberry Pi firmware starts to throttle at 80 °C |
+| `temperatureErrorCelsius` | °C | 50–110 | 80 | 80 | 80 | 90 | CPU temperature from which it marks an error |
 | `degradationElevatedPercent` | percent | 40–74 | 60 | 65 | 70 | 70 | Load from which secondary visuals are reduced; smaller boards react earlier |
 | `degradationHighPercent` | percent | 75–89 | 75 | 80 | 80 | 80 | Load from which operational information is reduced |
 | `degradationCriticalPercent` | percent | 90–99 | 90 | 92 | 95 | 95 | Load from which storage and processing defer optional work |
 
-The hard limits of the three thresholds are disjoint, so any combination of overrides keeps them
-ordered.
+The hard limits of the three degradation thresholds are disjoint, so any combination of overrides
+keeps them ordered. The warning and error thresholds of the dashboard (task 032) overlap in their hard
+limits: when an override puts an error value below its warning value, the monitoring raises the error
+value to the warning value (`Thresholds::new`), so an error never shows before a warning. The
+`monitoring` section of the configuration stays reserved: these thresholds are profile parameters, set
+through `processing.profileOverrides` like every other sizing value.
 
 Consumers read their sizing from the profile (`PerformanceProfile::value`), never from their own
 constants: today the asynchronous runtime (`runtimeWorkerThreads`, `runtimeBlockingThreads`), the

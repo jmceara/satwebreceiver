@@ -191,6 +191,18 @@ parameters! {
     MonitoringIntervalMs = "monitoringIntervalMs", Number, "ms", [500, 60_000], false;
     /// Shortest interval between two updates of a state channel of the interface.
     InterfaceUpdateIntervalMs = "interfaceUpdateIntervalMs", Number, "ms", [250, 10_000], false;
+    /// CPU usage from which the dashboard shows a warning.
+    CpuWarningPercent = "cpuWarningPercent", Number, "percent", [50, 99], false;
+    /// CPU usage from which the dashboard shows an error.
+    CpuErrorPercent = "cpuErrorPercent", Number, "percent", [60, 100], false;
+    /// Memory in use from which the dashboard shows a warning.
+    MemoryWarningPercent = "memoryWarningPercent", Number, "percent", [50, 99], false;
+    /// Memory in use from which the dashboard shows an error.
+    MemoryErrorPercent = "memoryErrorPercent", Number, "percent", [60, 100], false;
+    /// Temperature from which the dashboard shows a warning.
+    TemperatureWarningCelsius = "temperatureWarningCelsius", Number, "celsius", [40, 100], false;
+    /// Temperature from which the dashboard shows an error.
+    TemperatureErrorCelsius = "temperatureErrorCelsius", Number, "celsius", [50, 110], false;
     /// Load from which the `Elevated` degradation level applies.
     DegradationElevatedPercent = "degradationElevatedPercent", Number, "percent", [40, 74], false;
     /// Load from which the `High` degradation level applies.
@@ -200,7 +212,7 @@ parameters! {
 }
 
 /// Number of parameters.
-const COUNT: usize = 19;
+const COUNT: usize = 25;
 const _: () = assert!(Parameter::ALL.len() == COUNT);
 
 impl Parameter {
@@ -349,13 +361,16 @@ impl PerformanceProfile {
         // Order: the order of `Parameter::ALL`.
         let profile_values = match id {
             ProfileId::RaspberryPi3 => [
-                16_384, 32, 16, 2, 8, 16, 1, 1, 4096, 10, 1, 1, 8, 32, 5000, 500, 60, 75, 90,
+                16_384, 32, 16, 2, 8, 16, 1, 1, 4096, 10, 1, 1, 8, 32, 5000, 500, 80, 95, 80, 92,
+                70, 80, 60, 75, 90,
             ],
             ProfileId::RaspberryPi4 => [
-                32_768, 64, 32, 4, 16, 32, 0, 2, 8192, 20, 2, 2, 16, 64, 2000, 250, 65, 80, 92,
+                32_768, 64, 32, 4, 16, 32, 0, 2, 8192, 20, 2, 2, 16, 64, 2000, 250, 80, 95, 80, 92,
+                70, 80, 65, 80, 92,
             ],
             ProfileId::RaspberryPi5 => [
-                65_536, 96, 48, 4, 16, 32, 0, 3, 16_384, 25, 2, 2, 16, 64, 1000, 250, 70, 80, 95,
+                65_536, 96, 48, 4, 16, 32, 0, 3, 16_384, 25, 2, 2, 16, 64, 1000, 250, 80, 95, 80,
+                92, 70, 80, 70, 80, 95,
             ],
             ProfileId::LinuxComputer | ProfileId::WindowsComputer => [
                 65_536,
@@ -374,6 +389,12 @@ impl PerformanceProfile {
                 64,
                 1000,
                 250,
+                85,
+                95,
+                85,
+                95,
+                75,
+                90,
                 70,
                 80,
                 95,

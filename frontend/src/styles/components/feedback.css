@@ -45,7 +45,7 @@
 
 /* Dashboard layout: the general information card, then the three blocks that are not available yet. */
 .dashboard { display: flex; flex-direction: column; gap: var(--space-4); }
-.dashboard-blocks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.dashboard-blocks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .dashboard-block { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
 .dashboard-block p { margin: 0; color: var(--text-muted); }
 @media (max-width: 1040px) { .dashboard-blocks { grid-template-columns: 1fr; } }

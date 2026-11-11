@@ -54,9 +54,31 @@ impl Value {
     }
 }
 
+/// Values from which the interface shows a measurement as a warning and as an error. They come
+/// from the performance profile (and its overrides), never from the interface.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Thresholds {
+    /// The value from which a warning is shown.
+    pub warning: f64,
+    /// The value from which an error is shown; never below `warning`.
+    pub error: f64,
+}
+
+impl Thresholds {
+    /// Thresholds with the error value raised to the warning value when it is below it, so a
+    /// profile override that inverts them cannot produce an error before a warning.
+    #[must_use]
+    pub fn new(warning: f64, error: f64) -> Self {
+        Self {
+            warning,
+            error: error.max(warning),
+        }
+    }
+}
+
 /// Declaration of a measurement a source provides. Declared once at registration, so a failing
 /// source can still report each of its measurements as `unavailable`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MeasurementSpec {
     /// Name, `<group>.<subject>` in lowercase letters, digits, `_` and `.`: a stable contract.
     pub name: &'static str,
@@ -64,6 +86,28 @@ pub struct MeasurementSpec {
     pub unit: &'static str,
     /// Whether the numeric values are kept in a history (texts never are).
     pub history: bool,
+    /// Warning and error thresholds, when the measurement has them.
+    pub thresholds: Option<Thresholds>,
+}
+
+impl MeasurementSpec {
+    /// A measurement without thresholds.
+    #[must_use]
+    pub fn new(name: &'static str, unit: &'static str, history: bool) -> Self {
+        Self {
+            name,
+            unit,
+            history,
+            thresholds: None,
+        }
+    }
+
+    /// The same measurement with warning and error thresholds.
+    #[must_use]
+    pub fn with_thresholds(mut self, warning: f64, error: f64) -> Self {
+        self.thresholds = Some(Thresholds::new(warning, error));
+        self
+    }
 }
 
 /// One reading of a measurement, returned by a source.

@@ -21,7 +21,7 @@ exist yet. Implemented components live in `frontend/src/components/` ([frontend.
 | Modal and confirmation | `modal`, `modal-backdrop`, `confirm-*` | Create/edit; confirm destructive action | Implemented (task 020): `Modal`, `ConfirmDialog` |
 | Tabs | `tabs`, `tab`, `section-nav` | Sections of a screen (e.g., Configuration) | Implemented (task 020): `Tabs`, `TabPanel`, `SectionNav` |
 | Stat tile | `stats`, `stat` | Dashboard numbers | Implemented (task 023): `StatTile`, `StatGrid` |
-| Meter | `meter` | CPU, memory, disk usage | Planned: delivered with the first real usage measurement (task 032), since no usage value exists yet |
+| Meter | `meter`, `meter-head`, `meter-track`, `meter-fill`, `meter-detail` | CPU, memory, temperature usage | Implemented (task 032): `Meter`, `meterLevel` |
 | Data table | `table`, `table-toolbar`, `table-search`, `pager` | Listings (history, logs, images) | Planned (Phase 3) |
 | Empty state | `empty-state` | List with no items; `Not Implemented` module | Implemented (task 026): `EmptyState` |
 | State badge | `badge`, `state-badge`, `state-reason` | The eight standard states | Implemented (task 026): `StateBadge` |

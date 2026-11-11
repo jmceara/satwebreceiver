@@ -119,7 +119,20 @@ function isMeasurement(value: unknown): value is Measurement {
     (provenance === 'unavailable'
       ? measured === null
       : isText(measured) || (typeof measured === 'number' && Number.isFinite(measured))) &&
-    isTextOrNull(value['sampledAt'])
+    isTextOrNull(value['sampledAt']) &&
+    isThresholds(value['thresholds'])
+  );
+}
+
+function isThresholds(value: unknown): value is Measurement['thresholds'] {
+  return (
+    value === null ||
+    (isObject(value) &&
+      typeof value['warning'] === 'number' &&
+      Number.isFinite(value['warning']) &&
+      typeof value['error'] === 'number' &&
+      Number.isFinite(value['error']) &&
+      value['error'] >= value['warning'])
   );
 }
 

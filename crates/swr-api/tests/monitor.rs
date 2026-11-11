@@ -78,16 +78,12 @@ impl MeasurementSource for Mixed {
         IntervalGroup::Fast
     }
     fn specs(&self) -> Vec<MeasurementSpec> {
-        let spec = |name, unit, history| MeasurementSpec {
-            name,
-            unit,
-            history,
-        };
+        let spec = MeasurementSpec::new;
         vec![
             spec("general.uptime", "s", true),
             spec("general.os", "text", false),
             spec("general.hardware_model", "text", false),
-            spec("memory.used_percent", "percent", true),
+            spec("memory.used_percent", "percent", true).with_thresholds(80.0, 92.0),
             spec("cpu.temperature_celsius", "celsius", true),
         ]
     }
@@ -266,11 +262,7 @@ impl MeasurementSource for Ticking {
         IntervalGroup::Fast
     }
     fn specs(&self) -> Vec<MeasurementSpec> {
-        vec![MeasurementSpec {
-            name: "test.ticks",
-            unit: "count",
-            history: true,
-        }]
+        vec![MeasurementSpec::new("test.ticks", "count", true)]
     }
     fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
         let n = self.0.fetch_add(1, Ordering::SeqCst) + 1;
