@@ -133,11 +133,17 @@ fn every_setting_has_an_environment_variable() {
     assert_eq!(loaded.settings.network.port, 65535);
 }
 
-fn invalid_key(result: Result<Loaded, ConfigError>) -> (&'static str, String) {
+/// The key and the source of a rejected value: environment and command-line values are reported
+/// one at a time, values of the file by the validation of the document (path of the first error).
+fn invalid_key(result: Result<Loaded, ConfigError>) -> (String, String) {
     match result {
         Err(ConfigError::InvalidValue {
             key, source_name, ..
-        }) => (key, source_name),
+        }) => (key.to_owned(), source_name),
+        Err(ConfigError::Validation(report)) => {
+            let first = report.errors().next().unwrap();
+            (first.path.clone(), "configuration file".to_owned())
+        }
         other => panic!("expected an invalid value, got {other:?}"),
     }
 }
@@ -154,7 +160,7 @@ fn invalid_values_name_the_key_and_the_accepted_values() {
     }
     let (key, source) = invalid_key(from_file(r#"{"network": {"listenAddress": "localhost"}}"#));
     assert_eq!(
-        (key, source.as_str()),
+        (key.as_str(), source.as_str()),
         ("network.listenAddress", "configuration file")
     );
     let (key, _) = invalid_key(from_file(r#"{"general": {"logLevel": "loud"}}"#));
@@ -170,7 +176,7 @@ fn invalid_values_name_the_key_and_the_accepted_values() {
     ));
     assert!(source.contains(env_names::LOG_LEVEL));
     let message = invalid_key_message(r#"{"network": {"port": 70000}}"#);
-    assert!(message.contains("network.port") && message.contains("1 to 65535"));
+    assert!(message.contains("network.port") && message.contains("65535"));
 }
 
 fn invalid_key_message(text: &str) -> String {
@@ -222,10 +228,19 @@ fn newer_schema_version_is_refused_and_bad_version_is_malformed() {
 }
 
 #[test]
-fn unknown_keys_and_variables_are_warnings_not_failures() {
+fn unknown_file_keys_are_errors_and_unknown_variables_are_warnings() {
+    let error =
+        from_file(r#"{"general": {"colour": "blue"}, "network": {"port": 8000}}"#).unwrap_err();
+    assert_eq!(error.code(), "config.validation_failed");
+    let report = error.report().unwrap();
+    assert_eq!(
+        report.at("general.colour").unwrap().code,
+        "config.unknown_key"
+    );
+
     let vars = env(&[("SATWEBRECEIVER_NOT_A_SETTING", "1")]);
     let loaded = run(
-        Some(r#"{"general": {"colour": "blue"}, "network": {"port": 8000}}"#),
+        Some(r#"{"network": {"port": 8000}}"#),
         &CommandLine::default(),
         &vars,
     )
@@ -236,13 +251,8 @@ fn unknown_keys_and_variables_are_warnings_not_failures() {
         .filter(|n| n.severity == Severity::Warning)
         .map(|n| n.message.as_str())
         .collect();
-    assert_eq!(warnings.len(), 2, "{warnings:?}");
-    assert!(warnings.iter().any(|m| m.contains("general.colour")));
-    assert!(
-        warnings
-            .iter()
-            .any(|m| m.contains("SATWEBRECEIVER_NOT_A_SETTING"))
-    );
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains("SATWEBRECEIVER_NOT_A_SETTING"));
 }
 
 #[test]
@@ -459,7 +469,7 @@ fn invalid_remote_access_values_name_the_key_and_the_accepted_values() {
     ];
     for (text, expected) in cases {
         let (key, _) = invalid_key(from_file(text));
-        assert_eq!(key, expected, "{text}");
+        assert!(key.starts_with(expected), "{text}: {key}");
     }
     let vars = env(&[(env_names::ALLOWED_HOSTS, "a,,b")]);
     let error = run(None, &CommandLine::default(), &vars).unwrap_err();

@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Field rules, driven by the descriptors: the type, the limits and the format of each option
+//! are the same values the interface shows. Also builds the typed document once it is valid.
+
+use std::net::IpAddr;
+use std::path::PathBuf;
+
+use serde_json::{Map, Value};
+use swr_core::Cidr;
+
+use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
+use crate::descriptor::{FieldDescriptor, FieldKind};
+use crate::loader::valid_host;
+use crate::schema::{General, LogLevel, Network, Settings};
+
+/// Checks every option present in the document. A missing option is valid (its default applies).
+pub(crate) fn check(
+    document: &Map<String, Value>,
+    fields: &[FieldDescriptor],
+    report: &mut ValidationReport,
+) {
+    for field in fields {
+        if let Some(value) = lookup(document, field.key) {
+            check_field(field, value, report);
+        }
+    }
+}
+
+fn lookup<'a>(document: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
+    let (section, option) = key.split_once('.')?;
+    document.get(section)?.as_object()?.get(option)
+}
+
+fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationReport) {
+    let path = field.key;
+    match field.kind {
+        FieldKind::Boolean => {
+            if !value.is_boolean() {
+                report.push(wrong_type(path, "boolean", value));
+            }
+        }
+        FieldKind::Integer => check_integer(field, value, report),
+        FieldKind::Path => match value.as_str() {
+            Some(text) => check_path(field, text, report),
+            None => report.push(wrong_type(path, "string", value)),
+        },
+        FieldKind::Enumeration { values } => match value.as_str() {
+            Some(text) if values.iter().any(|v| v.eq_ignore_ascii_case(text)) => {}
+            Some(_) => report.push(
+                ValidationIssue::error(path, code::NOT_ALLOWED_VALUE).with("allowed", values),
+            ),
+            None => report.push(wrong_type(path, "string", value)),
+        },
+        FieldKind::IpAddress => match value.as_str() {
+            Some(text) if text.parse::<IpAddr>().is_ok() => {}
+            Some(_) => report.push(
+                ValidationIssue::error(path, code::INVALID_FORMAT).with("format", "ip_address"),
+            ),
+            None => report.push(wrong_type(path, "string", value)),
+        },
+        FieldKind::NetworkList => check_list(field, value, report, |_, text| {
+            text.parse::<Cidr>()
+                .is_ok()
+                .then_some(())
+                .ok_or(("cidr", None))
+        }),
+        FieldKind::HostNameList => check_list(field, value, report, |field, text| {
+            if field.max_length.is_some_and(|max| text.len() > max) {
+                Err(("host_name", field.max_length))
+            } else if valid_host(text) {
+                Ok(())
+            } else {
+                Err(("host_name", None))
+            }
+        }),
+    }
+}
+
+fn check_integer(field: &FieldDescriptor, value: &Value, report: &mut ValidationReport) {
+    let Value::Number(number) = value else {
+        report.push(wrong_type(field.key, "integer", value));
+        return;
+    };
+    let in_range = if let Some(found) = number.as_i64() {
+        field.minimum.is_none_or(|min| found >= min) && field.maximum.is_none_or(|max| found <= max)
+    } else if number.is_u64() {
+        // Above the largest i64: outside every limit that exists.
+        false
+    } else {
+        report.push(wrong_type(field.key, "integer", value));
+        return;
+    };
+    if !in_range {
+        let mut issue = ValidationIssue::error(field.key, code::OUT_OF_RANGE);
+        if let Some(min) = field.minimum {
+            issue = issue.with("minimum", min);
+        }
+        if let Some(max) = field.maximum {
+            issue = issue.with("maximum", max);
+        }
+        report.push(issue);
+    }
+}
+
+/// A list of texts: the array limit, then each entry with `check_item`, which returns the format
+/// name (and a length limit when that was the failure).
+fn check_list(
+    field: &FieldDescriptor,
+    value: &Value,
+    report: &mut ValidationReport,
+    check_item: impl Fn(&FieldDescriptor, &str) -> Result<(), (&'static str, Option<usize>)>,
+) {
+    let Value::Array(items) = value else {
+        report.push(wrong_type(field.key, "array", value));
+        return;
+    };
+    if let Some(max) = field.max_items.filter(|max| items.len() > *max) {
+        report.push(ValidationIssue::error(field.key, code::TOO_MANY_ITEMS).with("maxItems", max));
+        return;
+    }
+    for (index, item) in items.iter().enumerate() {
+        let path = format!("{}[{index}]", field.key);
+        let Some(text) = item.as_str() else {
+            report.push(wrong_type(&path, "string", item));
+            continue;
+        };
+        match check_item(field, text) {
+            Ok(()) => {}
+            Err((_, Some(max))) => {
+                report.push(ValidationIssue::error(path, code::TOO_LONG).with("maxLength", max));
+            }
+            Err((format, None)) => {
+                report.push(
+                    ValidationIssue::error(path, code::INVALID_FORMAT).with("format", format),
+                );
+            }
+        }
+    }
+}
+
+/// Shape of a path: a bounded, non-empty text without NUL, with no `.` or `..` component.
+/// Whether it is absolute or a forbidden location is decided on the resolved document
+/// ([`super::cross_field`]).
+fn check_path(field: &FieldDescriptor, text: &str, report: &mut ValidationReport) {
+    let path = field.key;
+    if field.max_length.is_some_and(|max| text.len() > max) {
+        report
+            .push(ValidationIssue::error(path, code::TOO_LONG).with("maxLength", field.max_length));
+    } else if text.is_empty() || text.contains('\0') {
+        report.push(ValidationIssue::error(path, code::INVALID_FORMAT).with("format", "path"));
+    } else if text.split(['/', '\\']).any(|part| part == "..") {
+        report.push(ValidationIssue::error(path, code::PATH_TRAVERSAL));
+    } else if text.split(['/', '\\']).any(|part| part == ".") {
+        report.push(ValidationIssue::error(path, code::PATH_NOT_NORMALIZED));
+    }
+}
+
+/// Builds the typed document from a document that passed the field rules. A missing option takes
+/// its default. `None` only when a value the rules accepted cannot be read, which the caller
+/// treats as an error.
+pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Settings> {
+    let defaults = Settings::default();
+    let text = |key: &str| lookup(document, key).map(Value::as_str);
+    let mut general = General::default();
+    if let Some(value) = text("general.dataDir") {
+        general.data_dir = PathBuf::from(value?);
+    }
+    if let Some(value) = text("general.logLevel") {
+        general.log_level = LogLevel::parse(value?)?;
+    }
+    let mut network = Network::default();
+    if let Some(value) = text("network.listenAddress") {
+        network.listen_address = value?.parse().ok()?;
+    }
+    if let Some(value) = lookup(document, "network.port") {
+        network.port = u16::try_from(value.as_u64()?).ok()?;
+    }
+    if let Some(value) = lookup(document, "network.allowUnauthenticatedRemote") {
+        network.allow_unauthenticated_remote = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "network.allowedClientNetworks") {
+        network.allowed_client_networks = value
+            .as_array()?
+            .iter()
+            .map(|item| item.as_str()?.parse::<Cidr>().ok())
+            .collect::<Option<Vec<_>>>()?;
+    }
+    if let Some(value) = lookup(document, "network.allowedHosts") {
+        network.allowed_hosts = value
+            .as_array()?
+            .iter()
+            .map(|item| Some(item.as_str()?.to_ascii_lowercase()))
+            .collect::<Option<Vec<_>>>()?;
+    }
+    Some(Settings {
+        general,
+        network,
+        ..defaults
+    })
+}

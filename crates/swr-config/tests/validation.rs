@@ -1,0 +1,822 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The validation gate (task 028): one sample per rule, all errors at once, all-or-nothing
+//! application, registered validators, a generated property and hostile input.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::cast_possible_truncation,
+    clippy::print_stdout
+)]
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use swr_config::{
+    Applied, ConfigError, ConfigManager, ISSUE_CODES, IssueSeverity, MAX_FILE_BYTES, MAX_ISSUES,
+    Section, SectionValidator, Settings, ValidationContext, ValidationIssue, ValidationReport,
+    Validator, issue_code, rules,
+};
+use swr_core::EventBus;
+
+fn data(dir: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/config")
+        .join(dir)
+}
+
+/// An absolute directory on every platform.
+fn absolute_dir() -> String {
+    std::env::temp_dir()
+        .join("swr-validation")
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn validator() -> Validator {
+    Validator::default()
+}
+
+fn report_of(document: &Value) -> ValidationReport {
+    validator().dry_run(document)
+}
+
+fn code_at(report: &ValidationReport, path: &str) -> &'static str {
+    report
+        .at(path)
+        .unwrap_or_else(|| panic!("no issue at `{path}`: {report:?}"))
+        .code
+}
+
+// ---- one rejected sample per rule -------------------------------------------------------
+
+/// File of `tests/data/config/invalid`, the path of the error and its code.
+const REJECTED: &[(&str, &str, &str)] = &[
+    ("not-an-object.json", "", issue_code::INVALID_TYPE),
+    ("malformed.json", "", issue_code::MALFORMED_JSON),
+    ("unknown-section.json", "weather", issue_code::UNKNOWN_KEY),
+    ("unknown-key.json", "network.prot", issue_code::UNKNOWN_KEY),
+    (
+        "section-not-an-object.json",
+        "sdr",
+        issue_code::INVALID_TYPE,
+    ),
+    (
+        "future-schema-version.json",
+        "schemaVersion",
+        issue_code::UNSUPPORTED_VERSION,
+    ),
+    (
+        "schema-version-wrong-type.json",
+        "schemaVersion",
+        issue_code::INVALID_TYPE,
+    ),
+    (
+        "port-wrong-type.json",
+        "network.port",
+        issue_code::INVALID_TYPE,
+    ),
+    ("port-zero.json", "network.port", issue_code::OUT_OF_RANGE),
+    (
+        "port-too-big.json",
+        "network.port",
+        issue_code::OUT_OF_RANGE,
+    ),
+    (
+        "port-fraction.json",
+        "network.port",
+        issue_code::INVALID_TYPE,
+    ),
+    (
+        "flag-wrong-type.json",
+        "network.allowUnauthenticatedRemote",
+        issue_code::INVALID_TYPE,
+    ),
+    (
+        "log-level-unknown.json",
+        "general.logLevel",
+        issue_code::NOT_ALLOWED_VALUE,
+    ),
+    (
+        "address-not-an-ip.json",
+        "network.listenAddress",
+        issue_code::INVALID_FORMAT,
+    ),
+    (
+        "client-network-bad.json",
+        "network.allowedClientNetworks[1]",
+        issue_code::INVALID_FORMAT,
+    ),
+    (
+        "client-networks-not-a-list.json",
+        "network.allowedClientNetworks",
+        issue_code::INVALID_TYPE,
+    ),
+    (
+        "host-bad.json",
+        "network.allowedHosts[1]",
+        issue_code::INVALID_FORMAT,
+    ),
+    (
+        "host-entry-wrong-type.json",
+        "network.allowedHosts[0]",
+        issue_code::INVALID_TYPE,
+    ),
+    (
+        "data-dir-empty.json",
+        "general.dataDir",
+        issue_code::INVALID_FORMAT,
+    ),
+    (
+        "data-dir-traversal.json",
+        "general.dataDir",
+        issue_code::PATH_TRAVERSAL,
+    ),
+    (
+        "data-dir-not-normalized.json",
+        "general.dataDir",
+        issue_code::PATH_NOT_NORMALIZED,
+    ),
+    (
+        "data-dir-relative.json",
+        "general.dataDir",
+        issue_code::PATH_NOT_ABSOLUTE,
+    ),
+    (
+        "remote-without-opt-in.json",
+        "network.listenAddress",
+        issue_code::REMOTE_REQUIRES_OPT_IN,
+    ),
+];
+
+#[test]
+fn every_rejected_sample_yields_the_expected_path_and_code() {
+    for (file, path, code) in REJECTED {
+        let text = fs::read_to_string(data("invalid").join(file)).unwrap();
+        let report = validator().dry_run_text(&text);
+        assert!(report.has_errors(), "{file}");
+        assert_eq!(code_at(&report, path), *code, "{file}: {report:?}");
+        assert_eq!(report.at(path).unwrap().severity, IssueSeverity::Error);
+    }
+}
+
+#[test]
+fn every_sample_file_is_in_the_table() {
+    let listed: BTreeSet<&str> = REJECTED
+        .iter()
+        .map(|(file, ..)| *file)
+        .chain(["several-errors.json"])
+        .collect();
+    let files: BTreeSet<String> = fs::read_dir(data("invalid"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    let files: BTreeSet<&str> = files.iter().map(String::as_str).collect();
+    assert_eq!(files, listed);
+}
+
+#[test]
+fn a_document_with_several_independent_errors_returns_all_of_them() {
+    let text = fs::read_to_string(data("invalid").join("several-errors.json")).unwrap();
+    let report = validator().dry_run_text(&text);
+    let found: Vec<(&str, &str)> = report.errors().map(|i| (i.path.as_str(), i.code)).collect();
+    assert_eq!(
+        found,
+        [
+            // Structure first, then the options in schema order.
+            ("network.bogus", issue_code::UNKNOWN_KEY),
+            ("sdr.gain", issue_code::UNKNOWN_KEY),
+            ("general.logLevel", issue_code::NOT_ALLOWED_VALUE),
+            ("network.listenAddress", issue_code::INVALID_FORMAT),
+            ("network.port", issue_code::OUT_OF_RANGE),
+        ]
+    );
+}
+
+#[test]
+fn errors_carry_the_parameters_of_the_rule_and_never_the_value() {
+    let report =
+        report_of(&json!({"network": {"port": 70000}, "general": {"logLevel": "secret-x"}}));
+    let port = report.at("network.port").unwrap();
+    assert_eq!(port.params["minimum"], 1);
+    assert_eq!(port.params["maximum"], 65535);
+    let level = report.at("general.logLevel").unwrap();
+    assert_eq!(level.params["allowed"][2], "information");
+    let all = serde_json::to_string(&report).unwrap();
+    assert!(!all.contains("secret-x") && !all.contains("70000"), "{all}");
+    // Serializable for the API.
+    assert!(all.contains(r#""code":"config.out_of_range""#));
+    assert!(all.contains(r#""severity":"error""#));
+}
+
+// ---- accepted documents ------------------------------------------------------------------
+
+#[test]
+fn accepted_documents() {
+    let valid = |document: Value| {
+        let result = validator().validate(&document);
+        assert!(result.is_ok(), "{document}: {result:?}");
+        result.unwrap().settings
+    };
+    assert_eq!(valid(json!({})), Settings::default());
+    assert_eq!(
+        valid(Settings::default().to_value().unwrap()),
+        Settings::default()
+    );
+    valid(
+        serde_json::from_str(&fs::read_to_string(data("").join("v1-unversioned.json")).unwrap())
+            .unwrap(),
+    );
+    let settings = valid(json!({
+        "schemaVersion": 1,
+        "general": {"dataDir": absolute_dir(), "logLevel": "DEBUG"},
+        "network": {"listenAddress": "::1", "port": 65535,
+                    "allowedHosts": ["Receiver.Local"]}
+    }));
+    assert_eq!(settings.network.allowed_hosts, ["receiver.local"]);
+    assert_eq!(settings.general.log_level.name(), "debug");
+}
+
+#[test]
+fn non_local_listening_needs_the_opt_in_and_valid_client_networks() {
+    let listen = |extra: Value| {
+        let mut network = json!({"listenAddress": "0.0.0.0"});
+        network
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        report_of(&json!({ "network": network }))
+    };
+    for address in ["0.0.0.0", "192.168.1.20", "::", "fe80::1"] {
+        let report = report_of(&json!({"network": {"listenAddress": address}}));
+        let issue = report.at("network.listenAddress").unwrap();
+        assert_eq!(issue.code, issue_code::REMOTE_REQUIRES_OPT_IN, "{address}");
+        assert_eq!(
+            issue.params["requires"],
+            "network.allowUnauthenticatedRemote"
+        );
+    }
+    // Local addresses need nothing.
+    for address in ["127.0.0.1", "127.9.9.9", "::1"] {
+        let report = report_of(&json!({"network": {"listenAddress": address}}));
+        assert!(!report.has_errors(), "{address}: {report:?}");
+    }
+    // With the opt-in the address is accepted and the client networks are validated.
+    assert!(!listen(json!({"allowUnauthenticatedRemote": true})).has_errors());
+    let report = listen(json!({
+        "allowUnauthenticatedRemote": true,
+        "allowedClientNetworks": ["192.168.1.0/24", "bogus"]
+    }));
+    assert_eq!(
+        code_at(&report, "network.allowedClientNetworks[1]"),
+        issue_code::INVALID_FORMAT
+    );
+    // An empty list serves nobody: accepted, with a warning.
+    let report = listen(json!({"allowUnauthenticatedRemote": true, "allowedClientNetworks": []}));
+    assert!(!report.has_errors());
+    let warning = report.at("network.allowedClientNetworks").unwrap();
+    assert_eq!(warning.code, issue_code::NO_CLIENT_NETWORKS);
+    assert_eq!(warning.severity, IssueSeverity::Warning);
+}
+
+// ---- limits ------------------------------------------------------------------------------
+
+#[test]
+fn oversized_document_string_and_array_are_rejected() {
+    // Document: text over the limit is refused before parsing.
+    let big = format!(
+        r#"{{"general": {{"dataDir": "{}"}}}}"#,
+        "a".repeat(MAX_FILE_BYTES as usize)
+    );
+    let report = validator().dry_run_text(&big);
+    assert_eq!(code_at(&report, ""), issue_code::DOCUMENT_TOO_LARGE);
+    // The same limit applies to a value that did not come as text.
+    let report = report_of(&json!({"general": {"dataDir": "a".repeat(MAX_FILE_BYTES as usize)}}));
+    assert_eq!(code_at(&report, ""), issue_code::DOCUMENT_TOO_LARGE);
+    // String.
+    let report = report_of(&json!({"general": {"dataDir": "a".repeat(4097)}}));
+    assert_eq!(code_at(&report, "general.dataDir"), issue_code::TOO_LONG);
+    assert_eq!(
+        report.at("general.dataDir").unwrap().params["maxLength"],
+        4096
+    );
+    let report = report_of(&json!({"network": {"allowedHosts": ["a".repeat(254)]}}));
+    assert_eq!(
+        code_at(&report, "network.allowedHosts[0]"),
+        issue_code::TOO_LONG
+    );
+    // Array.
+    let hosts: Vec<String> = (0..65).map(|i| format!("h{i}")).collect();
+    let report = report_of(&json!({"network": {"allowedHosts": hosts}}));
+    assert_eq!(
+        code_at(&report, "network.allowedHosts"),
+        issue_code::TOO_MANY_ITEMS
+    );
+    let hosts: Vec<String> = (0..64).map(|i| format!("h{i}")).collect();
+    assert!(!report_of(&json!({"network": {"allowedHosts": hosts}})).has_errors());
+}
+
+#[test]
+fn the_number_of_issues_is_bounded_and_an_error_is_never_lost() {
+    let mut network = serde_json::Map::new();
+    for i in 0..500 {
+        network.insert(format!("bogus{i}"), json!(1));
+    }
+    let report = report_of(&json!({ "network": network }));
+    assert!(report.has_errors());
+    assert!(report.is_truncated());
+    assert_eq!(report.issues().len(), MAX_ISSUES);
+    // Warnings cannot push errors out of the verdict.
+    let mut full = ValidationReport::new();
+    for _ in 0..MAX_ISSUES {
+        full.push(ValidationIssue::warning(
+            "x",
+            issue_code::NO_CLIENT_NETWORKS,
+        ));
+    }
+    full.push(ValidationIssue::error("y", issue_code::INVALID_TYPE));
+    assert!(full.has_errors());
+}
+
+#[test]
+fn deep_nesting_is_malformed_not_a_crash() {
+    let text = format!("{}1{}", "[".repeat(100_000), "]".repeat(100_000));
+    let report = validator().dry_run_text(&text);
+    assert_eq!(code_at(&report, ""), issue_code::MALFORMED_JSON);
+}
+
+// ---- path rules --------------------------------------------------------------------------
+
+#[test]
+fn path_rules() {
+    let path_issue = |value: &str, context: &ValidationContext| {
+        let validator = Validator::new(context.clone());
+        let report = validator.dry_run(&json!({"general": {"dataDir": value}}));
+        report
+            .at("general.dataDir")
+            .map(|issue| (issue.code, issue.params.clone()))
+    };
+    let none = ValidationContext::default();
+    let dir = absolute_dir();
+    assert_eq!(path_issue(&dir, &none), None);
+    assert_eq!(
+        path_issue("data", &none),
+        None,
+        "the built-in default is accepted"
+    );
+    assert_eq!(
+        path_issue("other/relative", &none).unwrap().0,
+        issue_code::PATH_NOT_ABSOLUTE
+    );
+    assert_eq!(
+        path_issue(&format!("{dir}/../x"), &none).unwrap().0,
+        issue_code::PATH_TRAVERSAL
+    );
+    assert_eq!(
+        path_issue(&format!("{dir}/./x"), &none).unwrap().0,
+        issue_code::PATH_NOT_NORMALIZED
+    );
+    assert_eq!(
+        path_issue("a\u{0}b", &none).unwrap().0,
+        issue_code::INVALID_FORMAT
+    );
+    // The file system root.
+    let root = std::env::temp_dir().ancestors().last().unwrap().to_owned();
+    let (code, params) = path_issue(root.to_str().unwrap(), &none).unwrap();
+    assert_eq!(code, issue_code::PATH_FORBIDDEN);
+    assert_eq!(params["reason"], "file_system_root");
+    // The directory that holds the executable.
+    let with_exe = ValidationContext {
+        executable_dir: Some(PathBuf::from(&dir)),
+    };
+    let (code, params) = path_issue(&dir, &with_exe).unwrap();
+    assert_eq!(code, issue_code::PATH_FORBIDDEN);
+    assert_eq!(params["reason"], "executable_directory");
+    assert_eq!(path_issue(&format!("{dir}-other"), &with_exe), None);
+}
+
+// ---- cross-field building blocks ---------------------------------------------------------
+
+#[test]
+fn threshold_unique_and_reference_rules() {
+    use rules::Direction::{HigherIsWorse, LowerIsWorse};
+    let check = |warning, critical, direction| {
+        let mut report = ValidationReport::new();
+        rules::thresholds_ordered(
+            &mut report,
+            "m.warn",
+            warning,
+            "m.crit",
+            critical,
+            direction,
+        );
+        report
+    };
+    assert!(!check(70.0, 85.0, HigherIsWorse).has_errors());
+    assert!(!check(20.0, 10.0, LowerIsWorse).has_errors());
+    for report in [
+        check(85.0, 70.0, HigherIsWorse),
+        check(70.0, 70.0, HigherIsWorse),
+        check(10.0, 20.0, LowerIsWorse),
+    ] {
+        let issue = report.at("m.crit").unwrap();
+        assert_eq!(issue.code, issue_code::THRESHOLD_ORDER);
+        assert_eq!(issue.params["warningPath"], "m.warn");
+    }
+
+    let mut report = ValidationReport::new();
+    rules::unique_identifiers(&mut report, "sdr.devices", ["a", "b", "a", "c", "b"]);
+    let found: Vec<(&str, u64)> = report
+        .errors()
+        .map(|i| (i.path.as_str(), i.params["firstIndex"].as_u64().unwrap()))
+        .collect();
+    assert_eq!(found, [("sdr.devices[2]", 0), ("sdr.devices[4]", 1)]);
+    let mut report = ValidationReport::new();
+    rules::unique_identifiers(&mut report, "x", ["a", "b"]);
+    assert!(!report.has_errors());
+
+    let mut report = ValidationReport::new();
+    rules::reference_exists(
+        &mut report,
+        "pipelines.profile",
+        "noaa-19",
+        ["noaa-18", "noaa-19"],
+    );
+    assert!(!report.has_errors());
+    rules::reference_exists(&mut report, "pipelines.profile", "meteor", ["noaa-18"]);
+    assert_eq!(
+        code_at(&report, "pipelines.profile"),
+        issue_code::UNKNOWN_REFERENCE
+    );
+}
+
+// ---- registered validators ---------------------------------------------------------------
+
+#[derive(Debug)]
+struct Registered {
+    section: Section,
+    reject_when: &'static str,
+}
+
+impl SectionValidator for Registered {
+    fn section(&self) -> Section {
+        self.section
+    }
+
+    fn validate(&self, document: &Value, report: &mut ValidationReport) {
+        let key = self.section.key();
+        if document[key].get(self.reject_when).is_some() {
+            report.push(ValidationIssue::error(
+                format!("{key}.{}", self.reject_when),
+                "config.not_allowed_value",
+            ));
+        } else {
+            report.push(ValidationIssue::warning(
+                key,
+                issue_code::NO_CLIENT_NETWORKS,
+            ));
+        }
+    }
+}
+
+#[test]
+fn a_registered_validator_can_reject_a_document_and_its_error_is_merged() {
+    let mut validator = Validator::default();
+    validator.register(Arc::new(Registered {
+        section: Section::Network,
+        reject_when: "port",
+    }));
+    let report = validator.dry_run(&json!({"network": {"port": 0}}));
+    // The built-in error and the registered one, in one list.
+    assert_eq!(code_at(&report, "network.port"), issue_code::OUT_OF_RANGE);
+    assert_eq!(report.errors().count(), 2, "{report:?}");
+    let report = validator.dry_run(&json!({"network": {"port": 8000}}));
+    let found = validator.validate(&json!({"network": {"port": 8000}}));
+    assert!(report.has_errors() && found.is_err());
+    // Without the rejecting condition the registered validator only warns, and the document
+    // is accepted with the warning returned.
+    let valid = validator.validate(&json!({"network": {}})).unwrap();
+    assert_eq!(valid.warnings.len(), 1);
+    assert_eq!(valid.warnings[0].path, "network");
+}
+
+// ---- all or nothing ----------------------------------------------------------------------
+
+fn manager(
+    validator: Validator,
+) -> (
+    ConfigManager,
+    swr_core::Subscription<swr_core::ConfigurationChanged>,
+) {
+    let bus = EventBus::new();
+    let events = bus.subscribe(8);
+    (
+        ConfigManager::with_validator(Settings::default(), bus, validator),
+        events,
+    )
+}
+
+#[test]
+fn a_rejected_candidate_changes_nothing() {
+    let (manager, events) = manager(Validator::default());
+    let before = manager.snapshot();
+    let revision = before.revision();
+    for candidate in [
+        json!({"network": {"port": 0}}),
+        json!({"network": {"listenAddress": "0.0.0.0"}}),
+        // A valid section next to an invalid one: nothing of the valid one is applied either.
+        json!({"general": {"logLevel": "debug"}, "network": {"port": 99999}}),
+        json!({"unknown": 1}),
+    ] {
+        let error = manager.apply_document(revision, &candidate).unwrap_err();
+        assert_eq!(error.code(), "config.validation_failed", "{candidate}");
+        assert!(matches!(error, ConfigError::Validation(_)));
+        assert!(Arc::ptr_eq(&before, &manager.snapshot()));
+        assert_eq!(manager.snapshot().revision(), revision);
+        assert_eq!(manager.snapshot().settings(), &Settings::default());
+        assert!(events.try_recv().is_none(), "no change event");
+    }
+    // The typed entry point has the same gate.
+    let mut typed = Settings::default();
+    typed.network.listen_address = "10.1.1.1".parse().unwrap();
+    assert_eq!(
+        manager.apply(revision, typed).unwrap_err().code(),
+        "config.validation_failed"
+    );
+    assert!(Arc::ptr_eq(&before, &manager.snapshot()));
+    assert!(events.try_recv().is_none());
+    // A dry run is not an application either.
+    let report = manager.dry_run(&json!({"network": {"port": 0}}));
+    assert!(report.has_errors());
+    assert!(Arc::ptr_eq(&before, &manager.snapshot()));
+}
+
+#[test]
+fn a_valid_candidate_is_applied_and_warnings_are_returned() {
+    let (manager, events) = manager(Validator::default());
+    let revision = manager.snapshot().revision();
+    let candidate = json!({
+        "general": {"logLevel": "trace"},
+        "network": {"listenAddress": "0.0.0.0", "allowUnauthenticatedRemote": true,
+                    "allowedClientNetworks": []}
+    });
+    let Applied::Changed {
+        sections, warnings, ..
+    } = manager.apply_document(revision, &candidate).unwrap()
+    else {
+        panic!("expected a change");
+    };
+    assert_eq!(sections, [Section::General, Section::Network]);
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(warnings[0].code, issue_code::NO_CLIENT_NETWORKS);
+    assert_eq!(
+        manager.snapshot().settings().general.log_level.name(),
+        "trace"
+    );
+    assert_eq!(
+        events.try_recv().unwrap().event.sections(),
+        ["general", "network"]
+    );
+    // A stale revision is still refused, after a valid document.
+    assert_eq!(
+        manager
+            .apply_document(revision, &candidate)
+            .unwrap_err()
+            .code(),
+        "config.stale_revision"
+    );
+}
+
+// ---- error codes -------------------------------------------------------------------------
+
+#[test]
+fn issue_codes_are_valid_unique_and_documented() {
+    let documentation = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/modules/swr-config.md"),
+    )
+    .unwrap();
+    let unique: BTreeSet<&&str> = ISSUE_CODES.iter().collect();
+    assert_eq!(unique.len(), ISSUE_CODES.len());
+    for code in ISSUE_CODES {
+        assert!(swr_core::is_valid_code("config", code), "{code}");
+        assert!(!swr_config::ERROR_CODES.contains(code), "{code}");
+        assert!(
+            documentation.contains(&format!("`{code}`")),
+            "{code} is not documented"
+        );
+        assert_ne!(
+            ValidationIssue::error("x", code).message(),
+            "The value is not valid.",
+            "{code} has no message"
+        );
+    }
+}
+
+// ---- generated documents -----------------------------------------------------------------
+
+struct Generator(u64);
+
+impl Generator {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_f491_4f6c_dd1d)
+    }
+
+    fn below(&mut self, bound: u64) -> u64 {
+        self.next() % bound
+    }
+
+    fn flag(&mut self) -> bool {
+        self.below(2) == 1
+    }
+
+    fn word(&mut self) -> String {
+        const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+        (0..=self.below(11))
+            .map(|_| char::from(ALPHABET[self.below(ALPHABET.len() as u64) as usize]))
+            .collect()
+    }
+
+    fn address(&mut self) -> String {
+        if self.flag() {
+            std::net::Ipv4Addr::from(self.next() as u32).to_string()
+        } else {
+            std::net::Ipv6Addr::from((u128::from(self.next()) << 64) | u128::from(self.next()))
+                .to_string()
+        }
+    }
+
+    /// A document that satisfies every rule.
+    fn valid_document(&mut self) -> Value {
+        let address = self.address();
+        let local = address.parse::<std::net::IpAddr>().unwrap().is_loopback();
+        let networks: Vec<String> = (0..self.below(5))
+            .map(|_| {
+                format!(
+                    "{}/{}",
+                    std::net::Ipv4Addr::from(self.next() as u32),
+                    self.below(33)
+                )
+            })
+            .collect();
+        let hosts: Vec<String> = (0..self.below(5)).map(|_| self.word()).collect();
+        json!({
+            "schemaVersion": 1,
+            "general": {
+                "dataDir": format!("{}/{}", absolute_dir(), self.word()),
+                "logLevel": swr_config::LogLevel::NAMES[self.below(5) as usize],
+            },
+            "network": {
+                "listenAddress": address,
+                "port": 1 + self.below(65535),
+                "allowUnauthenticatedRemote": !local || self.flag(),
+                "allowedClientNetworks": networks,
+                "allowedHosts": hosts,
+            },
+        })
+    }
+}
+
+fn set(document: &mut Value, section: &str, option: &str, value: Value) {
+    document[section][option] = value;
+}
+
+#[test]
+fn generated_valid_documents_pass_and_one_field_beyond_its_limit_fails_with_its_path() {
+    let seed: u64 = 0x5eed_c0f1_9028_0001;
+    println!("generator seed: {seed}");
+    let mut generator = Generator(seed);
+    let validator = validator();
+    // (section, option, a value beyond the limit, the path of the error)
+    let mutations: Vec<(&str, &str, Value, &str)> = vec![
+        ("network", "port", json!(0), "network.port"),
+        ("network", "port", json!(65536), "network.port"),
+        ("network", "port", json!(-1), "network.port"),
+        ("network", "port", json!("8790"), "network.port"),
+        (
+            "network",
+            "listenAddress",
+            json!("host.example"),
+            "network.listenAddress",
+        ),
+        (
+            "network",
+            "allowUnauthenticatedRemote",
+            json!(1),
+            "network.allowUnauthenticatedRemote",
+        ),
+        (
+            "network",
+            "allowedClientNetworks",
+            json!(["1.2.3.4/33"]),
+            "network.allowedClientNetworks[0]",
+        ),
+        (
+            "network",
+            "allowedHosts",
+            json!((0..65).map(|i| format!("h{i}")).collect::<Vec<_>>()),
+            "network.allowedHosts",
+        ),
+        (
+            "network",
+            "allowedHosts",
+            json!(["-bad"]),
+            "network.allowedHosts[0]",
+        ),
+        ("general", "logLevel", json!("verbose"), "general.logLevel"),
+        (
+            "general",
+            "dataDir",
+            json!("a".repeat(4097)),
+            "general.dataDir",
+        ),
+        (
+            "general",
+            "dataDir",
+            json!(format!("{}/..", absolute_dir())),
+            "general.dataDir",
+        ),
+    ];
+    for case in 0..500 {
+        let document = generator.valid_document();
+        let result = validator.validate(&document);
+        assert!(
+            result.is_ok(),
+            "seed {seed}, case {case}: {document}\n{result:?}"
+        );
+        // The typed document writes back as the same options.
+        let typed = result.unwrap().settings;
+        assert_eq!(
+            validator.validate_settings(&typed).unwrap().settings,
+            typed,
+            "seed {seed}, case {case}"
+        );
+        let (section, option, bad, path) = &mutations[case % mutations.len()];
+        let mut mutated = document.clone();
+        set(&mut mutated, section, option, bad.clone());
+        let report = validator.dry_run(&mutated);
+        assert!(
+            report.has_errors(),
+            "seed {seed}, case {case}: {section}.{option}"
+        );
+        assert!(
+            report.at(path).is_some_and(ValidationIssue::is_error),
+            "seed {seed}, case {case}: expected an error at {path}: {report:?}"
+        );
+    }
+}
+
+#[test]
+fn hostile_input_never_panics_and_stays_bounded() {
+    let seed: u64 = 0x5eed_c0f1_9028_0002;
+    println!("generator seed: {seed}");
+    let mut generator = Generator(seed);
+    let validator = validator();
+    for case in 0..3000 {
+        let mut text = generator.valid_document().to_string().into_bytes();
+        // Damage: flip, delete or insert a few bytes (the text stays valid UTF-8 by lossy
+        // conversion), or cut it short.
+        for _ in 0..=generator.below(3) {
+            if text.is_empty() {
+                break;
+            }
+            let at = generator.below(text.len() as u64) as usize;
+            match generator.below(4) {
+                0 => text[at] = generator.next() as u8,
+                1 => {
+                    text.remove(at);
+                }
+                2 => text.insert(at, b"{}[]\",:\\"[generator.below(8) as usize]),
+                _ => text.truncate(at),
+            }
+        }
+        let text = String::from_utf8_lossy(&text).into_owned();
+        let report = validator.dry_run_text(&text);
+        assert!(
+            report.issues().len() <= MAX_ISSUES,
+            "seed {seed}, case {case}"
+        );
+        // A document that validates must be applicable: the typed document exists.
+        if !report.has_errors() {
+            let value: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap();
+            assert!(
+                validator.validate(&value).is_ok(),
+                "seed {seed}, case {case}: {text}"
+            );
+        }
+    }
+    // Raw random text.
+    for _ in 0..2000 {
+        let text: String = (0..generator.below(200))
+            .map(|_| char::from_u32(generator.below(0x250) as u32).unwrap_or('?'))
+            .collect();
+        let _ = validator.dry_run_text(&text);
+    }
+}

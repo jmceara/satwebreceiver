@@ -199,27 +199,17 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         ));
         None
     };
-    let general = section(
-        input.path,
-        document.as_ref(),
-        "general",
-        &mut notes,
-        &["dataDir", "logLevel"],
-    )?;
-    let network = section(
-        input.path,
-        document.as_ref(),
-        "network",
-        &mut notes,
-        &[
-            "listenAddress",
-            "port",
-            "allowUnauthenticatedRemote",
-            "allowedClientNetworks",
-            "allowedHosts",
-        ],
-    )?;
+    let general = section(input.path, document.as_ref(), "general", &mut notes)?;
+    let network = section(input.path, document.as_ref(), "network", &mut notes)?;
     reserved_sections(input.path, document.as_ref(), &mut notes)?;
+    // The same rules as for a candidate document: unknown keys, types, limits and formats of
+    // every option in the file, all reported at once.
+    if let Some(document) = &document {
+        let report = crate::validation::check_shape(document);
+        if report.has_errors() {
+            return Err(ConfigError::Validation(report));
+        }
+    }
     for name in input.env.unknown_names() {
         notes.push(note(
             Severity::Warning,
@@ -401,13 +391,13 @@ fn parse_document(path: &Path, text: &str) -> Result<Map<String, Value>, ConfigE
     Ok(map)
 }
 
-/// Returns the object of a section, noting unknown keys. Other sections are ignored.
+/// Returns the object of a section; a section that is present must be an object. Unknown keys
+/// are rejected by the validation of the whole document.
 fn section<'a>(
     path: &Path,
     document: Option<&'a Map<String, Value>>,
     name: &str,
     notes: &mut Vec<Note>,
-    known: &[&str],
 ) -> Result<Option<&'a Map<String, Value>>, ConfigError> {
     let Some(value) = document.and_then(|d| d.get(name)) else {
         if document.is_some() {
@@ -426,17 +416,11 @@ fn section<'a>(
             reason: format!("section `{name}` must be an object"),
         });
     };
-    for key in map.keys().filter(|k| !known.contains(&k.as_str())) {
-        notes.push(note(
-            Severity::Warning,
-            format!("unknown key `{name}.{}` ignored", shorten(key)),
-        ));
-    }
     Ok(Some(map))
 }
 
-/// Checks the sections without options yet (each must be an object; any key in it is unknown)
-/// and notes unknown top-level keys.
+/// Checks that the sections without options yet are objects (any key in them is unknown, which
+/// the validation of the document rejects).
 fn reserved_sections(
     path: &Path,
     document: Option<&Map<String, Value>>,
@@ -451,15 +435,7 @@ fn reserved_sections(
         .filter(|s| !matches!(s, Section::General | Section::Network))
     {
         if document.contains_key(reserved.key()) {
-            section(path, Some(document), reserved.key(), notes, &[])?;
-        }
-    }
-    for key in document.keys() {
-        if key != SCHEMA_VERSION_KEY && Section::from_key(key).is_none() {
-            notes.push(note(
-                Severity::Warning,
-                format!("unknown section `{}` ignored", shorten(key)),
-            ));
+            section(path, Some(document), reserved.key(), notes)?;
         }
     }
     Ok(())
@@ -578,17 +554,22 @@ fn parse_networks(text: &str) -> Result<Vec<Cidr>, &'static str> {
         .collect()
 }
 
+/// Whether the text is an acceptable host name: at most 253 bytes of letters, digits, hyphens and
+/// dots, not starting with a dot or a hyphen.
+pub(crate) fn valid_host(item: &str) -> bool {
+    item.len() <= MAX_HOST_BYTES
+        && !item.starts_with(['.', '-'])
+        && item
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
+}
+
 fn parse_hosts(text: &str) -> Result<Vec<String>, &'static str> {
     const ACCEPTED: &str = "host names made of letters, digits, hyphens and dots";
     split_list(text)?
         .into_iter()
         .map(|item| {
-            let valid = item.len() <= MAX_HOST_BYTES
-                && !item.starts_with(['.', '-'])
-                && item
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.');
-            if valid {
+            if valid_host(item) {
                 Ok(item.to_ascii_lowercase())
             } else {
                 Err(ACCEPTED)

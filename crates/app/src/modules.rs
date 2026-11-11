@@ -2,6 +2,9 @@
 
 //! Module list of the composition root, built from the descriptors of every crate.
 
+use std::path::Path;
+
+use swr_config::{ValidationContext, Validator};
 use swr_core::ModuleDescriptor;
 
 /// Descriptors of all modules known to this build, in layer order.
@@ -16,6 +19,18 @@ pub fn descriptors() -> Vec<ModuleDescriptor> {
         swr_auth::descriptor(),
         swr_api::descriptor(),
     ]
+}
+
+/// The validation gate of the configuration: the built-in rules with the environment they need
+/// (the directory of the executable, which a data directory may not be). The validators of the
+/// sections of higher layers are registered here (`Validator::register`) by the task that gives
+/// the section its options.
+#[must_use]
+pub fn config_validator() -> Validator {
+    let executable_dir = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(Path::to_path_buf));
+    Validator::new(ValidationContext { executable_dir })
 }
 
 #[cfg(test)]

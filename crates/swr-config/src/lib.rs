@@ -6,9 +6,10 @@
 //!
 //! Delivered so far: the complete versioned schema (13 sections, a default for every option),
 //! read-only loading with environment and command-line overrides and origin tracking, the schema
-//! migration chain, the field descriptors, and the manager of the current document (immutable
-//! snapshots, revision token, change notification, pending restart). Validation rules, writing,
-//! recovery and backup belong to later tasks.
+//! migration chain, the field descriptors, the validation gate and the manager of the current
+//! document (immutable snapshots, revision token, change notification, pending restart). Writing,
+//! recovery and backup belong to later tasks. Validation (task 028) is the single gate every
+//! document passes before it is applied: see [`Validator`].
 
 mod descriptor;
 mod error;
@@ -17,6 +18,7 @@ mod manager;
 pub mod migration;
 mod schema;
 mod settings;
+mod validation;
 
 pub use descriptor::{FieldDescriptor, FieldKind, field, fields};
 pub use error::{ConfigError, ERROR_CODES};
@@ -31,6 +33,10 @@ pub use schema::{
     Section, Security, Settings, Storage,
 };
 pub use settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
+pub use validation::{
+    ISSUE_CODES, IssueSeverity, MAX_ISSUES, SectionValidator, Validated, ValidationContext,
+    ValidationIssue, ValidationReport, Validator, code as issue_code, rules,
+};
 
 use swr_core::{ModuleDescriptor, StandardState};
 

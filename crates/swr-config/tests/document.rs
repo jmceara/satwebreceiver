@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use swr_config::{
     CommandLine, ConfigError, DEFAULT_PORT, Environment, LoadInput, LogLevel, SCHEMA_VERSION,
-    Section, Settings, Severity, load, read_file,
+    Section, Settings, load, read_file,
 };
 use swr_core::Cidr;
 
@@ -140,28 +140,20 @@ fn a_newer_version_is_refused_and_the_file_is_not_touched() {
 }
 
 #[test]
-fn reserved_sections_must_be_objects_and_unknown_content_is_a_warning() {
-    let loaded = load(&LoadInput {
+fn reserved_sections_must_be_objects_and_unknown_content_is_rejected() {
+    let error = load(&LoadInput {
         file: Some(r#"{"sdr": {"gain": 10}, "weather": {}, "plugins": {}}"#),
         path: Path::new(FILE),
         cli: &CommandLine::default(),
         env: &Environment::default(),
     })
-    .unwrap();
-    let warnings: Vec<&str> = loaded
-        .notes
-        .iter()
-        .filter(|n| n.severity == Severity::Warning)
-        .map(|n| n.message.as_str())
-        .collect();
-    assert_eq!(
-        warnings,
-        [
-            "unknown key `sdr.gain` ignored",
-            "unknown section `weather` ignored"
-        ]
-    );
-    assert_eq!(loaded.settings, Settings::default());
+    .unwrap_err();
+    let report = error.report().unwrap();
+    let paths: Vec<&str> = report.errors().map(|i| i.path.as_str()).collect();
+    assert_eq!(paths, ["sdr.gain", "weather"]);
+    assert!(report.errors().all(|i| i.code == "config.unknown_key"));
+    let loaded = parse(r#"{"sdr": {}, "plugins": {}}"#);
+    assert_eq!(loaded, Settings::default());
     assert_eq!(
         parse_result(r#"{"antenna": []}"#).unwrap_err().code(),
         "config.malformed"
@@ -208,7 +200,8 @@ impl Generator {
     }
 
     fn settings(&mut self) -> Settings {
-        const PATH: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789-_./";
+        // No dot: a `.` or `..` component is rejected by the validation.
+        const PATH: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789-_/";
         const HOST: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789-.";
         const START: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
         let mut settings = Settings::default();

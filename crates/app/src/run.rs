@@ -12,8 +12,8 @@ use std::time::{Duration, SystemTime};
 
 use swr_api::{ApiContext, ApiServer, EmbeddedAssets, ListenPlan, SystemStatus};
 use swr_config::{
-    CommandLine, ConfigManager, Environment, LoadInput, Loaded, LogLevel, Origin, SCHEMA_VERSION,
-    Severity,
+    CommandLine, ConfigError, ConfigManager, Environment, LoadInput, Loaded, LogLevel, Origin,
+    SCHEMA_VERSION, Severity, issue_code,
 };
 use swr_core::{EventBus, PlatformInfo, Service, ShutdownSignal};
 use swr_logging::LogSettings;
@@ -102,11 +102,32 @@ fn serve(options: &Options) -> ExitStatus {
             return ExitStatus::Fatal;
         }
     };
+    // The effective document goes through the same validation gate as every later change,
+    // with the data directory resolved: a rejected document ends the run before anything starts.
+    let validator = modules::config_validator();
+    let mut loaded = loaded;
+    loaded.settings.general.data_dir.clone_from(&data_dir);
+    match validator.validate_settings(&loaded.settings) {
+        Ok(valid) => {
+            for warning in &valid.warnings {
+                swr_logging::system!(warn, path = %warning.path, code = warning.code, "configuration warning: {}", warning.message());
+            }
+            loaded.settings = valid.settings;
+        }
+        Err(error) => {
+            let status = reject_configuration(&error);
+            if !logging.shutdown(LOG_FLUSH_TIMEOUT) {
+                let _ = writeln!(std::io::stderr(), "error: log writer did not stop in time");
+            }
+            return status;
+        }
+    }
     let paths = Paths { data_dir, config };
     report_configuration(&loaded);
     // The current document for the whole run; consumers receive snapshots of it and subscribe
     // to its change events (the configuration screen of task 034 applies new documents).
-    let configuration = ConfigManager::new(loaded.settings.clone(), EventBus::new());
+    let configuration =
+        ConfigManager::with_validator(loaded.settings.clone(), EventBus::new(), validator);
     swr_logging::system!(
         info,
         schema_version = SCHEMA_VERSION,
@@ -115,7 +136,7 @@ fn serve(options: &Options) -> ExitStatus {
     );
     let status = match swr_api::plan(&configuration.startup().network) {
         Ok(plan) => start(&paths, plan),
-        Err(error) => refuse_listen_address(&error),
+        Err(error) => refuse_listen_address_error(&error),
     };
     if !logging.shutdown(LOG_FLUSH_TIMEOUT) {
         let _ = writeln!(std::io::stderr(), "error: log writer did not stop in time");
@@ -208,13 +229,49 @@ fn report_configuration(loaded: &Loaded) {
     }
 }
 
+/// The effective configuration broke a validation rule: log and print every error and end with
+/// the configuration exit status. A listen address that needs the opt-in is also recorded in the
+/// Security log (NET-2).
+fn reject_configuration(error: &ConfigError) -> ExitStatus {
+    let Some(report) = error.report() else {
+        let _ = writeln!(std::io::stderr(), "error: {error}");
+        return ExitStatus::Config;
+    };
+    for issue in report.errors() {
+        if issue.code == issue_code::REMOTE_REQUIRES_OPT_IN {
+            let address = issue
+                .params
+                .get("address")
+                .and_then(|value| value.as_str())
+                .unwrap_or("unknown");
+            refuse_listen_address(address);
+        } else {
+            let params = issue.params_text();
+            swr_logging::system!(error, path = %issue.path, code = issue.code, %params, "configuration rejected: {}", issue.message());
+            let _ = writeln!(
+                std::io::stderr(),
+                "error: configuration `{}`: {} ({}) {params}",
+                issue.path,
+                issue.message(),
+                issue.code
+            );
+        }
+    }
+    ExitStatus::Config
+}
+
 /// The configured listen address needs the explicit opt-in (NET-2): refuse it, record it in the
 /// Security log and end with the configuration exit status.
-fn refuse_listen_address(error: &swr_api::ApiError) -> ExitStatus {
+fn refuse_listen_address_error(error: &swr_api::ApiError) -> ExitStatus {
     let address = match error {
         swr_api::ApiError::ListenAddressRefused { address } => address.to_string(),
         _ => "unknown".to_owned(),
     };
+    refuse_listen_address(&address);
+    ExitStatus::Config
+}
+
+fn refuse_listen_address(address: &str) {
     swr_logging::security!(
         error,
         address,
@@ -227,7 +284,6 @@ fn refuse_listen_address(error: &swr_api::ApiError) -> ExitStatus {
          authentication is off by default; to allow it on a trusted network set \
          network.allowUnauthenticatedRemote to true (docs/security/network-security.md)."
     );
-    ExitStatus::Config
 }
 
 /// Failure before logging exists: the message goes to standard error.

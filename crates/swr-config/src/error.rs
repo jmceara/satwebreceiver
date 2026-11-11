@@ -4,7 +4,9 @@
 
 use std::path::PathBuf;
 
-use swr_core::ErrorClass;
+use swr_core::{ErrorClass, FieldError};
+
+use crate::validation::ValidationReport;
 
 /// Error codes of this crate, namespaced by module and never reused.
 pub const ERROR_CODES: &[&str] = &[
@@ -15,6 +17,7 @@ pub const ERROR_CODES: &[&str] = &[
     "config.invalid_value",
     "config.stale_revision",
     "config.serialization_failed",
+    "config.validation_failed",
 ];
 
 /// Errors of the Configuration Manager.
@@ -91,6 +94,9 @@ pub enum ConfigError {
         /// What is wrong.
         reason: String,
     },
+    /// The document broke one or more validation rules; nothing of it was applied.
+    #[error("the configuration is not valid: {}", .0.summary(5))]
+    Validation(ValidationReport),
 }
 
 fn position(line: usize, column: usize) -> String {
@@ -113,6 +119,7 @@ impl ConfigError {
             Self::InvalidValue { .. } => "config.invalid_value",
             Self::StaleRevision { .. } => "config.stale_revision",
             Self::Serialize { .. } => "config.serialization_failed",
+            Self::Validation(_) => "config.validation_failed",
         }
     }
 
@@ -121,9 +128,10 @@ impl ConfigError {
     pub fn class(&self) -> ErrorClass {
         match self {
             Self::Read { .. } | Self::Serialize { .. } => ErrorClass::Internal,
-            Self::TooLarge { .. } | Self::Malformed { .. } | Self::InvalidValue { .. } => {
-                ErrorClass::InvalidInput
-            }
+            Self::TooLarge { .. }
+            | Self::Malformed { .. }
+            | Self::InvalidValue { .. }
+            | Self::Validation(_) => ErrorClass::InvalidInput,
             Self::UnsupportedVersion { .. } => ErrorClass::Unsupported,
             Self::StaleRevision { .. } => ErrorClass::Conflict,
         }
@@ -145,20 +153,50 @@ impl ConfigError {
                 "The configuration was changed by someone else; reload it and try again.".to_owned()
             }
             Self::Serialize { .. } => "The configuration cannot be written.".to_owned(),
+            Self::Validation(_) => "The configuration is not valid.".to_owned(),
+        }
+    }
+
+    /// The validation report, for [`ConfigError::Validation`].
+    #[must_use]
+    pub fn report(&self) -> Option<&ValidationReport> {
+        match self {
+            Self::Validation(report) => Some(report),
+            _ => None,
         }
     }
 }
 
 impl From<ConfigError> for swr_core::Error {
     fn from(error: ConfigError) -> Self {
-        swr_core::Error::new("config", error.code(), error.class(), error.safe_message())
-            .with_source(error)
+        // One field problem per validation error, with the stable code and a safe message.
+        let fields: Vec<FieldError> = error
+            .report()
+            .map(|report| {
+                report
+                    .errors()
+                    .map(|issue| FieldError {
+                        field: issue.path.clone(),
+                        code: issue.code,
+                        message: issue.message().to_owned(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut common =
+            swr_core::Error::new("config", error.code(), error.class(), error.safe_message())
+                .with_source(error);
+        for field in fields {
+            common = common.with_field(field);
+        }
+        common
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::validation::{ValidationIssue, code};
 
     fn samples() -> Vec<ConfigError> {
         let path = PathBuf::from("/secret/dir/satwebreceiver.json");
@@ -195,6 +233,15 @@ mod tests {
             ConfigError::Serialize {
                 reason: "path is not valid Unicode".to_owned(),
             },
+            {
+                let mut report = ValidationReport::new();
+                report.push(
+                    ValidationIssue::error("network.port", code::OUT_OF_RANGE)
+                        .with("minimum", 1)
+                        .with("maximum", 65535),
+                );
+                ConfigError::Validation(report)
+            },
         ]
     }
 
@@ -224,6 +271,18 @@ mod tests {
             assert!(swr_core::is_valid_code("config", code));
         }
         assert_eq!(ERROR_CODES.len(), codes.len());
+    }
+
+    #[test]
+    fn validation_error_carries_one_field_problem_per_error() {
+        let error = samples().pop().unwrap();
+        assert!(error.to_string().contains("network.port"));
+        assert!(error.to_string().contains("65535"));
+        let common: swr_core::Error = error.into();
+        assert_eq!(common.code(), "config.validation_failed");
+        assert_eq!(common.fields().len(), 1);
+        assert_eq!(common.fields()[0].field, "network.port");
+        assert_eq!(common.fields()[0].code, "config.out_of_range");
     }
 
     #[test]

@@ -13,11 +13,13 @@ use std::str::FromStr;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde_json::Value;
 use swr_core::{ConfigurationChanged, EventBus};
 
 use crate::descriptor;
 use crate::error::ConfigError;
 use crate::schema::{Section, Settings};
+use crate::validation::{ValidationIssue, ValidationReport, Validator};
 
 /// Token that changes on every applied document. An editor sends back the token of the copy it
 /// read; a different current token means the copy is stale.
@@ -114,6 +116,8 @@ pub enum Applied {
         revision: Revision,
         /// Sections whose content changed, in schema order.
         sections: Vec<Section>,
+        /// Warnings of the validation; they did not block the document.
+        warnings: Vec<ValidationIssue>,
     },
 }
 
@@ -123,6 +127,7 @@ pub struct ConfigManager {
     current: Mutex<Arc<Snapshot>>,
     startup: Arc<Settings>,
     events: EventBus<ConfigurationChanged>,
+    validator: Validator,
 }
 
 impl ConfigManager {
@@ -130,10 +135,27 @@ impl ConfigManager {
     /// `events`.
     #[must_use]
     pub fn new(settings: Settings, events: EventBus<ConfigurationChanged>) -> Self {
-        Self::with_start(start_value(), settings, events)
+        Self::with_validator(settings, events, Validator::default())
     }
 
-    fn with_start(start: u64, settings: Settings, events: EventBus<ConfigurationChanged>) -> Self {
+    /// Like [`ConfigManager::new`], with the validation gate built by the composition root
+    /// (environment context and the validators registered for sections of higher layers).
+    /// `settings`, the document at startup, is expected to have been validated by it.
+    #[must_use]
+    pub fn with_validator(
+        settings: Settings,
+        events: EventBus<ConfigurationChanged>,
+        validator: Validator,
+    ) -> Self {
+        Self::with_start(start_value(), settings, events, validator)
+    }
+
+    fn with_start(
+        start: u64,
+        settings: Settings,
+        events: EventBus<ConfigurationChanged>,
+        validator: Validator,
+    ) -> Self {
         let snapshot = Snapshot {
             revision: Revision { start, sequence: 1 },
             settings: settings.clone(),
@@ -142,7 +164,32 @@ impl ConfigManager {
             current: Mutex::new(Arc::new(snapshot)),
             startup: Arc::new(settings),
             events,
+            validator,
         }
+    }
+
+    /// Dry run: the issues of a candidate document, applying nothing.
+    #[must_use]
+    pub fn dry_run(&self, document: &Value) -> ValidationReport {
+        self.validator.dry_run(document)
+    }
+
+    /// Validates a candidate document completely and, only when it has no error, applies it
+    /// like [`ConfigManager::apply`]. Nothing of a rejected document takes effect.
+    ///
+    /// # Errors
+    /// [`ConfigError::Validation`] with every issue found, or
+    /// [`ConfigError::StaleRevision`].
+    pub fn apply_document(
+        &self,
+        expected: Revision,
+        document: &Value,
+    ) -> Result<Applied, ConfigError> {
+        let valid = self
+            .validator
+            .validate(document)
+            .map_err(ConfigError::Validation)?;
+        self.replace(expected, valid.settings, valid.warnings)
     }
 
     /// The current document. Never blocks on a reader; cheap to call.
@@ -174,12 +221,25 @@ impl ConfigManager {
     /// An identical document changes nothing and publishes nothing; a different one gets a new
     /// revision and one [`ConfigurationChanged`] event listing the changed sections.
     ///
-    /// The document is applied in memory only: validation is task 028 and writing the file is
-    /// task 029.
+    /// The document is validated first, with the same rules as a document read from the file;
+    /// it is applied in memory only (writing the file is task 029).
     ///
     /// # Errors
-    /// Returns [`ConfigError::StaleRevision`] when `expected` is not the current revision.
+    /// Returns [`ConfigError::Validation`] when the document breaks a rule (nothing changes), or
+    /// [`ConfigError::StaleRevision`] when `expected` is not the current revision.
+    #[allow(clippy::needless_pass_by_value)] // the caller hands over the document it built
     pub fn apply(&self, expected: Revision, settings: Settings) -> Result<Applied, ConfigError> {
+        let valid = self.validator.validate_settings(&settings)?;
+        self.replace(expected, valid.settings, valid.warnings)
+    }
+
+    /// Replaces the snapshot with a document that already passed validation.
+    fn replace(
+        &self,
+        expected: Revision,
+        settings: Settings,
+        warnings: Vec<ValidationIssue>,
+    ) -> Result<Applied, ConfigError> {
         let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
         if current.revision != expected {
             return Err(ConfigError::StaleRevision {
@@ -201,7 +261,11 @@ impl ConfigManager {
             keys,
             restart_pending,
         ));
-        Ok(Applied::Changed { revision, sections })
+        Ok(Applied::Changed {
+            revision,
+            sections,
+            warnings,
+        })
     }
 }
 
@@ -226,7 +290,7 @@ mod tests {
         let bus = EventBus::new();
         let subscription = bus.subscribe(8);
         (
-            ConfigManager::with_start(0xabc, Settings::default(), bus),
+            ConfigManager::with_start(0xabc, Settings::default(), bus, Validator::default()),
             subscription,
         )
     }
@@ -240,7 +304,10 @@ mod tests {
         next.network.port = 9000;
         next.general.log_level = LogLevel::Debug;
         let applied = manager.apply(first.revision(), next.clone()).unwrap();
-        let Applied::Changed { revision, sections } = applied else {
+        let Applied::Changed {
+            revision, sections, ..
+        } = applied
+        else {
             panic!("expected a change");
         };
         assert_eq!(sections, [Section::General, Section::Network]);
@@ -315,8 +382,18 @@ mod tests {
         ] {
             assert_eq!(bad.parse::<Revision>(), Err(RevisionParseError), "{bad}");
         }
-        let a = ConfigManager::with_start(1, Settings::default(), EventBus::new());
-        let b = ConfigManager::with_start(2, Settings::default(), EventBus::new());
+        let a = ConfigManager::with_start(
+            1,
+            Settings::default(),
+            EventBus::new(),
+            Validator::default(),
+        );
+        let b = ConfigManager::with_start(
+            2,
+            Settings::default(),
+            EventBus::new(),
+            Validator::default(),
+        );
         assert_ne!(a.snapshot().revision(), b.snapshot().revision());
     }
 

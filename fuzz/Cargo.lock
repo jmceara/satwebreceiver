@@ -813,6 +813,7 @@ dependencies = [
 name = "swr-config"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "swr-core",
  "thiserror",
@@ -831,7 +832,9 @@ name = "swr-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
+ "serde_json",
  "swr-api",
+ "swr-config",
 ]
 
 [[package]]

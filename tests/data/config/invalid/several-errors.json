@@ -1,0 +1,1 @@
+{"general": {"logLevel": "x"}, "network": {"port": 0, "listenAddress": "nope", "bogus": 1}, "sdr": {"gain": 3}}

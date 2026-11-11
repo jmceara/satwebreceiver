@@ -38,8 +38,9 @@ yields it. The complete default document, as the application writes it:
 }
 ```
 
-Unknown keys inside a section and unknown top-level keys produce a warning in the log and are
-ignored. A section that is present must be an object.
+A section that is present must be an object. Unknown keys, inside a section or at the top level, are
+**errors**: a mistyped key is reported instead of silently falling back to a default. See
+[Validation](#validation).
 
 ## Sections
 
@@ -83,8 +84,8 @@ option are also available to the program as field descriptors ([swr-config](../m
 local services). To use another one set `network.port` in the file or `SATWEBRECEIVER_NETWORK_PORT`;
 the configuration screen (task 034) will also change it, effective after a restart.
 
-The default address is local only. The loader accepts any address; the server refuses one that is not a
-loopback address unless `network.allowUnauthenticatedRemote` is `true`: the process then ends at startup
+The default address is local only. The validation (and, as a second line, the server) refuses an address
+that is not a loopback address unless `network.allowUnauthenticatedRemote` is `true`: the process then ends at startup
 with exit code 3, a message on standard error and an entry in the `Security` log
 ([network-security.md](../security/network-security.md#listening-and-remote-access)).
 
@@ -110,6 +111,32 @@ configurable, in the section shown:
 |---|---|---|
 | Log rotation (5 MiB per file, 5 files kept) | Built-in default of the logging module ([swr-logging](../modules/swr-logging.md)) | `general` |
 | Interface language and theme | Preference of each browser ([frontend](../modules/frontend.md)) | `interface` (station default) |
+
+## Validation
+
+Every document is validated as a whole before it is used: when the application starts, and before any
+later change is applied or saved. An invalid document is rejected with one error per offending field
+(its path, a stable code and the limits) and **nothing of it takes effect**; the file on disk is not
+changed. Warnings do not block the document and are reported.
+
+The limits are the ones in the options table; the rules that are not a limit of one option are:
+
+- **Structure:** valid JSON, at most 1 MiB, `schemaVersion` the current version, no unknown key.
+- **Paths** (`general.dataDir`): not empty, at most 4096 bytes, no NUL, no `..` and no `.` component.
+  The resolved path must be absolute (the default `data` is resolved against the working directory),
+  must not be the file system root and must not be the directory that holds the executable.
+- **Remote access:** a `network.listenAddress` that is not a loopback address needs
+  `network.allowUnauthenticatedRemote` set to `true` (until authentication exists); the networks in
+  `network.allowedClientNetworks` must then be valid CIDR entries, and an empty list is accepted with a
+  warning because it serves nobody.
+- **Lists:** at most 64 entries; entries are validated one by one and reported as
+  `network.allowedHosts[2]`.
+
+Rules for options added by later tasks (thresholds where the warning level must be reached before the
+critical one, unique identifiers, references to other entries) are documented with those options.
+Error codes: [swr-config](../modules/swr-config.md#validation-issue-codes). A startup that stops
+because of validation prints one line per error on standard error and in the log and ends with exit
+code 3.
 
 ## Precedence
 
@@ -140,6 +167,7 @@ Rule for schema changes (stable contract):
 
 ## Errors
 
-An unreadable or malformed file, a newer schema version or an invalid value stops the startup with exit
-code 3 and a message naming the file and the position, or the key, where the value came from and the
-accepted values. The file is not changed. Exit codes: [app.md](../modules/app.md#exit-codes).
+An unreadable or malformed file, a newer schema version, an unknown key or an invalid value stops the
+startup with exit code 3 and a message naming the file and the position, or the keys and the rule each
+broke (all of them at once for a file), or, for a command-line or environment value, the key, where the
+value came from and the accepted values. The file is not changed. Exit codes: [app.md](../modules/app.md#exit-codes).

@@ -9,9 +9,9 @@ Owns `satwebreceiver.json`: the only crate that reads (and, later, writes) it; n
 parses the file. State `Available` for what is delivered: the complete versioned schema (task 027:
 `schemaVersion` and the 13 sections, a default for every option), **read-only** loading with
 overrides and origins (task 017; network keys of task 024), the migration chain, the field
-descriptors and the manager of the current document (snapshots, revision, change event, pending
-restart). Not delivered yet: validation rules (028), writing, atomic persistence and recovery (029),
-backup and restore (030), changes from the interface (034).
+descriptors, the validation gate (task 028) and the manager of the current document (snapshots,
+revision, change event, pending restart). Not delivered yet: writing, atomic persistence and
+recovery (029), backup and restore (030), changes from the interface (034).
 
 ## Layer and allowed dependencies
 
@@ -74,7 +74,13 @@ loading:
   (otherwise `config.stale_revision`). An identical document returns `Applied::Unchanged` and
   publishes nothing; a different one gets the next revision and publishes one
   `swr_core::ConfigurationChanged` (revision text, changed section keys, restart pending). It works
-  in memory only: validation (028) and writing (029) are added in front of it.
+  in memory only, behind the validation gate; writing (029) is added after it.
+- `apply` validates the typed document first and `apply_document(expected, &Value)` validates a
+  candidate JSON document (the entry of the interface and of restore); a rejected document returns
+  `config.validation_failed` and changes nothing: same snapshot, same revision, no event. Warnings of
+  an applied document are in `Applied::Changed { warnings, .. }`. `dry_run(&Value)` returns the issues
+  and applies nothing. `ConfigManager::with_validator` receives the gate built by the composition
+  root.
 - `Revision`: `<start>-<sequence>` (start value in 16 hexadecimal digits, chosen per process run, so a
   token from before a restart never matches; sequence 1 at startup). `Display` and `FromStr`.
 - The log names the revision and the changed sections, never the whole document.
@@ -90,6 +96,72 @@ loading:
 option has no descriptor or a descriptor names no option. Every option of version 1 is
 `restartRequired` and none affects reception.
 
+## Validation
+
+One gate for every document (`src/validation/`): loading the file, `apply`, `apply_document`, dry run
+and, later, restore. It is a **pure function** of the candidate document and the registered
+validators (no file or device access, deterministic), and it is **all or nothing**: the document is
+validated completely (all errors, up to `MAX_ISSUES` = 100), and only a document without errors
+becomes a typed `Settings` (`Validator::validate` returns `Validated { settings, warnings }` or the
+`ValidationReport`). A document with only warnings is applied and the warnings are returned.
+
+Order: (1) structure: top-level object, document size (1 MiB), `schemaVersion`, sections are objects,
+**unknown keys are errors** (a mistyped key never falls back to a default unnoticed); (2) field rules
+driven by the descriptors, so the limit shown by the interface is the limit enforced: type, range,
+enumeration, length, list size, IP address, CIDR, host name, and the shape of paths (non-empty,
+no NUL, no `..`, no `.` component); (3) cross-field rules on the typed document; (4) the validators
+registered by higher layers.
+
+Cross-field rules: `general.dataDir` is absolute (the built-in relative default `data` is resolved by
+the application), is not the file system root and is not the directory of the executable (given by
+the composition root in `ValidationContext`, which keeps the validation free of I/O); a listening
+address that is not a loopback address needs `network.allowUnauthenticatedRemote` (ADR-016) while
+authentication does not exist (task 116 will add the authentication alternative), and then
+`network.allowedClientNetworks` is validated as a CIDR list, an empty list giving a warning. The
+helpers `rules::thresholds_ordered` (warning reached before critical, either direction),
+`rules::unique_identifiers` and `rules::reference_exists` are the building blocks for the rules of
+sections that gain such options; no option uses them yet.
+
+`Validator::validate_settings` applies the same rules to a typed document (it validates the JSON the
+document writes as), which is what the composition root does with the effective settings after the
+overrides, before anything starts, and what `apply` does. `load` runs the structural and field rules
+on the file, so a hand-edited file gets every problem reported at once (`config.validation_failed`);
+values from the command line and the environment keep the one-at-a-time `config.invalid_value`.
+
+Registered validators: `SectionValidator` (`section()`, `validate(&Value, &mut ValidationReport)`)
+is defined here so that `swr-config` depends on no higher layer; `Validator::register` is called in
+the composition root (`crates/app/src/modules.rs`, `config_validator`). A validator adds issues whose
+path starts with its section key and must not assume the shape of the document.
+
+### Validation issue codes
+
+Stable contract, consumed by the API (`fields[]` of the error) and translated by the interface; the
+backend returns the code and the `params`, and never echoes the offending value. Add codes, never
+renumber or reuse. Each issue is `{ path, code, params, severity }`; `path` is `section.option`,
+`section.option[index]`, or empty for the document.
+
+| Code | Params | Meaning |
+|---|---|---|
+| `config.malformed_json` | `line`, `column` | The text is not valid JSON |
+| `config.document_too_large` | `maxBytes` | The document is larger than 1 MiB |
+| `config.invalid_type` | `expected`, `found` | Wrong JSON type |
+| `config.unknown_key` | none | The key is not part of the schema |
+| `config.unsupported_schema_version` | `found`, `supported` | `schemaVersion` is not the current version |
+| `config.out_of_range` | `minimum`, `maximum` | A number is outside its limits |
+| `config.not_allowed_value` | `allowed` | Not one of the accepted texts |
+| `config.too_long` | `maxLength` | A text is longer than its limit (bytes) |
+| `config.too_many_items` | `maxItems` | A list has more entries than its limit |
+| `config.invalid_format` | `format` (`ip_address`, `cidr`, `host_name`, `path`) | The text does not have the format |
+| `config.path_traversal` | none | A path has a `..` component |
+| `config.path_not_normalized` | none | A path has a `.` component |
+| `config.path_not_absolute` | none | A path is not absolute |
+| `config.path_forbidden` | `reason` (`file_system_root`, `executable_directory`) | A path names a location that cannot be used |
+| `config.remote_requires_opt_in` | `address`, `requires` | A non-local listening address without the opt-in |
+| `config.no_client_networks` | none (warning) | Remote access is on and no client network is allowed |
+| `config.threshold_order` | `warningPath`, `direction` | Warning threshold not reached before the critical one |
+| `config.duplicate_entry` | `firstIndex` | An identifier is repeated in a list |
+| `config.unknown_reference` | none | A reference names an entry that does not exist |
+
 ## Errors
 
 | Code | Class | Meaning |
@@ -101,6 +173,7 @@ option has no descriptor or a descriptor names no option. Every option of versio
 | `config.invalid_value` | `invalid_input` | A value is not acceptable; names the key and accepted values |
 | `config.stale_revision` | `conflict` | `apply` was given a revision that is no longer current |
 | `config.serialization_failed` | `internal` | The document cannot be written as JSON (for example a data directory that is not valid Unicode) |
+| `config.validation_failed` | `invalid_input` | The document broke one or more validation rules; the report (issue codes above) is in `ConfigError::Validation`, and in the API error as one `fields[]` entry per error |
 
 ## Tests
 
@@ -112,4 +185,10 @@ the historical samples in `tests/data/config/`, newer version refused with the f
 sections, and 2000 generated documents (fixed printed seed) that must read back equal
 (`tests/document.rs`); migration chain order, missing and failing steps; change event, identical
 document, stale revision, pending restart, revision tokens and concurrent writers; descriptor coverage
-(unit tests).
+(unit tests). `tests/validation.rs`: one rejected sample per rule (`tests/data/config/invalid/`, each
+with its expected path and code), accepted documents, all errors at once, the remote-listening rules,
+size limits, path rules, thresholds/unique/reference building blocks, a registered validator,
+all-or-nothing application through the manager (snapshot, revision and event unchanged), the
+documented issue codes, 500 generated valid documents (each passes; one field beyond its limit fails
+with that field's path) and hostile input. Fuzz target `config_document` (`fuzz/`, parse and
+validate; seed corpus `tests/data/config/`).
