@@ -37,8 +37,10 @@ fn hw_detects_the_board_and_selects_its_profile() {
         .unwrap_or_else(|| panic!("unknown profile {expected}"));
     // The storage class is the one of the data directory: a checkout on a memory file system
     // (`/tmp` is `tmpfs` on Raspberry Pi OS) has none, so the directory can be named apart.
-    let data_dir = std::env::var_os("SWR_HW_DATA_DIR")
-        .map_or_else(|| std::env::current_dir().unwrap(), std::path::PathBuf::from);
+    let data_dir = std::env::var_os("SWR_HW_DATA_DIR").map_or_else(
+        || std::env::current_dir().unwrap(),
+        std::path::PathBuf::from,
+    );
     let platform = Platform::detect(&data_dir, &ProfileOverrides::new());
     let description = platform.description();
     println!("{description:#?}");
