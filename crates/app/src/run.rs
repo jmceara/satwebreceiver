@@ -9,6 +9,7 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::time::Duration;
 
+use swr_config::{CommandLine, Environment, LoadInput, Loaded, LogLevel, Origin, Severity};
 use swr_core::{Service, ShutdownSignal};
 use swr_logging::LogSettings;
 
@@ -59,17 +60,31 @@ where
 }
 
 fn serve(options: &Options) -> ExitStatus {
-    let paths = match datadir::resolve(options.data_dir.as_deref(), options.config.as_deref()) {
-        Ok(paths) => paths,
+    let cli = CommandLine {
+        data_dir: options.data_dir.clone(),
+        config: options.config.clone(),
+    };
+    let env = Environment::from_pairs(
+        std::env::vars_os()
+            .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))),
+    );
+    let loaded = match load_configuration(&cli, &env) {
+        Ok(loaded) => loaded,
+        Err(failure) => return failure,
+    };
+    let data_dir = match datadir::absolute(&loaded.0.settings.general.data_dir) {
+        Ok(path) => path,
         Err(error) => {
-            return startup_failure(&format!("cannot resolve the configured paths: {error}"));
+            return startup_failure(&format!("cannot resolve the data directory: {error}"));
         }
     };
-    if let Err(error) = datadir::prepare(&paths.data_dir) {
+    let (loaded, config) = loaded;
+    if let Err(error) = datadir::prepare(&data_dir) {
         return startup_failure(&format!("data directory is not usable: {error}"));
     }
     let settings = LogSettings {
-        directory: Some(paths.data_dir.join(LOG_DIR)),
+        level: tracing_level(loaded.settings.general.log_level),
+        directory: Some(data_dir.join(LOG_DIR)),
         ..LogSettings::default()
     };
     let logging = match swr_logging::init(settings) {
@@ -82,11 +97,77 @@ fn serve(options: &Options) -> ExitStatus {
             return ExitStatus::Fatal;
         }
     };
+    let paths = Paths { data_dir, config };
+    report_configuration(&loaded);
     let status = start(&paths);
     if !logging.shutdown(LOG_FLUSH_TIMEOUT) {
         let _ = writeln!(std::io::stderr(), "error: log writer did not stop in time");
     }
     status
+}
+
+/// Reads and validates the configuration. A failure prints the message and returns the
+/// configuration exit status; the file is never modified.
+fn load_configuration(
+    cli: &CommandLine,
+    env: &Environment,
+) -> Result<(Loaded, std::path::PathBuf), ExitStatus> {
+    let fail = |message: &str| {
+        let _ = writeln!(std::io::stderr(), "error: {message}");
+        ExitStatus::Config
+    };
+    let location = swr_config::locate(cli, env);
+    let config = datadir::absolute(&location.config)
+        .map_err(|e| fail(&format!("cannot resolve the configuration path: {e}")))?;
+    let text = swr_config::read_file(&config).map_err(|e| fail(&e.to_string()))?;
+    let loaded = swr_config::load(&LoadInput {
+        file: text.as_deref(),
+        path: &config,
+        cli,
+        env,
+    })
+    .map_err(|e| fail(&e.to_string()))?;
+    Ok((loaded, config))
+}
+
+fn tracing_level(level: LogLevel) -> tracing::Level {
+    match level {
+        LogLevel::Error => tracing::Level::ERROR,
+        LogLevel::Warning => tracing::Level::WARN,
+        LogLevel::Information => tracing::Level::INFO,
+        LogLevel::Debug => tracing::Level::DEBUG,
+        LogLevel::Trace => tracing::Level::TRACE,
+    }
+}
+
+/// Logs the notes of the loader and the effective settings with the origin of each value.
+fn report_configuration(loaded: &Loaded) {
+    for note in &loaded.notes {
+        match note.severity {
+            Severity::Info => swr_logging::system!(info, "{}", note.message),
+            Severity::Warning => swr_logging::system!(warn, "{}", note.message),
+        }
+    }
+    let settings = &loaded.settings;
+    let values = [
+        (
+            "general.dataDir",
+            settings.general.data_dir.display().to_string(),
+        ),
+        (
+            "general.logLevel",
+            settings.general.log_level.name().to_owned(),
+        ),
+        (
+            "network.listenAddress",
+            settings.network.listen_address.to_string(),
+        ),
+        ("network.port", settings.network.port.to_string()),
+    ];
+    for (key, value) in values {
+        let origin = loaded.origin(key).map_or("unknown", Origin::name);
+        swr_logging::system!(info, key, value, origin, "effective setting");
+    }
 }
 
 /// Failure before logging exists: the message goes to standard error.

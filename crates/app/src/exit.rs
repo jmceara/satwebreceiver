@@ -12,7 +12,6 @@ pub enum ExitStatus {
     /// Usage error: unknown or malformed command-line argument.
     Usage,
     /// Invalid or unreadable configuration.
-    #[allow(dead_code, reason = "returned by configuration loading, task 017")]
     Config,
     /// A service or the data directory failed during startup.
     Startup,

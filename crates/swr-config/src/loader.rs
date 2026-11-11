@@ -1,0 +1,432 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Read-only loading of `satwebreceiver.json` with environment and command-line overrides.
+//!
+//! [`load`] is a pure function of the file content, the environment snapshot and the command
+//! line: it touches neither the file system nor the process environment. Precedence: command
+//! line, environment, file, default.
+
+use std::fs;
+use std::io::Read;
+use std::net::IpAddr;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value};
+
+use crate::error::ConfigError;
+use crate::settings::{
+    DEFAULT_CONFIG_FILE, DEFAULT_DATA_DIR, Loaded, LogLevel, Note, Origin, Settings, Severity,
+};
+
+/// Highest schema version this version reads.
+pub const SCHEMA_VERSION: u64 = 1;
+/// Largest configuration file accepted, in bytes.
+pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
+/// Prefix of the environment variables.
+pub const ENV_PREFIX: &str = "SATWEBRECEIVER_";
+/// Longest path accepted, in bytes.
+const MAX_PATH_BYTES: usize = 4096;
+/// Longest value echoed in an error message, in characters.
+const MAX_ECHO_CHARS: usize = 64;
+
+/// Environment variable names read by the loader.
+pub mod env_names {
+    /// Configuration file path.
+    pub const CONFIG: &str = "SATWEBRECEIVER_CONFIG";
+    /// Data directory (`general.dataDir`).
+    pub const DATA_DIR: &str = "SATWEBRECEIVER_DATA_DIR";
+    /// Minimum log level (`general.logLevel`).
+    pub const LOG_LEVEL: &str = "SATWEBRECEIVER_GENERAL_LOG_LEVEL";
+    /// Listening address (`network.listenAddress`).
+    pub const LISTEN_ADDRESS: &str = "SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS";
+    /// Listening port (`network.port`).
+    pub const PORT: &str = "SATWEBRECEIVER_NETWORK_PORT";
+    /// Every variable the loader knows.
+    pub const ALL: [&str; 5] = [CONFIG, DATA_DIR, LOG_LEVEL, LISTEN_ADDRESS, PORT];
+}
+
+/// Snapshot of the `SATWEBRECEIVER_*` environment variables.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Environment {
+    pairs: Vec<(String, String)>,
+}
+
+impl Environment {
+    /// Keeps the pairs whose name has the project prefix.
+    pub fn from_pairs<I>(pairs: I) -> Self
+    where
+        I: IntoIterator<Item = (String, String)>,
+    {
+        Self {
+            pairs: pairs
+                .into_iter()
+                .filter(|(name, _)| name.starts_with(ENV_PREFIX))
+                .collect(),
+        }
+    }
+
+    fn get(&self, name: &str) -> Option<&str> {
+        self.pairs
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
+    }
+
+    fn unknown_names(&self) -> impl Iterator<Item = &str> {
+        self.pairs
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .filter(|n| !env_names::ALL.contains(n))
+    }
+}
+
+/// Settings given on the command line.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommandLine {
+    /// `--data-dir`.
+    pub data_dir: Option<PathBuf>,
+    /// `--config`.
+    pub config: Option<PathBuf>,
+}
+
+/// Where the configuration file is looked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Locations {
+    /// Data directory used to place the file (the file may name another one).
+    pub data_dir: PathBuf,
+    /// Configuration file path.
+    pub config: PathBuf,
+}
+
+/// Decides where the configuration file is: `--config`, `SATWEBRECEIVER_CONFIG`, or
+/// `<data directory>/satwebreceiver.json`, where the data directory is `--data-dir`,
+/// `SATWEBRECEIVER_DATA_DIR` or `data`. Paths may be relative.
+#[must_use]
+pub fn locate(cli: &CommandLine, env: &Environment) -> Locations {
+    let data_dir = cli
+        .data_dir
+        .clone()
+        .or_else(|| env.get(env_names::DATA_DIR).map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_DATA_DIR));
+    let config = cli
+        .config
+        .clone()
+        .or_else(|| env.get(env_names::CONFIG).map(PathBuf::from))
+        .unwrap_or_else(|| data_dir.join(DEFAULT_CONFIG_FILE));
+    Locations { data_dir, config }
+}
+
+/// Reads the file without modifying it. `Ok(None)` when it does not exist.
+///
+/// # Errors
+/// Returns an error when the file is unreadable, too large or not valid UTF-8.
+pub fn read_file(path: &Path) -> Result<Option<String>, ConfigError> {
+    let read_error = |source| ConfigError::Read {
+        path: path.to_path_buf(),
+        source,
+    };
+    let file = match fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(read_error(error)),
+    };
+    let mut bytes = Vec::new();
+    // One byte more than the limit tells "too large" apart from "exactly the limit".
+    file.take(MAX_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(read_error)?;
+    if bytes.len() as u64 > MAX_FILE_BYTES {
+        return Err(ConfigError::TooLarge {
+            path: path.to_path_buf(),
+            limit: MAX_FILE_BYTES,
+        });
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| ConfigError::Malformed {
+            path: path.to_path_buf(),
+            line: 0,
+            column: 0,
+            reason: "the content is not valid UTF-8".to_owned(),
+        })
+}
+
+/// Everything [`load`] needs.
+#[derive(Debug, Clone, Copy)]
+pub struct LoadInput<'a> {
+    /// File content, `None` when the file does not exist.
+    pub file: Option<&'a str>,
+    /// File path, for messages and as the base of a relative `general.dataDir`.
+    pub path: &'a Path,
+    /// Command line.
+    pub cli: &'a CommandLine,
+    /// Environment snapshot.
+    pub env: &'a Environment,
+}
+
+/// Computes the effective settings.
+///
+/// # Errors
+/// Returns an error for a malformed file, a newer schema version or an invalid value; the
+/// message names the file and position, or the key and the accepted values.
+pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
+    let mut notes = Vec::new();
+    let document = if let Some(text) = input.file {
+        Some(parse_document(input.path, text)?)
+    } else {
+        notes.push(note(
+            Severity::Info,
+            format!(
+                "configuration file {} not found, using defaults",
+                input.path.display()
+            ),
+        ));
+        None
+    };
+    let general = section(
+        input.path,
+        document.as_ref(),
+        "general",
+        &mut notes,
+        &["dataDir", "logLevel"],
+    )?;
+    let network = section(
+        input.path,
+        document.as_ref(),
+        "network",
+        &mut notes,
+        &["listenAddress", "port"],
+    )?;
+    for name in input.env.unknown_names() {
+        notes.push(note(
+            Severity::Warning,
+            format!("unknown environment variable {name} ignored"),
+        ));
+    }
+
+    let defaults = Settings::default();
+    let mut settings = defaults.clone();
+    let mut origins = Vec::new();
+
+    let (value, origin) = pick(
+        "general.dataDir",
+        input
+            .cli
+            .data_dir
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned()),
+        input.env.get(env_names::DATA_DIR),
+        env_names::DATA_DIR,
+        general.and_then(|g| g.get("dataDir")),
+        |v| v.as_str().map(str::to_owned).ok_or("a text path"),
+        parse_path,
+    )?;
+    settings.general.data_dir =
+        data_dir_value(value, origin, input.path, defaults.general.data_dir.clone());
+    origins.push(("general.dataDir", origin));
+
+    let (value, origin) = pick(
+        "general.logLevel",
+        None,
+        input.env.get(env_names::LOG_LEVEL),
+        env_names::LOG_LEVEL,
+        general.and_then(|g| g.get("logLevel")),
+        |v| v.as_str().map(str::to_owned).ok_or("a text level"),
+        parse_level,
+    )?;
+    settings.general.log_level = value.unwrap_or(defaults.general.log_level);
+    origins.push(("general.logLevel", origin));
+
+    let (value, origin) = pick(
+        "network.listenAddress",
+        None,
+        input.env.get(env_names::LISTEN_ADDRESS),
+        env_names::LISTEN_ADDRESS,
+        network.and_then(|n| n.get("listenAddress")),
+        |v| v.as_str().map(str::to_owned).ok_or("a text IP address"),
+        parse_address,
+    )?;
+    settings.network.listen_address = value.unwrap_or(defaults.network.listen_address);
+    origins.push(("network.listenAddress", origin));
+
+    let (value, origin) = pick(
+        "network.port",
+        None,
+        input.env.get(env_names::PORT),
+        env_names::PORT,
+        network.and_then(|n| n.get("port")),
+        |v| v.as_u64().map(|n| n.to_string()).ok_or("an integer"),
+        parse_port,
+    )?;
+    settings.network.port = value.unwrap_or(defaults.network.port);
+    origins.push(("network.port", origin));
+
+    Ok(Loaded {
+        settings,
+        origins,
+        notes,
+    })
+}
+
+/// Data directory from the winning value; a relative path from the file is relative to the file.
+fn data_dir_value(value: Option<String>, origin: Origin, file: &Path, default: PathBuf) -> PathBuf {
+    match (value, origin) {
+        (Some(text), Origin::File) => {
+            let path = PathBuf::from(text);
+            if path.is_absolute() {
+                path
+            } else {
+                file.parent().unwrap_or(Path::new("")).join(path)
+            }
+        }
+        (Some(text), _) => PathBuf::from(text),
+        (None, _) => default,
+    }
+}
+
+fn note(severity: Severity, message: String) -> Note {
+    Note { severity, message }
+}
+
+fn parse_document(path: &Path, text: &str) -> Result<Map<String, Value>, ConfigError> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let malformed = |line, column, reason: String| ConfigError::Malformed {
+        path: path.to_path_buf(),
+        line,
+        column,
+        reason,
+    };
+    let value: Value =
+        serde_json::from_str(text).map_err(|e| malformed(e.line(), e.column(), e.to_string()))?;
+    let Value::Object(map) = value else {
+        return Err(malformed(
+            1,
+            1,
+            "the top level must be an object".to_owned(),
+        ));
+    };
+    match map.get("schemaVersion") {
+        None => {}
+        Some(version) => match version.as_u64() {
+            Some(found) if found > SCHEMA_VERSION => {
+                return Err(ConfigError::UnsupportedVersion {
+                    path: path.to_path_buf(),
+                    found,
+                    supported: SCHEMA_VERSION,
+                });
+            }
+            Some(found) if found >= 1 => {}
+            _ => {
+                return Err(malformed(
+                    0,
+                    0,
+                    "`schemaVersion` must be a positive integer".to_owned(),
+                ));
+            }
+        },
+    }
+    Ok(map)
+}
+
+/// Returns the object of a section, noting unknown keys. Other sections are ignored.
+fn section<'a>(
+    path: &Path,
+    document: Option<&'a Map<String, Value>>,
+    name: &str,
+    notes: &mut Vec<Note>,
+    known: &[&str],
+) -> Result<Option<&'a Map<String, Value>>, ConfigError> {
+    let Some(value) = document.and_then(|d| d.get(name)) else {
+        if document.is_some() {
+            notes.push(note(
+                Severity::Info,
+                format!("section `{name}` missing, using defaults"),
+            ));
+        }
+        return Ok(None);
+    };
+    let Value::Object(map) = value else {
+        return Err(ConfigError::Malformed {
+            path: path.to_path_buf(),
+            line: 0,
+            column: 0,
+            reason: format!("section `{name}` must be an object"),
+        });
+    };
+    for key in map.keys().filter(|k| !known.contains(&k.as_str())) {
+        notes.push(note(
+            Severity::Warning,
+            format!("unknown key `{name}.{}` ignored", shorten(key)),
+        ));
+    }
+    Ok(Some(map))
+}
+
+fn shorten(text: &str) -> String {
+    let mut cut: String = text.chars().take(MAX_ECHO_CHARS).collect();
+    if text.chars().count() > MAX_ECHO_CHARS {
+        cut.push_str("...");
+    }
+    cut
+}
+
+fn invalid(key: &'static str, source_name: String, found: &str, accepted: &str) -> ConfigError {
+    ConfigError::InvalidValue {
+        key,
+        source_name,
+        found: shorten(found),
+        accepted: accepted.to_owned(),
+    }
+}
+
+/// Resolves one setting by precedence and validates the winning value.
+fn pick<T>(
+    key: &'static str,
+    cli: Option<String>,
+    env: Option<&str>,
+    env_name: &str,
+    file: Option<&Value>,
+    file_text: impl Fn(&Value) -> Result<String, &'static str>,
+    parse: impl Fn(&str) -> Result<T, &'static str>,
+) -> Result<(Option<T>, Origin), ConfigError> {
+    if let Some(text) = cli {
+        let value = parse(&text).map_err(|a| invalid(key, "command line".to_owned(), &text, a))?;
+        return Ok((Some(value), Origin::CommandLine));
+    }
+    if let Some(text) = env {
+        let value = parse(text)
+            .map_err(|a| invalid(key, format!("environment variable {env_name}"), text, a))?;
+        return Ok((Some(value), Origin::Environment));
+    }
+    if let Some(json) = file {
+        let text = file_text(json)
+            .map_err(|a| invalid(key, "configuration file".to_owned(), &json.to_string(), a))?;
+        let value =
+            parse(&text).map_err(|a| invalid(key, "configuration file".to_owned(), &text, a))?;
+        return Ok((Some(value), Origin::File));
+    }
+    Ok((None, Origin::Default))
+}
+
+fn parse_path(text: &str) -> Result<String, &'static str> {
+    if text.is_empty() || text.len() > MAX_PATH_BYTES || text.contains('\0') {
+        return Err("a non-empty path of at most 4096 bytes without NUL");
+    }
+    Ok(text.to_owned())
+}
+
+fn parse_level(text: &str) -> Result<LogLevel, &'static str> {
+    LogLevel::parse(text).ok_or("error, warning, information, debug or trace")
+}
+
+fn parse_address(text: &str) -> Result<IpAddr, &'static str> {
+    text.parse()
+        .map_err(|_| "an IPv4 or IPv6 address, for example 127.0.0.1")
+}
+
+fn parse_port(text: &str) -> Result<u16, &'static str> {
+    match text.parse::<u16>() {
+        Ok(port) if port >= 1 => Ok(port),
+        _ => Err("an integer from 1 to 65535"),
+    }
+}

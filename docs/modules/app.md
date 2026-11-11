@@ -7,14 +7,14 @@ creates, connects, starts and stops them ([modules.md](../architecture/modules.m
 
 1. Parse arguments (`--version` and `--help` print and exit with code 0; a malformed command line
    prints the usage text to standard error and exits with code 2).
-2. Resolve paths and prepare the data directory (failures go to standard error, logging does not exist yet), then initialize logging (`swr_logging::init`): console plus files in `<data directory>/logs`.
-3. Emit the startup
+2. Locate and load the configuration (`swr-config`, read-only; see [configuration.md](../operations/configuration.md)): command line, environment, file, default. A failure prints the message to standard error and exits with code 3.
+   Then prepare the data directory (failures go to standard error, logging does not exist yet) and initialize logging (`swr_logging::init`) with the configured level: console plus files in `<data directory>/logs`.
+3. Log the configuration notes and every effective setting with its origin, then emit the startup
    banner as log events: name, version, operating system, architecture (compile-time values), process
    identifier, configuration path, data directory, and every module with layer and state. No secret
    appears in it.
 5. Start the Tokio runtime ([threading.md](../architecture/threading.md)).
 6. Register the termination signal handlers.
-7. Load the configuration (entry point filled by task 017; not implemented yet).
 8. Start the services in order, then log `ready`.
 9. Wait for a termination signal.
 
@@ -35,8 +35,8 @@ shutdown.
 
 | Argument | Meaning | Default |
 |---|---|---|
-| `--config <PATH>`, `--config=<PATH>` | Configuration file | `<data directory>/satwebreceiver.json` |
-| `--data-dir <PATH>`, `--data-dir=<PATH>` | Data directory | `data` under the working directory |
+| `--config <PATH>`, `--config=<PATH>` | Configuration file (or `SATWEBRECEIVER_CONFIG`) | `<data directory>/satwebreceiver.json` |
+| `--data-dir <PATH>`, `--data-dir=<PATH>` | Data directory (or `SATWEBRECEIVER_DATA_DIR`, or `general.dataDir` in the file) | `data` under the working directory |
 | `-V`, `--version` | Print name and version | |
 | `-h`, `--help` | Print the usage text | |
 
@@ -53,7 +53,7 @@ Defined once in `crates/app/src/exit.rs`; a stable contract for service managers
 | 0 | Clean stop, `--version`, `--help` |
 | 1 | Unexpected fatal error |
 | 2 | Usage error |
-| 3 | Invalid or unreadable configuration (returned from task 017 on) |
+| 3 | Invalid or unreadable configuration file, or invalid value |
 | 4 | Startup failure: data directory, runtime, signal handlers or a service |
 | 5 | Forced or timed-out shutdown |
 

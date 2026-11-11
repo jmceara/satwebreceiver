@@ -4,11 +4,23 @@
 //!
 //! Exclusive resource: the `satwebreceiver.json` file (the only reader and writer).
 //!
-//! Not implemented yet: the crate only reports its module descriptor.
+//! Delivered so far: read-only loading of the General and Network sections with defaults,
+//! environment and command-line overrides, and origin tracking. The complete schema, validation
+//! rules, writing, recovery and backup belong to later tasks.
 
 mod error;
+mod loader;
+mod settings;
 
 pub use error::{ConfigError, ERROR_CODES};
+pub use loader::{
+    CommandLine, ENV_PREFIX, Environment, LoadInput, Locations, MAX_FILE_BYTES, SCHEMA_VERSION,
+    env_names, load, locate, read_file,
+};
+pub use settings::{
+    DEFAULT_CONFIG_FILE, DEFAULT_DATA_DIR, DEFAULT_PORT, General, Loaded, LogLevel, Network, Note,
+    Origin, Settings, Severity,
+};
 
 use swr_core::{ModuleDescriptor, StandardState};
 
@@ -19,7 +31,7 @@ pub fn descriptor() -> ModuleDescriptor {
         "swr-config",
         "Configuration Manager",
         1,
-        StandardState::NotImplemented,
+        StandardState::Available,
     )
 }
 
@@ -28,10 +40,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn descriptor_reports_not_implemented() {
+    fn descriptor_reports_available() {
         let d = descriptor();
         assert_eq!(d.id(), "swr-config");
         assert_eq!(d.layer(), 1);
-        assert_eq!(d.state(), &StandardState::NotImplemented);
+        assert_eq!(d.state(), &StandardState::Available);
     }
 }

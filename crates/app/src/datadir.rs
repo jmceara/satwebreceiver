@@ -7,11 +7,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Default data directory, relative to the working directory.
-pub const DEFAULT_DATA_DIR: &str = "data";
-/// Default configuration file name, inside the data directory.
-pub const DEFAULT_CONFIG_FILE: &str = "satwebreceiver.json";
-
 const PROBE_FILE: &str = ".write-probe";
 
 /// Failure to prepare the data directory.
@@ -45,17 +40,12 @@ pub struct Paths {
     pub config: PathBuf,
 }
 
-/// Resolves both paths to absolute paths without touching the file system.
+/// Makes a path absolute against the working directory without touching the file system.
 ///
 /// # Errors
 /// Returns an error when the working directory is needed and cannot be read.
-pub fn resolve(data_dir: Option<&Path>, config: Option<&Path>) -> io::Result<Paths> {
-    let data_dir = std::path::absolute(data_dir.unwrap_or(Path::new(DEFAULT_DATA_DIR)))?;
-    let config = match config {
-        Some(path) => std::path::absolute(path)?,
-        None => data_dir.join(DEFAULT_CONFIG_FILE),
-    };
-    Ok(Paths { data_dir, config })
+pub fn absolute(path: &Path) -> io::Result<PathBuf> {
+    std::path::absolute(path)
 }
 
 /// Creates the data directory when missing (owner and group only on Unix) and checks that it is
@@ -96,18 +86,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_are_absolute_and_config_lives_in_data_dir() {
-        let paths = resolve(None, None).unwrap();
-        assert!(paths.data_dir.is_absolute());
-        assert!(paths.data_dir.ends_with(DEFAULT_DATA_DIR));
-        assert_eq!(paths.config, paths.data_dir.join(DEFAULT_CONFIG_FILE));
-    }
-
-    #[test]
-    fn explicit_paths_are_made_absolute() {
-        let paths = resolve(Some(Path::new("d")), Some(Path::new("c.json"))).unwrap();
-        assert!(paths.data_dir.is_absolute() && paths.config.is_absolute());
-        assert!(paths.config.ends_with("c.json"));
+    fn relative_paths_become_absolute() {
+        assert!(absolute(Path::new("d")).unwrap().is_absolute());
+        assert!(absolute(Path::new("d")).unwrap().ends_with("d"));
     }
 
     #[test]

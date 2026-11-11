@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Behavior of the read-only configuration loader.
+
+// Test helpers outside `#[test]` functions may unwrap and panic; sizes here are small.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::cast_possible_truncation)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use swr_config::{
+    CommandLine, ConfigError, Environment, LoadInput, Loaded, LogLevel, Origin, Severity,
+    env_names, load, locate, read_file,
+};
+
+const FILE: &str = "/cfg/satwebreceiver.json";
+
+fn env(pairs: &[(&str, &str)]) -> Environment {
+    Environment::from_pairs(
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned())),
+    )
+}
+
+fn run(file: Option<&str>, cli: &CommandLine, env: &Environment) -> Result<Loaded, ConfigError> {
+    load(&LoadInput {
+        file,
+        path: Path::new(FILE),
+        cli,
+        env,
+    })
+}
+
+fn from_file(text: &str) -> Result<Loaded, ConfigError> {
+    run(Some(text), &CommandLine::default(), &Environment::default())
+}
+
+#[test]
+fn missing_file_uses_defaults_and_says_so() {
+    let loaded = run(None, &CommandLine::default(), &Environment::default()).unwrap();
+    assert_eq!(
+        loaded.settings.network.listen_address.to_string(),
+        "127.0.0.1"
+    );
+    assert_eq!(loaded.settings.network.port, 8787);
+    assert_eq!(loaded.settings.general.log_level, LogLevel::Information);
+    assert!(loaded.origins.iter().all(|(_, o)| *o == Origin::Default));
+    assert!(
+        loaded
+            .notes
+            .iter()
+            .any(|n| n.message.contains("using defaults"))
+    );
+}
+
+#[test]
+fn only_general_only_network_both_and_other_sections() {
+    let general = from_file(r#"{"general": {"logLevel": "debug"}}"#).unwrap();
+    assert_eq!(general.settings.general.log_level, LogLevel::Debug);
+    assert_eq!(general.settings.network.port, 8787);
+    assert_eq!(general.origin("general.logLevel"), Some(Origin::File));
+    assert_eq!(general.origin("network.port"), Some(Origin::Default));
+
+    let network = from_file(r#"{"network": {"listenAddress": "::1", "port": 9000}}"#).unwrap();
+    assert_eq!(network.settings.network.listen_address.to_string(), "::1");
+    assert_eq!(network.settings.network.port, 9000);
+
+    let all = from_file(
+        r#"{"schemaVersion": 1,
+            "general": {"dataDir": "/var/swr", "logLevel": "warning"},
+            "network": {"port": 1},
+            "interface": {}, "security": {}, "sdr": {}, "satellites": {}, "antenna": {},
+            "pipelines": {}, "processing": {}, "storage": {}, "images": {}, "monitoring": {},
+            "plugins": {}}"#,
+    )
+    .unwrap();
+    assert_eq!(all.settings.general.data_dir, PathBuf::from("/var/swr"));
+    assert_eq!(all.settings.network.port, 1);
+    assert!(
+        all.notes.iter().all(|n| n.severity != Severity::Warning),
+        "{:?}",
+        all.notes
+    );
+}
+
+#[test]
+fn precedence_is_command_line_environment_file_default() {
+    let file = r#"{"general": {"dataDir": "from-file"}, "network": {"port": 1111}}"#;
+    let no_cli = CommandLine::default();
+
+    let loaded = run(Some(file), &no_cli, &Environment::default()).unwrap();
+    assert_eq!(loaded.origin("network.port"), Some(Origin::File));
+    assert_eq!(loaded.settings.network.port, 1111);
+
+    let with_env = env(&[(env_names::PORT, "2222"), (env_names::DATA_DIR, "from-env")]);
+    let loaded = run(Some(file), &no_cli, &with_env).unwrap();
+    assert_eq!(loaded.settings.network.port, 2222);
+    assert_eq!(loaded.origin("network.port"), Some(Origin::Environment));
+    assert_eq!(loaded.settings.general.data_dir, PathBuf::from("from-env"));
+
+    let cli = CommandLine {
+        data_dir: Some(PathBuf::from("from-cli")),
+        config: None,
+    };
+    let loaded = run(Some(file), &cli, &with_env).unwrap();
+    assert_eq!(loaded.settings.general.data_dir, PathBuf::from("from-cli"));
+    assert_eq!(loaded.origin("general.dataDir"), Some(Origin::CommandLine));
+}
+
+#[test]
+fn relative_data_dir_from_the_file_is_relative_to_the_file() {
+    let loaded = from_file(r#"{"general": {"dataDir": "store"}}"#).unwrap();
+    assert_eq!(
+        loaded.settings.general.data_dir,
+        Path::new("/cfg").join("store")
+    );
+}
+
+#[test]
+fn every_setting_has_an_environment_variable() {
+    let vars = env(&[
+        (env_names::LOG_LEVEL, "TRACE"),
+        (env_names::LISTEN_ADDRESS, "0.0.0.0"),
+        (env_names::PORT, "65535"),
+    ]);
+    let loaded = run(None, &CommandLine::default(), &vars).unwrap();
+    assert_eq!(loaded.settings.general.log_level, LogLevel::Trace);
+    assert_eq!(
+        loaded.settings.network.listen_address.to_string(),
+        "0.0.0.0"
+    );
+    assert_eq!(loaded.settings.network.port, 65535);
+}
+
+fn invalid_key(result: Result<Loaded, ConfigError>) -> (&'static str, String) {
+    match result {
+        Err(ConfigError::InvalidValue {
+            key, source_name, ..
+        }) => (key, source_name),
+        other => panic!("expected an invalid value, got {other:?}"),
+    }
+}
+
+#[test]
+fn invalid_values_name_the_key_and_the_accepted_values() {
+    for bad in ["0", "65536", "-1", "abc", ""] {
+        let (key, _) = invalid_key(run(
+            None,
+            &CommandLine::default(),
+            &env(&[(env_names::PORT, bad)]),
+        ));
+        assert_eq!(key, "network.port", "{bad}");
+    }
+    let (key, source) = invalid_key(from_file(r#"{"network": {"listenAddress": "localhost"}}"#));
+    assert_eq!(
+        (key, source.as_str()),
+        ("network.listenAddress", "configuration file")
+    );
+    let (key, _) = invalid_key(from_file(r#"{"general": {"logLevel": "loud"}}"#));
+    assert_eq!(key, "general.logLevel");
+    let (key, _) = invalid_key(from_file(r#"{"network": {"port": "8787"}}"#));
+    assert_eq!(key, "network.port");
+    let (key, _) = invalid_key(from_file(r#"{"general": {"dataDir": ""}}"#));
+    assert_eq!(key, "general.dataDir");
+    let (_, source) = invalid_key(run(
+        None,
+        &CommandLine::default(),
+        &env(&[(env_names::LOG_LEVEL, "x")]),
+    ));
+    assert!(source.contains(env_names::LOG_LEVEL));
+    let message = invalid_key_message(r#"{"network": {"port": 70000}}"#);
+    assert!(message.contains("network.port") && message.contains("1 to 65535"));
+}
+
+fn invalid_key_message(text: &str) -> String {
+    from_file(text).unwrap_err().to_string()
+}
+
+#[test]
+fn malformed_input_is_rejected_with_a_position() {
+    for text in [
+        "",
+        "   ",
+        "{",
+        "[1,2]",
+        "42",
+        "null",
+        "{\"general\": 5}",
+        "{\"network\": []}",
+    ] {
+        let error = from_file(text).unwrap_err();
+        assert!(
+            matches!(error, ConfigError::Malformed { .. }),
+            "{text}: {error}"
+        );
+        assert!(error.to_string().contains("satwebreceiver.json"));
+    }
+    let error = from_file("{\n  \"general\": ,\n}").unwrap_err();
+    assert!(error.to_string().contains("line 2"), "{error}");
+}
+
+#[test]
+fn newer_schema_version_is_refused_and_bad_version_is_malformed() {
+    let error = from_file(r#"{"schemaVersion": 2}"#).unwrap_err();
+    assert!(matches!(
+        error,
+        ConfigError::UnsupportedVersion {
+            found: 2,
+            supported: 1,
+            ..
+        }
+    ));
+    assert!(matches!(
+        from_file(r#"{"schemaVersion": "1"}"#),
+        Err(ConfigError::Malformed { .. })
+    ));
+    assert!(matches!(
+        from_file(r#"{"schemaVersion": 0}"#),
+        Err(ConfigError::Malformed { .. })
+    ));
+}
+
+#[test]
+fn unknown_keys_and_variables_are_warnings_not_failures() {
+    let vars = env(&[("SATWEBRECEIVER_NOT_A_SETTING", "1")]);
+    let loaded = run(
+        Some(r#"{"general": {"colour": "blue"}, "network": {"port": 8000}}"#),
+        &CommandLine::default(),
+        &vars,
+    )
+    .unwrap();
+    let warnings: Vec<_> = loaded
+        .notes
+        .iter()
+        .filter(|n| n.severity == Severity::Warning)
+        .map(|n| n.message.as_str())
+        .collect();
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert!(warnings.iter().any(|m| m.contains("general.colour")));
+    assert!(
+        warnings
+            .iter()
+            .any(|m| m.contains("SATWEBRECEIVER_NOT_A_SETTING"))
+    );
+}
+
+#[test]
+fn byte_order_mark_is_accepted() {
+    let loaded = from_file("\u{feff}{\"network\": {\"port\": 5}}").unwrap();
+    assert_eq!(loaded.settings.network.port, 5);
+}
+
+#[test]
+fn locations_follow_the_documented_order() {
+    let none = locate(&CommandLine::default(), &Environment::default());
+    assert_eq!(none.data_dir, PathBuf::from("data"));
+    assert_eq!(none.config, Path::new("data").join("satwebreceiver.json"));
+
+    let from_env = locate(
+        &CommandLine::default(),
+        &env(&[(env_names::DATA_DIR, "d"), (env_names::CONFIG, "c.json")]),
+    );
+    assert_eq!(
+        (from_env.data_dir, from_env.config),
+        (PathBuf::from("d"), PathBuf::from("c.json"))
+    );
+
+    let cli = CommandLine {
+        data_dir: Some(PathBuf::from("x")),
+        config: None,
+    };
+    let from_cli = locate(&cli, &env(&[(env_names::DATA_DIR, "d")]));
+    assert_eq!(from_cli.config, Path::new("x").join("satwebreceiver.json"));
+}
+
+#[test]
+fn reading_never_modifies_the_file_and_limits_its_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("satwebreceiver.json");
+    let content = br#"{"network": {"port": 4000}}"#;
+    fs::write(&path, content).unwrap();
+    let before = fs::metadata(&path).unwrap().modified().unwrap();
+    let text = read_file(&path).unwrap().unwrap();
+    from_file(&text).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), content);
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), before);
+
+    assert_eq!(read_file(&dir.path().join("missing.json")).unwrap(), None);
+
+    let big = dir.path().join("big.json");
+    fs::write(&big, vec![b' '; (swr_config::MAX_FILE_BYTES + 1) as usize]).unwrap();
+    assert!(matches!(read_file(&big), Err(ConfigError::TooLarge { .. })));
+
+    let binary = dir.path().join("bin.json");
+    fs::write(&binary, [0xff, 0xfe, 0x00]).unwrap();
+    assert!(matches!(
+        read_file(&binary),
+        Err(ConfigError::Malformed { .. })
+    ));
+
+    assert!(matches!(
+        read_file(dir.path()),
+        Err(ConfigError::Read { .. })
+    ));
+}
+
+/// Deterministic pseudo-random inputs: the loader must never panic and must stay fast.
+#[test]
+fn arbitrary_input_never_panics() {
+    let seed_doc = r#"{"schemaVersion":1,"general":{"dataDir":"d","logLevel":"debug"},"network":{"listenAddress":"::1","port":80}}"#;
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    let started = std::time::Instant::now();
+    for _ in 0..5000 {
+        let mut bytes = seed_doc.as_bytes().to_vec();
+        for _ in 0..(next() % 6) {
+            let at = (next() as usize) % bytes.len();
+            match next() % 3 {
+                0 => bytes[at] = (next() % 256) as u8,
+                1 => {
+                    bytes.remove(at);
+                }
+                _ => bytes.insert(at, (next() % 128) as u8),
+            }
+        }
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let _ = from_file(&text);
+        let random: String = (0..(next() % 64))
+            .map(|_| char::from((next() % 128) as u8))
+            .collect();
+        let _ = from_file(&random);
+        let _ = run(
+            None,
+            &CommandLine::default(),
+            &env(&[
+                (env_names::PORT, &random),
+                (env_names::LISTEN_ADDRESS, &random),
+            ]),
+        );
+    }
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
+}

@@ -314,7 +314,9 @@ dependencies = [
 name = "swr-config"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "swr-core",
+ "tempfile",
  "thiserror",
 ]
 
