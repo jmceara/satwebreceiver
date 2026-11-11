@@ -92,11 +92,14 @@ response carries the header `X-Request-Id` with the same identifier, which also 
 Protocol-level errors produced by `swr-api` itself use these statuses and codes: unknown API path
 404 `api.not_found`; wrong method 405 `api.method_not_allowed`; body over the limit 413
 `api.body_too_large`; unsupported media type 415 `api.unsupported_media_type`; malformed body 400
-`api.malformed_body`; missing `If-Match` 428 `api.precondition_required`.
+`api.malformed_body`; missing `If-Match` 428 `api.precondition_required`; `Host` not allowed 421
+`api.host_not_allowed`; `Origin` missing or not allowed 403 `api.origin_not_allowed`
+([../security/network-security.md](../security/network-security.md#host-and-origin-checks)).
 
 ### Authentication
 
-Session cookie, defined by the authentication tasks (milestone M4). Until they exist, the server
+Session cookie, implemented by the authentication tasks (milestone M4); design in
+[../security/authentication.md](../security/authentication.md). Until they exist, the server
 listens on loopback only ([../security/baseline.md](../security/baseline.md#network)). Endpoints
 that stay public are listed as such in the endpoint reference.
 

@@ -1,64 +1,89 @@
 # Security baseline
 
-Controls that apply from the first batch of code. Phase 12 deepens them; it does not introduce them.
-Initial version: task 008 adds the threat model and the hardening documents.
+Controls that are mandatory for the project. Each control has an identifier, used by the
+[threat model](threat-model.md), and the milestone from which it is **required**: the first task in
+that milestone touching the area implements it, and later tasks may not regress it. Phase 12
+(milestones M4 and M8) deepens the controls; it does not introduce them.
+
+| Required from | Meaning |
+|---|---|
+| M1 | Phases 1 and 2: the first server, configuration, logs and frontend (tasks 011–034) |
+| M1-decoder | First task that parses data from the air or from an uploaded file |
+| M4 | Authentication, authorization, sessions, REST/WebSocket security, network hardening (tasks 116–124, 173) |
+| M8 | Security tests and remaining hardening (task 125 onward) |
+| M10 | Packaging and installation (tasks 139–140) |
 
 ## Network
 
-- The initial configuration listens on a local address only (`127.0.0.1`).
-- Remote access requires explicit configuration by the operator and active authentication. The
-  system does not start exposed on the network without authentication configured.
-- Support for HTTPS and for secure remote access mechanisms (reverse proxy, VPN, tunnel) is planned.
-- No administrative interface is exposed without protection.
+| ID | Control | Required from |
+|---|---|---|
+| NET-1 | The default configuration listens on loopback only (`127.0.0.1`) | M1 |
+| NET-2 | A non-loopback listen address is rejected by configuration validation until authentication exists; afterwards it requires authentication active and an administrator account ([network-security](network-security.md#listening-and-remote-access)) | M1 (rejection), M4 (conditions) |
+| NET-3 | `Host` header allow-list on every request (DNS rebinding protection) | M1 |
+| NET-4 | No CORS: no `Access-Control-Allow-*` headers; state-changing requests and the WebSocket handshake require an `Origin` from the allow-list | M1 |
+| NET-5 | Security headers on every response ([network-security](network-security.md#security-headers)) | M1 |
+| NET-6 | HTTPS: native TLS with an operator-provided certificate, or a reverse proxy; forwarded headers trusted only from configured proxies; HSTS only over HTTPS | M4 |
+| NET-7 | No administrative interface or endpoint is exposed without authentication | M4 |
 
 ## REST API
 
-- Validation of all inputs, with explicit types and limits.
-- Authentication and authorization on all endpoints, except the strictly public and documented ones.
-- Limits on request size and on request rate (rate limiting).
-- Errors return a safe message, with no internal details; the detail goes to the log.
-- Sessions are managed securely (expiration, invalidation on sign-out, cookies with secure
-  attributes).
+| ID | Control | Required from |
+|---|---|---|
+| API-1 | Validation of all inputs, with explicit types and limits | M1 |
+| API-2 | Authentication and authorization on all endpoints, except the strictly public and documented ones | M4 |
+| API-3 | Request body size limit (64 KiB default) and request timeouts | M1 |
+| API-4 | Request rate limiting; sign-in throttling per account and per client address | M4 |
+| API-5 | Errors return a safe message with no internal details; the detail goes to the log | M1 |
+| API-6 | Request bodies require `application/json` (forces a CORS preflight for cross-site requests) | M1 |
+
+## Sessions and credentials
+
+| ID | Control | Required from |
+|---|---|---|
+| AUTH-1 | Passwords stored only as Argon2id hashes ([authentication](authentication.md#passwords)) | M4 |
+| AUTH-2 | Credentials in a dedicated store with owner-only permissions, never in `satwebreceiver.json`, the repository or logs ([ADR-015](../architecture/decisions/ADR-015-credential-storage.md)) | M1 (nothing secret in JSON or logs), M4 (store) |
+| AUTH-3 | Sessions: random 256-bit token, stored hashed, `HttpOnly` + `SameSite=Strict` cookie (`Secure` over HTTPS), idle and absolute expiration, invalidation on sign-out and on password or role change | M4 |
+| AUTH-4 | First access requires a one-time setup token available only to whoever controls the host | M4 |
+| AUTH-5 | WebSocket: session validated at the handshake and periodically; authorization per channel at subscription | M4 |
+| AUTH-6 | Security events (sign-in, failure, lockout, user and role changes) logged without secrets | M4 |
 
 ## WebSocket
 
-Authentication and authorization on connection; message validation; message size limit; connection
-limit; disconnection handling; protection against abuse; bounded queue per client.
+| ID | Control | Required from |
+|---|---|---|
+| WS-1 | Message validation and size limit (16 KiB) | M1 |
+| WS-2 | Connection limit, subscription limit and bounded outgoing queue per client ([api-conventions](../architecture/api-conventions.md#limits-and-closing)) | M1 |
+| WS-3 | Repeated invalid messages close the connection (1008) | M1 |
 
-## Files and commands
+## Files, commands and untrusted data
 
-- Protection against path traversal: every path coming from outside is normalized and confined to
-  the configured data directories.
-- Protection against command injection: the application does not build shell commands with external
-  data.
-- Files received and sent (backup restore, IQ import) are validated for type, size and content
-  before use.
-- Data coming from the air is untrusted input: packet parsers and LRIT/HRIT file parsers validate
-  sizes and limits, and are fuzz targets.
-
-## Secrets and credentials
-
-- Passwords and secrets are never in plain text in `satwebreceiver.json`, in the repository or in
-  logs.
-- Passwords are stored only as a hash produced by an algorithm designed for passwords; credential
-  storage is separate, with restricted permissions.
-- Logs do not record passwords, tokens or sensitive information.
+| ID | Control | Required from |
+|---|---|---|
+| FILE-1 | Path traversal protection: every external path is normalized and confined to the configured data directories | M1 |
+| FILE-2 | No shell commands built with external data; no external process is started with operator input | M1 |
+| FILE-3 | Uploaded files (backup restore, IQ import) are validated for type, size and content before use | First upload task |
+| FILE-4 | Data from the air is untrusted: parsers validate every size and limit, never panic, and are fuzz targets | M1-decoder |
+| FILE-5 | Reference data and recordings are verified against their SHA-256 before use ([reference-data](../development/reference-data.md#large-files)) | M1 |
 
 ## Operation
 
-- Least privilege: the service does not run as administrator; access to the SDR is granted by a
-  device permission rule.
-- Configuration and credential files have restricted permissions.
-- Resource limits: queues, connections, log size and disk usage are bounded.
-- Backups and recovery after failures ([../requirements/backup.md](../requirements/backup.md)).
-- Received files are never deleted without an explicit, configured retention policy.
+| ID | Control | Required from |
+|---|---|---|
+| OPS-1 | Least privilege: the service never runs as root/Administrator; SDR access through a device permission rule ([hardening](hardening.md)) | M1 (refuse root), M10 (service account and rules) |
+| OPS-2 | Configuration, credential and key files have owner-only permissions; checked at start-up | M1 (configuration), M4 (credentials) |
+| OPS-3 | Resource limits: queues, connections, log size and disk usage are bounded | M1 |
+| OPS-4 | Logs never contain passwords, tokens, session identifiers or secrets | M1 |
+| OPS-5 | Backups and recovery after failures ([../requirements/backup.md](../requirements/backup.md)) | M4 |
+| OPS-6 | Received files are never deleted without an explicit, configured retention policy | M1 |
 
 ## Dependencies
 
-Automatic audit (`cargo audit`, `cargo deny`, frontend package audit) in CI; known vulnerabilities
-are checked; abandoned libraries are avoided; updates are controlled.
+| ID | Control | Required from |
+|---|---|---|
+| DEP-1 | Automatic audit in CI (`cargo audit`, `cargo deny`, `npm audit`); pinned versions; committed lock files ([ci](../development/ci.md)) | M1 |
+| DEP-2 | Evaluation before adoption; no abandoned libraries; controlled updates ([standards](../development/standards.md#dependencies)) | M1 |
 
 ## Change rule
 
 Security settings are not modified without a justification recorded in the task. Relaxing a control
-on this page requires an ADR.
+on this page, or moving it to a later milestone, requires an ADR.

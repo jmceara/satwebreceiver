@@ -1,0 +1,72 @@
+# Hardening
+
+Initial version: process privileges, file permissions, USB device access and resource limits.
+Deepened in milestones M8 (tasks 122, 124) and M10 (packaging, tasks 139–140). Controls:
+[baseline](baseline.md#operation).
+
+## Unprivileged execution
+
+- **Linux:** the process refuses to start with effective user id 0 and exits with an error that
+  explains how to run it (from M1). Packages create a system user `satwebreceiver` with no login
+  shell and no home outside the data directory.
+- **Windows:** runs as a normal user or a dedicated service account, never as `LocalSystem`; an
+  elevated process logs a `Warning` at start-up.
+- The application never starts external processes with operator or received data (FILE-2) and
+  needs no capability beyond opening the USB device and its listen port (> 1024 by default).
+
+## File permissions
+
+| Item | Linux | Windows |
+|---|---|---|
+| Data directory | `0750`, owned by the service user | ACL: service account and Administrators |
+| `satwebreceiver.json` and its backups | `0600` | Same ACL |
+| Credential store, `setup-token`, TLS private key | `0600` | Same ACL |
+| Products, recordings, logs | `0640` files in `0750` directories | Same ACL |
+
+- Files are created with these modes (umask `077` for the credential store and keys); writes are
+  atomic (temporary file + rename in the same directory).
+- At start-up the service checks the credential store, the setup token and the TLS key; on Linux, a
+  file readable by group or others stops the start-up with a message naming the file and the fix.
+  The configuration file with wider permissions only produces a `Warning`, since it holds no
+  secret.
+- Paths from the configuration are canonicalized and must stay inside the configured data
+  directories (FILE-1).
+
+## USB device access
+
+Access is granted to the service user by a device rule, never by running as root.
+
+- **Linux:** a udev rule file installed by the package gives group `satwebreceiver` read/write
+  access to the supported devices, by USB vendor and product identifier. RTL-SDR also requires the
+  kernel DVB driver `dvb_usb_rtl28xxu` to be blacklisted. Identifiers verified on hardware in task
+  045.
+
+  | Device | Identifiers | Source (udev rules of the driver project, read 2026-11-10) |
+  |---|---|---|
+  | Airspy, Airspy Mini | `1d50:60a1` | `airspy/airspyone_host`, `airspy-tools/52-airspy.rules` |
+  | RTL-SDR | `0bda:2838`, `0bda:2832` | `osmocom/rtl-sdr`, `rtl-sdr.rules` |
+  | PlutoSDR | `0456:b673`, `2fa2:5a02` (DFU: `0456:b674`, `2fa2:5a32`) | `analogdevicesinc/plutosdr-fw`, `scripts/53-adi-plutosdr-usb.rules` |
+- **Windows:** the device uses the WinUSB driver (installed with Zadig for RTL-SDR and Airspy;
+  PlutoSDR with its own driver package). No elevated rights are needed after installation.
+- The Device Manager holds an exclusive claim on each opened device (no concurrent access from two
+  sessions of the application).
+
+## Service sandbox (Linux, M10)
+
+The systemd unit runs as `satwebreceiver` with `NoNewPrivileges=yes`, `ProtectSystem=strict`,
+`ProtectHome=yes`, `PrivateTmp=yes`, `ReadWritePaths=` the data directory, `RestrictAddressFamilies=`
+`AF_INET AF_INET6 AF_UNIX AF_NETLINK`, `DeviceAllow=char-usb_device rw` and
+`SupplementaryGroups=satwebreceiver`. Each option is verified with the device in task 140.
+
+## Resource limits
+
+- Queues, buffers and per-client structures are bounded ([data-flow](../architecture/data-flow.md));
+  connections and subscriptions per client are limited
+  ([api-conventions](../architecture/api-conventions.md#limits-and-closing)).
+- Logs rotate by size with a fixed number of files.
+- Disk guard: below a configured free-space threshold, recordings and new products stop with a
+  `Warning` state before the disk is full; nothing received is deleted to make room (OPS-6).
+- Uploads are streamed to a temporary file in the data directory with a size limit, never held
+  whole in memory.
+- Platform profiles bound worker counts and memory use on small hardware
+  ([../requirements/platforms.md](../requirements/platforms.md)).

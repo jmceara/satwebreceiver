@@ -2,11 +2,16 @@
 
 | Document | Purpose | Consult when |
 |---|---|---|
-| [baseline.md](baseline.md) | Controls that are mandatory since the foundation | In every task that exposes an API or handles files, credentials, network or logs |
+| [baseline.md](baseline.md) | Mandatory controls with identifiers and the milestone from which each is required | In every task that exposes an API or handles files, credentials, network or logs |
+| [threat-model.md](threat-model.md) | Assets, trust boundaries, threats and the controls that answer them | When adding a boundary, an input source or a control |
+| [authentication.md](authentication.md) | Roles, first access, password hashing, sessions, WebSocket authentication | When designing endpoints and channels; in the authentication tasks (M4) |
+| [network-security.md](network-security.md) | Listening, remote access, Host/Origin checks, CORS, security headers | When changing the server, its headers or its exposure |
+| [hardening.md](hardening.md) | Unprivileged execution, file permissions, USB access, service sandbox, resource limits | When creating files, packaging or accessing devices |
 
-Planned: `threat-model.md` (task 008); `hardening.md`, `authentication.md` and
-`network-security.md` (task 008 in an initial version; deepened in Phase 12, L106–L115).
+`authentication.md`, `network-security.md` and `hardening.md` are initial versions, completed by
+the tasks of milestones M4, M8 and M10.
 
 Related: persistence of secrets in
-[../architecture/decisions/ADR-006-persistence.md](../architecture/decisions/ADR-006-persistence.md);
+[../architecture/decisions/ADR-006-persistence.md](../architecture/decisions/ADR-006-persistence.md)
+and [ADR-015](../architecture/decisions/ADR-015-credential-storage.md);
 dependency audit in [../development/testing.md](../development/testing.md).

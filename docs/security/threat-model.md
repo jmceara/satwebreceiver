@@ -1,0 +1,76 @@
+# Threat model
+
+Assets, trust boundaries and threats of SatWebReceiver, with the controls of the
+[baseline](baseline.md) that answer them. Method: threats per boundary (STRIDE categories in
+brackets). Reviewed when a boundary, an asset or a control changes.
+
+## Assets
+
+| Asset | Why it matters |
+|---|---|
+| A1 Host | The service runs on the operator's machine (often a Raspberry Pi on a home network) |
+| A2 Reception continuity | Unattended reception is the purpose of the system; a pass lost is lost forever |
+| A3 Received products | Images and files; originals are never recoverable once lost |
+| A4 Credentials and sessions | Password hashes, session tokens, setup token, TLS private key |
+| A5 Configuration | Controls frequencies, devices, network exposure and storage paths |
+| A6 SDR hardware | Bias-T can power an LNA; wrong settings can damage equipment |
+| A7 Disk space | Shared with the host; exhaustion affects the whole machine |
+
+## Trust boundaries
+
+| ID | Boundary | Who is on the other side |
+|---|---|---|
+| B1 | Local network → HTTP/WebSocket server | Any device on the LAN, and any web page open in a browser on the LAN (CSRF, DNS rebinding) |
+| B2 | External network → server | Internet, when the operator enables remote access (directly, by proxy or by VPN) |
+| B3 | Signal received over the air → demodulator, decoders, parsers | Anyone with a transmitter; corrupted or crafted frames |
+| B4 | Files uploaded by the operator → server | Backup files and IQ recordings of unknown origin |
+| B5 | USB device → driver | The SDR firmware, or a malicious USB device; also other local processes competing for the device |
+
+Inside the boundary: the process, its data directory and the host administrator. A compromised
+host administrator is out of scope.
+
+## Threats and controls
+
+| ID | Boundary | Threat [category] | Controls |
+|---|---|---|---|
+| T1 | B1 | Unauthenticated use of the API from the LAN [Spoofing, Elevation] | NET-1, NET-2, API-2, NET-7 |
+| T2 | B1 | A web page in the operator's browser sends requests to the local server (CSRF) [Tampering] | NET-4, API-6, AUTH-3 |
+| T3 | B1 | DNS rebinding reaches the loopback server through the browser [Spoofing] | NET-3, NET-4 |
+| T4 | B1, B2 | Interface framed, script injection or content sniffing [Tampering] | NET-5, API-1, API-5 |
+| T5 | B1, B2 | Password guessing [Spoofing] | API-4, AUTH-1, AUTH-6 |
+| T6 | B1, B2 | Session theft or reuse [Spoofing] | AUTH-3, NET-6, OPS-4 |
+| T7 | B2 | Credentials and data read in transit [Information disclosure] | NET-6, NET-2 |
+| T8 | B1, B2 | Request or connection flood starves acquisition [Denial of service] | API-3, API-4, WS-2, WS-3, OPS-3 |
+| T9 | B1, B2 | Malformed or oversized REST/WebSocket input [Tampering, DoS] | API-1, API-3, WS-1, WS-3 |
+| T10 | B1, B2 | Takeover during first access, before an administrator exists [Elevation] | AUTH-4, NET-2 |
+| T11 | B1, B2 | An authenticated low-privilege user changes devices, network or users [Elevation] | API-2, AUTH-5, AUTH-6 |
+| T12 | B1, B2 | Internal details leaked in errors or logs [Information disclosure] | API-5, OPS-4 |
+| T13 | B3 | Crafted frame or packet causes a crash, hang or memory exhaustion in a parser [DoS, Elevation] | FILE-4, OPS-3 |
+| T14 | B3 | Crafted LRIT/HRIT header names a path outside the products directory [Tampering] | FILE-1, FILE-4 |
+| T15 | B3 | Signal flood (strong carrier, continuous valid frames) fills the disk [DoS] | OPS-3, OPS-6 |
+| T16 | B4 | Malicious backup overwrites configuration, credentials or files outside the data directory [Tampering, Elevation] | FILE-1, FILE-3, OPS-5 |
+| T17 | B4 | Oversized or malformed IQ upload exhausts memory or disk [DoS] | FILE-3, API-3, OPS-3 |
+| T18 | B4, B1 | Paths or names from an upload or request used in a shell command [Elevation] | FILE-2, FILE-1 |
+| T19 | B5 | Device returns malformed data or sizes to the driver [Tampering, DoS] | FILE-4, OPS-3 |
+| T20 | B5 | Running as root to reach the USB device exposes the whole host [Elevation] | OPS-1 |
+| T21 | B5 | Another process or a second session opens the same SDR [DoS] | OPS-1 (device rule limited to the service group); centralized device management ([../requirements/sdr-hal.md](../requirements/sdr-hal.md)) |
+| T22 | — (inside) | Local users of the host read credentials or configuration [Information disclosure] | AUTH-2, OPS-2 |
+| T23 | — (supply chain) | Vulnerable or malicious dependency [Tampering] | DEP-1, DEP-2 |
+| T24 | B1, B2 | Bias-T or gain enabled remotely on an incompatible setup damages equipment [Tampering] | API-2 (operator role), API-1 (capability check, [sdr-hal](../requirements/sdr-hal.md#bias-t)) |
+| T25 | B1, B2 | Reference or recording file silently replaced, corrupting regression results [Tampering] | FILE-5 |
+| T26 | B1, B2 | Repudiation of administrative changes [Repudiation] | AUTH-6 |
+
+## Cross-review
+
+Every threat above has at least one control, and every control of the baseline answers at least one
+threat. A change to either table keeps both properties; the task that changes them records the
+check in its execution log.
+
+## Accepted risks
+
+- A user with administrator role is trusted with the host configuration of the service.
+- Radio jamming of the downlink is out of scope; the system reports signal loss, it cannot prevent
+  it.
+- Plain HTTP on a LAN after M4 is possible only through an explicit setting
+  ([network-security](network-security.md#listening-and-remote-access)); the risk is shown in the
+  interface.
