@@ -66,7 +66,7 @@ explicit unit.
   `--radius-lg` 16 px (cards, modals) · `--radius-pill` 999 px (badges, search).
 - Shadows: `--shadow` (cards) and `--shadow-lg` (modals, drawer, toasts).
 - Focus: `--focus-ring`, a double ring visible on any background. Never remove it.
-- Side menu: `--rail-width` 252 px.
+- Side menu: `--rail-width` 252 px; `--rail-width-collapsed` 72 px (icons only, added by task 021).
 
 ## Themes
 

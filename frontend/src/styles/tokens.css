@@ -63,6 +63,7 @@
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
 
   --rail-width: 252px;
+  --rail-width-collapsed: 72px;
 }
 
 :root[data-theme="dark"] {

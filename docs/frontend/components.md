@@ -7,10 +7,10 @@ exist yet. Implemented components live in `frontend/src/components/` ([frontend.
 
 | Component | Source classes | Use | Status |
 |---|---|---|---|
-| Shell | `app-shell`, `app-main`, `app-content` | Menu + content structure | Planned (L011) |
+| Shell | `app-shell`, `app-main`, `app-content` | Menu + content structure | Implemented (task 021): `Shell`, with the menu slot, the drawer below 880 px and the collapsed-width support |
 | Rail | `rail`, `nav-group`, `nav-link`, `rail-foot` | Side menu | Planned (L012) |
-| Topbar and breadcrumb | `topbar`, `crumbs` | Top bar | Planned (L011) |
-| Page header | `page-header` | Title, subtitle, and actions | Planned (L011) |
+| Topbar and breadcrumb | `topbar`, `crumbs` | Top bar | Implemented (task 021): `TopBar`, `Breadcrumb` |
+| Page header | `page-header` | Title, subtitle, and actions | Implemented (task 021): `PageHeader` |
 | Card | `card`, `card-header`, `card-body`, `card-footer` | Group content | Implemented (task 020): `Card`, `CardHeader`, `CardBody`, `CardFooter` |
 | Buttons | `button button-primary\|secondary\|ghost\|success\|danger\|danger-solid\|outline`, `button-small\|large`, `icon-button` | Actions | Implemented (task 020): `Button`, `IconButton` |
 | Field | `field`, `field-label`, `input`, `field-help`, `field-error`, `form-grid` | Forms | Implemented (task 020): `Field`, `FormGrid`, `Input`, `Select`, `Textarea` |

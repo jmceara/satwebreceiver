@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Portions derived from fearp/laravel-fearp-theme (gerencia_eventos repository, commit a269c80,
+ * resources/css/layouts/shell.css), Copyright (c) Jonis Maurin Ceará, MIT.
+ * Modifications: comments translated, menu area and drawer written for the React shell, skip link
+ * moved here from base.css, collapsed width added. */
+
+/* Application structure: menu area + content, content area and the drawer overlay. Mobile-first:
+   below 880px the menu area becomes a drawer. The content width is decided HERE, in the layout, so
+   it holds on every page (no max-width per page). */
+.app-shell { display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); min-height: 100vh; }
+.app-shell.menu-collapsed { grid-template-columns: var(--rail-width-collapsed) minmax(0, 1fr); }
+.app-menu {
+  grid-column: 1; grid-row: 1; background: var(--surface); border-right: 1px solid var(--border);
+  position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; min-width: 0;
+}
+.app-menu:focus { outline: none; }
+.app-main { grid-column: 2; grid-row: 1; min-width: 0; display: flex; flex-direction: column; }
+.app-content {
+  padding: var(--space-8) var(--space-10); display: flex; flex-direction: column;
+  gap: var(--space-6); width: 100%; min-width: 0;
+}
+.app-content:focus { outline: none; }
+
+.app-overlay { position: fixed; inset: 0; background: var(--overlay); z-index: 40; display: none; }
+.app-overlay.show { display: block; }
+.drawer-close { position: absolute; top: var(--space-3); right: var(--space-3); }
+body.drawer-open { overflow: hidden; }
+
+/* "Skip to content" link: appears only when it receives keyboard focus. */
+.skip-link {
+  position: absolute; left: var(--space-4); top: -48px; z-index: 100;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); text-decoration: none;
+}
+.skip-link:focus { top: var(--space-3); }
+
+@media (max-width: 1040px) { .app-content { padding: var(--space-6); } }
+@media (max-width: 880px) {
+  .app-shell, .app-shell.menu-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .app-main { grid-column: 1; }
+  .app-menu { display: none; }
+  .app-menu.open {
+    display: block; position: fixed; top: 0; left: 0; bottom: 0; z-index: 50; height: auto;
+    width: min(var(--rail-width), 85vw); box-shadow: var(--shadow-lg);
+  }
+}
+@media (max-width: 640px) { .app-content { padding: var(--space-4); gap: var(--space-4); } }

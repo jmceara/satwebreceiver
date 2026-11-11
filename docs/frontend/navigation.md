@@ -2,7 +2,7 @@
 
 ## Layout
 
-- Side menu (rail) fixed on the left, 252 px; content on the right.
+- Side menu (rail) fixed on the left, 252 px; content on the right (implemented by `Shell`, task 021: [../modules/frontend.md](../modules/frontend.md#layout-and-routing)).
 - Fixed top bar with the breadcrumb; on mobile, also the button that opens the menu.
 - Content: page header (title, subtitle, actions) followed by cards in a vertical stack.
 - Below 880 px the menu becomes an overlay drawer. Above that, it can be collapsed to icons only

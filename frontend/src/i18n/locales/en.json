@@ -7,6 +7,13 @@
     "edit": "Edit",
     "save": "Save"
   },
+  "layout": {
+    "skipToContent": "Skip to content",
+    "menu": "Main menu",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "breadcrumb": "Breadcrumb"
+  },
   "states": {
     "available": "Available",
     "running": "Running",

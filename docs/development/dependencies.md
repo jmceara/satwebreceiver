@@ -93,7 +93,7 @@ verification build has 160 crates, all under permissive licenses compatible with
 
 ### Evaluation
 
-- Task 019 installed `react`, `react-dom` and the tool chain, test and lint packages above. `@playwright/test`, `prettier`, `react-router` and `uplot` stay pinned here and enter `package.json` in the task that first uses them. Task 020 added `lucide-react`, the three font packages and `@testing-library/user-event`.
+- Task 019 installed `react`, `react-dom` and the tool chain, test and lint packages above. `@playwright/test`, `prettier` and `uplot` stay pinned here and enter `package.json` in the task that first uses them. Task 021 added `react-router` (path-based routes, `useMatches` for page metadata; 8.5.1, MIT, already evaluated above). Task 020 added `lucide-react`, the three font packages and `@testing-library/user-event`.
 - `axe-core` (task 019): the engine behind the accessibility check required by the interface tasks; used directly instead of a Jest/Vitest wrapper to avoid an extra dependency. MPL-2.0 is file-level copyleft and is compatible with GPL-3.0-or-later; it is a development tool and is not part of the shipped build. `@axe-core/playwright` remains the choice for E2E scans.
 - `@testing-library/dom` 10.4.2 is installed automatically as the peer dependency of `@testing-library/react` and is locked.
 - Runtime packages are pure JavaScript and CSS; the browser is the only platform they need. The

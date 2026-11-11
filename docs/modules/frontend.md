@@ -7,9 +7,8 @@ only the Web API and never reads files of the backend. Visual identity, componen
 
 ## Current state
 
-Tool chain (task 019), design system (task 020) and translation infrastructure (task 155). The root component renders the product name and
-nothing else: no screens, no routes, no sample content. Layout (task 021),
-navigation (task 022) and the API client (task 024) are added by their tasks.
+Tool chain (task 019), design system (task 020), translation infrastructure (task 155) and main layout (task 021). The root component renders the product name and
+nothing else: no screens, no routes, no sample content. Navigation (task 022) and the API client (task 024) are added by their tasks.
 
 ## Tool chain
 
@@ -77,6 +76,31 @@ Catalog `en`/`pt-BR`, typed keys, plurals, interpolation, formatting, storage ru
 `swr/no-literal-text` lint rule are described in [../frontend/i18n.md](../frontend/i18n.md). Every
 component and screen takes its text from `useI18n().t`; the design-system components take it from
 their callers.
+
+## Layout and routing
+
+Task 021. Components in `src/layout/`, routes in `src/app/`; layout rules in
+[../frontend/navigation.md](../frontend/navigation.md#layout).
+
+- **Router**: `react-router` 8.5.1 with path-based routes (the server falls back to `index.html`, task
+  024). `src/app/routes.tsx` has one layout route (`AppLayout`) wrapping every page in the shell and,
+  until task 022 adds the module routes, the index page, which only has a page header.
+- **Page metadata contract**: a page route sets `handle: { page: { titleKey, crumbs } }` (`RouteHandle`
+  in `src/layout/pageMeta.ts`), both as catalog keys; a crumb with `to` is a link, the last one is the
+  current page. `AppLayout` sets `document.title` to `<title> · SatWebReceiver`, builds the breadcrumb
+  and moves focus to the main region after each navigation (not on first load).
+- **Shell**: `Shell` renders the skip link (first focusable element), the menu area (`menu` slot inside
+  `nav` named "Main menu"), the `TopBar` (banner: menu button, breadcrumb, `end` area for later
+  indicators) and `main#main-content`. `menuCollapsed` selects the icon-only width; the control and the
+  stored choice belong to task 022.
+- **Drawer** below 880 px: CSS decides the layout; `useMediaQuery` mirrors the breakpoint only for
+  behavior. Open, the menu area is `role="dialog"` with `aria-modal`, has its own close control, focus
+  enters and cycles inside, the content column is `inert`, the body does not scroll, and it closes with
+  the control, the overlay, Esc and navigation, returning focus to the menu button. Unlike the design
+  system modal, Esc and the overlay close it. Its state is not stored.
+- **Text**: group `layout` in the catalogs (skip link, menu, open and close menu, breadcrumb).
+- **Styles**: `shell.css`, `topbar.css`, `page-header.css`; the top bar and page header expose areas
+  (`topBarEnd`, `actions`) that later tasks fill without changing the components.
 
 ## Deviations from tool defaults
 
@@ -159,3 +183,11 @@ with task 023.
 | Production build with the provider and both catalogs | Executed, passed; JavaScript 223.6 kB (70.0 kB gzip), +4.0 kB over task 020 |
 | Language switch and reload in a real browser | Not executed in a browser; covered by component tests that remount the provider |
 | Review of the Brazilian Portuguese texts by a native technical reader | Not executed: the catalog has only a handful of Portuguese texts so far |
+
+## Verification status of the main layout (task 021)
+
+| Item | Result |
+|---|---|
+| 195 tests (20 new): landmarks, slot, breadcrumb from metadata, skip link, drawer open/close by control, overlay, Esc and navigation, focus trap and return, aria attributes, not a drawer when wide, title and focus after navigation, Portuguese text, `axe-core` in both themes at wide and narrow widths | Executed, passed (Windows x86_64) |
+| Built-in browser (Chromium): no horizontal scroll at 1040, 880, 640 and 560 px; grid 252 px + content at 1040; single column and menu button from 880 px down; drawer opens as a fixed 252 px dialog with focus inside, overlay and scroll lock; Esc closes it; body zoom 2 at 560 px with no horizontal scroll | Executed, passed |
+| Keyboard-only walkthrough by a person, screen reader pass, real browser zoom at 200% | Not executed |

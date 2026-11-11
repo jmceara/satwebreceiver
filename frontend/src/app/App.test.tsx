@@ -1,21 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { render, screen } from '@testing-library/react';
+import { createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 import { describe, expect, it } from 'vitest';
 
 import indexHtml from '../../index.html?raw';
+import { I18nProvider } from '../i18n/I18nProvider';
 import { accessibilityViolations } from '../test/axe';
-import { App } from './App';
+import { routes } from './routes';
 
-describe('App', () => {
-  it('renders only the product name', () => {
-    render(<App />);
-    expect(screen.getByRole('heading', { level: 1, name: 'SatWebReceiver' })).toBeInTheDocument();
+function renderApplication() {
+  return render(
+    <I18nProvider>
+      <RouterProvider router={createMemoryRouter(routes)} />
+    </I18nProvider>,
+  );
+}
+
+describe('application', () => {
+  it('shows the layout with the index page, which has only its page header', () => {
+    renderApplication();
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('main').children).toHaveLength(1);
+    expect(document.title).toBe('Dashboard · SatWebReceiver');
   });
 
   it('has no automated accessibility violations', async () => {
-    const { container } = render(<App />);
-    expect(await accessibilityViolations(container)).toEqual([]);
+    renderApplication();
+    expect(await accessibilityViolations(document.documentElement)).toEqual([]);
   });
 });
 

@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/** Product name: a proper noun, so it is not part of the translation catalog (task 155). */
-const PRODUCT_NAME = 'SatWebReceiver';
+import { createBrowserRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+
+import { routes } from './routes';
+
+// Path-based routes (no fragments); the server falls back to index.html for them (task 024).
+const router = createBrowserRouter(routes);
 
 export function App() {
-  return <h1>{PRODUCT_NAME}</h1>;
+  return <RouterProvider router={router} />;
 }
