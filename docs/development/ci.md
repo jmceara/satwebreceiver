@@ -12,12 +12,12 @@ run in progress. The workflow token is read-only (`permissions: contents: read`)
 
 | Job | Runs when | Platforms | Checks |
 |---|---|---|---|
-| `detect` | always | Linux x86_64 | Whether `Cargo.toml` and `frontend/package.json` exist |
+| `detect` | always | Linux x86_64 | Whether `frontend/package.json` exists |
 | `docs` | always | Linux x86_64 | `python3 scripts/check-docs.py` |
-| `rust-format` | Cargo workspace exists | Linux x86_64 | `cargo fmt --all --check` |
-| `rust` | Cargo workspace exists | Linux x86_64, Linux ARM64, Windows x86_64 | clippy (`-D warnings`), build (`dev` and `release`, `--locked`), level 1 tests |
-| `rust-msrv` | Cargo workspace exists | Linux x86_64 | `cargo +1.95 check` (MSRV in [dependencies.md](dependencies.md)) |
-| `rust-dependencies` | Cargo workspace exists | Linux x86_64 | `cargo deny check`, `cargo audit` |
+| `rust-format` | always | Linux x86_64 | `cargo fmt --all --check` |
+| `rust` | always | Linux x86_64, Linux ARM64, Windows x86_64 | clippy (`-D warnings`), build (`dev` and `release`, `--locked`), level 1 tests including the process-level tests of the binary |
+| `rust-msrv` | always | Linux x86_64 | `cargo +1.95 check` (MSRV in [dependencies.md](dependencies.md)) |
+| `rust-dependencies` | always | Linux x86_64 | `cargo deny check`, `cargo audit` |
 | `frontend` | frontend project exists | Linux x86_64, Linux ARM64, Windows x86_64 | `npm ci`, lint, typecheck, tests, build |
 | `frontend-audit` | frontend project exists | Linux x86_64 | `npm audit --omit=dev --audit-level=moderate` |
 | `report` | always (after all others) | Linux x86_64 | Test report in the run summary; fails if any job failed or was cancelled |
@@ -38,8 +38,7 @@ the task that creates the first E2E test.
 ## Report
 
 The `report` job writes the four-category table of [testing.md](testing.md#test-report) to the run
-summary. A skipped job appears as "Not executed" with its reason (no Cargo workspace, no frontend
-project), so a green run with no code never reads as "tests passed".
+summary. A skipped job appears as "Not executed" with its reason (no frontend project), so a green run with no code never reads as "tests passed".
 
 ## Action versions
 

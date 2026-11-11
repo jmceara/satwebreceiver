@@ -278,3 +278,22 @@ async fn supervise() -> ExitStatus {
     swr_logging::system!(info, reason, exit_code = status.code(), "stopped");
     status
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn worker_threads_stay_within_the_documented_bounds() {
+        assert!((1..=4).contains(&worker_threads()));
+    }
+
+    #[test]
+    fn every_configured_level_maps_to_its_tracing_level() {
+        assert_eq!(tracing_level(LogLevel::Error), tracing::Level::ERROR);
+        assert_eq!(tracing_level(LogLevel::Warning), tracing::Level::WARN);
+        assert_eq!(tracing_level(LogLevel::Information), tracing::Level::INFO);
+        assert_eq!(tracing_level(LogLevel::Debug), tracing::Level::DEBUG);
+        assert_eq!(tracing_level(LogLevel::Trace), tracing::Level::TRACE);
+    }
+}

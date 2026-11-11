@@ -79,5 +79,8 @@ threads follow the isolation rules of [data-flow.md](../architecture/data-flow.m
 
 ## Tests
 
-`cargo test -p satwebreceiver`: argument parsing, exit code uniqueness, data directory creation and
+`cargo test -p satwebreceiver` also runs process-level tests of the real binary
+(`tests/process.rs`: start and clean stop with the stop event in the log, defaults, environment
+override, malformed configuration with exit code 3 and the file untouched, `--version`, usage error),
+see [testing.md](../development/testing.md). Unit and integration tests: argument parsing, exit code uniqueness, data directory creation and
 failure, lifecycle order, rollback and timeout, module list, dependency direction.

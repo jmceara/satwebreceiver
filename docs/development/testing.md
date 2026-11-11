@@ -35,6 +35,12 @@ and security.
 
 - **Unit tests** live in the module (`#[cfg(test)] mod tests`) and test private behavior.
 - **Integration tests** live in `<crate>/tests/` and use only the public surface of the crate.
+- **Process-level tests** of the binary live in `crates/app/tests/process.rs`: they run the built
+  `satwebreceiver` (`CARGO_BIN_EXE_satwebreceiver`) with a temporary data directory, detect readiness
+  from its output (bounded wait, no fixed sleep), request termination as an operator would (Linux:
+  `kill -TERM`; Windows: a Ctrl+Break event to the child's own process group) and check the exit code
+  and the log. No test uses a shutdown path that operators do not have. Their helpers are in
+  `crates/app/tests/common/mod.rs`.
 - **Shared test helpers** (fixtures, synthetic signal generators, the SDR-HAL contract suite) live
   behind a `test-support` Cargo feature of the crate that owns them, enabled by consumers in
   `[dev-dependencies]`. They are never part of the default build.
@@ -47,6 +53,7 @@ and security.
 | Real hardware (level 2) | `#[ignore = "hardware: <device>"]` | `hw_` | `cargo test -p <crate> --features <driver> -- --ignored hw_` |
 | External reference data | `#[ignore = "external-data: <set-id>"]` | `ext_` | `cargo test -p <crate> -- --ignored ext_` |
 
+  `cargo test --workspace -- --ignored hw_` selects zero tests while no hardware test exists.
   Hardware tests live in `tests/hw_<device>.rs` of the driver crate; the device is chosen by the
   `SWR_HW_DEVICE` environment variable (serial number) when more than one is connected. CI never
   passes `--ignored`. Any other use of `#[ignore]` is a review failure.

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Continuous integration. Description, matrix and branch protection: docs/development/ci.md.
-# Rust and frontend jobs run only when their project exists in the repository; the documentation
-# check always runs. The "report" job is the single required status check.
+# The Rust and documentation jobs always run; the frontend jobs run only when the frontend project
+# exists in the repository. The "report" job is the single required status check.
 
 name: CI
 
@@ -45,8 +45,6 @@ jobs:
 
   rust-format:
     name: Rust format
-    needs: detect
-    if: needs.detect.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -55,8 +53,6 @@ jobs:
 
   rust:
     name: Rust lint, build and tests (${{ matrix.platform }})
-    needs: detect
-    if: needs.detect.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -80,8 +76,6 @@ jobs:
 
   rust-msrv:
     name: Rust MSRV check
-    needs: detect
-    if: needs.detect.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -90,8 +84,6 @@ jobs:
 
   rust-dependencies:
     name: Rust licenses, advisories and sources
-    needs: detect
-    if: needs.detect.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
