@@ -1,0 +1,77 @@
+# app (`satwebreceiver`)
+
+Binary crate `crates/app`: the composition root. The only crate that knows every module crate; it
+creates, connects, starts and stops them ([modules.md](../architecture/modules.md)).
+
+## Startup sequence
+
+1. Parse arguments (`--version` and `--help` print and exit with code 0; a malformed command line
+   prints the usage text to standard error and exits with code 2).
+2. Initialize logging (`swr_logging::init`, minimal console output until task 015).
+3. Resolve the data directory and the configuration path to absolute paths and emit the startup
+   banner as log events: name, version, operating system, architecture (compile-time values), process
+   identifier, configuration path, data directory, and every module with layer and state. No secret
+   appears in it.
+4. Create the data directory when missing and check that it is writable.
+5. Start the Tokio runtime ([threading.md](../architecture/threading.md)).
+6. Register the termination signal handlers.
+7. Load the configuration (entry point filled by task 017; not implemented yet).
+8. Start the services in order, then log `ready`.
+9. Wait for a termination signal.
+
+No service exists yet: `services()` in `crates/app/src/run.rs` returns an empty list, and each module
+task adds its service there.
+
+## Shutdown
+
+On the first signal the shared `ShutdownSignal` (`swr-core`) is triggered and the services are stopped
+in the reverse order of their start, within 15 s in total. A second signal, or the timeout, forces the
+exit with code 5. A service that fails to start aborts the startup; the services already started are
+stopped in reverse order first. Finally the runtime is wound down (1 s grace) and the stop is logged.
+
+Signals: Linux, `SIGINT` and `SIGTERM`; Windows, Ctrl+C, Ctrl+Break, console close, logoff and system
+shutdown.
+
+## Arguments
+
+| Argument | Meaning | Default |
+|---|---|---|
+| `--config <PATH>`, `--config=<PATH>` | Configuration file | `<data directory>/satwebreceiver.json` |
+| `--data-dir <PATH>`, `--data-dir=<PATH>` | Data directory | `data` under the working directory |
+| `-V`, `--version` | Print name and version | |
+| `-h`, `--help` | Print the usage text | |
+
+Arguments are parsed by hand: with two options no argument-parsing dependency is justified
+([standards.md](../development/standards.md), dependencies). Paths are operator input and are never
+passed to a shell. Installed locations belong to task 140.
+
+## Exit codes
+
+Defined once in `crates/app/src/exit.rs`; a stable contract for service managers and tests.
+
+| Code | Meaning |
+|---|---|
+| 0 | Clean stop, `--version`, `--help` |
+| 1 | Unexpected fatal error |
+| 2 | Usage error |
+| 3 | Invalid or unreadable configuration (returned from task 017 on) |
+| 4 | Startup failure: data directory, runtime, signal handlers or a service |
+| 5 | Forced or timed-out shutdown |
+
+## Data directory
+
+Created with mode `0750` on Unix. On Windows it inherits the access list of its parent; restricting it
+is part of [hardening.md](../security/hardening.md) and the packaging tasks. An existing directory is
+not modified. Refusing to run as root/Administrator (OPS-1) is not implemented here.
+
+## Runtime
+
+Multi-threaded Tokio runtime, threads named `swr-tokio`. Worker threads `min(4, logical cores / 2)`,
+at least 1; blocking pool limit 32. These are the initial values of
+[threading.md](../architecture/threading.md) for computers; the Raspberry Pi values come with the
+performance profiles of task 153.
+
+## Tests
+
+`cargo test -p satwebreceiver`: argument parsing, exit code uniqueness, data directory creation and
+failure, lifecycle order, rollback and timeout, module list, dependency direction.

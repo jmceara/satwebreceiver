@@ -17,8 +17,9 @@ The log files and the subscriber that stores log records.
 
 ## Current state
 
-`Not Implemented`. The crate only exposes `descriptor()`, which reports its identifier, display name,
-layer and state. It returns no sample data.
+`Not Implemented`. The crate exposes `descriptor()` and `init()`, a minimal console subscriber
+(level from `RUST_LOG`, default `info`) installed by the composition root so that startup events are
+visible. Task 015 replaces the body of `init()` without changing the call.
 
 ## Planned
 

@@ -2,8 +2,12 @@
 
 //! Shared foundation of `SatWebReceiver` (layer 0, no workspace dependencies).
 
+mod service;
+mod shutdown;
 mod state;
 
+pub use service::{Service, ServiceError};
+pub use shutdown::ShutdownSignal;
 pub use state::{ModuleDescriptor, StandardState, StateReason};
 
 /// Product name.

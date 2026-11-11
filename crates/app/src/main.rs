@@ -2,19 +2,16 @@
 
 //! `SatWebReceiver` application binary.
 
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "consumed by the startup banner of task 014")
-)]
+mod args;
+mod datadir;
+mod exit;
+mod lifecycle;
 mod modules;
+mod run;
+mod signals;
 
-use std::io::Write;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let line = format!("{} {}", swr_core::APP_NAME, swr_core::APP_VERSION);
-    match writeln!(std::io::stdout(), "{line}") {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(_) => ExitCode::FAILURE,
-    }
+    ExitCode::from(run::run(std::env::args_os().skip(1)).code())
 }
