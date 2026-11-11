@@ -10,6 +10,7 @@ mod modules;
 mod panic_hook;
 mod run;
 mod signals;
+mod version;
 
 use std::panic::{self, AssertUnwindSafe};
 use std::process::ExitCode;
@@ -24,6 +25,10 @@ fn main() -> ExitCode {
     let status = guarded(|| run::run(std::env::args_os().skip(1)));
     ExitCode::from(status.code())
 }
+
+#[cfg(test)]
+#[path = "../build_support/counter.rs"]
+mod build_counter;
 
 #[cfg(test)]
 mod tests {

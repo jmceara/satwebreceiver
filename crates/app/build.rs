@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Build script of the application crate: build number, source revision and host tag (ADR-012).
+//!
+//! Generates `build_info.rs`, the only generated code, in `OUT_DIR`. The script reruns on every
+//! compilation of the crate so that each one gets its own number; the rest of the crate stays
+//! cached because only that small file changes.
+
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
+#[path = "build_support/counter.rs"]
+mod counter;
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::{env, fs};
+
+use counter::Source;
+
+fn main() {
+    // A path that never exists makes Cargo rerun this script on every build.
+    println!("cargo:rerun-if-changed=build_support/always-rerun");
+    println!("cargo:rerun-if-env-changed=SWR_BUILD_NUMBER");
+    println!("cargo:rerun-if-env-changed=SWR_BUILD_NUMBER_FREEZE");
+
+    let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
+    let root = manifest.join("..").join("..");
+    let freeze = env::var("SWR_BUILD_NUMBER_FREEZE").is_ok_and(|v| v.trim() == "1");
+    let number = env::var("SWR_BUILD_NUMBER").ok();
+
+    let (build, source, warning) =
+        counter::resolve(number.as_deref(), &root.join(".build"), freeze);
+    if let Some(message) = warning {
+        println!("cargo:warning={message}; using build number 0");
+    }
+    let ci = source == Source::Environment;
+    let host_tag = if ci {
+        None
+    } else {
+        machine_id().map(|id| counter::host_tag(&id))
+    };
+
+    let kind = if ci { "Ci" } else { "Local" };
+    let tag = host_tag.map_or_else(|| "None".to_owned(), |t| format!("Some({t:?})"));
+    let code = format!(
+        "pub const BUILD: swr_core::BuildInfo = swr_core::BuildInfo::new(\
+         env!(\"CARGO_PKG_VERSION\"), {build}, {revision:?}, swr_core::BuildKind::{kind}, {tag});\n",
+        revision = revision(&root),
+    );
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default()).join("build_info.rs");
+    if let Err(error) = fs::write(&out, code) {
+        println!("cargo:warning=cannot write the build information: {error}");
+        std::process::exit(1);
+    }
+}
+
+/// Short commit hash with `-dirty` when the tree has changes; `unknown` outside a Git checkout.
+fn revision(root: &Path) -> String {
+    let git = |args: &[&str]| {
+        Command::new("git")
+            .args(args)
+            .current_dir(root)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+    };
+    let Some(hash) = git(&["rev-parse", "--short=7", "HEAD"]).filter(|h| !h.is_empty()) else {
+        return "unknown".to_owned();
+    };
+    match git(&["status", "--porcelain"]) {
+        Some(status) if !status.is_empty() => format!("{hash}-dirty"),
+        _ => hash,
+    }
+}
+
+/// Stable machine identifier, hashed by the caller; `None` when the platform offers none.
+fn machine_id() -> Option<String> {
+    if cfg!(windows) {
+        let output = Command::new("reg")
+            .args([
+                "query",
+                r"HKLM\SOFTWARE\Microsoft\Cryptography",
+                "/v",
+                "MachineGuid",
+            ])
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&output.stdout).into_owned();
+        text.lines()
+            .find(|line| line.contains("MachineGuid"))
+            .and_then(|line| line.split_whitespace().last())
+            .map(str::to_owned)
+    } else {
+        ["/etc/machine-id", "/var/lib/dbus/machine-id"]
+            .iter()
+            .find_map(|path| fs::read_to_string(path).ok())
+            .map(|id| id.trim().to_owned())
+            .filter(|id| !id.is_empty())
+    }
+}

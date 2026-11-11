@@ -47,7 +47,7 @@ where
                 std::io::stdout(),
                 "{} {}",
                 swr_core::APP_NAME,
-                swr_core::APP_VERSION
+                crate::version::BUILD
             );
             ExitStatus::Success
         }
@@ -194,6 +194,9 @@ fn banner(paths: &Paths) {
     swr_logging::system!(info,
         name = swr_core::APP_NAME,
         version = swr_core::APP_VERSION,
+        build = crate::version::BUILD.build(),
+        revision = crate::version::BUILD.revision(),
+        build_kind = crate::version::BUILD.kind().name(),
         os = std::env::consts::OS,
         arch = std::env::consts::ARCH,
         pid = std::process::id(),

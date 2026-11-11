@@ -67,13 +67,18 @@ fn environment_override_is_reflected_in_the_effective_settings() {
 }
 
 #[test]
-fn version_prints_name_and_version() {
+fn version_prints_name_and_the_four_part_version_with_revision() {
     let output = command().arg("--version").output().unwrap();
     assert_eq!(output.status.code(), Some(0));
     let text = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(
-        text.trim(),
-        format!("SatWebReceiver {}", env!("CARGO_PKG_VERSION"))
+    let prefix = format!("SatWebReceiver {}.", env!("CARGO_PKG_VERSION"));
+    let rest = text.trim().strip_prefix(&prefix).expect(&text);
+    let (build, details) = rest.split_once(' ').expect(&text);
+    assert!(build.parse::<u64>().is_ok(), "{text}");
+    assert!(details.starts_with('(') && details.ends_with(')'), "{text}");
+    assert!(
+        details.contains("local") || details.contains("ci"),
+        "{text}"
     );
 }
 

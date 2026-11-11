@@ -1,5 +1,8 @@
 # Rust
 /target/
+
+# Contador local de build (ADR-012)
+/.build/
 **/*.rs.bk
 
 # Frontend

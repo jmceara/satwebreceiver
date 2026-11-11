@@ -69,10 +69,43 @@ For the ARM64 cross build from an x86_64 Linux host install a cross linker (Debi
 These Linux steps are not verified yet. Compiling for a target is not a support declaration; support
 is declared only after the tests of Phase 13.
 
+## Version and build number
+
+Format `MAJOR.MINOR.PATCH.BUILD` ([ADR-012](../architecture/decisions/ADR-012-version-and-build-number.md)).
+`MAJOR.MINOR.PATCH` is the tracked workspace version. `BUILD` is never tracked; `crates/app/build.rs`
+produces it on every compilation of the application crate:
+
+1. `SWR_BUILD_NUMBER`, when set (CI sets it to the workflow run number), is used unchanged and the
+   build kind is `ci`.
+2. Otherwise `.build/build-number` at the repository root (untracked, in `.gitignore`) is incremented
+   under an exclusive file lock (`std::fs::File::lock`, so parallel builds never share a number) and
+   created with `1` when absent. The build kind is `local`.
+3. With `SWR_BUILD_NUMBER_FREEZE=1` the counter is read but not incremented.
+4. A counter failure (unreadable file, invalid content) never fails the build: a warning is printed and
+   the number is `0`, kind `local`.
+
+The binary also carries the short commit hash (`-dirty` when the tree has changes, `unknown` outside a
+Git checkout) and, for local builds, a host tag: `h` plus five hex digits of a hash of the machine
+identifier (Windows `MachineGuid`, Linux `/etc/machine-id`). Host name and user name are never used, and
+no timestamp is embedded. `--version` prints, for example,
+`SatWebReceiver 0.1.0.137 (a1b2c3d-dirty, local h3f9a2)`; the startup log line carries the same data.
+
+Every `cargo build`, `cargo test`, `cargo clippy` or `cargo run` that recompiles the application crate
+advances the local number; that is intended. To avoid advancing it from an editor, set
+`SWR_BUILD_NUMBER_FREEZE=1` for rust-analyzer. `.vscode/` is not tracked, so this is a per-developer
+setting:
+
+```json
+{ "rust-analyzer.cargo.extraEnv": { "SWR_BUILD_NUMBER_FREEZE": "1" } }
+```
+
+To reset the local counter delete `.build/build-number` (the next build starts again at `1`).
+
 ## Reproducible builds
 
 `Cargo.lock` is committed and CI builds with `--locked`; the toolchain is pinned by
-`rust-toolchain.toml`; the version string comes from the package version. On Windows MSVC the linker
+`rust-toolchain.toml`; the version string comes from the package version. Official builds are reproducible for a given commit and
+`SWR_BUILD_NUMBER`; local builds are not, by design (see below). On Windows MSVC the linker
 embeds a build-dependent timestamp and debug GUID; `.cargo/config.toml` passes `/Brepro` for
 `x86_64-pc-windows-msvc` to remove it. Without it two clean release builds differed in 19 bytes.
 Checked on Windows x86_64: two clean release builds are byte-identical (SHA-256 `2313123e...`).
@@ -84,6 +117,8 @@ Linux reproducibility was not checked. Note that `RUSTFLAGS` in the environment 
 | Item | Result |
 |---|---|
 | `dev` and `release` builds with `--locked`, Windows x86_64 | Executed, passed |
+| Build number: increment, freeze and `--version` on Windows x86_64 | Executed, passed |
+| Build number on Linux and in CI | Not executed: no machine or remote in this session |
 | `--locked` with an out-of-date `Cargo.lock` | Executed: build fails as expected |
 | `cargo check --target aarch64-unknown-linux-gnu` from Windows | Executed, passed (type check only) |
 | ARM64 release link | Blocked: no ARM64 linker on the development machine |

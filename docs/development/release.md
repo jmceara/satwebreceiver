@@ -14,7 +14,12 @@ here.
   accompanied by a migration. After 1.0 incompatible changes require a MAJOR increment.
 - A PATCH release contains only fixes, each with a regression test.
 - The version lives in `[workspace.package]` of the root `Cargo.toml` and in `frontend/package.json`;
-  both must be equal. The build number and version metadata are defined by task 196.
+  both must be equal. The build number and version metadata follow
+  [ADR-012](../architecture/decisions/ADR-012-version-and-build-number.md) and
+  [build.md](build.md#version-and-build-number).
+- **Release builds come only from CI**: the build number is the workflow run number
+  (`SWR_BUILD_NUMBER`), unique for the repository. A local build number is unique only on its host and
+  is never released.
 - Pre-release identifiers: `-rc.N` for release candidates. Only M11 produces candidates for 1.0.
 
 ## What each version requires

@@ -21,6 +21,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Official build number (ADR-012): the workflow run number, unique and increasing.
+  SWR_BUILD_NUMBER: ${{ github.run_number }}
 
 jobs:
   detect:

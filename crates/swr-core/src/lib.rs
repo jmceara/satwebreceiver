@@ -7,12 +7,14 @@ mod redact;
 mod service;
 mod shutdown;
 mod state;
+mod version;
 
 pub use error::{Error, ErrorClass, FieldError, is_valid_code};
 pub use redact::{REDACTED, Sensitive};
 pub use service::{Service, ServiceError};
 pub use shutdown::ShutdownSignal;
 pub use state::{ModuleDescriptor, StandardState, StateReason};
+pub use version::{BuildInfo, BuildKind};
 
 /// Product name.
 pub const APP_NAME: &str = "SatWebReceiver";
