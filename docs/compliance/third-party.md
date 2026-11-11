@@ -37,7 +37,7 @@ No third-party code is incorporated yet.
 | Sora font | `google/fonts`, `ofl/sora/OFL.txt` | OFL-1.1 | 2019 The Sora Project Authors (`sora-xor/sora-font`) | Ship the copyright and license text; do not sell the font by itself; a modified font must not use a reserved font name |
 | Manrope font | `google/fonts`, `ofl/manrope/OFL.txt` | OFL-1.1 | 2018 The Manrope Project Authors (`googlefonts/manrope`) | Same |
 | JetBrains Mono font | `JetBrains/JetBrainsMono`, `OFL.txt` | OFL-1.1 | 2020 The JetBrains Mono Project Authors | Same |
-| Visual tokens and styles of `fearp/laravel-fearp-theme` (in the `gerencia_eventos` repository) | Package `composer.json` (commit `a269c80`, 2026-11-07); no license file and no copyright line in the package | MIT (declared only in `composer.json`) | **Not stated** | Keep the MIT notice with the holder's name; see open items |
+| Visual tokens and styles of `fearp/laravel-fearp-theme` (in the `gerencia_eventos` repository) | Package `composer.json` (commit `a269c80`, 2026-11-07); no license file and no copyright line in the package | MIT (declared in `composer.json`) | Jonis Maurin Ceará, author of the package, per the project owner's statement of 2026-11-11 | Reproduce the MIT notice with this holder when porting |
 
 Fonts reach the build through the `@fontsource` packages, which repackage the same OFL files.
 
@@ -79,9 +79,9 @@ libcorrect and libaec must be traced to the upstream file and notice before use.
 
 ## Open items for the project owner
 
-1. **Theme copyright holder.** `fearp/laravel-fearp-theme` declares MIT in `composer.json` but has
-   no license file and names no holder. Before porting its CSS (task 020), the project owner records
-   the holder (and adds a `LICENSE` to the package, or a written statement) so the MIT notice can be
-   reproduced. If the owner is also the author, a statement in this table is enough.
+1. **Theme copyright holder (resolved 2026-11-11).** The project owner stated being the author of
+   `fearp/laravel-fearp-theme`; the holder is recorded in the table above. Whether an employer or
+   institution also holds rights over the work is a legal question this project does not assume
+   an answer to; the owner confirms it if it applies.
 2. **Notices for crates and npm packages in binaries.** The tool that generates the full notice
    list from the lock files is chosen by the packaging task (139), after the dependency evaluation.

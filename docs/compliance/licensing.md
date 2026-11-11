@@ -62,7 +62,7 @@ Licenses of references, native libraries and assets, verified in primary sources
 | SQLite (bundled by `rusqlite`) | Public domain | Compiled into the binary |
 | Frontend runtime packages | MIT, ISC | Bundled into the embedded frontend |
 | Fonts (Sora, Manrope, JetBrains Mono) | OFL-1.1 | License text shipped with the binary |
-| Reference theme `fearp/laravel-fearp-theme` | MIT (declared) | Holder not stated: open item in [third-party.md](third-party.md#open-items-for-the-project-owner) |
+| Reference theme `fearp/laravel-fearp-theme` | MIT (declared) | Holder recorded in [third-party.md](third-party.md#bundled-assets-frontend) |
 | Frontend development tools | MIT, Apache-2.0 | Not distributed |
 
 ## Official documentation and data

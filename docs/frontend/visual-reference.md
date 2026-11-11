@@ -66,7 +66,7 @@ and all the business rules for events, registrations, and certificates.
 ## Open items
 
 - The theme declares the MIT license in `composer.json`, but the package has no license file and
-  names no copyright holder (verified in task 009). The holder must be recorded before porting the
-  CSS: open item in [../compliance/third-party.md](../compliance/third-party.md#open-items-for-the-project-owner).
+  names no copyright holder (verified in task 009). The project owner stated authorship on
+  2026-11-11; the holder is recorded in [../compliance/third-party.md](../compliance/third-party.md#bundled-assets-frontend).
 - The highlight color (blue `#258CCD`) is the institutional identity of the reference project. It
   was kept by instruction to preserve the visual identity; changing it would require an ADR.
