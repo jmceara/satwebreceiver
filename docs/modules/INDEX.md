@@ -8,13 +8,14 @@ The document of a module is created by the task that implements it and listed he
 | Document | Purpose | Consult when |
 |---|---|---|
 | [app.md](app.md) | Composition root: startup and shutdown sequence, arguments, signals, exit codes | Changing how the process starts or stops |
-| [swr-core.md](swr-core.md) | Layer 0 crate: application identity and, later, shared types, errors and events | Adding anything shared by several crates |
+| [swr-core.md](swr-core.md) | Layer 0 crate: shared types, errors, event bus, platform and profile, sample blocks and block pool | Adding anything shared by several crates |
 | [swr-config.md](swr-config.md) | Configuration Manager: schema of the 13 sections, loading, precedence, migration, snapshots and change event, field descriptors, errors | Reading or extending the configuration |
 | [swr-storage.md](swr-storage.md) | Storage Manager: current state and allowed dependencies (`Not Implemented`) | Working on or depending on this crate |
 | [swr-logging.md](swr-logging.md) | Logging: categories, levels, outputs, rotation, recent-entries buffer, what may be logged | Logging from any module; working on the Logs module |
 | [swr-monitor.md](swr-monitor.md) | Monitoring: source contract and provenance, sampling service, history, registration point, general information source | Working on or depending on this crate |
 | [swr-satellite.md](swr-satellite.md) | Satellite Manager: profile contract and its data files, built-in loading, overrides, selection rules, first use | Working on satellite profiles or their selection |
 | [swr-sdr-hal.md](swr-sdr-hal.md) | SDR Hardware Abstraction Layer: layout, build features, driver registry, FFI isolation rules, binding approach, linking policy | Working on the device contract or any SDR driver |
+| [swr-dsp.md](swr-dsp.md) | Signal Processing Engine: format conversion into the working format; later DSP blocks, FFT, IQ recording | Converting samples or adding a DSP block |
 | [swr-auth.md](swr-auth.md) | Authentication and Authorization: current state and allowed dependencies (`Not Implemented`) | Working on or depending on this crate |
 | [swr-api.md](swr-api.md) | Web API: current state and allowed dependencies (`Not Implemented`) | Working on or depending on this crate |
 | [frontend.md](frontend.md) | Frontend: tool chain, scripts, deviations from defaults, source layout, tests | Working on the web interface or its tooling |

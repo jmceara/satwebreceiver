@@ -16,6 +16,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("swr-monitor", &["swr-core"]),
     ("swr-satellite", &["swr-core", "swr-config"]),
     ("swr-sdr-hal", &["swr-core"]),
+    ("swr-dsp", &["swr-core"]),
     ("swr-auth", &["swr-core", "swr-config", "swr-storage"]),
     (
         "swr-api",
@@ -39,6 +40,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "swr-monitor",
             "swr-satellite",
             "swr-sdr-hal",
+            "swr-dsp",
             "swr-auth",
             "swr-api",
         ],

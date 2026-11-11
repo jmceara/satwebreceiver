@@ -47,7 +47,10 @@ WEB INTERFACE (REST for queries, WebSocket for real time)
 6. **Per-client WebSocket with a bounded queue.** A slow client loses updates; it does not
    accumulate memory or delay the others.
 7. **Block processing, reused buffers.** No per-sample or per-block allocation in the critical
-   paths.
+   paths. Blocks come from fixed-size pools allocated at stream start; a block is written once by
+   its producer, then shared read-only and returned when its last holder releases it; an empty
+   pool is an error that is counted, never an allocation
+   ([../modules/swr-core.md](../modules/swr-core.md#sample-blocks-and-block-pool)).
 8. **Isolated failure.** An error in a later stage does not bring down acquisition; the pipeline
    records the error, exposes the state and tries to recover.
 9. **One owner per device.** The Device Manager centralizes access; there is no concurrent reading

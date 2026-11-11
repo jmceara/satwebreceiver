@@ -18,6 +18,7 @@ pub fn descriptors() -> Vec<ModuleDescriptor> {
         swr_monitor::descriptor(),
         swr_satellite::descriptor(),
         swr_sdr_hal::descriptor(),
+        swr_dsp::descriptor(),
         swr_auth::descriptor(),
         swr_api::descriptor(),
     ]
@@ -41,9 +42,9 @@ mod tests {
     use swr_core::StandardState;
 
     #[test]
-    fn lists_nine_modules_with_core_config_logging_monitor_satellite_and_api_available() {
+    fn lists_ten_modules_with_core_config_logging_monitor_satellite_and_api_available() {
         let modules = descriptors();
-        assert_eq!(modules.len(), 9);
+        assert_eq!(modules.len(), 10);
         let available: Vec<_> = modules
             .iter()
             .filter(|m| m.state() == &StandardState::Available)
@@ -65,7 +66,7 @@ mod tests {
                 .iter()
                 .filter(|m| m.state() == &StandardState::NotImplemented)
                 .count(),
-            3
+            4
         );
     }
 

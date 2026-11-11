@@ -658,6 +658,7 @@ dependencies = [
  "swr-auth",
  "swr-config",
  "swr-core",
+ "swr-dsp",
  "swr-logging",
  "swr-monitor",
  "swr-satellite",
@@ -827,6 +828,14 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "sysinfo",
+]
+
+[[package]]
+name = "swr-dsp"
+version = "0.1.0"
+dependencies = [
+ "swr-core",
+ "thiserror",
 ]
 
 [[package]]

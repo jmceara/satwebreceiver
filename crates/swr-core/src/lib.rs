@@ -5,6 +5,7 @@
 mod config_event;
 mod error;
 mod event_bus;
+mod iq;
 mod net;
 mod platform;
 mod redact;
@@ -17,6 +18,10 @@ mod version;
 pub use config_event::ConfigurationChanged;
 pub use error::{Error, ErrorClass, FieldError, is_valid_code};
 pub use event_bus::{ChannelEvent, Delivery, EventBus, Subscription};
+pub use iq::{
+    BlockError, BlockMetadata, BlockPool, BlockReader, BlockWriter, Cf32, Cs16, Cu8, PoolStats,
+    Sample, SampleFormat, SharedBlock, WritableBlock,
+};
 pub use net::{Cidr, CidrParseError, DEFAULT_CLIENT_NETWORKS, default_client_networks};
 pub use platform::{
     Board, DegradationController, DegradationLevel, DegradationState, DegradationThresholds,

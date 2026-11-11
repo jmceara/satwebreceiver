@@ -13,5 +13,9 @@ publish.workspace = true
 async-channel.workspace = true
 sysinfo.workspace = true
 
+[[bench]]
+name = "iq_pool"
+harness = false
+
 [lints]
 workspace = true

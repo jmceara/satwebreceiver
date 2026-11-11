@@ -64,12 +64,14 @@ update in place; `swr-monitor` reads snapshots at its own interval. The required
 
 ## Sample path primitives
 
-- **Sample block:** fixed-capacity buffer of complex samples in the driver's native format, with
-  metadata: sequence number, sample count, native format, sample rate, center frequency, monotonic
-  timestamp and wall-clock timestamp of the first sample, and a gap flag (samples lost before this
-  block).
+- **Sample block:** fixed-capacity buffer of complex samples of one format, with metadata:
+  sequence number, sample count, format, sample rate, center frequency, monotonic timestamp and
+  wall-clock timestamp of the first sample, and a gap flag (samples lost before this block).
+  Acquisition fills blocks in the driver's native format (`cu8`, `cs16`); the signal segment
+  converts them into the working format `cf32` (`swr-dsp`).
 - **Block pool:** pre-allocated blocks of one size, created at stream start from profile values;
   blocks return automatically when released. An empty pool is a counted `Buffer Overrun`.
+  Implementation: [../modules/swr-core.md](../modules/swr-core.md#sample-blocks-and-block-pool).
 - **Bounded queues:** single-producer queue for acquisition (non-blocking push, counted drop);
   blocking queue for backpressure between segments; lossy broadcast for taps. All with fixed
   capacity.
