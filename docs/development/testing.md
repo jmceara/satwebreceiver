@@ -117,7 +117,9 @@ equipment, platform, date and result in `docs/hardware/`.
 - Format: SigMF recordings and a per-set manifest with expected results
   ([reference-data.md](reference-data.md)).
 - Small data sets (packets, frames, LRIT/HRIT files, expected images) stay in the repository under
-  `tests/data/`. Large IQ recordings stay outside Git, identified by size and SHA-256.
+  `tests/data/`. API response samples live in `tests/data/api/`: the backend contract tests verify
+  them (`SWR_UPDATE_SAMPLES=1` rewrites them) and the frontend client tests read them, so both sides
+  test the same contract. Large IQ recordings stay outside Git, identified by size and SHA-256.
 - For GOES HRIT, compare against reference results using: IQ files, known packets, LRIT/HRIT files,
   reconstructed images, error cases and incomplete transmissions.
 

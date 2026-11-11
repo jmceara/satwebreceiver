@@ -23,19 +23,19 @@ Rows marked "later phase" are pinned now and added by the task named.
 
 | Crate | Version | License | Purpose | Features |
 |---|---|---|---|---|
-| `tokio` | 1.54.1 | MIT | Async runtime for I/O and API ([threading](../architecture/threading.md)) | `rt-multi-thread`, `macros`, `net`, `signal`, `time`, `fs`, `sync` |
-| `axum` | 0.8.9 | MIT | HTTP and WebSocket server | `ws` |
-| `tower` | 0.5.3 | MIT | Middleware composition | — |
-| `tower-http` | 0.7.1 | MIT | Request tracing, security headers, body limit, timeouts | `trace`, `set-header`, `limit`, `timeout` |
-| `serde` | 1.0.229 | MIT OR Apache-2.0 | Serialization | `derive` |
+| `tokio` | 1.54.1 | MIT | Async runtime for I/O and API ([threading](../architecture/threading.md)) | `rt-multi-thread`, `macros`, `net`, `signal`, `time`, `sync` (workspace); `fs` when first used; `io-util` in `swr-api` tests |
+| `axum` | 0.8.9 | MIT | HTTP server (task 024); WebSocket (task 025) | `http1`, `tokio` (default features off); `ws` added by task 025 |
+| `tower` | 0.5.3 | MIT | `ServiceExt::oneshot` to drive the router in the `swr-api` contract tests (dev-dependency only) | `util` |
+| `tower-http` | 0.7.1 | MIT | **Not adopted by task 024**: the request identifier, duration limit, header checks and security headers are 200 lines of middleware in `swr-api` and the body limit is axum's `DefaultBodyLimit`; the crate stays recorded for a later need (for example compression) | — |
+| `serde` | 1.0.229 | MIT OR Apache-2.0 | Serialization of the API bodies (`swr-api`) | `derive` |
 | `serde_json` | 1.0.154 | MIT OR Apache-2.0 | JSON configuration and API | — |
 | `tracing` | 0.1.44 | MIT | Structured logs and diagnostics | — |
 | `tracing-subscriber` | 0.3.23 | MIT | Log formatting and filtering | `env-filter`, `fmt`, `json`, `time` |
 | `tracing-appender` | 0.2.5 | MIT | Log writer thread with bounded lossy queue; file rotation | — |
 | `thiserror` | 2.0.21 | MIT OR Apache-2.0 | Typed error enums | — |
 | `rusqlite` | 0.41.1 | MIT | SQLite access ([ADR-006](../architecture/decisions/ADR-006-persistence.md)) | `bundled` (SQLite 3.54.1 through `libsqlite3-sys` 0.39.1) |
-| `sysinfo` | 0.40.1 | MIT | CPU, memory, disk and temperature information | default |
-| `rust-embed` | 8.13.0 | MIT | Frontend files embedded in the binary | `mime-guess` |
+| `sysinfo` | 0.40.1 | MIT | Platform identification in `swr-core` (task 024: OS name and version, hardware model on Windows and macOS); CPU, memory, disk and temperature in the monitor (tasks 031–033) | `system` only (default features off); the monitor tasks add what they need |
+| `rust-embed` | 8.13.0 | MIT | Frontend files embedded in the binary (task 024) | `mime-guess` (content types), `debug-embed` (same behavior in `dev` and `release`). The `interpolate-folder-path` feature is **not** used: it pulls `shellexpand`, `dirs` and `option-ext` (MPL-2.0, not in the accepted list); `swr-api/build.rs` instead writes the embedding declaration with the absolute folder path |
 | `async-channel` | 2.5.0 | Apache-2.0 OR MIT | Runtime-agnostic bounded queues and event bus base ([ADR-013](../architecture/decisions/ADR-013-runtime-agnostic-core.md)) | default |
 | `time` | 0.3.55 | MIT OR Apache-2.0 | RFC 3339 timestamps, durations | `formatting`, `parsing`, `macros`, `serde` |
 | `tempfile` | 3.27.0 | MIT OR Apache-2.0 | Tests only (`dev-dependencies`) | — |
@@ -64,6 +64,8 @@ verification build has 160 crates, all under permissive licenses compatible with
   (`hash_password(password)`).
 - Not adopted for Phases 1–3: `anyhow` (typed errors are enough), `clap` and `uuid` (no need identified
   in the module contracts; added by the task that needs them, after evaluation).
+
+Task 024 notes: `axum` is used without its `json`, `query`, `form` and `tracing` features (bodies are read as bytes and parsed with `serde_json`, so no parser error text can reach a response). `rust-embed` replaces `include_dir`/hand-written embedding: it gives content types and a name lookup that cannot escape the embedded set. `sysinfo` is called only at startup and through `System::name`, `System::os_version` and `Product::name`; on Linux the hardware model is read from the device tree and the DMI table directly, because the board model of a Raspberry Pi is only in the device tree. `cargo deny check` accepts the added graph (all permissive licenses; checked 2026-11-11).
 
 ## Frontend (Phase 2)
 

@@ -1,0 +1,15 @@
+{
+  "error": {
+    "class": "invalid_input",
+    "code": "config.invalid_value",
+    "fields": [
+      {
+        "code": "config.out_of_range",
+        "field": "sampleRateSps",
+        "message": "The value must be between 225001 and 3200000."
+      }
+    ],
+    "message": "The sample rate is not supported by this device.",
+    "requestId": "01JC9W4M7Q2V8X1N3K5T6Y0ZAB"
+  }
+}

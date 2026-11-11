@@ -7,7 +7,7 @@ mod common;
 
 use std::fs;
 
-use common::{READY_TIMEOUT, command, log_file, start};
+use common::{READY_TIMEOUT, command, free_port, http_get, log_file, start};
 
 const CONFIG_EXIT: i32 = 3;
 const USAGE_EXIT: i32 = 2;
@@ -28,6 +28,8 @@ fn starts_reports_ready_and_stops_cleanly() {
 #[test]
 fn without_a_configuration_file_the_defaults_are_used_and_logged() {
     let dir = tempfile::tempdir().unwrap();
+    // The harness gives the application a free port through the environment; every other
+    // setting stays at its default.
     let mut app = start(dir.path(), &[]);
     app.wait_for("[System] ready", READY_TIMEOUT);
     let outcome = app.terminate();
@@ -45,7 +47,9 @@ fn without_a_configuration_file_the_defaults_are_used_and_logged() {
     assert!(
         outcome
             .stdout
-            .contains("key=network.port value=8787 origin=default")
+            .contains("key=network.allowUnauthenticatedRemote value=false origin=default"),
+        "{}",
+        outcome.stdout
     );
     assert!(!dir.path().join("satwebreceiver.json").exists());
 }
@@ -109,4 +113,112 @@ fn unknown_argument_ends_with_the_usage_exit_code() {
     assert_eq!(output.status.code(), Some(USAGE_EXIT));
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert!(stderr.contains("unknown argument") && stderr.contains("Usage:"));
+}
+
+#[test]
+fn serves_the_api_on_the_configured_port_and_releases_it_on_stop() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = start(dir.path(), &[]);
+    app.wait_for("[System] ready", READY_TIMEOUT);
+
+    let info = http_get(app.port, "/api/v1/system/info").unwrap();
+    assert_eq!(info.status, 200, "{}", info.head);
+    let value: serde_json::Value = serde_json::from_str(&info.body).unwrap();
+    assert_eq!(value["name"], "SatWebReceiver");
+    assert_eq!(value["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(value["state"]["state"], "Running");
+    assert_eq!(value["architecture"], std::env::consts::ARCH);
+    assert!(value["uptimeSeconds"].is_u64());
+
+    let unknown = http_get(app.port, "/api/v1/nothing").unwrap();
+    assert_eq!(unknown.status, 404);
+    let error: serde_json::Value = serde_json::from_str(&unknown.body).unwrap();
+    assert_eq!(error["error"]["code"], "api.not_found");
+
+    // The interface answers at the root: the page when the frontend was built, or the plain
+    // explanation of a development build without it.
+    let root = http_get(app.port, "/").unwrap();
+    assert!(matches!(root.status, 200 | 503), "{}", root.head);
+
+    let port = app.port;
+    let outcome = app.terminate();
+    assert_eq!(outcome.status.code(), Some(0), "{}", outcome.stdout);
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
+    let log = fs::read_to_string(log_file(dir.path())).unwrap();
+    assert!(log.contains(r#""category":"Network""#), "{log}");
+    assert!(log.contains(r#""message":"listening""#), "{log}");
+    assert!(log.contains(r#""path":"/api/v1/nothing""#), "{log}");
+}
+
+#[test]
+fn a_non_loopback_address_without_the_opt_in_ends_with_the_config_exit_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let port = free_port().to_string();
+    let output = command()
+        .arg("--data-dir")
+        .arg(dir.path())
+        .env("SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS", "0.0.0.0")
+        .env("SATWEBRECEIVER_NETWORK_PORT", &port)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(CONFIG_EXIT));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("allowUnauthenticatedRemote"), "{stderr}");
+    let log = fs::read_to_string(log_file(dir.path())).unwrap();
+    assert!(log.contains(r#""category":"Security""#), "{log}");
+    assert!(log.contains("listen address refused"), "{log}");
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port.parse().unwrap())).is_err());
+}
+
+#[test]
+fn a_port_already_in_use_ends_with_the_startup_exit_code() {
+    const STARTUP_EXIT: i32 = 4;
+    let dir = tempfile::tempdir().unwrap();
+    let holder = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = holder.local_addr().unwrap().port().to_string();
+    let output = command()
+        .arg("--data-dir")
+        .arg(dir.path())
+        .env("SATWEBRECEIVER_NETWORK_PORT", &port)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(STARTUP_EXIT));
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("already in use"), "{stdout}");
+    assert!(stdout.contains("service=swr-api"), "{stdout}");
+}
+
+#[test]
+fn with_the_opt_in_the_state_is_a_warning_and_the_security_log_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = start(
+        dir.path(),
+        &[
+            ("SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS", "0.0.0.0"),
+            (
+                "SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE",
+                "true",
+            ),
+        ],
+    );
+    app.wait_for("[System] ready", READY_TIMEOUT);
+    // A loopback client is inside the default allowed networks.
+    let info = http_get(app.port, "/api/v1/system/info").unwrap();
+    assert_eq!(info.status, 200, "{}", info.head);
+    let value: serde_json::Value = serde_json::from_str(&info.body).unwrap();
+    assert_eq!(value["state"]["state"], "Warning");
+    assert_eq!(
+        value["state"]["reason"]["code"],
+        "network.unauthenticated_remote"
+    );
+    let outcome = app.terminate();
+    assert_eq!(outcome.status.code(), Some(0), "{}", outcome.stdout);
+    assert!(
+        outcome.stdout.contains("[Security]")
+            && outcome
+                .stdout
+                .contains("remote access without authentication"),
+        "{}",
+        outcome.stdout
+    );
 }

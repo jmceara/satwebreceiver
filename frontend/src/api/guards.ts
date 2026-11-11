@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import type { ApiErrorBody, FieldProblem, SystemInfo } from './types';
+import { STANDARD_STATE_NAMES } from './types';
+
+type Json = Record<string, unknown>;
+
+function isObject(value: unknown): value is Json {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
+function isTextOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+function isFieldProblem(value: unknown): value is FieldProblem {
+  return (
+    isObject(value) && isText(value['field']) && isText(value['code']) && isText(value['message'])
+  );
+}
+
+/** Whether a parsed body has the shape of an error response. */
+export function isApiErrorBody(value: unknown): value is ApiErrorBody {
+  if (!isObject(value) || !isObject(value['error'])) {
+    return false;
+  }
+  const error = value['error'];
+  const fields = error['fields'];
+  return (
+    isText(error['code']) &&
+    isText(error['class']) &&
+    isText(error['message']) &&
+    isText(error['requestId']) &&
+    (fields === undefined || (Array.isArray(fields) && fields.every(isFieldProblem)))
+  );
+}
+
+/**
+ * Whether a parsed body has the shape of `GET /api/v1/system/info`. Unknown extra fields are
+ * accepted: within a major version the backend only adds fields.
+ */
+export function isSystemInfo(value: unknown): value is SystemInfo {
+  if (!isObject(value)) {
+    return false;
+  }
+  const { build, state, os } = value;
+  if (!isObject(build) || !isObject(state) || !isObject(os)) {
+    return false;
+  }
+  const reason = state['reason'];
+  const reasonOk =
+    reason === null || (isObject(reason) && isText(reason['code']) && isText(reason['message']));
+  return (
+    isText(value['name']) &&
+    isText(value['version']) &&
+    isCount(build['number']) &&
+    isText(build['revision']) &&
+    (build['kind'] === 'ci' || build['kind'] === 'local') &&
+    isText(state['state']) &&
+    (STANDARD_STATE_NAMES as readonly string[]).includes(state['state']) &&
+    reasonOk &&
+    isText(state['since']) &&
+    isText(value['startTime']) &&
+    isCount(value['uptimeSeconds']) &&
+    isTextOrNull(os['name']) &&
+    isTextOrNull(os['version']) &&
+    isText(value['architecture']) &&
+    isTextOrNull(value['hardwareModel'])
+  );
+}

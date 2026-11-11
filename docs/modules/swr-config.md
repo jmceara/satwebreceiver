@@ -6,13 +6,13 @@ Operator reference: [configuration.md](../operations/configuration.md).
 ## Purpose and state
 
 Owns `satwebreceiver.json`: the only crate that reads (and, later, writes) it. State `Available` for
-what is delivered: **read-only** loading of the `general` and `network` sections. Not delivered yet: the
+what is delivered: **read-only** loading of the `general` and `network` sections (the network keys added by task 024: `allowUnauthenticatedRemote`, `allowedClientNetworks`, `allowedHosts`). Not delivered yet: the
 complete schema and migration (task 027), validation rules (028), writing, atomic persistence and
 recovery (029), backup and restore (030), changes from the interface (034).
 
 ## Layer and allowed dependencies
 
-Layer 1. May depend on `swr-core`. Enforced by the manifest and
+Layer 1. May depend on `swr-core` (it uses its `Cidr` type for network ranges). Enforced by the manifest and
 `crates/app/tests/dependency_direction.rs`.
 
 ## Exclusive resource
@@ -32,6 +32,7 @@ The `satwebreceiver.json` file.
   `schemaVersion`; environment variables `SATWEBRECEIVER_<SECTION>_<KEY>` in upper snake case, plus
   `SATWEBRECEIVER_DATA_DIR` and `SATWEBRECEIVER_CONFIG`.
 - Default port 8787 (no earlier document fixed it); default address `127.0.0.1`.
+- List settings (`allowedClientNetworks`, `allowedHosts`) are JSON arrays of texts in the file and comma-separated texts in the environment; an empty list is valid, an empty entry is not, and a list has at most 64 entries. Host names are stored lowercase. `allowedClientNetworks` defaults to loopback, private and link-local ranges; when set it replaces the default (an empty list serves nobody).
 - The `Settings` types are plain data and are extended, not replaced, by task 027.
 - This loader accepts no secret. Values are logged in full because none is sensitive; tasks that add
   sections with secrets must use `swr_core::Sensitive` and keep them out of this file.

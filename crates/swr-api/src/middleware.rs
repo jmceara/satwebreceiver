@@ -1,0 +1,391 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The two layers every request goes through, outermost first:
+//!
+//! 1. [`envelope`]: request identifier, duration limit, completion of error responses,
+//!    security headers and the request log.
+//! 2. [`guard`]: header size, `Host`, `Origin`, body size and media type checks, before routing.
+
+use std::time::Instant;
+
+use axum::body::HttpBody;
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+
+use crate::error::ApiError;
+use crate::response::{ApiFailure, RequestId, error_response};
+use crate::system::ApiContext;
+
+/// Prefix of the paths that belong to the API; everything else belongs to the interface.
+pub(crate) fn is_api_path(path: &str) -> bool {
+    path == "/api" || path.starts_with("/api/")
+}
+
+/// Longest path written to the log, in characters.
+const MAX_LOGGED_PATH: usize = 200;
+
+/// Content security policy, from `docs/security/network-security.md#security-headers`.
+const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self'; \
+img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; \
+base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
+pub(crate) async fn envelope(
+    State(context): State<ApiContext>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let id = RequestId::generate();
+    let started = Instant::now();
+    let method = request.method().clone();
+    let path = request.uri().path().to_owned();
+    request.extensions_mut().insert(id.clone());
+
+    let limit = context.limits().request_timeout;
+    let response = match tokio::time::timeout(limit, next.run(request)).await {
+        Ok(response) => response,
+        Err(_) => ApiFailure::api(ApiError::RequestTimeout).into_response(),
+    };
+    let (mut response, failure) = complete(response, &path, &id);
+
+    security_headers(response.headers_mut(), is_api_path(&path));
+    response
+        .headers_mut()
+        .insert(HeaderName::from_static("x-request-id"), id.header_value());
+    log_request(&method, &path, &response, failure.as_ref(), &id, started);
+    response
+}
+
+/// Turns the response into its final form: an error gets the JSON error body with the request
+/// identifier. Errors of the handlers carry an [`ApiFailure`]; errors produced by the routing
+/// and by the extractors of the framework (empty bodies) are recognized by their status.
+fn complete(mut response: Response, path: &str, id: &RequestId) -> (Response, Option<ApiFailure>) {
+    let failure = if let Some(failure) = response.extensions_mut().remove::<ApiFailure>() {
+        Some(failure)
+    } else if response.status().as_u16() >= 400 && is_api_path(path) && !is_json(&response) {
+        Some(failure_for_status(response.status()))
+    } else {
+        None
+    };
+    let Some(failure) = failure else {
+        return (response, None);
+    };
+    let mut rendered = error_response(&failure, id);
+    // The framework states the allowed methods of a 405 in `Allow`; keep it.
+    if let Some(allow) = response.headers().get(header::ALLOW) {
+        rendered.headers_mut().insert(header::ALLOW, allow.clone());
+    }
+    (rendered, Some(failure))
+}
+
+fn is_json(response: &Response) -> bool {
+    response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("application/json"))
+}
+
+fn failure_for_status(status: StatusCode) -> ApiFailure {
+    let error = match status {
+        StatusCode::NOT_FOUND => ApiError::NotFound,
+        StatusCode::METHOD_NOT_ALLOWED => ApiError::MethodNotAllowed,
+        StatusCode::REQUEST_TIMEOUT => ApiError::RequestTimeout,
+        StatusCode::PAYLOAD_TOO_LARGE => ApiError::BodyTooLarge,
+        StatusCode::UNSUPPORTED_MEDIA_TYPE => ApiError::UnsupportedMediaType,
+        StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE => ApiError::HeadersTooLarge,
+        s if s.is_client_error() => {
+            let mut failure = ApiFailure::api(ApiError::MalformedBody);
+            failure.status = s;
+            return failure;
+        }
+        _ => ApiError::Internal,
+    };
+    ApiFailure::api(error)
+}
+
+/// Security headers of `docs/security/network-security.md#security-headers`. No CORS header is
+/// ever sent. `Cache-Control: no-store` on API responses; the interface sets its own.
+fn security_headers(headers: &mut HeaderMap, api: bool) {
+    const FIXED: [(&str, &str); 7] = [
+        ("content-security-policy", CONTENT_SECURITY_POLICY),
+        ("x-content-type-options", "nosniff"),
+        ("referrer-policy", "no-referrer"),
+        ("x-frame-options", "DENY"),
+        ("cross-origin-opener-policy", "same-origin"),
+        ("cross-origin-resource-policy", "same-origin"),
+        (
+            "permissions-policy",
+            "camera=(), microphone=(), geolocation=(), usb=()",
+        ),
+    ];
+    for (name, value) in FIXED {
+        headers.insert(
+            HeaderName::from_static(name),
+            HeaderValue::from_static(value),
+        );
+    }
+    if api {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+}
+
+fn log_request(
+    method: &Method,
+    path: &str,
+    response: &Response,
+    failure: Option<&ApiFailure>,
+    id: &RequestId,
+    started: Instant,
+) {
+    let status = response.status().as_u16();
+    let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let request_id = id.as_str();
+    // A path is chosen by the client: control characters would let it forge log lines.
+    let shown: String = path
+        .chars()
+        .take(MAX_LOGGED_PATH)
+        .map(|c| if c.is_control() { '?' } else { c })
+        .collect();
+    // Never the body, the credentials or the query values: only method, path and outcome.
+    match failure {
+        Some(failure) if status >= 500 => swr_logging::network!(
+            error,
+            method = %method, path = %shown, status, duration_ms, request_id,
+            error = %failure.error().log_detail(),
+            "request failed"
+        ),
+        Some(failure) => swr_logging::network!(
+            info,
+            method = %method, path = %shown, status, duration_ms, request_id,
+            code = failure.error().code(),
+            "request refused"
+        ),
+        None => swr_logging::network!(
+            debug,
+            method = %method, path = %shown, status, duration_ms, request_id,
+            "request"
+        ),
+    }
+}
+
+pub(crate) async fn guard(
+    State(context): State<ApiContext>,
+    request: Request,
+    next: Next,
+) -> Response {
+    match check(&context, &request) {
+        Ok(()) => next.run(request).await,
+        Err(error) => ApiFailure::api(error).into_response(),
+    }
+}
+
+fn check(context: &ApiContext, request: &Request) -> Result<(), ApiError> {
+    let limits = context.limits();
+    let headers = request.headers();
+    let size = request.uri().to_string().len()
+        + headers
+            .iter()
+            .map(|(name, value)| name.as_str().len() + value.len())
+            .sum::<usize>();
+    if size > limits.max_header_bytes {
+        return Err(ApiError::HeadersTooLarge);
+    }
+
+    let host = single_header(headers, &header::HOST).or_else(|| {
+        request
+            .uri()
+            .authority()
+            .map(axum::http::uri::Authority::as_str)
+    });
+    if !host.is_some_and(|host| context.access().host_allowed(host)) {
+        return Err(ApiError::HostNotAllowed);
+    }
+
+    if matches!(
+        *request.method(),
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    ) && !single_header(headers, &header::ORIGIN)
+        .is_some_and(|origin| context.access().origin_allowed(origin))
+    {
+        return Err(ApiError::OriginNotAllowed);
+    }
+
+    let length = match headers.get(header::CONTENT_LENGTH) {
+        Some(value) => Some(
+            value
+                .to_str()
+                .ok()
+                .and_then(|text| text.parse::<u64>().ok())
+                .ok_or(ApiError::MalformedBody)?,
+        ),
+        None => None,
+    };
+    if length.is_some_and(|length| length > limits.max_body_bytes as u64) {
+        return Err(ApiError::BodyTooLarge);
+    }
+
+    let has_body = length.is_some_and(|length| length > 0)
+        || headers.contains_key(header::TRANSFER_ENCODING)
+        || !request.body().is_end_stream();
+    if has_body
+        && matches!(
+            *request.method(),
+            Method::POST | Method::PUT | Method::PATCH
+        )
+        && !is_json_media_type(headers)
+    {
+        return Err(ApiError::UnsupportedMediaType);
+    }
+    Ok(())
+}
+
+/// The value of a header that must appear once; `None` when absent, repeated or not text.
+fn single_header<'a>(headers: &'a HeaderMap, name: &HeaderName) -> Option<&'a str> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next()?;
+    if values.next().is_some() {
+        return None;
+    }
+    first.to_str().ok()
+}
+
+/// `application/json`, optionally with `charset=utf-8` (API-6).
+fn is_json_media_type(headers: &HeaderMap) -> bool {
+    let Some(value) = single_header(headers, &header::CONTENT_TYPE) else {
+        return false;
+    };
+    let mut parts = value.split(';').map(str::trim);
+    if !parts
+        .next()
+        .is_some_and(|m| m.eq_ignore_ascii_case("application/json"))
+    {
+        return false;
+    }
+    parts.all(|parameter| {
+        parameter.split_once('=').is_some_and(|(name, value)| {
+            name.trim().eq_ignore_ascii_case("charset")
+                && value.trim().trim_matches('"').eq_ignore_ascii_case("utf-8")
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
+        let mut map = HeaderMap::new();
+        for (name, value) in pairs {
+            map.append(
+                HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                HeaderValue::from_str(value).unwrap(),
+            );
+        }
+        map
+    }
+
+    #[test]
+    fn api_paths_are_recognized() {
+        assert!(is_api_path("/api"));
+        assert!(is_api_path("/api/"));
+        assert!(is_api_path("/api/v1/system/info"));
+        assert!(!is_api_path("/apix"));
+        assert!(!is_api_path("/dashboard"));
+        assert!(!is_api_path("/"));
+    }
+
+    #[test]
+    fn json_media_type_rules() {
+        for ok in [
+            "application/json",
+            "Application/JSON",
+            "application/json; charset=utf-8",
+            "application/json;charset=UTF-8",
+            "application/json; charset=\"utf-8\"",
+        ] {
+            assert!(
+                is_json_media_type(&headers(&[("content-type", ok)])),
+                "{ok}"
+            );
+        }
+        for bad in [
+            "text/plain",
+            "application/x-www-form-urlencoded",
+            "application/json; charset=latin1",
+            "application/jsonp",
+            "application/json; boundary=x",
+            "multipart/form-data; boundary=x",
+            "",
+        ] {
+            assert!(
+                !is_json_media_type(&headers(&[("content-type", bad)])),
+                "{bad}"
+            );
+        }
+        assert!(!is_json_media_type(&headers(&[])));
+        assert!(!is_json_media_type(&headers(&[
+            ("content-type", "application/json"),
+            ("content-type", "application/json")
+        ])));
+    }
+
+    #[test]
+    fn repeated_headers_are_not_a_single_value() {
+        let map = headers(&[("host", "a"), ("host", "b")]);
+        assert_eq!(single_header(&map, &header::HOST), None);
+        assert_eq!(
+            single_header(&headers(&[("host", "a")]), &header::HOST),
+            Some("a")
+        );
+    }
+
+    #[test]
+    fn foreign_statuses_map_to_protocol_errors() {
+        let cases = [
+            (StatusCode::NOT_FOUND, "api.not_found"),
+            (StatusCode::METHOD_NOT_ALLOWED, "api.method_not_allowed"),
+            (StatusCode::PAYLOAD_TOO_LARGE, "api.body_too_large"),
+            (
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "api.unsupported_media_type",
+            ),
+            (StatusCode::BAD_REQUEST, "api.malformed_body"),
+            (StatusCode::INTERNAL_SERVER_ERROR, "api.internal_error"),
+        ];
+        for (status, code) in cases {
+            let failure = failure_for_status(status);
+            assert_eq!(failure.error().code(), code);
+            if status != StatusCode::INTERNAL_SERVER_ERROR {
+                assert_eq!(failure.status(), status);
+            }
+        }
+    }
+
+    #[test]
+    fn security_headers_are_complete_and_never_allow_cross_origin_access() {
+        let mut map = HeaderMap::new();
+        security_headers(&mut map, true);
+        for name in [
+            "content-security-policy",
+            "x-content-type-options",
+            "referrer-policy",
+            "x-frame-options",
+            "cross-origin-opener-policy",
+            "cross-origin-resource-policy",
+            "permissions-policy",
+        ] {
+            assert!(map.contains_key(name), "{name}");
+        }
+        assert_eq!(map["cache-control"], "no-store");
+        assert!(
+            map.keys()
+                .all(|k| !k.as_str().starts_with("access-control-"))
+        );
+        assert!(!map.contains_key("strict-transport-security"));
+        let mut other = HeaderMap::new();
+        security_headers(&mut other, false);
+        assert!(!other.contains_key("cache-control"));
+    }
+}

@@ -1,0 +1,25 @@
+{
+  "architecture": "x86_64",
+  "build": {
+    "kind": "local",
+    "number": 137,
+    "revision": "a1b2c3d"
+  },
+  "hardwareModel": null,
+  "name": "SatWebReceiver",
+  "os": {
+    "name": null,
+    "version": null
+  },
+  "startTime": "2026-11-10T14:03:07.120Z",
+  "state": {
+    "reason": {
+      "code": "network.unauthenticated_remote",
+      "message": "Remote access without authentication is enabled. Use it only on a network you trust."
+    },
+    "since": "2026-11-10T14:03:07.120Z",
+    "state": "Warning"
+  },
+  "uptimeSeconds": 3725,
+  "version": "0.1.0"
+}

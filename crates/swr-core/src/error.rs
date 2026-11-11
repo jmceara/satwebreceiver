@@ -109,6 +109,7 @@ pub struct Error {
     message: String,
     detail: Option<String>,
     fields: Vec<FieldError>,
+    retry_after_seconds: Option<u32>,
     source: Option<Box<dyn StdError + Send + Sync>>,
 }
 
@@ -130,8 +131,17 @@ impl Error {
             message: message.into(),
             detail: None,
             fields: Vec::new(),
+            retry_after_seconds: None,
             source: None,
         }
+    }
+
+    /// Tells the caller how long to wait before trying again, when that is known. Meaningful for
+    /// the `TemporarilyUnavailable` and `ResourceLimitExceeded` classes.
+    #[must_use]
+    pub fn with_retry_after_seconds(mut self, seconds: u32) -> Self {
+        self.retry_after_seconds = Some(seconds);
+        self
     }
 
     /// Adds internal detail, for the log only.
@@ -183,6 +193,12 @@ impl Error {
     #[must_use]
     pub fn fields(&self) -> &[FieldError] {
         &self.fields
+    }
+
+    /// Seconds to wait before trying again, when known.
+    #[must_use]
+    pub fn retry_after_seconds(&self) -> Option<u32> {
+        self.retry_after_seconds
     }
 
     /// Internal detail, if any. For the log only.
@@ -317,6 +333,16 @@ mod tests {
             .with_source(Outer(io::Error::other("inner")));
         assert_eq!(error.causes(), ["outer", "inner"]);
         assert!(StdError::source(&error).is_some());
+    }
+
+    #[test]
+    fn retry_after_is_absent_unless_given() {
+        let error = Error::new("core", "core.busy", ErrorClass::TemporarilyUnavailable, "x");
+        assert_eq!(error.retry_after_seconds(), None);
+        assert_eq!(
+            error.with_retry_after_seconds(5).retry_after_seconds(),
+            Some(5)
+        );
     }
 
     #[test]

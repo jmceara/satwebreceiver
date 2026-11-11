@@ -12,10 +12,12 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
+use swr_core::Cidr;
 
 use crate::error::ConfigError;
 use crate::settings::{
-    DEFAULT_CONFIG_FILE, DEFAULT_DATA_DIR, Loaded, LogLevel, Note, Origin, Settings, Severity,
+    DEFAULT_CONFIG_FILE, DEFAULT_DATA_DIR, Loaded, LogLevel, Network, Note, Origin, Settings,
+    Severity,
 };
 
 /// Highest schema version this version reads.
@@ -28,6 +30,10 @@ pub const ENV_PREFIX: &str = "SATWEBRECEIVER_";
 const MAX_PATH_BYTES: usize = 4096;
 /// Longest value echoed in an error message, in characters.
 const MAX_ECHO_CHARS: usize = 64;
+/// Most entries accepted in a list setting.
+const MAX_LIST_ENTRIES: usize = 64;
+/// Longest host name accepted, in bytes.
+const MAX_HOST_BYTES: usize = 253;
 
 /// Environment variable names read by the loader.
 pub mod env_names {
@@ -41,8 +47,24 @@ pub mod env_names {
     pub const LISTEN_ADDRESS: &str = "SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS";
     /// Listening port (`network.port`).
     pub const PORT: &str = "SATWEBRECEIVER_NETWORK_PORT";
+    /// Remote access without authentication (`network.allowUnauthenticatedRemote`).
+    pub const ALLOW_UNAUTHENTICATED_REMOTE: &str =
+        "SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE";
+    /// Client networks, separated by commas (`network.allowedClientNetworks`).
+    pub const ALLOWED_CLIENT_NETWORKS: &str = "SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS";
+    /// Accepted host names, separated by commas (`network.allowedHosts`).
+    pub const ALLOWED_HOSTS: &str = "SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS";
     /// Every variable the loader knows.
-    pub const ALL: [&str; 5] = [CONFIG, DATA_DIR, LOG_LEVEL, LISTEN_ADDRESS, PORT];
+    pub const ALL: [&str; 8] = [
+        CONFIG,
+        DATA_DIR,
+        LOG_LEVEL,
+        LISTEN_ADDRESS,
+        PORT,
+        ALLOW_UNAUTHENTICATED_REMOTE,
+        ALLOWED_CLIENT_NETWORKS,
+        ALLOWED_HOSTS,
+    ];
 }
 
 /// Snapshot of the `SATWEBRECEIVER_*` environment variables.
@@ -195,7 +217,13 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         document.as_ref(),
         "network",
         &mut notes,
-        &["listenAddress", "port"],
+        &[
+            "listenAddress",
+            "port",
+            "allowUnauthenticatedRemote",
+            "allowedClientNetworks",
+            "allowedHosts",
+        ],
     )?;
     for name in input.env.unknown_names() {
         notes.push(note(
@@ -237,16 +265,33 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     settings.general.log_level = value.unwrap_or(defaults.general.log_level);
     origins.push(("general.logLevel", origin));
 
+    settings.network = load_network(input, network, &defaults.network, &mut origins)?;
+
+    Ok(Loaded {
+        settings,
+        origins,
+        notes,
+    })
+}
+
+/// The `network` section: every key with its precedence and validation.
+fn load_network(
+    input: &LoadInput<'_>,
+    section: Option<&Map<String, Value>>,
+    defaults: &Network,
+    origins: &mut Vec<(&'static str, Origin)>,
+) -> Result<Network, ConfigError> {
+    let mut network = defaults.clone();
     let (value, origin) = pick(
         "network.listenAddress",
         None,
         input.env.get(env_names::LISTEN_ADDRESS),
         env_names::LISTEN_ADDRESS,
-        network.and_then(|n| n.get("listenAddress")),
+        section.and_then(|n| n.get("listenAddress")),
         |v| v.as_str().map(str::to_owned).ok_or("a text IP address"),
         parse_address,
     )?;
-    settings.network.listen_address = value.unwrap_or(defaults.network.listen_address);
+    network.listen_address = value.unwrap_or(defaults.listen_address);
     origins.push(("network.listenAddress", origin));
 
     let (value, origin) = pick(
@@ -254,18 +299,50 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         None,
         input.env.get(env_names::PORT),
         env_names::PORT,
-        network.and_then(|n| n.get("port")),
+        section.and_then(|n| n.get("port")),
         |v| v.as_u64().map(|n| n.to_string()).ok_or("an integer"),
         parse_port,
     )?;
-    settings.network.port = value.unwrap_or(defaults.network.port);
+    network.port = value.unwrap_or(defaults.port);
     origins.push(("network.port", origin));
 
-    Ok(Loaded {
-        settings,
-        origins,
-        notes,
-    })
+    let (value, origin) = pick(
+        "network.allowUnauthenticatedRemote",
+        None,
+        input.env.get(env_names::ALLOW_UNAUTHENTICATED_REMOTE),
+        env_names::ALLOW_UNAUTHENTICATED_REMOTE,
+        section.and_then(|n| n.get("allowUnauthenticatedRemote")),
+        |v| v.as_bool().map(|b| b.to_string()).ok_or("true or false"),
+        parse_bool,
+    )?;
+    network.allow_unauthenticated_remote = value.unwrap_or(defaults.allow_unauthenticated_remote);
+    origins.push(("network.allowUnauthenticatedRemote", origin));
+
+    let (value, origin) = pick(
+        "network.allowedClientNetworks",
+        None,
+        input.env.get(env_names::ALLOWED_CLIENT_NETWORKS),
+        env_names::ALLOWED_CLIENT_NETWORKS,
+        section.and_then(|n| n.get("allowedClientNetworks")),
+        list_text,
+        parse_networks,
+    )?;
+    network.allowed_client_networks =
+        value.unwrap_or_else(|| defaults.allowed_client_networks.clone());
+    origins.push(("network.allowedClientNetworks", origin));
+
+    let (value, origin) = pick(
+        "network.allowedHosts",
+        None,
+        input.env.get(env_names::ALLOWED_HOSTS),
+        env_names::ALLOWED_HOSTS,
+        section.and_then(|n| n.get("allowedHosts")),
+        list_text,
+        parse_hosts,
+    )?;
+    network.allowed_hosts = value.unwrap_or_else(|| defaults.allowed_hosts.clone());
+    origins.push(("network.allowedHosts", origin));
+    Ok(network)
 }
 
 /// Data directory from the winning value; a relative path from the file is relative to the file.
@@ -429,4 +506,67 @@ fn parse_port(text: &str) -> Result<u16, &'static str> {
         Ok(port) if port >= 1 => Ok(port),
         _ => Err("an integer from 1 to 65535"),
     }
+}
+
+fn parse_bool(text: &str) -> Result<bool, &'static str> {
+    if text.eq_ignore_ascii_case("true") {
+        Ok(true)
+    } else if text.eq_ignore_ascii_case("false") {
+        Ok(false)
+    } else {
+        Err("true or false")
+    }
+}
+
+/// A JSON list of texts as the comma-separated form the parsers read.
+fn list_text(value: &Value) -> Result<String, &'static str> {
+    let Value::Array(items) = value else {
+        return Err("a list of texts");
+    };
+    let texts: Option<Vec<&str>> = items.iter().map(Value::as_str).collect();
+    texts.map(|t| t.join(",")).ok_or("a list of texts")
+}
+
+/// Splits a comma-separated list. The empty text is the empty list; an empty entry is an error.
+fn split_list(text: &str) -> Result<Vec<&str>, &'static str> {
+    if text.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let items: Vec<&str> = text.split(',').map(str::trim).collect();
+    if items.iter().any(|item| item.is_empty()) {
+        return Err("a list without empty entries");
+    }
+    if items.len() > MAX_LIST_ENTRIES {
+        return Err("a list of at most 64 entries");
+    }
+    Ok(items)
+}
+
+fn parse_networks(text: &str) -> Result<Vec<Cidr>, &'static str> {
+    split_list(text)?
+        .into_iter()
+        .map(|item| {
+            item.parse::<Cidr>()
+                .map_err(|_| "networks in CIDR notation, for example 192.168.0.0/16")
+        })
+        .collect()
+}
+
+fn parse_hosts(text: &str) -> Result<Vec<String>, &'static str> {
+    const ACCEPTED: &str = "host names made of letters, digits, hyphens and dots";
+    split_list(text)?
+        .into_iter()
+        .map(|item| {
+            let valid = item.len() <= MAX_HOST_BYTES
+                && !item.starts_with(['.', '-'])
+                && item
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.');
+            if valid {
+                Ok(item.to_ascii_lowercase())
+            } else {
+                Err(ACCEPTED)
+            }
+        })
+        .collect()
 }

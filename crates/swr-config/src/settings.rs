@@ -5,6 +5,8 @@
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 
+use swr_core::Cidr;
+
 /// Default data directory, relative to the working directory.
 pub const DEFAULT_DATA_DIR: &str = "data";
 /// Default configuration file name, inside the data directory.
@@ -74,6 +76,13 @@ pub struct Network {
     pub listen_address: IpAddr,
     /// Listening port, 1 to 65535.
     pub port: u16,
+    /// Allows listening on an address that is not a loopback address while authentication does
+    /// not exist (`docs/security/network-security.md`, control NET-8).
+    pub allow_unauthenticated_remote: bool,
+    /// Networks whose clients are served while `allow_unauthenticated_remote` is on.
+    pub allowed_client_networks: Vec<Cidr>,
+    /// Host names, besides the loopback names, accepted in the `Host` header.
+    pub allowed_hosts: Vec<String>,
 }
 
 /// The settings read by this version.
@@ -95,6 +104,9 @@ impl Default for Settings {
             network: Network {
                 listen_address: IpAddr::V4(Ipv4Addr::LOCALHOST),
                 port: DEFAULT_PORT,
+                allow_unauthenticated_remote: false,
+                allowed_client_networks: swr_core::default_client_networks(),
+                allowed_hosts: Vec::new(),
             },
         }
     }
@@ -176,6 +188,9 @@ mod tests {
         assert_eq!(settings.network.listen_address.to_string(), "127.0.0.1");
         assert!(settings.network.listen_address.is_loopback());
         assert_eq!(settings.network.port, 8787);
+        assert!(!settings.network.allow_unauthenticated_remote);
+        assert_eq!(settings.network.allowed_hosts.len(), 0);
+        assert_eq!(settings.network.allowed_client_networks.len(), 8);
         assert_eq!(settings.general.log_level, LogLevel::Information);
     }
 

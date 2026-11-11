@@ -13,13 +13,17 @@ creates, connects, starts and stops them ([modules.md](../architecture/modules.m
    banner as log events: name, version, operating system, architecture (compile-time values), process
    identifier, configuration path, data directory, and every module with layer and state. No secret
    appears in it.
-5. Start the Tokio runtime ([threading.md](../architecture/threading.md)).
+4. Decide the listen plan from the network settings (`swr_api::plan`). A non-loopback address without `network.allowUnauthenticatedRemote` is refused: a `Security` log entry, a message on standard error and exit code 3 (NET-2).
+5. Start the Tokio runtime ([threading.md](../architecture/threading.md)); the I/O and time drivers are enabled.
 6. Register the termination signal handlers.
 8. Start the services in order, then log `ready`.
 9. Wait for a termination signal.
 
-No service exists yet: `services()` in `crates/app/src/run.rs` returns an empty list, and each module
-task adds its service there.
+One service exists: the Web API (`ApiServer`, task 024), created in `services()` in
+`crates/app/src/run.rs` with the build identity, the platform identification (read once, before the
+runtime), the system status (`Running`, or `Warning` with `network.unauthenticated_remote`), the
+embedded web interface and the access rules. A port already in use fails its start with exit code 4.
+Each later module task adds its service there; the Web API stays last so that it stops first.
 
 ## Shutdown
 
@@ -53,7 +57,7 @@ Defined once in `crates/app/src/exit.rs`; a stable contract for service managers
 | 0 | Clean stop, `--version`, `--help` |
 | 1 | Unexpected fatal error |
 | 2 | Usage error |
-| 3 | Invalid or unreadable configuration file, or invalid value |
+| 3 | Invalid or unreadable configuration file, invalid value, or a listen address that is not a loopback address without `network.allowUnauthenticatedRemote` |
 | 4 | Startup failure: data directory, runtime, signal handlers or a service |
 | 5 | Forced or timed-out shutdown |
 
@@ -81,6 +85,9 @@ threads follow the isolation rules of [data-flow.md](../architecture/data-flow.m
 
 `cargo test -p satwebreceiver` also runs process-level tests of the real binary
 (`tests/process.rs`: start and clean stop with the stop event in the log, defaults, environment
-override, malformed configuration with exit code 3 and the file untouched, `--version`, usage error),
+override, malformed configuration with exit code 3 and the file untouched, `--version`, usage error,
+the API served on the configured port and released on stop, a non-loopback address refused with exit
+code 3, a busy port with exit code 4, the opt-in starting in `Warning`; each test gets a free port), and
+`tests/version_sync.rs` checks that `frontend/package.json` carries the workspace version,
 see [testing.md](../development/testing.md). Unit and integration tests: argument parsing, exit code uniqueness, data directory creation and
 failure, lifecycle order, rollback and timeout, module list, dependency direction.

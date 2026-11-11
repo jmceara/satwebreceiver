@@ -1,6 +1,8 @@
 # Network security
 
 Initial version: listening, remote access, headers and cross-origin rules. Deepened in task 124.
+Implemented by task 024 in `swr-api` ([swr-api.md](../modules/swr-api.md#request-pipeline)); operator
+settings: [configuration.md](../operations/configuration.md#settings).
 Controls: [baseline](baseline.md#network).
 
 ## Listening and remote access

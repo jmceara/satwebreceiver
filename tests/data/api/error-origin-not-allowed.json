@@ -1,0 +1,8 @@
+{
+  "error": {
+    "class": "not_permitted",
+    "code": "api.origin_not_allowed",
+    "message": "The Origin header is missing or not allowed.",
+    "requestId": "01JC9W4M7Q2V8X1N3K5T6Y0ZAB"
+  }
+}

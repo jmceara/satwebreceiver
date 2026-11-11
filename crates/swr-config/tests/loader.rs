@@ -346,3 +346,132 @@ fn arbitrary_input_never_panics() {
     }
     assert!(started.elapsed() < std::time::Duration::from_secs(20));
 }
+
+#[test]
+fn remote_access_settings_default_to_closed_with_private_client_networks() {
+    let loaded = run(None, &CommandLine::default(), &Environment::default()).unwrap();
+    let network = &loaded.settings.network;
+    assert!(!network.allow_unauthenticated_remote);
+    assert_eq!(network.allowed_hosts.len(), 0);
+    let networks: Vec<String> = network
+        .allowed_client_networks
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert!(networks.contains(&"127.0.0.0/8".to_owned()));
+    assert!(networks.contains(&"192.168.0.0/16".to_owned()));
+}
+
+#[test]
+fn remote_access_settings_come_from_the_file() {
+    let loaded = from_file(
+        r#"{"network": {"allowUnauthenticatedRemote": true,
+            "allowedClientNetworks": ["192.168.1.0/24", "10.0.0.7"],
+            "allowedHosts": ["Receiver.Local", "pi"]}}"#,
+    )
+    .unwrap();
+    let network = &loaded.settings.network;
+    assert!(network.allow_unauthenticated_remote);
+    assert_eq!(
+        network
+            .allowed_client_networks
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["192.168.1.0/24", "10.0.0.7/32"]
+    );
+    assert_eq!(network.allowed_hosts, ["receiver.local", "pi"]);
+    assert_eq!(
+        loaded.origin("network.allowUnauthenticatedRemote"),
+        Some(Origin::File)
+    );
+}
+
+#[test]
+fn remote_access_settings_have_environment_variables_that_win_over_the_file() {
+    let vars = env(&[
+        (env_names::ALLOW_UNAUTHENTICATED_REMOTE, "TRUE"),
+        (
+            env_names::ALLOWED_CLIENT_NETWORKS,
+            "172.16.0.0/12, fd00::/8",
+        ),
+        (env_names::ALLOWED_HOSTS, "a.example,b.example"),
+    ]);
+    let loaded = run(
+        Some(r#"{"network": {"allowUnauthenticatedRemote": false, "allowedHosts": ["x"]}}"#),
+        &CommandLine::default(),
+        &vars,
+    )
+    .unwrap();
+    let network = &loaded.settings.network;
+    assert!(network.allow_unauthenticated_remote);
+    assert_eq!(network.allowed_client_networks.len(), 2);
+    assert_eq!(network.allowed_hosts, ["a.example", "b.example"]);
+    assert_eq!(
+        loaded.origin("network.allowedHosts"),
+        Some(Origin::Environment)
+    );
+}
+
+#[test]
+fn an_empty_list_is_a_valid_list() {
+    let loaded =
+        from_file(r#"{"network": {"allowedClientNetworks": [], "allowedHosts": []}}"#).unwrap();
+    assert_eq!(loaded.settings.network.allowed_client_networks.len(), 0);
+    assert_eq!(loaded.settings.network.allowed_hosts.len(), 0);
+}
+
+#[test]
+fn invalid_remote_access_values_name_the_key_and_the_accepted_values() {
+    let cases = [
+        (
+            r#"{"network": {"allowUnauthenticatedRemote": "yes"}}"#,
+            "network.allowUnauthenticatedRemote",
+        ),
+        (
+            r#"{"network": {"allowUnauthenticatedRemote": 1}}"#,
+            "network.allowUnauthenticatedRemote",
+        ),
+        (
+            r#"{"network": {"allowedClientNetworks": "10.0.0.0/8"}}"#,
+            "network.allowedClientNetworks",
+        ),
+        (
+            r#"{"network": {"allowedClientNetworks": ["10.0.0.0/33"]}}"#,
+            "network.allowedClientNetworks",
+        ),
+        (
+            r#"{"network": {"allowedClientNetworks": [1]}}"#,
+            "network.allowedClientNetworks",
+        ),
+        (
+            r#"{"network": {"allowedHosts": ["bad host"]}}"#,
+            "network.allowedHosts",
+        ),
+        (
+            r#"{"network": {"allowedHosts": ["http://x"]}}"#,
+            "network.allowedHosts",
+        ),
+        (
+            r#"{"network": {"allowedHosts": ["-x"]}}"#,
+            "network.allowedHosts",
+        ),
+    ];
+    for (text, expected) in cases {
+        let (key, _) = invalid_key(from_file(text));
+        assert_eq!(key, expected, "{text}");
+    }
+    let vars = env(&[(env_names::ALLOWED_HOSTS, "a,,b")]);
+    let error = run(None, &CommandLine::default(), &vars).unwrap_err();
+    assert!(
+        error.to_string().contains("network.allowedHosts"),
+        "{error}"
+    );
+}
+
+#[test]
+fn lists_are_bounded() {
+    let many = vec!["h"; 65].join(",");
+    let vars = env(&[(env_names::ALLOWED_HOSTS, many.as_str())]);
+    assert!(run(None, &CommandLine::default(), &vars).is_err());
+}

@@ -1,0 +1,8 @@
+{
+  "error": {
+    "class": "invalid_input",
+    "code": "api.method_not_allowed",
+    "message": "This method is not allowed for this resource.",
+    "requestId": "01JC9W4M7Q2V8X1N3K5T6Y0ZAB"
+  }
+}

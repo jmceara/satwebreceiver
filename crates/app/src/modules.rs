@@ -24,7 +24,7 @@ mod tests {
     use swr_core::StandardState;
 
     #[test]
-    fn lists_seven_modules_with_core_config_and_logging_available() {
+    fn lists_seven_modules_with_core_config_logging_and_api_available() {
         let modules = descriptors();
         assert_eq!(modules.len(), 7);
         let available: Vec<_> = modules
@@ -32,13 +32,16 @@ mod tests {
             .filter(|m| m.state() == &StandardState::Available)
             .map(ModuleDescriptor::id)
             .collect();
-        assert_eq!(available, ["swr-core", "swr-config", "swr-logging"]);
+        assert_eq!(
+            available,
+            ["swr-core", "swr-config", "swr-logging", "swr-api"]
+        );
         assert_eq!(
             modules
                 .iter()
                 .filter(|m| m.state() == &StandardState::NotImplemented)
                 .count(),
-            4
+            3
         );
     }
 

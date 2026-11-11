@@ -9,8 +9,9 @@ only the Web API and never reads files of the backend. Visual identity, componen
 
 Tool chain (task 019), design system (task 020), translation infrastructure (task 155), main layout
 (task 021) and navigation (task 022). The interface has the shell, the menu built from the module
-registry, and one `Not Implemented` screen per module; no module has real content yet. The API client
-(tasks 024 and 025) and the first content (task 023) are added by their tasks.
+registry, and one `Not Implemented` screen per module; no module has real content yet. The REST client
+(task 024) is in `src/api/`; the WebSocket client (task 025) and the first content (task 023) are added
+by their tasks.
 
 ## Tool chain
 
@@ -236,3 +237,35 @@ with task 023.
 | 242 tests (47 new): registry shape, groups and colors, unique routes and icons, permission filtering, routes generated from the registry, each module screen, unknown route, breadcrumb, active item, group opening, icon-only color, collapse persistence and tooltips, drawer, language, theme, version, `axe-core` on the rail expanded, collapsed and as a drawer in both themes | Executed, passed (Windows x86_64) |
 | Built-in browser (Chromium): menu with groups and colored icons, collapsed width 72 px with 16 icon links and no horizontal scroll, dark theme toggle, collapse stored, drawer at 640 px always expanded without the collapse button | Executed, passed |
 | Keyboard-only walk through the whole menu by a person, screen reader pass | Not executed |
+
+## API client
+
+Task 024. `src/api/` is the only code that talks to the backend: components never call `fetch`
+([api-conventions.md](../architecture/api-conventions.md)).
+
+- **`createApiClient(options)`** returns `{ request, getSystemInfo }`; `api` is the instance of the
+  interface (same origin as the page). `request(path, accept, options)` sends a request under
+  `/api/v1/` (any other path is a programming error and throws `TypeError`), with `Accept:
+  application/json`, `cache: no-store`, same-origin credentials, a JSON body when `body` is given, a
+  time limit (15 s by default, per request with `timeoutMs`) and cancellation with `signal`.
+- **Typed responses.** The caller passes a type guard (`accept`); the body is returned only when it
+  passes. `src/api/guards.ts` has the guard of `GET /api/v1/system/info` (types in `src/api/types.ts`).
+  Unknown extra fields are accepted: within a major version the backend only adds fields. A value the
+  backend could not determine is `null` and stays `null`.
+- **One error type, `ApiClientError`**, with `kind`, `code`, `message`, `status`, and, from the backend,
+  `errorClass`, `requestId` and `fields`. `kind` is `api` (the backend sent an error body; `code` and
+  `message` are its own), `network` (no answer), `timeout`, `aborted` (the caller cancelled) or
+  `malformed` (an answer that is not JSON, not the expected shape, or an error status with no error
+  body, as from a proxy). Codes of the client's own errors start with `client.`
+  (`CLIENT_ERROR_CODES`) and are never sent by the backend. The screens show the translated text for
+  `code` and fall back to `message`; presentation belongs to task 026.
+- **Development proxy**: `npm run dev` forwards `/api` to `http://127.0.0.1:8787` (the default backend
+  port; `SWR_BACKEND_URL` overrides it), so the page and the API share an origin as in production and
+  the backend's `Host` and `Origin` checks pass. Start the backend first (`cargo run`).
+- **Tests** (`src/api/client.test.ts`): success, API error with and without field problems, network
+  failure, timeout (the underlying request is aborted), cancellation, malformed answers, request shape.
+  They read the shared samples in `tests/data/api/`, which the backend contract tests verify. The test
+  that the version in the sample equals `package.json` and `__APP_VERSION__` keeps the interface and
+  the binary on one version.
+- The production build does not inline assets as `data:` URIs (`assetsInlineLimit: 0`) because the
+  backend's content security policy allows fonts only from the same origin.

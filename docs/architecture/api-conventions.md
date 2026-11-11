@@ -42,7 +42,8 @@ controls: [../security/baseline.md](../security/baseline.md). The API is a stabl
 - Enumerations are strings. Standard states use their exact names (`"Not Implemented"`), with the
   shape `{"state": "Warning", "reason": {"code": "...", "message": "..."}, "since": "<time>"}`;
   `reason` is `null` when not applicable.
-- Default request body limit: 64 KiB.
+- Default request body limit: 64 KiB (declared lengths over it are refused without reading the body).
+- Requests with a body must declare `application/json`, optionally with `charset=utf-8`.
 
 ### Collections
 
@@ -75,6 +76,7 @@ Every error response, including those produced by routing, has the body:
 `fields` is present only for input validation. `message` is the safe English message; the
 frontend shows a translated text when one exists for `code`, and `message` otherwise. Every
 response carries the header `X-Request-Id` with the same identifier, which also appears in the log.
+For the `internal` class `message` is always the same generic text; the cause is only in the log.
 
 | Error class ([core-concepts.md](core-concepts.md#error-model)) | Status |
 |---|---|
@@ -90,8 +92,9 @@ response carries the header `X-Request-Id` with the same identifier, which also 
 | `temporarily_unavailable` | 503 (with `Retry-After` when known) |
 
 Protocol-level errors produced by `swr-api` itself use these statuses and codes: unknown API path
-404 `api.not_found`; wrong method 405 `api.method_not_allowed`; body over the limit 413
-`api.body_too_large`; unsupported media type 415 `api.unsupported_media_type`; malformed body 400
+404 `api.not_found`; wrong method 405 `api.method_not_allowed` (with `Allow`); request over the duration
+limit (30 s) 408 `api.request_timeout`; body over the limit 413
+`api.body_too_large`; request target and headers over 16 KiB 431 `api.headers_too_large`; unsupported media type 415 `api.unsupported_media_type`; malformed body 400
 `api.malformed_body`; missing `If-Match` 428 `api.precondition_required`; `Host` not allowed 421
 `api.host_not_allowed`; `Origin` missing or not allowed 403 `api.origin_not_allowed`
 ([../security/network-security.md](../security/network-security.md#host-and-origin-checks)).

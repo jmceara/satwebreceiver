@@ -29,6 +29,8 @@ pub struct Outcome {
 
 /// A running application process.
 pub struct Running {
+    /// Port the application was told to listen on.
+    pub port: u16,
     child: Child,
     lines: Receiver<String>,
     reader: Option<JoinHandle<()>>,
@@ -46,12 +48,27 @@ pub fn command() -> Command {
     command
 }
 
-/// Starts the application with the given data directory and extra environment variables.
+/// A TCP port on the loopback interface that is free now. Another program could take it before
+/// the application does, which is rare enough for tests.
+pub fn free_port() -> u16 {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a free port exists");
+    listener.local_addr().expect("local address").port()
+}
+
+/// Starts the application with the given data directory and extra environment variables. Unless
+/// the caller gives `SATWEBRECEIVER_NETWORK_PORT`, the application listens on a free port.
 pub fn start(data_dir: &Path, env: &[(&str, &str)]) -> Running {
     let mut command = command();
+    let port = env
+        .iter()
+        .find(|(name, _)| *name == "SATWEBRECEIVER_NETWORK_PORT")
+        .map_or_else(free_port, |(_, value)| {
+            value.parse().expect("a numeric port")
+        });
     command
         .arg("--data-dir")
         .arg(data_dir)
+        .env("SATWEBRECEIVER_NETWORK_PORT", port.to_string())
         .envs(env.iter().copied())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
@@ -68,6 +85,7 @@ pub fn start(data_dir: &Path, env: &[(&str, &str)]) -> Running {
         }
     });
     Running {
+        port,
         child,
         lines,
         reader: Some(reader),
@@ -167,3 +185,7 @@ fn request_termination(child: &Child) {
     let ok = unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, child.id()) };
     assert_ne!(ok, 0, "GenerateConsoleCtrlEvent failed");
 }
+
+mod http;
+
+pub use http::http_get;

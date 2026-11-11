@@ -1,0 +1,8 @@
+{
+  "error": {
+    "class": "not_found",
+    "code": "api.not_found",
+    "message": "There is no API resource at this path.",
+    "requestId": "01JC9W4M7Q2V8X1N3K5T6Y0ZAB"
+  }
+}

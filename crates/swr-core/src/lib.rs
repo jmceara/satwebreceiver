@@ -3,6 +3,8 @@
 //! Shared foundation of `SatWebReceiver` (layer 0, no workspace dependencies).
 
 mod error;
+mod net;
+mod platform;
 mod redact;
 mod service;
 mod shutdown;
@@ -10,6 +12,8 @@ mod state;
 mod version;
 
 pub use error::{Error, ErrorClass, FieldError, is_valid_code};
+pub use net::{Cidr, CidrParseError, DEFAULT_CLIENT_NETWORKS, default_client_networks};
+pub use platform::PlatformInfo;
 pub use redact::{REDACTED, Sensitive};
 pub use service::{Service, ServiceError};
 pub use shutdown::ShutdownSignal;

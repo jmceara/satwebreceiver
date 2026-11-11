@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import react from '@vitejs/plugin-react';
+import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 import pkg from './package.json' with { type: 'json' };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
   // Application version, from the single version source of the frontend (mirrors the workspace version).
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
@@ -15,12 +16,21 @@ export default defineConfig({
     // The development server is reachable from this computer only.
     host: '127.0.0.1',
     strictPort: true,
+    // The interface is a client of the backend (task 024): API calls go to the local backend, so
+    // the page and the API share one origin, as in production. The backend port is the default one;
+    // set SWR_BACKEND_URL to use another (`SATWEBRECEIVER_NETWORK_PORT`).
+    proxy: {
+      '/api': { target: loadEnv(mode, '.', 'SWR_')['SWR_BACKEND_URL'] ?? 'http://127.0.0.1:8787' },
+    },
   },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
     // Files are named with a content hash (Vite default); no source maps are published.
     sourcemap: false,
+    // No asset is inlined as a data: URI. The content security policy of the backend allows fonts
+    // only from the same origin (docs/security/network-security.md#security-headers).
+    assetsInlineLimit: 0,
   },
   test: {
     environment: 'jsdom',
@@ -29,4 +39,4 @@ export default defineConfig({
     // Tests read the stylesheets as text (`?raw`) to check tokens; by default Vitest empties CSS files.
     css: { include: [/\.css\?raw$/] },
   },
-});
+}));

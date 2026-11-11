@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The router: the endpoints of `/api/v1`, the layers every request goes through, and the
+//! fallback that serves the web interface for paths outside `/api/`.
+
+use axum::Router;
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::Method;
+use axum::middleware::from_fn_with_state;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+
+use crate::assets;
+use crate::error::ApiError;
+use crate::middleware::{envelope, guard, is_api_path};
+use crate::response::ApiFailure;
+use crate::system::{self, ApiContext};
+
+/// Path of the system information endpoint.
+pub const SYSTEM_INFO_PATH: &str = "/api/v1/system/info";
+
+/// The complete router: endpoints, limits, host and origin checks, error format and security
+/// headers.
+pub fn router(context: ApiContext) -> Router {
+    build(context, Router::new())
+}
+
+/// Like [`router`], with more routes under the same layers (tests).
+pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
+    let max_body = context.limits().max_body_bytes;
+    Router::new()
+        .route(SYSTEM_INFO_PATH, get(system::system_info))
+        .merge(extra)
+        .fallback(fallback)
+        .layer(DefaultBodyLimit::max(max_body))
+        .layer(from_fn_with_state(context.clone(), guard))
+        .layer(from_fn_with_state(context.clone(), envelope))
+        .with_state(context)
+}
+
+/// Unknown API paths answer in the error format and never reach the interface; every other path
+/// is a file of the interface or a client route.
+async fn fallback(State(context): State<ApiContext>, request: Request) -> Response {
+    let path = request.uri().path();
+    if is_api_path(path) {
+        return ApiFailure::api(ApiError::NotFound).into_response();
+    }
+    assets::serve(context.assets(), &request_method(&request), path)
+}
+
+fn request_method(request: &Request) -> Method {
+    request.method().clone()
+}

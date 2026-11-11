@@ -19,6 +19,28 @@ Hardware tests are separate and marked; they are not part of the default command
 ([testing.md](testing.md#rust-test-conventions)). Before committing run, at least, format check,
 lint, tests and the documentation check. CI runs the same commands ([ci.md](ci.md)).
 
+## Frontend embedded in the binary
+
+The web interface is served by the binary: `crates/swr-api/build.rs` finds `frontend/dist/` and
+`rust-embed` embeds its files at compile time (in `dev` too, so both profiles behave alike). Order:
+
+```bash
+cd frontend && npm ci && npm run build   # produces frontend/dist/
+cd .. && cargo build --release --locked  # embeds it
+```
+
+- A **release build fails** with a message that names the missing `frontend/dist/index.html` and the
+  commands above. `./run.sh build --release` and `.\run.ps1 build -Release` build the frontend first.
+- A **development build without the frontend** compiles with a warning and serves the API only; the
+  root answers `503` with a plain-text explanation. Build the frontend once to get the interface, or
+  use the Vite server (`npm run dev` in `frontend/`), which proxies `/api` to the backend on
+  `127.0.0.1:8787` (set `SWR_BACKEND_URL` for another port).
+- The crate is compiled again when the frontend build changes: `build.rs` reports a stamp of the
+  names, sizes and times of the files. After `npm run build`, run `cargo build` again to embed it.
+- CI builds the frontend in the `rust` job before the release build ([ci.md](ci.md)).
+- The binary and the interface report the same version: the workspace version is the single source,
+  `frontend/package.json` mirrors it, and a test fails when they differ.
+
 ## Profiles
 
 Defined in the root `Cargo.toml`. Panic strategy is `unwind` in both: a failure in a later stage must
@@ -119,6 +141,8 @@ Linux reproducibility was not checked. Note that `RUSTFLAGS` in the environment 
 | Item | Result |
 |---|---|
 | `dev` and `release` builds with `--locked`, Windows x86_64 | Executed, passed |
+| `release` build with the frontend embedded (task 024), Windows x86_64 | Executed, passed |
+| `release` build without `frontend/dist` | Executed: fails with the documented message |
 | Build number: increment, freeze and `--version` on Windows x86_64 | Executed, passed |
 | Build number on Linux and in CI | Not executed: no machine or remote in this session |
 | `--locked` with an out-of-date `Cargo.lock` | Executed: build fails as expected |

@@ -7,10 +7,12 @@
 
 use std::ffi::OsString;
 use std::io::Write;
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
+use swr_api::{ApiContext, ApiServer, EmbeddedAssets, ListenPlan, SystemStatus};
 use swr_config::{CommandLine, Environment, LoadInput, Loaded, LogLevel, Origin, Severity};
-use swr_core::{Service, ShutdownSignal};
+use swr_core::{PlatformInfo, Service, ShutdownSignal};
 use swr_logging::LogSettings;
 
 use crate::args::{self, Command, Options, USAGE};
@@ -99,7 +101,10 @@ fn serve(options: &Options) -> ExitStatus {
     };
     let paths = Paths { data_dir, config };
     report_configuration(&loaded);
-    let status = start(&paths);
+    let status = match swr_api::plan(&loaded.settings.network) {
+        Ok(plan) => start(&paths, plan),
+        Err(error) => refuse_listen_address(&error),
+    };
     if !logging.shutdown(LOG_FLUSH_TIMEOUT) {
         let _ = writeln!(std::io::stderr(), "error: log writer did not stop in time");
     }
@@ -140,6 +145,15 @@ fn tracing_level(level: LogLevel) -> tracing::Level {
     }
 }
 
+/// The items of a list setting, separated by commas, for the log.
+fn join<T: ToString>(items: &[T]) -> String {
+    items
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 /// Logs the notes of the loader and the effective settings with the origin of each value.
 fn report_configuration(loaded: &Loaded) {
     for note in &loaded.notes {
@@ -163,11 +177,45 @@ fn report_configuration(loaded: &Loaded) {
             settings.network.listen_address.to_string(),
         ),
         ("network.port", settings.network.port.to_string()),
+        (
+            "network.allowUnauthenticatedRemote",
+            settings.network.allow_unauthenticated_remote.to_string(),
+        ),
+        (
+            "network.allowedClientNetworks",
+            join(&settings.network.allowed_client_networks),
+        ),
+        (
+            "network.allowedHosts",
+            join(&settings.network.allowed_hosts),
+        ),
     ];
     for (key, value) in values {
         let origin = loaded.origin(key).map_or("unknown", Origin::name);
         swr_logging::system!(info, key, value, origin, "effective setting");
     }
+}
+
+/// The configured listen address needs the explicit opt-in (NET-2): refuse it, record it in the
+/// Security log and end with the configuration exit status.
+fn refuse_listen_address(error: &swr_api::ApiError) -> ExitStatus {
+    let address = match error {
+        swr_api::ApiError::ListenAddressRefused { address } => address.to_string(),
+        _ => "unknown".to_owned(),
+    };
+    swr_logging::security!(
+        error,
+        address,
+        setting = "network.allowUnauthenticatedRemote",
+        "listen address refused: it is not a loopback address and remote access without authentication is not enabled"
+    );
+    let _ = writeln!(
+        std::io::stderr(),
+        "error: network.listenAddress {address} is not a loopback address. Remote access without \
+         authentication is off by default; to allow it on a trusted network set \
+         network.allowUnauthenticatedRemote to true (docs/security/network-security.md)."
+    );
+    ExitStatus::Config
 }
 
 /// Failure before logging exists: the message goes to standard error.
@@ -176,7 +224,7 @@ fn startup_failure(message: &str) -> ExitStatus {
     ExitStatus::Startup
 }
 
-fn start(paths: &Paths) -> ExitStatus {
+fn start(paths: &Paths, plan: ListenPlan) -> ExitStatus {
     banner(paths);
     let runtime = match build_runtime() {
         Ok(runtime) => runtime,
@@ -185,7 +233,8 @@ fn start(paths: &Paths) -> ExitStatus {
             return ExitStatus::Startup;
         }
     };
-    let status = runtime.block_on(supervise());
+    let services = services(plan);
+    let status = runtime.block_on(supervise(services));
     runtime.shutdown_timeout(RUNTIME_GRACE);
     status
 }
@@ -226,16 +275,52 @@ fn build_runtime() -> std::io::Result<tokio::runtime::Runtime> {
         .worker_threads(worker_threads())
         .max_blocking_threads(BLOCKING_THREADS)
         .thread_name("swr-tokio")
+        .enable_io()
         .enable_time()
         .build()
 }
 
-/// Services in startup order. None exists yet: each module task adds its service here.
-fn services() -> Vec<Box<dyn Service>> {
-    Vec::new()
+/// Services in startup order. Each module task adds its service here.
+fn services(plan: ListenPlan) -> Vec<Box<dyn Service>> {
+    vec![api_server(plan)]
 }
 
-async fn supervise() -> ExitStatus {
+/// The Web API: last in the order, so that it stops first and no request arrives while the
+/// other services stop.
+fn api_server(plan: ListenPlan) -> Box<dyn Service> {
+    let assets = EmbeddedAssets;
+    if assets.is_empty() {
+        swr_logging::system!(
+            warn,
+            "the web interface is not part of this build: only the API is served"
+        );
+    } else {
+        swr_logging::system!(
+            info,
+            files = assets.len(),
+            "web interface embedded in the binary"
+        );
+    }
+    if plan.unauthenticated_remote() {
+        swr_logging::security!(
+            warn,
+            reason = swr_api::UNAUTHENTICATED_REMOTE_REASON,
+            "remote access without authentication is enabled: serving only the allowed client networks"
+        );
+    }
+    let now = SystemTime::now();
+    let context = ApiContext::new(
+        crate::version::BUILD,
+        PlatformInfo::detect(),
+        SystemStatus::new(plan.initial_state(), now),
+        now,
+        Arc::new(assets),
+        plan.access().clone(),
+    );
+    Box::new(ApiServer::new(plan, context))
+}
+
+async fn supervise(services: Vec<Box<dyn Service>>) -> ExitStatus {
     let mut terminator = match Terminator::install() {
         Ok(terminator) => terminator,
         Err(error) => {
@@ -244,8 +329,7 @@ async fn supervise() -> ExitStatus {
         }
     };
     let shutdown = ShutdownSignal::new();
-    // Configuration loading is filled by task 017 at this point of the sequence.
-    let mut lifecycle = Lifecycle::new(services());
+    let mut lifecycle = Lifecycle::new(services);
     if let Err(failure) = lifecycle.start(&shutdown, SHUTDOWN_TIMEOUT) {
         swr_logging::system!(error,
             service = failure.service,

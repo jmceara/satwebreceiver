@@ -1,11 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Error type of the Web API.
+//! Error type of the Web API and the mapping of error classes to HTTP statuses.
+//!
+//! The error body is defined in `docs/architecture/api-conventions.md#errors`.
 
+use axum::http::StatusCode;
 use swr_core::ErrorClass;
 
 /// Error codes of this crate, namespaced by module and never reused.
-pub const ERROR_CODES: &[&str] = &["api.not_implemented"];
+pub const ERROR_CODES: &[&str] = &[
+    "api.not_implemented",
+    "api.not_found",
+    "api.method_not_allowed",
+    "api.request_timeout",
+    "api.body_too_large",
+    "api.unsupported_media_type",
+    "api.malformed_body",
+    "api.precondition_required",
+    "api.host_not_allowed",
+    "api.origin_not_allowed",
+    "api.headers_too_large",
+    "api.internal_error",
+    "api.listen_address_refused",
+];
 
 /// Errors of the Web API.
 #[derive(Debug, thiserror::Error)]
@@ -13,6 +30,46 @@ pub enum ApiError {
     /// The module does not exist yet in this version.
     #[error("the Web API is not implemented")]
     NotImplemented,
+    /// The path does not name an API resource.
+    #[error("no API resource at this path")]
+    NotFound,
+    /// The resource does not support the method.
+    #[error("method not allowed for this resource")]
+    MethodNotAllowed,
+    /// The request took longer than the limit.
+    #[error("the request exceeded the duration limit")]
+    RequestTimeout,
+    /// The body is larger than the limit.
+    #[error("the request body exceeds the size limit")]
+    BodyTooLarge,
+    /// The body is not `application/json`.
+    #[error("the request body is not application/json")]
+    UnsupportedMediaType,
+    /// The body is not valid for the endpoint.
+    #[error("the request body is malformed")]
+    MalformedBody,
+    /// The request needs a precondition header (`If-Match`).
+    #[error("the request needs the If-Match header")]
+    PreconditionRequired,
+    /// The `Host` header is not in the allow-list.
+    #[error("the Host header is not allowed")]
+    HostNotAllowed,
+    /// The `Origin` header is missing or not in the allow-list.
+    #[error("the Origin header is missing or not allowed")]
+    OriginNotAllowed,
+    /// The request headers are larger than the limit.
+    #[error("the request headers exceed the size limit")]
+    HeadersTooLarge,
+    /// Unexpected failure while serving the request.
+    #[error("internal error while serving the request")]
+    Internal,
+    /// The configured listen address is not a loopback address and remote access without
+    /// authentication was not enabled.
+    #[error("the listen address {address} is not a loopback address")]
+    ListenAddressRefused {
+        /// The configured address.
+        address: std::net::IpAddr,
+    },
 }
 
 impl ApiError {
@@ -21,21 +78,95 @@ impl ApiError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::NotImplemented => "api.not_implemented",
+            Self::NotFound => "api.not_found",
+            Self::MethodNotAllowed => "api.method_not_allowed",
+            Self::RequestTimeout => "api.request_timeout",
+            Self::BodyTooLarge => "api.body_too_large",
+            Self::UnsupportedMediaType => "api.unsupported_media_type",
+            Self::MalformedBody => "api.malformed_body",
+            Self::PreconditionRequired => "api.precondition_required",
+            Self::HostNotAllowed => "api.host_not_allowed",
+            Self::OriginNotAllowed => "api.origin_not_allowed",
+            Self::HeadersTooLarge => "api.headers_too_large",
+            Self::Internal => "api.internal_error",
+            Self::ListenAddressRefused { .. } => "api.listen_address_refused",
         }
     }
 
-    /// Class, the only thing the API maps to a status.
+    /// Class of the error model.
     #[must_use]
     pub fn class(&self) -> ErrorClass {
         match self {
             Self::NotImplemented => ErrorClass::NotImplemented,
+            Self::NotFound => ErrorClass::NotFound,
+            Self::OriginNotAllowed => ErrorClass::NotPermitted,
+            Self::RequestTimeout => ErrorClass::TemporarilyUnavailable,
+            Self::BodyTooLarge | Self::HeadersTooLarge => ErrorClass::ResourceLimitExceeded,
+            Self::MethodNotAllowed
+            | Self::UnsupportedMediaType
+            | Self::MalformedBody
+            | Self::PreconditionRequired
+            | Self::HostNotAllowed
+            | Self::ListenAddressRefused { .. } => ErrorClass::InvalidInput,
+            Self::Internal => ErrorClass::Internal,
+        }
+    }
+
+    /// HTTP status of the protocol-level errors, fixed by the conventions
+    /// (`docs/architecture/api-conventions.md#errors`); other errors use the class table.
+    #[must_use]
+    pub fn status(&self) -> StatusCode {
+        match self {
+            Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
+            Self::RequestTimeout => StatusCode::REQUEST_TIMEOUT,
+            Self::BodyTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::PreconditionRequired => StatusCode::PRECONDITION_REQUIRED,
+            Self::HostNotAllowed => StatusCode::MISDIRECTED_REQUEST,
+            Self::HeadersTooLarge => StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
+            Self::MalformedBody | Self::ListenAddressRefused { .. } => StatusCode::BAD_REQUEST,
+            Self::NotImplemented | Self::NotFound | Self::OriginNotAllowed | Self::Internal => {
+                status_for_class(self.class())
+            }
         }
     }
 
     fn safe_message(&self) -> &'static str {
         match self {
             Self::NotImplemented => "This feature is not implemented in this version.",
+            Self::NotFound => "There is no API resource at this path.",
+            Self::MethodNotAllowed => "This method is not allowed for this resource.",
+            Self::RequestTimeout => "The request took too long and was stopped.",
+            Self::BodyTooLarge => "The request body is larger than the allowed size.",
+            Self::UnsupportedMediaType => "The request body must be application/json.",
+            Self::MalformedBody => "The request body is not valid for this endpoint.",
+            Self::PreconditionRequired => "This request needs the If-Match header.",
+            Self::HostNotAllowed => "The Host header is not allowed.",
+            Self::OriginNotAllowed => "The Origin header is missing or not allowed.",
+            Self::HeadersTooLarge => "The request headers are larger than the allowed size.",
+            Self::Internal => crate::response::INTERNAL_MESSAGE,
+            Self::ListenAddressRefused { .. } => {
+                "The listen address is not a loopback address and remote access without \
+                 authentication is not enabled."
+            }
         }
+    }
+}
+
+/// HTTP status of an error class (`docs/architecture/api-conventions.md#errors`).
+#[must_use]
+pub fn status_for_class(class: ErrorClass) -> StatusCode {
+    match class {
+        ErrorClass::InvalidInput => StatusCode::BAD_REQUEST,
+        ErrorClass::NotAuthenticated => StatusCode::UNAUTHORIZED,
+        ErrorClass::NotPermitted => StatusCode::FORBIDDEN,
+        ErrorClass::NotFound => StatusCode::NOT_FOUND,
+        ErrorClass::Conflict => StatusCode::CONFLICT,
+        ErrorClass::Unsupported => StatusCode::UNPROCESSABLE_ENTITY,
+        ErrorClass::ResourceLimitExceeded => StatusCode::TOO_MANY_REQUESTS,
+        ErrorClass::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+        ErrorClass::NotImplemented => StatusCode::NOT_IMPLEMENTED,
+        ErrorClass::TemporarilyUnavailable => StatusCode::SERVICE_UNAVAILABLE,
     }
 }
 
@@ -49,6 +180,26 @@ impl From<ApiError> for swr_core::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn all() -> Vec<ApiError> {
+        vec![
+            ApiError::NotImplemented,
+            ApiError::NotFound,
+            ApiError::MethodNotAllowed,
+            ApiError::RequestTimeout,
+            ApiError::BodyTooLarge,
+            ApiError::UnsupportedMediaType,
+            ApiError::MalformedBody,
+            ApiError::PreconditionRequired,
+            ApiError::HostNotAllowed,
+            ApiError::OriginNotAllowed,
+            ApiError::HeadersTooLarge,
+            ApiError::Internal,
+            ApiError::ListenAddressRefused {
+                address: "0.0.0.0".parse().unwrap(),
+            },
+        ]
+    }
 
     #[test]
     fn conversion_preserves_code_class_and_cause() {
@@ -65,11 +216,61 @@ mod tests {
 
     #[test]
     fn every_variant_code_is_listed_and_valid() {
-        let codes = [ApiError::NotImplemented.code()];
-        for code in codes {
-            assert!(ERROR_CODES.contains(&code));
-            assert!(swr_core::is_valid_code("api", code));
+        let errors = all();
+        for error in &errors {
+            assert!(ERROR_CODES.contains(&error.code()), "{}", error.code());
+            assert!(swr_core::is_valid_code("api", error.code()));
         }
-        assert_eq!(ERROR_CODES.len(), codes.len());
+        assert_eq!(ERROR_CODES.len(), errors.len());
+    }
+
+    #[test]
+    fn protocol_statuses_match_the_conventions() {
+        let expected = [
+            (ApiError::NotFound, 404),
+            (ApiError::MethodNotAllowed, 405),
+            (ApiError::RequestTimeout, 408),
+            (ApiError::BodyTooLarge, 413),
+            (ApiError::UnsupportedMediaType, 415),
+            (ApiError::MalformedBody, 400),
+            (ApiError::PreconditionRequired, 428),
+            (ApiError::HostNotAllowed, 421),
+            (ApiError::OriginNotAllowed, 403),
+            (ApiError::HeadersTooLarge, 431),
+            (ApiError::Internal, 500),
+            (ApiError::NotImplemented, 501),
+        ];
+        for (error, status) in expected {
+            assert_eq!(error.status().as_u16(), status, "{}", error.code());
+        }
+    }
+
+    #[test]
+    fn every_class_maps_to_the_documented_status() {
+        let expected = [
+            (ErrorClass::InvalidInput, 400),
+            (ErrorClass::NotAuthenticated, 401),
+            (ErrorClass::NotPermitted, 403),
+            (ErrorClass::NotFound, 404),
+            (ErrorClass::Conflict, 409),
+            (ErrorClass::Unsupported, 422),
+            (ErrorClass::ResourceLimitExceeded, 429),
+            (ErrorClass::Internal, 500),
+            (ErrorClass::NotImplemented, 501),
+            (ErrorClass::TemporarilyUnavailable, 503),
+        ];
+        assert_eq!(expected.len(), ErrorClass::ALL.len());
+        for (class, status) in expected {
+            assert_eq!(status_for_class(class).as_u16(), status, "{class}");
+        }
+    }
+
+    #[test]
+    fn safe_messages_carry_no_internal_detail() {
+        for error in all() {
+            let core: swr_core::Error = error.into();
+            assert_ne!(core.message(), "");
+            assert!(!core.message().contains("0.0.0.0"));
+        }
     }
 }

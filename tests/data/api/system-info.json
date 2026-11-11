@@ -1,0 +1,22 @@
+{
+  "architecture": "aarch64",
+  "build": {
+    "kind": "local",
+    "number": 137,
+    "revision": "a1b2c3d"
+  },
+  "hardwareModel": "Raspberry Pi 4 Model B Rev 1.4",
+  "name": "SatWebReceiver",
+  "os": {
+    "name": "Debian GNU/Linux",
+    "version": "12"
+  },
+  "startTime": "2026-11-10T14:03:07.120Z",
+  "state": {
+    "reason": null,
+    "since": "2026-11-10T14:03:07.120Z",
+    "state": "Running"
+  },
+  "uptimeSeconds": 3725,
+  "version": "0.1.0"
+}

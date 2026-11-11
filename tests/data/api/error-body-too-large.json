@@ -1,0 +1,8 @@
+{
+  "error": {
+    "class": "resource_limit_exceeded",
+    "code": "api.body_too_large",
+    "message": "The request body is larger than the allowed size.",
+    "requestId": "01JC9W4M7Q2V8X1N3K5T6Y0ZAB"
+  }
+}
