@@ -136,5 +136,21 @@
     "reconnecting": "Reconnecting",
     "disconnected": "Disconnected",
     "staleNote": "Real-time values are outdated until the connection returns."
+  },
+  "dashboard": {
+    "generalTitle": "General information",
+    "state": "System state",
+    "uptime": "Uptime",
+    "os": "Operating system",
+    "hardwareModel": "Hardware model",
+    "version": "Software version",
+    "uptimeWithDays": "{days} d {time}",
+    "noReason": "No reason was reported.",
+    "resourcesTitle": "System resources",
+    "resourcesText": "CPU, memory, temperature and storage are not measured in this version.",
+    "sdrTitle": "SDR",
+    "sdrText": "SDR device information is not available in this version.",
+    "processingTitle": "Processing",
+    "processingText": "Processing information is not available in this version."
   }
 }

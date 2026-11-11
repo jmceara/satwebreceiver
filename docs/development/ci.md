@@ -33,8 +33,16 @@ public repositories only; for a private repository it requires a paid larger run
 self-hosted ARM64 runner with the same label.
 
 Level 2 (hardware) tests and tests that need external reference data never run in CI; the report
-lists hardware tests as "Requires real hardware". Playwright E2E is added to the `frontend` job by
-the task that creates the first E2E test.
+lists hardware tests as "Requires real hardware".
+
+## End-to-end job
+
+The `e2e` job (task 023) runs on `ubuntu-24.04` only: it builds the interface, builds the binary (the
+interface is embedded at build time), installs Chromium with `npx playwright install --with-deps chromium`
+and runs `npx playwright test`; on failure the Playwright report and traces are uploaded for 7 days. The test
+starts the real binary with a temporary data directory on a free local port. The report lists it as
+"Executed", and lists the other platforms (Linux ARM64, Windows) as "Not executed" with the reason, never
+as passed. How to run it locally: [../modules/frontend.md](../modules/frontend.md#end-to-end-tests).
 
 ## Report
 

@@ -173,10 +173,10 @@ describe('footer', () => {
   it('toggles the theme and remembers it', async () => {
     const user = userEvent.setup();
     renderAt('/');
-    await user.click(screen.getByRole('button', { name: 'Switch to the dark theme' }));
+    await user.click(screen.getByRole('button', { name: 'Light. Switch to the dark theme' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(window.localStorage.getItem('swr.theme')).toBe('dark');
-    await user.click(screen.getByRole('button', { name: 'Switch to the light theme' }));
+    await user.click(screen.getByRole('button', { name: 'Dark. Switch to the light theme' }));
     expect(document.documentElement.dataset.theme).toBe('light');
   });
 

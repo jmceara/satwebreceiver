@@ -171,6 +171,38 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  e2e:
+    name: End-to-end tests (linux-x86_64)
+    needs: detect
+    if: needs.detect.outputs.rust == 'true' && needs.detect.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # The interface is embedded in the binary at build time: build it first (task 024).
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - run: cargo build --locked
+      # Browser binaries are downloaded here and never committed.
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npx playwright test
+        working-directory: frontend
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: e2e-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
+
   frontend-audit:
     name: Frontend dependency audit
     needs: detect
@@ -188,7 +220,7 @@ jobs:
 
   report:
     name: Test report
-    needs: [detect, docs, rust-format, rust, scripts, rust-msrv, rust-dependencies, frontend, frontend-audit]
+    needs: [detect, docs, rust-format, rust, scripts, rust-msrv, rust-dependencies, frontend, e2e, frontend-audit]
     if: always()
     runs-on: ubuntu-24.04
     env:
@@ -202,6 +234,7 @@ jobs:
       R_RUST_MSRV: ${{ needs.rust-msrv.result }}
       R_RUST_DEPS: ${{ needs.rust-dependencies.result }}
       R_FRONTEND: ${{ needs.frontend.result }}
+      R_E2E: ${{ needs.e2e.result }}
       R_FRONTEND_AUDIT: ${{ needs.frontend-audit.result }}
     steps:
       - name: Write the report and fail on any failed check
@@ -235,6 +268,8 @@ jobs:
           row "Rust MSRV check" "$R_RUST_MSRV" "$no_rust"
           row "Rust licenses, advisories and sources" "$R_RUST_DEPS" "$no_rust"
           row "Frontend lint, types, tests and build (3 platforms)" "$R_FRONTEND" "$no_frontend"
+          row "End-to-end tests with the real binary (Linux x86_64)" "$R_E2E" "$no_rust or $no_frontend"
+          echo "| End-to-end tests (Linux ARM64, Windows) | Not executed | the job runs on Linux x86_64 only; run locally with npm run e2e (docs/development/testing.md) |" >> "$GITHUB_STEP_SUMMARY"
           row "Frontend dependency audit" "$R_FRONTEND_AUDIT" "$no_frontend"
           echo "| Level 2 hardware tests | Requires real hardware | manual, recorded in docs/hardware/ |" >> "$GITHUB_STEP_SUMMARY"
           cat "$GITHUB_STEP_SUMMARY"

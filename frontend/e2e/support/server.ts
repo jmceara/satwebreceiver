@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+/**
+ * Starts the real application binary for the end-to-end tests: a free local port, a temporary data
+ * directory (deleted at the end) and the web interface embedded in the binary. Nothing is mocked.
+ *
+ * The binary must have been built after the interface (`npm run build`, then `cargo build`): the
+ * interface is embedded at build time. `SWR_E2E_BINARY` selects another binary.
+ */
+
+export interface RunningServer {
+  /** Origin of the interface, for example `http://127.0.0.1:49152`. */
+  readonly url: string;
+  stop: () => Promise<void>;
+}
+
+const READY_TIMEOUT_MS = 30_000;
+
+function defaultBinary(): string {
+  const name = process.platform === 'win32' ? 'satwebreceiver.exe' : 'satwebreceiver';
+  const root = resolve(import.meta.dirname, '..', '..', '..', 'target');
+  const candidates = [join(root, 'debug', name), join(root, 'release', name)];
+  const found = candidates.find((candidate) => existsSync(candidate));
+  if (found === undefined) {
+    throw new Error(
+      `The application binary was not found (${candidates.join(', ')}). ` +
+        'Build the interface (npm run build) and then the binary (cargo build), or set SWR_E2E_BINARY.',
+    );
+  }
+  return found;
+}
+
+/** Asks the operating system for a free port on the loopback address. */
+function freePort(): Promise<number> {
+  return new Promise((resolvePort, reject) => {
+    const probe = createServer();
+    probe.unref();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address();
+      probe.close(() => {
+        if (address !== null && typeof address === 'object') resolvePort(address.port);
+        else reject(new Error('No port was assigned'));
+      });
+    });
+  });
+}
+
+async function waitUntilReady(url: string, process: ChildProcess): Promise<void> {
+  const deadline = Date.now() + READY_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if (process.exitCode !== null) {
+      throw new Error(`The application stopped during startup (exit code ${String(process.exitCode)})`);
+    }
+    try {
+      const response = await fetch(`${url}/api/v1/system/info`);
+      if (response.ok) return;
+    } catch {
+      // Not listening yet.
+    }
+    await new Promise((done) => setTimeout(done, 200));
+  }
+  throw new Error(`The application did not answer within ${String(READY_TIMEOUT_MS)} ms`);
+}
+
+export async function startServer(): Promise<RunningServer> {
+  const binary = process.env['SWR_E2E_BINARY'] ?? defaultBinary();
+  const dataDir = mkdtempSync(join(tmpdir(), 'swr-e2e-'));
+  const port = await freePort();
+  const url = `http://127.0.0.1:${String(port)}`;
+
+  const child = spawn(binary, [], {
+    cwd: dataDir,
+    stdio: 'ignore',
+    env: {
+      ...process.env,
+      SATWEBRECEIVER_DATA_DIR: dataDir,
+      SATWEBRECEIVER_NETWORK_PORT: String(port),
+    },
+  });
+
+  const stop = async (): Promise<void> => {
+    if (child.exitCode === null) {
+      const exited = new Promise<void>((done) => child.once('exit', () => { done(); }));
+      child.kill();
+      await exited;
+    }
+    rmSync(dataDir, { recursive: true, force: true });
+  };
+
+  try {
+    await waitUntilReady(url, child);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  return { url, stop };
+}

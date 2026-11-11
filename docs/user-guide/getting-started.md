@@ -1,0 +1,54 @@
+# Getting started
+
+How to start SatWebReceiver and open its web interface. This page describes only what exists in this
+version: the application starts, serves the interface and shows the Dashboard. Receiving satellites,
+configuring a receiver and the other modules are not available yet; the menu lists them and each one
+says `Not Implemented`.
+
+## Start the application
+
+This version is started from the project folder, with the script of your computer:
+
+| Computer | Command |
+|---|---|
+| Linux (including Raspberry Pi OS 64-bit) | `./run.sh` |
+| Windows | `.\run.ps1` |
+
+The script checks what is needed, asks before installing anything that is missing, builds the
+application and starts it. Leave the window open while you use the station. Installation of a ready-made
+package is described in a later version of this guide.
+
+## Open the interface
+
+On the same computer, open a browser and go to:
+
+```text
+http://127.0.0.1:8787
+```
+
+The application accepts connections from this computer only. To use it from another computer, use an
+SSH tunnel to port 8787. There is no sign-in yet, which is why access from the network is off by
+default.
+
+If the port is already in use, the application stops with a message in the window; stop the other
+program or change the port in the configuration file ([configuration](../operations/configuration.md)).
+
+## First look
+
+- The **menu** on the left lists the modules in groups. The current page is highlighted. On a narrow
+  screen the menu opens with the button at the top left.
+- The **top bar** shows where you are and, on the right, the **connection** to the application:
+  `Connected`, `Reconnecting` or `Disconnected`.
+- The menu has a **language** selector (English or Brazilian Portuguese) and a **light or dark theme**
+  button. Both choices are remembered by the browser.
+- The first page is the **Dashboard**: [dashboard.md](dashboard.md).
+
+## Stop the application
+
+Press `Ctrl+C` in the window where it runs. The application stops its parts in order and exits. The
+browser then shows `Reconnecting` and later `Disconnected` until the application is started again.
+
+## Where the data is kept
+
+Settings, logs and, in later versions, recordings and images are kept in the data directory: a folder
+named `data` next to where the application was started, unless the configuration says otherwise.

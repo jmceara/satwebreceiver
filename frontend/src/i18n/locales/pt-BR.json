@@ -136,5 +136,21 @@
     "reconnecting": "Reconectando",
     "disconnected": "Desconectado",
     "staleNote": "Os valores em tempo real ficam desatualizados até a conexão voltar."
+  },
+  "dashboard": {
+    "generalTitle": "Informações gerais",
+    "state": "Estado do sistema",
+    "uptime": "Tempo de atividade",
+    "os": "Sistema operacional",
+    "hardwareModel": "Modelo do hardware",
+    "version": "Versão do software",
+    "uptimeWithDays": "{days} d {time}",
+    "noReason": "Nenhum motivo foi informado.",
+    "resourcesTitle": "Recursos do sistema",
+    "resourcesText": "CPU, memória, temperatura e armazenamento não são medidos nesta versão.",
+    "sdrTitle": "SDR",
+    "sdrText": "As informações do dispositivo SDR não estão disponíveis nesta versão.",
+    "processingTitle": "Processamento",
+    "processingText": "As informações de processamento não estão disponíveis nesta versão."
   }
 }

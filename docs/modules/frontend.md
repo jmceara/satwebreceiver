@@ -8,7 +8,7 @@ only the Web API and never reads files of the backend. Visual identity, componen
 ## Current state
 
 Tool chain (task 019), design system (task 020), translation infrastructure (task 155), main layout
-(task 021), navigation (task 022) and the interface state and error patterns (task 026). The interface has the shell, the menu built from the module
+(task 021), navigation (task 022), the interface state and error patterns (task 026) and the Dashboard (task 023). The interface has the shell, the menu built from the module
 registry, and one `Not Implemented` screen per module; no module has real content yet. The REST client
 (task 024) and the WebSocket client (task 025) are in `src/api/`; the first content is added by the
 module tasks (the dashboard, task 023, is the first).
@@ -28,6 +28,8 @@ module tasks (the dashboard, task 023, is the first).
 | `@testing-library/user-event` | 14.6.9 | Keyboard and pointer interaction in component tests (task 020) |
 | `lucide-react` | 1.71.0 | Stroke icons, imported one by one (task 020) |
 | `@fontsource/sora`, `@fontsource-variable/manrope`, `@fontsource/jetbrains-mono` | 5.3.0 | Self-hosted fonts (task 020) |
+| `@playwright/test`, `@axe-core/playwright` | 1.65.0 / 4.14.0 | End-to-end tests and their accessibility scan (task 023) |
+| `@types/node` | 24.19.2 | Types for the end-to-end support code, which runs in Node.js (task 023) |
 
 Versions are pinned exactly in `package.json`; `package-lock.json` is committed and CI installs with
 `npm ci`. Evaluation: [../development/dependencies.md](../development/dependencies.md#frontend-phase-2).
@@ -44,6 +46,7 @@ No CSS framework, no component library, no CDN, no remote font, script or analyt
 | `npm run lint` | `eslint . --max-warnings 0` | Lint; any warning fails |
 | `npm run typecheck` | `tsc --build` | Strict type check without output |
 | `npm test` | `vitest run` | Unit and component tests |
+| `npm run e2e` | `playwright test` | End-to-end tests against the real binary (see [End-to-end tests](#end-to-end-tests)) |
 
 ## Design system
 
@@ -188,8 +191,8 @@ style, external theme script), the token, raw-value and contrast checks of `src/
 the theme tests, and the component tests (rendering of every variant, keyboard operation, disabled
 state, label and error association, modal focus and closing rules, confirmation, tabs), each also run
 through `axe-core` in the light and dark themes. Every later interface task adds component
-tests with `accessibilityViolations` from `src/test/axe.ts`. End-to-end tests with Playwright start
-with task 023.
+tests with `accessibilityViolations` from `src/test/axe.ts`. End-to-end tests with Playwright: see
+[End-to-end tests](#end-to-end-tests).
 
 ## Verification status
 
@@ -239,6 +242,17 @@ with task 023.
 | Manual check that every state is understood without color | Not executed in a browser: by construction every state has its exact name as text and the connection indicator has icon and text |
 | Keyboard-only walk and screen reader pass on the toast stack | Not executed |
 
+## Verification status of the Dashboard (task 023)
+
+| Item | Result |
+|---|---|
+| 361 unit and component tests (14 new on the Dashboard: the five values, absent values, `Warning` with its reason, days, live state, uptime advancing and corrected, stale marking and frozen uptime, loading, error with retry, cancellation, Portuguese, three `Not Implemented` blocks, route and `aria-current`, `axe-core` in both themes), lint, type check, production build | Executed, passed (Windows x86_64, Node.js 24.19.0) |
+| 6 end-to-end tests against the real binary (`target/debug/satwebreceiver.exe`) in Microsoft Edge (Chromium engine, `SWR_E2E_CHANNEL=msedge`): version equals the API, connection `Connected`, uptime advances, language switch, `axe-core` with the contrast rule in both themes | Executed, passed (Windows x86_64) |
+| The browser scan found a real defect, fixed in this task: the theme toggle's accessible name did not contain its visible text (WCAG 2.5.3) | Executed, fixed |
+| Screenshots at 1280 px and 600 px: tiles in one column below 640 px, no horizontal overflow, blocks stacked | Executed (visual check) |
+| Downloaded Chromium (`playwright install chromium`), Firefox, WebKit, Linux and ARM64 runs | Not executed here; the CI job installs Chromium on Linux x86_64 |
+| Hardware model shown on a Raspberry Pi ("Requires real hardware") | Not executed: no Raspberry Pi in this session |
+
 ## Verification status of the navigation (task 022)
 
 | Item | Result |
@@ -272,6 +286,61 @@ Task 026. Patterns, rules and texts are in [../frontend/components.md](../fronte
   `connection.test.tsx`. Every component is also checked with `axe-core` in both themes.
 - **Limitation**: the first connection attempt (`connecting`) is shown as "Reconnecting" with current
   values; the three conditions are the contract of the requirement.
+
+## Dashboard
+
+Task 023. `src/modules/dashboard/`; the route is the index route (`/`), delivered through `SCREENS` in
+`src/app/routes.tsx` (a module absent from `SCREENS` keeps the `Not Implemented` page). Its registry state is
+`available`. User description: [../user-guide/dashboard.md](../user-guide/dashboard.md).
+
+- **`DashboardPage`** takes `services` (`{ api, socket }`, the application's by default) so tests pass
+  typed fakes at the module boundary. It renders the page header, the *General information* card and three
+  `NotImplementedBlock`s (System resources, SDR, Processing): title, the `Not Implemented` state badge and one
+  sentence, with no fields, dashes, empty meters or sample values.
+- **`useSystemOverview`** reads `GET /api/v1/system/info` when the screen opens (`useRequest`, cancelled when
+  it is left) and subscribes to `system.status` for the state and the uptime. The newer of the two sources
+  decides. The uptime is the last value received plus the whole seconds elapsed on the local clock, ticked
+  every `UPTIME_TICK_MS`, and corrected at each update; the tick stops while `useConnection().stale`, so the
+  uptime freezes and its value is marked outdated. After a reconnection the first event of the channel
+  replaces the local count.
+- **`GeneralInformation`** shows the five values with `StatTile` and `Value`: system state (`StateBadge`, the
+  reason through `presentStateReason`, or a stated absence when the backend sent none), uptime
+  (`hh:mm:ss`, `D d hh:mm:ss` after one day), operating system (name and version, the name alone, or "—"),
+  hardware model and software version. A field absent in the response is "—" through the value component;
+  the screen holds no default or literal system value.
+- **Stat tile** (`StatTile`, `StatGrid`, `stat.css`, ported from the reference theme): small uppercase label,
+  mono value, stripe in the role color; four columns, two below 1040 px, one below 640 px. Five tiles leave
+  the fifth alone on the second row at the widest layout.
+- **Loading and error**: `LoadingIndicator` while the first answer is pending, `ErrorBlock` with retry when it
+  fails; the three blocks stay on the screen.
+- **Text**: group `dashboard` in both catalogs.
+
+## End-to-end tests
+
+Task 023. Playwright (`@playwright/test` 1.65.0, ADR-004) with `@axe-core/playwright` for the accessibility
+scan in a real browser, where the contrast rule runs too. Files in `frontend/e2e/`; configuration in
+`frontend/playwright.config.ts`; the support code has its own `tsconfig.e2e.json` (Node and DOM types).
+
+- **The real binary, no mocks.** `e2e/support/server.ts` starts the application once per worker with a
+  temporary data directory (deleted at the end) and a free local port (`SATWEBRECEIVER_NETWORK_PORT`), waits for
+  `GET /api/v1/system/info`, and stops it. The fixture in `e2e/fixtures.ts` sets `baseURL` to it.
+- **Order of a local run.** The interface is embedded in the binary at build time, so build it first:
+
+  ```bash
+  cd frontend && npm run build
+  cd .. && cargo build
+  cd frontend && npx playwright install chromium   # once; the browser is never committed
+  npm run e2e
+  ```
+
+  `SWR_E2E_BINARY` selects another binary; `SWR_E2E_CHANNEL` (for example `msedge` or `chrome`) uses a browser
+  already installed instead of the downloaded Chromium.
+- **Tests** (`e2e/dashboard.spec.ts`): the version in the Dashboard equals the one of `GET /api/v1/system/info`,
+  state shown, three `Not Implemented` blocks and `aria-current` on the menu item; the connection indicator
+  reaches `Connected` through the WebSocket; the uptime advances; the language switch to Brazilian Portuguese
+  changes the labels; no `axe-core` violation in the light and dark themes.
+- **CI**: job `e2e` on Linux x86_64 ([../development/ci.md](../development/ci.md)). The other platforms are
+  reported in the test report as "Not executed", with the reason.
 
 ## API client
 

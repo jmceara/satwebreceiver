@@ -27,7 +27,10 @@ export function RailFooter({ collapsed }: { readonly collapsed: boolean }) {
     setThemeState(next);
   }
 
-  const toggleLabel = theme === 'dark' ? t('layout.switchToLight') : t('layout.switchToDark');
+  const toggleAction = theme === 'dark' ? t('layout.switchToLight') : t('layout.switchToDark');
+  const themeName = theme === 'dark' ? t('layout.themeDark') : t('layout.themeLight');
+  // The accessible name starts with the visible text (WCAG 2.5.3, Label in Name) and then says the action.
+  const toggleLabel = `${themeName}. ${toggleAction}`;
   return (
     <div className="rail-foot">
       <div className="lang-row" title={collapsed ? t('layout.language') : undefined}>
@@ -46,7 +49,7 @@ export function RailFooter({ collapsed }: { readonly collapsed: boolean }) {
         </select>
       </div>
       <button type="button" className="theme-toggle" onClick={toggleTheme} aria-label={toggleLabel} title={toggleLabel}>
-        <span className="theme-toggle-text">{theme === 'dark' ? t('layout.themeDark') : t('layout.themeLight')}</span>
+        <span className="theme-toggle-text">{themeName}</span>
         <span className="knob">
           <Icon icon={theme === 'dark' ? Moon : Sun} />
         </span>

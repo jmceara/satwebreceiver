@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import absentValues from '../../../../tests/data/api/system-info-absent-values.json';
+import sample from '../../../../tests/data/api/system-info.json';
+import notFound from '../../../../tests/data/api/error-not-found.json';
+import { routes } from '../../app/routes';
+import { ApiClientError } from '../../api/errors';
+import { isSystemInfo } from '../../api/guards';
+import type { ChannelEvent, SystemInfo, SystemStatusData } from '../../api/types';
+import { SYSTEM_STATUS_CHANNEL } from '../../api/types';
+import type { SocketSubscriber } from '../../api/socket';
+import { CATALOGS } from '../../i18n/catalog';
+import { fakeSocketClient, TestProviders, type FakeSocketClient } from '../../test/providers';
+import { expectAccessibleInBothThemes } from '../../test/themes';
+import { DashboardPage } from './DashboardPage';
+import { UPTIME_TICK_MS, type DashboardServices } from './useSystemOverview';
+
+const SAMPLE = sample as SystemInfo;
+const ABSENT = absentValues as SystemInfo;
+
+interface Harness {
+  readonly services: DashboardServices;
+  readonly client: FakeSocketClient;
+  readonly getSystemInfo: ReturnType<typeof vi.fn<DashboardServices['api']['getSystemInfo']>>;
+  readonly subscribers: Set<SocketSubscriber<SystemStatusData>>;
+  readonly emit: (data: SystemStatusData) => void;
+}
+
+function harness(answer: () => Promise<SystemInfo>): Harness {
+  const getSystemInfo = vi.fn<DashboardServices['api']['getSystemInfo']>(answer);
+  const subscribers = new Set<SocketSubscriber<SystemStatusData>>();
+  const services: DashboardServices = {
+    api: { getSystemInfo },
+    socket: {
+      subscribeSystemStatus: (subscriber) => {
+        subscribers.add(subscriber);
+        return () => {
+          subscribers.delete(subscriber);
+        };
+      },
+    },
+  };
+  let seq = 0;
+  const emit = (data: SystemStatusData) => {
+    seq += 1;
+    const event: ChannelEvent<SystemStatusData> = {
+      channel: SYSTEM_STATUS_CHANNEL,
+      seq,
+      time: new Date().toISOString(),
+      dropped: 0,
+      data,
+    };
+    for (const subscriber of subscribers) subscriber.onEvent(event);
+  };
+  return { services, client: fakeSocketClient('open'), getSystemInfo, subscribers, emit };
+}
+
+function renderDashboard(h: Harness, language?: 'en' | 'pt-BR') {
+  return render(
+    <TestProviders socketClient={h.client} language={language}>
+      <DashboardPage services={h.services} />
+    </TestProviders>,
+  );
+}
+
+const tile = (label: string) => {
+  const element = screen.getByText(label).closest('.stat');
+  if (!(element instanceof HTMLElement)) throw new Error(`No tile labelled ${label}`);
+  return element;
+};
+
+/** Lets the pending promise callbacks run under `act`. */
+const settle = () => act(async () => { await Promise.resolve(); });
+
+describe('Dashboard', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: false, now: new Date('2026-11-10T14:03:07.120Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('uses the shared API samples as valid system information', () => {
+    expect(isSystemInfo(SAMPLE)).toBe(true);
+    expect(isSystemInfo(ABSENT)).toBe(true);
+  });
+
+  it('shows the five real values of the sample', async () => {
+    const h = harness(() => Promise.resolve(SAMPLE));
+    renderDashboard(h);
+    await settle();
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(tile('System state')).toHaveTextContent('Running');
+    expect(tile('Uptime')).toHaveTextContent('01:02:05');
+    expect(tile('Operating system')).toHaveTextContent('Debian GNU/Linux 12');
+    expect(tile('Hardware model')).toHaveTextContent('Raspberry Pi 4 Model B Rev 1.4');
+    expect(tile('Software version')).toHaveTextContent('0.1.0');
+  });
+
+  it('shows absent values as "—", and the reason of a Warning state', async () => {
+    const h = harness(() => Promise.resolve(ABSENT));
+    renderDashboard(h);
+    await settle();
+    expect(within(tile('Hardware model')).getByRole('img', { name: 'No value available' })).toHaveTextContent('—');
+    expect(within(tile('Operating system')).getByRole('img', { name: 'No value available' })).toHaveTextContent('—');
+    expect(tile('System state')).toHaveTextContent('Warning');
+    // The reason is the backend's own text: there is no translation of this code yet.
+    expect(tile('System state')).toHaveTextContent('Remote access without authentication is enabled.');
+    expect(tile('Software version')).toHaveTextContent('0.1.0');
+  });
+
+  it('shows only the operating system name when the version is absent', async () => {
+    const h = harness(() => Promise.resolve({ ...SAMPLE, os: { name: 'Windows', version: null } }));
+    renderDashboard(h);
+    await settle();
+    expect(tile('Operating system')).toHaveTextContent(/^Operating systemWindows$/);
+  });
+
+  it('shows the three blocks that are not available as Not Implemented, with no field values', async () => {
+    const h = harness(() => Promise.resolve(SAMPLE));
+    renderDashboard(h);
+    await settle();
+    for (const title of ['System resources', 'SDR', 'Processing']) {
+      const card = screen.getByRole('heading', { level: 2, name: title }).closest('section');
+      expect(card).not.toBeNull();
+      expect(within(card as HTMLElement).getByText('Not Implemented')).toHaveClass('badge', 'dashed');
+      expect(card?.querySelectorAll('.stat, .value, .meter, canvas, svg:not(.icon)')).toHaveLength(0);
+      expect(card?.textContent).not.toMatch(/—|\d/);
+    }
+  });
+
+  it('shows the loading pattern, then an error with a retry that asks again', async () => {
+    const answers = [
+      () => Promise.reject(new ApiClientError({ kind: 'api', ...(notFound.error as { code: string; message: string }), status: 404, errorClass: 'not_found', requestId: 'REQ-9' })),
+      () => Promise.resolve(SAMPLE),
+    ];
+    const h = harness(() => (answers.shift() as () => Promise<SystemInfo>)());
+    renderDashboard(h);
+    expect(screen.getByRole('status', { busy: true })).toBeInTheDocument();
+    await settle();
+    expect(screen.getByText('The data could not be loaded')).toBeInTheDocument();
+    expect(screen.getByText('Request ID: REQ-9')).toBeInTheDocument();
+    expect(screen.queryByText('Software version')).not.toBeInTheDocument();
+    // The blocks that do not depend on data stay on the screen.
+    expect(screen.getByRole('heading', { level: 2, name: 'SDR' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await settle();
+    expect(h.getSystemInfo).toHaveBeenCalledTimes(2);
+    expect(tile('Software version')).toHaveTextContent('0.1.0');
+  });
+
+  it('advances the uptime with the local clock and corrects it at each update', async () => {
+    const h = harness(() => Promise.resolve(SAMPLE));
+    renderDashboard(h);
+    await settle();
+    expect(tile('Uptime')).toHaveTextContent('01:02:05');
+    act(() => {
+      vi.advanceTimersByTime(UPTIME_TICK_MS * 3);
+    });
+    expect(tile('Uptime')).toHaveTextContent('01:02:08');
+
+    act(() => {
+      h.emit({ state: SAMPLE.state, uptimeSeconds: 4000 });
+    });
+    expect(tile('Uptime')).toHaveTextContent('01:06:40');
+    act(() => {
+      vi.advanceTimersByTime(UPTIME_TICK_MS * 2);
+    });
+    expect(tile('Uptime')).toHaveTextContent('01:06:42');
+  });
+
+  it('shows days when the uptime passes one day', async () => {
+    const h = harness(() => Promise.resolve({ ...SAMPLE, uptimeSeconds: 2 * 86_400 + 3 * 3600 + 4 * 60 + 5 }));
+    renderDashboard(h);
+    await settle();
+    expect(tile('Uptime')).toHaveTextContent('2 d 03:04:05');
+  });
+
+  it('follows the state of the live channel', async () => {
+    const h = harness(() => Promise.resolve(SAMPLE));
+    renderDashboard(h);
+    await settle();
+    act(() => {
+      h.emit({
+        state: { state: 'Error', reason: { code: 'api.not_implemented', message: 'x' }, since: SAMPLE.state.since },
+        uptimeSeconds: 3730,
+      });
+    });
+    expect(tile('System state')).toHaveTextContent('Error');
+    expect(tile('System state')).toHaveTextContent('This function is not available in this version.');
+  });
+
+  it('marks the real-time values as outdated and stops the uptime while disconnected', async () => {
+    const h = harness(() => Promise.resolve(SAMPLE));
+    renderDashboard(h);
+    await settle();
+    act(() => {
+      vi.advanceTimersByTime(UPTIME_TICK_MS * 2);
+    });
+    expect(tile('Uptime')).toHaveTextContent('01:02:07');
+    expect(tile('Uptime')).not.toHaveTextContent('outdated');
+
+    act(() => {
+      h.client.setState('reconnecting');
+    });
+    expect(tile('Uptime')).toHaveTextContent('outdated');
+    expect(tile('System state')).toHaveTextContent('outdated');
+    // Static information is not marked.
+    expect(tile('Software version')).not.toHaveTextContent('outdated');
+    act(() => {
+      vi.advanceTimersByTime(UPTIME_TICK_MS * 10);
+    });
+    expect(tile('Uptime')).toHaveTextContent('01:02:07');
+
+    act(() => {
+      h.client.setState('open');
+    });
+    expect(tile('Uptime')).not.toHaveTextContent('outdated');
+    // The server sends the current value first after a reconnection, and it replaces the local count.
+    act(() => {
+      h.emit({ state: SAMPLE.state, uptimeSeconds: 3800 });
+    });
+    expect(tile('Uptime')).toHaveTextContent('01:03:20');
+    act(() => {
+      vi.advanceTimersByTime(UPTIME_TICK_MS * 2);
+    });
+    expect(tile('Uptime')).toHaveTextContent('01:03:22');
+  });
+
+  it('cancels the request and the subscription when the screen is left', () => {
+    let signal: AbortSignal | undefined;
+    const h = harness(() => new Promise<SystemInfo>(() => undefined));
+    h.getSystemInfo.mockImplementation((options) => {
+      signal = options?.signal;
+      return new Promise<SystemInfo>(() => undefined);
+    });
+    const { unmount } = renderDashboard(h);
+    expect(h.subscribers.size).toBe(1);
+    unmount();
+    expect(signal?.aborted).toBe(true);
+    expect(h.subscribers.size).toBe(0);
+  });
+
+  it('is in Brazilian Portuguese, with the standard state names unchanged', async () => {
+    const h = harness(() => Promise.resolve(SAMPLE));
+    renderDashboard(h, 'pt-BR');
+    await settle();
+    expect(screen.getByRole('heading', { level: 2, name: 'Informações gerais' })).toBeInTheDocument();
+    expect(tile('Estado do sistema')).toHaveTextContent('Running');
+    expect(screen.getByText('Tempo de atividade')).toBeInTheDocument();
+    expect(screen.getByText('Recursos do sistema')).toBeInTheDocument();
+    expect(screen.getAllByText('Not Implemented')).toHaveLength(3);
+  });
+
+  it('has texts for every key in both languages', () => {
+    const keys = [...CATALOGS.en.keys()].filter((key) => key.startsWith('dashboard.'));
+    expect(keys.length).toBeGreaterThan(10);
+    for (const key of keys) expect(CATALOGS['pt-BR'].has(key), key).toBe(true);
+  });
+});
+
+describe('Dashboard accessibility', () => {
+  it('has no accessibility violations in both themes, with data and in the error state', async () => {
+    const ready = harness(() => Promise.resolve(SAMPLE));
+    // Real timers: the accessibility engine needs them.
+    await act(async () => {
+      render(
+        <TestProviders socketClient={ready.client}>
+          <DashboardPage services={ready.services} />
+        </TestProviders>,
+      );
+      await Promise.resolve();
+    });
+    expect(document.querySelector('.stats')).not.toBeNull();
+    document.body.innerHTML = '';
+    await expectAccessibleInBothThemes(
+      <TestProviders>
+        <DashboardPage services={harness(() => new Promise<SystemInfo>(() => undefined)).services} />
+      </TestProviders>,
+    );
+  });
+});
+
+describe('Dashboard route', () => {
+  it('is the index route, reachable from the menu with aria-current', () => {
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    render(
+      <TestProviders>
+        <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />
+      </TestProviders>,
+    );
+    const menu = screen.getByRole('navigation', { name: 'Main menu' });
+    expect(within(menu).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('heading', { level: 2, name: 'General information' })).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+});

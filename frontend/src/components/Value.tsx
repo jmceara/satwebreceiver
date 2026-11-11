@@ -6,6 +6,12 @@ import { cx } from './cx';
 /** Placeholder of a value that is not available. Never zero. */
 export const MISSING_VALUE = '—';
 
+/** The mark that says a real-time value is outdated. */
+export function StaleMark() {
+  const { t } = useI18n();
+  return <span className="value-mark">{t('values.stale')}</span>;
+}
+
 interface ValueProps {
   /** Text, or a number that is formatted for the language; `null` or `undefined` means not available. */
   readonly value: string | number | null | undefined;
@@ -41,7 +47,7 @@ export function Value({ value, unit, estimated, demo, stale }: ValueProps) {
       )}
       {!missing && estimated === true && <span className="value-mark">{t('values.estimated')}</span>}
       {!missing && demo === true && <span className="value-mark">{t('values.demo')}</span>}
-      {stale === true && <span className="value-mark">{t('values.stale')}</span>}
+      {stale === true && <StaleMark />}
     </span>
   );
 }

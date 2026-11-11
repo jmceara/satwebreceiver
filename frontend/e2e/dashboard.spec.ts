@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import AxeBuilder from '@axe-core/playwright';
+
+import { expect, test } from './fixtures';
+
+interface SystemInfoBody {
+  version: string;
+  state: { state: string };
+}
+
+test.describe('Dashboard served by the real binary', () => {
+  test('shows the software version reported by the API', async ({ page, request }) => {
+    const response = await request.get('/api/v1/system/info');
+    expect(response.ok()).toBe(true);
+    const info = (await response.json()) as SystemInfoBody;
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+    const versionTile = page.locator('.stat', { hasText: 'Software version' });
+    await expect(versionTile).toContainText(info.version);
+    await expect(page.locator('.stat', { hasText: 'System state' })).toContainText(info.state.state);
+    // The blocks without data say so; none shows a value.
+    await expect(page.getByText('Not Implemented')).toHaveCount(3);
+    await expect(page.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('reaches the connected state through the WebSocket', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('status', { name: 'Connection to the application' })).toContainText('Connected');
+  });
+
+  test('advances the uptime between updates', async ({ page }) => {
+    await page.goto('/');
+    const uptime = page.locator('.stat', { hasText: 'Uptime' }).locator('.value-number');
+    await expect(uptime).toHaveText(/\d{2}:\d{2}:\d{2}/);
+    const first = await uptime.textContent();
+    await expect(uptime).not.toHaveText(first ?? '', { timeout: 5_000 });
+  });
+
+  test('switches to Brazilian Portuguese', async ({ page }) => {
+    await page.goto('/');
+    await page.getByLabel('Language').selectOption('pt-BR');
+    await expect(page.locator('.stat', { hasText: 'Versão do software' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Informações gerais' })).toBeVisible();
+    await expect(page.getByText('Estado do sistema')).toBeVisible();
+  });
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`has no accessibility violations in the ${theme} theme`, async ({ page }) => {
+      await page.addInitScript((value) => {
+        window.localStorage.setItem('swr.theme', value);
+      }, theme);
+      await page.goto('/');
+      await expect(page.locator('.stat', { hasText: 'Software version' })).toBeVisible();
+      await expect(page.getByRole('status', { name: 'Connection to the application' })).toContainText('Connected');
+      const results = await new AxeBuilder({ page }).analyze();
+      expect(results.violations).toEqual([]);
+    });
+  }
+});

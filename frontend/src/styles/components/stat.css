@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Portions derived from fearp/laravel-fearp-theme (gerencia_eventos repository, commit a269c80,
+ * resources/css/components/stat.css), Copyright (c) Jonis Maurin Ceará, MIT.
+ * Modifications: comments translated, spacing mapped to tokens, icon variant, delta and the
+ * 560 px rule replaced by a compact value size and a 640 px breakpoint (docs/frontend/components.md). */
+
+/* Stat tiles: small uppercase label and a value in the mono font, with a stripe in the role color on
+   the left. The label and the value carry the information; the stripe only repeats the role. Tokens only. */
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
+.stat {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-5); box-shadow: var(--shadow);
+  display: flex; flex-direction: column; gap: var(--space-2); position: relative; overflow: hidden; min-width: 0;
+}
+.stat::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--stat-accent, var(--acc-info)); }
+.stat.info { --stat-accent: var(--acc-info); }
+.stat.success { --stat-accent: var(--acc-success); }
+.stat.attention { --stat-accent: var(--acc-attention); }
+.stat.identity { --stat-accent: var(--acc-identity); }
+.stat.error { --stat-accent: var(--acc-error); }
+.stat-label { font: 700 10.5px/1.2 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.stat-value { font-family: var(--font-mono); font-size: 24px; font-weight: 600; color: var(--text); line-height: 1.2; overflow-wrap: anywhere; }
+.stat-value.compact { font-size: 16px; }
+
+@media (max-width: 1040px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .stats { grid-template-columns: 1fr; } }

@@ -30,7 +30,7 @@ and is updated by the task that delivers the module.
 
 | Group | Color | Module | Route | Phase | State |
 |---|---|---|---|---|---|
-| (top) | info | Dashboard | `/` | 2 | Not Implemented |
+| (top) | info | Dashboard | `/` | 2 | Available (task 023): general information is real; the System resources, SDR and Processing blocks are `Not Implemented` |
 | Reception | success | SDR Manager | `/sdr-manager` | 4 | Not Implemented |
 | Reception | success | Spectrum Analyzer | `/spectrum-analyzer` | 5 | Not Implemented |
 | Reception | success | Waterfall | `/waterfall` | 5 | Not Implemented |

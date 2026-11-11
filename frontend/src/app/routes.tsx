@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { ReactElement } from 'react';
 import type { RouteObject } from 'react-router';
 
 import type { RouteHandle } from '../layout/pageMeta';
 import { AppLayout } from './AppLayout';
 import { ModulePage } from './ModulePage';
+import { DashboardPage } from '../modules/dashboard/DashboardPage';
 import { MODULES, type ModuleEntry } from './modules';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -18,8 +20,14 @@ export function moduleHandle(module: ModuleEntry): RouteHandle {
   return { page: { titleKey: module.labelKey, crumbs } };
 }
 
+/** The delivered screen of a module, by registry id; a module absent here shows the `Not Implemented` page. */
+const SCREENS: Readonly<Record<string, () => ReactElement>> = {
+  dashboard: () => <DashboardPage />,
+};
+
 function moduleRoute(module: ModuleEntry): RouteObject {
-  const element = <ModulePage module={module} />;
+  const screen = SCREENS[module.id];
+  const element = screen === undefined ? <ModulePage module={module} /> : screen();
   const handle = moduleHandle(module);
   // The dashboard is the index route of the layout; every other module has its own path.
   return module.path === '/' ? { index: true, element, handle } : { path: module.path.slice(1), element, handle };

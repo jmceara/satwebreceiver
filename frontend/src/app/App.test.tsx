@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import indexHtml from '../../index.html?raw';
 import { accessibilityViolations } from '../test/axe';
@@ -19,7 +19,15 @@ function renderApplication() {
 }
 
 describe('application', () => {
-  it('shows the layout with the index page, which has only its page header', () => {
+  beforeEach(() => {
+    // The Dashboard asks the backend for the system information; there is none in this test.
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    return () => {
+      vi.unstubAllGlobals();
+    };
+  });
+
+  it('shows the layout with the Dashboard as the index page', () => {
     renderApplication();
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveTextContent('Not Implemented');

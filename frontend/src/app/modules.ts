@@ -87,7 +87,8 @@ function entry(
 }
 
 export const MODULES: readonly ModuleEntry[] = [
-  entry('dashboard', '/', 'modules.dashboard', LayoutDashboard, 'top', 1),
+  // The dashboard is delivered (task 023): its general information is real; its other blocks say so.
+  { ...entry('dashboard', '/', 'modules.dashboard', LayoutDashboard, 'top', 1), state: 'available' },
   entry('sdr-manager', '/sdr-manager', 'modules.sdrManager', Radio, 'reception', 1),
   entry('spectrum-analyzer', '/spectrum-analyzer', 'modules.spectrumAnalyzer', AudioWaveform, 'reception', 2),
   entry('waterfall', '/waterfall', 'modules.waterfall', Waves, 'reception', 3),

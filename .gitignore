@@ -8,6 +8,8 @@
 # Frontend
 node_modules/
 /frontend/dist/
+/frontend/test-results/
+/frontend/playwright-report/
 *.tsbuildinfo
 
 # Dados de execução (configuração local, banco, logs, produtos recebidos)

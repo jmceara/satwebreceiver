@@ -90,7 +90,9 @@ Task 024 notes: `axum` is used without its `json`, `query`, `form` and `tracing`
 | `@testing-library/react` | 16.3.3 | MIT | Component tests | dev |
 | `@testing-library/user-event` | 14.6.9 | MIT | User interaction in tests | dev |
 | `@testing-library/jest-dom` | 7.0.1 | MIT | DOM assertions | dev |
-| `@playwright/test` | 1.65.0 | Apache-2.0 | End-to-end tests | dev |
+| `@playwright/test` | 1.65.0 | Apache-2.0 | End-to-end tests (task 023) | dev |
+| `@axe-core/playwright` | 4.14.0 | MPL-2.0 | Automated accessibility scan in the E2E tests, in a real browser (task 023). Depends on `axe-core ~4.14.0`, the version already pinned; file-level copyleft, compatible with GPL-3.0-or-later, development tool not shipped | dev |
+| `@types/node` | 24.19.2 | MIT | Types for the E2E support code (process, file system, network), which runs in Node.js 24; types only, no runtime code (task 023) | dev |
 | `eslint` | 10.14.0 | MIT | Lint | dev |
 | `@eslint/js` | 10.0.1 | MIT | Base lint rules | dev |
 | `typescript-eslint` | 8.72.2 | MIT | TypeScript lint rules | dev |
@@ -100,7 +102,7 @@ Task 024 notes: `axum` is used without its `json`, `query`, `form` and `tracing`
 
 ### Evaluation
 
-- Task 019 installed `react`, `react-dom` and the tool chain, test and lint packages above. `@playwright/test`, `prettier` and `uplot` stay pinned here and enter `package.json` in the task that first uses them. Task 021 added `react-router` (path-based routes, `useMatches` for page metadata; 8.5.1, MIT, already evaluated above). Task 020 added `lucide-react`, the three font packages and `@testing-library/user-event`.
+- Task 019 installed `react`, `react-dom` and the tool chain, test and lint packages above. `prettier` and `uplot` stay pinned here and enter `package.json` in the task that first uses them (`@playwright/test` entered with task 023). Task 021 added `react-router` (path-based routes, `useMatches` for page metadata; 8.5.1, MIT, already evaluated above). Task 020 added `lucide-react`, the three font packages and `@testing-library/user-event`.
 - `axe-core` (task 019): the engine behind the accessibility check required by the interface tasks; used directly instead of a Jest/Vitest wrapper to avoid an extra dependency. MPL-2.0 is file-level copyleft and is compatible with GPL-3.0-or-later; it is a development tool and is not part of the shipped build. `@axe-core/playwright` remains the choice for E2E scans.
 - `@testing-library/dom` 10.4.2 is installed automatically as the peer dependency of `@testing-library/react` and is locked.
 - Runtime packages are pure JavaScript and CSS; the browser is the only platform they need. The
@@ -131,7 +133,6 @@ Recorded candidates, not added to any manifest yet.
 | `realfft` | 3.5.1 | MIT | 5 · 047 | Real-input wrapper over `rustfft`, only if a real-input path appears |
 | `proptest` | — | — | first property test | Property-based tests ([testing](testing.md#rust-test-conventions)); version and evaluation in that task |
 | `cargo-fuzz` (tool) | — | — | first parser task | Fuzz targets in `fuzz/`, nightly toolchain, outside the workspace |
-| `@axe-core/playwright` | — | — | first E2E task | Automated accessibility scan; evaluated before adoption |
 | Native DSP libraries | — | — | 6 | Only with a measured gain ([ADR-004](../architecture/decisions/ADR-004-technology-stack.md)) |
 | SDR driver libraries | — | see [third-party](../compliance/third-party.md#native-libraries-linked-phase-4) | 4 | Licenses verified in task 009; linking in Phase 4 |
 
@@ -147,7 +148,7 @@ Throwaway projects outside the repository, 2026-11-10:
 | `rusqlite` bundled for Linux targets | `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu` | **Not verified**: no cross C compiler on the verification host |
 | `cargo audit` 0.23.0 of the resolved graph (183 crates, all targets; 1446 RustSec advisories) | — | Passed: no advisories |
 | `npm install` with the pinned versions, `tsc`, `vite build` (including a `uplot` chart, router, icons and fonts), `vitest run`, `eslint` | Windows x86_64, Node.js 24.19.0 | Passed |
-| Playwright browser run | — | **Not verified** (browsers not installed; task 018) |
+| Playwright run of the Dashboard tests against the real binary, with `@axe-core/playwright` | Windows x86_64, Microsoft Edge (`channel: msedge`) | Passed (task 023); the downloaded Chromium is installed by the CI job and was not run here |
 
 Not verified on real hardware: Linux ARM64 (Raspberry Pi 3/4/5) and Linux x86_64. Native builds on
 those platforms happen in task 013 (build configuration) and in the CI matrix (task 018); this page

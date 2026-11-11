@@ -96,8 +96,8 @@ The IQ file driver additionally replays a SigMF recording bit-exactly.
 | Unit | Vitest | Pure functions: formatting, unit conversion, state reducers, API client parsing |
 | Component | Vitest + Testing Library (jsdom) | One component: rendering of each standard state (loading, empty, error, `Not Implemented`, `Unsupported`), user interaction |
 | Integration | Vitest + Testing Library | A screen with the API client replaced by a typed fake at the module boundary (no network) |
-| E2E | Playwright | The built frontend served by the real backend with the simulated driver; Chromium in CI |
-| Accessibility | Testing Library and Playwright | Queries by role and accessible name; keyboard navigation through menus and dialogs; contrast tokens checked in the design system task. An automated rule scan (axe) is evaluated with the first E2E task |
+| E2E | Playwright | The built frontend served by the real backend binary (a temporary data directory, a free local port, no mocked API; the simulated driver once it exists); Chromium in CI ([how to run](../modules/frontend.md#end-to-end-tests)) |
+| Accessibility | Testing Library and Playwright | Queries by role and accessible name; keyboard navigation through menus and dialogs; contrast tokens checked in the design system task. `axe-core` runs in the component tests (jsdom, without the contrast rule) and, since task 023, in the E2E tests through `@axe-core/playwright` in a real browser (with the contrast rule), in both themes |
 
 Components are queried by role and label, not by CSS class. Snapshot tests of whole screens are
 not used.

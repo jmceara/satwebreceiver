@@ -50,8 +50,10 @@ describe('module registry', () => {
     ]);
   });
 
-  it('gives every module the constant Not Implemented state in this task', () => {
-    expect(MODULES.every((m) => m.state === 'notImplemented')).toBe(true);
+  it('gives every module the Not Implemented state except the dashboard, which is delivered', () => {
+    expect(MODULES.filter((m) => m.state !== 'notImplemented').map((m) => [m.id, m.state])).toEqual([
+      ['dashboard', 'available'],
+    ]);
   });
 
   it('has a translation of every group name in both languages', () => {
@@ -107,7 +109,7 @@ describe('routes', () => {
     expect(paths.sort()).toEqual([...MODULES.map((m) => m.path), '/*'].sort());
   });
 
-  it.each(MODULES.map((m) => [m.id, m] as const))('opens the Not Implemented screen of %s', (_id, module) => {
+  it.each(MODULES.filter((m) => m.id !== 'dashboard').map((m) => [m.id, m] as const))('opens the Not Implemented screen of %s', (_id, module) => {
     renderAt(module.path);
     const name = CATALOGS.en.get(module.labelKey) as string;
     expect(screen.getByRole('heading', { level: 1, name })).toBeInTheDocument();
