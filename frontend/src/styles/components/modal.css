@@ -1,0 +1,55 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Portions derived from fearp/laravel-fearp-theme (gerencia_eventos repository, commit a269c80,
+ * resources/css/components/modal.css), Copyright (c) Jonis Maurin Ceará, MIT.
+ * Modifications: comments translated, spacing and radii mapped to tokens, extra-large size removed. */
+
+/* Central modal (create/edit) and confirmation dialog. Header and footer always visible; only the
+   body scrolls; the card never exceeds the visible height (dvh). It closes ONLY by explicit action
+   (close button, cancel, primary action): clicking outside and Esc do not close it. Tokens only. */
+.modal-backdrop {
+  position: fixed; inset: 0; background: var(--overlay); z-index: 60; display: flex;
+  align-items: center; justify-content: center; padding: var(--space-4);
+}
+.modal {
+  width: 100%; max-width: 560px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); display: flex; flex-direction: column;
+  max-height: 90vh; max-height: calc(100dvh - 2 * var(--space-4)); min-height: 0;
+}
+.modal:focus { outline: none; }
+.modal.size-small { max-width: 440px; }
+.modal.size-large { max-width: 720px; }
+.modal-header {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-4); border-bottom: 1px solid var(--border-soft);
+}
+.modal-title { font-family: var(--font-display); font-weight: 700; font-size: 17px; }
+.modal-close {
+  width: 36px; height: 36px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-muted);
+  border-radius: var(--radius-sm); cursor: pointer; display: flex; align-items: center; justify-content: center; flex: none;
+}
+.modal-close:hover { color: var(--text); }
+.modal-body { flex: 1 1 auto; min-height: 0; padding: var(--space-5); overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-4); }
+.modal-footer {
+  flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3);
+  padding: var(--space-4) var(--space-5); border-top: 1px solid var(--border-soft);
+}
+
+.confirm-message { display: flex; gap: var(--space-3); align-items: flex-start; }
+.confirm-icon {
+  width: 42px; height: 42px; border-radius: var(--radius); flex: none; display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--acc-error) 14%, transparent); color: var(--acc-error-fg);
+}
+.confirm-icon.neutral { background: color-mix(in srgb, var(--acc-info) 14%, transparent); color: var(--acc-info-fg); }
+.confirm-icon .icon { width: 20px; height: 20px; }
+.confirm-text { display: flex; flex-direction: column; gap: var(--space-2); line-height: 1.5; }
+
+@media (max-width: 560px) {
+  .modal-backdrop { padding: var(--space-2); }
+  .modal { max-height: calc(100dvh - 2 * var(--space-2)); }
+  .modal-header { padding: var(--space-4); }
+  .modal-body { padding: var(--space-4); }
+  .modal-footer { padding: var(--space-3) var(--space-4); }
+}
+
+/* The confirmation dialog stays above any open modal (it can be opened from inside one). */
+.modal-backdrop.confirm-layer { z-index: 70; }

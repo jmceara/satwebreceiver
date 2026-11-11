@@ -16,9 +16,9 @@ carry the notice in their header.
 
 | Origin (repository, file, commit) | License | Files in this project | Modifications | Task |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| `fearp/laravel-fearp-theme` in the `gerencia_eventos` repository, commit `a269c80` (2026-11-07): `resources/css/tokens.css`, `base.css`, `fonts.css`, `components/{buttons,card,form,switch,badge,alert,tabs,modal}.css` | MIT, Jonis Maurin Ceará (author of the package, per the project owner's statement of 2026-11-11) | `frontend/src/styles/tokens.css`, `fonts.css`, `base.css`, `components/*.css` (eight files) | Comments translated to English; `--acc-usp*`, `--on-usp`, `--sun`, `--tour-scrim` and the single-sign-on button removed (ADR-005); padding, margin, gap and radii mapped to the spacing and radius tokens (a few values moved to the nearest token, for example button padding 9/15 px to 8/16 px); knob shadow uses `--shadow`; icon and role colors use the `-fg` variants; Manrope loaded from `@fontsource-variable/manrope`, Sora and JetBrains Mono limited to the Latin subset; selectors kept, React components written for the project | 020 |
 
-No third-party code is incorporated yet.
+The React components, tests and the theme function are original to this project.
 
 ## Native libraries (linked, Phase 4)
 
@@ -39,7 +39,7 @@ No third-party code is incorporated yet.
 | JetBrains Mono font | `JetBrains/JetBrainsMono`, `OFL.txt` | OFL-1.1 | 2020 The JetBrains Mono Project Authors | Same |
 | Visual tokens and styles of `fearp/laravel-fearp-theme` (in the `gerencia_eventos` repository) | Package `composer.json` (commit `a269c80`, 2026-11-07); no license file and no copyright line in the package | MIT (declared in `composer.json`) | Jonis Maurin Ceará, author of the package, per the project owner's statement of 2026-11-11 | Reproduce the MIT notice with this holder when porting |
 
-Fonts reach the build through the `@fontsource` packages, which repackage the same OFL files.
+Fonts reach the build through the `@fontsource` packages (`@fontsource-variable/manrope` for Manrope), which repackage the same OFL files. Their notices, with those of React and Lucide, are in [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
 
 ## Survey: dependencies of the reference projects for GOES HRIT
 

@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint';
 
 export default defineConfig([
   // This file is plain JavaScript outside the TypeScript project, so type-aware rules skip it.
-  globalIgnores(['dist', 'node_modules', 'eslint.config.js']),
+  globalIgnores(['dist', 'node_modules', 'public', 'eslint.config.js']),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   reactHooks.configs.flat.recommended,

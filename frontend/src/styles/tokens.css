@@ -1,0 +1,96 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Portions derived from fearp/laravel-fearp-theme (gerencia_eventos repository, commit a269c80,
+ * resources/css/tokens.css), Copyright (c) Jonis Maurin Ceará, MIT.
+ * Modifications: comments translated to English; tokens of the reference that ADR-005 excludes
+ * (--acc-usp*, --on-usp, --sun, --tour-scrim) removed. See docs/compliance/third-party.md. */
+
+/*
+ * Design tokens: the single source of colors, typography, spacing, radii and shadows. No component
+ * uses a raw color or measure: always var(--token). The light theme is :root; the dark theme
+ * overrides it in :root[data-theme="dark"]. Each semantic role has one accent (info, success,
+ * attention, identity, error); "-fg" is the variant readable as text, "-solid" a background for
+ * white text. Documentation: docs/frontend/design-system.md.
+ */
+:root {
+  color-scheme: light;
+  --bg: #F4F6FA;
+  --surface: #FFFFFF;
+  --surface-2: #EEF1F6;
+  --surface-3: #E4E8F0;
+  --border: #DDE2EB;
+  --border-soft: #E7EAF1;
+  --text: #2A363B;
+  --text-muted: #5B6472;
+  --text-faint: #616A7B;
+  --acc-info: #258CCD;
+  --acc-info-fg: #1A6596;
+  --acc-success: #17925F;
+  --acc-success-fg: #0F6B43;
+  --acc-attention: #A9720A;
+  --acc-attention-fg: #7F5406;
+  --acc-identity: #AE3A83;
+  --acc-identity-fg: #8E2E6A;
+  --acc-error: #C93348;
+  --acc-error-fg: #A9283A;
+  /* Solid backgrounds with white text: darker variants above 4.5:1 (WCAG AA); in the dark theme, the accent itself. */
+  --acc-info-solid: #1D6EA2;
+  --acc-success-solid: #0F6B43;
+  --acc-attention-solid: #7F5406;
+  --on-accent: #FFFFFF;
+  --overlay: rgb(15 23 42 / .45);
+  --shadow: 0 6px 18px -8px rgb(30 41 59 / .16), 0 2px 6px -2px rgb(30 41 59 / .1);
+  --shadow-lg: 0 20px 40px -14px rgb(30 41 59 / .22), 0 8px 18px -6px rgb(30 41 59 / .12);
+  /* Double ring: visible on any background (WCAG 1.4.11). */
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--acc-info);
+
+  --radius-sm: 8px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  --font-display: "Sora", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Manrope Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --rail-width: 252px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0B0E14;
+  --surface: #12161F;
+  --surface-2: #1B2130;
+  --surface-3: #232B3D;
+  --border: #262E3E;
+  --border-soft: #1A2030;
+  --text: #E8EBF1;
+  --text-muted: #8B93A8;
+  --text-faint: #8189A0;
+  --acc-info: #63A7DA;
+  --acc-info-fg: #9CCBEE;
+  --acc-success: #3ECF8E;
+  --acc-success-fg: #7FE8B9;
+  --acc-attention: #F0B22C;
+  --acc-attention-fg: #F6C863;
+  --acc-identity: #DD52A8;
+  --acc-identity-fg: #EC8CC7;
+  --acc-error: #F2596B;
+  --acc-error-fg: #F68C99;
+  --acc-info-solid: var(--acc-info);
+  --acc-success-solid: var(--acc-success);
+  --acc-attention-solid: var(--acc-attention);
+  --on-accent: #0A0D12;
+  --overlay: rgb(0 0 0 / .6);
+  --shadow: 0 8px 24px -8px rgb(0 0 0 / .55), 0 2px 6px -2px rgb(0 0 0 / .4);
+  --shadow-lg: 0 20px 48px -12px rgb(0 0 0 / .6), 0 8px 20px -6px rgb(0 0 0 / .45);
+}

@@ -8,6 +8,12 @@ import axe from 'axe-core';
  * keyboard and screen reader checks (docs/frontend/design-system.md).
  */
 export async function accessibilityViolations(element: Element): Promise<axe.Result[]> {
-  const result = await axe.run(element, { rules: { 'color-contrast': { enabled: false } } });
+  const result = await axe.run(element, {
+    rules: {
+      'color-contrast': { enabled: false },
+      // Page-level rule: a component under test is not a whole page with landmarks.
+      region: { enabled: false },
+    },
+  });
   return result.violations;
 }

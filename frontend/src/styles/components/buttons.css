@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Portions derived from fearp/laravel-fearp-theme (gerencia_eventos repository, commit a269c80,
+ * resources/css/components/buttons.css), Copyright (c) Jonis Maurin Ceará, MIT.
+ * Modifications: comments translated, spacing and radii mapped to tokens, selectors adapted to React,
+ * single-sign-on button removed (ADR-005). */
+
+/* Buttons: primary, secondary, outline, ghost, success, danger (outline) and solid danger; small and
+   large sizes; icon-only button (icon-button) with color variants. Tokens only. */
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); border-radius: var(--radius-sm);
+  cursor: pointer; font: 600 14px var(--font-body); padding: var(--space-2) var(--space-4); border: 1px solid transparent;
+  text-decoration: none; line-height: 1.2; white-space: nowrap; min-height: 36px; transition: background .12s, filter .12s, border-color .12s;
+}
+.button .icon { width: 16px; height: 16px; }
+.button:disabled, .button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+.button-primary { background: var(--acc-info-solid); color: var(--on-accent); }
+.button-primary:hover:not(:disabled) { filter: brightness(1.07); }
+.button-secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+.button-secondary:hover:not(:disabled) { background: var(--surface-2); }
+.button-ghost { background: none; color: var(--text-muted); }
+.button-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.button-success { background: var(--acc-success-solid); color: var(--on-accent); }
+.button-success:hover:not(:disabled) { filter: brightness(1.07); }
+.button-danger { background: none; color: var(--acc-error-fg); border-color: color-mix(in srgb, var(--acc-error) 45%, transparent); }
+.button-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--acc-error) 10%, transparent); }
+.button-danger-solid { background: var(--acc-error); color: var(--on-accent); }
+.button-danger-solid:hover:not(:disabled) { filter: brightness(1.07); }
+.button-outline { background: var(--surface); color: var(--acc-info-fg); border-color: var(--acc-info); }
+.button-outline:hover:not(:disabled) { background: color-mix(in srgb, var(--acc-info) 10%, var(--surface)); }
+.button-small { padding: var(--space-1) var(--space-3); font-size: 13px; min-height: 30px; }
+.button-large { padding: var(--space-3) var(--space-5); font-size: 15px; min-height: 44px; }
+.button-block { width: 100%; }
+
+.icon-button {
+  width: 36px; height: 36px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+  background: var(--surface); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-muted); flex: none; text-decoration: none;
+}
+.icon-button .icon { width: 16px; height: 16px; }
+.icon-button:hover:not(:disabled) { background: var(--surface-2); }
+.icon-button:disabled { opacity: .5; cursor: not-allowed; }
+.icon-button.edit { color: var(--acc-info-fg); }
+.icon-button.danger { color: var(--acc-error-fg); }
+.icon-button.success { color: var(--acc-success-fg); }
+.icon-button.identity { color: var(--acc-identity-fg); }
+
+.button-group { display: inline-flex; gap: var(--space-2); flex-wrap: wrap; }

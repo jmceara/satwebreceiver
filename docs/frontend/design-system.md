@@ -6,7 +6,12 @@ Tokens and visual rules of the interface. Origin: theme of the reference project
 ## Core rule
 
 No component uses a raw color or measure: always `var(--token)`. The light theme is `:root`; the
-dark theme overrides it in `:root[data-theme="dark"]`.
+dark theme overrides it in `:root[data-theme="dark"]`. Implemented in `frontend/src/styles/`;
+`tokens.test.ts` checks that every token exists in both themes with the values below, that component
+CSS has no raw color and no raw padding, margin, gap or radius (offsets of 1–2 px for alignment are
+allowed; font sizes and control dimensions are component-intrinsic), and that the text pairs below
+reach 4.5:1. `--acc-error` is also the solid background of `button-danger-solid` (white-on-accent
+contrast is verified, so no `--acc-error-solid` token exists).
 
 ## Colors
 
@@ -65,8 +70,9 @@ explicit unit.
 
 ## Themes
 
-Light is the default. Each person's choice is kept in the browser and applied before the first
-paint. For prolonged and nighttime operation the dark theme must receive the same care as the light
+Light is the default. Each person's choice is kept in the browser (key `swr.theme`, value `light` or
+`dark`; any other value means light) and applied before the first paint by the external script
+`public/theme-init.js`. `src/app/theme.ts` reads and changes it; the toggle control is placed by task 022. For prolonged and nighttime operation the dark theme must receive the same care as the light
 one: every component is verified in both.
 
 ## Responsiveness

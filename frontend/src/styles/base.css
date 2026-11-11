@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Portions derived from fearp/laravel-fearp-theme (gerencia_eventos repository, commit a269c80,
+ * resources/css/base.css), Copyright (c) Jonis Maurin Ceará, MIT.
+ * Modifications: comments translated; Alpine and layout utilities of the reference removed. */
+
+/* Shared base: light reset, typography, accessible focus and small utilities. Tokens only. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { min-height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 15px/1.55 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+img, svg, video { max-width: 100%; }
+a { color: var(--acc-info-fg); }
+h1, h2, h3, h4 { font-family: var(--font-display); margin: 0; line-height: 1.25; }
+p { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+/* The focus ring is never removed. */
+:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+.icon { width: 16px; height: 16px; flex: none; }
+.mono { font-family: var(--font-mono); }
+.muted { color: var(--text-muted); font-size: 13px; }
+.faint { color: var(--text-faint); }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}

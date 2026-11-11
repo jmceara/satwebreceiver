@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Portions derived from fearp/laravel-fearp-theme (gerencia_eventos repository, commit a269c80,
+ * resources/css/fonts.css), Copyright (c) Jonis Maurin Ceará, MIT.
+ * Modifications: comments translated; Sora and JetBrains Mono limited to the Latin subset. */
+
+/*
+ * Fonts served by the application itself (@fontsource packages bundled by Vite): no CDN, they work
+ * without internet and do not expose the visitor to third parties. Manrope (interface), Sora
+ * (headings) and JetBrains Mono (numbers and code). Licenses: OFL-1.1, see THIRD-PARTY-NOTICES.md.
+ */
+@import '@fontsource-variable/manrope/wght.css';
+@import '@fontsource/sora/latin-600.css';
+@import '@fontsource/sora/latin-700.css';
+@import '@fontsource/jetbrains-mono/latin-400.css';
+@import '@fontsource/jetbrains-mono/latin-600.css';

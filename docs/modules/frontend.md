@@ -7,8 +7,8 @@ only the Web API and never reads files of the backend. Visual identity, componen
 
 ## Current state
 
-Tool chain only (task 019). The root component renders the product name and nothing else: no screens,
-no routes, no sample content. Translation (task 155), design system (task 020), layout (task 021),
+Tool chain (task 019) and design system (task 020). The root component renders the product name and
+nothing else: no screens, no routes, no sample content. Translation (task 155), layout (task 021),
 navigation (task 022) and the API client (task 024) are added by their tasks.
 
 ## Tool chain
@@ -23,6 +23,9 @@ navigation (task 022) and the API client (task 024) are added by their tasks.
 | Vitest + jsdom | 5.1.0 / 31.0.0 | Unit and component tests |
 | Testing Library (`react`, `jest-dom`) | 16.3.3 / 7.0.1 | Component tests and DOM assertions |
 | `axe-core` | 4.14.0 | Automated accessibility rules inside component tests |
+| `@testing-library/user-event` | 14.6.9 | Keyboard and pointer interaction in component tests (task 020) |
+| `lucide-react` | 1.71.0 | Stroke icons, imported one by one (task 020) |
+| `@fontsource/sora`, `@fontsource-variable/manrope`, `@fontsource/jetbrains-mono` | 5.3.0 | Self-hosted fonts (task 020) |
 
 Versions are pinned exactly in `package.json`; `package-lock.json` is committed and CI installs with
 `npm ci`. Evaluation: [../development/dependencies.md](../development/dependencies.md#frontend-phase-2).
@@ -40,6 +43,34 @@ No CSS framework, no component library, no CDN, no remote font, script or analyt
 | `npm run typecheck` | `tsc --build` | Strict type check without output |
 | `npm test` | `vitest run` | Unit and component tests |
 
+## Design system
+
+Tokens, base styles and the nine base components (task 020). Token names, values and rules:
+[../frontend/design-system.md](../frontend/design-system.md); component catalog and status:
+[../frontend/components.md](../frontend/components.md). Origin and license of the ported CSS:
+[../compliance/third-party.md](../compliance/third-party.md#incorporated-code).
+
+- **Styles** (`src/styles/`): `tokens.css`, `fonts.css`, `base.css`, `components/*.css`, gathered by
+  `index.css` (imported by `main.tsx`). Component CSS uses only `var(--token)`; tests enforce it.
+- **Components** (`src/components/`, one component per file, flat directory, tests grouped by area in
+  `*.test.tsx`): `Card`, `CardHeader`, `CardBody`, `CardFooter`, `Button`, `IconButton`, `Field`,
+  `FormGrid`, `Input`, `Select`, `Textarea`, `Switch`, `Badge`, `Chip`, `Alert`, `Modal`,
+  `ConfirmDialog`, `Tabs`, `TabPanel`, `SectionNav`, `Icon`.
+- **No text of their own.** Every label, help, error, `aria-label` and title comes from the caller (the
+  translation catalog of task 155). `Field` takes a render function so the label, help and error are
+  wired to any control through `id`, `aria-describedby`, `aria-invalid` and `required`.
+- **Modal** is `role="dialog"` with `aria-modal`, rendered in a portal; the rest of the page becomes
+  `inert` while it is open, focus enters, cycles inside and returns to the trigger; Esc and clicks on
+  the backdrop do nothing, only the close button and the footer actions close it. `ConfirmDialog`
+  starts focus on the safe choice and sits above any open modal.
+- **Tabs** follow the WAI-ARIA tab pattern (roving tabindex; arrows, Home, End).
+- **Theme** (`src/app/theme.ts`, `public/theme-init.js`): light by default, stored under `swr.theme`,
+  applied before the first paint by the external script; the toggle control belongs to task 022.
+- **Development page**: `npm run dev`, then `/showcase.html` lists every component in both themes. It
+  is not an input of the production build and its texts are demonstration content.
+- **Components exist before they are used**: the production bundle contains none of them until a screen
+  imports them (tree-shaking), so the build size stays that of task 019 plus styles and fonts.
+
 ## Deviations from tool defaults
 
 - `tsconfig.json` is strict and adds `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
@@ -52,6 +83,10 @@ No CSS framework, no component library, no CDN, no remote font, script or analyt
 - The color-contrast rule of `axe-core` is disabled in `src/test/axe.ts`: jsdom has no layout or
   computed colors, so the rule cannot give a meaningful result there. Contrast is checked on the
   tokens by task 020 and in the browser tests.
+- The color-contrast rule of `axe-core` is off in jsdom (no layout), so contrast is checked on the token
+  values instead (`tokens.test.ts`); the `region` rule is off because a component is not a page.
+- `vite.config.ts` sets `test.css.include` for `?raw` imports: by default Vitest replaces CSS files with
+  an empty string, which would make the token tests read nothing.
 - `base: '/'` because the application binary serves the build from its root (embedding: task 024).
 - `index.html` has no inline script or style, so the server can apply a strict content security
   policy; a test enforces it.
@@ -63,21 +98,24 @@ Directories are created when first used; none is empty.
 | Directory | Content | Created by |
 |---|---|---|
 | `src/app/` | Root component and, later, providers | Task 019 |
-| `src/test/` | Test setup and the accessibility helper (not shipped) | Task 019 |
+| `src/test/` | Test setup, accessibility and token helpers (not shipped) | Tasks 019, 020 |
 | `src/components/` | Design-system components | Task 020 |
 | `src/layout/` | Shell, top bar, side menu | Task 021 |
 | `src/modules/<module>/` | Screens, one directory per module | Tasks of each module |
 | `src/api/` | REST and WebSocket clients | Tasks 024, 025 |
 | `src/i18n/` | Translation catalog | Task 155 |
-| `src/styles/` | Tokens and global styles | Task 020 |
+| `src/styles/` | Tokens, fonts, base and component styles | Task 020 |
 | `src/assets/` | Static images | First use |
 
 One component per file named after it; test next to the file (`App.tsx`, `App.test.tsx`).
 
 ## Tests
 
-`npm test` runs the root component test (product name, no accessibility violations) and checks of
-`index.html` (language, title, no inline script or style). Every later interface task adds component
+`npm test` runs the root component test, checks of `index.html` (language, title, no inline script or
+style, external theme script), the token, raw-value and contrast checks of `src/styles/tokens.test.ts`,
+the theme tests, and the component tests (rendering of every variant, keyboard operation, disabled
+state, label and error association, modal focus and closing rules, confirmation, tabs), each also run
+through `axe-core` in the light and dark themes. Every later interface task adds component
 tests with `accessibilityViolations` from `src/test/axe.ts`. End-to-end tests with Playwright start
 with task 023.
 
@@ -87,7 +125,17 @@ with task 023.
 |---|---|
 | Clean `npm ci`-equivalent install, lint, type check, tests, build on Windows x86_64, Node.js 24.19.0 | Executed, passed |
 | Deliberate implicit `any`, `any` annotation and `var` | Executed: rejected by type check and lint, then reverted |
-| `dist/`: hashed asset, no inline script, no external origin | Executed: only XML namespace identifiers and a React error-message link appear as text, no request |
+| `dist/`: hashed assets, no inline script, no external origin, fonts bundled | Executed: only XML namespace identifiers and a React error-message link appear as text, no request |
 | `npm audit --omit=dev --audit-level=moderate` | Executed: 0 vulnerabilities |
 | `npm audit` including development tools | 10 moderate findings in ESLint's dependency tree (known `minimatch` advisory in [dependencies.md](../development/dependencies.md#evaluation)); accepted for development tools, task 123 reviews |
 | CI frontend jobs (Linux x86_64, Linux ARM64, Windows) | Not executed: the repository has no remote yet |
+
+## Verification status of the design system (task 020)
+
+| Item | Result |
+|---|---|
+| Unit and component tests (112), lint, type check, production build, Windows x86_64, Node.js 24.19.0 | Executed, passed |
+| Token, raw-value and contrast checks, both themes | Executed, passed; every text pair reaches 4.5:1 |
+| Manual check in the built-in browser (Chromium) on the development page: fonts loaded from the local server, light and dark themes, theme applied before first paint after reload, 560 px width with no horizontal overflow and one-column form, modal opens with focus inside, page inert, Esc does not close it | Executed, passed |
+| Manual keyboard and screen reader pass, other browsers (Firefox, Safari), 640, 880 and 1040 px breakpoints visually | Not executed |
+| Automated color-contrast rule of `axe-core` in a browser | Not executed (jsdom has no layout); contrast checked from token values |

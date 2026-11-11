@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Portions derived from fearp/laravel-fearp-theme (gerencia_eventos repository, commit a269c80,
+ * resources/css/components/tabs.css), Copyright (c) Jonis Maurin Ceará, MIT.
+ * Modifications: comments translated, spacing mapped to tokens; grouped tabs and the select fallback
+ * of the reference removed (not needed yet). */
+
+/* Tabs: a tab list with an underline on the selected one, scrolling horizontally on mobile; and the
+   section menu (for example Configuration). Tokens only. */
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.tab {
+  border: 0; background: none; cursor: pointer; padding: var(--space-3) var(--space-4); font: 600 14px var(--font-body);
+  color: var(--text-muted); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: var(--space-2); text-decoration: none;
+}
+.tab .icon { width: 15px; height: 15px; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"], .tab[aria-current="page"] { color: var(--text); border-bottom-color: var(--acc-info); }
+.tab-panel { padding-top: var(--space-4); }
+
+.section-nav {
+  display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: var(--space-2); box-shadow: var(--shadow);
+}
+.section-nav-item {
+  text-align: left; background: none; border: 0; color: var(--text-muted); cursor: pointer;
+  padding: var(--space-3); border-radius: var(--radius-sm); font: 600 14px var(--font-body); text-decoration: none;
+}
+.section-nav-item:hover { background: var(--surface-2); color: var(--text); }
+.section-nav-item[aria-current="true"] { background: color-mix(in srgb, var(--acc-identity) 14%, transparent); color: var(--text); }
+@media (max-width: 720px) {
+  .section-nav { flex-direction: row; overflow-x: auto; }
+  .section-nav-item { white-space: nowrap; }
+}

@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Portions derived from fearp/laravel-fearp-theme (gerencia_eventos repository, commit a269c80,
+ * resources/css/components/alert.css), Copyright (c) Jonis Maurin Ceará, MIT.
+ * Modifications: comments translated, spacing mapped to tokens, icon colors use the -fg variants. */
+
+/* Alerts by semantic role: info, success, attention, error. Each has an icon, so the role is not
+   communicated by color alone. Tokens only. */
+.alert {
+  display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius);
+  font-size: 14px; line-height: 1.5; color: var(--text); border: 1px solid var(--border); background: var(--surface-2);
+}
+.alert > .icon { width: 18px; height: 18px; margin-top: 1px; }
+.alert-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.alert-title { font-weight: 700; }
+.alert.info { background: color-mix(in srgb, var(--acc-info) 10%, var(--surface)); border-color: color-mix(in srgb, var(--acc-info) 32%, transparent); }
+.alert.info > .icon { color: var(--acc-info-fg); }
+.alert.success { background: color-mix(in srgb, var(--acc-success) 10%, var(--surface)); border-color: color-mix(in srgb, var(--acc-success) 32%, transparent); }
+.alert.success > .icon { color: var(--acc-success-fg); }
+.alert.attention { background: color-mix(in srgb, var(--acc-attention) 10%, var(--surface)); border-color: color-mix(in srgb, var(--acc-attention) 32%, transparent); }
+.alert.attention > .icon { color: var(--acc-attention-fg); }
+.alert.error { background: color-mix(in srgb, var(--acc-error) 10%, var(--surface)); border-color: color-mix(in srgb, var(--acc-error) 32%, transparent); }
+.alert.error > .icon { color: var(--acc-error-fg); }

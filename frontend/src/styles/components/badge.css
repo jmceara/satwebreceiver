@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Portions derived from fearp/laravel-fearp-theme (gerencia_eventos repository, commit a269c80,
+ * resources/css/components/badge.css), Copyright (c) Jonis Maurin Ceará, MIT.
+ * Modifications: comments translated, spacing mapped to tokens. */
+
+/* Badges with a dot, by semantic role, and filled chips. The dot and the text carry the state, not
+   the color alone. Tokens only. */
+.badge {
+  display: inline-flex; align-items: center; gap: var(--space-2); font: 700 11.5px/1 var(--font-body);
+  padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); border: 1px solid var(--border); color: var(--text-muted);
+  white-space: nowrap; background: var(--surface);
+}
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.badge.no-dot::before { display: none; }
+.badge.info { color: var(--acc-info-fg); border-color: color-mix(in srgb, var(--acc-info) 40%, transparent); }
+.badge.success { color: var(--acc-success-fg); border-color: color-mix(in srgb, var(--acc-success) 40%, transparent); }
+.badge.attention { color: var(--acc-attention-fg); border-color: color-mix(in srgb, var(--acc-attention) 40%, transparent); }
+.badge.identity { color: var(--acc-identity-fg); border-color: color-mix(in srgb, var(--acc-identity) 40%, transparent); }
+.badge.error { color: var(--acc-error-fg); border-color: color-mix(in srgb, var(--acc-error) 40%, transparent); }
+
+.chip {
+  display: inline-flex; align-items: center; gap: var(--space-2); font: 600 12px/1 var(--font-body);
+  padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border-soft); white-space: nowrap;
+}
+.chip .icon { width: 13px; height: 13px; }
+.chip.info { background: color-mix(in srgb, var(--acc-info) 14%, transparent); color: var(--acc-info-fg); border-color: color-mix(in srgb, var(--acc-info) 30%, transparent); }
+.chip.success { background: color-mix(in srgb, var(--acc-success) 14%, transparent); color: var(--acc-success-fg); border-color: color-mix(in srgb, var(--acc-success) 30%, transparent); }
+.chip.attention { background: color-mix(in srgb, var(--acc-attention) 14%, transparent); color: var(--acc-attention-fg); border-color: color-mix(in srgb, var(--acc-attention) 30%, transparent); }
+.chip.identity { background: color-mix(in srgb, var(--acc-identity) 14%, transparent); color: var(--acc-identity-fg); border-color: color-mix(in srgb, var(--acc-identity) 30%, transparent); }
+.chip.error { background: color-mix(in srgb, var(--acc-error) 14%, transparent); color: var(--acc-error-fg); border-color: color-mix(in srgb, var(--acc-error) 30%, transparent); }
+.chip-remove { border: 0; background: none; padding: 0; cursor: pointer; color: inherit; display: inline-flex; opacity: .7; }
+.chip-remove:hover { opacity: 1; }

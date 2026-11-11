@@ -72,7 +72,7 @@ verification build has 160 crates, all under permissive licenses compatible with
 | `react`, `react-dom` | 19.3.1 | MIT | Interface | runtime |
 | `react-router` | 8.5.1 | MIT | Screen routing and deep links ([navigation](../frontend/navigation.md)) | runtime |
 | `lucide-react` | 1.71.0 | ISC | Stroke SVG icons on a 24×24 grid, tree-shaken, no CDN ([icons](../frontend/components.md#icons)) | runtime |
-| `@fontsource/sora`, `@fontsource/manrope`, `@fontsource/jetbrains-mono` | 5.3.0 | OFL-1.1 | Self-hosted fonts ([ADR-005](../architecture/decisions/ADR-005-frontend-visual-identity.md)) | runtime |
+| `@fontsource/sora`, `@fontsource-variable/manrope`, `@fontsource/jetbrains-mono` | 5.3.0 | OFL-1.1 | Self-hosted fonts ([ADR-005](../architecture/decisions/ADR-005-frontend-visual-identity.md)). Manrope is the variable-font package, as the design system asks for a variable Manrope (the static `@fontsource/manrope` was listed here before task 020) | runtime |
 | `uplot` | 1.6.32 | MIT | Real-time time-series charts (System Monitor history, task 157; metrics). Spectrum and waterfall use own canvas | runtime |
 | `typescript` | 6.0.3 | Apache-2.0 | Strict type checking | dev |
 | `vite` | 8.3.7 | MIT | Dev server and build | dev |
@@ -93,7 +93,7 @@ verification build has 160 crates, all under permissive licenses compatible with
 
 ### Evaluation
 
-- Task 019 installed `react`, `react-dom` and the tool chain, test and lint packages above. `@testing-library/user-event`, `@playwright/test`, `prettier`, `react-router`, `lucide-react`, `uplot` and the fonts stay pinned here and enter `package.json` in the task that first uses them.
+- Task 019 installed `react`, `react-dom` and the tool chain, test and lint packages above. `@playwright/test`, `prettier`, `react-router` and `uplot` stay pinned here and enter `package.json` in the task that first uses them. Task 020 added `lucide-react`, the three font packages and `@testing-library/user-event`.
 - `axe-core` (task 019): the engine behind the accessibility check required by the interface tasks; used directly instead of a Jest/Vitest wrapper to avoid an extra dependency. MPL-2.0 is file-level copyleft and is compatible with GPL-3.0-or-later; it is a development tool and is not part of the shipped build. `@axe-core/playwright` remains the choice for E2E scans.
 - `@testing-library/dom` 10.4.2 is installed automatically as the peer dependency of `@testing-library/react` and is locked.
 - Runtime packages are pure JavaScript and CSS; the browser is the only platform they need. The

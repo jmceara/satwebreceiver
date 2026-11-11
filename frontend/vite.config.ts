@@ -22,5 +22,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
+    // Tests read the stylesheets as text (`?raw`) to check tokens; by default Vitest empties CSS files.
+    css: { include: [/\.css\?raw$/] },
   },
 });

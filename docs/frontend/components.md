@@ -2,7 +2,8 @@
 
 Catalog of the reusable components, ported from the reference theme as React components on top of
 CSS classes ([ADR-005](../architecture/decisions/ADR-005-frontend-visual-identity.md)). The
-"Status" column is updated when the component is implemented; until then, none exists.
+"Status" column is updated when the component is implemented; a component marked Planned does not
+exist yet. Implemented components live in `frontend/src/components/` ([frontend.md](../modules/frontend.md#design-system)).
 
 | Component | Source classes | Use | Status |
 |---|---|---|---|
@@ -10,20 +11,20 @@ CSS classes ([ADR-005](../architecture/decisions/ADR-005-frontend-visual-identit
 | Rail | `rail`, `nav-group`, `nav-link`, `rail-foot` | Side menu | Planned (L012) |
 | Topbar and breadcrumb | `topbar`, `crumbs` | Top bar | Planned (L011) |
 | Page header | `page-header` | Title, subtitle, and actions | Planned (L011) |
-| Card | `card`, `card-header`, `card-body`, `card-footer` | Group content | Planned (L010) |
-| Buttons | `button button-primary\|secondary\|ghost\|success\|danger\|danger-solid\|outline`, `button-small\|large`, `icon-button` | Actions | Planned (L010) |
-| Field | `field`, `field-label`, `input`, `field-help`, `field-error`, `form-grid` | Forms | Planned (L010) |
-| Switch | `switch` | On/off (AGC, Bias-T) | Planned (L010) |
-| Badge and chip | `badge`, `chip` | States and markings | Planned (L010) |
-| Alert | `alert info\|success\|attention\|error` | Inline notice | Planned (L010) |
+| Card | `card`, `card-header`, `card-body`, `card-footer` | Group content | Implemented (task 020): `Card`, `CardHeader`, `CardBody`, `CardFooter` |
+| Buttons | `button button-primary\|secondary\|ghost\|success\|danger\|danger-solid\|outline`, `button-small\|large`, `icon-button` | Actions | Implemented (task 020): `Button`, `IconButton` |
+| Field | `field`, `field-label`, `input`, `field-help`, `field-error`, `form-grid` | Forms | Implemented (task 020): `Field`, `FormGrid`, `Input`, `Select`, `Textarea` |
+| Switch | `switch` | On/off (AGC, Bias-T) | Implemented (task 020): `Switch` |
+| Badge and chip | `badge`, `chip` | States and markings | Implemented (task 020): `Badge`, `Chip` |
+| Alert | `alert info\|success\|attention\|error` | Inline notice | Implemented (task 020): `Alert` |
 | Toast | `toast-stack`, `toast` | Action confirmation, transient error | Planned (L016) |
-| Modal and confirmation | `modal`, `modal-backdrop`, `confirm-*` | Create/edit; confirm destructive action | Planned (L010) |
-| Tabs | `tabs`, `tab`, `section-nav` | Sections of a screen (e.g., Configuration) | Planned (L010) |
+| Modal and confirmation | `modal`, `modal-backdrop`, `confirm-*` | Create/edit; confirm destructive action | Implemented (task 020): `Modal`, `ConfirmDialog` |
+| Tabs | `tabs`, `tab`, `section-nav` | Sections of a screen (e.g., Configuration) | Implemented (task 020): `Tabs`, `TabPanel`, `SectionNav` |
 | Stat tile | `stats`, `stat` | Dashboard numbers | Planned (L013) |
 | Meter | `meter` | CPU, memory, disk usage | Planned (L013) |
 | Data table | `table`, `table-toolbar`, `table-search`, `pager` | Listings (history, logs, images) | Planned (Phase 3) |
 | Empty state | `empty-state` | List with no items; `Not Implemented` module | Planned (L016) |
-| Icon | Stroke SVG, 24×24, `stroke: currentColor` | Menu and buttons | Planned (L010) |
+| Icon | Stroke SVG, 24×24, `stroke: currentColor` | Menu and buttons | Implemented (task 020): `Icon` (with `lucide-react`) |
 
 ## Rules
 

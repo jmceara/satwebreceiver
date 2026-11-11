@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Portions derived from fearp/laravel-fearp-theme (gerencia_eventos repository, commit a269c80,
+ * resources/css/components/form.css), Copyright (c) Jonis Maurin Ceará, MIT.
+ * Modifications: comments translated, spacing mapped to tokens; checkboxes, radios, file and color
+ * inputs, info box and the language chip removed (not part of this task); label-chip gains an
+ * attention variant. */
+
+/* Form fields: label + control (rounded input/select/textarea), help, error per field, and
+   attention flags. Tokens only. */
+.field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.field-label { font-size: 12.5px; color: var(--text-muted); font-weight: 600; display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.field-label .required { color: var(--acc-error-fg); }
+.field-help { font-size: 12.5px; color: var(--text-muted); line-height: 1.45; }
+.field-error { font-size: 12.5px; color: var(--acc-error-fg); display: flex; align-items: center; gap: var(--space-1); }
+.field.has-error .field-label { color: var(--acc-error-fg); }
+.field.has-error .input { border-color: var(--acc-error); }
+.field-full { grid-column: 1 / -1; }
+
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-5); }
+@media (max-width: 560px) { .form-grid { grid-template-columns: 1fr; } }
+
+.input {
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+  border-radius: var(--radius-sm); padding: var(--space-3); font: inherit; font-size: 14.5px; outline: none; width: 100%;
+  transition: border-color .12s, box-shadow .12s, background .12s;
+}
+.input::placeholder { color: var(--text-faint); }
+.input:hover { border-color: color-mix(in srgb, var(--text-faint) 50%, var(--border)); }
+.input:focus { border-color: var(--acc-info); box-shadow: var(--focus-ring); background: var(--surface); }
+.input:disabled { opacity: .7; cursor: not-allowed; }
+/* Read-only: the text stays legible (WCAG AA, 4.5:1) with a supporting color and no opacity. */
+.input[readonly] { color: var(--text-muted); cursor: not-allowed; }
+select.input { appearance: auto; cursor: pointer; }
+textarea.input { resize: vertical; min-height: 92px; line-height: 1.5; }
+
+/* Small marker next to the label ("requires restart", "affects reception"): always text plus icon. */
+.label-chip {
+  display: inline-flex; align-items: center; gap: var(--space-1); font: 600 10.5px var(--font-body); letter-spacing: .02em;
+  text-transform: uppercase; color: var(--text-muted); background: var(--surface-2);
+  border: 1px solid var(--border-soft); border-radius: var(--radius-pill); padding: 2px var(--space-2);
+}
+.label-chip .icon { width: 11px; height: 11px; }
+.label-chip.attention { color: var(--acc-attention-fg); background: color-mix(in srgb, var(--acc-attention) 14%, transparent); border-color: color-mix(in srgb, var(--acc-attention) 34%, transparent); }
