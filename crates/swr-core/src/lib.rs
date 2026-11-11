@@ -2,6 +2,7 @@
 
 //! Shared foundation of `SatWebReceiver` (layer 0, no workspace dependencies).
 
+mod config_event;
 mod error;
 mod event_bus;
 mod net;
@@ -12,6 +13,7 @@ mod shutdown;
 mod state;
 mod version;
 
+pub use config_event::ConfigurationChanged;
 pub use error::{Error, ErrorClass, FieldError, is_valid_code};
 pub use event_bus::{ChannelEvent, Delivery, EventBus, Subscription};
 pub use net::{Cidr, CidrParseError, DEFAULT_CLIENT_NETWORKS, default_client_networks};

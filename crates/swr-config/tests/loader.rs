@@ -9,8 +9,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use swr_config::{
-    CommandLine, ConfigError, Environment, LoadInput, Loaded, LogLevel, Origin, Severity,
-    env_names, load, locate, read_file,
+    CommandLine, ConfigError, DEFAULT_PORT, Environment, LoadInput, Loaded, LogLevel, Origin,
+    Severity, env_names, load, locate, read_file,
 };
 
 const FILE: &str = "/cfg/satwebreceiver.json";
@@ -43,7 +43,7 @@ fn missing_file_uses_defaults_and_says_so() {
         loaded.settings.network.listen_address.to_string(),
         "127.0.0.1"
     );
-    assert_eq!(loaded.settings.network.port, 8787);
+    assert_eq!(loaded.settings.network.port, DEFAULT_PORT);
     assert_eq!(loaded.settings.general.log_level, LogLevel::Information);
     assert!(loaded.origins.iter().all(|(_, o)| *o == Origin::Default));
     assert!(
@@ -58,7 +58,7 @@ fn missing_file_uses_defaults_and_says_so() {
 fn only_general_only_network_both_and_other_sections() {
     let general = from_file(r#"{"general": {"logLevel": "debug"}}"#).unwrap();
     assert_eq!(general.settings.general.log_level, LogLevel::Debug);
-    assert_eq!(general.settings.network.port, 8787);
+    assert_eq!(general.settings.network.port, DEFAULT_PORT);
     assert_eq!(general.origin("general.logLevel"), Some(Origin::File));
     assert_eq!(general.origin("network.port"), Some(Origin::Default));
 

@@ -9,7 +9,7 @@ The document of a module is created by the task that implements it and listed he
 |---|---|---|
 | [app.md](app.md) | Composition root: startup and shutdown sequence, arguments, signals, exit codes | Changing how the process starts or stops |
 | [swr-core.md](swr-core.md) | Layer 0 crate: application identity and, later, shared types, errors and events | Adding anything shared by several crates |
-| [swr-config.md](swr-config.md) | Configuration Manager: read-only loading of General and Network, precedence, origins, errors | Reading or extending the configuration |
+| [swr-config.md](swr-config.md) | Configuration Manager: schema of the 13 sections, loading, precedence, migration, snapshots and change event, field descriptors, errors | Reading or extending the configuration |
 | [swr-storage.md](swr-storage.md) | Storage Manager: current state and allowed dependencies (`Not Implemented`) | Working on or depending on this crate |
 | [swr-logging.md](swr-logging.md) | Logging: categories, levels, outputs, rotation, recent-entries buffer, what may be logged | Logging from any module; working on the Logs module |
 | [swr-monitor.md](swr-monitor.md) | Monitoring: current state and allowed dependencies (`Not Implemented`) | Working on or depending on this crate |

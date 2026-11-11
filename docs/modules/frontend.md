@@ -363,7 +363,7 @@ Task 024. `src/api/` is the only code that talks to the backend: components neve
   body, as from a proxy). Codes of the client's own errors start with `client.`
   (`CLIENT_ERROR_CODES`) and are never sent by the backend. The screens show the translated text for
   `code` and fall back to `message`; presentation belongs to task 026.
-- **Development proxy**: `npm run dev` forwards `/api` to `http://127.0.0.1:8787` (the default backend
+- **Development proxy**: `npm run dev` forwards `/api` to `http://127.0.0.1:8790` (the default backend
   port; `SWR_BACKEND_URL` overrides it), so the page and the API share an origin as in production and
   the backend's `Host` and `Origin` checks pass. Start the backend first (`cargo run`).
 - **Tests** (`src/api/client.test.ts`): success, API error with and without field problems, network

@@ -34,7 +34,7 @@ cd .. && cargo build --release --locked  # embeds it
 - A **development build without the frontend** compiles with a warning and serves the API only; the
   root answers `503` with a plain-text explanation. Build the frontend once to get the interface, or
   use the Vite server (`npm run dev` in `frontend/`), which proxies `/api` (REST and the
-  WebSocket) to the backend on `127.0.0.1:8787` (set `SWR_BACKEND_URL` for another port).
+  WebSocket) to the backend on `127.0.0.1:8790` (set `SWR_BACKEND_URL` for another port).
 - The crate is compiled again when the frontend build changes: `build.rs` reports a stamp of the
   names, sizes and times of the files. After `npm run build`, run `cargo build` again to embed it.
 - CI builds the frontend in the `rust` job before the release build ([ci.md](ci.md)).

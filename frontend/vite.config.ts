@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => ({
     proxy: {
       // `ws: true` forwards the WebSocket endpoint (`/api/v1/ws`) as well.
       '/api': {
-        target: loadEnv(mode, '.', 'SWR_')['SWR_BACKEND_URL'] ?? 'http://127.0.0.1:8787',
+        target: loadEnv(mode, '.', 'SWR_')['SWR_BACKEND_URL'] ?? 'http://127.0.0.1:8790',
         ws: true,
       },
     },

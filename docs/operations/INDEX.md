@@ -5,7 +5,7 @@ system.
 
 | Document | Purpose | Consult when |
 |---|---|---|
-| [configuration.md](configuration.md) | Reference for `satwebreceiver.json`: location, keys, defaults, environment variables, precedence | Configuring the station |
+| [configuration.md](configuration.md) | Reference for `satwebreceiver.json`: location, sections and options, defaults, environment variables, precedence, schema versions | Configuring the station |
 
 Planned:
 

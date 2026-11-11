@@ -1,11 +1,12 @@
 # Configuration
 
-Reference for `satwebreceiver.json` as read by this version. Module: [swr-config](../modules/swr-config.md).
+Reference for `satwebreceiver.json`, option by option. Module: [swr-config](../modules/swr-config.md).
 Requirements: [configuration.md](../requirements/configuration.md).
 
-This version only **reads** the file, and only the `general` and `network` sections. Other sections
-may be present and are ignored. The application never creates or modifies the file; without it, the
-defaults apply and the fact is logged. Never put passwords, tokens or other secrets in this file.
+This version **reads** the file; it never creates or modifies it (writing, with a temporary file and
+a previous good copy, is task 029; changing options from the web interface is task 034). Without the
+file the defaults apply and the fact is logged. Never put passwords, tokens or other secrets in this
+file.
 
 ## Location
 
@@ -14,31 +15,73 @@ data directory. The data directory used to place the file is `--data-dir`, the v
 `SATWEBRECEIVER_DATA_DIR`, or `data` under the working directory. Maximum file size: 1 MiB. The file
 must be UTF-8 JSON (a byte order mark is accepted).
 
-## Format
+## Document
+
+A top-level `schemaVersion` (integer, current version **1**) and 13 sections, one object each, with
+`camelCase` keys. Every option has a default: a missing file, a missing section or a missing key
+yields it. The complete default document, as the application writes it:
 
 ```json
 {
   "schemaVersion": 1,
   "general": { "dataDir": "data", "logLevel": "information" },
-  "network": { "listenAddress": "127.0.0.1", "port": 8787 }
+  "network": {
+    "listenAddress": "127.0.0.1",
+    "port": 8790,
+    "allowUnauthenticatedRemote": false,
+    "allowedClientNetworks": ["127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12",
+      "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10"],
+    "allowedHosts": []
+  },
+  "interface": {}, "security": {}, "sdr": {}, "satellites": {}, "antenna": {}, "pipelines": {},
+  "processing": {}, "storage": {}, "images": {}, "monitoring": {}, "plugins": {}
 }
 ```
 
-Keys are `camelCase`, one object per section. `schemaVersion` is optional (assumed 1); a file with a
-higher version than the application supports is refused. Unknown keys inside `general` and `network`
-produce a warning in the log and are ignored.
+Unknown keys inside a section and unknown top-level keys produce a warning in the log and are
+ignored. A section that is present must be an object.
 
-## Settings
+## Sections
 
-| Key | Default | Environment variable | Accepted values |
-|---|---|---|---|
-| `general.dataDir` | `data` | `SATWEBRECEIVER_DATA_DIR` (and `--data-dir`) | Non-empty path of at most 4096 bytes. A relative value in the file is relative to the file's directory; elsewhere to the working directory |
-| `general.logLevel` | `information` | `SATWEBRECEIVER_GENERAL_LOG_LEVEL` | `error`, `warning`, `information`, `debug`, `trace` (any case) |
-| `network.listenAddress` | `127.0.0.1` | `SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS` | IPv4 or IPv6 address (not a host name) |
-| `network.port` | `8787` | `SATWEBRECEIVER_NETWORK_PORT` | Integer 1 to 65535 (a JSON number in the file) |
-| `network.allowUnauthenticatedRemote` | `false` | `SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE` | `true` or `false` (a JSON boolean in the file). Allows a listen address that is not a loopback address while authentication does not exist |
-| `network.allowedClientNetworks` | loopback, private and link-local ranges (`127.0.0.0/8`, `::1/128`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10`) | `SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS` | List of networks in CIDR notation (`192.168.1.0/24`; a bare address is one host): a JSON array of texts in the file, comma-separated in the variable. At most 64 entries; an empty list serves nobody. Used only while `allowUnauthenticatedRemote` is on |
-| `network.allowedHosts` | none | `SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS` | List of host names (letters, digits, hyphens and dots) accepted in the `Host` header besides `localhost` and the loopback addresses; same list format. Needed to reach the server by a name, for example `receiver.local` |
+| Section | Purpose | Options in this version |
+|---|---|---|
+| `general` | Data directory and logging | `dataDir`, `logLevel` |
+| `network` | Listening address, port, remote access controls | `listenAddress`, `port`, `allowUnauthenticatedRemote`, `allowedClientNetworks`, `allowedHosts` |
+| `interface` | Web interface defaults | none yet |
+| `security` | Authentication and sessions (never secrets) | none yet |
+| `sdr` | Receivers and their parameters | none yet |
+| `satellites` | Satellite profiles | none yet |
+| `antenna` | Station and antenna alignment | none yet |
+| `pipelines` | Reception pipelines | none yet |
+| `processing` | Decoding and image processing | none yet |
+| `storage` | Retention and storage limits | none yet |
+| `images` | Image products | none yet |
+| `monitoring` | System monitor | none yet |
+| `plugins` | Plugin settings | none yet |
+
+A section without options is an empty object. Its options are added by the task that implements
+their consumer, never ahead of the feature.
+
+## Options
+
+"Restart" means the option is read once at startup: a changed value is stored but takes effect only
+after a restart, and the manager reports the restart as pending. "Reception" means a change can
+interrupt or alter an ongoing reception. Both flags, the limits and the description key of every
+option are also available to the program as field descriptors ([swr-config](../modules/swr-config.md#field-descriptors)).
+
+| Key | Default | Environment variable | Accepted values | Restart | Reception |
+|---|---|---|---|---|---|
+| `general.dataDir` | `data` | `SATWEBRECEIVER_DATA_DIR` (and `--data-dir`) | Non-empty path of at most 4096 bytes. A relative value in the file is relative to the file's directory; elsewhere to the working directory | yes | no |
+| `general.logLevel` | `information` | `SATWEBRECEIVER_GENERAL_LOG_LEVEL` | `error`, `warning`, `information`, `debug`, `trace` (any case) | yes | no |
+| `network.listenAddress` | `127.0.0.1` | `SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS` | IPv4 or IPv6 address (not a host name) | yes | no |
+| `network.port` | `8790` | `SATWEBRECEIVER_NETWORK_PORT` | Integer 1 to 65535 (a JSON number in the file) | yes | no |
+| `network.allowUnauthenticatedRemote` | `false` | `SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE` | `true` or `false` (a JSON boolean in the file). Allows a listen address that is not a loopback address while authentication does not exist | yes | no |
+| `network.allowedClientNetworks` | loopback, private and link-local ranges (`127.0.0.0/8`, `::1/128`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10`) | `SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS` | List of networks in CIDR notation (`192.168.1.0/24`; a bare address is one host): a JSON array of texts in the file, comma-separated in the variable. At most 64 entries; an empty list serves nobody. Used only while `allowUnauthenticatedRemote` is on | yes | no |
+| `network.allowedHosts` | none | `SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS` | List of host names (letters, digits, hyphens and dots, at most 253 bytes each) accepted in the `Host` header besides `localhost` and the loopback addresses; same list format. Needed to reach the server by a name, for example `receiver.local` | yes | no |
+
+**Port.** The default port is 8790 (it was 8787 before task 027; that port is often taken by other
+local services). To use another one set `network.port` in the file or `SATWEBRECEIVER_NETWORK_PORT`;
+the configuration screen (task 034) will also change it, effective after a restart.
 
 The default address is local only. The loader accepts any address; the server refuses one that is not a
 loopback address unless `network.allowUnauthenticatedRemote` is `true`: the process then ends at startup
@@ -51,18 +94,49 @@ in the `Warning` state (`network.unauthenticated_remote`), the log says so, only
 `allowedClientNetworks` are served (the others have the connection closed), and the server accepts
 requests addressed by IP. To reach it by a name add the name to `allowedHosts`. Never forward the port to
 the internet; the zero-risk alternative is an SSH tunnel
-(`ssh -L 8787:127.0.0.1:8787 <host>`). Example:
+(`ssh -L 8790:127.0.0.1:8790 <host>`). Example:
 
 ```json
 { "network": { "listenAddress": "0.0.0.0", "allowUnauthenticatedRemote": true,
   "allowedClientNetworks": ["192.168.1.0/24"], "allowedHosts": ["receiver.local"] } }
 ```
 
+### Settings not in the file yet
+
+These values are in use but fixed in this version; each enters the file with the task that makes it
+configurable, in the section shown:
+
+| Value | Where it is today | Future key |
+|---|---|---|
+| Log rotation (5 MiB per file, 5 files kept) | Built-in default of the logging module ([swr-logging](../modules/swr-logging.md)) | `general` |
+| Interface language and theme | Preference of each browser ([frontend](../modules/frontend.md)) | `interface` (station default) |
+
 ## Precedence
 
 Command line, then environment variable, then file, then default. The log at startup shows each
-effective setting with its origin (`default`, `file`, `environment`, `command line`). A variable with
-the `SATWEBRECEIVER_` prefix that is not listed here is ignored with a warning.
+effective setting with its origin (`default`, `file`, `environment`, `command line`), then the schema
+version and the revision of the document (`configuration ready`). A variable with the
+`SATWEBRECEIVER_` prefix that is not listed here is ignored with a warning.
+
+## Schema versions and migration
+
+- A file without `schemaVersion` is read as the oldest version, 1.
+- A file of an older version is migrated, in memory, by an ordered chain of steps (version N to N+1)
+  before it is read. The file itself is not rewritten by this version.
+- A file of a **newer** version than the application supports is not read, not migrated and never
+  overwritten: the startup stops with exit code 3 (`config.unsupported_version`).
+
+Rule for schema changes (stable contract):
+
+- Adding an option with a default: no new version and no migration step; the option is added to the
+  tables above.
+- Renaming or removing an option, or changing its type or meaning: `schemaVersion` is incremented, a
+  migration step is added, with a sample file of the old version under `tests/data/config/` and a
+  test.
+
+| Version | Introduced by | Change |
+|---|---|---|
+| 1 | Tasks 017 and 027 | First schema: `general`, `network`, eleven sections without options |
 
 ## Errors
 

@@ -1,0 +1,4 @@
+{
+  "general": { "logLevel": "warning" },
+  "network": { "port": 9200 }
+}

@@ -30,7 +30,7 @@ Rows marked "later phase" are pinned now and added by the task named.
 | `libfuzzer-sys` | 0.4.13 | MIT OR Apache-2.0 OR NCSA | libFuzzer wrapper of the fuzz targets in `fuzz/` (task 025). Only in the `fuzz/` project, which is outside the workspace and built by `cargo fuzz` on the nightly toolchain; it never reaches a released binary | default |
 | `tower` | 0.5.3 | MIT | `ServiceExt::oneshot` to drive the router in the `swr-api` contract tests (dev-dependency only) | `util` |
 | `tower-http` | 0.7.1 | MIT | **Not adopted by task 024**: the request identifier, duration limit, header checks and security headers are 200 lines of middleware in `swr-api` and the body limit is axum's `DefaultBodyLimit`; the crate stays recorded for a later need (for example compression) | — |
-| `serde` | 1.0.229 | MIT OR Apache-2.0 | Serialization of the API bodies (`swr-api`) | `derive` |
+| `serde` | 1.0.229 | MIT OR Apache-2.0 | Serialization of the API bodies (`swr-api`) and of the configuration document (`swr-config`) | `derive` |
 | `serde_json` | 1.0.154 | MIT OR Apache-2.0 | JSON configuration and API | — |
 | `tracing` | 0.1.44 | MIT | Structured logs and diagnostics | — |
 | `tracing-subscriber` | 0.3.23 | MIT | Log formatting and filtering | `env-filter`, `fmt`, `json`, `time` |
@@ -67,6 +67,8 @@ verification build has 160 crates, all under permissive licenses compatible with
   (`hash_password(password)`).
 - Not adopted for Phases 1–3: `anyhow` (typed errors are enough), `clap` and `uuid` (no need identified
   in the module contracts; added by the task that needs them, after evaluation).
+
+Task 027 notes: `swr-config` adds `serde` (already pinned, `derive`) to serialize the configuration document. `proptest` is still not added: the configuration round-trip property runs on a deterministic generator with a fixed printed seed (`crates/swr-config/tests/document.rs`), as in task 025, which covers the property without a new dependency graph. No new crate.
 
 Task 025 notes: the WebSocket server is the one of Axum (ADR-004), so no separate WebSocket crate is a production dependency; its size limits (`max_message_size`, `max_frame_size`) are enforced by the transport before a payload is buffered. The test client is `tokio-tungstenite` used through `client_async` over a `TcpStream` the test opens, plus raw TCP clients for the cases a conforming client cannot produce (a client that never reads or answers). No property-test or mocking crate was added: the parser is also exercised by a deterministic generator in the normal test run (seed printed) and by the libFuzzer target. `libfuzzer-sys` carries C++ code (libFuzzer) but is built only for fuzzing. `cargo deny check` accepts the added graph (checked 2026-11-11).
 

@@ -14,26 +14,20 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 use swr_core::Cidr;
 
+use crate::descriptor::{MAX_HOST_BYTES, MAX_LIST_ENTRIES, MAX_PATH_BYTES};
 use crate::error::ConfigError;
-use crate::settings::{
-    DEFAULT_CONFIG_FILE, DEFAULT_DATA_DIR, Loaded, LogLevel, Network, Note, Origin, Settings,
-    Severity,
+use crate::migration::{self, OLDEST_VERSION};
+use crate::schema::{
+    DEFAULT_DATA_DIR, LogLevel, Network, SCHEMA_VERSION, SCHEMA_VERSION_KEY, Section, Settings,
 };
+use crate::settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
 
-/// Highest schema version this version reads.
-pub const SCHEMA_VERSION: u64 = 1;
 /// Largest configuration file accepted, in bytes.
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 /// Prefix of the environment variables.
 pub const ENV_PREFIX: &str = "SATWEBRECEIVER_";
-/// Longest path accepted, in bytes.
-const MAX_PATH_BYTES: usize = 4096;
 /// Longest value echoed in an error message, in characters.
 const MAX_ECHO_CHARS: usize = 64;
-/// Most entries accepted in a list setting.
-const MAX_LIST_ENTRIES: usize = 64;
-/// Longest host name accepted, in bytes.
-const MAX_HOST_BYTES: usize = 253;
 
 /// Environment variable names read by the loader.
 pub mod env_names {
@@ -225,6 +219,7 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
             "allowedHosts",
         ],
     )?;
+    reserved_sections(input.path, document.as_ref(), &mut notes)?;
     for name in input.env.unknown_names() {
         notes.push(note(
             Severity::Warning,
@@ -382,8 +377,8 @@ fn parse_document(path: &Path, text: &str) -> Result<Map<String, Value>, ConfigE
             "the top level must be an object".to_owned(),
         ));
     };
-    match map.get("schemaVersion") {
-        None => {}
+    let found = match map.get(SCHEMA_VERSION_KEY) {
+        None => OLDEST_VERSION,
         Some(version) => match version.as_u64() {
             Some(found) if found > SCHEMA_VERSION => {
                 return Err(ConfigError::UnsupportedVersion {
@@ -392,7 +387,7 @@ fn parse_document(path: &Path, text: &str) -> Result<Map<String, Value>, ConfigE
                     supported: SCHEMA_VERSION,
                 });
             }
-            Some(found) if found >= 1 => {}
+            Some(found) if found >= OLDEST_VERSION => found,
             _ => {
                 return Err(malformed(
                     0,
@@ -401,7 +396,8 @@ fn parse_document(path: &Path, text: &str) -> Result<Map<String, Value>, ConfigE
                 ));
             }
         },
-    }
+    };
+    let map = migration::migrate(map, found).map_err(|e| malformed(0, 0, e.to_string()))?;
     Ok(map)
 }
 
@@ -437,6 +433,36 @@ fn section<'a>(
         ));
     }
     Ok(Some(map))
+}
+
+/// Checks the sections without options yet (each must be an object; any key in it is unknown)
+/// and notes unknown top-level keys.
+fn reserved_sections(
+    path: &Path,
+    document: Option<&Map<String, Value>>,
+    notes: &mut Vec<Note>,
+) -> Result<(), ConfigError> {
+    let Some(document) = document else {
+        return Ok(());
+    };
+    // `general` and `network` are read by `load` with their options.
+    for reserved in Section::ALL
+        .into_iter()
+        .filter(|s| !matches!(s, Section::General | Section::Network))
+    {
+        if document.contains_key(reserved.key()) {
+            section(path, Some(document), reserved.key(), notes, &[])?;
+        }
+    }
+    for key in document.keys() {
+        if key != SCHEMA_VERSION_KEY && Section::from_key(key).is_none() {
+            notes.push(note(
+                Severity::Warning,
+                format!("unknown section `{}` ignored", shorten(key)),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn shorten(text: &str) -> String {

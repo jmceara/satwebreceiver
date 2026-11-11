@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The configuration manager: the current document as an immutable shared snapshot, its revision
+//! token, the change notification and the pending-restart indication.
+//!
+//! Readers take the current [`Snapshot`] (an `Arc`) and work on it without holding any lock; the
+//! lock is held only to clone or replace the pointer. Acquisition and DSP threads read their
+//! values once, when a stream or pipeline starts, never per block
+//! (`docs/architecture/threading.md`).
+
+use std::fmt;
+use std::str::FromStr;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use swr_core::{ConfigurationChanged, EventBus};
+
+use crate::descriptor;
+use crate::error::ConfigError;
+use crate::schema::{Section, Settings};
+
+/// Token that changes on every applied document. An editor sends back the token of the copy it
+/// read; a different current token means the copy is stale.
+///
+/// It is made of a value chosen when the manager starts (so that a token from before a restart
+/// never matches) and a sequence number. Its text form is `<start>-<sequence>`, `<start>` in
+/// hexadecimal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Revision {
+    start: u64,
+    sequence: u64,
+}
+
+impl Revision {
+    /// The revision following this one.
+    fn next(self) -> Self {
+        Self {
+            start: self.start,
+            sequence: self.sequence.wrapping_add(1),
+        }
+    }
+
+    /// Sequence number, 1 for the document loaded at startup.
+    #[must_use]
+    pub fn sequence(self) -> u64 {
+        self.sequence
+    }
+}
+
+impl fmt::Display for Revision {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:016x}-{}", self.start, self.sequence)
+    }
+}
+
+/// The text is not a revision token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RevisionParseError;
+
+impl fmt::Display for RevisionParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("not a configuration revision token")
+    }
+}
+
+impl std::error::Error for RevisionParseError {}
+
+impl FromStr for Revision {
+    type Err = RevisionParseError;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let (start, sequence) = text.split_once('-').ok_or(RevisionParseError)?;
+        if start.len() != 16 || sequence.is_empty() || !sequence.bytes().all(|b| b.is_ascii_digit())
+        {
+            return Err(RevisionParseError);
+        }
+        Ok(Self {
+            start: u64::from_str_radix(start, 16).map_err(|_| RevisionParseError)?,
+            sequence: sequence.parse().map_err(|_| RevisionParseError)?,
+        })
+    }
+}
+
+/// An applied document with its revision. Immutable; shared through `Arc`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snapshot {
+    revision: Revision,
+    settings: Settings,
+}
+
+impl Snapshot {
+    /// Revision token of this document.
+    #[must_use]
+    pub fn revision(&self) -> Revision {
+        self.revision
+    }
+
+    /// The stored document. For an option marked `restart_required`, the value in effect is the
+    /// one of [`ConfigManager::startup`] until the process restarts.
+    #[must_use]
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+}
+
+/// Result of [`ConfigManager::apply`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Applied {
+    /// The document equals the current one: nothing changed and nothing was published.
+    Unchanged(Revision),
+    /// The document replaced the current one.
+    Changed {
+        /// New revision.
+        revision: Revision,
+        /// Sections whose content changed, in schema order.
+        sections: Vec<Section>,
+    },
+}
+
+/// Owner of the current configuration document in memory.
+#[derive(Debug)]
+pub struct ConfigManager {
+    current: Mutex<Arc<Snapshot>>,
+    startup: Arc<Settings>,
+    events: EventBus<ConfigurationChanged>,
+}
+
+impl ConfigManager {
+    /// A manager whose current and startup document is `settings`, publishing changes on
+    /// `events`.
+    #[must_use]
+    pub fn new(settings: Settings, events: EventBus<ConfigurationChanged>) -> Self {
+        Self::with_start(start_value(), settings, events)
+    }
+
+    fn with_start(start: u64, settings: Settings, events: EventBus<ConfigurationChanged>) -> Self {
+        let snapshot = Snapshot {
+            revision: Revision { start, sequence: 1 },
+            settings: settings.clone(),
+        };
+        Self {
+            current: Mutex::new(Arc::new(snapshot)),
+            startup: Arc::new(settings),
+            events,
+        }
+    }
+
+    /// The current document. Never blocks on a reader; cheap to call.
+    #[must_use]
+    pub fn snapshot(&self) -> Arc<Snapshot> {
+        Arc::clone(&self.current.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The document read at startup: the effective value of every `restart_required` option.
+    #[must_use]
+    pub fn startup(&self) -> &Arc<Settings> {
+        &self.startup
+    }
+
+    /// The bus on which changes are published.
+    #[must_use]
+    pub fn events(&self) -> &EventBus<ConfigurationChanged> {
+        &self.events
+    }
+
+    /// Keys of the `restart_required` options whose stored value differs from the value in
+    /// effect since startup, in schema order. Empty when no restart is pending.
+    #[must_use]
+    pub fn restart_pending(&self) -> Vec<&'static str> {
+        descriptor::restart_keys(&self.startup, self.snapshot().settings())
+    }
+
+    /// Replaces the current document with `settings` when `expected` is the current revision.
+    /// An identical document changes nothing and publishes nothing; a different one gets a new
+    /// revision and one [`ConfigurationChanged`] event listing the changed sections.
+    ///
+    /// The document is applied in memory only: validation is task 028 and writing the file is
+    /// task 029.
+    ///
+    /// # Errors
+    /// Returns [`ConfigError::StaleRevision`] when `expected` is not the current revision.
+    pub fn apply(&self, expected: Revision, settings: Settings) -> Result<Applied, ConfigError> {
+        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        if current.revision != expected {
+            return Err(ConfigError::StaleRevision {
+                expected: expected.to_string(),
+                current: current.revision.to_string(),
+            });
+        }
+        let sections = current.settings.changed_sections(&settings);
+        if sections.is_empty() {
+            return Ok(Applied::Unchanged(current.revision));
+        }
+        let revision = current.revision.next();
+        let restart_pending = !descriptor::restart_keys(&self.startup, &settings).is_empty();
+        *current = Arc::new(Snapshot { revision, settings });
+        drop(current);
+        let keys: Vec<&'static str> = sections.iter().map(|s| s.key()).collect();
+        self.events.publish(ConfigurationChanged::new(
+            revision.to_string(),
+            keys,
+            restart_pending,
+        ));
+        Ok(Applied::Changed { revision, sections })
+    }
+}
+
+/// A value that differs between two runs of the process: the start time mixed with the process
+/// identifier.
+fn start_value() -> u64 {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    // Truncation keeps the fast-changing low bits, which is what matters here.
+    #[allow(clippy::cast_possible_truncation)]
+    let low = nanos as u64;
+    low ^ (u64::from(std::process::id()) << 32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::schema::LogLevel;
+
+    fn manager() -> (ConfigManager, swr_core::Subscription<ConfigurationChanged>) {
+        let bus = EventBus::new();
+        let subscription = bus.subscribe(8);
+        (
+            ConfigManager::with_start(0xabc, Settings::default(), bus),
+            subscription,
+        )
+    }
+
+    #[test]
+    fn a_changed_document_gets_a_new_revision_and_one_event() {
+        let (manager, events) = manager();
+        let first = manager.snapshot();
+        assert_eq!(first.revision().to_string(), "0000000000000abc-1");
+        let mut next = Settings::default();
+        next.network.port = 9000;
+        next.general.log_level = LogLevel::Debug;
+        let applied = manager.apply(first.revision(), next.clone()).unwrap();
+        let Applied::Changed { revision, sections } = applied else {
+            panic!("expected a change");
+        };
+        assert_eq!(sections, [Section::General, Section::Network]);
+        assert_ne!(revision, first.revision());
+        assert_eq!(revision.sequence(), 2);
+        // The earlier snapshot is untouched; the new one is current.
+        assert_eq!(first.settings(), &Settings::default());
+        assert_eq!(manager.snapshot().settings(), &next);
+        let delivery = events.try_recv().unwrap();
+        assert_eq!(delivery.event.revision(), revision.to_string());
+        assert_eq!(delivery.event.sections(), ["general", "network"]);
+        assert!(delivery.event.restart_pending());
+        assert!(events.try_recv().is_none());
+    }
+
+    #[test]
+    fn an_identical_document_publishes_nothing() {
+        let (manager, events) = manager();
+        let revision = manager.snapshot().revision();
+        assert_eq!(
+            manager.apply(revision, Settings::default()).unwrap(),
+            Applied::Unchanged(revision)
+        );
+        assert_eq!(manager.snapshot().revision(), revision);
+        assert!(events.try_recv().is_none());
+    }
+
+    #[test]
+    fn a_stale_revision_is_refused() {
+        let (manager, events) = manager();
+        let old = manager.snapshot().revision();
+        let mut next = Settings::default();
+        next.network.port = 1;
+        manager.apply(old, next.clone()).unwrap();
+        next.network.port = 2;
+        let error = manager.apply(old, next).unwrap_err();
+        assert_eq!(error.code(), "config.stale_revision");
+        assert_eq!(manager.snapshot().settings().network.port, 1);
+        assert_eq!(events.len(), 1);
+    }
+
+    #[test]
+    fn restart_stays_pending_until_the_startup_value_is_restored() {
+        let (manager, events) = manager();
+        assert_eq!(manager.restart_pending(), Vec::<&str>::new());
+        let mut next = Settings::default();
+        next.network.port = 1;
+        manager.apply(manager.snapshot().revision(), next).unwrap();
+        assert_eq!(manager.restart_pending(), ["network.port"]);
+        assert_eq!(manager.startup().network.port, crate::DEFAULT_PORT);
+        manager
+            .apply(manager.snapshot().revision(), Settings::default())
+            .unwrap();
+        assert_eq!(manager.restart_pending(), Vec::<&str>::new());
+        let flags: Vec<bool> = std::iter::from_fn(|| events.try_recv())
+            .map(|d| d.event.restart_pending())
+            .collect();
+        assert_eq!(flags, [true, false]);
+    }
+
+    #[test]
+    fn revision_tokens_parse_back_and_differ_between_starts() {
+        let revision = manager().0.snapshot().revision();
+        assert_eq!(revision.to_string().parse::<Revision>(), Ok(revision));
+        for bad in [
+            "",
+            "abc",
+            "0000000000000abc-",
+            "abc-1",
+            "0000000000000abc-x",
+            "zzzzzzzzzzzzzzzz-1",
+        ] {
+            assert_eq!(bad.parse::<Revision>(), Err(RevisionParseError), "{bad}");
+        }
+        let a = ConfigManager::with_start(1, Settings::default(), EventBus::new());
+        let b = ConfigManager::with_start(2, Settings::default(), EventBus::new());
+        assert_ne!(a.snapshot().revision(), b.snapshot().revision());
+    }
+
+    #[test]
+    fn readers_keep_their_snapshot_while_writers_replace_it() {
+        let (manager, _events) = manager();
+        let manager = Arc::new(manager);
+        let reader = manager.snapshot();
+        let writers: Vec<_> = (0..4_u16)
+            .map(|i| {
+                let manager = Arc::clone(&manager);
+                std::thread::spawn(move || {
+                    for port in 1..=50_u16 {
+                        let mut next = Settings::default();
+                        next.network.port = i * 1000 + port;
+                        // A stale revision between threads is the expected outcome, not a failure.
+                        let _ = manager.apply(manager.snapshot().revision(), next);
+                    }
+                })
+            })
+            .collect();
+        for writer in writers {
+            writer.join().unwrap();
+        }
+        assert_eq!(reader.settings(), &Settings::default());
+        assert!(manager.snapshot().revision().sequence() > 1);
+    }
+}

@@ -2,7 +2,7 @@
 
 //! Composition root: the only place that creates and connects the modules.
 //!
-//! Startup order: arguments, logging, banner, data directory, configuration (task 017), services,
+//! Startup order: arguments, logging, banner, data directory, configuration (tasks 017 and 027), services,
 //! ready, wait for shutdown. Shutdown stops the services in the reverse order.
 
 use std::ffi::OsString;
@@ -11,7 +11,10 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use swr_api::{ApiContext, ApiServer, EmbeddedAssets, ListenPlan, SystemStatus};
-use swr_config::{CommandLine, Environment, LoadInput, Loaded, LogLevel, Origin, Severity};
+use swr_config::{
+    CommandLine, ConfigManager, Environment, LoadInput, Loaded, LogLevel, Origin, SCHEMA_VERSION,
+    Severity,
+};
 use swr_core::{EventBus, PlatformInfo, Service, ShutdownSignal};
 use swr_logging::LogSettings;
 
@@ -101,7 +104,16 @@ fn serve(options: &Options) -> ExitStatus {
     };
     let paths = Paths { data_dir, config };
     report_configuration(&loaded);
-    let status = match swr_api::plan(&loaded.settings.network) {
+    // The current document for the whole run; consumers receive snapshots of it and subscribe
+    // to its change events (the configuration screen of task 034 applies new documents).
+    let configuration = ConfigManager::new(loaded.settings.clone(), EventBus::new());
+    swr_logging::system!(
+        info,
+        schema_version = SCHEMA_VERSION,
+        revision = %configuration.snapshot().revision(),
+        "configuration ready"
+    );
+    let status = match swr_api::plan(&configuration.startup().network) {
         Ok(plan) => start(&paths, plan),
         Err(error) => refuse_listen_address(&error),
     };

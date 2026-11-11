@@ -4,23 +4,33 @@
 //!
 //! Exclusive resource: the `satwebreceiver.json` file (the only reader and writer).
 //!
-//! Delivered so far: read-only loading of the General and Network sections with defaults,
-//! environment and command-line overrides, and origin tracking. The complete schema, validation
-//! rules, writing, recovery and backup belong to later tasks.
+//! Delivered so far: the complete versioned schema (13 sections, a default for every option),
+//! read-only loading with environment and command-line overrides and origin tracking, the schema
+//! migration chain, the field descriptors, and the manager of the current document (immutable
+//! snapshots, revision token, change notification, pending restart). Validation rules, writing,
+//! recovery and backup belong to later tasks.
 
+mod descriptor;
 mod error;
 mod loader;
+mod manager;
+pub mod migration;
+mod schema;
 mod settings;
 
+pub use descriptor::{FieldDescriptor, FieldKind, field, fields};
 pub use error::{ConfigError, ERROR_CODES};
 pub use loader::{
-    CommandLine, ENV_PREFIX, Environment, LoadInput, Locations, MAX_FILE_BYTES, SCHEMA_VERSION,
-    env_names, load, locate, read_file,
+    CommandLine, ENV_PREFIX, Environment, LoadInput, Locations, MAX_FILE_BYTES, env_names, load,
+    locate, read_file,
 };
-pub use settings::{
-    DEFAULT_CONFIG_FILE, DEFAULT_DATA_DIR, DEFAULT_PORT, General, Loaded, LogLevel, Network, Note,
-    Origin, Settings, Severity,
+pub use manager::{Applied, ConfigManager, Revision, RevisionParseError, Snapshot};
+pub use schema::{
+    Antenna, DEFAULT_DATA_DIR, DEFAULT_PORT, General, Images, Interface, LogLevel, Monitoring,
+    Network, Pipelines, Plugins, Processing, SCHEMA_VERSION, SCHEMA_VERSION_KEY, Satellites, Sdr,
+    Section, Security, Settings, Storage,
 };
+pub use settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
 
 use swr_core::{ModuleDescriptor, StandardState};
 

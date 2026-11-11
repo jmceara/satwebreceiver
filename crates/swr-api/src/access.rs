@@ -190,7 +190,10 @@ mod tests {
     #[test]
     fn default_configuration_listens_on_loopback_without_remote_rules() {
         let plan = plan(&Settings::default().network).unwrap();
-        assert_eq!(plan.address().to_string(), "127.0.0.1:8787");
+        assert_eq!(
+            plan.address().to_string(),
+            format!("127.0.0.1:{}", swr_config::DEFAULT_PORT)
+        );
         assert!(!plan.unauthenticated_remote());
         assert!(plan.client_networks().is_none());
         assert_eq!(plan.initial_state(), StandardState::Running);

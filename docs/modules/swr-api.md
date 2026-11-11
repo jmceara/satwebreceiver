@@ -32,7 +32,7 @@ hardening (119), rate limiting (121), HTTPS and proxy use (124), every other end
 services, so it stops first.
 
 - **Listening.** `plan(&Network)` decides the address and the access rules from the configuration
-  ([configuration.md](../operations/configuration.md)). The default is `127.0.0.1:8787`. A listen
+  ([configuration.md](../operations/configuration.md)). The default is `127.0.0.1:8790`. A listen
   address that is not a loopback address is refused unless `network.allowUnauthenticatedRemote` is
   `true` (NET-2, [ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md)):
   the composition root writes a `Security` log entry and exits with the configuration code (3). With

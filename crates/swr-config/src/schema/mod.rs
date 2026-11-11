@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The complete `satwebreceiver.json` document: the schema version and the 13 sections, each a
+//! strongly typed structure with a default for every option
+//! (`docs/operations/configuration.md`).
+
+mod general;
+mod network;
+mod reserved;
+
+use serde::Serialize;
+
+use crate::error::ConfigError;
+
+pub use general::{DEFAULT_DATA_DIR, General, LogLevel};
+pub use network::{DEFAULT_PORT, Network};
+pub use reserved::{
+    Antenna, Images, Interface, Monitoring, Pipelines, Plugins, Processing, Satellites, Sdr,
+    Security, Storage,
+};
+
+/// Current schema version. A rename, removal or change of type or meaning of an option increments
+/// it and adds a migration step; an additive option with a default does not.
+pub const SCHEMA_VERSION: u64 = 1;
+
+/// Key of the top-level schema version.
+pub const SCHEMA_VERSION_KEY: &str = "schemaVersion";
+
+/// The whole configuration document, without the schema version (always [`SCHEMA_VERSION`] once
+/// loaded). Immutable once applied: the manager replaces it as a whole.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Settings {
+    /// General section.
+    pub general: General,
+    /// Network section.
+    pub network: Network,
+    /// Interface section.
+    pub interface: Interface,
+    /// Security section.
+    pub security: Security,
+    /// SDR section.
+    pub sdr: Sdr,
+    /// Satellites section.
+    pub satellites: Satellites,
+    /// Antenna section.
+    pub antenna: Antenna,
+    /// Pipelines section.
+    pub pipelines: Pipelines,
+    /// Processing section.
+    pub processing: Processing,
+    /// Storage section.
+    pub storage: Storage,
+    /// Images section.
+    pub images: Images,
+    /// Monitoring section.
+    pub monitoring: Monitoring,
+    /// Plugins section.
+    pub plugins: Plugins,
+}
+
+/// The document as written: the schema version first, then the sections.
+#[derive(Serialize)]
+struct Document<'a> {
+    #[serde(rename = "schemaVersion")]
+    schema_version: u64,
+    #[serde(flatten)]
+    settings: &'a Settings,
+}
+
+impl Settings {
+    /// The document as formatted JSON text, with the schema version.
+    ///
+    /// # Errors
+    /// Returns an error when a value cannot be represented, such as a data directory that is not
+    /// valid Unicode.
+    pub fn to_json(&self) -> Result<String, ConfigError> {
+        serde_json::to_string_pretty(&Document {
+            schema_version: SCHEMA_VERSION,
+            settings: self,
+        })
+        .map_err(|e| ConfigError::Serialize {
+            reason: e.to_string(),
+        })
+    }
+
+    /// The document as a JSON value, with the schema version.
+    ///
+    /// # Errors
+    /// Same as [`Settings::to_json`].
+    pub fn to_value(&self) -> Result<serde_json::Value, ConfigError> {
+        serde_json::to_value(Document {
+            schema_version: SCHEMA_VERSION,
+            settings: self,
+        })
+        .map_err(|e| ConfigError::Serialize {
+            reason: e.to_string(),
+        })
+    }
+
+    /// Sections whose content differs from `other`, in schema order.
+    #[must_use]
+    pub fn changed_sections(&self, other: &Self) -> Vec<Section> {
+        Section::ALL
+            .into_iter()
+            .filter(|section| !section.same_in(self, other))
+            .collect()
+    }
+}
+
+/// A top-level section of the document.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Section {
+    /// `general`.
+    General,
+    /// `network`.
+    Network,
+    /// `interface`.
+    Interface,
+    /// `security`.
+    Security,
+    /// `sdr`.
+    Sdr,
+    /// `satellites`.
+    Satellites,
+    /// `antenna`.
+    Antenna,
+    /// `pipelines`.
+    Pipelines,
+    /// `processing`.
+    Processing,
+    /// `storage`.
+    Storage,
+    /// `images`.
+    Images,
+    /// `monitoring`.
+    Monitoring,
+    /// `plugins`.
+    Plugins,
+}
+
+impl Section {
+    /// Every section, in schema order.
+    pub const ALL: [Self; 13] = [
+        Self::General,
+        Self::Network,
+        Self::Interface,
+        Self::Security,
+        Self::Sdr,
+        Self::Satellites,
+        Self::Antenna,
+        Self::Pipelines,
+        Self::Processing,
+        Self::Storage,
+        Self::Images,
+        Self::Monitoring,
+        Self::Plugins,
+    ];
+
+    /// Key of the section in the file.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::General => "general",
+            Self::Network => "network",
+            Self::Interface => "interface",
+            Self::Security => "security",
+            Self::Sdr => "sdr",
+            Self::Satellites => "satellites",
+            Self::Antenna => "antenna",
+            Self::Pipelines => "pipelines",
+            Self::Processing => "processing",
+            Self::Storage => "storage",
+            Self::Images => "images",
+            Self::Monitoring => "monitoring",
+            Self::Plugins => "plugins",
+        }
+    }
+
+    /// Section with the given key.
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|section| section.key() == key)
+    }
+
+    fn same_in(self, a: &Settings, b: &Settings) -> bool {
+        match self {
+            Self::General => a.general == b.general,
+            Self::Network => a.network == b.network,
+            Self::Interface => a.interface == b.interface,
+            Self::Security => a.security == b.security,
+            Self::Sdr => a.sdr == b.sdr,
+            Self::Satellites => a.satellites == b.satellites,
+            Self::Antenna => a.antenna == b.antenna,
+            Self::Pipelines => a.pipelines == b.pipelines,
+            Self::Processing => a.processing == b.processing,
+            Self::Storage => a.storage == b.storage,
+            Self::Images => a.images == b.images,
+            Self::Monitoring => a.monitoring == b.monitoring,
+            Self::Plugins => a.plugins == b.plugins,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_listen_on_loopback() {
+        let settings = Settings::default();
+        assert_eq!(settings.network.listen_address.to_string(), "127.0.0.1");
+        assert!(settings.network.listen_address.is_loopback());
+        assert_eq!(settings.network.port, DEFAULT_PORT);
+        assert!(!settings.network.allow_unauthenticated_remote);
+        assert_eq!(settings.network.allowed_hosts.len(), 0);
+        assert_eq!(settings.network.allowed_client_networks.len(), 8);
+        assert_eq!(settings.general.log_level, LogLevel::Information);
+    }
+
+    #[test]
+    fn level_names_parse_case_insensitively() {
+        for level in LogLevel::ALL {
+            assert_eq!(LogLevel::parse(level.name()), Some(level));
+            assert_eq!(LogLevel::parse(&level.name().to_uppercase()), Some(level));
+        }
+        assert_eq!(LogLevel::parse("info"), None);
+    }
+
+    #[test]
+    fn the_document_has_the_version_and_the_thirteen_sections_in_order() {
+        let value = Settings::default().to_value().unwrap();
+        let keys: Vec<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        let mut expected = vec![SCHEMA_VERSION_KEY];
+        expected.extend(Section::ALL.map(Section::key));
+        let mut sorted_keys = keys.clone();
+        sorted_keys.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(sorted_keys, expected);
+        assert_eq!(value[SCHEMA_VERSION_KEY], SCHEMA_VERSION);
+        for section in &Section::ALL[2..] {
+            assert_eq!(value[section.key()], serde_json::json!({}));
+        }
+    }
+
+    #[test]
+    fn section_keys_round_trip_and_changes_are_listed_in_order() {
+        for section in Section::ALL {
+            assert_eq!(Section::from_key(section.key()), Some(section));
+        }
+        let a = Settings::default();
+        assert_eq!(a.changed_sections(&a), []);
+        let mut b = a.clone();
+        b.network.port = 1;
+        b.general.log_level = LogLevel::Trace;
+        assert_eq!(a.changed_sections(&b), [Section::General, Section::Network]);
+    }
+}

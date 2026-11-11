@@ -23,15 +23,17 @@ package is described in a later version of this guide.
 On the same computer, open a browser and go to:
 
 ```text
-http://127.0.0.1:8787
+http://127.0.0.1:8790
 ```
 
 The application accepts connections from this computer only. To use it from another computer, use an
-SSH tunnel to port 8787. There is no sign-in yet, which is why access from the network is off by
+SSH tunnel to port 8790. There is no sign-in yet, which is why access from the network is off by
 default.
 
 If the port is already in use, the application stops with a message in the window; stop the other
-program or change the port in the configuration file ([configuration](../operations/configuration.md)).
+program or change the port with `network.port` in the configuration file or the variable
+`SATWEBRECEIVER_NETWORK_PORT` ([configuration](../operations/configuration.md)). Changing it from the
+web interface comes with the configuration screen.
 
 ## First look
 

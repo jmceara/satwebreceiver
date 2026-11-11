@@ -13,6 +13,8 @@ pub const ERROR_CODES: &[&str] = &[
     "config.malformed",
     "config.unsupported_version",
     "config.invalid_value",
+    "config.stale_revision",
+    "config.serialization_failed",
 ];
 
 /// Errors of the Configuration Manager.
@@ -75,6 +77,20 @@ pub enum ConfigError {
         /// Description of the accepted values.
         accepted: String,
     },
+    /// The document was changed since the editor read it.
+    #[error("configuration revision {expected} is stale, the current revision is {current}")]
+    StaleRevision {
+        /// Revision the editor read.
+        expected: String,
+        /// Current revision.
+        current: String,
+    },
+    /// The document cannot be written as JSON.
+    #[error("the configuration cannot be serialized: {reason}")]
+    Serialize {
+        /// What is wrong.
+        reason: String,
+    },
 }
 
 fn position(line: usize, column: usize) -> String {
@@ -95,6 +111,8 @@ impl ConfigError {
             Self::Malformed { .. } => "config.malformed",
             Self::UnsupportedVersion { .. } => "config.unsupported_version",
             Self::InvalidValue { .. } => "config.invalid_value",
+            Self::StaleRevision { .. } => "config.stale_revision",
+            Self::Serialize { .. } => "config.serialization_failed",
         }
     }
 
@@ -102,11 +120,12 @@ impl ConfigError {
     #[must_use]
     pub fn class(&self) -> ErrorClass {
         match self {
-            Self::Read { .. } => ErrorClass::Internal,
+            Self::Read { .. } | Self::Serialize { .. } => ErrorClass::Internal,
             Self::TooLarge { .. } | Self::Malformed { .. } | Self::InvalidValue { .. } => {
                 ErrorClass::InvalidInput
             }
             Self::UnsupportedVersion { .. } => ErrorClass::Unsupported,
+            Self::StaleRevision { .. } => ErrorClass::Conflict,
         }
     }
 
@@ -122,6 +141,10 @@ impl ConfigError {
             Self::InvalidValue { key, accepted, .. } => {
                 format!("The value of `{key}` is not valid; accepted: {accepted}.")
             }
+            Self::StaleRevision { .. } => {
+                "The configuration was changed by someone else; reload it and try again.".to_owned()
+            }
+            Self::Serialize { .. } => "The configuration cannot be written.".to_owned(),
         }
     }
 }
@@ -164,6 +187,13 @@ mod tests {
                 source_name: "file".to_owned(),
                 found: "0".to_owned(),
                 accepted: "1 to 65535".to_owned(),
+            },
+            ConfigError::StaleRevision {
+                expected: "a-1".to_owned(),
+                current: "a-2".to_owned(),
+            },
+            ConfigError::Serialize {
+                reason: "path is not valid Unicode".to_owned(),
             },
         ]
     }
