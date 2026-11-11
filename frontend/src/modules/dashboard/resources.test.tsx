@@ -16,7 +16,7 @@ const MIB = 1024 ** 2;
 function measurement(
   name: string,
   unit: string,
-  value: number | null,
+  value: number | string | null,
   extra: Partial<Measurement> = {},
 ): Measurement {
   return {
@@ -42,6 +42,14 @@ function snapshot(overrides: Measurement[] = []): MonitorSnapshot {
     measurement('memory.process_bytes', 'bytes', 96 * MIB),
     measurement('temperature.cpu_celsius', 'celsius', 81.2, { thresholds: { warning: 70, error: 80 } }),
     measurement('temperature.throttled', 'flag', 1),
+    // A 32 GB SD card, 91 % used: above the warning level, below the error level.
+    measurement('storage.volume0_mount', 'text', '/'),
+    measurement('storage.volume0_total_bytes', 'bytes', 32 * GIB),
+    measurement('storage.volume0_available_bytes', 'bytes', 2.9 * GIB),
+    measurement('storage.volume0_used_percent', 'percent', 91, { thresholds: { warning: 85, error: 95 } }),
+    measurement('storage.data_bytes', 'bytes', 14.5 * GIB),
+    measurement('storage.logs_bytes', 'bytes', 120 * MIB, { provenance: 'estimate' }),
+    measurement('storage.recordings_bytes', 'bytes', null),
   ];
   const names = new Set(overrides.map((m) => m.name));
   return {
@@ -128,13 +136,32 @@ describe('the resources block', () => {
         measurement('temperature.cpu_celsius', 'celsius', 55, { provenance: 'estimate', thresholds: { warning: 70, error: 80 } }),
       ]),
     );
-    expect(screen.getByText('estimated')).toBeInTheDocument();
+    const temperature = screen.getByRole('meter', { name: 'Temperature' }).closest('.meter') as HTMLElement;
+    expect(within(temperature).getByText('estimated')).toBeInTheDocument();
   });
 
-  it('says that storage is not measured yet', async () => {
+  it('shows the available space of the volume with its threshold state', async () => {
     await show(snapshot());
-    expect(screen.getByText('Storage')).toBeInTheDocument();
-    expect(screen.getByText('Not Implemented')).toBeInTheDocument();
+    const storage = screen.getByRole('meter', { name: 'Storage (/)' });
+    expect(storage).toHaveAttribute('aria-valuenow', '91');
+    expect(storage.closest('.meter')).toHaveClass('warning');
+    expect(screen.getByText('2.9 GiB available of 32 GiB')).toBeInTheDocument();
+  });
+
+  it('lists the space used per category, labels a partial count and shows a missing directory as "—"', async () => {
+    await show(snapshot());
+    const list = screen.getByText('Space used by').closest('div') as HTMLElement;
+    const row = (label: string) => within(list).getByText(label).closest('li') as HTMLElement;
+    expect(row('Data directory')).toHaveTextContent('14.5 GiB');
+    expect(row('Logs')).toHaveTextContent('120 MiB');
+    expect(row('Logs')).toHaveTextContent('estimated');
+    expect(within(row('IQ recordings')).getByRole('img', { name: 'No value available' })).toBeInTheDocument();
+  });
+
+  it('shows storage as unavailable when no source reports a volume, and no category list', async () => {
+    await show({ ...snapshot(), measurements: [] });
+    expect(screen.getByRole('img', { name: 'Storage: No value available' })).toBeInTheDocument();
+    expect(screen.queryByText('Space used by')).toBeNull();
   });
 
   it('follows the pushed snapshots and marks the values outdated when the connection is lost', async () => {
@@ -176,6 +203,10 @@ describe('the resources block', () => {
     expect(screen.getByText(/de 4 GiB/)).toHaveTextContent('3,5 GiB de 4 GiB · aplicação 96 MiB');
     expect(screen.getByText(/Limitação térmica/)).toHaveTextContent('Limitação térmica: ativa');
     expect(screen.getByText('nível de erro atingido')).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: 'Armazenamento (/)' })).toHaveAttribute('aria-valuenow', '91');
+    expect(screen.getByText('2,9 GiB livres de 32 GiB')).toBeInTheDocument();
+    expect(screen.getByText('Espaço usado por')).toBeInTheDocument();
+    expect(screen.getByText('Diretório de dados')).toBeInTheDocument();
   });
 
   it('has no accessibility violation in both themes', async () => {

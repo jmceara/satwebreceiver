@@ -312,10 +312,10 @@ requires a value), so the bar becomes an image labelled "<label>: No value avail
 else normal. The fill width is set through the style object (CSSOM, allowed by the content security
 policy). `ResourcesBlock` (`src/modules/dashboard/ResourcesBlock.tsx`) shows CPU (with the share of this
 application and the core count), memory (in bytes and application memory), temperature (with the
-throttling state only when the platform reports it) and storage as `Not Implemented`. The thresholds
+throttling state only when the platform reports it) and storage (task 033: one meter per volume with the available and total space, and the list of the space used per category, with an estimate labelled and a missing directory shown as "—"; `formatBytes` in `src/components/bytes.ts` writes sizes with binary units). The thresholds
 come from the backend (`thresholds` of each measurement), never from constants in the interface; the
 temperature scale is 100 °C or the error threshold, whichever is larger. Tests:
-`src/components/meter.test.tsx`, `src/modules/dashboard/resources.test.tsx`.
+`src/components/meter.test.tsx`, `src/components/bytes.test.ts`, `src/modules/dashboard/resources.test.tsx`.
 
 ## Dashboard
 

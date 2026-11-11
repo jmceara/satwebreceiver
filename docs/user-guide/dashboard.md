@@ -26,12 +26,22 @@ The **System resources** card shows how busy the computer is, while the page is 
 | CPU | Use of the whole processor, in percent. Under the bar: how much of it SatWebReceiver uses and how many cores the computer has. |
 | Memory | Memory in use, in percent. Memory that the system can free at once (cache) counts as free. Under the bar: used and installed memory and the memory of SatWebReceiver. |
 | Temperature | Processor temperature in °C. On a Raspberry Pi the line under the bar says whether the board is **throttling** (the firmware is lowering the speed because of heat or low voltage). |
-| Storage | `Not Implemented` in this version. |
+| Storage | How full the disk that holds the data directory is, in percent, with the free and the total space under the bar. If the data are on more than one disk, each one has its meter. |
+
+Under the meters, **Space used by** lists how much space each kind of data takes (today the whole data
+directory and the logs; recordings, products and backups are listed when they exist). A figure marked
+**estimated** is still being counted, or some files could not be read: the real value is at least that
+high. **—** next to a name means the folder does not exist.
+
+When a disk reaches the **warning** level the meter says so; the application also writes a line in the
+log (`storage volume …: normal -> warning`), and another when the disk is back to normal. Nothing is
+deleted by the application when the disk fills up in this version: free space yourself.
 
 When a value reaches its **warning** or **error** level, the meter says so in words
 (*warning level reached*, *error level reached*) and changes color. The levels depend on the board and
 can be changed in the configuration (`cpuWarningPercent`, `cpuErrorPercent`, `memoryWarningPercent`,
-`memoryErrorPercent`, `temperatureWarningCelsius`, `temperatureErrorCelsius` in
+`memoryErrorPercent`, `temperatureWarningCelsius`, `temperatureErrorCelsius`, `storageWarningPercent`,
+`storageErrorPercent` in
 `processing.profileOverrides`; see the [configuration guide](../operations/configuration.md)).
 
 A meter with **—** has no value: the computer does not offer it (for example, the temperature on

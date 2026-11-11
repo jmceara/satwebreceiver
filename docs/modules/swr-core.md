@@ -70,7 +70,7 @@ Task 153. `crates/swr-core/src/platform/`; requirements, catalog values and sele
 | `SimdFeatures` | NEON, SSE4.2, AVX2, AVX-512F detected at run time (`probe()`), `names()` in a fixed order |
 | `StorageClass` | `sd_card`, `usb`, `ssd`, `hdd`, `unknown`, from `/proc/self/mountinfo` and the bus of the block device |
 | `ProfileId`, `SelectionReason` | The five profiles; why one was selected (`board`, `operating_system`, `unknown_arm64_board`, `unsupported_platform`); `is_fallback()` for the last two |
-| `Parameter`, `ParameterKind`, `LimitError` | The 25 sizing parameters: `key()` (the configuration and API key), kind (number or flag), `unit()`, hard `minimum()`/`maximum()`, `power_of_two()`, `check(value)` |
+| `Parameter`, `ParameterKind`, `LimitError` | The 27 sizing parameters: `key()` (the configuration and API key), kind (number or flag), `unit()`, hard `minimum()`/`maximum()`, `power_of_two()`, `check(value)` |
 | `ProfileOverrides` | Validated overrides (`set` refuses a value outside the hard limits), ordered by parameter |
 | `PerformanceProfile` | `select(&description)`, `catalog(id, reason, logical_cores)`, `with_overrides`; `value`, `profile_value`, `count`, `flag`, `duration`, `is_overridden`, `is_estimate` (true for every value until Phase 13). Immutable after startup |
 | `Platform` | Description plus selected profile with the overrides applied: `Platform::detect(data_dir, overrides)`, called once by the composition root and shared with the consumers |
@@ -86,6 +86,7 @@ their sizing from the profile and keep no constant of their own.
 | `Priority` | The six priorities of the specification, preserved longest first: `acquisition`, `reception_buffers`, `processing`, `storage`, `operational_information`, `secondary_visuals` |
 | `DegradationLevel`, `Treatment` | `normal`, `elevated`, `high`, `critical`; `level.treatment(priority)` is `full`, `reduced` or `minimal` (table in [data-flow.md](../architecture/data-flow.md#level-contract)). Acquisition and buffers are always `full` |
 | `DegradationThresholds` | Load percent from which each level applies, `from_profile` |
+| `StorageLevel`, `StorageThresholdCrossed` | Task 033. The low-space notification published on an `EventBus<StorageThresholdCrossed>` when the used space of a volume crosses a threshold: mount point, level before and after, used percentage, available bytes; `worsened()` tells a rise from a recovery |
 | `LoadSignal` | CPU utilization, memory in use (task 032) and processing queue fill, in percent; the load is the highest known input |
 | `DegradationController`, `DegradationState`, `HYSTERESIS_PERCENT` | The controller turns signals into the level (rises at once, falls 5 points below the threshold) and stores it in the shared `DegradationState`, which consumers read with one atomic load |
 

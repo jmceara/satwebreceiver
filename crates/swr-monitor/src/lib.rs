@@ -34,11 +34,14 @@ pub use source::{
     Thresholds, Value, is_valid_name,
 };
 pub use sources::{
-    CPU_PROCESS, CPU_USAGE, CpuReader, CpuSource, CpuUsage, LinuxThermal, MAX_CORES,
-    MEMORY_AVAILABLE, MEMORY_PROCESS, MEMORY_TOTAL, MEMORY_USED, MEMORY_USED_PERCENT, MemoryReader,
-    MemorySource, MemoryUsage, SysinfoCpu, SysinfoMemory, TEMPERATURE_CPU, TEMPERATURE_THROTTLED,
-    TemperatureSource, ThermalFs, core_name, cpu_temperature, parse_millidegrees, parse_throttled,
-    system_sources,
+    CPU_PROCESS, CPU_USAGE, Category, CpuReader, CpuSource, CpuUsage, LinuxThermal, MAX_CORES,
+    MAX_VOLUMES, MEMORY_AVAILABLE, MEMORY_PROCESS, MEMORY_TOTAL, MEMORY_USED, MEMORY_USED_PERCENT,
+    MemoryReader, MemorySource, MemoryUsage, STORAGE_HYSTERESIS_PERCENT, StorageCategory,
+    StorageSettings, StorageSource, SysinfoCpu, SysinfoMemory, SysinfoVolumes, TEMPERATURE_CPU,
+    TEMPERATURE_THROTTLED, TemperatureSource, ThermalFs, VolumeInfo, VolumeReader, Walk,
+    WalkBudget, core_name, cpu_temperature, next_level, parse_millidegrees, parse_throttled,
+    storage_source, system_sources, volume_mount_name, volume_of, volume_percent_name,
+    without_verbatim_prefix,
 };
 
 use swr_core::{ModuleDescriptor, StandardState};

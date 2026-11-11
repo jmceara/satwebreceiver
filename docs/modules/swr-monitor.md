@@ -24,8 +24,8 @@ The system information sources (CPU, memory, temperature, disk).
 ## Current state
 
 `Available`: the source contract, the sampling service, the history, the registration point, the
-general information source (task 031) and the CPU, memory and temperature sources (task 032). No
-storage source exists yet (task 033); the dashboard shows storage as `Not Implemented`.
+general information source (task 031), the CPU, memory and temperature sources (task 032) and the
+storage source (task 033).
 
 ## Source contract
 
@@ -146,6 +146,51 @@ input. The level reaches the other modules through `Monitor::degradation_state()
 period of the monitor itself. Memory counts without the reclaimable cache, so the normal file cache of
 Linux does not raise the load.
 
+## Storage (task 033)
+
+`StorageSource` (group `Slow`) reports the volumes that hold the configured directories and the space
+used by each data category. Paths come only from the composition root, which takes them from the
+configuration; nothing is created or deleted ([FILE-1](../security/baseline.md): every path stays inside
+the configured data directories).
+
+| Measurement | Unit | Provenance | Notes |
+|---|---|---|---|
+| `storage.volume<N>_mount` | text | measured | Mount point of the volume (`/`, `/mnt/data`, `C:\`); `N` is 0 to 3, one slot per distinct volume, further volumes are ignored |
+| `storage.volume<N>_total_bytes` | bytes | measured | Size of the volume |
+| `storage.volume<N>_available_bytes` | bytes | measured | Space available to the application (not the root-reserved blocks) |
+| `storage.volume<N>_used_bytes` | bytes | calculated | Total minus available |
+| `storage.volume<N>_used_percent` | percent | calculated | Thresholds `storageWarningPercent`, `storageErrorPercent` |
+| `storage.<category>_bytes` | bytes | measured or estimate | `data`, `logs`, `backups`, `database`, `recordings`, `products`; only the categories the composition root gives a directory exist |
+
+- **Volumes.** Each configured directory is resolved to its volume (the longest mount point that is a
+  prefix of the canonical path; the Windows verbatim prefix `\\?\` is removed first). The statistics
+  come from `sysinfo` (`disk` feature; no new crate, see
+  [dependencies.md](../development/dependencies.md)). A directory whose volume the system does not
+  report, or that does not exist, gives `unavailable` for its volume.
+- **Categories.** Today the composition root registers `data` (the whole data directory, every other
+  category included) and `logs`. `backups`, `database`, `recordings` and `products` have no directory
+  yet; the tasks that create them (030, 087, 064) register them at `build_monitor` and the source needs
+  no change. A category whose directory is missing is `unavailable` and is **not** created.
+- **Bounded walk.** Each cycle examines at most 2 000 entries or 50 ms per category (`WalkBudget`), then
+  stops and resumes where it was on the next cycle (the open directory iterator and the pending
+  directories are kept). A finished walk gives the total as `measured` and the next walk starts after a
+  minute. Until the first walk finishes the figure counted so far is an `estimate`; a walk that could not
+  read an entry (permissions) is an `estimate` too, since the total is a lower bound. While a later walk
+  runs, the result of the last complete walk stays.
+- **Symbolic links** are never followed and never counted, so the walk cannot leave a configured root.
+- **Low-space notification.** Per volume the level (`normal`, `warning`, `error`) follows the used
+  percentage: it rises as soon as a threshold is reached and falls when the value is 2 points below it
+  (`STORAGE_HYSTERESIS_PERCENT`), so a volume hovering at a threshold does not repeat the message. Every
+  change publishes a `StorageThresholdCrossed` ([swr-core.md](swr-core.md)) on the bus given to the
+  source, including the first sample of a volume that already starts above a threshold and the recovery
+  to `normal`. The composition root logs each one (`storage-log` service, `System` category: `warn` for
+  the warning, `error` for the error, `info` for a recovery) with the mount point and the numbers only.
+  The interface shows the same state through the `thresholds` of `storage.volume<N>_used_percent`.
+- **Thresholds** are profile parameters like those of task 032 (`processing.profileOverrides`); the
+  `monitoring` section stays reserved.
+- **Out of scope** (other tasks): deleting anything (171), the file layout (087), the write-time disk
+  guard (087), storage benchmarks (134).
+
 ## Errors
 
 Error type `MonitorError` (`src/error.rs`), convertible into `swr_core::Error`.
@@ -174,3 +219,12 @@ highest of CPU and memory); thresholds in the snapshot; profile thresholds and o
 sources; real readers on the machine running the tests (sanity checks that tolerate any machine).
 **Requires real hardware** (not run): the temperature and throttling values on a Raspberry Pi 3, 4 and 5
 and on an `x86_64` Linux computer.
+Task 033: names unique and well formed; walks on a temporary tree (total, split over several steps with
+the same result, partial counts less, zero time budget, symbolic links to a directory and a file not
+followed (Unix), unreadable root counted as skipped); volume selection by longest mount point and the
+verbatim prefix; level changes with hysteresis; volume measurements and their thresholds; two
+directories on one volume are one slot; an unknown volume is `unavailable`; a failing reader; category
+sizes measured when complete; a walk cut by the budget is an `estimate` and resumes to the exact total; a
+missing directory is reported and not created; a file is not a category; one event per level change
+(rise, same level, error, recovery) and a volume that starts full notifies on the first sample; the real
+volume list. In `crates/app`: the text and severity of the log entry.

@@ -10,6 +10,7 @@ mod modules;
 mod panic_hook;
 mod run;
 mod signals;
+mod storage_log;
 mod version;
 
 use std::panic::{self, AssertUnwindSafe};

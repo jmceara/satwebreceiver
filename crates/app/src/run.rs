@@ -17,9 +17,12 @@ use swr_config::{
     CommandLine, ConfigError, ConfigManager, ConfigStore, Environment, LoadInput, Loaded, LogLevel,
     Note, Origin, Outcome, SCHEMA_VERSION, Severity, Validator, issue_code,
 };
-use swr_core::{EventBus, Parameter, Platform, Service, ShutdownSignal};
+use swr_core::{EventBus, Parameter, Platform, Service, ShutdownSignal, StorageThresholdCrossed};
 use swr_logging::LogSettings;
-use swr_monitor::{GeneralFacts, GeneralSource, Monitor, MonitorService, MonitorSettings};
+use swr_monitor::{
+    Category, GeneralFacts, GeneralSource, Monitor, MonitorService, MonitorSettings,
+    StorageCategory,
+};
 
 use crate::args::{self, Command, Options, USAGE};
 use crate::datadir::{self, Paths};
@@ -27,6 +30,7 @@ use crate::exit::ExitStatus;
 use crate::lifecycle::{Lifecycle, StopOutcome};
 use crate::modules;
 use crate::signals::Terminator;
+use crate::storage_log::StorageLog;
 
 /// Directory of the log files, inside the data directory.
 const LOG_DIR: &str = "logs";
@@ -457,7 +461,7 @@ fn start(paths: &Paths, plan: ListenPlan, platform: Platform) -> ExitStatus {
             return ExitStatus::Startup;
         }
     };
-    let services = services(plan, platform);
+    let services = services(paths, plan, platform);
     let status = runtime.block_on(supervise(services));
     runtime.shutdown_timeout(RUNTIME_GRACE);
     status
@@ -510,19 +514,47 @@ fn build_runtime(platform: &Platform) -> std::io::Result<tokio::runtime::Runtime
 }
 
 /// Services in startup order. Each module task adds its service here.
-fn services(plan: ListenPlan, platform: Platform) -> Vec<Box<dyn Service>> {
+fn services(paths: &Paths, plan: ListenPlan, platform: Platform) -> Vec<Box<dyn Service>> {
     let now = SystemTime::now();
     let status = SystemStatus::new(plan.initial_state(), now);
-    let monitor = build_monitor(&platform, &status);
+    let storage_events = EventBus::new();
+    let storage_log = StorageLog::new(storage_events.subscribe(STORAGE_EVENT_QUEUE));
+    let monitor = build_monitor(&platform, &status, paths, storage_events);
     vec![
+        Box::new(storage_log),
         Box::new(MonitorService::new(monitor.clone())),
         api_server(plan, platform, status, now, monitor),
     ]
 }
 
+/// Notifications of the storage monitoring waiting for the log; they are rare (a threshold
+/// crossing), and the oldest is dropped when the log cannot keep up.
+const STORAGE_EVENT_QUEUE: usize = 16;
+
+/// The data categories that have a configured location today: the whole data directory and the
+/// logs. The other categories (backups, database, recordings, products) are added by the tasks
+/// that give them a directory.
+fn storage_categories(paths: &Paths) -> Vec<StorageCategory> {
+    vec![
+        StorageCategory {
+            category: Category::Data,
+            path: paths.data_dir.clone(),
+        },
+        StorageCategory {
+            category: Category::Logs,
+            path: paths.data_dir.join(LOG_DIR),
+        },
+    ]
+}
+
 /// The monitor with its sources. Modules register their sources here; the monitor and the API
 /// know nothing about what a source reads.
-fn build_monitor(platform: &Platform, status: &SystemStatus) -> Monitor {
+fn build_monitor(
+    platform: &Platform,
+    status: &SystemStatus,
+    paths: &Paths,
+    storage_events: EventBus<StorageThresholdCrossed>,
+) -> Monitor {
     let monitor = Monitor::new(MonitorSettings::from_profile(platform.profile()));
     let info = platform.description().info();
     let state = status.clone();
@@ -545,6 +577,22 @@ fn build_monitor(platform: &Platform, status: &SystemStatus) -> Monitor {
         if let Err(error) = monitor.register(source) {
             swr_logging::system!(error, %error, source = id, "cannot register a measurement source");
         }
+    }
+    let storage = swr_monitor::storage_source(
+        platform.profile(),
+        std::slice::from_ref(&paths.data_dir),
+        storage_categories(paths),
+        Some(storage_events),
+    );
+    if let Some(source) = storage {
+        if let Err(error) = monitor.register(source) {
+            swr_logging::system!(error, %error, "cannot register the storage source");
+        }
+    } else {
+        swr_logging::system!(
+            warn,
+            "the storage of the data directory cannot be monitored"
+        );
     }
     monitor
 }

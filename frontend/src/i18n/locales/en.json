@@ -162,7 +162,16 @@
     "throttling": "Throttling",
     "throttlingActive": "active",
     "throttlingNone": "none",
-    "storage": "Storage"
+    "storage": "Storage",
+    "storageAvailable": "{available} available of {total}",
+    "storageVolumeNamed": "Storage ({mount})",
+    "storageUsedBy": "Space used by",
+    "storageData": "Data directory",
+    "storageLogs": "Logs",
+    "storageBackups": "Configuration backups",
+    "storageDatabase": "Database",
+    "storageRecordings": "IQ recordings",
+    "storageProducts": "Products"
   },
   "meter": {
     "warning": "warning level reached",

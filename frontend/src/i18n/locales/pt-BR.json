@@ -162,7 +162,16 @@
     "throttling": "Limitação térmica",
     "throttlingActive": "ativa",
     "throttlingNone": "nenhuma",
-    "storage": "Armazenamento"
+    "storage": "Armazenamento",
+    "storageAvailable": "{available} livres de {total}",
+    "storageVolumeNamed": "Armazenamento ({mount})",
+    "storageUsedBy": "Espaço usado por",
+    "storageData": "Diretório de dados",
+    "storageLogs": "Registros",
+    "storageBackups": "Backups da configuração",
+    "storageDatabase": "Banco de dados",
+    "storageRecordings": "Gravações de IQ",
+    "storageProducts": "Produtos"
   },
   "meter": {
     "warning": "nível de aviso atingido",

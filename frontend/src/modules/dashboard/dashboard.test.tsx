@@ -265,7 +265,7 @@ describe('Dashboard', () => {
     expect(tile('Estado do sistema')).toHaveTextContent('Running');
     expect(screen.getByText('Tempo de atividade')).toBeInTheDocument();
     expect(screen.getByText('Recursos do sistema')).toBeInTheDocument();
-    expect(screen.getAllByText('Not Implemented')).toHaveLength(3);
+    expect(screen.getAllByText('Not Implemented')).toHaveLength(2);
   });
 
   it('has texts for every key in both languages', () => {

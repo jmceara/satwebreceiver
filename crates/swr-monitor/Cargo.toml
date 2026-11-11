@@ -15,5 +15,8 @@ thiserror.workspace = true
 tokio.workspace = true
 swr-core.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

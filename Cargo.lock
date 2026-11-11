@@ -845,6 +845,7 @@ version = "0.1.0"
 dependencies = [
  "swr-core",
  "sysinfo",
+ "tempfile",
  "thiserror",
  "tokio",
 ]

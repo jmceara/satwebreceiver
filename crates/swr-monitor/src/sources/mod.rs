@@ -4,6 +4,7 @@
 
 mod cpu;
 mod memory;
+mod storage;
 mod temperature;
 
 pub use cpu::{
@@ -13,12 +14,19 @@ pub use memory::{
     MEMORY_AVAILABLE, MEMORY_PROCESS, MEMORY_TOTAL, MEMORY_USED, MEMORY_USED_PERCENT, MemoryReader,
     MemorySource, MemoryUsage, SysinfoMemory,
 };
+pub use storage::{
+    Category, MAX_VOLUMES, STORAGE_HYSTERESIS_PERCENT, StorageCategory, StorageSettings,
+    StorageSource, SysinfoVolumes, VolumeInfo, VolumeReader, Walk, WalkBudget, next_level,
+    volume_mount_name, volume_of, volume_percent_name, without_verbatim_prefix,
+};
 pub use temperature::{
     LinuxThermal, TEMPERATURE_CPU, TEMPERATURE_THROTTLED, TemperatureSource, ThermalFs,
     cpu_temperature, parse_millidegrees, parse_throttled,
 };
 
-use swr_core::{Parameter, PerformanceProfile};
+use std::path::PathBuf;
+
+use swr_core::{EventBus, Parameter, PerformanceProfile, StorageThresholdCrossed};
 
 use crate::source::MeasurementSource;
 
@@ -57,6 +65,33 @@ pub fn system_sources(profile: &PerformanceProfile) -> Vec<Box<dyn MeasurementSo
         ),
     )));
     sources
+}
+
+/// The storage source: the volumes that hold `roots` and the space used by each category, with the
+/// thresholds of the profile. `None` when the system cannot list its volumes or no directory is
+/// configured. Crossing a threshold publishes on `events`.
+#[must_use]
+pub fn storage_source(
+    profile: &PerformanceProfile,
+    roots: &[PathBuf],
+    categories: Vec<StorageCategory>,
+    events: Option<EventBus<StorageThresholdCrossed>>,
+) -> Option<Box<dyn MeasurementSource>> {
+    if roots.is_empty() {
+        return None;
+    }
+    let thresholds = (
+        f64::from(profile.value(Parameter::StorageWarningPercent)),
+        f64::from(profile.value(Parameter::StorageErrorPercent)),
+    );
+    let reader = SysinfoVolumes::new()?;
+    Some(Box::new(StorageSource::new(
+        Box::new(reader),
+        roots,
+        categories,
+        StorageSettings::new(thresholds),
+        events,
+    )))
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@ mod redact;
 mod service;
 mod shutdown;
 mod state;
+mod storage_event;
 mod version;
 
 pub use config_event::ConfigurationChanged;
@@ -28,6 +29,7 @@ pub use redact::{REDACTED, Sensitive};
 pub use service::{Service, ServiceError};
 pub use shutdown::ShutdownSignal;
 pub use state::{ModuleDescriptor, StandardState, StateReason};
+pub use storage_event::{StorageLevel, StorageThresholdCrossed};
 pub use version::{BuildInfo, BuildKind};
 
 /// Product name.

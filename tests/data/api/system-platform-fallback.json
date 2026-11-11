@@ -419,6 +419,30 @@
       },
       {
         "estimate": true,
+        "key": "storageWarningPercent",
+        "kind": "number",
+        "maximum": 99,
+        "minimum": 50,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 80,
+        "unit": "percent",
+        "value": 80
+      },
+      {
+        "estimate": true,
+        "key": "storageErrorPercent",
+        "kind": "number",
+        "maximum": 100,
+        "minimum": 60,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 92,
+        "unit": "percent",
+        "value": 92
+      },
+      {
+        "estimate": true,
         "key": "degradationElevatedPercent",
         "kind": "number",
         "maximum": 74,
