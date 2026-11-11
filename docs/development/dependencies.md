@@ -136,7 +136,7 @@ Recorded candidates, not added to any manifest yet.
 | `proptest` | — | — | first property test | Property-based tests ([testing](testing.md#rust-test-conventions)); version and evaluation in that task |
 | `cargo-fuzz` (tool) | — | — | first parser task | Fuzz targets in `fuzz/`, nightly toolchain, outside the workspace |
 | Native DSP libraries | — | — | 6 | Only with a measured gain ([ADR-004](../architecture/decisions/ADR-004-technology-stack.md)) |
-| SDR driver libraries | — | see [third-party](../compliance/third-party.md#native-libraries-linked-phase-4) | 4 | Licenses verified in task 009; linking in Phase 4 |
+| SDR driver libraries | — | see [third-party](../compliance/third-party.md#native-libraries-linked-phase-4) | 4 | Licenses verified in task 009. Task 035 fixed the binding approach (hand-written minimal declarations; no `bindgen`, no `*-sys` crate, no `pkg-config` by default) and the linking policy ([swr-sdr-hal.md](../modules/swr-sdr-hal.md#binding-approach)); versions and packages are recorded by each driver task |
 
 ## Verification
 

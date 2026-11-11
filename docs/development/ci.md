@@ -15,7 +15,7 @@ run in progress. The workflow token is read-only (`permissions: contents: read`)
 | `detect` | always | Linux x86_64 | Whether `frontend/package.json` exists |
 | `docs` | always | Linux x86_64 | `python3 scripts/check-docs.py` |
 | `rust-format` | always | Linux x86_64 | `cargo fmt --all --check` |
-| `rust` | always | Linux x86_64, Linux ARM64, Windows x86_64 | clippy (`-D warnings`), build (`dev`, then the frontend build, then `release`, `--locked`: the release binary embeds the interface), level 1 tests including the process-level tests of the binary |
+| `rust` | always | Linux x86_64, Linux ARM64, Windows x86_64 | clippy (`-D warnings`), build (`dev`, then the frontend build, then `release`, `--locked`: the release binary embeds the interface), level 1 tests including the process-level tests of the binary; clippy and tests of `swr-sdr-hal` (and clippy of the binary) with every SDR driver feature ([swr-sdr-hal.md](../modules/swr-sdr-hal.md#build-features)) |
 | `scripts` | always | Linux x86_64, Windows x86_64 | ShellCheck of `run.sh` and PSScriptAnalyzer of `run.ps1`; `help` and `check` without a terminal (nothing is installed) |
 | `rust-msrv` | always | Linux x86_64 | `cargo +1.95 check` (MSRV in [dependencies.md](dependencies.md)) |
 | `rust-dependencies` | always | Linux x86_64 | `cargo deny check`, `cargo audit` |

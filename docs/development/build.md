@@ -60,13 +60,16 @@ clean release build about 4 s, binary 126,976 bytes; dev binary 141,824 bytes. A
 
 ## Feature flags
 
-- One Cargo feature per SDR driver, declared in `swr-sdr-hal` and forwarded by `crates/app` when those
-  crates exist. Drivers: RTL-SDR, Airspy, Airspy Mini, PlutoSDR, optional SoapySDR.
-- Names are lowercase, hyphen-separated and prefixed by the area: `sdr-<driver>` (for example
-  `sdr-rtlsdr`).
+- One Cargo feature per SDR driver, declared in `swr-sdr-hal` and forwarded under the same name by
+  `crates/app` (task 035): `driver-rtlsdr`, `driver-airspy` (Airspy and Airspy Mini share one
+  library), `driver-plutosdr`, `driver-soapysdr`, `driver-simulated`. Table and rules:
+  [../modules/swr-sdr-hal.md](../modules/swr-sdr-hal.md#build-features).
+- Names are lowercase, hyphen-separated and prefixed by the kind: `driver-<name>`.
 - Features are additive and never change the behavior of another feature. A build with no driver
-  feature is valid; the interface then shows the drivers as `Unsupported`.
-- No feature exists yet; each driver task creates its own.
+  feature is valid (the default set is empty today); the drivers are then reported as `Unsupported`.
+- Examples: `cargo build --features driver-airspy`; `cargo test -p swr-sdr-hal --all-features`.
+  A driver feature that links a native library needs that library on the build machine
+  ([linking policy](../modules/swr-sdr-hal.md#linking-policy)); none does yet.
 
 ## Targets
 

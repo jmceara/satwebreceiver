@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Driver registry: the static list of every driver this project knows.
+//!
+//! Plain data plus the build features of this binary. The registry opens no device, loads no
+//! library and does no I/O; there is no dynamic loading. A driver whose feature was not enabled
+//! is listed with the standard state `Unsupported`, never hidden. A compiled driver that does not
+//! provide its entry point yet is `Not Implemented`.
+
+use swr_core::StandardState;
+
+use crate::contract::DriverEntryPoint;
+use crate::drivers;
+use crate::error::SdrHalError;
+
+/// Identifier of a known driver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum DriverId {
+    /// RTL-SDR (librtlsdr).
+    RtlSdr,
+    /// Airspy and Airspy Mini (libairspy).
+    Airspy,
+    /// `PlutoSDR` (libiio).
+    PlutoSdr,
+    /// Optional `SoapySDR` driver for additional devices.
+    SoapySdr,
+    /// Simulated driver (no hardware).
+    Simulated,
+}
+
+impl DriverId {
+    /// Every known driver, in registry order.
+    pub const ALL: [DriverId; 5] = [
+        Self::RtlSdr,
+        Self::Airspy,
+        Self::PlutoSdr,
+        Self::SoapySdr,
+        Self::Simulated,
+    ];
+
+    /// Stable identifier used by the configuration and the API.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        self.info().id
+    }
+
+    /// The identifier with this name, if any.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|id| id.as_str() == name)
+    }
+
+    /// Static description of the driver.
+    #[must_use]
+    pub fn info(self) -> &'static DriverInfo {
+        match self {
+            Self::RtlSdr => &RTLSDR,
+            Self::Airspy => &AIRSPY,
+            Self::PlutoSdr => &PLUTOSDR,
+            Self::SoapySdr => &SOAPYSDR,
+            Self::Simulated => &SIMULATED,
+        }
+    }
+}
+
+/// Static description of a driver. No numeric device specification lives here: those belong to
+/// the device documents (`docs/hardware/`).
+#[derive(Debug, PartialEq, Eq)]
+pub struct DriverInfo {
+    /// Stable identifier (`rtlsdr`, `airspy`, …).
+    pub id: &'static str,
+    /// Name shown to the operator.
+    pub display_name: &'static str,
+    /// Devices the driver covers.
+    pub devices: &'static [&'static str],
+    /// Build feature that compiles the driver in.
+    pub feature: &'static str,
+    /// Native library the driver links to; `None` for a pure Rust driver.
+    pub library: Option<&'static str>,
+}
+
+static RTLSDR: DriverInfo = DriverInfo {
+    id: "rtlsdr",
+    display_name: "RTL-SDR",
+    devices: &["RTL-SDR Blog V3"],
+    feature: "driver-rtlsdr",
+    library: Some("librtlsdr"),
+};
+
+static AIRSPY: DriverInfo = DriverInfo {
+    id: "airspy",
+    display_name: "Airspy",
+    devices: &["Airspy", "Airspy Mini"],
+    feature: "driver-airspy",
+    library: Some("libairspy"),
+};
+
+static PLUTOSDR: DriverInfo = DriverInfo {
+    id: "plutosdr",
+    display_name: "PlutoSDR",
+    devices: &["PlutoSDR"],
+    feature: "driver-plutosdr",
+    library: Some("libiio"),
+};
+
+static SOAPYSDR: DriverInfo = DriverInfo {
+    id: "soapysdr",
+    display_name: "SoapySDR",
+    devices: &["Devices with an installed SoapySDR module"],
+    feature: "driver-soapysdr",
+    library: Some("SoapySDR"),
+};
+
+static SIMULATED: DriverInfo = DriverInfo {
+    id: "simulated",
+    display_name: "Simulated SDR",
+    devices: &["Simulated device (no hardware)"],
+    feature: "driver-simulated",
+    library: None,
+};
+
+/// A known driver as seen by this binary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DriverEntry {
+    id: DriverId,
+    compiled: bool,
+    entry_point: Option<DriverEntryPoint>,
+}
+
+impl DriverEntry {
+    fn of(id: DriverId) -> Self {
+        Self {
+            id,
+            compiled: drivers::compiled(id),
+            entry_point: drivers::entry_point(id),
+        }
+    }
+
+    /// Identifier of the driver.
+    #[must_use]
+    pub fn id(&self) -> DriverId {
+        self.id
+    }
+
+    /// Static description of the driver.
+    #[must_use]
+    pub fn info(&self) -> &'static DriverInfo {
+        self.id.info()
+    }
+
+    /// Whether the driver's feature was enabled for this binary.
+    #[must_use]
+    pub fn is_compiled(&self) -> bool {
+        self.compiled
+    }
+
+    /// Standard state: `Unsupported` when not compiled, `Not Implemented` when compiled without
+    /// an entry point, `Available` otherwise. Says nothing about connected devices.
+    #[must_use]
+    pub fn state(&self) -> StandardState {
+        match (self.compiled, self.entry_point) {
+            (false, _) => StandardState::Unsupported,
+            (true, None) => StandardState::NotImplemented,
+            (true, Some(_)) => StandardState::Available,
+        }
+    }
+
+    /// The driver's entry point (enumeration and opening).
+    pub fn entry_point(&self) -> Result<DriverEntryPoint, SdrHalError> {
+        if !self.compiled {
+            return Err(SdrHalError::DriverNotCompiled);
+        }
+        self.entry_point.ok_or(SdrHalError::DriverNotImplemented)
+    }
+}
+
+/// Every known driver, in registry order, compiled or not.
+#[must_use]
+pub fn known_drivers() -> [DriverEntry; 5] {
+    DriverId::ALL.map(DriverEntry::of)
+}
+
+/// The driver with this identifier.
+pub fn find(id: &str) -> Result<DriverEntry, SdrHalError> {
+    DriverId::parse(id)
+        .map(DriverEntry::of)
+        .ok_or(SdrHalError::UnknownDriver)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    /// Whether a feature is enabled, computed independently of `drivers::compiled`.
+    fn feature_enabled(feature: &str) -> bool {
+        match feature {
+            "driver-rtlsdr" => cfg!(feature = "driver-rtlsdr"),
+            "driver-airspy" => cfg!(feature = "driver-airspy"),
+            "driver-plutosdr" => cfg!(feature = "driver-plutosdr"),
+            "driver-soapysdr" => cfg!(feature = "driver-soapysdr"),
+            "driver-simulated" => cfg!(feature = "driver-simulated"),
+            other => unreachable!("unknown feature {other}"),
+        }
+    }
+
+    #[test]
+    fn lists_every_known_driver_once_in_order() {
+        let ids: Vec<_> = known_drivers().iter().map(|d| d.info().id).collect();
+        assert_eq!(
+            ids,
+            ["rtlsdr", "airspy", "plutosdr", "soapysdr", "simulated"]
+        );
+        let features: BTreeSet<_> = known_drivers().iter().map(|d| d.info().feature).collect();
+        assert_eq!(features.len(), 5);
+    }
+
+    #[test]
+    fn airspy_and_airspy_mini_share_one_driver() {
+        assert_eq!(DriverId::Airspy.info().devices, ["Airspy", "Airspy Mini"]);
+    }
+
+    #[test]
+    fn identifiers_round_trip_and_name_their_feature() {
+        for id in DriverId::ALL {
+            assert_eq!(DriverId::parse(id.as_str()), Some(id));
+            assert_eq!(id.info().feature, format!("driver-{}", id.as_str()));
+        }
+        assert_eq!(DriverId::parse("RTLSDR"), None);
+        assert_eq!(DriverId::parse(""), None);
+    }
+
+    #[test]
+    fn only_the_simulated_driver_has_no_native_library() {
+        for id in DriverId::ALL {
+            assert_eq!(id.info().library.is_none(), id == DriverId::Simulated);
+        }
+    }
+
+    #[test]
+    fn a_driver_without_its_feature_is_unsupported_and_still_listed() {
+        for entry in known_drivers() {
+            let enabled = feature_enabled(entry.info().feature);
+            assert_eq!(entry.is_compiled(), enabled, "{}", entry.info().id);
+            if !enabled {
+                assert_eq!(entry.state(), StandardState::Unsupported);
+                assert_eq!(entry.entry_point(), Err(SdrHalError::DriverNotCompiled));
+            }
+        }
+    }
+
+    #[test]
+    fn a_compiled_driver_without_entry_point_is_not_implemented() {
+        // No driver provides an entry point yet (tasks 040–043, 046, 161).
+        for entry in known_drivers().iter().filter(|d| d.is_compiled()) {
+            assert_eq!(entry.state(), StandardState::NotImplemented);
+            assert_eq!(entry.entry_point(), Err(SdrHalError::DriverNotImplemented));
+        }
+    }
+
+    #[test]
+    fn state_follows_compilation_and_entry_point() {
+        let entry = |compiled, entry_point| DriverEntry {
+            id: DriverId::Simulated,
+            compiled,
+            entry_point,
+        };
+        let point = Some(DriverEntryPoint {});
+        assert_eq!(entry(false, None).state(), StandardState::Unsupported);
+        assert_eq!(entry(false, point).state(), StandardState::Unsupported);
+        assert_eq!(entry(true, None).state(), StandardState::NotImplemented);
+        assert_eq!(entry(true, point).state(), StandardState::Available);
+        assert_eq!(entry(true, point).entry_point(), Ok(DriverEntryPoint {}));
+    }
+
+    #[test]
+    fn find_reports_unknown_drivers() {
+        assert_eq!(find("airspy").map(|d| d.id()), Ok(DriverId::Airspy));
+        assert_eq!(find("hackrf"), Err(SdrHalError::UnknownDriver));
+    }
+}

@@ -661,6 +661,7 @@ dependencies = [
  "swr-logging",
  "swr-monitor",
  "swr-satellite",
+ "swr-sdr-hal",
  "swr-storage",
  "tempfile",
  "tokio",
@@ -862,6 +863,13 @@ dependencies = [
  "swr-config",
  "swr-core",
  "thiserror",
+]
+
+[[package]]
+name = "swr-sdr-hal"
+version = "0.1.0"
+dependencies = [
+ "swr-core",
 ]
 
 [[package]]

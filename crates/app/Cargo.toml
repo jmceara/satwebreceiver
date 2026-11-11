@@ -18,9 +18,20 @@ swr-core.workspace = true
 swr-logging.workspace = true
 swr-monitor.workspace = true
 swr-satellite.workspace = true
+swr-sdr-hal.workspace = true
 swr-storage.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+
+# SDR drivers, forwarded unchanged to swr-sdr-hal (docs/modules/swr-sdr-hal.md#build-features).
+# A build with none of them is valid: every driver is then reported as `Unsupported`.
+[features]
+default = []
+driver-rtlsdr = ["swr-sdr-hal/driver-rtlsdr"]
+driver-airspy = ["swr-sdr-hal/driver-airspy"]
+driver-plutosdr = ["swr-sdr-hal/driver-plutosdr"]
+driver-soapysdr = ["swr-sdr-hal/driver-soapysdr"]
+driver-simulated = ["swr-sdr-hal/driver-simulated"]
 
 [dev-dependencies]
 serde_json.workspace = true
