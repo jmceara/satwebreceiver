@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use swr_api::{ApiContext, ApiServer, EmbeddedAssets, ListenPlan, SystemStatus};
 use swr_config::{CommandLine, Environment, LoadInput, Loaded, LogLevel, Origin, Severity};
-use swr_core::{PlatformInfo, Service, ShutdownSignal};
+use swr_core::{EventBus, PlatformInfo, Service, ShutdownSignal};
 use swr_logging::LogSettings;
 
 use crate::args::{self, Command, Options, USAGE};
@@ -316,6 +316,7 @@ fn api_server(plan: ListenPlan) -> Box<dyn Service> {
         now,
         Arc::new(assets),
         plan.access().clone(),
+        EventBus::new(),
     );
     Box::new(ApiServer::new(plan, context))
 }

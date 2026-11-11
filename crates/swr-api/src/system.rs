@@ -10,12 +10,14 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
 use serde::Serialize;
-use swr_core::{BuildInfo, PlatformInfo, StandardState};
+use swr_core::{BuildInfo, ChannelEvent, EventBus, PlatformInfo, StandardState};
+use tokio::sync::Notify;
 
 use crate::access::AccessPolicy;
 use crate::assets::AssetSource;
 use crate::limits::ApiLimits;
 use crate::response::json_response;
+use crate::ws::{ChannelRegistry, Hub};
 
 /// Source of the time elapsed since the application started. Monotonic, so a change of the wall
 /// clock never shows as a negative or jumping uptime.
@@ -51,7 +53,13 @@ impl Clock for SystemClock {
 /// Only the state of the system as a whole lives here; modules report their own states.
 #[derive(Debug, Clone)]
 pub struct SystemStatus {
-    inner: Arc<RwLock<StatusValue>>,
+    inner: Arc<StatusShared>,
+}
+
+#[derive(Debug)]
+struct StatusShared {
+    value: RwLock<StatusValue>,
+    changed: Notify,
 }
 
 #[derive(Debug, Clone)]
@@ -65,21 +73,32 @@ impl SystemStatus {
     #[must_use]
     pub fn new(state: StandardState, since: SystemTime) -> Self {
         Self {
-            inner: Arc::new(RwLock::new(StatusValue { state, since })),
+            inner: Arc::new(StatusShared {
+                value: RwLock::new(StatusValue { state, since }),
+                changed: Notify::new(),
+            }),
         }
     }
 
-    /// Changes the state; `since` is the moment of the change.
+    /// Changes the state; `since` is the moment of the change. Wakes the publisher of the
+    /// `system.status` channel.
     pub fn set(&self, state: StandardState, since: SystemTime) {
-        if let Ok(mut value) = self.inner.write() {
+        if let Ok(mut value) = self.inner.value.write() {
             *value = StatusValue { state, since };
         }
+        self.inner.changed.notify_one();
+    }
+
+    /// Completes after a change of the state. A change made before the call is not lost: it
+    /// completes the next call at once.
+    pub(crate) async fn changed(&self) {
+        self.inner.changed.notified().await;
     }
 
     /// The current state and the moment it was entered.
     #[must_use]
     pub fn get(&self) -> (StandardState, SystemTime) {
-        self.inner.read().map_or_else(
+        self.inner.value.read().map_or_else(
             |poisoned| {
                 let value = poisoned.into_inner();
                 (value.state.clone(), value.since)
@@ -105,11 +124,16 @@ struct Inner {
     assets: Arc<dyn AssetSource>,
     access: AccessPolicy,
     limits: ApiLimits,
+    bus: EventBus<ChannelEvent>,
+    registry: ChannelRegistry,
+    hub: Hub,
 }
 
 impl ApiContext {
     /// Creates the context. `platform` is read once at startup
-    /// ([`PlatformInfo::detect`]); handlers never read the operating system.
+    /// ([`PlatformInfo::detect`]); handlers never read the operating system. `bus` is the event
+    /// bus of the application: the WebSocket hub subscribes to it and the producers of the
+    /// channels publish to it.
     #[must_use]
     pub fn new(
         build: BuildInfo,
@@ -118,7 +142,11 @@ impl ApiContext {
         started_at: SystemTime,
         assets: Arc<dyn AssetSource>,
         access: AccessPolicy,
+        bus: EventBus<ChannelEvent>,
     ) -> Self {
+        let limits = ApiLimits::default();
+        let registry = ChannelRegistry::standard();
+        let hub = Hub::new(bus.clone(), registry.clone(), limits.ws);
         Self {
             inner: Arc::new(Inner {
                 build,
@@ -128,7 +156,10 @@ impl ApiContext {
                 started_at,
                 assets,
                 access,
-                limits: ApiLimits::default(),
+                limits,
+                bus,
+                registry,
+                hub,
             }),
         }
     }
@@ -142,7 +173,19 @@ impl ApiContext {
     /// The same context with other limits.
     #[must_use]
     pub fn with_limits(self, limits: ApiLimits) -> Self {
-        self.rebuild(|inner| inner.limits = limits)
+        self.rebuild(|inner| {
+            inner.limits = limits;
+            inner.hub = Hub::new(inner.bus.clone(), inner.registry.clone(), limits.ws);
+        })
+    }
+
+    /// The same context offering these WebSocket channels.
+    #[must_use]
+    pub fn with_channels(self, registry: ChannelRegistry) -> Self {
+        self.rebuild(|inner| {
+            inner.hub = Hub::new(inner.bus.clone(), registry.clone(), inner.limits.ws);
+            inner.registry = registry;
+        })
     }
 
     fn rebuild(self, change: impl FnOnce(&mut Inner)) -> Self {
@@ -157,6 +200,18 @@ impl ApiContext {
     #[must_use]
     pub fn status(&self) -> &SystemStatus {
         &self.inner.status
+    }
+
+    /// The event bus producers publish to.
+    #[must_use]
+    pub fn event_bus(&self) -> &EventBus<ChannelEvent> {
+        &self.inner.bus
+    }
+
+    /// The WebSocket hub.
+    #[must_use]
+    pub fn hub(&self) -> &Hub {
+        &self.inner.hub
     }
 
     pub(crate) fn limits(&self) -> &ApiLimits {
@@ -230,12 +285,41 @@ struct OsBody {
     version: Option<String>,
 }
 
+/// Data of the `system.status` channel: the state of the system and the uptime.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemStatusData {
+    state: StateBody,
+    uptime_seconds: u64,
+}
+
 impl ApiContext {
+    fn state_body(&self) -> StateBody {
+        let (state, since) = self.inner.status.get();
+        StateBody {
+            state: state.name(),
+            reason: state.reason().map(|reason| ReasonBody {
+                code: reason.code().to_owned(),
+                message: reason.message().to_owned(),
+            }),
+            since: format_time(since),
+        }
+    }
+
+    /// The data of the `system.status` channel at this moment: the same source as
+    /// [`ApiContext::system_info`].
+    #[must_use]
+    pub fn system_status_data(&self) -> SystemStatusData {
+        SystemStatusData {
+            state: self.state_body(),
+            uptime_seconds: self.inner.clock.uptime().as_secs(),
+        }
+    }
+
     /// The system information at this moment.
     #[must_use]
     pub fn system_info(&self) -> SystemInfo {
         let inner = &*self.inner;
-        let (state, since) = inner.status.get();
         SystemInfo {
             name: swr_core::APP_NAME,
             version: inner.build.semver(),
@@ -244,14 +328,7 @@ impl ApiContext {
                 revision: inner.build.revision(),
                 kind: inner.build.kind().name(),
             },
-            state: StateBody {
-                state: state.name(),
-                reason: state.reason().map(|reason| ReasonBody {
-                    code: reason.code().to_owned(),
-                    message: reason.message().to_owned(),
-                }),
-                since: format_time(since),
-            },
+            state: self.state_body(),
             start_time: format_time(inner.started_at),
             uptime_seconds: inner.clock.uptime().as_secs(),
             os: OsBody {

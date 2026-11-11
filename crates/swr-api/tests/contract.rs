@@ -64,6 +64,7 @@ fn context(platform: PlatformInfo, state: StandardState) -> ApiContext {
         started_at(),
         Arc::new(Files),
         AccessPolicy::loopback(),
+        swr_core::EventBus::new(),
     )
     .with_clock(Arc::new(FixedClock(Duration::from_millis(3_725_900))))
 }

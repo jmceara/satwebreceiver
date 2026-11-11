@@ -121,16 +121,24 @@ that stay public are listed as such in the endpoint reference.
   handshake.
 - **Text frames** carry JSON control messages and structured data. **Binary frames** are reserved
   for bulk numeric data (spectrum and waterfall).
-- Keep-alive uses WebSocket ping frames from the server every 20 s; a connection with no pong for
-  60 s is closed.
+- Keep-alive uses WebSocket ping frames from the server every 20 s; a connection from which no frame
+  of any kind (a pong included) arrives for 60 s is closed.
+- The handshake needs an allowed `Origin` and `Host` ([network-security.md](../security/network-security.md#host-and-origin-checks));
+  a refusal before the upgrade is an HTTP response in the error format of the REST API.
+- Messages are small JSON objects; one WebSocket connection is shared by every part of the interface.
 
 ### Channels
 
 - Names are lowercase, dot-separated: `<area>.<subject>` with identifier segments where needed:
   `system.status`, `devices.<deviceId>.status`, `spectrum.<deviceId>`.
 - A client receives only the channels it subscribed to. On subscription the server first sends the
-  current value (snapshot), then changes.
-- Each channel documents its data shape and its maximum publication rate.
+  current value (snapshot), then changes. A stream-like channel has no current value and sends no
+  snapshot.
+- Each channel documents its data shape, its maximum publication rate and its **drop policy**, the
+  rule applied to a client whose queue is full: `Latest` (state-like channels: the newest value
+  replaces the one the client has not received) or `DropOldest` (stream-like channels: the oldest
+  message of that client is dropped). Channel names are a stable contract; segments are lowercase
+  letters, digits, `-` and `_`, two to five segments, 64 characters at most.
 
 ### Messages
 
@@ -150,9 +158,15 @@ Server → client:
 | `event` | `channel`, `seq`, `time`, `dropped`, `data` | Channel data |
 | `error` | `id` (when replying to a request) and `error` (same object as REST) | Request refused or protocol violation |
 
-`seq` increases by one per message of the channel on the connection; `dropped` is the number of
-updates lost by this client on this channel since the previous `event` (bounded per-client queue,
-[data-flow.md](data-flow.md)).
+`seq` increases by one per message of the channel on the connection (the snapshot is 1); `dropped` is
+the number of updates lost by this client on this channel since the previous `event` (bounded
+per-client queue, [data-flow.md](data-flow.md)). `id` of a request is a text of 1 to 64 characters
+without control characters; every valid request gets one answer (`subscribed`, `unsubscribed` or
+`error`) repeating its `id`. In an `error` about a message that has no usable `id` the `id` is `null`,
+and `error.requestId` is the request identifier of the handshake of the connection (the one in the
+log). Unknown fields of a request are ignored; `params` is an object when present.
+Subscribing twice, unsubscribing from a channel that is not subscribed, an unknown channel and the
+subscription limit are answered with an `error` and keep the connection.
 
 ### Binary frames
 
@@ -174,9 +188,17 @@ Defaults, defined in one place in `swr-api` and adjustable by profile: incoming 
 16 simultaneous connections (excess refused at the handshake with 503), 32 subscriptions per
 client, outgoing queue of 64 messages per client. Close codes: 1000 normal, 1001 server shutting
 down, 1008 policy violation (repeated invalid messages, authentication lost), 1009 message too
-big.
+big. The connection refused at the handshake answers `503` with the code `api.ws_connection_limit`.
+An *invalid message* is one that is not a valid request (not JSON, bad or missing field, unknown
+type or channel, binary frame); the fifth within 60 s is answered with `api.ws_too_many_violations`
+and the connection closes with 1008. A client that cannot be written to for 30 s is dropped. The
+complete table of limits, timeouts and their effects is in
+[../modules/swr-api.md](../modules/swr-api.md#limits).
 
 ### First channel
 
 `system.status` (task 025): system state and uptime from the same source as
-`GET /api/v1/system/info`; published on every state change and at most every 5 s otherwise.
+`GET /api/v1/system/info`; published on every state change (at most 4 per second) and every 5 s
+otherwise, because the uptime moves. Drop policy `Latest`, with a snapshot. Data:
+`{"state": {"state": "Running", "reason": null, "since": "<time>"}, "uptimeSeconds": 3725}`; the
+`state` object is the one of the REST endpoint. Sample: `tests/data/api/ws-event-system-status.json`.

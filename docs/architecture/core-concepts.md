@@ -39,7 +39,10 @@ changes state only through its owner; every change is published on the event bus
 
 ## Event bus
 
-- Typed topics, each with a fixed per-subscriber queue capacity.
+- Typed topics, each with a fixed per-subscriber queue capacity. A topic is an `EventBus<T>` of one
+  event type; the bus of the Web API channels carries `ChannelEvent` (task 025, implemented:
+  [../modules/swr-core.md](../modules/swr-core.md#event-bus)); a module with a topic of its own adds
+  its bus and documents it in its module document.
 - Publishing never blocks and never waits for a subscriber; it is allowed from any context except
   the acquisition context's per-block path.
 - When a subscriber's queue is full, its **oldest** event is dropped and a per-subscriber drop

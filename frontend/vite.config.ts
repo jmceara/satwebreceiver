@@ -20,7 +20,11 @@ export default defineConfig(({ mode }) => ({
     // the page and the API share one origin, as in production. The backend port is the default one;
     // set SWR_BACKEND_URL to use another (`SATWEBRECEIVER_NETWORK_PORT`).
     proxy: {
-      '/api': { target: loadEnv(mode, '.', 'SWR_')['SWR_BACKEND_URL'] ?? 'http://127.0.0.1:8787' },
+      // `ws: true` forwards the WebSocket endpoint (`/api/v1/ws`) as well.
+      '/api': {
+        target: loadEnv(mode, '.', 'SWR_')['SWR_BACKEND_URL'] ?? 'http://127.0.0.1:8787',
+        ws: true,
+      },
     },
   },
   build: {

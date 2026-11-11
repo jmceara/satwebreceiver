@@ -1,0 +1,537 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The hub: who is connected, what each client is subscribed to, and the forwarding of events
+//! from the event bus to the queues of the subscribed clients.
+//!
+//! The hub is the first subscriber of the event bus of `swr-core`. Producers publish to the bus
+//! and never know the hub; the hub never waits for a client (it only pushes into bounded
+//! queues).
+
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
+
+use swr_core::{ChannelEvent, EventBus, ShutdownSignal, Subscription};
+use tokio::runtime::Handle;
+use tokio::task::JoinHandle;
+
+use crate::limits::WsLimits;
+use crate::ws::channels::{ChannelRegistry, DropPolicy};
+use crate::ws::protocol::WsError;
+use crate::ws::queue::ClientQueue;
+use crate::ws::stats::{DropReason, WsCounters, WsStats};
+
+/// Why a connection was not admitted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Refusal {
+    /// As many clients as the limit allow are connected.
+    ConnectionLimit,
+    /// The application is stopping.
+    ShuttingDown,
+}
+
+/// The hub. Cloning shares it.
+#[derive(Clone)]
+pub struct Hub {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    limits: WsLimits,
+    registry: ChannelRegistry,
+    counters: Arc<WsCounters>,
+    bus: EventBus<ChannelEvent>,
+    /// Taken by [`Hub::start`].
+    subscription: Mutex<Option<Subscription<ChannelEvent>>>,
+    state: Mutex<State>,
+    next_client: AtomicU64,
+    shutdown: OnceLock<ShutdownSignal>,
+}
+
+#[derive(Default)]
+struct State {
+    clients: HashMap<u64, ClientEntry>,
+    /// The last event of every state-like channel, sent to a client when it subscribes.
+    snapshots: HashMap<Arc<str>, ChannelEvent>,
+}
+
+struct ClientEntry {
+    queue: Arc<ClientQueue>,
+    subscriptions: HashSet<Arc<str>>,
+}
+
+impl Hub {
+    /// A hub that forwards the events of `bus` for the channels of `registry`. It subscribes to
+    /// the bus at once, so no event published from now on is missed; forwarding starts with
+    /// [`Hub::start`].
+    #[must_use]
+    pub fn new(bus: EventBus<ChannelEvent>, registry: ChannelRegistry, limits: WsLimits) -> Self {
+        let subscription = bus.subscribe(limits.bus_capacity);
+        Self {
+            inner: Arc::new(Inner {
+                limits,
+                registry,
+                counters: Arc::new(WsCounters::default()),
+                bus,
+                subscription: Mutex::new(Some(subscription)),
+                state: Mutex::new(State::default()),
+                next_client: AtomicU64::new(1),
+                shutdown: OnceLock::new(),
+            }),
+        }
+    }
+
+    /// Starts forwarding events on `runtime` until `shutdown` is triggered. Clients also close
+    /// when it triggers. Returns `None` when the hub was started already.
+    #[must_use]
+    pub fn start(&self, runtime: &Handle, shutdown: &ShutdownSignal) -> Option<JoinHandle<()>> {
+        let subscription = lock(&self.inner.subscription).take()?;
+        let _ = self.inner.shutdown.set(shutdown.clone());
+        let inner = Arc::clone(&self.inner);
+        let shutdown = shutdown.clone();
+        Some(runtime.spawn(async move {
+            loop {
+                tokio::select! {
+                    biased;
+                    () = shutdown.wait() => break,
+                    delivery = subscription.recv() => {
+                        let Some(delivery) = delivery else { break };
+                        if delivery.dropped > 0 {
+                            inner.counters.count_drop(DropReason::BusOverflow, delivery.dropped);
+                        }
+                        inner.dispatch(&delivery.event);
+                    }
+                }
+            }
+        }))
+    }
+
+    /// The event bus the hub is subscribed to.
+    #[must_use]
+    pub fn event_bus(&self) -> &EventBus<ChannelEvent> {
+        &self.inner.bus
+    }
+
+    /// The limits in force.
+    #[must_use]
+    pub fn limits(&self) -> &WsLimits {
+        &self.inner.limits
+    }
+
+    /// The channels offered.
+    #[must_use]
+    pub fn registry(&self) -> &ChannelRegistry {
+        &self.inner.registry
+    }
+
+    /// The counters, for monitoring.
+    #[must_use]
+    pub fn stats(&self) -> WsStats {
+        self.inner.counters.snapshot()
+    }
+
+    pub(crate) fn counters(&self) -> &Arc<WsCounters> {
+        &self.inner.counters
+    }
+
+    /// The signal that stops the clients; a signal that never triggers before the hub started.
+    pub(crate) fn shutdown_signal(&self) -> ShutdownSignal {
+        self.inner.shutdown.get().cloned().unwrap_or_default()
+    }
+
+    /// Admits a connection if the limit and the state of the application allow it.
+    pub(crate) fn admit(&self) -> Result<Client, Refusal> {
+        let inner = &self.inner;
+        if inner
+            .shutdown
+            .get()
+            .is_some_and(ShutdownSignal::is_triggered)
+        {
+            inner.counters.refused.fetch_add(1, Ordering::Relaxed);
+            return Err(Refusal::ShuttingDown);
+        }
+        let mut state = inner.lock();
+        if state.clients.len() >= inner.limits.max_connections {
+            drop(state);
+            inner.counters.refused.fetch_add(1, Ordering::Relaxed);
+            return Err(Refusal::ConnectionLimit);
+        }
+        let id = inner.next_client.fetch_add(1, Ordering::Relaxed);
+        let queue = Arc::new(ClientQueue::new(
+            inner.limits.queue_capacity,
+            Arc::clone(&inner.counters),
+        ));
+        state.clients.insert(
+            id,
+            ClientEntry {
+                queue: Arc::clone(&queue),
+                subscriptions: HashSet::new(),
+            },
+        );
+        drop(state);
+        inner.counters.accepted.fetch_add(1, Ordering::Relaxed);
+        inner.counters.clients.fetch_add(1, Ordering::Relaxed);
+        Ok(Client {
+            hub: Arc::clone(inner),
+            id,
+            queue,
+        })
+    }
+
+    /// Waits until every client has gone, at most `timeout`. Returns whether none is left.
+    pub async fn wait_idle(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if lock(&self.inner.state).clients.is_empty() {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+}
+
+impl Inner {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        lock(&self.state)
+    }
+
+    /// Forwards one event to the clients subscribed to its channel. Pushes only: nothing here
+    /// waits for a client.
+    fn dispatch(&self, event: &ChannelEvent) {
+        let Some(spec) = self.registry.get(event.channel()) else {
+            // Nobody can subscribe to a channel that is not registered.
+            return;
+        };
+        let policy = spec.policy();
+        let mut state = self.lock();
+        if policy == DropPolicy::Latest {
+            state
+                .snapshots
+                .insert(Arc::clone(spec.name()), event.clone());
+        }
+        for entry in state.clients.values() {
+            if entry.subscriptions.contains(event.channel()) {
+                entry.queue.push(policy, event.clone());
+            }
+        }
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A connected client. Dropping it releases its subscriptions, its queue and its place in the
+/// connection limit, whatever the way the connection ended.
+pub(crate) struct Client {
+    hub: Arc<Inner>,
+    id: u64,
+    queue: Arc<ClientQueue>,
+}
+
+impl Client {
+    pub(crate) fn queue(&self) -> &ClientQueue {
+        &self.queue
+    }
+
+    /// Subscribes to a channel. A state-like channel sends its last value (the snapshot) first.
+    pub(crate) fn subscribe(&self, channel: &str) -> Result<(), WsError> {
+        let hub = &self.hub;
+        let spec = hub.registry.get(channel).ok_or(WsError::UnknownChannel)?;
+        let mut state = hub.lock();
+        let snapshot = (spec.policy() == DropPolicy::Latest)
+            .then(|| state.snapshots.get(channel).cloned())
+            .flatten();
+        let entry = state
+            .clients
+            .get_mut(&self.id)
+            .ok_or(WsError::NotSubscribed)?;
+        if entry.subscriptions.contains(channel) {
+            return Err(WsError::AlreadySubscribed);
+        }
+        if entry.subscriptions.len() >= hub.limits.max_subscriptions {
+            return Err(WsError::SubscriptionLimit);
+        }
+        entry.subscriptions.insert(Arc::clone(spec.name()));
+        entry.queue.add_channel(spec.name());
+        // Under the lock of the hub, so that no event falls between the snapshot and the first
+        // event that follows it.
+        if let Some(snapshot) = snapshot {
+            entry.queue.push(spec.policy(), snapshot);
+        }
+        Ok(())
+    }
+
+    /// Unsubscribes from a channel; what was queued for it is discarded.
+    pub(crate) fn unsubscribe(&self, channel: &str) -> Result<(), WsError> {
+        let mut state = self.hub.lock();
+        let entry = state
+            .clients
+            .get_mut(&self.id)
+            .ok_or(WsError::NotSubscribed)?;
+        if !entry.subscriptions.remove(channel) {
+            return Err(WsError::NotSubscribed);
+        }
+        entry.queue.remove_channel(channel);
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn subscription_count(&self) -> usize {
+        self.hub
+            .lock()
+            .clients
+            .get(&self.id)
+            .map_or(0, |entry| entry.subscriptions.len())
+    }
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        // The entry owns the subscriptions; removing it releases them and the queue.
+        let removed = self.hub.lock().clients.remove(&self.id).is_some();
+        if removed {
+            self.hub.counters.clients.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::SystemTime;
+
+    fn hub_with(limits: WsLimits) -> (Hub, EventBus<ChannelEvent>) {
+        let bus = EventBus::new();
+        let registry = ChannelRegistry::standard().with_channel("test.log", DropPolicy::DropOldest);
+        (Hub::new(bus.clone(), registry, limits), bus)
+    }
+
+    fn status(data: &str) -> ChannelEvent {
+        ChannelEvent::new("system.status", SystemTime::UNIX_EPOCH, data)
+    }
+
+    fn started(hub: &Hub) -> (ShutdownSignal, JoinHandle<()>) {
+        let shutdown = ShutdownSignal::new();
+        let handle = hub.start(&Handle::current(), &shutdown).unwrap();
+        (shutdown, handle)
+    }
+
+    async fn settle() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    #[tokio::test]
+    async fn a_subscribed_client_receives_the_events_of_its_channel_only() {
+        let (hub, bus) = hub_with(WsLimits::default());
+        let (shutdown, task) = started(&hub);
+        let client = hub.admit().unwrap();
+        client.subscribe("system.status").unwrap();
+        bus.publish(status("1"));
+        bus.publish(ChannelEvent::new("test.log", SystemTime::UNIX_EPOCH, "log"));
+        settle().await;
+        let first = client.queue().pop().unwrap();
+        assert_eq!(first.event.data(), "1");
+        assert!(client.queue().pop().is_none());
+        shutdown.trigger();
+        task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_new_subscriber_first_receives_the_snapshot_of_a_state_channel() {
+        let (hub, bus) = hub_with(WsLimits::default());
+        let (shutdown, task) = started(&hub);
+        bus.publish(status("old"));
+        bus.publish(status("current"));
+        settle().await;
+        let client = hub.admit().unwrap();
+        client.subscribe("system.status").unwrap();
+        let snapshot = client.queue().pop().unwrap();
+        assert_eq!(snapshot.event.data(), "current");
+        assert_eq!((snapshot.seq, snapshot.dropped), (1, 0));
+        bus.publish(status("next"));
+        settle().await;
+        assert_eq!(client.queue().pop().unwrap().event.data(), "next");
+        shutdown.trigger();
+        task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn stream_channels_have_no_snapshot() {
+        let (hub, bus) = hub_with(WsLimits::default());
+        let (shutdown, task) = started(&hub);
+        bus.publish(ChannelEvent::new(
+            "test.log",
+            SystemTime::UNIX_EPOCH,
+            "past",
+        ));
+        settle().await;
+        let client = hub.admit().unwrap();
+        client.subscribe("test.log").unwrap();
+        assert!(client.queue().pop().is_none());
+        shutdown.trigger();
+        task.await.unwrap();
+    }
+
+    #[test]
+    fn subscription_rules() {
+        let (hub, _) = hub_with(WsLimits {
+            max_subscriptions: 1,
+            ..WsLimits::default()
+        });
+        let client = hub.admit().unwrap();
+        assert_eq!(client.subscribe("no.such"), Err(WsError::UnknownChannel));
+        assert_eq!(
+            client.unsubscribe("system.status"),
+            Err(WsError::NotSubscribed)
+        );
+        client.subscribe("system.status").unwrap();
+        assert_eq!(
+            client.subscribe("system.status"),
+            Err(WsError::AlreadySubscribed)
+        );
+        assert_eq!(
+            client.subscribe("test.log"),
+            Err(WsError::SubscriptionLimit)
+        );
+        client.unsubscribe("system.status").unwrap();
+        client.subscribe("test.log").unwrap();
+        assert_eq!(client.subscription_count(), 1);
+    }
+
+    #[test]
+    fn the_connection_limit_is_enforced_and_a_place_frees_when_a_client_drops() {
+        let (hub, _) = hub_with(WsLimits {
+            max_connections: 2,
+            ..WsLimits::default()
+        });
+        let first = hub.admit().unwrap();
+        let _second = hub.admit().unwrap();
+        assert_eq!(hub.admit().err(), Some(Refusal::ConnectionLimit));
+        assert_eq!(hub.stats().clients_connected, 2);
+        assert_eq!(hub.stats().connections_refused, 1);
+        drop(first);
+        assert_eq!(hub.stats().clients_connected, 1);
+        assert!(hub.admit().is_ok());
+        assert_eq!(hub.stats().connections_accepted, 3);
+    }
+
+    #[tokio::test]
+    async fn dropping_a_client_releases_its_subscriptions_and_queue() {
+        let (hub, bus) = hub_with(WsLimits::default());
+        let (shutdown, task) = started(&hub);
+        let client = hub.admit().unwrap();
+        client.subscribe("system.status").unwrap();
+        let queue = Arc::downgrade(&client.queue);
+        assert!(queue.upgrade().is_some());
+        drop(client);
+        bus.publish(status("x"));
+        settle().await;
+        assert!(queue.upgrade().is_none());
+        assert!(hub.wait_idle(Duration::from_millis(100)).await);
+        shutdown.trigger();
+        task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_slow_client_does_not_change_what_another_receives() {
+        let (hub, bus) = hub_with(WsLimits {
+            queue_capacity: 4,
+            ..WsLimits::default()
+        });
+        let (shutdown, task) = started(&hub);
+        let slow = hub.admit().unwrap();
+        let fast = hub.admit().unwrap();
+        slow.subscribe("test.log").unwrap();
+        fast.subscribe("test.log").unwrap();
+        let mut seen = Vec::new();
+        for value in 0..100 {
+            bus.publish(ChannelEvent::new(
+                "test.log",
+                SystemTime::UNIX_EPOCH,
+                value.to_string(),
+            ));
+            settle_short().await;
+            while let Some(out) = fast.queue().pop() {
+                seen.push(out.event.data().to_owned());
+            }
+        }
+        assert_eq!(seen, (0..100).map(|v| v.to_string()).collect::<Vec<_>>());
+        assert_eq!(slow.queue().len(), 4);
+        assert_eq!(hub.stats().dropped_queue_full, 96);
+        shutdown.trigger();
+        task.await.unwrap();
+    }
+
+    async fn settle_short() {
+        tokio::time::sleep(Duration::from_millis(3)).await;
+    }
+
+    #[tokio::test]
+    async fn events_for_unregistered_channels_are_ignored() {
+        let (hub, bus) = hub_with(WsLimits::default());
+        let (shutdown, task) = started(&hub);
+        let client = hub.admit().unwrap();
+        client.subscribe("system.status").unwrap();
+        bus.publish(ChannelEvent::new(
+            "other.thing",
+            SystemTime::UNIX_EPOCH,
+            "x",
+        ));
+        settle().await;
+        assert!(client.queue().pop().is_none());
+        shutdown.trigger();
+        task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_hub_that_falls_behind_the_bus_counts_the_loss() {
+        let (hub, bus) = hub_with(WsLimits {
+            bus_capacity: 2,
+            ..WsLimits::default()
+        });
+        // Published before the hub runs: only the newest two fit.
+        for value in 0..10 {
+            bus.publish(status(&value.to_string()));
+        }
+        let (shutdown, task) = started(&hub);
+        settle().await;
+        assert_eq!(hub.stats().dropped_bus_overflow, 8);
+        let client = hub.admit().unwrap();
+        client.subscribe("system.status").unwrap();
+        assert_eq!(client.queue().pop().unwrap().event.data(), "9");
+        shutdown.trigger();
+        task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn no_connection_is_admitted_once_the_application_stops() {
+        let (hub, _) = hub_with(WsLimits::default());
+        let (shutdown, task) = started(&hub);
+        shutdown.trigger();
+        task.await.unwrap();
+        assert_eq!(hub.admit().err(), Some(Refusal::ShuttingDown));
+    }
+
+    #[tokio::test]
+    async fn the_hub_starts_once() {
+        let (hub, _) = hub_with(WsLimits::default());
+        let (shutdown, task) = started(&hub);
+        assert!(hub.start(&Handle::current(), &shutdown).is_none());
+        shutdown.trigger();
+        task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn waiting_for_idle_times_out_while_a_client_remains() {
+        let (hub, _) = hub_with(WsLimits::default());
+        let client = hub.admit().unwrap();
+        assert!(!hub.wait_idle(Duration::from_millis(30)).await);
+        drop(client);
+        assert!(hub.wait_idle(Duration::from_millis(30)).await);
+    }
+}

@@ -81,3 +81,43 @@ export interface ApiErrorBody {
     fields?: FieldProblem[];
   };
 }
+
+/** Data of the `system.status` channel: the state of the system and the uptime. */
+export interface SystemStatusData {
+  state: StateInfo;
+  uptimeSeconds: number;
+}
+
+/** Name of the first WebSocket channel. */
+export const SYSTEM_STATUS_CHANNEL = 'system.status';
+
+/**
+ * A message of a channel (`event` of the WebSocket protocol,
+ * `docs/architecture/api-conventions.md#messages`).
+ */
+export interface ChannelEvent<T = unknown> {
+  channel: string;
+  /** Increases by one per message of the channel on the connection. */
+  seq: number;
+  /** RFC 3339, UTC, millisecond precision: the moment the backend published it. */
+  time: string;
+  /** Updates of the channel this client lost since the previous message (slow client). */
+  dropped: number;
+  data: T;
+}
+
+/** The error object of an `error` message: the same as the REST error body. */
+export interface SocketServerError {
+  code: string;
+  class: string;
+  message: string;
+  requestId: string;
+  fields?: FieldProblem[];
+}
+
+/** What the server sends on the WebSocket. */
+export type ServerMessage =
+  | { type: 'subscribed'; id: string; channel: string }
+  | { type: 'unsubscribed'; id: string; channel: string }
+  | ({ type: 'event' } & ChannelEvent)
+  | { type: 'error'; id: string | null; error: SocketServerError };

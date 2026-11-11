@@ -1,0 +1,15 @@
+{
+  "channel": "system.status",
+  "data": {
+    "state": {
+      "reason": null,
+      "since": "2026-11-10T14:03:07.120Z",
+      "state": "Running"
+    },
+    "uptimeSeconds": 3725
+  },
+  "dropped": 0,
+  "seq": 1,
+  "time": "2026-11-10T14:03:07.120Z",
+  "type": "event"
+}

@@ -22,6 +22,20 @@ pub const ERROR_CODES: &[&str] = &[
     "api.headers_too_large",
     "api.internal_error",
     "api.listen_address_refused",
+    "api.ws_handshake_invalid",
+    "api.ws_connection_limit",
+    // The messages of the WebSocket protocol (`ws::WS_ERROR_CODES`).
+    "api.ws_malformed_message",
+    "api.ws_unknown_type",
+    "api.ws_unknown_channel",
+    "api.ws_binary_not_supported",
+    "api.ws_subscription_limit",
+    "api.ws_already_subscribed",
+    "api.ws_not_subscribed",
+    "api.ws_message_too_big",
+    "api.ws_too_many_violations",
+    "api.ws_field_required",
+    "api.ws_field_invalid",
 ];
 
 /// Errors of the Web API.
@@ -60,6 +74,12 @@ pub enum ApiError {
     /// The request headers are larger than the limit.
     #[error("the request headers exceed the size limit")]
     HeadersTooLarge,
+    /// The request is not a valid WebSocket upgrade.
+    #[error("the request is not a valid WebSocket handshake")]
+    WebSocketHandshakeInvalid,
+    /// The WebSocket connection limit is reached, or the application is stopping.
+    #[error("the WebSocket connection limit is reached")]
+    WebSocketConnectionLimit,
     /// Unexpected failure while serving the request.
     #[error("internal error while serving the request")]
     Internal,
@@ -88,6 +108,8 @@ impl ApiError {
             Self::HostNotAllowed => "api.host_not_allowed",
             Self::OriginNotAllowed => "api.origin_not_allowed",
             Self::HeadersTooLarge => "api.headers_too_large",
+            Self::WebSocketHandshakeInvalid => "api.ws_handshake_invalid",
+            Self::WebSocketConnectionLimit => "api.ws_connection_limit",
             Self::Internal => "api.internal_error",
             Self::ListenAddressRefused { .. } => "api.listen_address_refused",
         }
@@ -100,13 +122,16 @@ impl ApiError {
             Self::NotImplemented => ErrorClass::NotImplemented,
             Self::NotFound => ErrorClass::NotFound,
             Self::OriginNotAllowed => ErrorClass::NotPermitted,
-            Self::RequestTimeout => ErrorClass::TemporarilyUnavailable,
+            Self::RequestTimeout | Self::WebSocketConnectionLimit => {
+                ErrorClass::TemporarilyUnavailable
+            }
             Self::BodyTooLarge | Self::HeadersTooLarge => ErrorClass::ResourceLimitExceeded,
             Self::MethodNotAllowed
             | Self::UnsupportedMediaType
             | Self::MalformedBody
             | Self::PreconditionRequired
             | Self::HostNotAllowed
+            | Self::WebSocketHandshakeInvalid
             | Self::ListenAddressRefused { .. } => ErrorClass::InvalidInput,
             Self::Internal => ErrorClass::Internal,
         }
@@ -124,7 +149,10 @@ impl ApiError {
             Self::PreconditionRequired => StatusCode::PRECONDITION_REQUIRED,
             Self::HostNotAllowed => StatusCode::MISDIRECTED_REQUEST,
             Self::HeadersTooLarge => StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
-            Self::MalformedBody | Self::ListenAddressRefused { .. } => StatusCode::BAD_REQUEST,
+            Self::MalformedBody
+            | Self::WebSocketHandshakeInvalid
+            | Self::ListenAddressRefused { .. } => StatusCode::BAD_REQUEST,
+            Self::WebSocketConnectionLimit => StatusCode::SERVICE_UNAVAILABLE,
             Self::NotImplemented | Self::NotFound | Self::OriginNotAllowed | Self::Internal => {
                 status_for_class(self.class())
             }
@@ -144,6 +172,12 @@ impl ApiError {
             Self::HostNotAllowed => "The Host header is not allowed.",
             Self::OriginNotAllowed => "The Origin header is missing or not allowed.",
             Self::HeadersTooLarge => "The request headers are larger than the allowed size.",
+            Self::WebSocketHandshakeInvalid => {
+                "The request is not a valid WebSocket handshake for this endpoint."
+            }
+            Self::WebSocketConnectionLimit => {
+                "The server accepts no more WebSocket connections at this time."
+            }
             Self::Internal => crate::response::INTERNAL_MESSAGE,
             Self::ListenAddressRefused { .. } => {
                 "The listen address is not a loopback address and remote access without \
@@ -194,6 +228,8 @@ mod tests {
             ApiError::HostNotAllowed,
             ApiError::OriginNotAllowed,
             ApiError::HeadersTooLarge,
+            ApiError::WebSocketHandshakeInvalid,
+            ApiError::WebSocketConnectionLimit,
             ApiError::Internal,
             ApiError::ListenAddressRefused {
                 address: "0.0.0.0".parse().unwrap(),
@@ -221,7 +257,14 @@ mod tests {
             assert!(ERROR_CODES.contains(&error.code()), "{}", error.code());
             assert!(swr_core::is_valid_code("api", error.code()));
         }
-        assert_eq!(ERROR_CODES.len(), errors.len());
+        // The rest of the list is the codes of the WebSocket messages and their fields.
+        assert_eq!(
+            ERROR_CODES.len(),
+            errors.len() + crate::ws::WS_ERROR_CODES.len()
+        );
+        for code in crate::ws::WS_ERROR_CODES {
+            assert!(ERROR_CODES.contains(code), "{code}");
+        }
     }
 
     #[test]
@@ -237,6 +280,8 @@ mod tests {
             (ApiError::HostNotAllowed, 421),
             (ApiError::OriginNotAllowed, 403),
             (ApiError::HeadersTooLarge, 431),
+            (ApiError::WebSocketHandshakeInvalid, 400),
+            (ApiError::WebSocketConnectionLimit, 503),
             (ApiError::Internal, 500),
             (ApiError::NotImplemented, 501),
         ];

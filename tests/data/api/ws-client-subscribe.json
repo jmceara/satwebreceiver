@@ -1,0 +1,5 @@
+{
+  "channel": "system.status",
+  "id": "c1",
+  "type": "subscribe"
+}

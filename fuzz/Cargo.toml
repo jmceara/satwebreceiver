@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Fuzz targets (cargo-fuzz, nightly toolchain). Not a member of the workspace: it is built only
+# by `cargo fuzz`. Policy: docs/development/testing.md#rust-test-conventions.
+
+[package]
+name = "swr-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+swr-api = { path = "../crates/swr-api" }
+
+[[bin]]
+name = "ws_client_message"
+path = "fuzz_targets/ws_client_message.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

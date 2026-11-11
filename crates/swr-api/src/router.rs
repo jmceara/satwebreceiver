@@ -15,6 +15,7 @@ use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
 use crate::response::ApiFailure;
 use crate::system::{self, ApiContext};
+use crate::ws;
 
 /// Path of the system information endpoint.
 pub const SYSTEM_INFO_PATH: &str = "/api/v1/system/info";
@@ -30,6 +31,7 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
     let max_body = context.limits().max_body_bytes;
     Router::new()
         .route(SYSTEM_INFO_PATH, get(system::system_info))
+        .route(ws::WS_PATH, get(ws::upgrade))
         .merge(extra)
         .fallback(fallback)
         .layer(DefaultBodyLimit::max(max_body))

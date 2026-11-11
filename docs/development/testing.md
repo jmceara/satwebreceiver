@@ -62,7 +62,11 @@ and security.
 - **Fuzz targets** for every parser of over-the-air data (frames, packets, LRIT/HRIT headers) live in
   `fuzz/`, a `cargo-fuzz` project outside the workspace (nightly toolchain). They are not run in
   pull request CI; each parser task runs its target locally and records duration and result.
-  Crashes found become regression tests in the crate.
+  Crashes found become regression tests in the crate. Current target: `ws_client_message` (the
+  WebSocket incoming message parser of `swr-api`, task 025); it compiles (`cargo check --manifest-path
+  fuzz/Cargo.toml`) but was not run under libFuzzer, which needs the nightly toolchain and
+  `cargo-fuzz` not available when the task was executed. `crates/swr-api/tests/parser_fuzz.rs` runs the
+  same parser over generated hostile input on the stable toolchain in every test run.
 - **Performance tests** measure on the target platforms and are recorded, not asserted in CI
   (milestone M9).
 

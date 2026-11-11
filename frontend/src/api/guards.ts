@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { ApiErrorBody, FieldProblem, SystemInfo } from './types';
+import type {
+  ApiErrorBody,
+  FieldProblem,
+  ServerMessage,
+  StateInfo,
+  SystemInfo,
+  SystemStatusData,
+} from './types';
 import { STANDARD_STATE_NAMES } from './types';
 
 type Json = Record<string, unknown>;
@@ -75,4 +82,53 @@ export function isSystemInfo(value: unknown): value is SystemInfo {
     isText(value['architecture']) &&
     isTextOrNull(value['hardwareModel'])
   );
+}
+
+function isStateInfo(value: unknown): value is StateInfo {
+  if (!isObject(value)) {
+    return false;
+  }
+  const reason = value['reason'];
+  return (
+    isText(value['state']) &&
+    (STANDARD_STATE_NAMES as readonly string[]).includes(value['state']) &&
+    (reason === null || (isObject(reason) && isText(reason['code']) && isText(reason['message']))) &&
+    isText(value['since'])
+  );
+}
+
+/** Whether a parsed value is the data of the `system.status` channel. */
+export function isSystemStatusData(value: unknown): value is SystemStatusData {
+  return isObject(value) && isStateInfo(value['state']) && isCount(value['uptimeSeconds']);
+}
+
+/**
+ * Whether a parsed WebSocket text message has the shape of a server message. The data of an
+ * `event` is not inspected here: each subscriber checks the data of its own channel. Unknown extra
+ * fields are accepted.
+ */
+export function isServerMessage(value: unknown): value is ServerMessage {
+  if (!isObject(value)) {
+    return false;
+  }
+  switch (value['type']) {
+    case 'subscribed':
+    case 'unsubscribed':
+      return isText(value['id']) && isText(value['channel']);
+    case 'event':
+      return (
+        isText(value['channel']) &&
+        isCount(value['seq']) &&
+        isText(value['time']) &&
+        isCount(value['dropped']) &&
+        'data' in value
+      );
+    case 'error':
+      return (
+        (value['id'] === null || isText(value['id'])) &&
+        isApiErrorBody({ error: value['error'] })
+      );
+    default:
+      return false;
+  }
 }

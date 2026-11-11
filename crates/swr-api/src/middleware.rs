@@ -203,11 +203,14 @@ fn check(context: &ApiContext, request: &Request) -> Result<(), ApiError> {
         return Err(ApiError::HostNotAllowed);
     }
 
-    if matches!(
+    // The WebSocket handshake is a GET that changes state on the server side (it opens a
+    // connection a page can drive), so it needs the same `Origin` as a state-changing request.
+    if (matches!(
         *request.method(),
         Method::POST | Method::PUT | Method::PATCH | Method::DELETE
-    ) && !single_header(headers, &header::ORIGIN)
-        .is_some_and(|origin| context.access().origin_allowed(origin))
+    ) || request.uri().path() == crate::ws::WS_PATH)
+        && !single_header(headers, &header::ORIGIN)
+            .is_some_and(|origin| context.access().origin_allowed(origin))
     {
         return Err(ApiError::OriginNotAllowed);
     }

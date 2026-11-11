@@ -10,8 +10,8 @@ only the Web API and never reads files of the backend. Visual identity, componen
 Tool chain (task 019), design system (task 020), translation infrastructure (task 155), main layout
 (task 021) and navigation (task 022). The interface has the shell, the menu built from the module
 registry, and one `Not Implemented` screen per module; no module has real content yet. The REST client
-(task 024) is in `src/api/`; the WebSocket client (task 025) and the first content (task 023) are added
-by their tasks.
+(task 024) and the WebSocket client (task 025) are in `src/api/`; the first content is added by the
+module tasks (the dashboard, task 023, is the first).
 
 ## Tool chain
 
@@ -269,3 +269,38 @@ Task 024. `src/api/` is the only code that talks to the backend: components neve
   the binary on one version.
 - The production build does not inline assets as `data:` URIs (`assetsInlineLimit: 0`) because the
   backend's content security policy allows fonts only from the same origin.
+
+## WebSocket client
+
+Task 025. `src/api/socket.ts` is the only code that opens the WebSocket of the backend
+(`/api/v1/ws`; protocol, channels and limits in [swr-api.md](swr-api.md#websocket)). `socket` is the
+shared instance of the interface: one connection for all screens. Nothing connects at import time;
+the application calls `socket.connect()` when it needs real-time data (the first use is task 023).
+
+- **`createSocketClient(options)`** returns `{ connect, close, getState, onStateChange, subscribe,
+  subscribeSystemStatus }`. `subscribe(channel, accept, subscriber)` takes a type guard for the data
+  of the channel and a subscriber `{ onEvent, onStale?, onError? }`, and returns the function that
+  unsubscribes. Several subscribers of one channel share one subscription of the connection; a
+  late subscriber receives the last event at once. A message whose data fails the guard is ignored.
+- **Connection state** (`ConnectionState`): `closed` (before `connect()` and after `close()`),
+  `connecting` (first attempt), `open`, `reconnecting` (connection lost or attempt failed; a new
+  attempt is scheduled or in progress). `onStateChange` notifies every change. The indicator
+  presented to the operator belongs to task 026.
+- **Reconnection**: the delay before retry *n* is `min(500 ms × 2ⁿ, 30 s)` reduced by a random share
+  of up to 50 % (`reconnectDelay`, `DEFAULT_BACKOFF`). The counter starts over after the connection
+  stayed open for 10 s, so a server that accepts and drops at once does not reset the delays.
+- **Subscriptions are state.** They are sent again on every new connection. Nothing is queued while
+  the connection is down: a subscribe or unsubscribe made then only changes the local state.
+- **Stale data**: when an open connection is lost (or `close()` is called), every subscriber receives
+  `onStale()` and the last event of each channel is forgotten. After reconnecting, the server sends
+  the current value of a state channel first.
+- **Server errors** of a subscribe request (unknown channel, subscription limit) reach the subscribers
+  of that channel through `onError`.
+- **Development proxy**: the `/api` entry of `vite.config.ts` has `ws: true`, so the WebSocket
+  goes through the same proxy and origin as the REST calls.
+- **Tests** (`src/api/socket.test.ts`, simulated socket and fake timers): state transitions,
+  subscribe and unsubscribe messages, shared subscriptions, late subscriber, guard filtering,
+  resubscription after reconnecting, backoff growth, maximum delay and jitter bounds, reset after a
+  stable connection, stale notification, server errors, `close()` and no queuing while disconnected.
+  They run without a backend; against the real server the endpoint is covered by
+  `crates/swr-api/tests/websocket.rs`.

@@ -2,12 +2,12 @@
 
 //! Web API (layer 4).
 //!
-//! Exclusive resource: the HTTP listener (the WebSocket endpoint is added by task 025).
+//! Exclusive resource: the HTTP listener (the WebSocket endpoint is served on the same listener).
 //!
 //! The only crate that knows HTTP. Delivered: the server and its lifecycle, the API conventions
 //! (`/api/v1`, error format, request identifiers), request limits, security headers and
-//! host/origin checks, the system information endpoint, and the web interface embedded in the
-//! binary.
+//! host/origin checks, the system information endpoint, the web interface embedded in the
+//! binary, and the WebSocket endpoint with its channels (`system.status` first).
 
 mod access;
 mod assets;
@@ -19,6 +19,7 @@ mod response;
 mod router;
 mod server;
 mod system;
+mod ws;
 
 pub use access::{AccessPolicy, ListenPlan, UNAUTHENTICATED_REMOTE_REASON, client_allowed, plan};
 pub use assets::{Asset, AssetSource, EmbeddedAssets};
@@ -26,11 +27,23 @@ pub use error::{ApiError, ERROR_CODES, status_for_class};
 pub use json::JsonBody;
 pub use limits::{
     ApiLimits, DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_HEADER_BYTES, DEFAULT_REQUEST_TIMEOUT,
+    DEFAULT_WS_BUS_CAPACITY, DEFAULT_WS_CLOSE_TIMEOUT, DEFAULT_WS_MAX_CONNECTIONS,
+    DEFAULT_WS_MAX_MESSAGE_BYTES, DEFAULT_WS_MAX_SUBSCRIPTIONS, DEFAULT_WS_MAX_VIOLATIONS,
+    DEFAULT_WS_PING_INTERVAL, DEFAULT_WS_PONG_TIMEOUT, DEFAULT_WS_QUEUE_CAPACITY,
+    DEFAULT_WS_SHUTDOWN_TIMEOUT, DEFAULT_WS_STATUS_INTERVAL, DEFAULT_WS_VIOLATION_WINDOW,
+    DEFAULT_WS_WRITE_TIMEOUT, WsLimits,
 };
 pub use response::{ApiFailure, RequestId};
 pub use router::{SYSTEM_INFO_PATH, router};
 pub use server::ApiServer;
-pub use system::{ApiContext, Clock, SystemClock, SystemInfo, SystemStatus, format_time};
+pub use system::{
+    ApiContext, Clock, SystemClock, SystemInfo, SystemStatus, SystemStatusData, format_time,
+};
+pub use ws::{
+    ChannelRegistry, ChannelSpec, ClientMessage, DropPolicy, FieldProblem, Hub, MAX_ID_CHARS,
+    Rejected, SYSTEM_STATUS_CHANNEL, WS_ERROR_CODES, WS_PATH, WsError, WsStats,
+    is_valid_channel_name, parse_client_message,
+};
 
 use swr_core::{ModuleDescriptor, StandardState};
 

@@ -48,6 +48,7 @@ fn context_for(plan: &crate::ListenPlan) -> ApiContext {
         UNIX_EPOCH,
         Arc::new(MemoryAssets::sample()),
         plan.access().clone(),
+        swr_core::EventBus::new(),
     )
 }
 

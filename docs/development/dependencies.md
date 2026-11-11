@@ -24,7 +24,10 @@ Rows marked "later phase" are pinned now and added by the task named.
 | Crate | Version | License | Purpose | Features |
 |---|---|---|---|---|
 | `tokio` | 1.54.1 | MIT | Async runtime for I/O and API ([threading](../architecture/threading.md)) | `rt-multi-thread`, `macros`, `net`, `signal`, `time`, `sync` (workspace); `fs` when first used; `io-util` in `swr-api` tests |
-| `axum` | 0.8.9 | MIT | HTTP server (task 024); WebSocket (task 025) | `http1`, `tokio` (default features off); `ws` added by task 025 |
+| `axum` | 0.8.9 | MIT | HTTP server (task 024); WebSocket (task 025) | `http1`, `tokio`, `ws` (default features off). `ws` adds `tokio-tungstenite` 0.29.0 and `tungstenite` 0.29.0 (MIT), `sha1` 0.10.7 and `base64` 0.22.1 (MIT OR Apache-2.0), `rand` 0.9.5, `data-encoding` 2.11.1 and small RustCrypto/support crates; 23 crates in all, every license permissive (`cargo deny check` passes) |
+| `tokio-tungstenite` | 0.29.0 | MIT | WebSocket **test client** of `swr-api` (dev-dependency only; the same version axum's `ws` feature already brings) | `handshake` (default features off) |
+| `futures-util` | 0.3.34 | MIT OR Apache-2.0 | `SinkExt` and `StreamExt` for the test client (dev-dependency only; already in the graph through axum) | `std`, `sink` |
+| `libfuzzer-sys` | 0.4.13 | MIT OR Apache-2.0 OR NCSA | libFuzzer wrapper of the fuzz targets in `fuzz/` (task 025). Only in the `fuzz/` project, which is outside the workspace and built by `cargo fuzz` on the nightly toolchain; it never reaches a released binary | default |
 | `tower` | 0.5.3 | MIT | `ServiceExt::oneshot` to drive the router in the `swr-api` contract tests (dev-dependency only) | `util` |
 | `tower-http` | 0.7.1 | MIT | **Not adopted by task 024**: the request identifier, duration limit, header checks and security headers are 200 lines of middleware in `swr-api` and the body limit is axum's `DefaultBodyLimit`; the crate stays recorded for a later need (for example compression) | — |
 | `serde` | 1.0.229 | MIT OR Apache-2.0 | Serialization of the API bodies (`swr-api`) | `derive` |
@@ -64,6 +67,8 @@ verification build has 160 crates, all under permissive licenses compatible with
   (`hash_password(password)`).
 - Not adopted for Phases 1–3: `anyhow` (typed errors are enough), `clap` and `uuid` (no need identified
   in the module contracts; added by the task that needs them, after evaluation).
+
+Task 025 notes: the WebSocket server is the one of Axum (ADR-004), so no separate WebSocket crate is a production dependency; its size limits (`max_message_size`, `max_frame_size`) are enforced by the transport before a payload is buffered. The test client is `tokio-tungstenite` used through `client_async` over a `TcpStream` the test opens, plus raw TCP clients for the cases a conforming client cannot produce (a client that never reads or answers). No property-test or mocking crate was added: the parser is also exercised by a deterministic generator in the normal test run (seed printed) and by the libFuzzer target. `libfuzzer-sys` carries C++ code (libFuzzer) but is built only for fuzzing. `cargo deny check` accepts the added graph (checked 2026-11-11).
 
 Task 024 notes: `axum` is used without its `json`, `query`, `form` and `tracing` features (bodies are read as bytes and parsed with `serde_json`, so no parser error text can reach a response). `rust-embed` replaces `include_dir`/hand-written embedding: it gives content types and a name lookup that cannot escape the embedded set. `sysinfo` is called only at startup and through `System::name`, `System::os_version` and `Product::name`; on Linux the hardware model is read from the device tree and the DMI table directly, because the board model of a Raspberry Pi is only in the device tree. `cargo deny check` accepts the added graph (all permissive licenses; checked 2026-11-11).
 

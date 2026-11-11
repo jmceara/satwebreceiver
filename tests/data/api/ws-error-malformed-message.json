@@ -1,0 +1,17 @@
+{
+  "error": {
+    "class": "invalid_input",
+    "code": "api.ws_malformed_message",
+    "fields": [
+      {
+        "code": "api.ws_field_invalid",
+        "field": "channel",
+        "message": "This field is not valid."
+      }
+    ],
+    "message": "The message is not a valid request.",
+    "requestId": "01JC9W4M7Q2V8X1N3K5T6Y0ZAB"
+  },
+  "id": "c3",
+  "type": "error"
+}

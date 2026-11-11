@@ -7,7 +7,8 @@ knows HTTP. General format of the API: [api-conventions.md](../architecture/api-
 
 Serves the REST API and the web interface over HTTP, enforces the request limits and the network
 rules of [network-security.md](../security/network-security.md), and maps the errors of the modules to
-the error format of the conventions. The WebSocket endpoint is added by task 025.
+the error format of the conventions. It also serves the WebSocket endpoint, with its channels, its
+per-client queues and its limits (task 025).
 
 ## Layer and allowed dependencies
 
@@ -16,14 +17,14 @@ Layer 4. May depend on: `swr-core`, `swr-config`, `swr-storage`, `swr-logging`, 
 
 ## Exclusive resource
 
-The HTTP listener (and, from task 025, the WebSocket endpoint on the same listener).
+The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 ## Current state
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
-the system information endpoint and the embedded web interface (task 024). Not delivered: the
-WebSocket endpoint (025), authentication (116–118), REST security hardening (119), rate limiting (121),
-HTTPS and proxy use (124), every other endpoint.
+the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
+the `system.status` channel (task 025). Not delivered: authentication (116–118, 120), REST security
+hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
 
 ## Server
 
@@ -47,7 +48,8 @@ services, so it stops first.
   is not a runtime thread.
 - **Threads.** Handlers run on the Tokio workers and do no blocking work: they read data cached at
   startup (platform identification) or kept in memory (`SystemStatus`). Nothing in the crate touches
-  the reception paths.
+  the reception paths. Besides the listener, the server starts the task of the WebSocket hub and the
+  publisher of `system.status`; both end with the shutdown signal.
 
 ## Request pipeline
 
@@ -123,6 +125,133 @@ A value the platform does not report is `null`; nothing is inferred (a Raspberry
 from `aarch64`). Samples shared with the frontend tests: `tests/data/api/system-info.json` and
 `system-info-absent-values.json`.
 
+## WebSocket
+
+Task 025. Message format and close codes: [api-conventions.md](../architecture/api-conventions.md#websocket).
+The code is in `src/ws/`; it is the only place that knows the protocol. Producers know only the event
+bus ([swr-core.md](swr-core.md#event-bus)); the hub forwards.
+
+### Endpoint
+
+`GET /api/v1/ws` (upgrade), on the listener of the REST API. It goes through the same layers: the
+`Host` check, the header size limit and, for the handshake, the `Origin` check (an `Origin` with the
+`http` scheme and an allowed host is **required**; otherwise `403 api.origin_not_allowed`). Refusals
+before the upgrade use the error format of the REST API:
+
+| Situation | Status | Code |
+|---|---|---|
+| Not a valid upgrade request (no `Upgrade`, wrong version, no key…) | 400 | `api.ws_handshake_invalid` |
+| `Origin` missing or not allowed | 403 | `api.origin_not_allowed` |
+| `Host` not allowed | 421 | `api.host_not_allowed` |
+| Connection limit reached, or the application is stopping | 503 | `api.ws_connection_limit` |
+
+The handshake has one place for the authentication step (`authorize_handshake` in `src/ws/mod.rs`):
+task 120 validates the session there, before the upgrade, and answers 401/403 without any change to
+the message protocol. Until then the endpoint is public, like every endpoint.
+
+### Messages
+
+JSON text frames, an object with `type`. Client to server: `subscribe` and `unsubscribe` (fields
+`id`, `channel`, optional `params`). Server to client: `subscribed`, `unsubscribed`, `event` and
+`error`. The tables of the conventions apply; decisions where they left a detail open:
+
+- `id` is a text of 1 to 64 characters without control characters; the answer repeats it. Unknown
+  fields in a request are ignored.
+- `params` must be an object when present. No channel of this version takes parameters, so a non-empty
+  `params` is refused as an invalid field.
+- Every valid request gets exactly one answer: `subscribed`/`unsubscribed`, or `error` with the same
+  `id`. An `error` for a message with no usable `id` carries `"id": null`. The `error` object is the
+  one of the REST API (`code`, `class`, `message`, `requestId`, `fields` for invalid fields);
+  `requestId` is the request identifier of the handshake of the connection, which is also in the log.
+- Binary frames from the client are refused with `api.ws_binary_not_supported`.
+- Samples: `tests/data/api/ws-*.json`, verified by the backend and read by the frontend tests.
+
+### Channels
+
+Names: `<area>.<subject>[.<more>]`, two to five segments of lowercase letters, digits, `-` and `_`
+(at most 32 characters per segment, 64 in all). A subscription to a name the server does not offer is
+refused (`api.ws_unknown_channel`). Channel names are a stable contract.
+
+| Channel | Data | Rate | Drop policy |
+|---|---|---|---|
+| `system.status` | `{"state": {"state", "reason", "since"}, "uptimeSeconds"}`: the standard state of the system (the same object as `state` of `GET /api/v1/system/info`) and the uptime, from the same source | On every change of the state (at most 4 per second) and every 5 s otherwise (`status_interval`) | `Latest`, snapshot on subscription |
+
+Measured values only: no demonstration or random data.
+
+### Delivery and drop policy
+
+```
+producer → EventBus (swr-core) → hub task → queue of client A → connection A → socket A
+                                          → queue of client B → connection B → socket B
+```
+
+- Producers publish to the event bus and never wait. The hub is its subscriber (queue of 256 events).
+  It pushes each event into the queue of every client subscribed to the channel; pushing never blocks.
+- Each client has **one outgoing queue of 64 messages**. When it is full the update is dropped for that
+  client alone and counted. The connection task writes from the queue; a client that stops reading
+  fills only its own queue.
+- The policy belongs to the channel:
+  - `Latest` (state-like channels such as `system.status`): the newest value **replaces** the value of
+    the same channel the client has not received yet, so a client that catches up sees the current state,
+    and the queue holds at most one message per channel. On subscription the client first receives the
+    last published value (the snapshot).
+  - `DropOldest` (stream-like channels such as the logs of task 156): messages wait in order; when the
+    queue is full the oldest message of that client is dropped. No snapshot.
+- `seq` is assigned when a message is written, so it increases by one with no gap; `dropped` counts the
+  updates of the channel this client lost since its previous message of the channel (replaced, or
+  displaced from a full queue). A message queued for a channel is discarded when the client
+  unsubscribes.
+- A write that does not complete within the write timeout (30 s) closes the connection: the client
+  does not read. Until then it costs its queue and nothing else.
+- Memory is bounded: the bus queue, the 64-message queue per client, one counter pair per subscribed
+  channel (at most 32), and the transport buffers (the write buffer is limited to 1 MiB).
+
+### Limits
+
+Defined in one place, `WsLimits` inside `ApiLimits` (`src/limits.rs`), with the values below; task 027
+makes them configurable.
+
+| Limit | Value | Effect when exceeded |
+|---|---|---|
+| Incoming message and frame | 16 KiB | Close with 1009 (the transport refuses it before reading the payload) |
+| Simultaneous connections | 16 | Handshake refused with 503 `api.ws_connection_limit` |
+| Subscriptions per client | 32 | `error` `api.ws_subscription_limit`; the connection stays |
+| Outgoing queue per client | 64 messages | Drop per the policy of the channel |
+| Queue between bus and hub | 256 events | Oldest events dropped and counted |
+| Invalid messages | 5 within 60 s | `error` `api.ws_too_many_violations`, then close with 1008 |
+| Ping interval / silence timeout | 20 s / 60 s | Connection dropped when no frame of any kind arrives for 60 s |
+| Write of one frame | 30 s | Connection dropped (the client does not read) |
+| Wait for the client's close frame | 2 s | The connection is dropped |
+| Wait for the clients at shutdown | 5 s | The connections are dropped; a warning is logged |
+| Period of `system.status` | 5 s | — |
+
+An *invalid message* is a message that is not a valid request: not JSON or not an object, a missing or
+bad field, an unknown `type`, an unknown or malformed channel, or a binary frame. A valid request that
+cannot be honored (limit, already subscribed, not subscribed) is answered with its error and does not
+count.
+
+### Disconnection and shutdown
+
+- Any end of a connection (close frame, reset, timeout, error) releases its subscriptions and its queue:
+  the connection task owns the client, and the client removes itself from the hub when it drops.
+- The server pings every 20 s; any frame from the client (a pong included) shows that it is alive.
+- On shutdown the new handshakes are refused (503), every connection receives a close frame with 1001
+  and is given 2 s to answer, and `stop` waits (at most 5 s) until every client is gone. Upgraded
+  connections are not tracked by the HTTP server, so the hub does the waiting. The WebSocket clients are
+  closed before the reception modules stop ([threading.md](../architecture/threading.md#shutdown-order)).
+
+### Counters
+
+`ApiContext::hub().stats()` returns `WsStats` for the monitoring module (task 031): `clients_connected`
+(gauge), `connections_accepted`, `connections_refused`, `messages_sent`, `invalid_messages` and the
+updates dropped per reason: `dropped_queue_full`, `dropped_replaced`, `dropped_bus_overflow`.
+
+### Log
+
+Category `Network`: connection limit refusals (`information`), the opening and closing of a connection
+with the reason and duration (`debug`). Category `Security`: a connection closed for repeated invalid
+messages (`warning`). Messages and their data are never logged.
+
 ## Web interface
 
 The files of `frontend/dist/` are embedded in the binary at build time (`rust-embed`, with
@@ -166,6 +295,20 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `api.headers_too_large` | `resource_limit_exceeded` | 431 | Request target and headers over the limit |
 | `api.internal_error` | `internal` | 500 | Unexpected failure while serving a request |
 | `api.listen_address_refused` | `invalid_input` | — | Startup: non-loopback address without the opt-in (exit code 3) |
+| `api.ws_handshake_invalid` | `invalid_input` | 400 | The request to `/api/v1/ws` is not a valid WebSocket upgrade |
+| `api.ws_connection_limit` | `temporarily_unavailable` | 503 | Connection limit reached, or the application is stopping |
+| `api.ws_malformed_message` | `invalid_input` | — | WebSocket message not a valid request; `fields` lists the problems |
+| `api.ws_unknown_type` | `invalid_input` | — | WebSocket message with an unknown `type` |
+| `api.ws_unknown_channel` | `not_found` | — | No channel with this name |
+| `api.ws_binary_not_supported` | `invalid_input` | — | Binary frame from a client |
+| `api.ws_subscription_limit` | `resource_limit_exceeded` | — | The client has as many subscriptions as allowed |
+| `api.ws_already_subscribed` | `conflict` | — | Already subscribed to the channel |
+| `api.ws_not_subscribed` | `not_found` | — | Not subscribed to the channel |
+| `api.ws_message_too_big` | `resource_limit_exceeded` | — | Incoming message over the limit (the connection closes with 1009) |
+| `api.ws_too_many_violations` | `resource_limit_exceeded` | — | Repeated invalid messages (the connection closes with 1008) |
+| `api.ws_field_required`, `api.ws_field_invalid` | — | — | Codes of the field problems in `fields` of `api.ws_malformed_message` |
+
+Codes without a status are sent in `error` messages of the WebSocket, not in HTTP responses.
 
 ## Tests
 
@@ -182,6 +325,24 @@ fixed by the conventions; `ApiError::status()` is their single source.
   malformed and oversized bodies; request duration limit; listen rules; one test over a real loopback
   socket on a free port; graceful stop with a request in flight; busy port; a client outside the
   allowed networks has its connection closed.
+- **WebSocket** (`tests/websocket.rs`, real loopback connections with a WebSocket client and raw TCP
+  clients): subscribe, receive the snapshot and the periodic and on-change `system.status`, unsubscribe;
+  only the subscribed channels arrive; unknown channel, malformed and binary messages get the error and
+  the connection stays; repeated violations close with 1008 and valid refused requests do not count;
+  a message over 16 KiB closes with 1009 and one just under it is accepted; the connection limit refuses
+  at the handshake and frees a place when a client leaves; the subscription limit; `Origin`, `Host` and
+  non-upgrade handshakes; a client that stops reading does not delay another client, its updates are
+  dropped and counted and it is closed by the write timeout; an abrupt close releases the client; the
+  keep-alive timeout closes a silent connection while a client that answers stays; shutdown closes every
+  client with 1001 and does not wait forever for one that ignores the close; a state-like channel gives
+  a slow client the newest value; the messages match the shared samples.
+- **Units** of the WebSocket (`src/ws/`): validation of every field, sizes and nesting; channel names;
+  the queue (order, `Latest` replacement, `DropOldest` displacement, capacity never exceeded, counters,
+  `dropped` reported once, a push before the wait is not lost); the hub (routing, snapshot, limits,
+  release on drop, bus overflow, single start, no admission after shutdown); the violation window.
+- **Parser fuzzing** (`tests/parser_fuzz.rs`): 60 000 random and mutated inputs and hostile structures
+  from a fixed seed in the normal test run, plus the libFuzzer target
+  `fuzz/fuzz_targets/ws_client_message.rs` ([testing.md](../development/testing.md#rust-test-conventions)).
 - Process level (`crates/app/tests/process.rs`): the binary serves the API on the configured port and
   releases it on stop, refuses a non-loopback address (exit 3), fails on a busy port (exit 4) and starts
   in `Warning` with the opt-in.

@@ -1,0 +1,10 @@
+{
+  "error": {
+    "class": "not_found",
+    "code": "api.ws_unknown_channel",
+    "message": "There is no channel with this name.",
+    "requestId": "01JC9W4M7Q2V8X1N3K5T6Y0ZAB"
+  },
+  "id": "c2",
+  "type": "error"
+}

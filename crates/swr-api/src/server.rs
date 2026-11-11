@@ -36,6 +36,8 @@ pub struct ApiServer {
 struct Running {
     runtime: Handle,
     task: JoinHandle<()>,
+    /// The hub's forwarding task and the publisher of `system.status`.
+    background: Vec<JoinHandle<()>>,
     shutdown: ShutdownSignal,
     local_addr: SocketAddr,
 }
@@ -106,6 +108,14 @@ impl Service for ApiServer {
                 swr_logging::network!(error, %error, "the HTTP server stopped with an error");
             }
         });
+        // The hub forwards the bus to the clients; the publisher feeds `system.status`. Both end
+        // when the shutdown signal triggers, and so do the clients.
+        let mut background = Vec::new();
+        background.extend(self.context.hub().start(&runtime, &shutdown));
+        background.push(runtime.spawn(crate::ws::publish_system_status(
+            self.context.clone(),
+            shutdown.clone(),
+        )));
         swr_logging::network!(
             info,
             address = %local_addr,
@@ -115,6 +125,7 @@ impl Service for ApiServer {
         self.running = Some(Running {
             runtime,
             task,
+            background,
             shutdown,
             local_addr,
         });
@@ -122,12 +133,34 @@ impl Service for ApiServer {
     }
 
     fn stop(&mut self) {
-        let Some(running) = self.running.take() else {
+        let Some(Running {
+            runtime,
+            task,
+            background,
+            shutdown,
+            ..
+        }) = self.running.take()
+        else {
             return;
         };
-        running.shutdown.trigger();
+        shutdown.trigger();
         // Requests in flight finish; the composition root bounds the wait.
-        let _ = running.runtime.block_on(running.task);
+        let hub = self.context.hub().clone();
+        let timeout = hub.limits().shutdown_timeout;
+        runtime.block_on(async {
+            let _ = task.await;
+            for task in background {
+                let _ = task.await;
+            }
+            // The WebSocket clients get their close frame (1001) from their own tasks; they are
+            // not tracked by the HTTP server once upgraded, so wait for them here.
+            if !hub.wait_idle(timeout).await {
+                swr_logging::network!(
+                    warn,
+                    "WebSocket clients did not close in time; the connections are dropped"
+                );
+            }
+        });
         swr_logging::network!(info, "stopped listening");
     }
 }

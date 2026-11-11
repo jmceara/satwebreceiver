@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The channels clients can subscribe to: their names and their drop policy. Channel names are a
+//! stable contract (`docs/architecture/api-conventions.md#channels`).
+
+use std::sync::Arc;
+
+/// Name of the first channel: system state and uptime.
+pub const SYSTEM_STATUS_CHANNEL: &str = "system.status";
+
+/// Longest channel name, in characters.
+const MAX_CHANNEL_CHARS: usize = 64;
+/// Longest segment of a channel name, in characters.
+const MAX_SEGMENT_CHARS: usize = 32;
+/// Most segments of a channel name.
+const MAX_SEGMENTS: usize = 5;
+
+/// Whether `name` is a well-formed channel name: `<area>.<subject>[.<more>]`, two to five
+/// dot-separated segments of lowercase letters, digits, `-` and `_`.
+#[must_use]
+pub fn is_valid_channel_name(name: &str) -> bool {
+    if name.len() > MAX_CHANNEL_CHARS {
+        return false;
+    }
+    let mut segments = 0;
+    for segment in name.split('.') {
+        segments += 1;
+        let plain = !segment.is_empty()
+            && segment.len() <= MAX_SEGMENT_CHARS
+            && segment
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_'));
+        if !plain {
+            return false;
+        }
+    }
+    (2..=MAX_SEGMENTS).contains(&segments)
+}
+
+/// What a client that cannot keep up loses on a channel. The policy belongs to the channel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropPolicy {
+    /// State-like channel: the newest value replaces the one the client has not received yet, so
+    /// a client that catches up sees the current state and the queue holds at most one message of
+    /// the channel. A snapshot is sent on subscription.
+    Latest,
+    /// Stream-like channel (logs): messages queue in order and, when the queue of the client is
+    /// full, the oldest message of the client is dropped. No snapshot.
+    DropOldest,
+}
+
+/// A channel the server offers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelSpec {
+    name: Arc<str>,
+    policy: DropPolicy,
+}
+
+impl ChannelSpec {
+    /// A channel with the given name and policy.
+    #[must_use]
+    pub fn new(name: &str, policy: DropPolicy) -> Self {
+        Self {
+            name: Arc::from(name),
+            policy,
+        }
+    }
+
+    /// The channel name.
+    #[must_use]
+    pub fn name(&self) -> &Arc<str> {
+        &self.name
+    }
+
+    /// The drop policy.
+    #[must_use]
+    pub fn policy(&self) -> DropPolicy {
+        self.policy
+    }
+}
+
+/// The channels the server offers. A subscription to any other name is refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelRegistry {
+    channels: Vec<ChannelSpec>,
+}
+
+impl ChannelRegistry {
+    /// The channels of this version: `system.status`.
+    #[must_use]
+    pub fn standard() -> Self {
+        Self {
+            channels: vec![ChannelSpec::new(SYSTEM_STATUS_CHANNEL, DropPolicy::Latest)],
+        }
+    }
+
+    /// The registry with one more channel; a name already present keeps its first definition.
+    /// The name must be well formed.
+    #[must_use]
+    pub fn with_channel(mut self, name: &str, policy: DropPolicy) -> Self {
+        if is_valid_channel_name(name) && self.get(name).is_none() {
+            self.channels.push(ChannelSpec::new(name, policy));
+        }
+        self
+    }
+
+    /// The channel with this exact name.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&ChannelSpec> {
+        self.channels.iter().find(|c| &*c.name == name)
+    }
+
+    /// Every channel.
+    #[must_use]
+    pub fn channels(&self) -> &[ChannelSpec] {
+        &self.channels
+    }
+}
+
+impl Default for ChannelRegistry {
+    fn default() -> Self {
+        Self::standard()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn well_formed_names() {
+        for ok in [
+            "system.status",
+            "devices.rtl-sdr_0.status",
+            "spectrum.0a1b",
+            "a.b.c.d.e",
+        ] {
+            assert!(is_valid_channel_name(ok), "{ok}");
+        }
+    }
+
+    #[test]
+    fn malformed_names() {
+        let long_segment = format!("a.{}", "x".repeat(33));
+        let long_name = format!("{}.{}", "x".repeat(32), "y".repeat(32));
+        for bad in [
+            "",
+            "system",
+            ".status",
+            "system.",
+            "system..status",
+            "System.Status",
+            "system.status ",
+            "system/status",
+            "system.sta tus",
+            "a.b.c.d.e.f",
+            "sýstem.status",
+            "system.status\n",
+            "system.status\u{0}",
+            "<b>.x",
+            long_segment.as_str(),
+            long_name.as_str(),
+        ] {
+            assert!(!is_valid_channel_name(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_standard_registry_offers_the_system_status_channel() {
+        let registry = ChannelRegistry::standard();
+        assert_eq!(registry.channels().len(), 1);
+        let spec = registry.get("system.status").unwrap();
+        assert_eq!(spec.policy(), DropPolicy::Latest);
+        assert_eq!(&**spec.name(), "system.status");
+        assert!(registry.get("system.other").is_none());
+    }
+
+    #[test]
+    fn extra_channels_are_added_once_and_only_when_well_formed() {
+        let registry = ChannelRegistry::standard()
+            .with_channel("test.log", DropPolicy::DropOldest)
+            .with_channel("test.log", DropPolicy::Latest)
+            .with_channel("Bad Name", DropPolicy::Latest);
+        assert_eq!(registry.channels().len(), 2);
+        assert_eq!(
+            registry.get("test.log").unwrap().policy(),
+            DropPolicy::DropOldest
+        );
+    }
+}
