@@ -39,9 +39,20 @@ Licenses verified on 2026-11-10 in the official repositories. Reverify when inco
 | libiio (`analogdevicesinc/libiio`) | LGPL-2.1 | PlutoSDR driver | Prefer dynamic linking |
 | SoapySDR (`pothosware/SoapySDR`) | BSL-1.0 | Optional driver | Device modules have their own licenses |
 | `fearp/laravel-fearp-theme` theme | MIT (declared) | Interface tokens and styles | Confirm the holder and the license text; keep the notice when porting |
-| Sora, Manrope, JetBrains Mono fonts | To be confirmed (distributed as open fonts) | Typography | Verify the license of each font when incorporating |
+| Sora, Manrope, JetBrains Mono fonts | OFL-1.1 (declared by the `@fontsource` packages) | Typography | Confirm against the upstream font repositories when incorporating (task 009) |
 
-DSP libraries and other dependencies enter this inventory when they are chosen (task 003).
+### Libraries
+
+Rust crates and frontend packages are listed, with version and license, in
+[../development/dependencies.md](../development/dependencies.md) (verified 2026-11-10). Summary:
+
+| Group | Licenses | Notes |
+|---|---|---|
+| Rust crates (direct and transitive, 160 in the verification build) | MIT, Apache-2.0, Unlicense, Zlib, BSD-2-Clause, BSD-3-Clause, BSL-1.0, Unicode-3.0 | All compatible with GPL-3.0-or-later |
+| SQLite (bundled by `rusqlite`) | Public domain | Compiled into the binary |
+| Frontend runtime packages | MIT, ISC | Bundled into the embedded frontend |
+| `@fontsource` font packages | OFL-1.1 | Fonts redistributed with the binary; keep the license text (task 009) |
+| Frontend development tools | MIT, Apache-2.0 | Not distributed |
 
 ## Official documentation and data
 

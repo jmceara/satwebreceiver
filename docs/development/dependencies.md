@@ -1,0 +1,140 @@
+# Dependencies
+
+Pinned toolchain and libraries of the project, with the evaluation required by
+[standards.md](standards.md#dependencies). Decision basis: [ADR-004](../architecture/decisions/ADR-004-technology-stack.md).
+License inventory: [../compliance/licensing.md](../compliance/licensing.md).
+
+Versions, licenses and minimum Rust versions were read from crates.io and the npm registry on
+**2026-11-10**. A dependency enters a manifest only in the task that first uses it, at the version
+below; a version change happens in a dedicated task that updates this page.
+
+## Toolchain
+
+| Tool | Version | Note |
+|---|---|---|
+| Rust | stable channel; **MSRV 1.95** (`rust-version = "1.95"`) | Edition 2024. MSRV set by `sysinfo` 0.40. Verified with 1.99.1 and 1.95; 1.94 rejected by Cargo |
+| MSVC (Windows) | Visual Studio 2022 Build Tools 17.14, C++ workload | Needed for the `x86_64-pc-windows-msvc` target and for bundled C code |
+| Node.js | **24 LTS** (`engines.node >= 24.15`) | Build time only. Verified with 24.19.0. `jsdom` 31 requires `^24.15.0` |
+| npm | 11 (bundled with Node.js 24) | `package-lock.json` committed |
+
+## Backend (Phases 1–3)
+
+Rows marked "later phase" are pinned now and added by the task named.
+
+| Crate | Version | License | Purpose | Features |
+|---|---|---|---|---|
+| `tokio` | 1.54.1 | MIT | Async runtime for I/O and API ([threading](../architecture/threading.md)) | `rt-multi-thread`, `macros`, `net`, `signal`, `time`, `fs`, `sync` |
+| `axum` | 0.8.9 | MIT | HTTP and WebSocket server | `ws` |
+| `tower` | 0.5.3 | MIT | Middleware composition | — |
+| `tower-http` | 0.7.1 | MIT | Request tracing, security headers, body limit, timeouts | `trace`, `set-header`, `limit`, `timeout` |
+| `serde` | 1.0.229 | MIT OR Apache-2.0 | Serialization | `derive` |
+| `serde_json` | 1.0.154 | MIT OR Apache-2.0 | JSON configuration and API | — |
+| `tracing` | 0.1.44 | MIT | Structured logs and diagnostics | — |
+| `tracing-subscriber` | 0.3.23 | MIT | Log formatting and filtering | `env-filter`, `fmt`, `json`, `time` |
+| `tracing-appender` | 0.2.5 | MIT | Log writer thread with bounded lossy queue; file rotation | — |
+| `thiserror` | 2.0.21 | MIT OR Apache-2.0 | Typed error enums | — |
+| `rusqlite` | 0.41.1 | MIT | SQLite access ([ADR-006](../architecture/decisions/ADR-006-persistence.md)) | `bundled` (SQLite 3.54.1 through `libsqlite3-sys` 0.39.1) |
+| `sysinfo` | 0.40.1 | MIT | CPU, memory, disk and temperature information | default |
+| `rust-embed` | 8.13.0 | MIT | Frontend files embedded in the binary | `mime-guess` |
+| `async-channel` | 2.5.0 | Apache-2.0 OR MIT | Runtime-agnostic bounded queues and event bus base ([ADR-013](../architecture/decisions/ADR-013-runtime-agnostic-core.md)) | default |
+| `time` | 0.3.55 | MIT OR Apache-2.0 | RFC 3339 timestamps, durations | `formatting`, `parsing`, `macros`, `serde` |
+| `tempfile` | 3.27.0 | MIT OR Apache-2.0 | Tests only (`dev-dependencies`) | — |
+| `argon2` | 0.6.0 | MIT OR Apache-2.0 | Password hashing — later phase (task 116) | default |
+
+### Evaluation
+
+All crates above: maintained by established organizations or long-standing maintainers (Tokio, Serde,
+RustCrypto, smol-rs, time-rs, rusqlite), stable 1.x or widely adopted 0.x lines, a release within the
+last 12 months, and pure Rust except `rusqlite` (bundled C SQLite). The resolved graph of the
+verification build has 160 crates, all under permissive licenses compatible with GPL-3.0-or-later
+(MIT, Apache-2.0, Unlicense, Zlib, BSD-2/3-Clause, BSL-1.0, Unicode-3.0). Specific notes:
+
+- `async-channel` over `flume` and `crossbeam-channel`: it offers blocking (`send_blocking`,
+  `recv_blocking`) and asynchronous sides on the same bounded channel without a runtime, plus
+  `force_send` (drop the oldest message), which the event bus needs. `crossbeam-channel` has no
+  asynchronous side; `flume` has fewer maintainers and less recent activity. Lossy per-subscriber
+  queues and the sample-block pool are written in `swr-core` on top of it or of the standard library.
+- `time` over `chrono` and `jiff`: it is already the timer backend of `tracing-subscriber` and has
+  `rusqlite` integration, so one date library serves logs, API and storage.
+- `rusqlite` with `bundled`: one SQLite version on every platform, no system library required.
+  Cost: a C compiler for each target (MSVC on Windows, GCC for Linux targets).
+- `sysinfo` 0.40 constructors return `Result`; temperature sensors may be absent on some hardware,
+  which the monitoring module shows as `Unsupported`.
+- `argon2` 0.6 is the RustCrypto implementation of Argon2id; its API moved the salt into the hasher
+  (`hash_password(password)`).
+- Not adopted for Phases 1–3: `anyhow` (typed errors are enough), `clap` and `uuid` (no need identified
+  in the module contracts; added by the task that needs them, after evaluation).
+
+## Frontend (Phase 2)
+
+| Package | Version | License | Purpose | Kind |
+|---|---|---|---|---|
+| `react`, `react-dom` | 19.3.1 | MIT | Interface | runtime |
+| `react-router` | 8.5.1 | MIT | Screen routing and deep links ([navigation](../frontend/navigation.md)) | runtime |
+| `lucide-react` | 1.71.0 | ISC | Stroke SVG icons on a 24×24 grid, tree-shaken, no CDN ([icons](../frontend/components.md#icons)) | runtime |
+| `@fontsource/sora`, `@fontsource/manrope`, `@fontsource/jetbrains-mono` | 5.3.0 | OFL-1.1 | Self-hosted fonts ([ADR-005](../architecture/decisions/ADR-005-frontend-visual-identity.md)) | runtime |
+| `uplot` | 1.6.32 | MIT | Real-time time-series charts (System Monitor history, task 157; metrics). Spectrum and waterfall use own canvas | runtime |
+| `typescript` | 6.0.3 | Apache-2.0 | Strict type checking | dev |
+| `vite` | 8.3.7 | MIT | Dev server and build | dev |
+| `@vitejs/plugin-react` | 6.3.0 | MIT | React support for Vite | dev |
+| `@types/react`, `@types/react-dom` | 19.3.0 | MIT | Type declarations | dev |
+| `vitest` | 5.1.0 | MIT | Unit and component tests | dev |
+| `jsdom` | 31.0.0 | MIT | DOM environment for tests | dev |
+| `@testing-library/react` | 16.3.3 | MIT | Component tests | dev |
+| `@testing-library/user-event` | 14.6.9 | MIT | User interaction in tests | dev |
+| `@testing-library/jest-dom` | 7.0.1 | MIT | DOM assertions | dev |
+| `@playwright/test` | 1.65.0 | Apache-2.0 | End-to-end tests | dev |
+| `eslint` | 10.14.0 | MIT | Lint | dev |
+| `@eslint/js` | 10.0.1 | MIT | Base lint rules | dev |
+| `typescript-eslint` | 8.72.2 | MIT | TypeScript lint rules | dev |
+| `eslint-plugin-react-hooks` | 7.1.1 | MIT | Hooks lint rules | dev |
+| `prettier` | 3.9.10 | MIT | Formatting | dev |
+
+### Evaluation
+
+- Runtime packages are pure JavaScript and CSS; the browser is the only platform they need. The
+  production audit (`npm audit --omit=dev`) reported no vulnerabilities.
+- `typescript` stays on 6.0: `typescript-eslint` 8.72 declares `typescript >=4.8.4 <6.1.0`, so
+  TypeScript 7 is not usable yet. TypeScript 6 checks side-effect imports, so CSS imports need
+  `vite/client` in `compilerOptions.types`.
+- Build tools with native code (`rolldown` 1.2.18 inside Vite, `lightningcss`) publish bindings for
+  `linux-arm64-gnu`, `linux-x64-gnu` and `win32-x64-msvc`.
+- Known advisory: `minimatch` 10.2.6 (GHSA-g3hv-75wg-m249, moderate, denial of service through
+  glob patterns), reached only through `eslint` and `typescript-eslint`. Development tool, patterns
+  come from the repository; accepted until those packages update (dependency audit, task 123).
+- Internationalization (task 155) uses no library: typed dictionaries for English and Brazilian
+  Portuguese plus the browser `Intl` API for numbers and dates. `i18next` was evaluated and not
+  adopted for two languages with static texts.
+- `uplot`: canvas-based, small, no runtime dependencies; one main maintainer with continuous
+  activity (commits on 2026-11-10). SVG-based or dependency-heavy chart libraries were set aside
+  because of the bundle served by the Raspberry Pi and the modest client browsers. Chart update
+  cost is measured in task 157.
+
+## Decided in later phases
+
+Recorded candidates, not added to any manifest yet.
+
+| Library | Version checked | License | Phase · task | Note |
+|---|---|---|---|---|
+| `rustfft` | 6.4.1 | MIT OR Apache-2.0 | 5 · 047 | Preferred FFT; pure Rust with SIMD (AVX, NEON). Verified compiling on the three targets |
+| `realfft` | 3.5.1 | MIT | 5 · 047 | Real-input wrapper over `rustfft`, only if a real-input path appears |
+| Native DSP libraries | — | — | 6 | Only with a measured gain ([ADR-004](../architecture/decisions/ADR-004-technology-stack.md)) |
+| SDR driver libraries | — | see [licensing](../compliance/licensing.md) | 4 | License verification in task 009; linking in Phase 4 |
+
+## Verification
+
+Throwaway projects outside the repository, 2026-11-10:
+
+| Check | Platform | Result |
+|---|---|---|
+| Build and run of all backend crates above plus `rustfft` (SQLite query, system information, embedded file, channel blocking → async with `force_send`, RFC 3339, Argon2 hash and verify, FFT, Axum bind) | Windows x86_64, `x86_64-pc-windows-msvc`, Rust 1.99.1 | Passed |
+| Build with the MSRV | Windows x86_64, Rust 1.95 | Passed |
+| `cargo check` of all crates except `rusqlite` | `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu` (cross, from Windows) | Passed |
+| `rusqlite` bundled for Linux targets | `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu` | **Not verified**: no cross C compiler on the verification host |
+| `cargo audit` 0.23.0 of the resolved graph (183 crates, all targets; 1446 RustSec advisories) | — | Passed: no advisories |
+| `npm install` with the pinned versions, `tsc`, `vite build` (including a `uplot` chart, router, icons and fonts), `vitest run`, `eslint` | Windows x86_64, Node.js 24.19.0 | Passed |
+| Playwright browser run | — | **Not verified** (browsers not installed; task 018) |
+
+Not verified on real hardware: Linux ARM64 (Raspberry Pi 3/4/5) and Linux x86_64. Native builds on
+those platforms happen in task 013 (build configuration) and in the CI matrix (task 018); this page
+is updated with the result.

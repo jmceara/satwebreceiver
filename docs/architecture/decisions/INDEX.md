@@ -9,7 +9,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-001](ADR-001-project-identity.md) | Project name, identifiers and language policy | Accepted |
 | [ADR-002](ADR-002-modular-monolith.md) | Modular monolith in a Cargo workspace; internal plugins | Accepted |
 | [ADR-003](ADR-003-acquisition-processing-separation.md) | IQ acquisition separated from processing | Accepted |
-| [ADR-004](ADR-004-technology-stack.md) | Technology stack | Accepted (versions in task 003) |
+| [ADR-004](ADR-004-technology-stack.md) | Technology stack | Accepted |
 | [ADR-005](ADR-005-frontend-visual-identity.md) | Visual identity ported from the reference theme | Accepted |
 | [ADR-006](ADR-006-persistence.md) | JSON for configuration, SQLite for metadata, files for products | Accepted |
 | [ADR-007](ADR-007-project-license.md) | Main license GPL-3.0-or-later | Accepted |

@@ -1,6 +1,7 @@
 # ADR-004 — Technology stack
 
-- **Status:** Accepted (versions and libraries marked as "candidate" are fixed in task 003)
+- **Status:** Accepted (libraries and versions pinned by task 003 in
+  [../../development/dependencies.md](../../development/dependencies.md))
 - **Date:** 2026-11-10
 
 ## Context
@@ -12,17 +13,26 @@ memory, and is operated through a browser.
 
 | Area | Choice | Note |
 |---|---|---|
-| Main language | Rust (stable edition) | Native performance, memory safety and concurrency safety |
+| Main language | Rust, stable channel, edition 2024, MSRV 1.95 | Native performance, memory safety and concurrency safety |
 | Asynchronous runtime | Tokio | Only for I/O and API; DSP and acquisition use dedicated threads |
 | HTTP and WebSocket | Axum | |
 | Serialization | Serde (JSON) | |
-| Logs and diagnostics | Tracing | |
-| Metadata database | SQLite | Access library: candidate (`rusqlite` with bundled SQLite) |
-| FFT and DSP | Candidates: `rustfft` and own blocks; native libraries when there is a measured gain | |
+| Logs and diagnostics | Tracing (`tracing`, `tracing-subscriber`, `tracing-appender`) | |
+| Errors | `thiserror` | Typed errors per module |
+| Channels between contexts | `async-channel` | Runtime-agnostic, blocking and async sides ([ADR-013](ADR-013-runtime-agnostic-core.md)) |
+| Dates and times | `time` | |
+| System information | `sysinfo` | |
+| Embedded frontend files | `rust-embed` | |
+| Password hashing | `argon2` (Argon2id) | |
+| Metadata database | SQLite | `rusqlite` with bundled SQLite |
+| FFT and DSP | `rustfft` preferred (confirmed in task 047) and own blocks; native libraries when there is a measured gain | |
 | SDR drivers | Native libraries through FFI ([ADR-009](ADR-009-sdr-hal-native-drivers.md)) | |
-| Frontend | React + TypeScript (strict mode) + Vite | |
+| Frontend | React + TypeScript (strict mode) + Vite; `react-router` | Node.js 24 LTS at build time |
+| Icons | `lucide-react` | ISC, stroke 24×24, bundled |
+| Internationalization | No library: typed dictionaries and the browser `Intl` API | |
+| Unit and component tests | Vitest + Testing Library (jsdom) | |
 | Interface styling | Own CSS with tokens ([ADR-005](ADR-005-frontend-visual-identity.md)) | No CSS framework |
-| Real-time charts | Own canvas for spectrum and waterfall; series library: candidate | Evaluate in Phase 5 |
+| Real-time charts | Own canvas for spectrum and waterfall; series charts: `uplot` | |
 | E2E tests | Playwright | |
 | Communication | REST (JSON) + WebSocket | Spectrum data in binary messages |
 | Distribution | Single binary with the frontend embedded | |
@@ -50,6 +60,6 @@ controlled way. Evaluation criteria: [../../development/standards.md](../../deve
 
 ## Open items
 
-The environment in which Phase 0 was executed did not have the Rust toolchain installed; no version
-was verified by compilation. Task 003 verifies versions, licenses and ARM64/Windows compatibility
-of each dependency.
+Versions, licenses and the verification build are recorded in
+[../../development/dependencies.md](../../development/dependencies.md). Native builds on Linux
+ARM64 and Linux x86_64 (including bundled SQLite) are pending tasks 013 and 018.

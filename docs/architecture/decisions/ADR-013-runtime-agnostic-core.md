@@ -19,7 +19,8 @@ every layer. Acquisition and DSP run on dedicated threads, the API on Tokio
   registry and the product descriptor ([../core-concepts.md](../core-concepts.md)).
 - `swr-core` does not depend on the Tokio runtime. Its primitives offer a blocking or non-blocking
   side for dedicated threads and an asynchronous side for Tokio tasks, built on a runtime-agnostic
-  channel library chosen in task 003.
+  channel library (`async-channel`, pinned in
+  [../../development/dependencies.md](../../development/dependencies.md)).
 - Sample blocks carry samples in the **native format of the driver** (for example unsigned 8-bit
   for RTL-SDR, signed 16-bit or 32-bit float for Airspy), tagged with the format. Conversion to
   the processing format is the first stage of the signal segment, not work of the acquisition

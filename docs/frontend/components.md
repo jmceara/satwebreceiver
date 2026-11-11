@@ -49,6 +49,7 @@ on this page.
 
 ## Icons
 
-The reference uses stroke SVG icons drawn on a 24×24 grid. For the React frontend, adopt an
-equivalent set with a permissive license (candidate to be evaluated in task 003), bundled into the
-package, no CDN.
+The reference uses stroke SVG icons drawn on a 24×24 grid. For the React frontend, use
+`lucide-react` (ISC license, same stroke style and grid; version in
+[../development/dependencies.md](../development/dependencies.md)), imported per icon so only the
+used icons are bundled, no CDN.
