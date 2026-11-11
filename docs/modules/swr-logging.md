@@ -1,0 +1,30 @@
+# swr-logging
+
+Logging (`crates/swr-logging`), layer 1 ([modules.md](../architecture/modules.md)).
+
+## Purpose
+
+See the conceptual contract of the module in [modules.md](../architecture/modules.md).
+
+## Layer and allowed dependencies
+
+Layer 1. May depend on: `swr-core`. The rule is enforced by the manifest and by the test
+`crates/app/tests/dependency_direction.rs`.
+
+## Exclusive resource
+
+The log files and the subscriber that stores log records.
+
+## Current state
+
+`Not Implemented`. The crate only exposes `descriptor()`, which reports its identifier, display name,
+layer and state. It returns no sample data.
+
+## Planned
+
+Implemented by task(s) 015. Errors, events and the module traits are added by the tasks that own
+them.
+
+## Tests
+
+`cargo test -p swr-logging`: the descriptor reports the right identifier, layer and `Not Implemented`.

@@ -2,15 +2,33 @@
 
 //! Shared foundation of `SatWebReceiver` (layer 0, no workspace dependencies).
 
+mod state;
+
+pub use state::{ModuleDescriptor, StandardState, StateReason};
+
 /// Product name.
 pub const APP_NAME: &str = "SatWebReceiver";
 
 /// Product version, taken from the workspace package metadata at compile time.
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Module descriptor of this crate.
+#[must_use]
+pub fn descriptor() -> ModuleDescriptor {
+    ModuleDescriptor::new("swr-core", "Application Core", 0, StandardState::Available)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn descriptor_reports_available() {
+        let d = descriptor();
+        assert_eq!(d.id(), "swr-core");
+        assert_eq!(d.layer(), 0);
+        assert_eq!(d.state(), &StandardState::Available);
+    }
 
     #[test]
     fn name_is_project_name() {

@@ -10,7 +10,16 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+swr-api.workspace = true
+swr-auth.workspace = true
+swr-config.workspace = true
 swr-core.workspace = true
+swr-logging.workspace = true
+swr-monitor.workspace = true
+swr-storage.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true

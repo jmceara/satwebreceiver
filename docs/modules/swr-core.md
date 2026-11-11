@@ -13,11 +13,13 @@ bus, metrics and platform identification, each added by the task that owns it.
 | Item | Description |
 |---|---|
 | `APP_NAME` | Product name, `SatWebReceiver` |
+| `StandardState`, `StateReason` | The eight standard states (`Available`, `Running`, `Stopped`, `Initializing`, `Warning`, `Error`, `Not Implemented`, `Unsupported`) with their exact names; `Warning` and `Error` carry a reason (code and message) |
+| `ModuleDescriptor`, `descriptor()` | Identifier, display name, layer and state of a module; `swr-core` reports `Available` |
 | `APP_VERSION` | Version from the workspace package metadata at compile time; the binary prints it, so the version is written in one place only (`[workspace.package]` in the root `Cargo.toml`) |
 
 ## Planned
 
-Error model (task 016), configuration-independent shared types and standard states, event bus,
+Error model (task 016), further shared types, event bus,
 metrics, sample path primitives and platform identification, per
 [modules.md](../architecture/modules.md). Not implemented yet.
 

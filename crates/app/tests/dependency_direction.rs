@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Fails when a workspace crate depends on a workspace crate that
+//! `docs/architecture/modules.md` does not allow. The allow-list is the only place that
+//! declares the rule; a crate missing from it fails the check, so every new crate must be declared.
+
+use std::collections::BTreeSet;
+use std::process::Command;
+
+/// Allowed workspace dependencies per crate (mirror of `docs/architecture/modules.md`).
+const ALLOWED: &[(&str, &[&str])] = &[
+    ("swr-core", &[]),
+    ("swr-config", &["swr-core"]),
+    ("swr-storage", &["swr-core", "swr-config"]),
+    ("swr-logging", &["swr-core"]),
+    ("swr-monitor", &["swr-core"]),
+    ("swr-auth", &["swr-core", "swr-config", "swr-storage"]),
+    (
+        "swr-api",
+        &[
+            "swr-core",
+            "swr-config",
+            "swr-storage",
+            "swr-logging",
+            "swr-monitor",
+            "swr-auth",
+        ],
+    ),
+    (
+        "satwebreceiver",
+        &[
+            "swr-core",
+            "swr-config",
+            "swr-storage",
+            "swr-logging",
+            "swr-monitor",
+            "swr-auth",
+            "swr-api",
+        ],
+    ),
+];
+
+/// Returns one message per violation found in a `cargo metadata --no-deps` document.
+fn violations(metadata: &serde_json::Value) -> Vec<String> {
+    let packages = metadata["packages"].as_array().cloned().unwrap_or_default();
+    let workspace: BTreeSet<String> = packages
+        .iter()
+        .filter_map(|p| p["name"].as_str().map(str::to_owned))
+        .collect();
+    let mut found = Vec::new();
+    for package in &packages {
+        let name = package["name"].as_str().unwrap_or_default();
+        let Some((_, allowed)) = ALLOWED.iter().find(|(n, _)| *n == name) else {
+            found.push(format!("crate `{name}` is not declared in the allow-list"));
+            continue;
+        };
+        for dep in package["dependencies"].as_array().into_iter().flatten() {
+            let dep_name = dep["name"].as_str().unwrap_or_default();
+            if workspace.contains(dep_name) && !allowed.contains(&dep_name) {
+                found.push(format!("crate `{name}` must not depend on `{dep_name}`"));
+            }
+        }
+    }
+    found
+}
+
+fn workspace_metadata() -> serde_json::Value {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let output = Command::new(cargo)
+        .args(["metadata", "--format-version", "1", "--no-deps"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .unwrap_or_else(|e| unreachable!("cannot run cargo metadata: {e}"));
+    assert!(output.status.success(), "cargo metadata failed");
+    serde_json::from_slice(&output.stdout).unwrap_or_else(|e| unreachable!("invalid metadata: {e}"))
+}
+
+#[test]
+fn workspace_respects_dependency_direction() {
+    let found = violations(&workspace_metadata());
+    assert!(
+        found.is_empty(),
+        "dependency violations:\n{}",
+        found.join("\n")
+    );
+}
+
+#[test]
+fn check_detects_forbidden_and_undeclared_crates() {
+    let metadata = serde_json::json!({"packages": [
+        {"name": "swr-config", "dependencies": [{"name": "swr-storage"}, {"name": "serde"}]},
+        {"name": "swr-storage", "dependencies": []},
+        {"name": "swr-unknown", "dependencies": []},
+    ]});
+    let found = violations(&metadata);
+    assert_eq!(
+        found,
+        [
+            "crate `swr-config` must not depend on `swr-storage`",
+            "crate `swr-unknown` is not declared in the allow-list",
+        ]
+    );
+}

@@ -2,6 +2,12 @@
 
 //! `SatWebReceiver` application binary.
 
+#[cfg_attr(
+    not(test),
+    allow(dead_code, reason = "consumed by the startup banner of task 014")
+)]
+mod modules;
+
 use std::io::Write;
 use std::process::ExitCode;
 

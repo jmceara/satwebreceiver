@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "swr-storage"
+description = "SatWebReceiver Storage Manager (layer 1)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+swr-core.workspace = true
+swr-config.workspace = true
+
+[lints]
+workspace = true

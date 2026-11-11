@@ -2,7 +2,16 @@
 
 [workspace]
 resolver = "3"
-members = ["crates/app", "crates/swr-core"]
+members = [
+    "crates/app",
+    "crates/swr-api",
+    "crates/swr-auth",
+    "crates/swr-config",
+    "crates/swr-core",
+    "crates/swr-logging",
+    "crates/swr-monitor",
+    "crates/swr-storage",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,7 +22,14 @@ publish = false
 
 # Single place where dependency versions are pinned. Internal crates first.
 [workspace.dependencies]
+swr-api = { path = "crates/swr-api" }
+swr-auth = { path = "crates/swr-auth" }
+swr-config = { path = "crates/swr-config" }
 swr-core = { path = "crates/swr-core" }
+swr-logging = { path = "crates/swr-logging" }
+swr-monitor = { path = "crates/swr-monitor" }
+swr-storage = { path = "crates/swr-storage" }
+serde_json = "=1.0.154"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
