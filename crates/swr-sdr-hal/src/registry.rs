@@ -259,6 +259,19 @@ mod tests {
         }
     }
 
+    #[allow(clippy::unnecessary_wraps)] // the signature is the contract's `DiscoverFn`
+    fn discover_nothing() -> Result<Vec<crate::DeviceDescriptor>, SdrHalError> {
+        Ok(Vec::new())
+    }
+
+    fn connect_nothing(_: &crate::DeviceDescriptor) -> Result<Box<dyn crate::Device>, SdrHalError> {
+        Err(SdrHalError::DeviceNotFound)
+    }
+
+    fn stub_entry_point() -> DriverEntryPoint {
+        DriverEntryPoint::new(discover_nothing, connect_nothing)
+    }
+
     #[test]
     fn state_follows_compilation_and_entry_point() {
         let entry = |compiled, entry_point| DriverEntry {
@@ -266,12 +279,12 @@ mod tests {
             compiled,
             entry_point,
         };
-        let point = Some(DriverEntryPoint {});
+        let point = Some(stub_entry_point());
         assert_eq!(entry(false, None).state(), StandardState::Unsupported);
         assert_eq!(entry(false, point).state(), StandardState::Unsupported);
         assert_eq!(entry(true, None).state(), StandardState::NotImplemented);
         assert_eq!(entry(true, point).state(), StandardState::Available);
-        assert_eq!(entry(true, point).entry_point(), Ok(DriverEntryPoint {}));
+        assert_eq!(entry(true, point).entry_point(), Ok(stub_entry_point()));
     }
 
     #[test]

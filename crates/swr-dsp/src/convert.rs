@@ -114,9 +114,11 @@ mod tests {
     #[test]
     fn cu8_matches_the_reference_formula_for_every_value() {
         let src: Vec<Cu8> = (0..=255u8).map(|v| Cu8 { i: v, q: 255 - v }).collect();
-        let mut dst = vec![Cf32::default(); src.len()];
-        cu8_to_cf32(&src, &mut dst).unwrap();
+        let mut dst = vec![Cf32::default(); src.len() + 1];
+        assert_eq!(cu8_to_cf32(&src, &mut dst), Ok(src.len()));
+        assert_eq!(dst[src.len()], Cf32::default());
         for (s, d) in src.iter().zip(&dst) {
+            assert!(d.re.abs() <= 1.0 + 1e-6 && d.im.abs() <= 1.0 + 1e-6);
             assert!((d.re - (f32::from(s.i) - 127.5) / 127.5).abs() < 1e-6);
             assert!((d.im - (f32::from(s.q) - 127.5) / 127.5).abs() < 1e-6);
         }
@@ -145,9 +147,11 @@ mod tests {
                 q: v.wrapping_neg(),
             })
             .collect();
-        let mut dst = vec![Cf32::default(); src.len()];
-        cs16_to_cf32(&src, &mut dst).unwrap();
+        let mut dst = vec![Cf32::default(); src.len() + 1];
+        assert_eq!(cs16_to_cf32(&src, &mut dst), Ok(src.len()));
+        assert_eq!(dst[src.len()], Cf32::default());
         for (s, d) in src.iter().zip(&dst) {
+            assert!((-1.0..1.0).contains(&d.re) && (-1.0..1.0).contains(&d.im));
             assert_eq!(d.re, f32::from(s.i) / 32_768.0);
             assert_eq!(d.im, f32::from(s.q) / 32_768.0);
         }

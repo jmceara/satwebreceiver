@@ -22,8 +22,8 @@ Layer 2. Depends on `swr-core` only, and on no external crate today. Enforced by
 ## Current state
 
 `Not Implemented` (module descriptor). Task 035 fixed the structure, the build features, the
-registry and the rules below. No device operation exists: the contract is task 036, the drivers are
-tasks 040–043, 046 and 161. Every driver reports `Unsupported` in a build without its feature and
+registry and the rules below; task 036 defined the [device contract](#device-contract). No driver
+implements it yet: the drivers are tasks 040–043, 046 and 161. Every driver reports `Unsupported` in a build without its feature and
 `Not Implemented` in a build with it.
 
 ## Layout
@@ -31,9 +31,9 @@ tasks 040–043, 046 and 161. Every driver reports `Unsupported` in a build with
 | Path (`src/`) | Visibility | Content | Owner |
 |---|---|---|---|
 | `lib.rs` | — | Module descriptor and re-exports | 035 |
-| `contract/` | public | Device contract: operations, capabilities, status, error kinds, sample formats. Today only `DriverEntryPoint` | 036 |
+| `contract/` | public | [Device contract](#device-contract): `device.rs` (operations, `Device`, `DriverEntryPoint`, `DeviceDescriptor`), `settings.rs`, `capabilities.rs`, `status.rs`, `stream.rs` (`StreamReader`), `units.rs` | 036 |
 | `registry.rs` | public | `DriverId`, `DriverInfo`, `DriverEntry`, `known_drivers()`, `find()` | 035 |
-| `error.rs` | public | `SdrHalError`, `ERROR_CODES` | 035; device error kinds 036 |
+| `error.rs` | public | `SdrHalError`, `AcceptedValues`, `ERROR_CODES` | 035; device error kinds 036 |
 | `drivers/mod.rs` | private | The only mapping from `DriverId` to a driver module: `compiled(id)`, `entry_point(id)` | 035 |
 | `drivers/<name>/mod.rs` | private | Driver logic, written against its library seam; gives the registry `ENTRY_POINT` | driver task |
 | `drivers/<name>/library.rs` | private | Library seam: the safe trait that represents the native library | driver task |
@@ -93,8 +93,8 @@ State of a driver (`DriverEntry::state`), which says nothing about connected dev
 | yes | provided | `Available` | the entry point |
 
 Each driver module gives the registry exactly one item, `ENTRY_POINT: Option<DriverEntryPoint>`
-(enumeration and opening of its devices). `DriverEntryPoint` lives in `contract/`; its functions,
-signatures and error kinds are defined by task 036. Enumeration across drivers is task 037.
+(Discovery and Connect of its devices), built with `DriverEntryPoint::new(discover, connect)` in
+`contract/`. Enumeration across drivers is task 037.
 
 ## FFI isolation rules
 
@@ -176,16 +176,109 @@ Decided once for every driver: **hand-written minimal declarations**.
    [third-party.md](../compliance/third-party.md#native-libraries-linked-phase-4). Build commands:
    [build.md](../development/build.md#feature-flags).
 
+## Device contract
+
+Task 036. **Contract version 1.0** (`contract::CONTRACT_VERSION`), `src/contract/`. A public trait of
+this crate is a stable contract ([standards.md](../development/standards.md#contracts)): the major
+version changes with any incompatible change of a trait or type of `contract/`, the minor with a
+compatible addition; every change updates this section and surveys the consumers (`swr-device`,
+the drivers, the contract suite of task 046).
+
+### Operations
+
+The 15 operations of [../requirements/sdr-hal.md](../requirements/sdr-hal.md#standardized-interface).
+The traits are synchronous and object-safe: every driver is handled through `Box<dyn Device>`, with
+one dynamic call per block and none per sample. Reception only: there is no transmit operation.
+`contract::Operation` names them in errors and logs.
+
+| Operation | Where | Semantics |
+|---|---|---|
+| Discovery | `DriverEntryPoint::discover()` | Units the driver sees now, as `DeviceDescriptor` (driver, manufacturer, model, serial when the unit has one, connection path, simulated flag). Opens nothing and leaves nothing open |
+| Connect | `DriverEntryPoint::connect(&descriptor)` | Opens the unit exclusively; `Box<dyn Device>`. `DeviceNotFound`, `DeviceBusy`, `PermissionDenied`, `DriverUnavailable` |
+| Disconnect | `Device::disconnect` | Stops a running stream and releases the unit. Idempotent, also after the unit was lost |
+| Configure | `Device::configure(&DeviceSettings)` | A complete settings set, validated as a whole against the capabilities before anything is applied; returns the settings actually applied |
+| SetFrequency, SetSampleRate, SetBandwidth, SetGain, SetAGC, SetBiasTee | `Device::set_*` | Each returns the value actually applied (resolution of the unit). Gain: overall, named stages (listed stages change, the others keep their level; the applied value lists every stage) or a preset. Bandwidth `None` lets the driver choose |
+| StartStream | `Device::start_stream` | Starts the stream in the configured format and yields its single `StreamReader`. `InvalidState` when not configured, closed or already streaming |
+| StopStream | `Device::stop_stream` | Stops the stream; the reader then returns `StreamError::Stopped`. Nothing to do when no stream runs |
+| ReadSamples | `StreamReader::read(SampleBuffer, timeout)` | Blocks up to the timeout, writes up to `buffer.len()` samples at the start of a caller-provided buffer and returns `ReadInfo`: sample count, sequence (from 0, one per read), discontinuity flag, samples lost when known, receive time when known. Never allocates |
+| GetCapabilities | `Device::capabilities` | The capabilities at their current revision |
+| GetDeviceStatus | `Device::status` | A snapshot of the status |
+
+Common rules of the setters and `configure`: a value outside the capabilities is refused with
+`OutOfRange` (carrying the accepted values) and nothing changes; a feature the unit lacks is
+`Unsupported` (switching off an absent Bias-T included); a change not listed in
+`Capabilities::streaming_changes` is refused with `InvalidState` while a stream runs. Task 039
+builds the detection flow and the rejection of incompatible commands on these rules.
+
+### Types
+
+| Type | Content |
+|---|---|
+| Units (`units.rs`) | `Hertz(u64)` (frequency, bandwidth), `SamplesPerSecond(u64)`, `Decibels(f32)`, `Celsius(f32)`. An unknown value is `None`, never zero |
+| `ValueRange<T>`, `ValueSet<T>` | Closed range, continuous or stepped from `min`; a set is a list of ranges or a discrete list. `contains`, `min`, `max`, `is_empty`. Decibel steps tolerate 1 mdB of `f32` rounding |
+| `DeviceSettings` | Frequency, sample rate, bandwidth (optional), `GainMode` (`Overall`, `Stages(Vec<StageGain>)`, `Preset { name, index }`), `AgcSetting` (`Off`, `Mode(name)`), Bias-T, stream `SampleFormat`, device-specific `DeviceSetting`s. Command of `configure` and applied value of the status |
+| `Capabilities` | `revision` (starts at 1, incremented when capabilities change after a setting), frequencies, sample rates, bandwidths (`None`: not settable), `GainModel` (named stages with a `GainScale` in decibels or as an index 0..max, overall range, presets), AGC modes (empty: no AGC), `BiasTeeSupport` (`Unsupported`, or `Supported` with readback, voltage, maximum current and limitations), temperature sensor, `StreamFormat`s (format and resolution bits; the first is preferred), `StreamingChanges`, `SettingDescriptor`s |
+| `SettingDescriptor` | Device-specific setting: key, label, `SettingKind` (`Bool`, `Integer { min, max, step }`, `Float { min, max }`, `Choice(list)`), default; `accepts(value)`. Everything particular to a model goes here, never into the contract |
+| `DeviceStatus` | `ConnectionState` (`Connected`, `Closed`, `Lost`), `StreamState`, applied settings (`None` before the first `configure`), capabilities revision, sample loss counters (`LossCounter`: origin `ReportedByLibrary`, `DetectedByDriver` or `NotObservable`, events and samples when known), temperature reading when available, Bias-T state with origin (`ReadBack`, `LastCommanded`; `None` without Bias-T), last error |
+| `SampleBuffer` | `Cu8`, `Cs16` or `Cf32` mutable slice; `From` each slice type. A buffer of another format than the stream is `StreamError::FormatMismatch` |
+| `StreamError` | `Timeout` (retry), `FormatMismatch`, `EmptyBuffer` (caller errors, nothing read), `Stopped`, `Disconnected`, `Fault` (the reader is finished). `Copy`, allocation-free; converts into `SdrHalError` outside the acquisition context |
+
+Contract types carry no HTTP or JSON concern; the API maps them to its own messages (task 159).
+
+### Sample formats
+
+Each stream declares exactly one `swr_core::SampleFormat`; the sample types (`Cu8`, `Cs16`, `Cf32`)
+are those of [swr-core](swr-core.md#sample-blocks-and-block-pool), and the allocation-free
+conversion into the canonical processing format `cf32` is in [swr-dsp](swr-dsp.md#format-conversion)
+(task 057), so `swr-dsp` uses them without `swr-sdr-hal`. Native formats of the supported
+libraries, read on 2026-11-11:
+
+| Library | Native formats | Source |
+|---|---|---|
+| libairspy 1.0.12 | `AIRSPY_SAMPLE_FLOAT32_IQ` (`cf32`), `AIRSPY_SAMPLE_INT16_IQ` (`cs16`), real variants and `AIRSPY_SAMPLE_RAW`; 12-bit packing by `airspy_set_packing` | `libairspy/src/airspy.h`, airspyone_host repository |
+| SoapySDR | `CF32`, `CS16`, `CU8`, `CS8`, `CS12`, `CU12` and others; the driver requests `CF32` or `CS16` and SoapySDR converts | `include/SoapySDR/Formats.h`, SoapySDR repository |
+| librtlsdr | Byte buffers (`unsigned char *` in the asynchronous callback): interleaved 8-bit I/Q, offset binary (`cu8`) | `include/rtl-sdr.h`, osmocom rtl-sdr repository. The header gives the element type only; the I/Q layout and offset are confirmed by task 040 against the library source and a real unit |
+| libiio (PlutoSDR, AD9361) | 12-bit converter delivered in 16-bit signed words (`cs16`) | Analog Devices AD9361 driver page (12-bit ADC). The `scan_elements` type (`le:S12/16`) is confirmed by task 042 on a real unit |
+
+Not enumerated: real-only formats (no supported receiver needs them), 8-bit signed `cs8` (no
+priority device delivers it; SoapySDR converts) and 12-bit packed (added with its layout by the
+driver that enables packing, task 041).
+
+### Concurrency rules
+
+- Control operations take `&mut self`: one caller at a time, serialized per device by
+  `swr-device`. `Device` is `Send`, so it may be driven from any control thread (dedicated thread or
+  the Tokio blocking pool; [threading.md](../architecture/threading.md#communication-between-contexts)).
+- The `StreamReader` is `Send` and owned by the acquisition context, used at the same time as the
+  control operations. The driver makes this safe without a lock the reader waits on (atomics or the
+  thread safety of the library, recorded per device).
+- `read` never allocates and never creates an allocating error: `StreamError` is `Copy`.
+- Drop releases the resource: dropping the reader stops the stream (as `stop_stream`); dropping the
+  device stops the stream and releases the unit (as `disconnect`), after which a remaining reader
+  returns `Stopped`.
+
 ## Errors
 
-Error type `SdrHalError` (`src/error.rs`), convertible into `swr_core::Error`. Device error kinds
-are added by task 036.
+Error type `SdrHalError` (`src/error.rs`), convertible into `swr_core::Error`. The operator message
+is fixed; the operation, setting, accepted values (`AcceptedValues`) and library context go to the
+detail, which only the log reads. Library errors are mapped by the driver to a stable `snake_case`
+code; no raw library code or unbounded library text crosses the boundary (FFI rule 4).
 
 | Code | Class | Meaning |
 |---|---|---|
 | `sdr.unknown_driver` | `not_found` | No known driver has the identifier |
 | `sdr.driver_not_compiled` | `unsupported` | The driver's feature was not enabled for this binary |
 | `sdr.driver_not_implemented` | `not_implemented` | The driver is compiled in but provides no entry point yet |
+| `sdr.device_not_found` | `not_found` | No unit matches the descriptor |
+| `sdr.device_busy` | `conflict` | The unit is open elsewhere |
+| `sdr.permission_denied` | `not_permitted` | The operating system refuses access to the unit |
+| `sdr.device_disconnected` | `temporarily_unavailable` | The unit was lost; drop the handle and reopen |
+| `sdr.unsupported` | `unsupported` | The unit does not have the feature (operation, feature) |
+| `sdr.out_of_range` | `invalid_input` | A value outside what the unit accepts (operation, setting, accepted values); nothing changed |
+| `sdr.invalid_state` | `conflict` | Not valid in the current state (closed, not configured, streaming) |
+| `sdr.timeout` | `temporarily_unavailable` | The operation did not finish in time |
+| `sdr.driver_unavailable` | `temporarily_unavailable` | The library of the driver cannot operate |
+| `sdr.library_error` | `internal` | The library reported an error (operation, mapped code, context) |
 
 ## Tests
 
@@ -195,7 +288,16 @@ are added by task 036.
   Airspy and Airspy Mini share one driver; only the simulated driver has no native library; a
   driver without its feature is `Unsupported` and still listed; a compiled driver without an entry
   point is `Not Implemented`; the state table; unknown identifiers;
-- errors: codes listed, valid and namespaced; conversion keeps code, class and message;
+- errors: codes listed, valid and namespaced; class of every kind; conversion keeps code, class and
+  message, and puts context only in the detail; stream errors map to device kinds;
+- contract types: ranges (closed, stepped, decibel tolerance), discrete lists and unions, setting
+  descriptors of every kind, gain scales, a unit with no optional feature, buffers, the 15
+  operations;
+- `tests/contract_stub.rs`: a stub outside the crate implements the whole contract through
+  `Box<dyn Device>` (implementable and object-safe): whole-set validation, applied values,
+  `Unsupported` features, the single reader read on another thread while control continues, stop,
+  drop of reader and device, idempotent disconnect, status origins;
+- the documentation example of `contract/` is compiled;
 - `tests/structure.rs`: FFI-only items outside `drivers/<name>/ffi`, `unsafe` without `// SAFETY:`
   (with a test of the checker itself), dependencies limited to `swr-core`, features matching the
   registry.

@@ -63,7 +63,9 @@ no knowledge of WebSocket.
 Task 057. `crates/swr-core/src/iq/`; concepts in
 [core-concepts.md](../architecture/core-concepts.md#sample-path-primitives), rules in
 [data-flow.md](../architecture/data-flow.md#rules). Conversion between formats lives in
-[swr-dsp](swr-dsp.md#format-conversion).
+[swr-dsp](swr-dsp.md#format-conversion). The SDR device contract (task 036) uses the same
+`SampleFormat` and sample types for its stream formats and read buffers
+([swr-sdr-hal](swr-sdr-hal.md#device-contract)), so `swr-dsp` never depends on `swr-sdr-hal`.
 
 | Item | Description |
 |---|---|

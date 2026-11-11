@@ -9,8 +9,8 @@
 //!
 //! Layout:
 //!
-//! - [`contract`]: the device contract (operations, capabilities, status, error kinds, sample
-//!   formats; task 036). Today only the [`DriverEntryPoint`] a driver hands to the registry.
+//! - [`contract`]: the device contract, version [`CONTRACT_VERSION`]: the 15 operations
+//!   ([`DriverEntryPoint`], [`Device`], [`StreamReader`]), capabilities, status and settings.
 //! - [`registry`]: static list of every known driver and whether it is compiled in.
 //! - `drivers/<name>`: one private module per driver, compiled only with its feature. `extern`
 //!   declarations and `unsafe` code live only in `drivers/<name>/ffi`.
@@ -25,8 +25,8 @@ mod error;
 pub mod registry;
 pub mod testing;
 
-pub use contract::DriverEntryPoint;
-pub use error::{ERROR_CODES, SdrHalError};
+pub use contract::{CONTRACT_VERSION, Device, DeviceDescriptor, DriverEntryPoint, StreamReader};
+pub use error::{AcceptedValues, ERROR_CODES, SdrHalError};
 pub use registry::{DriverEntry, DriverId, DriverInfo, find, known_drivers};
 
 use swr_core::{ModuleDescriptor, StandardState};
