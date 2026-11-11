@@ -4,8 +4,11 @@ import { useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router';
 
 import { useI18n } from '../i18n/useI18n';
+import { useMenuCollapsed } from '../layout/menuState';
 import { usePageMeta } from '../layout/pageMeta';
+import { Rail } from '../layout/Rail';
 import { Shell } from '../layout/Shell';
+import { DRAWER_QUERY, useMediaQuery } from '../layout/useMediaQuery';
 
 /** Product name: a proper noun, so it is not part of the translation catalog. */
 const PRODUCT_NAME = 'SatWebReceiver';
@@ -17,6 +20,10 @@ export function AppLayout() {
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
+  const [collapsedChoice, toggleCollapsed] = useMenuCollapsed();
+  const drawer = useMediaQuery(DRAWER_QUERY);
+  // The choice applies to the desktop menu only; the drawer is always expanded.
+  const collapsed = collapsedChoice && !drawer;
 
   const title = meta === undefined ? PRODUCT_NAME : `${t(meta.titleKey)} · ${PRODUCT_NAME}`;
   useEffect(() => {
@@ -33,7 +40,12 @@ export function AppLayout() {
   }, [pathname]);
 
   return (
-    <Shell crumbs={meta?.crumbs ?? []} mainRef={mainRef}>
+    <Shell
+      crumbs={meta?.crumbs ?? []}
+      mainRef={mainRef}
+      menuCollapsed={collapsed}
+      menu={<Rail collapsed={collapsed} canCollapse={!drawer} onToggle={toggleCollapsed} />}
+    >
       <Outlet />
     </Shell>
   );

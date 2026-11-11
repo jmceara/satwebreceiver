@@ -11,7 +11,7 @@
 ## Side menu
 
 From top to bottom: brand (application name and subtitle) · collapse button · top-level items ·
-collapsible groups · footer (account and sign out, language, light/dark toggle, version).
+collapsible groups · footer (language, light/dark toggle, version; account and sign out arrive with authentication).
 
 Rules:
 
@@ -28,27 +28,30 @@ Rules:
 The 16 required modules and their position. The "State" column reflects the actual implementation
 and is updated by the task that delivers the module.
 
-| Group | Color | Module | Phase | State |
-|---|---|---|---|---|
-| (top) | info | Dashboard | 2 | Not Implemented |
-| Reception | success | SDR Manager | 4 | Not Implemented |
-| Reception | success | Spectrum Analyzer | 5 | Not Implemented |
-| Reception | success | Waterfall | 5 | Not Implemented |
-| Reception | success | Antenna Alignment | 11 | Not Implemented |
-| Reception | success | Reception History | 9 | Not Implemented |
-| Processing | attention | Satellite Manager | 7–8 | Not Implemented |
-| Processing | attention | Plugin Manager | 7 | Not Implemented |
-| Processing | attention | Pipeline Manager | 7 | Not Implemented |
-| Images | info | Image Gallery | 9 | Not Implemented |
-| Images | info | Image Viewer | 9 | Not Implemented |
-| Images | info | Image Enhancement | 10 | Not Implemented |
-| System | identity | System Monitor | 3 | Not Implemented |
-| System | identity | Logs | 3 | Not Implemented |
-| System | identity | Configuration | 3 | Not Implemented |
-| System | identity | Administration | 12 | Not Implemented |
+| Group | Color | Module | Route | Phase | State |
+|---|---|---|---|---|---|
+| (top) | info | Dashboard | `/` | 2 | Not Implemented |
+| Reception | success | SDR Manager | `/sdr-manager` | 4 | Not Implemented |
+| Reception | success | Spectrum Analyzer | `/spectrum-analyzer` | 5 | Not Implemented |
+| Reception | success | Waterfall | `/waterfall` | 5 | Not Implemented |
+| Reception | success | Antenna Alignment | `/antenna-alignment` | 11 | Not Implemented |
+| Reception | success | Reception History | `/reception-history` | 9 | Not Implemented |
+| Processing | attention | Satellite Manager | `/satellite-manager` | 7–8 | Not Implemented |
+| Processing | attention | Plugin Manager | `/plugin-manager` | 7 | Not Implemented |
+| Processing | attention | Pipeline Manager | `/pipeline-manager` | 7 | Not Implemented |
+| Images | info | Image Gallery | `/image-gallery` | 9 | Not Implemented |
+| Images | info | Image Viewer | `/image-viewer` | 9 | Not Implemented |
+| Images | info | Image Enhancement | `/image-enhancement` | 10 | Not Implemented |
+| System | identity | System Monitor | `/system-monitor` | 3 | Not Implemented |
+| System | identity | Logs | `/logs` | 3 | Not Implemented |
+| System | identity | Configuration | `/configuration` | 3 | Not Implemented |
+| System | identity | Administration | `/administration` | 12 | Not Implemented |
 
-Image Viewer and Image Enhancement are reached from the gallery; they may not have their own menu
-item. Sign out uses the error color, in the footer.
+Routes are generated from the module registry (`frontend/src/app/modules.ts`); paths are lowercase English,
+hyphen-separated and stable once published here. Any other path shows the "Page not found" screen inside
+the shell. Every module shows the `Not Implemented` screen until its task delivers it. Image Viewer and
+Image Enhancement are reached from the gallery; they may not have their own menu item (registry field
+`inMenu`, decided by the tasks that deliver them). Sign out uses the error color, in the footer.
 
 ## Progressive availability
 

@@ -3,8 +3,12 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+import pkg from './package.json' with { type: 'json' };
+
 export default defineConfig({
   plugins: [react()],
+  // Application version, from the single version source of the frontend (mirrors the workspace version).
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   // Served from the root of the application binary (embedded by task 024).
   base: '/',
   server: {

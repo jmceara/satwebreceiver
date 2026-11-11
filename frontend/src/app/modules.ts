@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import {
+  Activity,
+  AudioWaveform,
+  Compass,
+  History,
+  Image,
+  Images,
+  LayoutDashboard,
+  type LucideIcon,
+  Puzzle,
+  Radio,
+  Satellite,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Waves,
+  Workflow,
+} from 'lucide-react';
+
+import type { TranslationKey } from '../i18n/catalog';
+
+/**
+ * The module registry: the only source of the menu, the routes, the breadcrumb and the page titles.
+ * To add or deliver a module, change its entry here (docs/modules/frontend.md).
+ */
+
+export type GroupId = 'top' | 'reception' | 'processing' | 'images' | 'system';
+export type Accent = 'info' | 'success' | 'attention' | 'identity';
+
+export interface ModuleGroup {
+  readonly id: GroupId;
+  /** Catalog key of the group name; the top level has none. */
+  readonly labelKey: TranslationKey | null;
+  /** Color of the icons of the group (a semantic accent of the theme). */
+  readonly accent: Accent;
+}
+
+export const GROUPS: readonly ModuleGroup[] = [
+  { id: 'top', labelKey: null, accent: 'info' },
+  { id: 'reception', labelKey: 'groups.reception', accent: 'success' },
+  { id: 'processing', labelKey: 'groups.processing', accent: 'attention' },
+  { id: 'images', labelKey: 'groups.images', accent: 'info' },
+  { id: 'system', labelKey: 'groups.system', accent: 'identity' },
+];
+
+/** Standard states (docs/frontend/navigation.md); the name is the key of the `states` group. */
+export type ModuleState =
+  | 'available'
+  | 'running'
+  | 'stopped'
+  | 'initializing'
+  | 'warning'
+  | 'error'
+  | 'notImplemented'
+  | 'unsupported';
+
+export interface ModuleEntry {
+  /** Stable identifier. */
+  readonly id: string;
+  /** Route path: lowercase English, hyphen-separated, stable once published. */
+  readonly path: string;
+  readonly labelKey: TranslationKey;
+  readonly icon: LucideIcon;
+  readonly group: GroupId;
+  /** Position inside the group. */
+  readonly order: number;
+  /** Permission needed to see the module; `null` while authentication does not exist. */
+  readonly permission: string | null;
+  /** Provisional constant: later tasks replace it with the real state of the module. */
+  readonly state: ModuleState;
+  /** Whether the module has its own menu item (it keeps its route either way). */
+  readonly inMenu: boolean;
+}
+
+function entry(
+  id: string,
+  path: string,
+  labelKey: TranslationKey,
+  icon: LucideIcon,
+  group: GroupId,
+  order: number,
+): ModuleEntry {
+  return { id, path, labelKey, icon, group, order, permission: null, state: 'notImplemented', inMenu: true };
+}
+
+export const MODULES: readonly ModuleEntry[] = [
+  entry('dashboard', '/', 'modules.dashboard', LayoutDashboard, 'top', 1),
+  entry('sdr-manager', '/sdr-manager', 'modules.sdrManager', Radio, 'reception', 1),
+  entry('spectrum-analyzer', '/spectrum-analyzer', 'modules.spectrumAnalyzer', AudioWaveform, 'reception', 2),
+  entry('waterfall', '/waterfall', 'modules.waterfall', Waves, 'reception', 3),
+  entry('antenna-alignment', '/antenna-alignment', 'modules.antennaAlignment', Compass, 'reception', 4),
+  entry('reception-history', '/reception-history', 'modules.receptionHistory', History, 'reception', 5),
+  entry('satellite-manager', '/satellite-manager', 'modules.satelliteManager', Satellite, 'processing', 1),
+  entry('plugin-manager', '/plugin-manager', 'modules.pluginManager', Puzzle, 'processing', 2),
+  entry('pipeline-manager', '/pipeline-manager', 'modules.pipelineManager', Workflow, 'processing', 3),
+  entry('image-gallery', '/image-gallery', 'modules.imageGallery', Images, 'images', 1),
+  entry('image-viewer', '/image-viewer', 'modules.imageViewer', Image, 'images', 2),
+  entry('image-enhancement', '/image-enhancement', 'modules.imageEnhancement', Sparkles, 'images', 3),
+  entry('system-monitor', '/system-monitor', 'modules.systemMonitor', Activity, 'system', 1),
+  entry('logs', '/logs', 'modules.logs', ScrollText, 'system', 2),
+  entry('configuration', '/configuration', 'modules.configuration', Settings, 'system', 3),
+  entry('administration', '/administration', 'modules.administration', ShieldCheck, 'system', 4),
+];
+
+/**
+ * Entries the user may see in the menu: those with a menu item and with no permission requirement or
+ * with the permission granted. Pure, so it is tested without authentication.
+ */
+export function visibleModules(
+  modules: readonly ModuleEntry[],
+  granted: ReadonlySet<string>,
+): readonly ModuleEntry[] {
+  return modules.filter((m) => m.inMenu && (m.permission === null || granted.has(m.permission)));
+}
+
+/** Visible entries of a group, in order. A group with none is not shown. */
+export function entriesOfGroup(visible: readonly ModuleEntry[], group: GroupId): readonly ModuleEntry[] {
+  return visible.filter((m) => m.group === group).sort((a, b) => a.order - b.order);
+}

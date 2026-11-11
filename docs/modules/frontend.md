@@ -7,8 +7,10 @@ only the Web API and never reads files of the backend. Visual identity, componen
 
 ## Current state
 
-Tool chain (task 019), design system (task 020), translation infrastructure (task 155) and main layout (task 021). The root component renders the product name and
-nothing else: no screens, no routes, no sample content. Navigation (task 022) and the API client (task 024) are added by their tasks.
+Tool chain (task 019), design system (task 020), translation infrastructure (task 155), main layout
+(task 021) and navigation (task 022). The interface has the shell, the menu built from the module
+registry, and one `Not Implemented` screen per module; no module has real content yet. The API client
+(tasks 024 and 025) and the first content (task 023) are added by their tasks.
 
 ## Tool chain
 
@@ -102,6 +104,41 @@ Task 021. Components in `src/layout/`, routes in `src/app/`; layout rules in
 - **Styles**: `shell.css`, `topbar.css`, `page-header.css`; the top bar and page header expose areas
   (`topBarEnd`, `actions`) that later tasks fill without changing the components.
 
+## Navigation and module registry
+
+Task 022. `src/app/modules.ts` is the only source of the menu, the routes, the breadcrumb and the page
+titles; routes are generated from it in `src/app/routes.tsx`, and a test fails if a route exists outside
+the registry or an entry has none. The route of each module is in
+[../frontend/navigation.md](../frontend/navigation.md#groups-and-modules).
+
+**Adding or delivering a module**
+
+1. Add (or edit) its entry in `MODULES`: `id`, `path` (lowercase, hyphenated, stable), `labelKey` (the
+   name is the same in every language: key in the `modules` group), `icon` (distinct), `group`, `order`,
+   `permission` (`null` until authorization exists), `state` and `inMenu`.
+2. Replace the `ModulePage` element for that route with the real screen in `src/app/routes.tsx` (a
+   `moduleRoute` that maps the entry to its page) and set the real `state`; the screen text goes to the
+   catalog in both languages (group named after the module).
+3. Update the State column of `navigation.md` and the registry test if the group list changes.
+
+- **Rail** (`src/layout/Rail.tsx`): brand, collapse button, groups from the registry, footer. Group names
+  are in the `groups` catalog group; groups are buttons with `aria-expanded`, the group of the current page
+  opens by itself on navigation, and the open state is not stored. Items are `NavLink`s, so the active one
+  has `aria-current="page"`; only the icon takes the group color (`accent-*`), the text stays neutral.
+- **Collapse** to icons (desktop only): stored under `swr.menu` (`collapsed`/`expanded`; anything else
+  means expanded); names stay in the DOM (visually hidden) and are the `title` tooltip. The drawer is
+  always expanded and has no collapse button.
+- **Footer** (`RailFooter`): language selector (`LANGUAGE_NAMES`), light/dark toggle (`swr.theme`), and
+  the version, injected at build time as `__APP_VERSION__` from `package.json` (`vite.config.ts` `define`).
+  No account or sign out until authentication exists.
+- **Permissions**: `visibleModules(modules, granted)` filters by `permission` and `inMenu`; the granted set
+  comes from `PermissionsProvider` (`src/app/permissions.tsx`), empty by default: nobody is signed in and
+  no entry requires a permission yet. Task 117 fills the provider.
+- **Module screens**: `ModulePage` shows the page header, a badge with the state as text and the
+  statement that the module is not available; nothing of the future module is simulated. `NotFoundPage`
+  handles unknown paths inside the shell. Task 026 replaces the provisional presentation with the empty
+  state component.
+
 ## Deviations from tool defaults
 
 - `tsconfig.json` is strict and adds `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
@@ -118,7 +155,7 @@ Task 021. Components in `src/layout/`, routes in `src/app/`; layout rules in
   values instead (`tokens.test.ts`); the `region` rule is off because a component is not a page.
 - `eslint-rules/no-literal-text.js` is a local ESLint rule (with a `.d.ts` so tests can import it);
   `eslint-rules/` is outside the type-aware project and is ignored by lint.
-- `tsconfig.json` sets `resolveJsonModule` for the catalogs.
+- `tsconfig.json` sets `resolveJsonModule` for the catalogs; `tsconfig.node.json` also for `package.json`, whose version `vite.config.ts` injects.
 - `vite.config.ts` sets `test.css.include` for `?raw` imports: by default Vitest replaces CSS files with
   an empty string, which would make the token tests read nothing.
 - `base: '/'` because the application binary serves the build from its root (embedding: task 024).
@@ -191,3 +228,11 @@ with task 023.
 | 195 tests (20 new): landmarks, slot, breadcrumb from metadata, skip link, drawer open/close by control, overlay, Esc and navigation, focus trap and return, aria attributes, not a drawer when wide, title and focus after navigation, Portuguese text, `axe-core` in both themes at wide and narrow widths | Executed, passed (Windows x86_64) |
 | Built-in browser (Chromium): no horizontal scroll at 1040, 880, 640 and 560 px; grid 252 px + content at 1040; single column and menu button from 880 px down; drawer opens as a fixed 252 px dialog with focus inside, overlay and scroll lock; Esc closes it; body zoom 2 at 560 px with no horizontal scroll | Executed, passed |
 | Keyboard-only walkthrough by a person, screen reader pass, real browser zoom at 200% | Not executed |
+
+## Verification status of the navigation (task 022)
+
+| Item | Result |
+|---|---|
+| 242 tests (47 new): registry shape, groups and colors, unique routes and icons, permission filtering, routes generated from the registry, each module screen, unknown route, breadcrumb, active item, group opening, icon-only color, collapse persistence and tooltips, drawer, language, theme, version, `axe-core` on the rail expanded, collapsed and as a drawer in both themes | Executed, passed (Windows x86_64) |
+| Built-in browser (Chromium): menu with groups and colored icons, collapsed width 72 px with 16 icon links and no horizontal scroll, dark theme toggle, collapse stored, drawer at 640 px always expanded without the collapse button | Executed, passed |
+| Keyboard-only walk through the whole menu by a person, screen reader pass | Not executed |

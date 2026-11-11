@@ -22,7 +22,7 @@ describe('application', () => {
   it('shows the layout with the index page, which has only its page header', () => {
     renderApplication();
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
-    expect(screen.getByRole('main').children).toHaveLength(1);
+    expect(screen.getByRole('main')).toHaveTextContent('Not Implemented');
     expect(document.title).toBe('Dashboard · SatWebReceiver');
   });
 

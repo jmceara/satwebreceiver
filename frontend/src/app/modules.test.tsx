@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { render, screen } from '@testing-library/react';
+import { createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { CATALOGS } from '../i18n/catalog';
+import { I18nProvider } from '../i18n/I18nProvider';
+import { GROUPS, MODULES, entriesOfGroup, visibleModules, type ModuleEntry } from './modules';
+import { routes } from './routes';
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
+
+describe('module registry', () => {
+  it('has exactly sixteen modules with route, icon, label, group and order', () => {
+    expect(MODULES).toHaveLength(16);
+    for (const module of MODULES) {
+      expect(module.path.startsWith('/')).toBe(true);
+      expect(module.icon, module.id).toBeDefined();
+      expect(CATALOGS.en.has(module.labelKey), module.id).toBe(true);
+      expect(GROUPS.some((g) => g.id === module.group), module.id).toBe(true);
+      expect(module.order).toBeGreaterThan(0);
+    }
+  });
+
+  it('has unique ids, routes and icons, and lowercase hyphenated paths', () => {
+    expect(new Set(MODULES.map((m) => m.id)).size).toBe(16);
+    expect(new Set(MODULES.map((m) => m.path)).size).toBe(16);
+    expect(new Set(MODULES.map((m) => m.icon)).size).toBe(16);
+    for (const module of MODULES) expect(module.path).toMatch(/^\/([a-z]+(-[a-z]+)*)?$/);
+  });
+
+  it('has the groups, colors and modules of docs/frontend/navigation.md', () => {
+    const summary = GROUPS.map((g) => [
+      g.id,
+      g.accent,
+      MODULES.filter((m) => m.group === g.id)
+        .sort((a, b) => a.order - b.order)
+        .map((m) => m.id),
+    ]);
+    expect(summary).toEqual([
+      ['top', 'info', ['dashboard']],
+      ['reception', 'success', ['sdr-manager', 'spectrum-analyzer', 'waterfall', 'antenna-alignment', 'reception-history']],
+      ['processing', 'attention', ['satellite-manager', 'plugin-manager', 'pipeline-manager']],
+      ['images', 'info', ['image-gallery', 'image-viewer', 'image-enhancement']],
+      ['system', 'identity', ['system-monitor', 'logs', 'configuration', 'administration']],
+    ]);
+  });
+
+  it('gives every module the constant Not Implemented state in this task', () => {
+    expect(MODULES.every((m) => m.state === 'notImplemented')).toBe(true);
+  });
+
+  it('has a translation of every group name in both languages', () => {
+    for (const group of GROUPS) {
+      if (group.labelKey === null) continue;
+      expect(CATALOGS.en.has(group.labelKey)).toBe(true);
+      expect(CATALOGS['pt-BR'].has(group.labelKey)).toBe(true);
+    }
+  });
+});
+
+describe('permission filtering', () => {
+  const restricted: ModuleEntry = { ...(MODULES[1] as ModuleEntry), id: 'restricted', permission: 'admin' };
+  const hidden: ModuleEntry = { ...(MODULES[2] as ModuleEntry), id: 'hidden', inMenu: false };
+  const sample = [MODULES[0] as ModuleEntry, restricted, hidden];
+
+  it('hides an item whose permission is not granted and keeps public ones', () => {
+    expect(visibleModules(sample, new Set()).map((m) => m.id)).toEqual(['dashboard']);
+  });
+
+  it('shows the item once the permission is granted', () => {
+    expect(visibleModules(sample, new Set(['admin'])).map((m) => m.id)).toEqual(['dashboard', 'restricted']);
+  });
+
+  it('leaves out entries without a menu item', () => {
+    expect(visibleModules(MODULES, new Set())).toHaveLength(16);
+    expect(visibleModules([hidden], new Set())).toEqual([]);
+  });
+
+  it('returns no entries for a group with nothing visible, and the others in order', () => {
+    expect(entriesOfGroup(visibleModules(sample, new Set()), 'reception')).toEqual([]);
+    expect(entriesOfGroup(visibleModules(MODULES, new Set()), 'system').map((m) => m.id)).toEqual([
+      'system-monitor',
+      'logs',
+      'configuration',
+      'administration',
+    ]);
+  });
+});
+
+describe('routes', () => {
+  function renderAt(path: string) {
+    render(
+      <I18nProvider>
+        <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
+      </I18nProvider>,
+    );
+  }
+
+  it('are generated from the registry: one per module plus the not found route, nothing else', () => {
+    const children = routes[0]?.children ?? [];
+    const paths = children.map((c) => (c.index === true ? '/' : `/${c.path ?? ''}`));
+    expect(paths.sort()).toEqual([...MODULES.map((m) => m.path), '/*'].sort());
+  });
+
+  it.each(MODULES.map((m) => [m.id, m] as const))('opens the Not Implemented screen of %s', (_id, module) => {
+    renderAt(module.path);
+    const name = CATALOGS.en.get(module.labelKey) as string;
+    expect(screen.getByRole('heading', { level: 1, name })).toBeInTheDocument();
+    const main = screen.getByRole('main');
+    expect(main).toHaveTextContent('Not Implemented');
+    expect(main).toHaveTextContent('This module is not available in this version.');
+    expect(document.title).toBe(`${name} · SatWebReceiver`);
+    // Nothing of the future module is simulated: a header and one card, no fields or charts.
+    expect(main.querySelectorAll('input, select, textarea, canvas, table')).toHaveLength(0);
+  });
+
+  it('builds the breadcrumb from the registry', () => {
+    renderAt('/logs');
+    const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(trail).toHaveTextContent('Dashboard');
+    expect(trail).toHaveTextContent('Logs');
+  });
+
+  it('shows the not found page inside the shell for an unknown route', () => {
+    renderAt('/does-not-exist');
+    expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Main menu' })).toBeInTheDocument();
+    expect(document.title).toBe('Page not found · SatWebReceiver');
+  });
+});

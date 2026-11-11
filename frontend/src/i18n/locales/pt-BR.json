@@ -12,7 +12,22 @@
     "menu": "Menu principal",
     "openMenu": "Abrir menu",
     "closeMenu": "Fechar menu",
-    "breadcrumb": "Trilha de navegação"
+    "breadcrumb": "Trilha de navegação",
+    "subtitle": "Estação de satélites meteorológicos",
+    "collapseMenu": "Recolher menu",
+    "expandMenu": "Expandir menu",
+    "language": "Idioma",
+    "themeLight": "Claro",
+    "themeDark": "Escuro",
+    "switchToLight": "Mudar para o tema claro",
+    "switchToDark": "Mudar para o tema escuro",
+    "version": "Versão {version}"
+  },
+  "groups": {
+    "reception": "Recepção",
+    "processing": "Processamento",
+    "images": "Imagens",
+    "system": "Sistema"
   },
   "states": {
     "available": "Available",
@@ -44,5 +59,10 @@
   },
   "errors": {
     "unknown": "Algo deu errado. Tente novamente."
+  },
+  "pages": {
+    "notAvailable": "Este módulo não está disponível nesta versão.",
+    "notFoundTitle": "Página não encontrada",
+    "notFoundText": "Não existe página neste endereço."
   }
 }
