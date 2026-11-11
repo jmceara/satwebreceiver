@@ -7,7 +7,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::schema::{LogLevel, Settings};
+use crate::schema::{InterfaceLanguage, LogLevel, Settings};
 
 /// Type of an option's value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -65,6 +65,9 @@ pub struct FieldDescriptor {
     pub environment: Option<&'static str>,
     /// Translation key of the operator-facing description.
     pub description_key: &'static str,
+    /// The value is a secret: it is never sent to the interface, which only learns whether it is
+    /// set. No option is secret yet; the flag is the mechanism the first one (task 116) uses.
+    pub secret: bool,
 }
 
 /// The static part of a descriptor; the default is read from [`Settings::default`].
@@ -80,6 +83,7 @@ struct Spec {
     affects_reception: bool,
     environment: Option<&'static str>,
     description_key: &'static str,
+    secret: bool,
 }
 
 impl Spec {
@@ -97,6 +101,7 @@ impl Spec {
             affects_reception: false,
             environment: None,
             description_key,
+            secret: false,
         }
     }
 }
@@ -122,6 +127,17 @@ const SPECS: &[Spec] = &[
                 values: &LogLevel::NAMES,
             },
             "config.general.logLevel",
+        )
+    },
+    Spec {
+        // Applied at once: the interface reads it from the server and switches language.
+        restart_required: false,
+        ..Spec::new(
+            "interface.language",
+            FieldKind::Enumeration {
+                values: &InterfaceLanguage::NAMES,
+            },
+            "config.interface.language",
         )
     },
     Spec {
@@ -198,6 +214,7 @@ pub fn fields() -> Vec<FieldDescriptor> {
             affects_reception: spec.affects_reception,
             environment: spec.environment,
             description_key: spec.description_key,
+            secret: spec.secret,
         })
         .collect()
 }
@@ -281,11 +298,14 @@ mod tests {
         for field in fields() {
             assert_ne!(field.default, Value::Null, "{}", field.key);
             assert_eq!(field.description_key, format!("config.{}", field.key));
+            // Only the file sets the language: it has no environment variable.
             assert!(
                 field
                     .environment
                     .is_some_and(|e| e.starts_with(crate::ENV_PREFIX))
+                    || field.key == "interface.language"
             );
+            assert!(!field.secret, "{}", field.key);
         }
         let port = field("network.port").unwrap();
         assert_eq!(port.default, Value::from(crate::DEFAULT_PORT));

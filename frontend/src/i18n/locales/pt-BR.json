@@ -176,5 +176,111 @@
   "meter": {
     "warning": "nível de aviso atingido",
     "error": "nível de erro atingido"
+  },
+  "configuration": {
+    "sections": "Seções da configuração",
+    "section": {
+      "general": "Geral",
+      "network": "Rede",
+      "interface": "Interface",
+      "security": "Segurança",
+      "sdr": "SDR",
+      "satellites": "Satélites",
+      "antenna": "Antena",
+      "pipelines": "Pipelines",
+      "processing": "Processamento",
+      "storage": "Armazenamento",
+      "images": "Imagens",
+      "monitoring": "Monitoramento",
+      "plugins": "Plugins"
+    },
+    "noOptions": "Esta seção não tem opção editável nesta versão.",
+    "save": "Salvar",
+    "saved": "Configuração salva.",
+    "notSaved": "A configuração não foi salva",
+    "saveFailed": "Não foi possível salvar a configuração.",
+    "reset": "Padrão",
+    "resetField": "Restaurar o padrão de {name}",
+    "range": "Aceito: {minimum} a {maximum}.",
+    "unit": "Unidade: {unit}.",
+    "notInteger": "Digite um número inteiro.",
+    "badOverride": "Escreva um nome=valor por linha, com número inteiro ou true/false.",
+    "needsRestart": "Exige reinício",
+    "affectsReception": "Afeta a recepção",
+    "confirmReceptionTitle": "Alterar uma opção que afeta a recepção?",
+    "confirmReceptionText": "Esta alteração pode interromper ou modificar uma recepção em andamento. Salve somente se for essa a intenção.",
+    "confirmSave": "Salvar a alteração",
+    "restartPendingTitle": "É preciso reiniciar",
+    "restartPendingText": "Estas opções salvas só passam a valer depois que a aplicação reiniciar:",
+    "restart": "Reiniciar a aplicação",
+    "restarting": "Reiniciando…",
+    "restartConfirmTitle": "Reiniciar a aplicação?",
+    "restartConfirmText": "A recepção para enquanto a aplicação reinicia, e a interface reconecta quando ela voltar.",
+    "restartUnavailable": "Esta instalação não consegue reiniciar a aplicação pela interface. Reinicie pelo gerenciador de serviços.",
+    "restartFailed": "Não foi possível pedir o reinício.",
+    "conflictTitle": "A configuração mudou nesse meio tempo",
+    "conflictText": "Outra pessoa salvou uma alteração depois que esta página foi carregada. Nada foi salvo. Carregue a configuração atual e faça a alteração de novo.",
+    "reload": "Carregar a configuração atual"
+  },
+  "configLabel": {
+    "general": {
+      "dataDir": "Diretório de dados",
+      "logLevel": "Nível de registro"
+    },
+    "interface": {
+      "language": "Idioma da interface"
+    },
+    "network": {
+      "listenAddress": "Endereço de escuta",
+      "port": "Porta",
+      "allowUnauthenticatedRemote": "Permitir acesso remoto sem autenticação",
+      "allowedClientNetworks": "Redes de clientes permitidas",
+      "allowedHosts": "Nomes de host permitidos"
+    },
+    "processing": {
+      "profileOverrides": "Ajustes do perfil de desempenho"
+    }
+  },
+  "config": {
+    "general": {
+      "dataDir": "Onde a aplicação guarda seus arquivos. Vale após reiniciar.",
+      "logLevel": "A mensagem menos importante que é registrada."
+    },
+    "interface": {
+      "language": "Idioma da interface web, guardado no servidor para todos os navegadores."
+    },
+    "network": {
+      "listenAddress": "O endereço em que a interface web escuta. Um endereço local a mantém restrita a este computador.",
+      "port": "A porta da interface web.",
+      "allowUnauthenticatedRemote": "Permite que outros computadores acessem a interface sem senha. Ative somente em uma rede de confiança.",
+      "allowedClientNetworks": "Com o acesso remoto ligado, só estas redes são atendidas. Uma rede CIDR por linha.",
+      "allowedHosts": "Nomes de host extras pelos quais a interface pode ser acessada. Um por linha."
+    },
+    "processing": {
+      "profileOverrides": "Substitui valores individuais do perfil de desempenho. Um nome=valor por linha; veja os nomes e limites na página da plataforma."
+    }
+  },
+  "configIssue": {
+    "generic": "O valor não é válido.",
+    "malformedJson": "O texto não é um JSON válido.",
+    "documentTooLarge": "O documento é maior que o limite.",
+    "invalidType": "O valor tem o tipo errado.",
+    "unknownKey": "Esta opção não existe.",
+    "unsupportedVersion": "A versão do esquema não é suportada.",
+    "outOfRange": "O número está fora da faixa aceita ({minimum} a {maximum}).",
+    "notAllowedValue": "O valor não é um destes: {allowed}.",
+    "tooLong": "O texto tem mais de {maxLength} caracteres.",
+    "tooManyItems": "A lista tem mais de {maxItems} entradas.",
+    "invalidFormat": "O valor não tem o formato exigido.",
+    "pathTraversal": "O caminho não pode conter \"..\".",
+    "pathNotNormalized": "O caminho não pode conter componentes \".\".",
+    "pathNotAbsolute": "O caminho deve ser absoluto.",
+    "pathForbidden": "Este local não pode ser usado.",
+    "remoteRequiresOptIn": "Um endereço de escuta que não é local exige que o acesso remoto esteja ativado.",
+    "noClientNetworks": "Nenhuma rede de cliente é permitida, então ninguém seria atendido.",
+    "thresholdOrder": "O limite de aviso deve ser atingido antes do crítico.",
+    "duplicateEntry": "Este identificador é usado mais de uma vez.",
+    "unknownReference": "Isto se refere a uma entrada que não existe.",
+    "notPowerOfTwo": "O número deve ser uma potência de dois."
   }
 }

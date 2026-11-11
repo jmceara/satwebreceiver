@@ -12,7 +12,7 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use swr_api::{ApiContext, ApiServer, EmbeddedAssets, ListenPlan, SystemStatus};
+use swr_api::{ApiContext, ApiServer, ConfigServices, EmbeddedAssets, ListenPlan, SystemStatus};
 use swr_config::{
     CommandLine, ConfigError, ConfigManager, ConfigStore, Environment, LoadInput, Loaded, LogLevel,
     Note, Origin, Outcome, SCHEMA_VERSION, Severity, Validator, issue_code,
@@ -139,8 +139,12 @@ fn serve(options: &Options) -> ExitStatus {
     // The current document for the whole run; consumers receive snapshots of it and subscribe
     // to its change events (the configuration screen of task 034 applies new documents, which
     // the store writes atomically, and shows the recovery records).
-    let configuration =
-        ConfigManager::with_store(loaded.settings.clone(), EventBus::new(), validator, store);
+    let configuration = Arc::new(ConfigManager::with_store(
+        loaded.settings.clone(),
+        EventBus::new(),
+        validator,
+        store,
+    ));
     swr_logging::system!(
         info,
         schema_version = SCHEMA_VERSION,
@@ -155,7 +159,7 @@ fn serve(options: &Options) -> ExitStatus {
     );
     report_platform(&platform);
     let status = match swr_api::plan(&configuration.startup().network) {
-        Ok(plan) => start(&paths, plan, platform),
+        Ok(plan) => start(&paths, plan, platform, &configuration),
         Err(error) => refuse_listen_address_error(&error),
     };
     if !logging.shutdown(LOG_FLUSH_TIMEOUT) {
@@ -452,7 +456,12 @@ fn startup_failure(message: &str) -> ExitStatus {
     ExitStatus::Startup
 }
 
-fn start(paths: &Paths, plan: ListenPlan, platform: Platform) -> ExitStatus {
+fn start(
+    paths: &Paths,
+    plan: ListenPlan,
+    platform: Platform,
+    configuration: &Arc<ConfigManager>,
+) -> ExitStatus {
     banner(paths);
     let runtime = match build_runtime(&platform) {
         Ok(runtime) => runtime,
@@ -461,7 +470,7 @@ fn start(paths: &Paths, plan: ListenPlan, platform: Platform) -> ExitStatus {
             return ExitStatus::Startup;
         }
     };
-    let services = services(paths, plan, platform);
+    let services = services(paths, plan, platform, configuration);
     let status = runtime.block_on(supervise(services));
     runtime.shutdown_timeout(RUNTIME_GRACE);
     status
@@ -514,7 +523,12 @@ fn build_runtime(platform: &Platform) -> std::io::Result<tokio::runtime::Runtime
 }
 
 /// Services in startup order. Each module task adds its service here.
-fn services(paths: &Paths, plan: ListenPlan, platform: Platform) -> Vec<Box<dyn Service>> {
+fn services(
+    paths: &Paths,
+    plan: ListenPlan,
+    platform: Platform,
+    configuration: &Arc<ConfigManager>,
+) -> Vec<Box<dyn Service>> {
     let now = SystemTime::now();
     let status = SystemStatus::new(plan.initial_state(), now);
     let storage_events = EventBus::new();
@@ -523,7 +537,7 @@ fn services(paths: &Paths, plan: ListenPlan, platform: Platform) -> Vec<Box<dyn 
     vec![
         Box::new(storage_log),
         Box::new(MonitorService::new(monitor.clone())),
-        api_server(plan, platform, status, now, monitor),
+        api_server(plan, platform, status, now, monitor, configuration),
     ]
 }
 
@@ -605,6 +619,7 @@ fn api_server(
     status: SystemStatus,
     started_at: SystemTime,
     monitor: Monitor,
+    configuration: &Arc<ConfigManager>,
 ) -> Box<dyn Service> {
     let assets = EmbeddedAssets;
     if assets.is_empty() {
@@ -635,7 +650,10 @@ fn api_server(
         plan.access().clone(),
         EventBus::new(),
     )
-    .with_monitor(monitor);
+    .with_monitor(monitor)
+    // No service manager is integrated yet (packaging, milestone 10), so no restart control:
+    // the restart resource answers `unsupported` and the interface says so.
+    .with_config(ConfigServices::new(Arc::clone(configuration), None));
     Box::new(ApiServer::new(plan, context))
 }
 

@@ -26,6 +26,12 @@ export { MONITOR_CHANNEL, PROVENANCES, SYSTEM_STATUS_CHANNEL } from './types';
 export type {
   ApiErrorBody,
   ChannelEvent,
+  ConfigDocument,
+  ConfigField,
+  ConfigIssue,
+  ConfigSaved,
+  ConfigSchema,
+  ConfigValidation,
   FieldProblem,
   Measurement,
   MonitorHistory,

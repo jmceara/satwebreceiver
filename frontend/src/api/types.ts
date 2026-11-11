@@ -163,3 +163,70 @@ export type ServerMessage =
   | { type: 'unsubscribed'; id: string; channel: string }
   | ({ type: 'event' } & ChannelEvent)
   | { type: 'error'; id: string | null; error: SocketServerError };
+
+/** Kind of a configuration field (`FieldKind` of `swr-config`). */
+export type ConfigFieldKind =
+  | { type: 'boolean' | 'integer' | 'path' | 'ipAddress' | 'networkList' | 'hostNameList' | 'profileOverrides' }
+  | { type: 'enumeration'; values: string[] };
+
+/** Metadata of one option, from `GET /api/v1/config/schema`. */
+export interface ConfigField {
+  /** `section.option`. */
+  key: string;
+  kind: ConfigFieldKind;
+  default: unknown;
+  minimum: number | null;
+  maximum: number | null;
+  maxLength: number | null;
+  maxItems: number | null;
+  unit: string | null;
+  restartRequired: boolean;
+  affectsReception: boolean;
+  environment: string | null;
+  /** Key of the translated description. */
+  descriptionKey: string;
+  /** A secret is never sent to the interface; it only says whether it is set. */
+  secret: boolean;
+}
+
+/** Body of `GET /api/v1/config/schema`. */
+export interface ConfigSchema {
+  schemaVersion: number;
+  sections: string[];
+  fields: ConfigField[];
+}
+
+/** Body of `GET /api/v1/config`. */
+export interface ConfigDocument {
+  revision: string;
+  /** Keys of the options whose stored value differs from the one in effect. */
+  restartPending: string[];
+  settings: Record<string, unknown>;
+}
+
+/** One problem of a candidate document. */
+export interface ConfigIssue {
+  path: string;
+  code: string;
+  params: Record<string, unknown>;
+  severity: 'error' | 'warning';
+}
+
+/** Body of `POST /api/v1/config/validate`. */
+export interface ConfigValidation {
+  valid: boolean;
+  issues: ConfigIssue[];
+}
+
+/** Body of a successful `PUT /api/v1/config/sections/{section}`. */
+export interface ConfigSaved {
+  revision: string;
+  changedSections: string[];
+  restartPending: string[];
+  warnings: ConfigIssue[];
+}
+
+/** Body of `GET /api/v1/system/restart`. */
+export interface RestartCapability {
+  available: boolean;
+}

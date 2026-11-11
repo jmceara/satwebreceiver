@@ -6,6 +6,7 @@ import type { RouteObject } from 'react-router';
 import type { RouteHandle } from '../layout/pageMeta';
 import { AppLayout } from './AppLayout';
 import { ModulePage } from './ModulePage';
+import { ConfigurationPage } from '../modules/configuration/ConfigurationPage';
 import { DashboardPage } from '../modules/dashboard/DashboardPage';
 import { MODULES, type ModuleEntry } from './modules';
 import { NotFoundPage } from './NotFoundPage';
@@ -23,6 +24,7 @@ export function moduleHandle(module: ModuleEntry): RouteHandle {
 /** The delivered screen of a module, by registry id; a module absent here shows the `Not Implemented` page. */
 const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   dashboard: () => <DashboardPage />,
+  configuration: () => <ConfigurationPage />,
 };
 
 function moduleRoute(module: ModuleEntry): RouteObject {

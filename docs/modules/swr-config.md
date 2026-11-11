@@ -269,3 +269,18 @@ acknowledged; bound of preserved files; corrupt record file; unreadable file (Un
 names, atomic write steps, leftovers, hash comparison, record file round trip, migration write-back with
 synthetic versions. Fuzz target `config_document` (`fuzz/`, parse and
 validate; seed corpus `tests/data/config/`).
+
+## Configuration screen support (task 034)
+
+- **`interface.language`** (`InterfaceLanguage`, `src/schema/interface.rs`): `en` or `pt-BR`, default `en`
+  ([ADR-001](../architecture/decisions/ADR-001-project-identity.md)). Only the file sets it (no environment
+  variable, no command-line argument). It is the first option with `restart_required: false`: saving it
+  changes nothing in the process, the interface reads it and switches language.
+- **`FieldDescriptor.secret`**: a secret option is never sent to the interface, which only learns whether it
+  is set (`mask_secrets` in `swr-api`). No option is secret yet; the first one (authentication, task 116)
+  sets the flag. A test keeps every descriptor non-secret until then.
+- The screen uses `fields()` (metadata), `ConfigManager::dry_run`, `apply_document` (atomic write, new
+  revision), `snapshot` and `restart_pending` as they are.
+- **Log level.** `general.logLevel` stays `restart_required`: the logging layer fixes its most verbose level
+  at start (`swr-logging`), so a run-time change needs a change in that crate. It is the follow-up of task
+  034 (see its execution log).

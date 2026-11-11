@@ -34,9 +34,9 @@ pub use persistence::{
     Outcome, RECOVERED_STATE_CODE, RecordedError, RecoveryRecord, WriteStep, open,
 };
 pub use schema::{
-    Antenna, DEFAULT_DATA_DIR, DEFAULT_PORT, General, Images, Interface, LogLevel, Monitoring,
-    Network, Pipelines, Plugins, Processing, SCHEMA_VERSION, SCHEMA_VERSION_KEY, Satellites, Sdr,
-    Section, Security, Settings, Storage,
+    Antenna, DEFAULT_DATA_DIR, DEFAULT_PORT, General, Images, Interface, InterfaceLanguage,
+    LogLevel, Monitoring, Network, Pipelines, Plugins, Processing, SCHEMA_VERSION,
+    SCHEMA_VERSION_KEY, Satellites, Sdr, Section, Security, Settings, Storage,
 };
 pub use settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
 pub use validation::{

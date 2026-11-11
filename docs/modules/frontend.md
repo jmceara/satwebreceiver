@@ -317,6 +317,28 @@ come from the backend (`thresholds` of each measurement), never from constants i
 temperature scale is 100 °C or the error threshold, whichever is larger. Tests:
 `src/components/meter.test.tsx`, `src/components/bytes.test.ts`, `src/modules/dashboard/resources.test.tsx`.
 
+## Configuration module
+
+Task 034. `ConfigurationPage` (`src/modules/configuration/`) reads the schema (`GET /api/v1/config/schema`)
+and the document (`GET /api/v1/config`) and shows one page per section in a `SectionNav`; a section with no
+field says `Not Implemented`. `SectionForm` generates the controls from the metadata: switch for a
+boolean, select for an enumeration, text for a path, address or whole number (the server owns the range),
+textarea with one entry per line for the network and host lists, and `name=value` lines for the profile
+overrides; each shows its translated label and description, the range and unit, the flags *Needs a
+restart* and *Affects the reception*, and a *Default* button. `fieldModel.ts` converts between the document
+and the controls and only refuses what is not a whole number or a `name=value` line.
+
+Save flow: shape check, `POST /config/validate` (problems shown next to each field, translated by code with
+the parameters of the rule, a list index in the path belongs to its field), confirmation when a changed
+option `affectsReception`, `PUT /config/sections/{section}` with `If-Match: "<revision>"`, a toast, and the
+list of saved options that need a restart. A `409` shows that someone saved meanwhile and offers to load
+the current configuration; nothing is merged silently. Saving `interface.language` switches the language
+at once; `useServerLanguage` (in `AppLayout`) takes the server language when the browser has no choice of
+its own. The restart button appears only when `GET /api/v1/system/restart` says it is available, behind a
+confirmation. Translation keys: `configuration.*`, `configLabel.<section>.<option>`,
+`config.<section>.<option>` (the `descriptionKey` of the metadata) and `configIssue.*`. Tests:
+`src/modules/configuration/configuration.test.tsx`.
+
 ## Dashboard
 
 Task 023. `src/modules/dashboard/`; the route is the index route (`/`), delivered through `SCREENS` in

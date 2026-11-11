@@ -16,6 +16,7 @@ use tokio::sync::Notify;
 
 use crate::access::AccessPolicy;
 use crate::assets::AssetSource;
+use crate::config::ConfigServices;
 use crate::limits::ApiLimits;
 use crate::response::json_response;
 use crate::ws::{ChannelRegistry, Hub};
@@ -129,6 +130,7 @@ struct Inner {
     registry: ChannelRegistry,
     hub: Hub,
     monitor: Monitor,
+    config: ConfigServices,
 }
 
 impl ApiContext {
@@ -165,6 +167,7 @@ impl ApiContext {
                 registry,
                 hub,
                 monitor,
+                config: ConfigServices::default(),
             }),
         }
     }
@@ -233,6 +236,16 @@ impl ApiContext {
     #[must_use]
     pub fn event_bus(&self) -> &EventBus<ChannelEvent> {
         &self.inner.bus
+    }
+
+    /// The same context serving the configuration resources with these services.
+    #[must_use]
+    pub fn with_config(self, config: ConfigServices) -> Self {
+        self.rebuild(|inner| inner.config = config)
+    }
+
+    pub(crate) fn config(&self) -> &ConfigServices {
+        &self.inner.config
     }
 
     /// The monitor the monitoring resources and the `monitor.snapshot` channel read.

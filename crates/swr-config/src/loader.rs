@@ -18,7 +18,8 @@ use crate::descriptor::{MAX_HOST_BYTES, MAX_LIST_ENTRIES, MAX_PATH_BYTES};
 use crate::error::ConfigError;
 use crate::migration::{self, OLDEST_VERSION};
 use crate::schema::{
-    DEFAULT_DATA_DIR, LogLevel, Network, SCHEMA_VERSION, SCHEMA_VERSION_KEY, Section, Settings,
+    DEFAULT_DATA_DIR, InterfaceLanguage, LogLevel, Network, SCHEMA_VERSION, SCHEMA_VERSION_KEY,
+    Section, Settings,
 };
 use crate::settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
 
@@ -206,6 +207,7 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     let general = section(input.path, document.as_ref(), "general", &mut notes)?;
     let network = section(input.path, document.as_ref(), "network", &mut notes)?;
     let processing = section(input.path, document.as_ref(), "processing", &mut notes)?;
+    let interface = section(input.path, document.as_ref(), "interface", &mut notes)?;
     reserved_sections(input.path, document.as_ref(), &mut notes)?;
     // The same rules as for a candidate document: unknown keys, types, limits and formats of
     // every option in the file, all reported at once.
@@ -256,6 +258,22 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     origins.push(("general.logLevel", origin));
 
     settings.network = load_network(input, network, &defaults.network, &mut origins)?;
+
+    // The language has no environment variable or command-line argument: only the file sets it.
+    // The shape of the value was checked above, so an unparsable text cannot reach this point.
+    let language = interface
+        .and_then(|i| i.get("language"))
+        .and_then(Value::as_str)
+        .and_then(InterfaceLanguage::parse);
+    settings.interface.language = language.unwrap_or(defaults.interface.language);
+    origins.push((
+        "interface.language",
+        if language.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
 
     let (value, origin) = pick(
         "processing.profileOverrides",
@@ -446,11 +464,13 @@ fn reserved_sections(
     let Some(document) = document else {
         return Ok(());
     };
-    // `general`, `network` and `processing` are read by `load` with their options.
-    for reserved in Section::ALL
-        .into_iter()
-        .filter(|s| !matches!(s, Section::General | Section::Network | Section::Processing))
-    {
+    // `general`, `network`, `interface` and `processing` are read by `load` with their options.
+    for reserved in Section::ALL.into_iter().filter(|s| {
+        !matches!(
+            s,
+            Section::General | Section::Network | Section::Interface | Section::Processing
+        )
+    }) {
         if document.contains_key(reserved.key()) {
             section(path, Some(document), reserved.key(), notes)?;
         }

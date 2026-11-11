@@ -17,6 +17,7 @@ pub const ERROR_CODES: &[&str] = &[
     "api.unsupported_media_type",
     "api.malformed_body",
     "api.precondition_required",
+    "api.restart_unsupported",
     "api.host_not_allowed",
     "api.origin_not_allowed",
     "api.headers_too_large",
@@ -65,6 +66,9 @@ pub enum ApiError {
     /// The request needs a precondition header (`If-Match`).
     #[error("the request needs the If-Match header")]
     PreconditionRequired,
+    /// This installation cannot restart the application (no service manager brings it back).
+    #[error("the application cannot be restarted from the interface")]
+    RestartUnsupported,
     /// The `Host` header is not in the allow-list.
     #[error("the Host header is not allowed")]
     HostNotAllowed,
@@ -105,6 +109,7 @@ impl ApiError {
             Self::UnsupportedMediaType => "api.unsupported_media_type",
             Self::MalformedBody => "api.malformed_body",
             Self::PreconditionRequired => "api.precondition_required",
+            Self::RestartUnsupported => "api.restart_unsupported",
             Self::HostNotAllowed => "api.host_not_allowed",
             Self::OriginNotAllowed => "api.origin_not_allowed",
             Self::HeadersTooLarge => "api.headers_too_large",
@@ -134,6 +139,7 @@ impl ApiError {
             | Self::WebSocketHandshakeInvalid
             | Self::ListenAddressRefused { .. } => ErrorClass::InvalidInput,
             Self::Internal => ErrorClass::Internal,
+            Self::RestartUnsupported => ErrorClass::Unsupported,
         }
     }
 
@@ -153,9 +159,11 @@ impl ApiError {
             | Self::WebSocketHandshakeInvalid
             | Self::ListenAddressRefused { .. } => StatusCode::BAD_REQUEST,
             Self::WebSocketConnectionLimit => StatusCode::SERVICE_UNAVAILABLE,
-            Self::NotImplemented | Self::NotFound | Self::OriginNotAllowed | Self::Internal => {
-                status_for_class(self.class())
-            }
+            Self::NotImplemented
+            | Self::NotFound
+            | Self::OriginNotAllowed
+            | Self::RestartUnsupported
+            | Self::Internal => status_for_class(self.class()),
         }
     }
 
@@ -169,6 +177,9 @@ impl ApiError {
             Self::UnsupportedMediaType => "The request body must be application/json.",
             Self::MalformedBody => "The request body is not valid for this endpoint.",
             Self::PreconditionRequired => "This request needs the If-Match header.",
+            Self::RestartUnsupported => {
+                "This installation cannot restart the application; restart it from the service manager."
+            }
             Self::HostNotAllowed => "The Host header is not allowed.",
             Self::OriginNotAllowed => "The Origin header is missing or not allowed.",
             Self::HeadersTooLarge => "The request headers are larger than the allowed size.",
@@ -225,6 +236,7 @@ mod tests {
             ApiError::UnsupportedMediaType,
             ApiError::MalformedBody,
             ApiError::PreconditionRequired,
+            ApiError::RestartUnsupported,
             ApiError::HostNotAllowed,
             ApiError::OriginNotAllowed,
             ApiError::HeadersTooLarge,

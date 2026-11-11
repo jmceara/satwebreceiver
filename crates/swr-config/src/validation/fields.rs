@@ -12,7 +12,9 @@ use swr_core::{Cidr, LimitError, Parameter, ParameterKind, ProfileOverrides};
 use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use crate::descriptor::{FieldDescriptor, FieldKind};
 use crate::loader::valid_host;
-use crate::schema::{General, LogLevel, Network, Processing, Settings};
+use crate::schema::{
+    General, Interface, InterfaceLanguage, LogLevel, Network, Processing, Settings,
+};
 
 /// Checks every option present in the document. A missing option is valid (its default applies).
 pub(crate) fn check(
@@ -267,6 +269,10 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
             .map(|item| Some(item.as_str()?.to_ascii_lowercase()))
             .collect::<Option<Vec<_>>>()?;
     }
+    let mut interface = Interface::default();
+    if let Some(value) = text("interface.language") {
+        interface.language = InterfaceLanguage::parse(value?)?;
+    }
     let mut processing = Processing::default();
     if let Some(value) = lookup(document, "processing.profileOverrides") {
         let mut overrides = ProfileOverrides::new();
@@ -280,6 +286,7 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
     Some(Settings {
         general,
         network,
+        interface,
         processing,
         ..defaults
     })

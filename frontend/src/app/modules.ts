@@ -102,7 +102,8 @@ export const MODULES: readonly ModuleEntry[] = [
   entry('image-enhancement', '/image-enhancement', 'modules.imageEnhancement', Sparkles, 'images', 3),
   entry('system-monitor', '/system-monitor', 'modules.systemMonitor', Activity, 'system', 1),
   entry('logs', '/logs', 'modules.logs', ScrollText, 'system', 2),
-  entry('configuration', '/configuration', 'modules.configuration', Settings, 'system', 3),
+  // Delivered (task 034): the sections with no editable option say so inside the page.
+  { ...entry('configuration', '/configuration', 'modules.configuration', Settings, 'system', 3), state: 'available' },
   entry('administration', '/administration', 'modules.administration', ShieldCheck, 'system', 4),
 ];
 

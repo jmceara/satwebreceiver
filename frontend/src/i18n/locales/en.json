@@ -176,5 +176,111 @@
   "meter": {
     "warning": "warning level reached",
     "error": "error level reached"
+  },
+  "configuration": {
+    "sections": "Configuration sections",
+    "section": {
+      "general": "General",
+      "network": "Network",
+      "interface": "Interface",
+      "security": "Security",
+      "sdr": "SDR",
+      "satellites": "Satellites",
+      "antenna": "Antenna",
+      "pipelines": "Pipelines",
+      "processing": "Processing",
+      "storage": "Storage",
+      "images": "Images",
+      "monitoring": "Monitoring",
+      "plugins": "Plugins"
+    },
+    "noOptions": "This section has no editable option in this version.",
+    "save": "Save",
+    "saved": "Configuration saved.",
+    "notSaved": "The configuration was not saved",
+    "saveFailed": "The configuration could not be saved.",
+    "reset": "Default",
+    "resetField": "Restore the default of {name}",
+    "range": "Accepted: {minimum} to {maximum}.",
+    "unit": "Unit: {unit}.",
+    "notInteger": "Enter a whole number.",
+    "badOverride": "Write one name=value per line, with a whole number or true/false.",
+    "needsRestart": "Needs a restart",
+    "affectsReception": "Affects the reception",
+    "confirmReceptionTitle": "Change an option that affects the reception?",
+    "confirmReceptionText": "This change can interrupt or alter a reception in progress. Save it only if you intend to.",
+    "confirmSave": "Save the change",
+    "restartPendingTitle": "A restart is needed",
+    "restartPendingText": "These saved options take effect only after the application restarts:",
+    "restart": "Restart the application",
+    "restarting": "Restarting…",
+    "restartConfirmTitle": "Restart the application?",
+    "restartConfirmText": "The reception stops while the application restarts and the interface reconnects when it is back.",
+    "restartUnavailable": "This installation cannot restart the application from the interface. Restart it from the service manager.",
+    "restartFailed": "The restart could not be requested.",
+    "conflictTitle": "The configuration changed meanwhile",
+    "conflictText": "Someone else saved a change after this page was loaded. Nothing was saved. Load the current configuration and make your change again.",
+    "reload": "Load the current configuration"
+  },
+  "configLabel": {
+    "general": {
+      "dataDir": "Data directory",
+      "logLevel": "Log level"
+    },
+    "interface": {
+      "language": "Interface language"
+    },
+    "network": {
+      "listenAddress": "Listen address",
+      "port": "Port",
+      "allowUnauthenticatedRemote": "Allow remote access without authentication",
+      "allowedClientNetworks": "Allowed client networks",
+      "allowedHosts": "Allowed host names"
+    },
+    "processing": {
+      "profileOverrides": "Performance profile overrides"
+    }
+  },
+  "config": {
+    "general": {
+      "dataDir": "Where the application keeps its files. Takes effect after a restart.",
+      "logLevel": "The least important message that is recorded."
+    },
+    "interface": {
+      "language": "Language of the web interface, kept on the server for every browser."
+    },
+    "network": {
+      "listenAddress": "The address the web interface listens on. A local address keeps it private to this computer.",
+      "port": "The port of the web interface.",
+      "allowUnauthenticatedRemote": "Lets other computers reach the interface without a password. Only enable it on a network you trust.",
+      "allowedClientNetworks": "With remote access on, only these networks are served. One CIDR network per line.",
+      "allowedHosts": "Extra host names the interface may be reached by. One per line."
+    },
+    "processing": {
+      "profileOverrides": "Replaces individual values of the performance profile. One name=value per line; see the platform page for the names and limits."
+    }
+  },
+  "configIssue": {
+    "generic": "The value is not valid.",
+    "malformedJson": "The text is not valid JSON.",
+    "documentTooLarge": "The document is larger than the limit.",
+    "invalidType": "The value has the wrong type.",
+    "unknownKey": "This option does not exist.",
+    "unsupportedVersion": "The schema version is not supported.",
+    "outOfRange": "The number is outside the accepted range ({minimum} to {maximum}).",
+    "notAllowedValue": "The value is not one of: {allowed}.",
+    "tooLong": "The text is longer than {maxLength} characters.",
+    "tooManyItems": "The list has more than {maxItems} entries.",
+    "invalidFormat": "The value does not have the required format.",
+    "pathTraversal": "The path must not contain \"..\".",
+    "pathNotNormalized": "The path must not contain \".\" components.",
+    "pathNotAbsolute": "The path must be absolute.",
+    "pathForbidden": "This location cannot be used.",
+    "remoteRequiresOptIn": "A listening address that is not local needs remote access to be enabled.",
+    "noClientNetworks": "No client network is allowed, so nobody would be served.",
+    "thresholdOrder": "The warning threshold must be reached before the critical one.",
+    "duplicateEntry": "This identifier is used more than once.",
+    "unknownReference": "This refers to an entry that does not exist.",
+    "notPowerOfTwo": "The number must be a power of two."
   }
 }

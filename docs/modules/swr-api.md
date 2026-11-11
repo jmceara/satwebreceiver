@@ -126,6 +126,34 @@ A value the platform does not report is `null`; nothing is inferred (a Raspberry
 from `aarch64`). Samples shared with the frontend tests: `tests/data/api/system-info.json` and
 `system-info-absent-values.json`.
 
+### Configuration
+
+Task 034. Source: the `ConfigManager` of [swr-config.md](swr-config.md), given to the context with
+`ApiContext::with_config(ConfigServices)`; without one every resource answers `501 api.not_implemented`.
+The server validates everything; the interface only mirrors the rules. Public at this stage like every
+endpoint ([authentication.md](../security/authentication.md)).
+
+| Resource | Meaning |
+|---|---|
+| `GET /api/v1/config` | `revision`, `restartPending` (keys of the stored options that differ from the ones in effect) and `settings` (the document, secrets replaced by `{"set": <bool>}`). `ETag: "<revision>"` |
+| `GET /api/v1/config/schema` | `schemaVersion`, `sections` (the 13 keys) and `fields`: the metadata of every option (`kind`, `default`, limits, `unit`, `restartRequired`, `affectsReception`, `environment`, `descriptionKey`, `secret`) |
+| `POST /api/v1/config/validate` | Body `{section, values}`; a dry run of the document with that section replaced: `{valid, issues: [{path, code, params, severity}]}`. Nothing is applied. The offending value is never in an issue |
+| `PUT /api/v1/config/sections/{section}` | Body: the section object; **`If-Match: "<revision>"` required**. Validates the whole candidate document, writes it atomically and answers `{revision, changedSections, restartPending, warnings}` with the new `ETag`. A section absent from the body takes its defaults |
+| `GET /api/v1/system/restart` | `{available}`: whether the platform can restart the application |
+| `POST /api/v1/system/restart` | Body `{"confirm": true}`; `202 {"restarting": true}` |
+
+Errors: unknown section `404 api.not_found`; body that is not an object `400 api.malformed_body`; missing
+`If-Match` `428 api.precondition_required`; unreadable `If-Match` `400`; stale revision `409
+config.stale_revision`; invalid document `400 config.validation_failed` with one `fields` entry per
+problem (`field`, `code`, safe English `message`); file changed outside the application `409
+config.external_change`; write failure `500` with the generic message. Restart: no restart control `422
+api.restart_unsupported`; no confirmation `400 api.malformed_body`.
+
+**Restart.** The composition root gives a `RestartControl` only when something outside the process (a
+service manager) brings it back. None is integrated yet (packaging, milestone 10), so today
+`GET /api/v1/system/restart` answers `available: false`, the action is `unsupported` and the interface says
+to restart from the service manager. The mechanism is tested with a fake control.
+
 ### `GET /api/v1/system/platform`
 
 Task 153. The platform detected at startup, the selected performance profile with the overrides in
@@ -361,6 +389,7 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `api.unsupported_media_type` | `invalid_input` | 415 | Body is not `application/json` |
 | `api.malformed_body` | `invalid_input` | 400 | Body (or a header such as `Content-Length`) not valid |
 | `api.precondition_required` | `invalid_input` | 428 | Missing `If-Match` (used by the configuration endpoints) |
+| `api.restart_unsupported` | `unsupported` | 422 | This installation cannot restart the application |
 | `api.host_not_allowed` | `invalid_input` | 421 | `Host` not in the allow-list |
 | `api.origin_not_allowed` | `not_permitted` | 403 | `Origin` missing or not in the allow-list |
 | `api.headers_too_large` | `resource_limit_exceeded` | 431 | Request target and headers over the limit |
@@ -416,6 +445,13 @@ Codes without a status are sent in `error` messages of the WebSocket, not in HTT
   every value unavailable before the first sample; history order and capacity; a measurement without
   history; 404 for an unknown name in the error format; `GET` only; a real WebSocket client that does
   not read while 200 samples are taken receives far fewer than 200 messages and the newest value.
+- **Configuration** (`tests/config.rs`): read with revision, `ETag` and pending restart; schema with the 13
+  sections and the metadata; dry run by field (nothing applied); unknown section and non-object body; save
+  with the current `ETag` and the new one returned; a change that needs a restart names the option; an
+  invalid section refused with field messages, the value not echoed and nothing saved; missing `If-Match`
+  (428), stale (409) and unreadable; an unchanged section keeps the revision; a saved value survives a
+  restart (the file is opened again); not implemented without a manager; secret masking; the restart
+  unsupported, needing the confirmation and asking the platform.
 - **Parser fuzzing** (`tests/parser_fuzz.rs`): 60 000 random and mutated inputs and hostile structures
   from a fixed seed in the normal test run, plus the libFuzzer target
   `fuzz/fuzz_targets/ws_client_message.rs` ([testing.md](../development/testing.md#rust-test-conventions)).

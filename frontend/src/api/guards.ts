@@ -2,6 +2,13 @@
 
 import type {
   ApiErrorBody,
+  ConfigDocument,
+  ConfigField,
+  ConfigIssue,
+  ConfigSaved,
+  ConfigSchema,
+  ConfigValidation,
+  RestartCapability,
   FieldProblem,
   Measurement,
   MonitorHistory,
@@ -194,4 +201,110 @@ export function isServerMessage(value: unknown): value is ServerMessage {
     default:
       return false;
   }
+}
+
+function isTextList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isText);
+}
+
+const CONFIG_KIND_TYPES = [
+  'boolean',
+  'integer',
+  'path',
+  'enumeration',
+  'ipAddress',
+  'networkList',
+  'hostNameList',
+  'profileOverrides',
+];
+
+function isNumberOrNull(value: unknown): value is number | null {
+  return value === null || (typeof value === 'number' && Number.isFinite(value));
+}
+
+function isConfigField(value: unknown): value is ConfigField {
+  if (!isObject(value) || !isObject(value['kind'])) {
+    return false;
+  }
+  const kind = value['kind'];
+  return (
+    isText(value['key']) &&
+    isText(kind['type']) &&
+    CONFIG_KIND_TYPES.includes(kind['type']) &&
+    (kind['type'] !== 'enumeration' || isTextList(kind['values'])) &&
+    'default' in value &&
+    isNumberOrNull(value['minimum']) &&
+    isNumberOrNull(value['maximum']) &&
+    isNumberOrNull(value['maxLength']) &&
+    isNumberOrNull(value['maxItems']) &&
+    isTextOrNull(value['unit']) &&
+    typeof value['restartRequired'] === 'boolean' &&
+    typeof value['affectsReception'] === 'boolean' &&
+    isTextOrNull(value['environment']) &&
+    isText(value['descriptionKey']) &&
+    typeof value['secret'] === 'boolean'
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/config/schema`. */
+export function isConfigSchema(value: unknown): value is ConfigSchema {
+  return (
+    isObject(value) &&
+    isCount(value['schemaVersion']) &&
+    isTextList(value['sections']) &&
+    Array.isArray(value['fields']) &&
+    value['fields'].every(isConfigField)
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/config`. */
+export function isConfigDocument(value: unknown): value is ConfigDocument {
+  return (
+    isObject(value) &&
+    isText(value['revision']) &&
+    isTextList(value['restartPending']) &&
+    isObject(value['settings'])
+  );
+}
+
+function isConfigIssue(value: unknown): value is ConfigIssue {
+  return (
+    isObject(value) &&
+    isText(value['path']) &&
+    isText(value['code']) &&
+    isObject(value['params']) &&
+    (value['severity'] === 'error' || value['severity'] === 'warning')
+  );
+}
+
+/** Whether a parsed body has the shape of `POST /api/v1/config/validate`. */
+export function isConfigValidation(value: unknown): value is ConfigValidation {
+  return (
+    isObject(value) &&
+    typeof value['valid'] === 'boolean' &&
+    Array.isArray(value['issues']) &&
+    value['issues'].every(isConfigIssue)
+  );
+}
+
+/** Whether a parsed body has the shape of a saved section. */
+export function isConfigSaved(value: unknown): value is ConfigSaved {
+  return (
+    isObject(value) &&
+    isText(value['revision']) &&
+    isTextList(value['changedSections']) &&
+    isTextList(value['restartPending']) &&
+    Array.isArray(value['warnings']) &&
+    value['warnings'].every(isConfigIssue)
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/system/restart`. */
+export function isRestartCapability(value: unknown): value is RestartCapability {
+  return isObject(value) && typeof value['available'] === 'boolean';
+}
+
+/** Whether a parsed body is the answer to a restart request. */
+export function isRestartAccepted(value: unknown): value is { restarting: boolean } {
+  return isObject(value) && typeof value['restarting'] === 'boolean';
 }

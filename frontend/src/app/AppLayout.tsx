@@ -5,6 +5,7 @@ import { Outlet, useLocation } from 'react-router';
 
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useI18n } from '../i18n/useI18n';
+import { useServerLanguage } from '../i18n/useServerLanguage';
 import { ConnectionIndicator } from '../layout/ConnectionIndicator';
 import { useMenuCollapsed } from '../layout/menuState';
 import { usePageMeta } from '../layout/pageMeta';
@@ -18,6 +19,7 @@ const PRODUCT_NAME = 'SatWebReceiver';
 /** Layout route: wraps every page in the shell, sets the document title and moves focus on navigation. */
 export function AppLayout() {
   const { t } = useI18n();
+  useServerLanguage();
   const meta = usePageMeta();
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);

@@ -5,6 +5,7 @@
 //! (`docs/operations/configuration.md`).
 
 mod general;
+mod interface;
 mod network;
 mod processing;
 mod reserved;
@@ -14,10 +15,11 @@ use serde::Serialize;
 use crate::error::ConfigError;
 
 pub use general::{DEFAULT_DATA_DIR, General, LogLevel};
+pub use interface::{Interface, InterfaceLanguage};
 pub use network::{DEFAULT_PORT, Network};
 pub use processing::Processing;
 pub use reserved::{
-    Antenna, Images, Interface, Monitoring, Pipelines, Plugins, Satellites, Sdr, Security, Storage,
+    Antenna, Images, Monitoring, Pipelines, Plugins, Satellites, Sdr, Security, Storage,
 };
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments
@@ -246,6 +248,8 @@ mod tests {
         for section in &Section::ALL[2..] {
             let expected = if *section == Section::Processing {
                 serde_json::json!({ "profileOverrides": {} })
+            } else if *section == Section::Interface {
+                serde_json::json!({ "language": "en" })
             } else {
                 serde_json::json!({})
             };

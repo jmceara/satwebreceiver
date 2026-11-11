@@ -44,7 +44,7 @@ and is updated by the task that delivers the module.
 | Images | info | Image Enhancement | `/image-enhancement` | 10 | Not Implemented |
 | System | identity | System Monitor | `/system-monitor` | 3 | Not Implemented |
 | System | identity | Logs | `/logs` | 3 | Not Implemented |
-| System | identity | Configuration | `/configuration` | 3 | Not Implemented |
+| System | identity | Configuration | `/configuration` | 3 | Available (task 034); sections without options show `Not Implemented` |
 | System | identity | Administration | `/administration` | 12 | Not Implemented |
 
 Routes are generated from the module registry (`frontend/src/app/modules.ts`); paths are lowercase English,

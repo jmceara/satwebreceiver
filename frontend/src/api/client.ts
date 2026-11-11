@@ -1,8 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { ApiClientError, CLIENT_ERROR_CODES } from './errors';
-import { isApiErrorBody, isMonitorHistory, isMonitorSnapshot, isSystemInfo } from './guards';
-import type { MonitorHistory, MonitorSnapshot, SystemInfo } from './types';
+import {
+  isApiErrorBody,
+  isConfigDocument,
+  isConfigSaved,
+  isConfigSchema,
+  isConfigValidation,
+  isMonitorHistory,
+  isMonitorSnapshot,
+  isRestartAccepted,
+  isRestartCapability,
+  isSystemInfo,
+} from './guards';
+import type {
+  ConfigDocument,
+  ConfigSaved,
+  ConfigSchema,
+  ConfigValidation,
+  MonitorHistory,
+  MonitorSnapshot,
+  RestartCapability,
+  SystemInfo,
+} from './types';
 
 /** Every API path starts with this prefix (`docs/architecture/api-conventions.md#paths-and-versioning`). */
 export const API_PREFIX = '/api/v1';
@@ -21,6 +41,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Overrides the default time limit. */
   timeoutMs?: number;
+  /** Extra headers, for example `If-Match`. */
+  headers?: Record<string, string>;
 }
 
 export interface ApiClientOptions {
@@ -50,6 +72,27 @@ export interface ApiClient {
   getMonitorSnapshot: (
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<MonitorSnapshot>;
+  /** `GET /api/v1/config`. */
+  getConfig: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<ConfigDocument>;
+  /** `GET /api/v1/config/schema`. */
+  getConfigSchema: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<ConfigSchema>;
+  /** `POST /api/v1/config/validate`: a dry run of a candidate section. */
+  validateConfigSection: (
+    section: string,
+    values: Record<string, unknown>,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ConfigValidation>;
+  /** `PUT /api/v1/config/sections/{section}` with `If-Match: "<revision>"`. */
+  saveConfigSection: (
+    section: string,
+    values: Record<string, unknown>,
+    revision: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ConfigSaved>;
+  /** `GET /api/v1/system/restart`. */
+  getRestartCapability: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<RestartCapability>;
+  /** `POST /api/v1/system/restart`, after the operator confirmed. */
+  requestRestart: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ restarting: boolean }>;
   /** `GET /api/v1/monitor/history/{name}`. */
   getMonitorHistory: (
     name: string,
@@ -69,7 +112,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     if (!path.startsWith(`${API_PREFIX}/`)) {
       throw new TypeError(`API paths start with ${API_PREFIX}/`);
     }
-    const { method = 'GET', body, signal, timeoutMs = defaultTimeout } = requestOptions;
+    const { method = 'GET', body, signal, timeoutMs = defaultTimeout, headers: extra } = requestOptions;
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -86,7 +129,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     }
 
     try {
-      const headers: Record<string, string> = { Accept: 'application/json' };
+      const headers: Record<string, string> = { Accept: 'application/json', ...extra };
       const init: RequestInit = {
         method,
         headers,
@@ -117,6 +160,30 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   return {
     request,
     getSystemInfo: (requestOptions) => request('/api/v1/system/info', isSystemInfo, requestOptions),
+    getConfig: (requestOptions) => request('/api/v1/config', isConfigDocument, requestOptions),
+    getConfigSchema: (requestOptions) =>
+      request('/api/v1/config/schema', isConfigSchema, requestOptions),
+    validateConfigSection: (section, values, requestOptions) =>
+      request('/api/v1/config/validate', isConfigValidation, {
+        ...requestOptions,
+        method: 'POST',
+        body: { section, values },
+      }),
+    saveConfigSection: (section, values, revision, requestOptions) =>
+      request(`/api/v1/config/sections/${encodeURIComponent(section)}`, isConfigSaved, {
+        ...requestOptions,
+        method: 'PUT',
+        body: values,
+        headers: { 'If-Match': `"${revision}"` },
+      }),
+    getRestartCapability: (requestOptions) =>
+      request('/api/v1/system/restart', isRestartCapability, requestOptions),
+    requestRestart: (requestOptions) =>
+      request('/api/v1/system/restart', isRestartAccepted, {
+        ...requestOptions,
+        method: 'POST',
+        body: { confirm: true },
+      }),
     getMonitorSnapshot: (requestOptions) =>
       request('/api/v1/monitor/snapshot', isMonitorSnapshot, requestOptions),
     getMonitorHistory: (name, requestOptions) =>

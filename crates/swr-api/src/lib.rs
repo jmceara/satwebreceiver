@@ -11,6 +11,7 @@
 
 mod access;
 mod assets;
+mod config;
 mod error;
 mod json;
 mod limits;
@@ -25,6 +26,10 @@ mod ws;
 
 pub use access::{AccessPolicy, ListenPlan, UNAUTHENTICATED_REMOTE_REASON, client_allowed, plan};
 pub use assets::{Asset, AssetSource, EmbeddedAssets};
+pub use config::{
+    CONFIG_PATH, CONFIG_SCHEMA_PATH, CONFIG_SECTION_PATH, CONFIG_VALIDATE_PATH, ConfigServices,
+    RestartControl, SYSTEM_RESTART_PATH, mask_secrets,
+};
 pub use error::{ApiError, ERROR_CODES, status_for_class};
 pub use json::JsonBody;
 pub use limits::{

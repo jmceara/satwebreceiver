@@ -8,9 +8,10 @@ use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::Method;
 use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post, put};
 
 use crate::assets;
+use crate::config;
 use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
 use crate::monitor;
@@ -39,6 +40,14 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(SYSTEM_PLATFORM_PATH, get(platform::system_platform))
         .route(monitor::MONITOR_SNAPSHOT_PATH, get(monitor::snapshot))
         .route(monitor::MONITOR_HISTORY_PATH, get(monitor::history))
+        .route(config::CONFIG_PATH, get(config::get_config))
+        .route(config::CONFIG_SCHEMA_PATH, get(config::get_schema))
+        .route(config::CONFIG_VALIDATE_PATH, post(config::validate))
+        .route(config::CONFIG_SECTION_PATH, put(config::put_section))
+        .route(
+            config::SYSTEM_RESTART_PATH,
+            get(config::restart_capability).post(config::restart),
+        )
         .route(ws::WS_PATH, get(ws::upgrade))
         .merge(extra)
         .fallback(fallback)

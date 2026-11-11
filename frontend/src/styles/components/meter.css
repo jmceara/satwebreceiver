@@ -19,3 +19,8 @@
 .storage-categories li { display: flex; justify-content: space-between; gap: var(--space-3); color: var(--text-muted); }
 .resources-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; }
 @media (max-width: 640px) { .resources, .storage-categories { grid-template-columns: 1fr; } }
+
+/* Configuration screen: the section menu beside the form. */
+.config-layout { display: grid; grid-template-columns: minmax(180px, 220px) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.form-actions { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-5); }
+@media (max-width: 800px) { .config-layout { grid-template-columns: 1fr; } }

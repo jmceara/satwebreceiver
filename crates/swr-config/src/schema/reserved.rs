@@ -14,8 +14,6 @@ macro_rules! reserved_section {
 }
 
 reserved_section!(
-    /// `interface` section (web interface defaults).
-    Interface,
     /// `security` section (authentication and sessions; never secrets).
     Security,
     /// `sdr` section (receivers and their parameters).
