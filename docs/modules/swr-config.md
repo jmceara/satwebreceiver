@@ -5,13 +5,14 @@ Operator reference: [configuration.md](../operations/configuration.md).
 
 ## Purpose and state
 
-Owns `satwebreceiver.json`: the only crate that reads (and, later, writes) it; no other crate opens or
-parses the file. State `Available` for what is delivered: the complete versioned schema (task 027:
-`schemaVersion` and the 13 sections, a default for every option), **read-only** loading with
-overrides and origins (task 017; network keys of task 024), the migration chain, the field
-descriptors, the validation gate (task 028) and the manager of the current document (snapshots,
-revision, change event, pending restart). Not delivered yet: writing, atomic persistence and
-recovery (029), backup and restore (030), changes from the interface (034).
+Owns `satwebreceiver.json`: the only crate that reads and writes it; no other crate opens or parses
+the file. State `Available` for what is delivered: the complete versioned schema (task 027:
+`schemaVersion` and the 13 sections, a default for every option), loading with overrides and origins
+(task 017; network keys of task 024), the migration chain, the field descriptors, the validation gate
+(task 028), the manager of the current document (snapshots, revision, change event, pending restart)
+and the persistence (task 029: atomic write, previous good copy, external change detection,
+load-and-recover of an invalid file). The store reports `Warning` while a recovery is not
+acknowledged. Not delivered yet: backup and restore (030), changes from the interface (034).
 
 ## Layer and allowed dependencies
 
@@ -20,13 +21,18 @@ Layer 1. May depend on `swr-core` (it uses its `Cidr` type for network ranges). 
 
 ## Exclusive resource
 
-The `satwebreceiver.json` file.
+The `satwebreceiver.json` file and the files beside it: previous good copy, preserved invalid and
+pre-migration files, recovery record, temporary files of a save
+([recovery.md](../operations/recovery.md#file-names)).
 
 ## Contract
 
 - `locate(cli, env)` gives the file path and the bootstrap data directory.
 - `read_file(path)` reads without modifying: `Ok(None)` when missing, refuses more than 1 MiB or invalid
   UTF-8.
+- `open(path, default_data_dir, &Validator)` opens the file at startup and returns `Opened` (the
+  `ConfigStore`, the validated file document, its text for `load`, the `Outcome` and notes for the
+  log): see [Persistence](#persistence).
 - `load(&LoadInput)` is a pure function of (file content, environment snapshot, command line) that
   returns `Loaded`: the effective `Settings`, the `Origin` of each value (`default`, `file`,
   `environment`, `command line`) and `Note`s for the log. It never touches the file system or the
@@ -55,7 +61,7 @@ The `satwebreceiver.json` file.
 
 `SCHEMA_VERSION` (1) is the current version; `migration::OLDEST_VERSION` (1) is assumed for a file
 without `schemaVersion`. A file of a newer version returns `ConfigError::UnsupportedVersion` before any
-other reading (task 029 decides what to do with it; the file is never touched). An older file goes
+other reading; at startup `open` preserves it as an invalid file and never migrates it down. An older file goes
 through `migration::migrate`: pure steps (`Step { from, apply }`, raw JSON object in and out) applied
 in version order, each result stamped with its new version, before the typed reading. `STEPS` is empty
 while the schema has one version; the chain itself is tested with synthetic steps, and a test checks
@@ -75,8 +81,14 @@ loading:
 - `apply(expected, settings)` replaces the document when `expected` is the current `Revision`
   (otherwise `config.stale_revision`). An identical document returns `Applied::Unchanged` and
   publishes nothing; a different one gets the next revision and publishes one
-  `swr_core::ConfigurationChanged` (revision text, changed section keys, restart pending). It works
-  in memory only, behind the validation gate; writing (029) is added after it.
+  `swr_core::ConfigurationChanged` (revision text, changed section keys, restart pending). Behind
+  the validation gate; with a store (`ConfigManager::with_store`) the document is first written to
+  the file atomically and the snapshot is replaced only once the file is durable (a manager built
+  with `new`/`with_validator` works in memory only). Writers are serialized by a lock separate from
+  the snapshot pointer, so readers never wait for the disk. The document is written as given: the
+  overrides of the environment and the command line are not written unless they are part of it.
+- `reload()` reads the file again and applies it when it passes the gate (new revision, event); an
+  invalid file returns its error and changes nothing. `store()` gives the `ConfigStore`.
 - `apply` validates the typed document first and `apply_document(expected, &Value)` validates a
   candidate JSON document (the entry of the interface and of restore); a rejected document returns
   `config.validation_failed` and changes nothing: same snapshot, same revision, no event. Warnings of
@@ -86,6 +98,50 @@ loading:
 - `Revision`: `<start>-<sequence>` (start value in 16 hexadecimal digits, chosen per process run, so a
   token from before a restart never matches; sequence 1 at startup). `Display` and `FromStr`.
 - The log names the revision and the changed sections, never the whole document.
+
+## Persistence
+
+`src/persistence/` (task 029). Operator view, file names and the record format:
+[recovery.md](../operations/recovery.md).
+
+- **Write sequence** (`atomic_write`): temporary file `.<name>.tmp-<pid>-<n>` created `0600`
+  (`create_new`) in the directory of the main file → write → `sync_all` → copies (pre-migration copy
+  when the file in use is of an older version, then the previous good copy, each itself atomic) →
+  `rename` over the main file → durability: Unix flushes the directory; Windows reopens the renamed
+  file and flushes it (`FlushFileBuffers`; the standard library gives no directory flush, and no
+  dependency with `unsafe` platform calls was added). A failure before the rename removes the temporary
+  file; the main file is always a complete document. `WriteStep` names the steps for fault injection
+  (`ConfigStore::inject_fault`, hidden, tests only).
+- **Previous good copy** (`good_copy`): made by each save from the bytes of the file in use, which are
+  known valid because their content hash equals the one taken when the file was loaded or written.
+- **External change** (`external_change`): the store keeps the content hash (`DefaultHasher`) of the
+  main file as last loaded or written (`None` when absent). A save first compares it with the file on
+  disk: a difference, a file that appeared or disappeared, returns `config.external_change` and writes
+  nothing. `ConfigManager::reload` makes the file on disk the known one when it is valid.
+- **Serialization**: the manager's writer lock covers revision check, write and snapshot replacement;
+  the store's state lock covers the comparison and the write.
+- **Load-and-recover** (`open`, `recovery`): removes leftover temporary files; reads the main file;
+  a missing file is `Outcome::Missing` (defaults with `default_data_dir`, nothing written, no warning).
+  A file is valid when `load` (no overrides) succeeds and `Validator::validate_settings` accepts it
+  with `general.dataDir` set to `default_data_dir` when the file has none. An unreadable file
+  (`config.read_failed`) is the only error. Any other failure: the file is renamed to
+  `<stem>.invalid-<stamp>.<ext>` (content untouched, permissions unchanged); the previous good copy is
+  used if it passes the same checks, otherwise `Settings::default()` with `default_data_dir`; the
+  document in use is written atomically as the main file (only when the bad file was preserved); a
+  `RecoveryRecord` is appended to `<stem>.recovery.<ext>` (atomic write, not SQLite) and the notes
+  carry the summary and one entry per error. `Outcome::Recovered(record)`.
+- **Records**: `RecoveryRecord { time, found: Finding, errors: [RecordedError { code, path, message }],
+  used: Fallback, preserved_file, main_rewritten }`, JSON `camelCase`. `ConfigStore::recovery_records()`
+  lists the unacknowledged ones, `state()` is `Warning` (`RECOVERED_STATE_CODE`
+  `config.recovered_from_invalid_file`, the latest summary) while any exists, and
+  `acknowledge_recovery()` removes the file (for the API of task 034). Messages never carry a path of
+  the station or an offending value.
+- **Bounds**: `MAX_PRESERVED_INVALID` = 10 preserved invalid files (the oldest beyond is removed, with a
+  note), `MAX_RECOVERY_RECORDS` = 10.
+- **Migration write-back**: a valid file of an older version is copied to `<stem>.v<N>.<ext>` (never
+  overwriting an existing one) and the migrated raw document is written; on failure the original stays
+  and the next save makes the copy.
+- Everything here is file I/O on the startup path or the I/O side, never on acquisition or DSP threads.
 
 ## Field descriptors
 
@@ -181,6 +237,8 @@ renumber or reuse. Each issue is `{ path, code, params, severity }`; `path` is `
 | `config.stale_revision` | `conflict` | `apply` was given a revision that is no longer current |
 | `config.serialization_failed` | `internal` | The document cannot be written as JSON (for example a data directory that is not valid Unicode) |
 | `config.validation_failed` | `invalid_input` | The document broke one or more validation rules; the report (issue codes above) is in `ConfigError::Validation`, and in the API error as one `fields[]` entry per error |
+| `config.write_failed` | `internal` | A step of the atomic write failed; the main file is a complete document and the snapshot is unchanged |
+| `config.external_change` | `conflict` | The file on disk changed since it was loaded or written; nothing was written, reload first |
 
 ## Tests
 
@@ -197,5 +255,17 @@ with its expected path and code), accepted documents, all errors at once, the re
 size limits, path rules, thresholds/unique/reference building blocks, a registered validator,
 all-or-nothing application through the manager (snapshot, revision and event unchanged), the
 documented issue codes, 500 generated valid documents (each passes; one field beyond its limit fails
-with that field's path) and hostile input. Fuzz target `config_document` (`fuzz/`, parse and
+with that field's path) and hostile input. `tests/persistence.rs`: first save creates the file, previous good copy equals the
+document in use before the save, identical document writes nothing, an injected failure at each
+`WriteStep` leaves a complete valid main file (old, or new after the rename) and no temporary file,
+stale revision, concurrent saves of one revision (one wins, the file equals the snapshot), external
+change refused and applied by reload, invalid file rejected by reload, a file appearing after a first
+start, leftover temporary files removed, `0600` modes (Unix). `tests/recovery.rs`: the matrix of empty,
+white space, truncated, not JSON, not UTF-8, failing validation, unknown key and newer version, each with
+a valid previous good copy, without one and with an invalid one (preserved file byte-identical, document
+in use, main file rewritten, `Warning` state, record, clean next start); newer version never migrated
+down; one record entry per validation error; missing file is not a recovery; record kept until
+acknowledged; bound of preserved files; corrupt record file; unreadable file (Unix). Unit tests: file
+names, atomic write steps, leftovers, hash comparison, record file round trip, migration write-back with
+synthetic versions. Fuzz target `config_document` (`fuzz/`, parse and
 validate; seed corpus `tests/data/config/`).

@@ -5,17 +5,19 @@
 //! Exclusive resource: the `satwebreceiver.json` file (the only reader and writer).
 //!
 //! Delivered so far: the complete versioned schema (13 sections, a default for every option),
-//! read-only loading with environment and command-line overrides and origin tracking, the schema
-//! migration chain, the field descriptors, the validation gate and the manager of the current
-//! document (immutable snapshots, revision token, change notification, pending restart). Writing,
-//! recovery and backup belong to later tasks. Validation (task 028) is the single gate every
-//! document passes before it is applied: see [`Validator`].
+//! loading with environment and command-line overrides and origin tracking, the schema migration
+//! chain, the field descriptors, the validation gate, the manager of the current document
+//! (immutable snapshots, revision token, change notification, pending restart) and the
+//! persistence of the file (task 029: atomic write, previous good copy, recovery of an invalid
+//! file, see [`open`]). Backup belongs to a later task. Validation (task 028) is the single gate
+//! every document passes before it is applied: see [`Validator`].
 
 mod descriptor;
 mod error;
 mod loader;
 mod manager;
 pub mod migration;
+mod persistence;
 mod schema;
 mod settings;
 mod validation;
@@ -27,6 +29,10 @@ pub use loader::{
     locate, read_file,
 };
 pub use manager::{Applied, ConfigManager, Revision, RevisionParseError, Snapshot};
+pub use persistence::{
+    ConfigStore, Fallback, FileNames, Finding, MAX_PRESERVED_INVALID, MAX_RECOVERY_RECORDS, Opened,
+    Outcome, RECOVERED_STATE_CODE, RecordedError, RecoveryRecord, WriteStep, open,
+};
 pub use schema::{
     Antenna, DEFAULT_DATA_DIR, DEFAULT_PORT, General, Images, Interface, LogLevel, Monitoring,
     Network, Pipelines, Plugins, Processing, SCHEMA_VERSION, SCHEMA_VERSION_KEY, Satellites, Sdr,

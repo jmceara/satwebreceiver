@@ -2,7 +2,8 @@
 
 //! Composition root: the only place that creates and connects the modules.
 //!
-//! Startup order: arguments, logging, banner, data directory, configuration (tasks 017 and 027),
+//! Startup order: arguments, logging, banner, data directory, configuration (tasks 017 and 027;
+//! an invalid file is recovered by task 029),
 //! platform detection and performance profile (task 153), runtime sized by the profile, services,
 //! ready, wait for shutdown. Shutdown stops the services in the reverse order.
 
@@ -13,8 +14,8 @@ use std::time::{Duration, SystemTime};
 
 use swr_api::{ApiContext, ApiServer, EmbeddedAssets, ListenPlan, SystemStatus};
 use swr_config::{
-    CommandLine, ConfigError, ConfigManager, Environment, LoadInput, Loaded, LogLevel, Origin,
-    SCHEMA_VERSION, Severity, issue_code,
+    CommandLine, ConfigError, ConfigManager, ConfigStore, Environment, LoadInput, Loaded, LogLevel,
+    Note, Origin, Outcome, SCHEMA_VERSION, Severity, Validator, issue_code,
 };
 use swr_core::{EventBus, Parameter, Platform, Service, ShutdownSignal};
 use swr_logging::LogSettings;
@@ -71,17 +72,25 @@ fn serve(options: &Options) -> ExitStatus {
         std::env::vars_os()
             .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))),
     );
-    let loaded = match load_configuration(&cli, &env) {
-        Ok(loaded) => loaded,
+    // The validation gate of the whole run: the file at startup, then every later change.
+    let validator = modules::config_validator();
+    let configured = match load_configuration(&cli, &env, &validator) {
+        Ok(configured) => configured,
         Err(failure) => return failure,
     };
-    let data_dir = match datadir::absolute(&loaded.0.settings.general.data_dir) {
+    let data_dir = match datadir::absolute(&configured.loaded.settings.general.data_dir) {
         Ok(path) => path,
         Err(error) => {
             return startup_failure(&format!("cannot resolve the data directory: {error}"));
         }
     };
-    let (loaded, config) = loaded;
+    let Configured {
+        loaded,
+        config,
+        store,
+        outcome,
+        notes: open_notes,
+    } = configured;
     if let Err(error) = datadir::prepare(&data_dir) {
         return startup_failure(&format!("data directory is not usable: {error}"));
     }
@@ -100,9 +109,9 @@ fn serve(options: &Options) -> ExitStatus {
             return ExitStatus::Fatal;
         }
     };
+    report_open(&outcome, &open_notes, &store);
     // The effective document goes through the same validation gate as every later change,
     // with the data directory resolved: a rejected document ends the run before anything starts.
-    let validator = modules::config_validator();
     let mut loaded = loaded;
     loaded.settings.general.data_dir.clone_from(&data_dir);
     match validator.validate_settings(&loaded.settings) {
@@ -123,9 +132,10 @@ fn serve(options: &Options) -> ExitStatus {
     let paths = Paths { data_dir, config };
     report_configuration(&loaded);
     // The current document for the whole run; consumers receive snapshots of it and subscribe
-    // to its change events (the configuration screen of task 034 applies new documents).
+    // to its change events (the configuration screen of task 034 applies new documents, which
+    // the store writes atomically, and shows the recovery records).
     let configuration =
-        ConfigManager::with_validator(loaded.settings.clone(), EventBus::new(), validator);
+        ConfigManager::with_store(loaded.settings.clone(), EventBus::new(), validator, store);
     swr_logging::system!(
         info,
         schema_version = SCHEMA_VERSION,
@@ -149,12 +159,28 @@ fn serve(options: &Options) -> ExitStatus {
     status
 }
 
-/// Reads and validates the configuration. A failure prints the message and returns the
-/// configuration exit status; the file is never modified.
+/// The configuration read at startup.
+struct Configured {
+    /// Effective settings, with the overrides.
+    loaded: Loaded,
+    /// Absolute path of the file.
+    config: std::path::PathBuf,
+    /// Owner of the file for the rest of the run.
+    store: ConfigStore,
+    /// How the file was found.
+    outcome: Outcome,
+    /// Notes of the opening, logged once logging exists.
+    notes: Vec<Note>,
+}
+
+/// Opens the configuration file (an invalid file is preserved and replaced by the previous good
+/// copy or the defaults, task 029), then applies the overrides. A failure prints the message and
+/// returns the configuration exit status: an unreadable file, or an invalid override.
 fn load_configuration(
     cli: &CommandLine,
     env: &Environment,
-) -> Result<(Loaded, std::path::PathBuf), ExitStatus> {
+    validator: &Validator,
+) -> Result<Configured, ExitStatus> {
     let fail = |message: &str| {
         let _ = writeln!(std::io::stderr(), "error: {message}");
         ExitStatus::Config
@@ -162,15 +188,61 @@ fn load_configuration(
     let location = swr_config::locate(cli, env);
     let config = datadir::absolute(&location.config)
         .map_err(|e| fail(&format!("cannot resolve the configuration path: {e}")))?;
-    let text = swr_config::read_file(&config).map_err(|e| fail(&e.to_string()))?;
+    let default_data_dir = datadir::absolute(&location.data_dir)
+        .map_err(|e| fail(&format!("cannot resolve the data directory: {e}")))?;
+    let opened = swr_config::open(&config, &default_data_dir, validator)
+        .map_err(|e| fail(&e.to_string()))?;
+    if let Outcome::Recovered(record) = &opened.outcome {
+        // Logging does not exist yet: the operator also sees it on the console.
+        let _ = writeln!(std::io::stderr(), "warning: {}", record.summary());
+    }
     let loaded = swr_config::load(&LoadInput {
-        file: text.as_deref(),
+        file: opened.text.as_deref(),
         path: &config,
         cli,
         env,
     })
     .map_err(|e| fail(&e.to_string()))?;
-    Ok((loaded, config))
+    Ok(Configured {
+        loaded,
+        config,
+        store: opened.store,
+        outcome: opened.outcome,
+        notes: opened.notes,
+    })
+}
+
+/// Logs how the configuration file was found: the notes of the opening, and the recovery with
+/// the `Warning` state of the module while it is not acknowledged.
+fn report_open(outcome: &Outcome, notes: &[Note], store: &ConfigStore) {
+    for note in notes {
+        match note.severity {
+            Severity::Info => swr_logging::system!(info, "{}", note.message),
+            Severity::Warning => swr_logging::system!(warn, "{}", note.message),
+        }
+    }
+    if let Outcome::Recovered(record) = outcome {
+        swr_logging::system!(
+            warn,
+            found = record.found.name(),
+            used = record.used.name(),
+            preserved = record.preserved_file.as_deref().unwrap_or("none"),
+            errors = record.errors.len(),
+            "configuration recovered from an invalid file"
+        );
+    }
+    let state = store.state();
+    if let swr_core::StandardState::Warning(reason) = &state {
+        swr_logging::system!(
+            warn,
+            module = "swr-config",
+            state = state.name(),
+            code = reason.code(),
+            pending = store.recovery_records().len(),
+            "configuration recovery not acknowledged: {}",
+            reason.message()
+        );
+    }
 }
 
 fn tracing_level(level: LogLevel) -> tracing::Level {

@@ -87,24 +87,48 @@ fn version_prints_name_and_the_four_part_version_with_revision() {
 }
 
 #[test]
-fn malformed_configuration_ends_with_the_config_exit_code_and_is_untouched() {
+fn a_malformed_configuration_is_preserved_and_the_station_starts_with_a_warning() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("satwebreceiver.json");
     let content = b"{ \"network\": \n  {\"port\": }";
     fs::write(&file, content).unwrap();
-    let output = command()
-        .arg("--data-dir")
-        .arg(dir.path())
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(CONFIG_EXIT));
-    let stderr = String::from_utf8(output.stderr).unwrap();
+    let mut app = start(dir.path(), &[]);
+    app.wait_for("[System] ready", READY_TIMEOUT);
+    let outcome = app.terminate();
+    assert_eq!(outcome.status.code(), Some(0), "{}", outcome.stdout);
     assert!(
-        stderr.contains("satwebreceiver.json") && stderr.contains("line 2"),
-        "{stderr}"
+        outcome
+            .stdout
+            .contains("configuration recovered from an invalid file"),
+        "{}",
+        outcome.stdout
     );
-    assert_eq!(fs::read(&file).unwrap(), content);
-    assert!(!dir.path().join("logs").exists());
+    assert!(
+        outcome.stdout.contains("line 2"),
+        "the position is reported: {}",
+        outcome.stdout
+    );
+    // The bad file is kept byte for byte; the defaults are in use and written as the main file.
+    let preserved: Vec<_> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("satwebreceiver.invalid-")
+        })
+        .collect();
+    assert_eq!(preserved.len(), 1);
+    assert_eq!(fs::read(&preserved[0]).unwrap(), content);
+    let main: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(main["network"]["listenAddress"], "127.0.0.1");
+    assert!(dir.path().join("satwebreceiver.recovery.json").exists());
+    let log = fs::read_to_string(log_file(dir.path())).unwrap();
+    assert!(
+        log.contains("configuration recovery not acknowledged"),
+        "{log}"
+    );
 }
 
 #[test]

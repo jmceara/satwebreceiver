@@ -4,8 +4,8 @@
 //! applied in chain when an older file is loaded.
 //!
 //! A step works on the raw JSON object, before any typed reading, and never touches the file
-//! system. Writing the migrated document back is left to the persistence layer (task 029): until
-//! then a migrated file is migrated again, in memory, at every startup.
+//! system. The persistence layer ([`crate::open`]) writes the migrated document back, after
+//! preserving the original under a name that carries its version.
 //!
 //! Rule (stable contract, `docs/operations/configuration.md`): an additive option with a default
 //! needs no step; a rename, a removal or a change of type or meaning increments

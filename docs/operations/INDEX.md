@@ -5,7 +5,8 @@ system.
 
 | Document | Purpose | Consult when |
 |---|---|---|
-| [configuration.md](configuration.md) | Reference for `satwebreceiver.json`: location, sections and options, defaults, environment variables, precedence, schema versions | Configuring the station |
+| [configuration.md](configuration.md) | Reference for `satwebreceiver.json`: location, sections and options, defaults, environment variables, precedence, schema versions |
+| [recovery.md](recovery.md) | Atomic saves of the configuration, the invalid configuration at startup (preserved file, fallback, recovery record), file names | A warning about a recovered configuration; checking the files beside `satwebreceiver.json` | Configuring the station |
 
 Planned:
 

@@ -18,6 +18,8 @@ pub const ERROR_CODES: &[&str] = &[
     "config.stale_revision",
     "config.serialization_failed",
     "config.validation_failed",
+    "config.write_failed",
+    "config.external_change",
 ];
 
 /// Errors of the Configuration Manager.
@@ -97,6 +99,25 @@ pub enum ConfigError {
     /// The document broke one or more validation rules; nothing of it was applied.
     #[error("the configuration is not valid: {}", .0.summary(5))]
     Validation(ValidationReport),
+    /// A step of the atomic write failed; the main file is a complete document (the old one,
+    /// unless the failure came after the rename).
+    #[error("cannot write configuration file {}", path.display())]
+    Write {
+        /// File being written.
+        path: PathBuf,
+        /// Cause.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The file on disk changed since it was last loaded or written; it was not overwritten.
+    #[error(
+        "configuration file {} was changed outside the application; reload it first",
+        path.display()
+    )]
+    ExternalChange {
+        /// File path.
+        path: PathBuf,
+    },
 }
 
 fn position(line: usize, column: usize) -> String {
@@ -120,6 +141,8 @@ impl ConfigError {
             Self::StaleRevision { .. } => "config.stale_revision",
             Self::Serialize { .. } => "config.serialization_failed",
             Self::Validation(_) => "config.validation_failed",
+            Self::Write { .. } => "config.write_failed",
+            Self::ExternalChange { .. } => "config.external_change",
         }
     }
 
@@ -127,13 +150,13 @@ impl ConfigError {
     #[must_use]
     pub fn class(&self) -> ErrorClass {
         match self {
-            Self::Read { .. } | Self::Serialize { .. } => ErrorClass::Internal,
+            Self::Read { .. } | Self::Serialize { .. } | Self::Write { .. } => ErrorClass::Internal,
             Self::TooLarge { .. }
             | Self::Malformed { .. }
             | Self::InvalidValue { .. }
             | Self::Validation(_) => ErrorClass::InvalidInput,
             Self::UnsupportedVersion { .. } => ErrorClass::Unsupported,
-            Self::StaleRevision { .. } => ErrorClass::Conflict,
+            Self::StaleRevision { .. } | Self::ExternalChange { .. } => ErrorClass::Conflict,
         }
     }
 
@@ -154,6 +177,11 @@ impl ConfigError {
             }
             Self::Serialize { .. } => "The configuration cannot be written.".to_owned(),
             Self::Validation(_) => "The configuration is not valid.".to_owned(),
+            Self::Write { .. } => "The configuration file cannot be written.".to_owned(),
+            Self::ExternalChange { .. } => {
+                "The configuration file was changed outside the application; reload it and try again."
+                    .to_owned()
+            }
         }
     }
 
@@ -232,6 +260,13 @@ mod tests {
             },
             ConfigError::Serialize {
                 reason: "path is not valid Unicode".to_owned(),
+            },
+            ConfigError::Write {
+                path: PathBuf::from("/secret/dir/satwebreceiver.json"),
+                source: std::io::Error::other("disk full"),
+            },
+            ConfigError::ExternalChange {
+                path: PathBuf::from("/secret/dir/satwebreceiver.json"),
             },
             {
                 let mut report = ValidationReport::new();

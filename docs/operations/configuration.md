@@ -3,10 +3,10 @@
 Reference for `satwebreceiver.json`, option by option. Module: [swr-config](../modules/swr-config.md).
 Requirements: [configuration.md](../requirements/configuration.md).
 
-This version **reads** the file; it never creates or modifies it (writing, with a temporary file and
-a previous good copy, is task 029; changing options from the web interface is task 034). Without the
-file the defaults apply and the fact is logged. Never put passwords, tokens or other secrets in this
-file.
+Without the file the defaults apply and the fact is logged; the first save creates it. Every save is
+atomic and keeps a previous good copy, and an invalid file found at startup is preserved and replaced
+instead of stopping the station: [recovery.md](recovery.md). Changing options from the web interface
+is task 034. Never put passwords, tokens or other secrets in this file.
 
 ## Location
 
@@ -160,10 +160,12 @@ version and the revision of the document (`configuration ready`). A variable wit
 ## Schema versions and migration
 
 - A file without `schemaVersion` is read as the oldest version, 1.
-- A file of an older version is migrated, in memory, by an ordered chain of steps (version N to N+1)
-  before it is read. The file itself is not rewritten by this version.
-- A file of a **newer** version than the application supports is not read, not migrated and never
-  overwritten: the startup stops with exit code 3 (`config.unsupported_version`).
+- A file of an older version is migrated by an ordered chain of steps (version N to N+1) before it is
+  read; the original is preserved as `satwebreceiver.v<N>.json` and the migrated document is written
+  ([recovery.md](recovery.md#older-schema-version)).
+- A file of a **newer** version than the application supports is not read and never migrated down: it
+  is preserved as an invalid file and the previous good copy or the defaults are used, with the reason
+  "written by a newer version" ([recovery.md](recovery.md#invalid-configuration)).
 
 Rule for schema changes (stable contract):
 
@@ -179,7 +181,9 @@ Rule for schema changes (stable contract):
 
 ## Errors
 
-An unreadable or malformed file, a newer schema version, an unknown key or an invalid value stops the
-startup with exit code 3 and a message naming the file and the position, or the keys and the rule each
-broke (all of them at once for a file), or, for a command-line or environment value, the key, where the
-value came from and the accepted values. The file is not changed. Exit codes: [app.md](../modules/app.md#exit-codes).
+A malformed file, a newer schema version, an unknown key or an invalid value in the **file** does not
+stop the startup: the file is preserved and replaced, and every problem (position, or key and rule) is
+logged as a warning and kept in the recovery record ([recovery.md](recovery.md#invalid-configuration)).
+A file that **cannot be read**, or an invalid **command-line or environment** value, stops the startup
+with exit code 3 and a message naming the file, or the key, where the value came from and the accepted
+values; nothing is changed. Exit codes: [app.md](../modules/app.md#exit-codes).

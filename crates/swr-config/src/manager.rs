@@ -7,6 +7,10 @@
 //! lock is held only to clone or replace the pointer. Acquisition and DSP threads read their
 //! values once, when a stream or pipeline starts, never per block
 //! (`docs/architecture/threading.md`).
+//!
+//! With a [`ConfigStore`] attached ([`ConfigManager::with_store`]), every applied document is
+//! first written to the file atomically; the snapshot is replaced only after the file is durable.
+//! Writers are serialized by a separate lock, so readers never wait for the disk.
 
 use std::fmt;
 use std::str::FromStr;
@@ -18,6 +22,7 @@ use swr_core::{ConfigurationChanged, EventBus};
 
 use crate::descriptor;
 use crate::error::ConfigError;
+use crate::persistence::ConfigStore;
 use crate::schema::{Section, Settings};
 use crate::validation::{ValidationIssue, ValidationReport, Validator};
 
@@ -128,6 +133,9 @@ pub struct ConfigManager {
     startup: Arc<Settings>,
     events: EventBus<ConfigurationChanged>,
     validator: Validator,
+    store: Option<ConfigStore>,
+    /// Held by every writer from the revision check to the replacement of the snapshot.
+    write: Mutex<()>,
 }
 
 impl ConfigManager {
@@ -147,7 +155,20 @@ impl ConfigManager {
         events: EventBus<ConfigurationChanged>,
         validator: Validator,
     ) -> Self {
-        Self::with_start(start_value(), settings, events, validator)
+        Self::with_start(start_value(), settings, events, validator, None)
+    }
+
+    /// Like [`ConfigManager::with_validator`], with the file store opened at startup
+    /// ([`crate::open`]): every applied document is then written to the file before it replaces
+    /// the snapshot, and [`ConfigManager::reload`] reads the file again.
+    #[must_use]
+    pub fn with_store(
+        settings: Settings,
+        events: EventBus<ConfigurationChanged>,
+        validator: Validator,
+        store: ConfigStore,
+    ) -> Self {
+        Self::with_start(start_value(), settings, events, validator, Some(store))
     }
 
     fn with_start(
@@ -155,6 +176,7 @@ impl ConfigManager {
         settings: Settings,
         events: EventBus<ConfigurationChanged>,
         validator: Validator,
+        store: Option<ConfigStore>,
     ) -> Self {
         let snapshot = Snapshot {
             revision: Revision { start, sequence: 1 },
@@ -165,7 +187,15 @@ impl ConfigManager {
             startup: Arc::new(settings),
             events,
             validator,
+            store,
+            write: Mutex::new(()),
         }
+    }
+
+    /// The file store, when one is attached: recovery records and their acknowledgement.
+    #[must_use]
+    pub fn store(&self) -> Option<&ConfigStore> {
+        self.store.as_ref()
     }
 
     /// Dry run: the issues of a candidate document, applying nothing.
@@ -178,8 +208,8 @@ impl ConfigManager {
     /// like [`ConfigManager::apply`]. Nothing of a rejected document takes effect.
     ///
     /// # Errors
-    /// [`ConfigError::Validation`] with every issue found, or
-    /// [`ConfigError::StaleRevision`].
+    /// [`ConfigError::Validation`] with every issue found, [`ConfigError::StaleRevision`], or the
+    /// errors of the write described in [`ConfigManager::apply`].
     pub fn apply_document(
         &self,
         expected: Revision,
@@ -189,7 +219,7 @@ impl ConfigManager {
             .validator
             .validate(document)
             .map_err(ConfigError::Validation)?;
-        self.replace(expected, valid.settings, valid.warnings)
+        self.replace(Some(expected), valid.settings, valid.warnings, true)
     }
 
     /// The current document. Never blocks on a reader; cheap to call.
@@ -221,27 +251,66 @@ impl ConfigManager {
     /// An identical document changes nothing and publishes nothing; a different one gets a new
     /// revision and one [`ConfigurationChanged`] event listing the changed sections.
     ///
-    /// The document is validated first, with the same rules as a document read from the file;
-    /// it is applied in memory only (writing the file is task 029).
+    /// The document is validated first, with the same rules as a document read from the file.
+    /// With a store attached it is then written to the file atomically (the file in use becomes
+    /// the previous good copy) and the snapshot is replaced only once the file is durable. The
+    /// document is written as given: overrides of the environment and the command line, applied
+    /// at startup, are written only when they are part of it.
     ///
     /// # Errors
-    /// Returns [`ConfigError::Validation`] when the document breaks a rule (nothing changes), or
-    /// [`ConfigError::StaleRevision`] when `expected` is not the current revision.
+    /// Returns [`ConfigError::Validation`] when the document breaks a rule (nothing changes),
+    /// [`ConfigError::StaleRevision`] when `expected` is not the current revision,
+    /// [`ConfigError::ExternalChange`] when the file was changed outside the application since it
+    /// was loaded or written (reload it first), or [`ConfigError::Write`] when the write failed
+    /// (the snapshot is unchanged and the file is a complete document).
     #[allow(clippy::needless_pass_by_value)] // the caller hands over the document it built
     pub fn apply(&self, expected: Revision, settings: Settings) -> Result<Applied, ConfigError> {
         let valid = self.validator.validate_settings(&settings)?;
-        self.replace(expected, valid.settings, valid.warnings)
+        self.replace(Some(expected), valid.settings, valid.warnings, true)
     }
 
-    /// Replaces the snapshot with a document that already passed validation.
+    /// Reads the file again and, when it passes the validation gate, applies it (new revision,
+    /// change event); used after a change made outside the application. An invalid file is
+    /// rejected and nothing changes. Without a store there is nothing to read and the current
+    /// revision is returned.
+    ///
+    /// # Errors
+    /// The reading and validation errors of the file ([`ConfigError::Read`],
+    /// [`ConfigError::Malformed`], [`ConfigError::Validation`] and the others of loading).
+    pub fn reload(&self) -> Result<Applied, ConfigError> {
+        let Some(store) = &self.store else {
+            return Ok(Applied::Unchanged(self.snapshot().revision()));
+        };
+        let _writer = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        let (settings, warnings) = store.read_for_reload(&self.validator)?;
+        self.replace_locked(None, settings, warnings, false)
+    }
+
+    /// Replaces the snapshot with a document that already passed validation, writing it first
+    /// when `persist` and a store is attached. `expected` `None` skips the revision check.
     fn replace(
         &self,
-        expected: Revision,
+        expected: Option<Revision>,
         settings: Settings,
         warnings: Vec<ValidationIssue>,
+        persist: bool,
     ) -> Result<Applied, ConfigError> {
-        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
-        if current.revision != expected {
+        let _writer = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        self.replace_locked(expected, settings, warnings, persist)
+    }
+
+    /// [`ConfigManager::replace`] with the writer lock held by the caller.
+    fn replace_locked(
+        &self,
+        expected: Option<Revision>,
+        settings: Settings,
+        warnings: Vec<ValidationIssue>,
+        persist: bool,
+    ) -> Result<Applied, ConfigError> {
+        let current = self.snapshot();
+        if let Some(expected) = expected
+            && current.revision != expected
+        {
             return Err(ConfigError::StaleRevision {
                 expected: expected.to_string(),
                 current: current.revision.to_string(),
@@ -251,10 +320,14 @@ impl ConfigManager {
         if sections.is_empty() {
             return Ok(Applied::Unchanged(current.revision));
         }
+        if persist && let Some(store) = &self.store {
+            store.save(&settings)?;
+        }
         let revision = current.revision.next();
         let restart_pending = !descriptor::restart_keys(&self.startup, &settings).is_empty();
-        *current = Arc::new(Snapshot { revision, settings });
-        drop(current);
+        // Only writers change the pointer, and they hold the writer lock.
+        *self.current.lock().unwrap_or_else(PoisonError::into_inner) =
+            Arc::new(Snapshot { revision, settings });
         let keys: Vec<&'static str> = sections.iter().map(|s| s.key()).collect();
         self.events.publish(ConfigurationChanged::new(
             revision.to_string(),
@@ -290,7 +363,7 @@ mod tests {
         let bus = EventBus::new();
         let subscription = bus.subscribe(8);
         (
-            ConfigManager::with_start(0xabc, Settings::default(), bus, Validator::default()),
+            ConfigManager::with_start(0xabc, Settings::default(), bus, Validator::default(), None),
             subscription,
         )
     }
@@ -387,12 +460,14 @@ mod tests {
             Settings::default(),
             EventBus::new(),
             Validator::default(),
+            None,
         );
         let b = ConfigManager::with_start(
             2,
             Settings::default(),
             EventBus::new(),
             Validator::default(),
+            None,
         );
         assert_ne!(a.snapshot().revision(), b.snapshot().revision());
     }

@@ -7,9 +7,11 @@ creates, connects, starts and stops them ([modules.md](../architecture/modules.m
 
 1. Parse arguments (`--version` and `--help` print and exit with code 0; a malformed command line
    prints the usage text to standard error and exits with code 2).
-2. Locate and load the configuration (`swr-config`, read-only; see [configuration.md](../operations/configuration.md)): command line, environment, file, default. A failure prints the message to standard error and exits with code 3.
+2. Locate and open the configuration (`swr_config::open`, task 029; see [configuration.md](../operations/configuration.md)): leftover temporary files are removed and an invalid file is preserved and replaced by the previous good copy or the defaults ([recovery.md](../operations/recovery.md#invalid-configuration)), with a warning on standard error. Then apply command line, environment, file, default. An unreadable file or an invalid override prints the message to standard error and exits with code 3.
    Then prepare the data directory (failures go to standard error, logging does not exist yet) and initialize logging (`swr_logging::init`) with the configured level: console plus files in `<data directory>/logs`.
-3. Log the configuration notes and every effective setting with its origin, then emit the startup
+3. Log the notes of the opening (with the recovery and the `Warning` state of the Configuration
+   Manager while a recovery is not acknowledged), the configuration notes and every effective setting
+   with its origin, create the `ConfigManager` with the store (`with_store`), then emit the startup
    banner as log events: name, version, operating system, architecture (compile-time values), process
    identifier, configuration path, data directory, and every module with layer and state. No secret
    appears in it.
@@ -85,7 +87,8 @@ threads follow the isolation rules of [data-flow.md](../architecture/data-flow.m
 
 `cargo test -p satwebreceiver` also runs process-level tests of the real binary
 (`tests/process.rs`: start and clean stop with the stop event in the log, defaults, environment
-override, malformed configuration with exit code 3 and the file untouched, `--version`, usage error,
+override, a malformed configuration preserved byte for byte with the station started on the defaults
+and the recovery logged, `--version`, usage error,
 the API served on the configured port and released on stop, a non-loopback address refused with exit
 code 3, a busy port with exit code 4, the opt-in starting in `Warning`; each test gets a free port), and
 `tests/version_sync.rs` checks that `frontend/package.json` carries the workspace version,
