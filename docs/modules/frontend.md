@@ -287,6 +287,20 @@ Task 026. Patterns, rules and texts are in [../frontend/components.md](../fronte
 - **Limitation**: the first connection attempt (`connecting`) is shown as "Reconnecting" with current
   values; the three conditions are the contract of the requirement.
 
+## Monitoring store
+
+Task 031. `useMonitor({ api, socket })` (`src/modules/dashboard/useMonitor.ts`) is the store of the
+monitoring: `GET /api/v1/monitor/snapshot` when a screen opens, the `monitor.snapshot` channel
+afterwards; the snapshot with the higher `sequence` wins, so a late REST answer never replaces a newer
+pushed one. It returns `measurement(name)` and the stale flag of the connection. `MeasurementValue`
+(`src/components/MeasurementValue.tsx`) presents a measurement through `Value`: an `estimate` carries
+the "estimated" mark, an `unavailable` value is "—" (never zero), measured and calculated values are
+plain; units `percent` and `celsius` are written as `%` and `°C`. The Dashboard general block keeps its
+sources (`system/info` and `system.status`); the System Monitor screen (task 157) and the resource
+blocks (tasks 032, 033) use the store. Tests: `src/api/monitor.test.ts` (guards, client, shared
+samples) and `src/modules/dashboard/useMonitor.test.tsx` (real, unavailable and estimated values in both
+languages, newest snapshot wins, stale marking, unsubscribe).
+
 ## Dashboard
 
 Task 023. `src/modules/dashboard/`; the route is the index route (`/`), delivered through `SCREENS` in

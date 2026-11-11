@@ -15,6 +15,7 @@ mod error;
 mod json;
 mod limits;
 mod middleware;
+mod monitor;
 mod platform;
 mod response;
 mod router;
@@ -34,16 +35,19 @@ pub use limits::{
     DEFAULT_WS_SHUTDOWN_TIMEOUT, DEFAULT_WS_STATUS_INTERVAL, DEFAULT_WS_VIOLATION_WINDOW,
     DEFAULT_WS_WRITE_TIMEOUT, WsLimits,
 };
+pub use monitor::SnapshotBody;
 pub use platform::PlatformBody;
 pub use response::{ApiFailure, RequestId};
-pub use router::{SYSTEM_INFO_PATH, SYSTEM_PLATFORM_PATH, router};
+pub use router::{
+    MONITOR_HISTORY_PATH, MONITOR_SNAPSHOT_PATH, SYSTEM_INFO_PATH, SYSTEM_PLATFORM_PATH, router,
+};
 pub use server::ApiServer;
 pub use system::{
     ApiContext, Clock, SystemClock, SystemInfo, SystemStatus, SystemStatusData, format_time,
 };
 pub use ws::{
     ChannelRegistry, ChannelSpec, ClientMessage, DropPolicy, FieldProblem, Hub, MAX_ID_CHARS,
-    Rejected, SYSTEM_STATUS_CHANNEL, WS_ERROR_CODES, WS_PATH, WsError, WsStats,
+    MONITOR_CHANNEL, Rejected, SYSTEM_STATUS_CHANNEL, WS_ERROR_CODES, WS_PATH, WsError, WsStats,
     is_valid_channel_name, parse_client_message,
 };
 

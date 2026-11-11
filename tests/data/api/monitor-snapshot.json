@@ -1,0 +1,42 @@
+{
+  "degradationLevel": "normal",
+  "measurements": [
+    {
+      "name": "general.uptime",
+      "provenance": "measured",
+      "sampledAt": "2026-11-10T14:03:07.120Z",
+      "unit": "s",
+      "value": 3725
+    },
+    {
+      "name": "general.os",
+      "provenance": "measured",
+      "sampledAt": "2026-11-10T14:03:07.120Z",
+      "unit": "text",
+      "value": "Debian GNU/Linux 12"
+    },
+    {
+      "name": "general.hardware_model",
+      "provenance": "unavailable",
+      "sampledAt": "2026-11-10T14:03:07.120Z",
+      "unit": "text",
+      "value": null
+    },
+    {
+      "name": "memory.used_percent",
+      "provenance": "calculated",
+      "sampledAt": "2026-11-10T14:03:07.120Z",
+      "unit": "percent",
+      "value": 41.5
+    },
+    {
+      "name": "cpu.temperature_celsius",
+      "provenance": "estimate",
+      "sampledAt": "2026-11-10T14:03:07.120Z",
+      "unit": "celsius",
+      "value": 52.0
+    }
+  ],
+  "sequence": 1,
+  "time": "2026-11-10T14:03:07.120Z"
+}

@@ -19,6 +19,7 @@ use swr_config::{
 };
 use swr_core::{EventBus, Parameter, Platform, Service, ShutdownSignal};
 use swr_logging::LogSettings;
+use swr_monitor::{GeneralFacts, GeneralSource, Monitor, MonitorService, MonitorSettings};
 
 use crate::args::{self, Command, Options, USAGE};
 use crate::datadir::{self, Paths};
@@ -510,12 +511,47 @@ fn build_runtime(platform: &Platform) -> std::io::Result<tokio::runtime::Runtime
 
 /// Services in startup order. Each module task adds its service here.
 fn services(plan: ListenPlan, platform: Platform) -> Vec<Box<dyn Service>> {
-    vec![api_server(plan, platform)]
+    let now = SystemTime::now();
+    let status = SystemStatus::new(plan.initial_state(), now);
+    let monitor = build_monitor(&platform, &status);
+    vec![
+        Box::new(MonitorService::new(monitor.clone())),
+        api_server(plan, platform, status, now, monitor),
+    ]
+}
+
+/// The monitor with its sources. Modules register their sources here; the monitor and the API
+/// know nothing about what a source reads.
+fn build_monitor(platform: &Platform, status: &SystemStatus) -> Monitor {
+    let monitor = Monitor::new(MonitorSettings::from_profile(platform.profile()));
+    let info = platform.description().info();
+    let state = status.clone();
+    let general = GeneralSource::new(
+        GeneralFacts {
+            os_name: info.os_name().map(str::to_owned),
+            os_version: info.os_version().map(str::to_owned),
+            hardware_model: info.hardware_model().map(str::to_owned),
+            architecture: info.architecture(),
+            version: crate::version::BUILD.semver(),
+        },
+        Arc::new(move || state.get().0.name().to_owned()),
+        GeneralSource::uptime_since_now(),
+    );
+    if let Err(error) = monitor.register(Box::new(general)) {
+        swr_logging::system!(error, %error, "cannot register the general information source");
+    }
+    monitor
 }
 
 /// The Web API: last in the order, so that it stops first and no request arrives while the
 /// other services stop.
-fn api_server(plan: ListenPlan, platform: Platform) -> Box<dyn Service> {
+fn api_server(
+    plan: ListenPlan,
+    platform: Platform,
+    status: SystemStatus,
+    started_at: SystemTime,
+    monitor: Monitor,
+) -> Box<dyn Service> {
     let assets = EmbeddedAssets;
     if assets.is_empty() {
         swr_logging::system!(
@@ -536,16 +572,16 @@ fn api_server(plan: ListenPlan, platform: Platform) -> Box<dyn Service> {
             "remote access without authentication is enabled: serving only the allowed client networks"
         );
     }
-    let now = SystemTime::now();
     let context = ApiContext::new(
         crate::version::BUILD,
         platform,
-        SystemStatus::new(plan.initial_state(), now),
-        now,
+        status,
+        started_at,
         Arc::new(assets),
         plan.access().clone(),
         EventBus::new(),
-    );
+    )
+    .with_monitor(monitor);
     Box::new(ApiServer::new(plan, context))
 }
 

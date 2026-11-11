@@ -91,6 +91,46 @@ export interface SystemStatusData {
 /** Name of the first WebSocket channel. */
 export const SYSTEM_STATUS_CHANNEL = 'system.status';
 
+/** Name of the monitoring channel: the snapshot of every measurement. */
+export const MONITOR_CHANNEL = 'monitor.snapshot';
+
+/** Where the value of a measurement comes from. Everything but `measured` is labelled. */
+export type Provenance = 'measured' | 'calculated' | 'estimate' | 'unavailable';
+
+export const PROVENANCES: readonly Provenance[] = ['measured', 'calculated', 'estimate', 'unavailable'];
+
+/** One measurement of the monitoring. `value` is `null` exactly when `provenance` is `unavailable`. */
+export interface Measurement {
+  /** `<group>.<subject>`, a stable name. */
+  name: string;
+  /** `s`, `bytes`, `percent`, `celsius`, `count` or `text`. */
+  unit: string;
+  value: number | string | null;
+  provenance: Provenance;
+  /** RFC 3339, UTC; `null` before the first sample. */
+  sampledAt: string | null;
+}
+
+/** Body of `GET /api/v1/monitor/snapshot` and data of the `monitor.snapshot` channel. */
+export interface MonitorSnapshot {
+  /** Increases with every sample taken. */
+  sequence: number;
+  time: string;
+  /** Degradation level in effect: `normal`, `elevated`, `high` or `critical`. */
+  degradationLevel: string;
+  measurements: Measurement[];
+}
+
+/** Body of `GET /api/v1/monitor/history/{name}`. */
+export interface MonitorHistory {
+  name: string;
+  unit: string;
+  /** Most points kept; 0 for a measurement without history. */
+  capacity: number;
+  /** Oldest first; `value` is `null` for a moment the measurement was unavailable. */
+  points: { time: string; value: number | null }[];
+}
+
 /**
  * A message of a channel (`event` of the WebSocket protocol,
  * `docs/architecture/api-conventions.md#messages`).

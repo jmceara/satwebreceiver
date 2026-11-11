@@ -13,6 +13,7 @@ use axum::routing::get;
 use crate::assets;
 use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
+use crate::monitor;
 use crate::platform;
 use crate::response::ApiFailure;
 use crate::system::{self, ApiContext};
@@ -22,6 +23,7 @@ use crate::ws;
 pub const SYSTEM_INFO_PATH: &str = "/api/v1/system/info";
 /// Path of the platform and performance profile endpoint.
 pub const SYSTEM_PLATFORM_PATH: &str = "/api/v1/system/platform";
+pub use crate::monitor::{MONITOR_HISTORY_PATH, MONITOR_SNAPSHOT_PATH};
 
 /// The complete router: endpoints, limits, host and origin checks, error format and security
 /// headers.
@@ -35,6 +37,8 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
     Router::new()
         .route(SYSTEM_INFO_PATH, get(system::system_info))
         .route(SYSTEM_PLATFORM_PATH, get(platform::system_platform))
+        .route(monitor::MONITOR_SNAPSHOT_PATH, get(monitor::snapshot))
+        .route(monitor::MONITOR_HISTORY_PATH, get(monitor::history))
         .route(ws::WS_PATH, get(ws::upgrade))
         .merge(extra)
         .fallback(fallback)

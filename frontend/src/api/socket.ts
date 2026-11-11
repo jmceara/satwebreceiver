@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { isServerMessage, isSystemStatusData } from './guards';
-import { SYSTEM_STATUS_CHANNEL } from './types';
-import type { ChannelEvent, ServerMessage, SocketServerError, SystemStatusData } from './types';
+import { isMonitorSnapshot, isServerMessage, isSystemStatusData } from './guards';
+import { MONITOR_CHANNEL, SYSTEM_STATUS_CHANNEL } from './types';
+import type {
+  ChannelEvent,
+  MonitorSnapshot,
+  ServerMessage,
+  SocketServerError,
+  SystemStatusData,
+} from './types';
 
 /**
  * Client of the WebSocket endpoint (`docs/architecture/api-conventions.md#websocket`): one shared
@@ -118,6 +124,8 @@ export interface SocketClient {
   ) => () => void;
   /** Subscribes to `system.status`. */
   subscribeSystemStatus: (subscriber: SocketSubscriber<SystemStatusData>) => () => void;
+  /** Subscribes to `monitor.snapshot`. */
+  subscribeMonitor: (subscriber: SocketSubscriber<MonitorSnapshot>) => () => void;
 }
 
 interface Registered {
@@ -420,5 +428,6 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
     subscribe,
     subscribeSystemStatus: (subscriber) =>
       subscribe(SYSTEM_STATUS_CHANNEL, isSystemStatusData, subscriber),
+    subscribeMonitor: (subscriber) => subscribe(MONITOR_CHANNEL, isMonitorSnapshot, subscriber),
   };
 }

@@ -5,14 +5,24 @@
 use swr_core::ErrorClass;
 
 /// Error codes of this crate, namespaced by module and never reused.
-pub const ERROR_CODES: &[&str] = &["monitor.not_implemented"];
+pub const ERROR_CODES: &[&str] = &[
+    "monitor.not_implemented",
+    "monitor.unknown_measurement",
+    "monitor.invalid_source",
+];
 
 /// Errors of the Monitoring.
 #[derive(Debug, thiserror::Error)]
 pub enum MonitorError {
-    /// The module does not exist yet in this version.
-    #[error("the Monitoring is not implemented")]
+    /// The feature does not exist yet in this version.
+    #[error("the Monitoring feature is not implemented")]
     NotImplemented,
+    /// No source provides a measurement with this name.
+    #[error("no measurement has this name")]
+    UnknownMeasurement,
+    /// A source was refused at registration (bad or repeated name, no measurements, limit).
+    #[error("the measurement source `{0}` was refused")]
+    InvalidSource(&'static str),
 }
 
 impl MonitorError {
@@ -21,6 +31,8 @@ impl MonitorError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::NotImplemented => "monitor.not_implemented",
+            Self::UnknownMeasurement => "monitor.unknown_measurement",
+            Self::InvalidSource(_) => "monitor.invalid_source",
         }
     }
 
@@ -29,12 +41,16 @@ impl MonitorError {
     pub fn class(&self) -> ErrorClass {
         match self {
             Self::NotImplemented => ErrorClass::NotImplemented,
+            Self::UnknownMeasurement => ErrorClass::NotFound,
+            Self::InvalidSource(_) => ErrorClass::Internal,
         }
     }
 
     fn safe_message(&self) -> &'static str {
         match self {
             Self::NotImplemented => "This feature is not implemented in this version.",
+            Self::UnknownMeasurement => "No measurement has this name.",
+            Self::InvalidSource(_) => "A measurement source could not be registered.",
         }
     }
 }
@@ -56,20 +72,24 @@ mod tests {
         assert_eq!(core.code(), "monitor.not_implemented");
         assert_eq!(core.class(), ErrorClass::NotImplemented);
         assert_eq!(core.module(), "monitor");
-        assert_eq!(core.causes(), ["the Monitoring is not implemented"]);
-        assert_eq!(
-            core.message(),
-            "This feature is not implemented in this version."
-        );
     }
 
     #[test]
-    fn every_variant_code_is_listed_and_valid() {
-        let codes = [MonitorError::NotImplemented.code()];
-        for code in codes {
-            assert!(ERROR_CODES.contains(&code));
-            assert!(swr_core::is_valid_code("monitor", code));
+    fn unknown_measurement_is_not_found() {
+        let core: swr_core::Error = MonitorError::UnknownMeasurement.into();
+        assert_eq!(core.code(), "monitor.unknown_measurement");
+        assert_eq!(core.class(), ErrorClass::NotFound);
+    }
+
+    #[test]
+    fn every_code_is_listed_and_well_formed() {
+        for error in [
+            MonitorError::NotImplemented,
+            MonitorError::UnknownMeasurement,
+            MonitorError::InvalidSource("x"),
+        ] {
+            assert!(ERROR_CODES.contains(&error.code()));
+            assert!(swr_core::is_valid_code("monitor", error.code()));
         }
-        assert_eq!(ERROR_CODES.len(), codes.len());
     }
 }

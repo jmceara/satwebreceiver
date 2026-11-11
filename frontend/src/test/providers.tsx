@@ -28,6 +28,7 @@ export function fakeSocketClient(initial: ConnectionState = 'open'): FakeSocketC
     },
     subscribe: () => () => undefined,
     subscribeSystemStatus: () => () => undefined,
+    subscribeMonitor: () => () => undefined,
     setState: (next) => {
       state = next;
       for (const listener of listeners) listener(next);

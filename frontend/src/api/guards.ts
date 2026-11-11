@@ -3,12 +3,15 @@
 import type {
   ApiErrorBody,
   FieldProblem,
+  Measurement,
+  MonitorHistory,
+  MonitorSnapshot,
   ServerMessage,
   StateInfo,
   SystemInfo,
   SystemStatusData,
 } from './types';
-import { STANDARD_STATE_NAMES } from './types';
+import { PROVENANCES, STANDARD_STATE_NAMES } from './types';
 
 type Json = Record<string, unknown>;
 
@@ -100,6 +103,53 @@ function isStateInfo(value: unknown): value is StateInfo {
 /** Whether a parsed value is the data of the `system.status` channel. */
 export function isSystemStatusData(value: unknown): value is SystemStatusData {
   return isObject(value) && isStateInfo(value['state']) && isCount(value['uptimeSeconds']);
+}
+
+function isMeasurement(value: unknown): value is Measurement {
+  if (!isObject(value)) {
+    return false;
+  }
+  const { provenance, value: measured } = value;
+  return (
+    isText(value['name']) &&
+    isText(value['unit']) &&
+    isText(provenance) &&
+    (PROVENANCES as readonly string[]).includes(provenance) &&
+    // A value exists exactly when the measurement is not unavailable.
+    (provenance === 'unavailable'
+      ? measured === null
+      : isText(measured) || (typeof measured === 'number' && Number.isFinite(measured))) &&
+    isTextOrNull(value['sampledAt'])
+  );
+}
+
+/** Whether a parsed value is a monitoring snapshot (REST body and `monitor.snapshot` data). */
+export function isMonitorSnapshot(value: unknown): value is MonitorSnapshot {
+  return (
+    isObject(value) &&
+    isCount(value['sequence']) &&
+    isText(value['time']) &&
+    isText(value['degradationLevel']) &&
+    Array.isArray(value['measurements']) &&
+    value['measurements'].every(isMeasurement)
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/monitor/history/{name}`. */
+export function isMonitorHistory(value: unknown): value is MonitorHistory {
+  return (
+    isObject(value) &&
+    isText(value['name']) &&
+    isText(value['unit']) &&
+    isCount(value['capacity']) &&
+    Array.isArray(value['points']) &&
+    value['points'].every(
+      (point: unknown) =>
+        isObject(point) &&
+        isText(point['time']) &&
+        (point['value'] === null || (typeof point['value'] === 'number' && Number.isFinite(point['value']))),
+    )
+  );
 }
 
 /**

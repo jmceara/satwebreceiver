@@ -1,0 +1,15 @@
+{
+  "capacity": 600,
+  "name": "memory.used_percent",
+  "points": [
+    {
+      "time": "2026-11-10T14:03:07.120Z",
+      "value": 41.5
+    },
+    {
+      "time": "2026-11-10T14:03:07.120Z",
+      "value": 41.5
+    }
+  ],
+  "unit": "percent"
+}

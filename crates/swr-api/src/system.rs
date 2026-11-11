@@ -11,6 +11,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use serde::Serialize;
 use swr_core::{BuildInfo, ChannelEvent, EventBus, Parameter, Platform, StandardState};
+use swr_monitor::{Monitor, MonitorSettings};
 use tokio::sync::Notify;
 
 use crate::access::AccessPolicy;
@@ -127,6 +128,7 @@ struct Inner {
     bus: EventBus<ChannelEvent>,
     registry: ChannelRegistry,
     hub: Hub,
+    monitor: Monitor,
 }
 
 impl ApiContext {
@@ -148,6 +150,7 @@ impl ApiContext {
         let limits = ApiLimits::for_profile(platform.profile());
         let registry = ChannelRegistry::standard();
         let hub = Hub::new(bus.clone(), registry.clone(), limits.ws);
+        let monitor = Monitor::new(MonitorSettings::from_profile(platform.profile()));
         Self {
             inner: Arc::new(Inner {
                 build,
@@ -161,8 +164,16 @@ impl ApiContext {
                 bus,
                 registry,
                 hub,
+                monitor,
             }),
         }
+    }
+
+    /// The same context serving this monitor. The composition root creates the monitor, registers
+    /// the sources and runs its service; the API only reads it.
+    #[must_use]
+    pub fn with_monitor(self, monitor: Monitor) -> Self {
+        self.rebuild(|inner| inner.monitor = monitor)
     }
 
     /// The same context with another clock (tests).
@@ -222,6 +233,12 @@ impl ApiContext {
     #[must_use]
     pub fn event_bus(&self) -> &EventBus<ChannelEvent> {
         &self.inner.bus
+    }
+
+    /// The monitor the monitoring resources and the `monitor.snapshot` channel read.
+    #[must_use]
+    pub fn monitor(&self) -> &Monitor {
+        &self.inner.monitor
     }
 
     /// The WebSocket hub.

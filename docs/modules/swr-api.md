@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153). Not delivered: authentication (116–118, 120), REST security
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031). Not delivered: authentication (116–118, 120), REST security
 hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
 
 ## Server
@@ -156,6 +156,43 @@ Flag values are booleans, number values integers. Samples shared with the fronte
 `system-platform-fallback.json` (unknown ARM64 platform, every measured value `null`). The current
 degradation level is not reported: no load signal exists before task 031.
 
+### Monitoring
+
+Task 031. Source of the data: the `Monitor` of [swr-monitor.md](swr-monitor.md), given to the context
+with `ApiContext::with_monitor`; handlers read memory only. Public, like every endpoint at this stage.
+
+`GET /api/v1/monitor/snapshot` answers `200` with the latest value of every measurement (also the
+data of the `monitor.snapshot` channel):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `sequence` | integer | Increases with every sample taken by any group |
+| `time` | text | RFC 3339 UTC, milliseconds |
+| `degradationLevel` | text | `normal`, `elevated`, `high`, `critical` |
+| `measurements` | array | In registration order, below |
+
+| Measurement field | Type | Meaning |
+|---|---|---|
+| `name` | text | `<group>.<subject>`, a stable name |
+| `unit` | text | `s`, `bytes`, `percent`, `celsius`, `count`, `text` |
+| `value` | number, text or `null` | `null` exactly when `provenance` is `unavailable` (never zero) |
+| `provenance` | text | `measured`, `calculated`, `estimate`, `unavailable` |
+| `sampledAt` | text or `null` | RFC 3339 UTC; `null` before the first sample |
+
+`GET /api/v1/monitor/history/{name}` answers `200` with `name`, `unit`, `capacity` (0 for a measurement
+without history) and `points`: `{time, value}` oldest first, `value` `null` for a moment the measurement
+was unavailable. An unknown name answers `404 monitor.unknown_measurement`. Samples:
+`tests/data/api/monitor-snapshot.json` and `monitor-history.json` (times normalized), read by the
+frontend tests.
+
+**Channel `monitor.snapshot`.** The task text calls it the `monitor` topic; channel names need two
+segments ([api-conventions.md](../architecture/api-conventions.md#channels)), so the name is
+`monitor.snapshot`. Data: the snapshot above. Drop policy `Latest` with a snapshot on subscription. The
+publisher (`src/ws/monitor.rs`) publishes once at start and then after the monitor takes a sample, at
+most once per `interfaceUpdateIntervalMs` of the profile (250 ms or more): samples within the gap
+coalesce into one message, so the rate does not grow with the number of sources. A slow client has at
+most one pending `monitor.snapshot` message and receives the newest.
+
 ## WebSocket
 
 Task 025. Message format and close codes: [api-conventions.md](../architecture/api-conventions.md#websocket).
@@ -205,6 +242,7 @@ refused (`api.ws_unknown_channel`). Channel names are a stable contract.
 
 | Channel | Data | Rate | Drop policy |
 |---|---|---|---|
+| `monitor.snapshot` | The monitoring snapshot ([Monitoring](#monitoring)) | After each sample of the monitor, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `system.status` | `{"state": {"state", "reason", "since"}, "uptimeSeconds"}`: the standard state of the system (the same object as `state` of `GET /api/v1/system/info`) and the uptime, from the same source | On every change of the state (at most one per `interfaceUpdateIntervalMs` of the profile, 250 ms or more, so at most 4 per second) and every 5 s otherwise (`status_interval`) | `Latest`, snapshot on subscription |
 
 Measured values only: no demonstration or random data.
@@ -373,6 +411,10 @@ Codes without a status are sent in `error` messages of the WebSocket, not in HTT
   the queue (order, `Latest` replacement, `DropOldest` displacement, capacity never exceeded, counters,
   `dropped` reported once, a push before the wait is not lost); the hub (routing, snapshot, limits,
   release on drop, bus overflow, single start, no admission after shutdown); the violation window.
+- **Monitoring** (`tests/monitor.rs`): snapshot fields, types and provenance; the shared samples;
+  every value unavailable before the first sample; history order and capacity; a measurement without
+  history; 404 for an unknown name in the error format; `GET` only; a real WebSocket client that does
+  not read while 200 samples are taken receives far fewer than 200 messages and the newest value.
 - **Parser fuzzing** (`tests/parser_fuzz.rs`): 60 000 random and mutated inputs and hostile structures
   from a fixed seed in the normal test run, plus the libFuzzer target
   `fuzz/fuzz_targets/ws_client_message.rs` ([testing.md](../development/testing.md#rust-test-conventions)).

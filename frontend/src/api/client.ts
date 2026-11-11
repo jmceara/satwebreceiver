@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { ApiClientError, CLIENT_ERROR_CODES } from './errors';
-import { isApiErrorBody, isSystemInfo } from './guards';
-import type { SystemInfo } from './types';
+import { isApiErrorBody, isMonitorHistory, isMonitorSnapshot, isSystemInfo } from './guards';
+import type { MonitorHistory, MonitorSnapshot, SystemInfo } from './types';
 
 /** Every API path starts with this prefix (`docs/architecture/api-conventions.md#paths-and-versioning`). */
 export const API_PREFIX = '/api/v1';
@@ -46,6 +46,15 @@ export interface ApiClient {
   ) => Promise<T>;
   /** `GET /api/v1/system/info`. */
   getSystemInfo: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<SystemInfo>;
+  /** `GET /api/v1/monitor/snapshot`. */
+  getMonitorSnapshot: (
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<MonitorSnapshot>;
+  /** `GET /api/v1/monitor/history/{name}`. */
+  getMonitorHistory: (
+    name: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<MonitorHistory>;
 }
 
 export function createApiClient(options: ApiClientOptions = {}): ApiClient {
@@ -108,6 +117,14 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   return {
     request,
     getSystemInfo: (requestOptions) => request('/api/v1/system/info', isSystemInfo, requestOptions),
+    getMonitorSnapshot: (requestOptions) =>
+      request('/api/v1/monitor/snapshot', isMonitorSnapshot, requestOptions),
+    getMonitorHistory: (name, requestOptions) =>
+      request(
+        `/api/v1/monitor/history/${encodeURIComponent(name)}`,
+        isMonitorHistory,
+        requestOptions,
+      ),
   };
 }
 

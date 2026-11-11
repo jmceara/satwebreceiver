@@ -21,11 +21,13 @@ creates, connects, starts and stops them ([modules.md](../architecture/modules.m
 8. Start the services in order, then log `ready`.
 9. Wait for a termination signal.
 
-One service exists: the Web API (`ApiServer`, task 024), created in `services()` in
-`crates/app/src/run.rs` with the build identity, the platform identification (read once, before the
+Two services exist, in this start order: the monitoring (`MonitorService`, task 031; `build_monitor`
+registers the general information source and is the place where later tasks register their measurement
+sources) and the Web API (`ApiServer`, task 024). Both are created in `services()` in
+`crates/app/src/run.rs`. The Web API is built with the build identity, the platform identification (read once, before the
 runtime), the system status (`Running`, or `Warning` with `network.unauthenticated_remote`), the
 embedded web interface and the access rules. A port already in use fails its start with exit code 4.
-Each later module task adds its service there; the Web API stays last so that it stops first.
+Each later module task adds its service there; the Web API stays last so that it stops first, and the monitoring stops after it.
 
 ## Shutdown
 

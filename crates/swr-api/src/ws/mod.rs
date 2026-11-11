@@ -10,6 +10,7 @@
 mod channels;
 mod connection;
 mod hub;
+mod monitor;
 mod protocol;
 mod queue;
 mod stats;
@@ -26,9 +27,11 @@ use crate::response::{ApiFailure, RequestId};
 use crate::system::ApiContext;
 
 pub use channels::{
-    ChannelRegistry, ChannelSpec, DropPolicy, SYSTEM_STATUS_CHANNEL, is_valid_channel_name,
+    ChannelRegistry, ChannelSpec, DropPolicy, MONITOR_CHANNEL, SYSTEM_STATUS_CHANNEL,
+    is_valid_channel_name,
 };
 pub use hub::Hub;
+pub(crate) use monitor::publish_monitor;
 pub use protocol::{
     ClientMessage, FieldProblem, MAX_ID_CHARS, Rejected, WS_ERROR_CODES, WsError,
     parse_client_message,

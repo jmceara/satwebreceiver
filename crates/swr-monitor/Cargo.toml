@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 thiserror.workspace = true
+tokio.workspace = true
 swr-core.workspace = true
 
 [lints]

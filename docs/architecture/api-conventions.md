@@ -130,7 +130,7 @@ profile and degradation contract: `GET /api/v1/system/platform` (task 153, addit
 ### Channels
 
 - Names are lowercase, dot-separated: `<area>.<subject>` with identifier segments where needed:
-  `system.status`, `devices.<deviceId>.status`, `spectrum.<deviceId>`.
+  `system.status`, `monitor.snapshot`, `devices.<deviceId>.status`, `spectrum.<deviceId>`.
 - A client receives only the channels it subscribed to. On subscription the server first sends the
   current value (snapshot), then changes. A stream-like channel has no current value and sends no
   snapshot.
@@ -196,7 +196,12 @@ and the connection closes with 1008. A client that cannot be written to for 30 s
 complete table of limits, timeouts and their effects is in
 [../modules/swr-api.md](../modules/swr-api.md#limits).
 
-### First channel
+### Channels delivered
+
+`monitor.snapshot` (task 031): the monitoring snapshot; `Latest`, snapshot on subscription; data and
+rate in [swr-api.md](../modules/swr-api.md#monitoring).
+
+#### `system.status`
 
 `system.status` (task 025): system state and uptime from the same source as
 `GET /api/v1/system/info`; published on every state change (at most 4 per second) and every 5 s

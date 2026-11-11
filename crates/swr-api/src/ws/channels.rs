@@ -7,6 +7,8 @@ use std::sync::Arc;
 
 /// Name of the first channel: system state and uptime.
 pub const SYSTEM_STATUS_CHANNEL: &str = "system.status";
+/// Name of the monitoring channel: the snapshot of every measurement.
+pub const MONITOR_CHANNEL: &str = "monitor.snapshot";
 
 /// Longest channel name, in characters.
 const MAX_CHANNEL_CHARS: usize = 64;
@@ -86,11 +88,14 @@ pub struct ChannelRegistry {
 }
 
 impl ChannelRegistry {
-    /// The channels of this version: `system.status`.
+    /// The channels of this version: `system.status` and `monitor.snapshot`.
     #[must_use]
     pub fn standard() -> Self {
         Self {
-            channels: vec![ChannelSpec::new(SYSTEM_STATUS_CHANNEL, DropPolicy::Latest)],
+            channels: vec![
+                ChannelSpec::new(SYSTEM_STATUS_CHANNEL, DropPolicy::Latest),
+                ChannelSpec::new(MONITOR_CHANNEL, DropPolicy::Latest),
+            ],
         }
     }
 
@@ -166,9 +171,13 @@ mod tests {
     }
 
     #[test]
-    fn the_standard_registry_offers_the_system_status_channel() {
+    fn the_standard_registry_offers_the_system_status_and_monitor_channels() {
         let registry = ChannelRegistry::standard();
-        assert_eq!(registry.channels().len(), 1);
+        assert_eq!(registry.channels().len(), 2);
+        assert_eq!(
+            registry.get(MONITOR_CHANNEL).unwrap().policy(),
+            DropPolicy::Latest
+        );
         let spec = registry.get("system.status").unwrap();
         assert_eq!(spec.policy(), DropPolicy::Latest);
         assert_eq!(&**spec.name(), "system.status");
@@ -181,7 +190,7 @@ mod tests {
             .with_channel("test.log", DropPolicy::DropOldest)
             .with_channel("test.log", DropPolicy::Latest)
             .with_channel("Bad Name", DropPolicy::Latest);
-        assert_eq!(registry.channels().len(), 2);
+        assert_eq!(registry.channels().len(), 3);
         assert_eq!(
             registry.get("test.log").unwrap().policy(),
             DropPolicy::DropOldest

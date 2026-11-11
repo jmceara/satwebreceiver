@@ -4,34 +4,41 @@
 //!
 //! Exclusive resource: the system information sources (CPU, memory, temperature, disk).
 //!
-//! Not implemented yet: the crate only reports its module descriptor.
+//! Delivered: the measurement source contract with provenance, the sampling service, the bounded
+//! history, the registration point other modules plug their sources into, and the general
+//! information source. The individual measurements (CPU, memory, temperature, storage) are
+//! sources added by later tasks.
 
 mod error;
+mod general;
+mod history;
+mod monitor;
+mod service;
+mod source;
 
 pub use error::{ERROR_CODES, MonitorError};
+pub use general::{
+    GENERAL_ARCHITECTURE, GENERAL_HARDWARE_MODEL, GENERAL_OS, GENERAL_STATE, GENERAL_UPTIME,
+    GENERAL_VERSION, GeneralFacts, GeneralSource, StateReader, UptimeReader,
+};
+pub use history::{History, HistoryPoint};
+pub use monitor::{
+    CPU_LOAD_MEASUREMENT, HISTORY_WINDOW, HistorySeries, MAX_HISTORY_POINTS, MAX_MEASUREMENTS,
+    MIN_HISTORY_POINTS, MeasurementSnapshot, Monitor, MonitorSettings, Snapshot, SourceStatus,
+};
+pub use service::MonitorService;
+pub use source::{
+    IntervalGroup, MeasurementSource, MeasurementSpec, Provenance, Reading, SourceFailure, Value,
+    is_valid_name,
+};
 
 use swr_core::{ModuleDescriptor, StandardState};
 
 /// Module descriptor of this crate.
 #[must_use]
 pub fn descriptor() -> ModuleDescriptor {
-    ModuleDescriptor::new(
-        "swr-monitor",
-        "Monitoring",
-        1,
-        StandardState::NotImplemented,
-    )
+    ModuleDescriptor::new("swr-monitor", "Monitoring", 1, StandardState::Available)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn descriptor_reports_not_implemented() {
-        let d = descriptor();
-        assert_eq!(d.id(), "swr-monitor");
-        assert_eq!(d.layer(), 1);
-        assert_eq!(d.state(), &StandardState::NotImplemented);
-    }
-}
+mod tests;
