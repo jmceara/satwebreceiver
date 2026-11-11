@@ -1,0 +1,58 @@
+# Raspberry Pi 4 Model B 4 GB, Raspberry Pi OS 64-bit, booted from a USB SSD (the USB storage case; the captured Pi 4 boots from the SD card).
+# Reconstructed from the documented formats; see README.md.
+@family linux
+@architecture aarch64
+@simd neon
+@data_dir /srv/satwebreceiver
+@link /sys/dev/block/8:2 -> /sys/devices/platform/scb/fd500000.pcie/pci0000:00/0000:00:00.0/0000:01:00.0/usb2/2-2/2-2:1.0/host0/target0:0:0/0:0:0:0/block/sda/sda2
+=== /sys/firmware/devicetree/base/model
+Raspberry Pi 4 Model B Rev 1.4\0
+=== /sys/firmware/devicetree/base/compatible
+raspberrypi,4-model-b\0brcm,bcm2711\0
+=== /proc/cpuinfo
+processor	: 0
+BogoMIPS	: 108.00
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd08
+CPU revision	: 3
+
+processor	: 1
+BogoMIPS	: 108.00
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd08
+CPU revision	: 3
+
+processor	: 2
+BogoMIPS	: 108.00
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd08
+CPU revision	: 3
+
+processor	: 3
+BogoMIPS	: 108.00
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd08
+CPU revision	: 3
+
+Revision	: c03114
+Serial		: 00000000a1b2c3d4
+Model		: Raspberry Pi 4 Model B Rev 1.4
+=== /proc/meminfo
+MemTotal:        3884512 kB
+MemFree:         3021448 kB
+=== /proc/self/mountinfo
+22 1 8:2 / / rw,noatime shared:1 - ext4 /dev/sda2 rw
+25 22 0:22 / /proc rw,nosuid,nodev,noexec,relatime shared:12 - proc proc rw
+33 22 8:1 / /boot/firmware rw,relatime shared:15 - vfat /dev/sda1 rw

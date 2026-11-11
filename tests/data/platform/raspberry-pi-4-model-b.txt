@@ -1,12 +1,15 @@
-# Raspberry Pi 4 Model B 4 GB, Raspberry Pi OS 64-bit, booted from a USB SSD.
-# Reconstructed from the documented formats; see README.md.
+# Raspberry Pi 4 Model B Rev 1.2, 2 GB, Raspberry Pi OS 64-bit, data directory on the SD card.
+# Captured on 2026-11-11 by the hw_ platform test; serial number zeroed; see README.md.
 @family linux
 @architecture aarch64
+@product Raspberry Pi 4 Model B Rev 1.2
 @simd neon
-@data_dir /srv/satwebreceiver
-@link /sys/dev/block/8:2 -> /sys/devices/platform/scb/fd500000.pcie/pci0000:00/0000:00:00.0/0000:01:00.0/usb2/2-2/2-2:1.0/host0/target0:0:0/0:0:0:0/block/sda/sda2
+# detected: board raspberry_pi_4, storage sd_card
+@data_dir /home/pi/SatWebReceiver/crates/swr-core
+@link /sys/dev/block/179:2 -> /sys/devices/platform/emmc2bus/fe340000.mmc/mmc_host/mmc0/mmc0:0001/block/mmcblk0/mmcblk0p2
+@link /sys/dev/block/179:1 -> /sys/devices/platform/emmc2bus/fe340000.mmc/mmc_host/mmc0/mmc0:0001/block/mmcblk0/mmcblk0p1
 === /sys/firmware/devicetree/base/model
-Raspberry Pi 4 Model B Rev 1.4\0
+Raspberry Pi 4 Model B Rev 1.2\0
 === /sys/firmware/devicetree/base/compatible
 raspberrypi,4-model-b\0brcm,bcm2711\0
 === /proc/cpuinfo
@@ -46,13 +49,82 @@ CPU variant	: 0x0
 CPU part	: 0xd08
 CPU revision	: 3
 
-Revision	: c03114
-Serial		: 00000000a1b2c3d4
-Model		: Raspberry Pi 4 Model B Rev 1.4
+Revision	: b03112
+Serial		: 0000000000000000
+Model		: Raspberry Pi 4 Model B Rev 1.2
 === /proc/meminfo
-MemTotal:        3884512 kB
-MemFree:         3021448 kB
+MemTotal:        1888908 kB
+MemFree:          366236 kB
+MemAvailable:    1375956 kB
+Buffers:           29356 kB
+Cached:          1051032 kB
+SwapCached:            0 kB
+Active:           564676 kB
+Inactive:         746828 kB
+Active(anon):     257788 kB
+Inactive(anon):        0 kB
+Active(file):     306888 kB
+Inactive(file):   746828 kB
+Unevictable:        9788 kB
+Mlocked:               0 kB
+SwapTotal:       1888252 kB
+SwapFree:        1888252 kB
+Zswap:                 0 kB
+Zswapped:              0 kB
+Dirty:            100912 kB
+Writeback:             0 kB
+AnonPages:        241016 kB
+Mapped:           196940 kB
+Shmem:             26796 kB
+KReclaimable:      49468 kB
+Slab:              80564 kB
+SReclaimable:      49468 kB
+SUnreclaim:        31096 kB
+KernelStack:        4960 kB
+PageTables:         7280 kB
+SecPageTables:         0 kB
+NFS_Unstable:          0 kB
+Bounce:                0 kB
+WritebackTmp:          0 kB
+CommitLimit:     2832704 kB
+Committed_AS:    1588256 kB
+VmallocTotal:   261087232 kB
+VmallocUsed:       23728 kB
+VmallocChunk:          0 kB
+Percpu:              768 kB
+CmaTotal:         524288 kB
+CmaFree:          202808 kB
+Balloon:               0 kB
 === /proc/self/mountinfo
-22 1 8:2 / / rw,noatime shared:1 - ext4 /dev/sda2 rw
-25 22 0:22 / /proc rw,nosuid,nodev,noexec,relatime shared:12 - proc proc rw
-33 22 8:1 / /boot/firmware rw,relatime shared:15 - vfat /dev/sda1 rw
+20 26 0:19 / /sys rw,nosuid,nodev,noexec,relatime shared:6 - sysfs sysfs rw
+21 26 0:20 / /proc rw,relatime shared:11 - proc proc rw
+22 26 0:6 / /dev rw,nosuid,relatime shared:2 - devtmpfs udev rw,size=672228k,nr_inodes=168057,mode=755
+23 22 0:21 / /dev/pts rw,nosuid,noexec,relatime shared:3 - devpts devpts rw,gid=5,mode=600,ptmxmode=000
+24 26 0:22 / /run rw,nosuid,nodev,noexec,relatime shared:5 - tmpfs tmpfs rw,size=377784k,mode=755
+26 1 179:2 / / rw,noatime shared:1 - ext4 /dev/mmcblk0p2 rw
+27 20 0:7 / /sys/kernel/security rw,nosuid,nodev,noexec,relatime shared:7 - securityfs securityfs rw
+28 22 0:24 / /dev/shm rw,nosuid,nodev shared:4 - tmpfs tmpfs rw
+29 20 0:25 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime shared:8 - cgroup2 cgroup2 rw,nsdelegate,memory_recursiveprot
+30 20 0:26 / /sys/fs/pstore rw,nosuid,nodev,noexec,relatime shared:9 - pstore none rw
+31 20 0:27 / /sys/fs/bpf rw,nosuid,nodev,noexec,relatime shared:10 - bpf bpf rw,mode=700
+32 21 0:28 / /proc/sys/fs/binfmt_misc rw,relatime shared:12 - autofs systemd-1 rw,fd=36,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=3596
+33 24 0:29 / /run/lock rw,nosuid,nodev,noexec,relatime shared:13 - tmpfs tmpfs rw,size=5120k
+34 20 0:8 / /sys/kernel/debug rw,nosuid,nodev,noexec,relatime shared:14 - debugfs debugfs rw
+35 22 0:17 / /dev/mqueue rw,nosuid,nodev,noexec,relatime shared:15 - mqueue mqueue rw
+36 20 0:12 / /sys/kernel/tracing rw,nosuid,nodev,noexec,relatime shared:16 - tracefs tracefs rw
+38 24 0:31 / /run/credentials/systemd-journald.service ro,nosuid,nodev,noexec,relatime,nosymfollow shared:18 - tmpfs tmpfs rw,size=1024k,nr_inodes=1024,mode=700,noswap
+60 20 0:18 / /sys/kernel/config rw,nosuid,nodev,noexec,relatime shared:20 - configfs configfs rw
+37 20 0:30 / /sys/fs/fuse/connections rw,nosuid,nodev,noexec,relatime shared:17 - fusectl fusectl rw
+41 26 179:1 / /boot/firmware rw,relatime shared:64 - vfat /dev/mmcblk0p1 rw,fmask=0022,dmask=0022,codepage=437,iocharset=ascii,shortname=mixed,errors=remount-ro
+44 26 0:32 / /tmp rw,nosuid,nodev shared:80 - tmpfs tmpfs rw,size=944456k,nr_inodes=1048576
+47 32 0:37 / /proc/sys/fs/binfmt_misc rw,nosuid,nodev,noexec,relatime shared:86 - binfmt_misc binfmt_misc rw
+51 24 0:36 / /run/rpc_pipefs rw,relatime shared:83 - rpc_pipefs sunrpc rw
+120 24 0:48 / /run/user/1000 rw,nosuid,nodev,relatime shared:283 - tmpfs tmpfs rw,size=188888k,nr_inodes=47222,mode=700,uid=1000,gid=1000
+396 24 0:49 / /run/credentials/getty@tty1.service ro,nosuid,nodev,noexec,relatime,nosymfollow shared:334 - tmpfs tmpfs rw,size=1024k,nr_inodes=1024,mode=700,noswap
+406 24 0:50 / /run/credentials/serial-getty@ttyS0.service ro,nosuid,nodev,noexec,relatime,nosymfollow shared:343 - tmpfs tmpfs rw,size=1024k,nr_inodes=1024,mode=700,noswap
+131 120 0:51 / /run/user/1000/gvfs rw,nosuid,nodev,relatime shared:352 - fuse.gvfsd-fuse gvfsd-fuse rw,user_id=1000,group_id=1000
+335 120 0:52 / /run/user/1000/doc rw,nosuid,nodev,relatime shared:363 - fuse.portal portal rw,user_id=1000,group_id=1000
+=== /sys/devices/platform/emmc2bus/fe340000.mmc/mmc_host/mmc0/mmc0:0001/block/mmcblk0/queue/rotational
+0
+=== /sys/devices/platform/emmc2bus/fe340000.mmc/mmc_host/mmc0/mmc0:0001/block/mmcblk0/queue/rotational
+0

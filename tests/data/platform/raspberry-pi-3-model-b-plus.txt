@@ -1,0 +1,127 @@
+# Raspberry Pi 3 Model B+ Rev 1.3, 1 GB, Debian 13 (Raspberry Pi OS) 64-bit, data directory on the SD card.
+# Captured on 2026-11-11 by the hw_ platform test; serial number zeroed; see README.md.
+@family linux
+@architecture aarch64
+@product Raspberry Pi 3 Model B Plus Rev 1.3
+@simd neon
+# detected: board raspberry_pi_3, storage sd_card
+@data_dir /home/station/SatWebReceiver/crates/swr-core
+@link /sys/dev/block/179:2 -> /sys/devices/platform/soc/3f202000.mmc/mmc_host/mmc0/mmc0:aaaa/block/mmcblk0/mmcblk0p2
+@link /sys/dev/block/179:1 -> /sys/devices/platform/soc/3f202000.mmc/mmc_host/mmc0/mmc0:aaaa/block/mmcblk0/mmcblk0p1
+=== /sys/firmware/devicetree/base/model
+Raspberry Pi 3 Model B Plus Rev 1.3\0
+=== /sys/firmware/devicetree/base/compatible
+raspberrypi,3-model-b-plus\0brcm,bcm2837\0
+=== /proc/cpuinfo
+processor	: 0
+BogoMIPS	: 38.40
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd03
+CPU revision	: 4
+
+processor	: 1
+BogoMIPS	: 38.40
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd03
+CPU revision	: 4
+
+processor	: 2
+BogoMIPS	: 38.40
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd03
+CPU revision	: 4
+
+processor	: 3
+BogoMIPS	: 38.40
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd03
+CPU revision	: 4
+
+Revision	: a020d3
+Serial		: 0000000000000000
+Model		: Raspberry Pi 3 Model B Plus Rev 1.3
+=== /proc/meminfo
+MemTotal:         926640 kB
+MemFree:          226548 kB
+MemAvailable:     627680 kB
+Buffers:            8736 kB
+Cached:           429644 kB
+SwapCached:            4 kB
+Active:           442800 kB
+Inactive:         135904 kB
+Active(anon):     133732 kB
+Inactive(anon):    11308 kB
+Active(file):     309068 kB
+Inactive(file):   124596 kB
+Unevictable:           0 kB
+Mlocked:               0 kB
+SwapTotal:        925692 kB
+SwapFree:         896888 kB
+Zswap:                 0 kB
+Zswapped:              0 kB
+Dirty:             56956 kB
+Writeback:             4 kB
+AnonPages:        140452 kB
+Mapped:            89504 kB
+Shmem:              4776 kB
+KReclaimable:      25304 kB
+Slab:              52180 kB
+SReclaimable:      25304 kB
+SUnreclaim:        26876 kB
+KernelStack:        3120 kB
+PageTables:         3384 kB
+SecPageTables:         0 kB
+NFS_Unstable:          0 kB
+Bounce:                0 kB
+WritebackTmp:          0 kB
+CommitLimit:     1389012 kB
+Committed_AS:     593336 kB
+VmallocTotal:   261087232 kB
+VmallocUsed:       17232 kB
+VmallocChunk:          0 kB
+Percpu:              768 kB
+CmaTotal:         262144 kB
+CmaFree:          150924 kB
+Balloon:               0 kB
+=== /proc/self/mountinfo
+20 25 0:19 / /sys rw,nosuid,nodev,noexec,relatime shared:6 - sysfs sysfs rw
+21 25 0:20 / /proc rw,relatime shared:11 - proc proc rw
+22 25 0:6 / /dev rw,nosuid,relatime shared:2 - devtmpfs udev rw,size=325432k,nr_inodes=81358,mode=755
+23 22 0:21 / /dev/pts rw,nosuid,noexec,relatime shared:3 - devpts devpts rw,gid=5,mode=600,ptmxmode=000
+24 25 0:22 / /run rw,nosuid,nodev,noexec,relatime shared:5 - tmpfs tmpfs rw,size=185328k,mode=755
+25 1 179:2 / / rw,noatime shared:1 - ext4 /dev/mmcblk0p2 rw
+26 20 0:7 / /sys/kernel/security rw,nosuid,nodev,noexec,relatime shared:7 - securityfs securityfs rw
+27 22 0:23 / /dev/shm rw,nosuid,nodev shared:4 - tmpfs tmpfs rw
+28 20 0:24 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime shared:8 - cgroup2 cgroup2 rw,nsdelegate,memory_recursiveprot
+29 20 0:25 / /sys/fs/pstore rw,nosuid,nodev,noexec,relatime shared:9 - pstore none rw
+30 20 0:26 / /sys/fs/bpf rw,nosuid,nodev,noexec,relatime shared:10 - bpf bpf rw,mode=700
+31 21 0:27 / /proc/sys/fs/binfmt_misc rw,relatime shared:12 - autofs systemd-1 rw,fd=37,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=513
+32 24 0:28 / /run/lock rw,nosuid,nodev,noexec,relatime shared:13 - tmpfs tmpfs rw,size=5120k
+33 20 0:12 / /sys/kernel/tracing rw,nosuid,nodev,noexec,relatime shared:14 - tracefs tracefs rw
+34 22 0:17 / /dev/mqueue rw,nosuid,nodev,noexec,relatime shared:15 - mqueue mqueue rw
+35 20 0:8 / /sys/kernel/debug rw,nosuid,nodev,noexec,relatime shared:16 - debugfs debugfs rw
+54 24 0:29 / /run/credentials/systemd-journald.service ro,nosuid,nodev,noexec,relatime,nosymfollow shared:17 - tmpfs tmpfs rw,size=1024k,nr_inodes=1024,mode=700,noswap
+36 20 0:18 / /sys/kernel/config rw,nosuid,nodev,noexec,relatime shared:18 - configfs configfs rw
+37 20 0:30 / /sys/fs/fuse/connections rw,nosuid,nodev,noexec,relatime shared:19 - fusectl fusectl rw
+40 25 179:1 / /boot/firmware rw,relatime shared:63 - vfat /dev/mmcblk0p1 rw,fmask=0022,dmask=0022,codepage=437,iocharset=ascii,shortname=mixed,errors=remount-ro
+44 25 0:35 / /tmp rw,nosuid,nodev shared:79 - tmpfs tmpfs rw,nr_inodes=1048576
+47 31 0:37 / /proc/sys/fs/binfmt_misc rw,nosuid,nodev,noexec,relatime shared:85 - binfmt_misc binfmt_misc rw
+55 24 0:42 / /run/user/1000 rw,nosuid,nodev,relatime shared:239 - tmpfs tmpfs rw,size=92664k,nr_inodes=23166,mode=700,uid=1000,gid=1000
+378 24 0:38 / /run/credentials/getty@tty1.service ro,nosuid,nodev,noexec,relatime,nosymfollow shared:133 - tmpfs tmpfs rw,size=1024k,nr_inodes=1024,mode=700,noswap
+388 24 0:45 / /run/credentials/serial-getty@ttyS0.service ro,nosuid,nodev,noexec,relatime,nosymfollow shared:326 - tmpfs tmpfs rw,size=1024k,nr_inodes=1024,mode=700,noswap
+=== /sys/devices/platform/soc/3f202000.mmc/mmc_host/mmc0/mmc0:aaaa/block/mmcblk0/queue/rotational
+0
+=== /sys/devices/platform/soc/3f202000.mmc/mmc_host/mmc0/mmc0:aaaa/block/mmcblk0/queue/rotational
+0

@@ -12,7 +12,9 @@ name), `@simd` (space separated: `neon`, `sse4.2`, `avx2`, `avx512f`), `@data_di
 | File | Machine | Origin |
 |---|---|---|
 | `raspberry-pi-3-model-b.txt` | Raspberry Pi 3 Model B, data on the SD card | Reconstructed |
-| `raspberry-pi-4-model-b.txt` | Raspberry Pi 4 Model B 4 GB, booted from a USB SSD | Reconstructed |
+| `raspberry-pi-3-model-b-plus.txt` | Raspberry Pi 3 Model B+ 1 GB, 64-bit, data on the SD card | Captured 2026-11-11 |
+| `raspberry-pi-4-model-b.txt` | Raspberry Pi 4 Model B 2 GB, 64-bit, data on the SD card | Captured 2026-11-11 |
+| `raspberry-pi-4-usb-ssd.txt` | Raspberry Pi 4 Model B 4 GB, booted from a USB SSD | Reconstructed |
 | `raspberry-pi-5-model-b.txt` | Raspberry Pi 5 8 GB, booted from NVMe | Reconstructed |
 | `unknown-arm64-board.txt` | RK3399 board without a profile, data on eMMC | Reconstructed |
 | `linux-x86-64-desktop.txt` | `x86_64` desktop, 4 cores with SMT, data on a SATA SSD | Reconstructed |
