@@ -89,9 +89,13 @@ verification build has 160 crates, all under permissive licenses compatible with
 | `typescript-eslint` | 8.72.2 | MIT | TypeScript lint rules | dev |
 | `eslint-plugin-react-hooks` | 7.1.1 | MIT | Hooks lint rules | dev |
 | `prettier` | 3.9.10 | MIT | Formatting | dev |
+| `axe-core` | 4.14.0 | MPL-2.0 | Automated accessibility rules run inside component tests (`src/test/axe.ts`); added by task 019 | dev |
 
 ### Evaluation
 
+- Task 019 installed `react`, `react-dom` and the tool chain, test and lint packages above. `@testing-library/user-event`, `@playwright/test`, `prettier`, `react-router`, `lucide-react`, `uplot` and the fonts stay pinned here and enter `package.json` in the task that first uses them.
+- `axe-core` (task 019): the engine behind the accessibility check required by the interface tasks; used directly instead of a Jest/Vitest wrapper to avoid an extra dependency. MPL-2.0 is file-level copyleft and is compatible with GPL-3.0-or-later; it is a development tool and is not part of the shipped build. `@axe-core/playwright` remains the choice for E2E scans.
+- `@testing-library/dom` 10.4.2 is installed automatically as the peer dependency of `@testing-library/react` and is locked.
 - Runtime packages are pure JavaScript and CSS; the browser is the only platform they need. The
   production audit (`npm audit --omit=dev`) reported no vulnerabilities.
 - `typescript` stays on 6.0: `typescript-eslint` 8.72 declares `typescript >=4.8.4 <6.1.0`, so

@@ -9,10 +9,11 @@ Commands run from the repository root. Configuration:
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Build | `cargo build --workspace --locked` (add `--release` for the release profile) |
 | Tests | `cargo test --workspace` |
-| Everything above through the run scripts | `./run.sh test`, `.un.ps1 test` ([setup.md](setup.md#run-scripts)) |
+| Everything above through the run scripts | `./run.sh test`, `.
+un.ps1 test` ([setup.md](setup.md#run-scripts)) |
 | Licenses, advisories, bans, sources | `cargo deny check` |
 | Documentation links, anchors and indexes | `python3 scripts/check-docs.py` (`python` on Windows); works today |
-| Frontend (Phase 2) | `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` |
+| Frontend (in `frontend/`) | `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`; development server `npm run dev` ([frontend.md](../modules/frontend.md#scripts-run-in-frontend)) |
 
 Hardware tests are separate and marked; they are not part of the default commands
 ([testing.md](testing.md#rust-test-conventions)). Before committing run, at least, format check,

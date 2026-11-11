@@ -16,6 +16,10 @@ on those systems yet; native verification happens in tasks 013 and 018.
 4. Install the Rust tools: `cargo install cargo-deny --locked` (licenses, advisories).
 5. Enable the commit template: `git config commit.template .gitmessage`.
 
+Frontend (project in `frontend/`, described in [../modules/frontend.md](../modules/frontend.md)): after
+cloning run `npm ci` in `frontend/`. The scripts `npm run dev`, `lint`, `typecheck`, `test` and `build`
+need no network after the installation. The development server listens on `127.0.0.1:5173` only.
+
 ## Windows x86_64 (verified)
 
 Install Visual Studio 2022 Build Tools 17.14 with the "Desktop development with C++" workload (MSVC
@@ -46,13 +50,16 @@ the repository root:
 ```
 
 ```powershell
-.un.ps1           # same commands on Windows
-.un.ps1 build -Release -Target linux-arm64   # cross build through WSL
+.
+un.ps1           # same commands on Windows
+.
+un.ps1 build -Release -Target linux-arm64   # cross build through WSL
 ```
 
 | Command | Effect |
 |---|---|
-| `run` (default) | Dependency check, build, print the version, start the application; arguments after `--` (`.un.ps1 run -AppArgs ...` on Windows) go to the application |
+| `run` (default) | Dependency check, build, print the version, start the application; arguments after `--` (`.
+un.ps1 run -AppArgs ...` on Windows) go to the application |
 | `build` | Backend through `cargo build --workspace --locked`; the frontend (`npm ci`, `npm run build`) only when `frontend/package.json` exists and its sources changed |
 | `test` | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, and the frontend lint, types and tests when it exists |
 | `check` | Report every dependency as present (with version), `[MISSING]` (required) or `[optional]`; exit code 1 when a required item is missing |
@@ -76,7 +83,8 @@ installed and the script exits with the list of missing items. Node.js on Linux 
 distribution packages, which may be older than the required version; the script then reports the
 version problem and points to Node.js 24 LTS instead of adding a third-party repository.
 
-**Cross build from Windows.** `.un.ps1 build -Target linux-arm64` (or `linux-x64`) checks that WSL
+**Cross build from Windows.** `.
+un.ps1 build -Target linux-arm64` (or `linux-x64`) checks that WSL
 and a distribution exist, runs `./run.sh build --target linux-arm64` inside the first distribution on
 the same checkout, and leaves the artifact in `dist/linux-arm64/`. `run.sh` uses its own target
 directory (`target/cross`), so the Windows and Linux outputs do not mix. It needs, inside WSL, the

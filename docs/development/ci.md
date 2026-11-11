@@ -19,7 +19,7 @@ run in progress. The workflow token is read-only (`permissions: contents: read`)
 | `scripts` | always | Linux x86_64, Windows x86_64 | ShellCheck of `run.sh` and PSScriptAnalyzer of `run.ps1`; `help` and `check` without a terminal (nothing is installed) |
 | `rust-msrv` | always | Linux x86_64 | `cargo +1.95 check` (MSRV in [dependencies.md](dependencies.md)) |
 | `rust-dependencies` | always | Linux x86_64 | `cargo deny check`, `cargo audit` |
-| `frontend` | frontend project exists | Linux x86_64, Linux ARM64, Windows x86_64 | `npm ci`, lint, typecheck, tests, build |
+| `frontend` | frontend project exists (since task 019) | Linux x86_64, Linux ARM64, Windows x86_64 | `npm ci`, lint, typecheck, tests, build |
 | `frontend-audit` | frontend project exists | Linux x86_64 | `npm audit --omit=dev --audit-level=moderate` |
 | `report` | always (after all others) | Linux x86_64 | Test report in the run summary; fails if any job failed or was cancelled |
 
