@@ -1,0 +1,96 @@
+# Linux x86_64 desktop: one package, 4 cores with 2 threads each, data directory on a SATA SSD.
+# Reconstructed from the documented formats; see README.md.
+@family linux
+@architecture x86_64
+@product OptiPlex 7050
+@simd sse4.2 avx2
+@data_dir /srv/satwebreceiver
+@link /sys/dev/block/8:1 -> /sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/sda1
+=== /sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/queue/rotational
+0
+=== /proc/cpuinfo
+processor	: 0
+vendor_id	: GenuineIntel
+cpu family	: 6
+model name	: Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz
+physical id	: 0
+siblings	: 8
+core id		: 0
+cpu cores	: 4
+flags		: fpu vme de pse tsc msr sse sse2 ssse3 sse4_1 sse4_2 avx avx2
+
+processor	: 1
+vendor_id	: GenuineIntel
+cpu family	: 6
+model name	: Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz
+physical id	: 0
+siblings	: 8
+core id		: 1
+cpu cores	: 4
+flags		: fpu vme de pse tsc msr sse sse2 ssse3 sse4_1 sse4_2 avx avx2
+
+processor	: 2
+vendor_id	: GenuineIntel
+cpu family	: 6
+model name	: Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz
+physical id	: 0
+siblings	: 8
+core id		: 2
+cpu cores	: 4
+flags		: fpu vme de pse tsc msr sse sse2 ssse3 sse4_1 sse4_2 avx avx2
+
+processor	: 3
+vendor_id	: GenuineIntel
+cpu family	: 6
+model name	: Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz
+physical id	: 0
+siblings	: 8
+core id		: 3
+cpu cores	: 4
+flags		: fpu vme de pse tsc msr sse sse2 ssse3 sse4_1 sse4_2 avx avx2
+
+processor	: 4
+vendor_id	: GenuineIntel
+cpu family	: 6
+model name	: Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz
+physical id	: 0
+siblings	: 8
+core id		: 0
+cpu cores	: 4
+flags		: fpu vme de pse tsc msr sse sse2 ssse3 sse4_1 sse4_2 avx avx2
+
+processor	: 5
+vendor_id	: GenuineIntel
+cpu family	: 6
+model name	: Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz
+physical id	: 0
+siblings	: 8
+core id		: 1
+cpu cores	: 4
+flags		: fpu vme de pse tsc msr sse sse2 ssse3 sse4_1 sse4_2 avx avx2
+
+processor	: 6
+vendor_id	: GenuineIntel
+cpu family	: 6
+model name	: Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz
+physical id	: 0
+siblings	: 8
+core id		: 2
+cpu cores	: 4
+flags		: fpu vme de pse tsc msr sse sse2 ssse3 sse4_1 sse4_2 avx avx2
+
+processor	: 7
+vendor_id	: GenuineIntel
+cpu family	: 6
+model name	: Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz
+physical id	: 0
+siblings	: 8
+core id		: 3
+cpu cores	: 4
+flags		: fpu vme de pse tsc msr sse sse2 ssse3 sse4_1 sse4_2 avx avx2
+
+=== /proc/meminfo
+MemTotal:       16303856 kB
+=== /proc/self/mountinfo
+26 1 259:3 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p3 rw
+40 26 8:1 / /srv rw,relatime shared:20 - ext4 /dev/sda1 rw

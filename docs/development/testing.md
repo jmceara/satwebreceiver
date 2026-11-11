@@ -53,8 +53,9 @@ and security.
 | Real hardware (level 2) | `#[ignore = "hardware: <device>"]` | `hw_` | `cargo test -p <crate> --features <driver> -- --ignored hw_` |
 | External reference data | `#[ignore = "external-data: <set-id>"]` | `ext_` | `cargo test -p <crate> -- --ignored ext_` |
 
-  `cargo test --workspace -- --ignored hw_` selects zero tests while no hardware test exists.
-  Hardware tests live in `tests/hw_<device>.rs` of the driver crate; the device is chosen by the
+  Hardware tests live in `tests/hw_<device>.rs` of the driver crate (platform detection, which needs
+  no driver, has `crates/swr-core/tests/hw_platform.rs`, run on the machine itself with
+  `SWR_HW_EXPECTED_PROFILE`); the device is chosen by the
   `SWR_HW_DEVICE` environment variable (serial number) when more than one is connected. CI never
   passes `--ignored`. Any other use of `#[ignore]` is a review failure.
 - **Property tests** (parsers, DSP invariants, configuration round trips) use `proptest`, added by

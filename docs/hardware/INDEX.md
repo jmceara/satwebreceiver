@@ -2,7 +2,11 @@
 
 SDR receivers, the particularities of each device and the record of tests with real hardware.
 
-There are no documents in this section yet. Planned for Phase 4:
+| Document | Purpose |
+|---|---|
+| [platform-detection.md](platform-detection.md) | Runs of the platform detection test (task 153) on real machines |
+
+Planned for Phase 4:
 
 | Document | Purpose | Created in |
 |---|---|---|

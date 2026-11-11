@@ -20,7 +20,10 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use serde_json::Value;
 use swr_api::{AccessPolicy, ApiContext, Asset, AssetSource, Clock, SystemStatus, router};
-use swr_core::{BuildInfo, BuildKind, PlatformInfo, StandardState, StateReason};
+use swr_core::{
+    Board, BuildInfo, BuildKind, OsFamily, Parameter, Platform, PlatformDescription, PlatformInfo,
+    ProfileOverrides, SimdFeatures, StandardState, StateReason, StorageClass,
+};
 use tower::ServiceExt;
 
 /// Request identifier written in the error samples.
@@ -56,7 +59,7 @@ fn started_at() -> std::time::SystemTime {
     UNIX_EPOCH + Duration::from_millis(1_794_319_387_120)
 }
 
-fn context(platform: PlatformInfo, state: StandardState) -> ApiContext {
+fn context(platform: Platform, state: StandardState) -> ApiContext {
     ApiContext::new(
         BuildInfo::new("0.1.0", 137, "a1b2c3d", BuildKind::Local, Some("h3f9a2")),
         platform,
@@ -69,12 +72,38 @@ fn context(platform: PlatformInfo, state: StandardState) -> ApiContext {
     .with_clock(Arc::new(FixedClock(Duration::from_millis(3_725_900))))
 }
 
-fn linux_pi() -> PlatformInfo {
-    PlatformInfo::new(
-        Some("Debian GNU/Linux".to_owned()),
-        Some("12".to_owned()),
-        "aarch64",
-        Some("Raspberry Pi 4 Model B Rev 1.4".to_owned()),
+fn pi_description() -> PlatformDescription {
+    PlatformDescription::from_identification(
+        PlatformInfo::new(
+            Some("Debian GNU/Linux".to_owned()),
+            Some("12".to_owned()),
+            "aarch64",
+            Some("Raspberry Pi 4 Model B Rev 1.4".to_owned()),
+        ),
+        OsFamily::Linux,
+    )
+    .with_board(Board::RaspberryPi4)
+    .with_cores(Some(4), Some(4))
+    .with_memory(Some(3_977_740_288))
+    .with_simd(SimdFeatures {
+        neon: true,
+        ..SimdFeatures::default()
+    })
+    .with_storage(StorageClass::SdCard)
+}
+
+fn linux_pi() -> Platform {
+    Platform::from_description(pi_description(), &ProfileOverrides::new())
+}
+
+/// A platform of which only the architecture is known.
+fn unknown_platform(architecture: &'static str) -> Platform {
+    Platform::from_description(
+        PlatformDescription::from_identification(
+            PlatformInfo::new(None, None, architecture, None),
+            OsFamily::Linux,
+        ),
+        &ProfileOverrides::new(),
     )
 }
 
@@ -204,7 +233,7 @@ async fn system_info_matches_the_shared_sample() {
 
 #[tokio::test]
 async fn values_that_cannot_be_determined_are_null_and_never_guessed() {
-    let platform = PlatformInfo::new(None, None, "x86_64", None);
+    let platform = unknown_platform("x86_64");
     let state = StandardState::Warning(StateReason::new(
         "network.unauthenticated_remote",
         "Remote access without authentication is enabled. Use it only on a network you trust.",
@@ -242,6 +271,123 @@ async fn head_is_served_for_a_get_endpoint_without_a_body() {
     .await;
     assert_eq!(reply.status, StatusCode::OK);
     assert_eq!(reply.body.len(), 0);
+}
+
+// --- Platform and performance profile (task 153) ------------------------------------------------
+
+fn pi_with_overrides() -> Platform {
+    let mut overrides = ProfileOverrides::new();
+    overrides.set(Parameter::FftMaxSize, 4096).unwrap();
+    overrides.set(Parameter::MergePipelineSegments, 1).unwrap();
+    Platform::from_description(pi_description(), &overrides)
+}
+
+#[tokio::test]
+async fn platform_has_the_description_the_profile_and_the_degradation_contract() {
+    let reply = get(
+        &router(context(pi_with_overrides(), StandardState::Running)),
+        "/api/v1/system/platform",
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(
+        reply.headers[header::CONTENT_TYPE],
+        "application/json; charset=utf-8"
+    );
+    let body = reply.json();
+    let description = &body["description"];
+    assert_eq!(description["os"]["family"], "linux");
+    assert_eq!(description["architecture"], "aarch64");
+    assert_eq!(description["board"], "raspberry_pi_4");
+    assert_eq!(description["logicalCores"], 4);
+    assert_eq!(description["totalMemoryBytes"], 3_977_740_288_u64);
+    assert_eq!(description["simd"], serde_json::json!(["neon"]));
+    assert_eq!(description["dataStorageClass"], "sd_card");
+
+    let profile = &body["profile"];
+    assert_eq!(profile["id"], "raspberry_pi_4");
+    assert_eq!(profile["selectionReason"], "board");
+    assert_eq!(profile["fallback"], false);
+    let parameters = profile["parameters"].as_array().unwrap();
+    assert_eq!(parameters.len(), Parameter::ALL.len());
+    for (item, parameter) in parameters.iter().zip(Parameter::ALL) {
+        assert_eq!(item["key"], parameter.key());
+        assert_eq!(item["unit"], parameter.unit());
+        assert_eq!(item["estimate"], true, "{}", parameter.key());
+        if item["kind"] == "number" {
+            let value = item["value"].as_u64().unwrap();
+            assert!(value >= item["minimum"].as_u64().unwrap());
+            assert!(value <= item["maximum"].as_u64().unwrap());
+        } else {
+            assert_eq!(item["kind"], "flag");
+            assert!(item["value"].is_boolean() && item["minimum"].is_null());
+        }
+    }
+    let fft = &parameters[Parameter::FftMaxSize as usize];
+    assert_eq!(
+        (&fft["value"], &fft["profileValue"], &fft["overridden"]),
+        (&Value::from(4096), &Value::from(8192), &Value::Bool(true))
+    );
+    assert_eq!(
+        profile["overrides"],
+        serde_json::json!([
+            {"key": "mergePipelineSegments", "value": true, "profileValue": false},
+            {"key": "fftMaxSize", "value": 4096, "profileValue": 8192}
+        ])
+    );
+
+    let degradation = &body["degradation"];
+    assert_eq!(degradation["priorities"][0], "acquisition");
+    assert_eq!(degradation["levels"].as_array().unwrap().len(), 4);
+    for level in degradation["levels"].as_array().unwrap() {
+        assert_eq!(
+            level["treatments"][0],
+            serde_json::json!({"priority": "acquisition", "treatment": "full"})
+        );
+        assert_eq!(
+            level["treatments"][1],
+            serde_json::json!({"priority": "reception_buffers", "treatment": "full"})
+        );
+    }
+    assert_eq!(degradation["levels"][1]["fromLoadPercent"], 65);
+    verify_sample("system-platform.json", &body);
+}
+
+#[tokio::test]
+async fn an_unknown_platform_reports_nulls_and_the_fallback_profile() {
+    let reply = get(
+        &router(context(unknown_platform("aarch64"), StandardState::Running)),
+        "/api/v1/system/platform",
+    )
+    .await;
+    let body = reply.json();
+    let description = &body["description"];
+    assert_eq!(description["board"], "unknown");
+    assert!(description["hardwareModel"].is_null());
+    assert!(description["logicalCores"].is_null());
+    assert!(description["physicalCores"].is_null());
+    assert!(description["totalMemoryBytes"].is_null());
+    assert_eq!(description["simd"], serde_json::json!([]));
+    assert_eq!(description["dataStorageClass"], "unknown");
+    assert_eq!(body["profile"]["id"], "raspberry_pi_3");
+    assert_eq!(body["profile"]["selectionReason"], "unknown_arm64_board");
+    assert_eq!(body["profile"]["fallback"], true);
+    assert_eq!(body["profile"]["overrides"], serde_json::json!([]));
+    verify_sample("system-platform-fallback.json", &body);
+}
+
+#[tokio::test]
+async fn the_platform_endpoint_answers_get_only() {
+    let reply = send(
+        &app(),
+        request(Method::POST, "/api/v1/system/platform")
+            .header(header::ORIGIN, "http://localhost:8787")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from("{}"))
+            .unwrap(),
+    )
+    .await;
+    assert_error(&reply, 405, "api.method_not_allowed", "invalid_input");
 }
 
 // --- Prefix, versioning and protocol errors ---------------------------------------------------

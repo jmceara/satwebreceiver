@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025). Not delivered: authentication (116–118, 120), REST security
+the `system.status` channel (task 025); the platform endpoint (task 153). Not delivered: authentication (116–118, 120), REST security
 hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
 
 ## Server
@@ -47,7 +47,8 @@ services, so it stops first.
   composition root bounds the wait (15 s for all services). `stop` blocks, so it runs on a thread that
   is not a runtime thread.
 - **Threads.** Handlers run on the Tokio workers and do no blocking work: they read data cached at
-  startup (platform identification) or kept in memory (`SystemStatus`). Nothing in the crate touches
+  startup (platform description and performance profile, `swr_core::Platform`, given to
+  `ApiContext::new`) or kept in memory (`SystemStatus`). Nothing in the crate touches
   the reception paths. Besides the listener, the server starts the task of the WebSocket hub and the
   publisher of `system.status`; both end with the shutdown signal.
 
@@ -125,6 +126,36 @@ A value the platform does not report is `null`; nothing is inferred (a Raspberry
 from `aarch64`). Samples shared with the frontend tests: `tests/data/api/system-info.json` and
 `system-info-absent-values.json`.
 
+### `GET /api/v1/system/platform`
+
+Task 153. The platform detected at startup, the selected performance profile with the overrides in
+effect, and the degradation contract; read-only, from the values detected once at startup. Public.
+Response `200`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `description.os` | object | `family` (`linux`, `windows`, `other`), `name` and `version` (text or `null`) |
+| `description.architecture` | text | Architecture of the binary |
+| `description.hardwareModel` | text or `null` | Model as the platform reports it |
+| `description.board` | text | `raspberry_pi_3`, `raspberry_pi_4`, `raspberry_pi_5`, `other`, `unknown` |
+| `description.logicalCores`, `description.physicalCores` | integer or `null` | Core counts |
+| `description.totalMemoryBytes` | integer or `null` | Installed memory |
+| `description.simd` | array of texts | Detected sets: `neon`, `sse4.2`, `avx2`, `avx512f` |
+| `description.dataStorageClass` | text | Storage of the data directory: `sd_card`, `usb`, `ssd`, `hdd`, `unknown` |
+| `profile.id`, `profile.name` | text | `raspberry_pi_3`… and its display name |
+| `profile.selectionReason` | text | `board`, `operating_system`, `unknown_arm64_board`, `unsupported_platform` |
+| `profile.fallback` | boolean | The conservative fallback was selected |
+| `profile.parameters` | array | One object per parameter, in catalog order: `key`, `kind` (`number` or `flag`), `unit`, `value` (effective), `profileValue`, `minimum` and `maximum` (hard limits, `null` for flags), `powerOfTwo`, `overridden`, `estimate` |
+| `profile.overrides` | array | `{key, value, profileValue}` for each override in effect |
+| `degradation.priorities` | array of texts | The six priorities, preserved longest first |
+| `degradation.hysteresisPercent` | integer | Points below a threshold before a level is left |
+| `degradation.levels` | array | `{level, fromLoadPercent, treatments: [{priority, treatment}]}` per level |
+
+Flag values are booleans, number values integers. Samples shared with the frontend:
+`tests/data/api/system-platform.json` (Raspberry Pi 4 with two overrides) and
+`system-platform-fallback.json` (unknown ARM64 platform, every measured value `null`). The current
+degradation level is not reported: no load signal exists before task 031.
+
 ## WebSocket
 
 Task 025. Message format and close codes: [api-conventions.md](../architecture/api-conventions.md#websocket).
@@ -174,7 +205,7 @@ refused (`api.ws_unknown_channel`). Channel names are a stable contract.
 
 | Channel | Data | Rate | Drop policy |
 |---|---|---|---|
-| `system.status` | `{"state": {"state", "reason", "since"}, "uptimeSeconds"}`: the standard state of the system (the same object as `state` of `GET /api/v1/system/info`) and the uptime, from the same source | On every change of the state (at most 4 per second) and every 5 s otherwise (`status_interval`) | `Latest`, snapshot on subscription |
+| `system.status` | `{"state": {"state", "reason", "since"}, "uptimeSeconds"}`: the standard state of the system (the same object as `state` of `GET /api/v1/system/info`) and the uptime, from the same source | On every change of the state (at most one per `interfaceUpdateIntervalMs` of the profile, 250 ms or more, so at most 4 per second) and every 5 s otherwise (`status_interval`) | `Latest`, snapshot on subscription |
 
 Measured values only: no demonstration or random data.
 
@@ -187,7 +218,8 @@ producer → EventBus (swr-core) → hub task → queue of client A → connecti
 
 - Producers publish to the event bus and never wait. The hub is its subscriber (queue of 256 events).
   It pushes each event into the queue of every client subscribed to the channel; pushing never blocks.
-- Each client has **one outgoing queue of 64 messages**. When it is full the update is dropped for that
+- Each client has **one outgoing queue** of `wsClientQueueCapacity` messages from the performance
+  profile (64; 32 on the Raspberry Pi 3 profile). When it is full the update is dropped for that
   client alone and counted. The connection task writes from the queue; a client that stops reading
   fills only its own queue.
 - The policy belongs to the channel:
@@ -216,7 +248,7 @@ makes them configurable.
 | Incoming message and frame | 16 KiB | Close with 1009 (the transport refuses it before reading the payload) |
 | Simultaneous connections | 16 | Handshake refused with 503 `api.ws_connection_limit` |
 | Subscriptions per client | 32 | `error` `api.ws_subscription_limit`; the connection stays |
-| Outgoing queue per client | 64 messages | Drop per the policy of the channel |
+| Outgoing queue per client | Profile `wsClientQueueCapacity` (64; 32 on the Raspberry Pi 3), set by `ApiLimits::for_profile` | Drop per the policy of the channel |
 | Queue between bus and hub | 256 events | Oldest events dropped and counted |
 | Invalid messages | 5 within 60 s | `error` `api.ws_too_many_violations`, then close with 1008 |
 | Ping interval / silence timeout | 20 s / 60 s | Connection dropped when no frame of any kind arrives for 60 s |
@@ -315,7 +347,8 @@ Codes without a status are sent in `error` messages of the WebSocket, not in HTT
 `cargo test -p swr-api`:
 
 - **Contract** (`tests/contract.rs`, router driven in-process): prefix and version; system information
-  fields and types; absent values as `null`; each protocol error (404, 405, 413, 415, 421, 431, 403,
+  fields and types; absent values as `null`; the platform endpoint (description, every profile
+  parameter inside its limits, overrides, degradation table, fallback with `null` values, `GET` only); each protocol error (404, 405, 413, 415, 421, 431, 403,
   400) in the error format; request identifier in header and body; `Host` and `Origin` rules; security
   headers on every kind of response and no CORS header; static serving (entry page, content types,
   cache headers, client routes, API paths not falling back, plain and encoded traversal). It verifies

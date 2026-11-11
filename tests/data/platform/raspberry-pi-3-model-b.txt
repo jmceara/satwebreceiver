@@ -1,0 +1,60 @@
+# Raspberry Pi 3 Model B, Raspberry Pi OS 64-bit, data directory on the SD card.
+# Reconstructed from the documented formats; see README.md.
+@family linux
+@architecture aarch64
+@simd neon
+@data_dir /home/pi/swr-data
+@link /sys/dev/block/179:2 -> /sys/devices/platform/soc/3f202000.mmc/mmc_host/mmc0/mmc0:aaaa/block/mmcblk0/mmcblk0p2
+=== /sys/firmware/devicetree/base/model
+Raspberry Pi 3 Model B Rev 1.2\0
+=== /sys/firmware/devicetree/base/compatible
+raspberrypi,3-model-b\0brcm,bcm2837\0
+=== /proc/cpuinfo
+processor	: 0
+BogoMIPS	: 38.40
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd03
+CPU revision	: 4
+
+processor	: 1
+BogoMIPS	: 38.40
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd03
+CPU revision	: 4
+
+processor	: 2
+BogoMIPS	: 38.40
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd03
+CPU revision	: 4
+
+processor	: 3
+BogoMIPS	: 38.40
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd03
+CPU revision	: 4
+
+Revision	: a02082
+Serial		: 00000000a1b2c3d4
+Model		: Raspberry Pi 3 Model B Rev 1.2
+=== /proc/meminfo
+MemTotal:         922260 kB
+MemFree:          611204 kB
+MemAvailable:     779644 kB
+=== /proc/self/mountinfo
+22 1 179:2 / / rw,noatime shared:1 - ext4 /dev/mmcblk0p2 rw
+24 22 0:5 / /dev rw,nosuid,relatime shared:2 - devtmpfs udev rw,size=329384k
+25 22 0:22 / /proc rw,nosuid,nodev,noexec,relatime shared:12 - proc proc rw
+33 22 179:1 / /boot/firmware rw,relatime shared:15 - vfat /dev/mmcblk0p1 rw

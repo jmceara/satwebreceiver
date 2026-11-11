@@ -12,7 +12,7 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
-use swr_core::Cidr;
+use swr_core::{Cidr, Parameter, ParameterKind, ProfileOverrides};
 
 use crate::descriptor::{MAX_HOST_BYTES, MAX_LIST_ENTRIES, MAX_PATH_BYTES};
 use crate::error::ConfigError;
@@ -48,8 +48,11 @@ pub mod env_names {
     pub const ALLOWED_CLIENT_NETWORKS: &str = "SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS";
     /// Accepted host names, separated by commas (`network.allowedHosts`).
     pub const ALLOWED_HOSTS: &str = "SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS";
+    /// Profile overrides, `key=value` pairs separated by commas
+    /// (`processing.profileOverrides`).
+    pub const PROFILE_OVERRIDES: &str = "SATWEBRECEIVER_PROCESSING_PROFILE_OVERRIDES";
     /// Every variable the loader knows.
-    pub const ALL: [&str; 8] = [
+    pub const ALL: [&str; 9] = [
         CONFIG,
         DATA_DIR,
         LOG_LEVEL,
@@ -58,6 +61,7 @@ pub mod env_names {
         ALLOW_UNAUTHENTICATED_REMOTE,
         ALLOWED_CLIENT_NETWORKS,
         ALLOWED_HOSTS,
+        PROFILE_OVERRIDES,
     ];
 }
 
@@ -201,6 +205,7 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     };
     let general = section(input.path, document.as_ref(), "general", &mut notes)?;
     let network = section(input.path, document.as_ref(), "network", &mut notes)?;
+    let processing = section(input.path, document.as_ref(), "processing", &mut notes)?;
     reserved_sections(input.path, document.as_ref(), &mut notes)?;
     // The same rules as for a candidate document: unknown keys, types, limits and formats of
     // every option in the file, all reported at once.
@@ -251,6 +256,18 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     origins.push(("general.logLevel", origin));
 
     settings.network = load_network(input, network, &defaults.network, &mut origins)?;
+
+    let (value, origin) = pick(
+        "processing.profileOverrides",
+        None,
+        input.env.get(env_names::PROFILE_OVERRIDES),
+        env_names::PROFILE_OVERRIDES,
+        processing.and_then(|p| p.get("profileOverrides")),
+        overrides_text,
+        parse_overrides,
+    )?;
+    settings.processing.profile_overrides = value.unwrap_or_default();
+    origins.push(("processing.profileOverrides", origin));
 
     Ok(Loaded {
         settings,
@@ -429,10 +446,10 @@ fn reserved_sections(
     let Some(document) = document else {
         return Ok(());
     };
-    // `general` and `network` are read by `load` with their options.
+    // `general`, `network` and `processing` are read by `load` with their options.
     for reserved in Section::ALL
         .into_iter()
-        .filter(|s| !matches!(s, Section::General | Section::Network))
+        .filter(|s| !matches!(s, Section::General | Section::Network | Section::Processing))
     {
         if document.contains_key(reserved.key()) {
             section(path, Some(document), reserved.key(), notes)?;
@@ -576,4 +593,45 @@ fn parse_hosts(text: &str) -> Result<Vec<String>, &'static str> {
             }
         })
         .collect()
+}
+
+const OVERRIDES_ACCEPTED: &str = "parameter=value pairs separated by commas, each a profile parameter      (docs/requirements/platforms.md) with a value inside its limits";
+
+/// The JSON object of the overrides as the `key=value` list the parser reads.
+fn overrides_text(value: &Value) -> Result<String, &'static str> {
+    let Value::Object(map) = value else {
+        return Err("an object of profile parameters");
+    };
+    let pairs: Option<Vec<String>> = map
+        .iter()
+        .map(|(key, value)| match value {
+            Value::Bool(flag) => Some(format!("{key}={flag}")),
+            Value::Number(number) => Some(format!("{key}={number}")),
+            _ => None,
+        })
+        .collect();
+    pairs
+        .map(|pairs| pairs.join(","))
+        .ok_or("an object of profile parameters with numbers or flags")
+}
+
+/// Parses `key=value,key=value`: each key a profile parameter, each value inside its hard limits
+/// (`true` or `false` for flags), no key twice.
+fn parse_overrides(text: &str) -> Result<ProfileOverrides, &'static str> {
+    let mut overrides = ProfileOverrides::new();
+    for item in split_list(text)? {
+        let (key, value) = item.split_once('=').ok_or(OVERRIDES_ACCEPTED)?;
+        let parameter = Parameter::from_key(key.trim()).ok_or(OVERRIDES_ACCEPTED)?;
+        if overrides.get(parameter).is_some() {
+            return Err("a list without a parameter twice");
+        }
+        let value = match parameter.kind() {
+            ParameterKind::Flag => u32::from(parse_bool(value.trim())?),
+            ParameterKind::Number => value.trim().parse().map_err(|_| OVERRIDES_ACCEPTED)?,
+        };
+        overrides
+            .set(parameter, value)
+            .map_err(|_| OVERRIDES_ACCEPTED)?;
+    }
+    Ok(overrides)
 }

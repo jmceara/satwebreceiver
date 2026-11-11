@@ -2,7 +2,8 @@
 
 //! Composition root: the only place that creates and connects the modules.
 //!
-//! Startup order: arguments, logging, banner, data directory, configuration (tasks 017 and 027), services,
+//! Startup order: arguments, logging, banner, data directory, configuration (tasks 017 and 027),
+//! platform detection and performance profile (task 153), runtime sized by the profile, services,
 //! ready, wait for shutdown. Shutdown stops the services in the reverse order.
 
 use std::ffi::OsString;
@@ -15,7 +16,7 @@ use swr_config::{
     CommandLine, ConfigError, ConfigManager, Environment, LoadInput, Loaded, LogLevel, Origin,
     SCHEMA_VERSION, Severity, issue_code,
 };
-use swr_core::{EventBus, PlatformInfo, Service, ShutdownSignal};
+use swr_core::{EventBus, Parameter, Platform, Service, ShutdownSignal};
 use swr_logging::LogSettings;
 
 use crate::args::{self, Command, Options, USAGE};
@@ -33,9 +34,6 @@ const LOG_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(15);
 /// Maximum time to wind the runtime down after the services stopped.
 const RUNTIME_GRACE: Duration = Duration::from_secs(1);
-/// Blocking pool limit until the performance profiles of task 153 exist
-/// (`docs/architecture/threading.md`).
-const BLOCKING_THREADS: usize = 32;
 
 /// Runs the process for the given arguments (without the program name).
 pub fn run<I>(args: I) -> ExitStatus
@@ -134,8 +132,15 @@ fn serve(options: &Options) -> ExitStatus {
         revision = %configuration.snapshot().revision(),
         "configuration ready"
     );
+    // Detected once; the profile is immutable for the whole run (an override change needs a
+    // restart). Detection never fails: unknown values and the fallback profile are reported.
+    let platform = Platform::detect(
+        &paths.data_dir,
+        &configuration.startup().processing.profile_overrides,
+    );
+    report_platform(&platform);
     let status = match swr_api::plan(&configuration.startup().network) {
-        Ok(plan) => start(&paths, plan),
+        Ok(plan) => start(&paths, plan, platform),
         Err(error) => refuse_listen_address_error(&error),
     };
     if !logging.shutdown(LOG_FLUSH_TIMEOUT) {
@@ -222,10 +227,88 @@ fn report_configuration(loaded: &Loaded) {
             "network.allowedHosts",
             join(&settings.network.allowed_hosts),
         ),
+        (
+            "processing.profileOverrides",
+            settings
+                .processing
+                .profile_overrides
+                .iter()
+                .map(|(parameter, value)| match parameter.kind() {
+                    swr_core::ParameterKind::Flag => format!("{}={}", parameter.key(), value != 0),
+                    swr_core::ParameterKind::Number => format!("{}={value}", parameter.key()),
+                })
+                .collect::<Vec<_>>()
+                .join(","),
+        ),
     ];
     for (key, value) in values {
         let origin = loaded.origin(key).map_or("unknown", Origin::name);
         swr_logging::system!(info, key, value, origin, "effective setting");
+    }
+}
+
+/// Logs the detected platform, the selected profile and every parameter value with its source.
+fn report_platform(platform: &Platform) {
+    let description = platform.description();
+    let unknown = || "unknown".to_owned();
+    swr_logging::system!(
+        info,
+        family = description.family().name(),
+        arch = description.info().architecture(),
+        model = description.info().hardware_model().unwrap_or("unknown"),
+        board = description.board().name(),
+        logical_cores = description
+            .logical_cores()
+            .map_or_else(unknown, |n| n.to_string()),
+        physical_cores = description
+            .physical_cores()
+            .map_or_else(unknown, |n| n.to_string()),
+        memory_bytes = description
+            .total_memory_bytes()
+            .map_or_else(unknown, |n| n.to_string()),
+        simd = description.simd().names().join(","),
+        data_storage = description.storage().name(),
+        "platform detected"
+    );
+    let profile = platform.profile();
+    if profile.is_fallback() {
+        swr_logging::system!(
+            warn,
+            profile = profile.id().name(),
+            reason = profile.reason().name(),
+            "platform not identified: using the conservative fallback profile"
+        );
+    } else {
+        swr_logging::system!(
+            info,
+            profile = profile.id().name(),
+            reason = profile.reason().name(),
+            "performance profile selected"
+        );
+    }
+    for parameter in Parameter::ALL {
+        let source = if profile.is_overridden(*parameter) {
+            "override"
+        } else {
+            "profile"
+        };
+        swr_logging::system!(
+            debug,
+            key = parameter.key(),
+            value = profile.value(*parameter),
+            unit = parameter.unit(),
+            source,
+            "profile value"
+        );
+    }
+    for (parameter, value) in profile.overrides().iter() {
+        swr_logging::system!(
+            info,
+            key = parameter.key(),
+            value,
+            profile_value = profile.profile_value(parameter),
+            "profile value overridden"
+        );
     }
 }
 
@@ -292,16 +375,16 @@ fn startup_failure(message: &str) -> ExitStatus {
     ExitStatus::Startup
 }
 
-fn start(paths: &Paths, plan: ListenPlan) -> ExitStatus {
+fn start(paths: &Paths, plan: ListenPlan, platform: Platform) -> ExitStatus {
     banner(paths);
-    let runtime = match build_runtime() {
+    let runtime = match build_runtime(&platform) {
         Ok(runtime) => runtime,
         Err(error) => {
             swr_logging::system!(error, %error, "cannot start the asynchronous runtime");
             return ExitStatus::Startup;
         }
     };
-    let services = services(plan);
+    let services = services(plan, platform);
     let status = runtime.block_on(supervise(services));
     runtime.shutdown_timeout(RUNTIME_GRACE);
     status
@@ -332,16 +415,21 @@ fn banner(paths: &Paths) {
     }
 }
 
-/// Worker threads: `min(4, logical cores / 2)`, at least 1 (`docs/architecture/threading.md`).
-fn worker_threads() -> usize {
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    (cores / 2).clamp(1, 4)
+/// Worker threads and blocking pool limit of the runtime, from the profile
+/// (`docs/architecture/threading.md`).
+fn runtime_threads(platform: &Platform) -> (usize, usize) {
+    let profile = platform.profile();
+    (
+        profile.count(Parameter::RuntimeWorkerThreads),
+        profile.count(Parameter::RuntimeBlockingThreads),
+    )
 }
 
-fn build_runtime() -> std::io::Result<tokio::runtime::Runtime> {
+fn build_runtime(platform: &Platform) -> std::io::Result<tokio::runtime::Runtime> {
+    let (workers, blocking) = runtime_threads(platform);
     tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(worker_threads())
-        .max_blocking_threads(BLOCKING_THREADS)
+        .worker_threads(workers)
+        .max_blocking_threads(blocking)
         .thread_name("swr-tokio")
         .enable_io()
         .enable_time()
@@ -349,13 +437,13 @@ fn build_runtime() -> std::io::Result<tokio::runtime::Runtime> {
 }
 
 /// Services in startup order. Each module task adds its service here.
-fn services(plan: ListenPlan) -> Vec<Box<dyn Service>> {
-    vec![api_server(plan)]
+fn services(plan: ListenPlan, platform: Platform) -> Vec<Box<dyn Service>> {
+    vec![api_server(plan, platform)]
 }
 
 /// The Web API: last in the order, so that it stops first and no request arrives while the
 /// other services stop.
-fn api_server(plan: ListenPlan) -> Box<dyn Service> {
+fn api_server(plan: ListenPlan, platform: Platform) -> Box<dyn Service> {
     let assets = EmbeddedAssets;
     if assets.is_empty() {
         swr_logging::system!(
@@ -379,7 +467,7 @@ fn api_server(plan: ListenPlan) -> Box<dyn Service> {
     let now = SystemTime::now();
     let context = ApiContext::new(
         crate::version::BUILD,
-        PlatformInfo::detect(),
+        platform,
         SystemStatus::new(plan.initial_state(), now),
         now,
         Arc::new(assets),
@@ -440,8 +528,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn worker_threads_stay_within_the_documented_bounds() {
-        assert!((1..=4).contains(&worker_threads()));
+    fn the_runtime_is_sized_by_the_profile_and_its_overrides() {
+        use swr_core::{Board, OsFamily, PlatformDescription, PlatformInfo, ProfileOverrides};
+        let pi3 = PlatformDescription::from_identification(
+            PlatformInfo::new(None, None, "aarch64", None),
+            OsFamily::Linux,
+        )
+        .with_board(Board::RaspberryPi3);
+        let platform = Platform::from_description(pi3.clone(), &ProfileOverrides::new());
+        assert_eq!(runtime_threads(&platform), (1, 8));
+        let mut overrides = ProfileOverrides::new();
+        overrides.set(Parameter::RuntimeWorkerThreads, 2).unwrap();
+        let platform = Platform::from_description(pi3, &overrides);
+        assert_eq!(runtime_threads(&platform), (2, 8));
+        let detected = Platform::detect(std::path::Path::new("."), &ProfileOverrides::new());
+        let (workers, blocking) = runtime_threads(&detected);
+        assert!((1..=64).contains(&workers) && (4..=512).contains(&blocking));
     }
 
     #[test]

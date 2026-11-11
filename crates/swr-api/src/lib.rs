@@ -15,6 +15,7 @@ mod error;
 mod json;
 mod limits;
 mod middleware;
+mod platform;
 mod response;
 mod router;
 mod server;
@@ -33,8 +34,9 @@ pub use limits::{
     DEFAULT_WS_SHUTDOWN_TIMEOUT, DEFAULT_WS_STATUS_INTERVAL, DEFAULT_WS_VIOLATION_WINDOW,
     DEFAULT_WS_WRITE_TIMEOUT, WsLimits,
 };
+pub use platform::PlatformBody;
 pub use response::{ApiFailure, RequestId};
-pub use router::{SYSTEM_INFO_PATH, router};
+pub use router::{SYSTEM_INFO_PATH, SYSTEM_PLATFORM_PATH, router};
 pub use server::ApiServer;
 pub use system::{
     ApiContext, Clock, SystemClock, SystemInfo, SystemStatus, SystemStatusData, format_time,

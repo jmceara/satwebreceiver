@@ -7,12 +7,12 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 
 use serde_json::{Map, Value};
-use swr_core::Cidr;
+use swr_core::{Cidr, LimitError, Parameter, ParameterKind, ProfileOverrides};
 
 use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use crate::descriptor::{FieldDescriptor, FieldKind};
 use crate::loader::valid_host;
-use crate::schema::{General, LogLevel, Network, Settings};
+use crate::schema::{General, LogLevel, Network, Processing, Settings};
 
 /// Checks every option present in the document. A missing option is valid (its default applies).
 pub(crate) fn check(
@@ -74,7 +74,81 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
                 Err(("host_name", None))
             }
         }),
+        FieldKind::ProfileOverrides => check_overrides(path, value, report),
     }
+}
+
+/// Longest override key echoed in a path, in characters.
+const MAX_KEY_CHARS: usize = 64;
+
+/// Profile overrides: an object of known parameters, each with a value of its kind inside its hard
+/// limits. Each problem is reported at `processing.profileOverrides.<key>`.
+fn check_overrides(path: &str, value: &Value, report: &mut ValidationReport) {
+    let Value::Object(map) = value else {
+        report.push(wrong_type(path, "object", value));
+        return;
+    };
+    for (key, value) in map {
+        let entry = format!(
+            "{path}.{}",
+            key.chars().take(MAX_KEY_CHARS).collect::<String>()
+        );
+        let Some(parameter) = Parameter::from_key(key) else {
+            report.push(ValidationIssue::error(entry, code::UNKNOWN_KEY));
+            continue;
+        };
+        if let Err(problem) = override_value(parameter, value) {
+            report.push(problem.at(&entry, value));
+        }
+    }
+}
+
+/// Why an override value is refused.
+enum OverrideProblem {
+    WrongType(&'static str),
+    Limit(LimitError),
+}
+
+impl OverrideProblem {
+    fn at(self, path: &str, value: &Value) -> ValidationIssue {
+        match self {
+            Self::WrongType(expected) => wrong_type(path, expected, value),
+            Self::Limit(LimitError::OutOfRange { minimum, maximum }) => {
+                ValidationIssue::error(path, code::OUT_OF_RANGE)
+                    .with("minimum", minimum)
+                    .with("maximum", maximum)
+            }
+            Self::Limit(LimitError::NotPowerOfTwo) => {
+                ValidationIssue::error(path, code::NOT_POWER_OF_TWO)
+            }
+        }
+    }
+}
+
+/// The value of one override as the profile stores it (flags as `0`/`1`).
+fn override_value(parameter: Parameter, value: &Value) -> Result<u32, OverrideProblem> {
+    let found = match (parameter.kind(), value) {
+        (ParameterKind::Flag, Value::Bool(flag)) => return Ok(u32::from(*flag)),
+        (ParameterKind::Flag, _) => return Err(OverrideProblem::WrongType("boolean")),
+        (ParameterKind::Number, Value::Number(number)) => {
+            if let Some(found) = number.as_u64() {
+                found
+            } else if number.is_i64() {
+                // Negative: below every minimum.
+                0
+            } else {
+                return Err(OverrideProblem::WrongType("integer"));
+            }
+        }
+        (ParameterKind::Number, _) => return Err(OverrideProblem::WrongType("integer")),
+    };
+    let out_of_range = LimitError::OutOfRange {
+        minimum: parameter.minimum(),
+        maximum: parameter.maximum(),
+    };
+    let found = u32::try_from(found).map_err(|_| OverrideProblem::Limit(out_of_range))?;
+    parameter.check(found).map_err(OverrideProblem::Limit)?;
+    Ok(found)
 }
 
 fn check_integer(field: &FieldDescriptor, value: &Value, report: &mut ValidationReport) {
@@ -193,9 +267,20 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
             .map(|item| Some(item.as_str()?.to_ascii_lowercase()))
             .collect::<Option<Vec<_>>>()?;
     }
+    let mut processing = Processing::default();
+    if let Some(value) = lookup(document, "processing.profileOverrides") {
+        let mut overrides = ProfileOverrides::new();
+        for (key, value) in value.as_object()? {
+            let parameter = Parameter::from_key(key)?;
+            let value = override_value(parameter, value).ok()?;
+            overrides.set(parameter, value).ok()?;
+        }
+        processing.profile_overrides = overrides;
+    }
     Some(Settings {
         general,
         network,
+        processing,
         ..defaults
     })
 }

@@ -21,6 +21,7 @@ bus, metrics and platform identification, each added by the task that owns it.
 | `ShutdownSignal` | Shared, runtime-agnostic shutdown signal (`async-channel`): `trigger`, `is_triggered`, `wait_blocking`, `wait().await` |
 | `APP_VERSION` | Version from the workspace package metadata at compile time; the binary prints it, so the version is written in one place only (`[workspace.package]` in the root `Cargo.toml`) |
 | `PlatformInfo` | Read-only identification of the platform (task 024): operating system name and version, architecture of the binary (compile-time), hardware model. `PlatformInfo::detect()` reads the operating system (`sysinfo`; on Linux the hardware model comes from `/sys/firmware/devicetree/base/model`, then `/sys/class/dmi/id/product_name`, and vendor placeholders such as `To Be Filled By O.E.M.` count as absent). Every value that cannot be determined is `None`; nothing is inferred from the architecture. Called once at startup, never from a request handler |
+| `Platform`, `PlatformDescription`, `PerformanceProfile`, degradation types | Platform description, profile catalog, selection, overrides and degradation levels (task 153), described in [Platform and performance profile](#platform-and-performance-profile) |
 | `Cidr`, `default_client_networks()` | IP network in CIDR notation (`192.168.0.0/16`, `fc00::/7`) with `contains`, used by the access rules (`network.allowedClientNetworks`). IPv4-mapped IPv6 addresses are compared as IPv4. The default list is loopback, private and link-local ranges |
 | `EventBus`, `Subscription`, `Delivery`, `ChannelEvent` | The event bus (task 025), described in [Event bus](#event-bus) |
 | `ConfigurationChanged` | Event published by the configuration manager on its own `EventBus<ConfigurationChanged>` when a new document is applied (task 027): `revision()`, `sections()` (changed section keys in schema order), `touches(section)`, `restart_pending()`. Carries no value; subscribers read the new snapshot from the manager ([swr-config](swr-config.md#manager)) |
@@ -56,6 +57,41 @@ First subscriber: the WebSocket hub of `swr-api`. First producer: the publisher 
 changes of modules, log alerts, spectrum frames) publish `ChannelEvent`s of their own channels and need
 no knowledge of WebSocket.
 
+## Platform and performance profile
+
+Task 153. `crates/swr-core/src/platform/`; requirements, catalog values and selection table in
+[platforms.md](../requirements/platforms.md#performance-profiles).
+
+| Item | Description |
+|---|---|
+| `PlatformSources`, `SystemSources`, `OsFamily`, `OsCounts` | What detection reads, behind a trait: family, architecture, bounded file reads (1 MiB), canonical paths, the SIMD probe and operating system counts. `SystemSources` is the running system; tests give recorded samples (`tests/data/platform/`) and a fixed SIMD answer |
+| `PlatformDescription` | `detect(data_dir)` / `from_sources(info, sources, data_dir)`: the `PlatformInfo`, family, `Board`, logical and physical cores, installed memory, `SimdFeatures`, `StorageClass` of the data directory. Every unreadable value is `None`/`Unknown`; detection never fails. `from_identification` plus `with_*` build a description from known values |
+| `Board` | `raspberry_pi_3`, `raspberry_pi_4`, `raspberry_pi_5`, `other`, `unknown`, from the device tree `model` and the board entries of `compatible` |
+| `SimdFeatures` | NEON, SSE4.2, AVX2, AVX-512F detected at run time (`probe()`), `names()` in a fixed order |
+| `StorageClass` | `sd_card`, `usb`, `ssd`, `hdd`, `unknown`, from `/proc/self/mountinfo` and the bus of the block device |
+| `ProfileId`, `SelectionReason` | The five profiles; why one was selected (`board`, `operating_system`, `unknown_arm64_board`, `unsupported_platform`); `is_fallback()` for the last two |
+| `Parameter`, `ParameterKind`, `LimitError` | The 19 sizing parameters: `key()` (the configuration and API key), kind (number or flag), `unit()`, hard `minimum()`/`maximum()`, `power_of_two()`, `check(value)` |
+| `ProfileOverrides` | Validated overrides (`set` refuses a value outside the hard limits), ordered by parameter |
+| `PerformanceProfile` | `select(&description)`, `catalog(id, reason, logical_cores)`, `with_overrides`; `value`, `profile_value`, `count`, `flag`, `duration`, `is_overridden`, `is_estimate` (true for every value until Phase 13). Immutable after startup |
+| `Platform` | Description plus selected profile with the overrides applied: `Platform::detect(data_dir, overrides)`, called once by the composition root and shared with the consumers |
+
+Rules: detection reads only local files and operating system calls (no external command, no network);
+an unknown ARM64 board gets the Raspberry Pi 3 values, never those of a larger board; consumers read
+their sizing from the profile and keep no constant of their own.
+
+### Degradation levels
+
+| Item | Description |
+|---|---|
+| `Priority` | The six priorities of the specification, preserved longest first: `acquisition`, `reception_buffers`, `processing`, `storage`, `operational_information`, `secondary_visuals` |
+| `DegradationLevel`, `Treatment` | `normal`, `elevated`, `high`, `critical`; `level.treatment(priority)` is `full`, `reduced` or `minimal` (table in [data-flow.md](../architecture/data-flow.md#level-contract)). Acquisition and buffers are always `full` |
+| `DegradationThresholds` | Load percent from which each level applies, `from_profile` |
+| `LoadSignal` | CPU utilization and processing queue fill, in percent; the load is the highest known input |
+| `DegradationController`, `DegradationState`, `HYSTERESIS_PERCENT` | The controller turns signals into the level (rises at once, falls 5 points below the threshold) and stores it in the shared `DegradationState`, which consumers read with one atomic load |
+
+No load signal exists yet: the controller is created by the task that produces the first signal
+(monitoring, task 031); until then nothing reports a level.
+
 ## Planned
 
 Further shared types, metrics and sample path primitives, per
@@ -72,3 +108,15 @@ Further shared types, metrics and sample path primitives, per
 ## Tests
 
 Unit tests check the name, that the version equals the package version, the error model, the shutdown signal, the CIDR parsing and matching, the event bus (events reach every subscriber in order; a full queue loses its oldest event and reports the loss; a subscriber that never reads neither blocks 100 000 publications nor grows past its capacity; a slow subscriber does not change what another receives; dropped subscriptions are removed; closing drains then ends; blocking and asynchronous receivers are woken from other threads; four publishing threads keep the queue bounded) and the platform identification rules (`cargo test -p swr-core`). The values `PlatformInfo::detect()` returns depend on the host and are only checked for consistency.
+
+Task 153 adds: parsers of `/proc/cpuinfo`, `/proc/meminfo`, `mountinfo` (escapes, longest mount point by
+component) and device tree texts; board identification for every family and the SoC-only case; the
+catalog (every value inside its hard limits for 1 to 256 cores, smaller boards never larger, ordered
+thresholds), limits and overrides; the degradation table (monotonic, acquisition and buffers always
+full), thresholds and hysteresis. `tests/platform_detection.rs` runs detection and selection on the
+recorded samples of `tests/data/platform/` (Raspberry Pi 3, 4 and 5, an unprofiled ARM64 board, two
+`x86_64` machines, a restricted Pi 4, an ARM64 system with no readable source, garbled sources) with
+the SIMD answer of each sample, plus Windows and unsupported systems. `tests/hw_platform.rs` is the
+level 2 test (`hw_`, run on the machine itself, see its header); it prints the description and a
+capture in the sample format, and its runs are recorded in
+[platform-detection.md](../hardware/platform-detection.md).

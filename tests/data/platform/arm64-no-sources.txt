@@ -1,0 +1,4 @@
+# Linux ARM64 system where no source is readable.
+@family linux
+@architecture aarch64
+@data_dir /data

@@ -1,0 +1,36 @@
+# Linux x86_64 server: two packages of 2 cores without SMT, data directory on a rotational disk.
+# Reconstructed from the documented formats; see README.md.
+@family linux
+@architecture x86_64
+@product PowerEdge R640
+@simd sse4.2 avx2 avx512f
+@data_dir /data/swr
+@link /sys/dev/block/8:17 -> /sys/devices/pci0000:00/0000:00:1f.2/ata2/host1/target1:0:0/1:0:0:0/block/sdb/sdb1
+=== /sys/devices/pci0000:00/0000:00:1f.2/ata2/host1/target1:0:0/1:0:0:0/block/sdb/queue/rotational
+1
+=== /proc/cpuinfo
+processor	: 0
+vendor_id	: GenuineIntel
+physical id	: 0
+core id		: 0
+
+processor	: 1
+vendor_id	: GenuineIntel
+physical id	: 0
+core id		: 1
+
+processor	: 2
+vendor_id	: GenuineIntel
+physical id	: 1
+core id		: 0
+
+processor	: 3
+vendor_id	: GenuineIntel
+physical id	: 1
+core id		: 1
+
+=== /proc/meminfo
+MemTotal:       65861516 kB
+=== /proc/self/mountinfo
+26 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw
+41 26 8:17 / /data rw,relatime shared:21 - xfs /dev/sdb1 rw

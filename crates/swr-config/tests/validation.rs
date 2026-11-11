@@ -152,7 +152,103 @@ const REJECTED: &[(&str, &str, &str)] = &[
         "network.listenAddress",
         issue_code::REMOTE_REQUIRES_OPT_IN,
     ),
+    (
+        "overrides-not-an-object.json",
+        "processing.profileOverrides",
+        issue_code::INVALID_TYPE,
+    ),
+    (
+        "override-unknown-parameter.json",
+        "processing.profileOverrides.fftSize",
+        issue_code::UNKNOWN_KEY,
+    ),
+    (
+        "override-out-of-range.json",
+        "processing.profileOverrides.poolBlockCount",
+        issue_code::OUT_OF_RANGE,
+    ),
+    (
+        "override-not-power-of-two.json",
+        "processing.profileOverrides.fftMaxSize",
+        issue_code::NOT_POWER_OF_TWO,
+    ),
+    (
+        "override-flag-wrong-type.json",
+        "processing.profileOverrides.mergePipelineSegments",
+        issue_code::INVALID_TYPE,
+    ),
 ];
+
+// ---- profile overrides (task 153) ---------------------------------------------------------
+
+#[test]
+fn profile_overrides_inside_the_limits_are_accepted_and_typed() {
+    let document = json!({
+        "schemaVersion": 1,
+        "processing": { "profileOverrides": {
+            "fftMaxSize": 2048,
+            "poolBlockCount": 8,
+            "runtimeBlockingThreads": 512,
+            "mergePipelineSegments": false
+        }}
+    });
+    let valid = validator().validate(&document).unwrap();
+    let overrides = &valid.settings.processing.profile_overrides;
+    assert_eq!(overrides.len(), 4);
+    assert_eq!(overrides.get(swr_core::Parameter::FftMaxSize), Some(2048));
+    assert_eq!(
+        overrides.get(swr_core::Parameter::MergePipelineSegments),
+        Some(0)
+    );
+    // The typed document writes back the same object.
+    assert_eq!(
+        valid.settings.to_value().unwrap()["processing"],
+        document["processing"]
+    );
+}
+
+#[test]
+fn every_parameter_accepts_its_limits_and_refuses_one_beyond() {
+    for parameter in swr_core::Parameter::ALL {
+        let key = parameter.key();
+        let document =
+            |value: Value| json!({ "processing": { "profileOverrides": { key: value } } });
+        if parameter.kind() == swr_core::ParameterKind::Flag {
+            assert!(!report_of(&document(json!(true))).has_errors(), "{key}");
+            assert!(report_of(&document(json!(0))).has_errors(), "{key}");
+            continue;
+        }
+        let path = format!("processing.profileOverrides.{key}");
+        for inside in [parameter.minimum(), parameter.maximum()] {
+            let report = report_of(&document(json!(inside)));
+            assert!(!report.has_errors(), "{key} = {inside}: {report:?}");
+        }
+        for outside in [
+            i64::from(parameter.minimum()) - 1,
+            i64::from(parameter.maximum()) + 1,
+            -5,
+            i64::from(u32::MAX) + 1,
+        ] {
+            let report = report_of(&document(json!(outside)));
+            assert_eq!(
+                code_at(&report, &path),
+                issue_code::OUT_OF_RANGE,
+                "{key} = {outside}"
+            );
+            let issue = report.at(&path).unwrap();
+            assert_eq!(issue.params["minimum"], parameter.minimum());
+            assert_eq!(issue.params["maximum"], parameter.maximum());
+        }
+        assert_eq!(
+            code_at(&report_of(&document(json!(1.5))), &path),
+            issue_code::INVALID_TYPE
+        );
+        assert_eq!(
+            code_at(&report_of(&document(json!("64"))), &path),
+            issue_code::INVALID_TYPE
+        );
+    }
+}
 
 #[test]
 fn every_rejected_sample_yields_the_expected_path_and_code() {

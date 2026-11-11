@@ -30,6 +30,11 @@ pub enum FieldKind {
     NetworkList,
     /// A list of host names.
     HostNameList,
+    /// Overrides of performance profile values: an object whose keys are profile parameters and
+    /// whose values are numbers (or `true`/`false` for flags) inside each parameter's hard limits.
+    /// The parameters, units and limits are those of `swr_core::Parameter`, reported with the
+    /// profile by `GET /api/v1/system/platform`.
+    ProfileOverrides,
 }
 
 /// Metadata of one option.
@@ -160,6 +165,16 @@ const SPECS: &[Spec] = &[
             "config.network.allowedHosts",
         )
     },
+    Spec {
+        environment: Some(crate::env_names::PROFILE_OVERRIDES),
+        // Buffer, queue and thread sizing of the acquisition and processing path.
+        affects_reception: true,
+        ..Spec::new(
+            "processing.profileOverrides",
+            FieldKind::ProfileOverrides,
+            "config.processing.profileOverrides",
+        )
+    },
 ];
 
 /// Descriptors of every option of the document, in schema order.
@@ -217,9 +232,14 @@ mod tests {
     use super::*;
     use crate::schema::SCHEMA_VERSION_KEY;
 
-    /// Every option key of a document: the dotted path of each value that is not an object.
+    /// Every option key of a document: the dotted path of each value that is not an object, and
+    /// of the options whose value is an object.
     fn leaf_keys(prefix: &str, value: &Value, keys: &mut Vec<String>) {
+        let object_option = fields()
+            .iter()
+            .any(|f| f.key == prefix && f.kind == FieldKind::ProfileOverrides);
         match value {
+            Value::Object(_) if object_option => keys.push(prefix.to_owned()),
             Value::Object(map) => {
                 for (name, child) in map {
                     let key = if prefix.is_empty() {
@@ -272,6 +292,10 @@ mod tests {
         assert_eq!((port.minimum, port.maximum), (Some(1), Some(65535)));
         assert!(port.restart_required);
         assert!(!port.affects_reception);
+        let overrides = field("processing.profileOverrides").unwrap();
+        assert_eq!(overrides.default, serde_json::json!({}));
+        assert!(overrides.restart_required);
+        assert!(overrides.affects_reception);
         assert_eq!(field("network.listenAddress").unwrap().default, "127.0.0.1");
         assert_eq!(
             field("network.allowUnauthenticatedRemote").unwrap().default,

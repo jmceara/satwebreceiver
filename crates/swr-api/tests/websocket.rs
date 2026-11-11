@@ -67,7 +67,13 @@ impl Harness {
             .with_channel("test.state", DropPolicy::Latest);
         let context = ApiContext::new(
             BuildInfo::new("0.1.0", 1, "abc1234", BuildKind::Local, None),
-            PlatformInfo::new(None, None, "x86_64", None),
+            swr_core::Platform::from_description(
+                swr_core::PlatformDescription::from_identification(
+                    PlatformInfo::new(None, None, "x86_64", None),
+                    swr_core::OsFamily::Linux,
+                ),
+                &swr_core::ProfileOverrides::new(),
+            ),
             swr_api::SystemStatus::new(StandardState::Running, UNIX_EPOCH),
             UNIX_EPOCH,
             Arc::new(NoAssets),

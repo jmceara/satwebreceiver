@@ -4,7 +4,7 @@ Where each stage of the [data flow](data-flow.md) runs, with which priority, and
 contexts talk to each other. Basis: [ADR-003](decisions/ADR-003-acquisition-processing-separation.md),
 [ADR-004](decisions/ADR-004-technology-stack.md) and
 [ADR-013](decisions/ADR-013-runtime-agnostic-core.md). Sizing values come from the performance
-profile ([../requirements/platforms.md](../requirements/platforms.md); catalog by task 153).
+profile ([../requirements/platforms.md](../requirements/platforms.md#profile-catalog), task 153).
 
 ## Thread map
 
@@ -72,22 +72,25 @@ Rules:
 
 ## Tokio runtime
 
-Created by the composition root (task 014): multi-threaded runtime, worker threads and blocking pool
-limit taken from the profile. Initial values until task 153 measures them:
-
-| Parameter | Raspberry Pi 3 | Raspberry Pi 4 / 5 | Linux and Windows computers |
-|---|---|---|---|
-| Worker threads | 1 | 2 | `min(4, logical cores / 2)`, at least 1 |
-| Blocking pool limit | 8 | 16 | 32 |
-
-These are starting values, not measured ones; task 153 replaces them with the profile catalog.
+Created by the composition root (task 014) after the platform detection: multi-threaded runtime whose
+worker threads and blocking pool limit are the profile parameters `runtimeWorkerThreads` and
+`runtimeBlockingThreads` (task 153; values per profile in
+[../requirements/platforms.md](../requirements/platforms.md#profile-catalog), estimates until Phase 13
+measures them).
 
 ## Profile parameters
 
-Defined per profile by task 153 and overridable within hard limits: block size (samples) and pool
-block count; capacity of each queue in the table above; whether the pipeline segments are merged;
-DSP worker count; FFT size limit and frame rate; image worker count; Tokio worker threads and
-blocking pool limit; per-client WebSocket queue capacity; monitoring and interface update intervals.
+Defined per profile by task 153 and overridable within hard limits (`processing.profileOverrides`):
+block size (`blockSizeSamples`) and pool block count (`poolBlockCount`); capacity of the queues in the
+table above (`processingQueueCapacity`, `tapQueueCapacity`, `decodeQueueCapacity`,
+`productQueueCapacity`); whether the pipeline segments are merged (`mergePipelineSegments`); DSP worker
+count (`dspWorkerCount`); FFT size limit and frame rate (`fftMaxSize`, `fftMaxFramesPerSecond`); image
+worker count (`imageWorkerCount`); Tokio worker threads and blocking pool limit
+(`runtimeWorkerThreads`, `runtimeBlockingThreads`); per-client WebSocket queue capacity
+(`wsClientQueueCapacity`); monitoring and interface update intervals (`monitoringIntervalMs`,
+`interfaceUpdateIntervalMs`); degradation thresholds. Values, units and justifications:
+[../requirements/platforms.md](../requirements/platforms.md#profile-catalog). The owner of each context
+reads its values from `PerformanceProfile`, never from a constant of its own.
 
 ## Shutdown order
 

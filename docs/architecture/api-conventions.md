@@ -110,8 +110,8 @@ that stay public are listed as such in the endpoint reference.
 
 ### First endpoint
 
-`GET /api/v1/system/info` — system information (task 024). Later platform details:
-`GET /api/v1/system/platform` (task 153).
+`GET /api/v1/system/info` — system information (task 024). Platform description, performance
+profile and degradation contract: `GET /api/v1/system/platform` (task 153, additive to `v1`).
 
 ## WebSocket
 
@@ -186,7 +186,8 @@ Little-endian header followed by the payload:
 
 Defaults, defined in one place in `swr-api` and adjustable by profile: incoming message 16 KiB,
 16 simultaneous connections (excess refused at the handshake with 503), 32 subscriptions per
-client, outgoing queue of 64 messages per client. Close codes: 1000 normal, 1001 server shutting
+client, outgoing queue of 64 messages per client (the profile parameter `wsClientQueueCapacity`; 32 on
+the Raspberry Pi 3 profile). Close codes: 1000 normal, 1001 server shutting
 down, 1008 policy violation (repeated invalid messages, authentication lost), 1009 message too
 big. The connection refused at the handshake answers `503` with the code `api.ws_connection_limit`.
 An *invalid message* is one that is not a valid request (not JSON, bad or missing field, unknown

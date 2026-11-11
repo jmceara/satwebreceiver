@@ -38,11 +38,17 @@ fn network() -> swr_config::Network {
 fn context_for(plan: &crate::ListenPlan) -> ApiContext {
     ApiContext::new(
         BuildInfo::new("0.1.0", 7, "abc1234", BuildKind::Local, Some("h00000")),
-        PlatformInfo::new(
-            Some("Test OS".to_owned()),
-            Some("1".to_owned()),
-            "x86_64",
-            None,
+        swr_core::Platform::from_description(
+            swr_core::PlatformDescription::from_identification(
+                PlatformInfo::new(
+                    Some("Test OS".to_owned()),
+                    Some("1".to_owned()),
+                    "x86_64",
+                    None,
+                ),
+                swr_core::OsFamily::Linux,
+            ),
+            &swr_core::ProfileOverrides::new(),
         ),
         SystemStatus::new(plan.initial_state(), UNIX_EPOCH),
         UNIX_EPOCH,

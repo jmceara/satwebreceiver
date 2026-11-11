@@ -51,6 +51,8 @@ pub mod code {
     pub const DUPLICATE_ENTRY: &str = "config.duplicate_entry";
     /// A reference names an entry that does not exist.
     pub const UNKNOWN_REFERENCE: &str = "config.unknown_reference";
+    /// A number must be a power of two.
+    pub const NOT_POWER_OF_TWO: &str = "config.not_power_of_two";
 }
 
 /// Every issue code, in documentation order.
@@ -74,6 +76,7 @@ pub const ISSUE_CODES: &[&str] = &[
     code::THRESHOLD_ORDER,
     code::DUPLICATE_ENTRY,
     code::UNKNOWN_REFERENCE,
+    code::NOT_POWER_OF_TWO,
 ];
 
 /// Whether an issue blocks the document.
@@ -169,6 +172,7 @@ impl ValidationIssue {
             }
             code::DUPLICATE_ENTRY => "The identifier is used more than once.",
             code::UNKNOWN_REFERENCE => "The reference names an entry that does not exist.",
+            code::NOT_POWER_OF_TWO => "The number must be a power of two.",
             _ => "The value is not valid.",
         }
     }

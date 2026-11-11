@@ -41,6 +41,8 @@ The `satwebreceiver.json` file.
   `Interface`, `Security`, `Sdr`, `Satellites`, `Antenna`, `Pipelines`, `Processing`, `Storage`,
   `Images`, `Monitoring`, `Plugins`), each with `Default`. A section whose consumer does not exist is
   an empty struct (`src/schema/reserved.rs`); the task that implements the consumer adds its options.
+  `Processing` has `profile_overrides` (`swr_core::ProfileOverrides`, task 153), written as the object
+  `processing.profileOverrides` (flags as `true`/`false`).
   `Section` names the sections (`key()`, `from_key()`, `ALL` in schema order) and
   `Settings::changed_sections(&other)` lists those that differ.
 - Serialization with Serde: `Settings::to_json()` (formatted, `schemaVersion` first) and
@@ -89,12 +91,14 @@ loading:
 
 `fields()` (and `field(key)`) return a `FieldDescriptor` per option, in schema order: `key`, `kind`
 (`boolean`, `integer`, `path`, `enumeration` with its values, `ipAddress`, `networkList`,
-`hostNameList`), `default` (taken from `Settings::default()`), `minimum`, `maximum`, `maxLength`,
+`hostNameList`, `profileOverrides`: an object of profile parameters whose keys, units and limits are
+those of `swr_core::Parameter`, reported with the profile by `GET /api/v1/system/platform`), `default` (taken from `Settings::default()`), `minimum`, `maximum`, `maxLength`,
 `maxItems`, `unit`, `restartRequired`, `affectsReception`, `environment` and `descriptionKey`
 (`config.<section>.<option>`, translated by the interface in task 034). Serializable as JSON
 (`camelCase`). Maintained beside the typed structures in `src/descriptor.rs`; a test fails when an
 option has no descriptor or a descriptor names no option. Every option of version 1 is
-`restartRequired` and none affects reception.
+`restartRequired`; only `processing.profileOverrides` affects reception (it sizes the buffers, queues
+and threads of the reception path).
 
 ## Validation
 
@@ -108,8 +112,10 @@ becomes a typed `Settings` (`Validator::validate` returns `Validated { settings,
 Order: (1) structure: top-level object, document size (1 MiB), `schemaVersion`, sections are objects,
 **unknown keys are errors** (a mistyped key never falls back to a default unnoticed); (2) field rules
 driven by the descriptors, so the limit shown by the interface is the limit enforced: type, range,
-enumeration, length, list size, IP address, CIDR, host name, and the shape of paths (non-empty,
-no NUL, no `..`, no `.` component); (3) cross-field rules on the typed document; (4) the validators
+enumeration, length, list size, IP address, CIDR, host name, the shape of paths (non-empty,
+no NUL, no `..`, no `.` component), and the profile overrides (each key a profile parameter, each
+value of its kind inside its hard limits and a power of two where required; problems at
+`processing.profileOverrides.<key>`); (3) cross-field rules on the typed document; (4) the validators
 registered by higher layers.
 
 Cross-field rules: `general.dataDir` is absolute (the built-in relative default `data` is resolved by
@@ -161,6 +167,7 @@ renumber or reuse. Each issue is `{ path, code, params, severity }`; `path` is `
 | `config.threshold_order` | `warningPath`, `direction` | Warning threshold not reached before the critical one |
 | `config.duplicate_entry` | `firstIndex` | An identifier is repeated in a list |
 | `config.unknown_reference` | none | A reference names an entry that does not exist |
+| `config.not_power_of_two` | none | A number must be a power of two (profile overrides `blockSizeSamples` and `fftMaxSize`) |
 
 ## Errors
 

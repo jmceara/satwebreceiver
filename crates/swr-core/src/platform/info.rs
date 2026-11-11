@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Read-only identification of the platform the application runs on.
+//! Read-only identification of the operating system and hardware model (task 024).
 //!
 //! Every value is read from the operating system. A value that cannot be determined is `None`:
 //! nothing is inferred from the architecture or guessed (`docs/modules/swr-core.md`).

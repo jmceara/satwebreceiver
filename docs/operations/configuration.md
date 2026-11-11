@@ -54,7 +54,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `satellites` | Satellite profiles | none yet |
 | `antenna` | Station and antenna alignment | none yet |
 | `pipelines` | Reception pipelines | none yet |
-| `processing` | Decoding and image processing | none yet |
+| `processing` | Decoding and image processing; performance profile overrides | `profileOverrides` |
 | `storage` | Retention and storage limits | none yet |
 | `images` | Image products | none yet |
 | `monitoring` | System monitor | none yet |
@@ -79,6 +79,18 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `network.allowUnauthenticatedRemote` | `false` | `SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE` | `true` or `false` (a JSON boolean in the file). Allows a listen address that is not a loopback address while authentication does not exist | yes | no |
 | `network.allowedClientNetworks` | loopback, private and link-local ranges (`127.0.0.0/8`, `::1/128`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10`) | `SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS` | List of networks in CIDR notation (`192.168.1.0/24`; a bare address is one host): a JSON array of texts in the file, comma-separated in the variable. At most 64 entries; an empty list serves nobody. Used only while `allowUnauthenticatedRemote` is on | yes | no |
 | `network.allowedHosts` | none | `SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS` | List of host names (letters, digits, hyphens and dots, at most 253 bytes each) accepted in the `Host` header besides `localhost` and the loopback addresses; same list format. Needed to reach the server by a name, for example `receiver.local` | yes | no |
+| `processing.profileOverrides` | `{}` (every value from the selected profile) | `SATWEBRECEIVER_PROCESSING_PROFILE_OVERRIDES` | Object `{ "<parameter>": <value> }` in the file; `parameter=value` pairs separated by commas in the variable (which replaces the whole object of the file). Each parameter of the [profile catalog](../requirements/platforms.md#profile-catalog), each value an integer inside its hard limits (a power of two for `blockSizeSamples` and `fftMaxSize`) or `true`/`false` for `mergePipelineSegments`; a parameter at most once | yes | yes |
+
+**Performance profile overrides.** The profile is selected from the detected platform at startup
+([platforms.md](../requirements/platforms.md#performance-profiles)); `GET /api/v1/system/platform` shows
+it with every value, its unit and its limits. Override a value only to work around a measured problem,
+for example a smaller FFT on a loaded Raspberry Pi 4:
+
+```json
+{ "processing": { "profileOverrides": { "fftMaxSize": 4096, "fftMaxFramesPerSecond": 10 } } }
+```
+
+The startup log and the API list the overrides in effect.
 
 **Port.** The default port is 8790 (it was 8787 before task 027; that port is often taken by other
 local services). To use another one set `network.port` in the file or `SATWEBRECEIVER_NETWORK_PORT`;

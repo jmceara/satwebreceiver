@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 1,
+  "processing": { "profileOverrides": { "fftSize": 4096 } }
+}

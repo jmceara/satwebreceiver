@@ -1,0 +1,58 @@
+# Raspberry Pi 5 8 GB, Raspberry Pi OS 64-bit, booted from an NVMe SSD on the PCIe connector.
+# Reconstructed from the documented formats; see README.md.
+@family linux
+@architecture aarch64
+@simd neon
+@data_dir /home/pi/swr-data
+@link /sys/dev/block/259:2 -> /sys/devices/platform/axi/1000110000.pcie/pci0001:00/0001:00:00.0/0001:01:00.0/nvme/nvme0/nvme0n1/nvme0n1p2
+=== /sys/firmware/devicetree/base/model
+Raspberry Pi 5 Model B Rev 1.0\0
+=== /sys/firmware/devicetree/base/compatible
+raspberrypi,5-model-b\0brcm,bcm2712\0
+=== /proc/cpuinfo
+processor	: 0
+BogoMIPS	: 108.00
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd0b
+CPU revision	: 1
+
+processor	: 1
+BogoMIPS	: 108.00
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd0b
+CPU revision	: 1
+
+processor	: 2
+BogoMIPS	: 108.00
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd0b
+CPU revision	: 1
+
+processor	: 3
+BogoMIPS	: 108.00
+Features	: fp asimd evtstrm crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x0
+CPU part	: 0xd0b
+CPU revision	: 1
+
+Revision	: d04170
+Serial		: 00000000a1b2c3d4
+Model		: Raspberry Pi 5 Model B Rev 1.0
+=== /proc/meminfo
+MemTotal:        8245728 kB
+MemFree:         7712096 kB
+=== /proc/self/mountinfo
+23 1 259:2 / / rw,noatime shared:1 - ext4 /dev/nvme0n1p2 rw
+26 23 0:22 / /proc rw,nosuid,nodev,noexec,relatime shared:12 - proc proc rw
+34 23 259:1 / /boot/firmware rw,relatime shared:15 - vfat /dev/nvme0n1p1 rw

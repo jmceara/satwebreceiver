@@ -26,8 +26,6 @@ reserved_section!(
     Antenna,
     /// `pipelines` section (reception pipelines).
     Pipelines,
-    /// `processing` section (decoding and image processing).
-    Processing,
     /// `storage` section (retention and storage limits).
     Storage,
     /// `images` section (image products).

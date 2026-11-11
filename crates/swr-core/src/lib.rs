@@ -17,7 +17,13 @@ pub use config_event::ConfigurationChanged;
 pub use error::{Error, ErrorClass, FieldError, is_valid_code};
 pub use event_bus::{ChannelEvent, Delivery, EventBus, Subscription};
 pub use net::{Cidr, CidrParseError, DEFAULT_CLIENT_NETWORKS, default_client_networks};
-pub use platform::PlatformInfo;
+pub use platform::{
+    Board, DegradationController, DegradationLevel, DegradationState, DegradationThresholds,
+    HYSTERESIS_PERCENT, LimitError, LoadSignal, OsCounts, OsFamily, Parameter, ParameterKind,
+    PerformanceProfile, Platform, PlatformDescription, PlatformInfo, PlatformSources, Priority,
+    ProfileId, ProfileOverrides, SelectionReason, SimdFeatures, StorageClass, SystemSources,
+    Treatment,
+};
 pub use redact::{REDACTED, Sensitive};
 pub use service::{Service, ServiceError};
 pub use shutdown::ShutdownSignal;

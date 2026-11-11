@@ -86,9 +86,11 @@ without referencing each other.
 - **Platform description** (read-only, detected once at startup): operating system name and
   version, architecture, hardware model, logical and physical cores, total memory, SIMD features,
   storage class of the data directory. A value that cannot be determined is absent, never guessed.
-- **Performance profile:** identifier (`rpi3`, `rpi4`, `rpi5`, `linux-pc`, `windows-pc`, plus the
-  documented fallback) and the values listed in [threading.md](threading.md#profile-parameters).
-  Overrides come from the configuration and are applied by the composition root.
+- **Performance profile:** identifier (`raspberry_pi_3`, `raspberry_pi_4`, `raspberry_pi_5`,
+  `linux_computer`, `windows_computer`; the fallback uses the `raspberry_pi_3` values and is flagged)
+  and the values listed in [threading.md](threading.md#profile-parameters), catalog in
+  [../requirements/platforms.md](../requirements/platforms.md#profile-catalog). Overrides come from the
+  configuration and are applied by the composition root.
 - **Degradation level:** the current level of the [degradation order](data-flow.md#controlled-degradation),
   readable by any module; consumers apply it in their own tasks.
 

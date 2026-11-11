@@ -10,7 +10,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
 use serde::Serialize;
-use swr_core::{BuildInfo, ChannelEvent, EventBus, PlatformInfo, StandardState};
+use swr_core::{BuildInfo, ChannelEvent, EventBus, Parameter, Platform, StandardState};
 use tokio::sync::Notify;
 
 use crate::access::AccessPolicy;
@@ -117,7 +117,7 @@ pub struct ApiContext {
 #[derive(Clone)]
 struct Inner {
     build: BuildInfo,
-    platform: PlatformInfo,
+    platform: Arc<Platform>,
     status: SystemStatus,
     clock: Arc<dyn Clock>,
     started_at: SystemTime,
@@ -130,27 +130,28 @@ struct Inner {
 }
 
 impl ApiContext {
-    /// Creates the context. `platform` is read once at startup
-    /// ([`PlatformInfo::detect`]); handlers never read the operating system. `bus` is the event
-    /// bus of the application: the WebSocket hub subscribes to it and the producers of the
-    /// channels publish to it.
+    /// Creates the context. `platform` is detected once at startup ([`Platform::detect`]);
+    /// handlers never read the operating system. The sizing the API takes from the performance
+    /// profile (outgoing queue of a WebSocket client, shortest interval between two updates of a
+    /// state channel) is read from it here. `bus` is the event bus of the application: the
+    /// WebSocket hub subscribes to it and the producers of the channels publish to it.
     #[must_use]
     pub fn new(
         build: BuildInfo,
-        platform: PlatformInfo,
+        platform: Platform,
         status: SystemStatus,
         started_at: SystemTime,
         assets: Arc<dyn AssetSource>,
         access: AccessPolicy,
         bus: EventBus<ChannelEvent>,
     ) -> Self {
-        let limits = ApiLimits::default();
+        let limits = ApiLimits::for_profile(platform.profile());
         let registry = ChannelRegistry::standard();
         let hub = Hub::new(bus.clone(), registry.clone(), limits.ws);
         Self {
             inner: Arc::new(Inner {
                 build,
-                platform,
+                platform: Arc::new(platform),
                 status,
                 clock: Arc::new(SystemClock::start()),
                 started_at,
@@ -200,6 +201,21 @@ impl ApiContext {
     #[must_use]
     pub fn status(&self) -> &SystemStatus {
         &self.inner.status
+    }
+
+    /// The platform and its performance profile, detected at startup.
+    #[must_use]
+    pub fn platform(&self) -> &Platform {
+        &self.inner.platform
+    }
+
+    /// Shortest interval between two updates of a state channel (profile parameter
+    /// `interfaceUpdateIntervalMs`).
+    pub(crate) fn interface_update_interval(&self) -> Duration {
+        self.inner
+            .platform
+            .profile()
+            .duration(Parameter::InterfaceUpdateIntervalMs)
     }
 
     /// The event bus producers publish to.
@@ -320,6 +336,7 @@ impl ApiContext {
     #[must_use]
     pub fn system_info(&self) -> SystemInfo {
         let inner = &*self.inner;
+        let platform = inner.platform.description().info();
         SystemInfo {
             name: swr_core::APP_NAME,
             version: inner.build.semver(),
@@ -332,11 +349,11 @@ impl ApiContext {
             start_time: format_time(inner.started_at),
             uptime_seconds: inner.clock.uptime().as_secs(),
             os: OsBody {
-                name: inner.platform.os_name().map(str::to_owned),
-                version: inner.platform.os_version().map(str::to_owned),
+                name: platform.os_name().map(str::to_owned),
+                version: platform.os_version().map(str::to_owned),
             },
-            architecture: inner.platform.architecture(),
-            hardware_model: inner.platform.hardware_model().map(str::to_owned),
+            architecture: platform.architecture(),
+            hardware_model: platform.hardware_model().map(str::to_owned),
         }
     }
 }

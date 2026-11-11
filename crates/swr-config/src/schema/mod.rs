@@ -6,6 +6,7 @@
 
 mod general;
 mod network;
+mod processing;
 mod reserved;
 
 use serde::Serialize;
@@ -14,9 +15,9 @@ use crate::error::ConfigError;
 
 pub use general::{DEFAULT_DATA_DIR, General, LogLevel};
 pub use network::{DEFAULT_PORT, Network};
+pub use processing::Processing;
 pub use reserved::{
-    Antenna, Images, Interface, Monitoring, Pipelines, Plugins, Processing, Satellites, Sdr,
-    Security, Storage,
+    Antenna, Images, Interface, Monitoring, Pipelines, Plugins, Satellites, Sdr, Security, Storage,
 };
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments
@@ -243,7 +244,12 @@ mod tests {
         assert_eq!(sorted_keys, expected);
         assert_eq!(value[SCHEMA_VERSION_KEY], SCHEMA_VERSION);
         for section in &Section::ALL[2..] {
-            assert_eq!(value[section.key()], serde_json::json!({}));
+            let expected = if *section == Section::Processing {
+                serde_json::json!({ "profileOverrides": {} })
+            } else {
+                serde_json::json!({})
+            };
+            assert_eq!(value[section.key()], expected);
         }
     }
 

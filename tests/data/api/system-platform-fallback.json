@@ -1,0 +1,387 @@
+{
+  "degradation": {
+    "hysteresisPercent": 5,
+    "levels": [
+      {
+        "fromLoadPercent": 0,
+        "level": "normal",
+        "treatments": [
+          {
+            "priority": "acquisition",
+            "treatment": "full"
+          },
+          {
+            "priority": "reception_buffers",
+            "treatment": "full"
+          },
+          {
+            "priority": "processing",
+            "treatment": "full"
+          },
+          {
+            "priority": "storage",
+            "treatment": "full"
+          },
+          {
+            "priority": "operational_information",
+            "treatment": "full"
+          },
+          {
+            "priority": "secondary_visuals",
+            "treatment": "full"
+          }
+        ]
+      },
+      {
+        "fromLoadPercent": 60,
+        "level": "elevated",
+        "treatments": [
+          {
+            "priority": "acquisition",
+            "treatment": "full"
+          },
+          {
+            "priority": "reception_buffers",
+            "treatment": "full"
+          },
+          {
+            "priority": "processing",
+            "treatment": "full"
+          },
+          {
+            "priority": "storage",
+            "treatment": "full"
+          },
+          {
+            "priority": "operational_information",
+            "treatment": "full"
+          },
+          {
+            "priority": "secondary_visuals",
+            "treatment": "reduced"
+          }
+        ]
+      },
+      {
+        "fromLoadPercent": 75,
+        "level": "high",
+        "treatments": [
+          {
+            "priority": "acquisition",
+            "treatment": "full"
+          },
+          {
+            "priority": "reception_buffers",
+            "treatment": "full"
+          },
+          {
+            "priority": "processing",
+            "treatment": "full"
+          },
+          {
+            "priority": "storage",
+            "treatment": "full"
+          },
+          {
+            "priority": "operational_information",
+            "treatment": "reduced"
+          },
+          {
+            "priority": "secondary_visuals",
+            "treatment": "minimal"
+          }
+        ]
+      },
+      {
+        "fromLoadPercent": 90,
+        "level": "critical",
+        "treatments": [
+          {
+            "priority": "acquisition",
+            "treatment": "full"
+          },
+          {
+            "priority": "reception_buffers",
+            "treatment": "full"
+          },
+          {
+            "priority": "processing",
+            "treatment": "reduced"
+          },
+          {
+            "priority": "storage",
+            "treatment": "reduced"
+          },
+          {
+            "priority": "operational_information",
+            "treatment": "minimal"
+          },
+          {
+            "priority": "secondary_visuals",
+            "treatment": "minimal"
+          }
+        ]
+      }
+    ],
+    "priorities": [
+      "acquisition",
+      "reception_buffers",
+      "processing",
+      "storage",
+      "operational_information",
+      "secondary_visuals"
+    ]
+  },
+  "description": {
+    "architecture": "aarch64",
+    "board": "unknown",
+    "dataStorageClass": "unknown",
+    "hardwareModel": null,
+    "logicalCores": null,
+    "os": {
+      "family": "linux",
+      "name": null,
+      "version": null
+    },
+    "physicalCores": null,
+    "simd": [],
+    "totalMemoryBytes": null
+  },
+  "profile": {
+    "fallback": true,
+    "id": "raspberry_pi_3",
+    "name": "Raspberry Pi 3",
+    "overrides": [],
+    "parameters": [
+      {
+        "estimate": true,
+        "key": "blockSizeSamples",
+        "kind": "number",
+        "maximum": 1048576,
+        "minimum": 1024,
+        "overridden": false,
+        "powerOfTwo": true,
+        "profileValue": 16384,
+        "unit": "samples",
+        "value": 16384
+      },
+      {
+        "estimate": true,
+        "key": "poolBlockCount",
+        "kind": "number",
+        "maximum": 1024,
+        "minimum": 8,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 32,
+        "unit": "blocks",
+        "value": 32
+      },
+      {
+        "estimate": true,
+        "key": "processingQueueCapacity",
+        "kind": "number",
+        "maximum": 1024,
+        "minimum": 2,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 16,
+        "unit": "blocks",
+        "value": 16
+      },
+      {
+        "estimate": true,
+        "key": "tapQueueCapacity",
+        "kind": "number",
+        "maximum": 256,
+        "minimum": 1,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 2,
+        "unit": "blocks",
+        "value": 2
+      },
+      {
+        "estimate": true,
+        "key": "decodeQueueCapacity",
+        "kind": "number",
+        "maximum": 1024,
+        "minimum": 1,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 8,
+        "unit": "blocks",
+        "value": 8
+      },
+      {
+        "estimate": true,
+        "key": "productQueueCapacity",
+        "kind": "number",
+        "maximum": 1024,
+        "minimum": 1,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 16,
+        "unit": "products",
+        "value": 16
+      },
+      {
+        "estimate": true,
+        "key": "mergePipelineSegments",
+        "kind": "flag",
+        "maximum": null,
+        "minimum": null,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": true,
+        "unit": "flag",
+        "value": true
+      },
+      {
+        "estimate": true,
+        "key": "dspWorkerCount",
+        "kind": "number",
+        "maximum": 64,
+        "minimum": 1,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 1,
+        "unit": "threads",
+        "value": 1
+      },
+      {
+        "estimate": true,
+        "key": "fftMaxSize",
+        "kind": "number",
+        "maximum": 65536,
+        "minimum": 256,
+        "overridden": false,
+        "powerOfTwo": true,
+        "profileValue": 4096,
+        "unit": "bins",
+        "value": 4096
+      },
+      {
+        "estimate": true,
+        "key": "fftMaxFramesPerSecond",
+        "kind": "number",
+        "maximum": 60,
+        "minimum": 1,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 10,
+        "unit": "frames_per_second",
+        "value": 10
+      },
+      {
+        "estimate": true,
+        "key": "imageWorkerCount",
+        "kind": "number",
+        "maximum": 16,
+        "minimum": 1,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 1,
+        "unit": "threads",
+        "value": 1
+      },
+      {
+        "estimate": true,
+        "key": "runtimeWorkerThreads",
+        "kind": "number",
+        "maximum": 64,
+        "minimum": 1,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 1,
+        "unit": "threads",
+        "value": 1
+      },
+      {
+        "estimate": true,
+        "key": "runtimeBlockingThreads",
+        "kind": "number",
+        "maximum": 512,
+        "minimum": 4,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 8,
+        "unit": "threads",
+        "value": 8
+      },
+      {
+        "estimate": true,
+        "key": "wsClientQueueCapacity",
+        "kind": "number",
+        "maximum": 1024,
+        "minimum": 8,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 32,
+        "unit": "messages",
+        "value": 32
+      },
+      {
+        "estimate": true,
+        "key": "monitoringIntervalMs",
+        "kind": "number",
+        "maximum": 60000,
+        "minimum": 500,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 5000,
+        "unit": "ms",
+        "value": 5000
+      },
+      {
+        "estimate": true,
+        "key": "interfaceUpdateIntervalMs",
+        "kind": "number",
+        "maximum": 10000,
+        "minimum": 250,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 500,
+        "unit": "ms",
+        "value": 500
+      },
+      {
+        "estimate": true,
+        "key": "degradationElevatedPercent",
+        "kind": "number",
+        "maximum": 74,
+        "minimum": 40,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 60,
+        "unit": "percent",
+        "value": 60
+      },
+      {
+        "estimate": true,
+        "key": "degradationHighPercent",
+        "kind": "number",
+        "maximum": 89,
+        "minimum": 75,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 75,
+        "unit": "percent",
+        "value": 75
+      },
+      {
+        "estimate": true,
+        "key": "degradationCriticalPercent",
+        "kind": "number",
+        "maximum": 99,
+        "minimum": 90,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 90,
+        "unit": "percent",
+        "value": 90
+      }
+    ],
+    "selectionReason": "unknown_arm64_board"
+  }
+}

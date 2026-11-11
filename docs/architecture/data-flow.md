@@ -66,6 +66,31 @@ Under high load, preserve in this order (the lowest one yields first):
 
 Non-essential features reduce their update frequency. The interface never compromises reception.
 
+### Level contract
+
+Defined in `swr-core` (task 153, [../modules/swr-core.md](../modules/swr-core.md#degradation-levels));
+each consumer applies the treatment of its priority in its own task.
+
+- **Load signal:** the highest of the known inputs, in percent: system CPU utilization (monitoring,
+  task 031) and the fill of the most loaded processing queue (tasks 059, 073). With no known input the
+  level does not change.
+- **Levels** from the thresholds of the performance profile
+  ([../requirements/platforms.md](../requirements/platforms.md#profile-catalog)); a level is entered as
+  soon as the load reaches its threshold and left once the load is 5 points below it (hysteresis).
+- **Treatments** (`full`, `reduced`: lower rate and optional work deferred, `minimal`: only what keeps
+  the consumer correct). Received data is never discarded by a treatment.
+
+| Level | 1 Acquisition | 2 Buffers | 3 Processing | 4 Storage | 5 Operational information | 6 Secondary visuals |
+|---|---|---|---|---|---|---|
+| `normal` | full | full | full | full | full | full |
+| `elevated` | full | full | full | full | full | reduced |
+| `high` | full | full | full | full | reduced | minimal |
+| `critical` | full | full | reduced | reduced | minimal | minimal |
+
+One controller owns the level (created by the composition root once a load signal exists, task 031);
+consumers read it through a shared state (one atomic load, allowed in every context). The acquisition
+context does not read it: acquisition is never degraded.
+
 ## Required metrics
 
 Buffer Overruns, Buffer Underruns, Sample Loss, Processing Latency, Throughput, CPU Utilization and

@@ -133,6 +133,74 @@ fn every_setting_has_an_environment_variable() {
     assert_eq!(loaded.settings.network.port, 65535);
 }
 
+#[test]
+fn profile_overrides_come_from_the_file_or_the_environment() {
+    use swr_core::Parameter;
+    let loaded = from_file(
+        r#"{"processing": {"profileOverrides": {"fftMaxSize": 2048, "mergePipelineSegments": true}}}"#,
+    )
+    .unwrap();
+    let overrides = &loaded.settings.processing.profile_overrides;
+    assert_eq!(overrides.get(Parameter::FftMaxSize), Some(2048));
+    assert_eq!(overrides.get(Parameter::MergePipelineSegments), Some(1));
+    assert!(
+        loaded
+            .origins
+            .contains(&("processing.profileOverrides", Origin::File))
+    );
+
+    // The environment replaces the whole object of the file.
+    let vars = env(&[(
+        env_names::PROFILE_OVERRIDES,
+        "poolBlockCount=48, mergePipelineSegments=false",
+    )]);
+    let loaded = run(
+        Some(r#"{"processing": {"profileOverrides": {"fftMaxSize": 2048}}}"#),
+        &CommandLine::default(),
+        &vars,
+    )
+    .unwrap();
+    let overrides = &loaded.settings.processing.profile_overrides;
+    assert_eq!(overrides.get(Parameter::PoolBlockCount), Some(48));
+    assert_eq!(overrides.get(Parameter::MergePipelineSegments), Some(0));
+    assert_eq!(overrides.get(Parameter::FftMaxSize), None);
+    assert!(
+        loaded
+            .origins
+            .contains(&("processing.profileOverrides", Origin::Environment))
+    );
+
+    let loaded = run(
+        None,
+        &CommandLine::default(),
+        &env(&[(env_names::PROFILE_OVERRIDES, "")]),
+    )
+    .unwrap();
+    assert!(loaded.settings.processing.profile_overrides.is_empty());
+}
+
+#[test]
+fn invalid_profile_overrides_in_the_environment_are_refused() {
+    for bad in [
+        "fftMaxSize",
+        "fftSize=4096",
+        "fftMaxSize=3000",
+        "fftMaxSize=128",
+        "poolBlockCount=-1",
+        "mergePipelineSegments=1",
+        "fftMaxSize=2048,fftMaxSize=4096",
+        "fftMaxSize=2048,",
+    ] {
+        let (key, source) = invalid_key(run(
+            None,
+            &CommandLine::default(),
+            &env(&[(env_names::PROFILE_OVERRIDES, bad)]),
+        ));
+        assert_eq!(key, "processing.profileOverrides", "{bad}");
+        assert!(source.contains(env_names::PROFILE_OVERRIDES), "{bad}");
+    }
+}
+
 /// The key and the source of a rejected value: environment and command-line values are reported
 /// one at a time, values of the file by the validation of the document (path of the first error).
 fn invalid_key(result: Result<Loaded, ConfigError>) -> (String, String) {

@@ -5,6 +5,8 @@
 
 use std::time::Duration;
 
+use swr_core::{Parameter, PerformanceProfile};
+
 /// Default request body limit: 64 KiB.
 pub const DEFAULT_MAX_BODY_BYTES: usize = 64 * 1024;
 /// Default limit of the request line and headers together: 16 KiB.
@@ -18,7 +20,8 @@ pub const DEFAULT_WS_MAX_MESSAGE_BYTES: usize = 16 * 1024;
 pub const DEFAULT_WS_MAX_CONNECTIONS: usize = 16;
 /// Default number of channel subscriptions of one client.
 pub const DEFAULT_WS_MAX_SUBSCRIPTIONS: usize = 32;
-/// Default capacity of the outgoing queue of one client, in messages.
+/// Default capacity of the outgoing queue of one client, in messages. The running server takes
+/// it from the performance profile instead ([`ApiLimits::for_profile`]).
 pub const DEFAULT_WS_QUEUE_CAPACITY: usize = 64;
 /// Default capacity of the queue between the event bus and the hub, in events.
 pub const DEFAULT_WS_BUS_CAPACITY: usize = 256;
@@ -107,6 +110,17 @@ pub struct ApiLimits {
     pub ws: WsLimits,
 }
 
+impl ApiLimits {
+    /// The default limits with the values the performance profile sizes: the outgoing queue of a
+    /// WebSocket client (`wsClientQueueCapacity`).
+    #[must_use]
+    pub fn for_profile(profile: &PerformanceProfile) -> Self {
+        let mut limits = Self::default();
+        limits.ws.queue_capacity = profile.count(Parameter::WsClientQueueCapacity);
+        limits
+    }
+}
+
 impl Default for ApiLimits {
     fn default() -> Self {
         Self {
@@ -128,6 +142,24 @@ mod tests {
         assert_eq!(limits.max_body_bytes, 65_536);
         assert_eq!(limits.max_header_bytes, 16_384);
         assert_eq!(limits.request_timeout, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn the_profile_sizes_the_client_queue() {
+        use swr_core::{ProfileId, SelectionReason};
+        let pi3 =
+            PerformanceProfile::catalog(ProfileId::RaspberryPi3, SelectionReason::Board, None);
+        assert_eq!(ApiLimits::for_profile(&pi3).ws.queue_capacity, 32);
+        let pc = PerformanceProfile::catalog(
+            ProfileId::LinuxComputer,
+            SelectionReason::OperatingSystem,
+            Some(8),
+        );
+        assert_eq!(ApiLimits::for_profile(&pc).ws.queue_capacity, 64);
+        assert_eq!(
+            ApiLimits::for_profile(&pc).max_body_bytes,
+            DEFAULT_MAX_BODY_BYTES
+        );
     }
 
     #[test]

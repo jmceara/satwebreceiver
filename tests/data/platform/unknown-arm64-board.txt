@@ -1,0 +1,52 @@
+# Unprofiled Linux ARM64 board (Rockchip RK3399, six cores), data directory on eMMC.
+# Reconstructed from the documented formats; see README.md.
+@family linux
+@architecture aarch64
+@simd neon
+@data_dir /var/lib/satwebreceiver
+@link /sys/dev/block/179:1 -> /sys/devices/platform/fe330000.mmc/mmc_host/mmc1/mmc1:0001/block/mmcblk1/mmcblk1p1
+=== /sys/firmware/devicetree/base/model
+Pine64 RockPro64 v2.1\0
+=== /sys/firmware/devicetree/base/compatible
+pine64,rockpro64-v2.1\0pine64,rockpro64\0rockchip,rk3399\0
+=== /proc/cpuinfo
+processor	: 0
+BogoMIPS	: 48.00
+Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+
+processor	: 1
+BogoMIPS	: 48.00
+Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+
+processor	: 2
+BogoMIPS	: 48.00
+Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+
+processor	: 3
+BogoMIPS	: 48.00
+Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+
+processor	: 4
+BogoMIPS	: 48.00
+Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+
+processor	: 5
+BogoMIPS	: 48.00
+Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid
+CPU implementer	: 0x41
+CPU architecture: 8
+
+=== /proc/meminfo
+MemTotal:        3969876 kB
+=== /proc/self/mountinfo
+21 1 179:1 / / rw,relatime shared:1 - ext4 /dev/mmcblk1p1 rw

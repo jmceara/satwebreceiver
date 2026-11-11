@@ -1,0 +1,32 @@
+# Hardware — platform detection runs
+
+Record of the level 2 test of the platform detection (task 153): `crates/swr-core/tests/hw_platform.rs`,
+run on the machine itself. A run checks that the board is identified, that its profile is selected
+without the fallback, and that cores, memory, SIMD and the storage class are read; on Linux it also
+checks that the captured sources replay into the same description. Requirements and selection rules:
+[../requirements/platforms.md](../requirements/platforms.md#performance-profiles).
+
+A successful run is not a declaration of support for the platform (that is Phase 13, tasks 126–131).
+
+## How to run
+
+On the board, from a checkout of the repository (a native build with the Rust toolchain of the
+project):
+
+```bash
+SWR_HW_EXPECTED_PROFILE=raspberry_pi_4 SWR_HW_CAPTURE=/tmp/raspberry-pi-4-captured.txt cargo test -p swr-core --test hw_platform -- --ignored hw_ --nocapture
+```
+
+`SWR_HW_EXPECTED_PROFILE` is the profile the machine must get. The test prints the description and a
+capture of the sources in the format of `tests/data/platform/`; `SWR_HW_CAPTURE` also writes it to a
+file, which can replace the reconstructed sample of that board.
+
+## Runs
+
+| Date | Machine | Operating system | Expected profile | Result | Notes |
+|---|---|---|---|---|---|
+| 2026-11-11 | Desktop `x86_64` (product `DC2C-T`), 4 cores / 8 threads, 16 GB | Windows 11 (26100) | `windows_computer` | Passed | SSE4.2 and AVX2 detected, no AVX-512; storage class `unknown` (not determined on Windows in this version) |
+| — | Raspberry Pi 3 | Raspberry Pi OS 64-bit | `raspberry_pi_3` | Pending | Board available to the project owner |
+| — | Raspberry Pi 4 | Raspberry Pi OS 64-bit | `raspberry_pi_4` | Pending | Board available to the project owner |
+| — | Raspberry Pi 5 | Raspberry Pi OS 64-bit | `raspberry_pi_5` | Pending | No board available; detection covered only by the reconstructed sample |
+| — | Linux `x86_64` computer | — | `linux_computer` | Pending | |
