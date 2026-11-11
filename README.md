@@ -29,6 +29,22 @@ Backend in Rust (Tokio, Axum, Serde, Tracing, SQLite); frontend in React, TypeSc
 communication over REST and WebSocket; configuration in `satwebreceiver.json`. Decisions and
 rationale: [docs/architecture/decisions/INDEX.md](docs/architecture/decisions/INDEX.md).
 
+## Running
+
+Clone the repository and run the script of the platform from its root; it checks the dependencies,
+asks before installing anything that is missing, builds and starts the application:
+
+```bash
+./run.sh          # Linux x86_64 / ARM64 (Raspberry Pi OS 64-bit)
+```
+
+```powershell
+.un.ps1         # Windows x86_64
+```
+
+Commands (`check`, `build`, `test`, `clean`, `version`, `help`) and the cross build for Raspberry Pi
+from Windows through WSL: [docs/development/setup.md](docs/development/setup.md#run-scripts).
+
 ## Documentation
 
 - AGENTS.md — permanent development rules (required reading).

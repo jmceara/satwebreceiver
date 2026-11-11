@@ -76,6 +76,43 @@ jobs:
       # Level 1 only: hardware tests are #[ignore]d and never enabled here (testing.md).
       - run: cargo test --workspace --locked
 
+  scripts:
+    name: Run scripts (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-24.04
+          - platform: windows
+            os: windows-2025
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - name: ShellCheck (run.sh)
+        if: runner.os == 'Linux'
+        run: shellcheck run.sh
+      - name: run.sh help and check without a terminal
+        if: runner.os == 'Linux'
+        run: |
+          ./run.sh help
+          ./run.sh check < /dev/null
+      - name: PSScriptAnalyzer (run.ps1)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) { Install-Module PSScriptAnalyzer -Scope CurrentUser -Force }
+          $findings = Invoke-ScriptAnalyzer -Path ./run.ps1 -Severity Warning, Error
+          $findings | Format-Table -AutoSize
+          if ($findings) { exit 1 }
+      - name: run.ps1 help and check without a terminal
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./run.ps1 help
+          ./run.ps1 check
+
   rust-msrv:
     name: Rust MSRV check
     runs-on: ubuntu-24.04
@@ -143,7 +180,7 @@ jobs:
 
   report:
     name: Test report
-    needs: [detect, docs, rust-format, rust, rust-msrv, rust-dependencies, frontend, frontend-audit]
+    needs: [detect, docs, rust-format, rust, scripts, rust-msrv, rust-dependencies, frontend, frontend-audit]
     if: always()
     runs-on: ubuntu-24.04
     env:
@@ -153,6 +190,7 @@ jobs:
       R_DOCS: ${{ needs.docs.result }}
       R_RUST_FORMAT: ${{ needs.rust-format.result }}
       R_RUST: ${{ needs.rust.result }}
+      R_SCRIPTS: ${{ needs.scripts.result }}
       R_RUST_MSRV: ${{ needs.rust-msrv.result }}
       R_RUST_DEPS: ${{ needs.rust-dependencies.result }}
       R_FRONTEND: ${{ needs.frontend.result }}
@@ -185,6 +223,7 @@ jobs:
           row "Documentation links and indexes" "$R_DOCS" ""
           row "Rust format" "$R_RUST_FORMAT" "$no_rust"
           row "Rust lint, build and tests (3 platforms)" "$R_RUST" "$no_rust"
+          row "Run scripts: lint, help and check (Linux, Windows)" "$R_SCRIPTS" ""
           row "Rust MSRV check" "$R_RUST_MSRV" "$no_rust"
           row "Rust licenses, advisories and sources" "$R_RUST_DEPS" "$no_rust"
           row "Frontend lint, types, tests and build (3 platforms)" "$R_FRONTEND" "$no_frontend"
