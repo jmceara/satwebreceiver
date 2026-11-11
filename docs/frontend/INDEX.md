@@ -8,6 +8,7 @@ reference project `gerencia_eventos` ([ADR-005](../architecture/decisions/ADR-00
 | [visual-reference.md](visual-reference.md) | Result of the analysis of the reference project: what was consulted, what is adopted, and what is not copied | When questioning the origin of a visual pattern; to avoid repeating the analysis |
 | [design-system.md](design-system.md) | Tokens (colors, typography, spacing, radii, shadows), themes, responsiveness, accessibility | In every styling task |
 | [components.md](components.md) | Catalog of components to implement and their rules | When creating or using a component |
+| [i18n.md](i18n.md) | Translation catalog: structure, key naming, typed keys, plurals, formatting, the no-literal-text rule, storage keys | When adding or changing any interface text |
 | [navigation.md](navigation.md) | Layout, side menu, groups, the 16 modules, and standard states | When adding a screen, menu item, or state indicator |
 
 Related: interface requirements in [../requirements/web-interface.md](../requirements/web-interface.md);

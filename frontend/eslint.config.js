@@ -5,9 +5,11 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
+import noLiteralText from './eslint-rules/no-literal-text.js';
+
 export default defineConfig([
   // This file is plain JavaScript outside the TypeScript project, so type-aware rules skip it.
-  globalIgnores(['dist', 'node_modules', 'public', 'eslint.config.js']),
+  globalIgnores(['dist', 'node_modules', 'public', 'eslint-rules', 'eslint.config.js']),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   reactHooks.configs.flat.recommended,
@@ -19,5 +21,13 @@ export default defineConfig([
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',
     },
+  },
+  {
+    // No literal interface text in components: it comes from the translation catalog. Tests and the
+    // development page are not product screens and may use sample text.
+    files: ['src/**/*.tsx'],
+    ignores: ['src/**/*.test.tsx', 'src/showcase/**', 'src/test/**'],
+    plugins: { swr: { rules: { 'no-literal-text': noLiteralText } } },
+    rules: { 'swr/no-literal-text': 'error' },
   },
 ]);

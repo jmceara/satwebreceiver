@@ -7,8 +7,8 @@ only the Web API and never reads files of the backend. Visual identity, componen
 
 ## Current state
 
-Tool chain (task 019) and design system (task 020). The root component renders the product name and
-nothing else: no screens, no routes, no sample content. Translation (task 155), layout (task 021),
+Tool chain (task 019), design system (task 020) and translation infrastructure (task 155). The root component renders the product name and
+nothing else: no screens, no routes, no sample content. Layout (task 021),
 navigation (task 022) and the API client (task 024) are added by their tasks.
 
 ## Tool chain
@@ -71,6 +71,13 @@ Tokens, base styles and the nine base components (task 020). Token names, values
 - **Components exist before they are used**: the production bundle contains none of them until a screen
   imports them (tree-shaking), so the build size stays that of task 019 plus styles and fonts.
 
+## Internationalization
+
+Catalog `en`/`pt-BR`, typed keys, plurals, interpolation, formatting, storage rules and the
+`swr/no-literal-text` lint rule are described in [../frontend/i18n.md](../frontend/i18n.md). Every
+component and screen takes its text from `useI18n().t`; the design-system components take it from
+their callers.
+
 ## Deviations from tool defaults
 
 - `tsconfig.json` is strict and adds `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
@@ -85,6 +92,9 @@ Tokens, base styles and the nine base components (task 020). Token names, values
   tokens by task 020 and in the browser tests.
 - The color-contrast rule of `axe-core` is off in jsdom (no layout), so contrast is checked on the token
   values instead (`tokens.test.ts`); the `region` rule is off because a component is not a page.
+- `eslint-rules/no-literal-text.js` is a local ESLint rule (with a `.d.ts` so tests can import it);
+  `eslint-rules/` is outside the type-aware project and is ignored by lint.
+- `tsconfig.json` sets `resolveJsonModule` for the catalogs.
 - `vite.config.ts` sets `test.css.include` for `?raw` imports: by default Vitest replaces CSS files with
   an empty string, which would make the token tests read nothing.
 - `base: '/'` because the application binary serves the build from its root (embedding: task 024).
@@ -103,7 +113,7 @@ Directories are created when first used; none is empty.
 | `src/layout/` | Shell, top bar, side menu | Task 021 |
 | `src/modules/<module>/` | Screens, one directory per module | Tasks of each module |
 | `src/api/` | REST and WebSocket clients | Tasks 024, 025 |
-| `src/i18n/` | Translation catalog | Task 155 |
+| `src/i18n/` | Translation catalog, provider, formatting | Task 155 |
 | `src/styles/` | Tokens, fonts, base and component styles | Task 020 |
 | `src/assets/` | Static images | First use |
 
@@ -139,3 +149,13 @@ with task 023.
 | Manual check in the built-in browser (Chromium) on the development page: fonts loaded from the local server, light and dark themes, theme applied before first paint after reload, 560 px width with no horizontal overflow and one-column form, modal opens with focus inside, page inert, Esc does not close it | Executed, passed |
 | Manual keyboard and screen reader pass, other browsers (Firefox, Safari), 640, 880 and 1040 px breakpoints visually | Not executed |
 | Automated color-contrast rule of `axe-core` in a browser | Not executed (jsdom has no layout); contrast checked from token values |
+
+## Verification status of the translation infrastructure (task 155)
+
+| Item | Result |
+|---|---|
+| 175 tests in total (63 new): catalog parity and invariant names, language default and persistence, corrupted and blocked storage, interpolation, plurals, missing keys, error codes, number and date formats, provider switching, `lang` attribute with `axe-core`, lint rule fixtures and project configuration | Executed, passed (Windows x86_64, Node.js 24.19.0) |
+| Unknown key rejected by the type check | Executed: `@ts-expect-error` line in `translate.test.ts` stays valid only while typing works |
+| Production build with the provider and both catalogs | Executed, passed; JavaScript 223.6 kB (70.0 kB gzip), +4.0 kB over task 020 |
+| Language switch and reload in a real browser | Not executed in a browser; covered by component tests that remount the provider |
+| Review of the Brazilian Portuguese texts by a native technical reader | Not executed: the catalog has only a handful of Portuguese texts so far |

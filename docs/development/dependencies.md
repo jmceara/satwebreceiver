@@ -106,7 +106,7 @@ verification build has 160 crates, all under permissive licenses compatible with
 - Known advisory: `minimatch` 10.2.6 (GHSA-g3hv-75wg-m249, moderate, denial of service through
   glob patterns), reached only through `eslint` and `typescript-eslint`. Development tool, patterns
   come from the repository; accepted until those packages update (dependency audit, task 123).
-- Internationalization (task 155) uses no library: typed dictionaries for English and Brazilian
+- Internationalization (task 155, implemented in `frontend/src/i18n/`, [i18n.md](../frontend/i18n.md)) uses no library: typed dictionaries for English and Brazilian
   Portuguese plus the browser `Intl` API for numbers and dates. `i18next` was evaluated and not
   adopted for two languages with static texts.
 - `uplot`: canvas-based, small, no runtime dependencies; one main maintainer with continuous

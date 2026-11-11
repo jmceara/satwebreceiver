@@ -1,0 +1,41 @@
+{
+  "common": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "confirm": "Confirm",
+    "delete": "Delete",
+    "edit": "Edit",
+    "save": "Save"
+  },
+  "states": {
+    "available": "Available",
+    "running": "Running",
+    "stopped": "Stopped",
+    "initializing": "Initializing",
+    "warning": "Warning",
+    "error": "Error",
+    "notImplemented": "Not Implemented",
+    "unsupported": "Unsupported"
+  },
+  "modules": {
+    "dashboard": "Dashboard",
+    "sdrManager": "SDR Manager",
+    "spectrumAnalyzer": "Spectrum Analyzer",
+    "waterfall": "Waterfall",
+    "antennaAlignment": "Antenna Alignment",
+    "receptionHistory": "Reception History",
+    "satelliteManager": "Satellite Manager",
+    "pluginManager": "Plugin Manager",
+    "pipelineManager": "Pipeline Manager",
+    "imageGallery": "Image Gallery",
+    "imageViewer": "Image Viewer",
+    "imageEnhancement": "Image Enhancement",
+    "systemMonitor": "System Monitor",
+    "logs": "Logs",
+    "configuration": "Configuration",
+    "administration": "Administration"
+  },
+  "errors": {
+    "unknown": "Something went wrong. Try again."
+  }
+}
