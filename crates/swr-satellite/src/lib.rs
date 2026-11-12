@@ -7,8 +7,8 @@
 //! and validated at startup, with operator overrides and the selection kept in the `satellites`
 //! section of the configuration (`swr-config` is the only writer of that file).
 //!
-//! The built-in list is empty until verified profiles ship (task 167); the manager says so
-//! instead of listing satellites it has no verified data for.
+//! The built-in profiles are the GOES-R series satellites (task 167); the manager lists only
+//! satellites it has verified data for.
 
 mod catalog;
 mod error;

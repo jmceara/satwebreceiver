@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "goes-16",
+  "name": "GOES-16 (GOES-R)",
+  "operator": "NOAA (NESDIS) and NASA",
+  "profileVersion": 1,
+  "orbit": {
+    "type": "geostationary",
+    "longitudeDegrees": {
+      "value": -104.7,
+      "source": "NOAA OSPO GOES status page (ospo.noaa.gov/operations/goes/status.html), updated 2026-11-05: 104.7 W as of June 2025 (may be out of date); on-orbit storage",
+      "verifiedOn": "2026-11-12"
+    }
+  },
+  "status": {
+    "value": "standby",
+    "source": "NOAA OSPO GOES status page (ospo.noaa.gov/operations/goes/status.html), updated 2026-11-05: 'On-Orbit Storage', backup. Absent from the HRIT virtual channel table; transmission of HRIT not confirmed",
+    "verifiedOn": "2026-11-12"
+  },
+  "transmissions": [
+    {
+      "id": "hrit",
+      "plugin": "goes-hrit",
+      "frequencyHz": {
+        "value": 1694100000,
+        "source": "NOAA OSPO HRIT/EMWIN page (ospo.noaa.gov/operations/goes/hrit/): 1694.1 MHz is the GOES-R Series center frequency; not stated for GOES-16 itself, not confirmed transmitting",
+        "verifiedOn": "2026-11-12"
+      },
+      "polarization": "vertical"
+    }
+  ]
+}

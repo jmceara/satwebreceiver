@@ -10,9 +10,13 @@ use crate::profile::{self, Profile};
 
 /// The built-in profiles: the file name and the embedded text of each file under `profiles/`.
 /// Adding a satellite is adding a data file and one line here; no other code changes (a test
-/// fails when a file of the directory is not listed). The list is empty until the first verified
-/// profile ships (task 167): the product never lists a satellite it has no verified data for.
-pub const BUILTIN_PROFILES: &[(&str, &str)] = &[];
+/// fails when a file of the directory is not listed). The profiles are the GOES-R series
+/// satellites of task 167, with the source and date of every verified value.
+pub const BUILTIN_PROFILES: &[(&str, &str)] = &[
+    ("goes-16.json", include_str!("../profiles/goes-16.json")),
+    ("goes-18.json", include_str!("../profiles/goes-18.json")),
+    ("goes-19.json", include_str!("../profiles/goes-19.json")),
+];
 
 /// A profile source that was not accepted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

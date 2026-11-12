@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "goes-19",
+  "name": "GOES-19 (GOES-East)",
+  "operator": "NOAA (NESDIS) and NASA",
+  "profileVersion": 1,
+  "orbit": {
+    "type": "geostationary",
+    "longitudeDegrees": {
+      "value": -75.2,
+      "source": "NOAA OSPO, GOES status page, ospo.noaa.gov/operations/goes/status.html (page updated 2026-11-05): Operational East, 75.2 W",
+      "verifiedOn": "2026-11-12"
+    }
+  },
+  "status": {
+    "value": "transmitting",
+    "source": "NOAA OSPO GOES status page (ospo.noaa.gov/operations/goes/status.html), updated 2026-11-05: 'Operational East' since 2025-04-07; HRIT page: active in the GOES-E column of the virtual channel table",
+    "verifiedOn": "2026-11-12"
+  },
+  "transmissions": [
+    {
+      "id": "hrit",
+      "plugin": "goes-hrit",
+      "frequencyHz": {
+        "value": 1694100000,
+        "source": "NOAA OSPO HRIT/EMWIN page (ospo.noaa.gov/operations/goes/hrit/index.html), tables 'Updated 03/11/2026': 1694.1 MHz",
+        "verifiedOn": "2026-11-12"
+      },
+      "polarization": "vertical"
+    }
+  ]
+}

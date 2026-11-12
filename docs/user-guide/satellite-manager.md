@@ -16,8 +16,11 @@ decodes it).
   the date of the check** (*Source* and *Checked on*). If a value is old or you doubt it, the source tells
   you where to look.
 
-If the list says *No satellite profiles are included in this version*, the application has no verified
-profile yet and there is nothing to select. It never shows a satellite it has no verified data for.
+This version includes GOES-16, GOES-18 and GOES-19. GOES-19 (East) and GOES-18 (West) are marked
+*Transmitting*; GOES-16 is the on-orbit spare, marked *Standby*, and is never suggested. Their status was
+checked on the NOAA OSPO pages on 2026-11-12 and can change: the *Source* and *Checked on* fields of each
+profile say where and when. If the list says *No satellite profiles are included in this version*, there
+is nothing to select; the application never shows a satellite it has no verified data for.
 
 ## First use
 

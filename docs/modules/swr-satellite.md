@@ -9,8 +9,9 @@ Operator guide: [satellite-manager.md](../user-guide/satellite-manager.md). Requ
 Defines the satellite profile contract, separate from the protocol that decodes the satellite, and the
 selection of the active satellite per pipeline. `Available` (task 165): the contract and its
 validation, the loader of built-in profiles, the operator overrides, the selection rules and the
-service the API reads. **The built-in list is empty**: the first verified profiles (GOES-R) are task
-167. The product never lists a satellite it has no verified data for; the interface says so.
+service the API reads. The built-in list holds the verified GOES-R profiles
+(GOES-16, GOES-18, GOES-19; task 167). The product never lists a satellite it has no verified data for;
+with an empty list the interface says so.
 
 ## Layer and allowed dependencies
 
@@ -62,9 +63,33 @@ startup: a file that fails (or repeats the identifier of an earlier profile) is 
 application still starts. The Satellite Manager screen lists the skipped files. Profiles are sorted
 by identifier.
 
-The only profile in the repository is the synthetic example `tests/data/synthetic-example.json`
-(`"synthetic": true`, invented values and sources). It is used by the tests, is **not** in
-`BUILTIN_PROFILES` and never reaches the product list.
+The built-in profiles are the GOES-R series satellites (task 167), verified on **2026-11-12** against
+the NOAA OSPO pages below. Each carries `profileVersion` 1, a single transmission `hrit` that names the
+plugin `goes-hrit` (the protocol parameters are in [../protocols/goes-hrit.md](../protocols/goes-hrit.md),
+never copied into a profile), and the source and date of the longitude, the status and the frequency.
+No Rust code names a satellite; a test scans the other crates for satellite names. Adding a future
+GOES-R satellite is a new profile file and one line.
+
+| Profile | Role | Longitude | Status | Frequency |
+|---|---|---|---|---|
+| `goes-19` | GOES-East, operational since 2025-04-07 | 75.2° W | `transmitting` (OSPO status page: "Operational East"; active in the GOES-E column of the HRIT virtual channel table) | 1694.1 MHz, vertical |
+| `goes-18` | GOES-West | 137.0° W | `transmitting` ("Operational West"; active in the GOES-W column) | 1694.1 MHz, vertical |
+| `goes-16` | On-orbit spare ("On-Orbit Storage", backup) | 104.7° W as of June 2025, possibly out of date | `standby`: absent from the HRIT virtual channel table; transmission of HRIT **not confirmed** | 1694.1 MHz is the GOES-R series value; the page does not state it for GOES-16 itself |
+
+Sources: NOAA OSPO GOES status page (`ospo.noaa.gov/operations/goes/status.html`, updated
+2026-11-05) for role, longitude and status; NOAA OSPO HRIT/EMWIN page
+(`ospo.noaa.gov/operations/goes/hrit/index.html`, tables "Updated 03/11/2026") for the downlink and the
+virtual channel table. The OSPO status page does not state which satellites transmit HRIT/EMWIN; that
+comes from the HRIT page. The NWS EMWIN transition page (`weather.gov/emwin/transition`) was also
+consulted: it is outdated (it describes GOES-16 as "will be operational in 2017") and was not used. WMO
+OSCAR was not consulted. Sources agree on the roles; no disagreement had to be resolved.
+
+**First-use suggestion:** the first transmitting profile in identifier order, `goes-18`. This follows
+the verified status only, not the station location; the operator chooses (a station in the east of the
+Americas will normally select `goes-19`). `goes-16` is never suggested; selecting it shows its status.
+
+The synthetic example `tests/data/synthetic-example.json` (`"synthetic": true`, invented values and
+sources) is used by the tests, is **not** in `BUILTIN_PROFILES` and never reaches the product list.
 
 ## Overrides
 
@@ -119,7 +144,7 @@ Resources in [swr-api.md](swr-api.md#satellites): `GET /api/v1/satellites`,
 
 ## Tests
 
-`cargo test -p swr-satellite`: valid profile; missing source or verification date, wrong or missing
+`cargo test -p swr-satellite`: the three GOES profiles load, carry a source and date on every verified field, share the `goes-hrit` plugin, only transmitting satellites are suggested and no other crate names a satellite (`tests/goes_profiles.rs`); valid profile; missing source or verification date, wrong or missing
 schema version, unknown fields and wrong types, range and format of every value, orbit `other`,
 real calendar dates, serialization round trip (`profile.rs`); the embedded list matches the files of
 the directory, every built-in profile is valid and not synthetic, sorting, invalid sources skipped and
@@ -133,5 +158,5 @@ Configuration options: `crates/swr-config/tests/validation.rs` and `tests/loader
 
 ## Not delivered
 
-The GOES profiles (task 167); pipelines that consume the selection (Phase 7); orbital data and pointing
+Pipelines that consume the selection (Phase 7); orbital data and pointing
 (Phase 11); the protocol parameters, which belong to the plugins.

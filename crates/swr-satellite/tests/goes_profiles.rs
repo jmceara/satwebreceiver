@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The built-in GOES-R series profiles (task 167): each loads against the contract with a source
+//! and a verification date on every verified field, points to the one GOES-R HRIT plugin, and a
+//! satellite that is not transmitting is never suggested. A scan checks that no other crate names
+//! a satellite.
+
+#![allow(clippy::unwrap_used)]
+
+use std::path::Path;
+
+use swr_satellite::{Catalog, OperationalStatus, Orbit, suggest};
+
+const IDS: [&str; 3] = ["goes-16", "goes-18", "goes-19"];
+
+#[test]
+fn the_three_profiles_load_without_being_skipped() {
+    let catalog = Catalog::builtin();
+    assert!(catalog.skipped().is_empty(), "{:?}", catalog.skipped());
+    let ids: Vec<&str> = catalog.profiles().iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids, IDS);
+    assert!(catalog.profiles().iter().all(|p| !p.synthetic));
+}
+
+#[test]
+fn every_verified_field_has_a_source_and_a_date() {
+    for profile in Catalog::builtin().profiles() {
+        let mut checked = vec![(&profile.status.source, &profile.status.verified_on)];
+        match &profile.orbit {
+            Orbit::Geostationary { longitude_degrees } => {
+                checked.push((&longitude_degrees.source, &longitude_degrees.verified_on));
+            }
+            Orbit::Other { .. } => panic!("{}: GOES-R satellites are geostationary", profile.id),
+        }
+        for t in &profile.transmissions {
+            checked.push((&t.frequency_hz.source, &t.frequency_hz.verified_on));
+        }
+        for (source, date) in checked {
+            assert!(source.contains("ospo.noaa.gov"), "{}: {source}", profile.id);
+            assert!(date.starts_with("2026-"), "{}: {date}", profile.id);
+        }
+        assert_eq!(profile.profile_version, 1);
+    }
+}
+
+#[test]
+fn all_profiles_point_to_the_same_protocol_plugin_and_carry_no_protocol_parameters() {
+    for profile in Catalog::builtin().profiles() {
+        assert_eq!(profile.transmissions.len(), 1, "{}", profile.id);
+        let t = &profile.transmissions[0];
+        assert_eq!(t.plugin, "goes-hrit");
+        assert_eq!(t.frequency_hz.value, 1_694_100_000);
+        assert!(t.symbol_rate_reference.is_none());
+    }
+}
+
+#[test]
+fn only_a_transmitting_satellite_is_suggested_and_the_spare_is_never_the_default() {
+    let catalog = Catalog::builtin();
+    let status = |id: &str| catalog.get(id).unwrap().status.value;
+    assert_eq!(status("goes-16"), OperationalStatus::Standby);
+    assert_eq!(status("goes-18"), OperationalStatus::Transmitting);
+    assert_eq!(status("goes-19"), OperationalStatus::Transmitting);
+    // First transmitting profile in identifier order, not a choice by station location.
+    assert_eq!(suggest(&catalog).unwrap().id, "goes-18");
+}
+
+#[test]
+fn no_other_crate_names_a_satellite() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    // A test string in `swr-config` checks that `goes-19` is a valid identifier; it is not
+    // satellite-specific logic.
+    let allowed = ["swr-config/src/schema/satellites.rs"];
+    let mut offenders = Vec::new();
+    for entry in std::fs::read_dir(&crates).unwrap() {
+        let dir = entry.unwrap().path();
+        if dir.file_name().is_some_and(|n| n == "swr-satellite") {
+            continue;
+        }
+        scan(&dir.join("src"), &crates, &allowed, &mut offenders);
+    }
+    assert!(
+        offenders.is_empty(),
+        "satellite names in code: {offenders:?}"
+    );
+}
+
+fn scan(dir: &Path, root: &Path, allowed: &[&str], offenders: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            scan(&path, root, allowed, offenders);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            let relative = path
+                .strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .replace(std::path::MAIN_SEPARATOR, "/");
+            let relative = relative.trim_start_matches("../").to_owned();
+            if allowed.iter().any(|a| relative.ends_with(a)) {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap().to_lowercase();
+            if [
+                "goes-16", "goes-18", "goes-19", "goes16", "goes18", "goes19",
+            ]
+            .iter()
+            .any(|name| text.contains(name))
+            {
+                offenders.push(relative);
+            }
+        }
+    }
+}
