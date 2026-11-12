@@ -26,7 +26,8 @@ use swr_sdr_hal::contract::{
 use swr_sdr_hal::simulated::{self, InstalledUnit, Pacing, Profile, SimulatedUnit};
 use swr_sdr_hal::{DeviceDescriptor, DriverId, SdrHalError};
 
-const WAIT: Duration = Duration::from_secs(10);
+/// A guard against a hang, not an expectation: a loaded machine may be slow.
+const WAIT: Duration = Duration::from_secs(60);
 
 /// Manager, clock and a subscription to its events.
 struct Rig {
@@ -366,7 +367,7 @@ fn a_driver_call_that_does_not_return_is_an_error_and_holds_no_other_device_back
         ConnectionSettings {
             // Wide margins: the quick unit must open inside the timeout and the slow one must
             // outlast it by far, whatever the load of the machine.
-            open_timeout: Duration::from_secs(1),
+            open_timeout: Duration::from_secs(5),
             ..settings(2)
         },
         None,
@@ -374,7 +375,7 @@ fn a_driver_call_that_does_not_return_is_an_error_and_holds_no_other_device_back
     let (slow, slow_id) = unit("conn-slow");
     let (quick, quick_id) = unit("conn-quick");
     rig.manager.devices().scan_now();
-    slow.faults().set_open_delay(Duration::from_secs(4));
+    slow.faults().set_open_delay(Duration::from_secs(20));
     assert_eq!(
         rig.manager.connect(&slow_id),
         Err(ConnectionError::NotResponding {

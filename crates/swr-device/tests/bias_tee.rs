@@ -29,7 +29,8 @@ use swr_sdr_hal::contract::{
 use swr_sdr_hal::simulated::{self, InstalledUnit, Pacing, Profile, SimulatedUnit};
 use swr_sdr_hal::{DeviceDescriptor, DriverId, SdrHalError};
 
-const WAIT: Duration = Duration::from_secs(10);
+/// A guard against a hang, not an expectation: a loaded machine may be slow.
+const WAIT: Duration = Duration::from_secs(60);
 
 // ---- log capture: the audit trail is asserted on what was logged --------------------------------
 

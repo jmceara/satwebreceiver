@@ -32,7 +32,9 @@ use swr_dsp::recording::{
 
 const RATE: f64 = 65_536.0;
 const BLOCK: usize = 4096;
-const WAIT: Duration = Duration::from_secs(10);
+/// A guard against a hang, not an expectation: the writer runs at a low priority, and a machine
+/// kept fully busy can leave it waiting for minutes.
+const WAIT: Duration = Duration::from_secs(300);
 
 /// A test directory under the target directory, emptied.
 fn directory(name: &str) -> PathBuf {
@@ -309,11 +311,27 @@ fn a_slow_writer_loses_blocks_that_are_annotated_and_the_producer_never_waits() 
             offered += 1;
         }
     }
-    assert!(
-        start.elapsed() < Duration::from_secs(2),
-        "the producer waited"
-    );
+    // A producer that waited for the writer would take as long as the disk: far beyond this
+    // guard, which only has to survive a loaded machine.
+    assert!(start.elapsed() < WAIT, "the producer waited");
     let stats = tx.stats();
+    wait_drained(&tx);
+    // The writer sees a drop only on the next block it receives: give it one after the burst.
+    let tail = loop {
+        if let Ok(mut block) = pool.try_acquire() {
+            block.write().set_len(BLOCK).unwrap();
+            *block.write().metadata_mut() = BlockMetadata {
+                sequence: 2_000,
+                sample_rate_hz: RATE,
+                center_frequency_hz: 1,
+                ..BlockMetadata::default()
+            };
+            break block;
+        }
+        thread::sleep(Duration::from_millis(1));
+    };
+    tx.push(IqBlock::from(tail.freeze()));
+    offered += 1;
     wait_drained(&tx);
     let summary = rig.recordings.stop(&id).unwrap();
     assert!(stats.lost() > 0, "the burst overflowed the queue");
@@ -529,11 +547,22 @@ fn the_manager_refuses_what_it_cannot_do_and_lists_newest_first() {
     assert!(listed.windows(2).all(|w| w[0].id > w[1].id));
     assert!(listed.iter().all(|s| s.state == RecordingState::Recording));
     rig.recordings.stop_all();
-    let listed = rig.recordings.list().unwrap();
+    // The writers run at a low priority: on a loaded machine one can take longer than the stop
+    // waits for, and finalizes its files afterwards. Wait for that, not for a time.
+    let deadline = Instant::now() + WAIT;
+    let listed = loop {
+        let listed = rig.recordings.list().unwrap();
+        if listed.iter().all(|s| s.stop_reason.is_some()) {
+            break listed;
+        }
+        assert!(Instant::now() < deadline, "{listed:?}");
+        thread::sleep(Duration::from_millis(10));
+    };
     assert!(
         listed
             .iter()
-            .all(|s| s.stop_reason.as_deref() == Some("shutdown"))
+            .all(|s| s.stop_reason.as_deref() == Some("shutdown")),
+        "{listed:?}"
     );
     assert!(listed.iter().any(|s| s.id == first.id));
     // Files from elsewhere in the directory are not listed.

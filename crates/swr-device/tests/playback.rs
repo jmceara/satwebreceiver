@@ -22,7 +22,8 @@ use swr_sdr_hal::contract::{
 use swr_sdr_hal::file::{self, FileSources, PACING_KEY, RawFile};
 
 const SAMPLES: u32 = 300_000;
-const WAIT: Duration = Duration::from_secs(20);
+/// A guard against a hang, not an expectation: a loaded machine may be slow.
+const WAIT: Duration = Duration::from_secs(60);
 
 fn raw_file() -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("playback");

@@ -114,8 +114,9 @@ fn a_recording_holds_exactly_the_samples_of_the_acquisition() {
         "SatWebReceiver test".to_owned(),
     );
     let started = recordings.start(id.as_str(), None).unwrap();
-    // Wait for the samples, not for a time: a loaded machine starts the stream late.
-    let deadline = Instant::now() + Duration::from_secs(60);
+    // Wait for the samples, not for a time: a loaded machine starts the stream late, and the
+    // writer (low priority) can wait for minutes on a machine kept fully busy.
+    let deadline = Instant::now() + Duration::from_secs(300);
     loop {
         let running = recordings.list().unwrap();
         if running
@@ -136,7 +137,7 @@ fn a_recording_holds_exactly_the_samples_of_the_acquisition() {
     // the recording begins with and compare from there.
     let data = std::fs::read(dir.join(format!("{}.sigmf-data", started.id))).unwrap();
     let mut received = Vec::new();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(300);
     while let Ok(r) = reference.pop_timeout(Duration::from_millis(50)) {
         assert_eq!(r.lost, 0);
         received.push(bytes_of(&r.item));
