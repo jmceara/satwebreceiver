@@ -15,6 +15,13 @@ async-channel.workspace = true
 concurrent-queue.workspace = true
 sysinfo.workspace = true
 
+# Thread priority and core affinity (task 060, `src/threads/os.rs`); both already in the graph.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
 [[bench]]
 name = "iq_pool"
 harness = false

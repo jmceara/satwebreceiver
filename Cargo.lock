@@ -956,7 +956,9 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "concurrent-queue",
+ "libc",
  "sysinfo",
+ "windows-sys",
 ]
 
 [[package]]

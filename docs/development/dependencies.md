@@ -40,6 +40,8 @@ Rows marked "later phase" are pinned now and added by the task named.
 | `sysinfo` | 0.40.1 | MIT | Platform identification in `swr-core` (task 024: OS name and version, hardware model on Windows and macOS); CPU, memory, disk and temperature in the monitor (tasks 031–033) | `system` only (default features off). Task 032 uses CPU, memory and process figures from it (no new feature); task 033 adds the `disk` feature for the volume statistics (it adds no crate to the graph on the checked platforms: Cargo.lock is unchanged, `cargo tree` identical before and after, checked 2026-11-11); temperatures are read from `/sys` directly and are `unavailable` on Windows |
 | `rust-embed` | 8.13.0 | MIT | Frontend files embedded in the binary (task 024) | `mime-guess` (content types), `debug-embed` (same behavior in `dev` and `release`). The `interpolate-folder-path` feature is **not** used: it pulls `shellexpand`, `dirs` and `option-ext` (MPL-2.0, not in the accepted list); `swr-api/build.rs` instead writes the embedding declaration with the absolute folder path |
 | `async-channel` | 2.5.0 | Apache-2.0 OR MIT | Runtime-agnostic bounded queues and event bus base ([ADR-013](../architecture/decisions/ADR-013-runtime-agnostic-core.md)) | default |
+| `libc` | 0.2.191 | MIT OR Apache-2.0 | Linux only, `swr-core` thread priority and affinity (task 060); already in the graph | default |
+| `windows-sys` | 0.61.2 | MIT OR Apache-2.0 | Windows only, `swr-core` thread priority and affinity (task 060); already in the graph | `Win32_System_Threading` |
 | `concurrent-queue` | 2.5.0 | Apache-2.0 OR MIT | Lock-free bounded ring of the sample-path queues of `swr-core` (task 058); already in the graph through `async-channel`, now a direct dependency at the same version | `std` (default features off; no `loom`, no `portable-atomic`) |
 | `time` | 0.3.55 | MIT OR Apache-2.0 | RFC 3339 timestamps, durations | `formatting`, `parsing`, `macros`, `serde` |
 | `tempfile` | 3.27.0 | MIT OR Apache-2.0 | Tests only (`dev-dependencies`) | — |
@@ -70,6 +72,13 @@ verification build has 160 crates, all under permissive licenses compatible with
   (`hash_password(password)`).
 - Not adopted for Phases 1–3: `anyhow` (typed errors are enough), `clap` and `uuid` (no need identified
   in the module contracts; added by the task that needs them, after evaluation).
+
+Task 060 notes: no new crate in the graph. `libc` 0.2.191 (rust-lang) and `windows-sys` 0.61.2
+(Microsoft) were already resolved through Tokio and its dependencies; `swr-core` now names them
+directly, per target, for four system calls. `thread-priority` 3.1.1 (MIT) was evaluated and not
+adopted: it brings the `windows` crate, `log`, `bitflags` and `rustversion` for the same calls;
+`core_affinity` 0.8.3 brings the unmaintained `winapi` 0.3 and `num_cpus`. `cargo deny check`
+passes (2026-11-12).
 
 Task 058 notes: `concurrent-queue` 2.5.0 — Apache-2.0 OR MIT, smol-rs organization (the queue under
 `async-channel`, so no new crate enters the graph and `Cargo.lock` keeps the same package), bounded

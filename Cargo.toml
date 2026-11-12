@@ -54,6 +54,8 @@ tokio-tungstenite = { version = "=0.29.0", default-features = false, features = 
 tower = { version = "=0.5.3", default-features = false, features = ["util"] }
 tracing = { version = "=0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["registry", "std"] }
+libc = "=0.2.191"
+windows-sys = { version = "=0.61.2", features = ["Win32_System_Threading"] }
 time = { version = "=0.3.55", default-features = false, features = ["std", "formatting"] }
 
 [workspace.lints.rust]

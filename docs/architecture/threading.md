@@ -36,7 +36,8 @@ capped by the profile's DSP worker count. Stages inside a segment run sequential
 Priorities follow the [degradation order](data-flow.md#controlled-degradation):
 
 1. Acquisition — requests an elevated OS priority, best effort. Failure to obtain it is logged once
-   as `Warning` and reception continues. The service is not given extra privileges for this by
+   as `Warning` and reception continues. Mapping per system and the Linux privilege note:
+   [../modules/swr-core.md](../modules/swr-core.md#thread-management) (task 060). The service is not given extra privileges for this by
    default ([../security/baseline.md](../security/baseline.md), least privilege).
 2. Signal and decode segments — normal priority.
 3. Storage writer — normal priority.
@@ -45,7 +46,12 @@ Priorities follow the [degradation order](data-flow.md#controlled-degradation):
    privileges.
 
 No thread is pinned to a CPU by default. A profile may enable pinning of the acquisition thread
-after a measurement shows a gain (Phase 13).
+after a measurement shows a gain (Phase 13); the mechanism exists (`ThreadSpec::core`, task 060).
+
+Dedicated threads are created through `swr_core::ThreadManager` (task 060): a panic or error of a
+thread body is caught at the thread boundary, published as an event with the role and handled by
+the thread's restart policy, so a failing stage never takes down acquisition or the process; the
+coordinated shutdown waits a bounded time and names the threads that did not stop.
 
 ## Communication between contexts
 

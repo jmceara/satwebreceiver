@@ -14,6 +14,7 @@ mod service;
 mod shutdown;
 mod state;
 mod storage_event;
+mod threads;
 mod version;
 
 pub use config_event::ConfigurationChanged;
@@ -40,6 +41,11 @@ pub use service::{Service, ServiceError};
 pub use shutdown::ShutdownSignal;
 pub use state::{ModuleDescriptor, StandardState, StateReason};
 pub use storage_event::{StorageLevel, StorageThresholdCrossed};
+pub use threads::{
+    Applied, BodyResult, PriorityLevel, RestartPolicy, ShutdownReport, SpawnError, StopToken,
+    ThreadEvent, ThreadEventKind, ThreadHandle, ThreadInfo, ThreadManager, ThreadRole, ThreadSpec,
+    ThreadState,
+};
 pub use version::{BuildInfo, BuildKind};
 
 /// Product name.

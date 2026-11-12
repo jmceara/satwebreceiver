@@ -70,7 +70,7 @@ that milestone touching the area implements it, and later tasks may not regress 
 
 | ID | Control | Required from |
 |---|---|---|
-| OPS-1 | Least privilege: the service never runs as root/Administrator; SDR access through a device permission rule ([hardening](hardening.md)) | M1 (refuse root), M10 (service account and rules) |
+| OPS-1 | Least privilege: the service never runs as root/Administrator; SDR access through a device permission rule ([hardening](hardening.md)). Thread priorities are best effort and need no privilege: a refused elevation is logged once and the thread runs at normal priority ([../modules/swr-core.md](../modules/swr-core.md#thread-management)) | M1 (refuse root), M10 (service account and rules) |
 | OPS-2 | Configuration, credential and key files have owner-only permissions; checked at start-up | M1 (configuration), M4 (credentials) |
 | OPS-3 | Resource limits: queues, connections, log size and disk usage are bounded | M1 |
 | OPS-4 | Logs never contain passwords, tokens, session identifiers or secrets | M1 |
