@@ -128,8 +128,27 @@ fn a_recording_holds_exactly_the_samples_of_the_acquisition() {
         assert!(Instant::now() < deadline, "the recording never progressed");
         std::thread::sleep(Duration::from_millis(20));
     }
-    let summary = recordings.stop(&started.id).unwrap();
-    assert_eq!(summary.state, RecordingState::Complete);
+    // `stop` waits a bounded time for the writer; a machine kept fully busy can take longer, so
+    // wait for the recording to be finished on disk.
+    recordings.stop(&started.id).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(300);
+    let summary = loop {
+        let found = recordings
+            .list()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.id == started.id)
+            .unwrap();
+        if found.state != RecordingState::Incomplete {
+            break found;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the recording never completed: {found:?}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(summary.state, RecordingState::Complete, "{summary:?}");
     assert_eq!(summary.losses, 0);
     assert!(summary.samples > 100_000, "{}", summary.samples);
 

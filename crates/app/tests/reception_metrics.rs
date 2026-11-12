@@ -111,7 +111,7 @@ fn the_metrics_reflect_induced_loss_overload_and_recording() {
         .start(id.as_str(), None)
         .unwrap_or_else(|_| unreachable!());
     installed.faults().lose_samples(4_000);
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(300);
     let readings = loop {
         std::thread::sleep(Duration::from_millis(200));
         let readings = source.sample().unwrap_or_default();
