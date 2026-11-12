@@ -101,6 +101,10 @@ pub(crate) struct Driver<L: AirspyLibrary> {
     /// Units open in this process, with their descriptor (Discovery reports them without
     /// reopening them; a second Connect is `DeviceBusy`).
     open: Mutex<BTreeMap<u64, DeviceDescriptor>>,
+    /// Serials this process has listed or opened and has not seen lost. Where the library omits a
+    /// unit another program holds (Windows), such a serial that stops being listed is in use
+    /// elsewhere, not unplugged.
+    known: Mutex<std::collections::BTreeSet<u64>>,
     ring: RingSize,
 }
 
@@ -113,8 +117,13 @@ impl<L: AirspyLibrary> Driver<L> {
         Self {
             library,
             open: Mutex::new(BTreeMap::new()),
+            known: Mutex::new(std::collections::BTreeSet::new()),
             ring,
         }
+    }
+
+    fn known_units(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeSet<u64>> {
+        self.known.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn open_units(&self) -> std::sync::MutexGuard<'_, BTreeMap<u64, DeviceDescriptor>> {
@@ -122,8 +131,12 @@ impl<L: AirspyLibrary> Driver<L> {
     }
 
     /// Forgets a unit closed by its device.
-    pub(crate) fn release(&self, serial: u64) {
+    pub(crate) fn release(&self, serial: u64, lost: bool) {
         self.open_units().remove(&serial);
+        if lost {
+            // The unit went away while open: a later "not found" is an unplugged unit.
+            self.known_units().remove(&serial);
+        }
     }
 
     fn descriptor(serial: u64, identity: Option<&Identity>) -> DeviceDescriptor {
@@ -170,6 +183,7 @@ impl<L: AirspyLibrary> Driver<L> {
         let mut serials = self.list(Operation::Discovery)?;
         serials.sort_unstable();
         serials.dedup();
+        self.known_units().extend(serials.iter().copied());
         let mut found = Vec::with_capacity(serials.len());
         for serial in serials {
             if let Some(descriptor) = self.open_units().get(&serial) {
@@ -203,11 +217,14 @@ impl<L: AirspyLibrary> Driver<L> {
             Ok(unit) => unit,
             Err(error) if error.code == LibCode::NotFound => {
                 // The library skips a unit it cannot claim: still listed means in use elsewhere.
+                // Windows also drops such a unit from the list, so a serial seen earlier in this
+                // process and not lost while open is taken as in use elsewhere too.
                 let listed = this
                     .library
                     .list_serials()
                     .is_ok_and(|serials| serials.contains(&serial));
-                return Err(if listed {
+                let seen_before = this.known_units().contains(&serial);
+                return Err(if listed || seen_before {
                     SdrHalError::DeviceBusy
                 } else {
                     SdrHalError::DeviceNotFound
@@ -231,6 +248,7 @@ impl<L: AirspyLibrary> Driver<L> {
             }
             open.insert(serial, descriptor.clone());
         }
+        this.known_units().insert(serial);
         Ok(Box::new(AirspyDevice::new(
             Arc::clone(this),
             serial,

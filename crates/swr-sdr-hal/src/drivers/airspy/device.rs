@@ -496,7 +496,7 @@ impl<L: AirspyLibrary> AirspyDevice<L> {
             .stop_library_stream()
             .or_else(|e| if lost { Ok(()) } else { Err(e) });
         if self.unit.take().is_some() {
-            self.driver.release(self.serial);
+            self.driver.release(self.serial, lost);
         }
         stopped.map_err(|error| match error {
             SdrHalError::LibraryError { code, context, .. } => SdrHalError::LibraryError {

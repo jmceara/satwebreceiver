@@ -225,6 +225,7 @@ policy that decides when it may be switched: [../modules/swr-device.md](../modul
 |---|---|
 | `airspy_list_devices` cannot initialize libusb (`AIRSPY_ERROR_LIBUSB`) | `sdr.driver_unavailable` |
 | Open: `AIRSPY_ERROR_NOT_FOUND` and the serial still listed | `sdr.device_busy` (the library skips a unit it cannot claim) |
+| Open: `AIRSPY_ERROR_NOT_FOUND`, serial not listed, but seen by Discovery or a Connect of this process and not lost while open | `sdr.device_busy` (Windows also drops a unit another program holds from the list). A unit already busy when the process started, or lost while open, is `sdr.device_not_found` |
 | Open: `AIRSPY_ERROR_NOT_FOUND` and the serial not listed | `sdr.device_not_found` |
 | A second Connect of a unit open in this process | `sdr.device_busy` (before any library call) |
 | A USB failure after the stream stopped on its own | `sdr.device_disconnected` |
@@ -269,18 +270,18 @@ cargo test -p swr-sdr-hal --features driver-airspy --test hw_airspy -- --ignored
 | `hw_airspy_streaming_at_each_rate` | 5 s at each listed rate in `cs16` and `cf32`: at least 90 % of the nominal sample count, both loss counters present; prints the counts (sample type record) |
 | `hw_airspy_each_gain_stage_preset_and_agc_switch` | Each stage at 0 and its maximum, each preset at 0 and 21, each AGC mode, while streaming |
 | `hw_airspy_unplug_while_streaming` | Operator unplugs the unit: the reader ends with `Disconnected`, Disconnect succeeds |
-| `hw_airspy_busy_in_another_program` | Operator runs `airspy_rx` on the unit (`SWR_HW_BUSY=1`): Connect is `sdr.device_busy` |
+| `hw_airspy_busy_in_another_program` | `SWR_HW_BUSY_RX` is the path of `airspy_rx`; after Discovery the test starts it on the unit: Connect is `sdr.device_busy`, and the unit is free again after `airspy_rx` ends |
 
 Sustained acquisition through the device manager (task 056), `crates/swr-device/tests/hw_acquisition.rs`:
 
 ```text
-SWR_HW_SECONDS=600 cargo test -p swr-device --features swr-sdr-hal/driver-airspy --test hw_acquisition -- --ignored hw_ --nocapture
+SWR_HW_SECONDS=600 cargo test --release -p swr-device --features swr-sdr-hal/driver-airspy --test hw_acquisition -- --ignored hw_ --nocapture
 ```
 
 | Test | What it checks |
 |---|---|
 | `hw_acquisition_sustains_the_goes_hrit_rate_without_loss` | Airspy Mini at 3 MS/s `cs16` (GOES HRIT rate, `SWR_HW_RATE` for another) for `SWR_HW_SECONDS` (default 600), pool and queue sized by the profile, one consumer reading every block: at least 99 % of the nominal samples and no loss (driver, empty pool, timing, consumer); prints the counters every 10 s |
-| `hw_recording_of_the_goes_hrit_band_is_complete_and_lossless` (`crates/app/tests/hw_recording.rs`, task 064; `cargo test -p satwebreceiver --features driver-airspy --test hw_recording -- --ignored hw_ --nocapture`) | An IQ recording of the GOES HRIT band at 3 MS/s `ci16_le` for `SWR_HW_SECONDS` (default 60) into `SWR_HW_DIR`: complete, no loss annotation, at least 99 % of the nominal samples; prints the summary for the record |
+| `hw_recording_of_the_goes_hrit_band_is_complete_and_lossless` (`crates/app/tests/hw_recording.rs`, task 064; `cargo test --release -p satwebreceiver --features driver-airspy --test hw_recording -- --ignored hw_ --nocapture`) | An IQ recording of the GOES HRIT band at 3 MS/s `ci16_le` for `SWR_HW_SECONDS` (default 60) into `SWR_HW_DIR`: complete, no loss annotation, at least 99 % of the nominal samples; prints the summary for the record |
 
 Record (equipment, firmware, platform, date, result):
 
@@ -288,5 +289,11 @@ Record (equipment, firmware, platform, date, result):
 |---|---|---|---|---|
 | — | — | — | — | No run yet: no Airspy on the development machine (task 041) |
 | 2026-11-12 | None found: `airspy_info` (host tools 1.0.10) reports `AIRSPY_ERROR_NOT_FOUND` | Windows 11 x86_64 | — | Not run: no unit connected to the development machine (task 042). No compatibility declared for the Airspy Mini |
+| 2026-11-12 | Airspy Mini, serial …940B, firmware `AirSpy MINI v1.0.0-rc9-0-ga56adfd`, libairspy 1.0.10, antenna connector open (no antenna) | Windows 11 x86_64, WinUSB bound (class `USBDevice`) | `hw_airspy_contract_suite`, `hw_airspy_identification`, `hw_airspy_streaming_at_each_rate`, `hw_airspy_each_gain_stage_preset_and_agc_switch` | Passed. 5 s at 3 and 6 MS/s in `cs16` and `cf32`: 100.2–100.4 % of the nominal count, both loss counters 0 |
+| 2026-11-12 | Same unit | Same | `hw_bias_tee` (`crates/swr-device`, task 044), 60 s on | Passed. Multimeter on the SMA centre pin: 4.51 V on, 0 V before, after Off and after shutdown (operator measurement). The test now selects a gain preset when the unit has no overall gain |
+| 2026-11-12 | Same unit, `airspy_rx` holding it | Same | `hw_airspy_busy_in_another_program` | **Failed** before the fix: Connect returned `DeviceNotFound` because Windows drops a unit held by another program from `airspy_list_devices` too. Fixed (serial seen earlier in the process); passed on the rerun: `DeviceBusy`, and the unit free again after `airspy_rx` ended |
+| 2026-11-12 | Same unit | Same | `hw_airspy_unplug_while_streaming` | Passed (second attempt; the first run timed out because the unit was not unplugged in the 30 s window). Reader ended with `Disconnected`, status `Lost`/`Stopped`, loss counters 0, Disconnect succeeded |
+| 2026-11-12 | Airspy Mini …940B, firmware rc9, libairspy 1.0.10 | Windows 11 x86_64, release build | `hw_acquisition` (task 056), 600 s at 3 MS/s `cs16` | Passed: 1,800,077,312 of 1,800,037,227 nominal samples (100.002 %), pool exhausted 0, queue drops 0, processing load 0 %. Antenna connector open, no signal |
+| 2026-11-12 | Same unit | Windows 11 x86_64, release build | `hw_recording` (task 064), 60 s at 3 MS/s `ci16_le` | Passed: 180,158,464 samples (720 MB), `Complete`, 0 losses, pool exhausted 0. In a **debug** build the same run lost samples (279 loss events, pool exhausted 373 times): run the sustained tests with `--release` |
 | 2026-11-12 | None (no unit connected) | Windows 11 x86_64 | `hw_acquisition` | Not run: no unit connected to the development machine (task 056). Sustained acquisition at the GOES HRIT rate is not declared |
 | 2026-11-12 | None (no unit connected) | Windows 11 x86_64 | `hw_recording` | Not run: no unit connected to the development machine (task 064). Recording the GOES HRIT band is not declared |

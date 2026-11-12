@@ -33,9 +33,7 @@ use swr_device::{
     AcquisitionSettings, ConnectionManager, ConnectionSettings, ConsumerClass, DeviceManager,
     DiscoverySettings, DriverSource, SubscriberSpec,
 };
-use swr_sdr_hal::contract::{
-    AgcSetting, Decibels, DeviceSettings, GainMode, Hertz, SamplesPerSecond,
-};
+use swr_sdr_hal::contract::{AgcSetting, DeviceSettings, GainMode, Hertz, SamplesPerSecond};
 
 #[test]
 #[ignore = "hardware: airspy mini at the goes hrit sample rate"]
@@ -91,7 +89,11 @@ fn hw_acquisition_sustains_the_goes_hrit_rate_without_loss() {
                 frequency: Hertz(1_694_100_000),
                 sample_rate: SamplesPerSecond(rate),
                 bandwidth: None,
-                gain: GainMode::Overall(Decibels(15.0)),
+                // The Airspy family has no overall gain: a mid-table preset.
+                gain: GainMode::Preset {
+                    name: "linearity".to_owned(),
+                    index: 10,
+                },
                 agc: AgcSetting::Off,
                 bias_tee: false,
                 format: SampleFormat::Cs16,

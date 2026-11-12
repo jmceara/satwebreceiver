@@ -88,7 +88,14 @@ fn hw_bias_tee_is_off_by_default_switches_on_and_off_and_is_released_off() {
         frequency: Hertz(137_100_000),
         sample_rate: rate,
         bandwidth: None,
-        gain: GainMode::Overall(Decibels(10.0)),
+        // A receiver without an overall gain (the Airspy family) takes its first preset.
+        gain: match (&caps.gain.overall, caps.gain.presets.first()) {
+            (None, Some(preset)) => GainMode::Preset {
+                name: preset.name.clone(),
+                index: 0,
+            },
+            _ => GainMode::Overall(Decibels(10.0)),
+        },
         agc: AgcSetting::Off,
         bias_tee: false,
         format: caps.formats[0].format,

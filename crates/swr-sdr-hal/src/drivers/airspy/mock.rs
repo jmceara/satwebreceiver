@@ -57,11 +57,14 @@ pub(crate) struct Auto {
 }
 
 #[derive(Debug)]
+#[allow(clippy::struct_excessive_bools)] // independent switches of a simulated unit
 struct UnitState {
     replies: UnitReplies,
     present: bool,
     /// Open by another program: listed, but the library cannot claim it.
     busy_elsewhere: bool,
+    /// With `busy_elsewhere`: the library leaves the unit out of the list too (Windows).
+    unlisted_when_busy: bool,
     open: bool,
     auto: Option<Auto>,
 }
@@ -107,6 +110,7 @@ impl MockLibrary {
                 replies,
                 present: true,
                 busy_elsewhere: false,
+                unlisted_when_busy: false,
                 open: false,
                 auto: None,
             },
@@ -127,6 +131,12 @@ impl MockLibrary {
     pub(crate) fn set_busy_elsewhere(&self, serial: u64, busy: bool) {
         if let Some(unit) = self.state().units.get_mut(&serial) {
             unit.busy_elsewhere = busy;
+        }
+    }
+
+    pub(crate) fn set_unlisted_when_busy(&self, serial: u64, unlisted: bool) {
+        if let Some(unit) = self.state().units.get_mut(&serial) {
+            unit.unlisted_when_busy = unlisted;
         }
     }
 
@@ -239,7 +249,7 @@ impl AirspyLibrary for MockLibrary {
         Ok(state
             .units
             .iter()
-            .filter(|(_, u)| u.present)
+            .filter(|(_, u)| u.present && !(u.busy_elsewhere && u.unlisted_when_busy))
             .map(|(&serial, _)| serial)
             .collect())
     }

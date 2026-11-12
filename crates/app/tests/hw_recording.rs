@@ -31,9 +31,7 @@ use swr_device::{
     DiscoverySettings, DriverSource, SubscriberSpec,
 };
 use swr_dsp::recording::{RecordingInfo, RecordingLimits, RecordingState, Recordings};
-use swr_sdr_hal::contract::{
-    AgcSetting, Decibels, DeviceSettings, GainMode, Hertz, SamplesPerSecond,
-};
+use swr_sdr_hal::contract::{AgcSetting, DeviceSettings, GainMode, Hertz, SamplesPerSecond};
 
 #[test]
 #[ignore = "hardware: airspy mini receiving the goes hrit band"]
@@ -76,7 +74,11 @@ fn hw_recording_of_the_goes_hrit_band_is_complete_and_lossless() {
                 frequency: Hertz(1_694_100_000),
                 sample_rate: SamplesPerSecond(3_000_000),
                 bandwidth: None,
-                gain: GainMode::Overall(Decibels(15.0)),
+                // The Airspy family has no overall gain: a mid-table preset.
+                gain: GainMode::Preset {
+                    name: "linearity".to_owned(),
+                    index: 10,
+                },
                 agc: AgcSetting::Off,
                 bias_tee: false,
                 format: SampleFormat::Cs16,

@@ -12,8 +12,7 @@
 //! `SWR_HW_DEVICE` is the serial of the unit (hexadecimal, as Discovery prints it) when more than
 //! one is connected; `SWR_HW_MODEL` (`Airspy R0/R2` or `Airspy Mini`) makes the identification
 //! test check that model. Two tests need the operator: `hw_airspy_unplug_while_streaming` (unplug the
-//! unit when asked) and `hw_airspy_busy_in_another_program` (start `airspy_rx` on the unit first and
-//! set `SWR_HW_BUSY=1`). Every run is recorded in the device document (equipment, firmware,
+//! unit when asked) and `hw_airspy_busy_in_another_program` (set `SWR_HW_BUSY_RX` to the path of `airspy_rx`; the test starts it). Every run is recorded in the device document (equipment, firmware,
 //! platform, date, result).
 
 #![cfg(feature = "driver-airspy")]
@@ -259,15 +258,33 @@ fn hw_airspy_unplug_while_streaming() {
     assert_eq!(device.disconnect(), Ok(()));
 }
 
+/// The unit is discovered while free, then another program (`airspy_rx`, the path in
+/// `SWR_HW_BUSY_RX`) takes it: on Windows the library then leaves it out of its list, and the driver
+/// tells "in use elsewhere" from "unplugged" by the serial it saw earlier in this process. A unit
+/// that was already busy when the process started cannot be told from an absent one.
 #[test]
-#[ignore = "hardware: airspy (operator runs airspy_rx on the unit, SWR_HW_BUSY=1)"]
+#[ignore = "hardware: airspy (SWR_HW_BUSY_RX is the path of airspy_rx)"]
 fn hw_airspy_busy_in_another_program() {
-    assert_eq!(
-        std::env::var("SWR_HW_BUSY").as_deref(),
-        Ok("1"),
-        "start airspy_rx on the unit and set SWR_HW_BUSY=1"
+    let rx = std::env::var("SWR_HW_BUSY_RX").expect("set SWR_HW_BUSY_RX to the path of airspy_rx");
+    let descriptor = unit();
+    let mut other = std::process::Command::new(rx)
+        .args(["-r", "NUL", "-f", "137.1", "-t", "0"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("airspy_rx starts");
+    std::thread::sleep(Duration::from_secs(3));
+    assert!(
+        other.try_wait().unwrap().is_none(),
+        "airspy_rx must be running on the unit"
     );
-    let result = entry().connect(&unit());
+    let result = entry().connect(&descriptor);
+    other.kill().unwrap();
+    let _ = other.wait();
     println!("connect while busy: {:?}", result.as_ref().err());
     assert_eq!(result.err(), Some(SdrHalError::DeviceBusy));
+    std::thread::sleep(Duration::from_secs(1));
+    entry()
+        .connect(&descriptor)
+        .expect("free again after airspy_rx ends");
 }

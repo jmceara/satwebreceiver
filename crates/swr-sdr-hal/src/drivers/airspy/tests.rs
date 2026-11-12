@@ -1112,3 +1112,38 @@ mod suite {
         run(UNRECOGNIZED, "unrecognized libairspy unit (mock library)");
     }
 }
+
+#[test]
+fn a_unit_seen_before_and_left_out_of_the_list_while_busy_is_in_use_elsewhere() {
+    let (driver, library) = driver();
+    assert_eq!(driver.discover().unwrap().len(), 1);
+    library.set_busy_elsewhere(SERIAL, true);
+    library.set_unlisted_when_busy(SERIAL, true);
+    assert_eq!(
+        Driver::connect(&driver, &unit(SERIAL)).err(),
+        Some(SdrHalError::DeviceBusy)
+    );
+    // A serial never seen stays "not found".
+    assert_eq!(
+        Driver::connect(&driver, &unit(99)).err(),
+        Some(SdrHalError::DeviceNotFound)
+    );
+}
+
+#[test]
+fn a_unit_lost_while_open_is_not_found_afterwards_not_busy() {
+    let (driver, library) = driver();
+    let mut device = connect(&driver);
+    device.configure(&settings(SampleFormat::Cs16)).unwrap();
+    let mut reader = device.start_stream().unwrap();
+    library.unplug(SERIAL);
+    assert_eq!(
+        read_cs16(reader.as_mut(), 10).err(),
+        Some(StreamError::Disconnected)
+    );
+    assert_eq!(device.disconnect(), Ok(()));
+    assert_eq!(
+        Driver::connect(&driver, &unit(SERIAL)).err(),
+        Some(SdrHalError::DeviceNotFound)
+    );
+}
