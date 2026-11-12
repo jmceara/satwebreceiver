@@ -161,6 +161,15 @@ describe('the field model', () => {
     expect(fromDraft(files, '[1]')).toEqual({ ok: false, reason: 'badJson' });
   });
 
+  it('edits the pipeline instances as a JSON object', () => {
+    const instances = field('pipelines.instances', { type: 'pipelineInstances' }, { default: {}, restartRequired: true });
+    const entries = { main: { plugin: 'catalog', pipeline: 'catalog-chain', source: { file: 'a.raw' }, autostart: true } };
+    expect(toDraft(instances, entries)).toBe(JSON.stringify(entries, null, 2));
+    expect(toDraft(instances, undefined)).toBe('{}');
+    expect(fromDraft(instances, JSON.stringify(entries))).toEqual({ ok: true, value: entries });
+    expect(fromDraft(instances, '[1]')).toEqual({ ok: false, reason: 'badJson' });
+  });
+
   it('compares plain JSON values', () => {
     expect(sameValue({ a: [1] }, { a: [1] })).toBe(true);
     expect(sameValue(1, '1')).toBe(false);

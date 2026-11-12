@@ -25,6 +25,7 @@ swr-logging.workspace = true
 swr-monitor.workspace = true
 swr-satellite.workspace = true
 swr-plugin.workspace = true
+swr-pipeline.workspace = true
 swr-dsp.workspace = true
 swr-auth.workspace = true
 

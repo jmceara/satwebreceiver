@@ -72,6 +72,12 @@ pub const ERROR_CODES: &[&str] = &[
     "pipeline.stage_unresponsive",
     "pipeline.data_errors",
     "pipeline.sink_refused",
+    "pipeline.unknown_instance",
+    "pipeline.instance_invalid",
+    "pipeline.instance_exists",
+    "pipeline.too_many_instances",
+    "pipeline.source_not_ready",
+    "pipeline.parameters_not_saved",
 ];
 
 /// Which identifier of a definition is invalid.

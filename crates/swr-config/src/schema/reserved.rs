@@ -18,8 +18,6 @@ reserved_section!(
     Security,
     /// `antenna` section (station and antenna alignment).
     Antenna,
-    /// `pipelines` section (reception pipelines).
-    Pipelines,
     /// `storage` section (retention and storage limits).
     Storage,
     /// `images` section (image products).

@@ -14,7 +14,7 @@ use crate::descriptor::{FieldDescriptor, FieldKind};
 use crate::loader::valid_host;
 use crate::schema::{
     General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
-    Processing, Satellites, Sdr, Settings, is_identifier, split_override_key,
+    Pipelines, Processing, Satellites, Sdr, Settings, is_identifier, split_override_key,
 };
 
 /// Checks every option present in the document. A missing option is valid (its default applies).
@@ -82,6 +82,7 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
         FieldKind::SatelliteFrequencyOverrides => check_frequency_overrides(field, value, report),
         FieldKind::SdrDevices => super::sdr::check_devices(field, value, report),
         FieldKind::SdrPlaybackFiles => super::sdr::check_playback_files(field, value, report),
+        FieldKind::PipelineInstances => super::pipelines::check_instances(field, value, report),
     }
 }
 
@@ -403,12 +404,17 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
                 .insert(key.clone(), value.as_u64()?);
         }
     }
+    let mut pipelines = Pipelines::default();
+    if let Some(value) = lookup(document, "pipelines.instances") {
+        pipelines.instances = crate::schema::instances_from_value(value)?;
+    }
     Some(Settings {
         general,
         network,
         interface,
         sdr,
         satellites,
+        pipelines,
         processing,
         ..defaults
     })

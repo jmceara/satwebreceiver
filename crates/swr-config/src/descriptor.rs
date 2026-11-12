@@ -54,6 +54,10 @@ pub enum FieldKind {
     /// whose values are objects (`path`, `format`, `sampleRate`, `frequencyHz`); shape and limits
     /// in `docs/operations/configuration.md`.
     SdrPlaybackFiles,
+    /// Pipeline instances (task 074): an object whose keys are instance names and whose values
+    /// are objects (`plugin`, `pipeline`, `source`, `satellite`, `parameters`, `autostart`); shape
+    /// and limits in `docs/operations/configuration.md`.
+    PipelineInstances,
 }
 
 impl FieldKind {
@@ -67,6 +71,7 @@ impl FieldKind {
                 | Self::SatelliteFrequencyOverrides
                 | Self::SdrDevices
                 | Self::SdrPlaybackFiles
+                | Self::PipelineInstances
         )
     }
 }
@@ -266,6 +271,19 @@ const SPECS: &[Spec] = &[
         ..Spec::new("sdr.devices", FieldKind::SdrDevices, "config.sdr.devices")
     },
     Spec {
+        // Read when the application starts; the instance manager writes the parameter values
+        // changed from the interface.
+        max_items: Some(crate::MAX_PIPELINE_INSTANCES),
+        max_length: Some(crate::MAX_IDENTIFIER_BYTES),
+        // Instances decide what is received.
+        affects_reception: true,
+        ..Spec::new(
+            "pipelines.instances",
+            FieldKind::PipelineInstances,
+            "config.pipelines.instances",
+        )
+    },
+    Spec {
         // Read by the composition root when it starts (the file source is configured once).
         max_items: Some(crate::MAX_PLAYBACK_FILES),
         max_length: Some(crate::MAX_PLAYBACK_PATH_BYTES),
@@ -406,7 +424,7 @@ mod tests {
         for field in fields() {
             assert_ne!(field.default, Value::Null, "{}", field.key);
             assert_eq!(field.description_key, format!("config.{}", field.key));
-            // Only the file sets the language, the satellite and the SDR options: no environment
+            // Only the file sets the language, the satellite, pipeline and SDR options: no environment
             // variable.
             assert!(
                 field
@@ -415,6 +433,7 @@ mod tests {
                     || field.key == "interface.language"
                     || field.key.starts_with("satellites.")
                     || field.key.starts_with("sdr.")
+                    || field.key.starts_with("pipelines.")
             );
             assert!(!field.secret, "{}", field.key);
         }

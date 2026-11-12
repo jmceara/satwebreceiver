@@ -183,7 +183,53 @@ stage failure) and reports it as `Ended`.
 `processing` subscription named `pipeline` of its device (`processingQueueCapacity`, stream started when
 needed); `PipelineService` stops every pipeline in the shutdown sequence with `DEFAULT_STOP_DEADLINE`, after
 the acquisition stopped ([threading.md](../architecture/threading.md#shutdown-order)), and logs each report
-(`Pipeline` category). The registry is created at startup; pipelines are created by tasks 168 and 074.
+(`Pipeline` category). The registry is created at startup; the instances of the configuration are added by `crates/app/src/instances.rs`
+(task 074): `manager(...)` turns `pipelines.instances` into instances, `rate_probe` reads the sample rate from the
+settings applied to the connected device, `persistence` writes changed values to
+`pipelines.instances.<name>.parameters` through `ConfigManager::apply` (retried on a stale revision), and
+`AutostartService` starts the instances marked `autostart` once their source is connected (up to two minutes), logging
+the reason of a failure and leaving the instance in `Error`. The satellite pipelines of task 168 are instances too.
+
+### Instances
+
+Task 074. `InstanceManager` (`src/instances.rs`) owns the life of the configured instances; the API and the
+autostart both go through it. It knows no JSON, no configuration file and no device: the composition root
+injects the sample rate of a source (`RateProbe`) and the persistence of changed values (`ValuesSink`).
+
+- **Definition.** An `InstanceSpec` (name, plugin, pipeline, source device identifier, satellite, parameter values,
+  `autostart`) names a pipeline of a plugin of the `PluginRegistry` (task 164). `add` checks what a start would
+  meet first: the plugin is usable, declares the pipeline, the definition validates (task 067), every stage and
+  parameter exists and the value suits its descriptor (task 069). A definition that fails is kept in `Error`
+  with `pipeline.instance_invalid` as `last_error`: the operator sees why and the application keeps running. A
+  whole number for a real parameter becomes a real.
+- **Start.** The instance is built when it starts, because the source rate is only known then
+  (`pipeline.source_not_ready` when the source is not connected and configured), put under a supervisor of
+  `Pipelines` and started. `Start` of a running instance is a success. A failure sets the instance to `Error`
+  with the failure as `last_error` and never aborts anything; a start that works clears it. A pipeline that ends at
+  the product sink is refused (`pipeline.sink_missing`): no sink exists before the product storage.
+- **Source ownership.** One pipeline per source (`Pipelines::create`). A second instance on the same source is
+  refused with `pipeline.source_in_use` naming the instance that holds it. The device itself is opened only by
+  `swr-device`; the instance holds its processing subscription.
+- **Stop and restart.** `stop` stops the pipeline within `DEFAULT_STOP_DEADLINE` and removes it from `Pipelines`,
+  which frees the source; the history of the run is kept and the state is `Stopped`. `restart` is a stop and a
+  start, so a changed definition or a non-live parameter takes effect. Stopping a stopped instance is a
+  success.
+- **Parameters.** `set_parameters` checks every value against its descriptor before anything changes
+  (`pipeline.unknown_stage`, `pipeline.unknown_parameter`, the value codes), refuses a parameter that is not
+  live while the instance runs (`pipeline.restart_required`), hands live values to the stages
+  (`ParameterControl`, applied at the next batch boundary), stores the values through the sink
+  (`pipeline.parameters_not_saved` if that fails, the values being already applied) and publishes a change.
+- **Views.** `InstanceView`: the definition, the state with its reason and `since`, the state of each stage, the
+  stages with their descriptors and current values (`InstanceStage`: `name`, `version` are `None` until the
+  instance was built once; nothing is invented), the last error and the state history. `changes()` publishes an
+  `InstanceChange` after every command and `transitions()` is the bus of the pipelines' state transitions; the
+  API publishes `pipelines.state` from both.
+
+Errors added to `ERROR_CODES`: `pipeline.unknown_instance`, `pipeline.instance_invalid`,
+`pipeline.instance_exists`, `pipeline.too_many_instances`, `pipeline.source_not_ready`,
+`pipeline.parameters_not_saved`. Tests: `tests/instances.rs` (invalid definitions kept in `Error`, start waiting
+for the source, stop and restart, the source owner named, parameters checked first, applied live or at the next
+start and stored, the buses, the autostart list).
 
 ### Overhead baseline
 
@@ -483,7 +529,7 @@ blocks per second) under 0.02 % of a core. Not measured on ARM64 yet (Phase 13).
 `pipeline.source_in_use`), the state codes of task 071 (`pipeline.no_input`, `pipeline.input_drops`,
 `pipeline.lock_lost`, `pipeline.illegal_transition`, `pipeline.not_implemented`, `pipeline.unsupported`,
 `pipeline.not_buildable`), the codes of task 072 (`pipeline.stage_panicked`, `pipeline.stage_unresponsive`,
-`pipeline.data_errors`, `pipeline.sink_refused`), checked unique across the workspace by `crates/app/tests/error_codes.rs`.
+`pipeline.data_errors`, `pipeline.sink_refused`) and the instance codes of task 074 (above), checked unique across the workspace by `crates/app/tests/error_codes.rs`.
 
 ## Tests
 

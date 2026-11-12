@@ -201,6 +201,9 @@ complete table of limits, timeouts and their effects is in
 `monitor.snapshot` (task 031): the monitoring snapshot; `Latest`, snapshot on subscription; data and
 rate in [swr-api.md](../modules/swr-api.md#monitoring).
 
+`pipelines.state` (task 074): the pipeline instances with their states; `Latest`, snapshot on subscription;
+data in [swr-api.md](../modules/swr-api.md#pipelines).
+
 #### `system.status`
 
 `system.status` (task 025): system state and uptime from the same source as

@@ -609,6 +609,15 @@ fn services(
     }
     // Internal plugins (task 164): registered explicitly, validated at startup.
     let plugins = crate::plugins::registry(&pipelines);
+    // The pipeline instances of the configuration (task 074); the API and the autostart both go
+    // through this manager.
+    let instances = crate::instances::manager(
+        Arc::clone(&plugins),
+        platform.profile(),
+        pipelines.clone(),
+        &connections,
+        configuration,
+    );
     let recording_service = RecordingService::new(
         recordings.clone(),
         connections.clone(),
@@ -622,6 +631,7 @@ fn services(
         Box::new(crate::pipelines::PipelineService::new(pipelines)),
         Box::new(ConnectionService::new(connections)),
         Box::new(recording_service),
+        Box::new(crate::instances::AutostartService::new(instances.clone())),
         api_server(
             plan,
             platform,
@@ -632,6 +642,7 @@ fn services(
             ApiResources {
                 recordings,
                 plugins,
+                instances,
             },
         ),
     ]
@@ -643,6 +654,8 @@ struct ApiResources {
     recordings: swr_dsp::recording::Recordings,
     /// The internal plugins (task 164).
     plugins: Arc<swr_plugin::PluginRegistry>,
+    /// The pipeline instances (task 074).
+    instances: swr_pipeline::InstanceManager,
 }
 
 /// Thread events waiting for the log; they are rare (a refused priority, a failure), and the
@@ -769,7 +782,8 @@ fn api_server(
     // the restart resource answers `unsupported` and the interface says so.
     .with_config(ConfigServices::new(Arc::clone(configuration), None))
     .with_satellites(satellite_manager())
-    .with_plugins(resources.plugins);
+    .with_plugins(resources.plugins)
+    .with_pipelines(resources.instances);
     Box::new(ApiServer::new(plan, context))
 }
 

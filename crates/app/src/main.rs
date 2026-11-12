@@ -5,6 +5,7 @@
 mod args;
 mod datadir;
 mod exit;
+mod instances;
 mod lifecycle;
 mod modules;
 mod panic_hook;

@@ -8,6 +8,15 @@ import type {
   ConfigSaved,
   ConfigSchema,
   ConfigValidation,
+  PipelineDetail,
+  PipelineLastError,
+  PipelineList,
+  PipelineParameter,
+  PipelineReason,
+  PipelineStage,
+  PipelineState,
+  PipelineSummary,
+  PipelineTransition,
   PluginDetail,
   PluginLink,
   PluginList,
@@ -30,6 +39,7 @@ import type {
   MonitorHistory,
   MonitorSnapshot,
   ServerMessage,
+  StandardStateName,
   StateInfo,
   SystemInfo,
   SystemStatusData,
@@ -236,6 +246,7 @@ const CONFIG_KIND_TYPES = [
   'satelliteFrequencyOverrides',
   'sdrDevices',
   'sdrPlaybackFiles',
+  'pipelineInstances',
 ];
 
 function isNumberOrNull(value: unknown): value is number | null {
@@ -577,4 +588,93 @@ export function isPluginDetail(value: unknown): value is PluginDetail {
   if (!isObject(value) || !isPluginSummary(value)) return false;
   const metadata: unknown = (value as Json)['metadata'];
   return metadata === null || isPluginMetadata(metadata);
+}
+
+function isPipelineReason(value: unknown): value is PipelineReason {
+  return (
+    isObject(value) &&
+    isText(value['code']) &&
+    isText(value['key']) &&
+    isTextOrNull(value['stage']) &&
+    (value['attempt'] === null || isCount(value['attempt']))
+  );
+}
+
+function isStandardStateName(value: unknown): value is StandardStateName {
+  return typeof value === 'string' && (STANDARD_STATE_NAMES as readonly string[]).includes(value);
+}
+
+function isPipelineState(value: unknown): value is PipelineState {
+  return (
+    isObject(value) &&
+    isStandardStateName(value['name']) &&
+    (value['reason'] === null || isPipelineReason(value['reason'])) &&
+    isText(value['since'])
+  );
+}
+
+function isPipelineLastError(value: unknown): value is PipelineLastError {
+  return isObject(value) && isText(value['code']) && isText(value['message']) && isText(value['time']);
+}
+
+function isPipelineSummary(value: unknown): value is PipelineSummary {
+  return (
+    isObject(value) &&
+    isText(value['name']) &&
+    isText(value['plugin']) &&
+    isText(value['pipeline']) &&
+    isText(value['source']) &&
+    isTextOrNull(value['satellite']) &&
+    typeof value['autostart'] === 'boolean' &&
+    isPipelineState(value['state']) &&
+    (value['lastError'] === null || isPipelineLastError(value['lastError']))
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/pipelines` (and of a `pipelines.state` message). */
+export function isPipelineList(value: unknown): value is PipelineList {
+  return isObject(value) && Array.isArray(value['instances']) && value['instances'].every(isPipelineSummary);
+}
+
+function isPipelineParameter(value: unknown): value is PipelineParameter {
+  if (!isPluginParameter(value)) return false;
+  const current: unknown = (value as unknown as Json)['value'];
+  return typeof current === 'boolean' || isFiniteNumber(current) || isText(current);
+}
+
+function isPipelineStage(value: unknown): value is PipelineStage {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isText(value['kind']) &&
+    isTextOrNull(value['name']) &&
+    isTextOrNull(value['version']) &&
+    (value['state'] === null || isPipelineState(value['state'])) &&
+    Array.isArray(value['parameters']) &&
+    value['parameters'].every(isPipelineParameter)
+  );
+}
+
+function isPipelineTransition(value: unknown): value is PipelineTransition {
+  return (
+    isObject(value) &&
+    isCount(value['sequence']) &&
+    isTextOrNull(value['stage']) &&
+    isStandardStateName(value['previous']) &&
+    isStandardStateName(value['next']) &&
+    (value['reason'] === null || isPipelineReason(value['reason'])) &&
+    isText(value['time'])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/pipelines/{name}` and of the commands. */
+export function isPipelineDetail(value: unknown): value is PipelineDetail {
+  if (!isObject(value) || !isPipelineSummary(value)) return false;
+  const { stages, history } = value;
+  return (
+    Array.isArray(stages) &&
+    stages.every(isPipelineStage) &&
+    Array.isArray(history) &&
+    history.every(isPipelineTransition)
+  );
 }

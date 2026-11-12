@@ -19,7 +19,7 @@ const MAX_SAMPLE_RATE: u64 = 1_000_000_000;
 /// Longest key echoed in a path, in characters.
 const MAX_KEY_CHARS: usize = 64;
 
-fn child(path: &str, key: &str) -> String {
+pub(super) fn child(path: &str, key: &str) -> String {
     format!(
         "{path}.{}",
         key.chars().take(MAX_KEY_CHARS).collect::<String>()
@@ -65,7 +65,7 @@ fn name_issue(path: &str, text: Option<&str>, value: &Value) -> Option<Validatio
 }
 
 /// An object; reports the keys it may not have.
-fn object<'a>(
+pub(super) fn object<'a>(
     path: &str,
     value: &'a Value,
     allowed: &[&str],
@@ -81,7 +81,7 @@ fn object<'a>(
     Some(map)
 }
 
-fn integer(
+pub(super) fn integer(
     path: &str,
     value: &Value,
     min: u64,
@@ -116,7 +116,7 @@ fn range(path: &str, min: u64, max: u64) -> ValidationIssue {
         .with("maximum", max)
 }
 
-fn boolean(path: &str, value: Option<&Value>, report: &mut ValidationReport) {
+pub(super) fn boolean(path: &str, value: Option<&Value>, report: &mut ValidationReport) {
     if let Some(value) = value
         && !value.is_boolean()
     {
@@ -124,7 +124,7 @@ fn boolean(path: &str, value: Option<&Value>, report: &mut ValidationReport) {
     }
 }
 
-fn required<'a>(
+pub(super) fn required<'a>(
     path: &str,
     map: &'a Map<String, Value>,
     key: &str,
@@ -161,7 +161,7 @@ pub(crate) fn check_devices(field: &FieldDescriptor, value: &Value, report: &mut
 }
 
 /// Whether `text` is a valid name of a declared raw file: letters, digits, `.`, `_` and `-`.
-fn is_playback_name(text: &str) -> bool {
+pub(super) fn is_playback_name(text: &str) -> bool {
     !text.is_empty()
         && text.len() <= MAX_PLAYBACK_NAME_BYTES
         && text

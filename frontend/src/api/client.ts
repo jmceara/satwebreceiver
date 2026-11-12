@@ -9,6 +9,8 @@ import {
   isConfigValidation,
   isMonitorHistory,
   isMonitorSnapshot,
+  isPipelineDetail,
+  isPipelineList,
   isPluginDetail,
   isPluginList,
   isRestartAccepted,
@@ -25,6 +27,10 @@ import type {
   ConfigValidation,
   MonitorHistory,
   MonitorSnapshot,
+  PipelineCommand,
+  PipelineDetail,
+  PipelineList,
+  PipelineParameterChange,
   PluginDetail,
   PluginList,
   RestartCapability,
@@ -121,6 +127,22 @@ export interface ApiClient {
   getPlugins: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PluginList>;
   /** `GET /api/v1/plugins/{id}`. */
   getPlugin: (id: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PluginDetail>;
+  /** `GET /api/v1/pipelines`. */
+  getPipelines: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PipelineList>;
+  /** `GET /api/v1/pipelines/{name}`. */
+  getPipeline: (name: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PipelineDetail>;
+  /** `POST /api/v1/pipelines/{name}/{start|stop|restart}`: the detail after the command. */
+  commandPipeline: (
+    name: string,
+    command: PipelineCommand,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<PipelineDetail>;
+  /** `PUT /api/v1/pipelines/{name}/parameters`: the detail after the change. */
+  changePipelineParameters: (
+    name: string,
+    changes: readonly PipelineParameterChange[],
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<PipelineDetail>;
   /** `GET /api/v1/monitor/history/{name}`. */
   getMonitorHistory: (
     name: string,
@@ -225,6 +247,20 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     getPlugins: (requestOptions) => request('/api/v1/plugins', isPluginList, requestOptions),
     getPlugin: (id, requestOptions) =>
       request(`/api/v1/plugins/${encodeURIComponent(id)}`, isPluginDetail, requestOptions),
+    getPipelines: (requestOptions) => request('/api/v1/pipelines', isPipelineList, requestOptions),
+    getPipeline: (name, requestOptions) =>
+      request(`/api/v1/pipelines/${encodeURIComponent(name)}`, isPipelineDetail, requestOptions),
+    commandPipeline: (name, command, requestOptions) =>
+      request(`/api/v1/pipelines/${encodeURIComponent(name)}/${command}`, isPipelineDetail, {
+        ...requestOptions,
+        method: 'POST',
+      }),
+    changePipelineParameters: (name, changes, requestOptions) =>
+      request(`/api/v1/pipelines/${encodeURIComponent(name)}/parameters`, isPipelineDetail, {
+        ...requestOptions,
+        method: 'PUT',
+        body: { changes },
+      }),
     getMonitorSnapshot: (requestOptions) =>
       request('/api/v1/monitor/snapshot', isMonitorSnapshot, requestOptions),
     getMonitorHistory: (name, requestOptions) =>

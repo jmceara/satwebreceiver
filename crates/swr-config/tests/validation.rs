@@ -1142,3 +1142,54 @@ fn the_bias_tee_choice_of_a_device_is_a_boolean_that_defaults_to_off() {
         issue_code::INVALID_TYPE
     );
 }
+
+// ---- pipelines section (task 074) -----------------------------------------------------------
+
+#[test]
+fn pipeline_instances_are_typed_and_round_trip() {
+    let document = json!({
+        "schemaVersion": 1,
+        "pipelines": { "instances": {
+            "main": {
+                "plugin": "example", "pipeline": "chain", "satellite": "sat-a",
+                "source": { "device": "airspy:sn:A1" },
+                "parameters": { "filter": { "passband_hz": 50000.0, "taps": 31 } },
+                "autostart": true
+            },
+            "replay": {
+                "plugin": "p", "pipeline": "q", "satellite": null,
+                "source": { "file": "noaa19.raw" }, "parameters": {}, "autostart": false
+            }
+        } }
+    });
+    let valid = validator().validate(&document).unwrap();
+    let goes = &valid.settings.pipelines.instances["main"];
+    assert!(goes.autostart);
+    assert_eq!(goes.source.device_id(), "airspy:sn:A1");
+    assert_eq!(
+        valid.settings.pipelines.instances["replay"]
+            .source
+            .device_id(),
+        "file:sn:noaa19.raw"
+    );
+    assert_eq!(
+        valid.settings.to_value().unwrap()["pipelines"],
+        document["pipelines"]
+    );
+    let report = report_of(&json!({ "pipelines": { "instances": {
+        "a": { "plugin": "p", "pipeline": "q", "source": { "device": "bad" } },
+        "b": { "plugin": "p" }
+    } } }));
+    assert_eq!(
+        code_at(&report, "pipelines.instances.a.source.device"),
+        issue_code::INVALID_FORMAT
+    );
+    assert_eq!(
+        code_at(&report, "pipelines.instances.b.pipeline"),
+        issue_code::INVALID_TYPE
+    );
+    assert_eq!(
+        code_at(&report, "pipelines.instances.b.source"),
+        issue_code::INVALID_TYPE
+    );
+}

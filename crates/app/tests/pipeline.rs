@@ -283,7 +283,10 @@ fn a_recorded_iq_file_is_processed_to_the_end_and_the_pipeline_stops_cleanly() {
         Some(swr_monitor::Value::Integer(0))
     );
     assert_eq!(
-        reading(pipeline_metrics::known_name(swr_plugin::WellKnown::PacketsReceived)).value,
+        reading(pipeline_metrics::known_name(
+            swr_plugin::WellKnown::PacketsReceived
+        ))
+        .value,
         None
     );
     let stopped = pipelines.shutdown_all(Duration::from_secs(10));

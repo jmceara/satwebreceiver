@@ -145,7 +145,7 @@ enum Kind {
     },
 }
 
-fn value(value: &ParameterValue) -> Value {
+pub(crate) fn value(value: &ParameterValue) -> Value {
     match value {
         ParameterValue::Bool(b) => Value::from(*b),
         ParameterValue::Integer(i) => Value::from(*i),
@@ -156,7 +156,7 @@ fn value(value: &ParameterValue) -> Value {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Parameter {
+pub(crate) struct Parameter {
     key: String,
     kind: Kind,
     unit: Option<String>,

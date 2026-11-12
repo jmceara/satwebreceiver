@@ -89,6 +89,20 @@
     "plugin": {
       "unknown_plugin": "That plugin does not exist.",
       "invalid_identifier": "The plugin name is not valid."
+    },
+    "pipeline": {
+      "unknown_instance": "That pipeline instance does not exist.",
+      "instance_invalid": "The definition of this instance is not valid. Check the configuration.",
+      "source_not_ready": "The source of this instance is not ready. Check the device and try again.",
+      "source_in_use": "The source is already used by another instance.",
+      "restart_required": "This parameter cannot change while the instance runs. Stop it, change it and start it again.",
+      "parameter_range": "The value is outside the allowed range.",
+      "parameter_type": "The value has the wrong type for this parameter.",
+      "parameter_choice": "The value is not one of the allowed choices.",
+      "parameter_text": "The text is not valid for this parameter.",
+      "unknown_parameter": "That parameter does not exist.",
+      "unknown_stage": "That stage does not exist.",
+      "parameters_not_saved": "The change was applied but could not be saved to the configuration."
     }
   },
   "pages": {
@@ -261,6 +275,9 @@
     "satellites": {
       "selection": "Active satellite per pipeline",
       "frequencyOverrides": "Satellite frequency overrides"
+    },
+    "pipelines": {
+      "instances": "Pipeline instances"
     }
   },
   "config": {
@@ -291,6 +308,9 @@
     "satellites": {
       "selection": "The satellite profile used by each pipeline, one pipeline=profile per line. The Satellite Manager changes it for you.",
       "frequencyOverrides": "Replaces the verified frequency of one transmission of a profile, one profile/transmission=hertz per line. Shown as an override, never as verified data."
+    },
+    "pipelines": {
+      "instances": "Pipeline instances as JSON, by instance name: plugin, pipeline, source (a device or a raw IQ file), satellite, parameters and autostart. Read at startup."
     }
   },
   "configIssue": {
@@ -456,6 +476,78 @@
       "invalid_parameter": "A configuration parameter is not valid.",
       "missing_dependency": "A plugin it needs is not available.",
       "unsupported_platform": "It does not run on this platform."
+    }
+  },
+  "pipelines": {
+    "intro": "Pipeline instances declared in the configuration: their state, stages and parameters, and the commands to start, stop and restart them.",
+    "working": "Working…",
+    "listTitle": "Instances",
+    "listLabel": "Pipeline instances",
+    "open": "Show details of instance {name}",
+    "emptyTitle": "No pipeline instance is configured",
+    "emptyText": "Instances are declared in the configuration, under pipelines.instances in satwebreceiver.json. Nothing is listed as an example.",
+    "chain": "{plugin} / {pipeline}",
+    "source": "Source",
+    "satellite": "Satellite",
+    "noSatellite": "none",
+    "autostart": "Autostart",
+    "manualStart": "Manual start",
+    "noReason": "No reason reported",
+    "liveOff": "Live updates are not connected. The list refreshes after each action.",
+    "lastErrorTitle": "Last error",
+    "lastErrorAt": "at {time}",
+    "sourceInUse": "The source is already used by another instance: {message}",
+    "detailTitle": "Instance {name}",
+    "since": "since {time}",
+    "actionsLabel": "Commands",
+    "start": "Start",
+    "stop": "Stop",
+    "restart": "Restart",
+    "done": {
+      "start": "The instance was started.",
+      "stop": "The instance was stopped.",
+      "restart": "The instance was restarted."
+    },
+    "commandFailed": "The command failed",
+    "saveFailed": "The parameters were not saved",
+    "stages": "Stages",
+    "noStages": "This instance has no stage.",
+    "stageId": "Stage",
+    "stageKind": "Kind",
+    "stageName": "Name and version",
+    "stageState": "State",
+    "notBuilt": "not built yet",
+    "noStageState": "No state yet",
+    "parameters": "Parameters",
+    "parametersOf": "Parameters of stage {stage}",
+    "noParameters": "This stage has no parameter.",
+    "save": "Save parameters",
+    "saved": "The parameters were saved.",
+    "changes": "Unsaved changes: {count}",
+    "afterRestart": "Applies after a restart",
+    "locked": "It cannot change while the instance runs.",
+    "range": "Enter a value from {min} to {max}.",
+    "notNumber": "Enter a number.",
+    "notWhole": "Enter a whole number.",
+    "history": "State history",
+    "historyEmpty": "No state change was recorded in this run.",
+    "historyLabel": "State changes, newest first",
+    "wholePipeline": "pipeline",
+    "reason": {
+      "noInput": "The source delivers no input.",
+      "inputDrops": "The input is losing samples.",
+      "lockLost": "The source lost its lock.",
+      "dataErrors": "Stage {stage} reports data errors.",
+      "sinkRefused": "The output refused data.",
+      "recovering": "Recovering stage {stage} (attempt {attempt}).",
+      "recoveryExhausted": "Stage {stage} could not be recovered.",
+      "stageUnresponsive": "Stage {stage} stopped responding.",
+      "stageFailed": "Stage {stage} failed.",
+      "startFailed": "The pipeline could not be started.",
+      "stagesLost": "The stages of the pipeline were lost.",
+      "notImplemented": "This pipeline is not implemented.",
+      "unsupported": "This pipeline is not supported by this hardware or platform.",
+      "buildFailed": "The pipeline could not be built from its definition."
     }
   }
 }

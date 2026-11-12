@@ -149,7 +149,7 @@ loading:
 
 `fields()` (and `field(key)`) return a `FieldDescriptor` per option, in schema order: `key`, `kind`
 (`boolean`, `integer`, `path`, `enumeration` with its values, `ipAddress`, `networkList`,
-`hostNameList`, `satelliteSelection` (object of pipeline identifier to profile identifier), `satelliteFrequencyOverrides` (object of `<profile>/<transmission>` to hertz), `sdrPlaybackFiles` (object of file name to raw-file entry, task 198), `sdrDevices` (object of device identifier to device entry; `FieldKind::is_map` tells the kinds that are objects edited as a whole), `profileOverrides`: an object of profile parameters whose keys, units and limits are
+`hostNameList`, `satelliteSelection` (object of pipeline identifier to profile identifier), `satelliteFrequencyOverrides` (object of `<profile>/<transmission>` to hertz), `sdrPlaybackFiles` (object of file name to raw-file entry, task 198), `pipelineInstances` (object of instance name to instance entry, task 074), `sdrDevices` (object of device identifier to device entry; `FieldKind::is_map` tells the kinds that are objects edited as a whole), `profileOverrides`: an object of profile parameters whose keys, units and limits are
 those of `swr_core::Parameter`, reported with the profile by `GET /api/v1/system/platform`), `default` (taken from `Settings::default()`), `minimum`, `maximum`, `maxLength`,
 `maxItems`, `unit`, `restartRequired`, `affectsReception`, `environment` and `descriptionKey`
 (`config.<section>.<option>`, translated by the interface in task 034). Serializable as JSON
@@ -318,6 +318,21 @@ most 128 bytes), path of at most 4096 bytes, `format` one of `SAMPLE_FORMATS`, s
 Additive: the schema version stays 1. The path confinement stays in the HAL; the composition root logs a
 declared file outside the allowed directories once. Shape for the operator:
 [configuration.md](../operations/configuration.md#raw-playback-files).
+
+Task 074 gives the `pipelines` section its first option, `pipelines.instances`
+(`BTreeMap<String, PipelineInstance>`, at most `MAX_PIPELINE_INSTANCES` = 32, `restartRequired`,
+`affectsReception`; descriptor kind `pipelineInstances`, a map kind): `PipelineInstance { plugin, pipeline,
+source: PipelineSource, satellite: Option<String>, parameters, autostart }`, `PipelineSource::Device(id)` or
+`File(name)` (written as `{"device": ...}` or `{"file": ...}`; `device_id()` gives the device identifier, `file:sn:<name>`
+for a file), parameter values `PipelineParameter` (bool, integer, real as `Real`, text) by stage and key. Rules
+(`src/validation/pipelines.rs`): the instance name, plugin, pipeline and satellite are identifiers
+(`is_identifier`), the source has exactly one key with a device identifier or a file name, stage identifiers
+and keys are lowercase names of at most 64 bytes, at most 64 stages and 64 values per stage, text values of at
+most 256 bytes, unknown options refused; problems at `pipelines.instances.<name>.<option>`. The loader and the
+typed builder share `instances_from_value`. Whether the plugin, the pipeline and the values exist is checked by
+the instance manager ([swr-pipeline.md](swr-pipeline.md#instances)), which knows the plugins: this crate does
+not. Additive; the schema version stays 1. Shape for the operator:
+[configuration.md](../operations/configuration.md#pipeline-instances).
 
 ## Configuration screen support (task 034)
 

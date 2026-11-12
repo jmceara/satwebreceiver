@@ -136,6 +136,7 @@ struct Inner {
     satellites: Option<Arc<SatelliteManager>>,
     plugins: Option<Arc<PluginRegistry>>,
     recordings: Option<swr_dsp::recording::Recordings>,
+    pipelines: Option<swr_pipeline::InstanceManager>,
 }
 
 impl ApiContext {
@@ -176,6 +177,7 @@ impl ApiContext {
                 satellites: None,
                 plugins: None,
                 recordings: None,
+                pipelines: None,
             }),
         }
     }
@@ -280,6 +282,17 @@ impl ApiContext {
     #[must_use]
     pub fn with_recordings(self, recordings: swr_dsp::recording::Recordings) -> Self {
         self.rebuild(|inner| inner.recordings = Some(recordings))
+    }
+
+    /// The same with the pipeline instances (task 074): without them the pipeline resources
+    /// answer `api.not_implemented`.
+    #[must_use]
+    pub fn with_pipelines(self, pipelines: swr_pipeline::InstanceManager) -> Self {
+        self.rebuild(|inner| inner.pipelines = Some(pipelines))
+    }
+
+    pub(crate) fn pipelines(&self) -> Option<&swr_pipeline::InstanceManager> {
+        self.inner.pipelines.as_ref()
     }
 
     pub(crate) fn recordings(&self) -> Option<&swr_dsp::recording::Recordings> {

@@ -1,0 +1,95 @@
+{
+  "autostart": true,
+  "history": [],
+  "lastError": null,
+  "name": "main",
+  "pipeline": "catalog-chain",
+  "plugin": "catalog",
+  "satellite": "test-satellite",
+  "source": "file:sn:one",
+  "stages": [
+    {
+      "id": "convert",
+      "kind": "engine.convert",
+      "name": null,
+      "parameters": [],
+      "state": null,
+      "version": null
+    },
+    {
+      "id": "shift",
+      "kind": "engine.frequency_shift",
+      "name": null,
+      "parameters": [
+        {
+          "default": 0.0,
+          "descriptionKey": "stage.engine.frequency_shift.shift_hz",
+          "key": "shift_hz",
+          "kind": {
+            "max": 500000000.0,
+            "min": -500000000.0,
+            "type": "float"
+          },
+          "live": true,
+          "unit": "Hz",
+          "value": 0.0
+        }
+      ],
+      "state": null,
+      "version": null
+    },
+    {
+      "id": "filter",
+      "kind": "engine.lowpass",
+      "name": null,
+      "parameters": [
+        {
+          "default": 400000.0,
+          "descriptionKey": "stage.engine.lowpass.passband_hz",
+          "key": "passband_hz",
+          "kind": {
+            "max": 500000000.0,
+            "min": 0.0,
+            "type": "float"
+          },
+          "live": false,
+          "unit": "Hz",
+          "value": 400000.0
+        },
+        {
+          "default": 100000.0,
+          "descriptionKey": "stage.engine.lowpass.transition_hz",
+          "key": "transition_hz",
+          "kind": {
+            "max": 500000000.0,
+            "min": 1.0,
+            "type": "float"
+          },
+          "live": false,
+          "unit": "Hz",
+          "value": 100000.0
+        },
+        {
+          "default": 60.0,
+          "descriptionKey": "stage.engine.lowpass.attenuation_db",
+          "key": "attenuation_db",
+          "kind": {
+            "max": 150.0,
+            "min": 21.0,
+            "type": "float"
+          },
+          "live": false,
+          "unit": "dB",
+          "value": 60.0
+        }
+      ],
+      "state": null,
+      "version": null
+    }
+  ],
+  "state": {
+    "name": "Available",
+    "reason": null,
+    "since": "<time>"
+  }
+}

@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Pipeline instances at the composition root (task 074): the `pipelines.instances` option of the
+//! configuration becomes the instances of the manager, the sample rate of a source is read from
+//! the connection manager, parameter values changed from the interface are stored through the
+//! configuration manager, and the instances marked `autostart` are started once their source is
+//! connected, so that reception runs unattended from `satwebreceiver.json` alone. A failure to
+//! start is logged with its reason and leaves the instance in `Error`; it never stops the
+//! application.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use swr_config::{ConfigError, ConfigManager, PipelineInstance, PipelineParameter, Real};
+use swr_core::{PerformanceProfile, Service, ServiceError, ShutdownSignal};
+use swr_device::{ConnectionManager, DeviceId, Lifecycle};
+use swr_pipeline::{
+    InstanceManager, InstanceSpec, Pipelines, RateProbe, StageRegistry, StageValues, ValuesSink,
+};
+use swr_plugin::{ParameterValue, PluginRegistry};
+
+/// Longest wait, at startup, for the source of an `autostart` instance to be connected.
+const STARTUP_WAIT: Duration = Duration::from_secs(120);
+/// Interval of the checks while waiting.
+const STARTUP_POLL: Duration = Duration::from_millis(250);
+/// Attempts to store changed values when the configuration keeps changing.
+const SAVE_ATTEMPTS: usize = 5;
+
+fn value_of(parameter: &PipelineParameter) -> ParameterValue {
+    match parameter {
+        PipelineParameter::Bool(b) => ParameterValue::Bool(*b),
+        PipelineParameter::Integer(i) => ParameterValue::Integer(*i),
+        PipelineParameter::Float(r) => ParameterValue::Float(r.0),
+        PipelineParameter::Text(t) => ParameterValue::Text(t.clone()),
+    }
+}
+
+fn parameter_of(value: &ParameterValue) -> PipelineParameter {
+    match value {
+        ParameterValue::Bool(b) => PipelineParameter::Bool(*b),
+        ParameterValue::Integer(i) => PipelineParameter::Integer(*i),
+        ParameterValue::Float(f) => PipelineParameter::Float(Real(*f)),
+        ParameterValue::Text(t) => PipelineParameter::Text(t.clone()),
+    }
+}
+
+/// The instance of the manager that a configured entry describes.
+#[must_use]
+pub fn spec_of(name: &str, instance: &PipelineInstance) -> InstanceSpec {
+    InstanceSpec {
+        name: name.to_owned(),
+        plugin: instance.plugin.clone(),
+        pipeline: instance.pipeline.clone(),
+        source: instance.source.device_id(),
+        satellite: instance.satellite.clone(),
+        parameters: instance
+            .parameters
+            .iter()
+            .map(|(stage, values)| {
+                (
+                    stage.clone(),
+                    values
+                        .iter()
+                        .map(|(key, value)| (key.clone(), value_of(value)))
+                        .collect(),
+                )
+            })
+            .collect(),
+        autostart: instance.autostart,
+    }
+}
+
+fn stored_parameters(
+    values: &StageValues,
+) -> BTreeMap<String, BTreeMap<String, PipelineParameter>> {
+    values
+        .iter()
+        .map(|(stage, values)| {
+            (
+                stage.clone(),
+                values
+                    .iter()
+                    .map(|(key, value)| (key.clone(), parameter_of(value)))
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+/// The sample rate of a source: that of the settings applied to its device, once the device is
+/// connected.
+pub fn rate_probe(connections: ConnectionManager) -> RateProbe {
+    Arc::new(move |device: &str| {
+        let id = DeviceId::parse(device)?;
+        let state = connections.state(&id)?;
+        if !matches!(state.lifecycle, Lifecycle::Connected | Lifecycle::Streaming) {
+            return None;
+        }
+        let settings = connections.status(&id)?.settings?;
+        #[allow(clippy::cast_precision_loss)] // sample rates are far below 2^53
+        Some(settings.sample_rate.0 as f64)
+    })
+}
+
+/// Stores changed parameter values in `pipelines.instances.<name>.parameters`, atomically through
+/// the configuration manager (retried when the revision is stale).
+pub fn persistence(config: Arc<ConfigManager>) -> ValuesSink {
+    Arc::new(move |name: &str, values: &StageValues| {
+        for _ in 0..SAVE_ATTEMPTS {
+            let snapshot = config.snapshot();
+            let mut document = snapshot.settings().clone();
+            let Some(entry) = document.pipelines.instances.get_mut(name) else {
+                // Not a configured instance: nothing to store.
+                return Ok(());
+            };
+            let stored = stored_parameters(values);
+            if entry.parameters == stored {
+                return Ok(());
+            }
+            entry.parameters = stored;
+            match config.apply(snapshot.revision(), document) {
+                Ok(_) => return Ok(()),
+                Err(ConfigError::StaleRevision { .. }) => {}
+                Err(error) => {
+                    return Err(format!(
+                        "the configuration was not written ({})",
+                        error.code()
+                    ));
+                }
+            }
+        }
+        Err("the configuration kept changing".to_owned())
+    })
+}
+
+/// The manager of the application, holding the instances of the configuration. An instance the
+/// plugins cannot support is logged and kept in `Error` (the manager records why).
+pub fn manager(
+    plugins: Arc<PluginRegistry>,
+    profile: &PerformanceProfile,
+    pipelines: Pipelines,
+    connections: &ConnectionManager,
+    configuration: &Arc<ConfigManager>,
+) -> InstanceManager {
+    let manager = InstanceManager::new(
+        plugins,
+        StageRegistry::with_catalog(),
+        profile.clone(),
+        pipelines,
+        rate_probe(connections.clone()),
+    )
+    .with_persistence(persistence(Arc::clone(configuration)));
+    for (name, instance) in &configuration.startup().pipelines.instances {
+        let spec = spec_of(name, instance);
+        if let Err(error) = manager.add(spec) {
+            swr_logging::pipeline!(
+                warn,
+                instance = name.as_str(),
+                code = error.code,
+                "the pipeline instance is not available: {error}"
+            );
+            continue;
+        }
+        if let Ok(view) = manager.view(name)
+            && let Some(failure) = &view.last_error
+        {
+            swr_logging::pipeline!(
+                warn,
+                instance = name.as_str(),
+                code = failure.code.as_str(),
+                "the pipeline instance cannot be used: {}",
+                failure.message
+            );
+        }
+    }
+    manager
+}
+
+/// Starts the instances marked `autostart` once their source is connected.
+pub struct AutostartService {
+    manager: InstanceManager,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl AutostartService {
+    /// A service over `manager`.
+    #[must_use]
+    pub fn new(manager: InstanceManager) -> Self {
+        Self {
+            manager,
+            thread: None,
+        }
+    }
+}
+
+fn start_instance(manager: &InstanceManager, name: &str) {
+    match manager.start(name) {
+        Ok(()) => swr_logging::pipeline!(
+            info,
+            instance = name,
+            "pipeline instance started at startup"
+        ),
+        Err(error) => swr_logging::pipeline!(
+            warn,
+            instance = name,
+            code = error.code,
+            "the pipeline instance did not start at startup: {error}"
+        ),
+    }
+}
+
+impl Service for AutostartService {
+    fn name(&self) -> &'static str {
+        "pipeline-autostart"
+    }
+
+    fn start(&mut self, shutdown: ShutdownSignal) -> Result<(), ServiceError> {
+        let mut pending = self.manager.autostart();
+        if pending.is_empty() {
+            return Ok(());
+        }
+        let manager = self.manager.clone();
+        let handle = thread::Builder::new()
+            .name("swr-pipeline-start".to_owned())
+            .spawn(move || {
+                let deadline = Instant::now() + STARTUP_WAIT;
+                while !pending.is_empty() && !shutdown.is_triggered() {
+                    pending.retain(|name| {
+                        if manager.source_ready(name) {
+                            start_instance(&manager, name);
+                            false
+                        } else {
+                            true
+                        }
+                    });
+                    if Instant::now() >= deadline {
+                        // The start records why the instance cannot run: the source is not ready.
+                        for name in &pending {
+                            start_instance(&manager, name);
+                        }
+                        break;
+                    }
+                    thread::sleep(STARTUP_POLL);
+                }
+            })
+            .map_err(|e| ServiceError::new(format!("pipeline startup thread: {e}")))?;
+        self.thread = Some(handle);
+        Ok(())
+    }
+
+    fn stop(&mut self) {
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use swr_config::{PipelineSource, Settings, Validator};
+    use swr_core::EventBus;
+
+    use super::*;
+
+    fn configured() -> PipelineInstance {
+        PipelineInstance {
+            plugin: "p".to_owned(),
+            pipeline: "q".to_owned(),
+            source: PipelineSource::File("noaa19.raw".to_owned()),
+            satellite: Some("noaa-19".to_owned()),
+            parameters: BTreeMap::from([(
+                "filter".to_owned(),
+                BTreeMap::from([
+                    (
+                        "passband_hz".to_owned(),
+                        PipelineParameter::Float(Real(50_000.0)),
+                    ),
+                    ("taps".to_owned(), PipelineParameter::Integer(31)),
+                    ("fast".to_owned(), PipelineParameter::Bool(true)),
+                    ("mode".to_owned(), PipelineParameter::Text("a".to_owned())),
+                ]),
+            )]),
+            autostart: true,
+        }
+    }
+
+    #[test]
+    fn a_configured_instance_becomes_a_spec_and_its_values_round_trip() {
+        let spec = spec_of("replay", &configured());
+        assert_eq!(spec.name, "replay");
+        assert_eq!(spec.source, "file:sn:noaa19.raw");
+        assert!(spec.autostart);
+        assert_eq!(
+            spec.parameters["filter"]["passband_hz"],
+            ParameterValue::Float(50_000.0)
+        );
+        assert_eq!(stored_parameters(&spec.parameters), configured().parameters);
+    }
+
+    #[test]
+    fn changed_values_are_stored_in_the_configuration_and_only_for_a_configured_instance() {
+        let mut settings = Settings::default();
+        settings
+            .pipelines
+            .instances
+            .insert("replay".to_owned(), configured());
+        let config = Arc::new(ConfigManager::with_validator(
+            settings,
+            EventBus::new(),
+            Validator::default(),
+        ));
+        let sink = persistence(Arc::clone(&config));
+        let mut values = StageValues::new();
+        values
+            .entry("filter".to_owned())
+            .or_default()
+            .insert("passband_hz".to_owned(), ParameterValue::Float(40_000.0));
+        sink("replay", &values).unwrap();
+        let snapshot = config.snapshot();
+        let stored = &snapshot.settings().pipelines.instances["replay"].parameters;
+        assert_eq!(
+            stored["filter"]["passband_hz"],
+            PipelineParameter::Float(Real(40_000.0))
+        );
+        // The same values again write nothing.
+        let revision = config.snapshot().revision();
+        sink("replay", &values).unwrap();
+        assert_eq!(config.snapshot().revision(), revision);
+        // An instance that is not in the configuration has nothing to store.
+        sink("elsewhere", &values).unwrap();
+        assert_eq!(config.snapshot().revision(), revision);
+    }
+}

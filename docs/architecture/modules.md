@@ -115,7 +115,8 @@ the configuration. Events: active satellite changed.
 **`swr-pipeline`** — Provides: the pipeline graph model and the definition validator (task 067),
 assembly of a pipeline from a satellite profile and a plugin's stages, execution on the signal and
 decode segments, start/stop, states, per-stage metrics, error isolation and restart, product output
-as product descriptors through the injected product sink ([pipelines.md](pipelines.md)). Receives: a
+as product descriptors through the injected product sink ([pipelines.md](pipelines.md)), the instance
+manager that starts, stops and parameterizes the configured pipelines (task 074). Receives: a
 subscription to the acquisition of a device (the processing queue) and the selected profile,
 injected by the composition root. Events: pipeline state, product completed.
 

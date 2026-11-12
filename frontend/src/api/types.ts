@@ -178,7 +178,8 @@ export type ConfigFieldKind =
         | 'satelliteSelection'
         | 'satelliteFrequencyOverrides'
         | 'sdrDevices'
-        | 'sdrPlaybackFiles';
+        | 'sdrPlaybackFiles'
+        | 'pipelineInstances';
     }
   | { type: 'enumeration'; values: string[] };
 
@@ -430,3 +431,91 @@ export interface PluginMetadata {
 export interface PluginDetail extends PluginSummary {
   metadata: PluginMetadata | null;
 }
+
+/** Name of the channel that carries the state of every pipeline instance. */
+export const PIPELINES_CHANNEL = 'pipelines.state';
+
+/** Why an instance or a stage is in a state: a translation key plus the values it mentions. */
+export interface PipelineReason {
+  /** Stable machine-readable code. */
+  code: string;
+  /** Translation key of the text, for example `pipelines.reason.noInput`. */
+  key: string;
+  stage: string | null;
+  attempt: number | null;
+}
+
+/** A standard state of an instance or a stage with its reason and the moment it was entered. */
+export interface PipelineState {
+  name: StandardStateName;
+  reason: PipelineReason | null;
+  /** RFC 3339, UTC. */
+  since: string;
+}
+
+/** The last failure of an instance. `message` is a technical text in English. */
+export interface PipelineLastError {
+  code: string;
+  message: string;
+  time: string;
+}
+
+/** An instance as the list shows it. */
+export interface PipelineSummary {
+  name: string;
+  plugin: string;
+  pipeline: string;
+  /** Identifier of the device the instance reads from. */
+  source: string;
+  satellite: string | null;
+  autostart: boolean;
+  state: PipelineState;
+  lastError: PipelineLastError | null;
+}
+
+/** Body of `GET /api/v1/pipelines` and data of the `pipelines.state` channel. */
+export interface PipelineList {
+  instances: PipelineSummary[];
+}
+
+/** A parameter of a stage: its descriptor and the value in effect. */
+export interface PipelineParameter extends PluginParameter {
+  value: boolean | number | string;
+}
+
+export interface PipelineStage {
+  id: string;
+  kind: string;
+  /** `null` until the instance was started once. */
+  name: string | null;
+  version: string | null;
+  state: PipelineState | null;
+  parameters: PipelineParameter[];
+}
+
+/** One change of state of the instance or of one of its stages. */
+export interface PipelineTransition {
+  sequence: number;
+  /** `null` for the pipeline as a whole. */
+  stage: string | null;
+  previous: StandardStateName;
+  next: StandardStateName;
+  reason: PipelineReason | null;
+  time: string;
+}
+
+/** Body of `GET /api/v1/pipelines/{name}` and of every command on an instance. */
+export interface PipelineDetail extends PipelineSummary {
+  stages: PipelineStage[];
+  history: PipelineTransition[];
+}
+
+/** One change of a parameter value, as `PUT /api/v1/pipelines/{name}/parameters` takes it. */
+export interface PipelineParameterChange {
+  stage: string;
+  key: string;
+  value: boolean | number | string;
+}
+
+/** The commands an instance accepts. */
+export type PipelineCommand = 'start' | 'stop' | 'restart';

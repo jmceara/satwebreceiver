@@ -22,7 +22,7 @@ export type {
   SocketLike,
   SocketSubscriber,
 } from './socket';
-export { MONITOR_CHANNEL, PROVENANCES, SYSTEM_STATUS_CHANNEL } from './types';
+export { MONITOR_CHANNEL, PIPELINES_CHANNEL, PROVENANCES, SYSTEM_STATUS_CHANNEL } from './types';
 export type {
   ApiErrorBody,
   ChannelEvent,
@@ -36,6 +36,11 @@ export type {
   Measurement,
   MonitorHistory,
   MonitorSnapshot,
+  PipelineCommand,
+  PipelineDetail,
+  PipelineList,
+  PipelineParameterChange,
+  PipelineSummary,
   PluginDetail,
   PluginList,
   PluginMetadata,

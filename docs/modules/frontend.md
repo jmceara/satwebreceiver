@@ -8,7 +8,7 @@ only the Web API and never reads files of the backend. Visual identity, componen
 ## Current state
 
 Tool chain (task 019), design system (task 020), translation infrastructure (task 155), main layout
-(task 021), navigation (task 022), the interface state and error patterns (task 026), the Dashboard (task 023), the Satellite Manager (task 165) and the Plugin Manager (task 164). The interface has the shell, the menu built from the module
+(task 021), navigation (task 022), the interface state and error patterns (task 026), the Dashboard (task 023), the Satellite Manager (task 165), the Plugin Manager (task 164) and the Pipeline Manager (task 074). The interface has the shell, the menu built from the module
 registry, and one `Not Implemented` screen per module; no module has real content yet. The REST client
 (task 024) and the WebSocket client (task 025) are in `src/api/`; the first content is added by the
 module tasks (the dashboard, task 023, is the first).
@@ -353,7 +353,7 @@ alert with its status, other failures show the translated reason. Profile files 
 overrides that match nothing are listed in alerts. With no profile the screen is the empty state *No
 satellite profiles are included in this version*: nothing is simulated. The Configuration page edits the
 two satellite options as `key=value` lines (`satelliteSelection`, `satelliteFrequencyOverrides` in
-`fieldModel.ts`); the SDR device entries (`sdrDevices`, task 038) and the declared raw playback files (`sdrPlaybackFiles`, task 198) are edited as a JSON object, refused
+`fieldModel.ts`); the SDR device entries (`sdrDevices`, task 038) the declared raw playback files (`sdrPlaybackFiles`, task 198) and the pipeline instances (`pipelineInstances`, task 074) are edited as a JSON object, refused
 with `configuration.badJson` when the text is not one, every other rule being the server's. Translation keys: `satellites.*`, the labels and descriptions of the two options and
 `errors.satellite.*`; both languages have the same keys (tested). Tests:
 `src/modules/satellite-manager/satelliteManager.test.tsx`, `src/modules/configuration/satelliteFields.test.ts`;
@@ -379,6 +379,40 @@ Tests: `src/modules/plugin-manager/pluginManager.test.tsx` (guards on the shared
 plugin, plugin without identifier, detail with all fields, parameters and pipelines, each state badge,
 empty state, list and detail errors, Brazilian Portuguese, key parity, accessibility in both themes with
 and without plugins).
+
+## Pipeline Manager module
+
+Task 074. `PipelineManagerPage` (`src/modules/pipeline-manager/`) takes `services` (`{ api, socket }`, the
+application's by default). `usePipelines` reads `GET /api/v1/pipelines` and subscribes to the
+`pipelines.state` channel (`PIPELINES_CHANNEL`, validated by `isPipelineList`); a pushed list is shown
+until the next request answers, and the channel is optional: without a connection the screen works from
+the requests and a note says the list refreshes after each action. The list shows one button per instance
+(name, plugin / pipeline, source, satellite or *none*, autostart, the standard `StateBadge`, the reason
+translated from `reason.key` or its `code` when the key is unknown, and the last error). With no instance
+it is the empty state that names `pipelines.instances` in `satwebreceiver.json`; nothing is listed for
+demonstration.
+
+`PipelineDetailCard` reads `GET /api/v1/pipelines/{name}` and reads it again whenever the state of the
+instance changes in the live list. It shows the state, the **Start**, **Stop** and **Restart** buttons
+(`POST .../{command}`; all are disabled while a request runs, Start also while the instance is
+`Initializing`, `Running` or `Warning`), the last error, the stage table (a stage that was never built
+shows *not built yet*, never an invented name or version), one form per stage and the state history,
+newest first. The forms are generated from the parameter descriptors (`ParameterFields`): a switch, a number
+field with its limits, step and unit, a list or a text field with its length limit. A parameter that needs a
+restart is locked and marked while the instance runs. One *Save parameters* button sends only the values
+that changed in one `PUT .../parameters`; `parameters.ts` checks the limits lightly, and the server decides.
+Failures go through `presentPipelineError`: the codes `pipeline.*` have texts under `errors.pipeline.*`, and
+`pipeline.source_in_use` also shows the server text because it names the owner of the source.
+
+Types, guards and client functions are in `src/api/` (`getPipelines`, `getPipeline`, `commandPipeline`,
+`changePipelineParameters`). Translation keys: `pipelines.*` (including `pipelines.reason.*`) and
+`errors.pipeline.*`; both languages have the same keys (tested). Styles:
+`src/styles/components/pipelines.css` (tokens only). Tests:
+`src/modules/pipeline-manager/pipelineManager.test.tsx` (guards on the shared samples and bad shapes, client
+requests, list, reasons, states, empty and error states, channel updates and detail refresh, commands and
+their failures, the parameter form for every kind, locked parameters, saving only the changes, Brazilian
+Portuguese, key parity, accessibility in both themes). User description:
+[../user-guide/pipeline-manager.md](../user-guide/pipeline-manager.md).
 
 ## Dashboard
 

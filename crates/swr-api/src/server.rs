@@ -120,6 +120,10 @@ impl Service for ApiServer {
             self.context.clone(),
             shutdown.clone(),
         )));
+        background.push(runtime.spawn(crate::pipelines::publish(
+            self.context.clone(),
+            shutdown.clone(),
+        )));
         swr_logging::network!(
             info,
             address = %local_addr,

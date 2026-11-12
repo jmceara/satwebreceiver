@@ -53,10 +53,10 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `network` | Listening address, port, remote access controls | `listenAddress`, `port`, `allowUnauthenticatedRemote`, `allowedClientNetworks`, `allowedHosts` |
 | `interface` | Web interface defaults | `language` |
 | `security` | Authentication and sessions (never secrets) | none yet |
-| `sdr` | Receivers and their parameters | `scanIntervalSeconds`, `simulatedDevicesEnabled`, `maxConnectedDevices`, `devices` |
+| `sdr` | Receivers and their parameters | `scanIntervalSeconds`, `simulatedDevicesEnabled`, `maxConnectedDevices`, `devices`, `playbackFiles` |
 | `satellites` | Satellite selection and frequency corrections | `selection`, `frequencyOverrides` |
 | `antenna` | Station and antenna alignment | none yet |
-| `pipelines` | Reception pipelines | none yet |
+| `pipelines` | Reception pipeline instances | `instances` |
 | `processing` | Decoding and image processing; performance profile overrides | `profileOverrides` |
 | `storage` | Retention and storage limits | none yet |
 | `images` | Image products | none yet |
@@ -86,6 +86,7 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `sdr.scanIntervalSeconds` | `3` | none (only the file, or the Configuration page) | Integer 1 to 60 (seconds, a JSON number): how often the device manager searches the receivers for plugged and removed devices | yes | no |
 | `sdr.simulatedDevicesEnabled` | `false` | none (only the file, or the Configuration page) | `true` or `false` (a JSON boolean). Lists the units of the simulated driver (demonstration and tests), always flagged as simulated | yes | no |
 | `sdr.maxConnectedDevices` | `1` | none (only the file, or the Configuration page) | Integer 1 to 8: how many receivers the device manager may have connected at the same time; a further Connect is refused | yes | no |
+| `pipelines.instances` | `{}` (no instance) | none (only the file, or the Configuration page as JSON) | Object `{ "<name>": { "plugin", "pipeline", "source", "satellite", "parameters", "autostart" } }`, at most 32: see [Pipeline instances](#pipeline-instances). Read at startup | yes | yes |
 | `sdr.playbackFiles` | `{}` (none) | none (only the file, or the Configuration page as JSON) | Object `{ "<name>": { "path", "format", "sampleRate", "frequencyHz" } }`, at most 64: see [Raw playback files](#raw-playback-files). Read at startup | yes | no |
 | `sdr.devices` | `{}` (no entry) | none (only the file, or the Configuration page as JSON) | Object `{ "<device identifier>": { … } }`, one entry per receiver, at most 64: see [SDR device entries](#sdr-device-entries). Written by the device manager as settings are applied; read when a device connects | no | yes |
 | `satellites.selection` | `{}` (nothing selected) | none (only the file, or the Satellite Manager) | Object `{ "<pipeline id>": "<profile id>" }`: the satellite profile of each pipeline. Identifiers are lowercase letters, digits and hyphens, 1 to 64 characters; at most 64 entries. Until pipelines exist the only pipeline identifier is `default`. A profile that is not loaded is reported by the Satellite Manager and ignored. Applies without a restart | no | yes |
@@ -161,6 +162,45 @@ the internet; the zero-risk alternative is an SSH tunnel
 { "network": { "listenAddress": "0.0.0.0", "allowUnauthenticatedRemote": true,
   "allowedClientNetworks": ["192.168.1.0/24"], "allowedHosts": ["receiver.local"] } }
 ```
+
+### Pipeline instances
+
+`pipelines.instances` declares the pipelines of the station (task 074). Each key is the name of an
+instance: lowercase letters, digits and hyphens, at most 64 bytes. Each value is an object:
+
+| Option | Rule |
+|---|---|
+| `plugin` | Identifier of a registered plugin (required) |
+| `pipeline` | Identifier of one of the pipelines the plugin declares (required) |
+| `source` | Required, exactly one of `{ "device": "<device identifier>" }` (for example `airspy:sn:A1B2`) or `{ "file": "<name>" }` (an IQ file of the file source, see [Raw playback files](#raw-playback-files) and [IQ recording](../user-guide/iq-recording.md#playing-a-recording-back); it resolves to `file:sn:<name>`) |
+| `satellite` | Satellite profile identifier, or `null` (default) |
+| `parameters` | Object `{ "<stage>": { "<key>": value } }`, at most 64 stages of at most 64 values each; a value is `true`/`false`, a number or a text of at most 256 bytes. A value not given takes the default of the stage's descriptor. A whole number is accepted for a real parameter |
+| `autostart` | `true` starts the instance when the application starts; `false` by default |
+
+```json
+"pipelines": { "instances": {
+  "weather": {
+    "plugin": "example", "pipeline": "example-chain", "source": { "device": "airspy:sn:A1B2" },
+    "satellite": "noaa-19", "parameters": { "filter": { "passband_hz": 50000.0 } }, "autostart": true
+  }
+} }
+```
+
+The file checks the shape and the limits. Whether the plugin, the pipeline and the parameters exist is
+decided when the instance is built, against what the plugin declares: an instance that cannot be built
+stays listed in the `Error` state with its reason (`pipeline.instance_invalid`), is logged at startup, and
+never stops the application. Parameter values changed on the Pipeline Manager screen are written back to
+`parameters` of the instance (atomically, through the configuration manager) and take effect at once for
+live parameters, or at the next start for the others. Instances are read when the application starts; adding
+or removing one needs a restart, which is why the option is marked as restart-required.
+
+**Headless operation.** Reception runs without the interface from this file alone: the device of the
+`source` must have `connectAtStartup` and its `settings` in [`sdr.devices`](#sdr-device-entries) (an IQ file
+too), and the instance `autostart`. After the devices are discovered the application waits up to two minutes
+for the source to be connected and configured, then builds and starts the instance; the state is in the log
+(`Pipeline` category) and in `GET /api/v1/pipelines`. One source feeds one instance at a time: a second
+instance on the same source is refused with the first one's name. A pipeline that ends at the product sink
+needs the product storage of the images milestone and is refused (`pipeline.sink_missing`) until then.
 
 ### Raw playback files
 

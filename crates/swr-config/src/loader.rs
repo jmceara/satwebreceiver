@@ -18,8 +18,8 @@ use crate::descriptor::{MAX_HOST_BYTES, MAX_LIST_ENTRIES, MAX_PATH_BYTES};
 use crate::error::ConfigError;
 use crate::migration::{self, OLDEST_VERSION};
 use crate::schema::{
-    DEFAULT_DATA_DIR, InterfaceLanguage, LogLevel, Network, SCHEMA_VERSION, SCHEMA_VERSION_KEY,
-    Satellites, Sdr, Section, Settings,
+    DEFAULT_DATA_DIR, InterfaceLanguage, LogLevel, Network, Pipelines, SCHEMA_VERSION,
+    SCHEMA_VERSION_KEY, Satellites, Sdr, Section, Settings,
 };
 use crate::settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
 
@@ -190,6 +190,7 @@ pub struct LoadInput<'a> {
 /// # Errors
 /// Returns an error for a malformed file, a newer schema version or an invalid value; the
 /// message names the file and position, or the key and the accepted values.
+#[allow(clippy::too_many_lines)] // one pass over every section of the document
 pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     let mut notes = Vec::new();
     let document = if let Some(text) = input.file {
@@ -285,6 +286,11 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         &mut origins,
     );
 
+    settings.pipelines = load_pipelines(
+        section(input.path, document.as_ref(), "pipelines", &mut notes)?,
+        &mut origins,
+    );
+
     let (value, origin) = pick(
         "processing.profileOverrides",
         None,
@@ -343,6 +349,27 @@ fn load_satellites(
                     .collect()
             })
             .unwrap_or_default(),
+    }
+}
+
+/// The `pipelines` section: only from the file; its shape was checked with the whole document.
+fn load_pipelines(
+    section: Option<&Map<String, Value>>,
+    origins: &mut Vec<(&'static str, Origin)>,
+) -> Pipelines {
+    let instances = section
+        .and_then(|s| s.get("instances"))
+        .and_then(crate::schema::instances_from_value);
+    origins.push((
+        "pipelines.instances",
+        if instances.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+    Pipelines {
+        instances: instances.unwrap_or_default(),
     }
 }
 
@@ -559,7 +586,7 @@ fn reserved_sections(
     let Some(document) = document else {
         return Ok(());
     };
-    // `general`, `network`, `interface`, `sdr`, `satellites` and `processing` are read by `load`
+    // `general`, `network`, `interface`, `sdr`, `satellites`, `pipelines` and `processing` are read by `load`
     // with their options.
     for reserved in Section::ALL.into_iter().filter(|s| {
         !matches!(
@@ -570,6 +597,7 @@ fn reserved_sections(
                 | Section::Sdr
                 | Section::Satellites
                 | Section::Processing
+                | Section::Pipelines
         )
     }) {
         if document.contains_key(reserved.key()) {

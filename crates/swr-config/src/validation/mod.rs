@@ -13,6 +13,7 @@
 mod cross_field;
 mod errors;
 mod fields;
+mod pipelines;
 mod registry;
 mod sdr;
 mod structural;

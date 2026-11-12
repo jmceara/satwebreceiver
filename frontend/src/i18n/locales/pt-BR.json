@@ -89,6 +89,20 @@
     "plugin": {
       "unknown_plugin": "Esse plugin não existe.",
       "invalid_identifier": "O nome do plugin não é válido."
+    },
+    "pipeline": {
+      "unknown_instance": "Essa instância de pipeline não existe.",
+      "instance_invalid": "A definição desta instância não é válida. Verifique a configuração.",
+      "source_not_ready": "A fonte desta instância não está pronta. Verifique o dispositivo e tente novamente.",
+      "source_in_use": "A fonte já é usada por outra instância.",
+      "restart_required": "Este parâmetro não pode mudar enquanto a instância roda. Pare-a, altere e inicie novamente.",
+      "parameter_range": "O valor está fora da faixa permitida.",
+      "parameter_type": "O valor tem o tipo errado para este parâmetro.",
+      "parameter_choice": "O valor não é uma das opções permitidas.",
+      "parameter_text": "O texto não é válido para este parâmetro.",
+      "unknown_parameter": "Esse parâmetro não existe.",
+      "unknown_stage": "Esse estágio não existe.",
+      "parameters_not_saved": "A alteração foi aplicada, mas não pôde ser salva na configuração."
     }
   },
   "pages": {
@@ -261,6 +275,9 @@
     "satellites": {
       "selection": "Satélite ativo por pipeline",
       "frequencyOverrides": "Ajustes de frequência de satélites"
+    },
+    "pipelines": {
+      "instances": "Instâncias de pipeline"
     }
   },
   "config": {
@@ -291,6 +308,9 @@
     "satellites": {
       "selection": "O perfil de satélite usado por cada pipeline, um pipeline=perfil por linha. O Gerenciador de Satélites altera isso por você.",
       "frequencyOverrides": "Substitui a frequência verificada de uma transmissão de um perfil, um perfil/transmissão=hertz por linha. É mostrado como ajuste, nunca como dado verificado."
+    },
+    "pipelines": {
+      "instances": "Instâncias de pipeline em JSON, por nome da instância: plugin, pipeline, fonte (um dispositivo ou um arquivo IQ bruto), satélite, parâmetros e início automático. Lidas na inicialização."
     }
   },
   "configIssue": {
@@ -456,6 +476,78 @@
       "invalid_parameter": "Um parâmetro de configuração não é válido.",
       "missing_dependency": "Um plugin de que ele precisa não está disponível.",
       "unsupported_platform": "Ele não roda nesta plataforma."
+    }
+  },
+  "pipelines": {
+    "intro": "Instâncias de pipeline declaradas na configuração: seu estado, estágios e parâmetros, e os comandos para iniciar, parar e reiniciar.",
+    "working": "Executando…",
+    "listTitle": "Instâncias",
+    "listLabel": "Instâncias de pipeline",
+    "open": "Mostrar detalhes da instância {name}",
+    "emptyTitle": "Nenhuma instância de pipeline está configurada",
+    "emptyText": "As instâncias são declaradas na configuração, em pipelines.instances no satwebreceiver.json. Nada é listado como exemplo.",
+    "chain": "{plugin} / {pipeline}",
+    "source": "Fonte",
+    "satellite": "Satélite",
+    "noSatellite": "nenhum",
+    "autostart": "Início automático",
+    "manualStart": "Início manual",
+    "noReason": "Nenhum motivo informado",
+    "liveOff": "As atualizações ao vivo não estão conectadas. A lista é atualizada após cada ação.",
+    "lastErrorTitle": "Último erro",
+    "lastErrorAt": "em {time}",
+    "sourceInUse": "A fonte já é usada por outra instância: {message}",
+    "detailTitle": "Instância {name}",
+    "since": "desde {time}",
+    "actionsLabel": "Comandos",
+    "start": "Iniciar",
+    "stop": "Parar",
+    "restart": "Reiniciar",
+    "done": {
+      "start": "A instância foi iniciada.",
+      "stop": "A instância foi parada.",
+      "restart": "A instância foi reiniciada."
+    },
+    "commandFailed": "O comando falhou",
+    "saveFailed": "Os parâmetros não foram salvos",
+    "stages": "Estágios",
+    "noStages": "Esta instância não tem estágio.",
+    "stageId": "Estágio",
+    "stageKind": "Tipo",
+    "stageName": "Nome e versão",
+    "stageState": "Estado",
+    "notBuilt": "ainda não construído",
+    "noStageState": "Ainda sem estado",
+    "parameters": "Parâmetros",
+    "parametersOf": "Parâmetros do estágio {stage}",
+    "noParameters": "Este estágio não tem parâmetro.",
+    "save": "Salvar parâmetros",
+    "saved": "Os parâmetros foram salvos.",
+    "changes": "Alterações não salvas: {count}",
+    "afterRestart": "Vale após um reinício",
+    "locked": "Não pode mudar enquanto a instância roda.",
+    "range": "Digite um valor de {min} a {max}.",
+    "notNumber": "Digite um número.",
+    "notWhole": "Digite um número inteiro.",
+    "history": "Histórico de estados",
+    "historyEmpty": "Nenhuma mudança de estado foi registrada nesta execução.",
+    "historyLabel": "Mudanças de estado, da mais recente para a mais antiga",
+    "wholePipeline": "pipeline",
+    "reason": {
+      "noInput": "A fonte não entrega entrada.",
+      "inputDrops": "A entrada está perdendo amostras.",
+      "lockLost": "A fonte perdeu o travamento.",
+      "dataErrors": "O estágio {stage} informa erros de dados.",
+      "sinkRefused": "A saída recusou dados.",
+      "recovering": "Recuperando o estágio {stage} (tentativa {attempt}).",
+      "recoveryExhausted": "O estágio {stage} não pôde ser recuperado.",
+      "stageUnresponsive": "O estágio {stage} parou de responder.",
+      "stageFailed": "O estágio {stage} falhou.",
+      "startFailed": "O pipeline não pôde ser iniciado.",
+      "stagesLost": "Os estágios do pipeline foram perdidos.",
+      "notImplemented": "Este pipeline não está implementado.",
+      "unsupported": "Este pipeline não é suportado por este hardware ou plataforma.",
+      "buildFailed": "O pipeline não pôde ser construído a partir de sua definição."
     }
   }
 }

@@ -17,6 +17,7 @@ mod json;
 mod limits;
 mod middleware;
 mod monitor;
+mod pipelines;
 mod platform;
 mod plugins;
 mod recordings;
@@ -44,6 +45,10 @@ pub use limits::{
     DEFAULT_WS_WRITE_TIMEOUT, WsLimits,
 };
 pub use monitor::SnapshotBody;
+pub use pipelines::{
+    PIPELINE_PARAMETERS_PATH, PIPELINE_PATH, PIPELINE_RESTART_PATH, PIPELINE_START_PATH,
+    PIPELINE_STOP_PATH, PIPELINES_PATH,
+};
 pub use platform::PlatformBody;
 pub use plugins::{PLUGIN_PATH, PLUGINS_PATH};
 pub use recordings::{RECORDING_STOP_PATH, RECORDINGS_PATH};
@@ -58,8 +63,8 @@ pub use system::{
 };
 pub use ws::{
     ChannelRegistry, ChannelSpec, ClientMessage, DropPolicy, FieldProblem, Hub, MAX_ID_CHARS,
-    MONITOR_CHANNEL, Rejected, SYSTEM_STATUS_CHANNEL, WS_ERROR_CODES, WS_PATH, WsError, WsStats,
-    is_valid_channel_name, parse_client_message,
+    MONITOR_CHANNEL, PIPELINES_CHANNEL, Rejected, SYSTEM_STATUS_CHANNEL, WS_ERROR_CODES, WS_PATH,
+    WsError, WsStats, is_valid_channel_name, parse_client_message,
 };
 
 use swr_core::{ModuleDescriptor, StandardState};

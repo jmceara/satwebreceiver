@@ -1,0 +1,69 @@
+{
+  "instances": [
+    {
+      "autostart": true,
+      "lastError": {
+        "code": "pipeline.instance_invalid",
+        "message": "No plugin `absent` is registered.",
+        "time": "<time>"
+      },
+      "name": "broken",
+      "pipeline": "catalog-chain",
+      "plugin": "absent",
+      "satellite": "test-satellite",
+      "source": "file:sn:two",
+      "state": {
+        "name": "Error",
+        "reason": {
+          "attempt": null,
+          "code": "pipeline.instance_invalid",
+          "key": "pipelines.reason.buildFailed",
+          "stage": null
+        },
+        "since": "<time>"
+      }
+    },
+    {
+      "autostart": true,
+      "lastError": null,
+      "name": "main",
+      "pipeline": "catalog-chain",
+      "plugin": "catalog",
+      "satellite": "test-satellite",
+      "source": "file:sn:one",
+      "state": {
+        "name": "Available",
+        "reason": null,
+        "since": "<time>"
+      }
+    },
+    {
+      "autostart": true,
+      "lastError": null,
+      "name": "offline",
+      "pipeline": "catalog-chain",
+      "plugin": "catalog",
+      "satellite": "test-satellite",
+      "source": "file:sn:offline",
+      "state": {
+        "name": "Available",
+        "reason": null,
+        "since": "<time>"
+      }
+    },
+    {
+      "autostart": true,
+      "lastError": null,
+      "name": "rival",
+      "pipeline": "catalog-chain",
+      "plugin": "catalog",
+      "satellite": "test-satellite",
+      "source": "file:sn:one",
+      "state": {
+        "name": "Available",
+        "reason": null,
+        "since": "<time>"
+      }
+    }
+  ]
+}

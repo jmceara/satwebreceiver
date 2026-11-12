@@ -15,6 +15,7 @@ pub mod catalog;
 mod error;
 mod graph;
 mod ident;
+mod instances;
 mod run;
 mod state;
 mod validate;
@@ -26,6 +27,10 @@ pub use build::{
 pub use error::{DefinitionError, ERROR_CODES, IdentifierField, Issue, NonLinear};
 pub use graph::{Link, Node, PipelineGraph, Port, Stage};
 pub use ident::{Identifier, MAX_IDENTIFIER_LEN};
+pub use instances::{
+    InstanceChange, InstanceError, InstanceFailure, InstanceManager, InstanceSpec, InstanceStage,
+    InstanceView, MAX_INSTANCES, RateProbe, START_TIMEOUT, ValuesSink,
+};
 pub use run::{
     COMMAND_QUEUE, Clock, Command, CommandError, CommandOutcome, Controller, DEFAULT_STOP_DEADLINE,
     ErrorNotice, ErrorRecord, ErrorReport, ExecutionPlan, FailureClass, Fault, Hysteresis,
@@ -50,7 +55,7 @@ pub fn descriptor() -> ModuleDescriptor {
         "swr-pipeline",
         "Pipeline Engine",
         3,
-        StandardState::NotImplemented,
+        StandardState::Available,
     )
 }
 
@@ -59,11 +64,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn descriptor_reports_not_implemented_in_layer_three() {
+    fn descriptor_reports_available_in_layer_three() {
         let d = descriptor();
         assert_eq!(d.id(), "swr-pipeline");
         assert_eq!(d.layer(), 3);
-        assert_eq!(d.state(), &StandardState::NotImplemented);
+        assert_eq!(d.state(), &StandardState::Available);
     }
 
     #[test]

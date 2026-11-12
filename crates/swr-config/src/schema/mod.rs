@@ -7,6 +7,7 @@
 mod general;
 mod interface;
 mod network;
+mod pipelines;
 mod processing;
 mod reserved;
 mod satellites;
@@ -19,8 +20,14 @@ use crate::error::ConfigError;
 pub use general::{DEFAULT_DATA_DIR, General, LogLevel};
 pub use interface::{Interface, InterfaceLanguage};
 pub use network::{DEFAULT_PORT, Network};
+pub(crate) use pipelines::instances_from_value;
+pub use pipelines::{
+    MAX_INSTANCE_STAGES, MAX_PARAMETER_NAME_BYTES, MAX_PARAMETER_TEXT_BYTES,
+    MAX_PIPELINE_INSTANCES, MAX_STAGE_PARAMETERS, PipelineInstance, PipelineParameter,
+    PipelineSource, Pipelines,
+};
 pub use processing::Processing;
-pub use reserved::{Antenna, Images, Monitoring, Pipelines, Plugins, Security, Storage};
+pub use reserved::{Antenna, Images, Monitoring, Plugins, Security, Storage};
 pub use satellites::{
     MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ, Satellites,
     is_identifier, override_key, split_override_key,
@@ -266,6 +273,8 @@ mod tests {
                 serde_json::json!({ "language": "en" })
             } else if *section == Section::Satellites {
                 serde_json::json!({ "selection": {}, "frequencyOverrides": {} })
+            } else if *section == Section::Pipelines {
+                serde_json::json!({ "instances": {} })
             } else if *section == Section::Sdr {
                 serde_json::json!({
                     "scanIntervalSeconds": 3,

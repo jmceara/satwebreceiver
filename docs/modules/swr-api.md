@@ -12,7 +12,7 @@ per-client queues and its limits (task 025).
 
 ## Layer and allowed dependencies
 
-Layer 4. May depend on: `swr-core`, `swr-config`, `swr-storage`, `swr-logging`, `swr-monitor`, `swr-satellite`, `swr-plugin`, `swr-dsp`, `swr-auth`. The rule is enforced by the manifest and by the test
+Layer 4. May depend on: `swr-core`, `swr-config`, `swr-storage`, `swr-logging`, `swr-monitor`, `swr-satellite`, `swr-plugin`, `swr-pipeline`, `swr-dsp`, `swr-auth`. The rule is enforced by the manifest and by the test
 `crates/app/tests/dependency_direction.rs`.
 
 ## Exclusive resource
@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164). Not delivered: authentication (116–118, 120), REST security
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074). Not delivered: authentication (116–118, 120), REST security
 hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
 
 ## Server
@@ -191,6 +191,33 @@ are written by the binary (field names and identifiers). Samples shared with the
 the test-only plugin: `tests/data/api/plugins-list.json`, `plugin-detail.json` (contract tests in
 `tests/plugins.rs`: list with states and reasons, the 13 fields, a refused plugin, unknown and malformed
 identifiers, the empty registry, no registry).
+
+### Pipelines
+
+Task 074. Source: the `InstanceManager` of [swr-pipeline.md](swr-pipeline.md#instances), given to the context with
+`ApiContext::with_pipelines`; without it the resources answer `501 api.not_implemented`. The JSON is built in
+`src/pipelines.rs` (`swr-pipeline` knows no JSON). A command waits for the supervisor of the pipeline, so it runs
+in the blocking pool. Public at this stage like every endpoint.
+
+| Resource | Answer |
+|---|---|
+| `GET /api/v1/pipelines` | `instances`, sorted by name: `name`, `plugin`, `pipeline`, `source`, `satellite`, `autostart`, `state` (`name`, `reason` `{code, key, stage, attempt}` or `null`, `since`) and `lastError` (`code`, `message`, `time`, or `null`). Empty when none is configured |
+| `GET /api/v1/pipelines/{name}` | The summary and `stages` (`id`, `kind`, `name`, `version` (`null` until the instance was built), `state`, `parameters` with `key`, `kind`, `unit`, `default`, `descriptionKey`, `live` and the current `value`) and `history` (the state transitions of the run, oldest first: `sequence`, `stage`, `previous`, `next`, `reason`, `time`) |
+| `POST /api/v1/pipelines/{name}/start`, `/stop`, `/restart` | The detail after the command. Start of a running instance and stop of a stopped one are successes |
+| `PUT /api/v1/pipelines/{name}/parameters` | Body `{"changes": [{"stage", "key", "value"}]}` (1 to 64): the detail after the change. A whole number is accepted for a real parameter |
+
+Errors: `404 pipeline.unknown_instance` (also a name longer than 64 characters), `400 pipeline.instance_invalid`,
+`503 pipeline.source_not_ready`, `409 pipeline.source_in_use` (the message names the instance that holds the
+source), `409 pipeline.restart_required`, the value errors `400 pipeline.parameter_range`, `pipeline.parameter_type`,
+`pipeline.parameter_choice`, `pipeline.parameter_text`, `pipeline.unknown_parameter`, `404 pipeline.unknown_stage`,
+`500 pipeline.parameters_not_saved`, the build and start errors of the engine, and `400 api.malformed_body` for a
+body that is not the one above.
+
+**Channel `pipelines.state`.** Data: the same JSON as `GET /api/v1/pipelines`. Drop policy `Latest` with a
+message on subscription; published after each change of an instance and each state transition of a pipeline,
+at most once per interface update interval. Samples shared with the frontend tests (times normalized):
+`tests/data/api/pipelines-list.json`, `pipeline-detail.json` (contract tests in `tests/pipelines.rs` and the
+channel test in `src/pipelines.rs`).
 
 ### Recordings
 
