@@ -26,16 +26,19 @@ pub enum DriverId {
     SoapySdr,
     /// Simulated driver (no hardware).
     Simulated,
+    /// IQ file source: plays recordings (task 065).
+    File,
 }
 
 impl DriverId {
     /// Every known driver, in registry order.
-    pub const ALL: [DriverId; 5] = [
+    pub const ALL: [DriverId; 6] = [
         Self::RtlSdr,
         Self::Airspy,
         Self::PlutoSdr,
         Self::SoapySdr,
         Self::Simulated,
+        Self::File,
     ];
 
     /// Stable identifier used by the configuration and the API.
@@ -59,6 +62,7 @@ impl DriverId {
             Self::PlutoSdr => &PLUTOSDR,
             Self::SoapySdr => &SOAPYSDR,
             Self::Simulated => &SIMULATED,
+            Self::File => &FILE,
         }
     }
 }
@@ -136,6 +140,16 @@ static SIMULATED: DriverInfo = DriverInfo {
     alternative: false,
 };
 
+static FILE: DriverInfo = DriverInfo {
+    id: "file",
+    display_name: "IQ file",
+    devices: &["SigMF recordings and raw IQ files (playback, task 065)"],
+    feature: "driver-file",
+    library: None,
+    discovery_while_streaming: true,
+    alternative: false,
+};
+
 /// A known driver as seen by this binary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DriverEntry {
@@ -197,7 +211,7 @@ impl DriverEntry {
 
 /// Every known driver, in registry order, compiled or not.
 #[must_use]
-pub fn known_drivers() -> [DriverEntry; 5] {
+pub fn known_drivers() -> [DriverEntry; 6] {
     DriverId::ALL.map(DriverEntry::of)
 }
 
@@ -222,6 +236,7 @@ mod tests {
             "driver-plutosdr" => cfg!(feature = "driver-plutosdr"),
             "driver-soapysdr" => cfg!(feature = "driver-soapysdr"),
             "driver-simulated" => cfg!(feature = "driver-simulated"),
+            "driver-file" => cfg!(feature = "driver-file"),
             other => unreachable!("unknown feature {other}"),
         }
     }
@@ -231,19 +246,27 @@ mod tests {
         let ids: Vec<_> = known_drivers().iter().map(|d| d.info().id).collect();
         assert_eq!(
             ids,
-            ["rtlsdr", "airspy", "plutosdr", "soapysdr", "simulated"]
+            [
+                "rtlsdr",
+                "airspy",
+                "plutosdr",
+                "soapysdr",
+                "simulated",
+                "file"
+            ]
         );
         let features: BTreeSet<_> = known_drivers().iter().map(|d| d.info().feature).collect();
-        assert_eq!(features.len(), 5);
+        assert_eq!(features.len(), 6);
     }
 
     #[test]
-    fn only_soapysdr_is_alternative_and_only_the_simulated_driver_scans_while_streaming() {
+    fn only_soapysdr_is_alternative_and_only_the_simulated_and_file_drivers_scan_while_streaming() {
         for id in DriverId::ALL {
             assert_eq!(id.info().alternative, id == DriverId::SoapySdr);
+            // Neither touches a USB device: listing never disturbs a stream.
             assert_eq!(
                 id.info().discovery_while_streaming,
-                id == DriverId::Simulated
+                matches!(id, DriverId::Simulated | DriverId::File)
             );
         }
     }
@@ -264,9 +287,12 @@ mod tests {
     }
 
     #[test]
-    fn only_the_simulated_driver_has_no_native_library() {
+    fn only_the_simulated_and_file_drivers_have_no_native_library() {
         for id in DriverId::ALL {
-            assert_eq!(id.info().library.is_none(), id == DriverId::Simulated);
+            assert_eq!(
+                id.info().library.is_none(),
+                matches!(id, DriverId::Simulated | DriverId::File)
+            );
         }
     }
 
@@ -284,10 +310,13 @@ mod tests {
 
     #[test]
     fn a_compiled_driver_is_available_only_with_an_entry_point() {
-        // The simulated driver (task 046) and the Airspy driver (task 041) provide an entry point;
-        // the other native drivers are tasks 040, 043 and 161.
+        // The simulated driver (task 046), the Airspy driver (task 041) and the IQ file source
+        // (task 065) provide an entry point; the other native drivers are tasks 040, 043 and 161.
         for entry in known_drivers().iter().filter(|d| d.is_compiled()) {
-            if matches!(entry.id(), DriverId::Simulated | DriverId::Airspy) {
+            if matches!(
+                entry.id(),
+                DriverId::Simulated | DriverId::Airspy | DriverId::File
+            ) {
                 assert_eq!(entry.state(), StandardState::Available);
                 assert!(entry.entry_point().is_ok());
             } else {

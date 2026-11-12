@@ -101,6 +101,12 @@ pub enum ConnectionEvent {
         /// Wait before the next attempt, after a failure.
         next_in: Option<Duration>,
     },
+    /// A finite source (an IQ file played back) delivered its last sample: the stream stopped,
+    /// the device stays connected (task 065).
+    StreamEnded {
+        /// The device.
+        id: DeviceId,
+    },
 }
 
 impl ConnectionEvent {
@@ -111,12 +117,13 @@ impl ConnectionEvent {
             Self::StateChanged { id, .. }
             | Self::SettingsChanged { id, .. }
             | Self::CapabilitiesChanged { id, .. }
-            | Self::ReconnectAttempt { id, .. } => id,
+            | Self::ReconnectAttempt { id, .. }
+            | Self::StreamEnded { id } => id,
         }
     }
 
-    /// Stable name of the kind: `state_changed`, `settings_changed`, `capabilities_changed` or
-    /// `reconnect_attempt`.
+    /// Stable name of the kind: `state_changed`, `settings_changed`, `capabilities_changed`,
+    /// `reconnect_attempt` or `stream_ended`.
     #[must_use]
     pub fn kind(&self) -> &'static str {
         match self {
@@ -124,6 +131,7 @@ impl ConnectionEvent {
             Self::SettingsChanged { .. } => "settings_changed",
             Self::CapabilitiesChanged { .. } => "capabilities_changed",
             Self::ReconnectAttempt { .. } => "reconnect_attempt",
+            Self::StreamEnded { .. } => "stream_ended",
         }
     }
 }

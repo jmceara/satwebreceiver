@@ -26,8 +26,8 @@ use swr_core::{
 use time::OffsetDateTime;
 
 pub use sigmf::{
-    Capture, LOSS_LABEL, Loss, LossCause, MAX_ANNOTATIONS, MAX_CAPTURES, Metadata, RecordingInfo,
-    SIGMF_VERSION, SWR_EXTENSION_VERSION, datatype, rfc3339,
+    Capture, LOSS_LABEL, Loss, LossCause, MAX_ANNOTATIONS, MAX_CAPTURES, Metadata, MetadataSummary,
+    RecordingInfo, SIGMF_VERSION, SWR_EXTENSION_VERSION, datatype, read_metadata, rfc3339,
 };
 use writer::{Progress, WRITE_BUFFER, Writer};
 

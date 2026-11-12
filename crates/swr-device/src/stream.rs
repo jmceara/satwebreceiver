@@ -39,6 +39,7 @@ const CAUSE_NONE: u8 = 0;
 const CAUSE_STOPPED: u8 = 1;
 const CAUSE_DISCONNECTED: u8 = 2;
 const CAUSE_FAULT: u8 = 3;
+const CAUSE_END: u8 = 4;
 
 /// The part of a lease shared by its holder and the device worker.
 pub(crate) struct LeaseShared {
@@ -102,6 +103,7 @@ impl LeaseShared {
             CAUSE_STOPPED => Some(StreamError::Stopped),
             CAUSE_DISCONNECTED => Some(StreamError::Disconnected),
             CAUSE_FAULT => Some(StreamError::Fault),
+            CAUSE_END => Some(StreamError::EndOfStream),
             _ => None,
         }
     }
@@ -110,6 +112,7 @@ impl LeaseShared {
         let cause = match error {
             StreamError::Stopped => CAUSE_STOPPED,
             StreamError::Disconnected => CAUSE_DISCONNECTED,
+            StreamError::EndOfStream => CAUSE_END,
             _ => CAUSE_FAULT,
         };
         self.cause.store(cause, Ordering::Release);
@@ -160,6 +163,13 @@ impl StreamLease {
         self.format()
     }
 
+    /// Whether the reader in hand runs at the pace of its consumers (an IQ file played as fast as
+    /// possible): the holder then waits for room instead of dropping.
+    #[must_use]
+    pub fn paced_by_consumers(&self) -> bool {
+        self.reader.as_ref().is_some_and(|r| r.paced_by_consumers())
+    }
+
     /// Times the stream resumed on this lease after a reconnection.
     #[must_use]
     pub fn resumptions(&self) -> u64 {
@@ -204,6 +214,12 @@ impl StreamLease {
             }
             Err(StreamError::Timeout) => Err(LeaseError::Timeout),
             Err(error) if error.is_recoverable() => Err(LeaseError::Buffer(error)),
+            // A finite source is over: final for the holder, not a loss of the device.
+            Err(StreamError::EndOfStream) => {
+                self.reader = None;
+                self.shared.report(StreamError::EndOfStream);
+                Err(LeaseError::Ended)
+            }
             Err(error) => {
                 self.reader = None;
                 if self.is_ended() {

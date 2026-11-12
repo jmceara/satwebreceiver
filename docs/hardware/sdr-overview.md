@@ -25,6 +25,7 @@ capabilities; a feature a device does not have is `Unsupported`, never simulated
 | PlutoSDR | `plutosdr` | libiio | LGPL-2.1-or-later (always dynamic) | `driver-plutosdr` | task 043 | Not tested |
 | Other devices with a SoapySDR module (optional) | `soapysdr` | SoapySDR | BSL-1.0 (device modules: own licenses) | `driver-soapysdr` | task 161 | Not tested |
 | Simulated device (no hardware) | `simulated` | none | — | `driver-simulated` | task 046 | Not applicable |
+| IQ file source: SigMF recordings and raw IQ files (playback, no hardware) | `file` | none | — | `driver-file` | task 065 | Not applicable |
 
 Licenses as verified in [../compliance/third-party.md](../compliance/third-party.md#native-libraries-linked-phase-4).
 State today: the simulated driver (task 046; in the default build,

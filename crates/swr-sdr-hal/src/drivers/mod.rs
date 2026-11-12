@@ -14,6 +14,8 @@ use crate::registry::DriverId;
 // only with the feature. The simulated driver has no native library and needs no such rule.
 #[cfg(any(feature = "driver-airspy", test))]
 mod airspy;
+#[cfg(feature = "driver-file")]
+pub(crate) mod file;
 #[cfg(any(feature = "driver-plutosdr", test))]
 mod plutosdr;
 #[cfg(any(feature = "driver-rtlsdr", test))]
@@ -31,6 +33,7 @@ pub(crate) fn compiled(id: DriverId) -> bool {
         DriverId::PlutoSdr => cfg!(feature = "driver-plutosdr"),
         DriverId::SoapySdr => cfg!(feature = "driver-soapysdr"),
         DriverId::Simulated => cfg!(feature = "driver-simulated"),
+        DriverId::File => cfg!(feature = "driver-file"),
     }
 }
 
@@ -48,6 +51,8 @@ pub(crate) fn entry_point(id: DriverId) -> Option<DriverEntryPoint> {
         DriverId::SoapySdr => soapysdr::ENTRY_POINT,
         #[cfg(feature = "driver-simulated")]
         DriverId::Simulated => simulated::ENTRY_POINT,
+        #[cfg(feature = "driver-file")]
+        DriverId::File => file::ENTRY_POINT,
         _ => None,
     }
 }

@@ -240,7 +240,8 @@ reader.
 
 `ConnectionEvent::StateChanged { id, previous, current }` (with the reason), `SettingsChanged { id,
 settings }` (the complete settings applied, after a command or a reconnection), `CapabilitiesChanged { id,
-capabilities }` and `ReconnectAttempt`, on `events()`. `CapabilitiesChanged` (task 039) is published when the
+capabilities }` and `ReconnectAttempt`, and `StreamEnded { id }` (task 065: a finite source such as an IQ file delivered its
+last sample; the stream is stopped, the device stays `Connected`, nothing is reconnected), on `events()`. `CapabilitiesChanged` (task 039) is published when the
 capabilities of an owned device differ from the ones last seen: a new revision after a setting (for example
 the bandwidths after the sample rate), or other capabilities reported by the unit opened again after a loss.
 The first capabilities of a connection are recorded, not published; `capabilities(id)` reads them.
@@ -349,6 +350,16 @@ subscriber's `QueueStats` and in its `Received::lost`.
 The acquisition thread does not log. The device worker, at each snapshot, logs a `Warning` in the
 `Acquisition` category when the loss counters grew, at most once per `loss_log_interval`, with the increase of each
 source and the total.
+
+### Sources paced by their consumers
+
+An IQ file played as fast as possible (task 065) reports `paced_by_consumers` through its reader
+(`StreamLease::paced_by_consumers`). Before each block the acquisition thread then waits, 1 ms at a time
+and checking its stop request, until the pool has a free block and every processing and recording
+subscriber has room in its queue; taps keep their own policy. Nothing is dropped and a replay is
+deterministic. A receiver never reports it: acquisition of live samples never waits. The end of such a
+file (`StreamError::EndOfStream`) ends the lease for the holder (`Ended`) and the worker stops the stream
+and publishes `StreamEnded` instead of treating it as a loss.
 
 ### Backpressure
 

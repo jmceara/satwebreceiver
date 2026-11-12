@@ -106,6 +106,9 @@ pub enum StreamError {
     /// The driver or the library failed; the reader is finished. The cause is in the device
     /// status (`last_error`).
     Fault,
+    /// A finite source (an IQ file played back, task 065) delivered its last sample; the reader
+    /// is finished. Not a loss of the device: nothing is reconnected.
+    EndOfStream,
 }
 
 impl StreamError {
@@ -133,6 +136,7 @@ impl fmt::Display for StreamError {
             }
             Self::EmptyBuffer => f.write_str("the buffer has no room for a sample"),
             Self::Fault => f.write_str("the driver failed while streaming"),
+            Self::EndOfStream => f.write_str("the source has no more samples"),
         }
     }
 }
@@ -159,6 +163,14 @@ pub trait StreamReader: Send {
         buffer: SampleBuffer<'_>,
         timeout: Duration,
     ) -> Result<ReadInfo, StreamError>;
+
+    /// Whether the source runs at the pace of its consumers instead of a clock of its own: an IQ
+    /// file played back as fast as possible (task 065). The acquisition stage then waits for room
+    /// before each read instead of dropping, the one case where the producer may wait. `false`
+    /// for every receiver.
+    fn paced_by_consumers(&self) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]

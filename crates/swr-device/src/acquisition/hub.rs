@@ -72,6 +72,7 @@ impl Gate {
 pub(crate) struct Output {
     sender: Sender<IqBlock>,
     gate: Arc<Gate>,
+    class: ConsumerClass,
     /// Blocks seen since the output was attached (for the stride).
     seen: u32,
 }
@@ -153,6 +154,18 @@ impl Outputs {
         if let Pushed::Rejected(output) = self.retire.push(output) {
             drop(output);
         }
+    }
+
+    /// Whether every subscriber of reception data (processing, recording) has room for one more
+    /// block: the condition a source paced by its consumers waits for (atomic loads only).
+    pub(crate) fn lossless_have_room(&self) -> bool {
+        self.senders.iter().all(|output| {
+            if !output.class.is_lossless() || output.sender.is_closed() {
+                return true;
+            }
+            let stats = output.sender.stats();
+            stats.len < stats.capacity
+        })
     }
 
     /// Offers the block to every subscriber whose gate lets it through; never blocks. A closed
@@ -264,6 +277,7 @@ impl Hub {
         let output = Output {
             sender,
             gate,
+            class: spec.class,
             seen: 0,
         };
         let mut outputs = lock(&self.outputs);

@@ -44,6 +44,21 @@ Fields the recorder of the application adds (task 064, [swr-dsp](../modules/swr-
 A new capture starts at each change of center frequency. `swr:` fields are optional for third-party readers. Recordings from other tools are accepted when
 the SigMF-required fields and `core:sample_rate` are present.
 
+## Playback
+
+Recordings are played by the IQ file source of the SDR-HAL (task 065,
+[swr-sdr-hal](../modules/swr-sdr-hal.md#iq-file-source)): every `.sigmf-meta`/`.sigmf-data` pair of the
+`recordings` and `playback` directories of the data directory is a device `file:sn:<name>`, with the
+recorded frequency, rate and format, real-time or `fast` pacing and an optional loop; each `swr:sample-loss`
+annotation is replayed as a discontinuity. Accepted datatypes: `cu8`, `ci16_le`, `cf32_le`.
+
+**External raw files** (third-party recordings without SigMF metadata): interleaved I/Q, `cu8`
+(offset binary), `cs16` (signed 16-bit little-endian) or `cf32` (32-bit float little-endian), with their
+format, sample rate and center frequency given explicitly (`RawFile` of the file source). The option of
+`satwebreceiver.json` that declares them, with its screen, is task 198; until then a raw file can be
+played by writing a minimal `.sigmf-meta` next to it (renamed `.sigmf-data`) with `core:datatype`,
+`core:sample_rate` and a capture's `core:frequency`.
+
 ## Reference data sets
 
 ```

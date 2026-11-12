@@ -30,17 +30,18 @@ tracing.workspace = true
 # SDR drivers, forwarded unchanged to swr-sdr-hal (docs/modules/swr-sdr-hal.md#build-features).
 # A build with none of them is valid: every driver is then reported as `Unsupported`.
 [features]
-default = ["driver-simulated"]
+default = ["driver-simulated", "driver-file"]
 driver-rtlsdr = ["swr-sdr-hal/driver-rtlsdr"]
 driver-airspy = ["swr-sdr-hal/driver-airspy"]
 driver-plutosdr = ["swr-sdr-hal/driver-plutosdr"]
 driver-soapysdr = ["swr-sdr-hal/driver-soapysdr"]
 driver-simulated = ["swr-sdr-hal/driver-simulated"]
+driver-file = ["swr-sdr-hal/driver-file"]
 
 [dev-dependencies]
 serde_json.workspace = true
 # The simulated driver for the end-to-end recording test (tests/recording.rs).
-swr-sdr-hal = { workspace = true, features = ["driver-simulated"] }
+swr-sdr-hal = { workspace = true, features = ["driver-simulated", "driver-file"] }
 tempfile.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt"] }
 

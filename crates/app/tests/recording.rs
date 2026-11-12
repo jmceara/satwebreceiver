@@ -4,7 +4,7 @@
 //! holds exactly the samples another consumer of the same device received, in the native format,
 //! with its metadata (docs/modules/swr-dsp.md#iq-recording). No hardware.
 
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::panic, clippy::too_many_lines)]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -149,4 +149,72 @@ fn a_recording_holds_exactly_the_samples_of_the_acquisition() {
 
     connections.shutdown(Duration::from_secs(10));
     simulated::uninstall(installed.descriptor());
+
+    // Played back through the IQ file source (task 065), as fast as possible, the recording gives
+    // the same bytes again, through the same acquisition path as a receiver.
+    let played = play_back(&dir, &started.id);
+    assert_eq!(played, data, "record then play is bit-exact");
+}
+
+/// Plays the recording `id` of `dir` with the file source and returns its bytes.
+fn play_back(dir: &Path, id: &str) -> Vec<u8> {
+    swr_sdr_hal::file::configure(swr_sdr_hal::file::FileSources {
+        directories: vec![dir.to_path_buf()],
+        raw: Vec::new(),
+        metadata: Some(Arc::new(|bytes: &[u8]| {
+            swr_dsp::recording::read_metadata(bytes).map(|m| swr_sdr_hal::file::SigmfSummary {
+                datatype: m.datatype,
+                sample_rate: m.sample_rate,
+                frequency_hz: m.frequency_hz,
+                losses: m.losses,
+            })
+        })),
+    });
+    let devices = DeviceManager::new(
+        DriverSource::registry(),
+        DiscoverySettings::default(),
+        EventBus::new(),
+    );
+    devices.scan_now();
+    let device = DeviceId::parse(&format!("file:sn:{id}")).unwrap();
+    let manager = ConnectionManager::new(devices, ConnectionSettings::default(), None);
+    manager.connect(&device).unwrap();
+    let caps = manager.capabilities(&device).unwrap();
+    let rate = match &caps.sample_rates {
+        swr_sdr_hal::contract::ValueSet::List(rates) => rates[0],
+        other @ swr_sdr_hal::contract::ValueSet::Ranges(_) => panic!("{other:?}"),
+    };
+    assert_eq!(rate, SamplesPerSecond(250_000));
+    manager
+        .configure(
+            &device,
+            &DeviceSettings {
+                frequency: Hertz(1_694_100_000),
+                sample_rate: rate,
+                bandwidth: None,
+                gain: GainMode::Stages(Vec::new()),
+                agc: AgcSetting::Off,
+                bias_tee: false,
+                format: SampleFormat::Cu8,
+                device_settings: vec![swr_sdr_hal::contract::DeviceSetting {
+                    key: swr_sdr_hal::file::PACING_KEY.to_owned(),
+                    value: swr_sdr_hal::contract::SettingValue::Choice("fast".to_owned()),
+                }],
+            },
+        )
+        .unwrap();
+    let mut rx = manager
+        .subscribe(
+            &device,
+            &SubscriberSpec::new("pipeline", ConsumerClass::Processing, 8),
+        )
+        .unwrap();
+    manager.start_stream(&device).unwrap();
+    let mut bytes = Vec::new();
+    while let Ok(received) = rx.pop_timeout(Duration::from_secs(2)) {
+        assert_eq!(received.lost, 0);
+        bytes.extend(bytes_of(&received.item));
+    }
+    manager.shutdown(Duration::from_secs(10));
+    bytes
 }

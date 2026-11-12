@@ -543,6 +543,8 @@ fn services(
     let storage_events = EventBus::new();
     let storage_log = StorageLog::new(storage_events.subscribe(STORAGE_EVENT_QUEUE));
     let monitor = build_monitor(&platform, &status, paths, storage_events);
+    // The IQ file source plays the recordings and the playback directory (task 065).
+    crate::recording::configure_playback(&paths.data_dir);
     // Device events have no subscriber until the Web API exposes them (task 159); the bus then
     // costs nothing per event.
     let devices = DeviceManager::with_registry(

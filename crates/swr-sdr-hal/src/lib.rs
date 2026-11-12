@@ -28,6 +28,17 @@ pub mod registry;
 #[cfg(feature = "test-support")]
 pub mod testing;
 
+/// IQ file source: where it looks, its device settings and pacing
+/// (`docs/modules/swr-sdr-hal.md#iq-file-source`).
+#[cfg(feature = "driver-file")]
+pub mod file {
+    pub use crate::drivers::file::{
+        FilePacing, FileSources, LOOP_KEY, MANUFACTURER, MAX_FILES_PER_DIRECTORY, MAX_LOSS_MARKERS,
+        MetadataReader, PACING_KEY, PATH_PREFIX, RawFile, SigmfSummary, configure, entry_point,
+        sources,
+    };
+}
+
 /// Simulated driver: the bench of simulated units, profiles, signal, pacing and fault injection.
 /// A test and demonstration control, not part of the device contract
 /// (`docs/modules/swr-sdr-hal.md#simulated-driver`).

@@ -19,6 +19,9 @@ use super::timing::TimingCheck;
 use super::{AcquisitionSettings, AcquisitionShared, AcquisitionState, PoolView, published_hook};
 use crate::stream::{LeaseError, StreamCounters, StreamLease};
 
+/// Sleep of a source paced by its consumers while they have no room.
+const PACED_WAIT: Duration = Duration::from_millis(1);
+
 /// The wall-clock reference is taken again after this interval, so that a correction of the
 /// system clock reaches the block timestamps.
 const WALL_REFERENCE_INTERVAL: Duration = Duration::from_secs(60);
@@ -309,6 +312,17 @@ where
     let mut published: u64 = 0;
     while !stop.is_stopped() {
         outputs.adopt();
+        // A file played as fast as possible waits for its consumers instead of losing blocks
+        // (task 065): the only case where the producer waits. A receiver never does.
+        if lease.paced_by_consumers() {
+            while !stop.is_stopped() && (pool.available() == 0 || !outputs.lossless_have_room()) {
+                std::thread::sleep(PACED_WAIT);
+                outputs.adopt();
+            }
+            if stop.is_stopped() {
+                break;
+            }
+        }
         let mut block = pool.try_acquire().ok();
         let read = match block.as_mut() {
             Some(block) => {

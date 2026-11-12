@@ -28,8 +28,9 @@ accepts that self-reference and nothing else. A driver task that needs another c
 below; task 036 defined the [device contract](#device-contract); task 046 added the
 [simulated driver](#simulated-driver) and the [contract suite](#contract-suite); task 039 added
 [capability detection](#capability-detection) and the validation every device of the registry goes
-through; task 041 added the [Airspy driver](#airspy-driver). The simulated and Airspy drivers are
-`Available` in a build with their feature; the other native drivers (tasks 040, 043, 161) are
+through; task 041 added the [Airspy driver](#airspy-driver); task 065 added the
+[IQ file source](#iq-file-source). The simulated, Airspy and file drivers are `Available` in a build
+with their feature; the other native drivers (tasks 040, 043, 161) are
 `Not Implemented` with their feature. Every driver reports `Unsupported` in a build without its
 feature.
 
@@ -68,12 +69,13 @@ workspace root.
 | `driver-plutosdr` | `plutosdr` | PlutoSDR | libiio |
 | `driver-soapysdr` | `soapysdr` | Devices with an installed SoapySDR module | SoapySDR |
 | `driver-simulated` | `simulated` | Simulated device (no hardware) | none |
+| `driver-file` | `file` | SigMF recordings and raw IQ files (playback) | none |
 
 Rules:
 
 - Features are additive and never change the behavior of another driver. A build with no driver
-  feature is valid. The default set is `driver-simulated`, in this crate and in the binary crate
-  (task 046): a default build has a device to demonstrate and test with and needs no native
+  feature is valid. The default set is `driver-simulated` and `driver-file`, in this crate and in
+  the binary crate (tasks 046 and 065): a default build has a device to demonstrate and test with and needs no native
   library. The simulated device is always flagged and named as simulated.
 - `test-support` (not a driver feature) compiles the `testing` module. Only this crate's
   `[dev-dependencies]` enable it, so it never reaches the binary; a later crate that runs the
@@ -93,8 +95,8 @@ does no I/O. There is no dynamic loading of drivers.
 
 | Item | Meaning |
 |---|---|
-| `DriverId` | `RtlSdr`, `Airspy`, `PlutoSdr`, `SoapySdr`, `Simulated`; `ALL` in registry order; `as_str()` / `parse()` with the stable identifiers `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated` |
-| `DriverInfo` | Static description: identifier, display name, devices covered, feature, native library (`None` for a pure Rust driver), `discovery_while_streaming` (Discovery may run while one of its units streams; `true` only for the simulated driver until each native driver task verifies its library) and `alternative` (an alternative path to units of native drivers; `SoapySDR` only). No numeric device specification |
+| `DriverId` | `RtlSdr`, `Airspy`, `PlutoSdr`, `SoapySdr`, `Simulated`, `File`; `ALL` in registry order; `as_str()` / `parse()` with the stable identifiers `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated`, `file` |
+| `DriverInfo` | Static description: identifier, display name, devices covered, feature, native library (`None` for a pure Rust driver), `discovery_while_streaming` (Discovery may run while one of its units streams; `true` for the simulated driver and the file source, which touch no USB device, until each native driver task verifies its library) and `alternative` (an alternative path to units of native drivers; `SoapySDR` only). No numeric device specification |
 | `DriverEntry` | A driver as seen by this binary: `is_compiled()`, `state()`, `entry_point()` (always the **validated** entry point, [capability detection](#validation-layer)) |
 | `known_drivers()` | Every known driver, compiled or not; never filtered |
 | `find(id)` | One driver by identifier, or `sdr.unknown_driver` |
@@ -472,6 +474,49 @@ takes no lock the control side holds.
 | `lose_samples(n)` | The next read reports `n` samples lost (discontinuity, status counter) |
 | `clear()` | Removes every fault |
 
+## IQ file source
+
+Task 065. `src/drivers/file/` (`mod.rs` entry point and configuration, `catalog.rs` what can be played,
+`device.rs`, `stream.rs`), feature `driver-file` (default set), pure Rust, no native library. It plays
+IQ recordings through the [device contract](#device-contract), so a recording enters the reception path
+exactly where a receiver does ([data-flow.md](../architecture/data-flow.md#reproducibility)): acquisition,
+backpressure, pipelines and recording see a device.
+
+| Item | Meaning |
+|---|---|
+| `file::configure(FileSources)` | Process-wide, by the composition root at startup (tests: their own directories): `directories` (allowed directories, whose SigMF recordings are listed), `raw` (`RawFile { name, path, format, sample_rate, frequency_hz }`), `metadata` (a `MetadataReader` that turns a `.sigmf-meta` into a `SigmfSummary`: the HAL depends on `swr-core` only, so the JSON is read by `swr_dsp::recording::read_metadata`, injected) |
+| `file::entry_point()` | The validated entry point (tests, contract suite) |
+| `PACING_KEY` (`pacing`: `real_time` default, or `fast`) and `LOOP_KEY` (`loop`, default `false`) | The two device settings of a file |
+| `StreamReader::paced_by_consumers()` | `true` for a file in `fast` pacing ([contract](#device-contract): provided method, `false` for every receiver) |
+| `StreamError::EndOfStream` | The file delivered its last sample (without `loop`): final, not a loss of the device |
+
+- **Identity.** One device per playable file: driver `file`, manufacturer `SatWebReceiver (IQ file)`,
+  model `SigMF recording, <format>` or `Raw IQ file, <format>`, serial and path `file:<name>` (the
+  recording's base name, or the raw file's name), `simulated: false`. Device identifier
+  `file:sn:<name>`. A file is open once at a time (`DeviceBusy`).
+- **What is listed.** The `.sigmf-meta` files of each allowed directory (sorted, at most 256 per
+  directory) whose `.sigmf-data` exists and whose metadata gives a known datatype (`cu8`, `ci16_le`,
+  `cf32_le`) and a sample rate; then the raw files. A repeated name keeps the first.
+- **Confinement.** Every data file is canonicalized and must lie strictly inside an allowed directory
+  (canonical too), so `..` components and links cannot lead out; a raw file outside is not listed, and a
+  descriptor naming an unlisted file cannot be connected ([security baseline](../security/baseline.md)).
+  Names are letters, digits, `.`, `_`, `-` only.
+- **Capabilities.** One frequency (the first capture's, or the configured one), one sample rate, one
+  format: the file's; no bandwidth, no gain stage, no AGC, no Bias-T (`Unsupported`), no temperature;
+  nothing changes while streaming. `Configure` accepts exactly these values (`GainMode::Stages([])`,
+  AGC off).
+- **Pacing.** `real_time`: the samples are released at the recorded rate by the monotonic clock, each
+  read stamped with the time of its first sample. `fast`: every read is served at once; the reader
+  reports `paced_by_consumers`, so the acquisition stage waits for room in the processing and recording
+  queues instead of dropping ([swr-device](swr-device.md#acquisition)) — the only producer that waits.
+- **Losses of the recording.** Each `swr:sample-loss` annotation becomes a discontinuity on the read
+  that starts at its sample (reads are cut there); at most 10 000 markers.
+- **End and loop.** At the end the reader returns `EndOfStream` (the device manager stops the stream,
+  keeps the device connected and publishes `StreamEnded`); with `loop` it starts again at the first
+  sample with a discontinuity.
+- **Reads.** The file is read through a 256 KiB chunk allocated when the stream starts; reads allocate
+  nothing; samples are little-endian; a trailing partial sample is ignored.
+
 ## Airspy driver
 
 Tasks 041 (shared driver, Airspy R0/R2) and 042 (Airspy Mini). `src/drivers/airspy/`, feature
@@ -555,6 +600,9 @@ is fixed; the operation, setting, accepted values (`AcceptedValues`) and library
 detail, which only the log reads. Library errors are mapped by the driver to a stable `snake_case`
 code; no raw library code or unbounded library text crosses the boundary (FFI rule 4).
 
+The IQ file source uses the existing codes: `sdr.device_not_found` (a file not listed), `sdr.device_busy`
+(open already), `sdr.unsupported` and `sdr.out_of_range` for settings a file does not have.
+
 | Code | Class | Meaning |
 |---|---|---|
 | `sdr.unknown_driver` | `not_found` | No known driver has the identifier |
@@ -572,6 +620,14 @@ code; no raw library code or unbounded library text crosses the boundary (FFI ru
 | `sdr.library_error` | `internal` | The library reported an error (operation, mapped code, context). Also a Connect refused by the HAL for a malformed capability set (code `malformed_capabilities`) |
 
 ## Tests
+
+IQ file source (task 065): `src/drivers/file/catalog.rs` unit tests (names, datatypes, recordings and raw
+files listed only inside the allowed directories, a `..` path refused, loss markers sorted);
+`tests/file_source.rs`: files listed as `file` devices and a forged descriptor refused; a recording played
+bit-exact with its fixed capabilities and `EndOfStream`; recorded losses as discontinuities on their
+sample; loop with a discontinuity per pass and stop; `cu8`, `cs16`, `cf32` raw decoding and a wrong
+buffer refused; real-time pacing within tolerance with timestamps; exclusive open released on disconnect;
+the contract suite passes with the file source.
 
 `cargo test -p swr-sdr-hal` (default: simulated driver), `cargo test -p swr-sdr-hal --all-features`
 and `cargo test -p swr-sdr-hal --no-default-features` (no driver; the simulated tests are compiled

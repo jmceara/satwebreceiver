@@ -137,8 +137,12 @@ Memory Usage — real measurements, exposed to Monitoring and to the interface.
 
 ## Reproducibility
 
-A recorded IQ file enters at the same point as the SDR (alternative sample source of the SDR-HAL),
-so that the entire later path is exercised identically in tests
+A recorded IQ file enters at the same point as the SDR (alternative sample source of the SDR-HAL, the IQ
+file source of task 065, [../modules/swr-sdr-hal.md](../modules/swr-sdr-hal.md#iq-file-source)), so that
+the entire later path is exercised identically in tests. Played in real time it behaves as a receiver;
+played as fast as possible it is the one producer that waits: before each block the acquisition stage
+waits until the processing and recording queues and the pool have room, so nothing is dropped and a
+replay is deterministic
 ([../development/testing.md](../development/testing.md#reference-data)).
 
 Thread map, priorities and use of the Tokio runtime: [threading.md](threading.md). Pipeline model from the

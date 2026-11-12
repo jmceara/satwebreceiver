@@ -13,7 +13,7 @@ publish.workspace = true
 # build with none of them is valid and reports every driver as `Unsupported`. The binary crate
 # forwards each one under the same name. The simulated driver is in the default set (task 046).
 [features]
-default = ["driver-simulated"]
+default = ["driver-simulated", "driver-file"]
 # RTL-SDR (librtlsdr).
 driver-rtlsdr = []
 # Airspy and Airspy Mini (libairspy, one library for both models).
@@ -24,6 +24,8 @@ driver-plutosdr = []
 driver-soapysdr = []
 # Simulated driver for tests and demonstration (no native library).
 driver-simulated = []
+# IQ file source: plays SigMF recordings and raw IQ files (task 065; no native library).
+driver-file = []
 # The contract suite (`testing` module), for tests only; never forwarded by the binary crate.
 test-support = []
 

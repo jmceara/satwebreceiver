@@ -243,6 +243,50 @@ impl Metadata {
     }
 }
 
+/// What playback needs from a `SigMF` metadata file (task 065): datatype, sample rate, the first
+/// capture's frequency and the positions of the loss annotations.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MetadataSummary {
+    /// `core:datatype`.
+    pub datatype: String,
+    /// `core:sample_rate`.
+    pub sample_rate: f64,
+    /// `core:frequency` of the first capture.
+    pub frequency_hz: Option<f64>,
+    /// `core:sample_start` of every `swr:sample-loss` annotation, at most [`MAX_ANNOTATIONS`].
+    pub losses: Vec<u64>,
+}
+
+/// Reads the metadata of a recording; `None` when it is not JSON or lacks the datatype or the
+/// sample rate.
+#[must_use]
+pub fn read_metadata(bytes: &[u8]) -> Option<MetadataSummary> {
+    let doc: Value = serde_json::from_slice(bytes).ok()?;
+    let global = doc.get("global")?;
+    Some(MetadataSummary {
+        datatype: global.get("core:datatype")?.as_str()?.to_owned(),
+        sample_rate: global.get("core:sample_rate")?.as_f64()?,
+        frequency_hz: doc
+            .get("captures")
+            .and_then(Value::as_array)
+            .and_then(|c| c.first())
+            .and_then(|c| c.get("core:frequency"))
+            .and_then(Value::as_f64),
+        losses: doc
+            .get("annotations")
+            .and_then(Value::as_array)
+            .map(|annotations| {
+                annotations
+                    .iter()
+                    .filter(|a| a.get("core:label").and_then(Value::as_str) == Some(LOSS_LABEL))
+                    .filter_map(|a| a.get("core:sample_start").and_then(Value::as_u64))
+                    .take(MAX_ANNOTATIONS)
+                    .collect()
+            })
+            .unwrap_or_default(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -313,6 +357,36 @@ mod tests {
         assert_eq!(annotation["core:sample_start"], 4096);
         assert_eq!(annotation["swr:lost_blocks"], 2);
         assert_eq!(annotation["swr:cause"], "queue");
+    }
+
+    #[test]
+    fn metadata_is_read_back_for_playback() {
+        let mut meta = Metadata::new(
+            RecordingInfo::default(),
+            "r".to_owned(),
+            SystemTime::UNIX_EPOCH,
+        );
+        meta.format = Some(SampleFormat::Cu8);
+        meta.sample_rate = 250_000.0;
+        meta.add_capture(Capture {
+            sample_start: 0,
+            frequency_hz: 137_100_000,
+            datetime: None,
+        });
+        meta.add_loss(Loss {
+            sample_start: 4096,
+            lost_blocks: Some(1),
+            lost_samples_estimate: None,
+            cause: LossCause::Queue,
+        });
+        let bytes = serde_json::to_vec(&meta.to_json()).unwrap_or_default();
+        let summary = read_metadata(&bytes).unwrap_or_default();
+        assert_eq!(summary.datatype, "cu8");
+        assert_eq!(summary.sample_rate, 250_000.0);
+        assert_eq!(summary.frequency_hz, Some(137_100_000.0));
+        assert_eq!(summary.losses, [4096]);
+        assert_eq!(read_metadata(b"not json"), None);
+        assert_eq!(read_metadata(br#"{"global":{}}"#), None);
     }
 
     #[test]

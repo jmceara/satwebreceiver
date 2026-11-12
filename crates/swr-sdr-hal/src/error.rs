@@ -241,6 +241,10 @@ impl From<StreamError> for SdrHalError {
                 code: "stream_fault",
                 context: String::from("the driver failed while streaming"),
             },
+            StreamError::EndOfStream => Self::InvalidState {
+                operation,
+                reason: "the source has no more samples",
+            },
         }
     }
 }

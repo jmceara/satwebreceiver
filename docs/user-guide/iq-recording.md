@@ -57,6 +57,22 @@ in UTC:
   Inspectrum, GNU Radio or SatDump: format, sample rate, frequency, start time, receiver, gain, the SHA-512
   of the data file, and a **loss marker** (`swr:sample-loss`) at every place where samples are missing.
 
+## Playing a recording back
+
+Every recording of the `recordings` folder, and every SigMF recording you copy into the `playback` folder of
+the data directory, appears as a receiver named `file:sn:<name>` (driver "IQ file"). Connect it and start
+it like a receiver: the station processes it exactly as a live reception. Its frequency, sample rate and
+format are those of the file and cannot be changed; it has no gain and no Bias-T. Two settings of the
+device (in its `deviceSettings`) choose how it plays:
+
+- `pacing`: `real_time` (default) plays at the recorded speed; `fast` plays as fast as the station can
+  process, without losing anything (for tests and batch processing).
+- `loop`: `true` starts again at the beginning at the end of the file; otherwise the stream stops at the end
+  and the receiver stays connected.
+
+The places where the original recording lost samples are marked again during playback, so the result is
+the same as during the reception. Files outside the `recordings` and `playback` folders are never played.
+
 A frequency change during a recording is kept as a new segment; a change of sample rate ends the recording.
 The station never deletes recordings: remove the files you no longer need (automatic retention comes in a
 later version).

@@ -1506,11 +1506,22 @@ impl Worker {
         let now = self.now();
         let mut lost: Option<StateReason> = None;
         let (released, cause) = match &self.stream {
-            Some(stream) if stream.lease.is_released() => (true, None),
+            Some(stream) if stream.lease.is_released() => (true, stream.lease.take_cause()),
             Some(stream) if self.device.is_some() => (false, stream.lease.take_cause()),
             _ => (false, None),
         };
-        if released {
+        if cause == Some(StreamError::EndOfStream) {
+            // A file played to its end: the stream stops, the device stays connected.
+            self.stop_stream();
+            sdr_log!(
+                info,
+                device = self.id.as_str(),
+                "the source has no more samples: the stream stopped"
+            );
+            self.inner.events.publish(ConnectionEvent::StreamEnded {
+                id: self.id.clone(),
+            });
+        } else if released {
             self.stop_stream();
         } else if let Some(cause) = cause {
             lost = Some(self.stream_end_reason(cause));

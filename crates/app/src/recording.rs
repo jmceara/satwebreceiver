@@ -23,6 +23,42 @@ use swr_sdr_hal::contract::{GainLevel, GainMode};
 
 /// Directory of the recordings, inside the data directory.
 pub const RECORDINGS_DIR: &str = "recordings";
+/// Directory of other files to play back (task 065), inside the data directory.
+pub const PLAYBACK_DIR: &str = "playback";
+
+/// The `SigMF` metadata reader of the IQ file source: the HAL depends on `swr-core` only, so the
+/// JSON is read here with the recorder's reader.
+fn metadata_reader() -> swr_sdr_hal::file::MetadataReader {
+    Arc::new(|bytes: &[u8]| {
+        swr_dsp::recording::read_metadata(bytes).map(|m| swr_sdr_hal::file::SigmfSummary {
+            datatype: m.datatype,
+            sample_rate: m.sample_rate,
+            frequency_hz: m.frequency_hz,
+            losses: m.losses,
+        })
+    })
+}
+
+/// Tells the IQ file source where to look (task 065): the recordings and the playback directory
+/// of the data directory, both created when missing. Raw files described by the configuration
+/// come with the option of task 198.
+pub fn configure_playback(data_dir: &Path) {
+    let directories = vec![data_dir.join(RECORDINGS_DIR), data_dir.join(PLAYBACK_DIR)];
+    for dir in &directories {
+        if let Err(error) = std::fs::create_dir_all(dir) {
+            swr_logging::system!(
+                warn,
+                path = %dir.display(),
+                "the playback directory cannot be created: {error}"
+            );
+        }
+    }
+    swr_sdr_hal::file::configure(swr_sdr_hal::file::FileSources {
+        directories,
+        raw: Vec::new(),
+        metadata: Some(metadata_reader()),
+    });
+}
 /// Longest wait, at startup, for a device configured with `recordAtStartup` to be connected.
 const STARTUP_WAIT: Duration = Duration::from_secs(120);
 /// Interval of the checks while waiting.
