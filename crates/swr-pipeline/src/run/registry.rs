@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use swr_core::{EventBus, ThreadManager};
+use swr_core::{DegradationState, EventBus, ThreadManager};
 
 use super::failure::{ErrorNotice, RecoveryPolicy};
+use super::metrics::{MetricsPolicy, PipelineMetrics};
 use super::placement::ExecutionPlan;
 use super::supervisor::{Controller, Pipeline, SupervisorOptions};
 use super::watch::StatePolicy;
@@ -38,6 +39,9 @@ pub struct Pipelines {
     recovery: RecoveryPolicy,
     events: EventBus<Transition>,
     errors: EventBus<ErrorNotice>,
+    metrics: MetricsPolicy,
+    metrics_bus: EventBus<PipelineMetrics>,
+    load: Option<DegradationState>,
 }
 
 impl std::fmt::Debug for Pipelines {
@@ -59,7 +63,36 @@ impl Pipelines {
             recovery: RecoveryPolicy::default(),
             events: EventBus::new(),
             errors: EventBus::new(),
+            metrics: MetricsPolicy::default(),
+            metrics_bus: EventBus::new(),
+            load: None,
         }
+    }
+
+    /// The same registry with the metrics policy `metrics` (task 073; the composition root passes
+    /// the profile's) and the system load level `load`, which stretches the snapshot interval,
+    /// for the pipelines created next.
+    #[must_use]
+    pub fn with_metrics(mut self, metrics: MetricsPolicy, load: Option<DegradationState>) -> Self {
+        self.metrics = metrics;
+        self.load = load;
+        self
+    }
+
+    /// The bus on which every pipeline of the registry publishes its metrics snapshots (task
+    /// 073): the management interface (task 074) subscribes to it.
+    #[must_use]
+    pub fn metrics(&self) -> EventBus<PipelineMetrics> {
+        self.metrics_bus.clone()
+    }
+
+    /// The latest metrics snapshot of every pipeline, by source device.
+    #[must_use]
+    pub fn snapshots(&self) -> Vec<(String, PipelineMetrics)> {
+        lock(&self.inner)
+            .iter()
+            .map(|(device, p)| (device.clone(), p.controller().metrics()))
+            .collect()
     }
 
     /// The same registry with the recovery policy `recovery` for the pipelines created next.
@@ -117,6 +150,9 @@ impl Pipelines {
             recovery: self.recovery,
             events: Some(self.events.clone()),
             errors: Some(self.errors.clone()),
+            metrics: self.metrics,
+            metrics_bus: Some(self.metrics_bus.clone()),
+            load: self.load.clone(),
             ..SupervisorOptions::default()
         };
         let pipeline = Pipeline::spawn_with(instance, plan, io, &self.threads, options)?;

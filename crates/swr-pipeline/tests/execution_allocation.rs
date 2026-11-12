@@ -23,8 +23,8 @@ use std::time::Duration;
 use swr_core::{Room, ThreadManager, Unit};
 use swr_pipeline::catalog::factories;
 use swr_pipeline::{
-    Command, CommandOutcome, ExecutionPlan, Pipeline, PipelineIo, Placement, PlacementPolicy,
-    StageRegistry, StageValues,
+    Command, CommandOutcome, ExecutionPlan, MetricsPolicy, Pipeline, PipelineIo, Placement,
+    PlacementPolicy, StageRegistry, StageValues, SupervisorOptions,
 };
 use swr_plugin::{
     BuildContext, BuildError, DataKind, Outcome, Output, ParameterDescriptor, ParameterError,
@@ -189,7 +189,8 @@ fn a_running_pipeline_allocates_nothing_per_batch() {
     };
     let plan = ExecutionPlan::new(&graph, platform().profile(), policy);
     assert_eq!(plan.units().len(), 4);
-    let pipeline = Pipeline::spawn(
+    // Metrics on (task 073), with a snapshot every 10 ms: collection adds nothing per batch.
+    let pipeline = Pipeline::spawn_with(
         instance(&graph, &registry, &StageValues::new()),
         plan,
         PipelineIo {
@@ -198,6 +199,13 @@ fn a_running_pipeline_allocates_nothing_per_batch() {
             observer: None,
         },
         &threads,
+        SupervisorOptions {
+            metrics: MetricsPolicy {
+                enabled: true,
+                interval: Duration::from_millis(10),
+            },
+            ..SupervisorOptions::default()
+        },
     )
     .unwrap();
     let controller = pipeline.controller();
@@ -241,6 +249,14 @@ fn a_running_pipeline_allocates_nothing_per_batch() {
     assert_eq!(
         during, 0,
         "allocations on the worker threads in steady state"
+    );
+    let metrics = controller.metrics();
+    let run = metrics.run.unwrap();
+    assert!(run.collected && run.running);
+    assert!(
+        run.stages.iter().all(|s| s.units_in >= 1_000),
+        "{:?}",
+        run.stages
     );
     let status = controller.status();
     for link in &status.links {

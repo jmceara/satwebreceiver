@@ -12,6 +12,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use swr_core::{IqBlock, PopTimeoutError, Receiver, StopToken, Unit};
 use swr_plugin::{Outcome, Output, StageError};
@@ -19,6 +20,7 @@ use swr_plugin::{Outcome, Output, StageError};
 use super::failure::FailureClass;
 use super::guard::{STAGE_PANICKED, contain};
 use super::link::{LinkRx, LinkTx, Sent, WAIT_SLICE};
+use super::metrics::{RunMeter, StageMeter, Tally, nanos};
 use super::watch::StageProbe;
 use super::{Fault, ProductSink};
 use crate::build::{Applied, BuiltStage};
@@ -88,16 +90,36 @@ pub(crate) struct RunControl {
     refused_changes: AtomicU64,
     /// The first fatal stage error of the run.
     fault: Mutex<Option<Fault>>,
+    /// Metrics are collected (task 073).
+    metrics: bool,
+    /// One per stage of the instance, in execution order (task 073).
+    meters: Box<[StageMeter]>,
+    /// The pipeline's own measurements (task 073).
+    meter: RunMeter,
 }
 
 impl RunControl {
-    /// The control of a run over `stages` stages in `units` execution units.
-    pub(crate) fn new(stages: usize, units: usize) -> Self {
+    /// The control of a run over `stages` stages in `units` execution units, measured when
+    /// `metrics`.
+    pub(crate) fn new(stages: usize, units: usize, metrics: bool) -> Self {
         Self {
             probes: (0..stages).map(|_| StageProbe::default()).collect(),
             units: (0..units).map(|_| UnitProbe::default()).collect(),
+            metrics,
+            meters: (0..stages).map(|_| StageMeter::default()).collect(),
+            meter: RunMeter::new(units.saturating_sub(1)),
             ..Self::default()
         }
+    }
+
+    /// The metrics of each stage.
+    pub(crate) fn meters(&self) -> &[StageMeter] {
+        &self.meters
+    }
+
+    /// The pipeline's own measurements.
+    pub(crate) fn meter(&self) -> &RunMeter {
+        &self.meter
     }
 
     /// Asks the units for a sample of their stages.
@@ -224,6 +246,12 @@ struct Ctx<'a> {
     first: usize,
     /// The unit's progress.
     probe: &'a UnitProbe,
+    /// Per stage of the unit, what the current batch counted (metrics on).
+    tallies: Option<&'a mut [Tally]>,
+    /// The unit's exit is the end of the pipeline (the sink or nothing).
+    end: bool,
+    /// Time the unit waited for room in its outgoing link during the batch (metrics on).
+    held: &'a mut Duration,
 }
 
 impl Ctx<'_> {
@@ -240,6 +268,10 @@ impl Ctx<'_> {
 
     fn stage_probe(&self, base: usize) -> Option<&StageProbe> {
         self.control.probes.get(self.first + base)
+    }
+
+    fn tally(&mut self, base: usize) -> Option<&mut Tally> {
+        self.tallies.as_deref_mut().and_then(|t| t.get_mut(base))
     }
 }
 
@@ -261,6 +293,10 @@ pub(crate) struct ExecutionUnit {
     index: usize,
     /// The last sample request served.
     sampled: u64,
+    /// Per stage, the metrics of the current batch (task 073).
+    tallies: Vec<Tally>,
+    /// Time waited for room in the outgoing link during the current batch.
+    link_wait: Duration,
 }
 
 impl ExecutionUnit {
@@ -277,6 +313,7 @@ impl ExecutionUnit {
         (first, index): (usize, usize),
     ) -> Self {
         let last = stages.len().saturating_sub(1);
+        let stages_len = stages.len();
         let mut outputs = Vec::with_capacity(stages.len());
         let mut held = Vec::with_capacity(stages.len());
         for (n, stage) in stages.iter().enumerate() {
@@ -301,6 +338,23 @@ impl ExecutionUnit {
             first,
             index,
             sampled: 0,
+            tallies: vec![Tally::default(); stages_len],
+            link_wait: Duration::ZERO,
+        }
+    }
+
+    /// Adds the metrics of the batch that ended to the meters (once per batch, task 073).
+    fn flush_tallies(&mut self) {
+        if !self.control.metrics {
+            return;
+        }
+        let meters = self.control.meters.get(self.first..).unwrap_or_default();
+        for (tally, meter) in self.tallies.iter_mut().zip(meters) {
+            tally.flush(meter);
+        }
+        if !self.link_wait.is_zero() {
+            self.control.meter.held(self.index, self.link_wait);
+            self.link_wait = Duration::ZERO;
         }
     }
 
@@ -322,6 +376,7 @@ impl ExecutionUnit {
             self.fail(index, error);
         }
         // A last sample: the counters of the run as it ended.
+        self.flush_tallies();
         self.sample();
         // Whatever is still queued for this unit will never be processed.
         match self.input.take() {
@@ -402,12 +457,17 @@ impl ExecutionUnit {
             let flow = {
                 let probe = self.control.units.get(self.index);
                 let idle = UnitProbe::default();
+                let end = !matches!(self.exit, Exit::Link(_));
+                let metrics = self.control.metrics;
                 let mut ctx = Ctx {
                     exit: &mut self.exit,
                     control: &self.control,
                     stop,
                     first: self.first,
                     probe: probe.unwrap_or(&idle),
+                    tallies: metrics.then_some(self.tallies.as_mut_slice()),
+                    end,
+                    held: &mut self.link_wait,
                 };
                 feed(
                     &mut self.stages,
@@ -436,12 +496,16 @@ impl ExecutionUnit {
     /// Copies the status and counters of the stages into their probes.
     fn sample(&self) {
         let probes = self.control.probes.get(self.first..).unwrap_or_default();
-        for (stage, probe) in self.stages.iter().zip(probes) {
+        let meters = self.control.meters.get(self.first..).unwrap_or_default();
+        for (n, (stage, probe)) in self.stages.iter().zip(probes).enumerate() {
             // A stage that panics here is reported by its next process call, if ever.
             if let Some((status, counters)) =
                 contain(|| (stage.stage().status(), stage.stage().counters()))
             {
                 probe.store(status, counters);
+            }
+            if let Some(meter) = meters.get(n) {
+                let _ = contain(|| meter.store_known(stage.stage()));
             }
         }
     }
@@ -450,6 +514,7 @@ impl ExecutionUnit {
     /// sample of the stages when the supervisor asked for one (one atomic load otherwise).
     fn boundary(&mut self) -> Flow {
         self.probe().tick();
+        self.flush_tallies();
         let request = self.control.sample_request.load(Ordering::Acquire);
         if request != self.sampled {
             self.sampled = request;
@@ -478,12 +543,17 @@ impl ExecutionUnit {
     fn flush(&mut self, stop: &StopToken) -> Flow {
         let probe = self.control.units.get(self.index);
         let idle = UnitProbe::default();
+        let end = !matches!(self.exit, Exit::Link(_));
+        let metrics = self.control.metrics;
         let mut ctx = Ctx {
             exit: &mut self.exit,
             control: &self.control,
             stop,
             first: self.first,
             probe: probe.unwrap_or(&idle),
+            tallies: metrics.then_some(self.tallies.as_mut_slice()),
+            end,
+            held: &mut self.link_wait,
         };
         for index in 0..self.stages.len() {
             let stages = &mut self.stages[index..];
@@ -498,8 +568,12 @@ impl ExecutionUnit {
                 ctx.probe.tick();
                 let output = &mut outputs[0];
                 let stage = &mut stages[0];
+                let begun = ctx.tallies.is_some().then(Instant::now);
                 let outcome = contain(|| stage.stage_mut().flush(output))
                     .unwrap_or(Outcome::Fatal(STAGE_PANICKED));
+                if let (Some(begun), Some(tally)) = (begun, ctx.tally(index)) {
+                    tally.busy_ns += nanos(begun.elapsed());
+                }
                 let mut no_gap = false;
                 let flow = pass_on(stages, outputs, held, index, &mut no_gap, &mut ctx);
                 if flow != Flow::Continue {
@@ -570,13 +644,18 @@ fn feed(
         }
         return Flow::Continue;
     }
+    let timed = count_input(ctx, base, input, *gap);
     let mut attempts = 0;
     loop {
         ctx.at(base);
         let output = &mut outputs[0];
         let stage = &mut stages[0];
+        let begun = timed.then(Instant::now);
         let outcome = contain(|| stage.stage_mut().process(input, output))
             .unwrap_or(Outcome::Fatal(STAGE_PANICKED));
+        if let (Some(begun), Some(tally)) = (begun, ctx.tally(base)) {
+            tally.busy_ns += nanos(begun.elapsed());
+        }
         let flow = pass_on(stages, outputs, held, base, gap, ctx);
         if flow != Flow::Continue {
             return flow;
@@ -600,6 +679,31 @@ fn feed(
     }
 }
 
+/// Counts an input unit of the stage at `base` (metrics on): its elements, a discontinuity it
+/// carries (or a gap of the processing queue before it), the sample rate of an IQ block. Whether
+/// the stage's calls are timed.
+fn count_input(ctx: &mut Ctx<'_>, base: usize, input: &Unit, gap: bool) -> bool {
+    if ctx.tallies.is_none() {
+        return false;
+    }
+    let discontinuity = match input {
+        Unit::Iq(block) => {
+            let metadata = block.metadata();
+            ctx.control.meter.sample_rate(metadata.sample_rate_hz);
+            metadata.discontinuity
+        }
+        other => other.header().discontinuity,
+    };
+    if let Some(tally) = ctx.tally(base) {
+        tally.units_in += 1;
+        tally.items_in += input.len() as u64;
+        if discontinuity || gap {
+            tally.discontinuities += 1;
+        }
+    }
+    true
+}
+
 /// Takes what `stages[0]` wrote and passes each unit to the next stage, or to the exit after the
 /// last one. A unit consumed by the next stage returns to the output as a spare.
 fn pass_on(
@@ -615,6 +719,19 @@ fn pass_on(
     let (taken, next_held) = held.split_at_mut(1);
     let (output, taken) = (&mut output[0], &mut taken[0]);
     taken.extend(output.drain());
+    let end = next_stages.is_empty() && ctx.end;
+    let control = ctx.control;
+    if let Some(tally) = ctx.tally(base) {
+        tally.units_out += taken.len() as u64;
+        tally.items_out += taken.iter().map(|u| u.len() as u64).sum::<u64>();
+        if end && !taken.is_empty() {
+            // The units leave the pipeline's last stage: end-to-end latency, last output.
+            let now = Instant::now();
+            for unit in taken.iter() {
+                control.meter.output(now, unit.header().time);
+            }
+        }
+    }
     let mut flow = Flow::Continue;
     for mut unit in taken.drain(..) {
         if flow != Flow::Continue {
@@ -654,8 +771,9 @@ fn emit(ctx: &mut Ctx<'_>, unit: Unit, output: &mut Output) -> Flow {
     let control = ctx.control;
     let stop = ctx.stop;
     let probe = ctx.probe;
+    let timed = ctx.tallies.is_some().then_some(&mut *ctx.held);
     match ctx.exit {
-        Exit::Link(link) => match link.send(unit, || {
+        Exit::Link(link) => match link.send(unit, timed, || {
             // Held by the next unit: progress of this one, not a stall.
             probe.tick();
             control.forced() || stop.is_stopped()

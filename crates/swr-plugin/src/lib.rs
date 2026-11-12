@@ -23,9 +23,9 @@ pub use pipeline::{
     MAX_LINK_CAPACITY, PipelineDescriptor, PortDescriptor, StageDescriptor, Version,
 };
 pub use stage::{
-    ContractMismatch, ContractVersion, Outcome, Output, ParameterError, ParameterValue,
-    PortAttributes, PortMismatch, PortSpec, STAGE_CONTRACT, Stage, StageCounters, StageError,
-    StageInfo, StageStatus, check_contract, compatible, unit_kind,
+    ContractMismatch, ContractVersion, KnownCounters, Outcome, Output, ParameterError,
+    ParameterValue, PortAttributes, PortMismatch, PortSpec, STAGE_CONTRACT, Stage, StageCounters,
+    StageError, StageInfo, StageStatus, WellKnown, check_contract, compatible, unit_kind,
 };
 
 use swr_core::{ModuleDescriptor, StandardState};

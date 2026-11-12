@@ -591,7 +591,19 @@ fn services(
     }
     // Pipelines (task 070): each fed by a processing subscription of its device; stopped after
     // the devices (reverse order), so their sources have closed and they drain.
-    let pipelines = crate::pipelines::registry(&connections, platform.profile(), pipeline_threads);
+    let pipelines = crate::pipelines::registry(
+        &connections,
+        platform.profile(),
+        pipeline_threads,
+        monitor.degradation_state(),
+    );
+    // Pipeline metrics (task 073): the latest snapshot of each pipeline, read on the monitoring
+    // side.
+    if let Err(error) = monitor.register(Box::new(crate::pipeline_metrics::PipelineSource::new(
+        pipelines.clone(),
+    ))) {
+        swr_logging::system!(warn, "the pipeline metrics are not monitored: {error}");
+    }
     let recording_service = RecordingService::new(
         recordings.clone(),
         connections.clone(),

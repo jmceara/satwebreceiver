@@ -4,6 +4,8 @@
 //! pass-through stages that share the block (no signal processing), merged on one thread or one
 //! thread per stage, fed as fast as the pipeline takes them.
 //!
+//! Each case runs with the metrics collection off and on (task 073).
+//!
 //! Run with `cargo bench -p swr-pipeline --bench execution`. Plain timing loop (no benchmark
 //! framework); results recorded in `docs/modules/swr-pipeline.md#execution-control`.
 
@@ -21,8 +23,8 @@ use std::time::{Duration, Instant};
 
 use swr_core::{Room, ThreadManager};
 use swr_pipeline::{
-    Command, ExecutionPlan, Pipeline, PipelineIo, Placement, PlacementPolicy, StageRegistry,
-    StageValues,
+    Command, ExecutionPlan, MetricsPolicy, Pipeline, PipelineIo, Placement, PlacementPolicy,
+    StageRegistry, StageValues, SupervisorOptions,
 };
 use swr_plugin::DataKind;
 use swr_plugin::testing::PassThrough;
@@ -31,7 +33,7 @@ use support::{BLOCK, Events, Feed, TestFactory, chain, instance, platform};
 
 const BLOCKS: u64 = 200_000;
 
-fn run(stages: usize, placement: Placement) {
+fn run(stages: usize, placement: Placement, metrics: bool) {
     let mut registry = StageRegistry::new();
     registry
         .register(TestFactory::new("test.pass_through", || {
@@ -59,7 +61,7 @@ fn run(stages: usize, placement: Placement) {
         placement,
         max_units: stages,
     };
-    let pipeline = Pipeline::spawn(
+    let pipeline = Pipeline::spawn_with(
         instance(&graph, &registry, &StageValues::new()),
         ExecutionPlan::new(&graph, platform().profile(), policy),
         PipelineIo {
@@ -68,6 +70,13 @@ fn run(stages: usize, placement: Placement) {
             observer: Some(events.observer()),
         },
         &threads,
+        SupervisorOptions {
+            metrics: MetricsPolicy {
+                enabled: metrics,
+                ..MetricsPolicy::default()
+            },
+            ..SupervisorOptions::default()
+        },
     )
     .unwrap();
     pipeline
@@ -94,8 +103,9 @@ fn run(stages: usize, placement: Placement) {
     let _ = events.wait_ended(1);
     let seconds = start.elapsed().as_secs_f64();
     println!(
-        "{stages} stage(s), {:<13}: {:.0} ns per block ({:.0} ns per block and stage)",
+        "{stages} stage(s), {:<13}, metrics {:<3}: {:.0} ns per block ({:.0} ns per block and stage)",
         placement.as_str(),
+        if metrics { "on" } else { "off" },
         seconds * 1e9 / BLOCKS as f64,
         seconds * 1e9 / (BLOCKS as f64 * stages as f64),
     );
@@ -143,7 +153,9 @@ fn baseline() {
 fn main() {
     println!("{BLOCKS} blocks of {BLOCK} cs16 samples (block writing by the feeder included)");
     baseline();
-    run(1, Placement::Merged);
-    run(4, Placement::Merged);
-    run(4, Placement::PerStage);
+    for metrics in [false, true] {
+        run(1, Placement::Merged, metrics);
+        run(4, Placement::Merged, metrics);
+        run(4, Placement::PerStage, metrics);
+    }
 }

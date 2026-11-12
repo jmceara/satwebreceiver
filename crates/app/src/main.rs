@@ -8,6 +8,7 @@ mod exit;
 mod lifecycle;
 mod modules;
 mod panic_hook;
+mod pipeline_metrics;
 mod pipelines;
 mod reception_metrics;
 mod recording;

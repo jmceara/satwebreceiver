@@ -23,9 +23,11 @@ pub struct ContractVersion {
 
 /// The stage contract this crate defines.
 /// Version 1.1 added [`Stage::status`] with a default (task 071); version 1.2 added
-/// [`Outcome::Recoverable`] (task 072). A stage built against an earlier minor version keeps
-/// working unchanged: it never returns the new outcome.
-pub const STAGE_CONTRACT: ContractVersion = ContractVersion { major: 1, minor: 2 };
+/// [`Outcome::Recoverable`] (task 072); version 1.3 added the well-known counters,
+/// [`Stage::well_known`] and [`Stage::known_counters`] with defaults (task 073). A stage built
+/// against an earlier minor version keeps working unchanged: it never returns the new outcome and
+/// declares no well-known counter.
+pub const STAGE_CONTRACT: ContractVersion = ContractVersion { major: 1, minor: 3 };
 
 /// Why a stage's contract version is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -254,6 +256,110 @@ pub struct StageCounters {
     pub data_errors: u64,
 }
 
+/// A counter with a fixed key that any stage may publish (contract 1.3, task 073), so that the
+/// interface shows it without knowing the protocol. A stage declares the keys it counts
+/// ([`Stage::well_known`]); a key that no stage of a running pipeline declares is absent, never
+/// zero. Adding a key is a compatible change of the contract (a new minor version).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum WellKnown {
+    /// Packets received complete and valid.
+    PacketsReceived,
+    /// Packets known to be missing (gaps in their sequence).
+    PacketsLost,
+    /// Units the decoder could not decode (uncorrectable codewords, invalid frames).
+    DecodingErrors,
+    /// Files reconstructed from their packets.
+    FilesReconstructed,
+    /// Images received.
+    ImagesReceived,
+}
+
+impl WellKnown {
+    /// Every key of this contract version, in the order of [`KnownCounters`].
+    pub const ALL: [Self; 5] = [
+        Self::PacketsReceived,
+        Self::PacketsLost,
+        Self::DecodingErrors,
+        Self::FilesReconstructed,
+        Self::ImagesReceived,
+    ];
+
+    /// Stable key.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::PacketsReceived => "packets_received",
+            Self::PacketsLost => "packets_lost",
+            Self::DecodingErrors => "decoding_errors",
+            Self::FilesReconstructed => "files_reconstructed",
+            Self::ImagesReceived => "images_received",
+        }
+    }
+
+    /// Unit of the count.
+    #[must_use]
+    pub fn unit(self) -> &'static str {
+        match self {
+            Self::PacketsReceived | Self::PacketsLost => "packets",
+            Self::DecodingErrors => "errors",
+            Self::FilesReconstructed => "files",
+            Self::ImagesReceived => "images",
+        }
+    }
+
+    /// The key named `key`.
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.key() == key)
+    }
+
+    fn index(self) -> usize {
+        match self {
+            Self::PacketsReceived => 0,
+            Self::PacketsLost => 1,
+            Self::DecodingErrors => 2,
+            Self::FilesReconstructed => 3,
+            Self::ImagesReceived => 4,
+        }
+    }
+}
+
+/// A value for each well-known counter, absent unless set: a fixed array, never allocated.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KnownCounters {
+    values: [Option<u64>; 5],
+}
+
+impl KnownCounters {
+    /// Sets the value of `key`.
+    pub fn set(&mut self, key: WellKnown, value: u64) {
+        self.values[key.index()] = Some(value);
+    }
+
+    /// The value of `key`, if set.
+    #[must_use]
+    pub fn get(&self, key: WellKnown) -> Option<u64> {
+        self.values[key.index()]
+    }
+
+    /// Adds `value` to `key` (an absent key becomes `value`).
+    pub fn add(&mut self, key: WellKnown, value: u64) {
+        let slot = &mut self.values[key.index()];
+        *slot = Some(slot.unwrap_or(0).saturating_add(value));
+    }
+
+    /// Every key with its value, in the order of [`WellKnown::ALL`].
+    pub fn iter(&self) -> impl Iterator<Item = (WellKnown, Option<u64>)> + '_ {
+        WellKnown::ALL.into_iter().map(|k| (k, self.get(k)))
+    }
+
+    /// Whether no key is set.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.values.iter().all(Option::is_none)
+    }
+}
+
 /// The condition a stage reports about its signal (contract 1.1), read by the engine at a low rate
 /// to derive the stage's state (task 071). Only measured conditions: never an estimate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -368,6 +474,20 @@ pub trait Stage: Send {
     fn status(&self) -> StageStatus {
         StageStatus::Nominal
     }
+
+    /// The well-known counters the stage counts (contract 1.3, task 073); fixed for the life of
+    /// the stage. The default declares none.
+    fn well_known(&self) -> &'static [WellKnown] {
+        &[]
+    }
+
+    /// Writes the current value of each declared well-known counter into `out` (contract 1.3):
+    /// counted since construction or the last reset, like [`Stage::counters`]. Called by the
+    /// engine at a low rate, at a batch boundary, never per unit; cheap, without side effect and
+    /// without allocation. Keys the stage did not declare are ignored. The default writes nothing.
+    fn known_counters(&self, out: &mut KnownCounters) {
+        let _ = out;
+    }
 }
 
 #[cfg(test)]
@@ -375,6 +495,35 @@ mod tests {
     use swr_core::{ComplexUnit, FrameUnit};
 
     use super::*;
+
+    #[test]
+    fn well_known_keys_are_stable_and_absent_unless_set() {
+        let keys: Vec<&str> = WellKnown::ALL.iter().map(|k| k.key()).collect();
+        assert_eq!(
+            keys,
+            [
+                "packets_received",
+                "packets_lost",
+                "decoding_errors",
+                "files_reconstructed",
+                "images_received"
+            ]
+        );
+        for key in WellKnown::ALL {
+            assert_eq!(WellKnown::from_key(key.key()), Some(key));
+            assert_ne!(key.unit(), "");
+        }
+        assert_eq!(WellKnown::from_key("bytes"), None);
+        let mut counters = KnownCounters::default();
+        assert!(counters.is_empty());
+        assert!(counters.iter().all(|(_, v)| v.is_none()));
+        counters.set(WellKnown::PacketsLost, 0);
+        counters.add(WellKnown::ImagesReceived, 2);
+        counters.add(WellKnown::ImagesReceived, 3);
+        assert_eq!(counters.get(WellKnown::PacketsLost), Some(0));
+        assert_eq!(counters.get(WellKnown::ImagesReceived), Some(5));
+        assert_eq!(counters.get(WellKnown::PacketsReceived), None);
+    }
 
     #[test]
     fn contract_versions_are_negotiated() {

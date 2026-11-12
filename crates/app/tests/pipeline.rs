@@ -14,6 +14,9 @@
     clippy::cast_possible_truncation
 )]
 
+#[path = "../src/pipeline_metrics.rs"]
+mod pipeline_metrics;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
@@ -251,6 +254,38 @@ fn a_recorded_iq_file_is_processed_to_the_end_and_the_pipeline_stops_cleanly() {
     assert_eq!(report.discarded, 0);
     assert_eq!(report.left_in_source, 0);
     assert!(report.fault.is_none());
+    // Metrics (task 073): every block of the file counted by the first stage, every stage
+    // measured, the sample rate taken from the blocks; the run ended, so no rate.
+    let metrics = controller.metrics();
+    let run = metrics.run.clone().unwrap();
+    assert!(!run.running && run.collected);
+    assert_eq!(run.input_samples, Some(BLOCKS * BLOCK as u64));
+    assert_eq!(run.sample_rate, Some(f64::from(RATE)));
+    assert_eq!(run.input_samples_per_second, None);
+    assert_eq!(run.stages.len(), 4);
+    assert_eq!(run.stages[0].units_in, BLOCKS);
+    for stage in &run.stages {
+        assert!(stage.units_in > 0 && stage.batches > 0, "{stage:?}");
+        assert!(stage.busy > Duration::ZERO, "{stage:?}");
+    }
+    assert_eq!(run.links.len(), 3);
+    assert_eq!(metrics.runs, 1);
+    // The monitor's view: nothing runs, nothing is invented.
+    let readings = pipeline_metrics::readings(&[metrics]);
+    let reading = |name: &str| readings.iter().find(|r| r.name == name).unwrap().clone();
+    assert_eq!(
+        reading(pipeline_metrics::RUNNING).value,
+        Some(swr_monitor::Value::Integer(0))
+    );
+    assert_eq!(reading(pipeline_metrics::INPUT_RATE).value, None);
+    assert_eq!(
+        reading(pipeline_metrics::DATA_ERRORS).value,
+        Some(swr_monitor::Value::Integer(0))
+    );
+    assert_eq!(
+        reading(pipeline_metrics::known_name(swr_plugin::WellKnown::PacketsReceived)).value,
+        None
+    );
     let stopped = pipelines.shutdown_all(Duration::from_secs(10));
     assert_eq!(stopped.len(), 1);
     assert!(

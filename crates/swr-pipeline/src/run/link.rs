@@ -5,7 +5,7 @@
 //! carrying consumed units back upstream to be reused as spares, so that steady state allocates
 //! nothing.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use swr_core::{
     OverflowPolicy, PopTimeoutError, Pushed, QueueMonitor, Receiver, Room, Sender, Unit, UnitKind,
@@ -64,8 +64,28 @@ pub(crate) fn link(capacity: usize) -> (LinkTx, LinkRx) {
 
 impl LinkTx {
     /// Sends `unit`, waiting for room while the link is full (the consumer's pops wake this
-    /// thread). `abort` is checked each time a wait slice ends.
-    pub(crate) fn send(&mut self, unit: Unit, abort: impl Fn() -> bool) -> Sent {
+    /// thread). `abort` is checked each time a wait slice ends. With `timed`, a send that found
+    /// the link full adds the time it waited to `held` (metrics, task 073): one clock reading
+    /// when there is room, two around a wait.
+    pub(crate) fn send(
+        &mut self,
+        unit: Unit,
+        timed: Option<&mut Duration>,
+        abort: impl Fn() -> bool,
+    ) -> Sent {
+        let Some(held) = timed else {
+            return self.send_waiting(unit, abort);
+        };
+        if self.units.wait_room(Duration::ZERO) == Room::Available {
+            return self.send_waiting(unit, abort);
+        }
+        let begun = Instant::now();
+        let sent = self.send_waiting(unit, abort);
+        *held += begun.elapsed();
+        sent
+    }
+
+    fn send_waiting(&mut self, unit: Unit, abort: impl Fn() -> bool) -> Sent {
         let mut unit = unit;
         loop {
             match self.units.wait_room(WAIT_SLICE) {

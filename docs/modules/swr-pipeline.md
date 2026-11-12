@@ -9,10 +9,10 @@ Pipeline Engine in [plugins-satellites.md](../requirements/plugins-satellites.md
 
 State `Not Implemented`: the crate holds the pipeline graph model and the definition validator (task 067),
 stage management with the engine catalog (task 069), execution control (task 070): a built instance runs
-on worker threads under its supervisor, the pipeline and stage states (task 071) and error management:
-failure classes, isolation and bounded recovery (task 072). No pipeline is created by the application yet:
-the satellite integration (task 168) and the management interface (task 074) create them; metrics (073) are
-added by their task ([owner table](../architecture/pipelines.md#crate-placement)).
+on worker threads under its supervisor, the pipeline and stage states (task 071), error management:
+failure classes, isolation and bounded recovery (task 072) and metrics per stage, link and pipeline (task
+073). No pipeline is created by the application yet: the satellite integration (task 168) and the management
+interface (task 074) create them ([owner table](../architecture/pipelines.md#crate-placement)).
 
 ## Layer and allowed dependencies
 
@@ -115,7 +115,7 @@ Task 070. `src/run/` (`placement.rs`, `link.rs`, `unit.rs`, `supervisor.rs`, `re
 | `StopReport` | `graceful`, `duration`, `discarded` (units dropped inside the pipeline by a forced stop or behind a failed stage), `left_in_source` (blocks still in the processing queue when the intake stopped; back to the pool), `stragglers` (units still inside a stage call at the deadline), `refused_changes`, `fault` (`Fault { stage, error }`) |
 | `RunStatus` | `running`, `placement`, `units` (`UnitView { thread, stages }`), `source` and `links` (`QueueStats` of the current run), `last` (the last `StopReport`) |
 | `RunObserver`, `RunEvent` | Hook of task 071, called on the supervisor thread: `Started`, `Stopped(report)` (on command), `Ended(report)` (the source closed and the run drained, or a stage failed) |
-| `Pipelines` | The application's pipelines by source device, one active pipeline per source: `new(threads, SourceFactory)`, `create(device, instance, plan, sink, observer)` (`SourceInUse`), `controller(device)`, `devices()`, `remove(device, deadline)`, `shutdown_all(deadline)` (every stop submitted at once) |
+| `Pipelines` | The application's pipelines by source device, one active pipeline per source: `new(threads, SourceFactory)`, `create(device, instance, plan, sink, observer)` (`SourceInUse`), `controller(device)`, `devices()`, `remove(device, deadline)`, `shutdown_all(deadline)` (every stop submitted at once); metrics (task 073): `with_metrics(policy, load)`, `metrics()` (the bus of the snapshots), `snapshots()` |
 
 ### Placement per profile
 
@@ -200,7 +200,8 @@ fast as the pipeline takes them; the feeder writes every block, which dominates.
 
 The engine's own cost per block is within the noise of the feeder for merged stages and below about 1 µs
 for three links (parked threads woken per unit). At the largest profile rate (about 610 blocks per second)
-that is under 0.1 % of a core. Not yet measured on ARM64 (Phase 13).
+that is under 0.1 % of a core. Not yet measured on ARM64 (Phase 13). Task 073 measured the same cases with the metrics
+collection off and on ([collection overhead](#collection-overhead)).
 
 ## States
 
@@ -351,6 +352,128 @@ bounded by the number of stages and classes, whatever the error rate.
 error counted by the engine (`oversized`). Units are created with a bound by their producer and cannot grow
 past it (task 068), so no stage can make the engine allocate beyond the declared bounds.
 
+## Metrics
+
+Task 073. `src/run/metrics.rs`; collected by the execution units (`src/run/unit.rs`, `src/run/link.rs`),
+turned into snapshots by the supervisor. Requirement: Processing Latency and Throughput of
+[data-flow.md](../architecture/data-flow.md#required-metrics), per stage and per pipeline. Buffer Overruns,
+Buffer Underruns, Sample Loss, CPU and memory stay with task 066 and the monitoring sources (tasks 031–033)
+and are not repeated here.
+
+| Item | Meaning |
+|---|---|
+| `MetricsPolicy { enabled, interval }` | `Default` (on, 1 s), `from_profile` (on, `monitoringIntervalMs`: 1 s on the Pi 4); `interval` at least 10 ms. Off, the data path measures nothing and every measured value of a run is absent |
+| `SupervisorOptions::metrics`, `metrics_bus`, `load` | The policy, the `EventBus<PipelineMetrics>` every snapshot is published on, the `DegradationState` that stretches the interval |
+| `Controller::metrics() -> PipelineMetrics` | The latest snapshot, always present (the first is taken when the pipeline is created) |
+| `PipelineMetrics` | `pipeline`, `sequence` (from 1), `time`, `interval`, `stretch`, `run` (`None`: never ran), `known` (`KnownCounters`), `runs`, `recoveries`, `discarded`, `errors` (the `ErrorReport` of task 072) |
+| `RunMetrics`, `StageMetrics`, `LinkMetrics`, `LatencyMetrics` | Below |
+| `item_unit(DataKind)` | `samples` (IQ, complex, real), `symbols`, `bits`, `bytes` (frames, packets, products) |
+
+**Collection.** On the data path only atomic counters and per-thread accumulators: each execution unit keeps,
+per stage, a tally of plain integers that it adds to the stage's atomic meter once per batch, at the batch
+boundary, and once more when it ends. Per unit given to a stage: two increments and its length; per stage
+call: two monotonic clock readings (the call is timed, never a sample); per unit leaving the last stage: one
+clock reading and the latency histogram of `swr-core` (atomic). A link producer reads the clock only when the
+link is full, around its wait. No allocation, no lock, no log (checked by `tests/execution_allocation.rs` with
+collection on and a snapshot every 10 ms). Rates, means and window maxima are computed by the supervisor at
+snapshot time, from the difference with the previous snapshot of the same run.
+
+**Snapshots.** One when the pipeline is created, one when a run starts (no window yet), then every
+`interval × stretch`, and one when a run ends (its counters as they ended, without rates). Under load,
+publication yields before processing: the supervisor stretches the interval by the treatment of operational
+information (`Reduced` × 4, `Minimal` × 10, the factors of the monitor) and reports the factor in `stretch`.
+Each snapshot is published on the bus (a slow subscriber loses its oldest snapshots) and kept as the latest.
+
+**Absent, not zero.** A value that does not exist is `None`: `run` before the first start; every rate and
+window value at the first snapshot of a run and once it ended; the latency without a unit carrying an
+acquisition time; the sample rate before the first block; every measured value when collection is off; a
+well-known counter that no stage of the pipeline declares. Every value is measured or calculated from
+measured values; none is an estimate.
+
+**Reset.** Run counters start at 0 at each start (an operator's start or an automatic restart, which also
+resets every stage) and only grow during the run; `number` and `started` make the reset visible. The error
+counters, `runs`, `recoveries` and `discarded` count since the instance was created.
+
+### Per stage
+
+`StageMetrics`.
+
+| Metric | Unit | How it is measured |
+|---|---|---|
+| `units_in`, `units_out` | units | Counted by the engine: units given to the stage, units taken out of its output |
+| `items_in`, `items_out` (`items_in_unit`, `items_out_unit`) | samples, symbols, bits or bytes, by the port's kind | Sum of the lengths of those units |
+| `units_in_per_second`, `units_out_per_second`, `items_in_per_second`, `items_out_per_second` | per second | Difference over the window divided by the window (calculated) |
+| `batches` | batches | Batches of its execution unit in which the stage was called |
+| `batch_time_mean`, `batch_time_max` | duration | Time inside the stage's calls (`process`, `flush`) per batch: mean and maximum over the window |
+| `busy`, `busy_percent` | duration, percent of one core | Time inside the stage over the run; its share of the window |
+| `discontinuities` | units | Input units marked as following a gap; at the first stage, also the gaps of the processing queue |
+| `resets` | resets | One per start plus one per recoverable failure (task 072) |
+| `known` | per key | The well-known counters the stage declares, as it reports them at the sampling window |
+
+Data errors, oversized refusals, recoverable and fatal failures, panics and stalls per stage are those of the
+error report (task 072), carried in `PipelineMetrics::errors`.
+
+### Per link
+
+`LinkMetrics`.
+
+| Metric | Unit | How it is measured |
+|---|---|---|
+| `from`, `to` | thread names | The producing and consuming execution units |
+| `capacity`, `occupancy`, `fill_percent`, `high_water`, `delivered` | units, percent | The queue's own counters (`QueueStats`, task 058) |
+| `held`, `held_percent` | duration, percent | Time the producer waited for room (backpressure) over the run; its share of the window |
+
+### Per pipeline
+
+`RunMetrics` and `PipelineMetrics`.
+
+| Metric | Unit | How it is measured |
+|---|---|---|
+| `number`, `started`, `running` | | The run since the instance was created; when it started |
+| `input_samples`, `input_samples_per_second` | samples, samples/s | Elements taken by the first stage (IQ samples) |
+| `sample_rate` | samples/s | `sample_rate_hz` of the last block taken (its metadata) |
+| `processing_ratio` | ratio | `input_samples_per_second` / `sample_rate` (calculated); it cannot exceed what the source offers: below 1 the pipeline does not keep up and its processing queue drops |
+| `latency` (`count`, `mean`, `p95`, `max`) | duration | From the acquisition time of the block (`UnitHeader::time`) to the exit of the last stage, over the window; `p95` is the upper bound of its bucket (`LATENCY_BUCKETS_US`) |
+| `time_running` | duration | Time since the run reached `Running`; `None` in any other state |
+| `last_output`, `outputs` | time, units | When the last unit left the last stage; units that left it |
+| `discarded` | units | Units discarded inside the pipeline by a forced stop or behind a failed stage, this run; `PipelineMetrics::discarded` over every run |
+| `runs`, `recoveries` | runs, restarts | Runs started; automatic restarts (task 072) |
+| `known` | per key | Each well-known counter summed over the stages that declare it |
+
+### Well-known counters
+
+Keys of the stage contract 1.3 ([swr-plugin](swr-plugin.md#stage-contract)): `packets_received`,
+`packets_lost`, `decoding_errors`, `files_reconstructed`, `images_received`. A stage declares the keys it
+counts (`Stage::well_known`) and reports their values (`Stage::known_counters`, read at the sampling window
+like the status); the engine needs no change for a stage to publish one. The values are produced by the
+decoding stages of Phase 8 (tasks 081–085); until then no stage declares a key and every one is absent.
+
+### Monitoring and interface
+
+`crates/app/src/pipeline_metrics.rs` registers a source of the `Fast` group that reads the latest snapshot of
+every pipeline ([swr-monitor](swr-monitor.md#processing-metrics)); the composition root gives the registry the
+profile's policy and the monitor's degradation state. The per-stage and per-link snapshots reach the
+management interface through `Pipelines::metrics()` (task 074) and the dashboard block (task 166).
+
+### Collection overhead
+
+`cargo bench -p swr-pipeline --bench execution` (release, Windows `x86_64`, Intel Core i7-7700, Rust 1.99.1,
+2026-11-12), each case with collection off and on, two runs:
+
+| Case | Off, ns per block | On, ns per block |
+|---|---|---|
+| Baseline: the feeder and a bare consumer thread | 2 264–2 307 | — |
+| 1 stage, `Merged` | 2 446–2 513 | 2 451–2 463 |
+| 4 stages, `Merged` | 2 448–3 868 | 2 444–2 515 |
+| 4 stages, `PerStage` (4 threads, 3 links) | 2 479–3 751 | 2 793–2 799 |
+
+Merged stages: within the noise of the feeder. One thread per stage: about 0.3 µs more per block for four
+timed stages and three links (the probe of a full link at each send), at the largest profile rate (about 610
+blocks per second) under 0.02 % of a core. Not measured on ARM64 yet (Phase 13). The level 2 test of the task
+(the metrics of a sustained run on a Raspberry Pi and on a computer, for the performance baseline of
+`docs/hardware/`) has not been run.
+
+
 ## Errors
 
 `ERROR_CODES`: the two definition codes and the issue codes above, the build and parameter codes of task
@@ -435,7 +558,21 @@ asynchronous interface (a minimal executor); the running flag of the parameters;
 random commands, deadlines, feeding and stage delays under a random placement never deadlock, every
 command answers in time, and no thread or block is left. `tests/execution_allocation.rs`: no allocation on
 the worker threads between the 300th and the 1 300th block of a four-unit pipeline (counting global
-allocator, enabled by the stages on their own threads). In `crates/app`: the registry binds a pipeline's
+allocator, enabled by the stages on their own threads), with metrics collected and a snapshot every 10 ms.
+Metrics (task 073): unit tests of the policy per profile and the stretch factors, a batch reaching its meter
+once, the item units, the run meter (latency, last output, sample rate, held time). `tests/metrics.rs`, with
+known rates and delays: a block every 10 ms through a stage sleeping 4 ms gives 100 units and 102 400 samples
+per second, a processing ratio of 1, a time per batch of at least 4 ms and about 40 % busy (medians of the
+windows, 35 % tolerance), and final counters equal to the blocks delivered; a 10 ms stage behind a block per
+millisecond fills its link (high-water mark at the capacity), holds the producer more than half of the time
+and gives a ratio under 0.5; blocks acquired 100 ms before they are offered give a latency of at least 100 ms,
+and a ratio of 0.5 against twice the offered rate; absent values (never run, first window, no acquisition
+time, keys no stage declares, a key written but not declared; a declared key at zero is zero); counters reset
+at each start, with the run number and start time; data errors in the snapshot; snapshots never closer than
+the interval, stretched four times at the `High` level and back; collection off gives absent values. In
+`crates/app`: `src/pipeline_metrics.rs` (names valid and unique; nothing invented without pipelines; sums, the
+lowest ratio, the highest latency) and, in `tests/pipeline.rs`, the metrics of the recorded-file run (every
+block counted, the sample rate from the file, every stage measured). In `crates/app`: the registry binds a pipeline's
 source to its device (refused while the device is not connected) and the shutdown service removes every
 pipeline (`src/pipelines.rs`); in `tests/pipeline.rs`, a recorded IQ file played through the file source is
 processed to the end and the pipeline stops cleanly, and a slow pipeline never holds the acquisition of a

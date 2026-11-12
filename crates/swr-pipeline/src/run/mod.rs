@@ -9,6 +9,7 @@ mod clock;
 mod failure;
 mod guard;
 mod link;
+mod metrics;
 mod placement;
 mod registry;
 mod supervisor;
@@ -25,6 +26,10 @@ use swr_plugin::StageError;
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use failure::{
     ErrorNotice, ErrorRecord, ErrorReport, FailureClass, RecoveryPolicy, RecoveryView, StageErrors,
+};
+pub use metrics::{
+    LatencyMetrics, LinkMetrics, MetricsPolicy, PipelineMetrics, RunMetrics, StageMetrics,
+    item_unit,
 };
 pub use placement::{ExecutionPlan, Placement, PlacementPolicy, UnitPlan};
 pub use registry::{Pipelines, SourceFactory};

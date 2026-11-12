@@ -230,6 +230,20 @@ They reach `GET /api/v1/monitor/snapshot`, the history and the `monitor` WebSock
 measurement. DSP block throughput and time per block are measured where blocks run, the pipeline stages
 (task 073).
 
+**Pipelines** (`crates/app/src/pipeline_metrics.rs`, task 073, registered by the composition root): read
+from the latest metrics snapshot of every pipeline ([swr-pipeline](swr-pipeline.md#metrics)). Per stage and
+per link, the snapshots go to the management interface (task 074), not to the monitor.
+
+| Measurement | Unit | Provenance | Meaning |
+|---|---|---|---|
+| `pipeline.running` | pipelines | measured | Pipelines with a run in progress |
+| `pipeline.input_samples_per_second` | samples/s | calculated | Input samples processed per second, every running pipeline together; unavailable without a running pipeline that has a rate |
+| `pipeline.processing_ratio_percent` | percent | calculated | Lowest ratio of the processing rate to the sample rate among the running pipelines |
+| `pipeline.latency_ms` | ms | calculated | Highest 95th percentile of the latency from acquisition to the last stage among the running pipelines |
+| `pipeline.data_errors` | errors | measured | Data errors and oversized refusals of every pipeline since it was created; unavailable without a pipeline |
+| `pipeline.recoveries` | restarts | measured | Automatic restarts of every pipeline since it was created |
+| `pipeline.packets_received`, `pipeline.packets_lost`, `pipeline.decoding_errors`, `pipeline.files_reconstructed`, `pipeline.images_received` | packets, errors, files, images | measured | The well-known counters, summed over the pipelines whose stages declare them; unavailable when none does |
+
 ## Errors
 
 Error type `MonitorError` (`src/error.rs`), convertible into `swr_core::Error`.

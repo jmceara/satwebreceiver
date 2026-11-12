@@ -6,18 +6,20 @@
 //! sequence, after the acquisition (`docs/architecture/threading.md#shutdown-order`). Pipelines are
 //! created by the satellite integration (task 168) and the management interface (task 074). The
 //! state transitions (task 071) and the rate-limited error notices (task 072) of every pipeline
-//! reach the log (`Pipeline` category).
+//! reach the log (`Pipeline` category). Their metrics (task 073) are published at the profile's
+//! monitoring interval, stretched by the degradation level, and reach the monitor through
+//! `crate::pipeline_metrics`.
 
 use std::sync::Arc;
 
 use swr_core::{
-    Parameter, PerformanceProfile, Service, ServiceError, ShutdownSignal, Subscription,
-    ThreadManager,
+    DegradationState, Parameter, PerformanceProfile, Service, ServiceError, ShutdownSignal,
+    Subscription, ThreadManager,
 };
 use swr_device::{ConnectionError, ConnectionManager, ConsumerClass, DeviceId, SubscriberSpec};
 use swr_pipeline::{
-    CommandOutcome, DEFAULT_STOP_DEADLINE, ErrorNotice, FailureClass, Pipelines, RecoveryPolicy,
-    SourceOpener, State, StatePolicy, Transition,
+    CommandOutcome, DEFAULT_STOP_DEADLINE, ErrorNotice, FailureClass, MetricsPolicy, Pipelines,
+    RecoveryPolicy, SourceOpener, State, StatePolicy, Transition,
 };
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
@@ -55,11 +57,12 @@ pub fn source(connections: ConnectionManager, device: String, capacity: usize) -
 }
 
 /// The pipelines of the application: their threads through `threads`, their sources from the
-/// connection manager.
+/// connection manager, their metrics snapshots stretched by the degradation level `load`.
 pub fn registry(
     connections: &ConnectionManager,
     profile: &PerformanceProfile,
     threads: ThreadManager,
+    load: DegradationState,
 ) -> Pipelines {
     let capacity = profile.count(Parameter::ProcessingQueueCapacity);
     let connections = connections.clone();
@@ -69,6 +72,7 @@ pub fn registry(
     )
     .with_policy(StatePolicy::from_profile(profile))
     .with_recovery(RecoveryPolicy::from_profile(profile))
+    .with_metrics(MetricsPolicy::from_profile(profile), Some(load))
 }
 
 /// The severity and text of the log entry of an error notice: the pipeline, the stage, the
@@ -400,7 +404,12 @@ mod tests {
             PlatformDescription::from_identification(PlatformInfo::detect(), OsFamily::Linux),
             &ProfileOverrides::new(),
         );
-        let pipelines = registry(&unconnected(), platform.profile(), ThreadManager::new());
+        let pipelines = registry(
+            &unconnected(),
+            platform.profile(),
+            ThreadManager::new(),
+            DegradationState::default(),
+        );
         let graph = swr_pipeline::validate(&PipelineDescriptor {
             id: "app-registry".to_owned(),
             name: "Registry".to_owned(),

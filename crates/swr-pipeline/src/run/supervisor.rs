@@ -11,8 +11,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use swr_core::{
-    EventBus, IqBlock, OverflowPolicy, PopTimeoutError, Pushed, QueueMonitor, Receiver, Sender,
-    StopToken, ThreadHandle, ThreadManager, ThreadRole, ThreadSpec, Unit, bounded,
+    DegradationState, EventBus, IqBlock, OverflowPolicy, PopTimeoutError, Pushed, QueueMonitor,
+    QueueStats, Receiver, Sender, StopToken, ThreadHandle, ThreadManager, ThreadRole, ThreadSpec,
+    Unit, bounded,
 };
 
 use super::clock::{Clock, SystemClock};
@@ -22,6 +23,7 @@ use super::failure::{
 };
 use super::guard::{STAGE_PANICKED, contain};
 use super::link::link;
+use super::metrics::{Collector, LiveRun, MetricsPolicy, PipelineMetrics, Totals};
 use super::placement::ExecutionPlan;
 use super::unit::{ExecutionUnit, Exit, Input, ReturnSlot, RunControl};
 use super::watch::{StageSample, StatePolicy, Watch, Window};
@@ -97,6 +99,7 @@ struct StatusInner {
     links: Vec<QueueMonitor<Unit>>,
     last: Option<StopReport>,
     errors: ErrorReport,
+    metrics: Option<PipelineMetrics>,
 }
 
 struct StatusCell {
@@ -120,6 +123,13 @@ pub struct SupervisorOptions {
     /// The clock of the recovery delays, the reset window, the unresponsive threshold and the
     /// summaries.
     pub clock: Arc<dyn Clock>,
+    /// Collection and snapshot interval of the metrics (task 073).
+    pub metrics: MetricsPolicy,
+    /// Where every metrics snapshot is published; `None` keeps the latest only.
+    pub metrics_bus: Option<EventBus<PipelineMetrics>>,
+    /// The system load level: the snapshot interval stretches when operational information is
+    /// reduced (`None`: never stretched).
+    pub load: Option<DegradationState>,
 }
 
 impl Default for SupervisorOptions {
@@ -130,6 +140,9 @@ impl Default for SupervisorOptions {
             events: None,
             errors: None,
             clock: Arc::new(SystemClock),
+            metrics: MetricsPolicy::default(),
+            metrics_bus: None,
+            load: None,
         }
     }
 }
@@ -237,6 +250,15 @@ impl Controller {
         lock(&self.status.inner).errors.clone()
     }
 
+    /// The latest metrics snapshot (task 073): taken when the pipeline is created, then once per
+    /// interval (stretched under load) and at the end of each run.
+    #[must_use]
+    pub fn metrics(&self) -> PipelineMetrics {
+        lock(&self.status.inner).metrics.clone().unwrap_or_else(|| {
+            unreachable!("the first snapshot is taken before the controller is handed out")
+        })
+    }
+
     /// The states of the pipeline and its stages (task 071).
     #[must_use]
     pub fn state(&self) -> StateSnapshot {
@@ -299,7 +321,7 @@ impl Pipeline {
     ///
     /// As [`Pipeline::spawn`].
     pub fn spawn_with(
-        instance: Instance,
+        mut instance: Instance,
         plan: ExecutionPlan,
         io: PipelineIo,
         threads: &ThreadManager,
@@ -337,6 +359,7 @@ impl Pipeline {
                     stages: totals.clone(),
                     ..ErrorReport::default()
                 },
+                metrics: None,
             }),
         });
         let id: Arc<str> = Arc::from(instance.id().as_str());
@@ -349,6 +372,8 @@ impl Pipeline {
             states: cell.clone(),
         };
         let stage_count = plan.stage_ids().len();
+        let collector = Collector::new(&id, options.metrics, options.load, options.metrics_bus);
+        let collector = first_snapshot(&mut instance, &plan, &status, collector);
         let supervisor = Supervisor {
             id: Arc::clone(&id),
             ids,
@@ -377,6 +402,8 @@ impl Pipeline {
             exhausted: 0,
             notices: Notices::default(),
             notice_bus: options.errors,
+            collector,
+            discarded: 0,
         };
         let mut cell = Some((supervisor, receiver));
         let handle = threads
@@ -456,6 +483,8 @@ struct Run {
     workers: Vec<Worker>,
     /// Counters of its processing queue.
     source: Option<QueueMonitor<IqBlock>>,
+    /// Counters of its links, in order.
+    links: Vec<QueueMonitor<Unit>>,
     /// When the warning conditions are sampled next.
     next_sample: Instant,
     /// Per unit, the last progress beat seen and since when (supervisor clock).
@@ -537,6 +566,10 @@ struct Supervisor {
     exhausted: u64,
     notices: Notices,
     notice_bus: Option<EventBus<ErrorNotice>>,
+    /// The metrics snapshots (task 073).
+    collector: Collector,
+    /// Units discarded by the runs that ended.
+    discarded: u64,
 }
 
 impl Supervisor {
@@ -606,6 +639,48 @@ impl Supervisor {
         }
         self.record_errors();
         self.publish();
+        if self.collector.due(Instant::now()) {
+            self.snapshot_metrics();
+        }
+    }
+
+    /// A periodic metrics snapshot: the run in progress, or the last one.
+    fn snapshot_metrics(&mut self) {
+        let time_running = match self.phase {
+            Phase::Running => self
+                .running_since
+                .map(|since| self.clock.now().saturating_duration_since(since)),
+            _ => None,
+        };
+        let mut status = lock(&self.status.inner);
+        let errors = &status.errors;
+        match &self.run {
+            Some(run) => {
+                let links: Vec<QueueStats> = run.links.iter().map(QueueMonitor::stats).collect();
+                let discarded = run.control.discarded();
+                self.collector.snapshot(
+                    Some(&LiveRun {
+                        meter: run.control.meter(),
+                        stages: run.control.meters(),
+                        links: &links,
+                        discarded,
+                        time_running,
+                    }),
+                    &Totals {
+                        errors,
+                        discarded: self.discarded + discarded,
+                    },
+                );
+            }
+            None => self.collector.snapshot(
+                None,
+                &Totals {
+                    errors,
+                    discarded: self.discarded,
+                },
+            ),
+        }
+        status.metrics = self.collector.latest();
     }
 
     /// Derives the states from the phase and the conditions and applies them.
@@ -874,10 +949,15 @@ impl Supervisor {
             return Err(CommandError::StageFailed(fault));
         }
         let units = self.plan.units().len();
-        let control = Arc::new(RunControl::new(self.ids.len(), units));
+        let control = Arc::new(RunControl::new(
+            self.ids.len(),
+            units,
+            self.collector.enabled(),
+        ));
         let mut first = 0;
         let mut workers: Vec<Worker> = Vec::with_capacity(units);
         let mut links = Vec::new();
+        let mut run_links = Vec::new();
         let mut input = Some(Input::Source(receiver));
         let mut failure = None;
         for (index, planned) in self.plan.units().iter().enumerate() {
@@ -887,6 +967,7 @@ impl Supervisor {
                 Some(capacity) => {
                     let (tx, rx) = link(capacity);
                     links.push(tx.monitor());
+                    run_links.push(tx.monitor());
                     (Exit::Link(tx), Some(Input::Link(rx)))
                 }
                 None => (self.sink.take().map_or(Exit::End, Exit::Sink), None),
@@ -933,6 +1014,7 @@ impl Supervisor {
             beats: vec![(0, now); workers.len()],
             workers,
             source: Some(source_monitor.clone()),
+            links: run_links,
             next_sample: Instant::now(),
         };
         if let Some(error) = failure {
@@ -942,16 +1024,24 @@ impl Supervisor {
             self.instance.set_running(false);
             return Err(CommandError::Thread(error));
         }
+        self.install(run, source_monitor, links);
+        Ok(())
+    }
+
+    /// A run whose threads all started: marked running, its counters shown, its metrics started
+    /// at 0.
+    fn install(&mut self, run: Run, source: QueueMonitor<IqBlock>, links: Vec<QueueMonitor<Unit>>) {
         self.instance.set_running(true);
         {
             let mut status = lock(&self.status.inner);
             status.running = true;
-            status.source = Some(source_monitor);
+            status.source = Some(source);
             status.links = links;
         }
         self.running_since = None;
         self.run = Some(run);
-        Ok(())
+        self.collector.begin_run();
+        self.snapshot_metrics();
     }
 
     fn stop(&mut self, deadline: Duration) -> CommandOutcome {
@@ -1009,6 +1099,9 @@ impl Supervisor {
         if let Some(fault) = &report.fault {
             self.count_fault(fault);
         }
+        self.discarded += report.discarded;
+        let control = Arc::clone(&run.control);
+        let links: Vec<QueueStats> = run.links.iter().map(QueueMonitor::stats).collect();
         if report.stragglers.is_empty() {
             self.reclaim(&run);
         } else {
@@ -1023,6 +1116,23 @@ impl Supervisor {
             status.last = Some(report.clone());
         }
         self.record_errors();
+        // The final snapshot of the run: its counters as it ended.
+        let mut status = lock(&self.status.inner);
+        self.collector.end_run(
+            &LiveRun {
+                meter: control.meter(),
+                stages: control.meters(),
+                links: &links,
+                discarded: report.discarded,
+                time_running: None,
+            },
+            &Totals {
+                errors: &status.errors,
+                discarded: self.discarded,
+            },
+        );
+        status.metrics = self.collector.latest();
+        drop(status);
         report
     }
 
@@ -1164,6 +1274,42 @@ impl Supervisor {
             self.lost = true;
         }
     }
+}
+
+/// The metrics collector of a new pipeline, with the item units of its stages and the threads of
+/// its units, after its first snapshot (never ran: no run, every counter absent).
+fn first_snapshot(
+    instance: &mut Instance,
+    plan: &ExecutionPlan,
+    status: &StatusCell,
+    collector: Collector,
+) -> Collector {
+    let kinds: Vec<_> = instance
+        .stages_mut()
+        .iter()
+        .map(|s| {
+            let info = s.info();
+            (
+                s.id().to_string(),
+                info.input.map(|p| p.kind),
+                info.output.map(|p| p.kind),
+            )
+        })
+        .collect();
+    let mut collector = collector.with_layout(
+        &kinds,
+        plan.units().iter().map(|u| u.thread.clone()).collect(),
+    );
+    let mut inner = lock(&status.inner);
+    collector.snapshot(
+        None,
+        &Totals {
+            errors: &inner.errors,
+            discarded: 0,
+        },
+    );
+    inner.metrics = collector.latest();
+    collector
 }
 
 /// The stage (index in the instance) of a unit that has made no progress for `stall_after`,
