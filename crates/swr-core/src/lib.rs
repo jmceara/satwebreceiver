@@ -6,6 +6,7 @@ mod config_event;
 mod error;
 mod event_bus;
 mod iq;
+mod metrics;
 mod net;
 mod platform;
 mod queue;
@@ -24,6 +25,7 @@ pub use iq::{
     BlockError, BlockMetadata, BlockPool, BlockReader, BlockWriter, Cf32, Cs16, Cu8, IqBlock,
     PoolStats, Sample, SampleFormat, SharedBlock, WritableBlock,
 };
+pub use metrics::{Counter, Gauge, HistogramSnapshot, LATENCY_BUCKETS_US, LatencyHistogram};
 pub use net::{Cidr, CidrParseError, DEFAULT_CLIENT_NETWORKS, default_client_networks};
 pub use platform::{
     Board, DegradationChanged, DegradationController, DegradationLevel, DegradationState,

@@ -6,6 +6,7 @@ mod cpu;
 mod memory;
 mod storage;
 mod temperature;
+mod threads;
 
 pub use cpu::{
     CPU_PROCESS, CPU_USAGE, CpuReader, CpuSource, CpuUsage, MAX_CORES, SysinfoCpu, core_name,
@@ -22,6 +23,10 @@ pub use storage::{
 pub use temperature::{
     LinuxThermal, TEMPERATURE_CPU, TEMPERATURE_THROTTLED, TemperatureSource, ThermalFs,
     cpu_temperature, parse_millidegrees, parse_throttled,
+};
+pub use threads::{
+    ProcThreads, THREAD_ROLE_MEASUREMENTS, ThreadCpuSource, ThreadReader, ThreadTicks, parse_stat,
+    role_of,
 };
 
 use std::path::PathBuf;
@@ -64,6 +69,8 @@ pub fn system_sources(profile: &PerformanceProfile) -> Vec<Box<dyn MeasurementSo
             Parameter::TemperatureErrorCelsius,
         ),
     )));
+    // CPU time per thread role (task 066): `unavailable` where `/proc/self/task` does not exist.
+    sources.push(Box::new(ThreadCpuSource::new(Box::new(ProcThreads::new()))));
     sources
 }
 

@@ -196,6 +196,40 @@ the configured data directories).
 - **Out of scope** (other tasks): deleting anything (171), the file layout (087), the write-time disk
   guard (087), storage benchmarks (134).
 
+## Processing metrics
+
+Task 066 ([data-flow.md](../architecture/data-flow.md#required-metrics)). Two sources of the `Fast` group:
+
+**Threads** (`src/sources/threads.rs`, registered by `system_sources`): the CPU of the threads of the
+process by role, percent of one core over the interval, from `/proc/self/task/*/{comm,stat}` (user plus
+system ticks at `USER_HZ` 100). The role comes from the thread name of
+[threading.md](../architecture/threading.md): `swr-acq-*` acquisition, `swr-sig-*` and `swr-dec-*` DSP,
+`swr-storage` storage, `swr-rec-*`, `swr-fft-*`, `swr-img-*` lowered priority, other `swr-*` service,
+everything else other. Measurements `threads.acquisition_cpu_percent`, `threads.dsp_cpu_percent`,
+`threads.storage_cpu_percent`, `threads.low_priority_cpu_percent`, `threads.service_cpu_percent`,
+`threads.other_cpu_percent`; `unavailable` at the first sample and on systems without `/proc` (Windows:
+per-thread times need native calls, not taken). A thread that ended takes its ticks with it; the
+difference of its role is kept at 0 for that interval.
+
+**Reception** (`crates/app/src/reception_metrics.rs`, registered by the composition root: the monitor
+depends on `swr-core` only): read from the device manager's acquisition status and the recorder.
+
+| Measurement | Unit | Provenance | Meaning |
+|---|---|---|---|
+| `reception.samples_per_second` | samples/s | calculated | Throughput of every device (unavailable during the first snapshot of a stream) |
+| `reception.sample_loss` | samples | measured | Lost before any consumer since startup |
+| `reception.buffer_overruns` | blocks | measured | Pool empty at a read, or processing or recording queue full |
+| `reception.buffer_underruns` | reads | measured | Reads with no sample within the read timeout |
+| `reception.processing_queue_percent` | percent | calculated | Load of the most loaded processing queue (thresholds 60 and 90) |
+| `reception.pool_in_use_percent` | percent | calculated | Blocks in use over the pools (thresholds 75 and 95) |
+| `reception.buffer_memory` | bytes | calculated | Capacity of the pools in their native formats |
+| `reception.recording_latency_ms` | ms | calculated | 95th percentile of the acquisition-to-write latency of recorded blocks over the interval; unavailable without recorded blocks |
+| `reception.devices_streaming` | devices | measured | Devices whose acquisition stage runs |
+
+They reach `GET /api/v1/monitor/snapshot`, the history and the `monitor` WebSocket channel like every
+measurement. DSP block throughput and time per block are measured where blocks run, the pipeline stages
+(task 073).
+
 ## Errors
 
 Error type `MonitorError` (`src/error.rs`), convertible into `swr_core::Error`.

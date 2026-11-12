@@ -581,6 +581,13 @@ fn services(
         platform.profile().count(Parameter::ProcessingQueueCapacity),
         recording_threads,
     );
+    // Processing metrics of the reception path (task 066), read on the monitoring side.
+    if let Err(error) = monitor.register(Box::new(crate::reception_metrics::ReceptionSource::new(
+        connections.clone(),
+        recordings.clone(),
+    ))) {
+        swr_logging::system!(warn, "the reception metrics are not monitored: {error}");
+    }
     let recording_service = RecordingService::new(
         recordings.clone(),
         connections.clone(),

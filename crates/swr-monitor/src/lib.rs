@@ -36,11 +36,12 @@ pub use source::{
 pub use sources::{
     CPU_PROCESS, CPU_USAGE, Category, CpuReader, CpuSource, CpuUsage, LinuxThermal, MAX_CORES,
     MAX_VOLUMES, MEMORY_AVAILABLE, MEMORY_PROCESS, MEMORY_TOTAL, MEMORY_USED, MEMORY_USED_PERCENT,
-    MemoryReader, MemorySource, MemoryUsage, STORAGE_HYSTERESIS_PERCENT, StorageCategory,
-    StorageSettings, StorageSource, SysinfoCpu, SysinfoMemory, SysinfoVolumes, TEMPERATURE_CPU,
-    TEMPERATURE_THROTTLED, TemperatureSource, ThermalFs, VolumeInfo, VolumeReader, Walk,
-    WalkBudget, core_name, cpu_temperature, next_level, parse_millidegrees, parse_throttled,
-    storage_source, system_sources, volume_mount_name, volume_of, volume_percent_name,
+    MemoryReader, MemorySource, MemoryUsage, ProcThreads, STORAGE_HYSTERESIS_PERCENT,
+    StorageCategory, StorageSettings, StorageSource, SysinfoCpu, SysinfoMemory, SysinfoVolumes,
+    TEMPERATURE_CPU, TEMPERATURE_THROTTLED, THREAD_ROLE_MEASUREMENTS, TemperatureSource, ThermalFs,
+    ThreadCpuSource, ThreadReader, ThreadTicks, VolumeInfo, VolumeReader, Walk, WalkBudget,
+    core_name, cpu_temperature, next_level, parse_millidegrees, parse_stat, parse_throttled,
+    role_of, storage_source, system_sources, volume_mount_name, volume_of, volume_percent_name,
     without_verbatim_prefix,
 };
 

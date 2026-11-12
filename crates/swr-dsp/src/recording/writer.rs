@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha512};
-use swr_core::{IqBlock, PopTimeoutError, Receiver, SampleFormat, StopToken};
+use swr_core::{IqBlock, LatencyHistogram, PopTimeoutError, Receiver, SampleFormat, StopToken};
 
 use super::sigmf::{Capture, Loss, LossCause, Metadata};
 use super::{FreeSpace, RecordingLimits, StopReason};
@@ -44,6 +44,8 @@ pub(crate) struct Writer {
     pub(crate) limits: RecordingLimits,
     pub(crate) free_space: FreeSpace,
     pub(crate) progress: Arc<Progress>,
+    /// Latency from acquisition to the write of each block (task 066).
+    pub(crate) latency: Arc<LatencyHistogram>,
 }
 
 /// Appends the samples of a block to `out` as little-endian bytes (the `SigMF` datatypes `cu8`,
@@ -75,6 +77,7 @@ pub(crate) fn encode(block: &IqBlock, out: &mut Vec<u8>) {
 impl Writer {
     /// Runs until a stop, a limit, the end of the source or a write failure; then finalizes the
     /// files. Returns why it stopped.
+    #[allow(clippy::too_many_lines)] // one loop over the blocks, each step commented
     pub(crate) fn run(mut self, stop: &StopToken, shutdown: &AtomicBool) -> StopReason {
         let mut buffer = Vec::new();
         let mut hash = Sha512::new();
@@ -165,6 +168,9 @@ impl Writer {
                 break StopReason::WriteFailed;
             }
             hash.update(&buffer);
+            if let Some(acquired) = metadata.monotonic_time {
+                self.latency.record(acquired.elapsed());
+            }
             written_samples += samples;
             written_bytes += bytes;
             self.progress

@@ -342,7 +342,10 @@ where
         };
         let info = match read {
             Ok(info) => info,
-            Err(LeaseError::Timeout) => continue,
+            Err(LeaseError::Timeout) => {
+                StreamCounters::add(&counters.read_timeouts, 1);
+                continue;
+            }
             Err(LeaseError::Interrupted(_)) => {
                 StreamCounters::add(&counters.interruptions, 1);
                 stamp.interrupted();

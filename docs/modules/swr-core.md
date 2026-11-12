@@ -106,6 +106,18 @@ acquire/write/freeze/clone/release cycle on one thread; 354 ns per block from a 
 consumer thread through a bounded channel, with no exhaustion. At the smallest profile block (16 384
 samples) the cycle costs under 0.01 ns per sample. Not yet measured on ARM64 (Phase 13).
 
+## Metrics
+
+Task 066. `src/metrics.rs`. Updating is atomic operations only, allowed on every thread including
+acquisition; reading happens on the monitoring side ([data-flow.md](../architecture/data-flow.md#required-metrics)).
+
+| Item | Description |
+|---|---|
+| `Counter` | `add(n)`, `get()`: a count that only grows |
+| `Gauge` | `set(v)`, `get()` |
+| `LatencyHistogram` | `record(duration)` into the fixed buckets `LATENCY_BUCKETS_US` (100 µs to 1 s, then an overflow bucket) plus count, sum and maximum; `snapshot()` |
+| `HistogramSnapshot` | `buckets`, `count`, `sum_us`, `max_us`; `mean_us()`, `percentile_us(p)` (the upper bound of the bucket that holds it, the maximum in the overflow bucket), `since(earlier)` (the values of an interval) |
+
 ## Bounded queues
 
 Task 058. `crates/swr-core/src/queue/` (`mod.rs` single queue, `fanout.rs`); rules in

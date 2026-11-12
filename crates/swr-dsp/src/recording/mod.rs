@@ -21,7 +21,8 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 use swr_core::{
-    ErrorClass, IqBlock, Receiver, ThreadHandle, ThreadManager, ThreadRole, ThreadSpec,
+    ErrorClass, IqBlock, LatencyHistogram, Receiver, ThreadHandle, ThreadManager, ThreadRole,
+    ThreadSpec,
 };
 use time::OffsetDateTime;
 
@@ -300,6 +301,7 @@ struct Inner {
     recorder: String,
     active: Mutex<HashMap<String, Active>>,
     counter: AtomicU64,
+    latency: Arc<LatencyHistogram>,
 }
 
 /// The recordings of the application. Cloning shares it.
@@ -340,6 +342,7 @@ impl Recordings {
                 recorder,
                 active: Mutex::new(HashMap::new()),
                 counter: AtomicU64::new(0),
+                latency: Arc::new(LatencyHistogram::default()),
             }),
         }
     }
@@ -348,6 +351,13 @@ impl Recordings {
     #[must_use]
     pub fn dir(&self) -> &Path {
         &self.inner.dir
+    }
+
+    /// The latency from acquisition to the write of each recorded block, over every recording
+    /// (task 066).
+    #[must_use]
+    pub fn latency(&self) -> Arc<LatencyHistogram> {
+        Arc::clone(&self.inner.latency)
     }
 
     /// The default limits.
@@ -405,6 +415,7 @@ impl Recordings {
             limits,
             free_space: Arc::clone(&self.inner.free_space),
             progress: Arc::clone(&progress),
+            latency: Arc::clone(&self.inner.latency),
         });
         let flag = Arc::clone(&shutdown);
         let number = self.inner.counter.load(Ordering::Relaxed);

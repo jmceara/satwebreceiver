@@ -302,6 +302,9 @@ pub struct StreamStats {
     pub timing_gaps: u64,
     /// Samples missing according to the timing check (an estimate).
     pub timing_lost_samples: u64,
+    /// Reads that found no sample within the read timeout: the input ran dry (`Buffer
+    /// Underruns` of the processing metrics, task 066).
+    pub read_timeouts: u64,
     /// Samples per second over the last snapshot interval; `None` before the second snapshot or
     /// when no time elapsed.
     pub throughput: Option<f64>,
@@ -332,6 +335,7 @@ pub(crate) struct StreamCounters {
     pub(crate) exhausted_samples: AtomicU64,
     pub(crate) timing_gaps: AtomicU64,
     pub(crate) timing_lost_samples: AtomicU64,
+    pub(crate) read_timeouts: AtomicU64,
 }
 
 impl StreamCounters {
@@ -348,6 +352,7 @@ impl StreamCounters {
             exhausted_samples: load(&self.exhausted_samples),
             timing_gaps: load(&self.timing_gaps),
             timing_lost_samples: load(&self.timing_lost_samples),
+            read_timeouts: load(&self.read_timeouts),
             throughput: None,
         }
     }

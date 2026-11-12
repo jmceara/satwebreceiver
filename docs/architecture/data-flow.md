@@ -133,7 +133,22 @@ the device worker from the counters of the queues, never on the acquisition thre
 ## Required metrics
 
 Buffer Overruns, Buffer Underruns, Sample Loss, Processing Latency, Throughput, CPU Utilization and
-Memory Usage — real measurements, exposed to Monitoring and to the interface.
+Memory Usage — real measurements, exposed to Monitoring and to the interface. Task 066 publishes them
+as monitoring measurements ([../modules/swr-monitor.md](../modules/swr-monitor.md#processing-metrics)),
+read on the monitoring side from atomic counters the data path updates:
+
+| Metric | Measurement | What it counts |
+|---|---|---|
+| Buffer Overruns | `reception.buffer_overruns` | Blocks dropped because a buffer was full: the pool empty at a read, or a processing or recording queue full |
+| Buffer Underruns | `reception.buffer_underruns` | Reads that found the input empty within the read timeout |
+| Sample Loss | `reception.sample_loss` | Samples lost before any consumer: reported by the driver, discarded on an empty pool, missing by timing |
+| Processing Latency | `reception.recording_latency_ms` | 95th percentile, over the interval, from a block's acquisition time to its write by the recorder; the pipeline stages add theirs in task 073 |
+| Throughput | `reception.samples_per_second` | Samples per second acquired, every device together |
+| CPU Utilization | `cpu.usage_percent` (task 032) and `threads.<role>_cpu_percent` | System CPU; CPU of the threads of each role, percent of one core (Linux) |
+| Memory Usage | `memory.*` (task 032) and `reception.buffer_memory` | Memory of the system and of the process; bytes of the sample pools |
+
+Queue occupancy and pool usage are `reception.processing_queue_percent` and
+`reception.pool_in_use_percent`.
 
 ## Reproducibility
 
