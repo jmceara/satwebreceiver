@@ -182,12 +182,16 @@ impl DriverEntry {
         }
     }
 
-    /// The driver's entry point (enumeration and opening).
+    /// The driver's entry point (enumeration and opening), always validated: every device it
+    /// opens has a well-formed capability set and refuses, before the driver sees it, a command
+    /// its capabilities do not allow (`docs/modules/swr-sdr-hal.md#capability-detection`).
     pub fn entry_point(&self) -> Result<DriverEntryPoint, SdrHalError> {
         if !self.compiled {
             return Err(SdrHalError::DriverNotCompiled);
         }
-        self.entry_point.ok_or(SdrHalError::DriverNotImplemented)
+        self.entry_point
+            .map(DriverEntryPoint::validated)
+            .ok_or(SdrHalError::DriverNotImplemented)
     }
 }
 
@@ -318,7 +322,15 @@ mod tests {
         assert_eq!(entry(false, point).state(), StandardState::Unsupported);
         assert_eq!(entry(true, None).state(), StandardState::NotImplemented);
         assert_eq!(entry(true, point).state(), StandardState::Available);
-        assert_eq!(entry(true, point).entry_point(), Ok(stub_entry_point()));
+        assert_eq!(
+            entry(true, point).entry_point(),
+            Ok(stub_entry_point().validated())
+        );
+        assert!(
+            entry(true, point)
+                .entry_point()
+                .is_ok_and(|p| p.is_validated())
+        );
     }
 
     #[test]

@@ -53,6 +53,7 @@ mod settings;
 mod status;
 mod stream;
 mod units;
+mod validation;
 
 pub use capabilities::{
     BiasTeeSupport, Capabilities, GainModel, GainPreset, GainScale, GainStage, SettingDescriptor,
@@ -64,12 +65,17 @@ pub use settings::{
 };
 pub use status::{
     BiasTeeOrigin, BiasTeeState, ConnectionState, DeviceStatus, LossCounter, LossOrigin,
-    StreamState, TemperatureReading,
+    StreamState, TEMPERATURE_INTERVAL, TemperatureReading, TemperatureSampler,
 };
 pub use stream::{ReadInfo, SampleBuffer, StreamError, StreamReader};
 pub use swr_core::{Cf32, Cs16, Cu8, SampleFormat};
 pub use units::{Celsius, Decibels, Hertz, RangeValue, SamplesPerSecond, ValueRange, ValueSet};
+pub use validation::{
+    Command, MALFORMED_CAPABILITIES_CODE, check_agc, check_bandwidth, check_capabilities,
+    check_device_settings, check_format, check_frequency, check_gain, check_rate, validate,
+    validate_settings,
+};
 
 /// Version of the device contract (`major.minor`). The major changes with any incompatible change
 /// of a trait or type of this module; the minor with a compatible addition.
-pub const CONTRACT_VERSION: &str = "1.0";
+pub const CONTRACT_VERSION: &str = "1.1";

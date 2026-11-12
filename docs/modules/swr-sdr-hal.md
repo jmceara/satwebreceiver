@@ -26,7 +26,9 @@ accepts that self-reference and nothing else. A driver task that needs another c
 `Not Implemented` (module descriptor): no device manager operates devices through this crate yet
 (tasks 037, 038, 056). Task 035 fixed the structure, the build features, the registry and the rules
 below; task 036 defined the [device contract](#device-contract); task 046 added the
-[simulated driver](#simulated-driver) and the [contract suite](#contract-suite). The simulated
+[simulated driver](#simulated-driver) and the [contract suite](#contract-suite); task 039 added
+[capability detection](#capability-detection) and the validation every device of the registry goes
+through. The simulated
 driver is `Available` in a build with its feature; the native drivers (tasks 040–043, 161) are
 `Not Implemented` with their feature. Every driver reports `Unsupported` in a build without its
 feature.
@@ -36,7 +38,8 @@ feature.
 | Path (`src/`) | Visibility | Content | Owner |
 |---|---|---|---|
 | `lib.rs` | — | Module descriptor and re-exports | 035 |
-| `contract/` | public | [Device contract](#device-contract): `device.rs` (operations, `Device`, `DriverEntryPoint`, `DeviceDescriptor`), `settings.rs`, `capabilities.rs`, `status.rs`, `stream.rs` (`StreamReader`), `units.rs` | 036 |
+| `contract/` | public | [Device contract](#device-contract): `device.rs` (operations, `Device`, `DriverEntryPoint`, `DeviceDescriptor`), `settings.rs`, `capabilities.rs`, `status.rs` (with `TemperatureSampler`), `stream.rs` (`StreamReader`), `units.rs` | 036 |
+| `contract/validation.rs` | public | [Capability detection](#capability-detection): `validate`, the `check_*` functions, `check_capabilities`, the private `ValidatedDevice` wrapper; tests in `contract/validation/tests.rs` | 039 |
 | `registry.rs` | public | `DriverId`, `DriverInfo`, `DriverEntry`, `known_drivers()`, `find()` | 035 |
 | `error.rs` | public | `SdrHalError`, `AcceptedValues`, `ERROR_CODES` | 035; device error kinds 036 |
 | `drivers/mod.rs` | private | The only mapping from `DriverId` to a driver module: `compiled(id)`, `entry_point(id)` | 035 |
@@ -45,7 +48,7 @@ feature.
 | `drivers/<name>/ffi.rs` or `ffi/` | private | `extern` declarations and the real implementation of the seam. The **only** place for `unsafe` | driver task |
 | `drivers/<name>/mock.rs` | private, `#[cfg(test)]` | Mock implementation of the seam | driver task |
 | `drivers/simulated/` | private; control re-exported as `simulated` | [Simulated driver](#simulated-driver): `mod.rs` (bench, Discovery, Connect), `device.rs`, `stream.rs` (reader, pacing), `generator.rs`, `profiles.rs`, `faults.rs` | 046 |
-| `testing/` | public, feature `test-support` | [Contract suite](#contract-suite) shared by every driver: `contract_suite.rs` | 046 |
+| `testing/` | public, feature `test-support` | [Contract suite](#contract-suite) shared by every driver: `contract_suite.rs` (046); `negative_cases.rs`, the [negative cases](#negative-cases) generated from the declared capabilities (039) | 046, 039 |
 
 Driver modules: `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated`. The IQ file source of task
 065 is added the same way when that task defines it.
@@ -90,7 +93,7 @@ does no I/O. There is no dynamic loading of drivers.
 |---|---|
 | `DriverId` | `RtlSdr`, `Airspy`, `PlutoSdr`, `SoapySdr`, `Simulated`; `ALL` in registry order; `as_str()` / `parse()` with the stable identifiers `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated` |
 | `DriverInfo` | Static description: identifier, display name, devices covered, feature, native library (`None` for a pure Rust driver), `discovery_while_streaming` (Discovery may run while one of its units streams; `true` only for the simulated driver until each native driver task verifies its library) and `alternative` (an alternative path to units of native drivers; `SoapySDR` only). No numeric device specification |
-| `DriverEntry` | A driver as seen by this binary: `is_compiled()`, `state()`, `entry_point()` |
+| `DriverEntry` | A driver as seen by this binary: `is_compiled()`, `state()`, `entry_point()` (always the **validated** entry point, [capability detection](#validation-layer)) |
 | `known_drivers()` | Every known driver, compiled or not; never filtered |
 | `find(id)` | One driver by identifier, or `sdr.unknown_driver` |
 
@@ -188,7 +191,12 @@ Decided once for every driver: **hand-written minimal declarations**.
 
 ## Device contract
 
-Task 036. **Contract version 1.0** (`contract::CONTRACT_VERSION`), `src/contract/`. A public trait of
+Task 036. **Contract version 1.1** (`contract::CONTRACT_VERSION`), `src/contract/`. Version 1.1
+(task 039, compatible addition): `Device::capabilities_for` (provided method),
+`DriverEntryPoint::validated` and `is_validated`, `TemperatureSampler`, the items of
+`contract/validation.rs`. Consumers surveyed: `swr-device` (takes the registry entry point, now
+validated; no change needed), the simulated driver (overrides `capabilities_for`), the contract suite
+and the test stubs (default method). A public trait of
 this crate is a stable contract ([standards.md](../development/standards.md#contracts)): the major
 version changes with any incompatible change of a trait or type of `contract/`, the minor with a
 compatible addition; every change updates this section and surveys the consumers (`swr-device`,
@@ -211,14 +219,14 @@ one dynamic call per block and none per sample. Reception only: there is no tran
 | StartStream | `Device::start_stream` | Starts the stream in the configured format and yields its single `StreamReader`. `InvalidState` when not configured, closed or already streaming |
 | StopStream | `Device::stop_stream` | Stops the stream; the reader then returns `StreamError::Stopped`. Nothing to do when no stream runs |
 | ReadSamples | `StreamReader::read(SampleBuffer, timeout)` | Blocks up to the timeout, writes up to `buffer.len()` samples at the start of a caller-provided buffer and returns `ReadInfo`: sample count, sequence (from 0, one per read), discontinuity flag, samples lost when known, receive time when known. Never allocates |
-| GetCapabilities | `Device::capabilities` | The capabilities at their current revision |
+| GetCapabilities | `Device::capabilities` | The capabilities at their current revision. `Device::capabilities_for(&settings)` gives the capabilities that apply to a complete set (default: the current ones), against which Configure is validated |
 | GetDeviceStatus | `Device::status` | A snapshot of the status |
 
 Common rules of the setters and `configure`: a value outside the capabilities is refused with
 `OutOfRange` (carrying the accepted values) and nothing changes; a feature the unit lacks is
 `Unsupported` (switching off an absent Bias-T included); a change not listed in
-`Capabilities::streaming_changes` is refused with `InvalidState` while a stream runs. Task 039
-builds the detection flow and the rejection of incompatible commands on these rules.
+`Capabilities::streaming_changes` is refused with `InvalidState` while a stream runs. The HAL enforces
+these rules for every driver before a command reaches it ([capability detection](#capability-detection)).
 
 ### Types
 
@@ -229,6 +237,7 @@ builds the detection flow and the rejection of incompatible commands on these ru
 | `DeviceSettings` | Frequency, sample rate, bandwidth (optional), `GainMode` (`Overall`, `Stages(Vec<StageGain>)`, `Preset { name, index }`), `AgcSetting` (`Off`, `Mode(name)`), Bias-T, stream `SampleFormat`, device-specific `DeviceSetting`s. Command of `configure` and applied value of the status |
 | `Capabilities` | `revision` (starts at 1, incremented when capabilities change after a setting), frequencies, sample rates, bandwidths (`None`: not settable), `GainModel` (named stages with a `GainScale` in decibels or as an index 0..max, overall range, presets), AGC modes (empty: no AGC), `BiasTeeSupport` (`Unsupported`, or `Supported` with readback, voltage, maximum current and limitations), temperature sensor, `StreamFormat`s (format and resolution bits; the first is preferred), `StreamingChanges`, `SettingDescriptor`s |
 | `SettingDescriptor` | Device-specific setting: key, label, `SettingKind` (`Bool`, `Integer { min, max, step }`, `Float { min, max }`, `Choice(list)`), default; `accepts(value)`. Everything particular to a model goes here, never into the contract |
+| `TemperatureSampler` | Rate limit of a temperature sensor in `GetDeviceStatus`: read at most once per `TEMPERATURE_INTERVAL` (2 s), the reading keeps its time; a failed read gives `None` |
 | `DeviceStatus` | `ConnectionState` (`Connected`, `Closed`, `Lost`), `StreamState`, applied settings (`None` before the first `configure`), capabilities revision, sample loss counters (`LossCounter`: origin `ReportedByLibrary`, `DetectedByDriver` or `NotObservable`, events and samples when known), temperature reading when available, Bias-T state with origin (`ReadBack`, `LastCommanded`; `None` without Bias-T), last error |
 | `SampleBuffer` | `Cu8`, `Cs16` or `Cf32` mutable slice; `From` each slice type. A buffer of another format than the stream is `StreamError::FormatMismatch` |
 | `StreamError` | `Timeout` (retry), `FormatMismatch`, `EmptyBuffer` (caller errors, nothing read), `Stopped`, `Disconnected`, `Fault` (the reader is finished). `Copy`, allocation-free; converts into `SdrHalError` outside the acquisition context |
@@ -267,6 +276,109 @@ driver that enables packing, task 041).
   device stops the stream and releases the unit (as `disconnect`), after which a remaining reader
   returns `Stopped`.
 
+## Capability detection
+
+Task 039. Requirement: each device reports its actual capabilities, and support for a nonexistent
+feature is not simulated ([../requirements/sdr-hal.md](../requirements/sdr-hal.md)). The rule is
+implemented once, in the HAL, so that no driver, API or screen repeats or guesses it.
+
+### Detection flow
+
+1. At Connect the driver reads the capabilities from the unit or its library
+   ([how a driver reports capabilities](#how-a-driver-reports-capabilities)). They belong to the
+   connected unit (variant, tuner, firmware), never to the driver or the model name.
+2. The driver keeps them: `Device::capabilities` returns a reference and makes no library call. When
+   a setting changes them (bandwidths after the sample rate), the driver replaces them and increments
+   `revision`; the status carries the same revision.
+3. The validated entry point runs the [sanity check](#sanity-check) on the set before handing the
+   device out.
+4. `swr-device` forwards them (`ConnectionManager::capabilities`) and publishes
+   `ConnectionEvent::CapabilitiesChanged` when they change ([swr-device.md](swr-device.md#events-1)).
+
+Items: frequency ranges, sample rates, bandwidths, gain stages (names, scales, steps), overall gain,
+presets, AGC modes, Bias-T, temperature sensor, stream formats, settings changeable while streaming,
+device-specific settings. An absent item is represented as absent (empty, `None`, `Unsupported`,
+`false`); nothing has a default value.
+
+### Validation layer
+
+`DriverEntryPoint::validated()` makes Connect wrap the device of the driver in `ValidatedDevice`
+(`contract/validation.rs`). `DriverEntry::entry_point()` returns only validated entry points, and so
+does `simulated::entry_point()`; `DriverEntryPoint::new` gives the driver's own entry point, which a
+driver module hands to the registry. Every command that changes a setting is checked by
+`validate(command, capabilities, stream state)`, a pure function, before it reaches the driver:
+
+| Situation | Error | Carries |
+|---|---|---|
+| Feature absent: an AGC mode without AGC, SetBiasTee (on or off) without Bias-T, SetBandwidth (also `None`) without bandwidth setting, a gain mode the model lacks, a device setting on a unit without any, Configure asking for any of these | `sdr.unsupported` | operation, feature |
+| Value outside the declared ranges or lists; unknown stage, preset, AGC mode or setting key; a value of the wrong kind | `sdr.out_of_range` | operation, setting, the accepted values (`AcceptedValues`: the set, the scale, the names, the formats or the descriptor) |
+| A change not listed in `streaming_changes` while a stream runs; Configure while streaming | `sdr.invalid_state` | operation, reason |
+
+- Order: absent feature, then value, then stream state. The stream state is asked of the driver
+  (`status().stream`) only for a command that is not allowed while streaming.
+- Discrete settings (lists, stepped ranges, indexes, choices) are accepted only exactly; nothing is
+  rounded silently. A continuous range accepts every value inside it; the driver returns the value
+  the hardware applied (quantized) and the status shows it. A `NaN` gain is outside every range.
+- Configure is validated as a whole against `capabilities_for(&settings)` before anything is applied;
+  a single refused value leaves the device unchanged.
+- StartStream, StopStream, Disconnect and the read-only operations are delegated. The reader is the
+  driver's own: no check, no allocation and no lock on the sample path.
+- The status is cleaned of values the unit cannot have: no temperature without a sensor, no Bias-T
+  state without a Bias-T.
+- `swr-device` passes the errors on unchanged and duplicates no validation. A driver may still check
+  (the simulated driver uses the same `check_*` functions); the check of the HAL runs first.
+
+### No defaults for missing information
+
+An absent capability is `Unsupported`; an unavailable status value is `None`; the temperature is never
+estimated. A driver that cannot read a value reports it absent, never zero or a typical figure.
+
+### Temperature
+
+Reported only when `temperature_sensor` is true. The driver reads the sensor in `status()`, on the
+control side and never on the acquisition context, through a `TemperatureSampler` (at most once per
+2 s; the reading keeps the time it was taken). Without a sensor the status has no temperature and the
+interface shows `Unsupported` ([../frontend/navigation.md](../frontend/navigation.md#standard-states)).
+The temperature of the host is task 032.
+
+### Sanity check
+
+`check_capabilities` lists the problems of a set: revision below 1; an empty frequency, rate,
+bandwidth or gain set; an inverted (`min > max`) or unordered (`NaN`) range; no stream format or a
+format listed twice; empty or repeated stage, preset, AGC mode or setting names; a device setting with
+malformed accepted values (`min > max`, step below 1, non-finite bounds, no choice) or refusing its own
+default. A malformed set fails Connect of the validated entry point with `sdr.library_error`, code
+`malformed_capabilities` (`MALFORMED_CAPABILITIES_CODE`), the problems in the detail; the unit is
+disconnected first. The contract suite runs the same check (`capabilities`).
+
+### How a driver reports capabilities
+
+Normative for tasks 040–043 and 161.
+
+1. **Query first.** Everything the library can report is read from the unit at Connect: the tuner
+   type and its gain table (librtlsdr), the sample rates the unit lists (libairspy), the ranges in
+   the `*_available` attributes (libiio), the ranges, gains and sensors (SoapySDR), and the firmware
+   or board identifiers that select a variant. The driver task records the calls used in the device
+   document.
+2. **Tabulate only the rest.** A value the library cannot report (the tunable range of a tuner, the
+   presence of a Bias-T on a board, a sensor without a query) may come from a static table in the
+   driver, keyed by what was read from the unit (tuner type, board identifier, firmware), never by
+   the model name alone. Each tabulated value is listed in the device document
+   (`docs/hardware/<device>.md`) with its source (datasheet, library source file, measurement) and
+   the date it was read.
+3. **Unit, not driver.** Two units of one driver may have different capabilities; the driver builds
+   the set for each connected unit.
+4. **Absent when unknown.** A capability that is neither reported nor documented is declared absent.
+5. **Revision.** A setting that changes the capabilities replaces them and increments `revision`;
+   `capabilities_for` returns the set that a complete settings set produces, so that Configure is
+   validated against it.
+6. **Ranges as the hardware applies them.** A setting the hardware quantizes is declared as a
+   continuous range and the applied value is returned; a setting with a fixed list is declared as a
+   list or a stepped range, so that a value between steps is refused.
+7. **Temperature** through `TemperatureSampler`, only with a real sensor.
+8. **Test.** The driver's contract suite entry passes, negative cases included; its hardware test
+   (`hw_`) compares the reported capabilities with the unit.
+
 ## Simulated driver
 
 Task 046. `src/drivers/simulated/`, feature `driver-simulated` (default set), pure Rust, no `ffi`
@@ -291,20 +403,21 @@ model; the flag reaches the API and the interface through tasks 159 and 160.
 
 | | `Full` | `Minimal` |
 |---|---|---|
-| Frequencies | 1 MHz – 6 GHz, continuous | 24 MHz – 1.7 GHz, continuous |
+| Frequencies | 1 MHz – 6 GHz, continuous; tuned to the nearest 10 Hz (a quantized setting: the applied value is returned) | 24 MHz – 1.7 GHz, continuous, tuned exactly |
 | Sample rates | 250 kS/s – 10 MS/s, continuous | 250 k, 1 M, 2 MS/s (list) |
 | Bandwidth | 200 kHz up to the sample rate; the range follows the rate, so a rate change raises the capability revision. `None` chooses 80 % of the rate | not settable |
 | Gain | overall 0–45 dB (0.5 dB steps); stages `lna` 0–30 dB (1 dB) and `vga` index 0–15 (1 dB per step); preset `linearity` 0–21 (2 dB per index) | stage `tuner`: 0, 10, 20, 30, 40 dB |
 | AGC | `auto` (generator gain 0 dB) | none |
 | Bias-T | supported, read-back, limitation "Simulated: no power is delivered." | unsupported |
-| Temperature | simulated reading (38 °C idle, 43 °C streaming) | none |
+| Temperature | simulated reading (38 °C idle, 43 °C streaming), read at most once per 2 s | none |
 | Formats | `cf32` (preferred), `cs16`, `cu8` | `cu8` |
 | Changes while streaming | frequency, bandwidth, gain, AGC, Bias-T (not the sample rate) | frequency only |
 | Device settings | `ppm` integer -100..100 (shifts the tuned frequency), `noise` bool (noise floor on/off) | none |
 
-Every setter returns the value applied and validates against the declared capabilities first
-(`OutOfRange`, `Unsupported`, `InvalidState` as in the [contract rules](#operations)); `configure`
-validates the whole set before applying anything.
+Every setter returns the value applied and validates against the declared capabilities first, with the
+`check_*` functions of [capability detection](#validation-layer) (`OutOfRange`, `Unsupported`,
+`InvalidState` as in the [contract rules](#operations)); `configure` validates the whole set against
+`capabilities_for` (bandwidths at the requested rate) before applying anything.
 
 ### Signal generator
 
@@ -372,9 +485,18 @@ report, and its `Display` lists every violation.
 | `unsupported_feature` | A feature declared absent (bandwidth, overall gain, stages, presets, AGC, Bias-T, a format) never reports success and changes nothing; no Bias-T state or temperature without the feature |
 | `stream_lifecycle`, `read_samples`, `read_timeout`, `sequence` | In every declared format: start, reader format, status streaming, second start refused, wrong-format and empty buffers refused, reads within capacity and within the timeout (+2 s), sequence 0, 1, 2… |
 | `streaming_changes` | Settings declared changeable while streaming succeed, the others and `configure` are refused, the stream keeps running |
+| `rejection` | Every [negative case](#negative-cases) generated from the declared capabilities is refused with the expected kind (`OutOfRange` naming its setting, or `Unsupported`) and the applied settings do not change |
 | `stop_stream` | Stop succeeds and is idempotent, the status is stopped, the reader returns `Stopped`; a restart starts its sequence at 0; dropping the reader stops the stream; disconnect or drop of the device ends a running reader with `Stopped` |
 
-Rejection of out-of-range and unsupported commands as a HAL guarantee is extended by task 039.
+### Negative cases
+
+`testing::negative_cases(&capabilities, &baseline)` (task 039) generates, with no driver-specific code:
+a value just below and just above each frequency, rate, bandwidth and gain set; a value between two
+steps or two listed values of each discrete set; a `NaN` gain; an index above each index stage and
+preset; a level of the wrong kind for each stage; an unknown stage, preset, AGC mode and setting key;
+values outside, between steps or of the wrong type for each device-specific setting; each feature
+declared absent (bandwidth, overall gain, stages, presets, AGC, Bias-T on and off, device settings,
+each undeclared format), as setters and as Configure. Each case states the error kind it must give.
 
 **Joining the suite.** A driver adds one test that builds a `ContractTarget` for a unit it can open
 and asserts `report.passed()`; the suite does not change. Entries today
@@ -405,7 +527,7 @@ code; no raw library code or unbounded library text crosses the boundary (FFI ru
 | `sdr.invalid_state` | `conflict` | Not valid in the current state (closed, not configured, streaming) |
 | `sdr.timeout` | `temporarily_unavailable` | The operation did not finish in time |
 | `sdr.driver_unavailable` | `temporarily_unavailable` | The library of the driver cannot operate |
-| `sdr.library_error` | `internal` | The library reported an error (operation, mapped code, context) |
+| `sdr.library_error` | `internal` | The library reported an error (operation, mapped code, context). Also a Connect refused by the HAL for a malformed capability set (code `malformed_capabilities`) |
 
 ## Tests
 
@@ -440,7 +562,25 @@ out, the broken-stub test still runs):
   reader loses counted samples and receives at most the window; each injected fault gives its
   documented error and status; capability revision follows the sample rate;
 - `tests/contract_broken_stub.rs`: the suite rejects a deliberately broken driver (no exclusive
-  open, partial configure, success for an absent Bias-T, frozen sequence, reader ignoring stop);
+  open, partial configure, success for an absent Bias-T, frozen sequence, reader ignoring stop); the
+  same driver behind the validated entry point no longer violates `configure_atomic`,
+  `unsupported_feature` and `rejection`, while its other defects are still reported;
+- capability detection, unit tests (`contract/validation/tests.rs`): seeded property tests of the
+  validator, 2 000 random capability sets and commands each (accepted if and only if inside the
+  declared limits, against an independent oracle; Configure accepted if and only if every value is;
+  while streaming only the declared changes); errors carry the accepted values; discrete values never
+  rounded; unknown names; each kind of malformed set reported; the wrapper keeps a refused command
+  from the driver, cleans the status, refuses undeclared changes while the driver streams and fails
+  Connect (closing the unit) on a malformed set; the temperature sampler's rate limit; a `NaN` gain
+  outside every range; the full profile's frequency quantization;
+- `tests/capability_detection.rs` (through the registry): the minimal profile reports SetAGC,
+  SetBiasTee (on and off), SetBandwidth and temperature as unsupported, never as success or a value;
+  an out-of-range rate lists the accepted rates; a gain between listed values is refused; Configure
+  all-or-nothing, with the bandwidth validated at the requested rate; a quantized frequency returned
+  and shown; a rate change raises the revision and the new limits apply; the temperature reading is
+  reused within its interval; every generated negative case refused by the validator for both
+  profiles; the generator's cases for limits, steps, lists and absent features; a malformed stub
+  refused at Connect only through the validated entry point;
 - the documentation examples of `contract/` and `testing/` are compiled and run;
 - `tests/structure.rs`: FFI-only items outside `drivers/<name>/ffi`, `unsafe` without `// SAFETY:`
   (with a test of the checker itself), dependencies limited to `swr-core`, features matching the

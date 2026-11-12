@@ -231,3 +231,19 @@ fn the_broken_stub_fails_the_suite() {
     let text = report.to_string();
     assert!(text.contains("broken stub") && text.contains("[exclusive_open]"));
 }
+
+#[test]
+fn the_validation_of_the_hal_removes_the_capability_defects() {
+    // The same broken driver behind the validation the registry applies: the commands its
+    // capabilities do not allow no longer reach it, so the defects of validation disappear while
+    // the others (exclusive open, sequence, stop) are still reported.
+    let entry = DriverEntryPoint::new(discover, connect).validated();
+    let target = ContractTarget::new("broken stub, validated", entry, &descriptor());
+    let report = run_contract_suite(&target);
+    for check in ["configure_atomic", "unsupported_feature", "rejection"] {
+        assert!(!report.violated(check), "{check} still violated:\n{report}");
+    }
+    for check in ["exclusive_open", "sequence", "stop_stream"] {
+        assert!(report.violated(check), "{check} not detected:\n{report}");
+    }
+}

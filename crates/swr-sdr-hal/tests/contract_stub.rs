@@ -484,7 +484,7 @@ fn open() -> Box<dyn Device> {
 
 #[test]
 fn the_contract_has_a_version() {
-    assert_eq!(CONTRACT_VERSION, "1.0");
+    assert_eq!(CONTRACT_VERSION, "1.1");
 }
 
 #[test]

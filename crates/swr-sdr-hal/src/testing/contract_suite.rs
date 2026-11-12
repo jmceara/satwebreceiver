@@ -10,10 +10,12 @@ use std::time::{Duration, Instant};
 
 use swr_core::{Cf32, Cs16, Cu8, SampleFormat};
 
+use super::negative_cases::{CaseCommand, Expected, negative_cases};
 use crate::contract::{
     AgcSetting, Capabilities, ConnectionState, Device, DeviceDescriptor, DeviceSetting,
     DeviceSettings, DriverEntryPoint, GainLevel, GainMode, GainScale, Hertz, LossOrigin,
     SampleBuffer, SamplesPerSecond, StageGain, StreamError, StreamReader, StreamState, ValueSet,
+    check_capabilities,
 };
 use crate::error::SdrHalError;
 
@@ -130,6 +132,7 @@ pub fn run_contract_suite(target: &ContractTarget) -> ContractReport {
                 suite.configure(&base);
                 suite.setters(&base);
                 suite.unsupported_features(&base);
+                suite.rejections(&base);
                 for format in caps.formats.iter().map(|f| f.format) {
                     suite.stream(&base, format, format == base.format);
                 }
@@ -388,58 +391,7 @@ impl Suite<'_> {
     }
 
     fn check_capabilities(&mut self, caps: &Capabilities) {
-        let mut problems = Vec::new();
-        if caps.revision < 1 {
-            problems.push("revision below 1");
-        }
-        if caps.frequencies.is_empty() {
-            problems.push("no frequency");
-        }
-        if caps.sample_rates.is_empty() {
-            problems.push("no sample rate");
-        }
-        if caps.bandwidths.as_ref().is_some_and(ValueSet::is_empty) {
-            problems.push("empty bandwidth set");
-        }
-        if caps.formats.is_empty() {
-            problems.push("no stream format");
-        }
-        let formats: BTreeSet<_> = caps.formats.iter().map(|f| f.format.name()).collect();
-        if formats.len() != caps.formats.len() {
-            problems.push("a stream format listed twice");
-        }
-        let stages: BTreeSet<_> = caps.gain.stages.iter().map(|s| s.name.as_str()).collect();
-        if stages.len() != caps.gain.stages.len() || stages.contains("") {
-            problems.push("gain stage names empty or repeated");
-        }
-        if caps
-            .gain
-            .stages
-            .iter()
-            .any(|s| matches!(&s.scale, GainScale::Decibels(set) if set.is_empty()))
-            || caps.gain.overall.as_ref().is_some_and(ValueSet::is_empty)
-        {
-            problems.push("empty gain scale");
-        }
-        let presets: BTreeSet<_> = caps.gain.presets.iter().map(|p| p.name.as_str()).collect();
-        if presets.len() != caps.gain.presets.len() || presets.contains("") {
-            problems.push("preset names empty or repeated");
-        }
-        let modes: BTreeSet<_> = caps.agc_modes.iter().map(String::as_str).collect();
-        if modes.len() != caps.agc_modes.len() || modes.contains("") {
-            problems.push("AGC modes empty or repeated");
-        }
-        let keys: BTreeSet<_> = caps
-            .device_settings
-            .iter()
-            .map(|d| d.key.as_str())
-            .collect();
-        if keys.len() != caps.device_settings.len() || keys.contains("") {
-            problems.push("device setting keys empty or repeated");
-        }
-        if caps.device_settings.iter().any(|d| !d.accepts(&d.default)) {
-            problems.push("a device setting refuses its own default");
-        }
+        let problems = check_capabilities(caps);
         self.expect("capabilities", problems.is_empty(), || problems.join(", "));
     }
 
@@ -925,6 +877,45 @@ impl Suite<'_> {
                 let result = device.configure(&settings);
                 self.refused(check, "configure in an undeclared format", &result);
             }
+        }
+        let after = device.status().applied;
+        self.expect(check, after == before, || {
+            format!("refused commands changed the settings from {before:?} to {after:?}")
+        });
+    }
+
+    /// The negative cases generated from the declared capabilities: each is refused with the
+    /// expected kind (an out-of-range error names its setting), and none changes the settings.
+    fn rejections(&mut self, base: &DeviceSettings) {
+        let check = "rejection";
+        let Some(mut device) = self.open_configured(check, base) else {
+            return;
+        };
+        let caps = device.capabilities().clone();
+        let before = device.status().applied;
+        for case in negative_cases(&caps, base) {
+            let result = match &case.command {
+                CaseCommand::Configure(s) => device.configure(s).map(|_| ()),
+                CaseCommand::Frequency(f) => device.set_frequency(*f).map(|_| ()),
+                CaseCommand::SampleRate(r) => device.set_sample_rate(*r).map(|_| ()),
+                CaseCommand::Bandwidth(b) => device.set_bandwidth(*b).map(|_| ()),
+                CaseCommand::Gain(g) => device.set_gain(g).map(|_| ()),
+                CaseCommand::Agc(a) => device.set_agc(a).map(|_| ()),
+                CaseCommand::BiasTee(b) => device.set_bias_tee(*b).map(|_| ()),
+            };
+            let ok = match (&result, case.expected) {
+                (Err(SdrHalError::OutOfRange { setting, .. }), Expected::OutOfRange) => {
+                    !setting.is_empty()
+                }
+                (Err(SdrHalError::Unsupported { .. }), Expected::Unsupported) => true,
+                _ => false,
+            };
+            self.expect(check, ok, || {
+                format!(
+                    "{}: expected {:?}, got {result:?}",
+                    case.what, case.expected
+                )
+            });
         }
         let after = device.status().applied;
         self.expect(check, after == before, || {

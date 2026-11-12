@@ -4,7 +4,8 @@
 //!
 //! [`run_contract_suite`] checks one unit of a driver against the device contract. The suite knows
 //! no driver: its expectations come from the capabilities the device declares and from the small
-//! declaration of a [`ContractTarget`]. A driver joins with one test that builds its target and
+//! declaration of a [`ContractTarget`]; its negative cases ([`negative_cases`]) are generated
+//! from the declared capabilities. A driver joins with one test that builds its target and
 //! asserts that the report passed. How to join: `docs/modules/swr-sdr-hal.md#contract-suite`.
 //!
 //! ```
@@ -25,5 +26,7 @@
 //! ```
 
 mod contract_suite;
+mod negative_cases;
 
 pub use contract_suite::{ContractReport, ContractTarget, Violation, run_contract_suite};
+pub use negative_cases::{CaseCommand, Expected, NegativeCase, negative_cases};

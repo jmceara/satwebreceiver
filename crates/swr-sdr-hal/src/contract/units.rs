@@ -108,7 +108,16 @@ impl<T: RangeValue> ValueRange<T> {
     /// Whether the range accepts `value`.
     #[must_use]
     pub fn contains(&self, value: T) -> bool {
-        if value < self.min || value > self.max {
+        // Compared so that an unordered value (a NaN gain) is outside every range.
+        let above_min = matches!(
+            value.partial_cmp(&self.min),
+            Some(Ordering::Greater | Ordering::Equal)
+        );
+        let below_max = matches!(
+            value.partial_cmp(&self.max),
+            Some(Ordering::Less | Ordering::Equal)
+        );
+        if !(above_min && below_max) {
             return false;
         }
         self.step
@@ -203,6 +212,14 @@ mod tests {
         assert!(!r.contains(Decibels(0.35)));
         assert!(!r.contains(Decibels(-0.1)));
         assert!(!r.contains(Decibels(49.7)));
+    }
+
+    #[test]
+    fn a_nan_gain_is_outside_every_range() {
+        let continuous = ValueRange::continuous(Decibels(0.0), Decibels(50.0));
+        assert!(!continuous.contains(Decibels(f32::NAN)));
+        let list = ValueSet::List(vec![Decibels(0.0)]);
+        assert!(!list.contains(Decibels(f32::NAN)));
     }
 
     #[test]

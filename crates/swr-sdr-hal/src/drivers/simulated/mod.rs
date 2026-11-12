@@ -30,7 +30,7 @@ use device::SimulatedDevice;
 use faults::FaultState;
 
 /// Entry point handed to the registry.
-pub(crate) const ENTRY_POINT: Option<DriverEntryPoint> = Some(entry_point());
+pub(crate) const ENTRY_POINT: Option<DriverEntryPoint> = Some(DRIVER_ENTRY_POINT);
 
 /// Manufacturer text of every simulated unit.
 pub const MANUFACTURER: &str = "SatWebReceiver (simulated)";
@@ -206,11 +206,14 @@ pub fn faults(descriptor: &DeviceDescriptor) -> Option<FaultControl> {
         .map(|u| FaultControl(Arc::clone(&u.faults)))
 }
 
-/// Entry point of the simulated driver (the one the registry gives).
+/// Entry point of the simulated driver as the registry gives it: validated by the HAL.
 #[must_use]
 pub const fn entry_point() -> DriverEntryPoint {
-    DriverEntryPoint::new(discover, connect)
+    DRIVER_ENTRY_POINT.validated()
 }
+
+/// The driver's own entry point, without the validation of the HAL.
+const DRIVER_ENTRY_POINT: DriverEntryPoint = DriverEntryPoint::new(discover, connect);
 
 #[allow(clippy::unnecessary_wraps)] // the signature is the contract's `DiscoverFn`
 fn discover() -> Result<Vec<DeviceDescriptor>, SdrHalError> {

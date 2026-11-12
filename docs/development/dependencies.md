@@ -68,6 +68,8 @@ verification build has 160 crates, all under permissive licenses compatible with
 - Not adopted for Phases 1–3: `anyhow` (typed errors are enough), `clap` and `uuid` (no need identified
   in the module contracts; added by the task that needs them, after evaluation).
 
+Task 039 notes: no new crate. The property tests of the capability validator (random capability sets and commands, accepted if and only if inside the declared limits) run on a deterministic `SplitMix64` generator with fixed seeds (`crates/swr-sdr-hal/src/contract/validation/tests.rs`), as in tasks 025 and 027, so `swr-sdr-hal` keeps `swr-core` as its only dependency.
+
 Task 027 notes: `swr-config` adds `serde` (already pinned, `derive`) to serialize the configuration document. `proptest` is still not added: the configuration round-trip property runs on a deterministic generator with a fixed printed seed (`crates/swr-config/tests/document.rs`), as in task 025, which covers the property without a new dependency graph. No new crate.
 
 Task 025 notes: the WebSocket server is the one of Axum (ADR-004), so no separate WebSocket crate is a production dependency; its size limits (`max_message_size`, `max_frame_size`) are enforced by the transport before a payload is buffered. The test client is `tokio-tungstenite` used through `client_async` over a `TcpStream` the test opens, plus raw TCP clients for the cases a conforming client cannot produce (a client that never reads or answers). No property-test or mocking crate was added: the parser is also exercised by a deterministic generator in the normal test run (seed printed) and by the libFuzzer target. `libfuzzer-sys` carries C++ code (libFuzzer) but is built only for fuzzing. `cargo deny check` accepts the added graph (checked 2026-11-11).

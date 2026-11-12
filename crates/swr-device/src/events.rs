@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use swr_core::StateReason;
-use swr_sdr_hal::contract::{DeviceSettings, DeviceStatus};
+use swr_sdr_hal::contract::{Capabilities, DeviceSettings, DeviceStatus};
 
 use crate::identity::{DeviceEntry, DeviceId};
 use crate::lifecycle::{DeviceState, Lifecycle};
@@ -80,6 +80,15 @@ pub enum ConnectionEvent {
         /// The complete settings now applied, as reported by the driver.
         settings: Arc<DeviceSettings>,
     },
+    /// The capabilities of the device changed: a new revision after a setting (for example the
+    /// bandwidths after the sample rate), or other capabilities reported after a reconnection.
+    /// Not published for the first capabilities of a connection.
+    CapabilitiesChanged {
+        /// The device.
+        id: DeviceId,
+        /// The capabilities now reported by the driver, at their current revision.
+        capabilities: Arc<Capabilities>,
+    },
     /// An automatic reconnection attempt was made.
     ReconnectAttempt {
         /// The device.
@@ -100,16 +109,19 @@ impl ConnectionEvent {
         match self {
             Self::StateChanged { id, .. }
             | Self::SettingsChanged { id, .. }
+            | Self::CapabilitiesChanged { id, .. }
             | Self::ReconnectAttempt { id, .. } => id,
         }
     }
 
-    /// Stable name of the kind: `state_changed`, `settings_changed` or `reconnect_attempt`.
+    /// Stable name of the kind: `state_changed`, `settings_changed`, `capabilities_changed` or
+    /// `reconnect_attempt`.
     #[must_use]
     pub fn kind(&self) -> &'static str {
         match self {
             Self::StateChanged { .. } => "state_changed",
             Self::SettingsChanged { .. } => "settings_changed",
+            Self::CapabilitiesChanged { .. } => "capabilities_changed",
             Self::ReconnectAttempt { .. } => "reconnect_attempt",
         }
     }

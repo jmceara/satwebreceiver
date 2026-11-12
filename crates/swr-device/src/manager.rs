@@ -455,6 +455,7 @@ impl ConnectionManager {
                 backoff: None,
                 next_snapshot: Duration::ZERO,
                 last_rate: None,
+                capabilities: None,
                 exit: None,
             };
             let worker_done = Arc::clone(&done);
@@ -851,6 +852,8 @@ struct Worker {
     backoff: Option<Backoff>,
     next_snapshot: Duration,
     last_rate: Option<(Duration, u64)>,
+    /// The capabilities last seen of the device (kept across reconnections), to publish a change.
+    capabilities: Option<Arc<Capabilities>>,
     exit: Option<Exit>,
 }
 
@@ -930,6 +933,7 @@ impl Worker {
         self.next_snapshot = self.now();
         self.set(&DeviceState::new(Lifecycle::Connected));
         self.settings_changed(false);
+        self.capabilities_changed();
         Ok(())
     }
 
@@ -1060,6 +1064,31 @@ impl Worker {
         if ok {
             self.applied = self.device.as_ref().and_then(|d| d.status().applied);
             self.settings_changed(true);
+            self.capabilities_changed();
+        }
+    }
+
+    /// Records the capabilities of the open device and publishes them when their revision or
+    /// content changed since they were last seen (a setting changed them, or the unit reopened
+    /// after a loss reports others). The first capabilities of a connection are recorded, not
+    /// published: `capabilities` reads them.
+    fn capabilities_changed(&mut self) {
+        let Some(device) = &self.device else {
+            return;
+        };
+        let current = device.capabilities();
+        if self.capabilities.as_deref() == Some(current) {
+            return;
+        }
+        let current = Arc::new(current.clone());
+        let previous = self.capabilities.replace(Arc::clone(&current));
+        if previous.is_some() {
+            self.inner
+                .events
+                .publish(ConnectionEvent::CapabilitiesChanged {
+                    id: self.id.clone(),
+                    capabilities: current,
+                });
         }
     }
 
@@ -1263,10 +1292,14 @@ impl Worker {
                 AMBIGUOUS_CODE,
                 "A device is present but it cannot be told apart from another one.",
             )),
-            Candidate::Found(entry) => self.reopen(entry).err().map(|e| match e {
-                ConnectionError::Driver(error) => reason_of(&error),
-                other => StateReason::new(other.code(), other.to_string()),
-            }),
+            Candidate::Found(entry) => {
+                let result = self.reopen(entry);
+                self.capabilities_changed();
+                result.err().map(|e| match e {
+                    ConnectionError::Driver(error) => reason_of(&error),
+                    other => StateReason::new(other.code(), other.to_string()),
+                })
+            }
         };
         match failure {
             None => {

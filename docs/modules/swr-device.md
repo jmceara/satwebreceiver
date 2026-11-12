@@ -54,7 +54,7 @@ Connection management ([below](#connection-management)):
 | `connect(id)` / `disconnect(id)` | Connect and Disconnect by device identifier |
 | `configure(id, &DeviceSettings)`, `set_frequency`, `set_sample_rate`, `set_bandwidth`, `set_gain`, `set_agc`, `set_bias_tee` | The contract's settings, each returning the value applied |
 | `start_stream(id)` / `lease_stream(id)` / `stop_stream(id)` | StartStream with the built-in drain consumer, or handing the `StreamLease` to the caller; StopStream |
-| `capabilities(id)` / `device_status(id)` | GetCapabilities and GetDeviceStatus, through the worker |
+| `capabilities(id)` / `device_status(id)` | GetCapabilities and GetDeviceStatus, through the worker. The capabilities are those of the connected unit at their current revision, forwarded as the driver reports them |
 | `state(id)` / `status(id)` / `connected()` | Life-cycle state with reason; the last `StatusSnapshot` with current state and counters; the owned devices. Never wait for a device |
 | `events()` / `snapshots()` | `EventBus<ConnectionEvent>` and `EventBus<Arc<StatusSnapshot>>` |
 | `startup_devices()` / `shutdown(timeout)` | Devices stored with `connectAtStartup`; release of every device |
@@ -233,8 +233,16 @@ a reader is in hand; the worker never touches the reader.
 ### Events
 
 `ConnectionEvent::StateChanged { id, previous, current }` (with the reason), `SettingsChanged { id,
-settings }` (the complete settings applied, after a command or a reconnection) and `ReconnectAttempt`, on
-`events()`. `StatusSnapshot` (state, settings, stream counters, driver status, attempts, time) on
+settings }` (the complete settings applied, after a command or a reconnection), `CapabilitiesChanged { id,
+capabilities }` and `ReconnectAttempt`, on `events()`. `CapabilitiesChanged` (task 039) is published when the
+capabilities of an owned device differ from the ones last seen: a new revision after a setting (for example
+the bandwidths after the sample rate), or other capabilities reported by the unit opened again after a loss.
+The first capabilities of a connection are recorded, not published; `capabilities(id)` reads them.
+
+Validation of commands against the capabilities is not done here: every device comes from the validated
+entry point of the registry ([swr-sdr-hal.md](swr-sdr-hal.md#capability-detection)), and its errors
+(`Unsupported`, `OutOfRange` with the accepted values, `InvalidState`) reach the caller unchanged inside
+`ConnectionError::Driver`. `StatusSnapshot` (state, settings, stream counters, driver status, attempts, time) on
 `snapshots()`, at most once per `status_interval` (default 1 s, at least 100 ms) per owned device. The two
 buses are separate, so a full subscriber queue drops its oldest snapshot and never pushes a state change
 out. Every state change is logged once in the SDR category (`Warning` with its reason).
@@ -294,6 +302,7 @@ counters and snapshots; disconnection while streaming (state sequence, consumer 
 settings re-applied, stream resumed with a discontinuity); reconnection failing repeatedly with backoff,
 then succeeding; reconnection cancelled; loss detected by discovery; reconnection off (`Lost`, lease
 ended); ambiguous unstable identity not reconnected; settings stored and a stored device connected at
-startup; shutdown releases every device; a generated property test of random operations (valid
+startup; shutdown releases every device; a capability revision change published once with the new
+capabilities and an out-of-range error passed unchanged with its accepted values; a generated property test of random operations (valid
 transitions, reasons, never two owners, released when not owned). Unplug and replug while streaming on real
 devices: driver tasks and task 045.

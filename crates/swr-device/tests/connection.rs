@@ -1028,3 +1028,66 @@ fn random_operations_never_leave_an_invalid_state_or_two_owners() {
         simulated::uninstall(installed.descriptor());
     }
 }
+
+#[test]
+fn a_capability_revision_change_is_published_and_errors_pass_unchanged() {
+    let rig = rig(1);
+    let installed = simulated::install(SimulatedUnit {
+        pacing: Pacing::Unpaced,
+        ..SimulatedUnit::new("conn-capabilities", Profile::Full)
+    })
+    .unwrap();
+    let id = DeviceId::parse("simulated:sn:SIM-conn-capabilities").unwrap();
+    rig.manager.devices().scan_now();
+    rig.manager.connect(&id).unwrap();
+    let full = DeviceSettings {
+        sample_rate: SamplesPerSecond(2_000_000),
+        gain: GainMode::Overall(Decibels(10.0)),
+        format: swr_core::SampleFormat::Cf32,
+        ..tuning(137_100_000)
+    };
+    rig.manager.configure(&id, &full).unwrap();
+    let before = rig.manager.capabilities(&id).unwrap().revision;
+    rig.drain();
+
+    // A setting that leaves the capabilities as they are publishes no capability event.
+    rig.manager.set_frequency(&id, Hertz(137_500_000)).unwrap();
+    rig.manager
+        .set_sample_rate(&id, SamplesPerSecond(1_000_000))
+        .unwrap();
+    let (event, earlier) = rig.wait_for("capabilities changed", |e| {
+        matches!(e, ConnectionEvent::CapabilitiesChanged { .. })
+    });
+    assert!(
+        !earlier
+            .iter()
+            .any(|e| matches!(e, ConnectionEvent::CapabilitiesChanged { .. }))
+    );
+    let ConnectionEvent::CapabilitiesChanged {
+        id: event_id,
+        capabilities,
+    } = event
+    else {
+        unreachable!();
+    };
+    assert_eq!(event_id, id);
+    assert!(capabilities.revision > before);
+    assert_eq!(*capabilities, rig.manager.capabilities(&id).unwrap());
+    assert_eq!(event_id.as_str(), id.as_str());
+
+    // The error of the HAL reaches the caller unchanged: the accepted values included.
+    match rig.manager.set_bandwidth(&id, Some(Hertz(1_500_000))) {
+        Err(ConnectionError::Driver(SdrHalError::OutOfRange {
+            setting, accepted, ..
+        })) => {
+            assert_eq!(setting, "bandwidth");
+            assert_eq!(
+                accepted,
+                swr_sdr_hal::AcceptedValues::Hertz(capabilities.bandwidths.clone().unwrap())
+            );
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    rig.manager.disconnect(&id).unwrap();
+    simulated::uninstall(installed.descriptor());
+}

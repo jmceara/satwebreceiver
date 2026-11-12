@@ -189,6 +189,23 @@ pub(crate) fn capabilities(
     }
 }
 
+/// Tuning resolution of the full profile's simulated synthesizer: a frequency inside the
+/// continuous range is accepted and tuned to the nearest multiple (the range bounds are
+/// multiples, so the result stays inside).
+const FULL_FREQUENCY_RESOLUTION: u64 = 10;
+
+/// The frequency a unit of the profile really tunes for an accepted request. The minimal profile
+/// tunes exactly.
+pub(crate) fn applied_frequency(profile: Profile, requested: Hertz) -> Hertz {
+    match profile {
+        Profile::Full => {
+            let r = FULL_FREQUENCY_RESOLUTION;
+            Hertz(requested.0.saturating_add(r / 2) / r * r)
+        }
+        Profile::Minimal => requested,
+    }
+}
+
 /// Bandwidth chosen by the driver when the caller lets it choose: 80 % of the sample rate, inside
 /// the bandwidth set. `None` for a profile without bandwidth setting.
 pub(crate) fn automatic_bandwidth(profile: Profile, rate: SamplesPerSecond) -> Option<Hertz> {
@@ -269,6 +286,33 @@ mod tests {
         assert_eq!(
             automatic_bandwidth(Profile::Full, SamplesPerSecond(250_000)),
             Some(Hertz(200_000))
+        );
+    }
+
+    #[test]
+    fn the_full_profile_quantizes_the_frequency_inside_its_range() {
+        assert_eq!(
+            applied_frequency(Profile::Full, Hertz(137_100_004)),
+            Hertz(137_100_000)
+        );
+        assert_eq!(
+            applied_frequency(Profile::Full, Hertz(137_100_005)),
+            Hertz(137_100_010)
+        );
+        let caps = capabilities(Profile::Full, None, 1);
+        for f in [caps.frequencies.min(), caps.frequencies.max()]
+            .into_iter()
+            .flatten()
+        {
+            assert_eq!(applied_frequency(Profile::Full, f), f);
+            assert!(
+                caps.frequencies
+                    .contains(applied_frequency(Profile::Full, f))
+            );
+        }
+        assert_eq!(
+            applied_frequency(Profile::Minimal, Hertz(137_100_004)),
+            Hertz(137_100_004)
         );
     }
 

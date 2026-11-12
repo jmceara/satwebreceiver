@@ -3,6 +3,7 @@
 //! The device: Discovery and Connect (through the driver entry point), then the control
 //! operations of an open device.
 
+use std::borrow::Cow;
 use std::fmt;
 
 use crate::error::SdrHalError;
@@ -13,6 +14,7 @@ use super::settings::{AgcSetting, DeviceSettings, GainMode};
 use super::status::DeviceStatus;
 use super::stream::StreamReader;
 use super::units::{Hertz, SamplesPerSecond};
+use super::validation::ValidatedDevice;
 
 /// The 15 operations of the contract (`docs/requirements/sdr-hal.md`), named in errors and logs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -217,6 +219,15 @@ pub trait Device: Send {
     /// `GetCapabilities`: the capabilities of the unit at their current revision.
     fn capabilities(&self) -> &Capabilities;
 
+    /// The capabilities that apply to a complete set of settings, against which `Configure` of
+    /// that set is validated as a whole. They differ from [`Device::capabilities`] only for a
+    /// unit whose capabilities depend on another setting (for example bandwidths that follow
+    /// the sample rate); the default is the current capabilities. Added in contract 1.1.
+    fn capabilities_for(&self, settings: &DeviceSettings) -> Cow<'_, Capabilities> {
+        let _ = settings;
+        Cow::Borrowed(self.capabilities())
+    }
+
     /// `GetDeviceStatus`: a snapshot of the status.
     fn status(&self) -> DeviceStatus;
 }
@@ -228,17 +239,43 @@ pub type DiscoverFn = fn() -> Result<Vec<DeviceDescriptor>, SdrHalError>;
 pub type ConnectFn = fn(&DeviceDescriptor) -> Result<Box<dyn Device>, SdrHalError>;
 
 /// The one entry point a driver module hands to the registry: Discovery and Connect.
+///
+/// An entry point is either the driver's own (`new`) or **validated** (`validated`): Connect of a
+/// validated entry point checks the capability set of the unit and wraps the device so that every
+/// command is checked against the capabilities before it reaches the driver
+/// (`docs/modules/swr-sdr-hal.md#capability-detection`). The registry hands out validated entry
+/// points only.
 #[derive(Clone, Copy)]
 pub struct DriverEntryPoint {
     discover: DiscoverFn,
     connect: ConnectFn,
+    validated: bool,
 }
 
 impl DriverEntryPoint {
-    /// An entry point from the two functions of a driver.
+    /// The driver's own entry point, from its two functions; not validated.
     #[must_use]
     pub const fn new(discover: DiscoverFn, connect: ConnectFn) -> Self {
-        Self { discover, connect }
+        Self {
+            discover,
+            connect,
+            validated: false,
+        }
+    }
+
+    /// The same entry point with the capability validation of the HAL. Idempotent.
+    #[must_use]
+    pub const fn validated(self) -> Self {
+        Self {
+            validated: true,
+            ..self
+        }
+    }
+
+    /// Whether Connect wraps the device in the capability validation of the HAL.
+    #[must_use]
+    pub const fn is_validated(&self) -> bool {
+        self.validated
     }
 
     /// Discovery.
@@ -254,19 +291,27 @@ impl DriverEntryPoint {
     ///
     /// # Errors
     ///
-    /// `DeviceNotFound`, `DeviceBusy`, `PermissionDenied`, `DriverUnavailable`, `LibraryError`.
+    /// `DeviceNotFound`, `DeviceBusy`, `PermissionDenied`, `DriverUnavailable`, `LibraryError`;
+    /// for a validated entry point, `LibraryError` with the code `malformed_capabilities` when the
+    /// capability set of the unit fails the sanity check (the unit is closed again).
     pub fn connect(&self, descriptor: &DeviceDescriptor) -> Result<Box<dyn Device>, SdrHalError> {
-        (self.connect)(descriptor)
+        let device = (self.connect)(descriptor)?;
+        if self.validated {
+            ValidatedDevice::wrap(device)
+        } else {
+            Ok(device)
+        }
     }
 }
 
-/// Two entry points are equal when they carry the same functions. Function addresses are not
+/// Two entry points are equal when they carry the same functions and the same validation. Function addresses are not
 /// guaranteed unique, so this is meant for tests and diagnostics, not for identifying a driver
 /// (the registry identifies drivers by [`DriverId`]).
 impl PartialEq for DriverEntryPoint {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::fn_addr_eq(self.discover, other.discover)
             && std::ptr::fn_addr_eq(self.connect, other.connect)
+            && self.validated == other.validated
     }
 }
 
@@ -274,7 +319,9 @@ impl Eq for DriverEntryPoint {}
 
 impl fmt::Debug for DriverEntryPoint {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("DriverEntryPoint").finish_non_exhaustive()
+        f.debug_struct("DriverEntryPoint")
+            .field("validated", &self.validated)
+            .finish_non_exhaustive()
     }
 }
 

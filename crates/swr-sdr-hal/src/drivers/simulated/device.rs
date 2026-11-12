@@ -2,6 +2,7 @@
 
 //! The simulated device: the control operations of the contract on a simulated unit.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
@@ -9,10 +10,11 @@ use std::time::Instant;
 use crate::contract::{
     AgcSetting, BiasTeeOrigin, BiasTeeState, Capabilities, Celsius, ConnectionState, Device,
     DeviceDescriptor, DeviceSetting, DeviceSettings, DeviceStatus, GainMode, Hertz, LossCounter,
-    LossOrigin, Operation, SampleFormat, SamplesPerSecond, SettingValue, StageGain, StreamReader,
-    StreamState, TemperatureReading,
+    LossOrigin, Operation, SamplesPerSecond, SettingValue, StageGain, StreamReader, StreamState,
+    TemperatureSampler, check_agc, check_bandwidth, check_frequency, check_gain, check_rate,
+    validate_settings,
 };
-use crate::error::{AcceptedValues, SdrHalError};
+use crate::error::SdrHalError;
 
 use super::Unit;
 use super::generator::Tuning;
@@ -33,184 +35,8 @@ pub(crate) struct SimulatedDevice {
     stream: Option<Arc<StreamControl>>,
     counters: Arc<LossCounters>,
     last_error: Option<SdrHalError>,
-}
-
-fn names<'a>(items: impl Iterator<Item = &'a str>) -> AcceptedValues {
-    AcceptedValues::Names(items.map(str::to_owned).collect())
-}
-
-fn check_frequency(
-    caps: &Capabilities,
-    operation: Operation,
-    frequency: Hertz,
-) -> Result<(), SdrHalError> {
-    if caps.frequencies.contains(frequency) {
-        return Ok(());
-    }
-    Err(SdrHalError::OutOfRange {
-        operation,
-        setting: "frequency".into(),
-        accepted: AcceptedValues::Hertz(caps.frequencies.clone()),
-    })
-}
-
-fn check_rate(
-    caps: &Capabilities,
-    operation: Operation,
-    rate: SamplesPerSecond,
-) -> Result<(), SdrHalError> {
-    if caps.sample_rates.contains(rate) {
-        return Ok(());
-    }
-    Err(SdrHalError::OutOfRange {
-        operation,
-        setting: "sample_rate".into(),
-        accepted: AcceptedValues::SamplesPerSecond(caps.sample_rates.clone()),
-    })
-}
-
-fn check_bandwidth(
-    caps: &Capabilities,
-    operation: Operation,
-    bandwidth: Option<Hertz>,
-) -> Result<(), SdrHalError> {
-    let Some(bandwidth) = bandwidth else {
-        return Ok(());
-    };
-    let Some(set) = &caps.bandwidths else {
-        return Err(SdrHalError::Unsupported {
-            operation,
-            feature: "bandwidth",
-        });
-    };
-    if set.contains(bandwidth) {
-        return Ok(());
-    }
-    Err(SdrHalError::OutOfRange {
-        operation,
-        setting: "bandwidth".into(),
-        accepted: AcceptedValues::Hertz(set.clone()),
-    })
-}
-
-fn check_gain(
-    caps: &Capabilities,
-    operation: Operation,
-    gain: &GainMode,
-) -> Result<(), SdrHalError> {
-    let model = &caps.gain;
-    match gain {
-        GainMode::Overall(db) => match &model.overall {
-            None => Err(SdrHalError::Unsupported {
-                operation,
-                feature: "overall_gain",
-            }),
-            Some(set) if set.contains(*db) => Ok(()),
-            Some(set) => Err(SdrHalError::OutOfRange {
-                operation,
-                setting: "gain".into(),
-                accepted: AcceptedValues::Decibels(set.clone()),
-            }),
-        },
-        GainMode::Stages(stages) => {
-            if model.stages.is_empty() && !stages.is_empty() {
-                return Err(SdrHalError::Unsupported {
-                    operation,
-                    feature: "gain_stages",
-                });
-            }
-            for stage in stages {
-                let Some(declared) = model.stage(&stage.stage) else {
-                    return Err(SdrHalError::OutOfRange {
-                        operation,
-                        setting: stage.stage.clone(),
-                        accepted: names(model.stages.iter().map(|s| s.name.as_str())),
-                    });
-                };
-                if !declared.scale.accepts(stage.level) {
-                    return Err(SdrHalError::OutOfRange {
-                        operation,
-                        setting: stage.stage.clone(),
-                        accepted: AcceptedValues::GainStage(declared.scale.clone()),
-                    });
-                }
-            }
-            Ok(())
-        }
-        GainMode::Preset { name, index } => {
-            if model.presets.is_empty() {
-                return Err(SdrHalError::Unsupported {
-                    operation,
-                    feature: "gain_preset",
-                });
-            }
-            match model.preset(name) {
-                None => Err(SdrHalError::OutOfRange {
-                    operation,
-                    setting: name.clone(),
-                    accepted: names(model.presets.iter().map(|p| p.name.as_str())),
-                }),
-                Some(p) if *index > p.max_index => Err(SdrHalError::OutOfRange {
-                    operation,
-                    setting: name.clone(),
-                    accepted: AcceptedValues::Index { max: p.max_index },
-                }),
-                Some(_) => Ok(()),
-            }
-        }
-    }
-}
-
-fn check_agc(
-    caps: &Capabilities,
-    operation: Operation,
-    agc: &AgcSetting,
-) -> Result<(), SdrHalError> {
-    match agc {
-        AgcSetting::Mode(mode) if !caps.agc_modes.contains(mode) => Err(SdrHalError::Unsupported {
-            operation,
-            feature: "agc",
-        }),
-        _ => Ok(()),
-    }
-}
-
-fn check_format(
-    caps: &Capabilities,
-    operation: Operation,
-    format: SampleFormat,
-) -> Result<(), SdrHalError> {
-    if caps.supports_format(format) {
-        return Ok(());
-    }
-    Err(SdrHalError::OutOfRange {
-        operation,
-        setting: "format".into(),
-        accepted: AcceptedValues::Formats(caps.formats.iter().map(|f| f.format).collect()),
-    })
-}
-
-fn check_device_settings(
-    caps: &Capabilities,
-    operation: Operation,
-    settings: &[DeviceSetting],
-) -> Result<(), SdrHalError> {
-    for setting in settings {
-        let Some(descriptor) = caps.device_setting(&setting.key) else {
-            return Err(SdrHalError::Unsupported {
-                operation,
-                feature: "device_setting",
-            });
-        };
-        if !descriptor.accepts(&setting.value) {
-            return Err(SdrHalError::OutOfRange {
-                operation,
-                setting: setting.key.clone(),
-                accepted: AcceptedValues::Setting(descriptor.kind.clone()),
-            });
-        }
-    }
-    Ok(())
+    /// Rate limit of the simulated temperature sensor.
+    temperature: TemperatureSampler,
 }
 
 impl SimulatedDevice {
@@ -226,6 +52,7 @@ impl SimulatedDevice {
             stream: None,
             counters: Arc::new(LossCounters::default()),
             last_error: None,
+            temperature: TemperatureSampler::default(),
         }
     }
 
@@ -346,19 +173,7 @@ impl SimulatedDevice {
         }
         // Validate the whole set first, against the capabilities at the requested rate.
         check_rate(&self.capabilities, operation, settings.sample_rate)?;
-        let caps = profiles::capabilities(self.unit.profile, Some(settings.sample_rate), 1);
-        check_frequency(&caps, operation, settings.frequency)?;
-        check_bandwidth(&caps, operation, settings.bandwidth)?;
-        check_gain(&caps, operation, &settings.gain)?;
-        check_agc(&caps, operation, &settings.agc)?;
-        if settings.bias_tee && !caps.has_bias_tee() {
-            return Err(SdrHalError::Unsupported {
-                operation,
-                feature: "bias_tee",
-            });
-        }
-        check_format(&caps, operation, settings.format)?;
-        check_device_settings(&caps, operation, &settings.device_settings)?;
+        validate_settings(&self.capabilities_for(settings), settings)?;
 
         self.follow_rate(settings.sample_rate);
         let gain = self.apply_gain(&settings.gain);
@@ -377,7 +192,7 @@ impl SimulatedDevice {
             })
             .collect();
         let applied = DeviceSettings {
-            frequency: settings.frequency,
+            frequency: profiles::applied_frequency(self.unit.profile, settings.frequency),
             sample_rate: settings.sample_rate,
             bandwidth: settings
                 .bandwidth
@@ -398,9 +213,10 @@ impl SimulatedDevice {
         check_frequency(&self.capabilities, operation, frequency)?;
         let mut settings = self.configured(operation)?;
         self.allowed_while_streaming(operation, self.capabilities.streaming_changes.frequency)?;
-        settings.frequency = frequency;
+        let applied = profiles::applied_frequency(self.unit.profile, frequency);
+        settings.frequency = applied;
         self.store(settings);
-        Ok(frequency)
+        Ok(applied)
     }
 
     fn try_set_sample_rate(
@@ -585,6 +401,15 @@ impl Device for SimulatedDevice {
         &self.capabilities
     }
 
+    fn capabilities_for(&self, settings: &DeviceSettings) -> Cow<'_, Capabilities> {
+        // The bandwidths of the full profile follow the sample rate.
+        Cow::Owned(profiles::capabilities(
+            self.unit.profile,
+            Some(settings.sample_rate),
+            self.capabilities.revision,
+        ))
+    }
+
     fn status(&self) -> DeviceStatus {
         let connection = if self.closed {
             ConnectionState::Closed
@@ -613,16 +438,18 @@ impl Device for SimulatedDevice {
                 events: Some(self.counters.events.load(Ordering::Relaxed)),
                 samples: Some(self.counters.samples.load(Ordering::Relaxed)),
             }],
-            temperature: (open && self.capabilities.temperature_sensor).then(|| {
-                TemperatureReading {
-                    value: Celsius(if streaming {
+            // Read at most once per interval, on the control side; no sensor, no value.
+            temperature: if open && self.capabilities.temperature_sensor {
+                self.temperature.reading(Instant::now(), || {
+                    Some(Celsius(if streaming {
                         STREAMING_TEMPERATURE
                     } else {
                         IDLE_TEMPERATURE
-                    }),
-                    read_at: Instant::now(),
-                }
-            }),
+                    }))
+                })
+            } else {
+                None
+            },
             bias_tee: self.capabilities.has_bias_tee().then(|| BiasTeeState {
                 enabled: self.applied.as_ref().is_some_and(|a| a.bias_tee),
                 origin: BiasTeeOrigin::ReadBack,
