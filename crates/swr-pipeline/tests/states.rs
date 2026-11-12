@@ -19,7 +19,7 @@ use swr_core::{EventBus, StandardState, StateReason, ThreadManager};
 use swr_pipeline::{
     BuildRequest, Command, CommandError, CommandOutcome, ExecutionPlan, Hysteresis, Pipeline,
     PipelineGraph, PipelineIo, Placement, PlacementPolicy, Reason, StageRegistry, StageValues,
-    State, StateKind, StateOptions, StatePolicy, Transition, Unbuildable, aggregate, build,
+    State, StateKind, StatePolicy, SupervisorOptions, Transition, Unbuildable, aggregate, build,
     validate,
 };
 use swr_plugin::{
@@ -47,6 +47,7 @@ fn fast() -> StatePolicy {
             raise_after: 2,
             clear_after: 2,
         },
+        ..StatePolicy::default()
     }
 }
 
@@ -116,7 +117,10 @@ fn documented() -> BTreeMap<StateKind, Vec<StateKind>> {
             vec![Running, Warning, Error, Stopped, Available],
         ),
         (Running, vec![Warning, Error, Stopped, Available]),
-        (Warning, vec![Running, Warning, Error, Stopped, Available]),
+        (
+            Warning,
+            vec![Running, Warning, Error, Stopped, Available, Initializing],
+        ),
         (Stopped, vec![Initializing]),
         (Error, vec![Initializing]),
         (NotImplemented, vec![]),
@@ -247,9 +251,12 @@ fn spawn(
             observer: None,
         },
         threads,
-        StateOptions {
-            policy: fast(),
+        SupervisorOptions {
+            states: fast(),
+            // A failure is `Error` at once here; the recovery is tested in `tests/errors.rs`.
+            recovery: swr_pipeline::RecoveryPolicy::default().without_restart(),
             events,
+            ..SupervisorOptions::default()
         },
     )
     .unwrap()
@@ -469,7 +476,7 @@ fn a_source_that_cannot_open_is_an_error_with_the_command_code() {
             observer: None,
         },
         &threads,
-        StateOptions::default(),
+        SupervisorOptions::default(),
     )
     .unwrap();
     let controller = pipeline.controller();

@@ -22,9 +22,10 @@ pub struct ContractVersion {
 }
 
 /// The stage contract this crate defines.
-/// Version 1.1 added [`Stage::status`] with a default (task 071): a stage built against 1.0 keeps
-/// working unchanged.
-pub const STAGE_CONTRACT: ContractVersion = ContractVersion { major: 1, minor: 1 };
+/// Version 1.1 added [`Stage::status`] with a default (task 071); version 1.2 added
+/// [`Outcome::Recoverable`] (task 072). A stage built against an earlier minor version keeps
+/// working unchanged: it never returns the new outcome.
+pub const STAGE_CONTRACT: ContractVersion = ContractVersion { major: 1, minor: 2 };
 
 /// Why a stage's contract version is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,7 +188,8 @@ pub struct StageInfo {
     pub max_outputs_per_input: usize,
 }
 
-/// A fatal error of a stage: it cannot continue (the policy is task 072's).
+/// An error a stage reports: a recoverable or a fatal failure (task 072,
+/// `docs/modules/swr-pipeline.md#error-management`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StageError {
     /// Stable code, `<plugin>.<snake_case>` or `pipeline.<snake_case>`.
@@ -211,7 +213,11 @@ pub enum Outcome {
         /// Invalid items found.
         count: u32,
     },
-    /// The stage cannot continue.
+    /// The stage's own state is inconsistent but a reset makes it usable (contract 1.2): the
+    /// engine resets the stage, counts the failure, marks a discontinuity on its next output and
+    /// goes on with the next input. The input is not given again.
+    Recoverable(StageError),
+    /// The stage cannot continue: the run ends and the engine's recovery policy applies.
     Fatal(StageError),
 }
 

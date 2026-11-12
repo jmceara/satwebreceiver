@@ -9,10 +9,10 @@ Pipeline Engine in [plugins-satellites.md](../requirements/plugins-satellites.md
 
 State `Not Implemented`: the crate holds the pipeline graph model and the definition validator (task 067),
 stage management with the engine catalog (task 069), execution control (task 070): a built instance runs
-on worker threads under its supervisor, and the pipeline and stage states (task 071). No pipeline is created
-by the application yet: the satellite integration (task 168) and the management interface (task 074) create
-them; error handling (072) and metrics (073) are added by their tasks
-([owner table](../architecture/pipelines.md#crate-placement)).
+on worker threads under its supervisor, the pipeline and stage states (task 071) and error management:
+failure classes, isolation and bounded recovery (task 072). No pipeline is created by the application yet:
+the satellite integration (task 168) and the management interface (task 074) create them; metrics (073) are
+added by their task ([owner table](../architecture/pipelines.md#crate-placement)).
 
 ## Layer and allowed dependencies
 
@@ -105,7 +105,7 @@ Task 070. `src/run/` (`placement.rs`, `link.rs`, `unit.rs`, `supervisor.rs`, `re
 |---|---|
 | `PlacementPolicy { placement, max_units }`, `Placement` | How consecutive stages are grouped into execution units, one worker thread each: `Merged` (one unit), `SignalDecode` (the decode unit starts at the first stage whose input is decoded data: soft symbols, bits, frames, packets, products), `PerStage` (one unit per stage: diagnostics and tests). `from_profile`: `Merged` when `mergePipelineSegments`, `SignalDecode` otherwise; `max_units` = `dspWorkerCount` (beyond it the last unit takes the remaining stages). `units(&graph)` gives the stage ranges |
 | `ExecutionPlan::new(&graph, &profile, policy)` | The units (`UnitPlan { thread, stages, link_capacity }`), the stage identifiers, `has_sink`, `sink_capacity` (the link to the sink: the size of the sink's own queue). Thread names `swr-sig-<pipeline>`, `swr-dec-<pipeline>`, `swr-u<n>-<pipeline>` for `PerStage` |
-| `ProductSink` | `deliver(unit)`: the exit of the products, injected by the composition root, called on the last unit's thread; it may wait for room in its own bounded queue (backpressure), never for disk or network I/O |
+| `ProductSink` | `deliver(unit) -> Result<(), Refused>`: the exit of the products, injected by the composition root, called on the last unit's thread; it may wait for room in its own bounded queue (backpressure), never for disk or network I/O. `Refused { unit }` hands the unit back when the sink cannot take it (task 072, [resource failure](#error-management)) |
 | `SourceOpener`, `PipelineIo { source, sink, observer }` | The source: a fresh processing subscription at each start (`Receiver<IqBlock>`); the sink (required when the chain ends at it); the receiver of run events |
 | `Pipeline::spawn(instance, plan, io, &threads)` | Puts the instance under its supervisor thread (`swr-plc-<pipeline>`, role `Service`); nothing runs until `Start`. `SetupError`: `MissingSink`, `PlanMismatch`, `Thread`. `controller()`, `shutdown(deadline)` (stop, then end the supervisor); dropping it stops the run with a 1 s deadline |
 | `Controller` | Cloneable, any thread: `submit(command, timeout) -> Ticket` (never blocks; `Busy` beyond `COMMAND_QUEUE` = 4 waiting commands), `execute(command, timeout).await` (Tokio or any executor), `execute_blocking`, `status() -> RunStatus`, `parameters()` (the `ParameterControl` of task 069) |
@@ -154,10 +154,11 @@ placement: the same input gives the same output under each policy (tested).
   stage writes as a discontinuity.
 - **Stage outcomes.** `OutputFull`: the output is drained and the stage is called again with the same
   input; 1 024 times in a row without progress is the engine fault `pipeline.output_stalled`. `DataError`
-  is counted by the stage and processing goes on. `Fatal` ends the run: the unit stops, its links close
-  (upstream units see the closed link and stop, downstream units drain and flush), the fault is in the
-  report (the recovery policy is task 072's). A panic is caught by the `ThreadManager`; its stages are lost
-  and the next start answers `StagesLost` (task 072 adds isolation and recovery).
+  is counted by the stage and processing goes on. `Recoverable` resets the stage and processing goes on.
+  `Fatal` ends the run: the unit stops, its links close (upstream units see the closed link and stop,
+  downstream units drain and flush), the fault is in the report and the recovery policy applies. A panic in a
+  stage is caught at the panic boundary and is a fatal failure of that stage; its stages are kept
+  ([error management](#error-management)).
 
 ### Commands
 
@@ -166,7 +167,7 @@ bounded queue one at a time, so commands never interleave.
 
 | Command | Steps |
 |---|---|
-| Start | Refuses `StillStopping` while a unit of the last run is still inside a stage call, `StagesLost` when a previous run lost its stages. Opens the source (`Source` on failure: device not connected, subscriber limit), resets every stage (a new run starts like a new instance), creates the links and one thread per unit, marks the parameters running (restart-only changes refused) |
+| Start | Refuses `StillStopping` while a unit of the last run is still inside a stage call, `StagesLost` when a previous run lost its stages. Opens the source (`Source` on failure: device not connected, subscriber limit), resets every stage (a new run starts like a new instance; a reset that panics is `StageFailed`), creates the links and one thread per unit, marks the parameters running (restart-only changes refused). An operator's start gives a fresh recovery budget and also cuts a recovery wait short |
 | Stop | Stops the intake: the first unit drops the subscription (what is still queued returns to the pool and is counted in `left_in_source`), flushes its stages and closes its link; each next unit drains its link, flushes and closes, in data-flow order. Graceful when every unit ended within the deadline minus a reserve (a quarter of it, at most 250 ms); otherwise the stop is forced: every unit stops at its next batch boundary or wait, and units held or left in links are discarded and counted. The command returns by the deadline in any case; a unit still inside a stage call is reported as a straggler and its stages come back when it ends |
 | Restart | Stop with the deadline, then Start with the same instance: same definition, same parameters (including live changes applied while running), stage state reset |
 
@@ -216,7 +217,7 @@ diagram: [pipelines.md](../architecture/pipelines.md#states).
 | `Transition` | `pipeline`, `stage` (`None` for the pipeline), `sequence` (per instance, from 1, no gap), `previous`, `next` (its reason is the transition's), `time` |
 | `StateSnapshot`, `StageState` | The pipeline state with its `since`, and each stage's |
 | `Controller::state()`, `transitions()`, `refused_transitions()` | A consistent snapshot; the latest transitions, oldest first (bounded, `TRANSITION_HISTORY` 64); changes the table refused (0 unless the engine has a defect) |
-| `StateOptions { policy, events }`, `Pipeline::spawn_with` | The thresholds and the `EventBus<Transition>` of a pipeline; `spawn` uses the defaults and no bus |
+| `SupervisorOptions::states`, `SupervisorOptions::events` | The thresholds and the `EventBus<Transition>` of a pipeline ([error management](#error-management) lists the other fields); `Pipeline::spawn` uses the defaults and no bus |
 | `Pipelines::with_policy`, `Pipelines::events()` | The registry's thresholds (the composition root passes the profile's) and the bus every pipeline of the registry publishes on |
 | `StatePolicy { window, no_input, input_drops, lock_lost }`, `Hysteresis { raise_after, clear_after }` | Thresholds in sampling windows; `from_profile`, `Default` |
 | `Unbuildable` | `from_build_failure(pipeline, stages, &BuildFailure)` (`NotImplemented` → `Not Implemented`; `Unsupported` and `Contract` → `Unsupported`; the others → `Error` `pipelines.reason.buildFailed`; the failing stage takes the state, the others are `Available`), `from_definition_error` (`pipeline.unsupported_definition` → `Unsupported`, otherwise `Error`); `state()`, `execute(command)`: a start is refused with `CommandError::Unbuildable(state)` (`pipeline.not_implemented`, `pipeline.unsupported`, `pipeline.not_buildable`), a stop answers `AlreadyStopped`. No thread |
@@ -236,7 +237,8 @@ is told, [swr-core](swr-core.md#event-bus)).
 | Starting (from the start command until the source has delivered a block) | `Initializing`, or `Warning` no input or input drops | `Initializing` |
 | Running | `Running`, or `Warning` no input or input drops | `Running`, or `Warning` lock lost |
 | Stopped (stop command) | `Stopped` | `Stopped` |
-| Failed | `Error`: `pipelines.reason.stageFailed` with the stage and the stage's error code; `pipelines.reason.startFailed` with the command's code (`pipeline.source_unavailable`, `pipeline.thread_unavailable`); `pipeline.stages_lost` | The failed stage `Error`, the others `Available` |
+| Recovering (task 072: after a fatal failure, waiting for the next attempt, then restarted until the source has delivered a block) | `Warning`: `pipelines.reason.recovering` with the failure's code, the stage and the attempt | All `Warning` with the same reason |
+| Failed | `Error`: `pipelines.reason.stageFailed` (no automatic restart) or `pipelines.reason.recoveryExhausted` (with the last attempt) with the stage and the failure's code; `pipelines.reason.stageUnresponsive` (`pipeline.stage_unresponsive`); `pipelines.reason.startFailed` with the command's code (`pipeline.source_unavailable`, `pipeline.thread_unavailable`, `pipeline.stage_panicked`); `pipeline.stages_lost` | The failed stage `Error`, the others `Available` |
 
 **Warning conditions.** Sampled by the supervisor once per window, never per batch: the processing queue's
 counters (`QueueStats::offered`, `lost()`) and the status of each stage (`Stage::status`, contract 1.1,
@@ -250,11 +252,13 @@ condition enters after `raise_after` windows in a row and leaves after `clear_af
 | No input | No block offered to the processing queue during a window | `pipeline.no_input`, `pipelines.reason.noInput` | Starting and running |
 | Input drops | Blocks dropped at the processing queue during a window | `pipeline.input_drops`, `pipelines.reason.inputDrops` | Starting and running |
 | Lock lost | A stage reports `StageStatus::LockLost` | `pipeline.lock_lost`, `pipelines.reason.lockLost`, the stage named | Running |
+| Data errors (task 072) | A stage's invalid units (its `DataError` count plus the engine's oversized refusals) reach `data_error_percent` of its input in a window | `pipeline.data_errors`, `pipelines.reason.dataErrors`, the stage named | Starting and running |
+| Sink refused (task 072) | The product sink refused a unit during a window | `pipeline.sink_refused`, `pipelines.reason.sinkRefused` | Starting and running |
 
-| Profile | Window | No input (raise / clear) | Input drops | Lock lost |
-|---|---|---|---|---|
-| Raspberry Pi 3 | 1 s | 3 / 2 (3 s) | 5 / 10 | 2 / 3 |
-| Raspberry Pi 4, 5, Linux and Windows computers (`Default`) | 500 ms | 6 / 2 (3 s) | 6 / 10 | 2 / 4 |
+| Profile | Window | No input (raise / clear) | Input drops | Lock lost | Data errors (from 50 %) | Sink refused |
+|---|---|---|---|---|---|---|
+| Raspberry Pi 3 | 1 s | 3 / 2 (3 s) | 5 / 10 | 2 / 3 | 5 / 5 | 1 / 2 |
+| Raspberry Pi 4, 5, Linux and Windows computers (`Default`) | 500 ms | 6 / 2 (3 s) | 6 / 10 | 2 / 4 | 10 / 10 | 2 / 4 |
 
 The thresholds are passed by the caller (`StatePolicy` fields); the composition root uses the profile's.
 Exposing them in the configuration file belongs to the start-up configuration of task 074.
@@ -268,6 +272,85 @@ path.
 **Interface.** The translation keys `pipelines.reason.*` are defined here; their texts in the locale files
 come with the screen of task 074.
 
+## Error management
+
+Task 072. `src/run/guard.rs` (the panic boundary), `src/run/failure.rs` (classes, policy, records, notices),
+`src/run/clock.rs`; the execution unit and the supervisor apply them. Rule 8 of
+[data-flow.md](../architecture/data-flow.md#rules) and [ADR-002](../architecture/decisions/ADR-002-modular-monolith.md):
+one process, so isolation is threads, bounded queues and error handling.
+
+| Item | Meaning |
+|---|---|
+| `FailureClass` | `Data`, `Recoverable`, `Fatal`, `Panic`, `Stall`, `Resource`; `name()` |
+| `RecoveryPolicy { max_attempts, initial_delay, max_delay, reset_window, stall_after, summary_interval }` | `Default`, `from_profile`, `without_restart()` (0 attempts), `delay(attempt)`: `initial_delay` doubled per attempt, capped at `max_delay` |
+| `SupervisorOptions { states, recovery, events, errors, clock }`, `Pipeline::spawn_with` | Everything a supervisor is given; `Default`: the default policies, no bus, the system clock |
+| `Pipelines::with_recovery`, `Pipelines::errors()` | The registry's recovery policy (the composition root passes the profile's) and the bus of its error notices |
+| `Controller::errors() -> ErrorReport` | Per stage (`StageErrors`): `data_errors`, `oversized`, `recoverable`, `fatal`, `panics`, `stalls`, `last` (`ErrorRecord { class, code, message, time }`, the last failure that is not a data error); `sink_refusals`, `abandoned_threads`, `recovery` (`RecoveryView { attempt, next_attempt_in, restarts, exhausted }`), the pipeline's `last` failure. Counted since the instance was created; refreshed once per window and at the end of each run |
+| `ErrorNotice` | `First { pipeline, stage, class, code, message }`, then `Summary { pipeline, stage, class, count, total }`; `stage` `None` for the sink |
+| `Clock`, `SystemClock`, `ManualClock` | The clock of the recovery delays, the reset window, the unresponsive threshold and the summaries; tests advance a `ManualClock` instead of waiting |
+| `Refused` | A unit the product sink hands back |
+| `CommandError::StageFailed(Fault)` | A stage whose reset panicked during a start (code `pipeline.stage_panicked`, class `internal`) |
+
+### Failure classes
+
+| Class | Detected by | Handling | State |
+|---|---|---|---|
+| Data | `Outcome::DataError` (the stage counts); a unit longer than the `max_unit` its input port declares, refused by the engine before the stage (`oversized`) | Counted; processing continues | None by itself; a sustained rate raises `Warning` `pipeline.data_errors` (above), with hysteresis. Weak signals produce data errors: they are counters, not incidents |
+| Recoverable | `Outcome::Recoverable(StageError)` (stage contract 1.2) | The stage is reset, the failure counted and kept as its last error, a discontinuity marked on its next output; the input is not given again; processing continues | None |
+| Fatal | `Outcome::Fatal(StageError)`; the engine's `pipeline.output_stalled` | The run ends (units stop in data-flow order, links close); the recovery policy applies | `Warning` recovering, then `Running` or `Error` |
+| Panic | A panic in any stage call (`process`, `flush`, `reset`, `apply`, `status`, `counters`), caught at the boundary | A fatal failure of that stage, code `pipeline.stage_panicked`; the stages stay with their unit and come back as for any end of run; the recovery resets them | As fatal |
+| Stall | A unit whose progress beat has not moved for `stall_after` while it is inside a stage call | The run is forced to stop; the unit inside the call is abandoned and counted (`abandoned_threads`); no automatic restart | `Error` `pipeline.stage_unresponsive` naming the stage |
+| Resource | The product sink returns `Refused` | The unit is kept and offered again every 20 ms: the pipeline holds through backpressure, up to the processing queue, whose drops are counted there; refusals counted | `Warning` `pipeline.sink_refused` while it lasts |
+
+**Panic boundary.** `guard::contain` is the single place where the engine catches unwinding (the workspace
+keeps `panic = "unwind"`); every call into a stage passes through it. It exists only to contain defects in
+stages: pipeline code itself has no `unwrap`, `expect` or `panic`. The panic message reaches the log through
+the process panic hook (`System` category); the API only ever sees the code and the safe message.
+
+**Progress beat.** Each unit increments a per-unit counter at every batch boundary and every wait slice
+(waiting for input, for room in a link, for a refusing sink) and records the stage it calls (one relaxed
+store per call). The supervisor compares the beats once per window: a unit inside the product sink, or
+waiting, is not stalled. The data path takes no lock and allocates nothing for this.
+
+**Recovery.** After a fatal failure (or a panic, or a failed automatic start) the supervisor counts an
+attempt. While attempts remain it shows `Warning` with the attempt number and waits `delay(attempt)` on its
+clock, then restarts through the normal start path (a new source subscription, every stage reset, new
+threads), never a special shortcut. `Running` returns when the source delivers a block; a run that stays
+`Running` for `reset_window` resets the counter. When the attempts are exhausted the state is `Error`
+(`pipelines.reason.recoveryExhausted`) and nothing restarts by itself: never a retry loop. The operator can
+always start: from `Error`, from `Stopped`, or during a recovery wait (a fresh budget). A stop during a
+recovery wait cancels it (`Stopped`). Recovery never deletes received data and never discards products
+already handed to the sink: a restart only drops what a stop drops (counted in its report).
+
+| Profile | Attempts | First delay | Longest delay | Reset window | Unresponsive after | Summary interval |
+|---|---|---|---|---|---|---|
+| Raspberry Pi 3 | 5 | 2 s | 60 s | 120 s | 20 s | 60 s |
+| Raspberry Pi 4, 5, Linux and Windows computers (`Default`) | 5 | 1 s | 30 s | 60 s | 10 s | 60 s |
+
+**Unresponsive stage — limitation.** A thread cannot be killed safely. A stage that never returns keeps its
+worker thread and the instance's stages: after the forced stop the unit is abandoned, the thread counted in
+`abandoned_threads`, and every start answers `StillStopping` until the call returns (its stages then come
+back and a manual start works). The abandoned thread keeps whatever CPU the stage uses. Acquisition is not
+affected: the pipeline holds nothing acquisition needs (its subscription is dropped with the first unit, the
+processing queue is lossy) — tested with a simulated receiver, below.
+
+**Isolation.** No failure class reaches another pipeline (each has its own supervisor, threads and queues),
+acquisition (the processing queue is lossy, `DropNewest`), the FFT tap or the IQ recorder (other
+subscribers of the same acquisition), or the API (the supervisor is a dedicated thread; commands and queries
+never wait for a stage).
+
+**Records and log.** The counters and last errors are exposed for query (`Controller::errors`, for the API of
+task 074 and the metrics of task 073). Nothing is logged from the data path: once per window the supervisor
+compares the counters with what it reported and publishes on the error bus at most one `First` notice per
+stage and class (with the code and safe message), then at most one `Summary` per `summary_interval` with the
+count since the previous notice. `crates/app/src/pipelines.rs` logs them in the `Pipeline` category (data
+errors as information, the other classes as warnings). The log volume under a continuous fault is therefore
+bounded by the number of stages and classes, whatever the error rate.
+
+**Hostile input.** A unit beyond the bound its consumer declares never reaches the consumer: it is a data
+error counted by the engine (`oversized`). Units are created with a bound by their producer and cannot grow
+past it (task 068), so no stage can make the engine allocate beyond the declared bounds.
+
 ## Errors
 
 `ERROR_CODES`: the two definition codes and the issue codes above, the build and parameter codes of task
@@ -276,7 +359,8 @@ come with the screen of task 074.
 `pipeline.still_stopping`, `pipeline.stages_lost`, `pipeline.sink_missing`, `pipeline.plan_mismatch`,
 `pipeline.source_in_use`), the state codes of task 071 (`pipeline.no_input`, `pipeline.input_drops`,
 `pipeline.lock_lost`, `pipeline.illegal_transition`, `pipeline.not_implemented`, `pipeline.unsupported`,
-`pipeline.not_buildable`), checked unique across the workspace by `crates/app/tests/error_codes.rs`.
+`pipeline.not_buildable`), the codes of task 072 (`pipeline.stage_panicked`, `pipeline.stage_unresponsive`,
+`pipeline.data_errors`, `pipeline.sink_refused`), checked unique across the workspace by `crates/app/tests/error_codes.rs`.
 
 ## Tests
 
@@ -298,6 +382,24 @@ gap, identical to the history, each one starting where the previous ended; a mis
 test (16 cases): random starts, stops, restarts, feeding, lock reports and source closures never produce a
 refused or undefined state, every `Warning` or `Error` has a code and a key, and the published chain is
 consistent.
+Error management (task 072): unit tests of the panic boundary, the doubling capped delays, the notices (a
+burst over ten minutes gives one first notice and nine summaries carrying every occurrence), the data-error
+rate (occasional errors never warn, a sustained rate does and clears) and the sink condition.
+`tests/errors.rs`, with fault-injection stages (`test.fault`: fatal, panic, recoverable, data error or a
+call that never returns, on demand; `test.split`: a hostile parser writing packets beyond its declared
+bound) and a refusing sink: data errors are counters and only a sustained rate warns; a recoverable failure
+resets the stage and the stream goes on; a fatal failure recovers with three attempts at 1, 2 and 3 s of a
+mock clock (nothing happens before each delay; each restart opens a new source), then `Error`
+`recoveryExhausted` and no further attempt, then a manual start runs; a successful recovery returns to
+`Running` and the attempts reset after the reset window; a panic is contained (safe message, stages kept,
+restart runs them); a stalled stage is abandoned (`Error` `stage_unresponsive`, one abandoned thread, starts
+refused until the call returns, then a start works); a refusing sink holds the pipeline (`Warning`, drops
+only at the processing queue, nothing lost on links) and delivery resumes; a burst of identical errors over
+ten minutes of the mock clock gives one first notice and at most eleven summaries; regression guard: under
+each failure mode the "acquisition" keeps offering a block every millisecond or so, no push waits, and the
+supervisor still answers; fuzz target (24 cases): random samples and block lengths through the hostile
+parser never crash, every packet beyond its bound is refused before the next stage, and nothing panics or
+fails.
 `tests/stage_management.rs`: a catalog chain built in one call with its inventory and every descriptor
 valid; a failure at the third stage leaves no stage alive (live counter); missing factory
 (`not_implemented`), requirement above the profile (`unsupported`), contract mismatch, port mismatch and a
@@ -338,7 +440,9 @@ source to its device (refused while the device is not connected) and the shutdow
 pipeline (`src/pipelines.rs`); in `tests/pipeline.rs`, a recorded IQ file played through the file source is
 processed to the end and the pipeline stops cleanly, and a slow pipeline never holds the acquisition of a
 simulated device (its processing queue drops and counts, the acquisition keeps publishing, the subscription
-is released at the stop). Level 2 (real hardware, marked, never blocking CI): `tests/hw_pipeline.rs` in
+is released at the stop), and a pipeline whose stage panics again and again, then never returns, leaves the
+acquisition publishing, a `Spectrum` subscriber receiving and a Tokio runtime answering within 500 ms (the
+panics recover; the stall ends in `Error` with one abandoned thread). Level 2 (real hardware, marked, never blocking CI): `tests/hw_pipeline.rs` in
 `crates/app`, a sustained run fed by an Airspy Mini with the loss counters printed; passed on Windows
 x86_64 (300 s at 3 MS/s, no loss, no drop of the processing queue, graceful stop;
 [record](../hardware/airspy.md#real-hardware-tests)).

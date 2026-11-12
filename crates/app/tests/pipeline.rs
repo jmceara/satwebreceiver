@@ -3,8 +3,9 @@
 //! End to end through the acquisition path (docs/modules/swr-pipeline.md#execution-control): a
 //! recorded IQ file played as fast as its consumers take it feeds a catalog pipeline on its worker
 //! threads through a processing subscription, every block of the file is processed and the
-//! pipeline stops cleanly; and a deliberately slow pipeline on a simulated receiver never holds
-//! the acquisition. No hardware.
+//! pipeline stops cleanly; a deliberately slow pipeline on a simulated receiver never holds the
+//! acquisition; and a pipeline whose stage panics again and again, then hangs, never stops the
+//! acquisition, the spectrum tap or the asynchronous runtime of the Web API. No hardware.
 
 #![allow(
     clippy::unwrap_used,
@@ -15,6 +16,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use swr_sdr_hal::simulated::{self, Pacing, Profile, SimulatedUnit};
@@ -27,7 +29,7 @@ use swr_device::{
 };
 use swr_pipeline::{
     BuildRequest, Command, CommandOutcome, ExecutionPlan, Pipelines, PlacementPolicy,
-    StageRegistry, StageValues, build, validate,
+    RecoveryPolicy, StageRegistry, StageValues, build, validate,
 };
 use swr_plugin::{
     CONTRACT_VERSION, CapacityClass, DataKind, Endpoint, LinkCapacity, LinkDescriptor,
@@ -457,6 +459,321 @@ fn a_slow_pipeline_never_holds_the_acquisition_of_its_device() {
         );
         std::thread::sleep(Duration::from_millis(20));
     }
+    connections.shutdown(Duration::from_secs(10));
+    simulated::uninstall(installed.descriptor());
+}
+
+/// `convert` → `hostile`: a stage that panics every fifth unit of a run (mode 1) or never returns
+/// (mode 2), as `mode` says.
+fn hostile_pipeline(mode: &Arc<AtomicU8>) -> (swr_pipeline::PipelineGraph, StageRegistry) {
+    struct Hostile {
+        inner: swr_plugin::testing::PassThrough,
+        info: swr_plugin::StageInfo,
+        mode: Arc<AtomicU8>,
+        seen: u64,
+    }
+
+    impl swr_plugin::Stage for Hostile {
+        fn info(&self) -> &swr_plugin::StageInfo {
+            &self.info
+        }
+
+        fn process(
+            &mut self,
+            input: &swr_core::Unit,
+            output: &mut swr_plugin::Output,
+        ) -> swr_plugin::Outcome {
+            self.seen += 1;
+            // The injected defect.
+            assert!(
+                !(self.mode.load(Ordering::Relaxed) == 1 && self.seen.is_multiple_of(5)),
+                "injected defect in the hostile test stage"
+            );
+            while self.mode.load(Ordering::Relaxed) == 2 {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            self.inner.process(input, output)
+        }
+
+        fn flush(&mut self, output: &mut swr_plugin::Output) -> swr_plugin::Outcome {
+            self.inner.flush(output)
+        }
+
+        fn reset(&mut self) {
+            self.inner.reset();
+            self.seen = 0;
+        }
+
+        fn apply(
+            &mut self,
+            name: &str,
+            value: &swr_plugin::ParameterValue,
+        ) -> Result<(), swr_plugin::ParameterError> {
+            self.inner.apply(name, value)
+        }
+
+        fn counters(&self) -> swr_plugin::StageCounters {
+            self.inner.counters()
+        }
+    }
+
+    struct HostileFactory(Arc<AtomicU8>);
+
+    impl swr_plugin::StageFactory for HostileFactory {
+        fn kind(&self) -> &'static str {
+            "test.hostile"
+        }
+
+        fn parameters(&self) -> &[swr_plugin::ParameterDescriptor] {
+            &[]
+        }
+
+        fn build(
+            &self,
+            _parameters: &swr_plugin::ParameterSet,
+            context: &swr_plugin::BuildContext<'_>,
+        ) -> Result<Box<dyn swr_plugin::Stage>, swr_plugin::BuildError> {
+            use swr_plugin::Stage as _;
+            let inner = swr_plugin::testing::PassThrough::new(
+                DataKind::Complex,
+                context.profile.count(swr_core::Parameter::BlockSizeSamples),
+            );
+            let mut info = inner.info().clone();
+            "test.hostile".clone_into(&mut info.kind);
+            Ok(Box::new(Hostile {
+                inner,
+                info,
+                mode: Arc::clone(&self.0),
+                seen: 0,
+            }))
+        }
+    }
+
+    let mut registry = StageRegistry::with_catalog();
+    registry
+        .register(Arc::new(HostileFactory(Arc::clone(mode))))
+        .unwrap();
+    let graph = validate(&PipelineDescriptor {
+        id: "app-hostile".to_owned(),
+        name: "Hostile".to_owned(),
+        version: Version::new(1, 0, 0),
+        contract_version: CONTRACT_VERSION,
+        stages: vec![
+            StageDescriptor {
+                id: "convert".to_owned(),
+                kind: "engine.convert".to_owned(),
+                inputs: vec![PortDescriptor::new("in", DataKind::Iq)],
+                outputs: vec![PortDescriptor::new("out", DataKind::Complex)],
+            },
+            StageDescriptor {
+                id: "hostile".to_owned(),
+                kind: "test.hostile".to_owned(),
+                inputs: vec![PortDescriptor::new("in", DataKind::Complex)],
+                outputs: Vec::new(),
+            },
+        ],
+        links: vec![
+            LinkDescriptor::new(
+                Endpoint::Source,
+                Endpoint::stage("convert", "in"),
+                LinkCapacity::Class(CapacityClass::Processing),
+            ),
+            LinkDescriptor::new(
+                Endpoint::stage("convert", "out"),
+                Endpoint::stage("hostile", "in"),
+                LinkCapacity::Fixed(2),
+            ),
+        ],
+    })
+    .unwrap_or_else(|e| panic!("{:?}", e.issues()));
+    (graph, registry)
+}
+
+/// While `check` lasts: the acquisition keeps publishing, the spectrum tap keeps receiving and the
+/// asynchronous runtime (where the Web API runs) keeps answering, the pipeline's controller
+/// included.
+fn everything_else_goes_on(
+    connections: &ConnectionManager,
+    id: &DeviceId,
+    tap: &Arc<AtomicU64>,
+    runtime: &tokio::runtime::Runtime,
+    controller: &swr_pipeline::Controller,
+    what: &str,
+) {
+    let blocks = connections.acquisition(id).unwrap().stream.blocks;
+    let tapped = tap.load(Ordering::Relaxed);
+    let begun = Instant::now();
+    // About 15 blocks a second: two seconds give about 30.
+    while begun.elapsed() < Duration::from_secs(2) {
+        let asked = Instant::now();
+        let answer = runtime.block_on(async {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                let state = controller.state();
+                tokio::task::yield_now().await;
+                state
+            })
+            .await
+        });
+        assert!(answer.is_ok(), "{what}: the runtime did not answer");
+        assert!(
+            asked.elapsed() < Duration::from_millis(500),
+            "{what}: {:?}",
+            asked.elapsed()
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let now = connections.acquisition(id).unwrap();
+    assert!(now.stream.blocks >= blocks + 15, "{what}: {now:?}");
+    assert!(
+        tap.load(Ordering::Relaxed) >= tapped + 10,
+        "{what}: the spectrum tap stopped"
+    );
+}
+
+#[test]
+fn a_failing_pipeline_never_stops_the_acquisition_the_tap_or_the_api() {
+    let installed = simulated::install(SimulatedUnit {
+        pacing: Pacing::RealTime,
+        ..SimulatedUnit::new("app-isolation", Profile::Minimal)
+    })
+    .unwrap();
+    let id = DeviceId::parse("simulated:sn:SIM-app-isolation").unwrap();
+    let devices = DeviceManager::new(
+        DriverSource::registry(),
+        DiscoverySettings {
+            simulated_devices_enabled: true,
+            ..DiscoverySettings::default()
+        },
+        EventBus::new(),
+    );
+    devices.scan_now();
+    let mut overrides = ProfileOverrides::new();
+    overrides
+        .set(swr_core::Parameter::BlockSizeSamples, 16_384)
+        .unwrap();
+    let platform = Platform::from_description(
+        PlatformDescription::from_identification(PlatformInfo::detect(), OsFamily::Linux),
+        &overrides,
+    );
+    let connections = ConnectionManager::new(
+        devices,
+        ConnectionSettings::default().with_profile(platform.profile()),
+        None,
+    );
+    connections.connect(&id).unwrap();
+    connections
+        .configure(
+            &id,
+            &DeviceSettings {
+                frequency: Hertz(1_694_100_000),
+                sample_rate: SamplesPerSecond(250_000),
+                bandwidth: None,
+                gain: GainMode::Stages(Vec::new()),
+                agc: AgcSetting::Off,
+                bias_tee: false,
+                format: SampleFormat::Cu8,
+                device_settings: Vec::new(),
+            },
+        )
+        .ok();
+    // The spectrum tap: another subscriber of the same acquisition.
+    let spectrum = connections
+        .subscribe(
+            &id,
+            &SubscriberSpec::new("spectrum", ConsumerClass::Spectrum, 4),
+        )
+        .unwrap();
+    let tap = Arc::new(AtomicU64::new(0));
+    let tap_stop = Arc::new(AtomicBool::new(false));
+    let tapping = {
+        let tap = Arc::clone(&tap);
+        let stop = Arc::clone(&tap_stop);
+        let mut spectrum = spectrum;
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                if spectrum.pop_timeout(Duration::from_millis(20)).is_ok() {
+                    tap.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        })
+    };
+    let pipelines = pipelines(
+        &connections,
+        platform
+            .profile()
+            .count(swr_core::Parameter::ProcessingQueueCapacity),
+        ThreadManager::new(),
+    )
+    .with_recovery(RecoveryPolicy {
+        initial_delay: Duration::from_millis(200),
+        max_delay: Duration::from_millis(200),
+        max_attempts: 1000,
+        stall_after: Duration::from_millis(500),
+        ..RecoveryPolicy::default()
+    });
+    let mode = Arc::new(AtomicU8::new(0));
+    let (graph, stages) = hostile_pipeline(&mode);
+    let instance = build(
+        &BuildRequest {
+            graph: &graph,
+            values: &StageValues::new(),
+            profile: platform.profile(),
+            source_rate: 250_000.0,
+        },
+        &stages,
+    )
+    .unwrap();
+    let plan = ExecutionPlan::new(
+        &graph,
+        platform.profile(),
+        PlacementPolicy {
+            placement: swr_pipeline::Placement::PerStage,
+            max_units: 2,
+        },
+    );
+    let controller = pipelines
+        .create(id.as_str(), instance, plan, None, None)
+        .unwrap();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    assert_eq!(
+        controller
+            .execute_blocking(Command::Start, PATIENCE)
+            .unwrap(),
+        CommandOutcome::Started
+    );
+    // A stage that panics again and again: the pipeline recovers, the rest goes on.
+    mode.store(1, Ordering::Relaxed);
+    let deadline = Instant::now() + PATIENCE;
+    while controller.errors().stages[1].panics < 2 {
+        assert!(Instant::now() < deadline, "{:?}", controller.errors());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    everything_else_goes_on(&connections, &id, &tap, &runtime, &controller, "panics");
+    assert!(controller.errors().recovery.restarts >= 2);
+    // A stage that never returns: abandoned, the instance in Error, the rest goes on.
+    mode.store(2, Ordering::Relaxed);
+    let deadline = Instant::now() + PATIENCE;
+    while controller
+        .state()
+        .state
+        .reason()
+        .map(swr_pipeline::Reason::code)
+        != Some("pipeline.stage_unresponsive")
+    {
+        assert!(Instant::now() < deadline, "{:?}", controller.state());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(controller.errors().abandoned_threads, 1);
+    everything_else_goes_on(&connections, &id, &tap, &runtime, &controller, "stall");
+    mode.store(0, Ordering::Relaxed);
+    let stopped = pipelines.shutdown_all(swr_pipeline::DEFAULT_STOP_DEADLINE);
+    assert_eq!(stopped.len(), 1);
+    tap_stop.store(true, Ordering::Relaxed);
+    tapping.join().unwrap();
     connections.shutdown(Duration::from_secs(10));
     simulated::uninstall(installed.descriptor());
 }

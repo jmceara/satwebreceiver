@@ -513,7 +513,7 @@ impl Collect {
 }
 
 impl ProductSink for Collect {
-    fn deliver(&mut self, unit: Unit) {
+    fn deliver(&mut self, unit: Unit) -> Result<(), swr_pipeline::Refused> {
         if let Unit::File(mut file) = unit {
             let header = file.header;
             self.products.lock().unwrap().push(Product {
@@ -522,6 +522,7 @@ impl ProductSink for Collect {
                 content: file.take_content(),
             });
         }
+        Ok(())
     }
 }
 
@@ -561,5 +562,272 @@ impl Events {
 impl RunObserver for Events {
     fn on_event(&self, _pipeline: &str, event: &RunEvent) {
         self.events.lock().unwrap().push(event.clone());
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fault injection (task 072)
+
+/// What the fault-injection stage does, changeable while it runs. Counts from 1; 0 is never.
+#[derive(Default)]
+pub struct FaultControl {
+    /// Fatal failure at this unit of each run (since the last reset).
+    pub fatal_after: AtomicU64,
+    /// Panic at this unit of each run.
+    pub panic_after: AtomicU64,
+    /// A recoverable failure every n-th unit (counted over all runs).
+    pub recoverable_every: AtomicU64,
+    /// A data error every n-th unit (counted over all runs).
+    pub data_error_every: AtomicU64,
+    /// While set, a call never returns (a stage that hangs).
+    pub stall: AtomicBool,
+    /// Units seen, over all runs.
+    pub seen: AtomicU64,
+    /// Resets of the stage.
+    pub resets: AtomicU64,
+}
+
+pub const INJECTED_FATAL: swr_plugin::StageError = swr_plugin::StageError {
+    code: "test.injected_fatal",
+    message: "the test stage failed as asked",
+};
+
+pub const INJECTED_RECOVERABLE: swr_plugin::StageError = swr_plugin::StageError {
+    code: "test.injected_recoverable",
+    message: "the test stage lost its state as asked",
+};
+
+/// Test stage `test.fault`: a complex pass-through that fails as its [`FaultControl`] says.
+pub struct FaultStage {
+    inner: PassThrough,
+    info: StageInfo,
+    control: Arc<FaultControl>,
+    local: u64,
+    data_errors: u64,
+}
+
+impl Stage for FaultStage {
+    fn info(&self) -> &StageInfo {
+        &self.info
+    }
+
+    fn process(&mut self, input: &Unit, output: &mut Output) -> Outcome {
+        let c = &self.control;
+        while c.stall.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        self.local += 1;
+        let global = c.seen.fetch_add(1, Ordering::Relaxed) + 1;
+        let at = |n: &AtomicU64, count: u64| {
+            let n = n.load(Ordering::Relaxed);
+            n > 0 && count == n
+        };
+        let every = |n: &AtomicU64| {
+            let n = n.load(Ordering::Relaxed);
+            n > 0 && global.is_multiple_of(n)
+        };
+        // The injected defect.
+        assert!(
+            !at(&c.panic_after, self.local),
+            "injected defect in the test stage"
+        );
+        if at(&c.fatal_after, self.local) {
+            return Outcome::Fatal(INJECTED_FATAL);
+        }
+        if every(&c.recoverable_every) {
+            return Outcome::Recoverable(INJECTED_RECOVERABLE);
+        }
+        if every(&c.data_error_every) {
+            self.data_errors += 1;
+            return Outcome::DataError { count: 1 };
+        }
+        self.inner.process(input, output)
+    }
+
+    fn flush(&mut self, output: &mut Output) -> Outcome {
+        self.inner.flush(output)
+    }
+
+    fn reset(&mut self) {
+        self.control.resets.fetch_add(1, Ordering::Relaxed);
+        self.inner.reset();
+        self.local = 0;
+        self.data_errors = 0;
+    }
+
+    fn apply(&mut self, name: &str, value: &ParameterValue) -> Result<(), ParameterError> {
+        self.inner.apply(name, value)
+    }
+
+    fn counters(&self) -> StageCounters {
+        let mut counters = self.inner.counters();
+        counters.units_in += self.data_errors;
+        counters.data_errors += self.data_errors;
+        counters
+    }
+}
+
+/// Test stage `test.split`, a hostile parser: from each IQ block it writes one packet per sample
+/// (at most 16), of a length taken from the sample (0 to 1 023 bytes) although it declares
+/// packets of at most 256 bytes; `hostile` counts the packets beyond 256.
+pub struct Splitter {
+    info: StageInfo,
+    counters: StageCounters,
+    hostile: Arc<AtomicU64>,
+}
+
+impl Stage for Splitter {
+    fn info(&self) -> &StageInfo {
+        &self.info
+    }
+
+    fn process(&mut self, input: &Unit, output: &mut Output) -> Outcome {
+        let Unit::Iq(IqBlock::Cs16(block)) = input else {
+            self.counters.data_errors += 1;
+            return Outcome::DataError { count: 1 };
+        };
+        self.counters.units_in += 1;
+        let read = block.read();
+        for sample in read.samples().iter().take(16) {
+            let length = usize::from(sample.i.unsigned_abs() & 0x3ff);
+            let mut packet = match output.spare(UnitKind::Packet) {
+                Some(Unit::Packet(packet)) => packet,
+                _ => swr_core::PacketUnit::with_bound(1024).unwrap(),
+            };
+            let bytes = [sample.q.to_le_bytes()[0]; 1024];
+            if packet.extend(&bytes[..length]).is_err() {
+                // A spare of a smaller bound: the bytes do not fit, the packet is dropped.
+                self.counters.data_errors += 1;
+                continue;
+            }
+            if length > 256 {
+                self.hostile.fetch_add(1, Ordering::Relaxed);
+            }
+            if output.push(Unit::Packet(packet)).is_some() {
+                return Outcome::OutputFull;
+            }
+            self.counters.units_out += 1;
+        }
+        Outcome::Processed
+    }
+
+    fn flush(&mut self, _output: &mut Output) -> Outcome {
+        Outcome::Processed
+    }
+
+    fn reset(&mut self) {
+        self.counters = StageCounters::default();
+    }
+
+    fn apply(&mut self, _name: &str, _value: &ParameterValue) -> Result<(), ParameterError> {
+        Err(ParameterError::Unknown)
+    }
+
+    fn counters(&self) -> StageCounters {
+        self.counters
+    }
+}
+
+/// A stage of another kind with the same behaviour (the registry checks the kind).
+pub struct Renamed {
+    inner: Box<dyn Stage>,
+    info: StageInfo,
+}
+
+impl Renamed {
+    pub fn new(kind: &str, inner: Box<dyn Stage>) -> Self {
+        let mut info = inner.info().clone();
+        kind.clone_into(&mut info.kind);
+        Self { inner, info }
+    }
+}
+
+impl Stage for Renamed {
+    fn info(&self) -> &StageInfo {
+        &self.info
+    }
+
+    fn process(&mut self, input: &Unit, output: &mut Output) -> Outcome {
+        self.inner.process(input, output)
+    }
+
+    fn flush(&mut self, output: &mut Output) -> Outcome {
+        self.inner.flush(output)
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    fn apply(&mut self, name: &str, value: &ParameterValue) -> Result<(), ParameterError> {
+        self.inner.apply(name, value)
+    }
+
+    fn counters(&self) -> StageCounters {
+        self.inner.counters()
+    }
+}
+
+/// [`registry`] plus `test.fault` (complex, driven by `control`), `test.split` (the hostile
+/// parser, counting into `hostile`) and `test.packets` (a packet pass-through of 256 bytes).
+pub fn fault_registry(control: &Arc<FaultControl>, hostile: &Arc<AtomicU64>) -> StageRegistry {
+    let mut registry = registry(Duration::ZERO, None);
+    let control = Arc::clone(control);
+    registry
+        .register(TestFactory::new("test.fault", move || {
+            let inner = PassThrough::new(DataKind::Complex, BLOCK * 4);
+            let mut info = inner.info().clone();
+            "test.fault".clone_into(&mut info.kind);
+            Box::new(FaultStage {
+                inner,
+                info,
+                control: Arc::clone(&control),
+                local: 0,
+                data_errors: 0,
+            })
+        }))
+        .unwrap();
+    let hostile = Arc::clone(hostile);
+    registry
+        .register(TestFactory::new("test.split", move || {
+            let mut info = PassThrough::new(DataKind::Packets, 256).info().clone();
+            "test.split".clone_into(&mut info.kind);
+            if let Some(input) = info.input.as_mut() {
+                input.kind = DataKind::Iq;
+                input.max_unit = BLOCK;
+            }
+            info.max_outputs_per_input = 16;
+            Box::new(Splitter {
+                info,
+                counters: StageCounters::default(),
+                hostile: Arc::clone(&hostile),
+            })
+        }))
+        .unwrap();
+    registry
+        .register(TestFactory::new("test.packets", || {
+            Box::new(Renamed::new(
+                "test.packets",
+                Box::new(PassThrough::new(DataKind::Packets, 256)),
+            ))
+        }))
+        .unwrap();
+    registry
+}
+
+/// A product sink that refuses every unit while `refuse` is set, and counts what it takes.
+#[derive(Clone, Default)]
+pub struct RefusingSink {
+    pub refuse: Arc<AtomicBool>,
+    pub taken: Arc<AtomicU64>,
+}
+
+impl ProductSink for RefusingSink {
+    fn deliver(&mut self, unit: Unit) -> Result<(), swr_pipeline::Refused> {
+        if self.refuse.load(Ordering::Relaxed) {
+            return Err(swr_pipeline::Refused { unit });
+        }
+        self.taken.fetch_add(1, Ordering::Relaxed);
+        Ok(())
     }
 }

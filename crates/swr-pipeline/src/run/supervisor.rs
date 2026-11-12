@@ -3,7 +3,9 @@
 //! The supervisor of one pipeline (task 070): a thread that owns the instance while it does not
 //! run and executes the commands of a bounded control queue one at a time, so commands never
 //! interleave. Callers hold a [`Controller`]: blocking or asynchronous, each command with a
-//! timeout.
+//! timeout. It derives and publishes the states (task 071) and manages failures (task 072):
+//! bounded automatic recovery through the normal start path, unresponsive stages, error records
+//! and rate-limited notices.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
@@ -12,14 +14,19 @@ use swr_core::{
     EventBus, IqBlock, OverflowPolicy, PopTimeoutError, Pushed, QueueMonitor, Receiver, Sender,
     StopToken, ThreadHandle, ThreadManager, ThreadRole, ThreadSpec, Unit, bounded,
 };
-use swr_plugin::StageStatus;
 
+use super::clock::{Clock, SystemClock};
+use super::failure::{
+    ErrorNotice, ErrorRecord, ErrorReport, FailureClass, Notices, Observed, RecoveryPolicy,
+    RecoveryView, StageErrors,
+};
+use super::guard::{STAGE_PANICKED, contain};
 use super::link::link;
 use super::placement::ExecutionPlan;
 use super::unit::{ExecutionUnit, Exit, Input, ReturnSlot, RunControl};
-use super::watch::{StageProbe, StatePolicy, Watch};
+use super::watch::{StageSample, StatePolicy, Watch, Window};
 use super::{
-    COMMAND_QUEUE, Command, CommandError, CommandOutcome, PipelineIo, ProductSink, RunEvent,
+    COMMAND_QUEUE, Command, CommandError, CommandOutcome, Fault, PipelineIo, ProductSink, RunEvent,
     RunObserver, RunStatus, SetupError, SourceOpener, StopReport, UnitView,
 };
 use crate::build::{Instance, ParameterControl};
@@ -29,10 +36,17 @@ use crate::state::{Reason, State, StateCell, StateSnapshot, Transition, reasons}
 const TICK: Duration = Duration::from_millis(50);
 /// Most of a stop deadline kept for the forced phase.
 const FORCE_GRACE: Duration = Duration::from_millis(250);
-/// Deadline of the stop when the pipeline is dropped or its supervisor is stopped.
+/// Deadline of the stop when the pipeline is dropped or its supervisor is stopped, and of the
+/// forced stop of a run with an unresponsive stage.
 const DROP_DEADLINE: Duration = Duration::from_secs(1);
 /// Margin over a stop deadline given to the command that carries it.
 const COMMAND_MARGIN: Duration = Duration::from_secs(1);
+
+/// The engine's error for a stage found unresponsive.
+const STAGE_UNRESPONSIVE: (&str, &str) = (
+    "pipeline.stage_unresponsive",
+    "the stage made no progress and was abandoned",
+);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -82,6 +96,7 @@ struct StatusInner {
     source: Option<QueueMonitor<IqBlock>>,
     links: Vec<QueueMonitor<Unit>>,
     last: Option<StopReport>,
+    errors: ErrorReport,
 }
 
 struct StatusCell {
@@ -89,13 +104,34 @@ struct StatusCell {
     inner: Mutex<StatusInner>,
 }
 
-/// How the states of a pipeline are watched and published (task 071).
-#[derive(Clone, Debug, Default)]
-pub struct StateOptions {
+/// How a pipeline is supervised: its state thresholds (task 071), its recovery policy and
+/// failure thresholds (task 072), where its transitions and error notices are published, and the
+/// clock of its delays.
+#[derive(Clone, Debug)]
+pub struct SupervisorOptions {
     /// Thresholds of the warning conditions.
-    pub policy: StatePolicy,
+    pub states: StatePolicy,
+    /// Automatic recovery and failure thresholds.
+    pub recovery: RecoveryPolicy,
     /// Where every transition is published; `None` keeps them in the history only.
     pub events: Option<EventBus<Transition>>,
+    /// Where the rate-limited error notices are published (the log subscribes).
+    pub errors: Option<EventBus<ErrorNotice>>,
+    /// The clock of the recovery delays, the reset window, the unresponsive threshold and the
+    /// summaries.
+    pub clock: Arc<dyn Clock>,
+}
+
+impl Default for SupervisorOptions {
+    fn default() -> Self {
+        Self {
+            states: StatePolicy::default(),
+            recovery: RecoveryPolicy::default(),
+            events: None,
+            errors: None,
+            clock: Arc::new(SystemClock),
+        }
+    }
 }
 
 /// Commands and status of one pipeline; cheap to clone, usable from any thread.
@@ -193,6 +229,14 @@ impl Controller {
         }
     }
 
+    /// The error counters and last errors per stage, the sink refusals, the abandoned threads and
+    /// the recovery (task 072). Updated by the supervisor once per sampling window and at the end
+    /// of each run.
+    #[must_use]
+    pub fn errors(&self) -> ErrorReport {
+        lock(&self.status.inner).errors.clone()
+    }
+
     /// The states of the pipeline and its stages (task 071).
     #[must_use]
     pub fn state(&self) -> StateSnapshot {
@@ -233,8 +277,8 @@ impl std::fmt::Debug for Pipeline {
 }
 
 impl Pipeline {
-    /// Puts `instance` under a new supervisor thread (`swr-plc-<pipeline>`); nothing runs until
-    /// a `Start` command.
+    /// Puts `instance` under a new supervisor thread (`swr-plc-<pipeline>`) with the default
+    /// [`SupervisorOptions`]; nothing runs until a `Start` command.
     ///
     /// # Errors
     ///
@@ -246,11 +290,10 @@ impl Pipeline {
         io: PipelineIo,
         threads: &ThreadManager,
     ) -> Result<Self, SetupError> {
-        Self::spawn_with(instance, plan, io, threads, StateOptions::default())
+        Self::spawn_with(instance, plan, io, threads, SupervisorOptions::default())
     }
 
-    /// As [`Pipeline::spawn`], with the state thresholds and the event bus of `states`. The
-    /// pipeline starts `Available`.
+    /// As [`Pipeline::spawn`], supervised with `options`. The pipeline starts `Available`.
     ///
     /// # Errors
     ///
@@ -260,7 +303,7 @@ impl Pipeline {
         plan: ExecutionPlan,
         io: PipelineIo,
         threads: &ThreadManager,
-        options: StateOptions,
+        options: SupervisorOptions,
     ) -> Result<Self, SetupError> {
         if instance.stage_ids() != plan.stage_ids() || plan.pipeline() != instance.id().as_str() {
             return Err(SetupError::PlanMismatch);
@@ -270,6 +313,19 @@ impl Pipeline {
         }
         let (commands, receiver) = bounded(COMMAND_QUEUE, OverflowPolicy::Reject)
             .unwrap_or_else(|_| unreachable!("capacity above 0"));
+        let ids: Vec<Arc<str>> = plan
+            .stage_ids()
+            .iter()
+            .map(|s| Arc::from(s.as_str()))
+            .collect();
+        let totals: Vec<StageErrors> = plan
+            .stage_ids()
+            .iter()
+            .map(|s| StageErrors {
+                stage: s.clone(),
+                ..StageErrors::default()
+            })
+            .collect();
         let status = Arc::new(StatusCell {
             plan: plan.clone(),
             inner: Mutex::new(StatusInner {
@@ -277,6 +333,10 @@ impl Pipeline {
                 source: None,
                 links: Vec::new(),
                 last: None,
+                errors: ErrorReport {
+                    stages: totals.clone(),
+                    ..ErrorReport::default()
+                },
             }),
         });
         let id: Arc<str> = Arc::from(instance.id().as_str());
@@ -290,7 +350,8 @@ impl Pipeline {
         };
         let stage_count = plan.stage_ids().len();
         let supervisor = Supervisor {
-            id: id.to_string(),
+            id: Arc::clone(&id),
+            ids,
             sink: if plan.has_sink() { io.sink } else { None },
             instance,
             plan,
@@ -302,9 +363,20 @@ impl Pipeline {
             leftover: None,
             lost: false,
             states: cell,
-            policy: options.policy,
+            policy: options.states,
             phase: Phase::Idle,
-            watch: Watch::new(options.policy, stage_count),
+            watch: Watch::new(options.states, stage_count),
+            recovery: options.recovery,
+            clock: options.clock,
+            attempts: 0,
+            running_since: None,
+            totals,
+            sink_refusals: 0,
+            abandoned: 0,
+            restarts: 0,
+            exhausted: 0,
+            notices: Notices::default(),
+            notice_bus: options.errors,
         };
         let mut cell = Some((supervisor, receiver));
         let handle = threads
@@ -386,21 +458,8 @@ struct Run {
     source: Option<QueueMonitor<IqBlock>>,
     /// When the warning conditions are sampled next.
     next_sample: Instant,
-}
-
-/// Where the supervisor is, from which the states are derived (task 071).
-#[derive(Clone, Debug)]
-enum Phase {
-    /// Not started, or its source ended: `Available`.
-    Idle,
-    /// Started, no block taken yet: `Initializing`.
-    Starting,
-    /// Blocks taken: `Running` (or `Warning`).
-    Running,
-    /// Stopped by a command: `Stopped`.
-    Stopped,
-    /// Failed: `Error`, with the stage named when a stage failed.
-    Failed(Reason),
+    /// Per unit, the last progress beat seen and since when (supervisor clock).
+    beats: Vec<(u64, Instant)>,
 }
 
 impl Run {
@@ -421,9 +480,31 @@ impl Run {
     }
 }
 
+/// Where the supervisor is, from which the states are derived (tasks 071 and 072).
+#[derive(Clone, Debug)]
+enum Phase {
+    /// Not started, or its source ended: `Available`.
+    Idle,
+    /// Started, no block taken yet: `Initializing`.
+    Starting,
+    /// Blocks taken: `Running` (or `Warning`).
+    Running,
+    /// Stopped by a command: `Stopped`.
+    Stopped,
+    /// After a fatal failure, restarting automatically: `Warning` with the attempt. `due` is
+    /// the time of the next attempt while waiting for it, `None` once restarted and awaiting data.
+    Recovering {
+        reason: Reason,
+        due: Option<Instant>,
+    },
+    /// Failed: `Error`, with the stage named when a stage failed.
+    Failed(Reason),
+}
+
 /// The supervisor thread's state.
 struct Supervisor {
-    id: String,
+    id: Arc<str>,
+    ids: Vec<Arc<str>>,
     instance: Instance,
     plan: ExecutionPlan,
     source: SourceOpener,
@@ -442,6 +523,20 @@ struct Supervisor {
     phase: Phase,
     /// The warning conditions of the current run.
     watch: Watch,
+    recovery: RecoveryPolicy,
+    clock: Arc<dyn Clock>,
+    /// Automatic attempts since the counter was last reset.
+    attempts: u32,
+    /// When the current run reached `Running` (supervisor clock).
+    running_since: Option<Instant>,
+    /// Error counters of the runs that ended, per stage.
+    totals: Vec<StageErrors>,
+    sink_refusals: u64,
+    abandoned: u64,
+    restarts: u64,
+    exhausted: u64,
+    notices: Notices,
+    notice_bus: Option<EventBus<ErrorNotice>>,
 }
 
 impl Supervisor {
@@ -458,36 +553,65 @@ impl Supervisor {
         let _ = self.stop(DROP_DEADLINE);
     }
 
-    /// Low-rate observation of the run: the first block taken, the warning conditions once per
-    /// window (measured counters and stage reports only), then the states.
+    /// Low-rate observation: a due recovery attempt, the first block taken, the reset window,
+    /// then once per window the warning conditions, the unresponsive stages, the error records
+    /// and the notices; finally the states.
     fn observe(&mut self) {
+        let now = self.clock.now();
+        if let Phase::Recovering { due: Some(due), .. } = &self.phase
+            && now >= *due
+            && self.run.is_none()
+        {
+            self.attempt_restart();
+        }
+        let mut stalled = None;
         if let Some(run) = self.run.as_mut() {
             let source = run.source.as_ref().map(QueueMonitor::stats);
-            if matches!(self.phase, Phase::Starting) && source.is_some_and(|s| s.delivered > 0) {
+            let starting = matches!(
+                self.phase,
+                Phase::Starting | Phase::Recovering { due: None, .. }
+            );
+            if starting && source.is_some_and(|s| s.delivered > 0) {
                 self.phase = Phase::Running;
+                self.running_since = Some(now);
             }
-            let now = Instant::now();
-            if now >= run.next_sample {
-                run.next_sample = now + self.watch.window();
-                let statuses: Vec<StageStatus> = run
-                    .control
-                    .probes()
-                    .iter()
-                    .map(StageProbe::status)
-                    .collect();
-                let running = matches!(self.phase, Phase::Running);
-                self.watch
-                    .sample(source, &statuses, running, SystemTime::now());
+            if matches!(self.phase, Phase::Running)
+                && self.attempts > 0
+                && self.running_since.is_some_and(|since| {
+                    now.saturating_duration_since(since) >= self.recovery.reset_window
+                })
+            {
+                self.attempts = 0;
+            }
+            let instant = Instant::now();
+            if instant >= run.next_sample {
+                run.next_sample = instant + self.watch.window();
+                let samples: Vec<StageSample> =
+                    run.control.probes().iter().map(StageSample::of).collect();
+                self.watch.sample(
+                    &Window {
+                        source,
+                        stages: &samples,
+                        sink_refusals: run.control.sink_refusals(),
+                        running: matches!(self.phase, Phase::Running),
+                    },
+                    SystemTime::now(),
+                );
                 run.control.request_sample();
+                stalled = stalled_stage(run, now, self.recovery.stall_after);
             }
         }
+        if let Some(stage) = stalled {
+            self.abandon(stage);
+        }
+        self.record_errors();
         self.publish();
     }
 
     /// Derives the states from the phase and the conditions and applies them.
     fn publish(&mut self) {
         let now = SystemTime::now();
-        let ids = self.plan.stage_ids();
+        let ids = &self.ids;
         let each = |state: State| vec![state; ids.len()];
         let (own, stages) = match &self.phase {
             Phase::Idle => (State::Available, each(State::Available)),
@@ -507,15 +631,20 @@ impl Supervisor {
                     .map(|(n, id)| {
                         self.watch
                             .stage_warning(n, now)
-                            .map_or(State::Running, |r| State::Warning(r.at_stage(id.as_str())))
+                            .map_or(State::Running, |r| State::Warning(r.at_stage(&**id)))
                     })
                     .collect(),
+            ),
+            // Every stage waits for the restart with the pipeline.
+            Phase::Recovering { reason, .. } => (
+                State::Warning(reason.clone()),
+                each(State::Warning(reason.clone())),
             ),
             Phase::Failed(reason) => (
                 State::Error(reason.clone()),
                 ids.iter()
                     .map(|id| {
-                        if reason.stage() == Some(id.as_str()) {
+                        if reason.stage() == Some(&**id) {
                             State::Error(reason.clone())
                         } else {
                             State::Available
@@ -533,38 +662,106 @@ impl Supervisor {
         self.publish();
     }
 
-    /// The start proper: `Initializing`, a fresh watch, the source opened (`Error` when it
-    /// cannot be).
-    fn open_source(&mut self) -> Result<Receiver<IqBlock>, CommandError> {
-        self.watch = Watch::new(self.policy, self.plan.stage_ids().len());
-        self.enter(Phase::Starting);
-        (self.source)().map_err(|error| {
-            let error = CommandError::Source(error);
-            self.fail_start(&error);
-            error
-        })
-    }
-
-    /// A start that could not complete.
+    /// A manual start that could not complete: `Error` (no automatic retry of an operator's
+    /// start; the reason says why).
     fn fail_start(&mut self, error: &CommandError) {
-        self.enter(Phase::Failed(Reason::new(
-            error.code(),
-            reasons::START_FAILED_KEY,
-        )));
+        let mut reason = Reason::new(error.code(), reasons::START_FAILED_KEY);
+        if let CommandError::StageFailed(fault) = error {
+            reason = reason.at_stage(fault.stage.as_str());
+        }
+        self.enter(Phase::Failed(reason));
     }
 
-    /// The phase after a run ended by itself.
-    fn ended_phase(&self, report: &StopReport) -> Phase {
-        if let Some(fault) = &report.fault {
-            Phase::Failed(
-                Reason::new(fault.error.code, reasons::STAGE_FAILED_KEY)
-                    .at_stage(fault.stage.as_str()),
-            )
-        } else if self.lost {
-            Phase::Failed(Reason::new(reasons::STAGES_LOST.0, reasons::STAGES_LOST.1))
+    /// A fatal failure of a run (or of a recovery attempt): the next attempt after its delay, or
+    /// `Error` when the attempts are exhausted.
+    fn on_fault(&mut self, code: &str, stage: Option<&str>) {
+        self.attempts += 1;
+        let with_stage = |reason: Reason| match stage {
+            Some(stage) => reason.at_stage(stage.to_owned()),
+            None => reason,
+        };
+        if self.attempts > self.recovery.max_attempts {
+            let key = if self.recovery.max_attempts == 0 {
+                reasons::STAGE_FAILED_KEY
+            } else {
+                self.exhausted += 1;
+                reasons::RECOVERY_EXHAUSTED_KEY
+            };
+            let mut reason = with_stage(Reason::new(code.to_owned(), key));
+            if self.recovery.max_attempts > 0 {
+                reason = reason.with_attempt(self.recovery.max_attempts);
+            }
+            self.attempts = 0;
+            self.enter(Phase::Failed(reason));
         } else {
-            Phase::Idle
+            let due = self.clock.now() + self.recovery.delay(self.attempts);
+            let reason = with_stage(
+                Reason::new(code.to_owned(), reasons::RECOVERING_KEY).with_attempt(self.attempts),
+            );
+            self.enter(Phase::Recovering {
+                reason,
+                due: Some(due),
+            });
         }
+    }
+
+    /// The automatic restart: the normal start path, the state staying `Warning` with the attempt
+    /// until data flows. A failure to start is another failed attempt.
+    fn attempt_restart(&mut self) {
+        let Phase::Recovering { reason, .. } = self.phase.clone() else {
+            return;
+        };
+        if !self.reclaim_leftover() || self.lost {
+            self.enter(Phase::Failed(Reason::new(
+                reasons::STAGES_LOST.0,
+                reasons::STAGES_LOST.1,
+            )));
+            return;
+        }
+        self.restarts += 1;
+        self.phase = Phase::Recovering { reason, due: None };
+        match self.start_run() {
+            Ok(()) => self.notify(&RunEvent::Started),
+            Err(error) => {
+                let stage = match &error {
+                    CommandError::StageFailed(fault) => Some(fault.stage.clone()),
+                    _ => None,
+                };
+                self.on_fault(error.code(), stage.as_deref());
+            }
+        }
+    }
+
+    /// The run with an unresponsive stage: forced to stop; the unit inside the call is
+    /// abandoned (counted; its stages come back if it ever returns) and the instance turns to
+    /// `Error`. Acquisition holds nothing of the pipeline, so it is not affected.
+    fn abandon(&mut self, stage: usize) {
+        let Some(mut run) = self.run.take() else {
+            return;
+        };
+        run.control.force();
+        let _ = run.wait_until(Instant::now() + DROP_DEADLINE);
+        let report = self.finish(run, false, DROP_DEADLINE);
+        self.abandoned += report.stragglers.len() as u64;
+        let id = self
+            .ids
+            .get(stage)
+            .cloned()
+            .unwrap_or_else(|| Arc::from(""));
+        if let Some(total) = self.totals.get_mut(stage) {
+            total.stalls += 1;
+            total.last = Some(ErrorRecord {
+                class: FailureClass::Stall,
+                code: STAGE_UNRESPONSIVE.0.to_owned(),
+                message: STAGE_UNRESPONSIVE.1.to_owned(),
+                time: SystemTime::now(),
+            });
+        }
+        self.attempts = 0;
+        self.enter(Phase::Failed(
+            Reason::new(STAGE_UNRESPONSIVE.0, reasons::STAGE_UNRESPONSIVE_KEY).at_stage(id),
+        ));
+        self.notify(&RunEvent::Ended(report));
     }
 
     fn handle(&mut self, envelope: &Envelope) {
@@ -588,6 +785,18 @@ impl Supervisor {
         }
     }
 
+    /// Whether the units of a stopped run have all returned (their stages are back).
+    fn reclaim_leftover(&mut self) -> bool {
+        if let Some(mut leftover) = self.leftover.take() {
+            if !leftover.poll() {
+                self.leftover = Some(leftover);
+                return false;
+            }
+            self.reclaim(&leftover);
+        }
+        true
+    }
+
     /// A run that ended by itself (its source closed and it drained, or a stage failed).
     fn check_ended(&mut self) {
         if let Some(mut leftover) = self.leftover.take() {
@@ -600,8 +809,17 @@ impl Supervisor {
         let ended = self.run.as_mut().is_some_and(Run::poll);
         if ended && let Some(run) = self.run.take() {
             let report = self.finish(run, true, Duration::ZERO);
-            let phase = self.ended_phase(&report);
-            self.enter(phase);
+            if let Some(fault) = &report.fault {
+                let (code, stage) = (fault.error.code, fault.stage.clone());
+                self.on_fault(code, Some(&stage));
+            } else if self.lost {
+                self.enter(Phase::Failed(Reason::new(
+                    reasons::STAGES_LOST.0,
+                    reasons::STAGES_LOST.1,
+                )));
+            } else {
+                self.enter(Phase::Idle);
+            }
             self.notify(&RunEvent::Ended(report));
         }
     }
@@ -610,29 +828,59 @@ impl Supervisor {
         if self.run.is_some() {
             return Ok(CommandOutcome::AlreadyRunning);
         }
-        if let Some(mut leftover) = self.leftover.take() {
-            if !leftover.poll() {
-                self.leftover = Some(leftover);
-                return Err(CommandError::StillStopping);
-            }
-            self.reclaim(&leftover);
+        if !self.reclaim_leftover() {
+            return Err(CommandError::StillStopping);
         }
         if self.lost {
             return Err(CommandError::StagesLost);
         }
-        let receiver = self.open_source()?;
+        // An operator's start: a fresh recovery budget.
+        self.attempts = 0;
+        self.watch = Watch::new(self.policy, self.ids.len());
+        self.enter(Phase::Starting);
+        match self.start_run() {
+            Ok(()) => {
+                self.notify(&RunEvent::Started);
+                Ok(CommandOutcome::Started)
+            }
+            Err(error) => {
+                self.fail_start(&error);
+                Err(error)
+            }
+        }
+    }
+
+    /// The start path shared by an operator's start and an automatic restart: open the source,
+    /// reset every stage (through the panic boundary), create the links and one thread per unit.
+    fn start_run(&mut self) -> Result<(), CommandError> {
+        self.watch = Watch::new(self.policy, self.ids.len());
+        let receiver = (self.source)().map_err(CommandError::Source)?;
         let source_monitor = receiver.monitor();
         let mut stages = self.instance.take_stages();
+        let mut broken = None;
         for stage in &mut stages {
-            stage.stage_mut().reset();
+            if contain(|| stage.stage_mut().reset()).is_none() {
+                broken = Some(stage.id().to_string());
+                break;
+            }
         }
-        let control = Arc::new(RunControl::new(self.plan.stage_ids().len()));
+        if let Some(stage) = broken {
+            self.instance.restore_stages(stages);
+            let fault = Fault {
+                stage,
+                error: STAGE_PANICKED,
+            };
+            self.count_fault(&fault);
+            return Err(CommandError::StageFailed(fault));
+        }
+        let units = self.plan.units().len();
+        let control = Arc::new(RunControl::new(self.ids.len(), units));
         let mut first = 0;
-        let mut workers: Vec<Worker> = Vec::with_capacity(self.plan.units().len());
+        let mut workers: Vec<Worker> = Vec::with_capacity(units);
         let mut links = Vec::new();
         let mut input = Some(Input::Source(receiver));
         let mut failure = None;
-        for planned in self.plan.units() {
+        for (index, planned) in self.plan.units().iter().enumerate() {
             let tail = stages.split_off(planned.stages.len());
             let own = std::mem::replace(&mut stages, tail);
             let (exit, next) = match planned.link_capacity {
@@ -652,7 +900,7 @@ impl Supervisor {
                 exit,
                 planned.link_capacity,
                 Arc::clone(&control),
-                first,
+                (first, index),
             );
             first += planned.stages.len();
             let slot: ReturnSlot = Arc::new(Mutex::new(None));
@@ -679,8 +927,10 @@ impl Supervisor {
                 }
             }
         }
+        let now = self.clock.now();
         let mut run = Run {
             control,
+            beats: vec![(0, now); workers.len()],
             workers,
             source: Some(source_monitor.clone()),
             next_sample: Instant::now(),
@@ -690,9 +940,7 @@ impl Supervisor {
             let _ = run.wait_until(Instant::now() + DROP_DEADLINE);
             self.lost = true;
             self.instance.set_running(false);
-            let error = CommandError::Thread(error);
-            self.fail_start(&error);
-            return Err(error);
+            return Err(CommandError::Thread(error));
         }
         self.instance.set_running(true);
         {
@@ -701,13 +949,18 @@ impl Supervisor {
             status.source = Some(source_monitor);
             status.links = links;
         }
+        self.running_since = None;
         self.run = Some(run);
-        self.notify(&RunEvent::Started);
-        Ok(CommandOutcome::Started)
+        Ok(())
     }
 
     fn stop(&mut self, deadline: Duration) -> CommandOutcome {
         let Some(mut run) = self.run.take() else {
+            // A recovery waiting for its next attempt is cancelled by the operator.
+            if matches!(self.phase, Phase::Recovering { .. }) {
+                self.attempts = 0;
+                self.enter(Phase::Stopped);
+            }
             return CommandOutcome::AlreadyStopped;
         };
         let begun = Instant::now();
@@ -719,6 +972,7 @@ impl Supervisor {
             let _ = run.wait_until(begun + deadline);
         }
         let report = self.finish(run, graceful, begun.elapsed());
+        self.attempts = 0;
         self.enter(Phase::Stopped);
         self.notify(&RunEvent::Stopped(report.clone()));
         CommandOutcome::Stopped(report)
@@ -733,7 +987,8 @@ impl Supervisor {
         Ok(CommandOutcome::Restarted(report))
     }
 
-    /// Ends a run whose workers were waited for: the report, the stages back.
+    /// Ends a run whose workers were waited for: the report, the error counters added to the
+    /// totals, the stages back.
     fn finish(&mut self, run: Run, graceful: bool, duration: Duration) -> StopReport {
         let stragglers: Vec<String> = run
             .workers
@@ -750,23 +1005,147 @@ impl Supervisor {
             refused_changes: run.control.refused_changes(),
             fault: run.control.fault(),
         };
+        self.add_run_errors(&run.control);
+        if let Some(fault) = &report.fault {
+            self.count_fault(fault);
+        }
         if report.stragglers.is_empty() {
             self.reclaim(&run);
         } else {
             self.leftover = Some(run);
         }
         self.instance.set_running(false);
-        let mut status = lock(&self.status.inner);
-        status.running = false;
-        status.source = None;
-        status.links.clear();
-        status.last = Some(report.clone());
+        {
+            let mut status = lock(&self.status.inner);
+            status.running = false;
+            status.source = None;
+            status.links.clear();
+            status.last = Some(report.clone());
+        }
+        self.record_errors();
         report
+    }
+
+    /// Adds the counters of an ended run to the totals.
+    fn add_run_errors(&mut self, control: &RunControl) {
+        for (total, probe) in self.totals.iter_mut().zip(control.probes()) {
+            let counters = probe.counters();
+            total.data_errors += counters.data_errors;
+            total.oversized += probe.oversized_count();
+            total.recoverable += probe.recoverable_count();
+            if let Some(last) = probe.last()
+                && total.last.as_ref().is_none_or(|l| l.time <= last.time)
+            {
+                total.last = Some(last);
+            }
+        }
+        self.sink_refusals += control.sink_refusals();
+    }
+
+    /// Counts a fatal failure or a panic of a stage.
+    fn count_fault(&mut self, fault: &Fault) {
+        let Some(n) = self.ids.iter().position(|id| **id == *fault.stage) else {
+            return;
+        };
+        let class = if fault.error == STAGE_PANICKED {
+            FailureClass::Panic
+        } else {
+            FailureClass::Fatal
+        };
+        if let Some(total) = self.totals.get_mut(n) {
+            match class {
+                FailureClass::Panic => total.panics += 1,
+                _ => total.fatal += 1,
+            }
+            total.last = Some(ErrorRecord {
+                class,
+                code: fault.error.code.to_owned(),
+                message: fault.error.message.to_owned(),
+                time: SystemTime::now(),
+            });
+        }
+    }
+
+    /// Publishes the error report (totals plus the current run) and the notices it calls for.
+    fn record_errors(&mut self) {
+        let mut stages = self.totals.clone();
+        let mut sink_refusals = self.sink_refusals;
+        if let Some(run) = &self.run {
+            for (stage, probe) in stages.iter_mut().zip(run.control.probes()) {
+                stage.data_errors += probe.counters().data_errors;
+                stage.oversized += probe.oversized_count();
+                stage.recoverable += probe.recoverable_count();
+                if let Some(last) = probe.last()
+                    && stage.last.as_ref().is_none_or(|l| l.time <= last.time)
+                {
+                    stage.last = Some(last);
+                }
+            }
+            sink_refusals += run.control.sink_refusals();
+        }
+        let now = self.clock.now();
+        let interval = self.recovery.summary_interval;
+        for (n, stage) in stages.iter().enumerate() {
+            for class in FailureClass::ALL {
+                if class == FailureClass::Resource {
+                    continue;
+                }
+                let last = stage.last.as_ref().filter(|r| r.class == class);
+                self.notices.observe(
+                    &self.id,
+                    &Observed {
+                        stage: self.ids.get(n).map(|id| (n, id)),
+                        class,
+                        total: stage.count(class),
+                        last,
+                    },
+                    interval,
+                    now,
+                    self.notice_bus.as_ref(),
+                );
+            }
+        }
+        self.notices.observe(
+            &self.id,
+            &Observed {
+                stage: None,
+                class: FailureClass::Resource,
+                total: sink_refusals,
+                last: None,
+            },
+            interval,
+            now,
+            self.notice_bus.as_ref(),
+        );
+        let last = stages
+            .iter()
+            .filter_map(|s| s.last.as_ref().map(|r| (s.stage.clone(), r.clone())))
+            .max_by_key(|(_, r)| r.time);
+        let next_attempt_in = match &self.phase {
+            Phase::Recovering { due: Some(due), .. } => Some(due.saturating_duration_since(now)),
+            _ => None,
+        };
+        let report = ErrorReport {
+            stages,
+            sink_refusals,
+            abandoned_threads: self.abandoned,
+            recovery: RecoveryView {
+                attempt: match &self.phase {
+                    Phase::Recovering { reason, .. } => reason.attempt().unwrap_or(0),
+                    _ => self.attempts,
+                },
+                next_attempt_in,
+                restarts: self.restarts,
+                exhausted: self.exhausted,
+            },
+            last,
+        };
+        lock(&self.status.inner).errors = report;
     }
 
     /// Puts the stages of an ended run back into the instance, in order.
     fn reclaim(&mut self, run: &Run) {
-        let mut stages = Vec::with_capacity(self.plan.stage_ids().len());
+        let mut stages = Vec::with_capacity(self.ids.len());
         let mut complete = true;
         for worker in &run.workers {
             match lock(&worker.slot).take() {
@@ -779,10 +1158,31 @@ impl Supervisor {
                 None => complete = false,
             }
         }
-        if complete && stages.len() == self.plan.stage_ids().len() {
+        if complete && stages.len() == self.ids.len() {
             self.instance.restore_stages(stages);
         } else {
             self.lost = true;
         }
     }
+}
+
+/// The stage (index in the instance) of a unit that has made no progress for `stall_after`,
+/// outside the product sink; updates the beats seen.
+fn stalled_stage(run: &mut Run, now: Instant, stall_after: Duration) -> Option<usize> {
+    let mut stalled = None;
+    for ((probe, seen), worker) in run
+        .control
+        .units()
+        .iter()
+        .zip(run.beats.iter_mut())
+        .zip(&run.workers)
+    {
+        let beat = probe.beat();
+        if worker.joined || beat != seen.0 || probe.in_sink() {
+            *seen = (beat, now);
+        } else if now.saturating_duration_since(seen.1) >= stall_after && stalled.is_none() {
+            stalled = Some(probe.current());
+        }
+    }
+    stalled
 }

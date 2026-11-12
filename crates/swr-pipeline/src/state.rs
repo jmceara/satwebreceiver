@@ -123,6 +123,17 @@ pub mod reasons {
     pub const INPUT_DROPS: (&str, &str) = ("pipeline.input_drops", "pipelines.reason.inputDrops");
     /// A stage reported the loss of its signal lock.
     pub const LOCK_LOST: (&str, &str) = ("pipeline.lock_lost", "pipelines.reason.lockLost");
+    /// A stage kept finding invalid input (task 072).
+    pub const DATA_ERRORS: (&str, &str) = ("pipeline.data_errors", "pipelines.reason.dataErrors");
+    /// The product sink kept refusing data (task 072).
+    pub const SINK_REFUSED: (&str, &str) =
+        ("pipeline.sink_refused", "pipelines.reason.sinkRefused");
+    /// Restarting after a failure; the code is the failure's, with the attempt (task 072).
+    pub const RECOVERING_KEY: &str = "pipelines.reason.recovering";
+    /// The automatic restarts are exhausted; the code is the last failure's (task 072).
+    pub const RECOVERY_EXHAUSTED_KEY: &str = "pipelines.reason.recoveryExhausted";
+    /// A stage made no progress and was abandoned (task 072).
+    pub const STAGE_UNRESPONSIVE_KEY: &str = "pipelines.reason.stageUnresponsive";
     /// A stage failed (the code is the stage's own error code).
     pub const STAGE_FAILED_KEY: &str = "pipelines.reason.stageFailed";
     /// A start could not complete (the code is the command error's).
@@ -233,8 +244,10 @@ impl StateKind {
         match self {
             // Only a start leaves these; a failed run is left by a manual start.
             Self::Available | Self::Stopped | Self::Error => &[Initializing],
-            // `Warning` may follow `Warning` with another reason.
-            Self::Initializing | Self::Warning => &[Running, Warning, Error, Stopped, Available],
+            // `Warning` may follow `Warning` with another reason (a recovery attempt).
+            Self::Initializing => &[Running, Warning, Error, Stopped, Available],
+            // An operator's start during a recovery wait.
+            Self::Warning => &[Running, Warning, Error, Stopped, Available, Initializing],
             Self::Running => &[Warning, Error, Stopped, Available],
             // Terminal for the definition on this version or platform.
             Self::NotImplemented | Self::Unsupported => &[],

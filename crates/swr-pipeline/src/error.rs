@@ -68,6 +68,10 @@ pub const ERROR_CODES: &[&str] = &[
     "pipeline.not_implemented",
     "pipeline.unsupported",
     "pipeline.not_buildable",
+    "pipeline.stage_panicked",
+    "pipeline.stage_unresponsive",
+    "pipeline.data_errors",
+    "pipeline.sink_refused",
 ];
 
 /// Which identifier of a definition is invalid.

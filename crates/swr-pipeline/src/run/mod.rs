@@ -5,6 +5,9 @@
 //! for it, its execution units linked by bounded queues with backpressure; one supervisor thread
 //! per pipeline executes the start, stop and restart commands one at a time.
 
+mod clock;
+mod failure;
+mod guard;
 mod link;
 mod placement;
 mod registry;
@@ -19,9 +22,13 @@ use std::time::Duration;
 use swr_core::{ErrorClass, IqBlock, QueueStats, Receiver, Unit};
 use swr_plugin::StageError;
 
+pub use clock::{Clock, ManualClock, SystemClock};
+pub use failure::{
+    ErrorNotice, ErrorRecord, ErrorReport, FailureClass, RecoveryPolicy, RecoveryView, StageErrors,
+};
 pub use placement::{ExecutionPlan, Placement, PlacementPolicy, UnitPlan};
 pub use registry::{Pipelines, SourceFactory};
-pub use supervisor::{Controller, Pipeline, StateOptions, Ticket};
+pub use supervisor::{Controller, Pipeline, SupervisorOptions, Ticket};
 pub use unbuildable::Unbuildable;
 pub use watch::{Hysteresis, StatePolicy};
 
@@ -42,7 +49,26 @@ pub trait ProductSink: Send {
     /// Takes one unit from the end of the chain. Called on the thread of the last execution unit:
     /// it may wait for room in its own bounded queue (backpressure, which then reaches the
     /// processing queue), never for disk or network I/O.
-    fn deliver(&mut self, unit: Unit);
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`], with the unit, when the sink cannot take it now (its storage failed or is
+    /// full): a resource failure (task 072). The engine keeps the unit and offers it again every
+    /// 20 ms, so the pipeline holds (backpressure up to the processing queue); the refusals are
+    /// counted and shown as `Warning` (`pipeline.sink_refused`). Nothing is discarded unless the
+    /// run is stopped.
+    #[allow(
+        clippy::result_large_err,
+        reason = "the unit is handed back by value: a refusal allocates nothing"
+    )]
+    fn deliver(&mut self, unit: Unit) -> Result<(), Refused>;
+}
+
+/// A unit the product sink could not take, handed back.
+#[derive(Debug)]
+pub struct Refused {
+    /// The unit.
+    pub unit: Unit,
 }
 
 /// What a pipeline is connected to.
@@ -64,7 +90,7 @@ impl fmt::Debug for PipelineIo {
     }
 }
 
-/// A fatal error of a stage that ended a run (the recovery policy is task 072's).
+/// A fatal error (or a panic) of a stage that ended a run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fault {
     /// Identifier of the stage.
@@ -147,6 +173,8 @@ pub enum CommandError {
     StagesLost,
     /// The definition cannot be built on this version or machine; the state's reason says why.
     Unbuildable(crate::state::State),
+    /// A stage failed while the run was set up (its reset panicked).
+    StageFailed(Fault),
 }
 
 impl CommandError {
@@ -161,6 +189,7 @@ impl CommandError {
             Self::Thread(_) => "pipeline.thread_unavailable",
             Self::StillStopping => "pipeline.still_stopping",
             Self::StagesLost => "pipeline.stages_lost",
+            Self::StageFailed(fault) => fault.error.code,
             Self::Unbuildable(state) => match state.kind() {
                 crate::state::StateKind::NotImplemented => "pipeline.not_implemented",
                 crate::state::StateKind::Unsupported => "pipeline.unsupported",
@@ -177,7 +206,7 @@ impl CommandError {
                 ErrorClass::TemporarilyUnavailable
             }
             Self::Closed => ErrorClass::Conflict,
-            Self::Thread(_) | Self::StagesLost => ErrorClass::Internal,
+            Self::Thread(_) | Self::StagesLost | Self::StageFailed(_) => ErrorClass::Internal,
             Self::Unbuildable(state) => match state.kind() {
                 crate::state::StateKind::NotImplemented => ErrorClass::NotImplemented,
                 crate::state::StateKind::Unsupported => ErrorClass::Unsupported,
@@ -198,6 +227,9 @@ impl fmt::Display for CommandError {
             Self::StillStopping => f.write_str("the previous run has not ended yet"),
             Self::StagesLost => f.write_str("the stages of a previous run were lost"),
             Self::Unbuildable(state) => write!(f, "the pipeline cannot run: {state}"),
+            Self::StageFailed(fault) => {
+                write!(f, "stage `{}` failed: {}", fault.stage, fault.error.message)
+            }
         }
     }
 }

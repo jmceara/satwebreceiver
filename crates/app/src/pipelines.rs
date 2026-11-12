@@ -5,7 +5,8 @@
 //! `processingQueueCapacity`, stream started when needed), and stops every pipeline in the shutdown
 //! sequence, after the acquisition (`docs/architecture/threading.md#shutdown-order`). Pipelines are
 //! created by the satellite integration (task 168) and the management interface (task 074). The
-//! state transitions of every pipeline reach the log (`Pipeline` category, task 071).
+//! state transitions (task 071) and the rate-limited error notices (task 072) of every pipeline
+//! reach the log (`Pipeline` category).
 
 use std::sync::Arc;
 
@@ -15,7 +16,8 @@ use swr_core::{
 };
 use swr_device::{ConnectionError, ConnectionManager, ConsumerClass, DeviceId, SubscriberSpec};
 use swr_pipeline::{
-    CommandOutcome, DEFAULT_STOP_DEADLINE, Pipelines, SourceOpener, State, StatePolicy, Transition,
+    CommandOutcome, DEFAULT_STOP_DEADLINE, ErrorNotice, FailureClass, Pipelines, RecoveryPolicy,
+    SourceOpener, State, StatePolicy, Transition,
 };
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
@@ -23,6 +25,11 @@ use tokio::task::JoinHandle;
 /// State transitions waiting for the log; a few per start or stop, and the oldest is dropped when
 /// the log cannot keep up.
 const TRANSITION_QUEUE: usize = 64;
+
+/// Error notices waiting for the log; rate-limited by the engine (a first occurrence, then a
+/// summary per interval, per stage and class), and the oldest is dropped when the log cannot
+/// keep up.
+const NOTICE_QUEUE: usize = 64;
 
 /// Name of a pipeline's subscription in the acquisition status.
 pub const SUBSCRIBER: &str = "pipeline";
@@ -61,6 +68,71 @@ pub fn registry(
         Arc::new(move |device: &str| source(connections.clone(), device.to_owned(), capacity)),
     )
     .with_policy(StatePolicy::from_profile(profile))
+    .with_recovery(RecoveryPolicy::from_profile(profile))
+}
+
+/// The severity and text of the log entry of an error notice: the pipeline, the stage, the
+/// class, the code and safe message or the counts (never a payload). Data errors, expected with a
+/// weak signal, are information; every other class is a warning.
+#[must_use]
+pub fn describe_notice(notice: &ErrorNotice) -> (Severity, String) {
+    let subject = |pipeline: &str, stage: Option<&str>| match stage {
+        Some(stage) => format!("pipeline {pipeline} stage {stage}"),
+        None => format!("pipeline {pipeline} sink"),
+    };
+    let severity = |class: FailureClass| {
+        if class == FailureClass::Data {
+            Severity::Info
+        } else {
+            Severity::Warn
+        }
+    };
+    match notice {
+        ErrorNotice::First {
+            pipeline,
+            stage,
+            class,
+            code,
+            message,
+        } => {
+            let mut text = format!(
+                "{}: first {class} error",
+                subject(pipeline, stage.as_deref())
+            );
+            if let Some(code) = code {
+                text.push(' ');
+                text.push_str(code);
+            }
+            if let Some(message) = message {
+                text.push_str(": ");
+                text.push_str(message);
+            }
+            (severity(*class), text)
+        }
+        ErrorNotice::Summary {
+            pipeline,
+            stage,
+            class,
+            count,
+            total,
+        } => (
+            severity(*class),
+            format!(
+                "{}: {count} more {class} errors ({total} in all)",
+                subject(pipeline, stage.as_deref())
+            ),
+        ),
+    }
+}
+
+fn log_notice(notice: &ErrorNotice) {
+    let (severity, text) = describe_notice(notice);
+    match severity {
+        Severity::Debug => swr_logging::pipeline!(debug, "{text}"),
+        Severity::Info => swr_logging::pipeline!(info, "{text}"),
+        Severity::Warn => swr_logging::pipeline!(warn, "{text}"),
+        Severity::Error => swr_logging::pipeline!(error, "{text}"),
+    }
 }
 
 /// Severity of the log entry of a transition.
@@ -98,19 +170,23 @@ pub fn describe(transition: &Transition) -> (Severity, String) {
     (severity, text)
 }
 
-/// Logs the state transitions of every pipeline, and stops every pipeline at shutdown, each
-/// within [`DEFAULT_STOP_DEADLINE`], logging how.
+/// Logs the state transitions and the error notices of every pipeline, and stops every pipeline
+/// at shutdown, each within [`DEFAULT_STOP_DEADLINE`], logging how.
 pub struct PipelineService {
     pipelines: Pipelines,
-    transitions: Option<Subscription<Transition>>,
+    transitions: Option<(Subscription<Transition>, Subscription<ErrorNotice>)>,
     task: Option<(Handle, JoinHandle<()>)>,
 }
 
 impl PipelineService {
-    /// A service over `pipelines`; subscribes to their transitions at once, so none is missed.
+    /// A service over `pipelines`; subscribes to their transitions and notices at once, so none
+    /// is missed.
     #[must_use]
     pub fn new(pipelines: Pipelines) -> Self {
-        let transitions = Some(pipelines.events().subscribe(TRANSITION_QUEUE));
+        let transitions = Some((
+            pipelines.events().subscribe(TRANSITION_QUEUE),
+            pipelines.errors().subscribe(NOTICE_QUEUE),
+        ));
         Self {
             pipelines,
             transitions,
@@ -138,7 +214,7 @@ impl Service for PipelineService {
     fn start(&mut self, shutdown: ShutdownSignal) -> Result<(), ServiceError> {
         let runtime = Handle::try_current()
             .map_err(|_| ServiceError::new("the pipeline service must start inside the runtime"))?;
-        let transitions = self
+        let (transitions, notices) = self
             .transitions
             .take()
             .ok_or_else(|| ServiceError::new("the pipeline service is already started"))?;
@@ -157,6 +233,17 @@ impl Service for PipelineService {
                             );
                         }
                         log_transition(&delivery.event);
+                    }
+                    delivery = notices.recv() => {
+                        let Some(delivery) = delivery else { return };
+                        if delivery.dropped > 0 {
+                            swr_logging::pipeline!(
+                                warn,
+                                dropped = delivery.dropped,
+                                "pipeline error notices were not logged"
+                            );
+                        }
+                        log_notice(&delivery.event);
                     }
                 }
             }
@@ -252,6 +339,51 @@ mod tests {
         let (severity, text) = describe(&transition(Some("sync"), State::Stopped));
         assert_eq!(severity, Severity::Debug);
         assert_eq!(text, "pipeline goes stage sync: Running -> Stopped");
+    }
+
+    #[test]
+    fn an_error_notice_is_logged_with_its_counts_and_without_payload() {
+        let first = ErrorNotice::First {
+            pipeline: Arc::from("goes"),
+            stage: Some(Arc::from("sync")),
+            class: FailureClass::Panic,
+            code: Some("pipeline.stage_panicked".to_owned()),
+            message: Some("the stage stopped on an internal defect".to_owned()),
+        };
+        assert_eq!(
+            describe_notice(&first),
+            (
+                Severity::Warn,
+                "pipeline goes stage sync: first panic error pipeline.stage_panicked: the stage \
+                 stopped on an internal defect"
+                    .to_owned()
+            )
+        );
+        let summary = ErrorNotice::Summary {
+            pipeline: Arc::from("goes"),
+            stage: Some(Arc::from("sync")),
+            class: FailureClass::Data,
+            count: 120,
+            total: 4000,
+        };
+        assert_eq!(
+            describe_notice(&summary),
+            (
+                Severity::Info,
+                "pipeline goes stage sync: 120 more data errors (4000 in all)".to_owned()
+            )
+        );
+        let sink = ErrorNotice::Summary {
+            pipeline: Arc::from("goes"),
+            stage: None,
+            class: FailureClass::Resource,
+            count: 3,
+            total: 3,
+        };
+        assert_eq!(
+            describe_notice(&sink).1,
+            "pipeline goes sink: 3 more resource errors (3 in all)"
+        );
     }
 
     #[test]

@@ -55,7 +55,8 @@ WEB INTERFACE (REST for queries, WebSocket for real time)
    pool is an error that is counted, never an allocation
    ([../modules/swr-core.md](../modules/swr-core.md#sample-blocks-and-block-pool)).
 8. **Isolated failure.** An error in a later stage does not bring down acquisition; the pipeline
-   records the error, exposes the state and tries to recover.
+   records the error, exposes the state and tries to recover
+   ([../modules/swr-pipeline.md](../modules/swr-pipeline.md#error-management)).
 9. **One owner per device.** The Device Manager centralizes access; there is no concurrent reading
    of the same SDR.
 

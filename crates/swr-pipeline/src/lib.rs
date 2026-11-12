@@ -4,9 +4,10 @@
 //!
 //! The pipeline graph model and the definition validator (task 067,
 //! `docs/architecture/pipelines.md`), stage management: the factory registry, the builder, the
-//! run-time parameter changes and the engine catalog (task 069), and execution control: units on
-//! worker threads, links with backpressure, the supervisor and its commands (task 070). States,
-//! errors and metrics are added by tasks 071–073. Holds no protocol name, constant or satellite
+//! run-time parameter changes and the engine catalog (task 069), execution control: units on
+//! worker threads, links with backpressure, the supervisor and its commands (task 070), states
+//! (task 071) and error management: failure classes, isolation, bounded recovery (task 072).
+//! Metrics are added by task 073. Holds no protocol name, constant or satellite
 //! fact. Documentation: `docs/modules/swr-pipeline.md`.
 
 mod build;
@@ -26,10 +27,12 @@ pub use error::{DefinitionError, ERROR_CODES, IdentifierField, Issue, NonLinear}
 pub use graph::{Link, Node, PipelineGraph, Port, Stage};
 pub use ident::{Identifier, MAX_IDENTIFIER_LEN};
 pub use run::{
-    COMMAND_QUEUE, Command, CommandError, CommandOutcome, Controller, DEFAULT_STOP_DEADLINE,
-    ExecutionPlan, Fault, Hysteresis, Pipeline, PipelineIo, Pipelines, Placement, PlacementPolicy,
-    ProductSink, RunEvent, RunObserver, RunStatus, SetupError, SourceFactory, SourceOpener,
-    StateOptions, StatePolicy, StopReport, Ticket, Unbuildable, UnitPlan, UnitView,
+    COMMAND_QUEUE, Clock, Command, CommandError, CommandOutcome, Controller, DEFAULT_STOP_DEADLINE,
+    ErrorNotice, ErrorRecord, ErrorReport, ExecutionPlan, FailureClass, Fault, Hysteresis,
+    ManualClock, Pipeline, PipelineIo, Pipelines, Placement, PlacementPolicy, ProductSink,
+    RecoveryPolicy, RecoveryView, Refused, RunEvent, RunObserver, RunStatus, SetupError,
+    SourceFactory, SourceOpener, StageErrors, StatePolicy, StopReport, SupervisorOptions,
+    SystemClock, Ticket, Unbuildable, UnitPlan, UnitView,
 };
 pub use state::{
     IllegalTransition, Reason, StageState, State, StateKind, StateSnapshot, TRANSITION_HISTORY,

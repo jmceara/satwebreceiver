@@ -140,19 +140,20 @@ stateDiagram-v2
     Stopped --> Initializing : start
     Error --> Initializing : manual start
     Initializing --> Running : first block taken
-    Initializing --> Warning : condition
+    Initializing --> Warning : condition or recovering
     Initializing --> Error : start failed
     Initializing --> Stopped : stop
     Initializing --> Available : source ended
-    Running --> Warning : condition
-    Running --> Error : stage failed
+    Running --> Warning : condition or recovering
+    Running --> Error : stage unresponsive, or failed without restart
     Running --> Stopped : stop
     Running --> Available : source ended
     Warning --> Running : condition cleared
-    Warning --> Warning : another reason
-    Warning --> Error : stage failed
+    Warning --> Warning : another reason or attempt
+    Warning --> Error : recovery exhausted or stage unresponsive
     Warning --> Stopped : stop
     Warning --> Available : source ended
+    Warning --> Initializing : start during a recovery wait
 ```
 
 `Not Implemented` and `Unsupported` are created as such and never left: every start is refused with the
@@ -162,6 +163,16 @@ severe of its own condition and its stages' states (severity, low to high: `Avai
 Warning conditions are measured, never estimated: no block offered by the source, sustained drops at the
 processing queue, a stage reporting the loss of its lock. Details and thresholds:
 [../modules/swr-pipeline.md](../modules/swr-pipeline.md#states).
+
+## Failures
+
+Task 072. A failure inside a pipeline stays in that pipeline: data errors are counters (only a sustained rate
+is a `Warning`), a recoverable failure resets the stage, a fatal failure or a panic in a stage ends the run
+and is followed by a bounded automatic restart through the normal start path (`Warning` with the attempt,
+then `Running` or `Error`), a stage that never returns is abandoned (`Error`; the thread cannot be killed and
+is counted), a refusing product sink holds the pipeline through backpressure. None of them stops or slows
+acquisition, the FFT tap, IQ recording or the API. Classes, policy, defaults and limitations:
+[../modules/swr-pipeline.md](../modules/swr-pipeline.md#error-management).
 
 ## Extension points
 

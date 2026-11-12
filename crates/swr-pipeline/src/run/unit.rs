@@ -4,13 +4,20 @@
 //! units from its input (the processing queue for the first unit, a link otherwise), passes each
 //! through its stages depth first and hands the results to its exit (a link, the product sink, or
 //! nothing when the chain ends at a stage). Per batch: no allocation, no log, no lock.
+//!
+//! Error management (task 072): every stage call passes through the panic boundary; a unit beyond
+//! the declared bound of a stage's input is a data error counted by the engine; a recoverable
+//! failure resets the stage; a unit's progress beat lets the supervisor find a stalled stage; a
+//! refusing product sink holds the unit (backpressure) and is counted.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use swr_core::{IqBlock, PopTimeoutError, Receiver, StopToken, Unit};
 use swr_plugin::{Outcome, Output, StageError};
 
+use super::failure::FailureClass;
+use super::guard::{STAGE_PANICKED, contain};
 use super::link::{LinkRx, LinkTx, Sent, WAIT_SLICE};
 use super::watch::StageProbe;
 use super::{Fault, ProductSink};
@@ -26,8 +33,38 @@ pub(crate) const OUTPUT_STALLED: StageError = StageError {
     message: "the stage reported a full output again and again although it was drained",
 };
 
-/// State shared by the units of one run and its supervisor. Written at batch boundaries and at
-/// the end of a unit only.
+/// What the supervisor reads of one execution unit to find a stalled stage (task 072).
+#[derive(Debug, Default)]
+pub(crate) struct UnitProbe {
+    /// Incremented at every batch boundary and every wait slice: unchanged means the unit is
+    /// inside one call.
+    beat: AtomicU64,
+    /// The stage (index in the instance) the unit called last.
+    current: AtomicUsize,
+    /// The unit is inside a call of the product sink (a sink that waits is not a stalled stage).
+    in_sink: AtomicBool,
+}
+
+impl UnitProbe {
+    pub(crate) fn beat(&self) -> u64 {
+        self.beat.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn current(&self) -> usize {
+        self.current.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn in_sink(&self) -> bool {
+        self.in_sink.load(Ordering::Relaxed)
+    }
+
+    fn tick(&self) {
+        self.beat.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// State shared by the units of one run and its supervisor. Written at batch boundaries, on a
+/// failure and at the end of a unit only.
 #[derive(Debug, Default)]
 pub(crate) struct RunControl {
     /// Raised by the supervisor once per sampling window: at their next batch boundary the
@@ -35,6 +72,10 @@ pub(crate) struct RunControl {
     sample_request: AtomicU64,
     /// One per stage of the instance, in execution order.
     probes: Box<[StageProbe]>,
+    /// One per execution unit.
+    units: Box<[UnitProbe]>,
+    /// Deliveries the product sink refused.
+    sink_refusals: AtomicU64,
     /// Stop taking blocks from the source (graceful stop).
     intake_stopped: AtomicBool,
     /// Stop now: process nothing more, discard and count what is held.
@@ -50,10 +91,11 @@ pub(crate) struct RunControl {
 }
 
 impl RunControl {
-    /// The control of a run over `stages` stages.
-    pub(crate) fn new(stages: usize) -> Self {
+    /// The control of a run over `stages` stages in `units` execution units.
+    pub(crate) fn new(stages: usize, units: usize) -> Self {
         Self {
             probes: (0..stages).map(|_| StageProbe::default()).collect(),
+            units: (0..units).map(|_| UnitProbe::default()).collect(),
             ..Self::default()
         }
     }
@@ -66,6 +108,15 @@ impl RunControl {
     /// The last sample of each stage.
     pub(crate) fn probes(&self) -> &[StageProbe] {
         &self.probes
+    }
+
+    /// The progress of each unit.
+    pub(crate) fn units(&self) -> &[UnitProbe] {
+        &self.units
+    }
+
+    pub(crate) fn sink_refusals(&self) -> u64 {
+        self.sink_refusals.load(Ordering::Relaxed)
     }
 
     pub(crate) fn stop_intake(&self) {
@@ -169,11 +220,26 @@ struct Ctx<'a> {
     exit: &'a mut Exit,
     control: &'a RunControl,
     stop: &'a StopToken,
+    /// Index of the unit's first stage in the instance.
+    first: usize,
+    /// The unit's progress.
+    probe: &'a UnitProbe,
 }
 
 impl Ctx<'_> {
     fn aborted(&self) -> bool {
         self.control.forced() || self.stop.is_stopped()
+    }
+
+    /// The stage at `base` in the unit is about to be called.
+    fn at(&self, base: usize) {
+        self.probe
+            .current
+            .store(self.first + base, Ordering::Relaxed);
+    }
+
+    fn stage_probe(&self, base: usize) -> Option<&StageProbe> {
+        self.control.probes.get(self.first + base)
     }
 }
 
@@ -191,21 +257,24 @@ pub(crate) struct ExecutionUnit {
     applied: Applied,
     /// Index of its first stage in the instance (its probes).
     first: usize,
+    /// Its index in the run (its progress probe).
+    index: usize,
     /// The last sample request served.
     sampled: u64,
 }
 
 impl ExecutionUnit {
-    /// A unit over `stages` (not empty). Every buffer of the unit is allocated here: each output
-    /// has room for what its stage writes per input; the last one also keeps, as spares, the
-    /// units of the outgoing link (`link_capacity`) given back by the next unit.
+    /// A unit over `stages` (not empty), the `index`-th of its run, whose first stage is stage
+    /// `first` of the instance. Every buffer of the unit is allocated here: each output has room
+    /// for what its stage writes per input; the last one also keeps, as spares, the units of the
+    /// outgoing link (`link_capacity`) given back by the next unit.
     pub(crate) fn new(
         stages: Vec<BuiltStage>,
         input: Input,
         exit: Exit,
         link_capacity: Option<usize>,
         control: Arc<RunControl>,
-        first: usize,
+        (first, index): (usize, usize),
     ) -> Self {
         let last = stages.len().saturating_sub(1);
         let mut outputs = Vec::with_capacity(stages.len());
@@ -230,8 +299,18 @@ impl ExecutionUnit {
             gap: false,
             applied: Applied::default(),
             first,
+            index,
             sampled: 0,
         }
+    }
+
+    fn probe(&self) -> &UnitProbe {
+        static IDLE: UnitProbe = UnitProbe {
+            beat: AtomicU64::new(0),
+            current: AtomicUsize::new(0),
+            in_sink: AtomicBool::new(false),
+        };
+        self.control.units.get(self.index).unwrap_or(&IDLE)
     }
 
     /// Runs until the input ends, a stop or a failure; then hands the stages back through
@@ -243,10 +322,7 @@ impl ExecutionUnit {
             self.fail(index, error);
         }
         // A last sample: the counters of the run as it ended.
-        let probes = self.control.probes.get(self.first..).unwrap_or_default();
-        for (stage, probe) in self.stages.iter().zip(probes) {
-            probe.store(stage.stage().status(), stage.stage().counters());
-        }
+        self.sample();
         // Whatever is still queued for this unit will never be processed.
         match self.input.take() {
             Some(Input::Source(receiver)) => {
@@ -280,6 +356,14 @@ impl ExecutionUnit {
             .get(index)
             .map(|s| s.id().to_string())
             .unwrap_or_default();
+        let class = if error == STAGE_PANICKED {
+            FailureClass::Panic
+        } else {
+            FailureClass::Fatal
+        };
+        if let Some(probe) = self.control.probes.get(self.first + index) {
+            probe.record(class, error);
+        }
         self.control.record(Fault { stage, error });
     }
 
@@ -288,7 +372,10 @@ impl ExecutionUnit {
             if self.control.forced() || stop.is_stopped() {
                 return End::Interrupted;
             }
-            self.boundary();
+            if let Flow::Fatal(index, error) = self.boundary() {
+                self.fail(index, error);
+                return End::Interrupted;
+            }
             let next = match self.input.as_mut() {
                 Some(Input::Source(source)) => {
                     if self.control.intake_stopped() {
@@ -313,10 +400,14 @@ impl ExecutionUnit {
             // No data is not an error: the unit waits on its input.
             let Some(unit) = next else { continue };
             let flow = {
+                let probe = self.control.units.get(self.index);
+                let idle = UnitProbe::default();
                 let mut ctx = Ctx {
                     exit: &mut self.exit,
                     control: &self.control,
                     stop,
+                    first: self.first,
+                    probe: probe.unwrap_or(&idle),
                 };
                 feed(
                     &mut self.stages,
@@ -342,19 +433,33 @@ impl ExecutionUnit {
         }
     }
 
-    /// Batch boundary: parameter changes, units given back by the next unit, a sample of the
-    /// stages when the supervisor asked for one (one atomic load otherwise).
-    fn boundary(&mut self) {
+    /// Copies the status and counters of the stages into their probes.
+    fn sample(&self) {
+        let probes = self.control.probes.get(self.first..).unwrap_or_default();
+        for (stage, probe) in self.stages.iter().zip(probes) {
+            // A stage that panics here is reported by its next process call, if ever.
+            if let Some((status, counters)) =
+                contain(|| (stage.stage().status(), stage.stage().counters()))
+            {
+                probe.store(status, counters);
+            }
+        }
+    }
+
+    /// Batch boundary: progress beat, parameter changes, units given back by the next unit, a
+    /// sample of the stages when the supervisor asked for one (one atomic load otherwise).
+    fn boundary(&mut self) -> Flow {
+        self.probe().tick();
         let request = self.control.sample_request.load(Ordering::Acquire);
         if request != self.sampled {
             self.sampled = request;
-            let probes = self.control.probes.get(self.first..).unwrap_or_default();
-            for (stage, probe) in self.stages.iter().zip(probes) {
-                probe.store(stage.stage().status(), stage.stage().counters());
-            }
+            self.sample();
         }
-        for stage in &mut self.stages {
-            stage.apply_pending(&mut self.applied);
+        for (index, stage) in self.stages.iter_mut().enumerate() {
+            let applied = &mut self.applied;
+            if contain(|| stage.apply_pending(applied)).is_none() {
+                return Flow::Fatal(index, STAGE_PANICKED);
+            }
         }
         if !self.applied.refused.is_empty() {
             self.control
@@ -365,15 +470,20 @@ impl ExecutionUnit {
         if let (Exit::Link(link), Some(output)) = (&mut self.exit, self.outputs.last_mut()) {
             link.reclaim(output);
         }
+        Flow::Continue
     }
 
     /// End of stream: each stage in order writes what it still holds, which passes through the
     /// stages after it.
     fn flush(&mut self, stop: &StopToken) -> Flow {
+        let probe = self.control.units.get(self.index);
+        let idle = UnitProbe::default();
         let mut ctx = Ctx {
             exit: &mut self.exit,
             control: &self.control,
             stop,
+            first: self.first,
+            probe: probe.unwrap_or(&idle),
         };
         for index in 0..self.stages.len() {
             let stages = &mut self.stages[index..];
@@ -384,7 +494,12 @@ impl ExecutionUnit {
                 if ctx.aborted() {
                     return Flow::Aborted;
                 }
-                let outcome = stages[0].stage_mut().flush(&mut outputs[0]);
+                ctx.at(index);
+                ctx.probe.tick();
+                let output = &mut outputs[0];
+                let stage = &mut stages[0];
+                let outcome = contain(|| stage.stage_mut().flush(output))
+                    .unwrap_or(Outcome::Fatal(STAGE_PANICKED));
                 let mut no_gap = false;
                 let flow = pass_on(stages, outputs, held, index, &mut no_gap, &mut ctx);
                 if flow != Flow::Continue {
@@ -398,6 +513,14 @@ impl ExecutionUnit {
                         }
                     }
                     Outcome::Fatal(error) => return Flow::Fatal(index, error),
+                    Outcome::Recoverable(error) => {
+                        if let Flow::Fatal(i, e) =
+                            recover(&mut stages[0], &mut outputs[0], index, error, &ctx)
+                        {
+                            return Flow::Fatal(i, e);
+                        }
+                        break;
+                    }
                     Outcome::Processed | Outcome::NeedsMoreInput | Outcome::DataError { .. } => {
                         break;
                     }
@@ -408,8 +531,28 @@ impl ExecutionUnit {
     }
 }
 
+/// A recoverable failure of the stage at `base`: counted with its error, the stage reset (a panic
+/// there is fatal), its next output marked as a discontinuity.
+fn recover(
+    stage: &mut BuiltStage,
+    output: &mut Output,
+    base: usize,
+    error: StageError,
+    ctx: &Ctx<'_>,
+) -> Flow {
+    if let Some(probe) = ctx.stage_probe(base) {
+        probe.record(FailureClass::Recoverable, error);
+    }
+    if contain(|| stage.stage_mut().reset()).is_none() {
+        return Flow::Fatal(base, STAGE_PANICKED);
+    }
+    output.mark_discontinuity();
+    Flow::Continue
+}
+
 /// Runs `input` through `stages[0]` (index `base` in the unit) and the stages after it. A stage
-/// that answers `OutputFull` gets its output drained and the same input again.
+/// that answers `OutputFull` gets its output drained and the same input again. A unit beyond the
+/// bound the stage declares for its input never reaches it: a data error counted by the engine.
 fn feed(
     stages: &mut [BuiltStage],
     outputs: &mut [Output],
@@ -419,9 +562,21 @@ fn feed(
     ctx: &mut Ctx<'_>,
     input: &Unit,
 ) -> Flow {
+    if let Some(port) = stages[0].info().input
+        && input.len() > port.max_unit
+    {
+        if let Some(probe) = ctx.stage_probe(base) {
+            probe.oversized();
+        }
+        return Flow::Continue;
+    }
     let mut attempts = 0;
     loop {
-        let outcome = stages[0].stage_mut().process(input, &mut outputs[0]);
+        ctx.at(base);
+        let output = &mut outputs[0];
+        let stage = &mut stages[0];
+        let outcome = contain(|| stage.stage_mut().process(input, output))
+            .unwrap_or(Outcome::Fatal(STAGE_PANICKED));
         let flow = pass_on(stages, outputs, held, base, gap, ctx);
         if flow != Flow::Continue {
             return flow;
@@ -434,6 +589,9 @@ fn feed(
                 }
             }
             Outcome::Fatal(error) => return Flow::Fatal(base, error),
+            Outcome::Recoverable(error) => {
+                return recover(&mut stages[0], &mut outputs[0], base, error, ctx);
+            }
             // A data error is counted by the stage; processing continues.
             Outcome::Processed | Outcome::NeedsMoreInput | Outcome::DataError { .. } => {
                 return Flow::Continue;
@@ -495,8 +653,13 @@ fn pass_on(
 fn emit(ctx: &mut Ctx<'_>, unit: Unit, output: &mut Output) -> Flow {
     let control = ctx.control;
     let stop = ctx.stop;
+    let probe = ctx.probe;
     match ctx.exit {
-        Exit::Link(link) => match link.send(unit, || control.forced() || stop.is_stopped()) {
+        Exit::Link(link) => match link.send(unit, || {
+            // Held by the next unit: progress of this one, not a stall.
+            probe.tick();
+            control.forced() || stop.is_stopped()
+        }) {
             Sent::Delivered => Flow::Continue,
             Sent::Closed(unit) => {
                 control.discard(1);
@@ -510,8 +673,28 @@ fn emit(ctx: &mut Ctx<'_>, unit: Unit, output: &mut Output) -> Flow {
             }
         },
         Exit::Sink(sink) => {
-            sink.deliver(unit);
-            Flow::Continue
+            let mut unit = unit;
+            loop {
+                probe.in_sink.store(true, Ordering::Relaxed);
+                let result = sink.deliver(unit);
+                probe.in_sink.store(false, Ordering::Relaxed);
+                probe.tick();
+                match result {
+                    Ok(()) => return Flow::Continue,
+                    Err(refused) => {
+                        // A resource failure: the unit is kept and offered again; the pipeline
+                        // holds (backpressure up to the processing queue).
+                        control.sink_refusals.fetch_add(1, Ordering::Relaxed);
+                        unit = refused.unit;
+                        if control.forced() || stop.is_stopped() {
+                            control.discard(1);
+                            output.recycle(unit);
+                            return Flow::Aborted;
+                        }
+                        std::thread::park_timeout(WAIT_SLICE);
+                    }
+                }
+            }
         }
         Exit::End => {
             output.recycle(unit);

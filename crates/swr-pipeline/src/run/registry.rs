@@ -10,8 +10,9 @@ use std::time::Duration;
 
 use swr_core::{EventBus, ThreadManager};
 
+use super::failure::{ErrorNotice, RecoveryPolicy};
 use super::placement::ExecutionPlan;
-use super::supervisor::{Controller, Pipeline, StateOptions};
+use super::supervisor::{Controller, Pipeline, SupervisorOptions};
 use super::watch::StatePolicy;
 use super::{
     CommandError, CommandOutcome, PipelineIo, ProductSink, RunObserver, SetupError, SourceOpener,
@@ -34,7 +35,9 @@ pub struct Pipelines {
     threads: ThreadManager,
     sources: SourceFactory,
     policy: StatePolicy,
+    recovery: RecoveryPolicy,
     events: EventBus<Transition>,
+    errors: EventBus<ErrorNotice>,
 }
 
 impl std::fmt::Debug for Pipelines {
@@ -53,8 +56,24 @@ impl Pipelines {
             threads,
             sources,
             policy: StatePolicy::default(),
+            recovery: RecoveryPolicy::default(),
             events: EventBus::new(),
+            errors: EventBus::new(),
         }
+    }
+
+    /// The same registry with the recovery policy `recovery` for the pipelines created next.
+    #[must_use]
+    pub fn with_recovery(mut self, recovery: RecoveryPolicy) -> Self {
+        self.recovery = recovery;
+        self
+    }
+
+    /// The bus on which every pipeline of the registry publishes its rate-limited error notices
+    /// (task 072): the log subscribes to it.
+    #[must_use]
+    pub fn errors(&self) -> EventBus<ErrorNotice> {
+        self.errors.clone()
     }
 
     /// The same registry with the state thresholds `policy` for the pipelines created next.
@@ -93,11 +112,14 @@ impl Pipelines {
             sink,
             observer,
         };
-        let states = StateOptions {
-            policy: self.policy,
+        let options = SupervisorOptions {
+            states: self.policy,
+            recovery: self.recovery,
             events: Some(self.events.clone()),
+            errors: Some(self.errors.clone()),
+            ..SupervisorOptions::default()
         };
-        let pipeline = Pipeline::spawn_with(instance, plan, io, &self.threads, states)?;
+        let pipeline = Pipeline::spawn_with(instance, plan, io, &self.threads, options)?;
         let controller = pipeline.controller();
         pipelines.insert(device.to_owned(), pipeline);
         Ok(controller)

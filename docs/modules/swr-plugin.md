@@ -44,9 +44,9 @@ logs per unit in steady state.
 | `Stage` | `info()`, `process(&Unit, &mut Output) -> Outcome`, `flush(&mut Output)` (end of stream; a second flush writes nothing), `reset()` (back to a new instance, counters included), `apply(name, &ParameterValue)` (a change already validated, task 069), `counters()` (`StageCounters`: units in, out, data errors), `status()` (contract 1.1, default `Nominal`) |
 | `StageStatus` | Contract 1.1 (task 071), non-exhaustive: `Nominal`, `LockLost` (a stage that tracks a carrier, symbol timing or frame sync and lost it). Read by the engine at a low rate at a batch boundary to derive the stage's state ([swr-pipeline](swr-pipeline.md#states)); only measured conditions |
 | `StageInfo` | `kind`, `name`, `version`, `contract` (`ContractVersion`), `input` and `output` (`PortSpec`: kind, attributes, `max_unit` bound), `max_outputs_per_input` |
-| `Outcome` | `Processed`, `NeedsMoreInput`, `OutputFull` (the engine drains and calls again with the same input; the stage continues where it stopped), `DataError { count }` (counted, processing continues), `Fatal(StageError)`; the policy is task 072's |
+| `Outcome` | `Processed`, `NeedsMoreInput`, `OutputFull` (the engine drains and calls again with the same input; the stage continues where it stopped), `DataError { count }` (counted, processing continues), `Recoverable(StageError)` (contract 1.2: the engine resets the stage, counts it, marks a discontinuity on its next output and goes on with the next input), `Fatal(StageError)` (the run ends; the engine's recovery policy applies, [swr-pipeline](swr-pipeline.md#error-management)) |
 | `Output` | `with_capacity(n)` (allocated once by the engine), `room`, `push(unit)` (returns the unit back when full), `spare(kind)` (a recycled unit, emptied), `mark_discontinuity()` (the marker goes onto the next pushed unit), engine side `drain` and `recycle` |
-| `STAGE_CONTRACT`, `check_contract` | Version 1.1 (1.0 plus `Stage::status` with a default: a stage built against 1.0 is accepted unchanged). Another major version, or a newer minor one, is refused with `ContractMismatch` and its reason |
+| `STAGE_CONTRACT`, `check_contract` | Version 1.2: 1.1 added `Stage::status` with a default, 1.2 the outcome `Recoverable`; a stage built against an earlier minor version is accepted unchanged (it never returns the new outcome). Another major version, or a newer minor one, is refused with `ContractMismatch` and its reason |
 | `PortAttributes`, `compatible` | Sample format and unit size; two ports link when their kinds match and every attribute both declare is equal (`PortMismatch`); used by the validator (`pipeline.attribute_mismatch`) |
 | `ParameterValue`, `ParameterError` | `Bool`, `Integer`, `Float`, `Text`; `Unknown`, `Rejected(reason)` |
 | `unit_kind(DataKind)` | The unit kind of a link data kind |
@@ -79,7 +79,8 @@ the API and the generated forms of the interface (task 074).
 `check_stage(factory, inputs)`: contract version, input kind, declared room (no `OutputFull` with room
 left), output kind and bounds, counters, a second flush writing nothing, determinism (two instances),
 reset (same outputs as a new instance, counters cleared) and discontinuity propagation (a marker set on an
-input reaches the next output). `drive(stage, inputs, recycle)` runs a stage as the engine does;
+input reaches the next output). `drive(stage, inputs, recycle)` runs a stage as the engine does (a
+`Recoverable` outcome resets the stage and is counted in `Driven::recoverable`);
 `copy_unit` and `same_unit` help write stages and tests. Test-only stages: `PassThrough`, `CounterStage`
 (writes the count at the flush), `FailingStage` (data error every n, fatal at m), `SlowStage` (a delay per
 unit); none is ever registered.

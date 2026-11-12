@@ -155,6 +155,8 @@ pub struct Driven {
     pub data_errors: u64,
     /// The fatal error, when the stage stopped.
     pub fatal: Option<StageError>,
+    /// Recoverable failures reported (the kit resets the stage, as the engine does).
+    pub recoverable: u64,
     /// Calls that returned `OutputFull` although the output had the declared room.
     pub undeclared_full: usize,
 }
@@ -195,6 +197,12 @@ pub fn drive(stage: &mut dyn Stage, inputs: &[Unit], recycle: bool) -> Driven {
                 }
                 Outcome::DataError { count } => {
                     driven.data_errors += u64::from(count);
+                    break;
+                }
+                Outcome::Recoverable(_) => {
+                    take(&mut output, index, &mut collected);
+                    driven.recoverable += 1;
+                    stage.reset();
                     break;
                 }
                 Outcome::Fatal(error) => {
