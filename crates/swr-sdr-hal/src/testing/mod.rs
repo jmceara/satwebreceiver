@@ -1,6 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Contract tests and helpers shared by every driver.
+//! Contract tests shared by every driver.
 //!
-//! Filled by task 046 (Simulated Driver and Contract Tests). Empty today: there is no contract to
-//! test yet.
+//! [`run_contract_suite`] checks one unit of a driver against the device contract. The suite knows
+//! no driver: its expectations come from the capabilities the device declares and from the small
+//! declaration of a [`ContractTarget`]. A driver joins with one test that builds its target and
+//! asserts that the report passed. How to join: `docs/modules/swr-sdr-hal.md#contract-suite`.
+//!
+//! ```
+//! # #[cfg(feature = "driver-simulated")]
+//! # {
+//! use swr_sdr_hal::simulated::{self, Pacing, Profile, SimulatedUnit};
+//! use swr_sdr_hal::testing::{ContractTarget, run_contract_suite};
+//!
+//! let unit = simulated::install(SimulatedUnit {
+//!     pacing: Pacing::Unpaced,
+//!     ..SimulatedUnit::new("doc-example", Profile::Minimal)
+//! })
+//! .unwrap();
+//! let target = ContractTarget::new("simulated minimal", simulated::entry_point(), unit.descriptor());
+//! let report = run_contract_suite(&target);
+//! assert!(report.passed(), "{report}");
+//! # }
+//! ```
+
+mod contract_suite;
+
+pub use contract_suite::{ContractReport, ContractTarget, Violation, run_contract_suite};

@@ -66,7 +66,8 @@ clean release build about 4 s, binary 126,976 bytes; dev binary 141,824 bytes. A
   [../modules/swr-sdr-hal.md](../modules/swr-sdr-hal.md#build-features).
 - Names are lowercase, hyphen-separated and prefixed by the kind: `driver-<name>`.
 - Features are additive and never change the behavior of another feature. A build with no driver
-  feature is valid (the default set is empty today); the drivers are then reported as `Unsupported`.
+  feature is valid (`--no-default-features`); the drivers are then reported as `Unsupported`. The
+  default set is `driver-simulated` (task 046), which needs no native library.
 - Examples: `cargo build --features driver-airspy`; `cargo test -p swr-sdr-hal --all-features`.
   A driver feature that links a native library needs that library on the build machine
   ([linking policy](../modules/swr-sdr-hal.md#linking-policy)); none does yet.

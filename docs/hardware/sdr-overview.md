@@ -27,8 +27,9 @@ capabilities; a feature a device does not have is `Unsupported`, never simulated
 | Simulated device (no hardware) | `simulated` | none | — | `driver-simulated` | task 046 | Not applicable |
 
 Licenses as verified in [../compliance/third-party.md](../compliance/third-party.md#native-libraries-linked-phase-4).
-State today: no driver is implemented; every driver is `Unsupported` without its feature and
-`Not Implemented` with it. **No device is declared compatible**: compatibility is declared only
+State today: only the simulated driver is implemented (task 046; in the default build,
+[description](../modules/swr-sdr-hal.md#simulated-driver)); the native drivers are `Unsupported`
+without their feature and `Not Implemented` with it. **No device is declared compatible**: compatibility is declared only
 after a level 2 test recorded in the device document
 ([../development/testing.md](../development/testing.md#hardware-two-levels)).
 

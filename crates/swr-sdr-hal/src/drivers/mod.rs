@@ -19,7 +19,7 @@ mod plutosdr;
 #[cfg(any(feature = "driver-rtlsdr", test))]
 mod rtlsdr;
 #[cfg(feature = "driver-simulated")]
-mod simulated;
+pub(crate) mod simulated;
 #[cfg(any(feature = "driver-soapysdr", test))]
 mod soapysdr;
 

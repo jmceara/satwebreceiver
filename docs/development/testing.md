@@ -73,9 +73,12 @@ and security.
 
 ## SDR-HAL contract suite
 
-One suite, defined once in `swr-sdr-hal` (`test-support` feature), parameterized by a driver
-factory and run by every driver: the simulated driver and the IQ file driver in level 1, each native
-driver in level 2 (`hw_` tests). It checks, against the reported capabilities:
+One suite, defined once in `swr-sdr-hal` (`testing` module, `test-support` feature), parameterized
+by a driver factory and run by every driver: the simulated driver (task 046) and the IQ file driver
+(task 065) in level 1, each native driver in level 2 (`hw_` tests). Checks, the target declaration
+and how a driver joins:
+[../modules/swr-sdr-hal.md](../modules/swr-sdr-hal.md#contract-suite). It checks, against the
+reported capabilities:
 
 1. Discovery returns stable identifiers; connecting to a busy device fails with a typed error.
 2. Capabilities are consistent (ranges non-empty, sample formats listed, Bias-T flag present).

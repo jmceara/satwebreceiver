@@ -27,7 +27,7 @@ tracing.workspace = true
 # SDR drivers, forwarded unchanged to swr-sdr-hal (docs/modules/swr-sdr-hal.md#build-features).
 # A build with none of them is valid: every driver is then reported as `Unsupported`.
 [features]
-default = []
+default = ["driver-simulated"]
 driver-rtlsdr = ["swr-sdr-hal/driver-rtlsdr"]
 driver-airspy = ["swr-sdr-hal/driver-airspy"]
 driver-plutosdr = ["swr-sdr-hal/driver-plutosdr"]

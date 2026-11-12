@@ -83,10 +83,14 @@ jobs:
       - run: cargo build --workspace --release --locked
       # Level 1 only: hardware tests are #[ignore]d and never enabled here (testing.md).
       - run: cargo test --workspace --locked
-      # SDR-HAL with every driver feature (the default build above has none). No driver links a
+      # SDR-HAL with every driver feature (the default build above has only the simulated driver,
+      # whose contract suite runs in the workspace tests). No driver links a
       # native library yet; the driver tasks that add one install it here (swr-sdr-hal.md).
       - run: cargo clippy -p swr-sdr-hal -p satwebreceiver --all-targets --all-features --locked -- -D warnings
       - run: cargo test -p swr-sdr-hal --all-features --locked
+      # And with no driver at all, which stays a valid build.
+      - run: cargo clippy -p swr-sdr-hal --no-default-features --all-targets --locked -- -D warnings
+      - run: cargo test -p swr-sdr-hal --no-default-features --locked
 
   scripts:
     name: Run scripts (${{ matrix.platform }})

@@ -14,7 +14,9 @@
 //! - [`registry`]: static list of every known driver and whether it is compiled in.
 //! - `drivers/<name>`: one private module per driver, compiled only with its feature. `extern`
 //!   declarations and `unsafe` code live only in `drivers/<name>/ffi`.
-//! - [`testing`]: shared contract tests and helpers (task 046).
+//! - `simulated` (feature `driver-simulated`): the bench of simulated units, their profiles,
+//!   signal and fault injection, a test control kept outside the contract.
+//! - `testing` (feature `test-support`, tests only): the contract suite every driver passes.
 //!
 //! The contract is synchronous and is called from dedicated threads; nothing here depends on an
 //! asynchronous runtime.
@@ -23,7 +25,19 @@ pub mod contract;
 mod drivers;
 mod error;
 pub mod registry;
+#[cfg(feature = "test-support")]
 pub mod testing;
+
+/// Simulated driver: the bench of simulated units, profiles, signal, pacing and fault injection.
+/// A test and demonstration control, not part of the device contract
+/// (`docs/modules/swr-sdr-hal.md#simulated-driver`).
+#[cfg(feature = "driver-simulated")]
+pub mod simulated {
+    pub use crate::drivers::simulated::{
+        DEMO_UNIT, FaultControl, InstalledUnit, MANUFACTURER, PATH_PREFIX, Pacing, Profile,
+        SignalConfig, SimulatedUnit, Sweep, Tone, entry_point, faults, install, uninstall,
+    };
+}
 
 pub use contract::{CONTRACT_VERSION, Device, DeviceDescriptor, DriverEntryPoint, StreamReader};
 pub use error::{AcceptedValues, ERROR_CODES, SdrHalError};
@@ -33,8 +47,8 @@ use swr_core::{ModuleDescriptor, StandardState};
 
 /// Module descriptor of this crate.
 ///
-/// `Not Implemented` until the device contract and a driver exist: the registry alone operates
-/// no device.
+/// `Not Implemented` until the device manager (`swr-device`) operates devices through it: the
+/// registry and the drivers alone acquire nothing for the rest of the system.
 #[must_use]
 pub fn descriptor() -> ModuleDescriptor {
     ModuleDescriptor::new(

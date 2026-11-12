@@ -11,9 +11,9 @@ publish.workspace = true
 
 # One feature per driver (docs/modules/swr-sdr-hal.md#build-features). Features are additive; a
 # build with none of them is valid and reports every driver as `Unsupported`. The binary crate
-# forwards each one under the same name.
+# forwards each one under the same name. The simulated driver is in the default set (task 046).
 [features]
-default = []
+default = ["driver-simulated"]
 # RTL-SDR (librtlsdr).
 driver-rtlsdr = []
 # Airspy and Airspy Mini (libairspy, one library for both models).
@@ -24,11 +24,17 @@ driver-plutosdr = []
 driver-soapysdr = []
 # Simulated driver for tests and demonstration (no native library).
 driver-simulated = []
+# The contract suite (`testing` module), for tests only; never forwarded by the binary crate.
+test-support = []
 
 # swr-core only (docs/architecture/modules.md); enforced by tests/structure.rs and by
 # crates/app/tests/dependency_direction.rs.
 [dependencies]
 swr-core.workspace = true
+
+# The crate's own tests use the contract suite (docs/development/testing.md).
+[dev-dependencies]
+swr-sdr-hal = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

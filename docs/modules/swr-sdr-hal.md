@@ -16,15 +16,20 @@ rest of the system knows only the contract; only `swr-device` calls it
 
 Layer 2. Depends on `swr-core` only, and on no external crate today. Enforced by
 `crates/app/tests/dependency_direction.rs` (workspace crates) and `tests/structure.rs` (whole
-`[dependencies]` table). A driver task that needs another crate evaluates it per
+`[dependencies]` table). The only dev-dependency is the crate itself with `test-support`, so that its
+own integration tests reach the [contract suite](#contract-suite); the dependency direction check
+accepts that self-reference and nothing else. A driver task that needs another crate evaluates it per
 [../development/standards.md](../development/standards.md#dependencies) and updates both.
 
 ## Current state
 
-`Not Implemented` (module descriptor). Task 035 fixed the structure, the build features, the
-registry and the rules below; task 036 defined the [device contract](#device-contract). No driver
-implements it yet: the drivers are tasks 040–043, 046 and 161. Every driver reports `Unsupported` in a build without its feature and
-`Not Implemented` in a build with it.
+`Not Implemented` (module descriptor): no device manager operates devices through this crate yet
+(tasks 037, 038, 056). Task 035 fixed the structure, the build features, the registry and the rules
+below; task 036 defined the [device contract](#device-contract); task 046 added the
+[simulated driver](#simulated-driver) and the [contract suite](#contract-suite). The simulated
+driver is `Available` in a build with its feature; the native drivers (tasks 040–043, 161) are
+`Not Implemented` with their feature. Every driver reports `Unsupported` in a build without its
+feature.
 
 ## Layout
 
@@ -39,7 +44,8 @@ implements it yet: the drivers are tasks 040–043, 046 and 161. Every driver re
 | `drivers/<name>/library.rs` | private | Library seam: the safe trait that represents the native library | driver task |
 | `drivers/<name>/ffi.rs` or `ffi/` | private | `extern` declarations and the real implementation of the seam. The **only** place for `unsafe` | driver task |
 | `drivers/<name>/mock.rs` | private, `#[cfg(test)]` | Mock implementation of the seam | driver task |
-| `testing/` | public | Contract suite and helpers shared by every driver ([testing.md](../development/testing.md#sdr-hal-contract-suite)) | 046 |
+| `drivers/simulated/` | private; control re-exported as `simulated` | [Simulated driver](#simulated-driver): `mod.rs` (bench, Discovery, Connect), `device.rs`, `stream.rs` (reader, pacing), `generator.rs`, `profiles.rs`, `faults.rs` | 046 |
+| `testing/` | public, feature `test-support` | [Contract suite](#contract-suite) shared by every driver: `contract_suite.rs` | 046 |
 
 Driver modules: `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated`. The IQ file source of task
 065 is added the same way when that task defines it.
@@ -61,15 +67,19 @@ workspace root.
 Rules:
 
 - Features are additive and never change the behavior of another driver. A build with no driver
-  feature is valid; today the default set is empty. Task 046 decides whether `driver-simulated`
-  joins the default set.
+  feature is valid. The default set is `driver-simulated`, in this crate and in the binary crate
+  (task 046): a default build has a device to demonstrate and test with and needs no native
+  library. The simulated device is always flagged and named as simulated.
+- `test-support` (not a driver feature) compiles the `testing` module. Only this crate's
+  `[dev-dependencies]` enable it, so it never reaches the binary; a later crate that runs the
+  suite (for example `swr-device`) enables it in its own `[dev-dependencies]`.
 - A driver with a native library compiles its module also for this crate's own tests
   (`cfg(any(feature = "driver-<name>", test))`), so its logic is tested against the mock without the
   library; its `ffi` module is compiled **only** with the feature. The simulated driver is pure Rust
   and compiled only with its feature.
 - `tests/structure.rs` checks that the `driver-*` features of the manifest are exactly those of the
-  registry. CI runs the default build and an `--all-features` clippy and test run of this crate and
-  the binary ([ci.md](../development/ci.md)).
+  registry. CI runs the default build (simulated driver included) and an `--all-features` clippy
+  and test run of this crate and the binary ([ci.md](../development/ci.md)).
 
 ## Driver registry
 
@@ -94,7 +104,7 @@ State of a driver (`DriverEntry::state`), which says nothing about connected dev
 
 Each driver module gives the registry exactly one item, `ENTRY_POINT: Option<DriverEntryPoint>`
 (Discovery and Connect of its devices), built with `DriverEntryPoint::new(discover, connect)` in
-`contract/`. Enumeration across drivers is task 037.
+`contract/`. Enumeration across drivers is task 037. Today only the simulated driver provides one.
 
 ## FFI isolation rules
 
@@ -182,7 +192,7 @@ Task 036. **Contract version 1.0** (`contract::CONTRACT_VERSION`), `src/contract
 this crate is a stable contract ([standards.md](../development/standards.md#contracts)): the major
 version changes with any incompatible change of a trait or type of `contract/`, the minor with a
 compatible addition; every change updates this section and surveys the consumers (`swr-device`,
-the drivers, the contract suite of task 046).
+the drivers, the [contract suite](#contract-suite)).
 
 ### Operations
 
@@ -257,6 +267,123 @@ driver that enables packing, task 041).
   device stops the stream and releases the unit (as `disconnect`), after which a remaining reader
   returns `Stopped`.
 
+## Simulated driver
+
+Task 046. `src/drivers/simulated/`, feature `driver-simulated` (default set), pure Rust, no `ffi`
+module. A test and demonstration device: every value it produces is simulated data.
+
+### Units and identity
+
+A process-wide **bench** holds the simulated units; Discovery lists them, Connect opens one
+exclusively (a second Connect while it is open is `sdr.device_busy`; dropping or disconnecting the
+device frees it). The bench starts with one unit, `demo` (full profile, real time, two tones near
+137 MHz over a -60 dBFS noise floor). The test control, re-exported as `swr_sdr_hal::simulated`,
+places more: `install(SimulatedUnit { id, profile, signal, pacing })` returns the unit's descriptor
+and fault control (`None` for an invalid or repeated identifier); `uninstall`, `faults` and
+`entry_point` complete it. This control is not part of the device contract; which units the
+application shows is task 037.
+
+Every descriptor has `simulated: true`, manufacturer `SatWebReceiver (simulated)`, model
+`Simulated SDR, <profile> profile`, serial `SIM-<id>` and path `simulated:<id>`. It imitates no real
+model; the flag reaches the API and the interface through tasks 159 and 160.
+
+### Profiles
+
+| | `Full` | `Minimal` |
+|---|---|---|
+| Frequencies | 1 MHz – 6 GHz, continuous | 24 MHz – 1.7 GHz, continuous |
+| Sample rates | 250 kS/s – 10 MS/s, continuous | 250 k, 1 M, 2 MS/s (list) |
+| Bandwidth | 200 kHz up to the sample rate; the range follows the rate, so a rate change raises the capability revision. `None` chooses 80 % of the rate | not settable |
+| Gain | overall 0–45 dB (0.5 dB steps); stages `lna` 0–30 dB (1 dB) and `vga` index 0–15 (1 dB per step); preset `linearity` 0–21 (2 dB per index) | stage `tuner`: 0, 10, 20, 30, 40 dB |
+| AGC | `auto` (generator gain 0 dB) | none |
+| Bias-T | supported, read-back, limitation "Simulated: no power is delivered." | unsupported |
+| Temperature | simulated reading (38 °C idle, 43 °C streaming) | none |
+| Formats | `cf32` (preferred), `cs16`, `cu8` | `cu8` |
+| Changes while streaming | frequency, bandwidth, gain, AGC, Bias-T (not the sample rate) | frequency only |
+| Device settings | `ppm` integer -100..100 (shifts the tuned frequency), `noise` bool (noise floor on/off) | none |
+
+Every setter returns the value applied and validates against the declared capabilities first
+(`OutOfRange`, `Unsupported`, `InvalidState` as in the [contract rules](#operations)); `configure`
+validates the whole set before applying anything.
+
+### Signal generator
+
+`generator.rs`, written in the project (no dependency). Complex tones at absolute radio frequencies
+from phase-accumulator oscillators, a Gaussian noise floor from a seeded `SplitMix64` source
+(Box–Muller) and an optional sawtooth sweep of every tone (`Sweep { span, period }`). Levels are
+dBFS at a gain of 0 dB; the gain of the device (overall, sum of stages, or preset) adds to every
+level, and each component is clipped at full scale, so an excessive gain clips. A tone is present
+only inside the passband `(-rate/2, +rate/2)` around the tuned frequency, so tuning moves it or
+removes it. The same seed and settings give the same samples whatever the block sizes. Output is
+converted into the stream format (`cu8` offset binary `x·127.5 + 127.5`, `cs16` `x·32768`, both
+rounded and saturated). Blocks are written into the caller's buffer: no allocation and no logging
+per block.
+
+### Pacing
+
+- `RealTime`: samples become available at the configured rate by the monotonic clock; a read waits
+  until it can fill its buffer or its timeout elapses, then returns what is available (`Timeout`
+  if nothing). Nothing is buffered: samples not taken beyond a window of half a second (at least
+  65 536 samples) are counted as lost on the next read (`discontinuity`, `samples_lost`, status
+  counter `DetectedByDriver`), so memory never grows when the reader stops reading.
+- `Unpaced`: every read fills its whole buffer at once (tests).
+
+Settings changed while streaming reach the reader through atomics, read once per block; the reader
+takes no lock the control side holds.
+
+### Fault injection
+
+`FaultControl` of a unit (`InstalledUnit::faults()`), outside the contract:
+
+| Fault | Effect |
+|---|---|
+| `set_busy_on_open(true)` | Connect fails with `sdr.device_busy` |
+| `set_permission_denied(true)` | Connect fails with `sdr.permission_denied` |
+| `set_open_delay(d)` | Connect takes at least `d` (slow open) |
+| `disconnect()` | The reader returns `StreamError::Disconnected`; the status is `Lost`, stream stopped, last error `sdr.device_disconnected`; operations fail with it; `disconnect()` of the device still succeeds. The next Connect finds the unit plugged in again |
+| `set_read_timeout(true)` | Every read waits its whole timeout and returns `Timeout` (recoverable) |
+| `lose_samples(n)` | The next read reports `n` samples lost (discontinuity, status counter) |
+| `clear()` | Removes every fault |
+
+## Contract suite
+
+Task 046. `src/testing/contract_suite.rs`, feature `test-support`. Policy:
+[testing.md](../development/testing.md#sdr-hal-contract-suite).
+
+`run_contract_suite(&ContractTarget) -> ContractReport` checks one unit. The target is the device
+factory and a small declaration: the driver's `entry_point`, the `unit` descriptor to open,
+`exclusive_open_testable` (whether a second Connect may be attempted), `read_timeout`,
+`reads_per_stream` and `block_samples` (`ContractTarget::new` gives 2 s, 8 and 4096). The suite holds
+no knowledge of any driver: everything else comes from `GetCapabilities`. It collects violations
+(`Violation { check, detail }`) instead of panicking; `passed()` and `violated(check)` read the
+report, and its `Display` lists every violation.
+
+| Check | What |
+|---|---|
+| `discovery`, `descriptor` | Discovery succeeds and reports the unit; every descriptor of the driver is complete, paths unique, a simulated one says "simulated" in its manufacturer or model |
+| `capabilities`, `status` | Revision ≥ 1; non-empty frequencies, rates, formats (unique), gain scales; unique non-empty stage, preset, AGC and setting names; defaults accepted. A fresh device is connected, stopped, without applied settings, with consistent loss counters |
+| `connect`, `disconnect`, `drop` | Descriptor of the opened device; disconnect twice succeeds and closes; configure and start after disconnect fail; dropping (open or closed) allows reopening |
+| `exclusive_open` | A second Connect of an open unit is `sdr.device_busy`; free again after drop |
+| `unconfigured` | `start_stream` before `configure` is `InvalidState` |
+| `configure`, `device_settings` | The lowest settings, every declared format and every device-setting default are accepted; applied values inside the limits and equal to the status |
+| `configure_atomic` | A set with one invalid value among valid changes is refused and the applied settings do not change |
+| `set_frequency` … `set_bias_tee` | Each setter at the extremes of each declared range (every listed rate, every stage, preset, AGC mode, Bias-T on and off) returns the applied value, inside the limits and visible in the status; a stage command reports every stage |
+| `capability_revision` | Status revision equals the capabilities revision, never decreases, does not change on reads |
+| `unsupported_feature` | A feature declared absent (bandwidth, overall gain, stages, presets, AGC, Bias-T, a format) never reports success and changes nothing; no Bias-T state or temperature without the feature |
+| `stream_lifecycle`, `read_samples`, `read_timeout`, `sequence` | In every declared format: start, reader format, status streaming, second start refused, wrong-format and empty buffers refused, reads within capacity and within the timeout (+2 s), sequence 0, 1, 2… |
+| `streaming_changes` | Settings declared changeable while streaming succeed, the others and `configure` are refused, the stream keeps running |
+| `stop_stream` | Stop succeeds and is idempotent, the status is stopped, the reader returns `Stopped`; a restart starts its sequence at 0; dropping the reader stops the stream; disconnect or drop of the device ends a running reader with `Stopped` |
+
+Rejection of out-of-range and unsupported commands as a HAL guarantee is extended by task 039.
+
+**Joining the suite.** A driver adds one test that builds a `ContractTarget` for a unit it can open
+and asserts `report.passed()`; the suite does not change. Entries today
+(`tests/contract_simulated.rs`): the simulated driver in both profiles, unpaced and real time. Each
+native driver task adds its entry as a real-hardware test (`hw_` prefix, `#[ignore]`,
+[testing.md](../development/testing.md#hardware-two-levels)); task 065 adds the IQ file source.
+`tests/contract_broken_stub.rs` runs the suite against a deliberately broken driver and asserts
+that each planted defect is reported.
+
 ## Errors
 
 Error type `SdrHalError` (`src/error.rs`), convertible into `swr_core::Error`. The operator message
@@ -282,12 +409,15 @@ code; no raw library code or unbounded library text crosses the boundary (FFI ru
 
 ## Tests
 
-`cargo test -p swr-sdr-hal` (no driver feature) and `cargo test -p swr-sdr-hal --all-features`:
+`cargo test -p swr-sdr-hal` (default: simulated driver), `cargo test -p swr-sdr-hal --all-features`
+and `cargo test -p swr-sdr-hal --no-default-features` (no driver; the simulated tests are compiled
+out, the broken-stub test still runs):
 
 - registry: every known driver listed once, in order; identifiers round-trip and name their feature;
   Airspy and Airspy Mini share one driver; only the simulated driver has no native library; a
-  driver without its feature is `Unsupported` and still listed; a compiled driver without an entry
-  point is `Not Implemented`; the state table; unknown identifiers;
+  driver without its feature is `Unsupported` and still listed; a compiled driver is `Available`
+  only with an entry point (the simulated driver), `Not Implemented` otherwise; the state table;
+  unknown identifiers;
 - errors: codes listed, valid and namespaced; class of every kind; conversion keeps code, class and
   message, and puts context only in the detail; stream errors map to device kinds;
 - contract types: ranges (closed, stepped, decibel tolerance), discrete lists and unions, setting
@@ -297,9 +427,24 @@ code; no raw library code or unbounded library text crosses the boundary (FFI ru
   `Box<dyn Device>` (implementable and object-safe): whole-set validation, applied values,
   `Unsupported` features, the single reader read on another thread while control continues, stop,
   drop of reader and device, idempotent disconnect, status origins;
-- the documentation example of `contract/` is compiled;
+- simulated driver, unit tests: tone at its offset and level by a direct transform, gain adds to
+  the level, tuning moves the tone, a tone outside the passband is absent, noise power within
+  0.2 dB, same seed gives the same samples whatever the block size, clipping in the three formats,
+  sweep instantaneous frequency, phase kept across skipped samples; profile contents; descriptor
+  texts and identifiers;
+- `tests/contract_simulated.rs`: the [contract suite](#contract-suite) against the full and minimal
+  profiles, unpaced and real time; the registry gives the simulated entry point; every unit is
+  identifiable as simulated; the stream follows frequency and gain while streaming (tone moves,
+  leaves the passband, 10 dB more gain, clipping); same seed gives the same stream; every format is
+  delivered; real-time pacing within tolerance (100 000 samples at 250 kS/s take 0.38–3 s); a late
+  reader loses counted samples and receives at most the window; each injected fault gives its
+  documented error and status; capability revision follows the sample rate;
+- `tests/contract_broken_stub.rs`: the suite rejects a deliberately broken driver (no exclusive
+  open, partial configure, success for an absent Bias-T, frozen sequence, reader ignoring stop);
+- the documentation examples of `contract/` and `testing/` are compiled and run;
 - `tests/structure.rs`: FFI-only items outside `drivers/<name>/ffi`, `unsafe` without `// SAFETY:`
   (with a test of the checker itself), dependencies limited to `swr-core`, features matching the
   registry.
 
-No hardware test exists for this crate; level 2 tests come with each driver.
+Timing checks use generous tolerances and the unpaced mode wherever possible, for slow ARM64
+runners. No hardware test exists for this crate; level 2 tests come with each driver.

@@ -251,11 +251,17 @@ mod tests {
     }
 
     #[test]
-    fn a_compiled_driver_without_entry_point_is_not_implemented() {
-        // No driver provides an entry point yet (tasks 040–043, 046, 161).
+    fn a_compiled_driver_is_available_only_with_an_entry_point() {
+        // Only the simulated driver provides an entry point (task 046); the native drivers are
+        // tasks 040–043 and 161.
         for entry in known_drivers().iter().filter(|d| d.is_compiled()) {
-            assert_eq!(entry.state(), StandardState::NotImplemented);
-            assert_eq!(entry.entry_point(), Err(SdrHalError::DriverNotImplemented));
+            if entry.id() == DriverId::Simulated {
+                assert_eq!(entry.state(), StandardState::Available);
+                assert!(entry.entry_point().is_ok());
+            } else {
+                assert_eq!(entry.state(), StandardState::NotImplemented);
+                assert_eq!(entry.entry_point(), Err(SdrHalError::DriverNotImplemented));
+            }
         }
     }
 

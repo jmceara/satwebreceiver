@@ -63,6 +63,11 @@ fn violations(metadata: &serde_json::Value) -> Vec<String> {
         };
         for dep in package["dependencies"].as_array().into_iter().flatten() {
             let dep_name = dep["name"].as_str().unwrap_or_default();
+            // A crate's dev-dependency on itself only enables a test feature of its own (the
+            // contract suite of swr-sdr-hal); it is not an edge between modules.
+            if dep_name == name && dep["kind"].as_str() == Some("dev") {
+                continue;
+            }
             if workspace.contains(dep_name) && !allowed.contains(&dep_name) {
                 found.push(format!("crate `{name}` must not depend on `{dep_name}`"));
             }
@@ -106,5 +111,20 @@ fn check_detects_forbidden_and_undeclared_crates() {
             "crate `swr-config` must not depend on `swr-storage`",
             "crate `swr-unknown` is not declared in the allow-list",
         ]
+    );
+}
+
+#[test]
+fn only_a_dev_dependency_on_itself_is_allowed() {
+    let metadata = serde_json::json!({"packages": [
+        {"name": "swr-sdr-hal", "dependencies": [
+            {"name": "swr-core", "kind": null},
+            {"name": "swr-sdr-hal", "kind": "dev"},
+        ]},
+        {"name": "swr-core", "dependencies": [{"name": "swr-core", "kind": null}]},
+    ]});
+    assert_eq!(
+        violations(&metadata),
+        ["crate `swr-core` must not depend on `swr-core`"]
     );
 }
