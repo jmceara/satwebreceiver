@@ -70,7 +70,10 @@ clean release build about 4 s, binary 126,976 bytes; dev binary 141,824 bytes. A
   default set is `driver-simulated` (task 046), which needs no native library.
 - Examples: `cargo build --features driver-airspy`; `cargo test -p swr-sdr-hal --all-features`.
   A driver feature that links a native library needs that library on the build machine
-  ([linking policy](../modules/swr-sdr-hal.md#linking-policy)); none does yet.
+  ([linking policy](../modules/swr-sdr-hal.md#linking-policy)): `driver-airspy` links libairspy
+  (`libairspy-dev` on Linux; on Windows the official build named by `SWR_AIRSPY_LIB_DIR`, with its
+  directory on `PATH` to run the binary or the tests). The run scripts install it on request
+  ([setup.md](setup.md)); versions and sources: [../hardware/airspy.md](../hardware/airspy.md#library).
 
 ## Targets
 

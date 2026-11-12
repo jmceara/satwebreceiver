@@ -6,13 +6,13 @@ SDR receivers, the particularities of each device and the record of tests with r
 |---|---|
 | [platform-detection.md](platform-detection.md) | Runs of the platform detection test (task 153) on real machines |
 | [sdr-overview.md](sdr-overview.md) | Overview of the SDR-HAL and driver table: device, library, license, feature, real-hardware test status |
+| [airspy.md](airspy.md) | Airspy family over libairspy: library, thread safety, identification, capabilities with sources, sample type, loss, Bias-T, errors, real-hardware record (Airspy R0/R2; Airspy Mini by L032) |
 
 Planned for Phase 4:
 
 | Document | Purpose | Created in |
 |---|---|---|
 | `rtl-sdr.md` | RTL-SDR Blog V3: capabilities, limits, Bias-T, tests performed | L030 |
-| `airspy.md` | Airspy and Airspy Mini: capabilities, limits, Bias-T, tests performed | L031–L032 |
 | `plutosdr.md` | PlutoSDR: capabilities, limits, tests performed | L033 |
 
 Each document records the tests with real hardware (equipment, platform, date, result);

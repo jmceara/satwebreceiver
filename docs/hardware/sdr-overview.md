@@ -27,8 +27,9 @@ capabilities; a feature a device does not have is `Unsupported`, never simulated
 | Simulated device (no hardware) | `simulated` | none | — | `driver-simulated` | task 046 | Not applicable |
 
 Licenses as verified in [../compliance/third-party.md](../compliance/third-party.md#native-libraries-linked-phase-4).
-State today: only the simulated driver is implemented (task 046; in the default build,
-[description](../modules/swr-sdr-hal.md#simulated-driver)); the native drivers are `Unsupported`
+State today: the simulated driver (task 046; in the default build,
+[description](../modules/swr-sdr-hal.md#simulated-driver)) and the Airspy driver (task 041, feature
+`driver-airspy`, [airspy.md](airspy.md)) are implemented; the other native drivers are `Unsupported`
 without their feature and `Not Implemented` with it. **No device is declared compatible**: compatibility is declared only
 after a level 2 test recorded in the device document
 ([../development/testing.md](../development/testing.md#hardware-two-levels)).
@@ -54,7 +55,7 @@ have, or lack, anything:
 | Device | Driver task | Bias-T declared | Read-back | Voltage / current / port | Real-hardware test |
 |---|---|---|---|---|---|
 | RTL-SDR Blog V3 | 040 | Not documented yet | Not documented yet | Not documented yet | Not tested |
-| Airspy | 041 | Not documented yet | Not documented yet | Not documented yet | Not tested |
+| Airspy (R0/R2) | 041 | Supported ([airspy.md](airspy.md#bias-t)) | No (last commanded) | 4.5 V; current not documented | Not tested |
 | Airspy Mini | 042 | Not documented yet | Not documented yet | Not documented yet | Not tested (`hw_bias_tee`, `tests/hw_bias_tee.rs` of `swr-device`, written and pending a driver) |
 | PlutoSDR | 043 | Not documented yet | Not documented yet | Not documented yet | Not tested |
 | Other (SoapySDR) | 161 | Per unit, from the module | Per unit | Per unit | Not tested |

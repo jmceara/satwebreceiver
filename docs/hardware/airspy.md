@@ -1,0 +1,213 @@
+# Airspy
+
+Device document of the Airspy family as driven by the `airspy` driver of `swr-sdr-hal`
+([../modules/swr-sdr-hal.md](../modules/swr-sdr-hal.md), feature `driver-airspy`). This document
+covers the shared driver and the Airspy R0/R2 (task 041). The Airspy Mini section is added by task
+042; until then an Airspy Mini is listed as an unrecognized unit (see
+[model identification](#model-identification)).
+
+## State
+
+| Item | State |
+|---|---|
+| Driver | Implemented (task 041): the 15 operations over libairspy, `Available` in a build with `driver-airspy` |
+| Tests without hardware | Mock library: call sequences, error mapping, capabilities from unit replies, stream path and loss counters, release, contract suite. FFI: callback path and structure layout against the installed library |
+| Real-hardware tests | **Not executed** ([record](#real-hardware-tests)) |
+| Compatibility | **None declared**: no platform has a recorded real-hardware run |
+
+## Library
+
+| Item | Value | Source, date |
+|---|---|---|
+| Library | libairspy, `airspy/airspyone_host`, directory `libairspy/` | GitHub repository, read 2026-11-11 |
+| Header the bindings were written from | `libairspy/src/airspy.h`, `AIRSPY_VERSION` 1.0.12 | read 2026-11-11 |
+| Behavior facts below | `libairspy/src/airspy.c` of the same revision | read 2026-11-11 |
+| License | BSD-3-Clause | [../compliance/third-party.md](../compliance/third-party.md#native-libraries-linked-phase-4) |
+| Linking | Dynamic, `#[link(name = "airspy")]` in `drivers/airspy/ffi.rs`; `SWR_AIRSPY_LIB_DIR` adds a search directory (`build.rs`) | [linking policy](../modules/swr-sdr-hal.md#linking-policy) |
+| Linux x86_64 and ARM64 | Distribution package `libairspy-dev` (Ubuntu 24.04: 1.0.10-3build1, universe, amd64 and arm64) | packages.ubuntu.com, read 2026-11-11 |
+| Windows x86_64 | Official build `airspy_host_tools_win32_x86_x64_v1_0_10.zip` of release v1.0.10, folder `x64/` (`airspy.lib`, `airspy.dll`, with `libusb-1.0.dll` and `pthreadVC2.dll`); SHA-256 `FCF1F0E10A8377A342162D0E7E929C1221B013573F80205544D681E1F9D4A551`. Every function the driver declares is exported by this build (checked with `dumpbin /exports`) | GitHub release, downloaded 2026-11-11 |
+| Installation | `run.sh` offers `apt-get install libairspy-dev`; `run.ps1` offers to download the Windows build above, check its SHA-256 and unpack it into `%LOCALAPPDATA%\SatWebReceiver\native\airspy`, then points `SWR_AIRSPY_LIB_DIR` and the DLL path at it ([../development/setup.md](../development/setup.md)) | task 041 |
+
+Declared functions (hand-written from the header, nothing copied): `airspy_list_devices`,
+`airspy_open_sn`, `airspy_close`, `airspy_get_samplerates`, `airspy_set_samplerate`,
+`airspy_start_rx`, `airspy_stop_rx`, `airspy_is_streaming`, `airspy_board_id_read`,
+`airspy_board_id_name`, `airspy_version_string_read`, `airspy_set_sample_type`, `airspy_set_freq`,
+`airspy_set_lna_gain`, `airspy_set_mixer_gain`, `airspy_set_vga_gain`, `airspy_set_lna_agc`,
+`airspy_set_mixer_agc`, `airspy_set_linearity_gain`, `airspy_set_sensitivity_gain`,
+`airspy_set_rf_bias`, `airspy_set_packing`. Not used: `airspy_init`/`airspy_exit` (the open and list
+calls create their own libusb context), `airspy_open`, part and serial reads, GPIO, register,
+flash and conversion-filter calls.
+
+Structure layout of `airspy_transfer_t` on the 64-bit targets (pointer `device`, pointer `ctx`, pointer
+`samples`, `int sample_count`, `uint64_t dropped_samples`, `enum sample_type`): size 48, alignment 8,
+offsets of `sample_count` 24, `dropped_samples` 32, `sample_type` 40. Checked by
+`the_transfer_layout_matches_the_header` in `ffi.rs`. The calling convention is C on every platform
+(`ADDCALL` is `__cdecl` on Windows).
+
+### Thread safety
+
+From `airspy.c` 1.0.12 (read 2026-11-11), FFI rule 7:
+
+- `airspy_start_rx` starts two library threads (USB transfers and consumer); the callback runs on
+  the consumer thread. `airspy_stop_rx` returns after it has cancelled the transfers and joined both
+  threads, so no callback runs after it returns.
+- A non-zero callback return makes the library stop streaming (the consumer loop ends); the driver
+  then completes the stop with `airspy_stop_rx`.
+- Control calls (frequency, gains, AGC, Bias-T) are USB control transfers made on the calling thread
+  while the library threads stream; the library's own `airspy_rx` tool does so. The driver calls them
+  only from the control side, one at a time (`&mut self`).
+- `airspy_is_streaming` reads two flags the library threads update; the reader calls it through a
+  probe that the device revokes, under a write lock, before it stops the stream or closes the handle.
+  The reader only ever tries that lock (`try_read`): it never waits on the control side.
+- `airspy_set_packing` returns `AIRSPY_ERROR_BUSY` while streaming; `airspy_set_sample_type` has no
+  streaming check (the driver sets it only before `airspy_start_rx`).
+
+## Model identification
+
+| What the unit reports | Model shown | Basis |
+|---|---|---|
+| Board identifier 0 (`AIRSPY`) and a firmware string starting with `AirSpy NOS` | Manufacturer `Airspy`, model `Airspy R0/R2` | Firmware release notes of `airspy/airspyone_firmware` (v1.0.0-rc7 to rc10: the "NOS" firmware is for the R0/R2 boards, the Mini has its own), read 2026-11-11; `airspy_info` output with `AirSpy NOS v1.0.0-rc10-…` on an R2 (FlightAware forum), read 2026-11-11 |
+| Anything else (another board identifier, another firmware string, an Airspy Mini until task 042) | Manufacturer `Unrecognized (board <id> <name>)`, model `Unrecognized libairspy unit (<firmware string>); not a supported model` | No compatibility claim; capabilities as reported |
+| Listed by the library but not openable (in use by another program) | Manufacturer `Unidentified`, model `Unidentified libairspy unit (could not be opened: in use by another program)` | Discovery cannot read its identification |
+
+The NOS firmware does not tell an R0 from an R2. Firmware strings are bounded to 128 characters and
+cleaned of control characters. Serial: the 64-bit serial the library lists, as 16 hexadecimal
+digits; path `airspy:<serial>`.
+
+## Capabilities
+
+Read from the unit at Connect where the library allows it; tabulated values keyed by the
+[identification](#model-identification), never by a model name alone.
+
+| Capability | Airspy R0/R2 | Unrecognized unit | Source, date |
+|---|---|---|---|
+| Sample rates | As the unit lists them (`airspy_get_samplerates`): a list, sorted; the NOS firmware lists 10 MS/s and 2.5 MS/s (2.5 MS/s marked experimental by the manufacturer) | As the unit lists them | Unit; firmware release notes, read 2026-11-11 |
+| Frequencies | 24 MHz – 1700 MHz, continuous; the frequency is applied as commanded (`airspy_set_freq` takes whole hertz and reports no applied value) | 24 MHz – 1750 MHz (the range the header documents for `airspy_set_freq`) | Airspy R2 product page (airspy.com/airspy-r2), read 2026-11-11; `airspy.h`, read 2026-11-11 |
+| Bandwidth | Not settable (`None`): the library has no bandwidth control | Same | `airspy.h` |
+| Gain stages | `lna` index 0–14, `mixer` index 0–15, `vga` index 0–15 (no calibrated decibel scale). The header documents 0–15 for each; the library clamps the LNA at 14, so 14 is its highest value as applied | Same | `airspy.h`, `airspy.c`, read 2026-11-11 |
+| Overall gain | None | None | — |
+| Gain presets | `linearity` 0–21, `sensitivity` 0–21 (library tables) | Same | `airspy.h` |
+| AGC modes | `lna`, `mixer`, `lna_mixer` (the two per-stage switches of the library) | Same | `airspy.h` |
+| Bias-T | Supported, no read-back, 4.5 V, current not documented; limitation: "The voltage is documented for the Airspy R2; the firmware does not tell an R0 from an R2." | Unsupported (not documented) | Airspy R2 product page, read 2026-11-11 |
+| Temperature | None: the library has no sensor reading | Same | `airspy.h` |
+| Stream formats | `cf32` (preferred) and `cs16`, 12-bit converter | Same | [Sample type](#sample-type); 12-bit ADC from the R2 product page |
+| Changes while streaming | Frequency, gain, AGC, Bias-T; not the sample rate | Same | Driver choice: the sample rate needs a stopped stream |
+| Device settings | `packing` (bool, default off): 12-bit packing on the USB link | Same | `airspy.h` (`airspy_set_packing`) |
+
+Notes:
+
+- The library falls back to the list 10 MS/s and 2.5 MS/s when it cannot read the list from the
+  firmware at open (`airspy.c`); the driver cannot tell that fallback from a reply of the unit.
+- A preset writes the three stages from the library's tables and switches the LNA and mixer AGC off;
+  the driver re-applies the AGC setting after a preset, so a gain change never changes the AGC. After
+  a preset the stage levels are not known (the tables are not copied); the applied gain is the preset.
+- A stage command writes all three stages (the listed ones changed, the others at their last level),
+  so the unit holds exactly the levels the applied settings report.
+
+## Sample type
+
+The library delivers `AIRSPY_SAMPLE_FLOAT32_IQ` (`cf32`), `AIRSPY_SAMPLE_INT16_IQ` (`cs16`), real-only
+variants and raw packed samples; for the IQ types it unpacks and converts before the callback, and
+`sample_count` counts complex pairs. The driver offers `cf32` and `cs16`; real and raw types are not
+used. Packing is a transport setting (fewer USB bytes); it never changes the stream format.
+
+Measurement (task 041, 2026-11-11; Windows 11, Intel Core i7-7700, release build; driver side only, the
+callback copy into the ring plus the read, 4 000 transfers of 65 536 samples, three runs):
+
+| Path | ns per sample |
+|---|---|
+| `cs16`: callback copy and read | 0.27–0.28 |
+| `cs16` then conversion to `cf32` (the canonical processing format) | + 0.39–0.42 |
+| `cf32`: callback copy and read | 0.51–0.53 |
+
+Choice: **`cf32` preferred** (first in the capabilities): the lowest measured cost to the canonical
+format. Not measured yet: the library's own conversion cost for each type, and any ARM64 platform; both
+are measured by `hw_airspy_streaming_at_each_rate` on real hardware (task 042 confirms the choice at
+the Airspy Mini rates). Either format can be configured.
+
+## Stream path and sample loss
+
+- The callback (library consumer thread) takes a block of a pre-allocated `swr_core::BlockPool`
+  (16 blocks of 65 536 samples: one unpacked library transfer per block, about 0.2 s at 10 MS/s;
+  8 MiB in `cf32`), copies the transfer and queues it in a ring as long as the pool. It never blocks,
+  allocates or logs; it runs inside `catch_unwind`, and a panic or an unexpected sample type faults the
+  stream and asks the library to stop. A transfer longer than a block spans several blocks.
+- No free block: the transfer (or its remaining part) is dropped and counted.
+- Two status counters, each keeping its origin: `ReportedByLibrary` (events and samples of the
+  per-transfer `dropped_samples`, in complex samples) and `DetectedByDriver` (transfers dropped by the
+  full ring). The read that follows a loss reports `discontinuity` and `samples_lost` (both origins
+  added).
+- The reader waits by parking its thread; the callback wakes it, with a 5 ms bound. While it waits it
+  probes `airspy_is_streaming` at most every 50 ms: a library that stopped on its own (unit removed,
+  USB error) ends the reader with `Disconnected`, and the device reports `Lost`.
+- StopStream revokes the probe, stops the library stream (threads joined) and returns the queued
+  blocks; the pool is freed when the reader is dropped too. Dropping the reader makes the next callback
+  stop the library; the device completes the stop before any new stream.
+
+## Bias-T
+
+Supported on the Airspy R0/R2 (see [capabilities](#capabilities)). Switching only through
+`airspy_set_rf_bias`; the state reported is the last commanded one (`LastCommanded`). At Connect the
+driver calls `airspy_set_rf_bias(0)` before any other setting, on every unit, including an unrecognized
+one whose Bias-T is not declared; the library's open does not change it. Verified by the mock test
+`connect_identifies_reads_the_rates_and_switches_everything_off` (call order); on hardware, by
+`hw_airspy_identification` and the policy test `hw_bias_tee` of `swr-device` (not executed). The
+policy that decides when it may be switched: [../modules/swr-device.md](../modules/swr-device.md#bias-t-policy).
+
+## Errors
+
+| Library result | Contract error |
+|---|---|
+| `airspy_list_devices` cannot initialize libusb (`AIRSPY_ERROR_LIBUSB`) | `sdr.driver_unavailable` |
+| Open: `AIRSPY_ERROR_NOT_FOUND` and the serial still listed | `sdr.device_busy` (the library skips a unit it cannot claim) |
+| Open: `AIRSPY_ERROR_NOT_FOUND` and the serial not listed | `sdr.device_not_found` |
+| A second Connect of a unit open in this process | `sdr.device_busy` (before any library call) |
+| A USB failure after the stream stopped on its own | `sdr.device_disconnected` |
+| Any other code | `sdr.library_error` with the code `invalid_param`, `not_found`, `busy`, `no_memory`, `unsupported_by_library`, `usb_error`, `thread_error`, `streaming_thread_error`, `streaming_stopped`, `other_error` or `unknown_error`, and the call and value in the context |
+
+A library failure during Configure leaves the unit in an unknown state: the applied settings are
+forgotten and a new Configure is needed before StartStream. A Connect that fails after the open
+closes the unit before returning.
+
+## Discovery
+
+Discovery lists the serials (`airspy_list_devices`) and opens each unit briefly to read its board
+identifier and firmware string; a unit open in this process is reported from its descriptor without
+reopening it. Limitations from the library (`airspy.c`, read 2026-11-11): a unit the user has no
+permission to open is not listed at all; a unit in use by another program is listed as unidentified.
+`discovery_while_streaming` stays `false` in the registry: listing opens a second handle on every unit
+and has not been verified on a unit that streams.
+
+## Operating-system prerequisites
+
+- **Linux.** The user running the application needs access to the USB device (vendor 1d50, product
+  60a1, from `airspy.c`). The permission rule and its installation are tasks 139 and 140; until then
+  the operator installs the rule shipped with the distribution packages, when there is one (not
+  verified in this task).
+- **Windows.** libusb needs the WinUSB driver bound to the unit. Whether Windows binds it without an
+  installer has not been verified (no unit on the development machine); the first Windows run records
+  it here.
+
+## Real-hardware tests
+
+`crates/swr-sdr-hal/tests/hw_airspy.rs`, run on the machine the unit is plugged into
+([../development/testing.md](../development/testing.md#hardware-two-levels)):
+
+```text
+cargo test -p swr-sdr-hal --features driver-airspy --test hw_airspy -- --ignored hw_ --nocapture --test-threads 1
+```
+
+| Test | What it checks |
+|---|---|
+| `hw_airspy_contract_suite` | The contract suite on the unit |
+| `hw_airspy_identification` | Descriptor `Airspy` / `Airspy R0/R2`, rates listed, Bias-T off after Connect |
+| `hw_airspy_streaming_at_each_rate` | 5 s at each listed rate in `cs16` and `cf32`: at least 90 % of the nominal sample count, both loss counters present; prints the counts (sample type record) |
+| `hw_airspy_each_gain_stage_preset_and_agc_switch` | Each stage at 0 and its maximum, each preset at 0 and 21, each AGC mode, while streaming |
+| `hw_airspy_unplug_while_streaming` | Operator unplugs the unit: the reader ends with `Disconnected`, Disconnect succeeds |
+| `hw_airspy_busy_in_another_program` | Operator runs `airspy_rx` on the unit (`SWR_HW_BUSY=1`): Connect is `sdr.device_busy` |
+
+Record (equipment, firmware, platform, date, result):
+
+| Date | Equipment and firmware | Platform | Tests | Result |
+|---|---|---|---|---|
+| — | — | — | — | No run yet: no Airspy on the development machine (task 041) |

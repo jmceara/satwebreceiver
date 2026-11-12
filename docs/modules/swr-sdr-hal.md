@@ -28,8 +28,8 @@ accepts that self-reference and nothing else. A driver task that needs another c
 below; task 036 defined the [device contract](#device-contract); task 046 added the
 [simulated driver](#simulated-driver) and the [contract suite](#contract-suite); task 039 added
 [capability detection](#capability-detection) and the validation every device of the registry goes
-through. The simulated
-driver is `Available` in a build with its feature; the native drivers (tasks 040–043, 161) are
+through; task 041 added the [Airspy driver](#airspy-driver). The simulated and Airspy drivers are
+`Available` in a build with their feature; the other native drivers (tasks 040, 043, 161) are
 `Not Implemented` with their feature. Every driver reports `Unsupported` in a build without its
 feature.
 
@@ -47,11 +47,13 @@ feature.
 | `drivers/<name>/library.rs` | private | Library seam: the safe trait that represents the native library | driver task |
 | `drivers/<name>/ffi.rs` or `ffi/` | private | `extern` declarations and the real implementation of the seam. The **only** place for `unsafe` | driver task |
 | `drivers/<name>/mock.rs` | private, `#[cfg(test)]` | Mock implementation of the seam | driver task |
+| `drivers/airspy/` | private | [Airspy driver](#airspy-driver): `mod.rs` (Discovery, Connect, open units, error mapping, entry point), `library.rs` (seam), `ffi.rs` (feature only), `mock.rs` and `tests.rs` (tests only), `model.rs`, `capabilities.rs`, `device.rs`, `stream.rs` | 041 |
 | `drivers/simulated/` | private; control re-exported as `simulated` | [Simulated driver](#simulated-driver): `mod.rs` (bench, Discovery, Connect), `device.rs`, `stream.rs` (reader, pacing), `generator.rs`, `profiles.rs`, `faults.rs` | 046 |
 | `testing/` | public, feature `test-support` | [Contract suite](#contract-suite) shared by every driver: `contract_suite.rs` (046); `negative_cases.rs`, the [negative cases](#negative-cases) generated from the declared capabilities (039) | 046, 039 |
 
 Driver modules: `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated`. The IQ file source of task
-065 is added the same way when that task defines it.
+065 is added the same way when that task defines it. `build.rs` (crate root, task 041) passes the
+`SWR_<LIB>_LIB_DIR` search directories ([linking policy](#linking-policy)).
 
 ## Build features
 
@@ -107,7 +109,7 @@ State of a driver (`DriverEntry::state`), which says nothing about connected dev
 
 Each driver module gives the registry exactly one item, `ENTRY_POINT: Option<DriverEntryPoint>`
 (Discovery and Connect of its devices), built with `DriverEntryPoint::new(discover, connect)` in
-`contract/`. Enumeration across drivers is done by the device manager ([swr-device.md](swr-device.md), task 037), the only caller of Discovery. Today only the simulated driver provides one.
+`contract/`. Enumeration across drivers is done by the device manager ([swr-device.md](swr-device.md), task 037), the only caller of Discovery. Today the simulated driver and, with its feature, the Airspy driver provide one.
 
 ## FFI isolation rules
 
@@ -174,8 +176,9 @@ Decided once for every driver: **hand-written minimal declarations**.
 3. **Locating the library.** The linker's default search path is used. Where it is not enough (Windows,
    a library outside the default path, a cross build sysroot) the variable `SWR_<LIB>_LIB_DIR`
    (`SWR_RTLSDR_LIB_DIR`, `SWR_AIRSPY_LIB_DIR`, `SWR_IIO_LIB_DIR`, `SWR_SOAPYSDR_LIB_DIR`) names the
-   directory; `crates/swr-sdr-hal/build.rs`, created by the first driver task that links a library,
-   passes it as a native search path only when the driver's feature is enabled. No `pkg-config`
+   directory; `crates/swr-sdr-hal/build.rs` (created by task 041; each driver that links a library adds
+   its line) passes it as a native search path only when the driver's feature is enabled. The run
+   scripts set it to the directory where they installed the library ([../development/setup.md](../development/setup.md)). No `pkg-config`
    dependency is added by default.
 4. **Per platform.** Linux x86_64 and ARM64: the distribution's development package of the library.
    Windows x86_64: the import library and DLL of the library's Windows distribution, named by
@@ -260,8 +263,9 @@ libraries, read on 2026-11-11:
 | libiio (PlutoSDR, AD9361) | 12-bit converter delivered in 16-bit signed words (`cs16`) | Analog Devices AD9361 driver page (12-bit ADC). The `scan_elements` type (`le:S12/16`) is confirmed by task 042 on a real unit |
 
 Not enumerated: real-only formats (no supported receiver needs them), 8-bit signed `cs8` (no
-priority device delivers it; SoapySDR converts) and 12-bit packed (added with its layout by the
-driver that enables packing, task 041).
+priority device delivers it; SoapySDR converts) and 12-bit packed: libairspy unpacks before its
+callback for the IQ types, so packing is only a transport setting of the Airspy driver (device setting
+`packing`, task 041) and no packed format reaches the contract.
 
 ### Concurrency rules
 
@@ -468,6 +472,26 @@ takes no lock the control side holds.
 | `lose_samples(n)` | The next read reports `n` samples lost (discontinuity, status counter) |
 | `clear()` | Removes every fault |
 
+## Airspy driver
+
+Task 041. `src/drivers/airspy/`, feature `driver-airspy`, over libairspy. Device facts, sources,
+thread safety of the library, error table and real-hardware record:
+[../hardware/airspy.md](../hardware/airspy.md).
+
+- **Seam.** `library.rs`: `AirspyLibrary` (list, open) and `AirspyUnit` (the calls on an open unit,
+  `start_rx` with a `TransferSink`, `stop_rx`, `is_streaming`, a `StreamProbe`); library codes as
+  `LibCode`, failures as `LibError { call, code }`. `ffi.rs` implements it over the library (the only
+  `unsafe` of the driver); `mock.rs` scripts unit replies, failures, unplugging and a stream thread.
+- **Driver.** `Driver<L>` keeps the units open in this process (a second Connect is `DeviceBusy`;
+  Discovery reports them without reopening). Connect opens by serial, reads the identification and the
+  rates, switches the RF bias and both AGC switches off and every stage to 0, then builds the
+  capabilities; any failure closes the unit first.
+- **Model.** Recognized from the board identifier and the firmware string (`model.rs`); any other unit
+  of the library is listed as reported, without a compatibility claim, and with no Bias-T declared.
+- **Stream.** `stream.rs`: callback, `BlockPool` blocks in a bounded ring, `AirspyReader`; two loss
+  counters (`ReportedByLibrary`, `DetectedByDriver`); a library that stops on its own ends the reader
+  with `Disconnected` (probe of `airspy_is_streaming`, revoked before stop and close).
+
 ## Contract suite
 
 Task 046. `src/testing/contract_suite.rs`, feature `test-support`. Policy:
@@ -510,7 +534,9 @@ each undeclared format), as setters and as Configure. Each case states the error
 
 **Joining the suite.** A driver adds one test that builds a `ContractTarget` for a unit it can open
 and asserts `report.passed()`; the suite does not change. Entries today
-(`tests/contract_simulated.rs`): the simulated driver in both profiles, unpaced and real time. Each
+(`tests/contract_simulated.rs`): the simulated driver in both profiles, unpaced and real time; the
+Airspy driver against its mock library, a recognized and an unrecognized unit (unit tests of
+`drivers/airspy/tests.rs`), and on real hardware (`tests/hw_airspy.rs`). Each
 native driver task adds its entry as a real-hardware test (`hw_` prefix, `#[ignore]`,
 [testing.md](../development/testing.md#hardware-two-levels)); task 065 adds the IQ file source.
 `tests/contract_broken_stub.rs` runs the suite against a deliberately broken driver and asserts
@@ -548,7 +574,7 @@ out, the broken-stub test still runs):
 - registry: every known driver listed once, in order; identifiers round-trip and name their feature;
   Airspy and Airspy Mini share one driver; only the simulated driver has no native library; a
   driver without its feature is `Unsupported` and still listed; a compiled driver is `Available`
-  only with an entry point (the simulated driver), `Not Implemented` otherwise; the state table;
+  only with an entry point (the simulated and Airspy drivers), `Not Implemented` otherwise; the state table;
   unknown identifiers;
 - errors: codes listed, valid and namespaced; class of every kind; conversion keeps code, class and
   message, and puts context only in the detail; stream errors map to device kinds;
@@ -592,9 +618,19 @@ out, the broken-stub test still runs):
   profiles; the generator's cases for limits, steps, lists and absent features; a malformed stub
   refused at Connect only through the validated entry point;
 - the documentation examples of `contract/` and `testing/` are compiled and run;
+- Airspy driver (`drivers/airspy/`, task 041), against the mock library: Discovery (identification,
+  open and busy units, failure mapping); Connect call sequence (RF bias, AGC and stages switched off),
+  error mapping (busy here and elsewhere, not found, failures closing a half-open unit); capabilities
+  from unit replies (rate lists, models, Bias-T only when documented); Configure order and failure;
+  stage, preset and AGC commands; streaming changes; the stream path (order across partial reads,
+  `cs16` and `cf32`, wake-up of a waiting reader, library-reported loss, full ring, transfers longer
+  than a block); stop, reader drop and device drop releasing everything; unplugging while streaming;
+  a callback fault; the contract suite for a recognized and an unrecognized unit. With the feature
+  (`ffi.rs`): structure layout, the callback path (typed slices, refusal, panic and bad transfers
+  without unwinding), code mapping and a call to the installed library; level 2 in `tests/hw_airspy.rs`;
 - `tests/structure.rs`: FFI-only items outside `drivers/<name>/ffi`, `unsafe` without `// SAFETY:`
   (with a test of the checker itself), dependencies limited to `swr-core`, features matching the
   registry.
 
 Timing checks use generous tolerances and the unpaced mode wherever possible, for slow ARM64
-runners. No hardware test exists for this crate; level 2 tests come with each driver.
+runners. Level 2 tests come with each driver: `tests/hw_airspy.rs` (task 041).

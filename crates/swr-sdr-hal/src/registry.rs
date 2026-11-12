@@ -284,10 +284,10 @@ mod tests {
 
     #[test]
     fn a_compiled_driver_is_available_only_with_an_entry_point() {
-        // Only the simulated driver provides an entry point (task 046); the native drivers are
-        // tasks 040–043 and 161.
+        // The simulated driver (task 046) and the Airspy driver (task 041) provide an entry point;
+        // the other native drivers are tasks 040, 043 and 161.
         for entry in known_drivers().iter().filter(|d| d.is_compiled()) {
-            if entry.id() == DriverId::Simulated {
+            if matches!(entry.id(), DriverId::Simulated | DriverId::Airspy) {
                 assert_eq!(entry.state(), StandardState::Available);
                 assert!(entry.entry_point().is_ok());
             } else {

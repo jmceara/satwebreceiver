@@ -84,8 +84,27 @@ jobs:
       # Level 1 only: hardware tests are #[ignore]d and never enabled here (testing.md).
       - run: cargo test --workspace --locked
       # SDR-HAL with every driver feature (the default build above has only the simulated driver,
-      # whose contract suite runs in the workspace tests). No driver links a
-      # native library yet; the driver tasks that add one install it here (swr-sdr-hal.md).
+      # whose contract suite runs in the workspace tests). Each driver that links a native library
+      # installs it here (swr-sdr-hal.md#linking-policy): libairspy from the distribution on Linux
+      # and the official Windows build, pinned by SHA-256 (docs/hardware/airspy.md#library).
+      - name: Install libairspy (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libairspy-dev
+      - name: Install libairspy (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'airspy-download'
+          $dir = Join-Path $env:RUNNER_TEMP 'airspy'
+          New-Item -ItemType Directory -Force -Path $work, $dir | Out-Null
+          $archive = Join-Path $work 'airspy.zip'
+          Invoke-WebRequest -Uri 'https://github.com/airspy/airspyone_host/releases/download/v1.0.10/airspy_host_tools_win32_x86_x64_v1_0_10.zip' -OutFile $archive
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          if ($hash -ne 'FCF1F0E10A8377A342162D0E7E929C1221B013573F80205544D681E1F9D4A551') { throw "libairspy archive SHA-256 mismatch: $hash" }
+          Expand-Archive -LiteralPath $archive -DestinationPath $work
+          Get-ChildItem -LiteralPath (Join-Path $work 'airspy_host_tools_win32_x86_x64_v1_0_10/x64') -File | Copy-Item -Destination $dir
+          "SWR_AIRSPY_LIB_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - run: cargo clippy -p swr-sdr-hal -p satwebreceiver --all-targets --all-features --locked -- -D warnings
       - run: cargo test -p swr-sdr-hal --all-features --locked
       # And with no driver at all, which stays a valid build.
