@@ -99,8 +99,12 @@ pub struct LowpassSpec {
     pub attenuation_db: f64,
 }
 
+/// Longest prototype of a polyphase filter bank (resamplers): its branches are each at most
+/// [`MAX_TAPS`] long.
+pub(crate) const MAX_PROTOTYPE_TAPS: usize = 65_535;
+
 impl LowpassSpec {
-    fn validate(&self) -> Result<usize, DspError> {
+    fn validate(&self, max_taps: usize) -> Result<usize, DspError> {
         if !(self.sample_rate.is_finite() && self.sample_rate > 0.0) {
             return Err(invalid("sample_rate"));
         }
@@ -120,16 +124,16 @@ impl LowpassSpec {
             self.attenuation_db + DESIGN_MARGIN_DB,
             self.transition_hz / self.sample_rate,
         );
-        if taps > MAX_TAPS {
+        if taps > max_taps {
             return Err(invalid("transition_hz"));
         }
         Ok(taps)
     }
 }
 
-/// Real low-pass prototype in double precision, unit DC gain.
-fn lowpass_f64(spec: &LowpassSpec) -> Result<Vec<f64>, DspError> {
-    let len = spec.validate()?;
+/// Real low-pass prototype in double precision, unit DC gain, at most `max_taps` taps.
+pub(crate) fn lowpass_prototype(spec: &LowpassSpec, max_taps: usize) -> Result<Vec<f64>, DspError> {
+    let len = spec.validate(max_taps)?;
     let cutoff = (spec.passband_hz + spec.transition_hz / 2.0) / spec.sample_rate; // cycles/sample
     let window = kaiser_window(len, kaiser_beta(spec.attenuation_db + DESIGN_MARGIN_DB));
     #[allow(clippy::cast_precision_loss)]
@@ -162,7 +166,10 @@ fn lowpass_f64(spec: &LowpassSpec) -> Result<Vec<f64>, DspError> {
 /// `InvalidParameter` for a spec outside its ranges, or one that needs more than [`MAX_TAPS`].
 pub fn lowpass(spec: &LowpassSpec) -> Result<Vec<f32>, DspError> {
     #[allow(clippy::cast_possible_truncation)]
-    Ok(lowpass_f64(spec)?.into_iter().map(|t| t as f32).collect())
+    Ok(lowpass_prototype(spec, MAX_TAPS)?
+        .into_iter()
+        .map(|t| t as f32)
+        .collect())
 }
 
 /// Complex band-pass filter centered on `center_hz` (negative allowed): the low-pass prototype of
@@ -176,7 +183,7 @@ pub fn bandpass(spec: &LowpassSpec, center_hz: f64) -> Result<Vec<Cf32>, DspErro
     if !(center_hz.is_finite() && center_hz.abs() <= spec.sample_rate / 2.0) {
         return Err(invalid("center_hz"));
     }
-    let prototype = lowpass_f64(spec)?;
+    let prototype = lowpass_prototype(spec, MAX_TAPS)?;
     #[allow(clippy::cast_precision_loss)]
     let middle = (prototype.len() - 1) as f64 / 2.0;
     Ok(prototype

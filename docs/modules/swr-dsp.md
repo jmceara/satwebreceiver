@@ -18,10 +18,10 @@ tests only. Enforced by
 ## Current state
 
 `Not Implemented` (module descriptor): format conversion (task 057), the [FFT engine](#fft-engine)
-(task 047), [frequency correction](#frequency-correction) (task 061) and [filtering](#filtering)
-(task 062) exist, but nothing runs them in the application yet (the spectrum tap and its API are task
-048, the pipeline stages tasks 067–070). Resampling (063), DC removal (163) and IQ recording (064) are
-added by their tasks.
+(task 047), [frequency correction](#frequency-correction) (task 061), [filtering](#filtering) (task
+062) and [resampling](#resampling) (task 063) exist, but nothing runs them in the application yet
+(the spectrum tap and its API are task 048, the pipeline stages tasks 067–070). DC removal (163) and
+IQ recording (064) are added by their tasks.
 
 ## Format conversion
 
@@ -211,6 +211,65 @@ sample-by-sample control loops; `DecimatingFir` when decimating (it computes onl
 outputs). Not yet measured on Raspberry Pi (Phase 13): the crossover there is recorded by that
 measurement.
 
+## Resampling
+
+Task 063. `src/resample/` (`mod.rs` resamplers, `plan.rs` planner and chain), public module
+`swr_dsp::resample`.
+
+| Item | Description |
+|---|---|
+| `ResamplerSpec { attenuation_db, passband_fraction }` | Default 60 dB and 0.8: passband up to 80 % of the Nyquist frequency of the lower rate, stopband from that Nyquist frequency |
+| `RationalResampler::new(L, M, &spec)` | Output rate = input × L/M (reduced; each ≤ 256). Polyphase bank of a Kaiser low-pass designed at `L·fs` with gain `L`; `outputs_for(n)` exact, `process(&in, &mut out) -> count`, `delay_input_samples()`, `factors()`, `reset()` |
+| `ArbitraryResampler::new(ratio, &spec)` | Ratio in [1/4096, 64]: 64-branch bank (plus the shifted first branch) with linear interpolation between the two branches around each output time; `applied_ratio()` |
+| `plan(input_rate, output_rate, &spec) -> RatePlan` | Stages and cost (`macs_per_input_sample`, `macs_per_second()`); configuration time only |
+| `ResamplerChain::new(&plan, max_block)` | Runs a plan with intermediate buffers sized for `max_block`; `process`, `outputs_for` (exact), `process_block(&SharedBlock, &mut WritableBlock)` with metadata, `delay_input_samples()`, `reset()` |
+
+Design:
+
+- **Streaming form:** after each input sample, every output whose time lies before the next input
+  is computed from the last `K` inputs with the branch of its fractional position. Rational time is an
+  exact integer phase (units of `1/L` input sample), so the output count after `n` inputs is exactly
+  `ceil(n·L/M)` from a fresh start (checked over 786 432 inputs for five ratios). Arbitrary time is
+  24.40 fixed point: the step is quantized to 2⁻⁴⁰ input samples (relative ratio error below 10⁻¹²);
+  the accumulation itself is exact, so the timing drift is that quantization only (under one sample
+  in 10¹² outputs at ratio 1); the output count after 2.1 M inputs is within one sample of the ideal.
+- **Arbitrary branches:** branch `b` holds `h[b + k·64]`; the extra branch 64 is branch 0 one input
+  later, built from the same window (it omits the newest prototype tap `h[0]`, a window edge value
+  whose effect is below the 55 dB tested floor).
+- **Planner:** with `f_p = passband_fraction × min(in, out)/2`: (1) when decimating, an integer
+  pre-decimation `D` — the largest `D ≤ floor(in/out)` whose prime factors are at most 7, split into
+  stages of factor 2–8, largest first; each stage is a `DecimatingFir` with passband `f_p` and stopband
+  `fs_stage_out − f_p` (aliases land only above `f_p`, where the last stage removes them); (2) the
+  remaining ratio `out·D/in`, reduced: a rational stage when both factors are at most 256 and the
+  design fits, else an arbitrary stage. Cost: 2·taps/D per decimating stage (scaled to the input
+  rate), 2·K per output for rational, 4·K per output for arbitrary (two branches), in real
+  multiply-adds per complex input sample. The pipeline compares `macs_per_second` with the profile's
+  DSP budget at configuration time (task 067).
+- **Metadata (`process_block`):** sample rate set to the output rate; sequence, center frequency and
+  discontinuity copied; monotonic and wall times set to the **signal instant** of the first output
+  sample: the input time, plus `(m·in/out − n)/in` for output index `m` and input index `n` (exact
+  integer arithmetic), minus the total group delay of the chain. Checked to 10 ns.
+- Spectral tolerances (tested at 60 dB): the tone level within 0.1 dB (0.15 dB through a chain);
+  aliases, images and spurious components at least 59 dB below the tone for rational stages, 55 dB
+  for arbitrary stages and chains (the interpolation between branches costs a few dB).
+
+Planner choices for the priority devices to a working rate of 1.854 MS/s (two samples per symbol of
+a 927 kbaud signal) and benchmark (`cargo bench -p swr-dsp --bench resample`, release, Windows
+`x86_64`, Intel Core i7-7700, Rust 1.99.1, 2026-11-12):
+
+| Input | Plan | ns per input sample | One core | Planned cost |
+|---|---|---|---|---|
+| 10 MS/s (Airspy Mini) | decimate 5 (75 taps) + arbitrary 0.927 (42 taps/branch) | 16.1 | 16.1 % | 611 MMAC/s |
+| 6 MS/s (Airspy Mini) | decimate 3 (45 taps) + arbitrary 0.927 | 23.1 | 13.9 % | 491 MMAC/s |
+| 3 MS/s (Airspy Mini) | arbitrary 0.618 (62 taps/branch) | 39.3 | 11.8 % | 460 MMAC/s |
+| 2.4 MS/s (RTL-SDR) | arbitrary 0.7725 (50 taps/branch) | 39.4 | 9.5 % | 371 MMAC/s |
+| 2.048 MS/s (RTL-SDR) | arbitrary 0.905 (43 taps/branch) | 42.2 | 8.6 % | 319 MMAC/s |
+
+Other plans checked by test: 10 MS/s → 1 MS/s = decimate 5 + 2; 6 → 3 MS/s = decimate 2; 3 → 2.4 MS/s =
+rational 4/5; 2.4 → 1 MS/s = decimate 2 + rational 5/6. Rational 4/5 alone: 19 ns per input sample.
+The cost on a Raspberry Pi is not measured yet (Phase 13); if it exceeds the budget there, the working
+rate or the attenuation is the lever, and an FFT-based or structure-of-arrays kernel the optimization.
+
 ## Errors
 
 Error type `DspError` (`src/error.rs`), convertible into `swr_core::Error`; codes in `ERROR_CODES`.
@@ -221,9 +280,15 @@ Error type `DspError` (`src/error.rs`), convertible into `swr_core::Error`; code
 | `dsp.fft_size_not_allowed` | `resource_limit_exceeded` | FFT size not a power of two in [16, `fftMaxSize`] |
 | `dsp.fft_rate_not_allowed` | `resource_limit_exceeded` | Spectrum rate 0 or above `fftMaxFramesPerSecond` |
 | `dsp.fft_parameter_invalid` | `invalid_input` | Overlap outside [0, 0.9] or sample rate 0 |
-| `dsp.invalid_parameter` | `invalid_input` | A parameter of another block out of range (mixer sample rate or shift, PPM value, filter design values, taps count, decimation factor); carries the block and parameter names |
+| `dsp.invalid_parameter` | `invalid_input` | A parameter of another block out of range (mixer sample rate or shift, PPM value, filter design values, taps count, decimation factor, resampler factors, ratio, rates, chain block size); carries the block and parameter names |
 
 ## Tests
+
+Resampling (task 063): `src/resample/tests.rs` (rational 5/6 keeping a tone and removing an alias;
+rational 3/1 removing images; arbitrary ratios down and up keeping the tone and rejecting images;
+streaming equal to one-shot for both, bit for bit; exact rational counts over long runs; arbitrary
+quantization and count drift; planner choices for the priority device rates and refusals; a planned
+chain at five device rates keeping a tone at 1.854 MS/s; block metadata; refusals).
 
 Filtering (task 062): `src/filter/design.rs` (Bessel I0 and Kaiser β against reference values; four
 low-pass specifications meeting passband ripple and stopband on a dense grid, symmetry and unit DC
@@ -249,7 +314,7 @@ independence, nothing before a full frame, silence at the floor, validation agai
 reuse on reconfiguration, limits from a profile); `src/fft/window.rs` (identifiers, coherent gain and
 ENBW from the coefficients); `tests/allocation.rs` (counting allocator: no allocation while
 processing and resetting the FFT engine, nor while mixing and changing the mixer shift, nor in the
-direct, complex, decimating and overlap-save filters); `tests/fft_properties.rs` (`proptest` over every size, window, bin and
+direct, complex, decimating and overlap-save filters, nor in the resamplers and a planned chain); `tests/fft_properties.rs` (`proptest` over every size, window, bin and
 amplitude: peak bin, level and total power).
 
 `cargo test -p swr-dsp`: descriptor; error code, class and conversion; `cu8` and `cs16` against the

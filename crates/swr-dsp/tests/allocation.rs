@@ -2,7 +2,8 @@
 
 //! The FFT engine, the NCO mixer and the FIR filters allocate nothing after they are configured: a
 //! counting global allocator observes steady-state processing (frames, rate decimation, history
-//! wrap), resets, mixing with a shift change, and the direct, decimating and overlap-save filters.
+//! wrap), resets, mixing with a shift change, the direct, decimating and overlap-save filters, and
+//! the resamplers and their chain.
 //!
 //! The allocator wraps the system allocator and only counts on the thread that enabled counting,
 //! so allocations of the test harness and of the other tests, which run on other threads, do not
@@ -17,6 +18,9 @@ use swr_core::Cf32;
 use swr_dsp::fft::{FftConfig, FftEngine, FftLimits, Window};
 use swr_dsp::filter::{DecimatingFir, FftFir, Fir, LowpassSpec, lowpass, root_raised_cosine};
 use swr_dsp::freq::Mixer;
+use swr_dsp::resample::{
+    ArbitraryResampler, RationalResampler, ResamplerChain, ResamplerSpec, plan,
+};
 
 struct CountingAllocator;
 
@@ -181,6 +185,28 @@ fn filtering_allocates_nothing() {
         fir.reset();
         decimator.reset();
         fast.reset();
+    });
+    assert_eq!(count, 0);
+}
+
+#[test]
+fn resampling_allocates_nothing() {
+    let spec = ResamplerSpec::default();
+    let mut rational = RationalResampler::new(4, 5, &spec).unwrap();
+    let mut arbitrary = ArbitraryResampler::new(0.618, &spec).unwrap();
+    let mut chain =
+        ResamplerChain::new(&plan(10_000_000, 1_854_000, &spec).unwrap(), 8192).unwrap();
+    let input = vec![Cf32::new(0.5, -0.25); 20_000];
+    let mut output = vec![Cf32::default(); 20_000];
+    let count = allocations_during(|| {
+        for _ in 0..5 {
+            rational.process(&input, &mut output).unwrap();
+            arbitrary.process(&input, &mut output).unwrap();
+            chain.process(&input, &mut output).unwrap();
+        }
+        rational.reset();
+        arbitrary.reset();
+        chain.reset();
     });
     assert_eq!(count, 0);
 }

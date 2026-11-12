@@ -13,6 +13,7 @@ mod error;
 pub mod fft;
 pub mod filter;
 pub mod freq;
+pub mod resample;
 
 pub use convert::{ToCf32, convert_block, cs16_to_cf32, cu8_to_cf32};
 pub use error::{DspError, ERROR_CODES};
