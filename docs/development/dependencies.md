@@ -43,6 +43,8 @@ Rows marked "later phase" are pinned now and added by the task named.
 | `time` | 0.3.55 | MIT OR Apache-2.0 | RFC 3339 timestamps, durations | `formatting`, `parsing`, `macros`, `serde` |
 | `tempfile` | 3.27.0 | MIT OR Apache-2.0 | Tests only (`dev-dependencies`) | — |
 | `argon2` | 0.6.0 | MIT OR Apache-2.0 | Password hashing — later phase (task 116) | default |
+| `rustfft` | 6.4.1 | MIT OR Apache-2.0 | FFT engine of `swr-dsp` (task 047) | `avx`, `sse`, `neon` (the default set, listed explicitly; `wasm_simd` not used). Adds `num-complex` 0.4.6, `num-integer` 0.1.47, `num-traits` 0.2.19, `primal-check` 0.3.4, `strength_reduce` 0.2.4 and `transpose` 0.2.3, all MIT OR Apache-2.0 |
+| `proptest` | 1.12.0 | MIT OR Apache-2.0 | Property tests (dev-dependency only; first used by task 047 in `swr-dsp`) | `std` only (default features off: no `fork`/`timeout`, so no `rusty-fork` and no `tempfile` from it). Adds `rand` 0.10.3, `rand_core` 0.10.1, `rand_xorshift` 0.5.0, `chacha20` 0.10.2, `regex-syntax` 0.8.11 and `unarray` 0.1.4, all MIT OR Apache-2.0 |
 
 ### Evaluation
 
@@ -67,6 +69,18 @@ verification build has 160 crates, all under permissive licenses compatible with
   (`hash_password(password)`).
 - Not adopted for Phases 1–3: `anyhow` (typed errors are enough), `clap` and `uuid` (no need identified
   in the module contracts; added by the task that needs them, after evaluation).
+
+Task 047 notes (evaluation of `standards.md#dependencies`, read on crates.io and GitHub 2026-11-12):
+`rustfft` 6.4.1 — MIT OR Apache-2.0; maintained since 2015 (ejmahler/RustFFT), the FFT used by most
+of the Rust audio and DSP ecosystem; no advisory in `cargo deny`; pure Rust, no `unsafe` in our code,
+runtime selection of AVX/SSE on `x86_64` and NEON on ARM64 (the `neon` feature, stable since Rust
+1.61); builds on the three targets (verified 2026-11-10 for Windows; Linux targets by CI). Plans
+are created once per size and reused; `process_with_scratch` allocates nothing, which the
+zero-allocation test confirms. `proptest` 1.12.0 — MIT OR Apache-2.0, the reference property-testing
+crate (proptest-rs organization), MSRV 1.88, dev-dependency only, used with `std` and without the
+fork/timeout features. The earlier tasks avoided it with hand-written generators; the FFT task needs
+shrinking over sizes and windows, which `testing.md` assigns to `proptest`. `cargo deny check` passes
+with both (2026-11-12).
 
 Task 039 notes: no new crate. The property tests of the capability validator (random capability sets and commands, accepted if and only if inside the declared limits) run on a deterministic `SplitMix64` generator with fixed seeds (`crates/swr-sdr-hal/src/contract/validation/tests.rs`), as in tasks 025 and 027, so `swr-sdr-hal` keeps `swr-core` as its only dependency.
 
@@ -133,9 +147,7 @@ Recorded candidates, not added to any manifest yet.
 
 | Library | Version checked | License | Phase · task | Note |
 |---|---|---|---|---|
-| `rustfft` | 6.4.1 | MIT OR Apache-2.0 | 5 · 047 | Preferred FFT; pure Rust with SIMD (AVX, NEON). Verified compiling on the three targets |
-| `realfft` | 3.5.1 | MIT | 5 · 047 | Real-input wrapper over `rustfft`, only if a real-input path appears |
-| `proptest` | — | — | first property test | Property-based tests ([testing](testing.md#rust-test-conventions)); version and evaluation in that task |
+| `realfft` | 3.5.1 | MIT | 5 · 047 | Real-input wrapper over `rustfft`, only if a real-input path appears. Not adopted by task 047: every input of the FFT engine is complex IQ |
 | `cargo-fuzz` (tool) | — | — | first parser task | Fuzz targets in `fuzz/`, nightly toolchain, outside the workspace |
 | Native DSP libraries | — | — | 6 | Only with a measured gain ([ADR-004](../architecture/decisions/ADR-004-technology-stack.md)) |
 | SDR driver libraries | — | see [third-party](../compliance/third-party.md#native-libraries-linked-phase-4) | 4 | Licenses verified in task 009. Task 035 fixed the binding approach (hand-written minimal declarations; no `bindgen`, no `*-sys` crate, no `pkg-config` by default) and the linking policy ([swr-sdr-hal.md](../modules/swr-sdr-hal.md#binding-approach)); versions and packages are recorded by each driver task |

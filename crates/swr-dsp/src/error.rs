@@ -5,7 +5,12 @@
 use swr_core::ErrorClass;
 
 /// Error codes of this crate, namespaced by module and never reused.
-pub const ERROR_CODES: &[&str] = &["dsp.destination_too_small"];
+pub const ERROR_CODES: &[&str] = &[
+    "dsp.destination_too_small",
+    "dsp.fft_size_not_allowed",
+    "dsp.fft_rate_not_allowed",
+    "dsp.fft_parameter_invalid",
+];
 
 /// Errors of the Signal Processing Engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -19,6 +24,31 @@ pub enum DspError {
         /// Capacity of the destination.
         available: usize,
     },
+    /// The FFT size is not a power of two within the allowed range (the upper bound is the
+    /// performance profile's `fftMaxSize`).
+    #[error("FFT size {size} is not a power of two in [{min}, {max}]")]
+    FftSizeNotAllowed {
+        /// Requested size.
+        size: usize,
+        /// Smallest size.
+        min: usize,
+        /// Largest size of the profile.
+        max: usize,
+    },
+    /// The spectrum rate is 0 or above the performance profile's `fftMaxFramesPerSecond`.
+    #[error("{frames_per_second} spectra per second is outside [1, {max}]")]
+    FftRateNotAllowed {
+        /// Requested rate.
+        frames_per_second: u32,
+        /// Highest rate of the profile.
+        max: u32,
+    },
+    /// Another FFT parameter is outside its range (`overlap`, `sample_rate`).
+    #[error("FFT parameter {parameter} is out of range")]
+    FftParameterInvalid {
+        /// Name of the parameter.
+        parameter: &'static str,
+    },
 }
 
 impl DspError {
@@ -27,6 +57,9 @@ impl DspError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::DestinationTooSmall { .. } => "dsp.destination_too_small",
+            Self::FftSizeNotAllowed { .. } => "dsp.fft_size_not_allowed",
+            Self::FftRateNotAllowed { .. } => "dsp.fft_rate_not_allowed",
+            Self::FftParameterInvalid { .. } => "dsp.fft_parameter_invalid",
         }
     }
 
@@ -35,12 +68,23 @@ impl DspError {
     pub fn class(&self) -> ErrorClass {
         match self {
             Self::DestinationTooSmall { .. } => ErrorClass::Internal,
+            Self::FftSizeNotAllowed { .. } | Self::FftRateNotAllowed { .. } => {
+                ErrorClass::ResourceLimitExceeded
+            }
+            Self::FftParameterInvalid { .. } => ErrorClass::InvalidInput,
         }
     }
 
     fn safe_message(&self) -> &'static str {
         match self {
             Self::DestinationTooSmall { .. } => "Signal processing buffers are misconfigured.",
+            Self::FftSizeNotAllowed { .. } => {
+                "The FFT size is not allowed on this platform profile."
+            }
+            Self::FftRateNotAllowed { .. } => {
+                "The spectrum rate is not allowed on this platform profile."
+            }
+            Self::FftParameterInvalid { .. } => "An FFT parameter is out of range.",
         }
     }
 }
@@ -71,11 +115,25 @@ mod tests {
 
     #[test]
     fn every_variant_code_is_listed_and_valid() {
-        let codes = [DspError::DestinationTooSmall {
-            needed: 0,
-            available: 0,
-        }
-        .code()];
+        let codes = [
+            DspError::DestinationTooSmall {
+                needed: 0,
+                available: 0,
+            }
+            .code(),
+            DspError::FftSizeNotAllowed {
+                size: 0,
+                min: 0,
+                max: 0,
+            }
+            .code(),
+            DspError::FftRateNotAllowed {
+                frames_per_second: 0,
+                max: 0,
+            }
+            .code(),
+            DspError::FftParameterInvalid { parameter: "x" }.code(),
+        ];
         for code in codes {
             assert!(ERROR_CODES.contains(&code));
             assert!(swr_core::is_valid_code("dsp", code));

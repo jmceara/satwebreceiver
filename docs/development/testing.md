@@ -58,8 +58,8 @@ and security.
   `SWR_HW_EXPECTED_PROFILE`); the device is chosen by the
   `SWR_HW_DEVICE` environment variable (serial number) when more than one is connected. CI never
   passes `--ignored`. Any other use of `#[ignore]` is a review failure.
-- **Property tests** (parsers, DSP invariants, configuration round trips) use `proptest`, added by
-  the first task that needs it after the dependency evaluation; regression seeds are committed.
+- **Property tests** (parsers, DSP invariants, configuration round trips) use `proptest` (dev-dependency,
+  added by task 047 for the FFT engine of `swr-dsp`); regression seeds are committed.
 - **Fuzz targets** for every parser of over-the-air data (frames, packets, LRIT/HRIT headers) live in
   `fuzz/`, a `cargo-fuzz` project outside the workspace (nightly toolchain). They are not run in
   pull request CI; each parser task runs its target locally and records duration and result.

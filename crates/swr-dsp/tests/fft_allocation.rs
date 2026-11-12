@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The FFT engine allocates nothing after it is configured: a counting global allocator observes
+//! steady-state processing (frames, rate decimation, history wrap) and a reset.
+//!
+//! The allocator wraps the system allocator and only counts on the thread that enabled counting,
+//! so allocations of the test harness and of the other tests, which run on other threads, do not
+//! interfere.
+
+#![allow(clippy::unwrap_used, clippy::cast_precision_loss)]
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+
+use swr_core::Cf32;
+use swr_dsp::fft::{FftConfig, FftEngine, FftLimits, Window};
+
+struct CountingAllocator;
+
+thread_local! {
+    static COUNTING: Cell<bool> = const { Cell::new(false) };
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+}
+
+fn note_allocation() {
+    if COUNTING.with(Cell::get) {
+        ALLOCATIONS.with(|count| count.set(count.get() + 1));
+    }
+}
+
+// A test-only global allocator needs `unsafe` (the `GlobalAlloc` contract). It only forwards to
+// `System` and counts; it is not part of any production binary.
+#[allow(unsafe_code)]
+// SAFETY: every method forwards its arguments unchanged to the system allocator, which upholds the
+// `GlobalAlloc` contract; counting touches only `const`-initialized thread locals, which do not
+// allocate.
+unsafe impl GlobalAlloc for CountingAllocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        note_allocation();
+        // SAFETY: same layout contract as the caller's.
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: `ptr` was returned by `System` for this layout.
+        unsafe { System.dealloc(ptr, layout) }
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        note_allocation();
+        // SAFETY: same layout contract as the caller's.
+        unsafe { System.alloc_zeroed(layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        note_allocation();
+        // SAFETY: `ptr` was returned by `System` for `layout`; the caller upholds `new_size`.
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static GLOBAL: CountingAllocator = CountingAllocator;
+
+fn allocations_during(work: impl FnOnce()) -> usize {
+    let before = ALLOCATIONS.with(Cell::get);
+    COUNTING.with(|c| c.set(true));
+    work();
+    COUNTING.with(|c| c.set(false));
+    ALLOCATIONS.with(Cell::get) - before
+}
+
+const LIMITS: FftLimits = FftLimits {
+    max_size: 65_536,
+    max_frames_per_second: 60,
+};
+
+#[test]
+fn steady_state_processing_allocates_nothing() {
+    for (size, window, overlap, block) in [
+        (1024, Window::Hann, 0.75, 4096),
+        (65_536, Window::BlackmanHarris, 0.5, 65_536),
+        (256, Window::Rectangular, 0.0, 100),
+    ] {
+        let mut engine = FftEngine::new(
+            FftConfig {
+                size,
+                window,
+                overlap,
+                sample_rate: 2_000_000,
+                frames_per_second: 60,
+            },
+            &LIMITS,
+        )
+        .unwrap();
+        let input: Vec<Cf32> = (0..block)
+            .map(|n| Cf32::new((n as f32 * 0.01).cos(), (n as f32 * 0.01).sin()))
+            .collect();
+        // Warm-up outside the counted section (first frame, lazy state of the library).
+        engine.process(&input, |_| {});
+        let mut produced = 0;
+        let mut level = 0.0f32;
+        let count = allocations_during(|| {
+            for _ in 0..(4_000_000 / block) {
+                produced += engine.process(&input, |s| level += s.dbfs[0]);
+            }
+            engine.reset();
+            engine.process(&input, |_| {});
+        });
+        assert_eq!(count, 0, "size {size}");
+        assert!(produced > 10, "size {size}: {produced} spectra");
+        assert!(level.is_finite());
+    }
+}
+
+#[test]
+fn the_counter_sees_allocations() {
+    let count = allocations_during(|| {
+        let engine = FftEngine::new(
+            FftConfig {
+                size: 1024,
+                window: Window::Hann,
+                overlap: 0.0,
+                sample_rate: 1_000_000,
+                frames_per_second: 10,
+            },
+            &LIMITS,
+        )
+        .unwrap();
+        drop(engine);
+    });
+    assert!(count >= 5, "configuration allocates the plan and buffers");
+}

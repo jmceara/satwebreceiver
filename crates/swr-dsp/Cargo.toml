@@ -12,9 +12,19 @@ publish.workspace = true
 [dependencies]
 swr-core.workspace = true
 thiserror.workspace = true
+# FFT engine (task 047; docs/development/dependencies.md).
+rustfft.workspace = true
+
+[dev-dependencies]
+# Property tests over FFT sizes (task 047; docs/development/testing.md).
+proptest.workspace = true
 
 [[bench]]
 name = "conversion"
+harness = false
+
+[[bench]]
+name = "fft"
 harness = false
 
 [lints]
