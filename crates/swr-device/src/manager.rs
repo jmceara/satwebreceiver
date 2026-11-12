@@ -1,0 +1,1455 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Connection management: the only code that opens SDR devices
+//! (`docs/modules/swr-device.md#connection-management`).
+//!
+//! Each connected device is owned by one worker thread (`swr-dev-<n>`) that makes every control
+//! call of the device contract, in the order the commands arrive on its bounded queue. Callers
+//! (any thread, the API through the blocking pool) wait for the reply with a timeout; a driver
+//! call that does not return in time makes the device `Error` and never holds back another
+//! device. The stream reader goes to the holder of the device's single stream lease, read on the
+//! holder's own thread ([`crate::stream`]).
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use swr_config::Sdr;
+use swr_core::{EventBus, StateReason};
+use swr_sdr_hal::contract::{
+    AgcSetting, Capabilities, ConnectionState, DeviceSettings, DeviceStatus, GainMode, Hertz,
+    Operation, SamplesPerSecond, StreamError,
+};
+use swr_sdr_hal::{Device, SdrHalError};
+
+use crate::clock::{Clock, SystemClock};
+use crate::discovery::{DeviceManager, Usage};
+use crate::error::{ABSENT_CODE, AMBIGUOUS_CODE, ConnectionError, NOT_RESPONDING_CODE};
+use crate::events::{ConnectionEvent, StatusSnapshot};
+use crate::identity::{DeviceEntry, DeviceId};
+use crate::lifecycle::{DeviceState, Lifecycle};
+use crate::reconnect::{self, Backoff, Candidate, ReconnectPolicy};
+use crate::stream::{DrainCounters, LeaseShared, StreamLease, StreamStats, spawn_drain};
+
+macro_rules! sdr_log {
+    ($level:ident, $($arg:tt)+) => {
+        ::tracing::$level!(category = "SDR", $($arg)+)
+    };
+}
+
+/// Default limit of simultaneously connected devices.
+pub const DEFAULT_MAX_CONNECTED: usize = 1;
+/// Default capacity of the command queue of a device.
+pub const DEFAULT_COMMAND_QUEUE: usize = 16;
+/// Default wait for the reply of a command.
+pub const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
+/// Default wait for a device to open.
+pub const DEFAULT_OPEN_TIMEOUT: Duration = Duration::from_secs(10);
+/// Default interval of the status snapshots (and of the status probe of an open device).
+pub const DEFAULT_STATUS_INTERVAL: Duration = Duration::from_secs(1);
+/// Shortest status interval accepted.
+pub const MIN_STATUS_INTERVAL: Duration = Duration::from_millis(100);
+/// Longest real-time wait of a worker between two checks of its clock.
+pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(100);
+/// Samples per block of the drain consumer.
+pub const DEFAULT_DRAIN_BLOCK_SAMPLES: usize = 65_536;
+/// Read timeout of the drain consumer.
+pub const DEFAULT_READ_TIMEOUT: Duration = Duration::from_millis(100);
+/// Successful enumerations in a row that must miss an open device before it counts as lost.
+pub const MISSING_SCANS_FOR_LOSS: u32 = 2;
+
+/// How connection management runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConnectionSettings {
+    /// Limit of simultaneously connected devices (at least 1).
+    pub max_connected: usize,
+    /// Capacity of the command queue of each device.
+    pub command_queue: usize,
+    /// Wait for the reply of a command; beyond it the device is reported `Error`.
+    pub command_timeout: Duration,
+    /// Wait for a device to open.
+    pub open_timeout: Duration,
+    /// Interval of the status snapshots and of the status probe of an open device.
+    pub status_interval: Duration,
+    /// Longest real-time wait of a worker between two checks of its clock and its stream.
+    pub poll_interval: Duration,
+    /// Samples per block of the drain consumer.
+    pub drain_block_samples: usize,
+    /// Read timeout of the drain consumer.
+    pub read_timeout: Duration,
+    /// Reconnection policy of a device without a stored entry.
+    pub reconnect: ReconnectPolicy,
+}
+
+impl ConnectionSettings {
+    /// Settings from the `sdr` section: the limit of connected devices; the rest is fixed.
+    #[must_use]
+    pub fn from_config(sdr: &Sdr) -> Self {
+        Self {
+            max_connected: usize::try_from(sdr.max_connected_devices)
+                .unwrap_or(DEFAULT_MAX_CONNECTED)
+                .max(1),
+            ..Self::default()
+        }
+    }
+
+    fn bounded(self) -> Self {
+        Self {
+            max_connected: self.max_connected.max(1),
+            command_queue: self.command_queue.max(1),
+            status_interval: self.status_interval.max(MIN_STATUS_INTERVAL),
+            poll_interval: self.poll_interval.max(Duration::from_millis(1)),
+            reconnect: self.reconnect.bounded(),
+            ..self
+        }
+    }
+}
+
+impl Default for ConnectionSettings {
+    fn default() -> Self {
+        Self {
+            max_connected: DEFAULT_MAX_CONNECTED,
+            command_queue: DEFAULT_COMMAND_QUEUE,
+            command_timeout: DEFAULT_COMMAND_TIMEOUT,
+            open_timeout: DEFAULT_OPEN_TIMEOUT,
+            status_interval: DEFAULT_STATUS_INTERVAL,
+            poll_interval: DEFAULT_POLL_INTERVAL,
+            drain_block_samples: DEFAULT_DRAIN_BLOCK_SAMPLES,
+            read_timeout: DEFAULT_READ_TIMEOUT,
+            reconnect: ReconnectPolicy::default(),
+        }
+    }
+}
+
+/// What is stored for one device in the `sdr` section.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoredDevice {
+    /// Connect the device when the application starts.
+    pub connect_at_startup: bool,
+    /// Reconnection policy of the device.
+    pub reconnect: ReconnectPolicy,
+    /// Last settings applied, re-applied when the device opens (Bias-T always off).
+    pub settings: Option<DeviceSettings>,
+}
+
+/// Where connection management keeps its per-device entries. The application's implementation
+/// is [`crate::ConfigDeviceStore`], over `swr-config`.
+pub trait DeviceStore: Send + Sync + std::fmt::Debug {
+    /// The entry of a device, when it has one.
+    fn device(&self, id: &DeviceId) -> Option<StoredDevice>;
+
+    /// Devices to connect at startup.
+    fn startup_devices(&self) -> Vec<DeviceId>;
+
+    /// Records the settings applied to a device (Bias-T is never stored on). Failures are logged
+    /// by the store; the device keeps working.
+    fn save_settings(&self, id: &DeviceId, settings: &DeviceSettings);
+}
+
+type Reply<T> = SyncSender<Result<T, ConnectionError>>;
+
+/// Who reads the stream.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Consumer {
+    Drain,
+    Lease,
+}
+
+/// A command to a device worker.
+enum Command {
+    Configure(DeviceSettings, Reply<DeviceSettings>),
+    SetFrequency(Hertz, Reply<Hertz>),
+    SetSampleRate(SamplesPerSecond, Reply<SamplesPerSecond>),
+    SetBandwidth(Option<Hertz>, Reply<Option<Hertz>>),
+    SetGain(GainMode, Reply<GainMode>),
+    SetAgc(AgcSetting, Reply<AgcSetting>),
+    SetBiasTee(bool, Reply<bool>),
+    StartStream(Consumer, Reply<Option<StreamLease>>),
+    StopStream(Reply<()>),
+    Capabilities(Reply<Capabilities>),
+    Status(Reply<DeviceStatus>),
+    Disconnect(Reply<()>),
+    /// Something changed (lease released, reader ended): check now.
+    Wake,
+    Shutdown,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// State of a device shared by its worker and the callers.
+#[derive(Debug)]
+struct Shared {
+    state: Mutex<SharedState>,
+    counters: Arc<DrainCounters>,
+}
+
+#[derive(Debug, Clone)]
+struct SharedState {
+    state: DeviceState,
+    settings: Option<DeviceSettings>,
+    attempts: u32,
+    snapshot: Option<Arc<StatusSnapshot>>,
+}
+
+/// Set once by a worker when it has released everything.
+#[derive(Debug, Default)]
+struct Done {
+    done: Mutex<bool>,
+    signal: Condvar,
+}
+
+impl Done {
+    fn set(&self) {
+        *lock(&self.done) = true;
+        self.signal.notify_all();
+    }
+
+    fn wait_until(&self, deadline: Instant) -> bool {
+        let mut done = lock(&self.done);
+        while !*done {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            done = self
+                .signal
+                .wait_timeout(done, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        true
+    }
+}
+
+#[derive(Debug)]
+struct WorkerHandle {
+    generation: u64,
+    commands: SyncSender<Command>,
+    done: Arc<Done>,
+}
+
+/// A device known to connection management: owned while it has a worker; `Lost` or `Failed`
+/// without one.
+#[derive(Debug)]
+struct Slot {
+    shared: Arc<Shared>,
+    worker: Option<WorkerHandle>,
+}
+
+struct Inner {
+    devices: DeviceManager,
+    settings: ConnectionSettings,
+    clock: Arc<dyn Clock>,
+    store: Option<Arc<dyn DeviceStore>>,
+    events: EventBus<ConnectionEvent>,
+    snapshots: EventBus<Arc<StatusSnapshot>>,
+    table: Mutex<HashMap<DeviceId, Slot>>,
+    closing: AtomicBool,
+    generations: AtomicU64,
+}
+
+/// Connection management over a [`DeviceManager`]. Cloning shares it.
+#[derive(Clone)]
+pub struct ConnectionManager {
+    inner: Arc<Inner>,
+}
+
+impl std::fmt::Debug for ConnectionManager {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConnectionManager")
+            .field("settings", &self.inner.settings)
+            .field("devices", &lock(&self.inner.table).len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl ConnectionManager {
+    /// Connection management of the devices `devices` lists, with the system clock.
+    #[must_use]
+    pub fn new(
+        devices: DeviceManager,
+        settings: ConnectionSettings,
+        store: Option<Arc<dyn DeviceStore>>,
+    ) -> Self {
+        Self::with_clock(devices, settings, store, Arc::new(SystemClock::new()))
+    }
+
+    /// The same with the given clock (tests drive reconnection and snapshots with a
+    /// [`crate::ManualClock`]).
+    #[must_use]
+    pub fn with_clock(
+        devices: DeviceManager,
+        settings: ConnectionSettings,
+        store: Option<Arc<dyn DeviceStore>>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                devices,
+                settings: settings.bounded(),
+                clock,
+                store,
+                events: EventBus::new(),
+                snapshots: EventBus::new(),
+                table: Mutex::new(HashMap::new()),
+                closing: AtomicBool::new(false),
+                generations: AtomicU64::new(0),
+            }),
+        }
+    }
+
+    /// The device list this manager connects from.
+    #[must_use]
+    pub fn devices(&self) -> &DeviceManager {
+        &self.inner.devices
+    }
+
+    /// The settings the manager runs with.
+    #[must_use]
+    pub fn settings(&self) -> ConnectionSettings {
+        self.inner.settings
+    }
+
+    /// The bus of state changes, settings changes and reconnection attempts.
+    #[must_use]
+    pub fn events(&self) -> &EventBus<ConnectionEvent> {
+        &self.inner.events
+    }
+
+    /// The bus of status snapshots, published by each owned device at the status interval.
+    #[must_use]
+    pub fn snapshots(&self) -> &EventBus<Arc<StatusSnapshot>> {
+        &self.inner.snapshots
+    }
+
+    /// Life-cycle state of a device: its own when the manager knows it, `Detected` when it is only
+    /// listed, `None` when it is neither.
+    #[must_use]
+    pub fn state(&self, id: &DeviceId) -> Option<DeviceState> {
+        if let Some(slot) = lock(&self.inner.table).get(id) {
+            return Some(lock(&slot.shared.state).state.clone());
+        }
+        self.inner
+            .devices
+            .list()
+            .device(id)
+            .map(|_| DeviceState::new(Lifecycle::Detected))
+    }
+
+    /// The last status snapshot of a device the manager knows, with its current state. Never
+    /// waits for the device.
+    #[must_use]
+    pub fn status(&self, id: &DeviceId) -> Option<StatusSnapshot> {
+        let shared = Arc::clone(&lock(&self.inner.table).get(id)?.shared);
+        let state = lock(&shared.state).clone();
+        let mut snapshot = state
+            .snapshot
+            .as_deref()
+            .cloned()
+            .unwrap_or(StatusSnapshot {
+                id: id.clone(),
+                state: state.state.clone(),
+                settings: None,
+                stream: StreamStats::default(),
+                device: None,
+                reconnect_attempts: 0,
+                at: self.inner.clock.now(),
+            });
+        snapshot.state = state.state;
+        snapshot.settings = state.settings;
+        snapshot.reconnect_attempts = state.attempts;
+        snapshot.stream = StreamStats {
+            throughput: snapshot.stream.throughput,
+            ..shared.counters.stats()
+        };
+        Some(snapshot)
+    }
+
+    /// Devices stored with `connectAtStartup`.
+    #[must_use]
+    pub fn startup_devices(&self) -> Vec<DeviceId> {
+        self.inner
+            .store
+            .as_ref()
+            .map(|store| store.startup_devices())
+            .unwrap_or_default()
+    }
+
+    /// Devices the manager owns now (connecting, connected, streaming or reconnecting).
+    #[must_use]
+    pub fn connected(&self) -> Vec<DeviceId> {
+        let table = lock(&self.inner.table);
+        let mut ids: Vec<DeviceId> = table
+            .iter()
+            .filter(|(_, slot)| slot.worker.is_some())
+            .map(|(id, _)| id.clone())
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    /// `Connect`: opens a listed device and owns it. Waits until it is open (at most the open
+    /// timeout). The stored settings of the device, if any, are applied with the Bias-T off.
+    ///
+    /// # Errors
+    ///
+    /// `NotListed`, `AlreadyConnected` (a second connect), `LimitReached`, `ShuttingDown`,
+    /// `NotResponding` (the open did not finish in time; the device becomes `Connected` when it
+    /// does), or the driver's error (`sdr.device_busy`, `sdr.permission_denied`, …), which also
+    /// leaves the device `Failed` with that reason. No automatic retry follows a failed open.
+    pub fn connect(&self, id: &DeviceId) -> Result<(), ConnectionError> {
+        let inner = &self.inner;
+        if inner.closing.load(Ordering::Acquire) {
+            return Err(ConnectionError::ShuttingDown);
+        }
+        let list = inner.devices.list();
+        let entry = list.device(id).ok_or(ConnectionError::NotListed)?;
+        let stored = inner.store.as_ref().and_then(|s| s.device(id));
+        let (opened, shared) = {
+            let mut table = lock(&inner.table);
+            if table.get(id).is_some_and(|slot| slot.worker.is_some()) {
+                return Err(ConnectionError::AlreadyConnected);
+            }
+            let owned = table.values().filter(|s| s.worker.is_some()).count();
+            if owned >= inner.settings.max_connected {
+                return Err(ConnectionError::LimitReached {
+                    limit: inner.settings.max_connected,
+                });
+            }
+            let previous = table.get(id).map_or(Lifecycle::Detected, |s| {
+                lock(&s.shared.state).state.lifecycle
+            });
+            let shared = Arc::new(Shared {
+                state: Mutex::new(SharedState {
+                    state: DeviceState::new(Lifecycle::Connecting),
+                    settings: None,
+                    attempts: 0,
+                    snapshot: None,
+                }),
+                counters: Arc::new(DrainCounters::default()),
+            });
+            let generation = inner.generations.fetch_add(1, Ordering::Relaxed) + 1;
+            let (commands, receiver) = sync_channel(inner.settings.command_queue);
+            let (opened_tx, opened) = sync_channel(1);
+            let done = Arc::new(Done::default());
+            let worker = Worker {
+                inner: Arc::clone(inner),
+                id: id.clone(),
+                entry: (**entry).clone(),
+                shared: Arc::clone(&shared),
+                generation,
+                commands: receiver,
+                waker: commands.clone(),
+                device: None,
+                stream: None,
+                applied: None,
+                stored_settings: stored.as_ref().and_then(|s| s.settings.clone()),
+                policy: stored
+                    .as_ref()
+                    .map_or(inner.settings.reconnect, |s| s.reconnect.bounded()),
+                backoff: None,
+                next_snapshot: Duration::ZERO,
+                last_rate: None,
+                exit: None,
+            };
+            let worker_done = Arc::clone(&done);
+            thread::Builder::new()
+                .name(format!("swr-dev-{generation}"))
+                .spawn(move || worker.run(&opened_tx, &worker_done))
+                .map_err(|error| {
+                    sdr_log!(error, device = id.as_str(), %error, "cannot start the device worker");
+                    ConnectionError::Driver(SdrHalError::DriverUnavailable)
+                })?;
+            table.insert(
+                id.clone(),
+                Slot {
+                    shared: Arc::clone(&shared),
+                    worker: Some(WorkerHandle {
+                        generation,
+                        commands,
+                        done,
+                    }),
+                },
+            );
+            publish_state(
+                inner,
+                id,
+                previous,
+                &DeviceState::new(Lifecycle::Connecting),
+            );
+            (opened, shared)
+        };
+        match opened.recv_timeout(inner.settings.open_timeout) {
+            Ok(result) => result,
+            Err(RecvTimeoutError::Timeout) => {
+                not_responding(inner, id, &shared, Operation::Connect);
+                Err(ConnectionError::NotResponding {
+                    operation: Operation::Connect,
+                })
+            }
+            Err(RecvTimeoutError::Disconnected) => Err(ConnectionError::NotConnected),
+        }
+    }
+
+    /// `Disconnect`: stops the stream, releases the device and cancels a reconnection in
+    /// progress. A device that is not owned is forgotten (`Lost` and `Failed` become
+    /// `Detected`); disconnecting a device that is neither owned nor known succeeds.
+    ///
+    /// # Errors
+    ///
+    /// `QueueFull`, `NotResponding`.
+    pub fn disconnect(&self, id: &DeviceId) -> Result<(), ConnectionError> {
+        {
+            let mut table = lock(&self.inner.table);
+            match table.get(id) {
+                None => return Ok(()),
+                Some(slot) if slot.worker.is_none() => {
+                    if let Some(slot) = table.remove(id) {
+                        let previous = lock(&slot.shared.state).state.lifecycle;
+                        publish_state(
+                            &self.inner,
+                            id,
+                            previous,
+                            &DeviceState::new(Lifecycle::Detected),
+                        );
+                    }
+                    return Ok(());
+                }
+                Some(_) => {}
+            }
+        }
+        match self.call(id, Operation::Disconnect, Command::Disconnect) {
+            Err(ConnectionError::NotConnected) => Ok(()),
+            other => other,
+        }
+    }
+
+    /// `Configure`: applies a complete set of settings and returns those applied.
+    ///
+    /// # Errors
+    ///
+    /// The driver's error, `NotConnected`, `Reconnecting`, `QueueFull`, `NotResponding`.
+    pub fn configure(
+        &self,
+        id: &DeviceId,
+        settings: &DeviceSettings,
+    ) -> Result<DeviceSettings, ConnectionError> {
+        let settings = settings.clone();
+        self.call(id, Operation::Configure, |reply| {
+            Command::Configure(settings, reply)
+        })
+    }
+
+    /// `SetFrequency`.
+    ///
+    /// # Errors
+    ///
+    /// As [`ConnectionManager::configure`].
+    pub fn set_frequency(&self, id: &DeviceId, value: Hertz) -> Result<Hertz, ConnectionError> {
+        self.call(id, Operation::SetFrequency, |reply| {
+            Command::SetFrequency(value, reply)
+        })
+    }
+
+    /// `SetSampleRate`.
+    ///
+    /// # Errors
+    ///
+    /// As [`ConnectionManager::configure`].
+    pub fn set_sample_rate(
+        &self,
+        id: &DeviceId,
+        value: SamplesPerSecond,
+    ) -> Result<SamplesPerSecond, ConnectionError> {
+        self.call(id, Operation::SetSampleRate, |reply| {
+            Command::SetSampleRate(value, reply)
+        })
+    }
+
+    /// `SetBandwidth`.
+    ///
+    /// # Errors
+    ///
+    /// As [`ConnectionManager::configure`].
+    pub fn set_bandwidth(
+        &self,
+        id: &DeviceId,
+        value: Option<Hertz>,
+    ) -> Result<Option<Hertz>, ConnectionError> {
+        self.call(id, Operation::SetBandwidth, |reply| {
+            Command::SetBandwidth(value, reply)
+        })
+    }
+
+    /// `SetGain`.
+    ///
+    /// # Errors
+    ///
+    /// As [`ConnectionManager::configure`].
+    pub fn set_gain(&self, id: &DeviceId, value: &GainMode) -> Result<GainMode, ConnectionError> {
+        let value = value.clone();
+        self.call(id, Operation::SetGain, |reply| {
+            Command::SetGain(value, reply)
+        })
+    }
+
+    /// `SetAGC`.
+    ///
+    /// # Errors
+    ///
+    /// As [`ConnectionManager::configure`].
+    pub fn set_agc(
+        &self,
+        id: &DeviceId,
+        value: &AgcSetting,
+    ) -> Result<AgcSetting, ConnectionError> {
+        let value = value.clone();
+        self.call(id, Operation::SetAgc, |reply| Command::SetAgc(value, reply))
+    }
+
+    /// `SetBiasTee`. Connection management never switches the Bias-T on by itself: it is off
+    /// after every open and every reconnection, and never stored on (task 044 adds its policy).
+    ///
+    /// # Errors
+    ///
+    /// As [`ConnectionManager::configure`].
+    pub fn set_bias_tee(&self, id: &DeviceId, enabled: bool) -> Result<bool, ConnectionError> {
+        self.call(id, Operation::SetBiasTee, |reply| {
+            Command::SetBiasTee(enabled, reply)
+        })
+    }
+
+    /// `StartStream` with the built-in drain consumer, which reads and discards the blocks while
+    /// keeping real counters (until the acquisition stage replaces it, task 056).
+    ///
+    /// # Errors
+    ///
+    /// `StreamBusy` (a stream runs already), the driver's error, `NotConnected`, `Reconnecting`,
+    /// `QueueFull`, `NotResponding`.
+    pub fn start_stream(&self, id: &DeviceId) -> Result<(), ConnectionError> {
+        self.call(id, Operation::StartStream, |reply| {
+            Command::StartStream(Consumer::Drain, reply)
+        })
+        .map(|_| ())
+    }
+
+    /// `StartStream` handing the stream lease to the caller, who reads it on its own dedicated
+    /// thread. Dropping the lease stops the stream.
+    ///
+    /// # Errors
+    ///
+    /// As [`ConnectionManager::start_stream`].
+    pub fn lease_stream(&self, id: &DeviceId) -> Result<StreamLease, ConnectionError> {
+        self.call(id, Operation::StartStream, |reply| {
+            Command::StartStream(Consumer::Lease, reply)
+        })?
+        .ok_or(ConnectionError::StreamBusy)
+    }
+
+    /// `StopStream`: the lease ends (its holder reads `Ended`). Succeeds when no stream runs.
+    /// While reconnecting, the stream is not resumed afterwards.
+    ///
+    /// # Errors
+    ///
+    /// `NotConnected`, `QueueFull`, `NotResponding`.
+    pub fn stop_stream(&self, id: &DeviceId) -> Result<(), ConnectionError> {
+        self.call(id, Operation::StopStream, Command::StopStream)
+    }
+
+    /// `GetCapabilities`.
+    ///
+    /// # Errors
+    ///
+    /// `NotConnected`, `Reconnecting`, `QueueFull`, `NotResponding`.
+    pub fn capabilities(&self, id: &DeviceId) -> Result<Capabilities, ConnectionError> {
+        self.call(id, Operation::GetCapabilities, Command::Capabilities)
+    }
+
+    /// `GetDeviceStatus` from the driver, through the worker.
+    ///
+    /// # Errors
+    ///
+    /// `NotConnected`, `Reconnecting`, `QueueFull`, `NotResponding`.
+    pub fn device_status(&self, id: &DeviceId) -> Result<DeviceStatus, ConnectionError> {
+        self.call(id, Operation::GetDeviceStatus, Command::Status)
+    }
+
+    /// Stops every stream and releases every device, waiting at most `timeout` in total. After
+    /// it, Connect is refused. A worker blocked in a driver call is not waited for beyond the
+    /// timeout; it is logged.
+    pub fn shutdown(&self, timeout: Duration) {
+        self.inner.closing.store(true, Ordering::Release);
+        let workers: Vec<(DeviceId, SyncSender<Command>, Arc<Done>)> = lock(&self.inner.table)
+            .iter()
+            .filter_map(|(id, slot)| {
+                let worker = slot.worker.as_ref()?;
+                Some((
+                    id.clone(),
+                    worker.commands.clone(),
+                    Arc::clone(&worker.done),
+                ))
+            })
+            .collect();
+        for (_, commands, _) in &workers {
+            // A full queue is fine: the worker sees the closing flag at its next wake.
+            let _ = commands.try_send(Command::Shutdown);
+        }
+        let deadline = Instant::now() + timeout;
+        for (id, _, done) in workers {
+            if !done.wait_until(deadline) {
+                sdr_log!(
+                    warn,
+                    device = id.as_str(),
+                    "the device worker did not stop in time"
+                );
+            }
+        }
+    }
+
+    /// Sends a command to the worker of `id` and waits for the reply.
+    fn call<T>(
+        &self,
+        id: &DeviceId,
+        operation: Operation,
+        make: impl FnOnce(Reply<T>) -> Command,
+    ) -> Result<T, ConnectionError> {
+        let inner = &self.inner;
+        if inner.closing.load(Ordering::Acquire) {
+            return Err(ConnectionError::ShuttingDown);
+        }
+        let (commands, shared) = {
+            let table = lock(&inner.table);
+            let slot = table.get(id).ok_or(ConnectionError::NotConnected)?;
+            let worker = slot.worker.as_ref().ok_or(ConnectionError::NotConnected)?;
+            (worker.commands.clone(), Arc::clone(&slot.shared))
+        };
+        let (reply, answer) = sync_channel(1);
+        match commands.try_send(make(reply)) {
+            Ok(()) => {}
+            Err(TrySendError::Full(_)) => return Err(ConnectionError::QueueFull),
+            Err(TrySendError::Disconnected(_)) => return Err(ConnectionError::NotConnected),
+        }
+        match answer.recv_timeout(inner.settings.command_timeout) {
+            Ok(result) => result,
+            Err(RecvTimeoutError::Timeout) => {
+                not_responding(inner, id, &shared, operation);
+                Err(ConnectionError::NotResponding { operation })
+            }
+            Err(RecvTimeoutError::Disconnected) => Err(ConnectionError::NotConnected),
+        }
+    }
+}
+
+/// Publishes and logs a change of life-cycle state.
+fn publish_state(inner: &Inner, id: &DeviceId, previous: Lifecycle, current: &DeviceState) {
+    if previous == current.lifecycle {
+        return;
+    }
+    debug_assert!(
+        previous.can_become(current.lifecycle),
+        "{previous} -> {}",
+        current.lifecycle
+    );
+    let standard = current.standard();
+    if let Some(reason) = &current.reason {
+        sdr_log!(
+            warn,
+            device = id.as_str(),
+            from = previous.as_str(),
+            to = current.lifecycle.as_str(),
+            state = standard.name(),
+            code = reason.code(),
+            "device state: {}",
+            reason.message()
+        );
+    } else {
+        sdr_log!(
+            info,
+            device = id.as_str(),
+            from = previous.as_str(),
+            to = current.lifecycle.as_str(),
+            state = standard.name(),
+            "device state"
+        );
+    }
+    inner.events.publish(ConnectionEvent::StateChanged {
+        id: id.clone(),
+        previous,
+        current: current.clone(),
+    });
+}
+
+/// Sets the shared state and publishes the change, under the state lock so that changes are
+/// published in the order they are made.
+fn set_state(inner: &Inner, id: &DeviceId, shared: &Shared, state: &DeviceState) {
+    let mut current = lock(&shared.state);
+    let previous = current.state.lifecycle;
+    current.state = state.clone();
+    publish_state(inner, id, previous, state);
+}
+
+/// A command did not get its reply in time: the device is reported `Error` until its worker
+/// answers again.
+fn not_responding(inner: &Inner, id: &DeviceId, shared: &Shared, operation: Operation) {
+    let mut current = lock(&shared.state);
+    if matches!(
+        current.state.lifecycle,
+        Lifecycle::Connecting | Lifecycle::Connected | Lifecycle::Streaming
+    ) {
+        let previous = current.state.lifecycle;
+        let state = DeviceState::with_reason(
+            Lifecycle::Failed,
+            StateReason::new(
+                NOT_RESPONDING_CODE,
+                format!("The SDR device did not complete {operation} in time."),
+            ),
+        );
+        current.state = state.clone();
+        publish_state(inner, id, previous, &state);
+    }
+}
+
+fn reason_of(error: &SdrHalError) -> StateReason {
+    StateReason::new(error.code(), error.to_string())
+}
+
+/// How a worker ends.
+enum Exit {
+    /// Disconnected by the operator, or shutdown: the device is `Detected`.
+    Released(Option<Reply<()>>),
+    /// Lost with reconnection off.
+    Lost(StateReason),
+    /// The open failed.
+    OpenFailed(StateReason),
+}
+
+/// A running stream: its lease and, for the built-in consumer, the drain thread.
+struct ActiveStream {
+    lease: Arc<LeaseShared>,
+    drain: Option<JoinHandle<()>>,
+}
+
+/// The worker of one device: the only thread that calls its control operations.
+struct Worker {
+    inner: Arc<Inner>,
+    id: DeviceId,
+    entry: DeviceEntry,
+    shared: Arc<Shared>,
+    generation: u64,
+    commands: Receiver<Command>,
+    waker: SyncSender<Command>,
+    device: Option<Box<dyn Device>>,
+    stream: Option<ActiveStream>,
+    applied: Option<DeviceSettings>,
+    stored_settings: Option<DeviceSettings>,
+    policy: ReconnectPolicy,
+    backoff: Option<Backoff>,
+    next_snapshot: Duration,
+    last_rate: Option<(Duration, u64)>,
+    exit: Option<Exit>,
+}
+
+/// The settings re-applied after an open: the last ones, Bias-T off.
+fn reapplied(settings: &DeviceSettings) -> DeviceSettings {
+    DeviceSettings {
+        bias_tee: false,
+        ..settings.clone()
+    }
+}
+
+impl Worker {
+    fn run(mut self, opened: &SyncSender<Result<(), ConnectionError>>, done: &Done) {
+        // The caller may have given up waiting: a failed send changes nothing, the state says
+        // the rest. The state is final before the caller learns the result.
+        match self.open_first() {
+            Ok(()) => {
+                let _ = opened.try_send(Ok(()));
+                self.serve();
+                self.finish();
+            }
+            Err(error) => {
+                let reason = match &error {
+                    ConnectionError::Driver(e) => reason_of(e),
+                    other => StateReason::new(other.code(), other.to_string()),
+                };
+                self.exit = Some(Exit::OpenFailed(reason));
+                self.finish();
+                let _ = opened.try_send(Err(error));
+            }
+        }
+        done.set();
+    }
+
+    fn now(&self) -> Duration {
+        self.inner.clock.now()
+    }
+
+    fn set(&self, state: &DeviceState) {
+        set_state(&self.inner, &self.id, &self.shared, state);
+    }
+
+    /// Where the worker really is.
+    fn actual(&self) -> Lifecycle {
+        match (&self.device, &self.stream, &self.backoff) {
+            (Some(_), Some(_), _) => Lifecycle::Streaming,
+            (Some(_), None, _) => Lifecycle::Connected,
+            (None, _, Some(_)) => Lifecycle::Reconnecting,
+            (None, _, None) => Lifecycle::Connecting,
+        }
+    }
+
+    fn open(&self, entry: &DeviceEntry) -> Result<Box<dyn Device>, ConnectionError> {
+        let connect = self
+            .inner
+            .devices
+            .connector(entry.descriptor.driver)
+            .ok_or(ConnectionError::Driver(SdrHalError::DriverUnavailable))?;
+        Ok(connect(&entry.descriptor)?)
+    }
+
+    fn open_first(&mut self) -> Result<(), ConnectionError> {
+        let mut device = self.open(&self.entry.clone())?;
+        self.inner.devices.set_usage(&self.id, Usage::Open);
+        if let Some(settings) = self.stored_settings.take() {
+            match device.configure(&reapplied(&settings)) {
+                Ok(applied) => self.applied = Some(applied),
+                Err(error) => sdr_log!(
+                    warn,
+                    device = self.id.as_str(),
+                    code = error.code(),
+                    "the stored settings were not applied: {error}"
+                ),
+            }
+        }
+        self.device = Some(device);
+        self.next_snapshot = self.now();
+        self.set(&DeviceState::new(Lifecycle::Connected));
+        self.settings_changed(false);
+        Ok(())
+    }
+
+    fn serve(&mut self) {
+        while self.exit.is_none() {
+            if self.inner.closing.load(Ordering::Acquire) {
+                self.exit = Some(Exit::Released(None));
+                break;
+            }
+            let wait = self
+                .next_deadline()
+                .saturating_sub(self.now())
+                .clamp(Duration::from_millis(1), self.inner.settings.poll_interval);
+            match self.commands.recv_timeout(wait) {
+                Ok(Command::Shutdown) | Err(RecvTimeoutError::Disconnected) => {
+                    self.exit = Some(Exit::Released(None));
+                }
+                Ok(Command::Disconnect(reply)) => self.exit = Some(Exit::Released(Some(reply))),
+                Ok(command) => {
+                    self.handle(command);
+                    self.settle();
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            if self.exit.is_none() {
+                self.tick();
+            }
+        }
+    }
+
+    fn next_deadline(&self) -> Duration {
+        match &self.backoff {
+            Some(backoff) => backoff.due().min(self.next_snapshot),
+            None => self.next_snapshot,
+        }
+    }
+
+    /// After a command: a device reported `Error` because a call was late is back where the
+    /// worker really is.
+    fn settle(&self) {
+        if self.exit.is_some() {
+            return;
+        }
+        let current = lock(&self.shared.state).state.clone();
+        if current.lifecycle == Lifecycle::Failed
+            && current
+                .reason
+                .as_ref()
+                .is_some_and(|r| r.code() == NOT_RESPONDING_CODE)
+        {
+            self.set(&DeviceState::new(self.actual()));
+        }
+    }
+
+    fn handle(&mut self, command: Command) {
+        match command {
+            Command::Configure(settings, reply) => {
+                let result = self.control(|d| d.configure(&settings));
+                self.reply_setting(&reply, result);
+            }
+            Command::SetFrequency(value, reply) => {
+                let result = self.control(|d| d.set_frequency(value));
+                self.reply_setting(&reply, result);
+            }
+            Command::SetSampleRate(value, reply) => {
+                let result = self.control(|d| d.set_sample_rate(value));
+                self.reply_setting(&reply, result);
+            }
+            Command::SetBandwidth(value, reply) => {
+                let result = self.control(|d| d.set_bandwidth(value));
+                self.reply_setting(&reply, result);
+            }
+            Command::SetGain(value, reply) => {
+                let result = self.control(|d| d.set_gain(&value));
+                self.reply_setting(&reply, result);
+            }
+            Command::SetAgc(value, reply) => {
+                let result = self.control(|d| d.set_agc(&value));
+                self.reply_setting(&reply, result);
+            }
+            Command::SetBiasTee(value, reply) => {
+                let result = self.control(|d| d.set_bias_tee(value));
+                self.reply_setting(&reply, result);
+            }
+            Command::StartStream(consumer, reply) => {
+                let result = self.start_stream(consumer);
+                let _ = reply.try_send(result);
+            }
+            Command::StopStream(reply) => {
+                self.stop_stream();
+                let _ = reply.try_send(Ok(()));
+            }
+            Command::Capabilities(reply) => {
+                let result = self.control(|d| Ok(d.capabilities().clone()));
+                let _ = reply.try_send(result);
+            }
+            Command::Status(reply) => {
+                let result = self.control(|d| Ok(d.status()));
+                let _ = reply.try_send(result);
+            }
+            // A wake only leads to the checks of `tick`; Disconnect and Shutdown end `serve`.
+            Command::Wake | Command::Disconnect(_) | Command::Shutdown => {}
+        }
+    }
+
+    /// Runs a control call on the open device. A `Disconnected` error starts the loss handling.
+    fn control<T>(
+        &mut self,
+        call: impl FnOnce(&mut dyn Device) -> Result<T, SdrHalError>,
+    ) -> Result<T, ConnectionError> {
+        let Some(device) = self.device.as_deref_mut() else {
+            return Err(ConnectionError::Reconnecting);
+        };
+        match call(device) {
+            Ok(value) => Ok(value),
+            Err(SdrHalError::Disconnected) => {
+                self.lost(reason_of(&SdrHalError::Disconnected));
+                Err(ConnectionError::Driver(SdrHalError::Disconnected))
+            }
+            Err(error) => Err(ConnectionError::Driver(error)),
+        }
+    }
+
+    /// Replies to a setting command; on success, records and publishes the settings applied.
+    fn reply_setting<T>(&mut self, reply: &Reply<T>, result: Result<T, ConnectionError>) {
+        let ok = result.is_ok();
+        let _ = reply.try_send(result);
+        if ok {
+            self.applied = self.device.as_ref().and_then(|d| d.status().applied);
+            self.settings_changed(true);
+        }
+    }
+
+    /// Publishes the settings applied and, when `persist`, stores them.
+    fn settings_changed(&self, persist: bool) {
+        let Some(applied) = &self.applied else {
+            return;
+        };
+        lock(&self.shared.state).settings = Some(applied.clone());
+        self.inner.events.publish(ConnectionEvent::SettingsChanged {
+            id: self.id.clone(),
+            settings: Arc::new(applied.clone()),
+        });
+        if persist && let Some(store) = &self.inner.store {
+            store.save_settings(&self.id, &reapplied(applied));
+        }
+    }
+
+    fn start_stream(&mut self, consumer: Consumer) -> Result<Option<StreamLease>, ConnectionError> {
+        if self.stream.is_some() {
+            return Err(ConnectionError::StreamBusy);
+        }
+        let reader = self.control(|d| d.start_stream())?;
+        let format = reader.format();
+        let waker = self.waker.clone();
+        let lease_shared = LeaseShared::new(
+            reader,
+            Box::new(move || {
+                let _ = waker.try_send(Command::Wake);
+            }),
+        );
+        let lease = StreamLease::new(self.id.clone(), Arc::clone(&lease_shared));
+        let (drain, handed) = match consumer {
+            Consumer::Lease => (None, Some(lease)),
+            Consumer::Drain => {
+                let settings = &self.inner.settings;
+                match spawn_drain(
+                    format!("swr-drain-{}", self.generation),
+                    lease,
+                    format,
+                    settings.drain_block_samples,
+                    settings.read_timeout,
+                    Arc::clone(&self.shared.counters),
+                ) {
+                    Ok(handle) => (Some(handle), None),
+                    Err(error) => {
+                        lease_shared.end();
+                        if let Some(device) = self.device.as_mut() {
+                            let _ = device.stop_stream();
+                        }
+                        sdr_log!(error, device = self.id.as_str(), %error, "cannot start the drain consumer");
+                        return Err(ConnectionError::Driver(SdrHalError::LibraryError {
+                            operation: Operation::StartStream,
+                            code: "thread_spawn",
+                            context: error.to_string(),
+                        }));
+                    }
+                }
+            }
+        };
+        self.stream = Some(ActiveStream {
+            lease: lease_shared,
+            drain,
+        });
+        self.inner.devices.set_usage(&self.id, Usage::Streaming);
+        self.set(&DeviceState::new(Lifecycle::Streaming));
+        Ok(handed)
+    }
+
+    /// Stops the stream for good: the lease ends first, so its holder sees the end as final.
+    fn stop_stream(&mut self) {
+        let Some(stream) = self.stream.take() else {
+            return;
+        };
+        stream.lease.end();
+        if let Some(device) = self.device.as_mut() {
+            if let Err(error) = device.stop_stream() {
+                sdr_log!(
+                    warn,
+                    device = self.id.as_str(),
+                    code = error.code(),
+                    "stop stream: {error}"
+                );
+            }
+            self.inner.devices.set_usage(&self.id, Usage::Open);
+        }
+        if let Some(drain) = stream.drain {
+            // The drain ends at its next read; a panic of it was reported by the hook.
+            let _ = drain.join();
+        }
+        if self.device.is_some() {
+            self.set(&DeviceState::new(Lifecycle::Connected));
+        }
+    }
+
+    fn tick(&mut self) {
+        let now = self.now();
+        let mut lost: Option<StateReason> = None;
+        let (released, cause) = match &self.stream {
+            Some(stream) if stream.lease.is_released() => (true, None),
+            Some(stream) if self.device.is_some() => (false, stream.lease.take_cause()),
+            _ => (false, None),
+        };
+        if released {
+            self.stop_stream();
+        } else if let Some(cause) = cause {
+            lost = Some(self.stream_end_reason(cause));
+        }
+        if lost.is_none()
+            && self.device.is_some()
+            && self.inner.devices.missing_scans(&self.id) >= MISSING_SCANS_FOR_LOSS
+        {
+            lost = Some(StateReason::new(
+                ABSENT_CODE,
+                "The SDR device is no longer reported by its driver.",
+            ));
+        }
+        if let Some(reason) = lost {
+            self.lost(reason);
+        }
+        if now >= self.next_snapshot {
+            self.next_snapshot = now.saturating_add(self.inner.settings.status_interval);
+            let status = self.device.as_ref().map(|d| d.status());
+            if let Some(status) = &status
+                && status.connection == ConnectionState::Lost
+            {
+                self.lost(reason_of(
+                    status
+                        .last_error
+                        .as_ref()
+                        .unwrap_or(&SdrHalError::Disconnected),
+                ));
+            }
+            let status = if self.device.is_some() { status } else { None };
+            self.publish_snapshot(now, status);
+        }
+        if self.exit.is_none() && self.backoff.is_some_and(|b| b.is_due(now)) {
+            self.attempt(now);
+        }
+    }
+
+    /// Why the reader ended without being stopped: from the driver's status when it knows.
+    fn stream_end_reason(&self, cause: StreamError) -> StateReason {
+        let status = self.device.as_ref().map(|d| d.status());
+        match (cause, status) {
+            (_, Some(status)) if status.connection == ConnectionState::Lost => reason_of(
+                status
+                    .last_error
+                    .as_ref()
+                    .unwrap_or(&SdrHalError::Disconnected),
+            ),
+            (StreamError::Disconnected, _) => reason_of(&SdrHalError::Disconnected),
+            (
+                _,
+                Some(DeviceStatus {
+                    last_error: Some(error),
+                    ..
+                }),
+            ) => reason_of(&error),
+            _ => StateReason::new(
+                crate::error::STREAM_FAILED_CODE,
+                "The stream of the SDR device ended unexpectedly.",
+            ),
+        }
+    }
+
+    /// The device was lost: release it, keep the lease for a resumption, and reconnect when the
+    /// policy says so.
+    fn lost(&mut self, reason: StateReason) {
+        if let Some(mut device) = self.device.take() {
+            // Releasing a lost unit may fail; it is released anyway.
+            let _ = device.disconnect();
+        }
+        if let Some(stream) = &self.stream {
+            let _ = stream.lease.take_cause();
+        }
+        self.inner.devices.set_usage(&self.id, Usage::Closed);
+        let _ = self.inner.devices.request_rescan();
+        if self.policy.enabled {
+            self.backoff = Some(Backoff::start(self.policy, self.now()));
+            lock(&self.shared.state).attempts = 0;
+            self.set(&DeviceState::with_reason(Lifecycle::Reconnecting, reason));
+        } else {
+            self.exit = Some(Exit::Lost(reason));
+        }
+    }
+
+    /// One reconnection attempt.
+    fn attempt(&mut self, now: Duration) {
+        let Some(mut backoff) = self.backoff else {
+            return;
+        };
+        let attempt = backoff.attempted();
+        lock(&self.shared.state).attempts = attempt;
+        let failure = match reconnect::find(&self.entry, &self.inner.devices.list()) {
+            Candidate::Absent => Some(StateReason::new(
+                ABSENT_CODE,
+                "The SDR device is not present.",
+            )),
+            Candidate::Ambiguous => Some(StateReason::new(
+                AMBIGUOUS_CODE,
+                "A device is present but it cannot be told apart from another one.",
+            )),
+            Candidate::Found(entry) => self.reopen(entry).err().map(|e| match e {
+                ConnectionError::Driver(error) => reason_of(&error),
+                other => StateReason::new(other.code(), other.to_string()),
+            }),
+        };
+        match failure {
+            None => {
+                self.backoff = None;
+                self.inner
+                    .events
+                    .publish(ConnectionEvent::ReconnectAttempt {
+                        id: self.id.clone(),
+                        attempt,
+                        failure: None,
+                        next_in: None,
+                    });
+                self.set(&DeviceState::new(self.actual()));
+                self.settings_changed(false);
+            }
+            Some(reason) => {
+                let next = backoff.failed(now);
+                self.backoff = Some(backoff);
+                if attempt == 1 || attempt.is_power_of_two() {
+                    sdr_log!(
+                        info,
+                        device = self.id.as_str(),
+                        attempt,
+                        code = reason.code(),
+                        next_in_ms = u64::try_from(next.as_millis()).unwrap_or(u64::MAX),
+                        "reconnection attempt failed"
+                    );
+                }
+                self.inner
+                    .events
+                    .publish(ConnectionEvent::ReconnectAttempt {
+                        id: self.id.clone(),
+                        attempt,
+                        failure: Some(reason),
+                        next_in: Some(next),
+                    });
+                let _ = self.inner.devices.request_rescan();
+            }
+        }
+    }
+
+    /// Opens the device again, re-applies the last settings (Bias-T off) and resumes the stream
+    /// when it was running.
+    fn reopen(&mut self, entry: DeviceEntry) -> Result<(), ConnectionError> {
+        let mut device = self.open(&entry)?;
+        if let Some(settings) = &self.applied {
+            self.applied = Some(device.configure(&reapplied(settings))?);
+        }
+        if let Some(stream) = &self.stream {
+            let reader = device.start_stream()?;
+            stream.lease.resume(reader);
+            self.inner.devices.set_usage(&self.id, Usage::Streaming);
+        } else {
+            self.inner.devices.set_usage(&self.id, Usage::Open);
+        }
+        self.entry = entry;
+        self.device = Some(device);
+        Ok(())
+    }
+
+    fn publish_snapshot(&mut self, now: Duration, device: Option<DeviceStatus>) {
+        let mut stream = self.shared.counters.stats();
+        if let Some((at, samples)) = self.last_rate {
+            let elapsed = now.saturating_sub(at).as_secs_f64();
+            if elapsed > 0.0 {
+                #[allow(clippy::cast_precision_loss)] // a rate, not a count
+                let delta = stream.samples.saturating_sub(samples) as f64;
+                stream.throughput = Some(delta / elapsed);
+            }
+        }
+        self.last_rate = Some((now, stream.samples));
+        let snapshot = {
+            let mut shared = lock(&self.shared.state);
+            let snapshot = Arc::new(StatusSnapshot {
+                id: self.id.clone(),
+                state: shared.state.clone(),
+                settings: self.applied.clone(),
+                stream,
+                device,
+                reconnect_attempts: shared.attempts,
+                at: now,
+            });
+            shared.snapshot = Some(Arc::clone(&snapshot));
+            snapshot
+        };
+        self.inner.snapshots.publish(snapshot);
+    }
+
+    /// Releases everything and leaves the device in its final state.
+    fn finish(&mut self) {
+        if let Some(stream) = self.stream.take() {
+            stream.lease.end();
+            if let Some(device) = self.device.as_mut() {
+                let _ = device.stop_stream();
+            }
+            if let Some(drain) = stream.drain {
+                let _ = drain.join();
+            }
+        }
+        if let Some(mut device) = self.device.take()
+            && let Err(error) = device.disconnect()
+        {
+            sdr_log!(
+                warn,
+                device = self.id.as_str(),
+                code = error.code(),
+                "disconnect: {error}"
+            );
+        }
+        self.inner.devices.set_usage(&self.id, Usage::Closed);
+        let (state, reply) = match self.exit.take() {
+            Some(Exit::Lost(reason)) => (DeviceState::with_reason(Lifecycle::Lost, reason), None),
+            Some(Exit::OpenFailed(reason)) => {
+                (DeviceState::with_reason(Lifecycle::Failed, reason), None)
+            }
+            Some(Exit::Released(reply)) => (DeviceState::new(Lifecycle::Detected), reply),
+            None => (DeviceState::new(Lifecycle::Detected), None),
+        };
+        {
+            let mut table = lock(&self.inner.table);
+            let mine = table.get(&self.id).is_some_and(|slot| {
+                slot.worker
+                    .as_ref()
+                    .is_some_and(|w| w.generation == self.generation)
+            });
+            if mine {
+                let detected = state.lifecycle == Lifecycle::Detected;
+                if let Some(slot) = table.get_mut(&self.id) {
+                    slot.worker = None;
+                }
+                self.set(&state);
+                // A released device is known from the list again.
+                if detected {
+                    table.remove(&self.id);
+                }
+            }
+        }
+        if let Some(reply) = reply {
+            let _ = reply.try_send(Ok(()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_are_kept_inside_their_limits() {
+        let settings = ConnectionSettings {
+            max_connected: 0,
+            command_queue: 0,
+            status_interval: Duration::ZERO,
+            poll_interval: Duration::ZERO,
+            ..ConnectionSettings::default()
+        }
+        .bounded();
+        assert_eq!(settings.max_connected, 1);
+        assert_eq!(settings.command_queue, 1);
+        assert_eq!(settings.status_interval, MIN_STATUS_INTERVAL);
+        assert!(settings.poll_interval > Duration::ZERO);
+    }
+
+    #[test]
+    fn the_limit_comes_from_the_section() {
+        let mut sdr = Sdr::default();
+        assert_eq!(ConnectionSettings::from_config(&sdr).max_connected, 1);
+        sdr.max_connected_devices = 3;
+        assert_eq!(ConnectionSettings::from_config(&sdr).max_connected, 3);
+    }
+
+    #[test]
+    fn reapplied_settings_never_switch_the_bias_tee_on() {
+        let settings = DeviceSettings {
+            frequency: Hertz(100_000_000),
+            sample_rate: SamplesPerSecond(1_000_000),
+            bandwidth: None,
+            gain: GainMode::Stages(Vec::new()),
+            agc: AgcSetting::Off,
+            bias_tee: true,
+            format: swr_core::SampleFormat::Cu8,
+            device_settings: Vec::new(),
+        };
+        assert!(!reapplied(&settings).bias_tee);
+    }
+}

@@ -141,6 +141,17 @@ describe('the field model', () => {
     expect(fromDraft(byKey('network.allowUnauthenticatedRemote'), false)).toEqual({ ok: true, value: false });
   });
 
+  it('edits the SDR device entries as a JSON object', () => {
+    const devices = field('sdr.devices', { type: 'sdrDevices' }, { default: {}, restartRequired: false });
+    const entries = { 'airspy:sn:A1': { connectAtStartup: true } };
+    expect(toDraft(devices, entries)).toBe(JSON.stringify(entries, null, 2));
+    expect(toDraft(devices, undefined)).toBe('{}');
+    expect(fromDraft(devices, JSON.stringify(entries))).toEqual({ ok: true, value: entries });
+    expect(fromDraft(devices, '  ')).toEqual({ ok: true, value: {} });
+    expect(fromDraft(devices, '[1]')).toEqual({ ok: false, reason: 'badJson' });
+    expect(fromDraft(devices, '{"a":')).toEqual({ ok: false, reason: 'badJson' });
+  });
+
   it('compares plain JSON values', () => {
     expect(sameValue({ a: [1] }, { a: [1] })).toBe(true);
     expect(sameValue(1, '1')).toBe(false);

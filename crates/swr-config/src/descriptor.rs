@@ -8,7 +8,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::schema::{
-    InterfaceLanguage, LogLevel, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, Settings,
+    InterfaceLanguage, LogLevel, MAX_DEVICE_ENTRIES, MAX_DEVICE_ID_BYTES, MAX_IDENTIFIER_BYTES,
+    MAX_SATELLITE_ENTRIES, Settings,
 };
 
 /// Type of an option's value.
@@ -44,6 +45,10 @@ pub enum FieldKind {
     /// Corrected transmission frequencies of satellite profiles: an object whose keys are
     /// `<profile id>/<transmission id>` and whose values are frequencies in hertz.
     SatelliteFrequencyOverrides,
+    /// SDR device entries: an object whose keys are device identifiers and whose values are
+    /// objects (`connectAtStartup`, `reconnect`, `settings`); shape and limits in
+    /// `docs/operations/configuration.md`. Written by the device manager as settings are applied.
+    SdrDevices,
 }
 
 impl FieldKind {
@@ -52,7 +57,10 @@ impl FieldKind {
     pub const fn is_map(self) -> bool {
         matches!(
             self,
-            Self::ProfileOverrides | Self::SatelliteSelection | Self::SatelliteFrequencyOverrides
+            Self::ProfileOverrides
+                | Self::SatelliteSelection
+                | Self::SatelliteFrequencyOverrides
+                | Self::SdrDevices
         )
     }
 }
@@ -232,6 +240,26 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read by the device manager when it starts. The limits are those of
+        // `MAX_CONNECTED_DEVICES` (checked by a test).
+        minimum: Some(1),
+        maximum: Some(8),
+        ..Spec::new(
+            "sdr.maxConnectedDevices",
+            FieldKind::Integer,
+            "config.sdr.maxConnectedDevices",
+        )
+    },
+    Spec {
+        // Read when a device connects; the device manager writes the applied settings here.
+        restart_required: false,
+        max_items: Some(MAX_DEVICE_ENTRIES),
+        max_length: Some(MAX_DEVICE_ID_BYTES),
+        // Settings and reconnection policy of the receivers.
+        affects_reception: true,
+        ..Spec::new("sdr.devices", FieldKind::SdrDevices, "config.sdr.devices")
+    },
+    Spec {
         // Read when a pipeline is assembled; the selection screen applies it at once.
         restart_required: false,
         max_items: Some(MAX_SATELLITE_ENTRIES),
@@ -399,6 +427,19 @@ mod tests {
         );
         assert_eq!(interval.unit, Some("s"));
         assert_eq!(field("sdr.simulatedDevicesEnabled").unwrap().default, false);
+        let limit = field("sdr.maxConnectedDevices").unwrap();
+        assert_eq!(
+            limit.default,
+            Value::from(crate::DEFAULT_MAX_CONNECTED_DEVICES)
+        );
+        assert_eq!(
+            limit.maximum,
+            i64::try_from(crate::MAX_CONNECTED_DEVICES).ok()
+        );
+        let devices = field("sdr.devices").unwrap();
+        assert_eq!(devices.default, serde_json::json!({}));
+        assert!(!devices.restart_required);
+        assert_eq!(devices.max_items, Some(crate::MAX_DEVICE_ENTRIES));
         assert!(field("nonexistent.key").is_none());
     }
 

@@ -25,8 +25,14 @@ pub use satellites::{
     MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ, Satellites,
     is_identifier, override_key, split_override_key,
 };
+pub(crate) use sdr::devices_from_value;
 pub use sdr::{
-    DEFAULT_SCAN_INTERVAL_SECONDS, MAX_SCAN_INTERVAL_SECONDS, MIN_SCAN_INTERVAL_SECONDS, Sdr,
+    DEFAULT_MAX_CONNECTED_DEVICES, DEFAULT_RECONNECT_INITIAL_MS, DEFAULT_RECONNECT_MAX_MS,
+    DEFAULT_SCAN_INTERVAL_SECONDS, MAX_CONNECTED_DEVICES, MAX_DEVICE_ENTRIES, MAX_DEVICE_ID_BYTES,
+    MAX_DEVICE_SETTINGS, MAX_RECONNECT_INTERVAL_MS, MAX_SCAN_INTERVAL_SECONDS,
+    MAX_SETTING_NAME_BYTES, MIN_RECONNECT_INTERVAL_MS, MIN_SCAN_INTERVAL_SECONDS, Real,
+    SAMPLE_FORMATS, Sdr, SdrDevice, SdrDeviceSettings, SdrGain, SdrReconnect, SdrSettingValue,
+    SdrStageGain,
 };
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments
@@ -260,7 +266,12 @@ mod tests {
             } else if *section == Section::Satellites {
                 serde_json::json!({ "selection": {}, "frequencyOverrides": {} })
             } else if *section == Section::Sdr {
-                serde_json::json!({ "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false })
+                serde_json::json!({
+                    "scanIntervalSeconds": 3,
+                    "simulatedDevicesEnabled": false,
+                    "maxConnectedDevices": 1,
+                    "devices": {}
+                })
             } else {
                 serde_json::json!({})
             };

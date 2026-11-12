@@ -226,7 +226,8 @@
     "conflictText": "Outra pessoa salvou uma alteração depois que esta página foi carregada. Nada foi salvo. Carregue a configuração atual e faça a alteração de novo.",
     "reload": "Carregar a configuração atual",
     "badSelection": "Escreva um pipeline=perfil por linha, com os dois nomes em letras minúsculas, dígitos e hífens.",
-    "badFrequency": "Escreva um perfil/transmissão=hertz por linha, com um número inteiro de hertz."
+    "badFrequency": "Escreva um perfil/transmissão=hertz por linha, com um número inteiro de hertz.",
+    "badJson": "Escreva um objeto JSON, como {}."
   },
   "configLabel": {
     "general": {
@@ -238,7 +239,9 @@
     },
     "sdr": {
       "scanIntervalSeconds": "Intervalo de busca de dispositivos",
-      "simulatedDevicesEnabled": "Mostrar dispositivos simulados"
+      "simulatedDevicesEnabled": "Mostrar dispositivos simulados",
+      "maxConnectedDevices": "Máximo de dispositivos conectados",
+      "devices": "Entradas de dispositivos"
     },
     "network": {
       "listenAddress": "Endereço de escuta",
@@ -265,7 +268,9 @@
     },
     "sdr": {
       "scanIntervalSeconds": "Com que frequência os receptores são procurados para detectar dispositivos conectados e removidos, em segundos.",
-      "simulatedDevicesEnabled": "Lista o receptor simulado para demonstração e testes. Seus dados são sempre marcados como simulados."
+      "simulatedDevicesEnabled": "Lista o receptor simulado para demonstração e testes. Seus dados são sempre marcados como simulados.",
+      "maxConnectedDevices": "Quantos receptores podem estar conectados ao mesmo tempo.",
+      "devices": "Uma entrada por receptor, pelo identificador do dispositivo: conectar na inicialização, reconexão automática e as últimas configurações aplicadas (gravadas pela aplicação quando as configurações mudam), em JSON."
     },
     "network": {
       "listenAddress": "O endereço em que a interface web escuta. Um endereço local a mantém restrita a este computador.",

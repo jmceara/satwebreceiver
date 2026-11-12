@@ -34,12 +34,16 @@ pub use persistence::{
     Outcome, RECOVERED_STATE_CODE, RecordedError, RecoveryRecord, WriteStep, open,
 };
 pub use schema::{
-    Antenna, DEFAULT_DATA_DIR, DEFAULT_PORT, DEFAULT_SCAN_INTERVAL_SECONDS, General, Images,
-    Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES,
-    MAX_SATELLITE_ENTRIES, MAX_SCAN_INTERVAL_SECONDS, MIN_FREQUENCY_HZ, MIN_SCAN_INTERVAL_SECONDS,
-    Monitoring, Network, Pipelines, Plugins, Processing, SCHEMA_VERSION, SCHEMA_VERSION_KEY,
-    Satellites, Sdr, Section, Security, Settings, Storage, is_identifier, override_key,
-    split_override_key,
+    Antenna, DEFAULT_DATA_DIR, DEFAULT_MAX_CONNECTED_DEVICES, DEFAULT_PORT,
+    DEFAULT_RECONNECT_INITIAL_MS, DEFAULT_RECONNECT_MAX_MS, DEFAULT_SCAN_INTERVAL_SECONDS, General,
+    Images, Interface, InterfaceLanguage, LogLevel, MAX_CONNECTED_DEVICES, MAX_DEVICE_ENTRIES,
+    MAX_DEVICE_ID_BYTES, MAX_DEVICE_SETTINGS, MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES,
+    MAX_RECONNECT_INTERVAL_MS, MAX_SATELLITE_ENTRIES, MAX_SCAN_INTERVAL_SECONDS,
+    MAX_SETTING_NAME_BYTES, MIN_FREQUENCY_HZ, MIN_RECONNECT_INTERVAL_MS, MIN_SCAN_INTERVAL_SECONDS,
+    Monitoring, Network, Pipelines, Plugins, Processing, Real, SAMPLE_FORMATS, SCHEMA_VERSION,
+    SCHEMA_VERSION_KEY, Satellites, Sdr, SdrDevice, SdrDeviceSettings, SdrGain, SdrReconnect,
+    SdrSettingValue, SdrStageGain, Section, Security, Settings, Storage, is_identifier,
+    override_key, split_override_key,
 };
 pub use settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
 pub use validation::{

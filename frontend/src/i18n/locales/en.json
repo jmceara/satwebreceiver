@@ -226,7 +226,8 @@
     "conflictText": "Someone else saved a change after this page was loaded. Nothing was saved. Load the current configuration and make your change again.",
     "reload": "Load the current configuration",
     "badSelection": "Write one pipeline=profile per line, with both names in lowercase letters, digits and hyphens.",
-    "badFrequency": "Write one profile/transmission=hertz per line, with a whole number of hertz."
+    "badFrequency": "Write one profile/transmission=hertz per line, with a whole number of hertz.",
+    "badJson": "Write a JSON object, such as {}."
   },
   "configLabel": {
     "general": {
@@ -238,7 +239,9 @@
     },
     "sdr": {
       "scanIntervalSeconds": "Device scan interval",
-      "simulatedDevicesEnabled": "Show simulated devices"
+      "simulatedDevicesEnabled": "Show simulated devices",
+      "maxConnectedDevices": "Connected devices at most",
+      "devices": "Device entries"
     },
     "network": {
       "listenAddress": "Listen address",
@@ -265,7 +268,9 @@
     },
     "sdr": {
       "scanIntervalSeconds": "How often the receivers are searched for plugged and removed devices, in seconds.",
-      "simulatedDevicesEnabled": "Lists the simulated receiver for demonstration and tests. Its data is always marked as simulated."
+      "simulatedDevicesEnabled": "Lists the simulated receiver for demonstration and tests. Its data is always marked as simulated.",
+      "maxConnectedDevices": "How many receivers may be connected at the same time.",
+      "devices": "One entry per receiver, by device identifier: connect at startup, automatic reconnection and the last settings applied (written by the application as settings change), as JSON."
     },
     "network": {
       "listenAddress": "The address the web interface listens on. A local address keeps it private to this computer.",

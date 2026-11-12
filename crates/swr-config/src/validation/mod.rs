@@ -14,6 +14,7 @@ mod cross_field;
 mod errors;
 mod fields;
 mod registry;
+mod sdr;
 mod structural;
 
 use std::path::PathBuf;

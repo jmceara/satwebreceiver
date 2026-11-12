@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `sdr` section: how the device manager discovers receivers (task 037). The options of each
-//! receiver are added by the tasks that open and configure devices.
+//! `sdr` section: how the device manager discovers receivers (task 037) and connects them
+//! (task 038): the limit of connected devices and one entry per device (connect at startup,
+//! reconnection policy, last applied settings).
 
-use serde::Serialize;
+use std::collections::BTreeMap;
+
+use serde::{Serialize, Serializer};
+use serde_json::{Map, Value};
 
 /// Default interval between two automatic device scans, in seconds.
 pub const DEFAULT_SCAN_INTERVAL_SECONDS: u64 = 3;
@@ -11,6 +15,28 @@ pub const DEFAULT_SCAN_INTERVAL_SECONDS: u64 = 3;
 pub const MIN_SCAN_INTERVAL_SECONDS: u64 = 1;
 /// Longest accepted scan interval, in seconds.
 pub const MAX_SCAN_INTERVAL_SECONDS: u64 = 60;
+/// Default limit of simultaneously connected devices.
+pub const DEFAULT_MAX_CONNECTED_DEVICES: u64 = 1;
+/// Highest accepted limit of simultaneously connected devices.
+pub const MAX_CONNECTED_DEVICES: u64 = 8;
+/// Most device entries in `sdr.devices`.
+pub const MAX_DEVICE_ENTRIES: usize = 64;
+/// Longest device identifier accepted as a key of `sdr.devices`, in bytes.
+pub const MAX_DEVICE_ID_BYTES: usize = 256;
+/// Shortest reconnection interval, in milliseconds.
+pub const MIN_RECONNECT_INTERVAL_MS: u64 = 100;
+/// Longest reconnection interval, in milliseconds.
+pub const MAX_RECONNECT_INTERVAL_MS: u64 = 600_000;
+/// Default first reconnection interval, in milliseconds.
+pub const DEFAULT_RECONNECT_INITIAL_MS: u64 = 1_000;
+/// Default longest reconnection interval, in milliseconds.
+pub const DEFAULT_RECONNECT_MAX_MS: u64 = 30_000;
+/// Most device-specific settings stored for one device.
+pub const MAX_DEVICE_SETTINGS: usize = 64;
+/// Longest stage, preset, AGC mode or setting name, and longest choice, in bytes.
+pub const MAX_SETTING_NAME_BYTES: usize = 64;
+/// Sample formats accepted in stored settings.
+pub const SAMPLE_FORMATS: &[&str] = &["cu8", "cs16", "cf32"];
 
 /// `sdr` section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -22,6 +48,10 @@ pub struct Sdr {
     /// Whether the units of the simulated driver are listed (demonstration and tests). Off by
     /// default: a simulated unit is never shown unless the operator asks for it.
     pub simulated_devices_enabled: bool,
+    /// Limit of simultaneously connected devices (1 to [`MAX_CONNECTED_DEVICES`]).
+    pub max_connected_devices: u64,
+    /// One entry per device identifier (`<driver>:sn:<serial>` or `<driver>:path:<path>`).
+    pub devices: BTreeMap<String, SdrDevice>,
 }
 
 impl Default for Sdr {
@@ -29,7 +59,246 @@ impl Default for Sdr {
         Self {
             scan_interval_seconds: DEFAULT_SCAN_INTERVAL_SECONDS,
             simulated_devices_enabled: false,
+            max_connected_devices: DEFAULT_MAX_CONNECTED_DEVICES,
+            devices: BTreeMap::new(),
         }
+    }
+}
+
+/// The entry of one device.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SdrDevice {
+    /// Connect the device when the application starts (once it is listed).
+    pub connect_at_startup: bool,
+    /// Automatic reconnection after an unexpected disconnection.
+    pub reconnect: SdrReconnect,
+    /// Last settings applied, re-applied when the device opens; `null` until the first one. The
+    /// Bias-T is never stored: it stays off until its own policy exists.
+    pub settings: Option<SdrDeviceSettings>,
+}
+
+/// Reconnection policy of one device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SdrReconnect {
+    /// Whether the device is reconnected automatically.
+    pub enabled: bool,
+    /// Wait before the first attempt, in milliseconds; doubled after each failure.
+    pub initial_interval_ms: u64,
+    /// Longest wait between two attempts, in milliseconds (not below the initial one).
+    pub max_interval_ms: u64,
+}
+
+impl Default for SdrReconnect {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            initial_interval_ms: DEFAULT_RECONNECT_INITIAL_MS,
+            max_interval_ms: DEFAULT_RECONNECT_MAX_MS,
+        }
+    }
+}
+
+/// A finite real number, compared by its bits so that the document keeps `Eq`.
+#[derive(Debug, Clone, Copy)]
+pub struct Real(pub f64);
+
+impl PartialEq for Real {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.to_bits() == other.0.to_bits()
+    }
+}
+
+impl Eq for Real {}
+
+impl Serialize for Real {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f64(self.0)
+    }
+}
+
+/// Settings applied to a device, as stored. Values are those of the SDR-HAL device contract
+/// (`docs/modules/swr-sdr-hal.md#types`); the device decides what it accepts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SdrDeviceSettings {
+    /// Center frequency, in hertz.
+    pub frequency_hz: u64,
+    /// Sample rate, in samples per second.
+    pub sample_rate: u64,
+    /// Analog bandwidth in hertz; `null` lets the driver choose.
+    pub bandwidth_hz: Option<u64>,
+    /// Gain.
+    pub gain: SdrGain,
+    /// AGC mode; `null` is off.
+    pub agc: Option<String>,
+    /// Sample format of the stream: `cu8`, `cs16` or `cf32`.
+    pub format: String,
+    /// Device-specific settings by key.
+    pub device_settings: BTreeMap<String, SdrSettingValue>,
+}
+
+/// Stored gain: `{"mode": "overall", "db": …}`, `{"mode": "stages", "stages": […]}` or
+/// `{"mode": "preset", "name": …, "index": …}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "mode")]
+pub enum SdrGain {
+    /// One overall gain in decibels.
+    Overall {
+        /// Gain in decibels.
+        db: Real,
+    },
+    /// Named stages.
+    Stages {
+        /// Level of each stage.
+        stages: Vec<SdrStageGain>,
+    },
+    /// A preset at an index.
+    Preset {
+        /// Preset name.
+        name: String,
+        /// Position in the preset.
+        index: u32,
+    },
+}
+
+/// Level of one stage: `{"stage": …, "db": …}` or `{"stage": …, "index": …}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SdrStageGain {
+    /// Stage name.
+    pub stage: String,
+    /// Level in decibels, or `None` for an index.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub db: Option<Real>,
+    /// Level as an index, or `None` for decibels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index: Option<u32>,
+}
+
+/// Value of a device-specific setting: `true`/`false`, an integer, a real or a choice text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum SdrSettingValue {
+    /// On or off.
+    Bool(bool),
+    /// A whole number.
+    Integer(i64),
+    /// A real number (written with a decimal point).
+    Float(Real),
+    /// One of the choices of the setting.
+    Choice(String),
+}
+
+/// The entries of `sdr.devices` from a value that passed validation; `None` when it does not have
+/// the expected shape.
+pub(crate) fn devices_from_value(value: &Value) -> Option<BTreeMap<String, SdrDevice>> {
+    value
+        .as_object()?
+        .iter()
+        .map(|(id, entry)| Some((id.clone(), device_from_value(entry.as_object()?)?)))
+        .collect()
+}
+
+fn device_from_value(entry: &Map<String, Value>) -> Option<SdrDevice> {
+    let defaults = SdrReconnect::default();
+    let reconnect = match entry.get("reconnect") {
+        None => defaults,
+        Some(value) => {
+            let object = value.as_object()?;
+            let number = |key: &str, default: u64| match object.get(key) {
+                None => Some(default),
+                Some(v) => v.as_u64(),
+            };
+            SdrReconnect {
+                enabled: match object.get("enabled") {
+                    None => defaults.enabled,
+                    Some(v) => v.as_bool()?,
+                },
+                initial_interval_ms: number("initialIntervalMs", defaults.initial_interval_ms)?,
+                max_interval_ms: number("maxIntervalMs", defaults.max_interval_ms)?,
+            }
+        }
+    };
+    let settings = match entry.get("settings") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(settings_from_value(value.as_object()?)?),
+    };
+    Some(SdrDevice {
+        connect_at_startup: match entry.get("connectAtStartup") {
+            None => false,
+            Some(v) => v.as_bool()?,
+        },
+        reconnect,
+        settings,
+    })
+}
+
+fn settings_from_value(object: &Map<String, Value>) -> Option<SdrDeviceSettings> {
+    let device_settings = match object.get("deviceSettings") {
+        None => BTreeMap::new(),
+        Some(value) => value
+            .as_object()?
+            .iter()
+            .map(|(key, value)| Some((key.clone(), setting_from_value(value)?)))
+            .collect::<Option<_>>()?,
+    };
+    Some(SdrDeviceSettings {
+        frequency_hz: object.get("frequencyHz")?.as_u64()?,
+        sample_rate: object.get("sampleRate")?.as_u64()?,
+        bandwidth_hz: match object.get("bandwidthHz") {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(v.as_u64()?),
+        },
+        gain: gain_from_value(object.get("gain")?.as_object()?)?,
+        agc: match object.get("agc") {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(v.as_str()?.to_owned()),
+        },
+        format: object.get("format")?.as_str()?.to_owned(),
+        device_settings,
+    })
+}
+
+fn u32_of(value: &Value) -> Option<u32> {
+    u32::try_from(value.as_u64()?).ok()
+}
+
+fn gain_from_value(object: &Map<String, Value>) -> Option<SdrGain> {
+    match object.get("mode")?.as_str()? {
+        "overall" => Some(SdrGain::Overall {
+            db: Real(object.get("db")?.as_f64()?),
+        }),
+        "stages" => Some(SdrGain::Stages {
+            stages: object
+                .get("stages")?
+                .as_array()?
+                .iter()
+                .map(|stage| {
+                    let stage = stage.as_object()?;
+                    Some(SdrStageGain {
+                        stage: stage.get("stage")?.as_str()?.to_owned(),
+                        db: stage.get("db").and_then(Value::as_f64).map(Real),
+                        index: stage.get("index").and_then(u32_of),
+                    })
+                })
+                .collect::<Option<_>>()?,
+        }),
+        "preset" => Some(SdrGain::Preset {
+            name: object.get("name")?.as_str()?.to_owned(),
+            index: u32_of(object.get("index")?)?,
+        }),
+        _ => None,
+    }
+}
+
+fn setting_from_value(value: &Value) -> Option<SdrSettingValue> {
+    match value {
+        Value::Bool(b) => Some(SdrSettingValue::Bool(*b)),
+        Value::Number(n) if n.is_f64() => Some(SdrSettingValue::Float(Real(n.as_f64()?))),
+        Value::Number(n) => Some(SdrSettingValue::Integer(n.as_i64()?)),
+        Value::String(s) => Some(SdrSettingValue::Choice(s.clone())),
+        _ => None,
     }
 }
 
@@ -41,11 +310,68 @@ mod tests {
     fn the_section_is_written_in_camel_case_with_its_defaults() {
         assert_eq!(
             serde_json::to_value(Sdr::default()).unwrap(),
-            serde_json::json!({ "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false })
+            serde_json::json!({
+                "scanIntervalSeconds": 3,
+                "simulatedDevicesEnabled": false,
+                "maxConnectedDevices": 1,
+                "devices": {}
+            })
         );
         assert!(
             (MIN_SCAN_INTERVAL_SECONDS..=MAX_SCAN_INTERVAL_SECONDS)
                 .contains(&DEFAULT_SCAN_INTERVAL_SECONDS)
         );
+    }
+
+    #[test]
+    fn a_device_entry_round_trips() {
+        let entry = SdrDevice {
+            connect_at_startup: true,
+            reconnect: SdrReconnect::default(),
+            settings: Some(SdrDeviceSettings {
+                frequency_hz: 1_694_100_000,
+                sample_rate: 3_000_000,
+                bandwidth_hz: None,
+                gain: SdrGain::Stages {
+                    stages: vec![
+                        SdrStageGain {
+                            stage: "lna".to_owned(),
+                            db: Some(Real(10.5)),
+                            index: None,
+                        },
+                        SdrStageGain {
+                            stage: "mixer".to_owned(),
+                            db: None,
+                            index: Some(3),
+                        },
+                    ],
+                },
+                agc: None,
+                format: "cs16".to_owned(),
+                device_settings: BTreeMap::from([
+                    ("packing".to_owned(), SdrSettingValue::Bool(true)),
+                    ("level".to_owned(), SdrSettingValue::Integer(2)),
+                    ("ratio".to_owned(), SdrSettingValue::Float(Real(1.0))),
+                    ("mode".to_owned(), SdrSettingValue::Choice("a".to_owned())),
+                ]),
+            }),
+        };
+        let devices = BTreeMap::from([("airspy:sn:A1".to_owned(), entry)]);
+        let value = serde_json::to_value(&devices).unwrap();
+        assert_eq!(value["airspy:sn:A1"]["settings"]["gain"]["mode"], "stages");
+        assert_eq!(devices_from_value(&value), Some(devices));
+        let preset = SdrGain::Preset {
+            name: "linearity".to_owned(),
+            index: 7,
+        };
+        let value = serde_json::to_value(&preset).unwrap();
+        assert_eq!(gain_from_value(value.as_object().unwrap()), Some(preset));
+    }
+
+    #[test]
+    fn missing_entry_options_take_their_defaults() {
+        let value = serde_json::json!({ "rtlsdr:path:1-2": {} });
+        let devices = devices_from_value(&value).unwrap();
+        assert_eq!(devices["rtlsdr:path:1-2"], SdrDevice::default());
     }
 }

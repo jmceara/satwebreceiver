@@ -149,7 +149,7 @@ loading:
 
 `fields()` (and `field(key)`) return a `FieldDescriptor` per option, in schema order: `key`, `kind`
 (`boolean`, `integer`, `path`, `enumeration` with its values, `ipAddress`, `networkList`,
-`hostNameList`, `satelliteSelection` (object of pipeline identifier to profile identifier), `satelliteFrequencyOverrides` (object of `<profile>/<transmission>` to hertz; `FieldKind::is_map` tells the kinds that are objects edited as a whole), `profileOverrides`: an object of profile parameters whose keys, units and limits are
+`hostNameList`, `satelliteSelection` (object of pipeline identifier to profile identifier), `satelliteFrequencyOverrides` (object of `<profile>/<transmission>` to hertz), `sdrDevices` (object of device identifier to device entry; `FieldKind::is_map` tells the kinds that are objects edited as a whole), `profileOverrides`: an object of profile parameters whose keys, units and limits are
 those of `swr_core::Parameter`, reported with the profile by `GET /api/v1/system/platform`), `default` (taken from `Settings::default()`), `minimum`, `maximum`, `maxLength`,
 `maxItems`, `unit`, `restartRequired`, `affectsReception`, `environment` and `descriptionKey`
 (`config.<section>.<option>`, translated by the interface in task 034). Serializable as JSON
@@ -291,6 +291,20 @@ descriptors are `restartRequired: false` and `affectsReception: true`. Tests: `t
 defaults: the schema version stays 1. The loader reads them from the file only (no environment variable);
 the validation checks the type and the limits from the descriptors. Both are `restartRequired` (read when the
 manager starts) and do not affect reception. Tests: `tests/loader.rs`, `tests/validation.rs`.
+
+Task 038 adds `sdr.maxConnectedDevices` (`u64`, 1–8, default 1, `restartRequired`) and `sdr.devices`
+(`BTreeMap<String, SdrDevice>`, at most `MAX_DEVICE_ENTRIES` = 64, `restartRequired: false`,
+`affectsReception: true`): `SdrDevice { connect_at_startup, reconnect: SdrReconnect { enabled,
+initial_interval_ms, max_interval_ms }, settings: Option<SdrDeviceSettings> }`. `SdrDeviceSettings` mirrors the
+device contract's settings without depending on `swr-sdr-hal` (frequency, sample rate, optional bandwidth,
+`SdrGain` overall/stages/preset, optional AGC mode, format text, device-specific `SdrSettingValue`s) and never
+holds the Bias-T. Real numbers are `Real(f64)`, compared by their bits so that `Settings` stays `Eq`. Rules
+(`src/validation/sdr.rs`): the key has the form of a device identifier, unknown options are refused,
+required settings, types and limits, `maxIntervalMs` not below `initialIntervalMs`; problems are reported at
+`sdr.devices.<id>.<option>`. The loader and the typed builder share `devices_from_value`. Additive: the
+schema version stays 1. Shape and limits for the operator:
+[configuration.md](../operations/configuration.md#sdr-device-entries). The device manager writes the entries
+through `ConfigManager::apply` ([swr-device.md](swr-device.md#persistence)).
 
 ## Configuration screen support (task 034)
 

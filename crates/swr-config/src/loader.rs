@@ -359,6 +359,12 @@ fn load_sdr(
     let simulated = section
         .and_then(|s| s.get("simulatedDevicesEnabled"))
         .and_then(Value::as_bool);
+    let max_connected = section
+        .and_then(|s| s.get("maxConnectedDevices"))
+        .and_then(Value::as_u64);
+    let devices = section
+        .and_then(|s| s.get("devices"))
+        .and_then(crate::schema::devices_from_value);
     let origin = |present: bool| {
         if present {
             Origin::File
@@ -368,9 +374,13 @@ fn load_sdr(
     };
     origins.push(("sdr.scanIntervalSeconds", origin(interval.is_some())));
     origins.push(("sdr.simulatedDevicesEnabled", origin(simulated.is_some())));
+    origins.push(("sdr.maxConnectedDevices", origin(max_connected.is_some())));
+    origins.push(("sdr.devices", origin(devices.is_some())));
     Sdr {
         scan_interval_seconds: interval.unwrap_or(defaults.scan_interval_seconds),
         simulated_devices_enabled: simulated.unwrap_or(defaults.simulated_devices_enabled),
+        max_connected_devices: max_connected.unwrap_or(defaults.max_connected_devices),
+        devices: devices.unwrap_or_default(),
     }
 }
 

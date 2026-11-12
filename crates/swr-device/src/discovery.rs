@@ -19,7 +19,7 @@ use swr_sdr_hal::{DeviceDescriptor, DriverId, SdrHalError};
 
 use crate::events::DeviceEvent;
 use crate::identity::{DeviceEntry, DeviceId, identify, merge_alternatives};
-use crate::source::{DiscoveryResult, DriverSource, Worker, WorkerReply};
+use crate::source::{ConnectFn, DiscoveryResult, DriverSource, Worker, WorkerReply};
 
 /// Time limit of one scan when none is configured.
 pub const DEFAULT_SCAN_TIMEOUT: Duration = Duration::from_secs(10);
@@ -153,8 +153,12 @@ struct Inner {
     list: Mutex<Arc<DeviceList>>,
     scanner: Mutex<Scanner>,
     usage: Mutex<HashMap<DeviceId, Usage>>,
+    /// Open devices that the last successful enumerations of their driver did not report, with
+    /// the number of such enumerations in a row.
+    missing: Mutex<HashMap<DeviceId, u32>>,
     events: EventBus<DeviceEvent>,
     commands: Mutex<Option<SyncSender<Command>>>,
+    connectors: HashMap<DriverId, ConnectFn>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -170,6 +174,10 @@ impl DeviceManager {
         settings: DiscoverySettings,
         events: EventBus<DeviceEvent>,
     ) -> Self {
+        let connectors = sources
+            .iter()
+            .filter_map(|source| Some((source.id(), source.connector()?)))
+            .collect();
         let scanner = Scanner::new(sources, settings);
         let list = DeviceList {
             revision: 0,
@@ -183,8 +191,10 @@ impl DeviceManager {
                 list: Mutex::new(Arc::new(list)),
                 scanner: Mutex::new(scanner),
                 usage: Mutex::new(HashMap::new()),
+                missing: Mutex::new(HashMap::new()),
                 events,
                 commands: Mutex::new(None),
+                connectors,
             }),
         }
     }
@@ -218,11 +228,22 @@ impl DeviceManager {
     /// whose enumeration is not safe while streaming are not scanned.
     pub fn set_usage(&self, id: &DeviceId, usage: Usage) {
         let mut map = lock(&self.inner.usage);
-        if usage == Usage::Closed {
-            map.remove(id);
+        let previous = if usage == Usage::Closed {
+            map.remove(id)
         } else {
-            map.insert(id.clone(), usage);
+            map.insert(id.clone(), usage)
+        };
+        if previous.is_none() || usage == Usage::Closed {
+            lock(&self.inner.missing).remove(id);
         }
+    }
+
+    /// For an open device: how many successful enumerations of its driver in a row did not report
+    /// it (0 when the last one did, or when none ran since it was opened). Connection management
+    /// treats a device missing from two of them as lost.
+    #[must_use]
+    pub fn missing_scans(&self, id: &DeviceId) -> u32 {
+        lock(&self.inner.missing).get(id).copied().unwrap_or(0)
     }
 
     /// Scans now on the calling thread, after any scan in progress (scans never overlap), and
@@ -233,6 +254,16 @@ impl DeviceManager {
         let usage = lock(&self.inner.usage).clone();
         let previous = self.list();
         let outcome = scanner.scan(&previous, &usage);
+        {
+            let mut missing = lock(&self.inner.missing);
+            for (id, reported) in &outcome.open_reported {
+                if *reported {
+                    missing.remove(id);
+                } else {
+                    *missing.entry(id.clone()).or_default() += 1;
+                }
+            }
+        }
         let mut report = ScanReport {
             revision: previous.revision,
             ..ScanReport::default()
@@ -271,6 +302,21 @@ impl DeviceManager {
             },
             None => false,
         }
+    }
+
+    /// Connect of a driver; `None` when the driver has no entry point. Used only by connection
+    /// management, on a device worker thread.
+    pub(crate) fn connector(&self, driver: DriverId) -> Option<ConnectFn> {
+        self.inner.connectors.get(&driver).cloned()
+    }
+
+    /// Usage recorded for a device (`Closed` when none).
+    #[must_use]
+    pub fn usage(&self, id: &DeviceId) -> Usage {
+        lock(&self.inner.usage)
+            .get(id)
+            .copied()
+            .unwrap_or(Usage::Closed)
     }
 
     /// Installs the command queue of the discovery thread (`None` when it could not start).
@@ -316,6 +362,9 @@ struct Outcome {
     devices: Vec<Arc<DeviceEntry>>,
     drivers: Vec<DriverStatus>,
     events: Vec<DeviceEvent>,
+    /// Open devices whose driver was enumerated successfully in this scan, and whether it
+    /// reported them.
+    open_reported: Vec<(DeviceId, bool)>,
 }
 
 /// State of one driver between scans.
@@ -326,6 +375,8 @@ struct Slot {
     known: Vec<DeviceEntry>,
     state: StandardState,
     postponed: bool,
+    /// Whether the driver was enumerated successfully in the last scan.
+    enumerated: bool,
 }
 
 /// What happened to a driver in one scan.
@@ -362,6 +413,7 @@ impl Scanner {
                 worker: None,
                 known: Vec::new(),
                 postponed: false,
+                enumerated: false,
             })
             .collect();
         Self {
@@ -449,6 +501,18 @@ impl Scanner {
             .flat_map(|s| s.known.iter().cloned())
             .collect();
         let merged = merge_alternatives(all, |d| alternatives.contains(&d));
+        let enumerated: HashSet<DriverId> = self
+            .slots
+            .iter()
+            .filter(|s| s.enumerated)
+            .map(|s| s.source.id())
+            .collect();
+        let open_reported: Vec<(DeviceId, bool)> = previous
+            .devices
+            .iter()
+            .filter(|d| usage.contains_key(&d.id) && enumerated.contains(&d.descriptor.driver))
+            .map(|d| (d.id.clone(), merged.iter().any(|m| m.id == d.id)))
+            .collect();
 
         let previous_by_id: HashMap<&DeviceId, &Arc<DeviceEntry>> =
             previous.devices.iter().map(|d| (&d.id, d)).collect();
@@ -508,6 +572,7 @@ impl Scanner {
             devices,
             drivers,
             events,
+            open_reported,
         }
     }
 }
@@ -583,6 +648,7 @@ fn apply(slot: &mut Slot, step: Step, settings: &DiscoverySettings) {
     let previous_state = slot.state.clone();
     let previous_postponed = slot.postponed;
     slot.postponed = matches!(step, Step::Postponed);
+    slot.enumerated = matches!(step, Step::Done(Ok(_)));
     match step {
         Step::Skipped => {
             slot.known.clear();

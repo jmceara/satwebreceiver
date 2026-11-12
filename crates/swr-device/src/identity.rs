@@ -33,6 +33,22 @@ impl DeviceId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// An identifier read back from text (a configuration key, an API path): `None` unless it has
+    /// the form `<driver>:sn:<text>` or `<driver>:path:<text>` of a known driver, with only the
+    /// bytes an identifier contains.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let (driver, rest) = text.split_once(':')?;
+        DriverId::ALL.iter().find(|d| d.as_str() == driver)?;
+        let (kind, value) = rest.split_once(':')?;
+        let valid = matches!(kind, "sn" | "path")
+            && !value.is_empty()
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'%'));
+        valid.then(|| Self(text.to_owned()))
+    }
 }
 
 impl fmt::Display for DeviceId {
@@ -151,6 +167,23 @@ pub(crate) fn merge_alternatives(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn identifiers_read_back_from_text_only_in_their_own_form() {
+        let id = identify(
+            DriverId::RtlSdr,
+            vec![unit(DriverId::RtlSdr, None, "usb:1-2")],
+        )
+        .remove(0)
+        .id;
+        assert_eq!(DeviceId::parse(id.as_str()), Some(id));
+        assert!(DeviceId::parse("simulated:sn:SIM-demo").is_some());
+        assert_eq!(DeviceId::parse("nodriver:sn:A1"), None);
+        assert_eq!(DeviceId::parse("rtlsdr:serial:A1"), None);
+        assert_eq!(DeviceId::parse("rtlsdr:sn:"), None);
+        assert_eq!(DeviceId::parse("rtlsdr:sn:a b"), None);
+        assert_eq!(DeviceId::parse("rtlsdr"), None);
+    }
 
     fn unit(driver: DriverId, serial: Option<&str>, path: &str) -> DeviceDescriptor {
         DeviceDescriptor {

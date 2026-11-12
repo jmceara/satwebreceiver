@@ -7,7 +7,10 @@ export type Draft = string | boolean;
 
 export type Parsed =
   | { readonly ok: true; readonly value: unknown }
-  | { readonly ok: false; readonly reason: 'notInteger' | 'badOverride' | 'badSelection' | 'badFrequency' };
+  | {
+      readonly ok: false;
+      readonly reason: 'notInteger' | 'badOverride' | 'badSelection' | 'badFrequency' | 'badJson';
+    };
 
 /** The option name of a key: `network.port` becomes `port`. */
 export function optionOf(field: ConfigField): string {
@@ -51,6 +54,8 @@ export function toDraft(field: ConfigField, value: unknown): Draft {
     case 'satelliteSelection':
     case 'satelliteFrequencyOverrides':
       return overrideLines(value);
+    case 'sdrDevices':
+      return JSON.stringify(value ?? {}, null, 2);
     case 'integer':
     case 'path':
     case 'enumeration':
@@ -97,6 +102,20 @@ function parseSelection(text: string): Parsed {
   return { ok: true, value: result };
 }
 
+/** A JSON object (device entries); its keys and options are checked by the server. */
+function parseObject(text: string): Parsed {
+  const trimmed = text.trim();
+  if (trimmed === '') return { ok: true, value: {} };
+  try {
+    const value: unknown = JSON.parse(trimmed);
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? { ok: true, value }
+      : { ok: false, reason: 'badJson' };
+  } catch {
+    return { ok: false, reason: 'badJson' };
+  }
+}
+
 /** `profile/transmission=hertz` lines. */
 function parseFrequencies(text: string): Parsed {
   const result: Record<string, number> = {};
@@ -131,6 +150,8 @@ export function fromDraft(field: ConfigField, draft: Draft): Parsed {
       return parseSelection(draft);
     case 'satelliteFrequencyOverrides':
       return parseFrequencies(draft);
+    case 'sdrDevices':
+      return parseObject(draft);
     case 'boolean':
     case 'path':
     case 'enumeration':

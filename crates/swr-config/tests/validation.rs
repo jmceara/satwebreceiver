@@ -1012,15 +1012,43 @@ fn satellite_options_must_be_bounded_objects() {
 fn sdr_options_are_typed_and_their_limits_reported() {
     let document = json!({
         "schemaVersion": 1,
-        "sdr": { "scanIntervalSeconds": 30, "simulatedDevicesEnabled": true }
+        "sdr": {
+            "scanIntervalSeconds": 30,
+            "simulatedDevicesEnabled": true,
+            "maxConnectedDevices": 2,
+            "devices": {
+                "airspy:sn:A1B2": {
+                    "connectAtStartup": true,
+                    "reconnect": { "enabled": false, "initialIntervalMs": 500, "maxIntervalMs": 8000 },
+                    "settings": {
+                        "frequencyHz": 1_694_100_000_u64,
+                        "sampleRate": 3_000_000,
+                        "bandwidthHz": null,
+                        "gain": { "mode": "overall", "db": 21.5 },
+                        "agc": null,
+                        "format": "cs16",
+                        "deviceSettings": { "packing": false, "ratio": 0.5 }
+                    }
+                }
+            }
+        }
     });
     let valid = validator().validate(&document).unwrap();
     assert_eq!(valid.settings.sdr.scan_interval_seconds, 30);
     assert!(valid.settings.sdr.simulated_devices_enabled);
+    assert_eq!(valid.settings.sdr.max_connected_devices, 2);
+    let entry = &valid.settings.sdr.devices["airspy:sn:A1B2"];
+    assert!(entry.connect_at_startup && !entry.reconnect.enabled);
+    assert_eq!(entry.settings.as_ref().unwrap().format, "cs16");
     assert_eq!(valid.settings.to_value().unwrap()["sdr"], document["sdr"]);
 
     let report = report_of(&json!({
-        "sdr": { "scanIntervalSeconds": 0, "simulatedDevicesEnabled": 1 }
+        "sdr": {
+            "scanIntervalSeconds": 0,
+            "simulatedDevicesEnabled": 1,
+            "maxConnectedDevices": 9,
+            "devices": { "airspy:sn:A1": { "settings": { "format": "cs16" } } }
+        }
     }));
     assert_eq!(
         code_at(&report, "sdr.scanIntervalSeconds"),
@@ -1030,4 +1058,17 @@ fn sdr_options_are_typed_and_their_limits_reported() {
         code_at(&report, "sdr.simulatedDevicesEnabled"),
         issue_code::INVALID_TYPE
     );
+    assert_eq!(
+        code_at(&report, "sdr.maxConnectedDevices"),
+        issue_code::OUT_OF_RANGE
+    );
+    assert_eq!(
+        code_at(&report, "sdr.devices.airspy:sn:A1.settings.frequencyHz"),
+        issue_code::INVALID_TYPE
+    );
+    let many: serde_json::Map<String, Value> = (0..=swr_config::MAX_DEVICE_ENTRIES)
+        .map(|i| (format!("rtlsdr:path:{i}"), json!({})))
+        .collect();
+    let report = report_of(&json!({ "sdr": { "devices": many } }));
+    assert_eq!(code_at(&report, "sdr.devices"), issue_code::TOO_MANY_ITEMS);
 }

@@ -12,12 +12,18 @@ use std::thread;
 
 use swr_core::StandardState;
 use swr_sdr_hal::contract::Operation;
-use swr_sdr_hal::{DeviceDescriptor, DriverEntry, DriverId, SdrHalError, known_drivers};
+use swr_sdr_hal::{Device, DeviceDescriptor, DriverEntry, DriverId, SdrHalError, known_drivers};
 
 /// Result of one Discovery call.
 pub(crate) type DiscoveryResult = Result<Vec<DeviceDescriptor>, SdrHalError>;
 
+/// Result of one Connect call.
+pub(crate) type ConnectResult = Result<Box<dyn Device>, SdrHalError>;
+
 type DiscoverFn = Arc<dyn Fn() -> DiscoveryResult + Send + Sync>;
+
+/// Connect of one driver, called only by connection management on a device worker thread.
+pub(crate) type ConnectFn = Arc<dyn Fn(&DeviceDescriptor) -> ConnectResult + Send + Sync>;
 
 /// A driver as the device manager sees it: identifier, registry state, Discovery and the two
 /// declarations of the registry that discovery depends on.
@@ -26,6 +32,7 @@ pub struct DriverSource {
     id: DriverId,
     state: StandardState,
     discover: Option<DiscoverFn>,
+    connect: Option<ConnectFn>,
     discovery_while_streaming: bool,
     alternative: bool,
 }
@@ -35,14 +42,20 @@ impl DriverSource {
     /// entry point (`Not Implemented`) is listed with that state and never enumerated.
     #[must_use]
     pub fn from_registry(entry: &DriverEntry) -> Self {
-        let discover = entry.entry_point().ok().map(|point| {
+        let point = entry.entry_point().ok();
+        let discover = point.map(|point| {
             let discover: DiscoverFn = Arc::new(move || point.discover());
             discover
+        });
+        let connect = point.map(|point| {
+            let connect: ConnectFn = Arc::new(move |descriptor| point.connect(descriptor));
+            connect
         });
         Self {
             id: entry.id(),
             state: entry.state(),
             discover,
+            connect,
             discovery_while_streaming: entry.info().discovery_while_streaming,
             alternative: entry.info().alternative,
         }
@@ -54,7 +67,8 @@ impl DriverSource {
         known_drivers().iter().map(Self::from_registry).collect()
     }
 
-    /// A stub driver for tests: Discovery is `discover`; the driver is `Available`.
+    /// A stub driver for tests: Discovery is `discover`; the driver is `Available`. Without
+    /// [`DriverSource::with_connect`] its units cannot be opened (`sdr.driver_unavailable`).
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn stub(
@@ -67,9 +81,26 @@ impl DriverSource {
             id,
             state: StandardState::Available,
             discover: Some(Arc::new(discover)),
+            connect: None,
             discovery_while_streaming,
             alternative,
         }
+    }
+
+    /// The stub with Connect `connect` (tests).
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn with_connect(
+        mut self,
+        connect: impl Fn(&DeviceDescriptor) -> ConnectResult + Send + Sync + 'static,
+    ) -> Self {
+        self.connect = Some(Arc::new(connect));
+        self
+    }
+
+    /// Connect of the driver; `None` when it has no entry point.
+    pub(crate) fn connector(&self) -> Option<ConnectFn> {
+        self.connect.clone()
     }
 
     /// Identifier of the driver.

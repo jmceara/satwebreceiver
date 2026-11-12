@@ -18,7 +18,10 @@ use swr_config::{
     Note, Origin, Outcome, SCHEMA_VERSION, Severity, Validator, issue_code,
 };
 use swr_core::{EventBus, Parameter, Platform, Service, ShutdownSignal, StorageThresholdCrossed};
-use swr_device::{DeviceManager, DiscoveryService, DiscoverySettings};
+use swr_device::{
+    ConfigDeviceStore, ConnectionManager, ConnectionService, ConnectionSettings, DeviceManager,
+    DiscoveryService, DiscoverySettings,
+};
 use swr_logging::LogSettings;
 use swr_monitor::{
     Category, GeneralFacts, GeneralSource, Monitor, MonitorService, MonitorSettings,
@@ -542,10 +545,19 @@ fn services(
         DiscoverySettings::from_config(&configuration.startup().sdr),
         EventBus::new(),
     );
+    // Connection events and snapshots have no subscriber until the Web API exposes them (task
+    // 159); state changes reach the log. Stopped before discovery (reverse order), so every
+    // device is released while the list still exists.
+    let connections = ConnectionManager::new(
+        devices.clone(),
+        ConnectionSettings::from_config(&configuration.startup().sdr),
+        Some(Arc::new(ConfigDeviceStore::new(Arc::clone(configuration)))),
+    );
     vec![
         Box::new(storage_log),
         Box::new(MonitorService::new(monitor.clone())),
         Box::new(DiscoveryService::new(devices)),
+        Box::new(ConnectionService::new(connections)),
         api_server(plan, platform, status, now, monitor, configuration),
     ]
 }

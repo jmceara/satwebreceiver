@@ -43,6 +43,7 @@ const PARSE_PROBLEMS = {
   badOverride: 'configuration.badOverride',
   badSelection: 'configuration.badSelection',
   badFrequency: 'configuration.badFrequency',
+  badJson: 'configuration.badJson',
 } as const satisfies Record<string, TranslationKey>;
 
 /** Kinds edited as several lines of text. */
@@ -52,6 +53,7 @@ const WIDE_KINDS: readonly string[] = [
   'profileOverrides',
   'satelliteSelection',
   'satelliteFrequencyOverrides',
+  'sdrDevices',
 ];
 
 /** The field a problem path belongs to: `network.allowedHosts[2]` belongs to `network.allowedHosts`. */
@@ -198,6 +200,10 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
       case 'satelliteFrequencyOverrides':
         return (
           <Textarea {...extra} id={id} rows={4} value={text} onChange={(event) => { onText(event.target.value); }} />
+        );
+      case 'sdrDevices':
+        return (
+          <Textarea {...extra} id={id} rows={10} value={text} onChange={(event) => { onText(event.target.value); }} />
         );
       case 'boolean':
       case 'path':

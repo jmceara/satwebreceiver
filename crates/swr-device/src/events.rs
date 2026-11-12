@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Events of the device list, published on the `swr-core` event bus. Each subscription has its
-//! own bounded queue (`EventBus::subscribe`); publishing never waits for a subscriber.
+//! Events of the device list and of connection management, published on the `swr-core` event
+//! bus. Each subscription has its own bounded queue (`EventBus::subscribe`); publishing never
+//! waits for a subscriber.
 
 use std::sync::Arc;
+use std::time::Duration;
+
+use swr_core::StateReason;
+use swr_sdr_hal::contract::{DeviceSettings, DeviceStatus};
 
 use crate::identity::{DeviceEntry, DeviceId};
+use crate::lifecycle::{DeviceState, Lifecycle};
+use crate::stream::StreamStats;
 
 /// A change of the device list. Every event carries the device identifier and its descriptor;
 /// cloning copies pointers only.
@@ -50,4 +57,79 @@ impl DeviceEvent {
             Self::Changed { .. } => "changed",
         }
     }
+}
+
+/// A change of a device under connection management, published on its own bus so that the
+/// periodic [`StatusSnapshot`]s never push a state change out of a subscriber's queue.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ConnectionEvent {
+    /// The life-cycle state changed; `current` carries the reason for `Reconnecting`, `Lost` and
+    /// `Failed`.
+    StateChanged {
+        /// The device.
+        id: DeviceId,
+        /// State before the change.
+        previous: Lifecycle,
+        /// State after the change.
+        current: DeviceState,
+    },
+    /// Settings were applied to the device (a command, or re-applied after a reconnection).
+    SettingsChanged {
+        /// The device.
+        id: DeviceId,
+        /// The complete settings now applied, as reported by the driver.
+        settings: Arc<DeviceSettings>,
+    },
+    /// An automatic reconnection attempt was made.
+    ReconnectAttempt {
+        /// The device.
+        id: DeviceId,
+        /// Number of the attempt since the device was lost, from 1.
+        attempt: u32,
+        /// `None` when the device is connected again; otherwise why the attempt failed.
+        failure: Option<StateReason>,
+        /// Wait before the next attempt, after a failure.
+        next_in: Option<Duration>,
+    },
+}
+
+impl ConnectionEvent {
+    /// Identifier of the device the event is about.
+    #[must_use]
+    pub fn id(&self) -> &DeviceId {
+        match self {
+            Self::StateChanged { id, .. }
+            | Self::SettingsChanged { id, .. }
+            | Self::ReconnectAttempt { id, .. } => id,
+        }
+    }
+
+    /// Stable name of the kind: `state_changed`, `settings_changed` or `reconnect_attempt`.
+    #[must_use]
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::StateChanged { .. } => "state_changed",
+            Self::SettingsChanged { .. } => "settings_changed",
+            Self::ReconnectAttempt { .. } => "reconnect_attempt",
+        }
+    }
+}
+
+/// The status of an owned device, published at the configured rate.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StatusSnapshot {
+    /// The device.
+    pub id: DeviceId,
+    /// Life-cycle state and reason.
+    pub state: DeviceState,
+    /// Settings applied, when configured.
+    pub settings: Option<DeviceSettings>,
+    /// Counters of the stream consumer since the device was connected.
+    pub stream: StreamStats,
+    /// Status reported by the driver, while the device is open.
+    pub device: Option<DeviceStatus>,
+    /// Reconnection attempts since the device was last lost; 0 when it was not.
+    pub reconnect_attempts: u32,
+    /// Time of the snapshot on the manager's clock.
+    pub at: Duration,
 }

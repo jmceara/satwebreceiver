@@ -176,7 +176,8 @@ export type ConfigFieldKind =
         | 'hostNameList'
         | 'profileOverrides'
         | 'satelliteSelection'
-        | 'satelliteFrequencyOverrides';
+        | 'satelliteFrequencyOverrides'
+        | 'sdrDevices';
     }
   | { type: 'enumeration'; values: string[] };
 
