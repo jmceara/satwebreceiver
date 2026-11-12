@@ -51,8 +51,8 @@ after a measurement shows a gain (Phase 13).
 
 | From → To | Mechanism | When full |
 |---|---|---|
-| Acquisition → signal segment | Bounded single-producer queue of pool blocks (`swr-core`) | Block dropped; `Sample Loss` and `Buffer Overrun` incremented; next delivered block flagged with a gap |
-| Acquisition → spectrum tap, IQ recorder | Bounded lossy queue per subscriber | Block skipped for that subscriber; its own counter incremented |
+| Acquisition → signal segment | Bounded single-producer queue of pool blocks (`swr_core::bounded`, `DropNewest`, [swr-core.md](../modules/swr-core.md#bounded-queues)) | Block dropped; `Sample Loss` and `Buffer Overrun` incremented; next delivered block flagged with a gap (`Received::lost`) |
+| Acquisition → spectrum tap, IQ recorder | Bounded lossy queue per subscriber (`swr_core::fan_out`, one output per subscriber, `DropOldest` for the spectrum tap) | Block skipped for that subscriber; its own counter incremented |
 | Signal → decode segment | Bounded blocking queue | Signal segment waits (backpressure) |
 | Decode segment → storage writer | Bounded product queue | Decode segment waits (backpressure); acquisition keeps dropping only if the backlog reaches the processing queue |
 | Any context → Tokio | `swr-core` event bus (publish never blocks) | Oldest event dropped per subscriber and counted |

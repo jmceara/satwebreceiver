@@ -35,7 +35,10 @@ WEB INTERFACE (REST for queries, WebSocket for real time)
    enqueues it. It does no disk I/O, takes no contended locks, does not allocate, does not log per
    block.
 2. **Queues are always bounded.** Every queue between stages has a fixed capacity, defined by the
-   hardware profile. No structure grows without limit.
+   hardware profile. No structure grows without limit. The primitives are the bounded queues of
+   `swr-core` (task 058, [../modules/swr-core.md](../modules/swr-core.md#bounded-queues)): a push
+   never blocks and applies the queue's overflow policy; every lost item is counted and reported
+   with the next delivered one.
 3. **Full queue = counted drop.** If the processing queue fills up, the block is dropped and the
    loss goes into the `Sample Loss` and `Buffer Overrun` counters. The driver is never delayed.
 4. **Backpressure from processing onward.** Between stages after the processing queue, the slow

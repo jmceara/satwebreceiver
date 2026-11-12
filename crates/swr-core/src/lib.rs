@@ -8,6 +8,7 @@ mod event_bus;
 mod iq;
 mod net;
 mod platform;
+mod queue;
 mod redact;
 mod service;
 mod shutdown;
@@ -29,6 +30,10 @@ pub use platform::{
     PerformanceProfile, Platform, PlatformDescription, PlatformInfo, PlatformSources, Priority,
     ProfileId, ProfileOverrides, SelectionReason, SimdFeatures, StorageClass, SystemSources,
     Treatment,
+};
+pub use queue::{
+    FanOutPushed, FanOutSender, OverflowPolicy, PopTimeoutError, Pushed, QueueError, QueueStats,
+    Received, Receiver, Sender, TryPopError, bounded, fan_out,
 };
 pub use redact::{REDACTED, Sensitive};
 pub use service::{Service, ServiceError};

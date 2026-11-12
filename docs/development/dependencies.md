@@ -40,6 +40,7 @@ Rows marked "later phase" are pinned now and added by the task named.
 | `sysinfo` | 0.40.1 | MIT | Platform identification in `swr-core` (task 024: OS name and version, hardware model on Windows and macOS); CPU, memory, disk and temperature in the monitor (tasks 031–033) | `system` only (default features off). Task 032 uses CPU, memory and process figures from it (no new feature); task 033 adds the `disk` feature for the volume statistics (it adds no crate to the graph on the checked platforms: Cargo.lock is unchanged, `cargo tree` identical before and after, checked 2026-11-11); temperatures are read from `/sys` directly and are `unavailable` on Windows |
 | `rust-embed` | 8.13.0 | MIT | Frontend files embedded in the binary (task 024) | `mime-guess` (content types), `debug-embed` (same behavior in `dev` and `release`). The `interpolate-folder-path` feature is **not** used: it pulls `shellexpand`, `dirs` and `option-ext` (MPL-2.0, not in the accepted list); `swr-api/build.rs` instead writes the embedding declaration with the absolute folder path |
 | `async-channel` | 2.5.0 | Apache-2.0 OR MIT | Runtime-agnostic bounded queues and event bus base ([ADR-013](../architecture/decisions/ADR-013-runtime-agnostic-core.md)) | default |
+| `concurrent-queue` | 2.5.0 | Apache-2.0 OR MIT | Lock-free bounded ring of the sample-path queues of `swr-core` (task 058); already in the graph through `async-channel`, now a direct dependency at the same version | `std` (default features off; no `loom`, no `portable-atomic`) |
 | `time` | 0.3.55 | MIT OR Apache-2.0 | RFC 3339 timestamps, durations | `formatting`, `parsing`, `macros`, `serde` |
 | `tempfile` | 3.27.0 | MIT OR Apache-2.0 | Tests only (`dev-dependencies`) | — |
 | `argon2` | 0.6.0 | MIT OR Apache-2.0 | Password hashing — later phase (task 116) | default |
@@ -69,6 +70,14 @@ verification build has 160 crates, all under permissive licenses compatible with
   (`hash_password(password)`).
 - Not adopted for Phases 1–3: `anyhow` (typed errors are enough), `clap` and `uuid` (no need identified
   in the module contracts; added by the task that needs them, after evaluation).
+
+Task 058 notes: `concurrent-queue` 2.5.0 — Apache-2.0 OR MIT, smol-rs organization (the queue under
+`async-channel`, so no new crate enters the graph and `Cargo.lock` keeps the same package), bounded
+lock-free MPMC ring with `force_push` (drop the oldest) and close, no allocation after construction,
+verified upstream with loom; pure Rust, no target-specific code beyond atomics. `async-channel` itself
+was not enough for the sample path: it has no blocking receive with a timeout, its blocking receive
+allocates an event listener per wait, and it does not report where a gap is. `crossbeam-queue`
+(`ArrayQueue`, same algorithm) would add a crate for no gain. `cargo deny check` passes (2026-11-12).
 
 Task 047 notes (evaluation of `standards.md#dependencies`, read on crates.io and GitHub 2026-11-12):
 `rustfft` 6.4.1 — MIT OR Apache-2.0; maintained since 2015 (ejmahler/RustFFT), the FFT used by most

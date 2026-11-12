@@ -11,10 +11,16 @@ publish.workspace = true
 
 [dependencies]
 async-channel.workspace = true
+# Lock-free ring of the bounded queues (task 058); already in the graph through async-channel.
+concurrent-queue.workspace = true
 sysinfo.workspace = true
 
 [[bench]]
 name = "iq_pool"
+harness = false
+
+[[bench]]
+name = "queue"
 harness = false
 
 [lints]
