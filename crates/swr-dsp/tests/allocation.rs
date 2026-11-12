@@ -15,6 +15,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use swr_core::Cf32;
+use swr_dsp::dc::{DcBlocker, ImbalanceEstimator};
 use swr_dsp::fft::{FftConfig, FftEngine, FftLimits, Window};
 use swr_dsp::filter::{DecimatingFir, FftFir, Fir, LowpassSpec, lowpass, root_raised_cosine};
 use swr_dsp::freq::Mixer;
@@ -118,6 +119,33 @@ fn steady_state_processing_allocates_nothing() {
         assert!(produced > 10, "size {size}: {produced} spectra");
         assert!(level.is_finite());
     }
+}
+
+#[test]
+fn dc_blocker_and_imbalance_estimator_allocate_nothing() {
+    let mut blocker = DcBlocker::new(48_000.0, 0.01).unwrap();
+    let mut estimator = ImbalanceEstimator::new();
+    let input: Vec<Cf32> = (0..4096)
+        .map(|n| Cf32::new(0.1 + (n as f32 * 0.05).cos(), (n as f32 * 0.05).sin()))
+        .collect();
+    let mut block = input.clone();
+    let mut out = vec![Cf32::default(); 4096];
+    blocker.process(&mut block);
+    let count = allocations_during(|| {
+        for round in 0..200 {
+            blocker.process(&mut block);
+            blocker.process_into(&input, &mut out).unwrap();
+            blocker.process_flagged(&mut block, round % 50 == 0);
+            blocker
+                .set_time_constant(0.01 + f64::from(round) * 1e-4)
+                .unwrap();
+            estimator.update(&out);
+        }
+        blocker.reset();
+        estimator.reset();
+    });
+    assert_eq!(count, 0);
+    assert!(blocker.dc().magnitude().is_finite());
 }
 
 #[test]

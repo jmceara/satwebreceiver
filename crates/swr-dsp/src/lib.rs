@@ -4,11 +4,13 @@
 //!
 //! Delivered: conversion of the native sample formats into the working format (`cf32`), on slices
 //! and on pool blocks (task 057); the FFT engine, IQ blocks into power spectra in dBFS (task 047); frequency correction, the NCO
-//! mixer and the PPM helper (task 061). The DSP blocks, the FFT engine, the spectrum tap and the IQ
+//! mixer and the PPM helper (task 061); DC offset removal and the IQ imbalance estimate (task 163).
+//! The DSP blocks, the FFT engine, the spectrum tap and the IQ
 //! recorder are added by later tasks; until a processing block runs, the module reports
 //! `Not Implemented`.
 
 mod convert;
+pub mod dc;
 mod error;
 pub mod fft;
 pub mod filter;

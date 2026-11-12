@@ -20,8 +20,8 @@ tests only. Enforced by
 `Not Implemented` (module descriptor): format conversion (task 057), the [FFT engine](#fft-engine)
 (task 047), [frequency correction](#frequency-correction) (task 061), [filtering](#filtering) (task
 062) and [resampling](#resampling) (task 063) exist, but nothing runs them in the application yet
-(the spectrum tap and its API are task 048, the pipeline stages tasks 067–070). DC removal (163) and
-IQ recording (064) are added by their tasks.
+(the spectrum tap and its API are task 048, the pipeline stages tasks 067–070). [DC offset
+removal](#dc-offset-removal) (task 163) exists too; IQ recording (064) is added by its task.
 
 ## Format conversion
 
@@ -155,6 +155,47 @@ Rust 1.99.1, 2026-11-12, blocks of 65 536 samples): 0.67 ns per sample into a bu
 0.64 ns per sample in place; 10 MS/s costs under 0.7 % of one core. Not yet measured on ARM64
 (Phase 13).
 
+## DC offset removal
+
+Task 163. `src/dc/` (`mod.rs` blocker, `imbalance.rs` estimator), public module `swr_dsp::dc`.
+
+| Item | Description |
+|---|---|
+| `DcBlocker::new(sample_rate, time_constant_s)` | Single-pole DC blocker on I and Q. `time_constant_s × fs ≥ 1` |
+| `process(&mut samples)`, `process_into(&input, &mut output)` | Remove the offset in place or into a buffer at least as long (else `dsp.destination_too_small`, nothing written, state unchanged). Slices in, slices out: the stage adapters of task 069 wrap them |
+| `process_flagged(&mut samples, discontinuity)` | As `process`, resetting first when the block follows a discontinuity (the block metadata flag) |
+| `set_time_constant(s)`, `reset()` | New constant from the next sample, state kept; forget the state |
+| `dc()` | **Metric:** current DC estimate (`DcLevel { i, q }`, full scale 1.0, `magnitude()`) |
+| `cutoff_hz()`, `settling_time_s(fraction)`, `response_magnitude(f)` | Documented response: −3 dB frequency, settling time, exact magnitude at a frequency |
+| `ImbalanceEstimator` | **Metric:** `update(&samples)` accumulates the second moments of I and Q; `estimate()` returns `ImbalanceEstimate { gain_db, phase_deg }` once `MIN_SAMPLES` (1024) samples are in the window; `reset()` starts a new window |
+
+Design and numerical conventions:
+
+- **Filter:** a running mean `m[n] = m[n−1] + α(x[n] − m[n−1])` is subtracted, `y = x − m`, so
+  `H(z) = (1−α)(1−z⁻¹) / (1−(1−α)z⁻¹)`: an exact zero at 0 Hz, unit gain well away from it.
+  `α = 1 − e^{−1/(τ·fs)}`.
+- **Documented response:** −3 dB at `fc ≈ 1/(2πτ)`; a DC step falls to 1 % in `4.6·τ`
+  (`settling_time_s(0.01)`), to 0.1 % in `6.9·τ`. A tone at 10·fc or higher passes within 1 % (tested at
+  1 kHz with τ = 10 ms, fc ≈ 16 Hz). Choose τ per use: a long constant (≥ 100 ms) for the
+  narrow-band GOES channels, shorter for wideband spectrum views.
+- **State:** the mean is double precision (no drift: checked over 10 M samples) and survives block
+  boundaries (bit-identical output for any split). The first sample after a reset seeds the mean, so
+  a stream start or a discontinuity shows no step; a retune changes the offset and should be flagged
+  as a discontinuity by the caller.
+- **Imbalance:** with `i = A cos θ`, `q = gA sin(θ+φ)`: `gain_db = 10·log10(E[q²]/E[i²]) = 20·log10 g`
+  and `φ = asin(E[iq]/√(E[i²]E[q²]))`. Run it on the blocker's **output**: a residual DC offset would
+  bias the second moments. It is a **measurement only**; IQ imbalance correction is out of scope (a
+  future task, if measurements justify it). Valid for signals that are symmetric in I and Q when
+  balanced (noise, tones, modulated carriers); an asymmetric signal reads as imbalance. Window sums
+  are double precision; callers `reset()` once per reporting interval.
+- **No allocation** in `process`, `process_into`, `process_flagged`, `reset`, `set_time_constant` or
+  `update` (counting allocator test).
+
+Benchmark (`cargo bench -p swr-dsp --bench dc`, release, Windows `x86_64`, Intel Core i7-7700,
+Rust 1.99.1, 2026-11-12, blocks of 65 536 samples): blocker 3.1 ns per sample (≈ 320 MS/s; the
+double-precision recursion is serial), imbalance estimator 1.0 ns per sample (≈ 1000 MS/s). At 3 MS/s
+(Airspy Mini) the blocker uses about 1 % of one core. Not yet measured on ARM64 (Phase 13).
+
 ## Filtering
 
 Task 062. `src/filter/` (`design.rs` designs, `mod.rs` direct and decimating FIR, `fftfir.rs`
@@ -280,9 +321,17 @@ Error type `DspError` (`src/error.rs`), convertible into `swr_core::Error`; code
 | `dsp.fft_size_not_allowed` | `resource_limit_exceeded` | FFT size not a power of two in [16, `fftMaxSize`] |
 | `dsp.fft_rate_not_allowed` | `resource_limit_exceeded` | Spectrum rate 0 or above `fftMaxFramesPerSecond` |
 | `dsp.fft_parameter_invalid` | `invalid_input` | Overlap outside [0, 0.9] or sample rate 0 |
-| `dsp.invalid_parameter` | `invalid_input` | A parameter of another block out of range (mixer sample rate or shift, PPM value, filter design values, taps count, decimation factor, resampler factors, ratio, rates, chain block size); carries the block and parameter names |
+| `dsp.invalid_parameter` | `invalid_input` | A parameter of another block out of range (mixer sample rate or shift, DC blocker sample rate or time constant, PPM value, filter design values, taps count, decimation factor, resampler factors, ratio, rates, chain block size); carries the block and parameter names |
 
 ## Tests
+
+DC offset removal (task 163): `src/dc/tests.rs` (a DC step on I and Q removed within the 1 %
+settling time `4.6·τ` and to under 10⁻³ later; no step at stream start; a 1 kHz tone preserved to 1 %;
+tones at 2, 8, 16 and 50 Hz against the exact response, −3 dB at the cutoff, exact zero at DC; reset
+on discontinuity; bit-identical block splits; `process_into` equal to in place and the short-destination
+refusal; stability over 10 M samples; the imbalance estimate on balanced signals, on four gain and
+phase combinations of a tone within 0.02 dB and 0.2°, and on noise after DC removal; refusals);
+`tests/allocation.rs` (no allocation in the blocker and the estimator).
 
 Resampling (task 063): `src/resample/tests.rs` (rational 5/6 keeping a tone and removing an alias;
 rational 3/1 removing images; arbitrary ratios down and up keeping the tone and rejecting images;
