@@ -13,6 +13,9 @@
 //! - **No allocation** on push or pop after construction, and no lock: the ring is the lock-free
 //!   bounded queue of `concurrent-queue`; a consumer waiting in [`Receiver::pop_timeout`] is woken
 //!   with a thread unpark.
+//! - **Waiting for room is opt-in.** A producer that must not lose items (a link between two
+//!   pipeline threads, task 070) calls [`Sender::wait_room`] before its push: it parks until the
+//!   consumer takes an item, the queue closes or the timeout ends. The push itself never blocks.
 //!
 //! Design and measurements: `docs/modules/swr-core.md#bounded-queues`.
 
@@ -120,6 +123,17 @@ pub enum TryPopError {
     Closed,
 }
 
+/// What [`Sender::wait_room`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Room {
+    /// The queue has room for one item: the next push of this (single) producer is queued.
+    Available,
+    /// The queue stayed full for the whole timeout.
+    Timeout,
+    /// The queue is closed: a push would return `Closed`.
+    Closed,
+}
+
 /// Why a blocking pop returned nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PopTimeoutError {
@@ -180,6 +194,10 @@ struct Shared<T> {
     waiting: AtomicBool,
     /// Thread of the consumer's blocking pops, bound by the first one.
     consumer: OnceLock<Thread>,
+    /// The producer is about to park in `wait_room` and wants an unpark.
+    producer_waiting: AtomicBool,
+    /// Thread of the producer's `wait_room`, bound by the first call.
+    producer: OnceLock<Thread>,
 }
 
 impl<T> Shared<T> {
@@ -199,6 +217,8 @@ impl<T> Shared<T> {
             rejected: AtomicU64::new(0),
             waiting: AtomicBool::new(false),
             consumer: OnceLock::new(),
+            producer_waiting: AtomicBool::new(false),
+            producer: OnceLock::new(),
         })
     }
 
@@ -226,9 +246,22 @@ impl<T> Shared<T> {
         }
     }
 
+    /// Wakes a producer parked in `wait_room`. Lock-free; called after each pop.
+    fn wake_producer(&self) {
+        // Pairs with the fence of the producer between `producer_waiting = true` and its last
+        // check.
+        fence(Ordering::SeqCst);
+        if self.producer_waiting.load(Ordering::SeqCst)
+            && let Some(thread) = self.producer.get()
+        {
+            thread.unpark();
+        }
+    }
+
     fn close(&self) {
         self.ring.close();
         self.wake();
+        self.wake_producer();
     }
 
     /// Pushes one item with sequence number `sequence`.
@@ -357,6 +390,54 @@ impl<T> Sender<T> {
         outcome
     }
 
+    /// Waits up to `timeout` until the queue has room for one item or is closed; never pushes.
+    ///
+    /// For a producer that waits instead of losing (backpressure): with one producer, room seen
+    /// here is still there at its next push. The consumer's pops and a close wake it (thread
+    /// unpark, no polling). The first call binds the producer to the calling thread; calls from
+    /// another thread still work, by polling every millisecond. Allocates nothing.
+    pub fn wait_room(&mut self, timeout: Duration) -> Room {
+        let start = Instant::now();
+        let bound =
+            self.shared.producer.get_or_init(thread::current).id() == thread::current().id();
+        let ready = |shared: &Shared<T>| {
+            if shared.ring.is_closed() {
+                Some(Room::Closed)
+            } else if shared.ring.is_full() {
+                None
+            } else {
+                Some(Room::Available)
+            }
+        };
+        loop {
+            if let Some(room) = ready(&self.shared) {
+                return room;
+            }
+            let Some(remaining) = timeout
+                .checked_sub(start.elapsed())
+                .filter(|r| !r.is_zero())
+            else {
+                return Room::Timeout;
+            };
+            if !bound {
+                thread::park_timeout(remaining.min(Duration::from_millis(1)));
+                continue;
+            }
+            self.shared.producer_waiting.store(true, Ordering::SeqCst);
+            // Pairs with the fence of `Shared::wake_producer`: either the consumer sees
+            // `producer_waiting`, or this check sees its pop (or the close).
+            fence(Ordering::SeqCst);
+            let room = ready(&self.shared);
+            if room.is_none() {
+                thread::park_timeout(remaining);
+            }
+            self.shared.producer_waiting.store(false, Ordering::SeqCst);
+            if let Some(room) = room {
+                return room;
+            }
+        }
+    }
+
     /// Closes the queue (shutdown signal): later pushes return `Closed`, the consumer drains.
     pub fn close(&self) {
         self.shared.close();
@@ -416,6 +497,7 @@ impl<T> Receiver<T> {
         let lost = sequence.saturating_sub(self.expected);
         self.expected = sequence + 1;
         self.shared.delivered.fetch_add(1, Ordering::Relaxed);
+        self.shared.wake_producer();
         Received { item, lost }
     }
 
@@ -508,6 +590,7 @@ impl<T> Receiver<T> {
 impl<T> Drop for Receiver<T> {
     fn drop(&mut self) {
         self.shared.ring.close();
+        self.shared.wake_producer();
         // The queued items are dropped now, on the consumer's thread, not when the producer
         // drops its end: a pool block held by a detached consumer returns to its pool at once.
         while self.shared.ring.pop().is_ok() {}

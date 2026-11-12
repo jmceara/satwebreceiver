@@ -186,6 +186,73 @@ fn a_consumer_moved_to_another_thread_still_receives() {
 }
 
 #[test]
+fn a_producer_waiting_for_room_is_woken_by_a_pop_and_by_a_close() {
+    let (mut tx, mut rx) = bounded(2, OverflowPolicy::Reject).unwrap();
+    assert_eq!(tx.wait_room(Duration::from_millis(1)), Room::Available);
+    tx.push(1u32);
+    tx.push(2u32);
+    let start = Instant::now();
+    assert_eq!(tx.wait_room(Duration::from_millis(30)), Room::Timeout);
+    assert!(start.elapsed() >= Duration::from_millis(30));
+    let producer = thread::spawn(move || {
+        // Wait without a deadline that matters: a pop must wake this thread.
+        let first = tx.wait_room(Duration::from_secs(10));
+        let pushed = tx.push(3);
+        let woken_at = Instant::now();
+        // Full again: only the close ends this wait.
+        let second = tx.wait_room(Duration::from_secs(10));
+        (first, pushed, second, woken_at, Instant::now())
+    });
+    thread::sleep(Duration::from_millis(50));
+    let popped_at = Instant::now();
+    assert_eq!(rx.try_pop().unwrap().item, 1);
+    thread::sleep(Duration::from_millis(50));
+    let closed_at = Instant::now();
+    rx.close();
+    let (first, pushed, second, woken_at, ended) = producer.join().unwrap();
+    assert_eq!(first, Room::Available);
+    assert_eq!(pushed, Pushed::Accepted);
+    assert_eq!(second, Room::Closed);
+    assert!(woken_at.duration_since(popped_at) < Duration::from_secs(5));
+    assert!(ended.duration_since(closed_at) < Duration::from_secs(5));
+    // Waiting never pushed: nothing was rejected or lost.
+    assert_eq!(rx.stats().lost(), 0);
+}
+
+#[test]
+fn a_producer_waiting_for_room_never_loses_an_item() {
+    const ITEMS: u64 = 50_000;
+    let (mut tx, mut rx) = bounded::<u64>(4, OverflowPolicy::Reject).unwrap();
+    let producer = thread::spawn(move || {
+        for n in 0..ITEMS {
+            loop {
+                match tx.wait_room(Duration::from_secs(10)) {
+                    Room::Available => break,
+                    Room::Timeout => {}
+                    Room::Closed => return,
+                }
+            }
+            assert_eq!(tx.push(n), Pushed::Accepted);
+        }
+    });
+    let mut expected = 0;
+    while let Ok(received) = rx.pop_timeout(Duration::from_secs(10)) {
+        assert_eq!(received.item, expected);
+        assert_eq!(received.lost, 0);
+        expected += 1;
+        if expected % 997 == 0 {
+            // A slow consumer now and then: the producer waits instead of losing.
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+    producer.join().unwrap();
+    assert_eq!(expected, ITEMS);
+    let stats = rx.stats();
+    assert_eq!(stats.lost(), 0);
+    assert!(stats.high_water <= 4);
+}
+
+#[test]
 fn a_slow_fan_out_consumer_only_loses_its_own_items() {
     let (mut tx, mut rxs) = fan_out::<u32>(&[
         (64, OverflowPolicy::DropNewest),

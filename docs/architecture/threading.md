@@ -13,6 +13,7 @@ profile ([../requirements/platforms.md](../requirements/platforms.md#profile-cat
 | **Acquisition** | 1 per streaming device | `swr-device` (thread, [acquisition](../modules/swr-device.md#acquisition)), `swr-sdr-hal` (driver code) | Driver read loop or driver callback; read into a pool block; offer it to each subscriber's bounded queue; update loss counters | Allocate, log per block, disk or network I/O, take a lock shared with another context, wait for a consumer |
 | **Signal segment** | 1 per running pipeline | `swr-pipeline` | Format conversion, DC removal, frequency correction, filtering, resampling, demodulation, symbol synchronization | Disk or network I/O, wait on the Tokio runtime |
 | **Decode segment** | 1 per running pipeline | `swr-pipeline` (stages from plugins) | Frame synchronization, error correction, packet decoding, LRIT/HRIT reconstruction in memory | Disk or network I/O (products leave through the product queue) |
+| **Pipeline supervisor** | 1 per pipeline | `swr-pipeline` (task 070) | The start, stop and restart commands of its pipeline, one at a time from a bounded queue; joins the segments' threads; notices a run that ended by itself | Process samples, wait on the Tokio runtime |
 | **Spectrum tap** | 1 per device with spectrum subscribers | `swr-dsp` | Decimated copies of blocks → FFT → frames for the event bus | Hold a block the pool needs; publish faster than the configured rate |
 | **IQ recorder** | 1 per active recording | `swr-dsp` | Write received blocks to the recording file | Delay acquisition (it is a lossy subscriber with its own counter) |
 | **Device discovery** | 1, plus 1 enumeration worker per enumerable driver | `swr-device` | Periodic and requested scans; each driver's Discovery on its worker, bounded by the scan time limit | Open a device, enumerate a driver whose unit streams when the driver does not declare it safe, run on the acquisition thread or a runtime worker |
@@ -30,6 +31,9 @@ rules. Only one of the two forms exists per device.
 Splitting a pipeline into a signal segment and a decode segment is the default. A profile may merge
 both segments into one thread (limited hardware) or a plugin may declare more segments; the total is
 capped by the profile's DSP worker count. Stages inside a segment run sequentially on the same block.
+The segments are the execution units of task 070; the placement policy of each profile (Raspberry Pi 3:
+one thread; other profiles: signal and decode, one thread when `dspWorkerCount` is 1) is in
+[../modules/swr-pipeline.md](../modules/swr-pipeline.md#placement-per-profile).
 
 ## Priorities
 
@@ -39,7 +43,8 @@ Priorities follow the [degradation order](data-flow.md#controlled-degradation):
    as `Warning` and reception continues. Mapping per system and the Linux privilege note:
    [../modules/swr-core.md](../modules/swr-core.md#thread-management) (task 060). The service is not given extra privileges for this by
    default ([../security/baseline.md](../security/baseline.md), least privilege).
-2. Signal and decode segments — normal priority.
+2. Signal and decode segments, pipeline supervisors — normal priority (role `Dsp` for the segments,
+   `Service` for the supervisors).
 3. Storage writer — normal priority.
 4. Tokio runtime, log writer, device discovery — normal priority.
 5. Spectrum tap, IQ recorder, image workers — lowered priority where the OS allows it without
@@ -59,10 +64,10 @@ coordinated shutdown waits a bounded time and names the threads that did not sto
 |---|---|---|
 | Acquisition → signal segment | Bounded single-producer queue of pool blocks (`swr_core::bounded`, `DropNewest`, [swr-core.md](../modules/swr-core.md#bounded-queues)) | Block dropped; `Sample Loss` and `Buffer Overrun` incremented; next delivered block flagged with a gap (`Received::lost`) |
 | Acquisition → spectrum tap, IQ recorder | Bounded lossy queue per subscriber (attached and detached at run time through `ConnectionManager::subscribe`, [swr-device.md](../modules/swr-device.md#subscribers); `DropOldest` for the spectrum tap) | Block skipped for that subscriber; its own counter incremented |
-| Signal → decode segment | Bounded blocking queue | Signal segment waits (backpressure) |
+| Signal → decode segment | Bounded queue of `swr_core::bounded` whose producer waits for room (`Sender::wait_room`, parked, woken by the consumer's pops), with a return queue that brings consumed units back as spares (task 070) | Signal segment waits (backpressure); nothing is dropped on the link |
 | Decode segment → storage writer | Bounded product queue | Decode segment waits (backpressure); acquisition keeps dropping only if the backlog reaches the processing queue |
 | Any context → Tokio | `swr-core` event bus (publish never blocks) | Oldest event dropped per subscriber and counted |
-| Tokio → dedicated thread | Bounded command queue owned by the thread; reply through a one-shot channel | Command refused with the `temporarily unavailable` error class |
+| Tokio → dedicated thread | Bounded command queue owned by the thread; reply through a one-shot channel (pipeline commands: `async-channel`, awaited without blocking a runtime thread) | Command refused with the `temporarily unavailable` error class |
 | Any context → Monitoring | `swr-core` metrics registry (atomic counters and gauges) | Not applicable (no queue) |
 
 Rules:
@@ -74,7 +79,8 @@ Rules:
   `spawn_blocking`.
 - SDR control commands (frequency, gain, Bias-T) run outside the acquisition context, serialized
   per device by `swr-device`. The acquisition context does not take the lock that serializes them.
-- Every thread is named (`swr-acq-<n>`, `swr-sig-<pipeline>`, `swr-dec-<pipeline>`,
+- Every thread is named (`swr-acq-<n>`, `swr-sig-<pipeline>`, `swr-dec-<pipeline>`, `swr-plc-<pipeline>`
+  (supervisor), `swr-u<n>-<pipeline>` (one unit per stage, diagnostics),
   `swr-fft-<device>`, `swr-rec-<device>`, `swr-discovery`, `swr-disc-<driver>`, `swr-dev-<n>`,
   `swr-dev-startup`, `swr-storage`,
   `swr-img-<n>`, `swr-log`, `swr-tokio-<n>`) so that monitoring and diagnostics can attribute CPU time.
@@ -105,5 +111,6 @@ reads its values from `PerformanceProfile`, never from a constant of its own.
 
 Reverse of the data flow, within the timeout of task 014: stop accepting API requests → close
 WebSocket clients → stop acquisition (drivers stop streaming) → drain and stop the pipeline segments
-→ flush and stop the storage writer → stop image workers → stop the Tokio runtime → flush the log
+(the pipeline service of the composition root, each pipeline within its stop deadline, task 070) → flush
+and stop the storage writer → stop image workers → stop the Tokio runtime → flush the log
 writer last.

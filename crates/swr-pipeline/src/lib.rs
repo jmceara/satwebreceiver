@@ -4,15 +4,17 @@
 //!
 //! The pipeline graph model and the definition validator (task 067,
 //! `docs/architecture/pipelines.md`), stage management: the factory registry, the builder, the
-//! run-time parameter changes and the engine catalog (task 069). Execution, states, errors and
-//! metrics are added by tasks 070–073. Holds no protocol name, constant or satellite fact. Documentation:
-//! `docs/modules/swr-pipeline.md`.
+//! run-time parameter changes and the engine catalog (task 069), and execution control: units on
+//! worker threads, links with backpressure, the supervisor and its commands (task 070). States,
+//! errors and metrics are added by tasks 071–073. Holds no protocol name, constant or satellite
+//! fact. Documentation: `docs/modules/swr-pipeline.md`.
 
 mod build;
 pub mod catalog;
 mod error;
 mod graph;
 mod ident;
+mod run;
 mod validate;
 
 pub use build::{
@@ -22,6 +24,12 @@ pub use build::{
 pub use error::{DefinitionError, ERROR_CODES, IdentifierField, Issue, NonLinear};
 pub use graph::{Link, Node, PipelineGraph, Port, Stage};
 pub use ident::{Identifier, MAX_IDENTIFIER_LEN};
+pub use run::{
+    COMMAND_QUEUE, Command, CommandError, CommandOutcome, Controller, DEFAULT_STOP_DEADLINE,
+    ExecutionPlan, Fault, Pipeline, PipelineIo, Pipelines, Placement, PlacementPolicy, ProductSink,
+    RunEvent, RunObserver, RunStatus, SetupError, SourceFactory, SourceOpener, StopReport, Ticket,
+    UnitPlan, UnitView,
+};
 pub use validate::{MAX_LINKS, MAX_NAME_CHARS, MAX_STAGES, validate};
 
 use swr_core::{ModuleDescriptor, StandardState};

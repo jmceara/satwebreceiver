@@ -1017,6 +1017,7 @@ dependencies = [
 name = "swr-pipeline"
 version = "0.1.0"
 dependencies = [
+ "async-channel",
  "proptest",
  "swr-core",
  "swr-dsp",

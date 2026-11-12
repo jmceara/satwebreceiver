@@ -148,6 +148,7 @@ Task 058. `crates/swr-core/src/queue/` (`mod.rs` single queue, `fanout.rs`); rul
 | `fan_out(&[(capacity, policy)]) -> (FanOutSender<T>, Vec<Receiver<T>>)` | One producer, one bounded queue per output with its own capacity and policy; `push(&item)` queues a clone in each open output (`SharedBlock` clones add a holder, no copy) and returns a `FanOutPushed` count (`queued`, `lost`, `closed`). The outputs are fixed at construction; a dropped receiver closes its output, which is skipped from then on |
 | `OverflowPolicy` | `DropNewest` (the new item is dropped: the processing queue keeps contiguous runs), `DropOldest` (the oldest queued item is dropped: a tap keeps the newest data), `Reject` (the item is handed back to the producer). Identifiers `drop_newest`, `drop_oldest`, `reject` |
 | `Sender::push(item) -> Pushed<T>` | Never blocks: `Accepted`, `DroppedOldest`, `DroppedNewest`, `Rejected(item)`, or `Closed(item)` once either end closed (not counted) |
+| `Sender::wait_room(d) -> Room` | Task 070. Waits up to `d` until the queue has room for one item (`Available`), stays full (`Timeout`) or is closed (`Closed`); never pushes. For a producer that must wait instead of losing (the links between pipeline threads): with one producer, room seen is still there at its next push. Woken by the consumer's pops and by a close |
 | `Receiver::try_pop()`, `Receiver::pop_timeout(d)` | Oldest item as `Received { item, lost }`; `lost` is the number of items offered after the previous delivered one and never delivered, `discontinuity()` is `lost > 0`. Errors `Empty`/`Timeout` and `Closed` (closed and drained) |
 | `close()` on either end, or dropping it | Shutdown: later pushes return `Closed`; the consumer drains what is queued, then sees `Closed`. Dropping the receiver also drops the queued items at once on its thread (a detached consumer's pool blocks return to the pool immediately, task 056) |
 | `QueueMonitor<T>` (`monitor()` on either end) | Read-only view: `stats()`, `is_closed()`, `policy()`; keeps the queue's memory alive, not its items, so a supervisor reads a queue whose ends live on other threads (subscriber status of the acquisition, task 056) |
@@ -168,6 +169,10 @@ Design:
   consumer only if the flag is raised. One side always sees the other, so no wake-up is lost, and the
   producer never takes a lock. The first blocking pop binds the consumer thread (`OnceLock`); a
   blocking pop from another thread still works by polling every millisecond.
+- **Waiting for room** (task 070) is the mirror image: the producer raises `producer_waiting`,
+  fences and checks for room once more before parking; every delivered item and every close fence
+  and unpark the producer only if the flag is raised. The cost on the consumer side is one fence and
+  one load per pop. Pushes are unchanged: a producer that does not call `wait_room` never waits.
 - A dropped item is dropped on the producer's thread: a `SharedBlock` returns to its pool there (one
   atomic operation).
 - No `unsafe`: the lock-free core is `concurrent-queue`, itself verified with loom upstream; this

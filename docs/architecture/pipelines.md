@@ -17,7 +17,8 @@ crate owns each contract and which Phase 7 task fills each part. Decision:
 | **Port** | A named, typed input or output of a stage. Its type is a **data kind** (`DataKind`: native IQ blocks, complex samples, real samples, soft symbols, bits, frames, packets, products); each kind is bound to its data-unit type by task 068 |
 | **Link** | A directed edge from an output (or the source) to an input (or the sink), carrying one data kind, with a bounded capacity: a class resolved from the performance profile, or a fixed count within limits |
 | **Source** | The single entry of an instance: a consumer endpoint of the processing queue of one device (`ConnectionManager::subscribe`, [swr-device](../modules/swr-device.md#acquisition)). Data kind: native IQ blocks (`swr_core::IqBlock`) |
-| **Product sink** | The exit of the products (files, images, messages), a trait injected by the composition root; the pipeline never knows where products go |
+| **Product sink** | The exit of the products (files, images, messages), a trait injected by the composition root (`swr_pipeline::ProductSink`, task 070); the pipeline never knows where products go |
+| **Execution unit** | Consecutive stages run on one worker thread (a segment of [threading.md](threading.md)); units are linked by bounded queues with backpressure (task 070) |
 
 ## Rules
 
@@ -100,14 +101,17 @@ Another placement requires updating the table of [modules.md](modules.md) in the
 1. **Build.** The definition chosen by the satellite profile is validated into a graph (067); each stage is
    built from its kind through the plugin registry with its parameters (069). Any failure leaves nothing
    running.
-2. **Start.** The source subscribes to the device; the segments' threads start (070); the instance reports
-   its state (071).
-3. **Run.** Blocks flow source → stages → sink. Inside a segment the stages run in sequence on the same
-   block; between segments a bounded queue applies backpressure ([threading.md](threading.md)). Which
-   links cross a segment boundary is decided by the execution control (070) and the profile
-   (`mergePipelineSegments`).
-4. **Stop.** The subscription is dropped (the processing queue closes and its blocks return to the pool);
-   each segment drains and stops in data-flow order; pending products reach the sink.
+2. **Start.** The supervisor of the instance opens the source (a processing subscription of the device),
+   resets every stage and starts one thread per execution unit (070); the instance reports its state (071).
+3. **Run.** Blocks flow source → stages → sink. Inside a unit the stages run in sequence on the same
+   block; between units a bounded queue applies backpressure ([threading.md](threading.md)), up to the
+   processing queue, whose overflow is dropped and counted by the acquisition. Which links cross a unit
+   boundary is decided by the placement policy of the profile (`mergePipelineSegments`, `dspWorkerCount`;
+   [../modules/swr-pipeline.md](../modules/swr-pipeline.md#placement-per-profile)).
+4. **Stop.** The intake stops and the subscription is dropped (what the processing queue still holds returns
+   to the pool, counted); each unit drains, flushes and stops in data-flow order, so pending products reach
+   the sink. Past the stop deadline the stop is forced and what is discarded is counted. Restart is stop then
+   start with the same definition and parameters.
 
 ## Extension points
 

@@ -558,6 +558,7 @@ fn services(
     // events reach the log; the acquisition blocks and pool are sized by the profile.
     let threads = ThreadManager::new();
     let recording_threads = threads.clone();
+    let pipeline_threads = threads.clone();
     let thread_log = ThreadLog::new(
         threads.events(THREAD_EVENT_QUEUE),
         monitor.level_changes(THREAD_EVENT_QUEUE),
@@ -588,6 +589,9 @@ fn services(
     ))) {
         swr_logging::system!(warn, "the reception metrics are not monitored: {error}");
     }
+    // Pipelines (task 070): each fed by a processing subscription of its device; stopped after
+    // the devices (reverse order), so their sources have closed and they drain.
+    let pipelines = crate::pipelines::registry(&connections, platform.profile(), pipeline_threads);
     let recording_service = RecordingService::new(
         recordings.clone(),
         connections.clone(),
@@ -598,6 +602,7 @@ fn services(
         Box::new(thread_log),
         Box::new(MonitorService::new(monitor.clone())),
         Box::new(DiscoveryService::new(devices)),
+        Box::new(crate::pipelines::PipelineService::new(pipelines)),
         Box::new(ConnectionService::new(connections)),
         Box::new(recording_service),
         api_server(

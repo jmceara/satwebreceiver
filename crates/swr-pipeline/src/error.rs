@@ -50,6 +50,17 @@ pub const ERROR_CODES: &[&str] = &[
     "pipeline.invalid_parameter_descriptor",
     "pipeline.restart_required",
     "pipeline.changes_busy",
+    "pipeline.output_stalled",
+    "pipeline.busy",
+    "pipeline.closed",
+    "pipeline.command_timeout",
+    "pipeline.source_unavailable",
+    "pipeline.thread_unavailable",
+    "pipeline.still_stopping",
+    "pipeline.stages_lost",
+    "pipeline.sink_missing",
+    "pipeline.plan_mismatch",
+    "pipeline.source_in_use",
 ];
 
 /// Which identifier of a definition is invalid.

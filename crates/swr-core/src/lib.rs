@@ -37,7 +37,7 @@ pub use platform::{
 };
 pub use queue::{
     FanOutPushed, FanOutSender, OverflowPolicy, PopTimeoutError, Pushed, QueueError, QueueMonitor,
-    QueueStats, Received, Receiver, Sender, TryPopError, bounded, fan_out,
+    QueueStats, Received, Receiver, Room, Sender, TryPopError, bounded, fan_out,
 };
 pub use redact::{REDACTED, Sensitive};
 pub use service::{Service, ServiceError};

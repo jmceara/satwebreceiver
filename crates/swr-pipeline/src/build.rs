@@ -20,7 +20,8 @@ use swr_plugin::{
 use crate::graph::PipelineGraph;
 use crate::ident::Identifier;
 
-/// Parameter changes waiting for the next batch boundary, per instance.
+/// Parameter changes waiting for the next batch boundary, per stage (each stage has its own queue,
+/// so the stages of one instance may run on different threads, task 070).
 pub const CHANGE_QUEUE: usize = 16;
 
 /// Parameter values given for a build, by stage identifier, then by key.
@@ -251,6 +252,7 @@ pub struct BuiltStage {
     descriptors: Vec<ParameterDescriptor>,
     values: ParameterSet,
     stage: Box<dyn Stage>,
+    changes: Receiver<Change>,
 }
 
 impl BuiltStage {
@@ -270,14 +272,36 @@ impl BuiltStage {
     pub fn info(&self) -> &StageInfo {
         self.stage.info()
     }
+
+    /// Applies the changes queued for this stage since the last call, adding them to `result`.
+    /// Called by the thread that runs the stage, at a batch boundary; takes no lock and allocates
+    /// nothing unless a change is refused.
+    pub fn apply_pending(&mut self, result: &mut Applied) {
+        while let Ok(received) = self.changes.try_pop() {
+            let change = received.item;
+            match self.stage.apply(&change.key, &change.value) {
+                Ok(()) => {
+                    self.values.set_value(&change.key, change.value);
+                    result.applied += 1;
+                }
+                Err(_) => result.refused.push((self.id.to_string(), change.key)),
+            }
+        }
+    }
 }
 
-/// A requested parameter change.
+/// A requested parameter change, queued for one stage.
 #[derive(Debug)]
 struct Change {
-    stage: usize,
     key: String,
     value: ParameterValue,
+}
+
+/// The control side of one stage: its descriptors and the producer end of its change queue.
+struct StageControl {
+    id: String,
+    descriptors: Vec<ParameterDescriptor>,
+    sender: Mutex<Sender<Change>>,
 }
 
 /// Why a parameter change was refused.
@@ -314,8 +338,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// thread (the API). The instance applies them at its next batch boundary.
 #[derive(Clone)]
 pub struct ParameterControl {
-    stages: Arc<Vec<(String, Vec<ParameterDescriptor>)>>,
-    sender: Arc<Mutex<Sender<Change>>>,
+    stages: Arc<Vec<StageControl>>,
     running: Arc<AtomicBool>,
 }
 
@@ -339,14 +362,13 @@ impl ParameterControl {
         key: &str,
         value: ParameterValue,
     ) -> Result<(), ChangeError> {
-        let (index, descriptors) = self
+        let control = self
             .stages
             .iter()
-            .enumerate()
-            .find(|(_, (id, _))| id == stage)
-            .map(|(i, (_, d))| (i, d))
+            .find(|control| control.id == stage)
             .ok_or_else(|| ChangeError::UnknownStage(stage.to_owned()))?;
-        let descriptor = descriptors
+        let descriptor = control
+            .descriptors
             .iter()
             .find(|d| d.key == key)
             .ok_or_else(|| ChangeError::Parameter(ParameterIssue::Unknown(key.to_owned())))?;
@@ -354,8 +376,7 @@ impl ParameterControl {
         if self.running.load(Ordering::Acquire) && !descriptor.live {
             return Err(ChangeError::RestartRequired(key.to_owned()));
         }
-        match lock(&self.sender).push(Change {
-            stage: index,
+        match lock(&control.sender).push(Change {
             key: key.to_owned(),
             value,
         }) {
@@ -395,7 +416,6 @@ pub struct StageView {
 pub struct Instance {
     id: Identifier,
     stages: Vec<BuiltStage>,
-    changes: Receiver<Change>,
     control: ParameterControl,
 }
 
@@ -460,24 +480,31 @@ impl Instance {
         self.control.running.store(running, Ordering::Release);
     }
 
-    /// Applies the changes queued since the last call. The executor calls it at each batch
-    /// boundary; it takes no lock (the queue is lock-free on this side).
+    /// Applies the changes queued since the last call, stage by stage. While the instance runs,
+    /// each execution unit applies those of its own stages at its batch boundaries
+    /// ([`BuiltStage::apply_pending`]); it takes no lock (the queues are lock-free on this side).
     pub fn apply_pending(&mut self) -> Applied {
         let mut result = Applied::default();
-        while let Ok(received) = self.changes.try_pop() {
-            let change = received.item;
-            let Some(built) = self.stages.get_mut(change.stage) else {
-                continue;
-            };
-            match built.stage.apply(&change.key, &change.value) {
-                Ok(()) => {
-                    built.values.set_value(&change.key, change.value);
-                    result.applied += 1;
-                }
-                Err(_) => result.refused.push((built.id.to_string(), change.key)),
-            }
+        for built in &mut self.stages {
+            built.apply_pending(&mut result);
         }
         result
+    }
+
+    /// Identifiers of the stages, in execution order.
+    pub(crate) fn stage_ids(&self) -> Vec<String> {
+        self.stages.iter().map(|s| s.id.to_string()).collect()
+    }
+
+    /// Takes the stages out to run them (execution control, task 070); the instance keeps its
+    /// identifier and control and gets them back with [`Instance::restore_stages`].
+    pub(crate) fn take_stages(&mut self) -> Vec<BuiltStage> {
+        std::mem::take(&mut self.stages)
+    }
+
+    /// Gives the stages back, in execution order.
+    pub(crate) fn restore_stages(&mut self, stages: Vec<BuiltStage>) {
+        self.stages = stages;
     }
 
     /// The stages with their descriptors and current parameter values.
@@ -557,6 +584,7 @@ pub fn build(
         plan.push((stage, Arc::clone(factory), values));
     }
     let mut built: Vec<BuiltStage> = Vec::with_capacity(plan.len());
+    let mut controls: Vec<StageControl> = Vec::with_capacity(plan.len());
     let mut rate = request.source_rate;
     for (stage, factory, values) in plan {
         let id = stage.id.to_string();
@@ -602,29 +630,28 @@ pub fn build(
                 mismatch: Some(mismatch),
             })?;
         rate = factory.output_rate(&values, rate);
+        let (sender, changes) = bounded(CHANGE_QUEUE, OverflowPolicy::Reject)
+            .unwrap_or_else(|_| unreachable!("capacity above 0"));
+        controls.push(StageControl {
+            id: id.clone(),
+            descriptors: factory.parameters().to_vec(),
+            sender: Mutex::new(sender),
+        });
         built.push(BuiltStage {
             id: stage.id.clone(),
             descriptors: factory.parameters().to_vec(),
             values,
             stage: instance,
+            changes,
         });
     }
-    let (sender, changes) = bounded(CHANGE_QUEUE, OverflowPolicy::Reject)
-        .unwrap_or_else(|_| unreachable!("capacity above 0"));
     let control = ParameterControl {
-        stages: Arc::new(
-            built
-                .iter()
-                .map(|b| (b.id.to_string(), b.descriptors.clone()))
-                .collect(),
-        ),
-        sender: Arc::new(Mutex::new(sender)),
+        stages: Arc::new(controls),
         running: Arc::new(AtomicBool::new(false)),
     };
     Ok(Instance {
         id: graph.id().clone(),
         stages: built,
-        changes,
         control,
     })
 }
