@@ -271,9 +271,20 @@ cargo test -p swr-sdr-hal --features driver-airspy --test hw_airspy -- --ignored
 | `hw_airspy_unplug_while_streaming` | Operator unplugs the unit: the reader ends with `Disconnected`, Disconnect succeeds |
 | `hw_airspy_busy_in_another_program` | Operator runs `airspy_rx` on the unit (`SWR_HW_BUSY=1`): Connect is `sdr.device_busy` |
 
+Sustained acquisition through the device manager (task 056), `crates/swr-device/tests/hw_acquisition.rs`:
+
+```text
+SWR_HW_SECONDS=600 cargo test -p swr-device --features swr-sdr-hal/driver-airspy --test hw_acquisition -- --ignored hw_ --nocapture
+```
+
+| Test | What it checks |
+|---|---|
+| `hw_acquisition_sustains_the_goes_hrit_rate_without_loss` | Airspy Mini at 3 MS/s `cs16` (GOES HRIT rate, `SWR_HW_RATE` for another) for `SWR_HW_SECONDS` (default 600), pool and queue sized by the profile, one consumer reading every block: at least 99 % of the nominal samples and no loss (driver, empty pool, timing, consumer); prints the counters every 10 s |
+
 Record (equipment, firmware, platform, date, result):
 
 | Date | Equipment and firmware | Platform | Tests | Result |
 |---|---|---|---|---|
 | — | — | — | — | No run yet: no Airspy on the development machine (task 041) |
 | 2026-11-12 | None found: `airspy_info` (host tools 1.0.10) reports `AIRSPY_ERROR_NOT_FOUND` | Windows 11 x86_64 | — | Not run: no unit connected to the development machine (task 042). No compatibility declared for the Airspy Mini |
+| 2026-11-12 | None (no unit connected) | Windows 11 x86_64 | `hw_acquisition` | Not run: no unit connected to the development machine (task 056). Sustained acquisition at the GOES HRIT rate is not declared |

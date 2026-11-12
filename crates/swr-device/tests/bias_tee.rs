@@ -17,9 +17,9 @@ use std::time::{Duration, Instant};
 use swr_config::{ConfigManager, SdrDevice, Settings};
 use swr_core::{EventBus, SampleFormat, Subscription};
 use swr_device::{
-    BiasTeeCapability, BiasTeeReading, BiasTeeRefusal, BiasTeeStatus, ConfigDeviceStore,
-    ConnectionError, ConnectionEvent, ConnectionManager, ConnectionSettings, DeviceId,
-    DeviceManager, DeviceStore, DiscoverySettings, DriverSource, Lifecycle, ManualClock,
+    AcquisitionSettings, BiasTeeCapability, BiasTeeReading, BiasTeeRefusal, BiasTeeStatus,
+    ConfigDeviceStore, ConnectionError, ConnectionEvent, ConnectionManager, ConnectionSettings,
+    DeviceId, DeviceManager, DeviceStore, DiscoverySettings, DriverSource, Lifecycle, ManualClock,
     Provenance, ReconnectPolicy,
 };
 use swr_sdr_hal::contract::{
@@ -142,8 +142,11 @@ fn settings() -> ConnectionSettings {
         command_timeout: Duration::from_secs(5),
         open_timeout: Duration::from_secs(5),
         poll_interval: Duration::from_millis(2),
-        drain_block_samples: 4096,
-        read_timeout: Duration::from_millis(5),
+        acquisition: AcquisitionSettings {
+            block_samples: 4096,
+            read_timeout: Duration::from_millis(5),
+            ..AcquisitionSettings::default()
+        },
         reconnect: ReconnectPolicy {
             enabled: true,
             initial_interval: Duration::from_secs(1),

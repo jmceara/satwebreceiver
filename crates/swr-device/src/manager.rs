@@ -14,17 +14,21 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use swr_config::Sdr;
-use swr_core::{EventBus, StateReason};
+use swr_core::{EventBus, IqBlock, PerformanceProfile, StateReason, ThreadManager};
 use swr_sdr_hal::contract::{
     AgcSetting, Capabilities, ConnectionState, DeviceSettings, DeviceStatus, GainMode, Hertz,
     Operation, SamplesPerSecond, StreamError,
 };
 use swr_sdr_hal::{Device, SdrHalError};
 
+use crate::acquisition::{
+    self, AcquisitionSettings, AcquisitionShared, AcquisitionStatus, AcquisitionThread,
+    AttachError, SubscriberSpec,
+};
 use crate::bias_tee::{self, BiasTeePolicy, BiasTeeRefusal, BiasTeeStatus, ChangeOrigin};
 use crate::clock::{Clock, SystemClock};
 use crate::discovery::{DeviceManager, Usage};
@@ -33,7 +37,7 @@ use crate::events::{ConnectionEvent, StatusSnapshot};
 use crate::identity::{DeviceEntry, DeviceId};
 use crate::lifecycle::{DeviceState, Lifecycle};
 use crate::reconnect::{self, Backoff, Candidate, ReconnectPolicy};
-use crate::stream::{DrainCounters, LeaseShared, StreamLease, StreamStats, spawn_drain};
+use crate::stream::{LeaseShared, StreamLease, StreamStats};
 
 macro_rules! sdr_log {
     ($level:ident, $($arg:tt)+) => {
@@ -55,10 +59,8 @@ pub const DEFAULT_STATUS_INTERVAL: Duration = Duration::from_secs(1);
 pub const MIN_STATUS_INTERVAL: Duration = Duration::from_millis(100);
 /// Longest real-time wait of a worker between two checks of its clock.
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(100);
-/// Samples per block of the drain consumer.
-pub const DEFAULT_DRAIN_BLOCK_SAMPLES: usize = 65_536;
-/// Read timeout of the drain consumer.
-pub const DEFAULT_READ_TIMEOUT: Duration = Duration::from_millis(100);
+/// Extra wait, beyond one read timeout, for the acquisition thread to end when its stream stops.
+const ACQUISITION_JOIN_MARGIN: Duration = Duration::from_secs(2);
 /// Successful enumerations in a row that must miss an open device before it counts as lost.
 pub const MISSING_SCANS_FOR_LOSS: u32 = 2;
 
@@ -77,10 +79,8 @@ pub struct ConnectionSettings {
     pub status_interval: Duration,
     /// Longest real-time wait of a worker between two checks of its clock and its stream.
     pub poll_interval: Duration,
-    /// Samples per block of the drain consumer.
-    pub drain_block_samples: usize,
-    /// Read timeout of the drain consumer.
-    pub read_timeout: Duration,
+    /// How the acquisition stage of each stream runs (block size and pool from the profile).
+    pub acquisition: AcquisitionSettings,
     /// Reconnection policy of a device without a stored entry.
     pub reconnect: ReconnectPolicy,
 }
@@ -97,6 +97,15 @@ impl ConnectionSettings {
         }
     }
 
+    /// The same with the block size and pool of the performance profile.
+    #[must_use]
+    pub fn with_profile(self, profile: &PerformanceProfile) -> Self {
+        Self {
+            acquisition: AcquisitionSettings::from_profile(profile),
+            ..self
+        }
+    }
+
     fn bounded(self) -> Self {
         Self {
             max_connected: self.max_connected.max(1),
@@ -104,6 +113,7 @@ impl ConnectionSettings {
             status_interval: self.status_interval.max(MIN_STATUS_INTERVAL),
             poll_interval: self.poll_interval.max(Duration::from_millis(1)),
             reconnect: self.reconnect.bounded(),
+            acquisition: self.acquisition.bounded(),
             ..self
         }
     }
@@ -118,8 +128,7 @@ impl Default for ConnectionSettings {
             open_timeout: DEFAULT_OPEN_TIMEOUT,
             status_interval: DEFAULT_STATUS_INTERVAL,
             poll_interval: DEFAULT_POLL_INTERVAL,
-            drain_block_samples: DEFAULT_DRAIN_BLOCK_SAMPLES,
-            read_timeout: DEFAULT_READ_TIMEOUT,
+            acquisition: AcquisitionSettings::default(),
             reconnect: ReconnectPolicy::default(),
         }
     }
@@ -163,7 +172,7 @@ type Reply<T> = SyncSender<Result<T, ConnectionError>>;
 /// Who reads the stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Consumer {
-    Drain,
+    Acquisition,
     Lease,
 }
 
@@ -194,7 +203,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Debug)]
 struct Shared {
     state: Mutex<SharedState>,
-    counters: Arc<DrainCounters>,
+    acquisition: Arc<AcquisitionShared>,
 }
 
 #[derive(Debug, Clone)]
@@ -257,6 +266,7 @@ struct Inner {
     settings: ConnectionSettings,
     clock: Arc<dyn Clock>,
     store: Option<Arc<dyn DeviceStore>>,
+    threads: ThreadManager,
     events: EventBus<ConnectionEvent>,
     snapshots: EventBus<Arc<StatusSnapshot>>,
     table: Mutex<HashMap<DeviceId, Slot>>,
@@ -299,12 +309,26 @@ impl ConnectionManager {
         store: Option<Arc<dyn DeviceStore>>,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        Self::with_threads(devices, settings, store, clock, ThreadManager::new())
+    }
+
+    /// The same with the thread manager that creates the acquisition threads (the composition
+    /// root passes the application's, so that they are listed and stopped with the others).
+    #[must_use]
+    pub fn with_threads(
+        devices: DeviceManager,
+        settings: ConnectionSettings,
+        store: Option<Arc<dyn DeviceStore>>,
+        clock: Arc<dyn Clock>,
+        threads: ThreadManager,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 devices,
                 settings: settings.bounded(),
                 clock,
                 store,
+                threads,
                 events: EventBus::new(),
                 snapshots: EventBus::new(),
                 table: Mutex::new(HashMap::new()),
@@ -378,9 +402,61 @@ impl ConnectionManager {
         snapshot.reconnect_attempts = state.attempts;
         snapshot.stream = StreamStats {
             throughput: snapshot.stream.throughput,
-            ..shared.counters.stats()
+            ..shared.acquisition.counters.stats()
         };
         Some(snapshot)
+    }
+
+    /// Status of the acquisition stage of a device the manager knows (owned, lost or failed):
+    /// state, native format, counters, block pool and subscribers. `None` when the manager does
+    /// not know the device. Never waits for the device.
+    #[must_use]
+    pub fn acquisition(&self, id: &DeviceId) -> Option<AcquisitionStatus> {
+        let shared = Arc::clone(&lock(&self.inner.table).get(id)?.shared);
+        let throughput = lock(&shared.state)
+            .snapshot
+            .as_ref()
+            .and_then(|s| s.stream.throughput);
+        let stream = StreamStats {
+            throughput,
+            ..shared.acquisition.counters.stats()
+        };
+        Some(shared.acquisition.status(stream))
+    }
+
+    /// Attaches a consumer to the samples of a connected device: it receives every block the
+    /// acquisition stage reads, in the native format of the driver, through its own bounded queue
+    /// (`spec`). Attaching and detaching (dropping the receiver) never stall acquisition; a full
+    /// queue loses blocks for this consumer only, reported by `Received::lost` and its counters.
+    /// The subscription lasts while the device is owned, across streams and reconnections; the
+    /// receiver sees `Closed` once the device is released.
+    ///
+    /// # Errors
+    ///
+    /// `NotConnected` (not owned, or released), `SubscriberLimit`, `InvalidSubscription` (a
+    /// capacity of 0).
+    pub fn subscribe(
+        &self,
+        id: &DeviceId,
+        spec: &SubscriberSpec,
+    ) -> Result<swr_core::Receiver<IqBlock>, ConnectionError> {
+        let shared = {
+            let table = lock(&self.inner.table);
+            let slot = table.get(id).ok_or(ConnectionError::NotConnected)?;
+            if slot.worker.is_none() {
+                return Err(ConnectionError::NotConnected);
+            }
+            Arc::clone(&slot.shared)
+        };
+        shared
+            .acquisition
+            .hub
+            .attach(spec)
+            .map_err(|error| match error {
+                AttachError::Limit(limit) => ConnectionError::SubscriberLimit { limit },
+                AttachError::InvalidCapacity => ConnectionError::InvalidSubscription,
+                AttachError::Closed => ConnectionError::NotConnected,
+            })
     }
 
     /// The Bias-T of a device: its support and limits, its state with where it comes from, and
@@ -465,7 +541,7 @@ impl ConnectionManager {
                     snapshot: None,
                     bias_tee: BiasTeeStatus::unknown(bias_choice),
                 }),
-                counters: Arc::new(DrainCounters::default()),
+                acquisition: AcquisitionShared::new(inner.settings.acquisition.max_subscribers),
             });
             let generation = inner.generations.fetch_add(1, Ordering::Relaxed) + 1;
             let (commands, receiver) = sync_channel(inner.settings.command_queue);
@@ -490,6 +566,7 @@ impl ConnectionManager {
                 backoff: None,
                 next_snapshot: Duration::ZERO,
                 last_rate: None,
+                losses: LossLog::default(),
                 capabilities: None,
                 exit: None,
             };
@@ -678,8 +755,9 @@ impl ConnectionManager {
         })
     }
 
-    /// `StartStream` with the built-in drain consumer, which reads and discards the blocks while
-    /// keeping real counters (until the acquisition stage replaces it, task 056).
+    /// `StartStream` with the acquisition stage: a dedicated thread (`swr-acq-<n>`, role
+    /// `acquisition`) reads the stream into pool blocks and publishes them to the consumers
+    /// attached with [`ConnectionManager::subscribe`].
     ///
     /// # Errors
     ///
@@ -687,13 +765,14 @@ impl ConnectionManager {
     /// `QueueFull`, `NotResponding`.
     pub fn start_stream(&self, id: &DeviceId) -> Result<(), ConnectionError> {
         self.call(id, Operation::StartStream, |reply| {
-            Command::StartStream(Consumer::Drain, reply)
+            Command::StartStream(Consumer::Acquisition, reply)
         })
         .map(|_| ())
     }
 
     /// `StartStream` handing the stream lease to the caller, who reads it on its own dedicated
-    /// thread. Dropping the lease stops the stream.
+    /// thread instead of the acquisition stage (subscribers then receive nothing). Dropping the
+    /// lease stops the stream.
     ///
     /// # Errors
     ///
@@ -882,10 +961,11 @@ enum Exit {
     OpenFailed(StateReason),
 }
 
-/// A running stream: its lease and, for the built-in consumer, the drain thread.
+/// A running stream: its lease and, unless the lease was handed to a caller, the acquisition
+/// thread.
 struct ActiveStream {
     lease: Arc<LeaseShared>,
-    drain: Option<JoinHandle<()>>,
+    acquisition: Option<AcquisitionThread>,
 }
 
 /// The worker of one device: the only thread that calls its control operations.
@@ -907,9 +987,44 @@ struct Worker {
     backoff: Option<Backoff>,
     next_snapshot: Duration,
     last_rate: Option<(Duration, u64)>,
+    /// Losses already reported in the log, and when.
+    losses: LossLog,
     /// The capabilities last seen of the device (kept across reconnections), to publish a change.
     capabilities: Option<Arc<Capabilities>>,
     exit: Option<Exit>,
+}
+
+/// Bounded-rate reporting of the sample losses in the log: the acquisition thread only counts,
+/// the device worker logs the increase at most once per interval.
+#[derive(Debug, Default)]
+struct LossLog {
+    /// Totals already reported: driver, empty pool, timing.
+    reported: (u64, u64, u64),
+    last: Option<Duration>,
+}
+
+impl LossLog {
+    fn report(&mut self, id: &DeviceId, stream: &StreamStats, now: Duration, interval: Duration) {
+        let current = (
+            stream.samples_lost,
+            stream.exhausted_samples,
+            stream.timing_lost_samples,
+        );
+        if current == self.reported || self.last.is_some_and(|last| now < last + interval) {
+            return;
+        }
+        sdr_log!(
+            warn,
+            device = id.as_str(),
+            driver_lost = current.0.saturating_sub(self.reported.0),
+            pool_exhausted = current.1.saturating_sub(self.reported.1),
+            timing_lost = current.2.saturating_sub(self.reported.2),
+            total_lost = stream.total_lost(),
+            "samples lost in acquisition"
+        );
+        self.reported = current;
+        self.last = Some(now);
+    }
 }
 
 /// The settings re-applied after an open: the last ones, Bias-T off (the Bias-T policy applies
@@ -1236,6 +1351,10 @@ impl Worker {
             return;
         };
         lock(&self.shared.state).settings = Some(applied.clone());
+        self.shared
+            .acquisition
+            .tune
+            .set(applied.frequency.0, applied.sample_rate.0);
         self.inner.events.publish(ConnectionEvent::SettingsChanged {
             id: self.id.clone(),
             settings: Arc::new(applied.clone()),
@@ -1250,7 +1369,6 @@ impl Worker {
             return Err(ConnectionError::StreamBusy);
         }
         let reader = self.control(|d| d.start_stream())?;
-        let format = reader.format();
         let waker = self.waker.clone();
         let lease_shared = LeaseShared::new(
             reader,
@@ -1259,25 +1377,23 @@ impl Worker {
             }),
         );
         let lease = StreamLease::new(self.id.clone(), Arc::clone(&lease_shared));
-        let (drain, handed) = match consumer {
+        let (acquisition, handed) = match consumer {
             Consumer::Lease => (None, Some(lease)),
-            Consumer::Drain => {
-                let settings = &self.inner.settings;
-                match spawn_drain(
-                    format!("swr-drain-{}", self.generation),
+            Consumer::Acquisition => {
+                match acquisition::spawn(
+                    &self.inner.threads,
+                    format!("swr-acq-{}", self.generation),
                     lease,
-                    format,
-                    settings.drain_block_samples,
-                    settings.read_timeout,
-                    Arc::clone(&self.shared.counters),
+                    &self.shared.acquisition,
+                    self.inner.settings.acquisition,
                 ) {
-                    Ok(handle) => (Some(handle), None),
+                    Ok(thread) => (Some(thread), None),
                     Err(error) => {
                         lease_shared.end();
                         if let Some(device) = self.device.as_mut() {
                             let _ = device.stop_stream();
                         }
-                        sdr_log!(error, device = self.id.as_str(), %error, "cannot start the drain consumer");
+                        sdr_log!(error, device = self.id.as_str(), %error, "cannot start the acquisition thread");
                         return Err(ConnectionError::Driver(SdrHalError::LibraryError {
                             operation: Operation::StartStream,
                             code: "thread_spawn",
@@ -1289,7 +1405,7 @@ impl Worker {
         };
         self.stream = Some(ActiveStream {
             lease: lease_shared,
-            drain,
+            acquisition,
         });
         self.inner.devices.set_usage(&self.id, Usage::Streaming);
         self.set(&DeviceState::new(Lifecycle::Streaming));
@@ -1313,12 +1429,25 @@ impl Worker {
             }
             self.inner.devices.set_usage(&self.id, Usage::Open);
         }
-        if let Some(drain) = stream.drain {
-            // The drain ends at its next read; a panic of it was reported by the hook.
-            let _ = drain.join();
+        if let Some(thread) = stream.acquisition {
+            self.join_acquisition(&thread);
         }
         if self.device.is_some() {
             self.set(&DeviceState::new(Lifecycle::Connected));
+        }
+    }
+
+    /// Waits for the acquisition thread of a stream that was ended. A thread still blocked in the
+    /// driver is logged and left: it ends at its next read.
+    fn join_acquisition(&self, thread: &AcquisitionThread) {
+        thread.stop();
+        let timeout = self.inner.settings.acquisition.read_timeout + ACQUISITION_JOIN_MARGIN;
+        if !thread.join(timeout) {
+            sdr_log!(
+                warn,
+                device = self.id.as_str(),
+                "the acquisition thread did not stop in time"
+            );
         }
     }
 
@@ -1506,7 +1635,7 @@ impl Worker {
     }
 
     fn publish_snapshot(&mut self, now: Duration, device: Option<DeviceStatus>) {
-        let mut stream = self.shared.counters.stats();
+        let mut stream = self.shared.acquisition.counters.stats();
         if let Some((at, samples)) = self.last_rate {
             let elapsed = now.saturating_sub(at).as_secs_f64();
             if elapsed > 0.0 {
@@ -1516,6 +1645,9 @@ impl Worker {
             }
         }
         self.last_rate = Some((now, stream.samples));
+        let interval = self.inner.settings.acquisition.loss_log_interval;
+        self.losses.report(&self.id, &stream, now, interval);
+        self.shared.acquisition.hub.collect();
         let snapshot = {
             let mut shared = lock(&self.shared.state);
             let snapshot = Arc::new(StatusSnapshot {
@@ -1541,10 +1673,12 @@ impl Worker {
             if let Some(device) = self.device.as_mut() {
                 let _ = device.stop_stream();
             }
-            if let Some(drain) = stream.drain {
-                let _ = drain.join();
+            if let Some(thread) = stream.acquisition {
+                self.join_acquisition(&thread);
             }
         }
+        // The device is released: its subscribers see the end of their queue.
+        self.shared.acquisition.hub.close();
         if let Some(mut device) = self.device.take() {
             // The stream is stopped: the Bias-T goes off before the unit is released, on an
             // orderly release and on shutdown alike.

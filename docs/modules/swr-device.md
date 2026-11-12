@@ -11,12 +11,14 @@ It keeps one device list for every driver of the registry, identifies each devic
 removed devices by itself on a dedicated thread and publishes each change on the event bus (task 037). It
 owns every open device exclusively: one worker thread per device serializes its commands, one stream
 lease per device hands the stream to a single consumer, a busy device is reported with its reason, and a
-device lost unexpectedly is reconnected automatically (task 038).
+device lost unexpectedly is reconnected automatically (task 038). The acquisition stage (task 056) reads
+the stream of each device on a dedicated thread into pool blocks and publishes them to the consumers that
+subscribe ([below](#acquisition)).
 
-State `Not Implemented`: devices are discovered, connected, configured and streamed, but the samples go to
-a built-in drain consumer that only counts them; the rest of the system receives no samples until the
-acquisition stage (task 056). The list and the connection state are not exposed by the Web API until
-task 159; today their changes reach the log only.
+State `Not Implemented`: devices are discovered, connected, configured and streamed, and their samples
+reach every subscriber, but no consumer subscribes yet (the pipeline, task 067 onward) and the list, the
+connection state and the acquisition status are not exposed by the Web API until task 159; today their
+changes and the sample losses reach the log only.
 
 ## Layer and allowed dependencies
 
@@ -50,22 +52,24 @@ Connection management ([below](#connection-management)):
 
 | Item | Meaning |
 |---|---|
-| `ConnectionManager::new(devices, settings, store)` / `with_clock(…, clock)` | Connection management over a `DeviceManager`, with an optional `DeviceStore` and a `Clock` (`SystemClock`, or `ManualClock` in tests). Cloning shares it |
+| `ConnectionManager::new(devices, settings, store)` / `with_clock(…, clock)` / `with_threads(…, clock, threads)` | Connection management over a `DeviceManager`, with an optional `DeviceStore`, a `Clock` (`SystemClock`, or `ManualClock` in tests) and the `swr_core::ThreadManager` that creates the acquisition threads (a private one unless given; the composition root gives the application's). Cloning shares it |
 | `connect(id)` / `disconnect(id)` | Connect and Disconnect by device identifier |
 | `configure(id, &DeviceSettings)`, `set_frequency`, `set_sample_rate`, `set_bandwidth`, `set_gain`, `set_agc`, `set_bias_tee` | The contract's settings, each returning the value applied. `set_bias_tee` and a `configure` that carries the Bias-T are under the [Bias-T policy](#bias-t-policy) |
 | `bias_tee(id)` | The `BiasTeeStatus` of a device: capability and limits, state with its provenance, the operator's stored choice. Never waits for the device |
-| `start_stream(id)` / `lease_stream(id)` / `stop_stream(id)` | StartStream with the built-in drain consumer, or handing the `StreamLease` to the caller; StopStream |
+| `start_stream(id)` / `lease_stream(id)` / `stop_stream(id)` | StartStream with the [acquisition stage](#acquisition), or handing the `StreamLease` to the caller instead; StopStream |
+| `subscribe(id, &SubscriberSpec)` / `acquisition(id)` | Attaches a consumer of the samples (a `swr_core::Receiver<IqBlock>`); the `AcquisitionStatus` (state, format, counters, pool, subscribers). See [Acquisition](#acquisition) |
 | `capabilities(id)` / `device_status(id)` | GetCapabilities and GetDeviceStatus, through the worker. The capabilities are those of the connected unit at their current revision, forwarded as the driver reports them |
 | `state(id)` / `status(id)` / `connected()` | Life-cycle state with reason; the last `StatusSnapshot` with current state and counters; the owned devices. Never wait for a device |
 | `events()` / `snapshots()` | `EventBus<ConnectionEvent>` and `EventBus<Arc<StatusSnapshot>>` |
 | `startup_devices()` / `shutdown(timeout)` | Devices stored with `connectAtStartup`; release of every device |
 | `ConnectionService::new(manager)` | A `swr_core::Service`: connects at startup, releases at shutdown |
-| `ConnectionSettings::from_config(&Sdr)` | `sdr.maxConnectedDevices`; queue 16, command timeout 5 s, open timeout 10 s, snapshots every 1 s, drain blocks of 65 536 samples, reconnection 1 s to 30 s |
+| `ConnectionSettings::from_config(&Sdr)` / `with_profile(&profile)` | `sdr.maxConnectedDevices`; queue 16, command timeout 5 s, open timeout 10 s, snapshots every 1 s, reconnection 1 s to 30 s; `acquisition` (`AcquisitionSettings`), whose block size and pool come from the profile with `with_profile` |
 | `ConfigDeviceStore::new(Arc<ConfigManager>)` | The `DeviceStore` over the `sdr.devices` entries |
 
 Errors are `ConnectionError` (`ERROR_CODES`, `device.*`): `NotListed`, `AlreadyConnected`,
 `LimitReached`, `NotConnected`, `StreamBusy`, `QueueFull`, `NotResponding`, `Reconnecting`, `ShuttingDown`,
-`BiasTee(BiasTeeRefusal)` (`device.bias_tee_unsupported`, `device.bias_tee_unknown`,
+`SubscriberLimit` (`device.subscriber_limit`, resource limit), `InvalidSubscription`
+(`device.invalid_subscription`, invalid input), `BiasTee(BiasTeeRefusal)` (`device.bias_tee_unsupported`, `device.bias_tee_unknown`,
 `device.bias_tee_not_connected`) and `Driver(SdrHalError)` (the driver's own code: `sdr.device_busy`, `sdr.permission_denied`, …), each with
 an `ErrorClass` and a conversion into `swr_core::Error`.
 
@@ -226,12 +230,11 @@ reconnection; StopStream while reconnecting means the stream does not resume.
 `src/stream.rs`. One lease per device: a second StartStream is `StreamBusy`. `lease_stream` hands the
 `StreamLease` to the caller, who reads it on its own dedicated thread: `read(buffer, timeout)` returns
 `ReadInfo`, or `Timeout`, `Interrupted` (read again: the stream resumes after a reconnection),
-`Buffer` (caller error) or `Ended` (final). Dropping the lease stops the stream. Until the acquisition stage
-exists, `start_stream` gives the lease to the built-in drain consumer (`swr-drain-<n>`), which reads into one
-buffer allocated per stream and discards the blocks while keeping real counters (`StreamStats`: blocks,
-samples, discontinuities, samples lost as reported by the driver, interruptions, and the throughput
-computed at each snapshot). Task 056 replaces it. The read path does not log, allocate or take a lock while
-a reader is in hand; the worker never touches the reader.
+`Buffer` (caller error) or `Ended` (final); `wait_format(timeout)` gives the stream's native format once
+the reader is in hand. Dropping the lease stops the stream. `start_stream` gives the lease to the
+[acquisition stage](#acquisition); `lease_stream` gives it to the caller instead (tests, tools). The read
+path does not log, allocate or take a lock while a reader is in hand; the worker never touches the
+reader.
 
 ### Events
 
@@ -271,6 +274,91 @@ state. At shutdown every lease ends, every stream stops and every device is rele
 `RELEASE_TIMEOUT` (5 s) and a worker blocked in a driver call is logged and not waited for. Connect is
 refused afterwards (`ShuttingDown`).
 
+## Acquisition
+
+`src/acquisition/` (task 056). Rules: [data-flow.md](../architecture/data-flow.md#rules),
+[threading.md](../architecture/threading.md) and
+[ADR-003](../architecture/decisions/ADR-003-acquisition-processing-separation.md). One dedicated thread per
+streaming device (`swr-acq-<n>`, role `acquisition`) holds the stream lease and does only this, per block:
+
+1. Takes a block from the pool (`try_acquire`) and reads the driver straight into it, in the **native
+   format** of the driver (`cu8`, `cs16` or `cf32`): blocks carry the native format and the signal segment
+   converts them ([ADR-013](../architecture/decisions/ADR-013-runtime-agnostic-core.md), which prevails over
+   the "convert" wording of the task). No intermediate copy.
+2. Stamps the metadata ([below](#block-metadata)) and checks for loss ([below](#sample-loss)).
+3. Freezes the block and offers it to every subscriber through the subscriber's own bounded queue; a full
+   queue applies that queue's policy and loses for that subscriber only. The thread never waits for a
+   subscriber.
+
+The pool (`poolBlockCount` blocks of `blockSizeSamples` samples, from the profile) and a scratch buffer of
+one block are allocated when the stream starts, in the stream's format, and again only when a reconnected
+unit resumes with another format. Steady state: no allocation, no log, no lock shared with another context,
+only atomic counters (verified by `tests/acquisition_allocation.rs`).
+
+| Item | Meaning |
+|---|---|
+| `AcquisitionSettings` | `block_samples`, `pool_blocks` (from the profile with `from_profile`; defaults 65 536 and 32), `read_timeout` (100 ms: the longest a stop waits), `max_subscribers` (8), `timing_tolerance` (100 ms), `timing_window` (10 s), `loss_log_interval` (10 s) |
+| `SubscriberSpec { name, capacity, policy }` | A consumer: its name in the status, its queue capacity in blocks (the profile's `processingQueueCapacity`, `tapQueueCapacity`, …) and its overflow policy (`DropNewest` for processing, `DropOldest` for taps; `Reject` acts as `DropNewest`: acquisition never retries) |
+| `ConnectionManager::subscribe(id, &spec)` | A `swr_core::Receiver<IqBlock>` (`IqBlock`: a `SharedBlock` of the native format). `Received::lost` reports the blocks this consumer missed. Errors: `NotConnected`, `SubscriberLimit`, `InvalidSubscription` |
+| `ConnectionManager::acquisition(id)` | `AcquisitionStatus`: `state` (`AcquisitionState`: `idle`, `starting`, `running`, `interrupted`, with `standard()`), `format`, `stream` (`StreamStats`), `pool` (`PoolStats`, while a stream runs), `subscribers` (`SubscriberStatus { name, queue: QueueStats }`) |
+| `StreamStats` | `blocks` (published), `samples` (read, published or discarded), `discontinuities` (reads the lease flagged), `samples_lost` (driver), `interruptions`, `retunes`, `exhausted_blocks` and `exhausted_samples` (empty pool), `timing_gaps` and `timing_lost_samples` (timing check), `throughput` (per snapshot); `total_lost()` sums the three losses. Also in `StatusSnapshot::stream` |
+
+### Subscribers
+
+Attach and detach at run time, without stopping or stalling the acquisition (`src/acquisition/hub.rs`):
+
+- `subscribe` creates the subscriber's queue on the caller's thread and hands the producer end to the
+  acquisition thread through a bounded hand-over queue it polls once per block (one atomic load when
+  empty); with no stream running the end is added directly.
+- Dropping the receiver detaches: the queue closes and the blocks it held return to the pool at once (the
+  receiver drains on drop, `swr-core`). The acquisition thread removes the output at its next push and
+  passes it to a retire queue; the worker frees it at its next snapshot, so no memory is freed on the
+  acquisition thread.
+- A subscription lasts while the device is owned: across stream stop and start (the sequence restarts at 0)
+  and across reconnections. When the device is released (Disconnect, shutdown, loss without reconnection)
+  every receiver drains what it holds and then sees `Closed`.
+- At most `max_subscribers` per device; the outputs vector has that capacity, so attaching never grows it.
+
+### Block metadata
+
+| Field | Value |
+|---|---|
+| `sequence` | Per stream from 0, incremented per read, **including** the blocks discarded on an empty pool |
+| `center_frequency_hz`, `sample_rate_hz` | The settings applied, as the device worker publishes them after each command (a sequence lock of atomics read per block) |
+| `monotonic_time` | The driver's arrival time of the first sample (`ReadInfo::received_at`) when it gives one; otherwise the read's return time minus the block's duration |
+| `wall_time` | `monotonic_time` mapped through a wall-clock reference taken at stream start and renewed every 60 s (a correction of the system clock reaches the stamps within a minute; consecutive stamps never come from two clocks) |
+| `discontinuity` | Samples are missing before this block, or it is not contiguous with the previous one: driver loss, resumption after a reconnection, retune (frequency or rate change), timing gap, or blocks discarded on an empty pool since the last published block |
+
+A retune is seen at the first block read after the worker applied the change; the samples the driver
+had already buffered at the old frequency may sit in the blocks around it (the contract gives no exact
+boundary). Consumers restart their state on the flag.
+
+### Sample loss
+
+Counted, never hidden, from three sources:
+
+| Source | How | Counters |
+|---|---|---|
+| Driver | `ReadInfo::samples_lost` and `discontinuity` (Airspy: `dropped_samples` and transfer gaps; simulated: injected) | `samples_lost`, `discontinuities` |
+| Empty pool | Every block is held by consumers: the read goes to the scratch buffer and is discarded, so the device is drained and never delayed; the next published block carries the gap | `exhausted_blocks`, `exhausted_samples`, `PoolStats::exhausted` (`Buffer Overrun`) |
+| Timing | From the driver's timestamps (never the reader's): samples due since a reference at the sample rate minus samples delivered or reported lost; a deficit beyond `timing_tolerance` is a gap. The reference is renewed every `timing_window` so that the drift between the device and system clocks never accumulates; reset on resumption and retune. Only for drivers that stamp their blocks; a gap shorter than the tolerance is left to the driver counters | `timing_gaps`, `timing_lost_samples` (an estimate) |
+
+What one subscriber misses because its queue is full is not a loss of acquisition: it is in that
+subscriber's `QueueStats` and in its `Received::lost`.
+
+The acquisition thread does not log. The device worker, at each snapshot, logs a `Warning` in the SDR
+category when the loss counters grew, at most once per `loss_log_interval`, with the increase of each
+source and the total.
+
+### Life cycle
+
+`Idle` → `Starting` (stream started, thread created) → `Running` (first block) → `Interrupted` while the
+device is lost (the lease reports the interruption; the thread waits on the same lease) → `Running` again
+after the reconnection, with the first block flagged. StopStream ends the lease; the thread ends at its
+next read and the worker waits for it (read timeout plus 2 s; a thread blocked in the driver is logged and
+left). A panic of the thread is caught by the `ThreadManager` (event logged by the composition root); its
+lease is dropped, which stops the stream.
+
 ## Bias-T policy
 
 `src/bias_tee.rs` and the device worker (task 044). Requirement: [sdr-hal.md](../requirements/sdr-hal.md#bias-t);
@@ -309,8 +397,9 @@ simulated output is readable through `FaultControl::bias_tee_output`.
 
 `swr-discovery`: scans at start, then every `sdr.scanIntervalSeconds` and on `request_rescan`; ends on
 `stop` or at the first wake after the shutdown signal. `swr-disc-<driver>`: one enumeration worker per
-enumerable driver. `swr-dev-<n>`: one worker per owned device; `swr-drain-<n>`: the drain consumer of its
-stream; `swr-dev-startup`: connect at startup. None is a runtime worker
+enumerable driver. `swr-dev-<n>`: one worker per owned device; `swr-acq-<n>`: the acquisition thread of its
+stream, created through the `ThreadManager` with the role `acquisition` (elevated priority, best effort);
+`swr-dev-startup`: connect at startup. None is a runtime worker
 ([threading.md](../architecture/threading.md)). A thread blocked in a library call is not joined at
 shutdown.
 
@@ -319,8 +408,10 @@ shutdown.
 `sdr.scanIntervalSeconds` (1–60, default 3), `sdr.simulatedDevicesEnabled` (default `false`) and
 `sdr.maxConnectedDevices` (1–8, default 1), read at startup; `sdr.devices`, read when a device connects
 and written as settings are applied ([configuration.md](../operations/configuration.md#options)). The
-composition root creates both managers from the startup settings and starts `DiscoveryService`, then
-`ConnectionService`, after the monitoring.
+composition root creates both managers from the startup settings, with the acquisition sized by the
+performance profile (`blockSizeSamples`, `poolBlockCount`) and the application's `ThreadManager` (whose
+events it logs: a refused priority once, a panic or failure as an error), and starts `DiscoveryService`,
+then `ConnectionService`, after the monitoring.
 
 ## Tests
 
@@ -334,11 +425,11 @@ listed; simulated devices hidden by default; plug and unplug of a simulated unit
 thread; manual rescan; shutdown. Plug and unplug of each real device: driver tasks and task 045.
 
 Connection management, unit tests: life-cycle mapping and transitions, backoff and its limits, identity
-match, lease interruption and resumption, drain counters, error codes, stored-settings round trip.
+match, lease interruption and resumption and its format, error codes, stored-settings round trip.
 `tests/connection.rs` (simulated driver with fault injection, stub drivers, `ManualClock`, no hardware):
 connect and disconnect; a second connect, the limit and a second lease are busy; concurrent connects give
 one owner; busy and permission-denied opens with their reason and no retry; a driver call that does not
-return is an error and holds no other device back; commands from several threads applied in order; drain
+return is an error and holds no other device back; commands from several threads applied in order; acquisition
 counters and snapshots; disconnection while streaming (state sequence, consumer notified, device reopens,
 settings re-applied, stream resumed with a discontinuity); reconnection failing repeatedly with backoff,
 then succeeding; reconnection cancelled; loss detected by discovery; reconnection off (`Lost`, lease
@@ -362,3 +453,22 @@ when reconnection is off; off on release and on shutdown with the choice kept; e
 with origin and provenance. `tests/hw_bias_tee.rs` is the real-hardware test (`#[ignore = "hardware: …"]`,
 run with `--ignored hw_`): off by default, on, off and released off with a voltmeter or a powered LNA; its result
 is recorded in the device document under `docs/hardware/` when a driver exists.
+
+Acquisition, unit tests: settings limits and states; the tuning sequence lock (a reader never sees half of a
+change); the timing check (steady stream, jitter within the tolerance, a gap found once, losses reported by
+the driver not counted twice, untimed reads, clock drift of 100 ppm over 10 minutes without a false gap, reset
+and a clock going back); the hub (attach while idle and while running, detach returns the blocks and frees the
+slot, limit and capacity, close ends every subscriber); wall-time mapping. `tests/acquisition.rs` (simulated
+driver, a wrapper that shifts the driver timestamps, no hardware): native blocks and their metadata (sequence,
+frequency, rate, times); a stalled consumer, a slow tap and a fast consumer at once, the fast one seeing every
+block at full rate and acquisition losing nothing; an exhausted pool counted as loss while the device is drained,
+the gap flagged after it; a loss injected in the driver flagged and counted once; a retune flagged with the new
+frequency; resumption after a reconnection with the same subscribers; attach and detach while running, the
+limit, the capacity check and `Closed` after release; a subscription across a stream restart; a gap in the
+driver timestamps found by the timing check with its size. `tests/acquisition_allocation.rs`: no allocation on
+the acquisition thread over 1 000 blocks while subscribers read, stall, lose, attach and detach (counting
+allocator enabled on that thread through the `test-support` hook). `tests/hw_acquisition.rs` is the
+real-hardware test (`#[ignore = "hardware: …"]`): an Airspy Mini at 3 MS/s `cs16` for `SWR_HW_SECONDS`
+(default 600) with the profile's sizes and a consumer reading every block; it prints the counters every 10 s
+and fails below 99 % of the nominal samples or on any loss. Not executed yet (no unit available); its result
+is recorded in [../hardware/airspy.md](../hardware/airspy.md#real-hardware-tests).

@@ -17,10 +17,12 @@ use swr_config::{
     CommandLine, ConfigError, ConfigManager, ConfigStore, Environment, LoadInput, Loaded, LogLevel,
     Note, Origin, Outcome, SCHEMA_VERSION, Severity, Validator, issue_code,
 };
-use swr_core::{EventBus, Parameter, Platform, Service, ShutdownSignal, StorageThresholdCrossed};
+use swr_core::{
+    EventBus, Parameter, Platform, Service, ShutdownSignal, StorageThresholdCrossed, ThreadManager,
+};
 use swr_device::{
     ConfigDeviceStore, ConnectionManager, ConnectionService, ConnectionSettings, DeviceManager,
-    DiscoveryService, DiscoverySettings,
+    DiscoveryService, DiscoverySettings, SystemClock,
 };
 use swr_logging::LogSettings;
 use swr_monitor::{
@@ -36,6 +38,7 @@ use crate::lifecycle::{Lifecycle, StopOutcome};
 use crate::modules;
 use crate::signals::Terminator;
 use crate::storage_log::StorageLog;
+use crate::thread_log::ThreadLog;
 
 /// Directory of the log files, inside the data directory.
 const LOG_DIR: &str = "logs";
@@ -548,19 +551,31 @@ fn services(
     // Connection events and snapshots have no subscriber until the Web API exposes them (task
     // 159); state changes reach the log. Stopped before discovery (reverse order), so every
     // device is released while the list still exists.
-    let connections = ConnectionManager::new(
+    // The dedicated threads (acquisition first, task 056) are created through one manager whose
+    // events reach the log; the acquisition blocks and pool are sized by the profile.
+    let threads = ThreadManager::new();
+    let thread_log = ThreadLog::new(threads.events(THREAD_EVENT_QUEUE));
+    let connections = ConnectionManager::with_threads(
         devices.clone(),
-        ConnectionSettings::from_config(&configuration.startup().sdr),
+        ConnectionSettings::from_config(&configuration.startup().sdr)
+            .with_profile(platform.profile()),
         Some(Arc::new(ConfigDeviceStore::new(Arc::clone(configuration)))),
+        Arc::new(SystemClock::new()),
+        threads,
     );
     vec![
         Box::new(storage_log),
+        Box::new(thread_log),
         Box::new(MonitorService::new(monitor.clone())),
         Box::new(DiscoveryService::new(devices)),
         Box::new(ConnectionService::new(connections)),
         api_server(plan, platform, status, now, monitor, configuration),
     ]
 }
+
+/// Thread events waiting for the log; they are rare (a refused priority, a failure), and the
+/// oldest is dropped when the log cannot keep up.
+const THREAD_EVENT_QUEUE: usize = 64;
 
 /// Notifications of the storage monitoring waiting for the log; they are rare (a threshold
 /// crossing), and the oldest is dropped when the log cannot keep up.

@@ -20,6 +20,7 @@
 //! - [`DriverSource`]: a driver as discovery sees it (from the registry, or a stub in tests).
 //! - [`DeviceEvent`], [`DeviceEntry`], [`DeviceId`]: what the list and its events carry.
 
+mod acquisition;
 mod bias_tee;
 mod clock;
 mod discovery;
@@ -34,6 +35,13 @@ mod service;
 mod source;
 mod stream;
 
+#[cfg(feature = "test-support")]
+pub use acquisition::set_published_hook;
+pub use acquisition::{
+    AcquisitionSettings, AcquisitionState, AcquisitionStatus, DEFAULT_BLOCK_SAMPLES,
+    DEFAULT_LOSS_LOG_INTERVAL, DEFAULT_MAX_SUBSCRIBERS, DEFAULT_POOL_BLOCKS, DEFAULT_READ_TIMEOUT,
+    DEFAULT_TIMING_TOLERANCE, DEFAULT_TIMING_WINDOW, SubscriberSpec, SubscriberStatus,
+};
 pub use bias_tee::{
     BiasTeeCapability, BiasTeeLimits, BiasTeeReading, BiasTeeRefusal, BiasTeeStatus, ChangeOrigin,
     Provenance,
@@ -52,9 +60,8 @@ pub use identity::{DeviceEntry, DeviceId};
 pub use lifecycle::{DeviceState, Lifecycle, RECONNECTING_CODE};
 pub use manager::{
     ConnectionManager, ConnectionSettings, DEFAULT_COMMAND_QUEUE, DEFAULT_COMMAND_TIMEOUT,
-    DEFAULT_DRAIN_BLOCK_SAMPLES, DEFAULT_MAX_CONNECTED, DEFAULT_OPEN_TIMEOUT,
-    DEFAULT_POLL_INTERVAL, DEFAULT_READ_TIMEOUT, DEFAULT_STATUS_INTERVAL, DeviceStore,
-    MIN_STATUS_INTERVAL, MISSING_SCANS_FOR_LOSS, StoredDevice,
+    DEFAULT_MAX_CONNECTED, DEFAULT_OPEN_TIMEOUT, DEFAULT_POLL_INTERVAL, DEFAULT_STATUS_INTERVAL,
+    DeviceStore, MIN_STATUS_INTERVAL, MISSING_SCANS_FOR_LOSS, StoredDevice,
 };
 pub use persist::ConfigDeviceStore;
 pub use reconnect::{

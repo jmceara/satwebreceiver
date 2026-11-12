@@ -21,8 +21,8 @@ pub use config_event::ConfigurationChanged;
 pub use error::{Error, ErrorClass, FieldError, is_valid_code};
 pub use event_bus::{ChannelEvent, Delivery, EventBus, Subscription};
 pub use iq::{
-    BlockError, BlockMetadata, BlockPool, BlockReader, BlockWriter, Cf32, Cs16, Cu8, PoolStats,
-    Sample, SampleFormat, SharedBlock, WritableBlock,
+    BlockError, BlockMetadata, BlockPool, BlockReader, BlockWriter, Cf32, Cs16, Cu8, IqBlock,
+    PoolStats, Sample, SampleFormat, SharedBlock, WritableBlock,
 };
 pub use net::{Cidr, CidrParseError, DEFAULT_CLIENT_NETWORKS, default_client_networks};
 pub use platform::{
@@ -33,8 +33,8 @@ pub use platform::{
     Treatment,
 };
 pub use queue::{
-    FanOutPushed, FanOutSender, OverflowPolicy, PopTimeoutError, Pushed, QueueError, QueueStats,
-    Received, Receiver, Sender, TryPopError, bounded, fan_out,
+    FanOutPushed, FanOutSender, OverflowPolicy, PopTimeoutError, Pushed, QueueError, QueueMonitor,
+    QueueStats, Received, Receiver, Sender, TryPopError, bounded, fan_out,
 };
 pub use redact::{REDACTED, Sensitive};
 pub use service::{Service, ServiceError};

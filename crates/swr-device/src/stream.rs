@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The stream lease and the built-in drain consumer
-//! (`docs/modules/swr-device.md#stream-lease`).
+//! The stream lease and the stream counters (`docs/modules/swr-device.md#stream-lease`).
 //!
 //! A device has at most one stream lease. Its holder reads the stream on its own dedicated thread
 //! through [`StreamLease::read`]; the device worker never touches the reader. When the unit is
@@ -12,10 +11,9 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use swr_core::{Cf32, Cs16, Cu8, SampleFormat};
+use swr_core::SampleFormat;
 use swr_sdr_hal::StreamReader;
 use swr_sdr_hal::contract::{ReadInfo, SampleBuffer, StreamError};
 
@@ -153,6 +151,15 @@ impl StreamLease {
         self.reader.as_ref().map(|r| r.format())
     }
 
+    /// Sample format of the stream, waiting at most `timeout` for the reader the worker hands
+    /// over. `None` when no reader came in time or the lease ended.
+    pub fn wait_format(&mut self, timeout: Duration) -> Option<SampleFormat> {
+        if self.reader.is_none() {
+            self.pick_up(timeout);
+        }
+        self.format()
+    }
+
     /// Times the stream resumed on this lease after a reconnection.
     #[must_use]
     pub fn resumptions(&self) -> u64 {
@@ -252,117 +259,93 @@ impl std::fmt::Debug for StreamLease {
     }
 }
 
-/// Counters of the stream consumer of one device, since it was connected.
+/// Counters of the acquisition stage of one device, since it was connected
+/// (`docs/modules/swr-device.md#acquisition`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct StreamStats {
-    /// Blocks read.
+    /// Blocks published to the subscribers.
     pub blocks: u64,
-    /// Samples read.
+    /// Samples read from the device, published or discarded.
     pub samples: u64,
-    /// Reads marked as a discontinuity (loss reported by the driver, or a resumption).
+    /// Reads the lease marked as a discontinuity (loss reported by the driver, or a resumption
+    /// after a reconnection).
     pub discontinuities: u64,
     /// Samples lost as counted by the driver, when it counts them.
     pub samples_lost: u64,
-    /// Times the reader ended unexpectedly.
+    /// Times the reader ended unexpectedly (the device was lost).
     pub interruptions: u64,
+    /// Changes of the center frequency or of the sample rate while streaming; each marks the
+    /// next block as a discontinuity.
+    pub retunes: u64,
+    /// Blocks read while the block pool was empty: drained from the device and discarded.
+    pub exhausted_blocks: u64,
+    /// Samples of those blocks, lost to every subscriber.
+    pub exhausted_samples: u64,
+    /// Gaps found by the timing check: the driver's timestamps show more samples due than were
+    /// delivered or reported lost.
+    pub timing_gaps: u64,
+    /// Samples missing according to the timing check (an estimate).
+    pub timing_lost_samples: u64,
     /// Samples per second over the last snapshot interval; `None` before the second snapshot or
     /// when no time elapsed.
     pub throughput: Option<f64>,
 }
 
-/// Atomic counters written by the drain consumer and read by the worker.
-#[derive(Debug, Default)]
-pub(crate) struct DrainCounters {
-    blocks: AtomicU64,
-    samples: AtomicU64,
-    discontinuities: AtomicU64,
-    samples_lost: AtomicU64,
-    interruptions: AtomicU64,
+impl StreamStats {
+    /// Every sample known to be lost before any subscriber: reported by the driver, discarded on
+    /// an empty pool, or missing by the timing check.
+    #[must_use]
+    pub fn total_lost(&self) -> u64 {
+        self.samples_lost
+            .saturating_add(self.exhausted_samples)
+            .saturating_add(self.timing_lost_samples)
+    }
 }
 
-impl DrainCounters {
+/// Atomic counters written by the acquisition thread and read by the device worker and the
+/// callers. Relaxed operations only: each counter is exact, the set is not one snapshot.
+#[derive(Debug, Default)]
+pub(crate) struct StreamCounters {
+    pub(crate) blocks: AtomicU64,
+    pub(crate) samples: AtomicU64,
+    pub(crate) discontinuities: AtomicU64,
+    pub(crate) samples_lost: AtomicU64,
+    pub(crate) interruptions: AtomicU64,
+    pub(crate) retunes: AtomicU64,
+    pub(crate) exhausted_blocks: AtomicU64,
+    pub(crate) exhausted_samples: AtomicU64,
+    pub(crate) timing_gaps: AtomicU64,
+    pub(crate) timing_lost_samples: AtomicU64,
+}
+
+impl StreamCounters {
     pub(crate) fn stats(&self) -> StreamStats {
+        let load = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
         StreamStats {
-            blocks: self.blocks.load(Ordering::Relaxed),
-            samples: self.samples.load(Ordering::Relaxed),
-            discontinuities: self.discontinuities.load(Ordering::Relaxed),
-            samples_lost: self.samples_lost.load(Ordering::Relaxed),
-            interruptions: self.interruptions.load(Ordering::Relaxed),
+            blocks: load(&self.blocks),
+            samples: load(&self.samples),
+            discontinuities: load(&self.discontinuities),
+            samples_lost: load(&self.samples_lost),
+            interruptions: load(&self.interruptions),
+            retunes: load(&self.retunes),
+            exhausted_blocks: load(&self.exhausted_blocks),
+            exhausted_samples: load(&self.exhausted_samples),
+            timing_gaps: load(&self.timing_gaps),
+            timing_lost_samples: load(&self.timing_lost_samples),
             throughput: None,
         }
     }
 
-    fn record(&self, info: &ReadInfo) {
-        self.blocks.fetch_add(1, Ordering::Relaxed);
-        self.samples
-            .fetch_add(u64::try_from(info.samples).unwrap_or(0), Ordering::Relaxed);
-        if info.discontinuity {
-            self.discontinuities.fetch_add(1, Ordering::Relaxed);
-        }
-        if let Some(lost) = info.samples_lost {
-            self.samples_lost.fetch_add(lost, Ordering::Relaxed);
-        }
+    pub(crate) fn add(counter: &AtomicU64, value: u64) {
+        counter.fetch_add(value, Ordering::Relaxed);
     }
-}
-
-/// The buffer of the drain consumer, allocated once per stream format.
-enum DrainBuffer {
-    Cu8(Vec<Cu8>),
-    Cs16(Vec<Cs16>),
-    Cf32(Vec<Cf32>),
-}
-
-impl DrainBuffer {
-    fn new(format: SampleFormat, samples: usize) -> Self {
-        let samples = samples.max(1);
-        match format {
-            SampleFormat::Cu8 => Self::Cu8(vec![Cu8::default(); samples]),
-            SampleFormat::Cs16 => Self::Cs16(vec![Cs16::default(); samples]),
-            SampleFormat::Cf32 => Self::Cf32(vec![Cf32::default(); samples]),
-        }
-    }
-
-    fn slice(&mut self) -> SampleBuffer<'_> {
-        match self {
-            Self::Cu8(b) => SampleBuffer::from(&mut b[..]),
-            Self::Cs16(b) => SampleBuffer::from(&mut b[..]),
-            Self::Cf32(b) => SampleBuffer::from(&mut b[..]),
-        }
-    }
-}
-
-/// Starts the built-in drain consumer on its own thread: it reads the lease and discards the
-/// blocks, keeping real counters, until the lease ends. Task 056 replaces it with the
-/// acquisition stage.
-pub(crate) fn spawn_drain(
-    name: String,
-    mut lease: StreamLease,
-    format: SampleFormat,
-    block_samples: usize,
-    read_timeout: Duration,
-    counters: Arc<DrainCounters>,
-) -> std::io::Result<JoinHandle<()>> {
-    thread::Builder::new().name(name).spawn(move || {
-        let mut buffer = DrainBuffer::new(format, block_samples);
-        loop {
-            match lease.read(buffer.slice(), read_timeout) {
-                Ok(info) => counters.record(&info),
-                Err(LeaseError::Timeout) => {}
-                Err(LeaseError::Interrupted(_)) => {
-                    counters.interruptions.fetch_add(1, Ordering::Relaxed);
-                }
-                Err(LeaseError::Buffer(StreamError::FormatMismatch { expected, .. })) => {
-                    buffer = DrainBuffer::new(expected, block_samples);
-                }
-                Err(LeaseError::Buffer(_) | LeaseError::Ended) => return,
-            }
-        }
-    })
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::AtomicUsize;
+
+    use swr_core::{Cf32, Cu8};
 
     use super::*;
 
@@ -466,6 +449,23 @@ mod tests {
     }
 
     #[test]
+    fn the_format_is_known_once_the_reader_is_picked_up() {
+        let (mut lease, shared, _) = lease(script(1, StreamError::Stopped));
+        assert_eq!(lease.format(), None);
+        assert_eq!(lease.wait_format(T), Some(SampleFormat::Cu8));
+        shared.end();
+        let (mut ended, shared, _) = lease_ended();
+        drop(shared);
+        assert_eq!(ended.wait_format(T), None);
+    }
+
+    fn lease_ended() -> (StreamLease, Arc<LeaseShared>, Arc<AtomicUsize>) {
+        let (lease, shared, wakes) = lease(script(0, StreamError::Stopped));
+        shared.end();
+        (lease, shared, wakes)
+    }
+
+    #[test]
     fn a_wrong_buffer_is_a_caller_error() {
         let (mut lease, _shared, _) = lease(script(1, StreamError::Stopped));
         let mut block = [Cf32::default(); 4];
@@ -473,29 +473,5 @@ mod tests {
             lease.read(SampleBuffer::from(&mut block[..]), T),
             Err(LeaseError::Buffer(StreamError::FormatMismatch { .. }))
         ));
-    }
-
-    #[test]
-    fn the_drain_counts_until_the_lease_ends() {
-        let (lease, shared, _) = lease(script(3, StreamError::Disconnected));
-        let counters = Arc::new(DrainCounters::default());
-        let drain = spawn_drain(
-            "swr-drain-test".to_owned(),
-            lease,
-            SampleFormat::Cs16,
-            8,
-            T,
-            Arc::clone(&counters),
-        )
-        .unwrap_or_else(|_| unreachable!());
-        while counters.stats().interruptions == 0 {
-            thread::yield_now();
-        }
-        shared.end();
-        assert!(drain.join().is_ok());
-        let stats = counters.stats();
-        assert_eq!(stats.blocks, 3);
-        assert_eq!(stats.samples, 24);
-        assert_eq!(stats.interruptions, 1);
     }
 }

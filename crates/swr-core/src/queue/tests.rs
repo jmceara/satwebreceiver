@@ -339,3 +339,36 @@ fn stress_fan_out_consumers_are_independent() {
     }
     assert!(stats[1].lost() > 0, "the slow consumer lost items");
 }
+
+#[test]
+fn dropping_the_receiver_releases_the_queued_items_at_once() {
+    let marker = Arc::new(());
+    let (mut tx, rx) = bounded::<Arc<()>>(4, OverflowPolicy::DropNewest).unwrap();
+    for _ in 0..3 {
+        assert!(tx.push(Arc::clone(&marker)).is_queued());
+    }
+    assert_eq!(Arc::strong_count(&marker), 4);
+    drop(rx);
+    // The producer still holds its end: the items are released by the receiver's drop.
+    assert_eq!(Arc::strong_count(&marker), 1);
+    assert!(matches!(tx.push(Arc::clone(&marker)), Pushed::Closed(_)));
+}
+
+#[test]
+fn a_monitor_reads_the_counters_after_both_ends_are_gone() {
+    let (mut tx, rx) = bounded::<u32>(2, OverflowPolicy::DropOldest).unwrap();
+    let monitor = tx.monitor();
+    let from_rx = rx.monitor();
+    for n in 0..5 {
+        tx.push(n);
+    }
+    assert_eq!(monitor.policy(), OverflowPolicy::DropOldest);
+    assert!(!monitor.is_closed());
+    drop(rx);
+    drop(tx);
+    assert!(monitor.is_closed());
+    let stats = monitor.stats();
+    assert_eq!(stats.offered, 5);
+    assert_eq!(stats.dropped_oldest, 3);
+    assert_eq!(from_rx.clone().stats(), stats);
+}

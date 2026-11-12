@@ -14,10 +14,10 @@ use std::time::{Duration, Instant};
 use swr_config::{ConfigManager, Settings};
 use swr_core::{Cu8, EventBus, Service, ShutdownSignal, StandardState, Subscription};
 use swr_device::{
-    ABSENT_CODE, AMBIGUOUS_CODE, ConfigDeviceStore, ConnectionError, ConnectionEvent,
-    ConnectionManager, ConnectionService, ConnectionSettings, DeviceId, DeviceManager, DeviceStore,
-    DiscoverySettings, DriverSource, LeaseError, Lifecycle, ManualClock, NOT_RESPONDING_CODE,
-    ReconnectPolicy,
+    ABSENT_CODE, AMBIGUOUS_CODE, AcquisitionSettings, ConfigDeviceStore, ConnectionError,
+    ConnectionEvent, ConnectionManager, ConnectionService, ConnectionSettings, DeviceId,
+    DeviceManager, DeviceStore, DiscoverySettings, DriverSource, LeaseError, Lifecycle,
+    ManualClock, NOT_RESPONDING_CODE, ReconnectPolicy,
 };
 use swr_sdr_hal::contract::{
     AgcSetting, Decibels, DeviceSettings, GainLevel, GainMode, Hertz, SampleBuffer,
@@ -41,8 +41,11 @@ fn settings(max_connected: usize) -> ConnectionSettings {
         command_timeout: Duration::from_secs(5),
         open_timeout: Duration::from_secs(5),
         poll_interval: Duration::from_millis(2),
-        drain_block_samples: 4096,
-        read_timeout: Duration::from_millis(5),
+        acquisition: AcquisitionSettings {
+            block_samples: 4096,
+            read_timeout: Duration::from_millis(5),
+            ..AcquisitionSettings::default()
+        },
         reconnect: ReconnectPolicy {
             enabled: true,
             initial_interval: Duration::from_secs(1),
@@ -445,9 +448,9 @@ fn commands_from_several_threads_are_applied_one_at_a_time_in_order() {
 // ---- stream: drain and lease ----------------------------------------------------------------
 
 #[test]
-fn the_drain_consumer_keeps_real_counters() {
+fn the_acquisition_stage_keeps_real_counters() {
     let rig = rig(1);
-    let (installed, id) = unit("conn-drain");
+    let (installed, id) = unit("conn-acquisition");
     rig.manager.devices().scan_now();
     rig.manager.connect(&id).unwrap();
     rig.manager.configure(&id, &tuning(100_000_000)).unwrap();
@@ -456,7 +459,7 @@ fn the_drain_consumer_keeps_real_counters() {
         rig.manager.state(&id).unwrap().standard(),
         StandardState::Running
     );
-    wait_until("samples drained", || {
+    wait_until("samples acquired", || {
         rig.manager.status(&id).unwrap().stream.samples >= 50_000
     });
     installed.faults().lose_samples(1234);
@@ -621,7 +624,7 @@ fn failed_attempts_back_off_up_to_the_maximum_until_the_device_opens() {
     rig.clock.advance(Duration::from_millis(1));
     assert_eq!(rig.wait_attempt(&id), (5, None, None));
     rig.wait_state(&id, Lifecycle::Streaming);
-    wait_until("the drain reads again", || {
+    wait_until("the acquisition reads again", || {
         rig.manager.status(&id).unwrap().stream.interruptions >= 1
     });
     rig.manager.shutdown(WAIT);

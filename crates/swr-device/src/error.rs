@@ -29,6 +29,8 @@ pub const ERROR_CODES: &[&str] = &[
     "device.bias_tee_unsupported",
     "device.bias_tee_unknown",
     "device.bias_tee_not_connected",
+    "device.subscriber_limit",
+    "device.invalid_subscription",
 ];
 
 /// Code of the state reason of a device absent from discovery while reconnecting, or found
@@ -71,6 +73,13 @@ pub enum ConnectionError {
     ShuttingDown,
     /// The Bias-T policy refused a command: no Bias-T, device not open, or not connected.
     BiasTee(BiasTeeRefusal),
+    /// The limit of acquisition subscribers of the device is reached.
+    SubscriberLimit {
+        /// The limit.
+        limit: usize,
+    },
+    /// A subscription with a queue capacity of 0.
+    InvalidSubscription,
     /// The driver refused or failed.
     Driver(SdrHalError),
 }
@@ -90,6 +99,8 @@ impl ConnectionError {
             Self::Reconnecting => "device.reconnecting",
             Self::ShuttingDown => "device.shutting_down",
             Self::BiasTee(refusal) => refusal.code(),
+            Self::SubscriberLimit { .. } => "device.subscriber_limit",
+            Self::InvalidSubscription => "device.invalid_subscription",
             Self::Driver(error) => error.code(),
         }
     }
@@ -108,6 +119,8 @@ impl ConnectionError {
             | Self::Reconnecting
             | Self::ShuttingDown => ErrorClass::TemporarilyUnavailable,
             Self::BiasTee(refusal) => refusal.class(),
+            Self::SubscriberLimit { .. } => ErrorClass::ResourceLimitExceeded,
+            Self::InvalidSubscription => ErrorClass::InvalidInput,
             Self::Driver(error) => error.class(),
         }
     }
@@ -126,6 +139,12 @@ impl ConnectionError {
             Self::Reconnecting => "The SDR device is being reconnected.".to_owned(),
             Self::ShuttingDown => "The application is stopping.".to_owned(),
             Self::BiasTee(refusal) => refusal.message().to_owned(),
+            Self::SubscriberLimit { limit } => {
+                format!("At most {limit} consumers can receive the samples of an SDR device.")
+            }
+            Self::InvalidSubscription => {
+                "A sample consumer needs a queue of at least one block.".to_owned()
+            }
             Self::Driver(error) => error.to_string(),
         }
     }
@@ -183,6 +202,8 @@ mod tests {
             ConnectionError::BiasTee(BiasTeeRefusal::Unsupported),
             ConnectionError::BiasTee(BiasTeeRefusal::Unknown),
             ConnectionError::BiasTee(BiasTeeRefusal::NotConnected),
+            ConnectionError::SubscriberLimit { limit: 8 },
+            ConnectionError::InvalidSubscription,
         ]
     }
 

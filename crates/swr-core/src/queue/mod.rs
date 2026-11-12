@@ -273,6 +273,50 @@ impl<T> Shared<T> {
     }
 }
 
+/// A read-only view of a queue: its counters and whether it is closed. Taken from either end with
+/// `monitor()`, it keeps the queue's memory alive but never its items' consumer or producer role,
+/// so a supervisor (status, metrics) can read a queue whose ends live on other threads. Cloning
+/// shares it.
+pub struct QueueMonitor<T> {
+    shared: Arc<Shared<T>>,
+}
+
+impl<T> QueueMonitor<T> {
+    /// Counters of the queue.
+    #[must_use]
+    pub fn stats(&self) -> QueueStats {
+        self.shared.stats()
+    }
+
+    /// Whether the queue is closed (by either end).
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        self.shared.ring.is_closed()
+    }
+
+    /// The overflow policy.
+    #[must_use]
+    pub fn policy(&self) -> OverflowPolicy {
+        self.shared.policy
+    }
+}
+
+impl<T> Clone for QueueMonitor<T> {
+    fn clone(&self) -> Self {
+        Self {
+            shared: Arc::clone(&self.shared),
+        }
+    }
+}
+
+impl<T> std::fmt::Debug for QueueMonitor<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("QueueMonitor")
+            .field("stats", &self.stats())
+            .finish_non_exhaustive()
+    }
+}
+
 /// Builds a single-producer, single-consumer bounded queue.
 ///
 /// # Errors
@@ -334,6 +378,14 @@ impl<T> Sender<T> {
     #[must_use]
     pub fn policy(&self) -> OverflowPolicy {
         self.shared.policy
+    }
+
+    /// A read-only view of the queue's counters that outlives this end.
+    #[must_use]
+    pub fn monitor(&self) -> QueueMonitor<T> {
+        QueueMonitor {
+            shared: Arc::clone(&self.shared),
+        }
     }
 }
 
@@ -443,11 +495,22 @@ impl<T> Receiver<T> {
     pub fn stats(&self) -> QueueStats {
         self.shared.stats()
     }
+
+    /// A read-only view of the queue's counters that outlives this end.
+    #[must_use]
+    pub fn monitor(&self) -> QueueMonitor<T> {
+        QueueMonitor {
+            shared: Arc::clone(&self.shared),
+        }
+    }
 }
 
 impl<T> Drop for Receiver<T> {
     fn drop(&mut self) {
         self.shared.ring.close();
+        // The queued items are dropped now, on the consumer's thread, not when the producer
+        // drops its end: a pool block held by a detached consumer returns to its pool at once.
+        while self.shared.ring.pop().is_ok() {}
     }
 }
 

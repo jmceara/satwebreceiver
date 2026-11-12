@@ -77,6 +77,7 @@ Task 057. `crates/swr-core/src/iq/`; concepts in
 | `BlockPool<T>` | `new(block_count, block_len)` or `from_profile(&profile)` (`poolBlockCount` blocks of `blockSizeSamples` samples) allocates every block; `try_acquire()` lends a block or returns `BlockError::Exhausted`; `capacity()`, `block_len()`, `available()`, `stats()`. Cloning shares the pool |
 | `WritableBlock<T>` | The only handle to a lent block. `write()` gives a `BlockWriter` (`buffer_mut()` over the whole capacity, `set_len`, `copy_from`, `samples`, `metadata`, `metadata_mut`); `freeze()` turns it into a `SharedBlock`; dropping it returns the block. A re-lent block starts with length 0 and default metadata |
 | `SharedBlock<T>` | Read-only handle: `read()` gives a `BlockReader` (`samples`, `metadata`); `metadata()`, `len()`, `format()`, `holders()`. `Clone` adds a holder without allocating; the block returns to the pool when the last holder drops it. No method gives write access |
+| `IqBlock` | A `SharedBlock` tagged with its native format (`Cu8`, `Cs16`, `Cf32` variants; `From` each `SharedBlock`): what the acquisition stage publishes (task 056). `format()`, `metadata()`, `len()`, `is_empty()`, `holders()`; cloning adds a holder |
 | `PoolStats` | `capacity`, `block_len`, `in_use`, `high_water`, `acquired`, `exhausted`, read from atomic counters at any time: the hook of the processing metrics (task 066), which maps `exhausted` to `Buffer Overrun` |
 | `BlockError` | `InvalidSize` (zero blocks, zero samples or a size beyond the address space), `Exhausted`, `LengthExceedsCapacity`. Plain values, never allocated |
 
@@ -120,7 +121,8 @@ Task 058. `crates/swr-core/src/queue/` (`mod.rs` single queue, `fanout.rs`); rul
 | `OverflowPolicy` | `DropNewest` (the new item is dropped: the processing queue keeps contiguous runs), `DropOldest` (the oldest queued item is dropped: a tap keeps the newest data), `Reject` (the item is handed back to the producer). Identifiers `drop_newest`, `drop_oldest`, `reject` |
 | `Sender::push(item) -> Pushed<T>` | Never blocks: `Accepted`, `DroppedOldest`, `DroppedNewest`, `Rejected(item)`, or `Closed(item)` once either end closed (not counted) |
 | `Receiver::try_pop()`, `Receiver::pop_timeout(d)` | Oldest item as `Received { item, lost }`; `lost` is the number of items offered after the previous delivered one and never delivered, `discontinuity()` is `lost > 0`. Errors `Empty`/`Timeout` and `Closed` (closed and drained) |
-| `close()` on either end, or dropping it | Shutdown: later pushes return `Closed`; the consumer drains what is queued, then sees `Closed` |
+| `close()` on either end, or dropping it | Shutdown: later pushes return `Closed`; the consumer drains what is queued, then sees `Closed`. Dropping the receiver also drops the queued items at once on its thread (a detached consumer's pool blocks return to the pool immediately, task 056) |
+| `QueueMonitor<T>` (`monitor()` on either end) | Read-only view: `stats()`, `is_closed()`, `policy()`; keeps the queue's memory alive, not its items, so a supervisor reads a queue whose ends live on other threads (subscriber status of the acquisition, task 056) |
 | `QueueStats` (`stats()` on either end, `FanOutSender::stats(i)`) | `capacity`, `len`, `high_water`, `offered`, `delivered`, `dropped_newest`, `dropped_oldest`, `rejected`; `lost()`, `fill_percent()`. Atomic counters, readable at any time: the hook of the processing metrics (task 066) and of the load signal (task 059) |
 
 Design:
@@ -244,7 +246,8 @@ returning to the pool; close draining then `Closed`, from either end; timeout; a
 woken by a push and by a close; a consumer moved to another thread; fan-out isolation of a slow
 consumer and skipping of a dropped one; fill percent; and two stress tests on two to four threads
 (200 000 items per policy, 100 000 items to three outputs with a slow one) checking that every item is
-delivered once and in order or counted exactly once. `tests/queue_allocation.rs`: no allocation on
+delivered once and in order or counted exactly once. Task 056 adds: dropping the receiver releases the
+queued items at once; a monitor reads the counters after both ends are gone; `IqBlock` tags and holders. `tests/queue_allocation.rs`: no allocation on
 push and pop with each policy, on fan-out, nor in a blocking pop woken from another thread (both
 threads counted).
 

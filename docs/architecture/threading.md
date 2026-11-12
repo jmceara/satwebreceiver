@@ -10,13 +10,13 @@ profile ([../requirements/platforms.md](../requirements/platforms.md#profile-cat
 
 | Context | Count | Owner | Runs | Never does |
 |---|---|---|---|---|
-| **Acquisition** | 1 per streaming device | `swr-device` (thread), `swr-sdr-hal` (driver code) | Driver read loop or driver callback; copy into a pool block; enqueue; update loss counters | Allocate, log per block, disk or network I/O, take a lock shared with another context, wait for a consumer |
+| **Acquisition** | 1 per streaming device | `swr-device` (thread, [acquisition](../modules/swr-device.md#acquisition)), `swr-sdr-hal` (driver code) | Driver read loop or driver callback; read into a pool block; offer it to each subscriber's bounded queue; update loss counters | Allocate, log per block, disk or network I/O, take a lock shared with another context, wait for a consumer |
 | **Signal segment** | 1 per running pipeline | `swr-pipeline` | Format conversion, DC removal, frequency correction, filtering, resampling, demodulation, symbol synchronization | Disk or network I/O, wait on the Tokio runtime |
 | **Decode segment** | 1 per running pipeline | `swr-pipeline` (stages from plugins) | Frame synchronization, error correction, packet decoding, LRIT/HRIT reconstruction in memory | Disk or network I/O (products leave through the product queue) |
 | **Spectrum tap** | 1 per device with spectrum subscribers | `swr-dsp` | Decimated copies of blocks → FFT → frames for the event bus | Hold a block the pool needs; publish faster than the configured rate |
 | **IQ recorder** | 1 per active recording | `swr-dsp` | Write received blocks to the recording file | Delay acquisition (it is a lossy subscriber with its own counter) |
 | **Device discovery** | 1, plus 1 enumeration worker per enumerable driver | `swr-device` | Periodic and requested scans; each driver's Discovery on its worker, bounded by the scan time limit | Open a device, enumerate a driver whose unit streams when the driver does not declare it safe, run on the acquisition thread or a runtime worker |
-| **Device worker** | 1 per connected device, plus 1 drain consumer per stream until task 056 | `swr-device` | Every control call of its device in command order (bounded queue), status probe and snapshots, reconnection attempts; the drain consumer reads and discards blocks, keeping counters | Read the stream (the lease holder does), wait for another device, log or allocate per block |
+| **Device worker** | 1 per connected device | `swr-device` | Every control call of its device in command order (bounded queue), status probe and snapshots, reconnection attempts, the bounded-rate log of the acquisition losses | Read the stream (the acquisition thread holds the lease), wait for another device, log or allocate per block |
 | **Storage writer** | 1 | `swr-storage` | Product files (temporary + rename), SQLite writes (single write connection) | Run code of other modules |
 | **Image workers** | profile value (≥ 1) | `swr-image-proc` / `swr-image` | Thumbnails, enhancement, composition jobs from a bounded job queue | Modify originals |
 | **Log writer** | 1 | `swr-logging` | Format and write log records, rotation | Block a producer (full queue = counted drop) |
@@ -58,7 +58,7 @@ coordinated shutdown waits a bounded time and names the threads that did not sto
 | From → To | Mechanism | When full |
 |---|---|---|
 | Acquisition → signal segment | Bounded single-producer queue of pool blocks (`swr_core::bounded`, `DropNewest`, [swr-core.md](../modules/swr-core.md#bounded-queues)) | Block dropped; `Sample Loss` and `Buffer Overrun` incremented; next delivered block flagged with a gap (`Received::lost`) |
-| Acquisition → spectrum tap, IQ recorder | Bounded lossy queue per subscriber (`swr_core::fan_out`, one output per subscriber, `DropOldest` for the spectrum tap) | Block skipped for that subscriber; its own counter incremented |
+| Acquisition → spectrum tap, IQ recorder | Bounded lossy queue per subscriber (attached and detached at run time through `ConnectionManager::subscribe`, [swr-device.md](../modules/swr-device.md#subscribers); `DropOldest` for the spectrum tap) | Block skipped for that subscriber; its own counter incremented |
 | Signal → decode segment | Bounded blocking queue | Signal segment waits (backpressure) |
 | Decode segment → storage writer | Bounded product queue | Decode segment waits (backpressure); acquisition keeps dropping only if the backlog reaches the processing queue |
 | Any context → Tokio | `swr-core` event bus (publish never blocks) | Oldest event dropped per subscriber and counted |
@@ -74,9 +74,9 @@ Rules:
   `spawn_blocking`.
 - SDR control commands (frequency, gain, Bias-T) run outside the acquisition context, serialized
   per device by `swr-device`. The acquisition context does not take the lock that serializes them.
-- Every thread is named (`swr-acq-<device>`, `swr-sig-<pipeline>`, `swr-dec-<pipeline>`,
+- Every thread is named (`swr-acq-<n>`, `swr-sig-<pipeline>`, `swr-dec-<pipeline>`,
   `swr-fft-<device>`, `swr-rec-<device>`, `swr-discovery`, `swr-disc-<driver>`, `swr-dev-<n>`,
-  `swr-drain-<n>`, `swr-dev-startup`, `swr-storage`,
+  `swr-dev-startup`, `swr-storage`,
   `swr-img-<n>`, `swr-log`, `swr-tokio-<n>`) so that monitoring and diagnostics can attribute CPU time.
 
 ## Tokio runtime
