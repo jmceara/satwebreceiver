@@ -8,7 +8,7 @@ only the Web API and never reads files of the backend. Visual identity, componen
 ## Current state
 
 Tool chain (task 019), design system (task 020), translation infrastructure (task 155), main layout
-(task 021), navigation (task 022), the interface state and error patterns (task 026), the Dashboard (task 023) and the Satellite Manager (task 165). The interface has the shell, the menu built from the module
+(task 021), navigation (task 022), the interface state and error patterns (task 026), the Dashboard (task 023), the Satellite Manager (task 165) and the Plugin Manager (task 164). The interface has the shell, the menu built from the module
 registry, and one `Not Implemented` screen per module; no module has real content yet. The REST client
 (task 024) and the WebSocket client (task 025) are in `src/api/`; the first content is added by the
 module tasks (the dashboard, task 023, is the first).
@@ -358,6 +358,27 @@ with `configuration.badJson` when the text is not one, every other rule being th
 `errors.satellite.*`; both languages have the same keys (tested). Tests:
 `src/modules/satellite-manager/satelliteManager.test.tsx`, `src/modules/configuration/satelliteFields.test.ts`;
 the API samples are the shared ones of `tests/data/api/`.
+
+## Plugin Manager module
+
+Task 164. `PluginManagerPage` (`src/modules/plugin-manager/`) reads `GET /api/v1/plugins` and lists exactly
+the registered plugins, valid or not: name, protocol, version (mono font) and the state with the standard
+`StateBadge` (`Available`, `Running`, `Error` with its first reason, `Unsupported`; the state name is never
+translated). A plugin with an identifier is a button; `PluginDetailCard` then reads
+`GET /api/v1/plugins/{id}` and shows the reasons, the description and the 13 fields: version, protocol,
+supported satellites, capabilities, output formats, hardware requirements, dependencies and compatibility
+(contract versions in the mono font, the validated platforms or *Not validated on any platform yet*), the
+declared configuration parameters as a table (type and limits, unit, default, live or restart) and the
+declared pipelines (stages with their port kinds, links with their capacity). A plugin without an
+identifier shows its reasons in the list. Each reason shows a translated summary of its code
+(`plugins.reason.*`), the field, and the technical text in English. With no plugin the screen is the empty
+state *No plugins are included in this version*: nothing is listed for demonstration. Loading and errors
+use `LoadingIndicator` and `ErrorBlock` (with retry). Translation keys: `plugins.*` and `errors.plugin.*`;
+both languages have the same keys (tested). Styles: `src/styles/components/plugins.css` (tokens only).
+Tests: `src/modules/plugin-manager/pluginManager.test.tsx` (guards on the shared samples, list, refused
+plugin, plugin without identifier, detail with all fields, parameters and pipelines, each state badge,
+empty state, list and detail errors, Brazilian Portuguese, key parity, accessibility in both themes with
+and without plugins).
 
 ## Dashboard
 

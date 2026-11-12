@@ -50,10 +50,11 @@ describe('module registry', () => {
     ]);
   });
 
-  it('gives every module the Not Implemented state except the delivered ones: dashboard, satellite manager and configuration', () => {
+  it('gives every module the Not Implemented state except the delivered ones: dashboard, satellite manager, plugin manager and configuration', () => {
     expect(MODULES.filter((m) => m.state !== 'notImplemented').map((m) => [m.id, m.state])).toEqual([
       ['dashboard', 'available'],
       ['satellite-manager', 'available'],
+      ['plugin-manager', 'available'],
       ['configuration', 'available'],
     ]);
   });

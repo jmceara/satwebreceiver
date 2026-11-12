@@ -9,6 +9,8 @@ import {
   isConfigValidation,
   isMonitorHistory,
   isMonitorSnapshot,
+  isPluginDetail,
+  isPluginList,
   isRestartAccepted,
   isRestartCapability,
   isSatelliteList,
@@ -23,6 +25,8 @@ import type {
   ConfigValidation,
   MonitorHistory,
   MonitorSnapshot,
+  PluginDetail,
+  PluginList,
   RestartCapability,
   SatelliteList,
   SatelliteProfileView,
@@ -113,6 +117,10 @@ export interface ApiClient {
     revision: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<SatelliteSelected>;
+  /** `GET /api/v1/plugins`. */
+  getPlugins: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PluginList>;
+  /** `GET /api/v1/plugins/{id}`. */
+  getPlugin: (id: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PluginDetail>;
   /** `GET /api/v1/monitor/history/{name}`. */
   getMonitorHistory: (
     name: string,
@@ -214,6 +222,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         body: { profileId },
         headers: { 'If-Match': `"${revision}"` },
       }),
+    getPlugins: (requestOptions) => request('/api/v1/plugins', isPluginList, requestOptions),
+    getPlugin: (id, requestOptions) =>
+      request(`/api/v1/plugins/${encodeURIComponent(id)}`, isPluginDetail, requestOptions),
     getMonitorSnapshot: (requestOptions) =>
       request('/api/v1/monitor/snapshot', isMonitorSnapshot, requestOptions),
     getMonitorHistory: (name, requestOptions) =>

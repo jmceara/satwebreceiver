@@ -30,6 +30,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "swr-logging",
             "swr-monitor",
             "swr-satellite",
+            "swr-plugin",
             "swr-dsp",
             "swr-auth",
         ],

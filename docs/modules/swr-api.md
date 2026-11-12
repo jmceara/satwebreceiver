@@ -12,7 +12,7 @@ per-client queues and its limits (task 025).
 
 ## Layer and allowed dependencies
 
-Layer 4. May depend on: `swr-core`, `swr-config`, `swr-storage`, `swr-logging`, `swr-monitor`, `swr-satellite`, `swr-auth`. The rule is enforced by the manifest and by the test
+Layer 4. May depend on: `swr-core`, `swr-config`, `swr-storage`, `swr-logging`, `swr-monitor`, `swr-satellite`, `swr-plugin`, `swr-dsp`, `swr-auth`. The rule is enforced by the manifest and by the test
 `crates/app/tests/dependency_direction.rs`.
 
 ## Exclusive resource
@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165). Not delivered: authentication (116–118, 120), REST security
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164). Not delivered: authentication (116–118, 120), REST security
 hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
 
 ## Server
@@ -173,6 +173,25 @@ config.stale_revision`; body without `profileId` `400 api.malformed_body`. Sampl
 frontend tests: `tests/data/api/satellites-list.json`, `satellite-detail.json`, `satellite-selected.json`
 (contract tests in `tests/satellites.rs`).
 
+### Plugins
+
+Task 164. Read-only. Source: the `PluginRegistry` of [swr-plugin.md](swr-plugin.md#registry), built at
+startup by the composition root and given to the context with `ApiContext::with_plugins`; without it the
+resources answer `501 api.not_implemented`. The JSON is built in `src/plugins.rs` (`swr-plugin` knows no
+JSON). Nothing installs, removes or loads a plugin. Public at this stage like every endpoint.
+
+| Resource | Meaning |
+|---|---|
+| `GET /api/v1/plugins` | `contract` (the plugin contract of this build, `major.minor`) and `plugins`, every registered plugin, valid or not, in registration order: `position`, `id`, `name`, `protocol`, `version` (what the plugin declares, `null` when missing or refused), `state` (`available`, `running`, `error`, `unsupported`) and `reasons` (`code`, `field`, `message`). An empty `plugins` is the honest state of a build with no plugin |
+| `GET /api/v1/plugins/{id}` | The summary above and `metadata`: the 13 fields (`id`, `name`, `version`, `description`, `protocol`, `supportedSatellites`, `capabilities`, `hardwareRequirements` `{minSampleRate, minBandwidthHz, platforms}`, `configurationParameters` `[{key, kind: {type, …limits}, unit, default, descriptionKey, live}]`, `availablePipelines` `[{id, name, version, contractVersion, stages: [{id, kind, inputs, outputs}], links: [{from, to, capacityClass, capacityFixed}]}]`, `outputFormats`, `dependencies` `[{plugin, minVersion}]`, `compatibility` `{pluginContract, pipelineContract, stageContract, validatedPlatforms}`); `null` when the metadata itself was refused |
+
+Errors: an identifier that is not lowercase letters, digits and hyphens `400 plugin.invalid_identifier`
+(checked before the lookup); no plugin with that identifier `404 plugin.unknown_plugin`. The reason texts
+are written by the binary (field names and identifiers). Samples shared with the frontend tests, built from
+the test-only plugin: `tests/data/api/plugins-list.json`, `plugin-detail.json` (contract tests in
+`tests/plugins.rs`: list with states and reasons, the 13 fields, a refused plugin, unknown and malformed
+identifiers, the empty registry, no registry).
+
 ### Recordings
 
 IQ recordings (task 064, [swr-dsp](swr-dsp.md#iq-recording)); `501 api.not_implemented` until the
@@ -269,8 +288,7 @@ before the upgrade use the error format of the REST API:
 |---|---|---|
 | Not a valid upgrade request (no `Upgrade`, wrong version, no key…) | 400 | `api.ws_handshake_invalid` |
 | `Origin` missing or not allowed | 403 | `api.origin_not_allowed` |
-| `Host` not allowed | 421 | `satellite.unknown_profile`, `satellite.invalid_identifier` | `not_found`, `invalid_input` | 404, 400 | Codes of the satellite resources, owned by `swr-satellite` |
-| `api.host_not_allowed` |
+| `Host` not allowed | 421 | `api.host_not_allowed` |
 | Connection limit reached, or the application is stopping | 503 | `api.ws_connection_limit` |
 
 The handshake has one place for the authentication step (`authorize_handshake` in `src/ws/mod.rs`):
@@ -438,6 +456,8 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `api.ws_message_too_big` | `resource_limit_exceeded` | — | Incoming message over the limit (the connection closes with 1009) |
 | `api.ws_too_many_violations` | `resource_limit_exceeded` | — | Repeated invalid messages (the connection closes with 1008) |
 | `api.ws_field_required`, `api.ws_field_invalid` | — | — | Codes of the field problems in `fields` of `api.ws_malformed_message` |
+| `satellite.unknown_profile`, `satellite.invalid_identifier` | `not_found`, `invalid_input` | 404, 400 | Codes of the satellite resources, owned by `swr-satellite` |
+| `plugin.unknown_plugin`, `plugin.invalid_identifier` | `not_found`, `invalid_input` | 404, 400 | Codes of the plugin resources, owned by `swr-plugin` |
 
 Codes without a status are sent in `error` messages of the WebSocket, not in HTTP responses.
 

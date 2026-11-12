@@ -665,3 +665,119 @@ impl Stage for SlowStage {
         self.inner.counters
     }
 }
+
+/// A test-only plugin (task 164): never registered by the application. Its metadata is complete
+/// and valid; tests take fields out or change them through [`TestPlugin::with`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct TestPlugin {
+    metadata: crate::PluginMetadata,
+}
+
+impl TestPlugin {
+    /// The complete test plugin `id`, with one pipeline `<id>-chain`.
+    #[must_use]
+    pub fn new(id: &str) -> Self {
+        Self {
+            metadata: test_plugin_metadata(id),
+        }
+    }
+
+    /// The same plugin with its metadata changed by `change`.
+    #[must_use]
+    pub fn with(mut self, change: impl FnOnce(&mut crate::PluginMetadata)) -> Self {
+        change(&mut self.metadata);
+        self
+    }
+}
+
+impl crate::Plugin for TestPlugin {
+    fn metadata(&self) -> crate::PluginMetadata {
+        self.metadata.clone()
+    }
+}
+
+/// A valid linear definition `id`: source → `test.convert` (iq → complex) → `test.decode`
+/// (complex → products) → sink.
+#[must_use]
+pub fn test_pipeline(id: &str) -> crate::PipelineDescriptor {
+    use crate::{
+        CONTRACT_VERSION, CapacityClass, Endpoint, LinkCapacity, LinkDescriptor, PortDescriptor,
+        StageDescriptor, Version,
+    };
+    let stage = |name: &str, input: DataKind, output: DataKind| StageDescriptor {
+        id: name.to_owned(),
+        kind: format!("test.{name}"),
+        inputs: vec![PortDescriptor::new("in", input)],
+        outputs: vec![PortDescriptor::new("out", output)],
+    };
+    crate::PipelineDescriptor {
+        id: id.to_owned(),
+        name: "Test chain".to_owned(),
+        version: Version::new(1, 0, 0),
+        contract_version: CONTRACT_VERSION,
+        stages: vec![
+            stage("convert", DataKind::Iq, DataKind::Complex),
+            stage("decode", DataKind::Complex, DataKind::Products),
+        ],
+        links: vec![
+            LinkDescriptor::new(
+                Endpoint::Source,
+                Endpoint::stage("convert", "in"),
+                LinkCapacity::Class(CapacityClass::Processing),
+            ),
+            LinkDescriptor::new(
+                Endpoint::stage("convert", "out"),
+                Endpoint::stage("decode", "in"),
+                LinkCapacity::Class(CapacityClass::Decode),
+            ),
+            LinkDescriptor::new(
+                Endpoint::stage("decode", "out"),
+                Endpoint::Sink,
+                LinkCapacity::Class(CapacityClass::Product),
+            ),
+        ],
+    }
+}
+
+/// The complete metadata of the test plugin `id`, marked as a test in its name and description.
+#[must_use]
+pub fn test_plugin_metadata(id: &str) -> crate::PluginMetadata {
+    use crate::{
+        Compatibility, HardwareRequirements, PLUGIN_CONTRACT, ParameterDescriptor, ParameterKind,
+        ParameterValue, STAGE_CONTRACT, Version,
+    };
+    crate::PluginMetadata {
+        id: Some(id.to_owned()),
+        name: Some("Test plugin".to_owned()),
+        version: Some(Version::new(0, 1, 0)),
+        description: Some("Test-only plugin; never registered by the application.".to_owned()),
+        protocol: Some("test-protocol".to_owned()),
+        supported_satellites: Some(vec!["test-satellite".to_owned()]),
+        capabilities: Some(vec!["decode-frames".to_owned()]),
+        hardware_requirements: Some(HardwareRequirements {
+            min_sample_rate: 2_000_000.0,
+            min_bandwidth_hz: 1_200_000.0,
+            platforms: Vec::new(),
+        }),
+        configuration_parameters: Some(vec![
+            ParameterDescriptor::new(
+                "symbol_rate",
+                ParameterKind::Float {
+                    min: 1_000.0,
+                    max: 1_000_000.0,
+                },
+                ParameterValue::Float(927_000.0),
+            )
+            .unit("Bd"),
+        ]),
+        available_pipelines: Some(vec![test_pipeline(&format!("{id}-chain"))]),
+        output_formats: Some(vec!["test-file".to_owned()]),
+        dependencies: Some(Vec::new()),
+        compatibility: Some(Compatibility {
+            plugin_contract: PLUGIN_CONTRACT,
+            pipeline_contract: crate::CONTRACT_VERSION,
+            stage_contract: STAGE_CONTRACT,
+            validated_platforms: Vec::new(),
+        }),
+    }
+}

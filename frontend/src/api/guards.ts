@@ -8,6 +8,16 @@ import type {
   ConfigSaved,
   ConfigSchema,
   ConfigValidation,
+  PluginDetail,
+  PluginLink,
+  PluginList,
+  PluginMetadata,
+  PluginParameter,
+  PluginParameterKind,
+  PluginPipeline,
+  PluginReason,
+  PluginStage,
+  PluginSummary,
   RestartCapability,
   SatelliteList,
   SatelliteProfile,
@@ -431,4 +441,139 @@ export function isSatelliteSelected(value: unknown): value is SatelliteSelected 
     Array.isArray(value['warnings']) &&
     value['warnings'].every(isConfigIssue)
   );
+}
+
+const PLUGIN_STATES = ['available', 'running', 'error', 'unsupported'];
+
+function isPluginReason(value: unknown): value is PluginReason {
+  return isObject(value) && isText(value['code']) && isText(value['field']) && isText(value['message']);
+}
+
+function isPluginSummary(value: unknown): value is PluginSummary {
+  return (
+    isObject(value) &&
+    isCount(value['position']) &&
+    isTextOrNull(value['id']) &&
+    isTextOrNull(value['name']) &&
+    isTextOrNull(value['protocol']) &&
+    isTextOrNull(value['version']) &&
+    typeof value['state'] === 'string' &&
+    PLUGIN_STATES.includes(value['state']) &&
+    Array.isArray(value['reasons']) &&
+    value['reasons'].every(isPluginReason)
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/plugins`. */
+export function isPluginList(value: unknown): value is PluginList {
+  return (
+    isObject(value) && isText(value['contract']) && Array.isArray(value['plugins']) && value['plugins'].every(isPluginSummary)
+  );
+}
+
+function isParameterKind(value: unknown): value is PluginParameterKind {
+  if (!isObject(value)) return false;
+  switch (value['type']) {
+    case 'integer':
+      return isFiniteNumber(value['min']) && isFiniteNumber(value['max']) && isFiniteNumber(value['step']);
+    case 'float':
+      return isFiniteNumber(value['min']) && isFiniteNumber(value['max']);
+    case 'boolean':
+      return true;
+    case 'enumeration':
+      return isTextList(value['choices']);
+    case 'text':
+      return isCount(value['maxLen']);
+    default:
+      return false;
+  }
+}
+
+function isPluginParameter(value: unknown): value is PluginParameter {
+  if (!isObject(value)) return false;
+  const fallback = value['default'];
+  return (
+    isText(value['key']) &&
+    isParameterKind(value['kind']) &&
+    isTextOrNull(value['unit']) &&
+    (typeof fallback === 'boolean' || isFiniteNumber(fallback) || isText(fallback)) &&
+    isText(value['descriptionKey']) &&
+    typeof value['live'] === 'boolean'
+  );
+}
+
+function isPluginPorts(value: unknown): boolean {
+  return Array.isArray(value) && value.every((port) => isObject(port) && isText(port['name']) && isText(port['kind']));
+}
+
+function isPluginStage(value: unknown): value is PluginStage {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isText(value['kind']) &&
+    isPluginPorts(value['inputs']) &&
+    isPluginPorts(value['outputs'])
+  );
+}
+
+function isPluginLink(value: unknown): value is PluginLink {
+  return (
+    isObject(value) &&
+    isText(value['from']) &&
+    isText(value['to']) &&
+    isTextOrNull(value['capacityClass']) &&
+    (value['capacityFixed'] === null || isCount(value['capacityFixed']))
+  );
+}
+
+function isPluginPipeline(value: unknown): value is PluginPipeline {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isText(value['name']) &&
+    isText(value['version']) &&
+    isCount(value['contractVersion']) &&
+    Array.isArray(value['stages']) &&
+    value['stages'].every(isPluginStage) &&
+    Array.isArray(value['links']) &&
+    value['links'].every(isPluginLink)
+  );
+}
+
+function isPluginMetadata(value: unknown): value is PluginMetadata {
+  if (!isObject(value)) return false;
+  const hardware = value['hardwareRequirements'];
+  const compatibility = value['compatibility'];
+  return (
+    isText(value['id']) &&
+    isText(value['name']) &&
+    isText(value['version']) &&
+    isText(value['description']) &&
+    isText(value['protocol']) &&
+    isTextList(value['supportedSatellites']) &&
+    isTextList(value['capabilities']) &&
+    isObject(hardware) &&
+    isFiniteNumber(hardware['minSampleRate']) &&
+    isFiniteNumber(hardware['minBandwidthHz']) &&
+    isTextList(hardware['platforms']) &&
+    Array.isArray(value['configurationParameters']) &&
+    value['configurationParameters'].every(isPluginParameter) &&
+    Array.isArray(value['availablePipelines']) &&
+    value['availablePipelines'].every(isPluginPipeline) &&
+    isTextList(value['outputFormats']) &&
+    Array.isArray(value['dependencies']) &&
+    value['dependencies'].every((d) => isObject(d) && isText(d['plugin']) && isText(d['minVersion'])) &&
+    isObject(compatibility) &&
+    isText(compatibility['pluginContract']) &&
+    isCount(compatibility['pipelineContract']) &&
+    isText(compatibility['stageContract']) &&
+    isTextList(compatibility['validatedPlatforms'])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/plugins/{id}`. */
+export function isPluginDetail(value: unknown): value is PluginDetail {
+  if (!isObject(value) || !isPluginSummary(value)) return false;
+  const metadata: unknown = (value as Json)['metadata'];
+  return metadata === null || isPluginMetadata(metadata);
 }

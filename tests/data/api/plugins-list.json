@@ -1,0 +1,38 @@
+{
+  "contract": "1.0",
+  "plugins": [
+    {
+      "id": "alpha",
+      "name": "Test plugin",
+      "position": 0,
+      "protocol": "test-protocol",
+      "reasons": [],
+      "state": "available",
+      "version": "0.1.0"
+    },
+    {
+      "id": "beta",
+      "name": "Test plugin",
+      "position": 1,
+      "protocol": "test-protocol",
+      "reasons": [],
+      "state": "running",
+      "version": "0.1.0"
+    },
+    {
+      "id": "broken",
+      "name": "Test plugin",
+      "position": 2,
+      "protocol": null,
+      "reasons": [
+        {
+          "code": "plugin.missing_field",
+          "field": "outputFormats",
+          "message": "the mandatory field `outputFormats` is missing"
+        }
+      ],
+      "state": "error",
+      "version": null
+    }
+  ]
+}

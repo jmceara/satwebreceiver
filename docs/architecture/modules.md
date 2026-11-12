@@ -102,10 +102,11 @@ size and limit of data from the air ([../security/baseline.md](../security/basel
 symbol or bit streams from DSP stages. Events: none directly (the pipeline publishes).
 
 **`swr-plugin`** — Provides: the pipeline definition types a plugin declares (task 067), the stage
-contract and its factory (task 068), and the registry of internal plugins with versioned metadata
-(identifier, version, protocols, required capabilities, stage factories, contract version; task 164)
-([pipelines.md](pipelines.md#crate-placement)). Receives: registrations from the composition root.
-Events: none.
+contract and its factory (task 068), and the registry of internal plugins with the versioned plugin
+contract of 13 mandatory fields, validated at startup, looked up by identifier and protocol, each plugin
+with its state (task 164; [swr-plugin.md](../modules/swr-plugin.md#plugin-contract))
+([pipelines.md](pipelines.md#crate-placement)). Receives: registrations from the composition root, the
+pipeline validator and the pipeline activity injected by it. Events: none.
 
 **`swr-satellite`** — Provides: versioned satellite profiles (frequencies, protocol, plugin,
 default parameters) and the active selection. Receives: profile files and the satellite section of

@@ -1,0 +1,113 @@
+{
+  "id": "alpha",
+  "metadata": {
+    "availablePipelines": [
+      {
+        "contractVersion": 1,
+        "id": "alpha-chain",
+        "links": [
+          {
+            "capacityClass": "processing",
+            "capacityFixed": null,
+            "from": "source",
+            "to": "convert.in"
+          },
+          {
+            "capacityClass": "decode",
+            "capacityFixed": null,
+            "from": "convert.out",
+            "to": "decode.in"
+          },
+          {
+            "capacityClass": "product",
+            "capacityFixed": null,
+            "from": "decode.out",
+            "to": "sink"
+          }
+        ],
+        "name": "Test chain",
+        "stages": [
+          {
+            "id": "convert",
+            "inputs": [
+              {
+                "kind": "iq",
+                "name": "in"
+              }
+            ],
+            "kind": "test.convert",
+            "outputs": [
+              {
+                "kind": "complex",
+                "name": "out"
+              }
+            ]
+          },
+          {
+            "id": "decode",
+            "inputs": [
+              {
+                "kind": "complex",
+                "name": "in"
+              }
+            ],
+            "kind": "test.decode",
+            "outputs": [
+              {
+                "kind": "products",
+                "name": "out"
+              }
+            ]
+          }
+        ],
+        "version": "1.0.0"
+      }
+    ],
+    "capabilities": [
+      "decode-frames"
+    ],
+    "compatibility": {
+      "pipelineContract": 1,
+      "pluginContract": "1.0",
+      "stageContract": "1.3",
+      "validatedPlatforms": []
+    },
+    "configurationParameters": [
+      {
+        "default": 927000.0,
+        "descriptionKey": "stage.symbol_rate",
+        "key": "symbol_rate",
+        "kind": {
+          "max": 1000000.0,
+          "min": 1000.0,
+          "type": "float"
+        },
+        "live": false,
+        "unit": "Bd"
+      }
+    ],
+    "dependencies": [],
+    "description": "Test-only plugin; never registered by the application.",
+    "hardwareRequirements": {
+      "minBandwidthHz": 1200000.0,
+      "minSampleRate": 2000000.0,
+      "platforms": []
+    },
+    "id": "alpha",
+    "name": "Test plugin",
+    "outputFormats": [
+      "test-file"
+    ],
+    "protocol": "test-protocol",
+    "supportedSatellites": [
+      "test-satellite"
+    ],
+    "version": "0.1.0"
+  },
+  "name": "Test plugin",
+  "position": 0,
+  "protocol": "test-protocol",
+  "reasons": [],
+  "state": "available",
+  "version": "0.1.0"
+}

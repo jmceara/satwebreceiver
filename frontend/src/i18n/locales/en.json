@@ -85,6 +85,10 @@
     "satellite": {
       "unknown_profile": "That satellite profile does not exist.",
       "invalid_identifier": "The pipeline or profile name is not valid."
+    },
+    "plugin": {
+      "unknown_plugin": "That plugin does not exist.",
+      "invalid_identifier": "The plugin name is not valid."
     }
   },
   "pages": {
@@ -380,5 +384,76 @@
     "reload": "Load the current state",
     "megahertz": "{value} MHz",
     "degrees": "{value} degrees"
+  },
+  "plugins": {
+    "intro": "The protocol plugins compiled into this version, each with its 13 mandatory fields. Plugins are part of the application: they are not installed or removed here.",
+    "listTitle": "Registered plugins",
+    "listLabel": "Registered plugins",
+    "contract": "Plugin contract {version}",
+    "open": "Show details of {name}",
+    "unnamed": "Plugin without a name",
+    "unknownProtocol": "protocol not declared",
+    "unknownVersion": "version not declared",
+    "emptyTitle": "No plugins are included in this version",
+    "emptyText": "Protocol plugins are added with the satellite decoders. Until then nothing can be decoded, and nothing is listed as an example.",
+    "detailTitle": "{name}",
+    "metadataRefused": "The metadata of this plugin was refused, so its fields are not shown. The reasons above say which field is wrong.",
+    "reasonsLabel": "Reasons",
+    "field": "field {field}",
+    "version": "Version",
+    "protocol": "Protocol",
+    "satellites": "Supported satellites",
+    "noSatellites": "No satellite profile declared",
+    "capabilities": "Capabilities",
+    "outputFormats": "Output formats",
+    "noneDeclared": "None declared",
+    "hardware": "Hardware requirements",
+    "minSampleRate": "Sample rate of at least {value} MS/s",
+    "minBandwidth": "Bandwidth of at least {value} MHz",
+    "anyPlatform": "Any supported platform",
+    "platforms": "Platforms: {platforms}",
+    "dependencies": "Dependencies",
+    "noDependencies": "No other plugin needed",
+    "compatibility": "Compatibility",
+    "contracts": "Contracts:",
+    "contractValues": "plugin {plugin} · pipeline {pipeline} · stage {stage}",
+    "notValidated": "Not validated on any platform yet",
+    "validatedOn": "Validated on {platforms}",
+    "parameters": "Configuration parameters",
+    "noParameters": "This plugin has no configuration parameter.",
+    "parameterKey": "Parameter",
+    "parameterKind": "Type and limits",
+    "parameterUnit": "Unit",
+    "parameterDefault": "Default",
+    "parameterChange": "Change",
+    "noUnit": "—",
+    "on": "On",
+    "off": "Off",
+    "live": "While running",
+    "restart": "Needs a restart",
+    "kind": {
+      "integer": "Whole number from {min} to {max}, step {step}",
+      "float": "Number from {min} to {max}",
+      "boolean": "On or off",
+      "enumeration": "One of: {choices}",
+      "text": "Text of up to {max} bytes"
+    },
+    "pipelines": "Available pipelines",
+    "noPipelines": "This plugin declares no pipeline.",
+    "pipelineLabel": "Pipeline {name}",
+    "linksLabel": "Links",
+    "capacityClass": "capacity: {name} class",
+    "capacityFixed": "capacity: {count} units",
+    "reason": {
+      "missing_field": "A mandatory field is missing.",
+      "invalid_field": "A field is not valid.",
+      "duplicate_identifier": "Another plugin already has this identifier.",
+      "incompatible_contract": "Written for a contract version this version does not support.",
+      "invalid_pipeline": "A pipeline definition is not valid.",
+      "duplicate_pipeline": "A pipeline identifier is already used by another plugin.",
+      "invalid_parameter": "A configuration parameter is not valid.",
+      "missing_dependency": "A plugin it needs is not available.",
+      "unsupported_platform": "It does not run on this platform."
+    }
   }
 }

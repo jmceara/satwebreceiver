@@ -10,6 +10,7 @@ mod modules;
 mod panic_hook;
 mod pipeline_metrics;
 mod pipelines;
+mod plugins;
 mod reception_metrics;
 mod recording;
 mod run;

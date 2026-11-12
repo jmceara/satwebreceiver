@@ -921,6 +921,7 @@ dependencies = [
  "swr-dsp",
  "swr-logging",
  "swr-monitor",
+ "swr-plugin",
  "swr-satellite",
  "swr-storage",
  "tempfile",

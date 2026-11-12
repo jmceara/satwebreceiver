@@ -18,6 +18,7 @@ mod limits;
 mod middleware;
 mod monitor;
 mod platform;
+mod plugins;
 mod recordings;
 mod response;
 mod router;
@@ -44,6 +45,7 @@ pub use limits::{
 };
 pub use monitor::SnapshotBody;
 pub use platform::PlatformBody;
+pub use plugins::{PLUGIN_PATH, PLUGINS_PATH};
 pub use recordings::{RECORDING_STOP_PATH, RECORDINGS_PATH};
 pub use response::{ApiFailure, RequestId};
 pub use router::{

@@ -12,6 +12,7 @@ use axum::response::Response;
 use serde::Serialize;
 use swr_core::{BuildInfo, ChannelEvent, EventBus, Parameter, Platform, StandardState};
 use swr_monitor::{Monitor, MonitorSettings};
+use swr_plugin::PluginRegistry;
 use swr_satellite::SatelliteManager;
 use tokio::sync::Notify;
 
@@ -133,6 +134,7 @@ struct Inner {
     monitor: Monitor,
     config: ConfigServices,
     satellites: Option<Arc<SatelliteManager>>,
+    plugins: Option<Arc<PluginRegistry>>,
     recordings: Option<swr_dsp::recording::Recordings>,
 }
 
@@ -172,6 +174,7 @@ impl ApiContext {
                 monitor,
                 config: ConfigServices::default(),
                 satellites: None,
+                plugins: None,
                 recordings: None,
             }),
         }
@@ -259,6 +262,17 @@ impl ApiContext {
 
     pub(crate) fn satellites(&self) -> Option<&Arc<SatelliteManager>> {
         self.inner.satellites.as_ref()
+    }
+
+    /// The same context serving the plugin resources from this registry (task 164); without it
+    /// they answer `api.not_implemented`.
+    #[must_use]
+    pub fn with_plugins(self, plugins: Arc<PluginRegistry>) -> Self {
+        self.rebuild(|inner| inner.plugins = Some(plugins))
+    }
+
+    pub(crate) fn plugins(&self) -> Option<&Arc<PluginRegistry>> {
+        self.inner.plugins.as_ref()
     }
 
     /// The same with the IQ recordings (task 064): without them the recording resources answer

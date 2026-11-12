@@ -24,10 +24,13 @@ swr-storage.workspace = true
 swr-logging.workspace = true
 swr-monitor.workspace = true
 swr-satellite.workspace = true
+swr-plugin.workspace = true
 swr-dsp.workspace = true
 swr-auth.workspace = true
 
 [dev-dependencies]
+# The test-only plugin of the conformance kit (task 164); never in the binary.
+swr-plugin = { workspace = true, features = ["test-support"] }
 futures-util.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 tempfile.workspace = true

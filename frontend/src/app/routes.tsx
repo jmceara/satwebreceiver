@@ -8,6 +8,7 @@ import { AppLayout } from './AppLayout';
 import { ModulePage } from './ModulePage';
 import { ConfigurationPage } from '../modules/configuration/ConfigurationPage';
 import { DashboardPage } from '../modules/dashboard/DashboardPage';
+import { PluginManagerPage } from '../modules/plugin-manager/PluginManagerPage';
 import { SatelliteManagerPage } from '../modules/satellite-manager/SatelliteManagerPage';
 import { MODULES, type ModuleEntry } from './modules';
 import { NotFoundPage } from './NotFoundPage';
@@ -27,6 +28,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   dashboard: () => <DashboardPage />,
   configuration: () => <ConfigurationPage />,
   'satellite-manager': () => <SatelliteManagerPage />,
+  'plugin-manager': () => <PluginManagerPage />,
 };
 
 function moduleRoute(module: ModuleEntry): RouteObject {

@@ -604,6 +604,8 @@ fn services(
     ))) {
         swr_logging::system!(warn, "the pipeline metrics are not monitored: {error}");
     }
+    // Internal plugins (task 164): registered explicitly, validated at startup.
+    let plugins = crate::plugins::registry(&pipelines);
     let recording_service = RecordingService::new(
         recordings.clone(),
         connections.clone(),
@@ -624,9 +626,20 @@ fn services(
             now,
             monitor,
             configuration,
-            recordings,
+            ApiResources {
+                recordings,
+                plugins,
+            },
         ),
     ]
+}
+
+/// The services of the reception side the Web API reads.
+struct ApiResources {
+    /// The IQ recordings (task 064).
+    recordings: swr_dsp::recording::Recordings,
+    /// The internal plugins (task 164).
+    plugins: Arc<swr_plugin::PluginRegistry>,
 }
 
 /// Thread events waiting for the log; they are rare (a refused priority, a failure), and the
@@ -716,7 +729,7 @@ fn api_server(
     started_at: SystemTime,
     monitor: Monitor,
     configuration: &Arc<ConfigManager>,
-    recordings: swr_dsp::recording::Recordings,
+    resources: ApiResources,
 ) -> Box<dyn Service> {
     let assets = EmbeddedAssets;
     if assets.is_empty() {
@@ -748,11 +761,12 @@ fn api_server(
         EventBus::new(),
     )
     .with_monitor(monitor)
-    .with_recordings(recordings)
+    .with_recordings(resources.recordings)
     // No service manager is integrated yet (packaging, milestone 10), so no restart control:
     // the restart resource answers `unsupported` and the interface says so.
     .with_config(ConfigServices::new(Arc::clone(configuration), None))
-    .with_satellites(satellite_manager());
+    .with_satellites(satellite_manager())
+    .with_plugins(resources.plugins);
     Box::new(ApiServer::new(plan, context))
 }
 

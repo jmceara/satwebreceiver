@@ -326,3 +326,106 @@ export interface SatelliteSelected {
   notTransmitting: boolean;
   warnings: ConfigIssue[];
 }
+
+/** The four states a plugin can have (`PluginState` of `swr-plugin`). */
+export type PluginStateName = 'available' | 'running' | 'error' | 'unsupported';
+
+/** Why a plugin is refused or cannot be used. `message` is a technical text in English. */
+export interface PluginReason {
+  code: string;
+  /** The metadata field concerned. */
+  field: string;
+  message: string;
+}
+
+/** A plugin as the list shows it; the declared values are `null` when missing. */
+export interface PluginSummary {
+  position: number;
+  id: string | null;
+  name: string | null;
+  protocol: string | null;
+  version: string | null;
+  state: PluginStateName;
+  reasons: PluginReason[];
+}
+
+/** Body of `GET /api/v1/plugins`. */
+export interface PluginList {
+  /** Plugin contract of the server, `major.minor`. */
+  contract: string;
+  plugins: PluginSummary[];
+}
+
+/** Type and limits of a configuration parameter. */
+export type PluginParameterKind =
+  | { type: 'integer'; min: number; max: number; step: number }
+  | { type: 'float'; min: number; max: number }
+  | { type: 'boolean' }
+  | { type: 'enumeration'; choices: string[] }
+  | { type: 'text'; maxLen: number };
+
+export interface PluginParameter {
+  key: string;
+  kind: PluginParameterKind;
+  unit: string | null;
+  default: boolean | number | string;
+  descriptionKey: string;
+  /** May change while running; otherwise a restart is needed. */
+  live: boolean;
+}
+
+export interface PluginPort {
+  name: string;
+  kind: string;
+}
+
+export interface PluginStage {
+  id: string;
+  kind: string;
+  inputs: PluginPort[];
+  outputs: PluginPort[];
+}
+
+export interface PluginLink {
+  /** `source`, `sink` or `<stage>.<port>`. */
+  from: string;
+  to: string;
+  capacityClass: string | null;
+  capacityFixed: number | null;
+}
+
+export interface PluginPipeline {
+  id: string;
+  name: string;
+  version: string;
+  contractVersion: number;
+  stages: PluginStage[];
+  links: PluginLink[];
+}
+
+/** The 13 mandatory fields of a plugin. */
+export interface PluginMetadata {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  protocol: string;
+  supportedSatellites: string[];
+  capabilities: string[];
+  hardwareRequirements: { minSampleRate: number; minBandwidthHz: number; platforms: string[] };
+  configurationParameters: PluginParameter[];
+  availablePipelines: PluginPipeline[];
+  outputFormats: string[];
+  dependencies: { plugin: string; minVersion: string }[];
+  compatibility: {
+    pluginContract: string;
+    pipelineContract: number;
+    stageContract: string;
+    validatedPlatforms: string[];
+  };
+}
+
+/** Body of `GET /api/v1/plugins/{id}`; `metadata` is `null` when the metadata was refused. */
+export interface PluginDetail extends PluginSummary {
+  metadata: PluginMetadata | null;
+}

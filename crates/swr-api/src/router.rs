@@ -16,6 +16,7 @@ use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
 use crate::monitor;
 use crate::platform;
+use crate::plugins;
 use crate::recordings;
 use crate::response::ApiFailure;
 use crate::satellites;
@@ -56,6 +57,8 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
             satellites::SATELLITE_SELECTION_PATH,
             put(satellites::select),
         )
+        .route(plugins::PLUGINS_PATH, get(plugins::list))
+        .route(plugins::PLUGIN_PATH, get(plugins::detail))
         .route(
             recordings::RECORDINGS_PATH,
             get(recordings::list).post(recordings::start),

@@ -7,9 +7,10 @@ Plugin Manager (`crates/swr-plugin`), layer 3 ([modules.md](../architecture/modu
 
 ## Purpose and state
 
-State `Not Implemented`: the crate holds the types with which a plugin declares a pipeline (task 067) and
-the stage contract with its conformance kit (task 068). Stage factories and parameter descriptors (task
-069) and the registry of internal plugins with their metadata (task 164) are added by their tasks.
+State `Available`: the crate holds the types with which a plugin declares a pipeline (task 067), the stage
+contract with its conformance kit (task 068), stage factories and parameter descriptors (task 069), and the
+plugin contract with the registry of internal plugins (task 164). No plugin ships yet: the production
+registry is empty until the GOES HRIT plugin (task 168), and the Plugin Manager screen says so.
 
 ## Layer and allowed dependencies
 
@@ -74,6 +75,96 @@ the API and the generated forms of the interface (task 074).
 | `BuildContext` | `profile` (block sizes from `blockSizeSamples`; nothing assumes a larger board) and `input_rate` |
 | `BuildError` | `code`, safe `message` naming the parameter when one is the cause |
 
+## Plugin contract
+
+Task 164. `src/metadata.rs`. A plugin is a Rust value implementing `Plugin` (`metadata() -> PluginMetadata`)
+in its own crate (`swr-plugin-<protocol>`), compiled with the application. Strategy of the requirement:
+internal plugins only; versioned interfaces that prepare for external plugins (task 195); **no dynamic
+library loading and no directory scan**.
+
+`PLUGIN_CONTRACT` (1.0) is the version of this metadata, separate from the plugin's own `version` and from
+the processing contracts (`CONTRACT_VERSION` of pipelines, `STAGE_CONTRACT` of stages). A new optional field
+is a new minor version; changing a field is a new major version.
+
+The 13 mandatory fields (`Field::ALL`, names as the API writes them). Each is an `Option` in
+`PluginMetadata`, so a forgotten field (`None`, refused with `plugin.missing_field`) is told apart from a
+field declared empty (an empty list is valid: no dependency, no parameter):
+
+| Field | Type | Rule |
+|---|---|---|
+| `id` | text | Lowercase letters, digits and hyphens, starting with a letter, 1–64 bytes (`is_plugin_identifier`); unique in the application |
+| `name` | text | Not blank, at most 128 bytes, no control character |
+| `version` | `Version` | `major.minor.patch` of the plugin |
+| `description` | text | Not blank, at most 1 024 bytes, no control character |
+| `protocol` | identifier | Stable protocol identifier, also used by the satellite profiles (`transmissions[].plugin`) |
+| `supportedSatellites` | identifiers | Satellite profile identifiers; the join with the profiles is by identifier, outside this crate |
+| `capabilities` | identifiers | What the plugin produces or does (for example `decode-frames`) |
+| `hardwareRequirements` | `HardwareRequirements` | `min_sample_rate` (samples/s) and `min_bandwidth_hz`, positive and finite; `platforms` (`PlatformTarget`: `linux-arm64`, `linux-x86_64`, `windows-x86_64`), empty for no constraint |
+| `configurationParameters` | `ParameterDescriptor`s | Key, type, unit, range, default, live or restart (task 069), checked by `check_descriptors` |
+| `availablePipelines` | `PipelineDescriptor`s | Definitions of task 067, checked by the validator of the Pipeline Engine; identifiers unique across all plugins |
+| `outputFormats` | identifiers | Formats of the products |
+| `dependencies` | `Dependency`s | Another plugin (`plugin`) at least at `min_version`; never the plugin itself |
+| `compatibility` | `Compatibility` | The plugin, pipeline and stage contract versions it is written for, and `validated_platforms`: only platforms on which a test was executed (may be empty) |
+
+Lists hold at most 64 entries (`MAX_PLUGIN_LIST`) and no repeated entry. A contract version is accepted
+when the major version is the same and the minor version is not newer (the rule of `check_contract`); the
+pipeline contract must be equal. `check_metadata` gives `PluginInfo` (every field present and valid) or
+every `PluginIssue` found.
+
+| Issue | Code | Field | Effect |
+|---|---|---|---|
+| `MissingField` | `plugin.missing_field` | the field | `Error` |
+| `InvalidField` | `plugin.invalid_field` | the field | `Error` |
+| `DuplicateIdentifier` | `plugin.duplicate_identifier` | `id` | `Error`; the plugin registered first keeps the identifier |
+| `IncompatibleContract` | `plugin.incompatible_contract` | `compatibility` | `Error`, with the declared and supported versions |
+| `InvalidPipeline` | `plugin.invalid_pipeline` | `availablePipelines` | `Error`, with the validator's reason |
+| `DuplicatePipeline` | `plugin.duplicate_pipeline` | `availablePipelines` | `Error` |
+| `InvalidParameter` | `plugin.invalid_parameter` | `configurationParameters` | `Error` |
+| `MissingDependency` | `plugin.missing_dependency` | `dependencies` | `Error` |
+| `UnsupportedPlatform` | `plugin.unsupported_platform` | `hardwareRequirements` | `Unsupported` |
+
+The texts name fields and identifiers; they are written by the binary's own code.
+
+## Registry
+
+Task 164. `src/registry.rs`. `RegistryBuilder::new(check, platform)` takes the pipeline validator
+(`PipelineCheck`, injected by the composition root because this crate depends on `swr-core` only) and the
+platform of the binary (`PlatformTarget::current()`). `register(&plugin)` validates the metadata, the
+uniqueness of the identifier, the pipelines and the platform, and keeps the plugin **valid or not**; it
+answers the reasons. `build(activity)` resolves the dependencies (a plugin needing an absent, refused or
+older plugin becomes `Error`, repeated until nothing changes, so a chain of dependencies fails together) and
+gives the `PluginRegistry`, fixed for the life of the process.
+
+| Item | Meaning |
+|---|---|
+| `entries()` | Every plugin in registration order (`PluginEntry`: `position`, the declared `id` and `name` even when refused, `info` when the metadata is valid, `issues`) |
+| `get(id)` | The plugin registered first with that identifier |
+| `by_protocol(protocol)` | The usable plugins of a protocol |
+| `state(entry)` | `PluginState`: `Available`, `Running` (one of its pipelines runs, asked of `PipelineActivity`), `Error` (refused; the reasons say why), `Unsupported` (valid, but not for this platform). No other state applies |
+| `PipelineActivity`, `NoActivity` | Whether a pipeline definition runs; the composition root reads the Pipeline Engine (a pipeline `Initializing`, `Running` or `Warning` counts) |
+| `ERROR_CODES`, `unknown_plugin()`, `invalid_identifier()` | The codes above and the API errors `404 plugin.unknown_plugin` and `400 plugin.invalid_identifier` |
+
+At startup the composition root (`crates/app/src/plugins.rs`) builds the registry, logs each plugin that
+cannot be used (`System` category, warning, with its identifier and reasons) and the counts, and gives the
+registry to the Web API ([swr-api.md](swr-api.md#plugins)).
+
+### How to add a plugin
+
+1. Create the crate `crates/swr-plugin-<protocol>` (layer 3, depending on `swr-core` and `swr-plugin`;
+   declare it in the workspace and in the allow-list of `crates/app/tests/dependency_direction.rs`).
+2. Implement `Plugin` on a value whose `metadata()` returns all 13 fields. Build the pipelines from the
+   stage kinds of the plugin (`<plugin>.<stage>`) and of the engine catalog (`engine.*`); declare in
+   `compatibility.validated_platforms` only platforms where a test was executed.
+3. Register it with one call in `register_all` of `crates/app/src/plugins.rs`:
+   `let _ = builder.register(&swr_plugin_<protocol>::Plugin::new());`.
+4. Test it: registration succeeds with the real validator (`plugins::pipeline_check`), and its stages pass
+   the conformance kit (`check_stage`).
+5. Document it in `docs/protocols/` and the module index. The Plugin Manager screen shows it with no
+   interface change.
+
+Nothing else discovers plugins: a crate that is not registered in `register_all` does not exist for the
+application.
+
 ## Conformance kit
 
 `src/testing.rs`, feature `test-support` (tests only, never in the binary). A new stage is validated with
@@ -84,7 +175,9 @@ input reaches the next output). `drive(stage, inputs, recycle)` runs a stage as 
 `Recoverable` outcome resets the stage and is counted in `Driven::recoverable`);
 `copy_unit` and `same_unit` help write stages and tests. Test-only stages: `PassThrough`, `CounterStage`
 (writes the count at the flush), `FailingStage` (data error every n, fatal at m), `SlowStage` (a delay per
-unit); none is ever registered.
+unit); none is ever registered. The test-only plugin `TestPlugin` (task 164: complete metadata and one valid
+pipeline `<id>-chain`, changed through `with`), `test_pipeline` and `test_plugin_metadata` serve the
+registry, API and composition-root tests; the application never registers it.
 
 ## Tests
 
@@ -94,5 +187,11 @@ spares and the discontinuity marker. `tests/conformance.rs`: the test-only stage
 frames, packets, files, bits); the counter's flush and data errors; a unit over the bound is a data error;
 a stage breaking each rule (contract, bounds, determinism, kind, discontinuity, flush, reset) is caught;
 property test: any split of a stream into units gives the same samples (200 cases).
+`tests/registry.rs` (task 164): a complete plugin registers as `Available`; one test per missing field (13);
+an empty declared list is not a missing field; duplicate identifier; malformed fields; an invalid parameter
+descriptor; incompatible plugin, pipeline and stage contracts (an older stage minor version is accepted);
+invalid and duplicate pipelines; lookups by identifier and protocol; the empty registry; `Running` from the
+pipeline activity; `Unsupported` on another platform; dependencies (satisfied, too old, absent, chained);
+no self-dependency; stable names. The real validator is exercised in `crates/app/src/plugins.rs`.
 `tests/allocation.rs`: no allocation per unit in steady state (counting allocator). `benches/handoff.rs`:
 the hand-off cost above. The validation of definitions is tested in [swr-pipeline](swr-pipeline.md#tests).
