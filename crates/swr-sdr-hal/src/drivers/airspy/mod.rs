@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Airspy driver over libairspy (task 041; the Airspy Mini model is task 042). Compiled with the
+//! Airspy driver over libairspy, for the Airspy R0/R2 (task 041) and the Airspy Mini (task 042). Compiled with the
 //! `driver-airspy` feature, and for this crate's tests against the mock of the library seam.
 //!
 //! - `library`: the seam (the calls the driver uses, with Rust types);
@@ -237,6 +237,7 @@ impl<L: AirspyLibrary> Driver<L> {
             unit,
             descriptor,
             capabilities,
+            identity.firmware_limitations(),
             this.ring,
         )))
     }

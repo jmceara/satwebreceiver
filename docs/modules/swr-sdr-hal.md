@@ -474,7 +474,8 @@ takes no lock the control side holds.
 
 ## Airspy driver
 
-Task 041. `src/drivers/airspy/`, feature `driver-airspy`, over libairspy. Device facts, sources,
+Tasks 041 (shared driver, Airspy R0/R2) and 042 (Airspy Mini). `src/drivers/airspy/`, feature
+`driver-airspy`, over libairspy. Device facts, sources,
 thread safety of the library, error table and real-hardware record:
 [../hardware/airspy.md](../hardware/airspy.md).
 
@@ -486,8 +487,13 @@ thread safety of the library, error table and real-hardware record:
   Discovery reports them without reopening). Connect opens by serial, reads the identification and the
   rates, switches the RF bias and both AGC switches off and every stage to 0, then builds the
   capabilities; any failure closes the unit first.
-- **Model.** Recognized from the board identifier and the firmware string (`model.rs`); any other unit
-  of the library is listed as reported, without a compatibility claim, and with no Bias-T declared.
+- **Model.** Recognized from the board identifier and the firmware string (`model.rs`): Airspy R0/R2
+  (`AirSpy NOS…`, task 041) and Airspy Mini (`AirSpy MINI…`, task 042); any other unit of the library
+  is listed as reported, without a compatibility claim, and with no Bias-T declared. The model name
+  selects only documented facts (frequency range, Bias-T); rates always come from the unit.
+- **Firmware limitations.** `Identity::firmware_limitations` lists the library functions the unit's
+  firmware lacks, with the reason (today: `packing` below v1.0.0-rc6). Such a function is left out of
+  the capabilities, is never called, and a command that uses it is `Unsupported` with its key.
 - **Stream.** `stream.rs`: callback, `BlockPool` blocks in a bounded ring, `AirspyReader`; two loss
   counters (`ReportedByLibrary`, `DetectedByDriver`); a library that stops on its own ends the reader
   with `Disconnected` (probe of `airspy_is_streaming`, revoked before stop and close).
@@ -625,7 +631,10 @@ out, the broken-stub test still runs):
   stage, preset and AGC commands; streaming changes; the stream path (order across partial reads,
   `cs16` and `cf32`, wake-up of a waiting reader, library-reported loss, full ring, transfers longer
   than a block); stop, reader drop and device drop releasing everything; unplugging while streaming;
-  a callback fault; the contract suite for a recognized and an unrecognized unit. With the feature
+  a callback fault; the contract suite for the Airspy, the Airspy Mini and an unrecognized unit.
+  Airspy Mini (task 042): identification and name, capabilities from its replies and different from
+  the Airspy profile, a rate of the other model refused as `OutOfRange`, packing on a firmware without
+  it `Unsupported` and never called, loss counters at each rate the unit lists. With the feature
   (`ffi.rs`): structure layout, the callback path (typed slices, refusal, panic and bad transfers
   without unwinding), code mapping and a call to the installed library; level 2 in `tests/hw_airspy.rs`;
 - `tests/structure.rs`: FFI-only items outside `drivers/<name>/ffi`, `unsafe` without `// SAFETY:`
@@ -633,4 +642,4 @@ out, the broken-stub test still runs):
   registry.
 
 Timing checks use generous tolerances and the unpaced mode wherever possible, for slow ARM64
-runners. Level 2 tests come with each driver: `tests/hw_airspy.rs` (task 041).
+runners. Level 2 tests come with each driver: `tests/hw_airspy.rs` (tasks 041 and 042, both models).

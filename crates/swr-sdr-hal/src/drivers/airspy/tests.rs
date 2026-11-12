@@ -100,7 +100,7 @@ fn discovery_identifies_each_listed_unit_and_leaves_nothing_open() {
     library.plug(
         2,
         UnitReplies {
-            firmware: "AirSpy MINI v1.0.0-rc10-6".into(),
+            firmware: "Custom firmware v1.0.0".into(),
             ..UnitReplies::airspy()
         },
     );
@@ -113,7 +113,7 @@ fn discovery_identifies_each_listed_unit_and_leaves_nothing_open() {
     assert_eq!(airspy.serial.as_deref(), Some("440464C83833444F"));
     assert!(!airspy.simulated);
     let other = found.iter().find(|d| d.path == path_of(2)).unwrap();
-    assert!(other.model.contains("AirSpy MINI"), "{}", other.model);
+    assert!(other.model.contains("Custom firmware"), "{}", other.model);
     assert!(other.model.contains("not a supported model"));
     assert!(!library.is_open(SERIAL) && !library.is_open(2));
     let calls = library.calls();
@@ -205,7 +205,7 @@ fn the_capabilities_follow_the_unit_replies() {
     library.plug(
         4,
         UnitReplies {
-            firmware: "AirSpy MINI v1.0.0".into(),
+            firmware: "Custom firmware v1.0.0".into(),
             rates: Ok(vec![3_000_000, 6_000_000]),
             ..UnitReplies::airspy()
         },
@@ -592,6 +592,152 @@ fn the_bias_tee_of_an_unrecognized_unit_is_unsupported() {
     assert!(device.configure(&on).is_err());
 }
 
+// --- Airspy Mini (task 042) --------------------------------------------------------------------
+
+const MINI: u64 = 0x4D49_4E49_0000_0042;
+
+fn with_mini(replies: UnitReplies) -> (Arc<Driver<MockLibrary>>, MockLibrary) {
+    let (driver, library) = driver();
+    library.plug(MINI, replies);
+    (driver, library)
+}
+
+fn mini_settings(rate: u64) -> DeviceSettings {
+    DeviceSettings {
+        frequency: Hertz(1_694_100_000),
+        sample_rate: SamplesPerSecond(rate),
+        ..settings(SampleFormat::Cs16)
+    }
+}
+
+#[test]
+fn the_airspy_mini_is_identified_and_named() {
+    let (driver, _library) = with_mini(UnitReplies::airspy_mini());
+    let found = driver.discover().unwrap();
+    let mini = found.iter().find(|d| d.path == path_of(MINI)).unwrap();
+    assert_eq!(mini.manufacturer, "Airspy");
+    assert_eq!(mini.model, "Airspy Mini");
+    let airspy = found.iter().find(|d| d.path == path_of(SERIAL)).unwrap();
+    assert_eq!(airspy.model, "Airspy R0/R2");
+    let device = Driver::connect(&driver, &unit(MINI)).unwrap();
+    assert_eq!(device.descriptor().model, "Airspy Mini");
+    assert_eq!(device.descriptor().manufacturer, "Airspy");
+}
+
+#[test]
+fn the_mini_capabilities_come_from_its_replies_not_from_the_airspy() {
+    let (driver, _library) = with_mini(UnitReplies::airspy_mini());
+    let mini = Driver::connect(&driver, &unit(MINI)).unwrap();
+    let airspy = connect(&driver);
+    let caps = mini.capabilities();
+    assert_eq!(
+        caps.sample_rates,
+        crate::contract::ValueSet::List(vec![
+            SamplesPerSecond(3_000_000),
+            SamplesPerSecond(6_000_000)
+        ])
+    );
+    assert_ne!(caps.sample_rates, airspy.capabilities().sample_rates);
+    assert!(caps.has_bias_tee());
+    assert_eq!(caps.frequencies.max(), Some(Hertz(1_700_000_000)));
+    assert!(caps.device_setting("packing").is_some());
+    // A Mini that lists another set of rates is described by that set.
+    let (driver, _library) = with_mini(UnitReplies {
+        rates: Ok(vec![10_000_000, 6_000_000, 3_000_000]),
+        ..UnitReplies::airspy_mini()
+    });
+    let three = Driver::connect(&driver, &unit(MINI)).unwrap();
+    assert!(matches!(
+        &three.capabilities().sample_rates,
+        crate::contract::ValueSet::List(list) if list.len() == 3
+    ));
+}
+
+#[test]
+fn a_rate_of_the_other_model_is_out_of_range() {
+    let (driver, library) = with_mini(UnitReplies::airspy_mini());
+    let mut mini = Driver::connect(&driver, &unit(MINI)).unwrap();
+    let mut airspy = connect(&driver);
+    library.clear_calls();
+    for rate in [2_500_000, 10_000_000] {
+        assert!(matches!(
+            mini.configure(&mini_settings(rate)),
+            Err(SdrHalError::OutOfRange { ref setting, .. }) if setting == "sample_rate"
+        ));
+    }
+    for rate in [3_000_000, 6_000_000] {
+        assert!(matches!(
+            airspy.configure(&mini_settings(rate)),
+            Err(SdrHalError::OutOfRange { ref setting, .. }) if setting == "sample_rate"
+        ));
+    }
+    assert_eq!(library.calls(), Vec::<String>::new());
+    for rate in [3_000_000, 6_000_000] {
+        assert!(mini.configure(&mini_settings(rate)).is_ok());
+    }
+}
+
+#[test]
+fn packing_on_a_firmware_without_it_is_unsupported_and_never_called() {
+    let (driver, library) = with_mini(UnitReplies {
+        firmware: "AirSpy MINI v1.0.0-rc5 2015-01-01".into(),
+        ..UnitReplies::airspy_mini()
+    });
+    let mut mini = Driver::connect(&driver, &unit(MINI)).unwrap();
+    assert_eq!(mini.capabilities().device_settings, Vec::new());
+    library.clear_calls();
+    let mut wanted = mini_settings(6_000_000);
+    wanted.device_settings = vec![DeviceSetting {
+        key: "packing".into(),
+        value: SettingValue::Bool(false),
+    }];
+    assert_eq!(
+        mini.configure(&wanted),
+        Err(SdrHalError::Unsupported {
+            operation: Operation::Configure,
+            feature: "packing"
+        })
+    );
+    assert_eq!(library.calls(), Vec::<String>::new());
+    let applied = mini.configure(&mini_settings(6_000_000)).unwrap();
+    assert_eq!(applied.device_settings, Vec::new());
+    assert!(
+        !library
+            .calls()
+            .iter()
+            .any(|c| c.starts_with("airspy_set_packing"))
+    );
+}
+
+#[test]
+fn the_mini_loss_counters_work_at_each_rate_it_lists() {
+    let (driver, library) = with_mini(UnitReplies::airspy_mini());
+    let mut mini = Driver::connect(&driver, &unit(MINI)).unwrap();
+    let rates: Vec<u64> = match &mini.capabilities().sample_rates {
+        crate::contract::ValueSet::List(list) => list.iter().map(|r| r.0).collect(),
+        crate::contract::ValueSet::Ranges(_) => unreachable!("the driver lists rates"),
+    };
+    let mut expected = 0;
+    for rate in rates {
+        mini.configure(&mini_settings(rate)).unwrap();
+        let mut reader = mini.start_stream().unwrap();
+        library.deliver(MINI, &ramp(0, 10), 0);
+        library.deliver(MINI, &ramp(0, 10), 4_096);
+        let (_, first) = read_cs16(reader.as_mut(), 100).unwrap();
+        assert!(!first.discontinuity);
+        let (_, second) = read_cs16(reader.as_mut(), 100).unwrap();
+        assert!(second.discontinuity, "rate {rate}");
+        assert_eq!(second.samples_lost, Some(4_096));
+        expected += 1;
+        assert_eq!(
+            loss(mini.as_ref(), LossOrigin::ReportedByLibrary),
+            (Some(expected), Some(4_096 * expected))
+        );
+        drop(reader);
+        mini.stop_stream().unwrap();
+    }
+}
+
 // --- Stream path --------------------------------------------------------------------------------
 
 #[test]
@@ -904,6 +1050,7 @@ mod suite {
 
     const AIRSPY: u64 = 0xA1;
     const UNRECOGNIZED: u64 = 0xA2;
+    const MINI: u64 = 0xA3;
 
     fn driver() -> &'static Arc<Driver<MockLibrary>> {
         static DRIVER: OnceLock<Arc<Driver<MockLibrary>>> = OnceLock::new();
@@ -917,13 +1064,15 @@ mod suite {
             library.plug(
                 UNRECOGNIZED,
                 UnitReplies {
-                    firmware: "AirSpy MINI v1.0.0-rc10-6".into(),
+                    firmware: "Custom firmware v1.0.0".into(),
                     rates: Ok(vec![6_000_000, 3_000_000]),
                     ..UnitReplies::airspy()
                 },
             );
+            library.plug(MINI, UnitReplies::airspy_mini());
             library.set_auto(AIRSPY, auto);
             library.set_auto(UNRECOGNIZED, auto);
+            library.set_auto(MINI, auto);
             Arc::new(Driver::new(library))
         })
     }
@@ -951,6 +1100,11 @@ mod suite {
     #[test]
     fn the_driver_passes_the_contract_suite_with_the_mock_airspy() {
         run(AIRSPY, "airspy (mock library)");
+    }
+
+    #[test]
+    fn the_driver_passes_the_contract_suite_with_the_mock_airspy_mini() {
+        run(MINI, "airspy mini (mock library)");
     }
 
     #[test]

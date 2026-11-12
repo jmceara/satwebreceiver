@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Level 2 (real hardware): the Airspy driver on a real Airspy R0/R2 (task 041;
-//! docs/hardware/airspy.md#real-hardware-tests).
+//! Level 2 (real hardware): the Airspy driver on a real Airspy R0/R2 (task 041) or Airspy Mini
+//! (task 042; docs/hardware/airspy.md#real-hardware-tests).
 //!
 //! Run on the machine the receiver is plugged into, with libairspy installed:
 //!
@@ -10,7 +10,8 @@
 //! ```
 //!
 //! `SWR_HW_DEVICE` is the serial of the unit (hexadecimal, as Discovery prints it) when more than
-//! one is connected. Two tests need the operator: `hw_airspy_unplug_while_streaming` (unplug the
+//! one is connected; `SWR_HW_MODEL` (`Airspy R0/R2` or `Airspy Mini`) makes the identification
+//! test check that model. Two tests need the operator: `hw_airspy_unplug_while_streaming` (unplug the
 //! unit when asked) and `hw_airspy_busy_in_another_program` (start `airspy_rx` on the unit first and
 //! set `SWR_HW_BUSY=1`). Every run is recorded in the device document (equipment, firmware,
 //! platform, date, result).
@@ -134,7 +135,15 @@ fn hw_airspy_identification() {
     println!("descriptor: {descriptor:?}");
     println!("capabilities: {:#?}", device.capabilities());
     assert_eq!(descriptor.manufacturer, "Airspy");
-    assert_eq!(descriptor.model, "Airspy R0/R2");
+    assert!(
+        ["Airspy R0/R2", "Airspy Mini"].contains(&descriptor.model.as_str()),
+        "a supported model: {}",
+        descriptor.model
+    );
+    if let Ok(expected) = std::env::var("SWR_HW_MODEL") {
+        assert_eq!(descriptor.model, expected);
+    }
+    assert!(device.capabilities().has_bias_tee());
     assert_ne!(rates(device.as_ref()), Vec::new());
     let status = device.status();
     assert_eq!(

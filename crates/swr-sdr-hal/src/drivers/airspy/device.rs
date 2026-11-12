@@ -16,6 +16,7 @@ use crate::error::SdrHalError;
 
 use super::capabilities::{LINEARITY, PACKING_KEY, SENSITIVITY, STAGES, agc_switches};
 use super::library::{AirspyLibrary, AirspyUnit, LibCode, LibError, SampleType};
+use super::model::FirmwareLimitation;
 use super::stream::{AirspyReader, BLOCK_SAMPLES, LossTotals, RING_BLOCKS, StreamShared};
 use super::{Driver, library_error};
 
@@ -42,6 +43,9 @@ pub(crate) struct AirspyDevice<L: AirspyLibrary> {
     unit: Option<L::Unit>,
     descriptor: DeviceDescriptor,
     capabilities: Capabilities,
+    /// Library functions the unit's firmware lacks, with the reason (left out of the
+    /// capabilities; a command that uses one is `Unsupported` with its key).
+    firmware_limitations: Vec<FirmwareLimitation>,
     applied: Option<DeviceSettings>,
     /// Level of each stage as last written, in the order of `STAGES`.
     stages: [u8; 3],
@@ -62,6 +66,7 @@ impl<L: AirspyLibrary> AirspyDevice<L> {
         unit: L::Unit,
         descriptor: DeviceDescriptor,
         capabilities: Capabilities,
+        firmware_limitations: Vec<FirmwareLimitation>,
         ring: RingSize,
     ) -> Self {
         Self {
@@ -70,6 +75,7 @@ impl<L: AirspyLibrary> AirspyDevice<L> {
             unit: Some(unit),
             descriptor,
             capabilities,
+            firmware_limitations,
             applied: None,
             stages: [0; 3],
             bias_tee: false,
@@ -262,17 +268,31 @@ impl<L: AirspyLibrary> AirspyDevice<L> {
                 reason: "the stream is running",
             });
         }
+        if let Some(limit) = settings.device_settings.iter().find_map(|s| {
+            self.firmware_limitations
+                .iter()
+                .find(|limit| limit.feature == s.key)
+        }) {
+            return Err(SdrHalError::Unsupported {
+                operation,
+                feature: limit.feature,
+            });
+        }
         validate_settings(&self.capabilities, settings)?;
         let rate =
             u32::try_from(settings.sample_rate.0).map_err(|_| self.out_of_rate(operation))?;
         let frequency =
             u32::try_from(settings.frequency.0).map_err(|_| self.out_of_frequency(operation))?;
+        let packing_supported = self.capabilities.device_setting(PACKING_KEY).is_some();
         let packing = Self::packing(settings);
         // From here the unit changes; a library failure leaves it in an unknown state, so the
         // applied settings are forgotten and a new Configure is needed.
         self.applied = None;
         self.call(operation, |u| u.set_sample_rate(rate))?;
-        self.call(operation, |u| u.set_packing(packing))?;
+        // A firmware without packing is never asked (the validation refused the setting).
+        if packing_supported {
+            self.call(operation, |u| u.set_packing(packing))?;
+        }
         self.call(operation, |u| u.set_frequency(frequency))?;
         let gain = self.write_gain(operation, &settings.gain, &settings.agc)?;
         if self.capabilities.has_bias_tee() {
@@ -288,10 +308,14 @@ impl<L: AirspyLibrary> AirspyDevice<L> {
             agc: settings.agc.clone(),
             bias_tee: settings.bias_tee && self.capabilities.has_bias_tee(),
             format: settings.format,
-            device_settings: vec![DeviceSetting {
-                key: PACKING_KEY.to_owned(),
-                value: SettingValue::Bool(packing),
-            }],
+            device_settings: if packing_supported {
+                vec![DeviceSetting {
+                    key: PACKING_KEY.to_owned(),
+                    value: SettingValue::Bool(packing),
+                }]
+            } else {
+                Vec::new()
+            },
         };
         self.applied = Some(applied.clone());
         Ok(applied)

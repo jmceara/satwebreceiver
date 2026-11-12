@@ -2,16 +2,16 @@
 
 Device document of the Airspy family as driven by the `airspy` driver of `swr-sdr-hal`
 ([../modules/swr-sdr-hal.md](../modules/swr-sdr-hal.md), feature `driver-airspy`). This document
-covers the shared driver and the Airspy R0/R2 (task 041). The Airspy Mini section is added by task
-042; until then an Airspy Mini is listed as an unrecognized unit (see
-[model identification](#model-identification)).
+covers the shared driver and the Airspy R0/R2 (task 041) and the [Airspy Mini](#airspy-mini)
+(task 042): one driver, one library, one build feature; each model is recognized from what the unit
+reports (see [model identification](#model-identification)).
 
 ## State
 
 | Item | State |
 |---|---|
-| Driver | Implemented (task 041): the 15 operations over libairspy, `Available` in a build with `driver-airspy` |
-| Tests without hardware | Mock library: call sequences, error mapping, capabilities from unit replies, stream path and loss counters, release, contract suite. FFI: callback path and structure layout against the installed library |
+| Driver | Implemented (task 041): the 15 operations over libairspy, `Available` in a build with `driver-airspy`; Airspy Mini recognized (task 042) |
+| Tests without hardware | Mock library with the Airspy, Airspy Mini and unrecognized profiles: call sequences, error mapping, capabilities from unit replies, stream path and loss counters, release, contract suite. FFI: callback path and structure layout against the installed library |
 | Real-hardware tests | **Not executed** ([record](#real-hardware-tests)) |
 | Compatibility | **None declared**: no platform has a recorded real-hardware run |
 
@@ -67,10 +67,12 @@ From `airspy.c` 1.0.12 (read 2026-11-11), FFI rule 7:
 | What the unit reports | Model shown | Basis |
 |---|---|---|
 | Board identifier 0 (`AIRSPY`) and a firmware string starting with `AirSpy NOS` | Manufacturer `Airspy`, model `Airspy R0/R2` | Firmware release notes of `airspy/airspyone_firmware` (v1.0.0-rc7 to rc10: the "NOS" firmware is for the R0/R2 boards, the Mini has its own), read 2026-11-11; `airspy_info` output with `AirSpy NOS v1.0.0-rc10-…` on an R2 (FlightAware forum), read 2026-11-11 |
-| Anything else (another board identifier, another firmware string, an Airspy Mini until task 042) | Manufacturer `Unrecognized (board <id> <name>)`, model `Unrecognized libairspy unit (<firmware string>); not a supported model` | No compatibility claim; capabilities as reported |
+| Board identifier 0 (`AIRSPY`) and a firmware string starting with `AirSpy MINI` | Manufacturer `Airspy`, model `Airspy Mini` | Firmware release notes (rc7: one firmware for the NOS R0/R2 and the Mini boards, with a configuration per board), read 2026-11-12; `airspy_info` output `AirSpy MINI v1.0.0-rc10-3-g7120e77 2018-04-28` on a Mini (FlightAware forum, "Airspy Mini - troubleshooting 6 MSPS limitation") and `AirSpy MINI v1.0.0-rc10-0-g946184a 2016-09-19` (gqrx mailing list, "airspy mini sample rate"), read 2026-11-12 |
+| Anything else (another board identifier, another firmware string) | Manufacturer `Unrecognized (board <id> <name>)`, model `Unrecognized libairspy unit (<firmware string>); not a supported model` | No compatibility claim; capabilities as reported |
 | Listed by the library but not openable (in use by another program) | Manufacturer `Unidentified`, model `Unidentified libairspy unit (could not be opened: in use by another program)` | Discovery cannot read its identification |
 
-The NOS firmware does not tell an R0 from an R2. Firmware strings are bounded to 128 characters and
+The NOS firmware does not tell an R0 from an R2. Both firmware families report board identifier 0;
+the firmware string is what separates them (matched case-sensitively, at its start). Firmware strings are bounded to 128 characters and
 cleaned of control characters. Serial: the 64-bit serial the library lists, as 16 hexadecimal
 digits; path `airspy:<serial>`.
 
@@ -78,6 +80,8 @@ digits; path `airspy:<serial>`.
 
 Read from the unit at Connect where the library allows it; tabulated values keyed by the
 [identification](#model-identification), never by a model name alone.
+
+The Airspy Mini is described in its own section ([Airspy Mini](#airspy-mini)).
 
 | Capability | Airspy R0/R2 | Unrecognized unit | Source, date |
 |---|---|---|---|
@@ -92,7 +96,7 @@ Read from the unit at Connect where the library allows it; tabulated values keye
 | Temperature | None: the library has no sensor reading | Same | `airspy.h` |
 | Stream formats | `cf32` (preferred) and `cs16`, 12-bit converter | Same | [Sample type](#sample-type); 12-bit ADC from the R2 product page |
 | Changes while streaming | Frequency, gain, AGC, Bias-T; not the sample rate | Same | Driver choice: the sample rate needs a stopped stream |
-| Device settings | `packing` (bool, default off): 12-bit packing on the USB link | Same | `airspy.h` (`airspy_set_packing`) |
+| Device settings | `packing` (bool, default off): 12-bit packing on the USB link; left out when the firmware is older than v1.0.0-rc6 ([firmware](#firmware-dependent-functions)) | Same | `airspy.h` (`airspy_set_packing`); firmware release notes (rc6), read 2026-11-12 |
 
 Notes:
 
@@ -103,6 +107,67 @@ Notes:
   a preset the stage levels are not known (the tables are not copied); the applied gain is the preset.
 - A stage command writes all three stages (the listed ones changed, the others at their last level),
   so the unit holds exactly the levels the applied settings report.
+
+## Airspy Mini
+
+Task 042. Recognized from the firmware string `AirSpy MINI…` on board identifier 0
+([model identification](#model-identification)) and listed as manufacturer `Airspy`, model
+`Airspy Mini`. Its capabilities are built at Connect from its own replies; nothing is copied from the
+Airspy R0/R2.
+
+| Capability | Airspy Mini | Source, date |
+|---|---|---|
+| Sample rates | As the unit lists them (`airspy_get_samplerates`). Firmware v1.0.0-rc7 to rc10 give the Mini 6 MS/s and 3 MS/s; the product page lists "10, 6 and 3 MSPS IQ output", and a user reports rc10-3 listing only 6 MS/s. The driver claims none of these: the list is the unit's | Unit; firmware release notes (rc7 to rc10), Airspy Mini product page (airspy.com/airspy-mini), FlightAware forum, read 2026-11-12 |
+| Frequencies | 24 MHz – 1700 MHz, continuous (below 24 MHz only with the SpyVerter converter, not handled) | Airspy Mini product page, read 2026-11-12 |
+| Bandwidth | Not settable (`None`) | `airspy.h` |
+| Gain stages, presets, AGC | As the R0/R2: `lna` 0–14, `mixer` 0–15, `vga` 0–15; `linearity` and `sensitivity` 0–21; AGC `lna`, `mixer`, `lna_mixer`. These are library functions with the same tables for every board | `airspy.h`, `airspy.c`, read 2026-11-11 |
+| Bias-T | Supported, no read-back, 4.5 V, software switchable, current not documented | Airspy Mini product page, read 2026-11-12 |
+| Temperature | None: the library has no sensor reading | `airspy.h` |
+| Stream formats | `cf32` (preferred) and `cs16`, 12-bit converter at 20 MSPS | Product page, read 2026-11-12; [sample type](#sample-type) |
+| Device settings | `packing`, unless the firmware is older than v1.0.0-rc6 | [Firmware](#firmware-dependent-functions) |
+
+### Differences from the Airspy R0/R2
+
+Only differences that affect operation, each confirmed in official documentation or by test:
+
+| Item | Airspy R0/R2 | Airspy Mini | Effect in the driver | Source, date |
+|---|---|---|---|---|
+| Firmware string | `AirSpy NOS …` | `AirSpy MINI …` | Model identification | Release notes and `airspy_info` reports above, read 2026-11-12 |
+| Sample rates listed by the firmware (rc7 to rc10) | 10 MS/s, 2.5 MS/s (experimental) | 6 MS/s, 3 MS/s | Each unit's own list; a rate of the other model is `sdr.out_of_range` (test `a_rate_of_the_other_model_is_out_of_range`) | Firmware release notes, read 2026-11-12 |
+| Frequency range | 24 – 1700 MHz | 24 – 1700 MHz | Same declared range | Product pages, read 2026-11-11 and 2026-11-12 |
+| Bias-T | 4.5 V | 4.5 V | Same declaration; the Mini has no R0/R2 ambiguity note | Product pages |
+| Device-specific settings | `packing` | `packing` | None (same library call) | `airspy.h` |
+
+No setting exists in only one model at the library level; the models differ in what the unit lists
+and in the documented facts.
+
+### Firmware-dependent functions
+
+The firmware version string is shown in the identification (the model name of an unrecognized unit
+carries it; `hw_airspy_identification` prints it) and parsed for its release candidate
+(`v1.0.0-rc<N>`). From the firmware release notes (read 2026-11-12):
+
+| Function | Needs | When the unit reports an older firmware |
+|---|---|---|
+| `airspy_set_packing` (bit packing) | v1.0.0-rc6 (with host tools 1.0.6) | `packing` is left out of the capabilities and never called; a Configure that names it is `sdr.unsupported` with feature `packing`. The reason ("USB sample packing needs firmware v1.0.0-rc6 or later; the unit reports v1.0.0-rc<N>") is kept by the driver (`Identity::firmware_limitations`) |
+| `airspy_get_samplerates` | v1.0.0-rc4 | Not handled separately: the library itself falls back to 10 MS/s and 2.5 MS/s ([capabilities](#capabilities) notes) |
+
+A firmware string without a recognizable version claims no limitation. The contract has no field for
+the reason text; showing it in the interface needs a contract change and is not done here.
+
+### Sample type at the Airspy Mini rates
+
+The driver-side cost per sample does not depend on the rate ([measurement](#sample-type)). At the
+highest Mini rate its firmware lists (6 MS/s) the `cf32` path costs about 3.2 ms per second of signal
+(0.53 ns × 6 000 000) and the `cs16` path plus conversion about 4.2 ms (0.70 ns × 6 000 000), on the
+development host. The choice (`cf32` preferred) stands for the Mini. The library's own conversion
+cost at the Mini rates is measured by `hw_airspy_streaming_at_each_rate` on a unit (not run yet).
+
+### Loss counters at the Mini rates
+
+Verified with the mock (test `the_mini_loss_counters_work_at_each_rate_it_lists`): at each rate the
+unit lists, a library-reported loss is counted with its origin and the next read reports the
+discontinuity. On a unit: `hw_airspy_streaming_at_each_rate` (not run yet).
 
 ## Sample type
 
@@ -200,7 +265,7 @@ cargo test -p swr-sdr-hal --features driver-airspy --test hw_airspy -- --ignored
 | Test | What it checks |
 |---|---|
 | `hw_airspy_contract_suite` | The contract suite on the unit |
-| `hw_airspy_identification` | Descriptor `Airspy` / `Airspy R0/R2`, rates listed, Bias-T off after Connect |
+| `hw_airspy_identification` | Descriptor `Airspy` / `Airspy R0/R2` or `Airspy Mini` (`SWR_HW_MODEL` selects the expected one), rates listed, Bias-T declared and off after Connect |
 | `hw_airspy_streaming_at_each_rate` | 5 s at each listed rate in `cs16` and `cf32`: at least 90 % of the nominal sample count, both loss counters present; prints the counts (sample type record) |
 | `hw_airspy_each_gain_stage_preset_and_agc_switch` | Each stage at 0 and its maximum, each preset at 0 and 21, each AGC mode, while streaming |
 | `hw_airspy_unplug_while_streaming` | Operator unplugs the unit: the reader ends with `Disconnected`, Disconnect succeeds |
@@ -211,3 +276,4 @@ Record (equipment, firmware, platform, date, result):
 | Date | Equipment and firmware | Platform | Tests | Result |
 |---|---|---|---|---|
 | — | — | — | — | No run yet: no Airspy on the development machine (task 041) |
+| 2026-11-12 | None found: `airspy_info` (host tools 1.0.10) reports `AIRSPY_ERROR_NOT_FOUND` | Windows 11 x86_64 | — | Not run: no unit connected to the development machine (task 042). No compatibility declared for the Airspy Mini |

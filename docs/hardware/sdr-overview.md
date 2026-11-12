@@ -28,8 +28,8 @@ capabilities; a feature a device does not have is `Unsupported`, never simulated
 
 Licenses as verified in [../compliance/third-party.md](../compliance/third-party.md#native-libraries-linked-phase-4).
 State today: the simulated driver (task 046; in the default build,
-[description](../modules/swr-sdr-hal.md#simulated-driver)) and the Airspy driver (task 041, feature
-`driver-airspy`, [airspy.md](airspy.md)) are implemented; the other native drivers are `Unsupported`
+[description](../modules/swr-sdr-hal.md#simulated-driver)) and the Airspy driver (tasks 041 and 042: Airspy R0/R2
+and Airspy Mini, feature `driver-airspy`, [airspy.md](airspy.md)) are implemented; the other native drivers are `Unsupported`
 without their feature and `Not Implemented` with it. **No device is declared compatible**: compatibility is declared only
 after a level 2 test recorded in the device document
 ([../development/testing.md](../development/testing.md#hardware-two-levels)).
@@ -56,7 +56,7 @@ have, or lack, anything:
 |---|---|---|---|---|---|
 | RTL-SDR Blog V3 | 040 | Not documented yet | Not documented yet | Not documented yet | Not tested |
 | Airspy (R0/R2) | 041 | Supported ([airspy.md](airspy.md#bias-t)) | No (last commanded) | 4.5 V; current not documented | Not tested |
-| Airspy Mini | 042 | Not documented yet | Not documented yet | Not documented yet | Not tested (`hw_bias_tee`, `tests/hw_bias_tee.rs` of `swr-device`, written and pending a driver) |
+| Airspy Mini | 042 | Supported ([airspy.md](airspy.md#airspy-mini)) | No (last commanded) | 4.5 V; current not documented | Not tested (`hw_bias_tee` of `swr-device` and `hw_airspy_*`, pending a unit on the test machine) |
 | PlutoSDR | 043 | Not documented yet | Not documented yet | Not documented yet | Not tested |
 | Other (SoapySDR) | 161 | Per unit, from the module | Per unit | Per unit | Not tested |
 | Simulated | 046 | `Full`: supported; `Minimal`: unsupported | `Full`: yes | None: "Simulated: no power is delivered." | Not applicable |

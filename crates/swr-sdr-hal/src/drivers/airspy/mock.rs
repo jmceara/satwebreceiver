@@ -36,6 +36,17 @@ impl UnitReplies {
             rates: Ok(vec![10_000_000, 2_500_000]),
         }
     }
+
+    /// An Airspy Mini with the latest published firmware (v1.0.0-rc10-6) and the two rates the
+    /// firmware release notes give for the Mini (6 and 3 MS/s, rc7 to rc10).
+    pub(crate) fn airspy_mini() -> Self {
+        Self {
+            board_id: 0,
+            board_name: "AIRSPY".to_owned(),
+            firmware: "AirSpy MINI v1.0.0-rc10-6-g4008185 2020-05-08".to_owned(),
+            rates: Ok(vec![6_000_000, 3_000_000]),
+        }
+    }
 }
 
 /// Automatic stream: blocks of `samples` every `interval`.
