@@ -252,4 +252,6 @@ pipeline (`src/pipelines.rs`); in `tests/pipeline.rs`, a recorded IQ file played
 processed to the end and the pipeline stops cleanly, and a slow pipeline never holds the acquisition of a
 simulated device (its processing queue drops and counts, the acquisition keeps publishing, the subscription
 is released at the stop). Level 2 (real hardware, marked, never blocking CI): `tests/hw_pipeline.rs` in
-`crates/app`, a sustained run fed by an Airspy Mini with the loss counters printed.
+`crates/app`, a sustained run fed by an Airspy Mini with the loss counters printed; passed on Windows
+x86_64 (300 s at 3 MS/s, no loss, no drop of the processing queue, graceful stop;
+[record](../hardware/airspy.md#real-hardware-tests)).
