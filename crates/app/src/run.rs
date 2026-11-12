@@ -36,6 +36,7 @@ use crate::datadir::{self, Paths};
 use crate::exit::ExitStatus;
 use crate::lifecycle::{Lifecycle, StopOutcome};
 use crate::modules;
+use crate::recording::RecordingService;
 use crate::signals::Terminator;
 use crate::storage_log::StorageLog;
 use crate::thread_log::ThreadLog;
@@ -554,6 +555,7 @@ fn services(
     // The dedicated threads (acquisition first, task 056) are created through one manager whose
     // events reach the log; the acquisition blocks and pool are sized by the profile.
     let threads = ThreadManager::new();
+    let recording_threads = threads.clone();
     let thread_log = ThreadLog::new(
         threads.events(THREAD_EVENT_QUEUE),
         monitor.level_changes(THREAD_EVENT_QUEUE),
@@ -569,13 +571,35 @@ fn services(
     // Backpressure (task 059): the devices measure the fill of the processing queues into the
     // monitor's load signal, and thin out the taps by the monitor's degradation level.
     connections.bind_load(monitor.processing_load(), monitor.degradation_state());
+    // IQ recording (task 064): a recording subscription per recorded device, sized like the
+    // processing queue; stopped before the devices are released (reverse order).
+    let recordings = crate::recording::recordings(
+        &paths.data_dir,
+        &connections,
+        platform.profile().count(Parameter::ProcessingQueueCapacity),
+        recording_threads,
+    );
+    let recording_service = RecordingService::new(
+        recordings.clone(),
+        connections.clone(),
+        crate::recording::devices_at_startup(&configuration.startup().sdr),
+    );
     vec![
         Box::new(storage_log),
         Box::new(thread_log),
         Box::new(MonitorService::new(monitor.clone())),
         Box::new(DiscoveryService::new(devices)),
         Box::new(ConnectionService::new(connections)),
-        api_server(plan, platform, status, now, monitor, configuration),
+        Box::new(recording_service),
+        api_server(
+            plan,
+            platform,
+            status,
+            now,
+            monitor,
+            configuration,
+            recordings,
+        ),
     ]
 }
 
@@ -588,13 +612,17 @@ const THREAD_EVENT_QUEUE: usize = 64;
 const STORAGE_EVENT_QUEUE: usize = 16;
 
 /// The data categories that have a configured location today: the whole data directory and the
-/// logs. The other categories (backups, database, recordings, products) are added by the tasks
-/// that give them a directory.
+/// logs and the IQ recordings (task 064). The other categories (backups, database, products) are
+/// added by the tasks that give them a directory.
 fn storage_categories(paths: &Paths) -> Vec<StorageCategory> {
     vec![
         StorageCategory {
             category: Category::Data,
             path: paths.data_dir.clone(),
+        },
+        StorageCategory {
+            category: Category::Recordings,
+            path: crate::recording::directory(&paths.data_dir),
         },
         StorageCategory {
             category: Category::Logs,
@@ -662,6 +690,7 @@ fn api_server(
     started_at: SystemTime,
     monitor: Monitor,
     configuration: &Arc<ConfigManager>,
+    recordings: swr_dsp::recording::Recordings,
 ) -> Box<dyn Service> {
     let assets = EmbeddedAssets;
     if assets.is_empty() {
@@ -693,6 +722,7 @@ fn api_server(
         EventBus::new(),
     )
     .with_monitor(monitor)
+    .with_recordings(recordings)
     // No service manager is integrated yet (packaging, milestone 10), so no restart control:
     // the restart resource answers `unsupported` and the interface says so.
     .with_config(ConfigServices::new(Arc::clone(configuration), None))

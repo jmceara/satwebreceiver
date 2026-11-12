@@ -39,6 +39,8 @@ driver-simulated = ["swr-sdr-hal/driver-simulated"]
 
 [dev-dependencies]
 serde_json.workspace = true
+# The simulated driver for the end-to-end recording test (tests/recording.rs).
+swr-sdr-hal = { workspace = true, features = ["driver-simulated"] }
 tempfile.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt"] }
 

@@ -173,6 +173,17 @@ config.stale_revision`; body without `profileId` `400 api.malformed_body`. Sampl
 frontend tests: `tests/data/api/satellites-list.json`, `satellite-detail.json`, `satellite-selected.json`
 (contract tests in `tests/satellites.rs`).
 
+### Recordings
+
+IQ recordings (task 064, [swr-dsp](swr-dsp.md#iq-recording)); `501 api.not_implemented` until the
+composition root injects them (`ApiContext::with_recordings`). Start and stop run in the blocking pool.
+
+| Endpoint | Meaning |
+|---|---|
+| `GET /api/v1/recordings` | `{recordings: [...], maxSizeMib, maxDurationSeconds, minFreeMib}`: every recording, newest first, each `{id, device, state, started, datatype, sampleRate, samples, bytes, losses, stopReason}`, and the default limits |
+| `POST /api/v1/recordings` | Body `{"device": "<device id>", "maxSizeMib"?: n, "maxDurationSeconds"?: n}` (unknown fields refused): `201` with the recording. Errors: the device's own (`device.not_connected`, …), `409 dsp.recording_busy`, `dsp.recording_limit`, `dsp.recording_low_space`, `400 dsp.recording_invalid_limit` |
+| `POST /api/v1/recordings/{id}/stop` | The recording, finalized; `404 dsp.recording_not_found` |
+
 ### `GET /api/v1/system/platform`
 
 Task 153. The platform detected at startup, the selected performance profile with the overrides in

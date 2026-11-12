@@ -18,6 +18,7 @@ mod limits;
 mod middleware;
 mod monitor;
 mod platform;
+mod recordings;
 mod response;
 mod router;
 mod satellites;
@@ -43,6 +44,7 @@ pub use limits::{
 };
 pub use monitor::SnapshotBody;
 pub use platform::PlatformBody;
+pub use recordings::{RECORDING_STOP_PATH, RECORDINGS_PATH};
 pub use response::{ApiFailure, RequestId};
 pub use router::{
     MONITOR_HISTORY_PATH, MONITOR_SNAPSHOT_PATH, SYSTEM_INFO_PATH, SYSTEM_PLATFORM_PATH, router,

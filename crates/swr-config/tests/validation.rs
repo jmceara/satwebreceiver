@@ -1021,6 +1021,7 @@ fn sdr_options_are_typed_and_their_limits_reported() {
                     "connectAtStartup": true,
                     "reconnect": { "enabled": false, "initialIntervalMs": 500, "maxIntervalMs": 8000 },
                     "biasTee": true,
+                    "recordAtStartup": true,
                     "settings": {
                         "frequencyHz": 1_694_100_000_u64,
                         "sampleRate": 3_000_000,
@@ -1041,6 +1042,7 @@ fn sdr_options_are_typed_and_their_limits_reported() {
     let entry = &valid.settings.sdr.devices["airspy:sn:A1B2"];
     assert!(entry.connect_at_startup && !entry.reconnect.enabled);
     assert!(entry.bias_tee);
+    assert!(entry.record_at_startup);
     assert_eq!(entry.settings.as_ref().unwrap().format, "cs16");
     assert_eq!(valid.settings.to_value().unwrap()["sdr"], document["sdr"]);
 

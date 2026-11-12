@@ -46,6 +46,7 @@ Rows marked "later phase" are pinned now and added by the task named.
 | `time` | 0.3.55 | MIT OR Apache-2.0 | RFC 3339 timestamps, durations | `formatting`, `parsing`, `macros`, `serde` |
 | `tempfile` | 3.27.0 | MIT OR Apache-2.0 | Tests only (`dev-dependencies`) | — |
 | `argon2` | 0.6.0 | MIT OR Apache-2.0 | Password hashing — later phase (task 116) | default |
+| `sha2` | 0.11.1 | MIT OR Apache-2.0 | SHA-512 of IQ recordings (`core:sha512`, task 064) in `swr-dsp`; already in the graph at this version, now a direct dependency | default features off |
 | `rustfft` | 6.4.1 | MIT OR Apache-2.0 | FFT engine of `swr-dsp` (task 047) | `avx`, `sse`, `neon` (the default set, listed explicitly; `wasm_simd` not used). Adds `num-complex` 0.4.6, `num-integer` 0.1.47, `num-traits` 0.2.19, `primal-check` 0.3.4, `strength_reduce` 0.2.4 and `transpose` 0.2.3, all MIT OR Apache-2.0 |
 | `proptest` | 1.12.0 | MIT OR Apache-2.0 | Property tests (dev-dependency only; first used by task 047 in `swr-dsp`) | `std` only (default features off: no `fork`/`timeout`, so no `rusty-fork` and no `tempfile` from it). Adds `rand` 0.10.3, `rand_core` 0.10.1, `rand_xorshift` 0.5.0, `chacha20` 0.10.2, `regex-syntax` 0.8.11 and `unarray` 0.1.4, all MIT OR Apache-2.0 |
 

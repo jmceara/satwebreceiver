@@ -918,6 +918,7 @@ dependencies = [
  "swr-auth",
  "swr-config",
  "swr-core",
+ "swr-dsp",
  "swr-logging",
  "swr-monitor",
  "swr-satellite",
@@ -980,8 +981,11 @@ version = "0.1.0"
 dependencies = [
  "proptest",
  "rustfft",
+ "serde_json",
+ "sha2",
  "swr-core",
  "thiserror",
+ "time",
 ]
 
 [[package]]

@@ -11,6 +11,12 @@ pub const ERROR_CODES: &[&str] = &[
     "dsp.fft_rate_not_allowed",
     "dsp.fft_parameter_invalid",
     "dsp.invalid_parameter",
+    "dsp.recording_busy",
+    "dsp.recording_limit",
+    "dsp.recording_not_found",
+    "dsp.recording_low_space",
+    "dsp.recording_invalid_limit",
+    "dsp.recording_io",
 ];
 
 /// Errors of the Signal Processing Engine.
@@ -153,10 +159,22 @@ mod tests {
             }
             .code(),
         ];
-        for code in codes {
-            assert!(ERROR_CODES.contains(&code));
+        // The recording errors (task 064) have codes of their own.
+        let recording = [
+            crate::recording::RecordingError::AlreadyRecording.code(),
+            crate::recording::RecordingError::TooMany { limit: 1 }.code(),
+            crate::recording::RecordingError::NotFound.code(),
+            crate::recording::RecordingError::LowSpace.code(),
+            crate::recording::RecordingError::InvalidLimit { parameter: "x" }.code(),
+            crate::recording::RecordingError::Io {
+                detail: String::new(),
+            }
+            .code(),
+        ];
+        for code in codes.iter().chain(&recording) {
+            assert!(ERROR_CODES.contains(code));
             assert!(swr_core::is_valid_code("dsp", code));
         }
-        assert_eq!(ERROR_CODES.len(), codes.len());
+        assert_eq!(ERROR_CODES.len(), codes.len() + recording.len());
     }
 }

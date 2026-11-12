@@ -46,7 +46,8 @@ pub enum FieldKind {
     /// `<profile id>/<transmission id>` and whose values are frequencies in hertz.
     SatelliteFrequencyOverrides,
     /// SDR device entries: an object whose keys are device identifiers and whose values are
-    /// objects (`connectAtStartup`, `reconnect`, `settings`, `biasTee`); shape and limits in
+    /// objects (`connectAtStartup`, `reconnect`, `settings`, `biasTee`, `recordAtStartup`); shape
+    /// and limits in
     /// `docs/operations/configuration.md`. Written by the device manager as settings are applied.
     SdrDevices,
 }

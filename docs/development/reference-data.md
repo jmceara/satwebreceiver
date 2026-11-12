@@ -31,7 +31,17 @@ Fields the project requires in every recording (SigMF itself requires only `core
 | capture | `swr:bias_tee` | `true`, `false` or absent when unsupported |
 | annotation | `core:sample_start`, `core:sample_count`, `core:label` = `swr:sample-loss` | Sample loss detected during the recording |
 
-`swr:` fields are optional for third-party readers. Recordings from other tools are accepted when
+Fields the recorder of the application adds (task 064, [swr-dsp](../modules/swr-dsp.md#iq-recording)):
+
+| Object | Field | Content |
+|---|---|---|
+| global | `swr:device`, `swr:started` | Device identifier; start of the recording, RFC 3339 UTC |
+| global | `swr:state` | `recording` (written at start, still there after a crash) or `complete` (finalized, with `core:sha512`) |
+| global | `swr:stop_reason`, `swr:samples` | Why it ended (`requested`, `shutdown`, `size_limit`, `duration_limit`, `low_space`, `source_ended`, `format_changed`, `rate_changed`, `write_failed`); samples written |
+| global | `swr:annotations_dropped`, `swr:captures_dropped` | Losses and retunes beyond the 10 000 annotations and 1 000 captures kept, when any |
+| annotation | `core:sample_count` = 1, `swr:cause`, `swr:lost_blocks`, `swr:lost_samples_estimate` | The loss marker sits on the first sample after the gap; `queue` (the recorder's queue overflowed) or `acquisition` (lost before the recorder); counts when known |
+
+A new capture starts at each change of center frequency. `swr:` fields are optional for third-party readers. Recordings from other tools are accepted when
 the SigMF-required fields and `core:sample_rate` are present.
 
 ## Reference data sets

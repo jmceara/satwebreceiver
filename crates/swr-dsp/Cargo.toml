@@ -14,6 +14,10 @@ swr-core.workspace = true
 thiserror.workspace = true
 # FFT engine (task 047; docs/development/dependencies.md).
 rustfft.workspace = true
+# IQ recording (task 064): SigMF metadata, data file hash, RFC 3339 times.
+serde_json.workspace = true
+sha2.workspace = true
+time.workspace = true
 
 [dev-dependencies]
 # Property tests over FFT sizes (task 047; docs/development/testing.md).

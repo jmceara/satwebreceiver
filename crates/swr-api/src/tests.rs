@@ -518,3 +518,117 @@ async fn input_validation_errors_list_the_fields_and_match_the_shared_sample() {
     let expected: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(value, expected);
 }
+
+// ---- IQ recordings (task 064) -----------------------------------------------------------------
+
+fn recordings_in(dir: &std::path::Path) -> swr_dsp::recording::Recordings {
+    use swr_dsp::recording::{RecordingInfo, RecordingLimits, Recordings};
+    // The producers stay alive with the manager, as a device's acquisition would.
+    let feeds: Arc<std::sync::Mutex<Vec<swr_core::Sender<swr_core::IqBlock>>>> = Arc::default();
+    Recordings::new(
+        dir.to_path_buf(),
+        RecordingLimits::default(),
+        Arc::new(move |device: &str| {
+            if device != "sim-1" {
+                return Err(Box::new(swr_core::Error::new(
+                    "device",
+                    "device.not_connected",
+                    swr_core::ErrorClass::Conflict,
+                    "The SDR device is not connected.",
+                )));
+            }
+            let (tx, rx) =
+                swr_core::bounded::<swr_core::IqBlock>(4, swr_core::OverflowPolicy::DropNewest)
+                    .unwrap();
+            feeds.lock().unwrap().push(tx);
+            Ok((
+                rx,
+                RecordingInfo {
+                    device: device.to_owned(),
+                    ..RecordingInfo::default()
+                },
+            ))
+        }),
+        Arc::new(|_: &std::path::Path| None),
+        swr_core::ThreadManager::new(),
+        "SatWebReceiver test".to_owned(),
+    )
+}
+
+#[tokio::test]
+async fn recordings_answer_not_implemented_until_injected() {
+    let app = app(default_context());
+    let (status, _, body) = call(&app, get_request(crate::RECORDINGS_PATH)).await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{body}");
+}
+
+#[tokio::test]
+async fn a_recording_is_started_listed_and_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(default_context().with_recordings(recordings_in(dir.path())));
+    let (status, _, body) = call(
+        &app,
+        post_json(crate::RECORDINGS_PATH)
+            .body(Body::from(r#"{"device":"sim-1","maxDurationSeconds":60}"#))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let started: Value = serde_json::from_str(&body).unwrap();
+    let id = started["id"].as_str().unwrap().to_owned();
+    assert_eq!(started["state"], "recording");
+    assert_eq!(started["device"], "sim-1");
+
+    let (status, _, body) = call(&app, get_request(crate::RECORDINGS_PATH)).await;
+    assert_eq!(status, StatusCode::OK);
+    let listed: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(listed["recordings"][0]["id"], id.as_str());
+    assert_eq!(listed["maxSizeMib"], 4096);
+
+    // The same device again is busy; an unknown device carries the device's error.
+    let (status, _, body) = call(
+        &app,
+        post_json(crate::RECORDINGS_PATH)
+            .body(Body::from(r#"{"device":"sim-1"}"#))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(body.contains("dsp.recording_busy"), "{body}");
+    let (status, _, body) = call(
+        &app,
+        post_json(crate::RECORDINGS_PATH)
+            .body(Body::from(r#"{"device":"other"}"#))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(body.contains("device.not_connected"), "{body}");
+    // A limit out of range and a body with a file name are refused.
+    let (status, _, body) = call(
+        &app,
+        post_json(crate::RECORDINGS_PATH)
+            .body(Body::from(r#"{"device":"sim-2","maxSizeMib":0}"#))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, _, _) = call(
+        &app,
+        post_json(crate::RECORDINGS_PATH)
+            .body(Body::from(r#"{"device":"sim-1","file":"../x"}"#))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let stop_path = crate::RECORDING_STOP_PATH.replace("{id}", &id);
+    let (status, _, body) = call(&app, post_json(&stop_path).body(Body::empty()).unwrap()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let stopped: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(stopped["state"], "complete");
+    assert_eq!(stopped["stopReason"], "requested");
+    let (status, _, body) = call(&app, post_json(&stop_path).body(Body::empty()).unwrap()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(body.contains("dsp.recording_not_found"), "{body}");
+}

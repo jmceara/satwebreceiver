@@ -81,6 +81,9 @@ pub struct SdrDevice {
     /// for every new device; written only after an explicit operator command
     /// (`docs/modules/swr-device.md#bias-t-policy`).
     pub bias_tee: bool,
+    /// Start an IQ recording of the device when the application starts, once it is connected
+    /// (task 064, `docs/user-guide/iq-recording.md`). `false` by default.
+    pub record_at_startup: bool,
 }
 
 /// Reconnection policy of one device.
@@ -240,6 +243,10 @@ fn device_from_value(entry: &Map<String, Value>) -> Option<SdrDevice> {
             None => false,
             Some(v) => v.as_bool()?,
         },
+        record_at_startup: match entry.get("recordAtStartup") {
+            None => false,
+            Some(v) => v.as_bool()?,
+        },
     })
 }
 
@@ -338,6 +345,7 @@ mod tests {
             connect_at_startup: true,
             reconnect: SdrReconnect::default(),
             bias_tee: true,
+            record_at_startup: true,
             settings: Some(SdrDeviceSettings {
                 frequency_hz: 1_694_100_000,
                 sample_rate: 3_000_000,

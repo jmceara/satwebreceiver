@@ -133,6 +133,7 @@ struct Inner {
     monitor: Monitor,
     config: ConfigServices,
     satellites: Option<Arc<SatelliteManager>>,
+    recordings: Option<swr_dsp::recording::Recordings>,
 }
 
 impl ApiContext {
@@ -171,6 +172,7 @@ impl ApiContext {
                 monitor,
                 config: ConfigServices::default(),
                 satellites: None,
+                recordings: None,
             }),
         }
     }
@@ -257,6 +259,17 @@ impl ApiContext {
 
     pub(crate) fn satellites(&self) -> Option<&Arc<SatelliteManager>> {
         self.inner.satellites.as_ref()
+    }
+
+    /// The same with the IQ recordings (task 064): without them the recording resources answer
+    /// `api.not_implemented`.
+    #[must_use]
+    pub fn with_recordings(self, recordings: swr_dsp::recording::Recordings) -> Self {
+        self.rebuild(|inner| inner.recordings = Some(recordings))
+    }
+
+    pub(crate) fn recordings(&self) -> Option<&swr_dsp::recording::Recordings> {
+        self.inner.recordings.as_ref()
     }
 
     pub(crate) fn config(&self) -> &ConfigServices {

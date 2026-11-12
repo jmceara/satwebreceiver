@@ -24,6 +24,7 @@ swr-storage.workspace = true
 swr-logging.workspace = true
 swr-monitor.workspace = true
 swr-satellite.workspace = true
+swr-dsp.workspace = true
 swr-auth.workspace = true
 
 [dev-dependencies]

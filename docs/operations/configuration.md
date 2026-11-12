@@ -106,6 +106,7 @@ of an entry is optional:
 | `reconnect.maxIntervalMs` | `30000` | Integer 100 to 600000, not below `initialIntervalMs`: longest wait between two attempts |
 | `settings` | `null` | The last settings applied (below), re-applied when the device opens; `null` until the first one |
 | `biasTee` | `false` | `true` or `false`: whether the Bias-T of the device is switched on when it connects and reconnects (on a unit that has one). Written only after the operator switched the Bias-T on or off. **Read the [safety note](../user-guide/sdr-configuration.md#bias-t-safety) before setting it to `true`** |
+| `recordAtStartup` | `false` | `true` or `false`: start an IQ recording of the device when the application starts, once the device is connected (with `connectAtStartup`), with the default limits ([IQ recording](../user-guide/iq-recording.md)). Read at startup |
 
 `settings`: `frequencyHz` (integer 1 to 40000000000, required), `sampleRate` (integer 1 to 1000000000,
 required), `bandwidthHz` (integer, or `null` for the driver's choice), `gain` (required: an overall gain
@@ -169,6 +170,7 @@ configurable, in the section shown:
 |---|---|---|
 | Log rotation (5 MiB per file, 5 files kept) | Built-in default of the logging module ([swr-logging](../modules/swr-logging.md)) | `general` |
 | Interface theme | Preference of each browser ([frontend](../modules/frontend.md)) | `interface` (station default) |
+| IQ recording limits (4 GiB and 1 hour per recording, 512 MiB of free space kept; a request may ask for smaller or larger limits within 1 MiB to 1 TiB and 1 s to 24 h) | Built-in defaults of the recorder ([swr-dsp](../modules/swr-dsp.md#iq-recording)) | `storage` |
 
 ## Validation
 

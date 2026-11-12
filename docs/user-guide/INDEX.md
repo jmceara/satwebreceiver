@@ -12,6 +12,7 @@ Available:
 | [dashboard.md](dashboard.md) | How to read the Dashboard |
 | [configuration.md](configuration.md) | Changing the settings of the station in the interface |
 | [satellite-manager.md](satellite-manager.md) | Satellite profiles, their sources and dates, and selecting the active satellite |
+| [iq-recording.md](iq-recording.md) | Recording the samples of a receiver to disk: start, stop, limits, the files and what they contain |
 | [sdr-configuration.md](sdr-configuration.md) | The Bias-T safety rules of the receiver (the rest of the SDR page follows with task 160) |
 
 Planned:

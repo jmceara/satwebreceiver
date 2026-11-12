@@ -16,6 +16,7 @@ use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
 use crate::monitor;
 use crate::platform;
+use crate::recordings;
 use crate::response::ApiFailure;
 use crate::satellites;
 use crate::system::{self, ApiContext};
@@ -55,6 +56,11 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
             satellites::SATELLITE_SELECTION_PATH,
             put(satellites::select),
         )
+        .route(
+            recordings::RECORDINGS_PATH,
+            get(recordings::list).post(recordings::start),
+        )
+        .route(recordings::RECORDING_STOP_PATH, post(recordings::stop))
         .route(ws::WS_PATH, get(ws::upgrade))
         .merge(extra)
         .fallback(fallback)

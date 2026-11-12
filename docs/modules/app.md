@@ -21,7 +21,7 @@ creates, connects, starts and stops them ([modules.md](../architecture/modules.m
 8. Start the services in order, then log `ready`.
 9. Wait for a termination signal.
 
-Six services exist, in this start order: the storage log (`StorageLog`, task 033: writes the low-space
+Seven services exist, in this start order: the storage log (`StorageLog`, task 033: writes the low-space
 notifications of the monitoring to the log), the thread log (`ThreadLog`, tasks 056 and 059: writes the
 events of the application's `ThreadManager` — a refused priority once, a panic, a failure, a restart — and
 the changes of the degradation level to the `System` log), the monitoring (`MonitorService`, task 031; `build_monitor`
@@ -30,7 +30,11 @@ register their measurement sources and their data directories), the device disco
 task 037: a `DeviceManager` over every registry driver with the startup `sdr` settings; its events have no
 subscriber until task 159), the connection management (`ConnectionService`, task 038; created with the
 application's `ThreadManager`, the acquisition sized by the profile, and bound to the monitor's processing
-load input and degradation state, task 059) and the Web API (`ApiServer`, task 024). Both are created in `services()` in
+load input and degradation state, task 059), the IQ recording (`RecordingService`, task 064:
+`crates/app/src/recording.rs` gives the recorder its directory `<data>/recordings`, a `recording`
+subscription to the device with its stream started, the free space of the volume, starts the recordings
+configured with `recordAtStartup` once their device is connected and stops every recording before the
+devices are released) and the Web API (`ApiServer`, task 024, with the recordings). Both are created in `services()` in
 `crates/app/src/run.rs`. The Web API is built with the build identity, the platform identification (read once, before the
 runtime), the system status (`Running`, or `Warning` with `network.unauthenticated_remote`), the
 embedded web interface and the access rules. A port already in use fails its start with exit code 4.

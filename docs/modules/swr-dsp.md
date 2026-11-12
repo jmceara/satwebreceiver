@@ -11,8 +11,8 @@ signal segment, the spectrum tap and the recorder contexts of [threading.md](../
 
 ## Layer and allowed dependencies
 
-Layer 2. Depends on `swr-core`, the workspace `thiserror` and `rustfft` (task 047); `proptest` in
-tests only. Enforced by
+Layer 2. Depends on `swr-core`, the workspace `thiserror` and `rustfft` (task 047), `serde_json`,
+`sha2` and `time` for IQ recording (task 064); `proptest` in tests only. Enforced by
 `crates/app/tests/dependency_direction.rs`.
 
 ## Current state
@@ -21,7 +21,8 @@ tests only. Enforced by
 (task 047), [frequency correction](#frequency-correction) (task 061), [filtering](#filtering) (task
 062) and [resampling](#resampling) (task 063) exist, but nothing runs them in the application yet
 (the spectrum tap and its API are task 048, the pipeline stages tasks 067–070). [DC offset
-removal](#dc-offset-removal) (task 163) exists too; IQ recording (064) is added by its task.
+removal](#dc-offset-removal) (task 163) exists too. [IQ recording](#iq-recording) (task 064) runs in
+the application: started through the API or at startup, written by its own thread.
 
 ## Format conversion
 
@@ -311,6 +312,49 @@ rational 4/5; 2.4 → 1 MS/s = decimate 2 + rational 5/6. Rational 4/5 alone: 19
 The cost on a Raspberry Pi is not measured yet (Phase 13); if it exceeds the budget there, the working
 rate or the attenuation is the lever, and an FFT-based or structure-of-arrays kernel the optimization.
 
+## IQ recording
+
+Task 064. `src/recording/` (`mod.rs` manager, `sigmf.rs` metadata, `writer.rs` writer thread). Format:
+SigMF ([ADR-014](../architecture/decisions/ADR-014-reference-data-format.md),
+[reference-data.md](../development/reference-data.md#iq-recordings-sigmf)); operator guide:
+[../user-guide/iq-recording.md](../user-guide/iq-recording.md).
+
+| Item | Meaning |
+|---|---|
+| `Recordings::new(dir, limits, opener, free_space, threads, recorder)` | The recordings of `dir`. `SourceOpener` (a subscription to a device and its `RecordingInfo`) and `FreeSpace` are injected by the composition root; the writers are created by the `ThreadManager` (role `low_priority`, `swr-rec-<n>`, [threading.md](../architecture/threading.md)). Cloning shares it |
+| `start(device, limits)` / `stop(id)` / `list()` / `stop_all()` | Start (limits default when `None`), stop and finalize, list newest first (at most 1 000), stop everything at shutdown |
+| `RecordingLimits { max_bytes, max_duration, min_free_bytes }` | Defaults 4 GiB, 1 h, 512 MiB; a request may set 1 MiB to 1 TiB and 1 s to 24 h (`check()`) |
+| `RecordingSummary` | `id`, `device`, `state` (`recording`, `complete`, `incomplete`), `started`, `datatype`, `sample_rate`, `samples`, `bytes`, `losses`, `stop_reason` |
+| `StopReason` | `requested`, `shutdown`, `size_limit`, `duration_limit`, `low_space`, `source_ended` (device released), `format_changed`, `rate_changed`, `write_failed` |
+| `RecordingInfo` | `device`, `hardware` (`core:hw`), `gain` (`swr:gain`), `bias_tee` (`swr:bias_tee`) |
+
+- **Samples unchanged.** Each block is written in its native format as little-endian bytes (`cu8`,
+  `ci16_le`, `cf32_le`); nothing is converted (ADR-014, which decides the "options" of the task: the
+  native format only). The SHA-512 of the data file is computed while writing.
+- **Writer.** One thread per recording reads its subscription (class `recording`, `DropNewest`, queue sized
+  like the processing queue) and appends through a 1 MiB buffer; at the end it flushes, syncs the data file
+  and writes the final metadata. A slow disk fills the queue: the drops are counted by the queue and
+  annotated, and acquisition is never affected ([data-flow.md](../architecture/data-flow.md#consumer-classes)).
+- **Metadata.** Written atomically (temporary file, then rename) at start, again at the first block
+  (datatype, rate, first capture) and at the end (hash, `swr:state` `complete`, stop reason, sample count).
+  A recording interrupted by a crash keeps its data file (whole samples written up to the last buffer
+  flush) and a metadata file in state `recording`, listed as `incomplete`.
+- **Losses.** A gap of the recorder's queue (`Received::lost`) or a block flagged as a discontinuity by
+  acquisition adds an annotation `swr:sample-loss` at the first sample after the gap (`swr:cause` `queue`
+  or `acquisition`, `swr:lost_blocks` and `swr:lost_samples_estimate` when known). At most 10 000
+  annotations and 1 000 captures; beyond them only a count is kept.
+- **Retune.** A change of center frequency opens a new capture at the current sample index. A change of
+  sample rate or format ends the recording (one SigMF recording has one rate and one datatype).
+- **Limits.** The data file never exceeds `max_bytes` (a block that would cross it is not written); the
+  recording ends once `max_duration` of samples is written; the free space of the volume is checked before
+  the start (refused with `dsp.recording_low_space`) and every second (ended with `low_space`). An unknown
+  free space skips the check.
+- **Location and names.** The composition root places the recordings in `<data>/recordings`
+  (`RECORDINGS_DIR`). Names are generated, `iq-<YYYYMMDD>t<HHMMSS>z-<n>` in UTC, never taken from a request;
+  the data file is created with `create_new`, so nothing is overwritten; the listing reads only files with
+  that shape ([security baseline](../security/baseline.md)).
+- At most 4 recordings at once, one per device.
+
 ## Errors
 
 Error type `DspError` (`src/error.rs`), convertible into `swr_core::Error`; codes in `ERROR_CODES`.
@@ -321,9 +365,26 @@ Error type `DspError` (`src/error.rs`), convertible into `swr_core::Error`; code
 | `dsp.fft_size_not_allowed` | `resource_limit_exceeded` | FFT size not a power of two in [16, `fftMaxSize`] |
 | `dsp.fft_rate_not_allowed` | `resource_limit_exceeded` | Spectrum rate 0 or above `fftMaxFramesPerSecond` |
 | `dsp.fft_parameter_invalid` | `invalid_input` | Overlap outside [0, 0.9] or sample rate 0 |
+| `dsp.recording_busy` | `conflict` | The device is being recorded already |
+| `dsp.recording_limit` | `resource_limit_exceeded` | Four recordings run already |
+| `dsp.recording_not_found` | `not_found` | No running recording has the identifier |
+| `dsp.recording_low_space` | `resource_limit_exceeded` | Less free space than `min_free_bytes` at the start |
+| `dsp.recording_invalid_limit` | `invalid_input` | A limit outside its range |
+| `dsp.recording_io` | `internal` | The directory or a file could not be written (detail in the log only) |
 | `dsp.invalid_parameter` | `invalid_input` | A parameter of another block out of range (mixer sample rate or shift, DC blocker sample rate or time constant, PPM value, filter design values, taps count, decimation factor, resampler factors, ratio, rates, chain block size); carries the block and parameter names |
 
 ## Tests
+
+IQ recording (task 064): unit tests of the limits, identifiers, codes, datatypes, RFC 3339 times, the
+metadata fields and their bounds. `tests/recording.rs` (synthetic sources): bit-exact content and SHA-512
+with every required metadata field; each native format written unchanged; a burst into a one-block queue
+loses blocks that are annotated (`queue`) while the producer never waits; an acquisition loss and a retune;
+the size and duration limits; free space before and during; rate and format changes and a released device;
+a recording interrupted by a crash readable with whole samples and listed `incomplete`; the manager's
+refusals, the limit of four and the listing. `crates/app/tests/recording.rs`: with the simulated driver,
+the recording holds exactly the bytes another consumer of the device received.
+`crates/app/tests/hw_recording.rs` (`#[ignore = "hardware: …"]`): the GOES HRIT band with an Airspy Mini
+at 3 MS/s, complete and lossless; not executed yet (no unit connected).
 
 DC offset removal (task 163): `src/dc/tests.rs` (a DC step on I and Q removed within the 1 %
 settling time `4.6·τ` and to under 10⁻³ later; no step at stream start; a 1 kHz tone preserved to 1 %;
