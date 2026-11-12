@@ -2,7 +2,11 @@
 
 Transmission protocols: modulation, frames, error correction, packets and file formats.
 
-There are no documents in this section yet. Planned for Phase 8:
+| Document | Purpose |
+|---|---|
+| [goestools-analysis.md](goestools-analysis.md) | Study of Goestools (`goesrecv`, `goeslrit`, `goesproc`) and SatDump for GOES-R HRIT: algorithms, formats, flows, features, dependencies, and the decision per component (task 075) |
+
+Planned for Phase 8:
 
 | Document | Purpose | Created in |
 |---|---|---|
