@@ -1,0 +1,166 @@
+# LRIT/HRIT file format
+
+How the packets of [goes-hrit.md](goes-hrit.md) become files, and what is in a file. Task 076.
+Normative for tasks 083, 084, 085 and 169, which cite the row ids below. Source ids, status values
+and verification date (**2026-11-12**) are those of
+[goes-hrit.md#sources](goes-hrit.md#sources): S1 CGMS LRIT/HRIT Global Specification Issue 2.8,
+S2 NOAA GOES LRIT Mission Specific Data (mirror), S3 NOAA OSPO HRIT page, S4 Goestools commit
+`80ece1a`. Integers are most-significant octet first (S1 appendix B.1); signed integers are two's
+complement (S1 B.2); `character` fields are 7-bit ASCII, one octet each (S1 B.3).
+
+## Files from packets
+
+| Id | Rule | Source | Status |
+|---|---|---|---|
+| LRIT-FILE-01 | A file is the content of one transport file after its 10-octet transport header: header records followed by one data field ([goes-hrit.md](goes-hrit.md#packets), HRIT-XPORT-03/05) | S1 §4.2.1, §6 | confirmed |
+| LRIT-FILE-02 | The first header record is the primary header (type 0); it is the only mandatory record. Up to 256 record types; some may occur several times | S1 §4.2.1 | confirmed |
+| LRIT-FILE-03 | Every record starts with `header_type` (1 octet) and `header_length` (2 octets, the length of the whole record including those three octets, 4…65 535) | S1 Figure 4-2 | confirmed |
+| LRIT-FILE-04 | Header records are never changed by decryption or decompression (the primary header's data field length is corrected after decompression) | S1 §5.1, §5.6.2 | confirmed |
+| LRIT-FILE-05 | The transport header's `tp_sdu_length` is the length of the file in bits before compression; the compression is applied to the packet data | S2 | confirmed |
+| LRIT-FILE-06 | To know whether packets are compressed, decode the headers from the first packet(s) first: file type 0, image structure `compression_flag` ≠ 0, then the Rice record | S2 | confirmed |
+| LRIT-FILE-07 | When the file has no key header record (type 7), no decryption is applied; GOES-R HRIT products are not encrypted | S1 §5.2 (rule); S3 and S4 (no key handling) | confirmed (rule); the absence of encrypted products on the broadcast is implementation only |
+
+## Header records
+
+| Type | Name | Total length (octets) | Scope | Source | Status |
+|---|---|---|---|---|---|
+| 0 | Primary header | 16 | all files, mandatory, first | S1 Table 4-1 | confirmed |
+| 1 | Image structure | 9 | image files (file type 0), mandatory | S1 Table 4-4 | confirmed |
+| 2 | Image navigation | 51 | optional, image files | S1 Table 4-5 | confirmed |
+| 3 | Image data function | 3 + up to 65 532 | optional, image files | S1 Table 4-6 | confirmed |
+| 4 | Annotation | 3 + up to 64 | optional, all | S1 Table 4-7 | confirmed |
+| 5 | Time stamp | 10 | optional, all | S1 Table 4-8 | confirmed |
+| 6 | Ancillary text | 3 + up to 65 532 | optional, all | S1 Table 4-9 | confirmed |
+| 7 | Key header | 3 + up to 65 532 | encryption control; ignored by the presentation layer | S1 §4.2.2.7 | confirmed |
+| 128 | Segment identification | 17 | image segments (GOES) | S4 `lrit.h` | implementation only |
+| 129 | NOAA LRIT header | 14 | GOES products (GOES) | S4 `lrit.h` | implementation only |
+| 130 | Header structure record | variable | GOES | S4 `lrit.h` | implementation only (open item O8) |
+| 131 | Rice compression | 7 | GOES, Rice-compressed images | S2 Figure 6; S4 | confirmed |
+| 132 | DCS file name | variable | DCS files | S4 `lrit.h` | implementation only (DCS is out of scope until after M1) |
+
+Types 8…127 are reserved for global use and 128…255 are mission specific (S1 Table 4-3). A parser
+keeps unknown records (type, length, bytes) and skips them by `header_length`; it never rejects a
+file for an unknown type.
+
+### Field tables
+
+Offsets are from the start of the record. Row id `LRIT-<type>-<n>`.
+
+**Type 0 — primary header** (S1 Table 4-1; confirmed)
+
+| Id | Offset | Size | Field | Meaning |
+|---|---|---|---|---|
+| LRIT-0-1 | 0 | 1 | `header_type` | 0 |
+| LRIT-0-2 | 1 | 2 | `header_length` | 16 |
+| LRIT-0-3 | 3 | 1 | `file_type_code` | 0 image, 1 GTS message, 2 alphanumeric text, 3 encryption key message, 4…127 reserved, 128…255 mission specific (S1 Table 4-2) |
+| LRIT-0-4 | 4 | 4 | `total_header_length` | octets of all header records including this one; the data field starts at this offset of the file |
+| LRIT-0-5 | 8 | 8 | `data_field_length` | bits of the data field |
+
+**Type 1 — image structure** (S1 Table 4-4; confirmed)
+
+| Id | Offset | Size | Field | Meaning |
+|---|---|---|---|---|
+| LRIT-1-1 | 3 | 1 | `bits_per_pixel` (NB) | 1…255 |
+| LRIT-1-2 | 4 | 2 | `columns` (NC) | 1…65 535 |
+| LRIT-1-3 | 6 | 2 | `lines` (NL) | 1…65 535 |
+| LRIT-1-4 | 8 | 1 | `compression_flag` (CFLG) | 0 none, 1 lossless, 2 lossy (S1 Table 4-4); S2 sets 1 for the Rice-compressed GOES images |
+
+**Type 2 — image navigation** (S1 Table 4-5; confirmed)
+
+| Id | Offset | Size | Field | Meaning |
+|---|---|---|---|---|
+| LRIT-2-1 | 3 | 32 | `projection_name` | character, e.g. `GEOS(<longitude>)` for the normalized geostationary projection (S1 §4.4.3) |
+| LRIT-2-2 | 35 | 4 | `column_scaling_factor` (CFAC) | signed |
+| LRIT-2-3 | 39 | 4 | `line_scaling_factor` (LFAC) | signed; negative for south-to-north scans |
+| LRIT-2-4 | 43 | 4 | `column_offset` (COFF) | signed |
+| LRIT-2-5 | 47 | 4 | `line_offset` (LOFF) | signed |
+
+Scaling (S1 §4.4.4): `c = COFF + nint(x · 2⁻¹⁶ · CFAC)`, `l = LOFF + nint(y · 2⁻¹⁶ · LFAC)`. Goestools
+declares these four fields unsigned; the specification says signed and the parser follows the
+specification (D6).
+
+**Types 3, 4, 6, 7** — `header_type` (1), `header_length` (2), then the payload: image data function
+= a data definition block (S1 §4.3.2: `$HALFTONE`, `$DISCRETE`, `$OVERLAY` statements, `_NAME`,
+`_UNIT`, `<count>:=<value>`), annotation = text up to 64 characters, ancillary text = text,
+key header = mission specific. Confirmed (S1).
+
+**Type 5 — time stamp** (S1 Table 4-8; confirmed): `header_type` 5, `header_length` 10, then a
+7-octet CCSDS time field: the table of S1 gives 7 octets, while appendix B.4 describes a 6-octet
+day-segmented code (`days` 2 octets, epoch 1958-01-01; `milliseconds_of_day` 4 octets) whose preamble
+octet (`0x40`) is "not transmitted". The record length of 10 and Goestools' `char ccsds[7]` (S4) agree
+with a transmitted leading preamble octet. Parse: 1 preamble octet, 2 octets of days, 4 octets of
+milliseconds of day, UTC. Status: record length and time fields confirmed; the transmitted preamble
+octet is implementation only (open item O9; the document is internally inconsistent).
+
+**Type 128 — segment identification** (S4 `lrit.h`; implementation only)
+
+| Id | Offset | Size | Field |
+|---|---|---|---|
+| LRIT-128-1 | 3 | 2 | `image_identifier` |
+| LRIT-128-2 | 5 | 2 | `segment_number` |
+| LRIT-128-3 | 7 | 2 | `segment_start_column` |
+| LRIT-128-4 | 9 | 2 | `segment_start_line` |
+| LRIT-128-5 | 11 | 2 | `max_segment` |
+| LRIT-128-6 | 13 | 2 | `max_column` |
+| LRIT-128-7 | 15 | 2 | `max_line` |
+
+**Type 129 — NOAA LRIT header** (S4; implementation only)
+
+| Id | Offset | Size | Field |
+|---|---|---|---|
+| LRIT-129-1 | 3 | 4 | `agency_signature` (character) |
+| LRIT-129-2 | 7 | 2 | `product_id` |
+| LRIT-129-3 | 9 | 2 | `product_sub_id` |
+| LRIT-129-4 | 11 | 2 | `parameter` |
+| LRIT-129-5 | 13 | 1 | `noaa_specific_compression` |
+
+**Type 131 — Rice compression** (S2 Figure 6; confirmed): `header_type` 131, `header_length` 7,
+`flags` (2 octets, bitwise or of the values of S2's Table 19), `pixels_per_block` (1 octet),
+`scan_lines_per_packet` (1 octet). Defaults when the record is absent (S2): `flags` 49 (0x31),
+`pixels_per_block` 16, `scan_lines_per_packet` 1.
+
+## Segmentation
+
+| Id | Rule | Source | Status |
+|---|---|---|---|
+| LRIT-SEG-01 | A large image is sent as several files ("segments"); each carries the full header set with a type 128 record | S4 `lrit.h`, `goesproc` | implementation only |
+| LRIT-SEG-02 | `image_identifier` is shared by the segments of one image; `segment_number` orders them; `max_segment` is the count (bounds the image); `segment_start_line` places the segment in the full image of `max_column` × `max_line` pixels | S4 | implementation only |
+| LRIT-SEG-03 | An image is complete when every `segment_number` in 0…`max_segment`−1 (or 1…`max_segment`; the base is an [open item](#divergences-and-open-items) O10) has arrived; incomplete images are flushed after a timeout chosen by task 085, never silently completed | S4 `goesproc` joins segments by key until complete or flushed | implementation only |
+| LRIT-SEG-04 | Within a file, pixels are line by line, left to right, top to bottom, `bits_per_pixel` bits each, MSB first, no gaps; the first pixel is (1,1) | S1 §4.2.3.1 | confirmed |
+| LRIT-SEG-05 | Missing lines of a segment (lost packets) can be synthesized only as an explicit option; the data are marked as filled, not as received | S4 `goeslrit`, S5 `fill_missing` | implementation only (project policy: option, off by default) |
+
+## Compression
+
+| Id | Rule | Source | Status |
+|---|---|---|---|
+| LRIT-CMP-01 | `compression_flag` ≠ 0 in the image structure record means the data field is compressed; only image files (type 0) are compressed | S1 §5.3; S2 | confirmed |
+| LRIT-CMP-02 | The GOES mission uses lossless **Rice** compression, not JPEG; it is identified by the type 131 record and applied **per packet**: the application data of each packet (without the 2-octet CRC) decompresses independently and the outputs are concatenated into the file | S2 | confirmed |
+| LRIT-CMP-03 | Rice decoding parameters: block size = `pixels_per_block`; pixel width = `bits_per_pixel` of the image structure record; the scan-line length is `columns`; `scan_lines_per_packet` lines per packet; option bits from `flags` | S2 | confirmed (parameters); the mapping of `flags` bits to coding options is [open item O11](#divergences-and-open-items) |
+| LRIT-CMP-04 | Goestools decompresses with libaec in the CCSDS 121.0 `szip` interface using the record's flags; SatDump uses 16 pixels per block with MSB/NN/K13/RAW options | S4, S5 | implementation only |
+| LRIT-CMP-05 | Non-image files (text, GTS) are not compressed; their data field is the plain message | S1 §4.2.3.2–3 | confirmed |
+
+## Classification, names and times
+
+| Id | Rule | Source | Status |
+|---|---|---|---|
+| LRIT-CLS-01 | `file_type_code` separates the families: 0 image, 1 GTS message, 2 alphanumeric text | S1 Table 4-2 | confirmed |
+| LRIT-CLS-02 | Within a family the NOAA header `product_id` selects the product: 1 = text on GOES-N LRIT (annotation beginning "NWS" = NWS report); 6 = NWS products on the GOES-R stream (image `file_type_code` 0 → NWS image, text `file_type_code` 2 → NWS text); 16…19 = GOES-R ABI imagery of GOES-16…19 (per satellite, task 167) | S4 `goesproc` handlers | implementation only (open item O12) |
+| LRIT-CLS-03 | `product_sub_id` and `parameter` identify region and channel of ABI imagery; the values are product data and belong to task 167 | S4 | implementation only (open item O12) |
+| LRIT-CLS-04 | The annotation record carries the file name of the product (text up to 64 characters, ending in a suffix that tools strip); it is the only name of the file on the downlink | S1 §4.2.2.4; S4 `file.cc` | confirmed (field); naming content implementation only |
+| LRIT-CLS-05 | Virtual channel and APID are transport attributes and are **not** a classification: the product is decided from the headers | goes-hrit.md O4; S3 | confirmed |
+| LRIT-CLS-06 | Time sources: time stamp record (type 5) when present; otherwise the time embedded in the annotation text (the GOES-R text stream has no type 5 record); times are UTC | S4 `handler_text.cc`; S1 B.4 | implementation only |
+| LRIT-CLS-07 | EMWIN products are carried in LRIT files of the EMWIN virtual channels (20–22); their format is defined by task 084 (`docs/protocols/emwin.md`) | S3 | confirmed (carriage) |
+
+## Divergences and open items
+
+| Id | Item | Official text | Implementation | Adopted value | Blocks |
+|---|---|---|---|---|---|
+| D6 | Navigation scaling fields sign | signed (S1) | unsigned in S4 | signed | 083, 085 |
+| O8 | Header type 130 (header structure record) layout | not obtained | skipped by S4 | keep as unknown record | 083 |
+| O9 | Time-stamp record: leading octet before the 6 octets of time | S1 Table 4-8 gives 7 octets and `header_length` 10; appendix B.4 describes 6 octets with the preamble not transmitted | S4 reads 7 octets | parse the leading octet as a preamble and read days/ms after it; verify on a recording | 083 |
+| O10 | First `segment_number` value (0 or 1) | not obtained | S4 | determine on the recordings of task 077 | 085 |
+| O11 | Meaning of the `flags` bits of the Rice record (S2 Table 19 was not legible in the copy obtained) | S2 Table 19 | libaec flags in S4; defaults 49 | use the defaults and the libaec mapping of S4 until the table is recovered | 083 |
+| O12 | Complete list of `product_id`, `product_sub_id` and `parameter` values | NOAA GOES-R product documentation not obtained | partial in S4 | per-satellite profile data (task 167); the parser reports unknown values, it does not drop the file | 167, 085, 169 |
+
+Open items O1–O7 (physical layer, coding, virtual channels) are in
+[goes-hrit.md](goes-hrit.md#divergences-and-open-items).

@@ -4,14 +4,14 @@ Transmission protocols: modulation, frames, error correction, packets and file f
 
 | Document | Purpose |
 |---|---|
+| [goes-hrit.md](goes-hrit.md) | GOES-R HRIT link layer: modulation, coding, synchronization, randomization, Reed-Solomon, VCDU, virtual channels, packets and transport, with source and status per parameter; divergences and open items (task 076) |
+| [lrit.md](lrit.md) | LRIT/HRIT file format: header records and field tables, segmentation, Rice compression, product classification (task 076) |
 | [goestools-analysis.md](goestools-analysis.md) | Study of Goestools (`goesrecv`, `goeslrit`, `goesproc`) and SatDump for GOES-R HRIT: algorithms, formats, flows, features, dependencies, and the decision per component (task 075) |
 
 Planned for Phase 8:
 
 | Document | Purpose | Created in |
 |---|---|---|
-| `goes-hrit.md` | GOES-R HRIT link: modulation, synchronization, error correction, virtual channels | L066 |
-| `lrit.md` | LRIT/HRIT file format: headers, segmentation, compression | L066 |
 | `emwin.md` | EMWIN products carried in HRIT | L074 |
 
 Every parameter carries its source and verification date. Later protocols (GRB, HimawariCast,

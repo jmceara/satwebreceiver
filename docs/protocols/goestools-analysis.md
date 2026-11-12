@@ -368,6 +368,13 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 
 ## Open questions for task 076
 
+Closed by task 076 (2026-11-12) in [goes-hrit.md](goes-hrit.md) and [lrit.md](lrit.md): questions 1
+(rate 927 ksps confirmed; roll-off official 0.3 vs 0.5, divergence D1), 2 (polynomials from the NOAA
+LRIT document; NRZ-M placement still open, O2), 3 and 4 (parameters confirmed; dual basis open, O3),
+5 (VCDU header and the OSPO virtual channel list), 6 (the 10 bytes are the transport header; record 129
+and 131 layouts), 7 (Rice record fields; flag bits open, O11). Questions 8 and 9 stay open (O5, O12).
+Original text:
+
 1. HRIT symbol rate (927 000 in Goestools) and its tolerance; RRC roll-off (0.5 in both references) —
    confirm in the GOES-R HRIT/EMWIN specification (NOAA, "GOES-R Series HRIT/EMWIN" documentation;
    CCSDS 131.0-B for the coding layers).
