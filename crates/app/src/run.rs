@@ -18,6 +18,7 @@ use swr_config::{
     Note, Origin, Outcome, SCHEMA_VERSION, Severity, Validator, issue_code,
 };
 use swr_core::{EventBus, Parameter, Platform, Service, ShutdownSignal, StorageThresholdCrossed};
+use swr_device::{DeviceManager, DiscoveryService, DiscoverySettings};
 use swr_logging::LogSettings;
 use swr_monitor::{
     Category, GeneralFacts, GeneralSource, Monitor, MonitorService, MonitorSettings,
@@ -535,9 +536,16 @@ fn services(
     let storage_events = EventBus::new();
     let storage_log = StorageLog::new(storage_events.subscribe(STORAGE_EVENT_QUEUE));
     let monitor = build_monitor(&platform, &status, paths, storage_events);
+    // Device events have no subscriber until the Web API exposes them (task 159); the bus then
+    // costs nothing per event.
+    let devices = DeviceManager::with_registry(
+        DiscoverySettings::from_config(&configuration.startup().sdr),
+        EventBus::new(),
+    );
     vec![
         Box::new(storage_log),
         Box::new(MonitorService::new(monitor.clone())),
+        Box::new(DiscoveryService::new(devices)),
         api_server(plan, platform, status, now, monitor, configuration),
     ]
 }

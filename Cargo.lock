@@ -658,6 +658,7 @@ dependencies = [
  "swr-auth",
  "swr-config",
  "swr-core",
+ "swr-device",
  "swr-dsp",
  "swr-logging",
  "swr-monitor",
@@ -828,6 +829,17 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "sysinfo",
+]
+
+[[package]]
+name = "swr-device"
+version = "0.1.0"
+dependencies = [
+ "swr-config",
+ "swr-core",
+ "swr-device",
+ "swr-sdr-hal",
+ "tracing",
 ]
 
 [[package]]

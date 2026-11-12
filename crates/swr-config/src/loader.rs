@@ -19,7 +19,7 @@ use crate::error::ConfigError;
 use crate::migration::{self, OLDEST_VERSION};
 use crate::schema::{
     DEFAULT_DATA_DIR, InterfaceLanguage, LogLevel, Network, SCHEMA_VERSION, SCHEMA_VERSION_KEY,
-    Satellites, Section, Settings,
+    Satellites, Sdr, Section, Settings,
 };
 use crate::settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
 
@@ -280,6 +280,11 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         &mut origins,
     );
 
+    settings.sdr = load_sdr(
+        section(input.path, document.as_ref(), "sdr", &mut notes)?,
+        &mut origins,
+    );
+
     let (value, origin) = pick(
         "processing.profileOverrides",
         None,
@@ -338,6 +343,34 @@ fn load_satellites(
                     .collect()
             })
             .unwrap_or_default(),
+    }
+}
+
+/// The `sdr` section. Its options come only from the file (no environment variable or argument);
+/// their type and limits were checked with the whole document.
+fn load_sdr(
+    section: Option<&Map<String, Value>>,
+    origins: &mut Vec<(&'static str, Origin)>,
+) -> Sdr {
+    let defaults = Sdr::default();
+    let interval = section
+        .and_then(|s| s.get("scanIntervalSeconds"))
+        .and_then(Value::as_u64);
+    let simulated = section
+        .and_then(|s| s.get("simulatedDevicesEnabled"))
+        .and_then(Value::as_bool);
+    let origin = |present: bool| {
+        if present {
+            Origin::File
+        } else {
+            Origin::Default
+        }
+    };
+    origins.push(("sdr.scanIntervalSeconds", origin(interval.is_some())));
+    origins.push(("sdr.simulatedDevicesEnabled", origin(simulated.is_some())));
+    Sdr {
+        scan_interval_seconds: interval.unwrap_or(defaults.scan_interval_seconds),
+        simulated_devices_enabled: simulated.unwrap_or(defaults.simulated_devices_enabled),
     }
 }
 
@@ -511,14 +544,15 @@ fn reserved_sections(
     let Some(document) = document else {
         return Ok(());
     };
-    // `general`, `network`, `interface`, `satellites` and `processing` are read by `load` with
-    // their options.
+    // `general`, `network`, `interface`, `sdr`, `satellites` and `processing` are read by `load`
+    // with their options.
     for reserved in Section::ALL.into_iter().filter(|s| {
         !matches!(
             s,
             Section::General
                 | Section::Network
                 | Section::Interface
+                | Section::Sdr
                 | Section::Satellites
                 | Section::Processing
         )

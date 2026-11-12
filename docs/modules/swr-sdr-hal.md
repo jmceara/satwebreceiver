@@ -89,7 +89,7 @@ does no I/O. There is no dynamic loading of drivers.
 | Item | Meaning |
 |---|---|
 | `DriverId` | `RtlSdr`, `Airspy`, `PlutoSdr`, `SoapySdr`, `Simulated`; `ALL` in registry order; `as_str()` / `parse()` with the stable identifiers `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated` |
-| `DriverInfo` | Static description: identifier, display name, devices covered, feature, native library (`None` for a pure Rust driver). No numeric device specification |
+| `DriverInfo` | Static description: identifier, display name, devices covered, feature, native library (`None` for a pure Rust driver), `discovery_while_streaming` (Discovery may run while one of its units streams; `true` only for the simulated driver until each native driver task verifies its library) and `alternative` (an alternative path to units of native drivers; `SoapySDR` only). No numeric device specification |
 | `DriverEntry` | A driver as seen by this binary: `is_compiled()`, `state()`, `entry_point()` |
 | `known_drivers()` | Every known driver, compiled or not; never filtered |
 | `find(id)` | One driver by identifier, or `sdr.unknown_driver` |
@@ -104,7 +104,7 @@ State of a driver (`DriverEntry::state`), which says nothing about connected dev
 
 Each driver module gives the registry exactly one item, `ENTRY_POINT: Option<DriverEntryPoint>`
 (Discovery and Connect of its devices), built with `DriverEntryPoint::new(discover, connect)` in
-`contract/`. Enumeration across drivers is task 037. Today only the simulated driver provides one.
+`contract/`. Enumeration across drivers is done by the device manager ([swr-device.md](swr-device.md), task 037), the only caller of Discovery. Today only the simulated driver provides one.
 
 ## FFI isolation rules
 
@@ -280,8 +280,8 @@ device frees it). The bench starts with one unit, `demo` (full profile, real tim
 137 MHz over a -60 dBFS noise floor). The test control, re-exported as `swr_sdr_hal::simulated`,
 places more: `install(SimulatedUnit { id, profile, signal, pacing })` returns the unit's descriptor
 and fault control (`None` for an invalid or repeated identifier); `uninstall`, `faults` and
-`entry_point` complete it. This control is not part of the device contract; which units the
-application shows is task 037.
+`entry_point` complete it. This control is not part of the device contract. The device manager lists
+simulated units only when `sdr.simulatedDevicesEnabled` is on ([swr-device.md](swr-device.md)).
 
 Every descriptor has `simulated: true`, manufacturer `SatWebReceiver (simulated)`, model
 `Simulated SDR, <profile> profile`, serial `SIM-<id>` and path `simulated:<id>`. It imitates no real

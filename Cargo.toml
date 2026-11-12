@@ -8,6 +8,7 @@ members = [
     "crates/swr-auth",
     "crates/swr-config",
     "crates/swr-core",
+    "crates/swr-device",
     "crates/swr-dsp",
     "crates/swr-logging",
     "crates/swr-monitor",
@@ -29,6 +30,7 @@ swr-api = { path = "crates/swr-api" }
 swr-auth = { path = "crates/swr-auth" }
 swr-config = { path = "crates/swr-config" }
 swr-core = { path = "crates/swr-core" }
+swr-device = { path = "crates/swr-device" }
 swr-dsp = { path = "crates/swr-dsp" }
 swr-logging = { path = "crates/swr-logging" }
 swr-monitor = { path = "crates/swr-monitor" }

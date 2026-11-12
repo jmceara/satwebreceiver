@@ -212,6 +212,26 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read by the device manager when it starts. The limits are those of
+        // `MIN_SCAN_INTERVAL_SECONDS` and `MAX_SCAN_INTERVAL_SECONDS` (checked by a test).
+        minimum: Some(1),
+        maximum: Some(60),
+        unit: Some("s"),
+        ..Spec::new(
+            "sdr.scanIntervalSeconds",
+            FieldKind::Integer,
+            "config.sdr.scanIntervalSeconds",
+        )
+    },
+    Spec {
+        // Read by the device manager when it starts.
+        ..Spec::new(
+            "sdr.simulatedDevicesEnabled",
+            FieldKind::Boolean,
+            "config.sdr.simulatedDevicesEnabled",
+        )
+    },
+    Spec {
         // Read when a pipeline is assembled; the selection screen applies it at once.
         restart_required: false,
         max_items: Some(MAX_SATELLITE_ENTRIES),
@@ -342,13 +362,15 @@ mod tests {
         for field in fields() {
             assert_ne!(field.default, Value::Null, "{}", field.key);
             assert_eq!(field.description_key, format!("config.{}", field.key));
-            // Only the file sets the language and the satellite options: no environment variable.
+            // Only the file sets the language, the satellite and the SDR options: no environment
+            // variable.
             assert!(
                 field
                     .environment
                     .is_some_and(|e| e.starts_with(crate::ENV_PREFIX))
                     || field.key == "interface.language"
                     || field.key.starts_with("satellites.")
+                    || field.key.starts_with("sdr.")
             );
             assert!(!field.secret, "{}", field.key);
         }
@@ -366,6 +388,17 @@ mod tests {
             field("network.allowUnauthenticatedRemote").unwrap().default,
             false
         );
+        let interval = field("sdr.scanIntervalSeconds").unwrap();
+        assert_eq!(interval.default, Value::from(3));
+        assert_eq!(
+            (interval.minimum, interval.maximum),
+            (
+                i64::try_from(crate::MIN_SCAN_INTERVAL_SECONDS).ok(),
+                i64::try_from(crate::MAX_SCAN_INTERVAL_SECONDS).ok()
+            )
+        );
+        assert_eq!(interval.unit, Some("s"));
+        assert_eq!(field("sdr.simulatedDevicesEnabled").unwrap().default, false);
         assert!(field("nonexistent.key").is_none());
     }
 

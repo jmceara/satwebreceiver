@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "swr-device"
+description = "SatWebReceiver Device Manager (layer 2)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Stub driver sources for tests (`DriverSource::stub`); never enabled by the binary crate.
+test-support = []
+
+# swr-core, swr-sdr-hal and swr-config only (docs/architecture/modules.md); enforced by
+# crates/app/tests/dependency_direction.rs.
+[dependencies]
+swr-config.workspace = true
+swr-core.workspace = true
+swr-sdr-hal.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+swr-device = { path = ".", features = ["test-support"] }
+swr-sdr-hal = { workspace = true, features = ["driver-simulated"] }
+
+[lints]
+workspace = true

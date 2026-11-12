@@ -283,6 +283,15 @@ checked here (this crate depends on no other module): `swr-satellite` reports wh
 descriptors are `restartRequired: false` and `affectsReception: true`. Tests: `tests/validation.rs`,
 `tests/loader.rs`.
 
+## SDR options (task 037)
+
+`sdr.scanIntervalSeconds` (`u64`, 1–60, default 3; `MIN_SCAN_INTERVAL_SECONDS`, `MAX_SCAN_INTERVAL_SECONDS`,
+`DEFAULT_SCAN_INTERVAL_SECONDS`) and `sdr.simulatedDevicesEnabled` (`bool`, default `false`), in `Sdr`
+(`src/schema/sdr.rs`), consumed by the device manager ([swr-device.md](swr-device.md)). Additive options with
+defaults: the schema version stays 1. The loader reads them from the file only (no environment variable);
+the validation checks the type and the limits from the descriptors. Both are `restartRequired` (read when the
+manager starts) and do not affect reception. Tests: `tests/loader.rs`, `tests/validation.rs`.
+
 ## Configuration screen support (task 034)
 
 - **`interface.language`** (`InterfaceLanguage`, `src/schema/interface.rs`): `en` or `pt-BR`, default `en`

@@ -236,6 +236,10 @@
     "interface": {
       "language": "Interface language"
     },
+    "sdr": {
+      "scanIntervalSeconds": "Device scan interval",
+      "simulatedDevicesEnabled": "Show simulated devices"
+    },
     "network": {
       "listenAddress": "Listen address",
       "port": "Port",
@@ -258,6 +262,10 @@
     },
     "interface": {
       "language": "Language of the web interface, kept on the server for every browser."
+    },
+    "sdr": {
+      "scanIntervalSeconds": "How often the receivers are searched for plugged and removed devices, in seconds.",
+      "simulatedDevicesEnabled": "Lists the simulated receiver for demonstration and tests. Its data is always marked as simulated."
     },
     "network": {
       "listenAddress": "The address the web interface listens on. A local address keeps it private to this computer.",

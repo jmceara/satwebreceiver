@@ -16,8 +16,6 @@ macro_rules! reserved_section {
 reserved_section!(
     /// `security` section (authentication and sessions; never secrets).
     Security,
-    /// `sdr` section (receivers and their parameters).
-    Sdr,
     /// `antenna` section (station and antenna alignment).
     Antenna,
     /// `pipelines` section (reception pipelines).

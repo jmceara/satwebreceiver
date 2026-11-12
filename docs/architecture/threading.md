@@ -15,6 +15,7 @@ profile ([../requirements/platforms.md](../requirements/platforms.md#profile-cat
 | **Decode segment** | 1 per running pipeline | `swr-pipeline` (stages from plugins) | Frame synchronization, error correction, packet decoding, LRIT/HRIT reconstruction in memory | Disk or network I/O (products leave through the product queue) |
 | **Spectrum tap** | 1 per device with spectrum subscribers | `swr-dsp` | Decimated copies of blocks → FFT → frames for the event bus | Hold a block the pool needs; publish faster than the configured rate |
 | **IQ recorder** | 1 per active recording | `swr-dsp` | Write received blocks to the recording file | Delay acquisition (it is a lossy subscriber with its own counter) |
+| **Device discovery** | 1, plus 1 enumeration worker per enumerable driver | `swr-device` | Periodic and requested scans; each driver's Discovery on its worker, bounded by the scan time limit | Open a device, enumerate a driver whose unit streams when the driver does not declare it safe, run on the acquisition thread or a runtime worker |
 | **Storage writer** | 1 | `swr-storage` | Product files (temporary + rename), SQLite writes (single write connection) | Run code of other modules |
 | **Image workers** | profile value (≥ 1) | `swr-image-proc` / `swr-image` | Thumbnails, enhancement, composition jobs from a bounded job queue | Modify originals |
 | **Log writer** | 1 | `swr-logging` | Format and write log records, rotation | Block a producer (full queue = counted drop) |
@@ -38,7 +39,7 @@ Priorities follow the [degradation order](data-flow.md#controlled-degradation):
    default ([../security/baseline.md](../security/baseline.md), least privilege).
 2. Signal and decode segments — normal priority.
 3. Storage writer — normal priority.
-4. Tokio runtime, log writer — normal priority.
+4. Tokio runtime, log writer, device discovery — normal priority.
 5. Spectrum tap, IQ recorder, image workers — lowered priority where the OS allows it without
    privileges.
 
@@ -67,8 +68,8 @@ Rules:
 - SDR control commands (frequency, gain, Bias-T) run outside the acquisition context, serialized
   per device by `swr-device`. The acquisition context does not take the lock that serializes them.
 - Every thread is named (`swr-acq-<device>`, `swr-sig-<pipeline>`, `swr-dec-<pipeline>`,
-  `swr-fft-<device>`, `swr-rec-<device>`, `swr-storage`, `swr-img-<n>`, `swr-log`,
-  `swr-tokio-<n>`) so that monitoring and diagnostics can attribute CPU time.
+  `swr-fft-<device>`, `swr-rec-<device>`, `swr-discovery`, `swr-disc-<driver>`, `swr-storage`,
+  `swr-img-<n>`, `swr-log`, `swr-tokio-<n>`) so that monitoring and diagnostics can attribute CPU time.
 
 ## Tokio runtime
 

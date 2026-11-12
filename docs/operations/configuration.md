@@ -33,7 +33,9 @@ yields it. The complete default document, as the application writes it:
       "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10"],
     "allowedHosts": []
   },
-  "interface": {}, "security": {}, "sdr": {}, "satellites": {}, "antenna": {}, "pipelines": {},
+  "interface": {}, "security": {},
+  "sdr": { "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false },
+  "satellites": {}, "antenna": {}, "pipelines": {},
   "processing": {}, "storage": {}, "images": {}, "monitoring": {}, "plugins": {}
 }
 ```
@@ -50,7 +52,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `network` | Listening address, port, remote access controls | `listenAddress`, `port`, `allowUnauthenticatedRemote`, `allowedClientNetworks`, `allowedHosts` |
 | `interface` | Web interface defaults | `language` |
 | `security` | Authentication and sessions (never secrets) | none yet |
-| `sdr` | Receivers and their parameters | none yet |
+| `sdr` | Receivers and their parameters | `scanIntervalSeconds`, `simulatedDevicesEnabled` |
 | `satellites` | Satellite selection and frequency corrections | `selection`, `frequencyOverrides` |
 | `antenna` | Station and antenna alignment | none yet |
 | `pipelines` | Reception pipelines | none yet |
@@ -80,6 +82,8 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `network.allowedClientNetworks` | loopback, private and link-local ranges (`127.0.0.0/8`, `::1/128`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10`) | `SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS` | List of networks in CIDR notation (`192.168.1.0/24`; a bare address is one host): a JSON array of texts in the file, comma-separated in the variable. At most 64 entries; an empty list serves nobody. Used only while `allowUnauthenticatedRemote` is on | yes | no |
 | `network.allowedHosts` | none | `SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS` | List of host names (letters, digits, hyphens and dots, at most 253 bytes each) accepted in the `Host` header besides `localhost` and the loopback addresses; same list format. Needed to reach the server by a name, for example `receiver.local` | yes | no |
 | `interface.language` | `en` | none (only the file, or the Configuration page) | `en` or `pt-BR` (any case). The language of the web interface, kept on the server so every browser that opens the station shows it; applies at once when saved from the interface | no | no |
+| `sdr.scanIntervalSeconds` | `3` | none (only the file, or the Configuration page) | Integer 1 to 60 (seconds, a JSON number): how often the device manager searches the receivers for plugged and removed devices | yes | no |
+| `sdr.simulatedDevicesEnabled` | `false` | none (only the file, or the Configuration page) | `true` or `false` (a JSON boolean). Lists the units of the simulated driver (demonstration and tests), always flagged as simulated | yes | no |
 | `satellites.selection` | `{}` (nothing selected) | none (only the file, or the Satellite Manager) | Object `{ "<pipeline id>": "<profile id>" }`: the satellite profile of each pipeline. Identifiers are lowercase letters, digits and hyphens, 1 to 64 characters; at most 64 entries. Until pipelines exist the only pipeline identifier is `default`. A profile that is not loaded is reported by the Satellite Manager and ignored. Applies without a restart | no | yes |
 | `satellites.frequencyOverrides` | `{}` (every frequency as verified) | none (only the file, or the Configuration page) | Object `{ "<profile id>/<transmission id>": <hertz> }`: replaces the verified frequency of one transmission, shown as an operator override. Integer 1000000 to 40000000000; at most 64 entries. An entry that matches no loaded profile or transmission is reported and not applied. Applies without a restart | no | yes |
 | `processing.profileOverrides` | `{}` (every value from the selected profile) | `SATWEBRECEIVER_PROCESSING_PROFILE_OVERRIDES` | Object `{ "<parameter>": <value> }` in the file; `parameter=value` pairs separated by commas in the variable (which replaces the whole object of the file). Each parameter of the [profile catalog](../requirements/platforms.md#profile-catalog), each value an integer inside its hard limits (a power of two for `blockSizeSamples` and `fftMaxSize`) or `true`/`false` for `mergePipelineSegments`; a parameter at most once | yes | yes |

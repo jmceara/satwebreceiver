@@ -1005,3 +1005,29 @@ fn satellite_options_must_be_bounded_objects() {
         issue_code::UNKNOWN_KEY
     );
 }
+
+// ---- sdr section (task 037) ----------------------------------------------------------------
+
+#[test]
+fn sdr_options_are_typed_and_their_limits_reported() {
+    let document = json!({
+        "schemaVersion": 1,
+        "sdr": { "scanIntervalSeconds": 30, "simulatedDevicesEnabled": true }
+    });
+    let valid = validator().validate(&document).unwrap();
+    assert_eq!(valid.settings.sdr.scan_interval_seconds, 30);
+    assert!(valid.settings.sdr.simulated_devices_enabled);
+    assert_eq!(valid.settings.to_value().unwrap()["sdr"], document["sdr"]);
+
+    let report = report_of(&json!({
+        "sdr": { "scanIntervalSeconds": 0, "simulatedDevicesEnabled": 1 }
+    }));
+    assert_eq!(
+        code_at(&report, "sdr.scanIntervalSeconds"),
+        issue_code::OUT_OF_RANGE
+    );
+    assert_eq!(
+        code_at(&report, "sdr.simulatedDevicesEnabled"),
+        issue_code::INVALID_TYPE
+    );
+}

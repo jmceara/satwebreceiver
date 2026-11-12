@@ -15,6 +15,7 @@ swr-api.workspace = true
 swr-auth.workspace = true
 swr-config.workspace = true
 swr-core.workspace = true
+swr-device.workspace = true
 swr-dsp.workspace = true
 swr-logging.workspace = true
 swr-monitor.workspace = true

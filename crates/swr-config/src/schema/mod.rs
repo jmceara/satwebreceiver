@@ -10,6 +10,7 @@ mod network;
 mod processing;
 mod reserved;
 mod satellites;
+mod sdr;
 
 use serde::Serialize;
 
@@ -19,10 +20,13 @@ pub use general::{DEFAULT_DATA_DIR, General, LogLevel};
 pub use interface::{Interface, InterfaceLanguage};
 pub use network::{DEFAULT_PORT, Network};
 pub use processing::Processing;
-pub use reserved::{Antenna, Images, Monitoring, Pipelines, Plugins, Sdr, Security, Storage};
+pub use reserved::{Antenna, Images, Monitoring, Pipelines, Plugins, Security, Storage};
 pub use satellites::{
     MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ, Satellites,
     is_identifier, override_key, split_override_key,
+};
+pub use sdr::{
+    DEFAULT_SCAN_INTERVAL_SECONDS, MAX_SCAN_INTERVAL_SECONDS, MIN_SCAN_INTERVAL_SECONDS, Sdr,
 };
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments
@@ -255,6 +259,8 @@ mod tests {
                 serde_json::json!({ "language": "en" })
             } else if *section == Section::Satellites {
                 serde_json::json!({ "selection": {}, "frequencyOverrides": {} })
+            } else if *section == Section::Sdr {
+                serde_json::json!({ "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false })
             } else {
                 serde_json::json!({})
             };

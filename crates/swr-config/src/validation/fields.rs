@@ -14,7 +14,7 @@ use crate::descriptor::{FieldDescriptor, FieldKind};
 use crate::loader::valid_host;
 use crate::schema::{
     General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
-    Processing, Satellites, Settings, is_identifier, split_override_key,
+    Processing, Satellites, Sdr, Settings, is_identifier, split_override_key,
 };
 
 /// Checks every option present in the document. A missing option is valid (its default applies).
@@ -360,6 +360,13 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
     if let Some(value) = text("interface.language") {
         interface.language = InterfaceLanguage::parse(value?)?;
     }
+    let mut sdr = Sdr::default();
+    if let Some(value) = lookup(document, "sdr.scanIntervalSeconds") {
+        sdr.scan_interval_seconds = value.as_u64()?;
+    }
+    if let Some(value) = lookup(document, "sdr.simulatedDevicesEnabled") {
+        sdr.simulated_devices_enabled = value.as_bool()?;
+    }
     let mut processing = Processing::default();
     if let Some(value) = lookup(document, "processing.profileOverrides") {
         let mut overrides = ProfileOverrides::new();
@@ -389,6 +396,7 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
         general,
         network,
         interface,
+        sdr,
         satellites,
         processing,
         ..defaults

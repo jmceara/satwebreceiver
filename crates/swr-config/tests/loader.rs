@@ -582,3 +582,56 @@ fn an_invalid_satellite_option_in_the_file_is_refused_at_load() {
         from_file(r#"{"satellites": {"frequencyOverrides": {"sat-1/main": 5}}}"#).unwrap_err();
     assert!(matches!(error, ConfigError::Validation(_)), "{error:?}");
 }
+
+// ---- sdr section (task 037) ----------------------------------------------------------------
+
+#[test]
+fn sdr_options_default_and_come_from_the_file_only() {
+    let defaults = run(None, &CommandLine::default(), &Environment::default()).unwrap();
+    assert_eq!(defaults.settings.sdr.scan_interval_seconds, 3);
+    assert!(!defaults.settings.sdr.simulated_devices_enabled);
+    assert!(
+        defaults
+            .origins
+            .contains(&("sdr.scanIntervalSeconds", Origin::Default))
+    );
+
+    let loaded =
+        from_file(r#"{ "sdr": { "scanIntervalSeconds": 10, "simulatedDevicesEnabled": true } }"#)
+            .unwrap();
+    assert_eq!(loaded.settings.sdr.scan_interval_seconds, 10);
+    assert!(loaded.settings.sdr.simulated_devices_enabled);
+    assert!(
+        loaded
+            .origins
+            .contains(&("sdr.scanIntervalSeconds", Origin::File))
+    );
+    assert!(
+        loaded
+            .origins
+            .contains(&("sdr.simulatedDevicesEnabled", Origin::File))
+    );
+}
+
+#[test]
+fn sdr_options_outside_their_limits_are_refused() {
+    for text in [
+        r#"{ "sdr": { "scanIntervalSeconds": 0 } }"#,
+        r#"{ "sdr": { "scanIntervalSeconds": 61 } }"#,
+        r#"{ "sdr": { "scanIntervalSeconds": "5" } }"#,
+        r#"{ "sdr": { "simulatedDevicesEnabled": "yes" } }"#,
+        r#"{ "sdr": { "unknownOption": 1 } }"#,
+    ] {
+        assert!(
+            matches!(from_file(text), Err(ConfigError::Validation(_))),
+            "{text}"
+        );
+    }
+    for interval in [1, 60] {
+        let text = format!(r#"{{ "sdr": {{ "scanIntervalSeconds": {interval} }} }}"#);
+        assert_eq!(
+            from_file(&text).unwrap().settings.sdr.scan_interval_seconds,
+            interval
+        );
+    }
+}

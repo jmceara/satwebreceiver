@@ -236,6 +236,10 @@
     "interface": {
       "language": "Idioma da interface"
     },
+    "sdr": {
+      "scanIntervalSeconds": "Intervalo de busca de dispositivos",
+      "simulatedDevicesEnabled": "Mostrar dispositivos simulados"
+    },
     "network": {
       "listenAddress": "Endereço de escuta",
       "port": "Porta",
@@ -258,6 +262,10 @@
     },
     "interface": {
       "language": "Idioma da interface web, guardado no servidor para todos os navegadores."
+    },
+    "sdr": {
+      "scanIntervalSeconds": "Com que frequência os receptores são procurados para detectar dispositivos conectados e removidos, em segundos.",
+      "simulatedDevicesEnabled": "Lista o receptor simulado para demonstração e testes. Seus dados são sempre marcados como simulados."
     },
     "network": {
       "listenAddress": "O endereço em que a interface web escuta. Um endereço local a mantém restrita a este computador.",

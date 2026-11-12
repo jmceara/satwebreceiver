@@ -77,6 +77,13 @@ pub struct DriverInfo {
     pub feature: &'static str,
     /// Native library the driver links to; `None` for a pure Rust driver.
     pub library: Option<&'static str>,
+    /// Whether Discovery may run while one of the driver's units is streaming without disturbing
+    /// it. `false` until the driver's task verifies otherwise; the device manager then postpones
+    /// the driver's scan while one of its units streams.
+    pub discovery_while_streaming: bool,
+    /// Whether the driver is an alternative path to units a native driver may also report
+    /// (`SoapySDR`). When both report the same unit, the device manager keeps the native one.
+    pub alternative: bool,
 }
 
 static RTLSDR: DriverInfo = DriverInfo {
@@ -85,6 +92,8 @@ static RTLSDR: DriverInfo = DriverInfo {
     devices: &["RTL-SDR Blog V3"],
     feature: "driver-rtlsdr",
     library: Some("librtlsdr"),
+    discovery_while_streaming: false,
+    alternative: false,
 };
 
 static AIRSPY: DriverInfo = DriverInfo {
@@ -93,6 +102,8 @@ static AIRSPY: DriverInfo = DriverInfo {
     devices: &["Airspy", "Airspy Mini"],
     feature: "driver-airspy",
     library: Some("libairspy"),
+    discovery_while_streaming: false,
+    alternative: false,
 };
 
 static PLUTOSDR: DriverInfo = DriverInfo {
@@ -101,6 +112,8 @@ static PLUTOSDR: DriverInfo = DriverInfo {
     devices: &["PlutoSDR"],
     feature: "driver-plutosdr",
     library: Some("libiio"),
+    discovery_while_streaming: false,
+    alternative: false,
 };
 
 static SOAPYSDR: DriverInfo = DriverInfo {
@@ -109,6 +122,8 @@ static SOAPYSDR: DriverInfo = DriverInfo {
     devices: &["Devices with an installed SoapySDR module"],
     feature: "driver-soapysdr",
     library: Some("SoapySDR"),
+    discovery_while_streaming: false,
+    alternative: true,
 };
 
 static SIMULATED: DriverInfo = DriverInfo {
@@ -117,6 +132,8 @@ static SIMULATED: DriverInfo = DriverInfo {
     devices: &["Simulated device (no hardware)"],
     feature: "driver-simulated",
     library: None,
+    discovery_while_streaming: true,
+    alternative: false,
 };
 
 /// A known driver as seen by this binary.
@@ -214,6 +231,17 @@ mod tests {
         );
         let features: BTreeSet<_> = known_drivers().iter().map(|d| d.info().feature).collect();
         assert_eq!(features.len(), 5);
+    }
+
+    #[test]
+    fn only_soapysdr_is_alternative_and_only_the_simulated_driver_scans_while_streaming() {
+        for id in DriverId::ALL {
+            assert_eq!(id.info().alternative, id == DriverId::SoapySdr);
+            assert_eq!(
+                id.info().discovery_while_streaming,
+                id == DriverId::Simulated
+            );
+        }
     }
 
     #[test]

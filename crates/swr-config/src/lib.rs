@@ -34,8 +34,9 @@ pub use persistence::{
     Outcome, RECOVERED_STATE_CODE, RecordedError, RecoveryRecord, WriteStep, open,
 };
 pub use schema::{
-    Antenna, DEFAULT_DATA_DIR, DEFAULT_PORT, General, Images, Interface, InterfaceLanguage,
-    LogLevel, MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ,
+    Antenna, DEFAULT_DATA_DIR, DEFAULT_PORT, DEFAULT_SCAN_INTERVAL_SECONDS, General, Images,
+    Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES,
+    MAX_SATELLITE_ENTRIES, MAX_SCAN_INTERVAL_SECONDS, MIN_FREQUENCY_HZ, MIN_SCAN_INTERVAL_SECONDS,
     Monitoring, Network, Pipelines, Plugins, Processing, SCHEMA_VERSION, SCHEMA_VERSION_KEY,
     Satellites, Sdr, Section, Security, Settings, Storage, is_identifier, override_key,
     split_override_key,

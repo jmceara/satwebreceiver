@@ -21,10 +21,12 @@ creates, connects, starts and stops them ([modules.md](../architecture/modules.m
 8. Start the services in order, then log `ready`.
 9. Wait for a termination signal.
 
-Three services exist, in this start order: the storage log (`StorageLog`, task 033: writes the low-space
+Four services exist, in this start order: the storage log (`StorageLog`, task 033: writes the low-space
 notifications of the monitoring to the log), the monitoring (`MonitorService`, task 031; `build_monitor`
 registers the general, CPU, memory, temperature and storage sources and is the place where later tasks
-register their measurement sources and their data directories) and the Web API (`ApiServer`, task 024). Both are created in `services()` in
+register their measurement sources and their data directories), the device discovery (`DiscoveryService`,
+task 037: a `DeviceManager` over every registry driver with the startup `sdr` settings; its events have no
+subscriber until task 159) and the Web API (`ApiServer`, task 024). Both are created in `services()` in
 `crates/app/src/run.rs`. The Web API is built with the build identity, the platform identification (read once, before the
 runtime), the system status (`Running`, or `Warning` with `network.unauthenticated_remote`), the
 embedded web interface and the access rules. A port already in use fails its start with exit code 4.
