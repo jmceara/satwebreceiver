@@ -10,6 +10,7 @@ use std::time::Duration;
 use swr_core::StateReason;
 use swr_sdr_hal::contract::{Capabilities, DeviceSettings, DeviceStatus};
 
+use crate::bias_tee::BiasTeeStatus;
 use crate::identity::{DeviceEntry, DeviceId};
 use crate::lifecycle::{DeviceState, Lifecycle};
 use crate::stream::StreamStats;
@@ -140,6 +141,10 @@ pub struct StatusSnapshot {
     pub stream: StreamStats,
     /// Status reported by the driver, while the device is open.
     pub device: Option<DeviceStatus>,
+    /// The Bias-T: support and limits, state with its provenance (unknown while the device is
+    /// not open) and the operator's stored choice. Unlike `device`, never claims a measurement
+    /// the unit did not make.
+    pub bias_tee: BiasTeeStatus,
     /// Reconnection attempts since the device was last lost; 0 when it was not.
     pub reconnect_attempts: u32,
     /// Time of the snapshot on the manager's clock.

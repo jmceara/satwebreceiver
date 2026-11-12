@@ -56,7 +56,7 @@ host administrator is out of scope.
 | T21 | B5 | Another process or a second session opens the same SDR [DoS] | OPS-1 (device rule limited to the service group); centralized device management ([../requirements/sdr-hal.md](../requirements/sdr-hal.md)) |
 | T22 | — (inside) | Local users of the host read credentials or configuration [Information disclosure] | AUTH-2, OPS-2 |
 | T23 | — (supply chain) | Vulnerable or malicious dependency [Tampering] | DEP-1, DEP-2 |
-| T24 | B1, B2 | Bias-T or gain enabled remotely on an incompatible setup damages equipment [Tampering] | API-2 (operator role), API-1 (capability check, [sdr-hal](../requirements/sdr-hal.md#bias-t)) |
+| T24 | B1, B2 | Bias-T or gain enabled remotely on an incompatible setup damages equipment [Tampering] | API-2 (operator role), API-1 (capability check, [sdr-hal](../requirements/sdr-hal.md#bias-t)), HW-1 (off by default, explicit decision, audited) |
 | T25 | B1, B2 | Reference or recording file silently replaced, corrupting regression results [Tampering] | FILE-5 |
 | T26 | B1, B2 | Repudiation of administrative changes [Repudiation] | AUTH-6 |
 

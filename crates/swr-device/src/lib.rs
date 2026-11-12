@@ -20,6 +20,7 @@
 //! - [`DriverSource`]: a driver as discovery sees it (from the registry, or a stub in tests).
 //! - [`DeviceEvent`], [`DeviceEntry`], [`DeviceId`]: what the list and its events carry.
 
+mod bias_tee;
 mod clock;
 mod discovery;
 mod error;
@@ -33,6 +34,10 @@ mod service;
 mod source;
 mod stream;
 
+pub use bias_tee::{
+    BiasTeeCapability, BiasTeeLimits, BiasTeeReading, BiasTeeRefusal, BiasTeeStatus, ChangeOrigin,
+    Provenance,
+};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use discovery::{
     DEFAULT_SCAN_TIMEOUT, DISCOVERY_TIMEOUT_CODE, DeviceList, DeviceManager, DiscoverySettings,

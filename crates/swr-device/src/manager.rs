@@ -25,6 +25,7 @@ use swr_sdr_hal::contract::{
 };
 use swr_sdr_hal::{Device, SdrHalError};
 
+use crate::bias_tee::{self, BiasTeePolicy, BiasTeeRefusal, BiasTeeStatus, ChangeOrigin};
 use crate::clock::{Clock, SystemClock};
 use crate::discovery::{DeviceManager, Usage};
 use crate::error::{ABSENT_CODE, AMBIGUOUS_CODE, ConnectionError, NOT_RESPONDING_CODE};
@@ -131,8 +132,12 @@ pub struct StoredDevice {
     pub connect_at_startup: bool,
     /// Reconnection policy of the device.
     pub reconnect: ReconnectPolicy,
-    /// Last settings applied, re-applied when the device opens (Bias-T always off).
+    /// Last settings applied, re-applied when the device opens (Bias-T always off: it has its own
+    /// field).
     pub settings: Option<DeviceSettings>,
+    /// The operator's Bias-T choice: `true` only after the operator switched it on. Applied when
+    /// the device connects and reconnects (`docs/modules/swr-device.md#bias-t-policy`).
+    pub bias_tee: bool,
 }
 
 /// Where connection management keeps its per-device entries. The application's implementation
@@ -144,9 +149,13 @@ pub trait DeviceStore: Send + Sync + std::fmt::Debug {
     /// Devices to connect at startup.
     fn startup_devices(&self) -> Vec<DeviceId>;
 
-    /// Records the settings applied to a device (Bias-T is never stored on). Failures are logged
-    /// by the store; the device keeps working.
+    /// Records the settings applied to a device (Bias-T is never stored with them). Failures are
+    /// logged by the store; the device keeps working.
     fn save_settings(&self, id: &DeviceId, settings: &DeviceSettings);
+
+    /// Records the operator's Bias-T choice of a device, after a command of the operator changed
+    /// it. Failures are logged by the store; the device keeps working.
+    fn save_bias_tee(&self, id: &DeviceId, enabled: bool);
 }
 
 type Reply<T> = SyncSender<Result<T, ConnectionError>>;
@@ -194,6 +203,8 @@ struct SharedState {
     settings: Option<DeviceSettings>,
     attempts: u32,
     snapshot: Option<Arc<StatusSnapshot>>,
+    /// Support, state and choice of the Bias-T, kept up to date by the worker.
+    bias_tee: BiasTeeStatus,
 }
 
 /// Set once by a worker when it has released everything.
@@ -357,10 +368,12 @@ impl ConnectionManager {
                 settings: None,
                 stream: StreamStats::default(),
                 device: None,
+                bias_tee: state.bias_tee.clone(),
                 reconnect_attempts: 0,
                 at: self.inner.clock.now(),
             });
         snapshot.state = state.state;
+        snapshot.bias_tee = state.bias_tee;
         snapshot.settings = state.settings;
         snapshot.reconnect_attempts = state.attempts;
         snapshot.stream = StreamStats {
@@ -368,6 +381,25 @@ impl ConnectionManager {
             ..shared.counters.stats()
         };
         Some(snapshot)
+    }
+
+    /// The Bias-T of a device: its support and limits, its state with where it comes from, and
+    /// the operator's choice kept in the configuration. A device that is listed but not open
+    /// reports an unknown capability and state. `None` when the device is neither owned nor
+    /// listed. Never waits for the device.
+    #[must_use]
+    pub fn bias_tee(&self, id: &DeviceId) -> Option<BiasTeeStatus> {
+        if let Some(slot) = lock(&self.inner.table).get(id) {
+            return Some(lock(&slot.shared.state).bias_tee.clone());
+        }
+        self.inner.devices.list().device(id)?;
+        let choice = self
+            .inner
+            .store
+            .as_ref()
+            .and_then(|store| store.device(id))
+            .is_some_and(|stored| stored.bias_tee);
+        Some(BiasTeeStatus::unknown(choice))
     }
 
     /// Devices stored with `connectAtStartup`.
@@ -410,6 +442,7 @@ impl ConnectionManager {
         let list = inner.devices.list();
         let entry = list.device(id).ok_or(ConnectionError::NotListed)?;
         let stored = inner.store.as_ref().and_then(|s| s.device(id));
+        let bias_choice = stored.as_ref().is_some_and(|s| s.bias_tee);
         let (opened, shared) = {
             let mut table = lock(&inner.table);
             if table.get(id).is_some_and(|slot| slot.worker.is_some()) {
@@ -430,6 +463,7 @@ impl ConnectionManager {
                     settings: None,
                     attempts: 0,
                     snapshot: None,
+                    bias_tee: BiasTeeStatus::unknown(bias_choice),
                 }),
                 counters: Arc::new(DrainCounters::default()),
             });
@@ -448,6 +482,7 @@ impl ConnectionManager {
                 device: None,
                 stream: None,
                 applied: None,
+                bias: BiasTeePolicy::new(bias_choice),
                 stored_settings: stored.as_ref().and_then(|s| s.settings.clone()),
                 policy: stored
                     .as_ref()
@@ -613,15 +648,33 @@ impl ConnectionManager {
         self.call(id, Operation::SetAgc, |reply| Command::SetAgc(value, reply))
     }
 
-    /// `SetBiasTee`. Connection management never switches the Bias-T on by itself: it is off
-    /// after every open and every reconnection, and never stored on (task 044 adds its policy).
+    /// `SetBiasTee`, the operator's command, under the Bias-T policy
+    /// ([`crate::bias_tee`]): refused when the unit has no Bias-T, when the device is being
+    /// reconnected or when it is not connected. The Bias-T is never switched on by anything
+    /// else than this command (or a `configure` that carries it) and the choice stored by it.
+    /// The choice is stored, so it is applied again when the device connects or reconnects;
+    /// switching off stores that choice too.
     ///
     /// # Errors
     ///
-    /// As [`ConnectionManager::configure`].
+    /// `BiasTee` (`device.bias_tee_unsupported`, `device.bias_tee_unknown`,
+    /// `device.bias_tee_not_connected`), the driver's error (for example `sdr.invalid_state`
+    /// while streaming on a unit that cannot change it then), `QueueFull`, `NotResponding`.
     pub fn set_bias_tee(&self, id: &DeviceId, enabled: bool) -> Result<bool, ConnectionError> {
         self.call(id, Operation::SetBiasTee, |reply| {
             Command::SetBiasTee(enabled, reply)
+        })
+        .map_err(|error| match error {
+            ConnectionError::NotConnected => {
+                bias_tee::audit_refusal(
+                    id,
+                    ChangeOrigin::Operator,
+                    enabled,
+                    BiasTeeRefusal::NotConnected,
+                );
+                ConnectionError::BiasTee(BiasTeeRefusal::NotConnected)
+            }
+            other => other,
         })
     }
 
@@ -847,6 +900,8 @@ struct Worker {
     device: Option<Box<dyn Device>>,
     stream: Option<ActiveStream>,
     applied: Option<DeviceSettings>,
+    /// The Bias-T policy of the device: the operator's choice.
+    bias: BiasTeePolicy,
     stored_settings: Option<DeviceSettings>,
     policy: ReconnectPolicy,
     backoff: Option<Backoff>,
@@ -857,7 +912,8 @@ struct Worker {
     exit: Option<Exit>,
 }
 
-/// The settings re-applied after an open: the last ones, Bias-T off.
+/// The settings re-applied after an open: the last ones, Bias-T off (the Bias-T policy applies
+/// the operator's choice afterwards).
 fn reapplied(settings: &DeviceSettings) -> DeviceSettings {
     DeviceSettings {
         bias_tee: false,
@@ -929,7 +985,11 @@ impl Worker {
                 ),
             }
         }
+        // Off unless the operator chose otherwise: never on by default.
+        self.bias
+            .apply_choice(&self.id, device.as_mut(), ChangeOrigin::Configuration);
         self.device = Some(device);
+        self.refresh_bias();
         self.next_snapshot = self.now();
         self.set(&DeviceState::new(Lifecycle::Connected));
         self.settings_changed(false);
@@ -991,7 +1051,7 @@ impl Worker {
     fn handle(&mut self, command: Command) {
         match command {
             Command::Configure(settings, reply) => {
-                let result = self.control(|d| d.configure(&settings));
+                let result = self.configure(&settings);
                 self.reply_setting(&reply, result);
             }
             Command::SetFrequency(value, reply) => {
@@ -1015,7 +1075,7 @@ impl Worker {
                 self.reply_setting(&reply, result);
             }
             Command::SetBiasTee(value, reply) => {
-                let result = self.control(|d| d.set_bias_tee(value));
+                let result = self.set_bias_tee(value);
                 self.reply_setting(&reply, result);
             }
             Command::StartStream(consumer, reply) => {
@@ -1037,6 +1097,84 @@ impl Worker {
             // A wake only leads to the checks of `tick`; Disconnect and Shutdown end `serve`.
             Command::Wake | Command::Disconnect(_) | Command::Shutdown => {}
         }
+    }
+
+    /// `Configure` under the Bias-T policy: a set that asks for the Bias-T on is an operator
+    /// decision and is refused on a unit without one; the Bias-T the set leaves applied is the
+    /// operator's choice from then on.
+    fn configure(&mut self, settings: &DeviceSettings) -> Result<DeviceSettings, ConnectionError> {
+        let refusal = self.device.as_deref().and_then(|d| {
+            bias_tee::check_command(d.capabilities(), settings.bias_tee, false).err()
+        });
+        if let Some(refusal) = refusal {
+            bias_tee::audit_refusal(&self.id, ChangeOrigin::Operator, settings.bias_tee, refusal);
+            return Err(ConnectionError::BiasTee(refusal));
+        }
+        let before = self.bias_enabled();
+        let applied = self.control(|d| d.configure(settings))?;
+        if self
+            .device
+            .as_deref()
+            .is_some_and(|d| d.capabilities().has_bias_tee())
+        {
+            let enabled = applied.bias_tee;
+            // A configuration that leaves the Bias-T as it was is not a Bias-T change.
+            self.bias_commanded(enabled, before != Some(enabled));
+        }
+        Ok(applied)
+    }
+
+    /// `SetBiasTee` under the Bias-T policy: checked against the capability and the connection
+    /// before the driver is called; on success the operator's choice follows the command.
+    fn set_bias_tee(&mut self, enabled: bool) -> Result<bool, ConnectionError> {
+        let refusal = match self.device.as_deref() {
+            None => Some(BiasTeeRefusal::Unknown),
+            Some(device) => bias_tee::check_command(device.capabilities(), enabled, true).err(),
+        };
+        if let Some(refusal) = refusal {
+            bias_tee::audit_refusal(&self.id, ChangeOrigin::Operator, enabled, refusal);
+            return Err(ConnectionError::BiasTee(refusal));
+        }
+        let applied = self.control(|d| d.set_bias_tee(enabled))?;
+        self.bias_commanded(applied, true);
+        Ok(applied)
+    }
+
+    /// Whether the open device reports its Bias-T on; `None` without a Bias-T or a report.
+    fn bias_enabled(&self) -> Option<bool> {
+        self.device
+            .as_deref()
+            .and_then(|d| d.status().bias_tee)
+            .map(|state| state.enabled)
+    }
+
+    /// After a command of the operator left the Bias-T as `enabled`: audits it (`audit`), keeps
+    /// the choice and stores it when it changed. Runs before the caller gets its reply, so that
+    /// the state the caller reads next is the new one.
+    fn bias_commanded(&mut self, enabled: bool, audit: bool) {
+        if audit && let Some(device) = self.device.as_deref() {
+            bias_tee::audit(&self.id, ChangeOrigin::Operator, enabled, device);
+        }
+        if self.bias.choose(enabled)
+            && let Some(store) = &self.inner.store
+        {
+            store.save_bias_tee(&self.id, enabled);
+        }
+        self.refresh_bias();
+    }
+
+    /// Updates the Bias-T status the manager reports: that of the open device, or unknown
+    /// while the device is not open.
+    fn refresh_bias(&self) {
+        let status = match self.device.as_deref() {
+            Some(device) => BiasTeeStatus::of_open(
+                device.capabilities(),
+                device.status().bias_tee,
+                self.bias.choice(),
+            ),
+            None => BiasTeeStatus::unknown(self.bias.choice()),
+        };
+        lock(&self.shared.state).bias_tee = status;
     }
 
     /// Runs a control call on the open device. A `Disconnected` error starts the loss handling.
@@ -1223,6 +1361,7 @@ impl Worker {
                 ));
             }
             let status = if self.device.is_some() { status } else { None };
+            self.refresh_bias();
             self.publish_snapshot(now, status);
         }
         if self.exit.is_none() && self.backoff.is_some_and(|b| b.is_due(now)) {
@@ -1266,6 +1405,8 @@ impl Worker {
             let _ = stream.lease.take_cause();
         }
         self.inner.devices.set_usage(&self.id, Usage::Closed);
+        // The unit cannot be reached: its Bias-T state is unknown until it is connected again.
+        self.refresh_bias();
         let _ = self.inner.devices.request_rescan();
         if self.policy.enabled {
             self.backoff = Some(Backoff::start(self.policy, self.now()));
@@ -1312,6 +1453,7 @@ impl Worker {
                         failure: None,
                         next_in: None,
                     });
+                self.refresh_bias();
                 self.set(&DeviceState::new(self.actual()));
                 self.settings_changed(false);
             }
@@ -1341,13 +1483,16 @@ impl Worker {
         }
     }
 
-    /// Opens the device again, re-applies the last settings (Bias-T off) and resumes the stream
-    /// when it was running.
+    /// Opens the device again, re-applies the last settings and the operator's Bias-T choice (off
+    /// unless chosen otherwise), and resumes the stream when it was running. The Bias-T is applied
+    /// before the stream starts, as a unit may refuse the change while streaming.
     fn reopen(&mut self, entry: DeviceEntry) -> Result<(), ConnectionError> {
         let mut device = self.open(&entry)?;
         if let Some(settings) = &self.applied {
             self.applied = Some(device.configure(&reapplied(settings))?);
         }
+        self.bias
+            .apply_choice(&self.id, device.as_mut(), ChangeOrigin::Reconnect);
         if let Some(stream) = &self.stream {
             let reader = device.start_stream()?;
             stream.lease.resume(reader);
@@ -1379,6 +1524,7 @@ impl Worker {
                 settings: self.applied.clone(),
                 stream,
                 device,
+                bias_tee: shared.bias_tee.clone(),
                 reconnect_attempts: shared.attempts,
                 at: now,
             });
@@ -1399,15 +1545,18 @@ impl Worker {
                 let _ = drain.join();
             }
         }
-        if let Some(mut device) = self.device.take()
-            && let Err(error) = device.disconnect()
-        {
-            sdr_log!(
-                warn,
-                device = self.id.as_str(),
-                code = error.code(),
-                "disconnect: {error}"
-            );
+        if let Some(mut device) = self.device.take() {
+            // The stream is stopped: the Bias-T goes off before the unit is released, on an
+            // orderly release and on shutdown alike.
+            bias_tee::release(&self.id, device.as_mut());
+            if let Err(error) = device.disconnect() {
+                sdr_log!(
+                    warn,
+                    device = self.id.as_str(),
+                    code = error.code(),
+                    "disconnect: {error}"
+                );
+            }
         }
         self.inner.devices.set_usage(&self.id, Usage::Closed);
         let (state, reply) = match self.exit.take() {

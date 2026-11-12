@@ -19,6 +19,9 @@ pub(crate) struct FaultState {
     pub(crate) lost: AtomicBool,
     pub(crate) stall: AtomicBool,
     pub(crate) pending_loss: AtomicU64,
+    /// Whether the unit's Bias-T output is powered: set by the settings the device applies and
+    /// kept when the device is released, like the output of a real unit.
+    pub(crate) bias_output: AtomicBool,
 }
 
 impl FaultState {
@@ -69,7 +72,16 @@ impl FaultControl {
         self.0.pending_loss.fetch_add(samples, Ordering::AcqRel);
     }
 
-    /// Clears every fault.
+    /// Whether the Bias-T output of the unit is powered now. It follows the Bias-T of the last
+    /// settings the unit applied (a unit with a Bias-T only) and stays as it was when the device
+    /// is released or lost: only a command switches it off. Not a fault: a bench reading that
+    /// lets tests check what was commanded to the unit.
+    #[must_use]
+    pub fn bias_tee_output(&self) -> bool {
+        self.0.bias_output.load(Ordering::Acquire)
+    }
+
+    /// Clears every fault (the Bias-T output is not a fault and stays as it is).
     pub fn clear(&self) {
         self.set_busy_on_open(false);
         self.set_permission_denied(false);

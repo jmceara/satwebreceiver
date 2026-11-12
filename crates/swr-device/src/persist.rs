@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use swr_config::{
-    ConfigError, ConfigManager, Real, SdrDeviceSettings, SdrGain, SdrReconnect, SdrSettingValue,
-    SdrStageGain,
+    ConfigError, ConfigManager, Real, SdrDevice, SdrDeviceSettings, SdrGain, SdrReconnect,
+    SdrSettingValue, SdrStageGain,
 };
 use swr_core::SampleFormat;
 use swr_sdr_hal::contract::{
@@ -46,6 +46,7 @@ impl DeviceStore for ConfigDeviceStore {
             connect_at_startup: entry.connect_at_startup,
             reconnect: policy_from(entry.reconnect),
             settings: entry.settings.as_ref().and_then(settings_from),
+            bias_tee: entry.bias_tee,
         })
     }
 
@@ -63,6 +64,28 @@ impl DeviceStore for ConfigDeviceStore {
 
     fn save_settings(&self, id: &DeviceId, settings: &DeviceSettings) {
         let stored = stored_from(settings);
+        self.update(id, "the applied settings", |entry| {
+            if entry.settings.as_ref() == Some(&stored) {
+                return false;
+            }
+            entry.settings = Some(stored.clone());
+            true
+        });
+    }
+
+    fn save_bias_tee(&self, id: &DeviceId, enabled: bool) {
+        self.update(id, "the Bias-T choice", |entry| {
+            let changed = entry.bias_tee != enabled;
+            entry.bias_tee = enabled;
+            changed
+        });
+    }
+}
+
+impl ConfigDeviceStore {
+    /// Changes the entry of a device through `ConfigManager::apply`, retried on a stale revision;
+    /// nothing is written when `change` reports no change. A failure is logged, never raised.
+    fn update(&self, id: &DeviceId, what: &str, change: impl Fn(&mut SdrDevice) -> bool) {
         for _ in 0..SAVE_ATTEMPTS {
             let snapshot = self.config.snapshot();
             let mut document = snapshot.settings().clone();
@@ -71,10 +94,9 @@ impl DeviceStore for ConfigDeviceStore {
                 .devices
                 .entry(id.as_str().to_owned())
                 .or_default();
-            if entry.settings.as_ref() == Some(&stored) {
+            if !change(entry) {
                 return;
             }
-            entry.settings = Some(stored.clone());
             match self.config.apply(snapshot.revision(), document) {
                 Ok(_) => return,
                 Err(ConfigError::StaleRevision { .. }) => {}
@@ -83,7 +105,7 @@ impl DeviceStore for ConfigDeviceStore {
                         category = "SDR",
                         device = id.as_str(),
                         code = error.code(),
-                        "the applied settings were not stored: {error}"
+                        "{what} was not stored: {error}"
                     );
                     return;
                 }
@@ -92,7 +114,7 @@ impl DeviceStore for ConfigDeviceStore {
         tracing::warn!(
             category = "SDR",
             device = id.as_str(),
-            "the applied settings were not stored: the configuration kept changing"
+            "{what} was not stored: the configuration kept changing"
         );
     }
 }
@@ -306,6 +328,37 @@ mod tests {
         let mut on = settings(GainMode::Overall(Decibels(1.0)));
         on.bias_tee = true;
         assert!(settings_from(&stored_from(&on)).is_some_and(|s| !s.bias_tee));
+    }
+
+    #[test]
+    fn the_bias_tee_choice_is_stored_apart_from_the_settings_and_defaults_to_off() {
+        let config = Arc::new(ConfigManager::with_validator(
+            Settings::default(),
+            EventBus::new(),
+            Validator::default(),
+        ));
+        let store = ConfigDeviceStore::new(Arc::clone(&config));
+        let id = DeviceId::parse("airspy:sn:A1").unwrap_or_else(|| unreachable!());
+        // Saving settings creates the entry with the Bias-T off, whatever the settings carry.
+        let mut on = settings(GainMode::Overall(Decibels(5.0)));
+        on.bias_tee = true;
+        store.save_settings(&id, &on);
+        let stored = store.device(&id).unwrap_or_else(|| unreachable!());
+        assert!(!stored.bias_tee);
+        assert!(stored.settings.is_some_and(|s| !s.bias_tee));
+
+        store.save_bias_tee(&id, true);
+        assert!(store.device(&id).is_some_and(|s| s.bias_tee));
+        assert!(config.snapshot().settings().sdr.devices["airspy:sn:A1"].bias_tee);
+        // The settings written afterwards do not touch the choice.
+        store.save_settings(&id, &settings(GainMode::Overall(Decibels(6.0))));
+        assert!(store.device(&id).is_some_and(|s| s.bias_tee));
+        // The same choice again writes nothing; the opposite one is written.
+        let revision = config.snapshot().revision();
+        store.save_bias_tee(&id, true);
+        assert_eq!(config.snapshot().revision(), revision);
+        store.save_bias_tee(&id, false);
+        assert!(store.device(&id).is_some_and(|s| !s.bias_tee));
     }
 
     #[test]

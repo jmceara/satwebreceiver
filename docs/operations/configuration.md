@@ -105,6 +105,7 @@ of an entry is optional:
 | `reconnect.initialIntervalMs` | `1000` | Integer 100 to 600000: wait before the first attempt, doubled after each failed attempt |
 | `reconnect.maxIntervalMs` | `30000` | Integer 100 to 600000, not below `initialIntervalMs`: longest wait between two attempts |
 | `settings` | `null` | The last settings applied (below), re-applied when the device opens; `null` until the first one |
+| `biasTee` | `false` | `true` or `false`: whether the Bias-T of the device is switched on when it connects and reconnects (on a unit that has one). Written only after the operator switched the Bias-T on or off. **Read the [safety note](../user-guide/sdr-configuration.md#bias-t-safety) before setting it to `true`** |
 
 `settings`: `frequencyHz` (integer 1 to 40000000000, required), `sampleRate` (integer 1 to 1000000000,
 required), `bandwidthHz` (integer, or `null` for the driver's choice), `gain` (required: an overall gain
@@ -114,7 +115,8 @@ required), `bandwidthHz` (integer, or `null` for the driver's choice), `gain` (r
 (`cu8`, `cs16` or `cf32`, required) and `deviceSettings` (object of at most 64 device-specific settings,
 each `true`/`false`, a number or a text of at most 64 bytes). Names are at most 64 bytes. Whether a value
 suits the device is decided when it is applied: a refused value is logged and the device opens with its
-defaults. The Bias-T is never stored and is off after every connection (its policy is a later task).
+defaults. The Bias-T is not part of `settings`: it is off after every connection unless `biasTee` is `true`
+([policy](../modules/swr-device.md#bias-t-policy)).
 
 ```json
 { "sdr": { "devices": { "airspy:sn:A74068C82F6B6D5F": {

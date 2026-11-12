@@ -163,7 +163,7 @@ fn check_entry(path: &str, value: &Value, report: &mut ValidationReport) {
     let Some(entry) = object(
         path,
         value,
-        &["connectAtStartup", "reconnect", "settings"],
+        &["connectAtStartup", "reconnect", "settings", "biasTee"],
         report,
     ) else {
         return;
@@ -173,6 +173,7 @@ fn check_entry(path: &str, value: &Value, report: &mut ValidationReport) {
         entry.get("connectAtStartup"),
         report,
     );
+    boolean(&child(path, "biasTee"), entry.get("biasTee"), report);
     if let Some(reconnect) = entry.get("reconnect") {
         check_reconnect(&child(path, "reconnect"), reconnect, report);
     }

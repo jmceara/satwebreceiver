@@ -145,6 +145,12 @@ impl SimulatedDevice {
         if let Some(stream) = &self.stream {
             stream.publish(Self::tuning(&settings));
         }
+        if self.capabilities.has_bias_tee() {
+            self.unit
+                .faults
+                .bias_output
+                .store(settings.bias_tee, Ordering::Release);
+        }
         self.applied = Some(settings);
     }
 

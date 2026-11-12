@@ -1020,6 +1020,7 @@ fn sdr_options_are_typed_and_their_limits_reported() {
                 "airspy:sn:A1B2": {
                     "connectAtStartup": true,
                     "reconnect": { "enabled": false, "initialIntervalMs": 500, "maxIntervalMs": 8000 },
+                    "biasTee": true,
                     "settings": {
                         "frequencyHz": 1_694_100_000_u64,
                         "sampleRate": 3_000_000,
@@ -1039,6 +1040,7 @@ fn sdr_options_are_typed_and_their_limits_reported() {
     assert_eq!(valid.settings.sdr.max_connected_devices, 2);
     let entry = &valid.settings.sdr.devices["airspy:sn:A1B2"];
     assert!(entry.connect_at_startup && !entry.reconnect.enabled);
+    assert!(entry.bias_tee);
     assert_eq!(entry.settings.as_ref().unwrap().format, "cs16");
     assert_eq!(valid.settings.to_value().unwrap()["sdr"], document["sdr"]);
 
@@ -1071,4 +1073,25 @@ fn sdr_options_are_typed_and_their_limits_reported() {
         .collect();
     let report = report_of(&json!({ "sdr": { "devices": many } }));
     assert_eq!(code_at(&report, "sdr.devices"), issue_code::TOO_MANY_ITEMS);
+}
+
+#[test]
+fn the_bias_tee_choice_of_a_device_is_a_boolean_that_defaults_to_off() {
+    let valid = validator()
+        .validate(&json!({ "sdr": { "devices": { "airspy:sn:A1": {}, "airspy:sn:A2": { "biasTee": true } } } }))
+        .unwrap();
+    assert!(!valid.settings.sdr.devices["airspy:sn:A1"].bias_tee);
+    assert!(valid.settings.sdr.devices["airspy:sn:A2"].bias_tee);
+    // The default is written out, so the operator sees the choice that is in force.
+    assert_eq!(
+        valid.settings.to_value().unwrap()["sdr"]["devices"]["airspy:sn:A1"]["biasTee"],
+        false
+    );
+
+    let report =
+        report_of(&json!({ "sdr": { "devices": { "airspy:sn:A1": { "biasTee": "yes" } } } }));
+    assert_eq!(
+        code_at(&report, "sdr.devices.airspy:sn:A1.biasTee"),
+        issue_code::INVALID_TYPE
+    );
 }

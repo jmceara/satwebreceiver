@@ -295,10 +295,12 @@ manager starts) and do not affect reception. Tests: `tests/loader.rs`, `tests/va
 Task 038 adds `sdr.maxConnectedDevices` (`u64`, 1–8, default 1, `restartRequired`) and `sdr.devices`
 (`BTreeMap<String, SdrDevice>`, at most `MAX_DEVICE_ENTRIES` = 64, `restartRequired: false`,
 `affectsReception: true`): `SdrDevice { connect_at_startup, reconnect: SdrReconnect { enabled,
-initial_interval_ms, max_interval_ms }, settings: Option<SdrDeviceSettings> }`. `SdrDeviceSettings` mirrors the
+initial_interval_ms, max_interval_ms }, settings: Option<SdrDeviceSettings>, bias_tee }`. `SdrDeviceSettings` mirrors the
 device contract's settings without depending on `swr-sdr-hal` (frequency, sample rate, optional bandwidth,
 `SdrGain` overall/stages/preset, optional AGC mode, format text, device-specific `SdrSettingValue`s) and never
-holds the Bias-T. Real numbers are `Real(f64)`, compared by their bits so that `Settings` stays `Eq`. Rules
+holds the Bias-T. Task 044 adds `bias_tee` (`biasTee`, boolean, default `false`): the operator's Bias-T choice of
+the device, applied by the device manager when it connects ([policy](swr-device.md#bias-t-policy)); written
+only after an operator command, always written out so that the choice in force is visible. Real numbers are `Real(f64)`, compared by their bits so that `Settings` stays `Eq`. Rules
 (`src/validation/sdr.rs`): the key has the form of a device identifier, unknown options are refused,
 required settings, types and limits, `maxIntervalMs` not below `initialIntervalMs`; problems are reported at
 `sdr.devices.<id>.<option>`. The loader and the typed builder share `devices_from_value`. Additive: the

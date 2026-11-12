@@ -454,3 +454,40 @@ fn the_full_profile_revises_its_capabilities_with_the_sample_rate() {
     device.set_sample_rate(SamplesPerSecond(2_000_000)).unwrap();
     assert_eq!(device.capabilities().revision, revision + 1);
 }
+
+#[test]
+fn the_bias_tee_output_follows_the_commands_and_outlives_the_device() {
+    let unit = install(
+        "sim-bias-output",
+        Profile::Full,
+        Pacing::Unpaced,
+        SignalConfig::default(),
+    );
+    let faults = unit.faults();
+    assert!(
+        !faults.bias_tee_output(),
+        "a unit starts with its Bias-T off"
+    );
+    let mut device = open(&unit, &settings(SampleFormat::Cu8));
+    assert!(!faults.bias_tee_output());
+    assert!(device.set_bias_tee(true).unwrap());
+    assert!(faults.bias_tee_output());
+    // Releasing the device does not switch the output off: only a command does, as on real units.
+    device.disconnect().unwrap();
+    drop(device);
+    assert!(faults.bias_tee_output());
+    // A unit without a Bias-T never has its output powered.
+    let plain = install(
+        "sim-bias-plain",
+        Profile::Minimal,
+        Pacing::Unpaced,
+        SignalConfig::default(),
+    );
+    let mut device = simulated::entry_point()
+        .connect(plain.descriptor())
+        .unwrap();
+    assert!(device.set_bias_tee(true).is_err());
+    assert!(!plain.faults().bias_tee_output());
+    simulated::uninstall(unit.descriptor());
+    simulated::uninstall(plain.descriptor());
+}

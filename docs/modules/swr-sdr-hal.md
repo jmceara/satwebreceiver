@@ -369,6 +369,11 @@ Normative for tasks 040–043 and 161.
 3. **Unit, not driver.** Two units of one driver may have different capabilities; the driver builds
    the set for each connected unit.
 4. **Absent when unknown.** A capability that is neither reported nor documented is declared absent.
+   For the Bias-T this means `Unsupported`, and `readback` is true only when the library reads the unit.
+   The limits (`voltage_mv`, `max_current_ma`, `limitations`) come from the hardware document with their
+   source; a limit that is not documented stays empty. The unit is opened with its Bias-T **off**, and the
+   driver records in its device document how it verified that. The policy that decides when the Bias-T may be
+   switched is not the driver's: [swr-device.md](swr-device.md#bias-t-policy).
 5. **Revision.** A setting that changes the capabilities replaces them and increments `revision`;
    `capabilities_for` returns the set that a complete settings set produces, so that Configure is
    validated against it.
@@ -394,6 +399,11 @@ places more: `install(SimulatedUnit { id, profile, signal, pacing })` returns th
 and fault control (`None` for an invalid or repeated identifier); `uninstall`, `faults` and
 `entry_point` complete it. This control is not part of the device contract. The device manager lists
 simulated units only when `sdr.simulatedDevicesEnabled` is on ([swr-device.md](swr-device.md)).
+
+The Bias-T output of a unit is readable with `FaultControl::bias_tee_output()` (task 044): it follows the
+Bias-T of the last settings the unit applied, starts off, and stays as it was when the device is released or
+lost, as the output of a real unit does, so that tests can check what the manager commanded. It is a bench
+reading, not part of the contract.
 
 Every descriptor has `simulated: true`, manufacturer `SatWebReceiver (simulated)`, model
 `Simulated SDR, <profile> profile`, serial `SIM-<id>` and path `simulated:<id>`. It imitates no real

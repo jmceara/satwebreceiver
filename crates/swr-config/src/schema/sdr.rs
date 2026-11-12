@@ -74,8 +74,13 @@ pub struct SdrDevice {
     /// Automatic reconnection after an unexpected disconnection.
     pub reconnect: SdrReconnect,
     /// Last settings applied, re-applied when the device opens; `null` until the first one. The
-    /// Bias-T is never stored: it stays off until its own policy exists.
+    /// Bias-T is not part of them: it has its own option, [`SdrDevice::bias_tee`].
     pub settings: Option<SdrDeviceSettings>,
+    /// The operator's Bias-T choice for this device: `true` powers the antenna input when the
+    /// device connects (and reconnects), on a unit that has a Bias-T. `false` by default and
+    /// for every new device; written only after an explicit operator command
+    /// (`docs/modules/swr-device.md#bias-t-policy`).
+    pub bias_tee: bool,
 }
 
 /// Reconnection policy of one device.
@@ -231,6 +236,10 @@ fn device_from_value(entry: &Map<String, Value>) -> Option<SdrDevice> {
         },
         reconnect,
         settings,
+        bias_tee: match entry.get("biasTee") {
+            None => false,
+            Some(v) => v.as_bool()?,
+        },
     })
 }
 
@@ -328,6 +337,7 @@ mod tests {
         let entry = SdrDevice {
             connect_at_startup: true,
             reconnect: SdrReconnect::default(),
+            bias_tee: true,
             settings: Some(SdrDeviceSettings {
                 frequency_hz: 1_694_100_000,
                 sample_rate: 3_000_000,
@@ -359,6 +369,7 @@ mod tests {
         let devices = BTreeMap::from([("airspy:sn:A1".to_owned(), entry)]);
         let value = serde_json::to_value(&devices).unwrap();
         assert_eq!(value["airspy:sn:A1"]["settings"]["gain"]["mode"], "stages");
+        assert_eq!(value["airspy:sn:A1"]["biasTee"], true);
         assert_eq!(devices_from_value(&value), Some(devices));
         let preset = SdrGain::Preset {
             name: "linearity".to_owned(),
@@ -373,5 +384,7 @@ mod tests {
         let value = serde_json::json!({ "rtlsdr:path:1-2": {} });
         let devices = devices_from_value(&value).unwrap();
         assert_eq!(devices["rtlsdr:path:1-2"], SdrDevice::default());
+        // A device never has its Bias-T on unless the operator's choice says so.
+        assert!(!devices["rtlsdr:path:1-2"].bias_tee);
     }
 }

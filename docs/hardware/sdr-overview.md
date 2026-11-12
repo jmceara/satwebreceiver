@@ -33,6 +33,33 @@ without their feature and `Not Implemented` with it. **No device is declared com
 after a level 2 test recorded in the device document
 ([../development/testing.md](../development/testing.md#hardware-two-levels)).
 
+## Bias-T
+
+A Bias-T powers an LNA or an active antenna through the antenna connector. Powering an input that is
+short-circuited or not meant for it can damage equipment, so the behavior is one policy for every driver, owned
+by `swr-device` ([policy](../modules/swr-device.md#bias-t-policy)):
+
+| Aspect | Rule |
+|---|---|
+| Default | Off on every connect and for every new device |
+| Switching on | Only by an operator command, or by the choice an operator command stored (`sdr.devices.<id>.biasTee`) |
+| Support | Declared by the driver for the connected unit; a unit without a controllable Bias-T refuses the command, switching off included |
+| Reported state | `Known` with provenance `read_back` (the driver reads the unit) or `commanded` (last command, never a measurement); `Unknown` while the device is not open |
+| Release | Switched off on Disconnect and on shutdown |
+
+What each device offers, from the driver's declaration at its task. A cell is filled only from the device
+document with its source and date ([device documents](#device-documents)); until then the unit is not claimed to
+have, or lack, anything:
+
+| Device | Driver task | Bias-T declared | Read-back | Voltage / current / port | Real-hardware test |
+|---|---|---|---|---|---|
+| RTL-SDR Blog V3 | 040 | Not documented yet | Not documented yet | Not documented yet | Not tested |
+| Airspy | 041 | Not documented yet | Not documented yet | Not documented yet | Not tested |
+| Airspy Mini | 042 | Not documented yet | Not documented yet | Not documented yet | Not tested (`hw_bias_tee`, `tests/hw_bias_tee.rs` of `swr-device`, written and pending a driver) |
+| PlutoSDR | 043 | Not documented yet | Not documented yet | Not documented yet | Not tested |
+| Other (SoapySDR) | 161 | Per unit, from the module | Per unit | Per unit | Not tested |
+| Simulated | 046 | `Full`: supported; `Minimal`: unsupported | `Full`: yes | None: "Simulated: no power is delivered." | Not applicable |
+
 ## Device documents
 
 Capabilities, limits, Bias-T, library version, packages per platform, thread safety of the library

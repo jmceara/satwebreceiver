@@ -12,6 +12,7 @@ Available:
 | [dashboard.md](dashboard.md) | How to read the Dashboard |
 | [configuration.md](configuration.md) | Changing the settings of the station in the interface |
 | [satellite-manager.md](satellite-manager.md) | Satellite profiles, their sources and dates, and selecting the active satellite |
+| [sdr-configuration.md](sdr-configuration.md) | The Bias-T safety rules of the receiver (the rest of the SDR page follows with task 160) |
 
 Planned:
 
@@ -19,7 +20,7 @@ Planned:
 |---|---|---|
 | `getting-started.md` (installation and initial configuration parts) | Installation of packaged versions and initial configuration | Phases 3 and 10 |
 | `dashboard.md` (resources, SDR and processing blocks) | The blocks that are `Not Implemented` today | Phases 3, 4 and 7 |
-| `sdr-configuration.md` | SDR connection, frequency, gain, Bias-T | Phase 4 |
+| `sdr-configuration.md` (connection, frequency and gain parts) | SDR connection, frequency and gain in the interface; the Bias-T safety note exists already | Phase 4 |
 | `antenna-alignment.md` | Antenna pointing | Phase 11 |
 | `image-management.md` | Reception, viewing and processing of images | Phases 9–10 |
 | `administration.md` | Administration and troubleshooting | Phase 12 |

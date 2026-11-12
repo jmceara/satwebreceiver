@@ -52,7 +52,8 @@ Connection management ([below](#connection-management)):
 |---|---|
 | `ConnectionManager::new(devices, settings, store)` / `with_clock(…, clock)` | Connection management over a `DeviceManager`, with an optional `DeviceStore` and a `Clock` (`SystemClock`, or `ManualClock` in tests). Cloning shares it |
 | `connect(id)` / `disconnect(id)` | Connect and Disconnect by device identifier |
-| `configure(id, &DeviceSettings)`, `set_frequency`, `set_sample_rate`, `set_bandwidth`, `set_gain`, `set_agc`, `set_bias_tee` | The contract's settings, each returning the value applied |
+| `configure(id, &DeviceSettings)`, `set_frequency`, `set_sample_rate`, `set_bandwidth`, `set_gain`, `set_agc`, `set_bias_tee` | The contract's settings, each returning the value applied. `set_bias_tee` and a `configure` that carries the Bias-T are under the [Bias-T policy](#bias-t-policy) |
+| `bias_tee(id)` | The `BiasTeeStatus` of a device: capability and limits, state with its provenance, the operator's stored choice. Never waits for the device |
 | `start_stream(id)` / `lease_stream(id)` / `stop_stream(id)` | StartStream with the built-in drain consumer, or handing the `StreamLease` to the caller; StopStream |
 | `capabilities(id)` / `device_status(id)` | GetCapabilities and GetDeviceStatus, through the worker. The capabilities are those of the connected unit at their current revision, forwarded as the driver reports them |
 | `state(id)` / `status(id)` / `connected()` | Life-cycle state with reason; the last `StatusSnapshot` with current state and counters; the owned devices. Never wait for a device |
@@ -63,8 +64,9 @@ Connection management ([below](#connection-management)):
 | `ConfigDeviceStore::new(Arc<ConfigManager>)` | The `DeviceStore` over the `sdr.devices` entries |
 
 Errors are `ConnectionError` (`ERROR_CODES`, `device.*`): `NotListed`, `AlreadyConnected`,
-`LimitReached`, `NotConnected`, `StreamBusy`, `QueueFull`, `NotResponding`, `Reconnecting`, `ShuttingDown`
-and `Driver(SdrHalError)` (the driver's own code: `sdr.device_busy`, `sdr.permission_denied`, …), each with
+`LimitReached`, `NotConnected`, `StreamBusy`, `QueueFull`, `NotResponding`, `Reconnecting`, `ShuttingDown`,
+`BiasTee(BiasTeeRefusal)` (`device.bias_tee_unsupported`, `device.bias_tee_unknown`,
+`device.bias_tee_not_connected`) and `Driver(SdrHalError)` (the driver's own code: `sdr.device_busy`, `sdr.permission_denied`, …), each with
 an `ErrorClass` and a conversion into `swr_core::Error`.
 
 `DeviceList`: `revision` (incremented when a device or a driver state changes), `last_scan`, `devices`
@@ -161,10 +163,11 @@ unexpected disconnection, centralized management without concurrent access
 - A driver call that does not return in time makes the caller's wait end with `NotResponding` and the
   device `Failed` with reason `device.not_responding`; when the call returns, the device goes back to where
   its worker really is. A late device never holds back another device or the caller.
-- Stored settings of the device (`sdr.devices.<id>.settings`) are applied when it opens, Bias-T off. A
-  refused value is logged and the device opens with its defaults.
-- `set_bias_tee` passes the command to the driver; connection management never switches the Bias-T on by
-  itself, never stores it on and leaves it off after every open and reconnection (task 044 adds its policy).
+- Stored settings of the device (`sdr.devices.<id>.settings`) are applied when it opens, Bias-T off, and
+  then the operator's Bias-T choice (`sdr.devices.<id>.biasTee`, off unless the operator set it). A refused
+  value is logged and the device opens with its defaults.
+- The Bias-T has one policy, owned by this crate ([below](#bias-t-policy)): nothing switches it on except an
+  operator command or the choice an operator command stored.
 
 ### Life cycle
 
@@ -214,8 +217,8 @@ the initial interval; each failure doubles the wait up to the maximum. Each atte
   manufacturer, model and serial and no other listed unit of the driver does. Otherwise the attempt fails
   with `device.ambiguous_identity` and nothing is opened.
 
-On success the last applied settings are re-applied (Bias-T off), the stream resumes on the same lease if
-it was running, and the holder's first read is marked as a discontinuity. Disconnect cancels a
+On success the last applied settings are re-applied (Bias-T off), then the operator's Bias-T choice
+([policy](#bias-t-policy)), the stream resumes on the same lease if it was running, and the holder's first read is marked as a discontinuity. Disconnect cancels a
 reconnection; StopStream while reconnecting means the stream does not resume.
 
 ### Stream lease
@@ -242,8 +245,9 @@ The first capabilities of a connection are recorded, not published; `capabilitie
 Validation of commands against the capabilities is not done here: every device comes from the validated
 entry point of the registry ([swr-sdr-hal.md](swr-sdr-hal.md#capability-detection)), and its errors
 (`Unsupported`, `OutOfRange` with the accepted values, `InvalidState`) reach the caller unchanged inside
-`ConnectionError::Driver`. `StatusSnapshot` (state, settings, stream counters, driver status, attempts, time) on
-`snapshots()`, at most once per `status_interval` (default 1 s, at least 100 ms) per owned device. The two
+`ConnectionError::Driver`. `StatusSnapshot` (state, settings, stream counters, driver status, Bias-T status, attempts, time) on
+`snapshots()`, at most once per `status_interval` (default 1 s, at least 100 ms) per owned device; the snapshot
+also carries the `BiasTeeStatus`. The two
 buses are separate, so a full subscriber queue drops its oldest snapshot and never pushes a state change
 out. Every state change is logged once in the SDR category (`Warning` with its reason).
 
@@ -253,16 +257,53 @@ out. Every state change is logged once in the SDR category (`Warning` with its r
 `ConfigDeviceStore` reads the entry of a device (connect at startup, reconnection policy, last settings) and,
 after each applied setting, writes the settings without the Bias-T into `sdr.devices.<id>.settings` with
 `ConfigManager::apply` (retried on a stale revision, nothing written when unchanged, a failure logged). The
-write runs on the device worker after the reply. Gains are written as the shortest decimal text of their
+write runs on the device worker after the reply. The operator's Bias-T choice is written to
+`sdr.devices.<id>.biasTee` the same way, only when an operator command changed it
+(`DeviceStore::save_bias_tee`). Gains are written as the shortest decimal text of their
 `f32` value.
 
 ### Startup and shutdown
 
 `ConnectionService` (started after `DiscoveryService`, so stopped before it) connects each device stored
 with `connectAtStartup` once discovery lists it (`swr-dev-startup`), once: a failure is reported in its
-state. At shutdown every lease ends, every stream stops and every device is released; the wait is bounded by
+state. At shutdown every lease ends, every stream stops and every device is released (the Bias-T of a unit that reports it on is switched off first,
+[policy](#bias-t-policy)); the wait is bounded by
 `RELEASE_TIMEOUT` (5 s) and a worker blocked in a driver call is logged and not waited for. Connect is
 refused afterwards (`ShuttingDown`).
+
+## Bias-T policy
+
+`src/bias_tee.rs` and the device worker (task 044). Requirement: [sdr-hal.md](../requirements/sdr-hal.md#bias-t);
+control HW-1 of the [security baseline](../security/baseline.md#hardware). One policy for every driver: the drivers
+implement the switch only, and the device worker, the only code that calls their `set_bias_tee`, decides when it
+may be used. Powering a short-circuited or unsuited antenna input can damage equipment, so the behavior is
+explicit and the same for every device.
+
+| Rule | Behavior |
+|---|---|
+| Capability | `BiasTeeCapability`: `Supported(BiasTeeLimits)` (read-back or not, voltage in mV, maximum current in mA, other limitations such as the port or a shared supply, as the driver declares them from the hardware documents), `Unsupported`, or `Unknown` while the device is not open. A driver that does not declare a limit leaves it empty: nothing is invented |
+| Default | Off. Every connect applies the stored settings with the Bias-T off and then the operator's choice, which is off unless an operator command switched it on. A new device never has it on |
+| Operator decision | `set_bias_tee` and a `configure` whose settings carry the Bias-T are the operator's decision. The choice is stored in `sdr.devices.<id>.biasTee` after it changes (switching off stores `false`), so the next connect and every reconnection apply it. Nothing else writes it on |
+| Refusals | `device.bias_tee_unsupported`: the unit has no controllable Bias-T (switching off is refused too; a `configure` that keeps it off is not); `device.bias_tee_unknown`: the device is being reconnected, its Bias-T is not known and nothing is commanded blindly; `device.bias_tee_not_connected`: the device is not owned. Nothing changes and nothing is stored; the refusal is logged. A refusal of the driver itself (`sdr.invalid_state` while streaming on a unit that cannot change it then, a library error) reaches the caller unchanged |
+| State | `BiasTeeReading`: `Absent` (no Bias-T), `Unknown` (device not open: before the first connect, while reconnecting, lost, released) or `Known { enabled, provenance }`. The provenance is `ReadBack` only when the capability says the driver reads the unit **and** the driver's status says it did; every other state is `Commanded`, the last commanded state, never a measurement |
+| Reconnection | A device lost unexpectedly reports `Unknown`: it cannot be reached, so it cannot be switched off either. When it opens again the settings are re-applied with the Bias-T off, then the choice (origin `reconnect`), before the stream resumes. A failure to apply is logged and does not fail the reconnection; the status then says what the driver reports |
+| Release | An orderly Disconnect and the shutdown stop the stream and then switch the Bias-T off when the unit reports it on (origin `shutdown`). The stored choice is kept: it is the operator's, and the next connect applies it. A failure is logged as an error |
+| Audit | Every Bias-T change that was applied is logged once in the `SDR` category (`info`) with `device`, `origin` (`operator`, `configuration`, `reconnect`, `shutdown`), `enabled` and `provenance`; a refusal is logged (`warn`) with its code. A `configure` that leaves the Bias-T as it was is not a change |
+
+The state is read from `ConnectionManager::bias_tee(id)` and `StatusSnapshot::bias_tee`, which are the only
+sources an interface may present as the Bias-T state: `StatusSnapshot::device` still carries the driver's own
+status and is not corrected. Both are updated before the reply of the command that changed them.
+
+Obligations of a driver (tasks 040–043, 161), recorded in its device document: declare the capability with its
+limits, `readback` true only when the unit is read; open the unit with the Bias-T **off**; take `set_bias_tee`
+on a configured unit. A unit that is not configured yet cannot take the command (`sdr.invalid_state`): the
+manager then leaves it as the driver opened it, and the first `configure` carries the flag. A process that dies
+while the Bias-T is on leaves the unit powered until the unit is reset or the next connect switches it off; the
+[user guide](../user-guide/sdr-configuration.md#bias-t-safety) says so.
+
+The simulated driver models both cases: the `Full` profile has a Bias-T with read-back and the `Minimal` profile
+none ([swr-sdr-hal.md](swr-sdr-hal.md#profiles)); the tests model a driver without read-back with a wrapper. The
+simulated output is readable through `FaultControl::bias_tee_output`.
 
 ## Threads
 
@@ -306,3 +347,18 @@ startup; shutdown releases every device; a capability revision change published 
 capabilities and an out-of-range error passed unchanged with its accepted values; a generated property test of random operations (valid
 transitions, reasons, never two owners, released when not owned). Unplug and replug while streaming on real
 devices: driver tasks and task 045.
+
+Bias-T policy, unit tests: capability from the driver's declaration, provenance (read back only when both the
+capability and the driver say so), states of a unit without Bias-T and of a closed device, command checks,
+refusal codes and classes, the choice and its origins, the stored choice apart from the settings.
+`tests/bias_tee.rs` (simulated driver, a wrapper without read-back, `ManualClock`, log capture, no hardware): off
+after connecting and `Unknown` before; a unit left powered switched off at connect, a configuration value set
+to on applied at connect (origin `configuration`); explicit on and off, through `set_bias_tee` and through
+`configure`, stored in the configuration, visible in the manager's status and in the snapshots, also while
+streaming; refusals for a unit without Bias-T, a device being reconnected and a device not connected, each
+logged and changing nothing; `Commanded` provenance for a driver without read-back; `Unknown` after an
+unexpected loss and the stored choice applied again before the stream resumes (origin `reconnect`); `Unknown`
+when reconnection is off; off on release and on shutdown with the choice kept; every change in the `SDR` log
+with origin and provenance. `tests/hw_bias_tee.rs` is the real-hardware test (`#[ignore = "hardware: …"]`,
+run with `--ignored hw_`): off by default, on, off and released off with a voltmeter or a powered LNA; its result
+is recorded in the device document under `docs/hardware/` when a driver exists.

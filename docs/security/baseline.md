@@ -77,6 +77,12 @@ that milestone touching the area implements it, and later tasks may not regress 
 | OPS-5 | Backups and recovery after failures ([../requirements/backup.md](../requirements/backup.md)) | M4 |
 | OPS-6 | Received files are never deleted without an explicit, configured retention policy | M1 |
 
+## Hardware
+
+| ID | Control | Required from |
+|---|---|---|
+| HW-1 | Bias-T: off on every connect and for every new device; on only by an explicit operator decision (or the choice it stored), checked against the capability the driver declares for the unit; the reported state never claims a measurement that did not happen; switched off on release and shutdown; every change and refusal logged with its origin ([policy](../modules/swr-device.md#bias-t-policy)) | M1 |
+
 ## Dependencies
 
 | ID | Control | Required from |
