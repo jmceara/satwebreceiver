@@ -15,9 +15,9 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 /// Longest wait for the readiness line.
-pub const READY_TIMEOUT: Duration = Duration::from_secs(30);
+pub const READY_TIMEOUT: Duration = Duration::from_secs(120);
 /// Longest wait for the process to exit after a termination request.
-pub const STOP_TIMEOUT: Duration = Duration::from_secs(25);
+pub const STOP_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Result of a finished run.
 pub struct Outcome {

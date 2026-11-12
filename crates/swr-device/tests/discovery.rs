@@ -326,18 +326,20 @@ fn present_without_permission_is_distinct_from_absent() {
 #[test]
 fn a_slow_driver_is_abandoned_at_the_time_limit_and_never_enumerated_twice_at_once() {
     let slow = Bench::with(vec![unit(DriverId::RtlSdr, Some("S"), "usb:1")]);
-    *slow.delay.lock().unwrap() = Duration::from_millis(1500);
+    // The delay outlasts the limit by far, so that only a scan that really gave up in time can
+    // return before it ends, however loaded the machine is.
+    *slow.delay.lock().unwrap() = Duration::from_secs(8);
     let fast = Bench::with(vec![unit(DriverId::Airspy, Some("F"), "usb:2")]);
     let (manager, _events) = manager_with(
         vec![slow.source(DriverId::RtlSdr), fast.source(DriverId::Airspy)],
         DiscoverySettings {
-            scan_timeout: Duration::from_millis(200),
+            scan_timeout: Duration::from_millis(400),
             ..settings()
         },
     );
     let started = Instant::now();
     manager.scan_now();
-    assert!(started.elapsed() < Duration::from_millis(1200));
+    assert!(started.elapsed() < Duration::from_secs(6));
     let list = manager.list();
     assert_eq!(ids(&manager), ["airspy:sn:F"]);
     let state = &list.driver(DriverId::RtlSdr).unwrap().state;
@@ -350,8 +352,16 @@ fn a_slow_driver_is_abandoned_at_the_time_limit_and_never_enumerated_twice_at_on
 
     // Once it returned, the driver is enumerated again.
     *slow.delay.lock().unwrap() = Duration::ZERO;
-    thread::sleep(Duration::from_millis(1600));
-    manager.scan_now();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while slow.calls() < 2 {
+        assert!(
+            Instant::now() < deadline,
+            "the abandoned call never returned"
+        );
+        thread::sleep(Duration::from_millis(50));
+        manager.scan_now();
+    }
+    // The scan that started the second call has returned with its result.
     assert_eq!(slow.calls(), 2);
     assert_eq!(ids(&manager), ["rtlsdr:sn:S", "airspy:sn:F"]);
     assert_eq!(
@@ -571,7 +581,8 @@ fn a_manual_rescan_is_served_before_the_interval() {
 
     let started = Instant::now();
     service.stop();
-    assert!(started.elapsed() < Duration::from_secs(5));
+    // The scan interval is 60 s: a stop that waited for it would take that long.
+    assert!(started.elapsed() < Duration::from_secs(30));
 }
 
 #[test]

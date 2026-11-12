@@ -452,7 +452,16 @@ fn the_service_samples_at_the_interval_of_each_group_and_stops() {
         let _enter = runtime.enter();
         service.start(shutdown.clone()).unwrap();
     }
-    std::thread::sleep(Duration::from_millis(400));
+    // Run until the slow group has sampled a few times, not for a fixed time: a loaded machine
+    // runs the service late.
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while slow_count.load(Ordering::SeqCst) < 3 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the service never ran"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
     shutdown.trigger();
     service.stop();
 

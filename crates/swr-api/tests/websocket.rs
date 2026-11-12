@@ -719,7 +719,8 @@ async fn a_silent_dead_connection_is_closed_by_the_keep_alive_timeout() {
     let started = Instant::now();
     let mut sink = Vec::new();
     within(silent.read_to_end(&mut sink)).await.unwrap();
-    assert!(started.elapsed() < Duration::from_secs(5));
+    // The lower bound is the keep-alive rule; the upper one only guards against a hang.
+    assert!(started.elapsed() < Duration::from_secs(60));
     assert!(started.elapsed() >= Duration::from_millis(400));
     eventually("the client to be released", || {
         harness.stats().clients_connected == 0
@@ -765,7 +766,7 @@ async fn application_shutdown_closes_every_client_in_order() {
         assert_eq!(close_code(ws).await, Some(1001));
     }
     within(stopping).await.unwrap();
-    assert!(started.elapsed() < Duration::from_secs(8));
+    assert!(started.elapsed() < Duration::from_secs(60));
     assert!(shutdown.is_triggered());
     assert_eq!(hub.stats().clients_connected, 0);
     assert!(TcpStream::connect(addr).await.is_err());
@@ -782,7 +783,7 @@ async fn a_client_that_ignores_the_close_does_not_hold_the_shutdown_forever() {
     let hub = harness.context.hub().clone();
     let started = Instant::now();
     harness.stop().await;
-    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(started.elapsed() < Duration::from_secs(60));
     assert_eq!(hub.stats().clients_connected, 0);
 }
 

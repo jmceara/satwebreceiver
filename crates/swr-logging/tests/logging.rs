@@ -11,7 +11,9 @@ use tracing::Level;
 use tracing::subscriber::with_default;
 use tracing_subscriber::layer::SubscriberExt;
 
-const TIMEOUT: Duration = Duration::from_secs(5);
+/// How long a shutdown may take to flush: returns as soon as it is done, so this only has to
+/// survive a loaded machine.
+const TIMEOUT: Duration = Duration::from_secs(60);
 
 fn quiet(directory: Option<std::path::PathBuf>) -> LogSettings {
     LogSettings {
@@ -193,7 +195,8 @@ fn full_writer_queue_never_blocks_and_counts_drops() {
             tracing::info!("burst");
         }
     });
-    assert!(started.elapsed() < Duration::from_secs(5));
+    // A producer that waited for the writer would wait for the disk, far beyond this guard.
+    assert!(started.elapsed() < Duration::from_secs(60));
     assert!(handle.dropped_entries() > 0);
     assert_eq!(handle.buffer().len(), 10);
     handle.shutdown(TIMEOUT);

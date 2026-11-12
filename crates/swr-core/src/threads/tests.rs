@@ -280,7 +280,8 @@ fn a_restart_that_succeeds_ends_finished_and_a_stop_cuts_the_backoff() {
     handle.stop();
     let info = handle.join_timeout(WAIT).unwrap();
     assert_eq!(info.state, ThreadState::Finished);
-    assert!(stopped_at.elapsed() < Duration::from_secs(5));
+    // The backoff is 60 s: a stop that waited for it would take that long.
+    assert!(stopped_at.elapsed() < Duration::from_secs(30));
 }
 
 #[test]

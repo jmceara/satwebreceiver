@@ -219,14 +219,15 @@ mod tests {
             name: "slow",
             log: Arc::clone(&log),
             fail_start: false,
-            stop_delay: Duration::from_secs(3),
+            stop_delay: Duration::from_secs(10),
         });
         let mut lifecycle = Lifecycle::new(vec![Probe::boxed("a", &log), slow]);
         lifecycle.start(&ShutdownSignal::new(), LONG).unwrap();
         let started = Instant::now();
         let outcome = lifecycle.stop(Duration::from_millis(200));
         assert_eq!(outcome, StopOutcome::TimedOut("slow"));
-        assert!(started.elapsed() < Duration::from_secs(2));
+        // Returned at the timeout, long before the service finished stopping.
+        assert!(started.elapsed() < Duration::from_secs(8));
     }
 
     #[test]

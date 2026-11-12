@@ -39,6 +39,8 @@ struct Rig {
     clock: ManualClock,
     installed: InstalledUnit,
     id: DeviceId,
+    /// Total time the manual clock was advanced by `tick`.
+    advanced: std::cell::Cell<Duration>,
 }
 
 impl Drop for Rig {
@@ -101,6 +103,7 @@ fn streaming(name: &str) -> Rig {
         )
         .unwrap();
     Rig {
+        advanced: std::cell::Cell::new(Duration::ZERO),
         manager,
         clock,
         installed,
@@ -129,8 +132,13 @@ impl Rig {
 
     /// One snapshot interval of the manual clock, then a moment for the worker to assess.
     fn tick(&self) {
+        let at = self.advanced.get() + Duration::from_secs(1);
+        self.advanced.set(at);
         self.clock.advance(Duration::from_secs(1));
-        thread::sleep(Duration::from_millis(60));
+        // The worker has assessed once it publishes a snapshot taken at the new time.
+        wait_until("the worker to assess", || {
+            self.manager.status(&self.id).is_some_and(|s| s.at >= at)
+        });
     }
 
     fn samples(&self) -> u64 {
