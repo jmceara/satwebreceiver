@@ -8,10 +8,11 @@ Pipeline Engine in [plugins-satellites.md](../requirements/plugins-satellites.md
 ## Purpose and state
 
 State `Not Implemented`: the crate holds the pipeline graph model and the definition validator (task 067),
-stage management with the engine catalog (task 069) and execution control (task 070): a built instance runs
-on worker threads under its supervisor. No pipeline is created by the application yet: the satellite
-integration (task 168) and the management interface (task 074) create them; states (071), error handling
-(072) and metrics (073) are added by their tasks ([owner table](../architecture/pipelines.md#crate-placement)).
+stage management with the engine catalog (task 069), execution control (task 070): a built instance runs
+on worker threads under its supervisor, and the pipeline and stage states (task 071). No pipeline is created
+by the application yet: the satellite integration (task 168) and the management interface (task 074) create
+them; error handling (072) and metrics (073) are added by their tasks
+([owner table](../architecture/pipelines.md#crate-placement)).
 
 ## Layer and allowed dependencies
 
@@ -200,17 +201,103 @@ The engine's own cost per block is within the noise of the feeder for merged sta
 for three links (parked threads woken per unit). At the largest profile rate (about 610 blocks per second)
 that is under 0.1 % of a core. Not yet measured on ARM64 (Phase 13).
 
+## States
+
+Task 071. `src/state.rs` (states, table, aggregation, the per-instance cell), `src/run/watch.rs` (warning
+conditions), `src/run/unbuildable.rs`; the supervisor of task 070 derives and applies them. Model and
+diagram: [pipelines.md](../architecture/pipelines.md#states).
+
+| Item | Meaning |
+|---|---|
+| `State` | `Available`, `Initializing`, `Running`, `Warning(Reason)`, `Stopped`, `Error(Reason)`, `NotImplemented(Reason)`, `Unsupported(Reason)`: `Warning` and `Error` cannot be built without a reason. `name()` is the exact standard name (`Not Implemented` with its space), `kind()`, `reason()`, `same_as` (equal but for the `since` of the reason), `to_standard()` (the `swr_core::StandardState`, reason code and key) |
+| `StateKind` | The state without its reason: `ALL`, `name()`, `severity()`, `successors()` (the transition table), `allows(next)` |
+| `Reason` | `code()` (machine-readable: `pipeline.*`, or a stage's own error code), `key()` (translation key of the message, `pipelines.reason.*`), `stage()`, `attempt()` (recovery, task 072), `since()` (when the condition began) |
+| `aggregate(own, stages)` | The pipeline state: the most severe of its own condition and its stages; on equal severity its own condition, then the first stage in execution order; a stage reason names the stage |
+| `Transition` | `pipeline`, `stage` (`None` for the pipeline), `sequence` (per instance, from 1, no gap), `previous`, `next` (its reason is the transition's), `time` |
+| `StateSnapshot`, `StageState` | The pipeline state with its `since`, and each stage's |
+| `Controller::state()`, `transitions()`, `refused_transitions()` | A consistent snapshot; the latest transitions, oldest first (bounded, `TRANSITION_HISTORY` 64); changes the table refused (0 unless the engine has a defect) |
+| `StateOptions { policy, events }`, `Pipeline::spawn_with` | The thresholds and the `EventBus<Transition>` of a pipeline; `spawn` uses the defaults and no bus |
+| `Pipelines::with_policy`, `Pipelines::events()` | The registry's thresholds (the composition root passes the profile's) and the bus every pipeline of the registry publishes on |
+| `StatePolicy { window, no_input, input_drops, lock_lost }`, `Hysteresis { raise_after, clear_after }` | Thresholds in sampling windows; `from_profile`, `Default` |
+| `Unbuildable` | `from_build_failure(pipeline, stages, &BuildFailure)` (`NotImplemented` → `Not Implemented`; `Unsupported` and `Contract` → `Unsupported`; the others → `Error` `pipelines.reason.buildFailed`; the failing stage takes the state, the others are `Available`), `from_definition_error` (`pipeline.unsupported_definition` → `Unsupported`, otherwise `Error`); `state()`, `execute(command)`: a start is refused with `CommandError::Unbuildable(state)` (`pipeline.not_implemented`, `pipeline.unsupported`, `pipeline.not_buildable`), a stop answers `AlreadyStopped`. No thread |
+
+**Writer and readers.** The supervisor thread is the only writer. It derives the states from its phase (idle,
+starting, running, stopped, failed) and the conditions, checks every change against the table, then applies
+and publishes them under the cell's lock (stage transitions first, in execution order, then the pipeline), so
+subscribers receive each transition exactly once and in order. Readers copy a snapshot under that lock; the
+data path never takes it. Publication on the bus never blocks (a slow subscriber loses its oldest events and
+is told, [swr-core](swr-core.md#event-bus)).
+
+**Derivation.**
+
+| Supervisor phase | Pipeline's own condition | Stages |
+|---|---|---|
+| Idle (created; source ended by itself) | `Available` | `Available` |
+| Starting (from the start command until the source has delivered a block) | `Initializing`, or `Warning` no input or input drops | `Initializing` |
+| Running | `Running`, or `Warning` no input or input drops | `Running`, or `Warning` lock lost |
+| Stopped (stop command) | `Stopped` | `Stopped` |
+| Failed | `Error`: `pipelines.reason.stageFailed` with the stage and the stage's error code; `pipelines.reason.startFailed` with the command's code (`pipeline.source_unavailable`, `pipeline.thread_unavailable`); `pipeline.stages_lost` | The failed stage `Error`, the others `Available` |
+
+**Warning conditions.** Sampled by the supervisor once per window, never per batch: the processing queue's
+counters (`QueueStats::offered`, `lost()`) and the status of each stage (`Stage::status`, contract 1.1,
+[swr-plugin](swr-plugin.md#stage-contract)). At each window the supervisor raises a sample request (one
+atomic); at their next batch boundary the units copy each stage's status and counters into per-stage atomics
+(one atomic load per batch otherwise, no lock, no allocation), and copy them a last time when they end. A
+condition enters after `raise_after` windows in a row and leaves after `clear_after` windows without it.
+
+| Condition | Measured as | Reason | Applies |
+|---|---|---|---|
+| No input | No block offered to the processing queue during a window | `pipeline.no_input`, `pipelines.reason.noInput` | Starting and running |
+| Input drops | Blocks dropped at the processing queue during a window | `pipeline.input_drops`, `pipelines.reason.inputDrops` | Starting and running |
+| Lock lost | A stage reports `StageStatus::LockLost` | `pipeline.lock_lost`, `pipelines.reason.lockLost`, the stage named | Running |
+
+| Profile | Window | No input (raise / clear) | Input drops | Lock lost |
+|---|---|---|---|---|
+| Raspberry Pi 3 | 1 s | 3 / 2 (3 s) | 5 / 10 | 2 / 3 |
+| Raspberry Pi 4, 5, Linux and Windows computers (`Default`) | 500 ms | 6 / 2 (3 s) | 6 / 10 | 2 / 4 |
+
+The thresholds are passed by the caller (`StatePolicy` fields); the composition root uses the profile's.
+Exposing them in the configuration file belongs to the start-up configuration of task 074.
+
+**Log.** `crates/app/src/pipelines.rs`: `PipelineService` subscribes to the registry's bus when it is created
+and logs each transition in the `Pipeline` category from a task of the runtime (`pipeline <id>: <previous> ->
+<next>` with the reason's code; `Warning` as a warning, `Error` as an error, other pipeline transitions as
+information, stage transitions at debug level; lost events are reported). Nothing is logged from the data
+path.
+
+**Interface.** The translation keys `pipelines.reason.*` are defined here; their texts in the locale files
+come with the screen of task 074.
+
 ## Errors
 
 `ERROR_CODES`: the two definition codes and the issue codes above, the build and parameter codes of task
 069, and the execution codes of task 070 (`pipeline.output_stalled`, `pipeline.busy`, `pipeline.closed`,
 `pipeline.command_timeout`, `pipeline.source_unavailable`, `pipeline.thread_unavailable`,
 `pipeline.still_stopping`, `pipeline.stages_lost`, `pipeline.sink_missing`, `pipeline.plan_mismatch`,
-`pipeline.source_in_use`), checked unique across the workspace by `crates/app/tests/error_codes.rs`.
+`pipeline.source_in_use`), the state codes of task 071 (`pipeline.no_input`, `pipeline.input_drops`,
+`pipeline.lock_lost`, `pipeline.illegal_transition`, `pipeline.not_implemented`, `pipeline.unsupported`,
+`pipeline.not_buildable`), checked unique across the workspace by `crates/app/tests/error_codes.rs`.
 
 ## Tests
 
-`cargo test -p swr-pipeline`. Unit tests: identifiers, descriptor, codes namespaced.
+`cargo test -p swr-pipeline`. Unit tests: identifiers, descriptor, codes namespaced; states (names equal to
+`swr_core::StandardState`'s; the cell applies every allowed transition and refuses every other one leaving the
+snapshot, the history and the stages unchanged; a refused stage change changes nothing; a new reason is a
+`Warning` → `Warning` transition, a new `since` is not; the history is bounded); warning conditions
+(hysteresis enters and leaves after the configured streaks; an alternating signal never flaps; no input and
+drops measured on the source counters; a lost lock; every profile's defaults within limits).
+`tests/states.rs` (task 071): the eight names character by character; every one of the 64 pairs against the
+documented table; aggregation for each class of own and stage state (most severe, own condition first on a
+tie, the stage named); a test pipeline shows `Available` when created, `Initializing` then `Warning` no input
+without data, `Running` with data, `Warning` naming the stage when it loses its lock and `Running` when it
+gets it back, `Stopped` on command; a failed stage gives `Error` naming the stage, and a manual start leaves
+it; a source that cannot open gives `Error` with `pipeline.source_unavailable`; sustained drops raise
+`Warning` input drops; every transition reaches a bus subscriber exactly once, in order, numbered without a
+gap, identical to the history, each one starting where the previous ended; a missing stage kind gives
+`Not Implemented` naming the stage and an unexecutable shape `Unsupported`, both refusing to start; property
+test (16 cases): random starts, stops, restarts, feeding, lock reports and source closures never produce a
+refused or undefined state, every `Warning` or `Error` has a code and a key, and the published chain is
+consistent.
 `tests/stage_management.rs`: a catalog chain built in one call with its inventory and every descriptor
 valid; a failure at the third stage leaves no stage alive (live counter); missing factory
 (`not_implemented`), requirement above the profile (`unsupported`), contract mismatch, port mismatch and a

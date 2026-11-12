@@ -22,7 +22,9 @@ pub struct ContractVersion {
 }
 
 /// The stage contract this crate defines.
-pub const STAGE_CONTRACT: ContractVersion = ContractVersion { major: 1, minor: 0 };
+/// Version 1.1 added [`Stage::status`] with a default (task 071): a stage built against 1.0 keeps
+/// working unchanged.
+pub const STAGE_CONTRACT: ContractVersion = ContractVersion { major: 1, minor: 1 };
 
 /// Why a stage's contract version is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -246,6 +248,18 @@ pub struct StageCounters {
     pub data_errors: u64,
 }
 
+/// The condition a stage reports about its signal (contract 1.1), read by the engine at a low rate
+/// to derive the stage's state (task 071). Only measured conditions: never an estimate.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum StageStatus {
+    /// Nothing to report (also every stage without a notion of lock).
+    #[default]
+    Nominal,
+    /// The stage tracks a signal (carrier, symbol timing, frame sync) and has lost it.
+    LockLost,
+}
+
 /// Where a stage writes its outputs: a bounded list of produced units and a list of spare units
 /// the engine recycles, so that steady state allocates nothing. Allocated once by the engine.
 #[derive(Debug)]
@@ -342,6 +356,12 @@ pub trait Stage: Send {
 
     /// Counters since construction or the last reset.
     fn counters(&self) -> StageCounters;
+
+    /// The condition of the stage (contract 1.1). Called by the engine at a low rate, at a batch
+    /// boundary, never per unit; cheap and without side effect. The default reports nothing.
+    fn status(&self) -> StageStatus {
+        StageStatus::Nominal
+    }
 }
 
 #[cfg(test)]

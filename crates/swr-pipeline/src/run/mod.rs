@@ -9,7 +9,9 @@ mod link;
 mod placement;
 mod registry;
 mod supervisor;
+mod unbuildable;
 mod unit;
+mod watch;
 
 use std::fmt;
 use std::time::Duration;
@@ -19,7 +21,9 @@ use swr_plugin::StageError;
 
 pub use placement::{ExecutionPlan, Placement, PlacementPolicy, UnitPlan};
 pub use registry::{Pipelines, SourceFactory};
-pub use supervisor::{Controller, Pipeline, Ticket};
+pub use supervisor::{Controller, Pipeline, StateOptions, Ticket};
+pub use unbuildable::Unbuildable;
+pub use watch::{Hysteresis, StatePolicy};
 
 /// Default drain deadline of a stop.
 pub const DEFAULT_STOP_DEADLINE: Duration = Duration::from_secs(5);
@@ -141,6 +145,8 @@ pub enum CommandError {
     /// A unit of a previous run ended without handing its stages back (it panicked): the
     /// instance must be built again.
     StagesLost,
+    /// The definition cannot be built on this version or machine; the state's reason says why.
+    Unbuildable(crate::state::State),
 }
 
 impl CommandError {
@@ -155,6 +161,11 @@ impl CommandError {
             Self::Thread(_) => "pipeline.thread_unavailable",
             Self::StillStopping => "pipeline.still_stopping",
             Self::StagesLost => "pipeline.stages_lost",
+            Self::Unbuildable(state) => match state.kind() {
+                crate::state::StateKind::NotImplemented => "pipeline.not_implemented",
+                crate::state::StateKind::Unsupported => "pipeline.unsupported",
+                _ => "pipeline.not_buildable",
+            },
         }
     }
 
@@ -167,6 +178,11 @@ impl CommandError {
             }
             Self::Closed => ErrorClass::Conflict,
             Self::Thread(_) | Self::StagesLost => ErrorClass::Internal,
+            Self::Unbuildable(state) => match state.kind() {
+                crate::state::StateKind::NotImplemented => ErrorClass::NotImplemented,
+                crate::state::StateKind::Unsupported => ErrorClass::Unsupported,
+                _ => ErrorClass::InvalidInput,
+            },
         }
     }
 }
@@ -181,6 +197,7 @@ impl fmt::Display for CommandError {
             Self::Thread(error) => write!(f, "a worker thread cannot be created: {error}"),
             Self::StillStopping => f.write_str("the previous run has not ended yet"),
             Self::StagesLost => f.write_str("the stages of a previous run were lost"),
+            Self::Unbuildable(state) => write!(f, "the pipeline cannot run: {state}"),
         }
     }
 }

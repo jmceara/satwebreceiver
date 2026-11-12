@@ -4,15 +4,25 @@
 //! each pipeline's source to a `processing` subscription of its device (queue sized by
 //! `processingQueueCapacity`, stream started when needed), and stops every pipeline in the shutdown
 //! sequence, after the acquisition (`docs/architecture/threading.md#shutdown-order`). Pipelines are
-//! created by the satellite integration (task 168) and the management interface (task 074).
+//! created by the satellite integration (task 168) and the management interface (task 074). The
+//! state transitions of every pipeline reach the log (`Pipeline` category, task 071).
 
 use std::sync::Arc;
 
 use swr_core::{
-    Parameter, PerformanceProfile, Service, ServiceError, ShutdownSignal, ThreadManager,
+    Parameter, PerformanceProfile, Service, ServiceError, ShutdownSignal, Subscription,
+    ThreadManager,
 };
 use swr_device::{ConnectionError, ConnectionManager, ConsumerClass, DeviceId, SubscriberSpec};
-use swr_pipeline::{CommandOutcome, DEFAULT_STOP_DEADLINE, Pipelines, SourceOpener};
+use swr_pipeline::{
+    CommandOutcome, DEFAULT_STOP_DEADLINE, Pipelines, SourceOpener, State, StatePolicy, Transition,
+};
+use tokio::runtime::Handle;
+use tokio::task::JoinHandle;
+
+/// State transitions waiting for the log; a few per start or stop, and the oldest is dropped when
+/// the log cannot keep up.
+const TRANSITION_QUEUE: usize = 64;
 
 /// Name of a pipeline's subscription in the acquisition status.
 pub const SUBSCRIBER: &str = "pipeline";
@@ -50,18 +60,73 @@ pub fn registry(
         threads,
         Arc::new(move |device: &str| source(connections.clone(), device.to_owned(), capacity)),
     )
+    .with_policy(StatePolicy::from_profile(profile))
 }
 
-/// Stops every pipeline at shutdown, each within [`DEFAULT_STOP_DEADLINE`], and logs how.
+/// Severity of the log entry of a transition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Severity {
+    /// A stage's transition.
+    Debug,
+    /// A pipeline's ordinary transition.
+    Info,
+    /// The pipeline entered `Warning`.
+    Warn,
+    /// The pipeline entered `Error`.
+    Error,
+}
+
+/// The severity and text of the log entry of a transition: the pipeline, the stage, both state
+/// names and the reason's code (never a payload).
+#[must_use]
+pub fn describe(transition: &Transition) -> (Severity, String) {
+    let severity = match (&transition.stage, &transition.next) {
+        (Some(_), _) => Severity::Debug,
+        (None, State::Warning(_)) => Severity::Warn,
+        (None, State::Error(_)) => Severity::Error,
+        (None, _) => Severity::Info,
+    };
+    let subject = match &transition.stage {
+        Some(stage) => format!("pipeline {} stage {stage}", transition.pipeline),
+        None => format!("pipeline {}", transition.pipeline),
+    };
+    let text = format!(
+        "{subject}: {} -> {}",
+        transition.previous.name(),
+        transition.next
+    );
+    (severity, text)
+}
+
+/// Logs the state transitions of every pipeline, and stops every pipeline at shutdown, each
+/// within [`DEFAULT_STOP_DEADLINE`], logging how.
 pub struct PipelineService {
     pipelines: Pipelines,
+    transitions: Option<Subscription<Transition>>,
+    task: Option<(Handle, JoinHandle<()>)>,
 }
 
 impl PipelineService {
-    /// A service over `pipelines`.
+    /// A service over `pipelines`; subscribes to their transitions at once, so none is missed.
     #[must_use]
     pub fn new(pipelines: Pipelines) -> Self {
-        Self { pipelines }
+        let transitions = Some(pipelines.events().subscribe(TRANSITION_QUEUE));
+        Self {
+            pipelines,
+            transitions,
+            task: None,
+        }
+    }
+}
+
+fn log_transition(transition: &Transition) {
+    let (severity, text) = describe(transition);
+    let code = transition.next.reason().map_or("", |r| r.code());
+    match severity {
+        Severity::Debug => swr_logging::pipeline!(debug, code, "{text}"),
+        Severity::Info => swr_logging::pipeline!(info, code, "{text}"),
+        Severity::Warn => swr_logging::pipeline!(warn, code, "{text}"),
+        Severity::Error => swr_logging::pipeline!(error, code, "{text}"),
     }
 }
 
@@ -70,11 +135,42 @@ impl Service for PipelineService {
         "pipelines"
     }
 
-    fn start(&mut self, _shutdown: ShutdownSignal) -> Result<(), ServiceError> {
+    fn start(&mut self, shutdown: ShutdownSignal) -> Result<(), ServiceError> {
+        let runtime = Handle::try_current()
+            .map_err(|_| ServiceError::new("the pipeline service must start inside the runtime"))?;
+        let transitions = self
+            .transitions
+            .take()
+            .ok_or_else(|| ServiceError::new("the pipeline service is already started"))?;
+        let task = runtime.spawn(async move {
+            loop {
+                tokio::select! {
+                    biased;
+                    () = shutdown.wait() => return,
+                    delivery = transitions.recv() => {
+                        let Some(delivery) = delivery else { return };
+                        if delivery.dropped > 0 {
+                            swr_logging::pipeline!(
+                                warn,
+                                dropped = delivery.dropped,
+                                "pipeline state transitions were not logged"
+                            );
+                        }
+                        log_transition(&delivery.event);
+                    }
+                }
+            }
+        });
+        self.task = Some((runtime, task));
         Ok(())
     }
 
     fn stop(&mut self) {
+        if let Some((runtime, task)) = self.task.take() {
+            runtime.block_on(async {
+                let _ = task.await;
+            });
+        }
         for (device, result) in self.pipelines.shutdown_all(DEFAULT_STOP_DEADLINE) {
             match result {
                 Ok(CommandOutcome::Stopped(report)) if report.graceful => swr_logging::pipeline!(
@@ -125,6 +221,37 @@ mod tests {
             EventBus::new(),
         );
         ConnectionManager::new(devices, ConnectionSettings::default(), None)
+    }
+
+    #[test]
+    fn a_transition_is_logged_with_its_severity_and_without_payload() {
+        let transition = |stage: Option<&str>, next: State| Transition {
+            pipeline: Arc::from("goes"),
+            stage: stage.map(Arc::from),
+            sequence: 1,
+            previous: State::Running,
+            next,
+            time: std::time::SystemTime::now(),
+        };
+        let reason = || swr_pipeline::Reason::new("pipeline.no_input", "pipelines.reason.noInput");
+        assert_eq!(
+            describe(&transition(None, State::Warning(reason()))),
+            (
+                Severity::Warn,
+                "pipeline goes: Running -> Warning: pipeline.no_input".to_owned()
+            )
+        );
+        assert_eq!(
+            describe(&transition(None, State::Error(reason()))).0,
+            Severity::Error
+        );
+        assert_eq!(
+            describe(&transition(None, State::Stopped)).0,
+            Severity::Info
+        );
+        let (severity, text) = describe(&transition(Some("sync"), State::Stopped));
+        assert_eq!(severity, Severity::Debug);
+        assert_eq!(text, "pipeline goes stage sync: Running -> Stopped");
     }
 
     #[test]

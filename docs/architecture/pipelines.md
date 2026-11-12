@@ -113,6 +113,56 @@ Another placement requires updating the table of [modules.md](modules.md) in the
    the sink. Past the stop deadline the stop is forced and what is discarded is counted. Restart is stop then
    start with the same definition and parameters.
 
+## States
+
+Task 071. A pipeline instance and each of its stages always show exactly one of the eight standard states
+of [../frontend/navigation.md](../frontend/navigation.md#standard-states), with these meanings:
+
+| State | Pipeline meaning |
+|---|---|
+| `Available` | Valid and ready, not started; also after a run whose source ended by itself |
+| `Initializing` | Start requested: source opened, stages reset, threads started, no block taken yet |
+| `Running` | Processing data (a block was taken from the source) |
+| `Warning` | Running (or initializing) with a condition that requires attention; reason mandatory |
+| `Stopped` | Stopped by an operator command only |
+| `Error` | Failed: a stage failed, or a start could not complete; reason mandatory |
+| `Not Implemented` | The definition names a stage kind that does not exist in this version (terminal) |
+| `Unsupported` | A requirement this machine does not meet, or a shape this contract version does not execute (terminal) |
+
+Transitions (the table in code, `StateKind::successors`, is tested against this diagram):
+
+```mermaid
+stateDiagram-v2
+    [*] --> Available
+    [*] --> NotImplemented
+    [*] --> Unsupported
+    Available --> Initializing : start
+    Stopped --> Initializing : start
+    Error --> Initializing : manual start
+    Initializing --> Running : first block taken
+    Initializing --> Warning : condition
+    Initializing --> Error : start failed
+    Initializing --> Stopped : stop
+    Initializing --> Available : source ended
+    Running --> Warning : condition
+    Running --> Error : stage failed
+    Running --> Stopped : stop
+    Running --> Available : source ended
+    Warning --> Running : condition cleared
+    Warning --> Warning : another reason
+    Warning --> Error : stage failed
+    Warning --> Stopped : stop
+    Warning --> Available : source ended
+```
+
+`Not Implemented` and `Unsupported` are created as such and never left: every start is refused with the
+reason. Any other change is refused by the table, counted, and never shown. The pipeline state is the most
+severe of its own condition and its stages' states (severity, low to high: `Available`, `Stopped`, `Running`,
+`Initializing`, `Warning`, `Error`, `Not Implemented`, `Unsupported`); a stage's reason names the stage.
+Warning conditions are measured, never estimated: no block offered by the source, sustained drops at the
+processing queue, a stage reporting the loss of its lock. Details and thresholds:
+[../modules/swr-pipeline.md](../modules/swr-pipeline.md#states).
+
 ## Extension points
 
 Kept open, not implemented ([../requirements/future.md](../requirements/future.md)):

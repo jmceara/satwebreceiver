@@ -12,6 +12,7 @@ use swr_core::{IqBlock, PopTimeoutError, Receiver, StopToken, Unit};
 use swr_plugin::{Outcome, Output, StageError};
 
 use super::link::{LinkRx, LinkTx, Sent, WAIT_SLICE};
+use super::watch::StageProbe;
 use super::{Fault, ProductSink};
 use crate::build::{Applied, BuiltStage};
 
@@ -29,6 +30,11 @@ pub(crate) const OUTPUT_STALLED: StageError = StageError {
 /// the end of a unit only.
 #[derive(Debug, Default)]
 pub(crate) struct RunControl {
+    /// Raised by the supervisor once per sampling window: at their next batch boundary the
+    /// units copy the status and counters of their stages into `probes` (task 071).
+    sample_request: AtomicU64,
+    /// One per stage of the instance, in execution order.
+    probes: Box<[StageProbe]>,
     /// Stop taking blocks from the source (graceful stop).
     intake_stopped: AtomicBool,
     /// Stop now: process nothing more, discard and count what is held.
@@ -44,6 +50,24 @@ pub(crate) struct RunControl {
 }
 
 impl RunControl {
+    /// The control of a run over `stages` stages.
+    pub(crate) fn new(stages: usize) -> Self {
+        Self {
+            probes: (0..stages).map(|_| StageProbe::default()).collect(),
+            ..Self::default()
+        }
+    }
+
+    /// Asks the units for a sample of their stages.
+    pub(crate) fn request_sample(&self) {
+        self.sample_request.fetch_add(1, Ordering::Release);
+    }
+
+    /// The last sample of each stage.
+    pub(crate) fn probes(&self) -> &[StageProbe] {
+        &self.probes
+    }
+
     pub(crate) fn stop_intake(&self) {
         self.intake_stopped.store(true, Ordering::Release);
     }
@@ -165,6 +189,10 @@ pub(crate) struct ExecutionUnit {
     /// A gap of the processing queue to mark on the next unit the first stage writes.
     gap: bool,
     applied: Applied,
+    /// Index of its first stage in the instance (its probes).
+    first: usize,
+    /// The last sample request served.
+    sampled: u64,
 }
 
 impl ExecutionUnit {
@@ -177,6 +205,7 @@ impl ExecutionUnit {
         exit: Exit,
         link_capacity: Option<usize>,
         control: Arc<RunControl>,
+        first: usize,
     ) -> Self {
         let last = stages.len().saturating_sub(1);
         let mut outputs = Vec::with_capacity(stages.len());
@@ -200,6 +229,8 @@ impl ExecutionUnit {
             control,
             gap: false,
             applied: Applied::default(),
+            first,
+            sampled: 0,
         }
     }
 
@@ -210,6 +241,11 @@ impl ExecutionUnit {
             && let Flow::Fatal(index, error) = self.flush(stop)
         {
             self.fail(index, error);
+        }
+        // A last sample: the counters of the run as it ended.
+        let probes = self.control.probes.get(self.first..).unwrap_or_default();
+        for (stage, probe) in self.stages.iter().zip(probes) {
+            probe.store(stage.stage().status(), stage.stage().counters());
         }
         // Whatever is still queued for this unit will never be processed.
         match self.input.take() {
@@ -306,8 +342,17 @@ impl ExecutionUnit {
         }
     }
 
-    /// Batch boundary: parameter changes, units given back by the next unit.
+    /// Batch boundary: parameter changes, units given back by the next unit, a sample of the
+    /// stages when the supervisor asked for one (one atomic load otherwise).
     fn boundary(&mut self) {
+        let request = self.control.sample_request.load(Ordering::Acquire);
+        if request != self.sampled {
+            self.sampled = request;
+            let probes = self.control.probes.get(self.first..).unwrap_or_default();
+            for (stage, probe) in self.stages.iter().zip(probes) {
+                probe.store(stage.stage().status(), stage.stage().counters());
+            }
+        }
         for stage in &mut self.stages {
             stage.apply_pending(&mut self.applied);
         }

@@ -8,14 +8,16 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use swr_core::ThreadManager;
+use swr_core::{EventBus, ThreadManager};
 
 use super::placement::ExecutionPlan;
-use super::supervisor::{Controller, Pipeline};
+use super::supervisor::{Controller, Pipeline, StateOptions};
+use super::watch::StatePolicy;
 use super::{
     CommandError, CommandOutcome, PipelineIo, ProductSink, RunObserver, SetupError, SourceOpener,
 };
 use crate::build::Instance;
+use crate::state::Transition;
 
 /// Gives the source opener of a device (its identifier): a processing subscription of the
 /// connection manager, created by the composition root.
@@ -31,6 +33,8 @@ pub struct Pipelines {
     inner: Arc<Mutex<BTreeMap<String, Pipeline>>>,
     threads: ThreadManager,
     sources: SourceFactory,
+    policy: StatePolicy,
+    events: EventBus<Transition>,
 }
 
 impl std::fmt::Debug for Pipelines {
@@ -40,14 +44,31 @@ impl std::fmt::Debug for Pipelines {
 }
 
 impl Pipelines {
-    /// No pipeline; threads created through `threads`, sources opened through `sources`.
+    /// No pipeline; threads created through `threads`, sources opened through `sources`; the
+    /// default state thresholds.
     #[must_use]
     pub fn new(threads: ThreadManager, sources: SourceFactory) -> Self {
         Self {
             inner: Arc::new(Mutex::new(BTreeMap::new())),
             threads,
             sources,
+            policy: StatePolicy::default(),
+            events: EventBus::new(),
         }
+    }
+
+    /// The same registry with the state thresholds `policy` for the pipelines created next.
+    #[must_use]
+    pub fn with_policy(mut self, policy: StatePolicy) -> Self {
+        self.policy = policy;
+        self
+    }
+
+    /// The bus on which every pipeline of the registry publishes its state transitions (task
+    /// 071): the log and the Web API subscribe to it.
+    #[must_use]
+    pub fn events(&self) -> EventBus<Transition> {
+        self.events.clone()
     }
 
     /// Puts `instance` under a supervisor fed by `device`; nothing runs until `Start`.
@@ -72,7 +93,11 @@ impl Pipelines {
             sink,
             observer,
         };
-        let pipeline = Pipeline::spawn(instance, plan, io, &self.threads)?;
+        let states = StateOptions {
+            policy: self.policy,
+            events: Some(self.events.clone()),
+        };
+        let pipeline = Pipeline::spawn_with(instance, plan, io, &self.threads, states)?;
         let controller = pipeline.controller();
         pipelines.insert(device.to_owned(), pipeline);
         Ok(controller)

@@ -25,7 +25,7 @@ pub use pipeline::{
 pub use stage::{
     ContractMismatch, ContractVersion, Outcome, Output, ParameterError, ParameterValue,
     PortAttributes, PortMismatch, PortSpec, STAGE_CONTRACT, Stage, StageCounters, StageError,
-    StageInfo, check_contract, compatible, unit_kind,
+    StageInfo, StageStatus, check_contract, compatible, unit_kind,
 };
 
 use swr_core::{ModuleDescriptor, StandardState};

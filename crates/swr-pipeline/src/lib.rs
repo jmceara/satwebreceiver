@@ -15,6 +15,7 @@ mod error;
 mod graph;
 mod ident;
 mod run;
+mod state;
 mod validate;
 
 pub use build::{
@@ -26,9 +27,13 @@ pub use graph::{Link, Node, PipelineGraph, Port, Stage};
 pub use ident::{Identifier, MAX_IDENTIFIER_LEN};
 pub use run::{
     COMMAND_QUEUE, Command, CommandError, CommandOutcome, Controller, DEFAULT_STOP_DEADLINE,
-    ExecutionPlan, Fault, Pipeline, PipelineIo, Pipelines, Placement, PlacementPolicy, ProductSink,
-    RunEvent, RunObserver, RunStatus, SetupError, SourceFactory, SourceOpener, StopReport, Ticket,
-    UnitPlan, UnitView,
+    ExecutionPlan, Fault, Hysteresis, Pipeline, PipelineIo, Pipelines, Placement, PlacementPolicy,
+    ProductSink, RunEvent, RunObserver, RunStatus, SetupError, SourceFactory, SourceOpener,
+    StateOptions, StatePolicy, StopReport, Ticket, Unbuildable, UnitPlan, UnitView,
+};
+pub use state::{
+    IllegalTransition, Reason, StageState, State, StateKind, StateSnapshot, TRANSITION_HISTORY,
+    Transition, aggregate, reasons,
 };
 pub use validate::{MAX_LINKS, MAX_NAME_CHARS, MAX_STAGES, validate};
 

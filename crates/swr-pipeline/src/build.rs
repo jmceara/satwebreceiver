@@ -262,6 +262,12 @@ impl BuiltStage {
         &self.id
     }
 
+    /// The stage, read only (the status and counters sampled by the engine, task 071).
+    #[must_use]
+    pub fn stage(&self) -> &dyn Stage {
+        self.stage.as_ref()
+    }
+
     /// The stage (the executor of task 070 drives it).
     pub fn stage_mut(&mut self) -> &mut dyn Stage {
         self.stage.as_mut()

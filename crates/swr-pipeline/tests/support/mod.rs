@@ -13,7 +13,7 @@
     clippy::cast_precision_loss
 )]
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -31,7 +31,7 @@ use swr_plugin::{
     BuildContext, BuildError, CONTRACT_VERSION, CapacityClass, DataKind, Endpoint, LinkCapacity,
     LinkDescriptor, Outcome, Output, ParameterDescriptor, ParameterError, ParameterSet,
     ParameterValue, PipelineDescriptor, PortAttributes, PortDescriptor, PortSpec, STAGE_CONTRACT,
-    Stage, StageCounters, StageDescriptor, StageFactory, StageInfo, Version,
+    Stage, StageCounters, StageDescriptor, StageFactory, StageInfo, StageStatus, Version,
 };
 
 /// Sample rate of the synthetic stream.
@@ -200,6 +200,66 @@ pub fn registry(delay: Duration, fatal_at: Option<u64>) -> StageRegistry {
                 u64::MAX,
                 fatal_at,
             ))
+        }))
+        .unwrap();
+    registry
+}
+
+/// Test stage: a complex pass-through whose status reports a lost lock while `locked` is false.
+pub struct LockStage {
+    inner: PassThrough,
+    info: StageInfo,
+    locked: Arc<AtomicBool>,
+}
+
+impl Stage for LockStage {
+    fn info(&self) -> &StageInfo {
+        &self.info
+    }
+
+    fn process(&mut self, input: &Unit, output: &mut Output) -> Outcome {
+        self.inner.process(input, output)
+    }
+
+    fn flush(&mut self, output: &mut Output) -> Outcome {
+        self.inner.flush(output)
+    }
+
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    fn apply(&mut self, name: &str, value: &ParameterValue) -> Result<(), ParameterError> {
+        self.inner.apply(name, value)
+    }
+
+    fn counters(&self) -> StageCounters {
+        self.inner.counters()
+    }
+
+    fn status(&self) -> StageStatus {
+        if self.locked.load(Ordering::Relaxed) {
+            StageStatus::Nominal
+        } else {
+            StageStatus::LockLost
+        }
+    }
+}
+
+/// [`registry`] plus `test.lock` (complex), whose lock follows `locked`.
+pub fn lock_registry(locked: &Arc<AtomicBool>) -> StageRegistry {
+    let mut registry = registry(Duration::ZERO, None);
+    let locked = Arc::clone(locked);
+    registry
+        .register(TestFactory::new("test.lock", move || {
+            let inner = PassThrough::new(DataKind::Complex, BLOCK * 4);
+            let mut info = inner.info().clone();
+            "test.lock".clone_into(&mut info.kind);
+            Box::new(LockStage {
+                inner,
+                info,
+                locked: Arc::clone(&locked),
+            })
         }))
         .unwrap();
     registry

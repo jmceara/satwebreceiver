@@ -61,6 +61,13 @@ pub const ERROR_CODES: &[&str] = &[
     "pipeline.sink_missing",
     "pipeline.plan_mismatch",
     "pipeline.source_in_use",
+    "pipeline.no_input",
+    "pipeline.input_drops",
+    "pipeline.lock_lost",
+    "pipeline.illegal_transition",
+    "pipeline.not_implemented",
+    "pipeline.unsupported",
+    "pipeline.not_buildable",
 ];
 
 /// Which identifier of a definition is invalid.
