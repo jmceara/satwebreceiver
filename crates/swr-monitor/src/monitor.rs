@@ -9,8 +9,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use swr_core::{
-    DegradationController, DegradationLevel, DegradationState, DegradationThresholds, LoadSignal,
-    Parameter, PerformanceProfile, Priority, Treatment,
+    DegradationChanged, DegradationController, DegradationLevel, DegradationState,
+    DegradationThresholds, EventBus, LoadInput, LoadSignal, Parameter, PerformanceProfile,
+    Priority, Subscription, Treatment,
 };
 use tokio::sync::Notify;
 
@@ -165,6 +166,8 @@ struct Shared {
     state: Mutex<State>,
     controller: Mutex<DegradationController>,
     degradation: DegradationState,
+    processing_load: LoadInput,
+    level_changes: EventBus<DegradationChanged>,
     changed: Notify,
 }
 
@@ -190,6 +193,8 @@ impl Monitor {
                 state: Mutex::new(State::default()),
                 controller: Mutex::new(controller),
                 degradation,
+                processing_load: LoadInput::new(),
+                level_changes: EventBus::new(),
                 changed: Notify::new(),
             }),
         }
@@ -201,10 +206,25 @@ impl Monitor {
         self.shared.settings
     }
 
-    /// The degradation state the monitor maintains from the CPU load; other consumers read it.
+    /// The degradation state the monitor maintains from the load signal; other consumers read
+    /// it.
     #[must_use]
     pub fn degradation_state(&self) -> DegradationState {
         self.shared.degradation.clone()
+    }
+
+    /// The input of the load signal for the fill of the processing queues: the composition root
+    /// hands it to the device manager, which measures it (task 059); the monitor reads it at
+    /// every sample.
+    #[must_use]
+    pub fn processing_load(&self) -> LoadInput {
+        self.shared.processing_load.clone()
+    }
+
+    /// Subscribes to the changes of the degradation level (bounded, lossy per subscriber).
+    #[must_use]
+    pub fn level_changes(&self, capacity: usize) -> Subscription<DegradationChanged> {
+        self.shared.level_changes.subscribe(capacity)
     }
 
     /// Registers a source. Modules call this at the composition root; nothing in the monitor
@@ -342,8 +362,8 @@ impl Monitor {
         }
     }
 
-    /// Feeds the CPU load and the memory in use, when sources provide them, to the degradation
-    /// controller.
+    /// Feeds the CPU load, the memory in use and the fill of the processing queues, when known,
+    /// to the degradation controller, and publishes a change of the level.
     fn apply_load(&self) {
         let (cpu, memory) = {
             let state = lock(&self.shared.state);
@@ -361,14 +381,21 @@ impl Monitor {
                 percent(MEMORY_LOAD_MEASUREMENT),
             )
         };
-        if cpu.is_none() && memory.is_none() {
-            return;
-        }
-        lock(&self.shared.controller).update(LoadSignal {
+        let signal = LoadSignal {
             cpu_percent: cpu,
             memory_used_percent: memory,
-            processing_queue_fill_percent: None,
-        });
+            processing_queue_fill_percent: self.shared.processing_load.get(),
+        };
+        if signal.load_percent().is_none() {
+            return;
+        }
+        let from = self.shared.degradation.current();
+        let to = lock(&self.shared.controller).update(signal);
+        if to != from {
+            self.shared
+                .level_changes
+                .publish(DegradationChanged { from, to, signal });
+        }
     }
 
     /// The latest value of every measurement.

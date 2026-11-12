@@ -13,18 +13,27 @@
 //!   it later, so no memory is freed on the acquisition thread.
 //! - The outputs vector is allocated with the subscriber limit as capacity: adopting an output
 //!   never grows it.
+//! - **Backpressure** (task 059): each output carries a gate whose stride the device worker sets
+//!   from the degradation level and the subscriber's class; the acquisition thread offers a block
+//!   to a gated output only every `stride` blocks and counts the others as skipped (one atomic
+//!   load and one increment). The worker also feeds each subscriber's overload window at every
+//!   snapshot ([`Hub::assess`]).
 //!
 //! Lock order on the control side: `control`, then `outputs`, then `handover`/`retired`. The
 //! acquisition thread takes `outputs` only when it starts and ends, never per block.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use swr_core::{
-    IqBlock, OverflowPolicy, Pushed, QueueError, QueueMonitor, Receiver, Sender, bounded,
+    DegradationLevel, IqBlock, OverflowPolicy, Pushed, QueueError, QueueMonitor, Receiver, Sender,
+    StandardState, StateReason, bounded,
 };
 
-use super::{SubscriberSpec, SubscriberStatus};
+use super::overload::OverloadWindow;
+use super::{ConsumerClass, SubscriberSpec, SubscriberStatus};
+use crate::error::CONSUMER_OVERLOADED_CODE;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -41,18 +50,57 @@ pub(crate) enum AttachError {
     Closed,
 }
 
+/// The rate gate of one output, shared by the worker (sets the stride) and the acquisition thread
+/// (reads it, counts the skipped blocks).
+#[derive(Debug)]
+struct Gate {
+    stride: AtomicU32,
+    skipped: AtomicU64,
+}
+
+impl Gate {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            stride: AtomicU32::new(1),
+            skipped: AtomicU64::new(0),
+        })
+    }
+}
+
+/// One output as the acquisition thread holds it.
+#[derive(Debug)]
+pub(crate) struct Output {
+    sender: Sender<IqBlock>,
+    gate: Arc<Gate>,
+    /// Blocks seen since the output was attached (for the stride).
+    seen: u32,
+}
+
 #[derive(Debug)]
 struct Entry {
     name: Arc<str>,
+    class: ConsumerClass,
     monitor: QueueMonitor<IqBlock>,
+    gate: Arc<Gate>,
+    window: OverloadWindow,
 }
 
 /// What the acquisition thread holds while it runs.
 #[derive(Debug)]
 pub(crate) struct Outputs {
-    senders: Vec<Sender<IqBlock>>,
-    handover: Receiver<Sender<IqBlock>>,
-    retire: Sender<Sender<IqBlock>>,
+    senders: Vec<Output>,
+    handover: Receiver<Output>,
+    retire: Sender<Output>,
+}
+
+/// What the worker learned at one assessment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Assessment {
+    /// The load of the most loaded processing subscriber, percent; `None` without one.
+    pub(crate) processing_load: Option<u8>,
+    /// Whether a subscriber whose losses are reception data loss (processing, recording) lost
+    /// blocks within the window.
+    pub(crate) lossless_dropping: bool,
 }
 
 /// Counts of one publication.
@@ -62,6 +110,8 @@ pub(crate) struct Published {
     pub(crate) queued: usize,
     /// Subscribers that lost a block (this one or their oldest).
     pub(crate) lost: usize,
+    /// Subscribers that were not offered the block (degraded rate).
+    pub(crate) skipped: usize,
 }
 
 impl Outputs {
@@ -73,22 +123,22 @@ impl Outputs {
         }
     }
 
-    fn add(&mut self, sender: Sender<IqBlock>) {
+    fn add(&mut self, output: Output) {
         if self.senders.len() == self.senders.capacity() {
             self.remove_closed();
         }
         if self.senders.len() < self.senders.capacity() {
-            self.senders.push(sender);
+            self.senders.push(output);
         } else {
             // Unreachable while the control side keeps the limit; refused rather than grown.
-            self.retire_one(sender);
+            self.retire_one(output);
         }
     }
 
     fn remove_closed(&mut self) {
         let mut index = 0;
         while index < self.senders.len() {
-            if self.senders[index].is_closed() {
+            if self.senders[index].sender.is_closed() {
                 let sender = self.senders.swap_remove(index);
                 self.retire_one(sender);
             } else {
@@ -97,20 +147,31 @@ impl Outputs {
         }
     }
 
-    fn retire_one(&mut self, sender: Sender<IqBlock>) {
+    fn retire_one(&mut self, output: Output) {
         // The retire queue has the limit as capacity; if the control side has not collected it,
         // the end is dropped here (the queue's memory is kept alive by its monitor anyway).
-        if let Pushed::Rejected(sender) = self.retire.push(sender) {
-            drop(sender);
+        if let Pushed::Rejected(output) = self.retire.push(output) {
+            drop(output);
         }
     }
 
-    /// Offers the block to every subscriber; never blocks. A closed output is removed.
+    /// Offers the block to every subscriber whose gate lets it through; never blocks. A closed
+    /// output is removed.
     pub(crate) fn publish(&mut self, block: &IqBlock) -> Published {
         let mut outcome = Published::default();
         let mut index = 0;
         while index < self.senders.len() {
-            match self.senders[index].push(block.clone()) {
+            let output = &mut self.senders[index];
+            let stride = output.gate.stride.load(Ordering::Relaxed).max(1);
+            let turn = output.seen % stride;
+            output.seen = output.seen.wrapping_add(1);
+            if turn != 0 && !output.sender.is_closed() {
+                output.gate.skipped.fetch_add(1, Ordering::Relaxed);
+                outcome.skipped += 1;
+                index += 1;
+                continue;
+            }
+            match output.sender.push(block.clone()) {
                 Pushed::Accepted => outcome.queued += 1,
                 Pushed::DroppedOldest => {
                     outcome.queued += 1;
@@ -142,13 +203,14 @@ pub(crate) struct Hub {
     control: Mutex<Vec<Entry>>,
     /// `None` while an acquisition thread holds them.
     outputs: Mutex<Option<Outputs>>,
-    handover: Mutex<Sender<Sender<IqBlock>>>,
-    retired: Mutex<Receiver<Sender<IqBlock>>>,
+    handover: Mutex<Sender<Output>>,
+    retired: Mutex<Receiver<Output>>,
     closed: AtomicBool,
+    window: Duration,
 }
 
 impl Hub {
-    pub(crate) fn new(limit: usize) -> Self {
+    pub(crate) fn new(limit: usize, window: Duration) -> Self {
         let limit = limit.max(1);
         // Capacities are at least 1: construction cannot fail.
         let (handover_tx, handover_rx) = bounded(limit, OverflowPolicy::Reject)
@@ -166,6 +228,7 @@ impl Hub {
             handover: Mutex::new(handover_tx),
             retired: Mutex::new(retire_rx),
             closed: AtomicBool::new(false),
+            window,
         }
     }
 
@@ -190,15 +253,24 @@ impl Hub {
         let (sender, receiver) = bounded(spec.capacity, policy).map_err(|e| match e {
             QueueError::InvalidCapacity => AttachError::InvalidCapacity,
         })?;
+        let gate = Gate::new();
         control.push(Entry {
             name: Arc::from(spec.name.as_str()),
+            class: spec.class,
             monitor: sender.monitor(),
+            gate: Arc::clone(&gate),
+            window: OverloadWindow::new(self.window),
         });
+        let output = Output {
+            sender,
+            gate,
+            seen: 0,
+        };
         let mut outputs = lock(&self.outputs);
         if let Some(outputs) = outputs.as_mut() {
             outputs.adopt();
-            outputs.add(sender);
-        } else if let Pushed::Rejected(_) = lock(&self.handover).push(sender) {
+            outputs.add(output);
+        } else if let Pushed::Rejected(_) = lock(&self.handover).push(output) {
             control.pop();
             return Err(AttachError::Limit(self.limit));
         }
@@ -222,11 +294,51 @@ impl Hub {
         control.retain(|entry| !entry.monitor.is_closed());
         control
             .iter()
-            .map(|entry| SubscriberStatus {
-                name: entry.name.to_string(),
-                queue: entry.monitor.stats(),
+            .map(|entry| {
+                let overloaded = entry.window.dropping() && entry.class.is_lossless();
+                SubscriberStatus {
+                    name: entry.name.to_string(),
+                    class: entry.class,
+                    queue: entry.monitor.stats(),
+                    skipped: entry.gate.skipped.load(Ordering::Relaxed),
+                    stride: entry.gate.stride.load(Ordering::Relaxed).max(1),
+                    load_percent: entry.window.load(),
+                    state: if overloaded {
+                        StandardState::Warning(StateReason::new(
+                            CONSUMER_OVERLOADED_CODE,
+                            "The consumer cannot keep up: blocks of received data are dropped.",
+                        ))
+                    } else {
+                        StandardState::Running
+                    },
+                }
             })
             .collect()
+    }
+
+    /// The worker's periodic assessment (off the acquisition thread): feeds each subscriber's
+    /// overload window with its queue counters at `now`, sets each gate's stride from `level`
+    /// (`None`: no degradation state bound, every stride 1) and returns the load of the
+    /// processing subscribers.
+    pub(crate) fn assess(&self, now: Duration, level: Option<DegradationLevel>) -> Assessment {
+        let mut control = lock(&self.control);
+        self.collect();
+        control.retain(|entry| !entry.monitor.is_closed());
+        let mut assessment = Assessment::default();
+        for entry in control.iter_mut() {
+            entry.window.observe(now, &entry.monitor.stats());
+            let stride = level.map_or(1, |level| {
+                entry.class.stride(level.treatment(entry.class.priority()))
+            });
+            entry.gate.stride.store(stride, Ordering::Relaxed);
+            if entry.class.counts_toward_load() {
+                assessment.processing_load = assessment.processing_load.max(entry.window.load());
+            }
+            if entry.class.is_lossless() && entry.window.dropping() {
+                assessment.lossless_dropping = true;
+            }
+        }
+        assessment
     }
 
     /// The outputs, for the acquisition thread that starts; `None` when the device was released
@@ -259,8 +371,8 @@ impl Hub {
         let outputs = lock(&self.outputs).take();
         if let Some(mut outputs) = outputs {
             outputs.adopt();
-            for sender in &outputs.senders {
-                sender.close();
+            for output in &outputs.senders {
+                output.sender.close();
             }
         }
         // Hand-overs still queued are dropped with the outputs' receiver: their subscribers see
@@ -286,12 +398,16 @@ mod tests {
     }
 
     fn spec(name: &str, capacity: usize) -> SubscriberSpec {
-        SubscriberSpec::new(name, capacity, OverflowPolicy::DropNewest)
+        SubscriberSpec::new(name, ConsumerClass::Processing, capacity)
+    }
+
+    fn hub(limit: usize) -> Hub {
+        Hub::new(limit, Duration::from_secs(5))
     }
 
     #[test]
     fn subscribers_attach_while_idle_and_while_running() {
-        let hub = Hub::new(4);
+        let hub = hub(4);
         let pool = BlockPool::<Cs16>::new(16, 4).unwrap_or_else(|_| unreachable!());
         let mut early = hub
             .attach(&spec("early", 4))
@@ -315,7 +431,7 @@ mod tests {
 
     #[test]
     fn a_detached_subscriber_is_removed_and_its_blocks_return_to_the_pool() {
-        let hub = Hub::new(2);
+        let hub = hub(2);
         let pool = BlockPool::<Cs16>::new(8, 4).unwrap_or_else(|_| unreachable!());
         let kept = hub
             .attach(&spec("kept", 8))
@@ -340,7 +456,7 @@ mod tests {
 
     #[test]
     fn the_limit_and_the_capacity_are_checked() {
-        let hub = Hub::new(1);
+        let hub = hub(1);
         let first = hub.attach(&spec("a", 1)).unwrap_or_else(|_| unreachable!());
         assert_eq!(hub.attach(&spec("b", 1)).err(), Some(AttachError::Limit(1)));
         drop(first);
@@ -353,7 +469,7 @@ mod tests {
 
     #[test]
     fn closing_ends_every_subscriber_and_refuses_new_ones() {
-        let hub = Hub::new(2);
+        let hub = hub(2);
         let pool = BlockPool::<Cs16>::new(4, 4).unwrap_or_else(|_| unreachable!());
         let mut rx = hub.attach(&spec("a", 2)).unwrap_or_else(|_| unreachable!());
         let mut outputs = hub.take_outputs().unwrap_or_else(|| unreachable!());

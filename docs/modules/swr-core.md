@@ -218,9 +218,12 @@ their sizing from the profile and keep no constant of their own.
 | `StorageLevel`, `StorageThresholdCrossed` | Task 033. The low-space notification published on an `EventBus<StorageThresholdCrossed>` when the used space of a volume crosses a threshold: mount point, level before and after, used percentage, available bytes; `worsened()` tells a rise from a recovery |
 | `LoadSignal` | CPU utilization, memory in use (task 032) and processing queue fill, in percent; the load is the highest known input |
 | `DegradationController`, `DegradationState`, `HYSTERESIS_PERCENT` | The controller turns signals into the level (rises at once, falls 5 points below the threshold) and stores it in the shared `DegradationState`, which consumers read with one atomic load |
+| `LoadInput` | Task 059. A load input measured outside the controller's owner, shared by cloning: `set(Option<u8>)` (capped at 100) and `get()`, one atomic operation each. The device manager writes the fill of its processing queues into it and the monitor reads it into `processing_queue_fill_percent` |
+| `DegradationChanged` | Task 059. `from`, `to` and the `LoadSignal` that caused a change of the level, published by the controller's owner (the monitor) |
 
-No load signal exists yet: the controller is created by the task that produces the first signal
-(monitoring, task 031); until then nothing reports a level.
+The controller is owned by the monitor (task 031), which feeds it CPU, memory and the processing load at
+every sample ([swr-monitor.md](swr-monitor.md#load-signal)); the backpressure policy of the reception path
+is in [data-flow.md](../architecture/data-flow.md#consumer-classes).
 
 ## Planned
 

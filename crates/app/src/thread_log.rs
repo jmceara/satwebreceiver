@@ -2,15 +2,21 @@
 
 //! Writes the events of the supervised threads (`swr_core::ThreadManager`, task 060) to the log:
 //! a priority the system refused (once per role), a panic, a failure, a restart, a thread that
-//! gave up. `swr-core` itself does not log; the composition root does it here.
+//! gave up; and the changes of the degradation level (task 059). `swr-core` and `swr-monitor` do
+//! not log; the composition root does it here.
 
-use swr_core::{Service, ServiceError, ShutdownSignal, Subscription, ThreadEvent, ThreadEventKind};
+use swr_core::{
+    DegradationChanged, DegradationLevel, Service, ServiceError, ShutdownSignal, Subscription,
+    ThreadEvent, ThreadEventKind,
+};
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
-/// Severity of a log entry for a thread event.
+/// Severity of a log entry for a thread event or a level change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
+    /// A return towards normal operation.
+    Info,
     /// Worth attention, the thread keeps running.
     Warn,
     /// The thread failed.
@@ -51,18 +57,45 @@ pub fn describe(event: &ThreadEvent) -> Option<(Severity, String)> {
     }
 }
 
-/// The service that logs the thread events.
+/// The severity and text of the log entry for a change of the degradation level: a rise is a
+/// warning, a return towards normal is information. The text names the levels and the inputs of
+/// the load signal.
+#[must_use]
+pub fn describe_level(change: DegradationChanged) -> (Severity, String) {
+    let input = |value: Option<u8>| value.map_or_else(|| "unknown".to_owned(), |v| format!("{v}%"));
+    let text = format!(
+        "degradation level {} -> {} (cpu {}, memory {}, processing queues {})",
+        change.from.name(),
+        change.to.name(),
+        input(change.signal.cpu_percent),
+        input(change.signal.memory_used_percent),
+        input(change.signal.processing_queue_fill_percent),
+    );
+    let severity = if change.to > change.from && change.to != DegradationLevel::Normal {
+        Severity::Warn
+    } else {
+        Severity::Info
+    };
+    (severity, text)
+}
+
+/// The service that logs the thread events and the degradation level changes.
 pub struct ThreadLog {
     subscription: Option<Subscription<ThreadEvent>>,
+    levels: Option<Subscription<DegradationChanged>>,
     task: Option<(Handle, JoinHandle<()>)>,
 }
 
 impl ThreadLog {
-    /// A service that logs what arrives on `subscription`.
+    /// A service that logs what arrives on `subscription` and on `levels`.
     #[must_use]
-    pub fn new(subscription: Subscription<ThreadEvent>) -> Self {
+    pub fn new(
+        subscription: Subscription<ThreadEvent>,
+        levels: Subscription<DegradationChanged>,
+    ) -> Self {
         Self {
             subscription: Some(subscription),
+            levels: Some(levels),
             task: None,
         }
     }
@@ -76,10 +109,10 @@ impl Service for ThreadLog {
     fn start(&mut self, shutdown: ShutdownSignal) -> Result<(), ServiceError> {
         let runtime = Handle::try_current()
             .map_err(|_| ServiceError::new("the thread log must start inside the runtime"))?;
-        let subscription = self
-            .subscription
-            .take()
-            .ok_or_else(|| ServiceError::new("the thread log is already started"))?;
+        let (Some(subscription), Some(levels)) = (self.subscription.take(), self.levels.take())
+        else {
+            return Err(ServiceError::new("the thread log is already started"));
+        };
         let task = runtime.spawn(async move {
             loop {
                 tokio::select! {
@@ -90,7 +123,17 @@ impl Service for ThreadLog {
                         match describe(&delivery.event) {
                             Some((Severity::Warn, text)) => swr_logging::system!(warn, "{text}"),
                             Some((Severity::Error, text)) => swr_logging::system!(error, "{text}"),
+                            Some((Severity::Info, text)) => swr_logging::system!(info, "{text}"),
                             None => {}
+                        }
+                    }
+                    delivery = levels.recv() => {
+                        let Some(delivery) = delivery else { return };
+                        match describe_level(delivery.event) {
+                            (Severity::Warn | Severity::Error, text) => {
+                                swr_logging::system!(warn, "{text}");
+                            }
+                            (Severity::Info, text) => swr_logging::system!(info, "{text}"),
                         }
                     }
                 }
@@ -125,6 +168,31 @@ mod tests {
             role: ThreadRole::Acquisition,
             kind,
         }
+    }
+
+    #[test]
+    fn a_rising_level_is_a_warning_and_a_recovery_is_information() {
+        use swr_core::LoadSignal;
+        let change = |from, to| DegradationChanged {
+            from,
+            to,
+            signal: LoadSignal {
+                cpu_percent: Some(35),
+                memory_used_percent: None,
+                processing_queue_fill_percent: Some(100),
+            },
+        };
+        let (severity, text) =
+            describe_level(change(DegradationLevel::Normal, DegradationLevel::Critical));
+        assert_eq!(severity, Severity::Warn);
+        assert_eq!(
+            text,
+            "degradation level normal -> critical (cpu 35%, memory unknown, processing queues 100%)"
+        );
+        assert_eq!(
+            describe_level(change(DegradationLevel::Critical, DegradationLevel::High)).0,
+            Severity::Info
+        );
     }
 
     #[test]

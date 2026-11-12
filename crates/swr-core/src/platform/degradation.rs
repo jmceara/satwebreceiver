@@ -210,6 +210,59 @@ impl LoadSignal {
     }
 }
 
+/// Marker of an unknown input in a [`LoadInput`].
+const UNKNOWN_LOAD: u8 = u8::MAX;
+
+/// A load input measured outside the controller's owner and handed to it: the fill of the most
+/// loaded processing queue, measured by the device manager from the acquisition counters (task
+/// 059) and read by the monitor into [`LoadSignal::processing_queue_fill_percent`]. Writing and
+/// reading are one atomic operation each. Cloning shares the input.
+#[derive(Debug, Clone)]
+pub struct LoadInput {
+    value: Arc<AtomicU8>,
+}
+
+impl Default for LoadInput {
+    fn default() -> Self {
+        Self {
+            value: Arc::new(AtomicU8::new(UNKNOWN_LOAD)),
+        }
+    }
+}
+
+impl LoadInput {
+    /// An input with no value yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the value, percent (above 100 is kept at 100), or `None` when unknown.
+    pub fn set(&self, percent: Option<u8>) {
+        let value = percent.map_or(UNKNOWN_LOAD, |p| p.min(100));
+        self.value.store(value, Ordering::Relaxed);
+    }
+
+    /// The value, or `None` when unknown.
+    #[must_use]
+    pub fn get(&self) -> Option<u8> {
+        let value = self.value.load(Ordering::Relaxed);
+        (value != UNKNOWN_LOAD).then_some(value)
+    }
+}
+
+/// A change of the degradation level, published by the controller's owner (the monitor) for the
+/// log and the interface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DegradationChanged {
+    /// The level before.
+    pub from: DegradationLevel,
+    /// The level now.
+    pub to: DegradationLevel,
+    /// The signal that caused the change.
+    pub signal: LoadSignal,
+}
+
 /// The current level, shared by the controller and every consumer. Reading it is one atomic
 /// load, allowed in every context.
 #[derive(Debug, Clone, Default)]
@@ -291,6 +344,19 @@ mod tests {
         high: 75,
         critical: 90,
     };
+
+    #[test]
+    fn a_load_input_is_unknown_until_set_and_is_capped() {
+        let input = LoadInput::new();
+        assert_eq!(input.get(), None);
+        let shared = input.clone();
+        shared.set(Some(42));
+        assert_eq!(input.get(), Some(42));
+        shared.set(Some(250));
+        assert_eq!(input.get(), Some(100));
+        shared.set(None);
+        assert_eq!(input.get(), None);
+    }
 
     fn cpu(percent: u8) -> LoadSignal {
         LoadSignal {

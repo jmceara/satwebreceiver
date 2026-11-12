@@ -31,6 +31,7 @@ pub const ERROR_CODES: &[&str] = &[
     "device.bias_tee_not_connected",
     "device.subscriber_limit",
     "device.invalid_subscription",
+    "device.consumer_overloaded",
 ];
 
 /// Code of the state reason of a device absent from discovery while reconnecting, or found
@@ -42,6 +43,8 @@ pub const AMBIGUOUS_CODE: &str = "device.ambiguous_identity";
 pub const NOT_RESPONDING_CODE: &str = "device.not_responding";
 /// Code of the state reason of a stream that ended by itself without a loss of the unit.
 pub const STREAM_FAILED_CODE: &str = "device.stream_failed";
+/// Code of the state reason of a processing or recording consumer that drops reception data.
+pub const CONSUMER_OVERLOADED_CODE: &str = "device.consumer_overloaded";
 
 /// An error of a connection-management command.
 #[derive(Clone, Debug, PartialEq)]
@@ -209,6 +212,7 @@ mod tests {
 
     #[test]
     fn every_own_code_is_listed_and_namespaced() {
+        assert!(ERROR_CODES.contains(&CONSUMER_OVERLOADED_CODE));
         for error in own() {
             assert!(ERROR_CODES.contains(&error.code()), "{}", error.code());
             assert!(swr_core::is_valid_code("device", error.code()));

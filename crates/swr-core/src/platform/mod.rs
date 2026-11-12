@@ -21,8 +21,8 @@ use std::path::Path;
 pub use board::Board;
 pub use cpu::SimdFeatures;
 pub use degradation::{
-    DegradationController, DegradationLevel, DegradationState, DegradationThresholds,
-    HYSTERESIS_PERCENT, LoadSignal, Priority, Treatment,
+    DegradationChanged, DegradationController, DegradationLevel, DegradationState,
+    DegradationThresholds, HYSTERESIS_PERCENT, LoadInput, LoadSignal, Priority, Treatment,
 };
 pub use description::PlatformDescription;
 pub use info::PlatformInfo;

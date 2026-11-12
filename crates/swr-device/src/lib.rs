@@ -38,9 +38,10 @@ mod stream;
 #[cfg(feature = "test-support")]
 pub use acquisition::set_published_hook;
 pub use acquisition::{
-    AcquisitionSettings, AcquisitionState, AcquisitionStatus, DEFAULT_BLOCK_SAMPLES,
-    DEFAULT_LOSS_LOG_INTERVAL, DEFAULT_MAX_SUBSCRIBERS, DEFAULT_POOL_BLOCKS, DEFAULT_READ_TIMEOUT,
-    DEFAULT_TIMING_TOLERANCE, DEFAULT_TIMING_WINDOW, SubscriberSpec, SubscriberStatus,
+    AcquisitionSettings, AcquisitionState, AcquisitionStatus, ConsumerClass, DEFAULT_BLOCK_SAMPLES,
+    DEFAULT_LOSS_LOG_INTERVAL, DEFAULT_MAX_SUBSCRIBERS, DEFAULT_OVERLOAD_WINDOW,
+    DEFAULT_POOL_BLOCKS, DEFAULT_READ_TIMEOUT, DEFAULT_TIMING_TOLERANCE, DEFAULT_TIMING_WINDOW,
+    SubscriberSpec, SubscriberStatus,
 };
 pub use bias_tee::{
     BiasTeeCapability, BiasTeeLimits, BiasTeeReading, BiasTeeRefusal, BiasTeeStatus, ChangeOrigin,
@@ -52,8 +53,8 @@ pub use discovery::{
     DriverStatus, MAX_DEVICES_PER_DRIVER, ScanReport, Usage,
 };
 pub use error::{
-    ABSENT_CODE, AMBIGUOUS_CODE, ConnectionError, ERROR_CODES, NOT_RESPONDING_CODE,
-    STREAM_FAILED_CODE,
+    ABSENT_CODE, AMBIGUOUS_CODE, CONSUMER_OVERLOADED_CODE, ConnectionError, ERROR_CODES,
+    NOT_RESPONDING_CODE, STREAM_FAILED_CODE,
 };
 pub use events::{ConnectionEvent, DeviceEvent, StatusSnapshot};
 pub use identity::{DeviceEntry, DeviceId};

@@ -26,11 +26,11 @@ pub use iq::{
 };
 pub use net::{Cidr, CidrParseError, DEFAULT_CLIENT_NETWORKS, default_client_networks};
 pub use platform::{
-    Board, DegradationController, DegradationLevel, DegradationState, DegradationThresholds,
-    HYSTERESIS_PERCENT, LimitError, LoadSignal, OsCounts, OsFamily, Parameter, ParameterKind,
-    PerformanceProfile, Platform, PlatformDescription, PlatformInfo, PlatformSources, Priority,
-    ProfileId, ProfileOverrides, SelectionReason, SimdFeatures, StorageClass, SystemSources,
-    Treatment,
+    Board, DegradationChanged, DegradationController, DegradationLevel, DegradationState,
+    DegradationThresholds, HYSTERESIS_PERCENT, LimitError, LoadInput, LoadSignal, OsCounts,
+    OsFamily, Parameter, ParameterKind, PerformanceProfile, Platform, PlatformDescription,
+    PlatformInfo, PlatformSources, Priority, ProfileId, ProfileOverrides, SelectionReason,
+    SimdFeatures, StorageClass, SystemSources, Treatment,
 };
 pub use queue::{
     FanOutPushed, FanOutSender, OverflowPolicy, PopTimeoutError, Pushed, QueueError, QueueMonitor,

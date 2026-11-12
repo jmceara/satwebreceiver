@@ -141,8 +141,13 @@ logic runs on recorded values in tests.
 ### Load signal
 
 The monitor feeds `cpu.usage_percent` and `memory.used_percent` (as `LoadSignal.cpu_percent` and
-`memory_used_percent`) to the `DegradationController` after every sample; the load is the highest known
-input. The level reaches the other modules through `Monitor::degradation_state()` and sets the sampling
+`memory_used_percent`) and the processing load (`processing_queue_fill_percent`, task 059) to the
+`DegradationController` after every sample; the load is the highest known input. The processing load
+comes through `Monitor::processing_load()`, a `LoadInput` the composition root hands to the device
+manager, which measures the fill of the processing queues
+([swr-device.md](swr-device.md#backpressure)). Each change of the level is published as a
+`DegradationChanged` on `Monitor::level_changes(capacity)`; the composition root logs it (`System`
+category: a rise as `Warning`, a fall as `Information`). The level reaches the other modules through `Monitor::degradation_state()` and sets the sampling
 period of the monitor itself. Memory counts without the reclaimable cache, so the normal file cache of
 Linux does not raise the load.
 
@@ -207,7 +212,9 @@ Error type `MonitorError` (`src/error.rs`), convertible into `swr_core::Error`.
 fake sources (a group samples only its sources, a failing or panicking source is isolated and recovers,
 a missing reading is unavailable); the interval of each group respected by the running service and the
 service stopping; the change notification; the period by group and treatment; a rising CPU load lowers
-the sampling rate and a falling one restores it; no level change without a CPU source; memory bounded
+the sampling rate and a falling one restores it; the processing load (task 059) raises the level alone or
+with the CPU, each change is published once and the fall follows the hysteresis; no level change without a
+CPU source; memory bounded
 after 5 000 samples; registry limits; the general source (real values, absent values never invented).
 Task 032: CPU source (declared measurements and thresholds, per-core names, warm-up gives no reading,
 clamping, failing reader, more than 64 cores); memory source (used and percentage from total and

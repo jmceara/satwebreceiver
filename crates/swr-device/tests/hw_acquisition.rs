@@ -28,13 +28,10 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use swr_core::{
-    EventBus, OverflowPolicy, Parameter, PerformanceProfile, Platform, ProfileOverrides,
-    SampleFormat,
-};
+use swr_core::{EventBus, Parameter, PerformanceProfile, Platform, ProfileOverrides, SampleFormat};
 use swr_device::{
-    AcquisitionSettings, ConnectionManager, ConnectionSettings, DeviceManager, DiscoverySettings,
-    DriverSource, SubscriberSpec,
+    AcquisitionSettings, ConnectionManager, ConnectionSettings, ConsumerClass, DeviceManager,
+    DiscoverySettings, DriverSource, SubscriberSpec,
 };
 use swr_sdr_hal::contract::{
     AgcSetting, Decibels, DeviceSettings, GainMode, Hertz, SamplesPerSecond,
@@ -107,8 +104,8 @@ fn hw_acquisition_sustains_the_goes_hrit_rate_without_loss() {
             &id,
             &SubscriberSpec::new(
                 "pipeline",
+                ConsumerClass::Processing,
                 profile.count(Parameter::ProcessingQueueCapacity),
-                OverflowPolicy::DropNewest,
             ),
         )
         .unwrap();

@@ -77,8 +77,9 @@ Non-essential features reduce their update frequency. The interface never compro
 Defined in `swr-core` (task 153, [../modules/swr-core.md](../modules/swr-core.md#degradation-levels));
 each consumer applies the treatment of its priority in its own task.
 
-- **Load signal:** the highest of the known inputs, in percent: system CPU utilization (monitoring,
-  task 031) and the fill of the most loaded processing queue (tasks 059, 073). With no known input the
+- **Load signal:** the highest of the known inputs, in percent: system CPU utilization and memory in use
+  (monitoring, tasks 031–032) and the load of the most loaded processing queue (task 059,
+  [consumer classes](#consumer-classes)). With no known input the
   level does not change.
 - **Levels** from the thresholds of the performance profile
   ([../requirements/platforms.md](../requirements/platforms.md#profile-catalog)); a level is entered as
@@ -96,6 +97,38 @@ each consumer applies the treatment of its priority in its own task.
 One controller owns the level (created by the composition root once a load signal exists, task 031);
 consumers read it through a shared state (one atomic load, allowed in every context). The acquisition
 context does not read it: acquisition is never degraded.
+
+## Consumer classes
+
+Task 059. Every consumer of the acquisition declares a class
+([../modules/swr-device.md](../modules/swr-device.md#backpressure)); the class gives its priority in the
+degradation order, its default overflow policy and what degradation may do to it. Decisions are made by
+the device worker from the counters of the queues, never on the acquisition thread.
+
+| Class | Priority | Default policy | A full queue | Degradation (`full` / `reduced` / `minimal`) | Load signal |
+|---|---|---|---|---|---|
+| `processing` (pipelines) | 3 Processing | `DropNewest` | Reception data lost: counted, consumer state `Warning` (`device.consumer_overloaded`), logged once | Every block, always | Its occupancy is the processing load |
+| `recording` (IQ recorder) | 4 Storage | `DropNewest` | Reception data lost: counted, `Warning`, logged once | Every block, always | — |
+| `diagnostics` | 5 Operational information | `DropOldest` | Its own loss, counted | 1 / 2 / 4: one block offered every `stride` | — |
+| `spectrum` (FFT tap) | 6 Secondary visuals | `DropOldest` | Its own loss, counted | 1 / 2 / 4 | — |
+
+- **Overload detector.** At every status snapshot (1 s) the worker feeds each subscriber's window (5 s by
+  default) with its queue's occupancy and whether it lost blocks. A subscriber's load is the mean
+  occupancy over the window, or 100 % when it lost a block within it. The processing load of a device is
+  the highest load of its processing subscribers; the highest over every device goes to the load signal
+  (`LoadSignal::processing_queue_fill_percent`), combined with CPU and memory by the monitor.
+- **Actions.** The level of the controller sets each tap's stride; skipped blocks are counted per
+  subscriber (`skipped`), not as losses. Processing and recording are never thinned out: under overload
+  they keep every block they can take and their drops are counted and shown. The monitor stretches its own
+  sampling (operational information); the interface update rate and the image workers follow the level in
+  their own tasks (WebSocket, task 025 onward; images, M3).
+- **Recovery.** Drops age out of the window once the consumer catches up, the load falls, and the
+  controller lowers the level 5 points below each threshold (hysteresis); the strides return to 1 at the
+  next assessment.
+- **Events.** Each level change is a `DegradationChanged` event of the monitor, logged by the composition
+  root; a processing or recording consumer that starts or stops dropping is logged once by the device
+  worker (`Acquisition` category). Counters for task 066: each subscriber's `QueueStats`, `skipped`,
+  `load_percent` and the device's `processing_load` in the acquisition status.
 
 ## Required metrics
 

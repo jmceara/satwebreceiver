@@ -363,6 +363,65 @@ fn a_high_cpu_load_lowers_the_sampling_rate() {
 }
 
 #[test]
+fn the_processing_load_raises_the_level_and_each_change_is_published() {
+    let monitor = Monitor::new(settings(1000));
+    let changes = monitor.level_changes(8);
+    let (cpu, _) = scripted("cpu", CPU_LOAD_MEASUREMENT, Mode::Value(20.0));
+    monitor.register(cpu).unwrap();
+    monitor.sample_group(IntervalGroup::Fast);
+    assert!(
+        changes.try_recv().is_none(),
+        "no change at the first normal sample"
+    );
+
+    // The device manager reports full processing queues: the load is the highest input.
+    let load = monitor.processing_load();
+    load.set(Some(100));
+    monitor.sample_group(IntervalGroup::Fast);
+    assert_eq!(
+        monitor.degradation_state().current(),
+        DegradationLevel::Critical
+    );
+    let change = changes.try_recv().unwrap().event;
+    assert_eq!(change.from, DegradationLevel::Normal);
+    assert_eq!(change.to, DegradationLevel::Critical);
+    assert_eq!(change.signal.processing_queue_fill_percent, Some(100));
+
+    // Recovery with hysteresis: just below the threshold the level holds, well below it falls.
+    let critical = monitor.settings().thresholds.critical;
+    load.set(Some(critical - 1));
+    monitor.sample_group(IntervalGroup::Fast);
+    assert_eq!(
+        monitor.degradation_state().current(),
+        DegradationLevel::Critical
+    );
+    assert!(changes.try_recv().is_none());
+    load.set(Some(0));
+    monitor.sample_group(IntervalGroup::Fast);
+    assert_eq!(
+        monitor.degradation_state().current(),
+        DegradationLevel::Normal
+    );
+    assert_eq!(
+        changes.try_recv().unwrap().event.to,
+        DegradationLevel::Normal
+    );
+}
+
+#[test]
+fn the_processing_load_alone_drives_the_level() {
+    let monitor = Monitor::new(settings(1000));
+    let (source, _) = counting("a", "test.count", IntervalGroup::Fast);
+    monitor.register(source).unwrap();
+    monitor.processing_load().set(Some(100));
+    monitor.sample_group(IntervalGroup::Fast);
+    assert_eq!(
+        monitor.degradation_state().current(),
+        DegradationLevel::Critical
+    );
+}
+
+#[test]
 fn without_a_cpu_source_the_level_does_not_change() {
     let monitor = Monitor::new(settings(1000));
     let (source, _) = counting("a", "test.count", IntervalGroup::Fast);

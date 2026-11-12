@@ -17,8 +17,8 @@ use swr_core::{
 };
 use swr_device::{
     AcquisitionSettings, AcquisitionState, ConnectionError, ConnectionManager, ConnectionSettings,
-    DeviceId, DeviceManager, DiscoverySettings, DriverSource, Lifecycle, ManualClock,
-    ReconnectPolicy, SubscriberSpec,
+    ConsumerClass, DeviceId, DeviceManager, DiscoverySettings, DriverSource, Lifecycle,
+    ManualClock, ReconnectPolicy, SubscriberSpec,
 };
 use swr_sdr_hal::contract::{
     AgcSetting, Capabilities, Decibels, Device, DeviceSettings, DeviceStatus, GainLevel, GainMode,
@@ -111,8 +111,14 @@ fn streaming(name: &str, pool_blocks: usize) -> (Rig, InstalledUnit, DeviceId) {
     (rig, installed, id)
 }
 
+/// A processing subscriber, or a spectrum tap for `DropOldest`, with `policy`.
 fn spec(name: &str, capacity: usize, policy: OverflowPolicy) -> SubscriberSpec {
-    SubscriberSpec::new(name, capacity, policy)
+    let class = if policy == OverflowPolicy::DropOldest {
+        ConsumerClass::Spectrum
+    } else {
+        ConsumerClass::Processing
+    };
+    SubscriberSpec::new(name, class, capacity).with_policy(policy)
 }
 
 fn next(rx: &mut Receiver<IqBlock>) -> Received<IqBlock> {

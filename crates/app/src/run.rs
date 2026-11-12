@@ -554,7 +554,10 @@ fn services(
     // The dedicated threads (acquisition first, task 056) are created through one manager whose
     // events reach the log; the acquisition blocks and pool are sized by the profile.
     let threads = ThreadManager::new();
-    let thread_log = ThreadLog::new(threads.events(THREAD_EVENT_QUEUE));
+    let thread_log = ThreadLog::new(
+        threads.events(THREAD_EVENT_QUEUE),
+        monitor.level_changes(THREAD_EVENT_QUEUE),
+    );
     let connections = ConnectionManager::with_threads(
         devices.clone(),
         ConnectionSettings::from_config(&configuration.startup().sdr)
@@ -563,6 +566,9 @@ fn services(
         Arc::new(SystemClock::new()),
         threads,
     );
+    // Backpressure (task 059): the devices measure the fill of the processing queues into the
+    // monitor's load signal, and thin out the taps by the monitor's degradation level.
+    connections.bind_load(monitor.processing_load(), monitor.degradation_state());
     vec![
         Box::new(storage_log),
         Box::new(thread_log),

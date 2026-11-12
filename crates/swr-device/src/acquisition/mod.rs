@@ -12,6 +12,7 @@
 //! the counters.
 
 mod hub;
+mod overload;
 mod run;
 mod timing;
 mod tuning;
@@ -21,13 +22,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use swr_core::{
-    BlockPool, Cf32, Cs16, Cu8, OverflowPolicy, Parameter, PerformanceProfile, PoolStats,
-    QueueStats, SampleFormat, StandardState,
+    BlockPool, Cf32, Cs16, Cu8, OverflowPolicy, Parameter, PerformanceProfile, PoolStats, Priority,
+    QueueStats, SampleFormat, StandardState, Treatment,
 };
 
 use crate::stream::{StreamCounters, StreamStats};
 
 pub(crate) use hub::{AttachError, Hub};
+pub use overload::DEFAULT_OVERLOAD_WINDOW;
 pub(crate) use run::{AcquisitionThread, spawn};
 pub(crate) use tuning::TuneCell;
 
@@ -66,6 +68,8 @@ pub struct AcquisitionSettings {
     pub timing_window: Duration,
     /// Shortest interval between two loss reports in the log.
     pub loss_log_interval: Duration,
+    /// Window of the overload detector of each subscriber.
+    pub overload_window: Duration,
 }
 
 impl Default for AcquisitionSettings {
@@ -78,6 +82,7 @@ impl Default for AcquisitionSettings {
             timing_tolerance: DEFAULT_TIMING_TOLERANCE,
             timing_window: DEFAULT_TIMING_WINDOW,
             loss_log_interval: DEFAULT_LOSS_LOG_INTERVAL,
+            overload_window: DEFAULT_OVERLOAD_WINDOW,
         }
     }
 }
@@ -100,33 +105,126 @@ impl AcquisitionSettings {
             read_timeout: self.read_timeout.max(Duration::from_millis(1)),
             max_subscribers: self.max_subscribers.max(1),
             timing_window: self.timing_window.max(self.timing_tolerance),
+            overload_window: self.overload_window.max(Duration::from_millis(100)),
             ..self
         }
     }
 }
 
-/// What a subscriber asks for: a name for the status, and its own bounded queue.
+/// The class of a consumer of the samples: its priority in the degradation order, its default
+/// overflow policy and what degradation may do to it (`docs/architecture/data-flow.md#consumer-classes`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ConsumerClass {
+    /// A pipeline (priority `processing`): every block is reception data.
+    Processing,
+    /// An IQ recording (priority `storage`): every block is reception data.
+    Recording,
+    /// The spectrum and waterfall tap (priority `secondary_visuals`).
+    Spectrum,
+    /// Diagnostics and measurements (priority `operational_information`).
+    Diagnostics,
+}
+
+impl ConsumerClass {
+    /// Every class, highest priority first.
+    pub const ALL: [Self; 4] = [
+        Self::Processing,
+        Self::Recording,
+        Self::Diagnostics,
+        Self::Spectrum,
+    ];
+
+    /// Stable name (`processing`, `recording`, `spectrum`, `diagnostics`).
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Processing => "processing",
+            Self::Recording => "recording",
+            Self::Spectrum => "spectrum",
+            Self::Diagnostics => "diagnostics",
+        }
+    }
+
+    /// Its priority in the degradation order.
+    #[must_use]
+    pub fn priority(self) -> Priority {
+        match self {
+            Self::Processing => Priority::Processing,
+            Self::Recording => Priority::Storage,
+            Self::Diagnostics => Priority::OperationalInformation,
+            Self::Spectrum => Priority::SecondaryVisuals,
+        }
+    }
+
+    /// Default overflow policy of its queue: `DropNewest` for reception data (contiguous runs,
+    /// every gap reported), `DropOldest` for taps (the newest data).
+    #[must_use]
+    pub fn policy(self) -> OverflowPolicy {
+        match self {
+            Self::Processing | Self::Recording => OverflowPolicy::DropNewest,
+            Self::Spectrum | Self::Diagnostics => OverflowPolicy::DropOldest,
+        }
+    }
+
+    /// Whether a block it loses is lost reception data (shown as a `Warning`). Degradation never
+    /// thins out what such a consumer is offered.
+    #[must_use]
+    pub fn is_lossless(self) -> bool {
+        matches!(self, Self::Processing | Self::Recording)
+    }
+
+    /// Whether its queue occupancy is an input of the load signal (the processing queue).
+    #[must_use]
+    pub fn counts_toward_load(self) -> bool {
+        self == Self::Processing
+    }
+
+    /// One block offered every `stride` at a treatment: 1 for reception data whatever the
+    /// treatment; for a tap 1 (`full`), 2 (`reduced`) or 4 (`minimal`).
+    #[must_use]
+    pub fn stride(self, treatment: Treatment) -> u32 {
+        if self.is_lossless() {
+            return 1;
+        }
+        match treatment {
+            Treatment::Full => 1,
+            Treatment::Reduced => 2,
+            Treatment::Minimal => 4,
+        }
+    }
+}
+
+/// What a subscriber asks for: a name for the status, its class, and its own bounded queue.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubscriberSpec {
     /// Name shown in the status (`pipeline`, `spectrum`, `recorder`, …).
     pub name: String,
+    /// Its class: priority, default policy, degradation.
+    pub class: ConsumerClass,
     /// Capacity of its queue, in blocks (`processingQueueCapacity`, `tapQueueCapacity`, …).
     pub capacity: usize,
-    /// What its queue does when full: `DropNewest` keeps contiguous runs (processing),
-    /// `DropOldest` keeps the newest data (taps). `Reject` behaves as `DropNewest` here: the
-    /// acquisition never retries a block.
+    /// What its queue does when full; the class's default unless changed. `Reject` behaves as
+    /// `DropNewest` here: the acquisition never retries a block.
     pub policy: OverflowPolicy,
 }
 
 impl SubscriberSpec {
-    /// A subscriber named `name` with a queue of `capacity` blocks and `policy`.
+    /// A subscriber named `name` of `class` with a queue of `capacity` blocks and the class's
+    /// policy.
     #[must_use]
-    pub fn new(name: impl Into<String>, capacity: usize, policy: OverflowPolicy) -> Self {
+    pub fn new(name: impl Into<String>, class: ConsumerClass, capacity: usize) -> Self {
         Self {
             name: name.into(),
+            class,
             capacity,
-            policy,
+            policy: class.policy(),
         }
+    }
+
+    /// The same with another overflow policy.
+    #[must_use]
+    pub fn with_policy(self, policy: OverflowPolicy) -> Self {
+        Self { policy, ..self }
     }
 }
 
@@ -193,8 +291,19 @@ impl AcquisitionState {
 pub struct SubscriberStatus {
     /// Name given at subscription.
     pub name: String,
+    /// Its class.
+    pub class: ConsumerClass,
     /// Counters of its queue: `lost()` is what this subscriber missed.
     pub queue: QueueStats,
+    /// Blocks not offered to it because of the degradation level (its rate was reduced).
+    pub skipped: u64,
+    /// Current stride: one block offered every `stride`.
+    pub stride: u32,
+    /// Its load over the overload window, percent (`None` before the first assessment).
+    pub load_percent: Option<u8>,
+    /// `Running`, or `Warning` (`device.consumer_overloaded`) while a processing or recording
+    /// consumer drops reception data.
+    pub state: StandardState,
 }
 
 /// Status of the acquisition stage of a device: the hook of the API and of the processing
@@ -211,6 +320,9 @@ pub struct AcquisitionStatus {
     pub pool: Option<PoolStats>,
     /// The subscribers attached now.
     pub subscribers: Vec<SubscriberStatus>,
+    /// The load of the most loaded processing subscriber, percent: this device's input of the
+    /// load signal.
+    pub processing_load: Option<u8>,
 }
 
 /// The pool of the running stream, kept for the status.
@@ -257,9 +369,9 @@ pub(crate) struct AcquisitionShared {
 }
 
 impl AcquisitionShared {
-    pub(crate) fn new(max_subscribers: usize) -> Arc<Self> {
+    pub(crate) fn new(settings: &AcquisitionSettings) -> Arc<Self> {
         Arc::new(Self {
-            hub: Hub::new(max_subscribers),
+            hub: Hub::new(settings.max_subscribers, settings.overload_window),
             tune: TuneCell::default(),
             counters: StreamCounters::default(),
             state: AtomicU8::new(AcquisitionState::Idle.to_u8()),
@@ -282,12 +394,19 @@ impl AcquisitionShared {
     /// The status, with `stream` as the counters to show (the worker adds the throughput).
     pub(crate) fn status(&self, stream: StreamStats) -> AcquisitionStatus {
         let pool = lock(&self.pool).clone();
+        let subscribers = self.hub.subscribers();
+        let processing_load = subscribers
+            .iter()
+            .filter(|s| s.class.counts_toward_load())
+            .filter_map(|s| s.load_percent)
+            .max();
         AcquisitionStatus {
             state: self.state(),
             format: pool.as_ref().map(PoolView::format),
             stream,
             pool: pool.as_ref().map(PoolView::stats),
-            subscribers: self.hub.subscribers(),
+            subscribers,
+            processing_load,
         }
     }
 }
@@ -329,6 +448,7 @@ mod tests {
             timing_tolerance: Duration::from_secs(1),
             timing_window: Duration::ZERO,
             loss_log_interval: Duration::ZERO,
+            overload_window: Duration::ZERO,
         }
         .bounded();
         assert_eq!(settings.block_samples, 1);
@@ -336,6 +456,42 @@ mod tests {
         assert_eq!(settings.max_subscribers, 1);
         assert!(settings.read_timeout > Duration::ZERO);
         assert_eq!(settings.timing_window, Duration::from_secs(1));
+    }
+
+    #[test]
+    fn classes_follow_the_degradation_order() {
+        use swr_core::DegradationLevel as L;
+        // Reception data is never thinned out, at any level.
+        for level in L::ALL {
+            for class in [ConsumerClass::Processing, ConsumerClass::Recording] {
+                assert_eq!(class.stride(level.treatment(class.priority())), 1);
+            }
+        }
+        let stride =
+            |class: ConsumerClass, level: L| class.stride(level.treatment(class.priority()));
+        assert_eq!(stride(ConsumerClass::Spectrum, L::Normal), 1);
+        assert_eq!(stride(ConsumerClass::Spectrum, L::Elevated), 2);
+        assert_eq!(stride(ConsumerClass::Spectrum, L::High), 4);
+        assert_eq!(stride(ConsumerClass::Diagnostics, L::Elevated), 1);
+        assert_eq!(stride(ConsumerClass::Diagnostics, L::High), 2);
+        assert_eq!(stride(ConsumerClass::Diagnostics, L::Critical), 4);
+        // A lower priority never gets a better rate than a higher one.
+        for level in L::ALL {
+            assert!(
+                stride(ConsumerClass::Spectrum, level) >= stride(ConsumerClass::Diagnostics, level)
+            );
+        }
+        assert_eq!(
+            ConsumerClass::Processing.policy(),
+            OverflowPolicy::DropNewest
+        );
+        assert_eq!(ConsumerClass::Spectrum.policy(), OverflowPolicy::DropOldest);
+        assert!(ConsumerClass::Processing.counts_toward_load());
+        assert!(!ConsumerClass::Recording.counts_toward_load());
+        let spec = SubscriberSpec::new("tap", ConsumerClass::Diagnostics, 4)
+            .with_policy(OverflowPolicy::DropNewest);
+        assert_eq!(spec.policy, OverflowPolicy::DropNewest);
+        assert_eq!(ConsumerClass::Recording.name(), "recording");
     }
 
     #[test]

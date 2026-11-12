@@ -18,7 +18,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use swr_config::Sdr;
-use swr_core::{EventBus, IqBlock, PerformanceProfile, StateReason, ThreadManager};
+use swr_core::{
+    DegradationLevel, DegradationState, EventBus, IqBlock, LoadInput, PerformanceProfile,
+    StateReason, ThreadManager,
+};
 use swr_sdr_hal::contract::{
     AgcSetting, Capabilities, ConnectionState, DeviceSettings, DeviceStatus, GainMode, Hertz,
     Operation, SamplesPerSecond, StreamError,
@@ -42,6 +45,12 @@ use crate::stream::{LeaseShared, StreamLease, StreamStats};
 macro_rules! sdr_log {
     ($level:ident, $($arg:tt)+) => {
         ::tracing::$level!(category = "SDR", $($arg)+)
+    };
+}
+
+macro_rules! acquisition_log {
+    ($level:ident, $($arg:tt)+) => {
+        ::tracing::$level!(category = "Acquisition", $($arg)+)
     };
 }
 
@@ -272,6 +281,34 @@ struct Inner {
     table: Mutex<HashMap<DeviceId, Slot>>,
     closing: AtomicBool,
     generations: AtomicU64,
+    /// The load signal input and the degradation level, once bound (task 059).
+    load: Mutex<LoadBinding>,
+}
+
+/// Where the processing load of the devices goes and where the level comes from.
+#[derive(Debug, Default)]
+struct LoadBinding {
+    input: Option<LoadInput>,
+    degradation: Option<DegradationState>,
+    /// The processing load of each owned device, by worker generation.
+    per_device: HashMap<u64, u8>,
+}
+
+impl LoadBinding {
+    /// Records the load of one device and publishes the highest of all devices.
+    fn set(&mut self, generation: u64, load: Option<u8>) {
+        match load {
+            Some(load) => {
+                self.per_device.insert(generation, load);
+            }
+            None => {
+                self.per_device.remove(&generation);
+            }
+        }
+        if let Some(input) = &self.input {
+            input.set(self.per_device.values().copied().max());
+        }
+    }
 }
 
 /// Connection management over a [`DeviceManager`]. Cloning shares it.
@@ -334,8 +371,19 @@ impl ConnectionManager {
                 table: Mutex::new(HashMap::new()),
                 closing: AtomicBool::new(false),
                 generations: AtomicU64::new(0),
+                load: Mutex::new(LoadBinding::default()),
             }),
         }
+    }
+
+    /// Binds the backpressure policy (task 059): the processing load the devices measure goes to
+    /// `input` (the monitor's input of the load signal), and the strides of the taps follow the
+    /// level of `degradation`. Until bound, the load is only in the status and every stride is 1.
+    pub fn bind_load(&self, input: LoadInput, degradation: DegradationState) {
+        let mut binding = lock(&self.inner.load);
+        input.set(binding.per_device.values().copied().max());
+        binding.input = Some(input);
+        binding.degradation = Some(degradation);
     }
 
     /// The device list this manager connects from.
@@ -541,7 +589,7 @@ impl ConnectionManager {
                     snapshot: None,
                     bias_tee: BiasTeeStatus::unknown(bias_choice),
                 }),
-                acquisition: AcquisitionShared::new(inner.settings.acquisition.max_subscribers),
+                acquisition: AcquisitionShared::new(&inner.settings.acquisition),
             });
             let generation = inner.generations.fetch_add(1, Ordering::Relaxed) + 1;
             let (commands, receiver) = sync_channel(inner.settings.command_queue);
@@ -567,6 +615,7 @@ impl ConnectionManager {
                 next_snapshot: Duration::ZERO,
                 last_rate: None,
                 losses: LossLog::default(),
+                dropping: false,
                 capabilities: None,
                 exit: None,
             };
@@ -989,6 +1038,8 @@ struct Worker {
     last_rate: Option<(Duration, u64)>,
     /// Losses already reported in the log, and when.
     losses: LossLog,
+    /// Whether a processing or recording consumer was dropping at the last assessment.
+    dropping: bool,
     /// The capabilities last seen of the device (kept across reconnections), to publish a change.
     capabilities: Option<Arc<Capabilities>>,
     exit: Option<Exit>,
@@ -1013,7 +1064,7 @@ impl LossLog {
         if current == self.reported || self.last.is_some_and(|last| now < last + interval) {
             return;
         }
-        sdr_log!(
+        acquisition_log!(
             warn,
             device = id.as_str(),
             driver_lost = current.0.saturating_sub(self.reported.0),
@@ -1647,7 +1698,7 @@ impl Worker {
         self.last_rate = Some((now, stream.samples));
         let interval = self.inner.settings.acquisition.loss_log_interval;
         self.losses.report(&self.id, &stream, now, interval);
-        self.shared.acquisition.hub.collect();
+        self.assess(now);
         let snapshot = {
             let mut shared = lock(&self.shared.state);
             let snapshot = Arc::new(StatusSnapshot {
@@ -1666,8 +1717,40 @@ impl Worker {
         self.inner.snapshots.publish(snapshot);
     }
 
+    /// The backpressure assessment (task 059), off the acquisition thread: each subscriber's
+    /// overload window takes the counters of its queue, the taps' strides follow the level, the
+    /// processing load goes to the load signal, and a consumer of reception data that starts or
+    /// stops dropping is logged once.
+    fn assess(&mut self, now: Duration) {
+        let level: Option<DegradationLevel> = lock(&self.inner.load)
+            .degradation
+            .as_ref()
+            .map(DegradationState::current);
+        let assessment = self.shared.acquisition.hub.assess(now, level);
+        lock(&self.inner.load).set(self.generation, assessment.processing_load);
+        if assessment.lossless_dropping != self.dropping {
+            self.dropping = assessment.lossless_dropping;
+            if self.dropping {
+                acquisition_log!(
+                    warn,
+                    device = self.id.as_str(),
+                    code = crate::error::CONSUMER_OVERLOADED_CODE,
+                    load = assessment.processing_load,
+                    "a consumer of the samples cannot keep up: received blocks are dropped"
+                );
+            } else {
+                acquisition_log!(
+                    info,
+                    device = self.id.as_str(),
+                    "every consumer of the samples keeps up again"
+                );
+            }
+        }
+    }
+
     /// Releases everything and leaves the device in its final state.
     fn finish(&mut self) {
+        lock(&self.inner.load).set(self.generation, None);
         if let Some(stream) = self.stream.take() {
             stream.lease.end();
             if let Some(device) = self.device.as_mut() {

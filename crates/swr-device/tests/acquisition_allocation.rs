@@ -17,10 +17,11 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use swr_core::{EventBus, OverflowPolicy, SampleFormat};
+use swr_core::{EventBus, SampleFormat};
 use swr_device::{
-    AcquisitionSettings, ConnectionManager, ConnectionSettings, DeviceId, DeviceManager,
-    DiscoverySettings, DriverSource, ManualClock, SubscriberSpec, set_published_hook,
+    AcquisitionSettings, ConnectionManager, ConnectionSettings, ConsumerClass, DeviceId,
+    DeviceManager, DiscoverySettings, DriverSource, ManualClock, SubscriberSpec,
+    set_published_hook,
 };
 use swr_sdr_hal::contract::{AgcSetting, DeviceSettings, GainMode, Hertz, SamplesPerSecond};
 use swr_sdr_hal::simulated::{self, Pacing, Profile, SimulatedUnit};
@@ -140,13 +141,13 @@ fn the_acquisition_thread_allocates_nothing_in_steady_state() {
     let mut reader = manager
         .subscribe(
             &id,
-            &SubscriberSpec::new("reader", 8, OverflowPolicy::DropNewest),
+            &SubscriberSpec::new("reader", ConsumerClass::Processing, 8),
         )
         .unwrap();
     let stalled = manager
         .subscribe(
             &id,
-            &SubscriberSpec::new("stalled", 2, OverflowPolicy::DropOldest),
+            &SubscriberSpec::new("stalled", ConsumerClass::Spectrum, 2),
         )
         .unwrap();
     manager.start_stream(&id).unwrap();
@@ -160,7 +161,7 @@ fn the_acquisition_thread_allocates_nothing_in_steady_state() {
             let visitor = manager
                 .subscribe(
                     &id,
-                    &SubscriberSpec::new("visitor", 1, OverflowPolicy::DropNewest),
+                    &SubscriberSpec::new("visitor", ConsumerClass::Diagnostics, 1),
                 )
                 .unwrap();
             thread::sleep(Duration::from_millis(1));

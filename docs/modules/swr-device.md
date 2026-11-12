@@ -297,10 +297,10 @@ only atomic counters (verified by `tests/acquisition_allocation.rs`).
 
 | Item | Meaning |
 |---|---|
-| `AcquisitionSettings` | `block_samples`, `pool_blocks` (from the profile with `from_profile`; defaults 65 536 and 32), `read_timeout` (100 ms: the longest a stop waits), `max_subscribers` (8), `timing_tolerance` (100 ms), `timing_window` (10 s), `loss_log_interval` (10 s) |
-| `SubscriberSpec { name, capacity, policy }` | A consumer: its name in the status, its queue capacity in blocks (the profile's `processingQueueCapacity`, `tapQueueCapacity`, …) and its overflow policy (`DropNewest` for processing, `DropOldest` for taps; `Reject` acts as `DropNewest`: acquisition never retries) |
+| `AcquisitionSettings` | `block_samples`, `pool_blocks` (from the profile with `from_profile`; defaults 65 536 and 32), `read_timeout` (100 ms: the longest a stop waits), `max_subscribers` (8), `timing_tolerance` (100 ms), `timing_window` (10 s), `loss_log_interval` (10 s), `overload_window` (5 s) |
+| `SubscriberSpec { name, class, capacity, policy }` | A consumer: its name in the status, its `ConsumerClass` ([backpressure](#backpressure)), its queue capacity in blocks (the profile's `processingQueueCapacity`, `tapQueueCapacity`, …) and its overflow policy (the class's default from `SubscriberSpec::new(name, class, capacity)`, changed with `with_policy`; `Reject` acts as `DropNewest`: acquisition never retries) |
 | `ConnectionManager::subscribe(id, &spec)` | A `swr_core::Receiver<IqBlock>` (`IqBlock`: a `SharedBlock` of the native format). `Received::lost` reports the blocks this consumer missed. Errors: `NotConnected`, `SubscriberLimit`, `InvalidSubscription` |
-| `ConnectionManager::acquisition(id)` | `AcquisitionStatus`: `state` (`AcquisitionState`: `idle`, `starting`, `running`, `interrupted`, with `standard()`), `format`, `stream` (`StreamStats`), `pool` (`PoolStats`, while a stream runs), `subscribers` (`SubscriberStatus { name, queue: QueueStats }`) |
+| `ConnectionManager::acquisition(id)` | `AcquisitionStatus`: `state` (`AcquisitionState`: `idle`, `starting`, `running`, `interrupted`, with `standard()`), `format`, `stream` (`StreamStats`), `pool` (`PoolStats`, while a stream runs), `subscribers` (`SubscriberStatus { name, class, queue: QueueStats, skipped, stride, load_percent, state }`), `processing_load` (percent) |
 | `StreamStats` | `blocks` (published), `samples` (read, published or discarded), `discontinuities` (reads the lease flagged), `samples_lost` (driver), `interruptions`, `retunes`, `exhausted_blocks` and `exhausted_samples` (empty pool), `timing_gaps` and `timing_lost_samples` (timing check), `throughput` (per snapshot); `total_lost()` sums the three losses. Also in `StatusSnapshot::stream` |
 
 ### Subscribers
@@ -346,9 +346,32 @@ Counted, never hidden, from three sources:
 What one subscriber misses because its queue is full is not a loss of acquisition: it is in that
 subscriber's `QueueStats` and in its `Received::lost`.
 
-The acquisition thread does not log. The device worker, at each snapshot, logs a `Warning` in the SDR
-category when the loss counters grew, at most once per `loss_log_interval`, with the increase of each
+The acquisition thread does not log. The device worker, at each snapshot, logs a `Warning` in the
+`Acquisition` category when the loss counters grew, at most once per `loss_log_interval`, with the increase of each
 source and the total.
+
+### Backpressure
+
+Task 059 (`src/acquisition/overload.rs`, `hub.rs`, the worker's `assess`); policy and classes in
+[data-flow.md](../architecture/data-flow.md#consumer-classes).
+
+| Item | Meaning |
+|---|---|
+| `ConsumerClass` | `processing`, `recording`, `diagnostics`, `spectrum`: `priority()` (processing, storage, operational information, secondary visuals), `policy()` (`DropNewest` for the first two, `DropOldest` for the taps), `is_lossless()` (a drop is lost reception data: processing and recording), `counts_toward_load()` (processing), `stride(treatment)` (1 for reception data at any treatment; 1, 2, 4 for a tap at `full`, `reduced`, `minimal`) |
+| `ConnectionManager::bind_load(input, degradation)` | The composition root binds the monitor's `LoadInput` (processing load out) and `DegradationState` (level in). Unbound, the load is only in the status and every stride is 1 |
+| `SubscriberStatus` | `class`, `skipped` (blocks not offered at a degraded rate), `stride`, `load_percent` (over the window), `state` (`Running`, or `Warning` `device.consumer_overloaded` while a processing or recording consumer drops) |
+| `AcquisitionStatus::processing_load` | The highest load of the device's processing subscribers |
+
+- **Assessment** (device worker, at each snapshot, never on the acquisition thread): each subscriber's
+  window takes its queue's counters; the load is the mean occupancy over the window or 100 % after a drop
+  within it. The highest processing load of each device, then of all devices, is written to the bound
+  `LoadInput`. Each gate's stride is set from the bound level and the class.
+- **Gate** (acquisition thread): one atomic load per output and block; a block not offered increments the
+  output's `skipped` counter. A thinned tap sees sequence numbers step by the stride; `Received::lost`
+  counts only its queue's own drops.
+- **Logs**: a processing or recording consumer that starts dropping is logged once as a `Warning`
+  (`Acquisition`, code `device.consumer_overloaded`), and once as `Information` when every consumer keeps
+  up again.
 
 ### Life cycle
 
@@ -465,7 +488,14 @@ block at full rate and acquisition losing nothing; an exhausted pool counted as 
 the gap flagged after it; a loss injected in the driver flagged and counted once; a retune flagged with the new
 frequency; resumption after a reconnection with the same subscribers; attach and detach while running, the
 limit, the capacity check and `Closed` after release; a subscription across a stream restart; a gap in the
-driver timestamps found by the timing check with its size. `tests/acquisition_allocation.rs`: no allocation on
+driver timestamps found by the timing check with its size. `tests/backpressure.rs` (simulated
+driver, `ManualClock`): a stalled pipeline raises the load to 100 % with a `Warning` while acquisition keeps
+its rate and loses nothing, then recovers once the drops leave the window; each level thins out the taps in
+priority order (strides 2 and 4, sequences stepping by the stride, skipped not counted as lost) and never the
+pipeline or the recorder, hysteresis holding the level, recovery to stride 1; an overloaded tap loses only its
+own blocks and is not a warning or a load input; without a binding the load is in the status only, and a later
+binding publishes it. Unit tests of the overload window (mean, drop held for the window, ageing, bound) and of
+the class table. `tests/acquisition_allocation.rs`: no allocation on
 the acquisition thread over 1 000 blocks while subscribers read, stall, lose, attach and detach (counting
 allocator enabled on that thread through the `test-support` hook). `tests/hw_acquisition.rs` is the
 real-hardware test (`#[ignore = "hardware: …"]`): an Airspy Mini at 3 MS/s `cs16` for `SWR_HW_SECONDS`
