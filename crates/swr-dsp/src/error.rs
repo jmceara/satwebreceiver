@@ -10,6 +10,7 @@ pub const ERROR_CODES: &[&str] = &[
     "dsp.fft_size_not_allowed",
     "dsp.fft_rate_not_allowed",
     "dsp.fft_parameter_invalid",
+    "dsp.invalid_parameter",
 ];
 
 /// Errors of the Signal Processing Engine.
@@ -49,6 +50,15 @@ pub enum DspError {
         /// Name of the parameter.
         parameter: &'static str,
     },
+    /// A parameter of a DSP block is outside its range (not finite, or beyond its documented
+    /// limit).
+    #[error("parameter {parameter} of {block} is out of range")]
+    InvalidParameter {
+        /// Block (`mixer`, `ppm_correction`, …).
+        block: &'static str,
+        /// Name of the parameter.
+        parameter: &'static str,
+    },
 }
 
 impl DspError {
@@ -60,6 +70,7 @@ impl DspError {
             Self::FftSizeNotAllowed { .. } => "dsp.fft_size_not_allowed",
             Self::FftRateNotAllowed { .. } => "dsp.fft_rate_not_allowed",
             Self::FftParameterInvalid { .. } => "dsp.fft_parameter_invalid",
+            Self::InvalidParameter { .. } => "dsp.invalid_parameter",
         }
     }
 
@@ -71,7 +82,9 @@ impl DspError {
             Self::FftSizeNotAllowed { .. } | Self::FftRateNotAllowed { .. } => {
                 ErrorClass::ResourceLimitExceeded
             }
-            Self::FftParameterInvalid { .. } => ErrorClass::InvalidInput,
+            Self::FftParameterInvalid { .. } | Self::InvalidParameter { .. } => {
+                ErrorClass::InvalidInput
+            }
         }
     }
 
@@ -85,6 +98,7 @@ impl DspError {
                 "The spectrum rate is not allowed on this platform profile."
             }
             Self::FftParameterInvalid { .. } => "An FFT parameter is out of range.",
+            Self::InvalidParameter { .. } => "A signal processing parameter is out of range.",
         }
     }
 }
@@ -133,6 +147,11 @@ mod tests {
             }
             .code(),
             DspError::FftParameterInvalid { parameter: "x" }.code(),
+            DspError::InvalidParameter {
+                block: "x",
+                parameter: "y",
+            }
+            .code(),
         ];
         for code in codes {
             assert!(ERROR_CODES.contains(&code));

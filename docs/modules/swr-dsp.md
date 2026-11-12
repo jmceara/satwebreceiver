@@ -17,10 +17,11 @@ tests only. Enforced by
 
 ## Current state
 
-`Not Implemented` (module descriptor): format conversion (task 057) and the [FFT engine](#fft-engine)
-(task 047) exist, but nothing runs them in the application yet (the spectrum tap and its API are task
-048). Frequency correction (061), filtering (062), resampling (063), DC removal (163) and IQ recording
-(064) are added by their tasks.
+`Not Implemented` (module descriptor): format conversion (task 057), the [FFT engine](#fft-engine)
+(task 047) and [frequency correction](#frequency-correction) (task 061) exist, but nothing runs them
+in the application yet (the spectrum tap and its API are task 048, the pipeline stages tasks
+067–070). Filtering (062), resampling (063), DC removal (163) and IQ recording (064) are added by
+their tasks.
 
 ## Format conversion
 
@@ -111,6 +112,49 @@ A 10 MS/s stream in 65 536-sample blocks, 65 536 bins at 30 spectra per second, 
 core (2.1 ns per input sample), dominated by the 30 spectra. Not yet measured on ARM64 (Phase 13);
 the Raspberry Pi 3 profile limits the engine to 4 096 bins at 10 spectra per second.
 
+## Frequency correction
+
+Task 061. `src/freq/` (`mod.rs` mixer, `ppm.rs` PPM helper), public module `swr_dsp::freq`.
+
+| Item | Description |
+|---|---|
+| `Mixer::new(sample_rate, shift_hz)` | NCO mixer: `y[n] = x[n] · e^{j·2π·shift·n/fs}`. `|shift| ≤ fs/2` |
+| `Mixer::centering(sample_rate, offset_hz)` | Moves a signal at `offset_hz` to 0 Hz (shift `−offset_hz`), for a receiver tuned with an offset |
+| `process(&mut samples)`, `process_into(&input, &mut output)` | Rotate a block in place or into a buffer at least as long (else `dsp.destination_too_small`, nothing written, phase unchanged). Slices in, slices out: the stage adapters of task 069 wrap them |
+| `set_shift(hz)` | New shift from the next block; the phase is kept, so the output is continuous. Rewrites the table in place (256 phasors) |
+| `applied_shift_hz()`, `phase_turns()`, `reset()` | Shift after quantization; phase of the next sample in turns; restart at phase 0 |
+| `PpmCorrection::new(ppm)` | Reference error, ±1000 ppm at most: `tuning_request(F)`, `sample_rate_request(fs)`, `actual_sample_rate(requested)`, `apparent_offset_hz(F, requested)`, `digital_shift_hz(F, requested)` |
+
+Design and numerical conventions:
+
+- **Accumulator:** 64-bit fixed point, one turn = 2^64, wrapping addition: the accumulation is exact
+  for any run length (checked over 33.5 M samples). The increment is `round(shift/fs · 2^64)`,
+  computed from a double-precision `shift/fs`; that representation (relative error ~10⁻¹⁶) is the only
+  source of phase deviation, below 10⁻⁹ turns after 33.5 M samples (about 10⁻⁵ turns per day at
+  10 MS/s). This replaces the double-precision accumulator of the task text: same purpose, more
+  precision, no `fract` step.
+- **Rotation:** every 256 samples (`CHUNK`) the exact phasor of the accumulator is computed in double
+  precision, then each sample is multiplied by that phasor times a table entry `e^{j·2π·k·Δ}` (single
+  precision). Error per sample below 2·10⁻⁶ of full scale (tested); the inner loop is branch-free over
+  equal-length slices and is vectorized by the compiler (SSE2/AVX on `x86_64`, NEON on ARM64), no
+  intrinsics and no `unsafe`.
+- **Sign:** a positive shift moves the spectrum up. `Mixer::centering(fs, +f)` brings a tone at `+f`
+  to the center bin of the [FFT engine](#fft-engine).
+- **PPM model:** one reference crystal drives the LO and the sample clock. With `e = ppm·10⁻⁶`, a
+  request `R` gives an LO of `R(1+e)` and a rate request `fs` gives `fs(1+e)`; a signal at RF `F` then
+  appears, read at the nominal rate, at `F/(1+e) − R`.
+- **Policy (which correction is used):** the frequency is corrected **at the device**: the device is
+  asked for `tuning_request(F) = F/(1+e)`. What the device cannot apply (whole-hertz tuning, below
+  1 Hz; or the whole correction, if the device was tuned without it) is removed **digitally** by a
+  mixer of shift `digital_shift_hz(F, requested)`. The **sample-rate** error (`fs·e`, 4.5 S/s at
+  3 MS/s and 1.5 ppm) is **not** corrected here: the supported devices list fixed rates, and the
+  symbol timing recovery of the demodulator (task 078) or the resampler (task 063) absorbs it.
+
+Benchmark (`cargo bench -p swr-dsp --bench freq`, release, Windows `x86_64`, Intel Core i7-7700,
+Rust 1.99.1, 2026-11-12, blocks of 65 536 samples): 0.67 ns per sample into a buffer (≈ 1500 MS/s),
+0.64 ns per sample in place; 10 MS/s costs under 0.7 % of one core. Not yet measured on ARM64
+(Phase 13).
+
 ## Errors
 
 Error type `DspError` (`src/error.rs`), convertible into `swr_core::Error`; codes in `ERROR_CODES`.
@@ -121,16 +165,23 @@ Error type `DspError` (`src/error.rs`), convertible into `swr_core::Error`; code
 | `dsp.fft_size_not_allowed` | `resource_limit_exceeded` | FFT size not a power of two in [16, `fftMaxSize`] |
 | `dsp.fft_rate_not_allowed` | `resource_limit_exceeded` | Spectrum rate 0 or above `fftMaxFramesPerSecond` |
 | `dsp.fft_parameter_invalid` | `invalid_input` | Overlap outside [0, 0.9] or sample rate 0 |
+| `dsp.invalid_parameter` | `invalid_input` | A parameter of another block out of range (mixer sample rate or shift, PPM value); carries the block and parameter names |
 
 ## Tests
+
+Frequency correction (task 061): `src/freq/tests.rs` (a tone at four offsets moved to the center bin
+at its level and matching the exact result; continuity across blocks of 1 to 4096 samples; a shift
+change at a block boundary against the exact piecewise phase; exact accumulation and bounded phase
+deviation over 33.5 M samples; quantization below 1 µHz; validation and the short-destination
+refusal); `src/freq/ppm.rs` (device and digital corrections agreeing, rate requests, range).
 
 FFT engine (task 047): `src/fft/tests.rs` (tone bin and level per window, no leakage of a
 bin-centered tone with the rectangular window, white-noise floor per window against the theory, DC
 centering, output rate decimation across blocks, the overlap bound on the stride, block-split
 independence, nothing before a full frame, silence at the floor, validation against the limits, plan
 reuse on reconfiguration, limits from a profile); `src/fft/window.rs` (identifiers, coherent gain and
-ENBW from the coefficients); `tests/fft_allocation.rs` (counting allocator: no allocation while
-processing and resetting); `tests/fft_properties.rs` (`proptest` over every size, window, bin and
+ENBW from the coefficients); `tests/allocation.rs` (counting allocator: no allocation while
+processing and resetting the FFT engine, nor while mixing and changing the mixer shift); `tests/fft_properties.rs` (`proptest` over every size, window, bin and
 amplitude: peak bin, level and total power).
 
 `cargo test -p swr-dsp`: descriptor; error code, class and conversion; `cu8` and `cs16` against the

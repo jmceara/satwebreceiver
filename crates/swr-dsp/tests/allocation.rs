@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The FFT engine allocates nothing after it is configured: a counting global allocator observes
-//! steady-state processing (frames, rate decimation, history wrap) and a reset.
+//! The FFT engine and the NCO mixer allocate nothing after they are configured: a counting global
+//! allocator observes steady-state processing (frames, rate decimation, history wrap), a reset, and
+//! mixing with a shift change.
 //!
 //! The allocator wraps the system allocator and only counts on the thread that enabled counting,
 //! so allocations of the test harness and of the other tests, which run on other threads, do not
@@ -14,6 +15,7 @@ use std::cell::Cell;
 
 use swr_core::Cf32;
 use swr_dsp::fft::{FftConfig, FftEngine, FftLimits, Window};
+use swr_dsp::freq::Mixer;
 
 struct CountingAllocator;
 
@@ -130,4 +132,22 @@ fn the_counter_sees_allocations() {
         drop(engine);
     });
     assert!(count >= 5, "configuration allocates the plan and buffers");
+}
+
+#[test]
+fn mixing_and_changing_the_shift_allocate_nothing() {
+    let mut mixer = Mixer::new(3_000_000.0, 250_000.0).unwrap();
+    let input = vec![Cf32::new(0.5, 0.25); 16_384];
+    let mut output = vec![Cf32::default(); 16_384];
+    let count = allocations_during(|| {
+        for round in 0..200 {
+            mixer.process_into(&input, &mut output).unwrap();
+            mixer.process(&mut output);
+            if round % 50 == 0 {
+                mixer.set_shift(-100_000.0 - f64::from(round)).unwrap();
+            }
+        }
+        mixer.reset();
+    });
+    assert_eq!(count, 0);
 }

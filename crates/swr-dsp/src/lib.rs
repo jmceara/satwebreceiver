@@ -3,13 +3,15 @@
 //! Signal Processing Engine (layer 2).
 //!
 //! Delivered: conversion of the native sample formats into the working format (`cf32`), on slices
-//! and on pool blocks (task 057); the FFT engine, IQ blocks into power spectra in dBFS (task 047). The DSP blocks, the FFT engine, the spectrum tap and the IQ
+//! and on pool blocks (task 057); the FFT engine, IQ blocks into power spectra in dBFS (task 047); frequency correction, the NCO
+//! mixer and the PPM helper (task 061). The DSP blocks, the FFT engine, the spectrum tap and the IQ
 //! recorder are added by later tasks; until a processing block runs, the module reports
 //! `Not Implemented`.
 
 mod convert;
 mod error;
 pub mod fft;
+pub mod freq;
 
 pub use convert::{ToCf32, convert_block, cs16_to_cf32, cu8_to_cf32};
 pub use error::{DspError, ERROR_CODES};
