@@ -148,6 +148,36 @@ impl<T: Copy> SampleUnit<T> {
         self.rate = 0.0;
         self.center_frequency_hz = None;
     }
+
+    /// Mutable access to the elements (processing in place).
+    pub fn data_mut(&mut self) -> &mut [T] {
+        &mut self.data
+    }
+
+    /// Shortens the content to `len` elements (nothing when it is shorter already).
+    pub fn truncate(&mut self, len: usize) {
+        self.data.truncate(len);
+    }
+}
+
+impl<T: Copy + Default> SampleUnit<T> {
+    /// Sets the content to `len` default elements and returns them to be written (a DSP block
+    /// writing its output into the unit); never allocates.
+    ///
+    /// # Errors
+    ///
+    /// `TooLarge` past the bound.
+    pub fn fill(&mut self, len: usize) -> Result<&mut [T], UnitError> {
+        if len > self.bound {
+            return Err(UnitError::TooLarge {
+                requested: len,
+                bound: self.bound,
+            });
+        }
+        self.data.clear();
+        self.data.resize(len, T::default());
+        Ok(&mut self.data)
+    }
 }
 
 /// Complex samples or symbols in the working format.

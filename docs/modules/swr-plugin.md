@@ -57,6 +57,21 @@ Steady state: the engine gives back each consumed unit with `recycle`, the stage
 frame for a pass-through stage, which copies the content (the contract's own cost is the frame figure).
 Not measured on ARM64 yet (Phase 13).
 
+## Stage factories and parameters
+
+Task 069. `src/factory.rs`. Parameter descriptors are the single source for plugin metadata (task 164),
+the API and the generated forms of the interface (task 074).
+
+| Item | Meaning |
+|---|---|
+| `ParameterDescriptor` | `key` (lowercase letters, digits, `_`), `kind`, `unit`, `default`, `description_key` (`stage.<kind>.<key>`), `live` (may change while running; otherwise a restart is needed); builders `unit`, `live`, `described_by` |
+| `ParameterKind` | `Integer { min, max, step }`, `Float { min, max }` (finite), `Boolean`, `Enumeration(names)`, `Text { max_len }` (at most 256 bytes, printable) |
+| `check_value`, `check_descriptors`, `resolve` | One value against its descriptor; the descriptors themselves (valid unique keys, defaults inside their limits); the values given for a stage, unknown keys refused and defaults filled in, into a `ParameterSet` (`get`, `float`, `integer`, `values`) |
+| `ParameterIssue` | `Unknown`, `WrongType`, `OutOfRange` (range or step), `NotAChoice`, `InvalidText`, `InvalidDescriptor`, each naming the parameter, with a code `pipeline.*` |
+| `StageFactory` | `kind`, `parameters`, `requirements` (`Requirement`: a minimum of a performance-profile parameter), `output_rate(parameters, input_rate)` (a resampler changes it), `build(parameters, &BuildContext)`: every allocation of the stage happens here |
+| `BuildContext` | `profile` (block sizes from `blockSizeSamples`; nothing assumes a larger board) and `input_rate` |
+| `BuildError` | `code`, safe `message` naming the parameter when one is the cause |
+
 ## Conformance kit
 
 `src/testing.rs`, feature `test-support` (tests only, never in the binary). A new stage is validated with

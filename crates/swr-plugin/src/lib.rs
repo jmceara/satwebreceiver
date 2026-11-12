@@ -7,11 +7,17 @@
 //! registry of internal plugins (task 164) is added by its task. Documentation:
 //! `docs/modules/swr-plugin.md`.
 
+mod factory;
 mod pipeline;
 mod stage;
 #[cfg(feature = "test-support")]
 pub mod testing;
 
+pub use factory::{
+    BuildContext, BuildError, MAX_PARAMETER_KEY, MAX_TEXT_PARAMETER, ParameterDescriptor,
+    ParameterIssue, ParameterKind, ParameterSet, Requirement, StageFactory, check_descriptors,
+    check_value, resolve,
+};
 pub use pipeline::{
     CONTRACT_VERSION, CapacityClass, DataKind, Endpoint, LinkCapacity, LinkDescriptor,
     MAX_LINK_CAPACITY, PipelineDescriptor, PortDescriptor, StageDescriptor, Version,

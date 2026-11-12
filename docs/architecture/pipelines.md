@@ -65,6 +65,14 @@ recycled as spares, so steady state allocates nothing. The discontinuity marker 
 the next output of every stage. Ports carry format attributes (sample format, unit size) that the
 validator compares when both ends declare them.
 
+## Parameters
+
+Task 069. Each stage declares its parameters with descriptors (type, range or choices, unit, default,
+description key, live or restart-only): the single source for plugin metadata, the API and the forms of the
+interface. Values come resolved from the caller (the satellite profile and the operator's settings,
+through `swr-config`); validation is strict, names the parameter, and happens before any stage is built.
+A live parameter changes while running, delivered at a batch boundary; any other one needs a restart.
+
 ## Crate placement
 
 Plugin crates may depend only on `core`, `dsp`, `decoder`, `plugin`; `swr-pipeline` on `core`, `dsp`,

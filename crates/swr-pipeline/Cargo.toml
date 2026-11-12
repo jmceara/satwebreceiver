@@ -10,14 +10,15 @@ license.workspace = true
 publish.workspace = true
 
 # swr-core, swr-dsp and swr-plugin only (docs/architecture/modules.md); enforced by
-# crates/app/tests/dependency_direction.rs. swr-dsp is not needed yet (stages arrive with tasks
-# 068-069).
+# crates/app/tests/dependency_direction.rs. swr-dsp: the engine catalog adapters (task 069).
 [dependencies]
 swr-core.workspace = true
+swr-dsp.workspace = true
 swr-plugin.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+swr-plugin = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

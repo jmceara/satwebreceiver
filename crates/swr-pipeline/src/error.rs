@@ -34,6 +34,22 @@ pub const ERROR_CODES: &[&str] = &[
     "pipeline.cycle",
     "pipeline.unreachable_stage",
     "pipeline.non_linear",
+    "pipeline.stage_not_implemented",
+    "pipeline.stage_unsupported",
+    "pipeline.unknown_stage_values",
+    "pipeline.invalid_parameters",
+    "pipeline.contract_mismatch",
+    "pipeline.stage_port_mismatch",
+    "pipeline.stage_build_failed",
+    "pipeline.stage_failed",
+    "pipeline.unknown_parameter",
+    "pipeline.parameter_type",
+    "pipeline.parameter_range",
+    "pipeline.parameter_choice",
+    "pipeline.parameter_text",
+    "pipeline.invalid_parameter_descriptor",
+    "pipeline.restart_required",
+    "pipeline.changes_busy",
 ];
 
 /// Which identifier of a definition is invalid.

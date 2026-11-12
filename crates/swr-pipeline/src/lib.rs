@@ -2,16 +2,23 @@
 
 //! Pipeline Engine (layer 3).
 //!
-//! Today: the pipeline graph model and the definition validator (task 067,
-//! `docs/architecture/pipelines.md`). Stage management, execution, states, errors and metrics are
-//! added by tasks 069–073. Holds no protocol name, constant or satellite fact. Documentation:
+//! The pipeline graph model and the definition validator (task 067,
+//! `docs/architecture/pipelines.md`), stage management: the factory registry, the builder, the
+//! run-time parameter changes and the engine catalog (task 069). Execution, states, errors and
+//! metrics are added by tasks 070–073. Holds no protocol name, constant or satellite fact. Documentation:
 //! `docs/modules/swr-pipeline.md`.
 
+mod build;
+pub mod catalog;
 mod error;
 mod graph;
 mod ident;
 mod validate;
 
+pub use build::{
+    Applied, BuildFailure, BuildRequest, BuiltStage, CHANGE_QUEUE, ChangeError, Instance,
+    ParameterControl, ParameterView, RegistryError, StageRegistry, StageValues, StageView, build,
+};
 pub use error::{DefinitionError, ERROR_CODES, IdentifierField, Issue, NonLinear};
 pub use graph::{Link, Node, PipelineGraph, Port, Stage};
 pub use ident::{Identifier, MAX_IDENTIFIER_LEN};
