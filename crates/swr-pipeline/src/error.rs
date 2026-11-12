@@ -24,6 +24,7 @@ pub const ERROR_CODES: &[&str] = &[
     "pipeline.unknown_stage",
     "pipeline.unknown_port",
     "pipeline.kind_mismatch",
+    "pipeline.attribute_mismatch",
     "pipeline.missing_capacity",
     "pipeline.invalid_capacity",
     "pipeline.input_linked_twice",
@@ -153,6 +154,13 @@ pub enum Issue {
         /// Kind taken at the end.
         to: DataKind,
     },
+    /// The two ends of a link declare different format attributes (sample format, unit size).
+    AttributeMismatch {
+        /// The link.
+        link: usize,
+        /// Which attribute.
+        mismatch: swr_plugin::PortMismatch,
+    },
     /// A link has no capacity.
     MissingCapacity {
         /// The link.
@@ -218,6 +226,7 @@ impl Issue {
             Self::UnknownStage { .. } => "pipeline.unknown_stage",
             Self::UnknownPort { .. } => "pipeline.unknown_port",
             Self::KindMismatch { .. } => "pipeline.kind_mismatch",
+            Self::AttributeMismatch { .. } => "pipeline.attribute_mismatch",
             Self::MissingCapacity { .. } => "pipeline.missing_capacity",
             Self::InvalidCapacity { .. } => "pipeline.invalid_capacity",
             Self::InputLinkedTwice { .. } => "pipeline.input_linked_twice",
@@ -273,6 +282,7 @@ impl Issue {
             | Self::UnknownStage { link, .. }
             | Self::UnknownPort { link, .. }
             | Self::KindMismatch { link, .. }
+            | Self::AttributeMismatch { link, .. }
             | Self::MissingCapacity { link }
             | Self::InvalidCapacity { link, .. } => format!("links[{link}]"),
         }
@@ -308,6 +318,17 @@ impl fmt::Display for Issue {
             Self::KindMismatch { from, to, .. } => {
                 write!(f, "the link carries `{from}` into a port that takes `{to}`")
             }
+            Self::AttributeMismatch { mismatch, .. } => match mismatch {
+                swr_plugin::PortMismatch::SampleFormat => {
+                    f.write_str("the two ends declare different sample formats")
+                }
+                swr_plugin::PortMismatch::UnitSize => {
+                    f.write_str("the two ends declare different unit sizes")
+                }
+                swr_plugin::PortMismatch::Kind { from, to } => {
+                    write!(f, "the link carries `{from}` into a port that takes `{to}`")
+                }
+            },
             Self::MissingCapacity { .. } => f.write_str("the link has no capacity"),
             Self::InvalidCapacity { value, .. } => write!(
                 f,

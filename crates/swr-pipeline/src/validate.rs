@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use swr_plugin::{
     CONTRACT_VERSION, DataKind, Endpoint, LinkCapacity, MAX_LINK_CAPACITY, PipelineDescriptor,
-    PortDescriptor,
+    PortAttributes, PortDescriptor, PortMismatch, compatible,
 };
 
 use crate::error::{DefinitionError, IdentifierField, Issue, NonLinear};
@@ -23,7 +23,7 @@ pub const MAX_NAME_CHARS: usize = 128;
 
 /// One end of a link once looked up: the node and the kind it carries, or `None` when the end is
 /// invalid (already reported).
-type Resolved = Option<(Node, DataKind)>;
+type Resolved = Option<(Node, DataKind, PortAttributes)>;
 
 /// Validates a definition into a graph.
 ///
@@ -179,6 +179,7 @@ fn ports<'a>(
             out.push(Port {
                 name,
                 kind: port.kind,
+                attributes: port.attributes,
             });
         } else {
             issues.push(Issue::InvalidIdentifier {
@@ -208,8 +209,10 @@ fn end(
     issues: &mut Vec<Issue>,
 ) -> Resolved {
     match (endpoint, at_start) {
-        (Endpoint::Source, true) => Some((Node::Source, DataKind::Iq)),
-        (Endpoint::Sink, false) => Some((Node::Sink, DataKind::Products)),
+        (Endpoint::Source, true) => Some((Node::Source, DataKind::Iq, PortAttributes::default())),
+        (Endpoint::Sink, false) => {
+            Some((Node::Sink, DataKind::Products, PortAttributes::default()))
+        }
         (Endpoint::Source, false) | (Endpoint::Sink, true) => {
             issues.push(Issue::InvalidEndpoint { link: number });
             None
@@ -238,6 +241,7 @@ fn end(
                         port: p,
                     },
                     ports[p].kind,
+                    ports[p].attributes,
                 ))
             } else {
                 issues.push(Issue::UnknownPort {
@@ -274,16 +278,27 @@ fn resolve_link(
         }
         Some(capacity) => Some(capacity),
     };
-    let (Some((from, given)), Some((to, taken))) = (from, to) else {
+    let (Some((from, given, given_attributes)), Some((to, taken, taken_attributes))) = (from, to)
+    else {
         return (None, None);
     };
-    if given != taken {
-        issues.push(Issue::KindMismatch {
-            link: number,
-            from: given,
-            to: taken,
-        });
-        return (Some((from, to)), None);
+    match compatible((given, given_attributes), (taken, taken_attributes)) {
+        Ok(()) => {}
+        Err(PortMismatch::Kind { .. }) => {
+            issues.push(Issue::KindMismatch {
+                link: number,
+                from: given,
+                to: taken,
+            });
+            return (Some((from, to)), None);
+        }
+        Err(mismatch) => {
+            issues.push(Issue::AttributeMismatch {
+                link: number,
+                mismatch,
+            });
+            return (Some((from, to)), None);
+        }
     }
     let link = capacity.map(|capacity| Link {
         from,

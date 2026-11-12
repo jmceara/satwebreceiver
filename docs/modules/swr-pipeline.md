@@ -43,6 +43,7 @@ depends on `swr-storage`, `swr-image`, `swr-monitor` or `swr-api`.
 | Stage identifiers unique; port names unique within a stage | `duplicate_stage`, `duplicate_port` | `invalid_input` |
 | A link starts at the source or an output, ends at the sink or an input | `invalid_endpoint`, `unknown_stage`, `unknown_port` | `invalid_input` |
 | Kinds equal at both ends (the source gives `iq`, the sink takes `products`) | `kind_mismatch` | `invalid_input` |
+| Format attributes (sample format, unit size) equal when both ends declare them (task 068); one side only is checked at run time | `attribute_mismatch` | `invalid_input` |
 | Capacity present; a fixed capacity from 1 to 1 024 | `missing_capacity`, `invalid_capacity` | `invalid_input` |
 | Every input fed by exactly one link; every output feeds at least one | `input_linked_twice`, `unconnected_input`, `unconnected_output` | `invalid_input` |
 | A link starts at the source | `no_source` | `invalid_input` |

@@ -195,6 +195,30 @@ fn a_port_type_mismatch_is_refused_and_nothing_else_is_reported_for_it() {
 }
 
 #[test]
+fn ports_with_different_declared_attributes_are_refused() {
+    use swr_plugin::PortAttributes;
+    let sized = |size| PortAttributes {
+        unit_size: Some(size),
+        ..PortAttributes::default()
+    };
+    let mut definition = chain();
+    definition.stages[1].outputs[0] =
+        PortDescriptor::new("out", DataKind::SoftSymbols).with_attributes(sized(8192));
+    definition.stages[2].inputs[0] =
+        PortDescriptor::new("in", DataKind::SoftSymbols).with_attributes(sized(1024));
+    assert_eq!(
+        issues(&definition),
+        [Issue::AttributeMismatch {
+            link: 2,
+            mismatch: swr_plugin::PortMismatch::UnitSize
+        }]
+    );
+    // An attribute declared on one side only is checked at run time.
+    definition.stages[1].outputs[0].attributes = PortAttributes::default();
+    ok(&definition);
+}
+
+#[test]
 fn a_cycle_is_refused() {
     // convert → demod → loop → demod: demod has two inputs fed by the cycle.
     let mut definition = chain();

@@ -184,16 +184,25 @@ pub struct PortDescriptor {
     pub name: String,
     /// What the port takes or gives.
     pub kind: DataKind,
+    /// Format attributes (task 068): checked against the other end of each link.
+    pub attributes: crate::stage::PortAttributes,
 }
 
 impl PortDescriptor {
-    /// A port named `name` of kind `kind`.
+    /// A port named `name` of kind `kind`, without format attributes.
     #[must_use]
     pub fn new(name: impl Into<String>, kind: DataKind) -> Self {
         Self {
             name: name.into(),
             kind,
+            attributes: crate::stage::PortAttributes::default(),
         }
+    }
+
+    /// The same port with format attributes.
+    #[must_use]
+    pub fn with_attributes(self, attributes: crate::stage::PortAttributes) -> Self {
+        Self { attributes, ..self }
     }
 }
 

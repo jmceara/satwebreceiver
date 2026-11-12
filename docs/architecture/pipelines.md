@@ -42,6 +42,29 @@ crate owns each contract and which Phase 7 task fills each part. Decision:
 7. **Isolation.** A stage error or panic never reaches acquisition; the engine records it, exposes the state
    and recovers (tasks 070–072, [data-flow.md](data-flow.md#rules) rule 8).
 
+## Data units and the stage contract
+
+Task 068. Each link data kind is carried by one data unit of `swr-core`
+([swr-core.md](../modules/swr-core.md#data-units)); the stage contract is in `swr-plugin`
+([swr-plugin.md](../modules/swr-plugin.md#stage-contract)).
+
+| Data kind | Unit | Content |
+|---|---|---|
+| `iq` | `IqBlock` (Phase 6) | Native-format samples with rate, center frequency, times, discontinuity |
+| `complex` | `ComplexUnit` | `cf32` samples or symbols with their rate (symbol rate when known) |
+| `real` | `RealUnit` | `f32` samples |
+| `soft_symbols` | `SoftBitsUnit` | Signed soft decisions (`i8`) |
+| `bits` | `BitsUnit` | Hard bits, packed most significant bit first |
+| `frames` | `FrameUnit` | Fixed-size byte blocks with sync errors and correction state |
+| `packets` | `PacketUnit` | Variable-length payloads with opaque channel and application identifiers |
+| `products` | `FileUnit` | A reconstructed file: name, type, content handed off as an owned buffer, completeness |
+
+Every unit has the common header (sequence, stream time, discontinuity, optional quality) and a bound
+fixed by the producing stage; content beyond it is a data error. Units move by ownership and are
+recycled as spares, so steady state allocates nothing. The discontinuity marker of an input reaches
+the next output of every stage. Ports carry format attributes (sample format, unit size) that the
+validator compares when both ends declare them.
+
 ## Crate placement
 
 Plugin crates may depend only on `core`, `dsp`, `decoder`, `plugin`; `swr-pipeline` on `core`, `dsp`,

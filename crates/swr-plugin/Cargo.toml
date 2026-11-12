@@ -11,8 +11,20 @@ publish.workspace = true
 
 # swr-core only (docs/architecture/modules.md); enforced by
 # crates/app/tests/dependency_direction.rs.
+[features]
+# The conformance kit and its test-only stages (`testing`); never enabled by the binary.
+test-support = []
+
 [dependencies]
 swr-core.workspace = true
+
+[dev-dependencies]
+swr-plugin = { path = ".", features = ["test-support"] }
+proptest.workspace = true
+
+[[bench]]
+name = "handoff"
+harness = false
 
 [lints]
 workspace = true

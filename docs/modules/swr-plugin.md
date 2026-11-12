@@ -7,9 +7,9 @@ Plugin Manager (`crates/swr-plugin`), layer 3 ([modules.md](../architecture/modu
 
 ## Purpose and state
 
-State `Not Implemented`: the crate holds the types with which a plugin declares a pipeline (task 067). The
-stage contract and its factory (task 068) and the registry of internal plugins with their metadata (task
-164) are added by their tasks.
+State `Not Implemented`: the crate holds the types with which a plugin declares a pipeline (task 067) and
+the stage contract with its conformance kit (task 068). Stage factories and parameter descriptors (task
+069) and the registry of internal plugins with their metadata (task 164) are added by their tasks.
 
 ## Layer and allowed dependencies
 
@@ -25,7 +25,7 @@ checks it ([swr-pipeline.md](swr-pipeline.md#validation-rules)).
 |---|---|
 | `PipelineDescriptor` | `id`, `name`, `version`, `contract_version` (must be `CONTRACT_VERSION`), `stages`, `links` |
 | `StageDescriptor` | `id` (unique in the pipeline), `kind` (the stage factory of a plugin, for example `<plugin>.<stage>`), `inputs`, `outputs` |
-| `PortDescriptor` | `name` (unique within the stage), `kind` |
+| `PortDescriptor` | `name` (unique within the stage), `kind`, `attributes` (`PortAttributes`, task 068; `with_attributes`) |
 | `LinkDescriptor` | `from`, `to` (`Endpoint::Source`, `Endpoint::Sink`, `Endpoint::Stage { stage, port }`), `capacity` (`Option<LinkCapacity>`; `None` is refused) |
 | `DataKind` | `iq` (native IQ blocks, `swr_core::IqBlock`: the source), `complex` (`cf32`), `real`, `soft_symbols`, `bits`, `frames`, `packets`, `products` (the sink). Non-exhaustive; each kind's data-unit type is fixed by task 068 |
 | `LinkCapacity` | `Class(CapacityClass)` or `Fixed(1..=MAX_LINK_CAPACITY)`; `resolve(&profile)` |
@@ -33,7 +33,48 @@ checks it ([swr-pipeline.md](swr-pipeline.md#validation-rules)).
 | `Version` | `major.minor.patch`; `parse`, `Display`, ordered |
 | `CONTRACT_VERSION` (1), `MAX_LINK_CAPACITY` (1 024) | Constants of the contract |
 
+## Stage contract
+
+Task 068. `src/stage.rs`. A stage is synchronous and block-based: called by the engine's threads, it
+creates no thread, does no blocking I/O, takes no lock shared with acquisition, and neither allocates nor
+logs per unit in steady state.
+
+| Item | Meaning |
+|---|---|
+| `Stage` | `info()`, `process(&Unit, &mut Output) -> Outcome`, `flush(&mut Output)` (end of stream; a second flush writes nothing), `reset()` (back to a new instance, counters included), `apply(name, &ParameterValue)` (a change already validated, task 069), `counters()` (`StageCounters`: units in, out, data errors) |
+| `StageInfo` | `kind`, `name`, `version`, `contract` (`ContractVersion`), `input` and `output` (`PortSpec`: kind, attributes, `max_unit` bound), `max_outputs_per_input` |
+| `Outcome` | `Processed`, `NeedsMoreInput`, `OutputFull` (the engine drains and calls again with the same input; the stage continues where it stopped), `DataError { count }` (counted, processing continues), `Fatal(StageError)`; the policy is task 072's |
+| `Output` | `with_capacity(n)` (allocated once by the engine), `room`, `push(unit)` (returns the unit back when full), `spare(kind)` (a recycled unit, emptied), `mark_discontinuity()` (the marker goes onto the next pushed unit), engine side `drain` and `recycle` |
+| `STAGE_CONTRACT`, `check_contract` | Version 1.0. Another major version, or a newer minor one, is refused with `ContractMismatch` and its reason |
+| `PortAttributes`, `compatible` | Sample format and unit size; two ports link when their kinds match and every attribute both declare is equal (`PortMismatch`); used by the validator (`pipeline.attribute_mismatch`) |
+| `ParameterValue`, `ParameterError` | `Bool`, `Integer`, `Float`, `Text`; `Unknown`, `Rejected(reason)` |
+| `unit_kind(DataKind)` | The unit kind of a link data kind |
+
+Steady state: the engine gives back each consumed unit with `recycle`, the stage reuses it through
+`spare`; only the warm-up allocates (one unit per output slot). Measured with
+`cargo bench -p swr-plugin --bench handoff` (Windows `x86_64`, Intel Core i7-7700, Rust 1.99.1,
+2026-11-12, debug-free release build): 2.99 µs per 16 384-sample complex unit and 73 ns per 1 024-byte
+frame for a pass-through stage, which copies the content (the contract's own cost is the frame figure).
+Not measured on ARM64 yet (Phase 13).
+
+## Conformance kit
+
+`src/testing.rs`, feature `test-support` (tests only, never in the binary). A new stage is validated with
+`check_stage(factory, inputs)`: contract version, input kind, declared room (no `OutputFull` with room
+left), output kind and bounds, counters, a second flush writing nothing, determinism (two instances),
+reset (same outputs as a new instance, counters cleared) and discontinuity propagation (a marker set on an
+input reaches the next output). `drive(stage, inputs, recycle)` runs a stage as the engine does;
+`copy_unit` and `same_unit` help write stages and tests. Test-only stages: `PassThrough`, `CounterStage`
+(writes the count at the flush), `FailingStage` (data error every n, fatal at m), `SlowStage` (a delay per
+unit); none is ever registered.
+
 ## Tests
 
 `cargo test -p swr-plugin`: descriptor, version parsing and printing, stable kind and class names, capacity
-resolution from a profile. The validation of definitions is tested in [swr-pipeline](swr-pipeline.md#tests).
+resolution from a profile; contract version negotiation, port compatibility, the bounded output with its
+spares and the discontinuity marker. `tests/conformance.rs`: the test-only stages pass the kit (complex,
+frames, packets, files, bits); the counter's flush and data errors; a unit over the bound is a data error;
+a stage breaking each rule (contract, bounds, determinism, kind, discontinuity, flush, reset) is caught;
+property test: any split of a stream into units gives the same samples (200 cases).
+`tests/allocation.rs`: no allocation per unit in steady state (counting allocator). `benches/handoff.rs`:
+the hand-off cost above. The validation of definitions is tested in [swr-pipeline](swr-pipeline.md#tests).

@@ -106,6 +106,22 @@ acquire/write/freeze/clone/release cycle on one thread; 354 ns per block from a 
 consumer thread through a bounded channel, with no exhaustion. At the smallest profile block (16 384
 samples) the cycle costs under 0.01 ns per sample. Not yet measured on ARM64 (Phase 13).
 
+## Data units
+
+Task 068. `src/units.rs`; mapping to the link data kinds in
+[pipelines.md](../architecture/pipelines.md#data-units-and-the-stage-contract). Protocol-neutral.
+
+| Item | Description |
+|---|---|
+| `UnitHeader` | `sequence`, `time` (stream time of the first element), `discontinuity`, `quality` (`Quality`: `snr_db`, `corrected`, `error_rate`, each optional, never invented) |
+| `SampleUnit<T>` (`ComplexUnit`, `RealUnit`, `SoftBitsUnit`) | `with_bound(n)` allocates once; `extend` (never grows past the bound), `data`, `rate`, `center_frequency_hz`, `clear` |
+| `BitsUnit` | Packed bits, `push`, `bit(i)`, `len`, `bytes` |
+| `FrameUnit` | `set`, `data_mut` (correction in place), `sync_errors`, `corrected` |
+| `PacketUnit` | `extend`, `payload`, opaque `channel` and `application` |
+| `FileUnit` | `set_name(name, type)` (letters, digits, `.`, `_`, `-`, not starting with `.`: no path reaches the sink), `extend`, `take_content` (hand-off of the owned buffer), `complete` |
+| `Unit`, `UnitKind` | Any unit (`Iq` holds the Phase 6 `IqBlock`); `kind`, `header`, `header_mut` (`None` for an IQ block), `len`, `clear` |
+| `UnitError` | `TooLarge { requested, bound }`, `InvalidBound` (0 or above `MAX_UNIT_BOUND`, 16 Mi), `InvalidName` |
+
 ## Metrics
 
 Task 066. `src/metrics.rs`. Updating is atomic operations only, allowed on every thread including

@@ -2,15 +2,24 @@
 
 //! Plugin Manager (layer 3).
 //!
-//! Today: the types with which a plugin declares a pipeline (task 067,
-//! `docs/architecture/pipelines.md`). The stage contract (task 068) and the registry of internal
-//! plugins (task 164) are added by their tasks. Documentation: `docs/modules/swr-plugin.md`.
+//! The types with which a plugin declares a pipeline (task 067, `docs/architecture/pipelines.md`)
+//! and the stage contract with its conformance kit (task 068, feature `test-support`). The
+//! registry of internal plugins (task 164) is added by its task. Documentation:
+//! `docs/modules/swr-plugin.md`.
 
 mod pipeline;
+mod stage;
+#[cfg(feature = "test-support")]
+pub mod testing;
 
 pub use pipeline::{
     CONTRACT_VERSION, CapacityClass, DataKind, Endpoint, LinkCapacity, LinkDescriptor,
     MAX_LINK_CAPACITY, PipelineDescriptor, PortDescriptor, StageDescriptor, Version,
+};
+pub use stage::{
+    ContractMismatch, ContractVersion, Outcome, Output, ParameterError, ParameterValue,
+    PortAttributes, PortMismatch, PortSpec, STAGE_CONTRACT, Stage, StageCounters, StageError,
+    StageInfo, check_contract, compatible, unit_kind,
 };
 
 use swr_core::{ModuleDescriptor, StandardState};

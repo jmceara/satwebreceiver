@@ -1026,7 +1026,9 @@ dependencies = [
 name = "swr-plugin"
 version = "0.1.0"
 dependencies = [
+ "proptest",
  "swr-core",
+ "swr-plugin",
 ]
 
 [[package]]

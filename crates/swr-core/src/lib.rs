@@ -16,6 +16,7 @@ mod shutdown;
 mod state;
 mod storage_event;
 mod threads;
+mod units;
 mod version;
 
 pub use config_event::ConfigurationChanged;
@@ -47,6 +48,11 @@ pub use threads::{
     Applied, BodyResult, PriorityLevel, RestartPolicy, ShutdownReport, SpawnError, StopToken,
     ThreadEvent, ThreadEventKind, ThreadHandle, ThreadInfo, ThreadManager, ThreadRole, ThreadSpec,
     ThreadState,
+};
+pub use units::{
+    BitsUnit, ComplexUnit, FileUnit, FrameUnit, MAX_FILE_NAME_BYTES, MAX_FILE_TYPE_BYTES,
+    MAX_UNIT_BOUND, PacketUnit, Quality, RealUnit, SampleUnit, SoftBitsUnit, Unit, UnitError,
+    UnitHeader, UnitKind,
 };
 pub use version::{BuildInfo, BuildKind};
 

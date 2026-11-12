@@ -15,6 +15,8 @@ pub struct Port {
     pub name: Identifier,
     /// What it takes or gives.
     pub kind: DataKind,
+    /// Format attributes (task 068).
+    pub attributes: swr_plugin::PortAttributes,
 }
 
 /// A stage of the graph.
