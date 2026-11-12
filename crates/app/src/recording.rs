@@ -12,7 +12,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use swr_core::{Service, ServiceError, ShutdownSignal, ThreadManager};
+use swr_config::SdrPlaybackFile;
+use swr_core::{SampleFormat, Service, ServiceError, ShutdownSignal, ThreadManager};
 use swr_device::{
     BiasTeeReading, ConnectionError, ConnectionManager, ConsumerClass, DeviceId, Lifecycle,
     SubscriberSpec,
@@ -40,9 +41,10 @@ fn metadata_reader() -> swr_sdr_hal::file::MetadataReader {
 }
 
 /// Tells the IQ file source where to look (task 065): the recordings and the playback directory
-/// of the data directory, both created when missing. Raw files described by the configuration
-/// come with the option of task 198.
-pub fn configure_playback(data_dir: &Path) {
+/// of the data directory, both created when missing, and the raw files declared by
+/// `sdr.playbackFiles` (task 198). A declared file outside those directories is not played: the
+/// HAL refuses it and it is logged once here.
+pub fn configure_playback(data_dir: &Path, declared: &BTreeMap<String, SdrPlaybackFile>) {
     let directories = vec![data_dir.join(RECORDINGS_DIR), data_dir.join(PLAYBACK_DIR)];
     for dir in &directories {
         if let Err(error) = std::fs::create_dir_all(dir) {
@@ -53,11 +55,55 @@ pub fn configure_playback(data_dir: &Path) {
             );
         }
     }
+    let raw = raw_files(data_dir, &directories, declared);
     swr_sdr_hal::file::configure(swr_sdr_hal::file::FileSources {
         directories,
-        raw: Vec::new(),
+        raw,
         metadata: Some(metadata_reader()),
     });
+}
+
+/// The declared raw files as the HAL describes them; relative paths start at the data directory.
+/// A file that is not inside an allowed directory is logged once and left out.
+fn raw_files(
+    data_dir: &Path,
+    directories: &[PathBuf],
+    declared: &BTreeMap<String, SdrPlaybackFile>,
+) -> Vec<swr_sdr_hal::file::RawFile> {
+    let allowed: Vec<PathBuf> = directories
+        .iter()
+        .filter_map(|dir| dir.canonicalize().ok())
+        .collect();
+    declared
+        .iter()
+        .filter_map(|(name, file)| {
+            let path = data_dir.join(&file.path);
+            let inside = path
+                .canonicalize()
+                .is_ok_and(|real| allowed.iter().any(|dir| real.starts_with(dir) && real != *dir));
+            if !inside {
+                swr_logging::system!(
+                    warn,
+                    name = %name,
+                    "the playback file is not inside the recordings or playback directory (or is missing) and is not played"
+                );
+                return None;
+            }
+            let format = match file.format.as_str() {
+                "cu8" => SampleFormat::Cu8,
+                "cs16" => SampleFormat::Cs16,
+                "cf32" => SampleFormat::Cf32,
+                _ => return None,
+            };
+            Some(swr_sdr_hal::file::RawFile {
+                name: name.clone(),
+                path,
+                format,
+                sample_rate: file.sample_rate,
+                frequency_hz: file.frequency_hz,
+            })
+        })
+        .collect()
 }
 /// Longest wait, at startup, for a device configured with `recordAtStartup` to be connected.
 const STARTUP_WAIT: Duration = Duration::from_secs(120);
@@ -331,5 +377,51 @@ mod tests {
         sdr.devices
             .insert("rtlsdr:sn:B".to_owned(), swr_config::SdrDevice::default());
         assert_eq!(devices_at_startup(&sdr), ["airspy:sn:A"]);
+    }
+
+    fn declared(path: &str) -> SdrPlaybackFile {
+        SdrPlaybackFile {
+            path: path.to_owned(),
+            format: "cs16".to_owned(),
+            sample_rate: 2_048_000,
+            frequency_hz: 137_100_000,
+        }
+    }
+
+    #[test]
+    fn a_declared_raw_file_is_handed_over_only_inside_the_allowed_directories() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("data");
+        let outside = root.path().join("outside");
+        std::fs::create_dir_all(data.join(PLAYBACK_DIR)).unwrap();
+        std::fs::create_dir_all(data.join(RECORDINGS_DIR)).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(data.join(PLAYBACK_DIR).join("a.raw"), [0u8; 8]).unwrap();
+        std::fs::write(outside.join("b.raw"), [0u8; 8]).unwrap();
+        let directories = vec![data.join(RECORDINGS_DIR), data.join(PLAYBACK_DIR)];
+        let files = BTreeMap::from([
+            ("inside".to_owned(), declared("playback/a.raw")),
+            (
+                "absolute".to_owned(),
+                declared(data.join(PLAYBACK_DIR).join("a.raw").to_str().unwrap()),
+            ),
+            (
+                "outside".to_owned(),
+                declared(outside.join("b.raw").to_str().unwrap()),
+            ),
+            (
+                "traversal".to_owned(),
+                declared("playback/../../outside/b.raw"),
+            ),
+            ("missing".to_owned(), declared("playback/none.raw")),
+        ]);
+        let raw = raw_files(&data, &directories, &files);
+        let mut names: Vec<_> = raw.iter().map(|r| r.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["absolute", "inside"]);
+        let inside = raw.iter().find(|r| r.name == "inside").unwrap();
+        assert_eq!(inside.format, SampleFormat::Cs16);
+        assert_eq!(inside.sample_rate, 2_048_000);
+        assert_eq!(inside.frequency_hz, 137_100_000);
     }
 }

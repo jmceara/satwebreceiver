@@ -37,6 +37,16 @@ pub const MAX_DEVICE_SETTINGS: usize = 64;
 pub const MAX_SETTING_NAME_BYTES: usize = 64;
 /// Sample formats accepted in stored settings.
 pub const SAMPLE_FORMATS: &[&str] = &["cu8", "cs16", "cf32"];
+/// Most raw files declared in `sdr.playbackFiles`.
+pub const MAX_PLAYBACK_FILES: usize = 64;
+/// Longest path of a declared raw file, in bytes.
+pub const MAX_PLAYBACK_PATH_BYTES: usize = 4096;
+/// Longest name of a declared raw file, in bytes.
+pub const MAX_PLAYBACK_NAME_BYTES: usize = 128;
+/// Highest sample rate of a declared raw file, in samples per second.
+pub const MAX_PLAYBACK_SAMPLE_RATE: u64 = 1_000_000_000;
+/// Highest center frequency of a declared raw file, in hertz.
+pub const MAX_PLAYBACK_FREQUENCY_HZ: u64 = 40_000_000_000;
 
 /// `sdr` section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -52,6 +62,24 @@ pub struct Sdr {
     pub max_connected_devices: u64,
     /// One entry per device identifier (`<driver>:sn:<serial>` or `<driver>:path:<path>`).
     pub devices: BTreeMap<String, SdrDevice>,
+    /// Third-party raw IQ files (no `SigMF` metadata) offered to the IQ file source, by name
+    /// (`docs/user-guide/iq-recording.md`, task 198). Read at startup.
+    pub playback_files: BTreeMap<String, SdrPlaybackFile>,
+}
+
+/// A raw interleaved IQ file declared for playback.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SdrPlaybackFile {
+    /// Path, absolute or relative to the data directory. The IQ file source plays it only inside
+    /// the recordings or the playback directory.
+    pub path: String,
+    /// Sample format: `cu8`, `cs16` or `cf32`.
+    pub format: String,
+    /// Sample rate, in samples per second.
+    pub sample_rate: u64,
+    /// Center frequency the file was recorded at, in hertz.
+    pub frequency_hz: u64,
 }
 
 impl Default for Sdr {
@@ -61,6 +89,7 @@ impl Default for Sdr {
             simulated_devices_enabled: false,
             max_connected_devices: DEFAULT_MAX_CONNECTED_DEVICES,
             devices: BTreeMap::new(),
+            playback_files: BTreeMap::new(),
         }
     }
 }
@@ -208,6 +237,29 @@ pub(crate) fn devices_from_value(value: &Value) -> Option<BTreeMap<String, SdrDe
         .collect()
 }
 
+/// The entries of `sdr.playbackFiles` from a value that passed validation; `None` when it does not
+/// have the expected shape.
+pub(crate) fn playback_files_from_value(
+    value: &Value,
+) -> Option<BTreeMap<String, SdrPlaybackFile>> {
+    value
+        .as_object()?
+        .iter()
+        .map(|(name, entry)| {
+            let entry = entry.as_object()?;
+            Some((
+                name.clone(),
+                SdrPlaybackFile {
+                    path: entry.get("path")?.as_str()?.to_owned(),
+                    format: entry.get("format")?.as_str()?.to_owned(),
+                    sample_rate: entry.get("sampleRate")?.as_u64()?,
+                    frequency_hz: entry.get("frequencyHz")?.as_u64()?,
+                },
+            ))
+        })
+        .collect()
+}
+
 fn device_from_value(entry: &Map<String, Value>) -> Option<SdrDevice> {
     let defaults = SdrReconnect::default();
     let reconnect = match entry.get("reconnect") {
@@ -330,7 +382,8 @@ mod tests {
                 "scanIntervalSeconds": 3,
                 "simulatedDevicesEnabled": false,
                 "maxConnectedDevices": 1,
-                "devices": {}
+                "devices": {},
+                "playbackFiles": {}
             })
         );
         assert!(
@@ -385,6 +438,26 @@ mod tests {
         };
         let value = serde_json::to_value(&preset).unwrap();
         assert_eq!(gain_from_value(value.as_object().unwrap()), Some(preset));
+    }
+
+    #[test]
+    fn a_playback_file_entry_round_trips() {
+        let files = BTreeMap::from([(
+            "noaa19.raw".to_owned(),
+            SdrPlaybackFile {
+                path: "playback/noaa19.raw".to_owned(),
+                format: "cs16".to_owned(),
+                sample_rate: 2_048_000,
+                frequency_hz: 137_100_000,
+            },
+        )]);
+        let value = serde_json::to_value(&files).unwrap();
+        assert_eq!(value["noaa19.raw"]["sampleRate"], 2_048_000);
+        assert_eq!(playback_files_from_value(&value), Some(files));
+        assert_eq!(
+            playback_files_from_value(&serde_json::json!({ "a": { "path": "x" } })),
+            None
+        );
     }
 
     #[test]

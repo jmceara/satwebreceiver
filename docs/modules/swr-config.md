@@ -149,7 +149,7 @@ loading:
 
 `fields()` (and `field(key)`) return a `FieldDescriptor` per option, in schema order: `key`, `kind`
 (`boolean`, `integer`, `path`, `enumeration` with its values, `ipAddress`, `networkList`,
-`hostNameList`, `satelliteSelection` (object of pipeline identifier to profile identifier), `satelliteFrequencyOverrides` (object of `<profile>/<transmission>` to hertz), `sdrDevices` (object of device identifier to device entry; `FieldKind::is_map` tells the kinds that are objects edited as a whole), `profileOverrides`: an object of profile parameters whose keys, units and limits are
+`hostNameList`, `satelliteSelection` (object of pipeline identifier to profile identifier), `satelliteFrequencyOverrides` (object of `<profile>/<transmission>` to hertz), `sdrPlaybackFiles` (object of file name to raw-file entry, task 198), `sdrDevices` (object of device identifier to device entry; `FieldKind::is_map` tells the kinds that are objects edited as a whole), `profileOverrides`: an object of profile parameters whose keys, units and limits are
 those of `swr_core::Parameter`, reported with the profile by `GET /api/v1/system/platform`), `default` (taken from `Settings::default()`), `minimum`, `maximum`, `maxLength`,
 `maxItems`, `unit`, `restartRequired`, `affectsReception`, `environment` and `descriptionKey`
 (`config.<section>.<option>`, translated by the interface in task 034). Serializable as JSON
@@ -307,6 +307,17 @@ required settings, types and limits, `maxIntervalMs` not below `initialIntervalM
 schema version stays 1. Shape and limits for the operator:
 [configuration.md](../operations/configuration.md#sdr-device-entries). The device manager writes the entries
 through `ConfigManager::apply` ([swr-device.md](swr-device.md#persistence)).
+
+Task 198 adds `sdr.playbackFiles` (`BTreeMap<String, SdrPlaybackFile>`, at most `MAX_PLAYBACK_FILES` = 64,
+default `{}`, `restartRequired`, no reception effect): third-party raw IQ files for the IQ file source,
+`SdrPlaybackFile { path, format, sample_rate, frequency_hz }`. Descriptor kind `sdrPlaybackFiles` (a map
+kind). Rules (`src/validation/sdr.rs`, `check_playback_files`): name of letters, digits, `.`, `_`, `-` (at
+most 128 bytes), path of at most 4096 bytes, `format` one of `SAMPLE_FORMATS`, sample rate 1 to
+1 000 000 000, frequency 0 to 40 000 000 000, unknown keys refused; problems at
+`sdr.playbackFiles.<name>.<option>`. The loader and the typed builder share `playback_files_from_value`.
+Additive: the schema version stays 1. The path confinement stays in the HAL; the composition root logs a
+declared file outside the allowed directories once. Shape for the operator:
+[configuration.md](../operations/configuration.md#raw-playback-files).
 
 ## Configuration screen support (task 034)
 

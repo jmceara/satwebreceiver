@@ -55,6 +55,7 @@ export function toDraft(field: ConfigField, value: unknown): Draft {
     case 'satelliteFrequencyOverrides':
       return overrideLines(value);
     case 'sdrDevices':
+    case 'sdrPlaybackFiles':
       return JSON.stringify(value ?? {}, null, 2);
     case 'integer':
     case 'path':
@@ -151,6 +152,7 @@ export function fromDraft(field: ConfigField, draft: Draft): Parsed {
     case 'satelliteFrequencyOverrides':
       return parseFrequencies(draft);
     case 'sdrDevices':
+    case 'sdrPlaybackFiles':
       return parseObject(draft);
     case 'boolean':
     case 'path':

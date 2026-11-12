@@ -25,15 +25,16 @@ pub use satellites::{
     MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ, Satellites,
     is_identifier, override_key, split_override_key,
 };
-pub(crate) use sdr::devices_from_value;
 pub use sdr::{
     DEFAULT_MAX_CONNECTED_DEVICES, DEFAULT_RECONNECT_INITIAL_MS, DEFAULT_RECONNECT_MAX_MS,
     DEFAULT_SCAN_INTERVAL_SECONDS, MAX_CONNECTED_DEVICES, MAX_DEVICE_ENTRIES, MAX_DEVICE_ID_BYTES,
-    MAX_DEVICE_SETTINGS, MAX_RECONNECT_INTERVAL_MS, MAX_SCAN_INTERVAL_SECONDS,
-    MAX_SETTING_NAME_BYTES, MIN_RECONNECT_INTERVAL_MS, MIN_SCAN_INTERVAL_SECONDS, Real,
-    SAMPLE_FORMATS, Sdr, SdrDevice, SdrDeviceSettings, SdrGain, SdrReconnect, SdrSettingValue,
-    SdrStageGain,
+    MAX_DEVICE_SETTINGS, MAX_PLAYBACK_FILES, MAX_PLAYBACK_FREQUENCY_HZ, MAX_PLAYBACK_NAME_BYTES,
+    MAX_PLAYBACK_PATH_BYTES, MAX_PLAYBACK_SAMPLE_RATE, MAX_RECONNECT_INTERVAL_MS,
+    MAX_SCAN_INTERVAL_SECONDS, MAX_SETTING_NAME_BYTES, MIN_RECONNECT_INTERVAL_MS,
+    MIN_SCAN_INTERVAL_SECONDS, Real, SAMPLE_FORMATS, Sdr, SdrDevice, SdrDeviceSettings, SdrGain,
+    SdrPlaybackFile, SdrReconnect, SdrSettingValue, SdrStageGain,
 };
+pub(crate) use sdr::{devices_from_value, playback_files_from_value};
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments
 /// it and adds a migration step; an additive option with a default does not.
@@ -270,7 +271,8 @@ mod tests {
                     "scanIntervalSeconds": 3,
                     "simulatedDevicesEnabled": false,
                     "maxConnectedDevices": 1,
-                    "devices": {}
+                    "devices": {},
+                    "playbackFiles": {}
                 })
             } else {
                 serde_json::json!({})

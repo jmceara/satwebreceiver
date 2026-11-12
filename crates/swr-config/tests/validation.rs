@@ -1032,6 +1032,12 @@ fn sdr_options_are_typed_and_their_limits_reported() {
                         "deviceSettings": { "packing": false, "ratio": 0.5 }
                     }
                 }
+            },
+            "playbackFiles": {
+                "noaa19.raw": {
+                    "path": "playback/noaa19.raw", "format": "cs16",
+                    "sampleRate": 2_048_000, "frequencyHz": 137_100_000_u64
+                }
             }
         }
     });
@@ -1044,6 +1050,8 @@ fn sdr_options_are_typed_and_their_limits_reported() {
     assert!(entry.bias_tee);
     assert!(entry.record_at_startup);
     assert_eq!(entry.settings.as_ref().unwrap().format, "cs16");
+    let raw = &valid.settings.sdr.playback_files["noaa19.raw"];
+    assert_eq!((raw.format.as_str(), raw.sample_rate), ("cs16", 2_048_000));
     assert_eq!(valid.settings.to_value().unwrap()["sdr"], document["sdr"]);
 
     let report = report_of(&json!({
@@ -1075,6 +1083,43 @@ fn sdr_options_are_typed_and_their_limits_reported() {
         .collect();
     let report = report_of(&json!({ "sdr": { "devices": many } }));
     assert_eq!(code_at(&report, "sdr.devices"), issue_code::TOO_MANY_ITEMS);
+}
+
+#[test]
+fn declared_raw_files_are_validated_with_their_limits() {
+    let report = report_of(&json!({
+        "sdr": { "playbackFiles": {
+            "bad name": { "path": "x", "format": "cu8", "sampleRate": 1, "frequencyHz": 1 },
+            "a": { "path": "x", "format": "cs8", "sampleRate": 0, "frequencyHz": 1, "extra": true }
+        } }
+    }));
+    assert_eq!(
+        code_at(&report, "sdr.playbackFiles.bad name"),
+        issue_code::INVALID_FORMAT
+    );
+    assert_eq!(
+        code_at(&report, "sdr.playbackFiles.a.format"),
+        issue_code::NOT_ALLOWED_VALUE
+    );
+    assert_eq!(
+        code_at(&report, "sdr.playbackFiles.a.sampleRate"),
+        issue_code::OUT_OF_RANGE
+    );
+    assert_eq!(
+        code_at(&report, "sdr.playbackFiles.a.extra"),
+        issue_code::UNKNOWN_KEY
+    );
+    let many: serde_json::Map<String, Value> = (0..=swr_config::MAX_PLAYBACK_FILES)
+        .map(|i| (format!("f{i}"), json!({})))
+        .collect();
+    let report = report_of(&json!({ "sdr": { "playbackFiles": many } }));
+    assert_eq!(
+        code_at(&report, "sdr.playbackFiles"),
+        issue_code::TOO_MANY_ITEMS
+    );
+    // Absent, the option is empty.
+    let valid = validator().validate(&json!({})).unwrap();
+    assert!(valid.settings.sdr.playback_files.is_empty());
 }
 
 #[test]

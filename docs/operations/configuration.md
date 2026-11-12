@@ -86,6 +86,7 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `sdr.scanIntervalSeconds` | `3` | none (only the file, or the Configuration page) | Integer 1 to 60 (seconds, a JSON number): how often the device manager searches the receivers for plugged and removed devices | yes | no |
 | `sdr.simulatedDevicesEnabled` | `false` | none (only the file, or the Configuration page) | `true` or `false` (a JSON boolean). Lists the units of the simulated driver (demonstration and tests), always flagged as simulated | yes | no |
 | `sdr.maxConnectedDevices` | `1` | none (only the file, or the Configuration page) | Integer 1 to 8: how many receivers the device manager may have connected at the same time; a further Connect is refused | yes | no |
+| `sdr.playbackFiles` | `{}` (none) | none (only the file, or the Configuration page as JSON) | Object `{ "<name>": { "path", "format", "sampleRate", "frequencyHz" } }`, at most 64: see [Raw playback files](#raw-playback-files). Read at startup | yes | no |
 | `sdr.devices` | `{}` (no entry) | none (only the file, or the Configuration page as JSON) | Object `{ "<device identifier>": { … } }`, one entry per receiver, at most 64: see [SDR device entries](#sdr-device-entries). Written by the device manager as settings are applied; read when a device connects | no | yes |
 | `satellites.selection` | `{}` (nothing selected) | none (only the file, or the Satellite Manager) | Object `{ "<pipeline id>": "<profile id>" }`: the satellite profile of each pipeline. Identifiers are lowercase letters, digits and hyphens, 1 to 64 characters; at most 64 entries. Until pipelines exist the only pipeline identifier is `default`. A profile that is not loaded is reported by the Satellite Manager and ignored. Applies without a restart | no | yes |
 | `satellites.frequencyOverrides` | `{}` (every frequency as verified) | none (only the file, or the Configuration page) | Object `{ "<profile id>/<transmission id>": <hertz> }`: replaces the verified frequency of one transmission, shown as an operator override. Integer 1000000 to 40000000000; at most 64 entries. An entry that matches no loaded profile or transmission is reported and not applied. Applies without a restart | no | yes |
@@ -160,6 +161,29 @@ the internet; the zero-risk alternative is an SSH tunnel
 { "network": { "listenAddress": "0.0.0.0", "allowUnauthenticatedRemote": true,
   "allowedClientNetworks": ["192.168.1.0/24"], "allowedHosts": ["receiver.local"] } }
 ```
+
+### Raw playback files
+
+`sdr.playbackFiles` declares third-party raw IQ files (without SigMF metadata) for the IQ file source
+(task 198). Each key is the name of the file as a receiver (`file:sn:<name>`): letters, digits, `.`, `_`
+and `-`, at most 128 bytes. Each value is an object with all four options:
+
+| Option | Rule |
+|---|---|
+| `path` | Text of at most 4096 bytes, absolute or relative to the data directory |
+| `format` | `cu8`, `cs16` (little-endian) or `cf32` (little-endian) |
+| `sampleRate` | Integer, 1 to 1 000 000 000 samples per second |
+| `frequencyHz` | Integer, 0 to 40 000 000 000 hertz (the center frequency of the recording) |
+
+```json
+"sdr": { "playbackFiles": {
+  "noaa19": { "path": "playback/noaa19.raw", "format": "cs16", "sampleRate": 2048000, "frequencyHz": 137100000 }
+} }
+```
+
+Unknown options and entries beyond 64 are refused. The file must lie inside the `recordings` or `playback`
+folder of the data directory; a declared file outside them (or missing) is not played and is logged once at
+startup. The option is read at startup: restart after changing it.
 
 ### Settings not in the file yet
 

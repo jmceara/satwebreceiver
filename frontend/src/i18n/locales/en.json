@@ -245,7 +245,8 @@
       "scanIntervalSeconds": "Device scan interval",
       "simulatedDevicesEnabled": "Show simulated devices",
       "maxConnectedDevices": "Connected devices at most",
-      "devices": "Device entries"
+      "devices": "Device entries",
+      "playbackFiles": "Raw IQ files for playback"
     },
     "network": {
       "listenAddress": "Listen address",
@@ -274,7 +275,8 @@
       "scanIntervalSeconds": "How often the receivers are searched for plugged and removed devices, in seconds.",
       "simulatedDevicesEnabled": "Lists the simulated receiver for demonstration and tests. Its data is always marked as simulated.",
       "maxConnectedDevices": "How many receivers may be connected at the same time.",
-      "devices": "One entry per receiver, by device identifier: connect at startup, automatic reconnection and the last settings applied (written by the application as settings change), as JSON."
+      "devices": "One entry per receiver, by device identifier: connect at startup, automatic reconnection and the last settings applied (written by the application as settings change), as JSON.",
+      "playbackFiles": "Third-party raw IQ files, by name, as JSON: path (inside the data directory's recordings or playback folder), format (cu8, cs16 or cf32), sample rate and center frequency in hertz. Read at startup."
     },
     "network": {
       "listenAddress": "The address the web interface listens on. A local address keeps it private to this computer.",

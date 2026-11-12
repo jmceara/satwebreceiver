@@ -245,7 +245,8 @@
       "scanIntervalSeconds": "Intervalo de busca de dispositivos",
       "simulatedDevicesEnabled": "Mostrar dispositivos simulados",
       "maxConnectedDevices": "Máximo de dispositivos conectados",
-      "devices": "Entradas de dispositivos"
+      "devices": "Entradas de dispositivos",
+      "playbackFiles": "Arquivos IQ brutos para reprodução"
     },
     "network": {
       "listenAddress": "Endereço de escuta",
@@ -274,7 +275,8 @@
       "scanIntervalSeconds": "Com que frequência os receptores são procurados para detectar dispositivos conectados e removidos, em segundos.",
       "simulatedDevicesEnabled": "Lista o receptor simulado para demonstração e testes. Seus dados são sempre marcados como simulados.",
       "maxConnectedDevices": "Quantos receptores podem estar conectados ao mesmo tempo.",
-      "devices": "Uma entrada por receptor, pelo identificador do dispositivo: conectar na inicialização, reconexão automática e as últimas configurações aplicadas (gravadas pela aplicação quando as configurações mudam), em JSON."
+      "devices": "Uma entrada por receptor, pelo identificador do dispositivo: conectar na inicialização, reconexão automática e as últimas configurações aplicadas (gravadas pela aplicação quando as configurações mudam), em JSON.",
+      "playbackFiles": "Arquivos IQ brutos de terceiros, por nome, em JSON: caminho (dentro das pastas recordings ou playback do diretório de dados), formato (cu8, cs16 ou cf32), taxa de amostragem e frequência central em hertz. Lidos na inicialização."
     },
     "network": {
       "listenAddress": "O endereço em que a interface web escuta. Um endereço local a mantém restrita a este computador.",

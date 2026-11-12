@@ -9,8 +9,9 @@ use serde_json::{Map, Value};
 use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use crate::descriptor::FieldDescriptor;
 use crate::schema::{
-    MAX_DEVICE_ID_BYTES, MAX_DEVICE_SETTINGS, MAX_FREQUENCY_HZ, MAX_RECONNECT_INTERVAL_MS,
-    MAX_SETTING_NAME_BYTES, MIN_RECONNECT_INTERVAL_MS, SAMPLE_FORMATS,
+    MAX_DEVICE_ID_BYTES, MAX_DEVICE_SETTINGS, MAX_FREQUENCY_HZ, MAX_PLAYBACK_FREQUENCY_HZ,
+    MAX_PLAYBACK_NAME_BYTES, MAX_PLAYBACK_PATH_BYTES, MAX_PLAYBACK_SAMPLE_RATE,
+    MAX_RECONNECT_INTERVAL_MS, MAX_SETTING_NAME_BYTES, MIN_RECONNECT_INTERVAL_MS, SAMPLE_FORMATS,
 };
 
 /// Highest sample rate accepted in stored settings.
@@ -156,6 +157,95 @@ pub(crate) fn check_devices(field: &FieldDescriptor, value: &Value, report: &mut
             );
         }
         check_entry(&path, entry, report);
+    }
+}
+
+/// Whether `text` is a valid name of a declared raw file: letters, digits, `.`, `_` and `-`.
+fn is_playback_name(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= MAX_PLAYBACK_NAME_BYTES
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// `sdr.playbackFiles`.
+pub(crate) fn check_playback_files(
+    field: &FieldDescriptor,
+    value: &Value,
+    report: &mut ValidationReport,
+) {
+    let Value::Object(map) = value else {
+        report.push(wrong_type(field.key, "object", value));
+        return;
+    };
+    if let Some(max) = field.max_items.filter(|max| map.len() > *max) {
+        report.push(ValidationIssue::error(field.key, code::TOO_MANY_ITEMS).with("maxItems", max));
+        return;
+    }
+    for (name, entry) in map {
+        let path = child(field.key, name);
+        if !is_playback_name(name) {
+            report.push(
+                ValidationIssue::error(path.clone(), code::INVALID_FORMAT)
+                    .with("format", "file_name"),
+            );
+        }
+        check_playback_entry(&path, entry, report);
+    }
+}
+
+fn check_playback_entry(path: &str, value: &Value, report: &mut ValidationReport) {
+    let Some(entry) = object(
+        path,
+        value,
+        &["path", "format", "sampleRate", "frequencyHz"],
+        report,
+    ) else {
+        return;
+    };
+    if let Some(v) = required(path, entry, "path", "string", report) {
+        let at = child(path, "path");
+        match v.as_str() {
+            None => report.push(wrong_type(&at, "string", v)),
+            Some(text) if text.len() > MAX_PLAYBACK_PATH_BYTES => report.push(
+                ValidationIssue::error(at, code::TOO_LONG)
+                    .with("maxLength", MAX_PLAYBACK_PATH_BYTES),
+            ),
+            Some(text) if text.is_empty() || text.contains('\0') => {
+                report
+                    .push(ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "path"));
+            }
+            Some(_) => {}
+        }
+    }
+    if let Some(v) = required(path, entry, "format", "string", report) {
+        match v.as_str() {
+            Some(text) if SAMPLE_FORMATS.contains(&text) => {}
+            Some(_) => report.push(
+                ValidationIssue::error(child(path, "format"), code::NOT_ALLOWED_VALUE)
+                    .with("allowed", SAMPLE_FORMATS),
+            ),
+            None => report.push(wrong_type(&child(path, "format"), "string", v)),
+        }
+    }
+    if let Some(v) = required(path, entry, "sampleRate", "integer", report) {
+        integer(
+            &child(path, "sampleRate"),
+            v,
+            1,
+            MAX_PLAYBACK_SAMPLE_RATE,
+            report,
+        );
+    }
+    if let Some(v) = required(path, entry, "frequencyHz", "integer", report) {
+        integer(
+            &child(path, "frequencyHz"),
+            v,
+            0,
+            MAX_PLAYBACK_FREQUENCY_HZ,
+            report,
+        );
     }
 }
 
@@ -478,6 +568,72 @@ mod tests {
             );
         }
         assert_eq!(found.len(), expected.len(), "{found:?}");
+    }
+
+    fn playback_issues(value: &Value) -> Vec<(String, &'static str)> {
+        let mut report = ValidationReport::default();
+        check_playback_files(&field("sdr.playbackFiles").unwrap(), value, &mut report);
+        report.errors().map(|i| (i.path.clone(), i.code)).collect()
+    }
+
+    #[test]
+    fn a_declared_raw_file_is_valid() {
+        let value = serde_json::json!({
+            "noaa19.raw": {
+                "path": "playback/noaa19.raw", "format": "cs16",
+                "sampleRate": 2_048_000, "frequencyHz": 137_100_000_u64
+            },
+            "a_b-c": { "path": "/data/x.iq", "format": "cf32", "sampleRate": 1, "frequencyHz": 0 }
+        });
+        assert_eq!(playback_issues(&value), Vec::new());
+    }
+
+    #[test]
+    fn every_problem_of_a_declared_raw_file_is_reported_at_its_path() {
+        let value = serde_json::json!({
+            "bad name": { "path": "", "format": "cs8", "sampleRate": 0, "extra": 1 },
+            "ok": { "path": "x", "format": "cu8", "sampleRate": 1, "frequencyHz": 40_000_000_001_u64 }
+        });
+        let found = playback_issues(&value);
+        let expected = [
+            ("sdr.playbackFiles.bad name", code::INVALID_FORMAT),
+            ("sdr.playbackFiles.bad name.extra", code::UNKNOWN_KEY),
+            ("sdr.playbackFiles.bad name.path", code::INVALID_FORMAT),
+            ("sdr.playbackFiles.bad name.format", code::NOT_ALLOWED_VALUE),
+            ("sdr.playbackFiles.bad name.sampleRate", code::OUT_OF_RANGE),
+            ("sdr.playbackFiles.bad name.frequencyHz", code::INVALID_TYPE),
+            ("sdr.playbackFiles.ok.frequencyHz", code::OUT_OF_RANGE),
+        ];
+        for (path, code) in expected {
+            assert!(
+                found.iter().any(|(p, c)| p == path && *c == code),
+                "{path} {code} in {found:?}"
+            );
+        }
+        assert_eq!(found.len(), expected.len(), "{found:?}");
+    }
+
+    #[test]
+    fn the_path_is_bounded_and_the_entries_are_counted() {
+        let long = "x".repeat(MAX_PLAYBACK_PATH_BYTES + 1);
+        let value = serde_json::json!({
+            "a": { "path": long, "format": "cu8", "sampleRate": 1, "frequencyHz": 1 }
+        });
+        assert_eq!(
+            playback_issues(&value),
+            [("sdr.playbackFiles.a.path".to_owned(), code::TOO_LONG)]
+        );
+        let many: Map<String, Value> = (0..=crate::MAX_PLAYBACK_FILES)
+            .map(|i| (format!("f{i}"), serde_json::json!({})))
+            .collect();
+        assert_eq!(
+            playback_issues(&Value::Object(many)),
+            [("sdr.playbackFiles".to_owned(), code::TOO_MANY_ITEMS)]
+        );
+        assert_eq!(
+            playback_issues(&serde_json::json!([])),
+            [("sdr.playbackFiles".to_owned(), code::INVALID_TYPE)]
+        );
     }
 
     #[test]

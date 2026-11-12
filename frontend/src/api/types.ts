@@ -177,7 +177,8 @@ export type ConfigFieldKind =
         | 'profileOverrides'
         | 'satelliteSelection'
         | 'satelliteFrequencyOverrides'
-        | 'sdrDevices';
+        | 'sdrDevices'
+        | 'sdrPlaybackFiles';
     }
   | { type: 'enumeration'; values: string[] };
 

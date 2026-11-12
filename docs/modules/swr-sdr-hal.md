@@ -499,7 +499,7 @@ backpressure, pipelines and recording see a device.
   `cf32_le`) and a sample rate; then the raw files. A repeated name keeps the first.
 - **Confinement.** Every data file is canonicalized and must lie strictly inside an allowed directory
   (canonical too), so `..` components and links cannot lead out; a raw file outside is not listed, and a
-  descriptor naming an unlisted file cannot be connected ([security baseline](../security/baseline.md)).
+  descriptor naming an unlisted file cannot be connected (the raw files come from `sdr.playbackFiles`, task 198, [configuration](../operations/configuration.md#raw-playback-files)) ([security baseline](../security/baseline.md)).
   Names are letters, digits, `.`, `_`, `-` only.
 - **Capabilities.** One frequency (the first capture's, or the configured one), one sample rate, one
   format: the file's; no bandwidth, no gain stage, no AGC, no Bias-T (`Unsupported`), no temperature;

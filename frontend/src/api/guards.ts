@@ -235,6 +235,7 @@ const CONFIG_KIND_TYPES = [
   'satelliteSelection',
   'satelliteFrequencyOverrides',
   'sdrDevices',
+  'sdrPlaybackFiles',
 ];
 
 function isNumberOrNull(value: unknown): value is number | null {

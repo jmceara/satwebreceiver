@@ -152,6 +152,15 @@ describe('the field model', () => {
     expect(fromDraft(devices, '{"a":')).toEqual({ ok: false, reason: 'badJson' });
   });
 
+  it('edits the raw playback files as a JSON object', () => {
+    const files = field('sdr.playbackFiles', { type: 'sdrPlaybackFiles' }, { default: {}, restartRequired: true });
+    const entries = { 'a.raw': { path: 'playback/a.raw', format: 'cs16', sampleRate: 2048000, frequencyHz: 137100000 } };
+    expect(toDraft(files, entries)).toBe(JSON.stringify(entries, null, 2));
+    expect(toDraft(files, undefined)).toBe('{}');
+    expect(fromDraft(files, JSON.stringify(entries))).toEqual({ ok: true, value: entries });
+    expect(fromDraft(files, '[1]')).toEqual({ ok: false, reason: 'badJson' });
+  });
+
   it('compares plain JSON values', () => {
     expect(sameValue({ a: [1] }, { a: [1] })).toBe(true);
     expect(sameValue(1, '1')).toBe(false);

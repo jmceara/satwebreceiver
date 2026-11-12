@@ -353,7 +353,7 @@ alert with its status, other failures show the translated reason. Profile files 
 overrides that match nothing are listed in alerts. With no profile the screen is the empty state *No
 satellite profiles are included in this version*: nothing is simulated. The Configuration page edits the
 two satellite options as `key=value` lines (`satelliteSelection`, `satelliteFrequencyOverrides` in
-`fieldModel.ts`); the SDR device entries (`sdrDevices`, task 038) are edited as a JSON object, refused
+`fieldModel.ts`); the SDR device entries (`sdrDevices`, task 038) and the declared raw playback files (`sdrPlaybackFiles`, task 198) are edited as a JSON object, refused
 with `configuration.badJson` when the text is not one, every other rule being the server's. Translation keys: `satellites.*`, the labels and descriptions of the two options and
 `errors.satellite.*`; both languages have the same keys (tested). Tests:
 `src/modules/satellite-manager/satelliteManager.test.tsx`, `src/modules/configuration/satelliteFields.test.ts`;

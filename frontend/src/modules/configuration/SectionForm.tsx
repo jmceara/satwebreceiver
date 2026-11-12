@@ -54,6 +54,7 @@ const WIDE_KINDS: readonly string[] = [
   'satelliteSelection',
   'satelliteFrequencyOverrides',
   'sdrDevices',
+  'sdrPlaybackFiles',
 ];
 
 /** The field a problem path belongs to: `network.allowedHosts[2]` belongs to `network.allowedHosts`. */
@@ -202,6 +203,7 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
           <Textarea {...extra} id={id} rows={4} value={text} onChange={(event) => { onText(event.target.value); }} />
         );
       case 'sdrDevices':
+      case 'sdrPlaybackFiles':
         return (
           <Textarea {...extra} id={id} rows={10} value={text} onChange={(event) => { onText(event.target.value); }} />
         );

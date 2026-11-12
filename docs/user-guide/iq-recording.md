@@ -73,6 +73,11 @@ device (in its `deviceSettings`) choose how it plays:
 The places where the original recording lost samples are marked again during playback, so the result is
 the same as during the reception. Files outside the `recordings` and `playback` folders are never played.
 
+A raw recording from another tool (no SigMF description) is played once it is declared in the
+`sdr.playbackFiles` option, on the Configuration page or in `satwebreceiver.json`, with its format, sample
+rate and center frequency ([how](../operations/configuration.md#raw-playback-files)); copy the file into the
+`playback` folder and restart the application.
+
 A frequency change during a recording is kept as a new segment; a change of sample rate ends the recording.
 The station never deletes recordings: remove the files you no longer need (automatic retention comes in a
 later version).

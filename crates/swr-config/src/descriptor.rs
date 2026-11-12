@@ -50,6 +50,10 @@ pub enum FieldKind {
     /// and limits in
     /// `docs/operations/configuration.md`. Written by the device manager as settings are applied.
     SdrDevices,
+    /// Raw IQ files declared for playback (task 198): an object whose keys are file names and
+    /// whose values are objects (`path`, `format`, `sampleRate`, `frequencyHz`); shape and limits
+    /// in `docs/operations/configuration.md`.
+    SdrPlaybackFiles,
 }
 
 impl FieldKind {
@@ -62,6 +66,7 @@ impl FieldKind {
                 | Self::SatelliteSelection
                 | Self::SatelliteFrequencyOverrides
                 | Self::SdrDevices
+                | Self::SdrPlaybackFiles
         )
     }
 }
@@ -261,6 +266,16 @@ const SPECS: &[Spec] = &[
         ..Spec::new("sdr.devices", FieldKind::SdrDevices, "config.sdr.devices")
     },
     Spec {
+        // Read by the composition root when it starts (the file source is configured once).
+        max_items: Some(crate::MAX_PLAYBACK_FILES),
+        max_length: Some(crate::MAX_PLAYBACK_PATH_BYTES),
+        ..Spec::new(
+            "sdr.playbackFiles",
+            FieldKind::SdrPlaybackFiles,
+            "config.sdr.playbackFiles",
+        )
+    },
+    Spec {
         // Read when a pipeline is assembled; the selection screen applies it at once.
         restart_required: false,
         max_items: Some(MAX_SATELLITE_ENTRIES),
@@ -441,6 +456,11 @@ mod tests {
         assert_eq!(devices.default, serde_json::json!({}));
         assert!(!devices.restart_required);
         assert_eq!(devices.max_items, Some(crate::MAX_DEVICE_ENTRIES));
+        let files = field("sdr.playbackFiles").unwrap();
+        assert_eq!(files.default, serde_json::json!({}));
+        assert!(files.restart_required);
+        assert_eq!(files.max_items, Some(crate::MAX_PLAYBACK_FILES));
+        assert!(files.kind.is_map());
         assert!(field("nonexistent.key").is_none());
     }
 
