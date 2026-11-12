@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The FFT engine and the NCO mixer allocate nothing after they are configured: a counting global
-//! allocator observes steady-state processing (frames, rate decimation, history wrap), a reset, and
-//! mixing with a shift change.
+//! The FFT engine, the NCO mixer and the FIR filters allocate nothing after they are configured: a
+//! counting global allocator observes steady-state processing (frames, rate decimation, history
+//! wrap), resets, mixing with a shift change, and the direct, decimating and overlap-save filters.
 //!
 //! The allocator wraps the system allocator and only counts on the thread that enabled counting,
 //! so allocations of the test harness and of the other tests, which run on other threads, do not
@@ -15,6 +15,7 @@ use std::cell::Cell;
 
 use swr_core::Cf32;
 use swr_dsp::fft::{FftConfig, FftEngine, FftLimits, Window};
+use swr_dsp::filter::{DecimatingFir, FftFir, Fir, LowpassSpec, lowpass, root_raised_cosine};
 use swr_dsp::freq::Mixer;
 
 struct CountingAllocator;
@@ -148,6 +149,38 @@ fn mixing_and_changing_the_shift_allocate_nothing() {
             }
         }
         mixer.reset();
+    });
+    assert_eq!(count, 0);
+}
+
+#[test]
+fn filtering_allocates_nothing() {
+    let taps = lowpass(&LowpassSpec {
+        sample_rate: 1_000_000.0,
+        passband_hz: 100_000.0,
+        transition_hz: 50_000.0,
+        attenuation_db: 60.0,
+    })
+    .unwrap();
+    let rrc = root_raised_cosine(4, 0.3, 16).unwrap();
+    let complex: Vec<Cf32> = rrc.iter().map(|&h| Cf32::new(h, 0.0)).collect();
+    let mut fir = Fir::new(&taps).unwrap();
+    let mut complex_fir = Fir::new(&complex).unwrap();
+    let mut decimator = DecimatingFir::new(&taps, 4).unwrap();
+    let mut fast = FftFir::new(&rrc).unwrap();
+    let input = vec![Cf32::new(0.5, -0.25); 4099];
+    let mut output = vec![Cf32::default(); 4099];
+    let count = allocations_during(|| {
+        for _ in 0..20 {
+            fir.process(&input, &mut output).unwrap();
+            fir.process_in_place(&mut output);
+            complex_fir.process(&input, &mut output).unwrap();
+            decimator.process(&input, &mut output).unwrap();
+            fast.process(&input, &mut output).unwrap();
+        }
+        fir.reset();
+        decimator.reset();
+        fast.reset();
     });
     assert_eq!(count, 0);
 }

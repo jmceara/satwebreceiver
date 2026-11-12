@@ -18,10 +18,10 @@ tests only. Enforced by
 ## Current state
 
 `Not Implemented` (module descriptor): format conversion (task 057), the [FFT engine](#fft-engine)
-(task 047) and [frequency correction](#frequency-correction) (task 061) exist, but nothing runs them
-in the application yet (the spectrum tap and its API are task 048, the pipeline stages tasks
-067–070). Filtering (062), resampling (063), DC removal (163) and IQ recording (064) are added by
-their tasks.
+(task 047), [frequency correction](#frequency-correction) (task 061) and [filtering](#filtering)
+(task 062) exist, but nothing runs them in the application yet (the spectrum tap and its API are task
+048, the pipeline stages tasks 067–070). Resampling (063), DC removal (163) and IQ recording (064) are
+added by their tasks.
 
 ## Format conversion
 
@@ -155,6 +155,62 @@ Rust 1.99.1, 2026-11-12, blocks of 65 536 samples): 0.67 ns per sample into a bu
 0.64 ns per sample in place; 10 MS/s costs under 0.7 % of one core. Not yet measured on ARM64
 (Phase 13).
 
+## Filtering
+
+Task 062. `src/filter/` (`design.rs` designs, `mod.rs` direct and decimating FIR, `fftfir.rs`
+overlap-save), public module `swr_dsp::filter`.
+
+| Item | Description |
+|---|---|
+| `lowpass(&LowpassSpec)` → `Vec<f32>` | Kaiser-windowed sinc. `LowpassSpec { sample_rate, passband_hz, transition_hz, attenuation_db }` (21–150 dB, passband + transition ≤ fs/2); cutoff at the middle of the transition band |
+| `bandpass(&LowpassSpec, center_hz)` → `Vec<Cf32>` | The low-pass prototype moved to `center_hz` (complex taps, one side of the spectrum): passband `center ± passband_hz` |
+| `root_raised_cosine(sps, roll_off, span)` → `Vec<f32>` | RRC for matched filtering (task 078): integer samples per symbol ≥ 2, roll-off in (0, 1], span ≥ 2 symbols, `span·sps + 1` taps (odd) |
+| `kaiser_beta`, `kaiser_taps`, `kaiser_window` | Kaiser's formulas: β from attenuation; taps `(A − 7.95)/(14.36·Δf) + 1` rounded up to odd; window by the I0 power series |
+| `Fir<f32>`, `Fir<Cf32>` | Streaming FIR on complex samples with real or complex taps; `process(&in, &mut out)`, `process_in_place`, `delay()`, `reset()`. History carried across blocks |
+| `DecimatingFir<T>` | FIR and decimation by an integer factor: computes only the kept outputs; `outputs_for(n)`, `process` returns the count. Phase carried across blocks |
+| `FftFir` | Overlap-save FIR for long filters, real or complex taps: FFT size the smallest power of two ≥ max(4N, 512); fixed **latency** `L − N + 1` samples (`latency()`), in addition to the group delay of the taps |
+
+Design conventions:
+
+- Deterministic designs, computed in double precision and rounded once to `f32`; linear phase (odd,
+  symmetric) with group delay `(N − 1)/2`, up to 4095 taps.
+- **Normalization:** low-pass unit DC gain (taps sum to 1); band-pass unit gain at its center; RRC
+  unit energy (Σh² = 1), so RRC ∗ RRC has a peak of 1 and zero crossings at whole symbols.
+- **Margin:** Kaiser's formulas are approximate (a 40 dB design measured a passband ripple 14 % above
+  `δ = 10^(−A/20)`), so the window and the length are computed for `A + 2` dB (`DESIGN_MARGIN_DB`).
+  With it, every tested design meets both its passband ripple `20·log10(1 + δ)` and its stopband
+  `−A` (within 0.5 dB of grid measurement).
+- **Kernels:** the delay line is a double-length buffer, so the last `N` samples are always one
+  contiguous slice; the dot product uses eight partial sums per component in a fixed order (chunks of
+  fixed-size arrays, no bounds checks), which the compiler vectorizes and which makes streaming in any
+  split **bit-identical** to one-shot filtering. The decimating filter's outputs are bit-identical to
+  every M-th output of the full-rate filter. Agreement with a double-precision convolution: within
+  10⁻⁶ of full scale. Overlap-save agrees with the direct filter within 2·10⁻⁵ and is itself
+  bit-identical across splits (blocks are cut by sample count).
+- No allocation in `process` (checked); construction allocates.
+
+**FFT-based filtering (scope item 4), evaluated by benchmark** (`cargo bench -p swr-dsp --bench
+filter`, release, Windows `x86_64`, Intel Core i7-7700, Rust 1.99.1, 2026-11-12, blocks of 65 536
+samples, ns per sample):
+
+| Taps | Direct, real taps | `FftFir` | Ratio |
+|---|---|---|---|
+| 31 | 19.1 | 2.9 | 6.7× |
+| 63 | 32.2 | 3.1 | 10× |
+| 127 | 54.2 | 3.5 | 15× |
+| 255 | 93.7 | 4.4 | 21× |
+| 511 | 179 | 4.3 | 41× |
+| 1023 | 349 | 5.7 | 61× |
+
+Complex taps, direct: 38 ns (31 taps), 154 ns (127 taps). Decimating, per input sample: 14.6 ns
+(127 taps, factor 4), 13.2 ns (255 taps, factor 8). The direct form keeps the interleaved sample
+layout, which limits its vectorization to about 0.17 ns per multiply-add; overlap-save wins from 31
+taps on this host, so `FftFir` was implemented. **Choice:** `FftFir` for filters of 31 taps or more
+at full rate when its latency (one block) is acceptable; `Fir` for short filters, zero latency or
+sample-by-sample control loops; `DecimatingFir` when decimating (it computes only the kept
+outputs). Not yet measured on Raspberry Pi (Phase 13): the crossover there is recorded by that
+measurement.
+
 ## Errors
 
 Error type `DspError` (`src/error.rs`), convertible into `swr_core::Error`; codes in `ERROR_CODES`.
@@ -165,9 +221,20 @@ Error type `DspError` (`src/error.rs`), convertible into `swr_core::Error`; code
 | `dsp.fft_size_not_allowed` | `resource_limit_exceeded` | FFT size not a power of two in [16, `fftMaxSize`] |
 | `dsp.fft_rate_not_allowed` | `resource_limit_exceeded` | Spectrum rate 0 or above `fftMaxFramesPerSecond` |
 | `dsp.fft_parameter_invalid` | `invalid_input` | Overlap outside [0, 0.9] or sample rate 0 |
-| `dsp.invalid_parameter` | `invalid_input` | A parameter of another block out of range (mixer sample rate or shift, PPM value); carries the block and parameter names |
+| `dsp.invalid_parameter` | `invalid_input` | A parameter of another block out of range (mixer sample rate or shift, PPM value, filter design values, taps count, decimation factor); carries the block and parameter names |
 
 ## Tests
+
+Filtering (task 062): `src/filter/design.rs` (Bessel I0 and Kaiser β against reference values; four
+low-pass specifications meeting passband ripple and stopband on a dense grid, symmetry and unit DC
+gain; complex band-pass passing its band and rejecting the mirror and DC; RRC unit energy and
+cascade without intersymbol interference (< 5·10⁻³) for four (sps, β, span); the RRC singular points;
+invalid specifications); `src/filter/tests.rs` (impulse response equals the taps, step settles at the
+DC gain; agreement with a double-precision convolution; bit-identical splits for seven lengths and
+five block sizes, in place too; passband and stopband tones; complex taps selecting one side;
+decimation equals every M-th full-rate output for six factors and four block sizes; overlap-save
+equals the direct filter delayed by its latency for real and complex taps, split independence and
+reset; refusals).
 
 Frequency correction (task 061): `src/freq/tests.rs` (a tone at four offsets moved to the center bin
 at its level and matching the exact result; continuity across blocks of 1 to 4096 samples; a shift
@@ -181,7 +248,8 @@ centering, output rate decimation across blocks, the overlap bound on the stride
 independence, nothing before a full frame, silence at the floor, validation against the limits, plan
 reuse on reconfiguration, limits from a profile); `src/fft/window.rs` (identifiers, coherent gain and
 ENBW from the coefficients); `tests/allocation.rs` (counting allocator: no allocation while
-processing and resetting the FFT engine, nor while mixing and changing the mixer shift); `tests/fft_properties.rs` (`proptest` over every size, window, bin and
+processing and resetting the FFT engine, nor while mixing and changing the mixer shift, nor in the
+direct, complex, decimating and overlap-save filters); `tests/fft_properties.rs` (`proptest` over every size, window, bin and
 amplitude: peak bin, level and total power).
 
 `cargo test -p swr-dsp`: descriptor; error code, class and conversion; `cu8` and `cs16` against the
