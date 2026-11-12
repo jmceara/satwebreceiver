@@ -1,0 +1,91 @@
+# Architecture — pipelines
+
+Normative model of the Pipeline Engine: what a pipeline is, how it is fed, how stages are linked, which
+crate owns each contract and which Phase 7 task fills each part. Decision:
+[ADR-017](decisions/ADR-017-pipeline-topology-and-contract-placement.md). Requirement: Pipeline Engine in
+[../requirements/plugins-satellites.md](../requirements/plugins-satellites.md). Implementation of the model:
+[../modules/swr-pipeline.md](../modules/swr-pipeline.md).
+
+## Vocabulary
+
+| Term | Meaning |
+|---|---|
+| **Pipeline definition** | Plain data a plugin declares (`swr_plugin::PipelineDescriptor`): identifier, name, version, contract version, stage references and links. Holds no code and no protocol logic of the engine |
+| **Pipeline graph** | A definition that passed the validator (`swr_pipeline::PipelineGraph`): identifiers checked, every link resolved, stages in execution order |
+| **Pipeline instance** | One running copy of a graph, bound to one sample source (task 070) |
+| **Stage** | One processing step, referenced in the definition by an instance identifier and a stage kind (the factory that builds it, provided by a plugin, tasks 068–069) |
+| **Port** | A named, typed input or output of a stage. Its type is a **data kind** (`DataKind`: native IQ blocks, complex samples, real samples, soft symbols, bits, frames, packets, products); each kind is bound to its data-unit type by task 068 |
+| **Link** | A directed edge from an output (or the source) to an input (or the sink), carrying one data kind, with a bounded capacity: a class resolved from the performance profile, or a fixed count within limits |
+| **Source** | The single entry of an instance: a consumer endpoint of the processing queue of one device (`ConnectionManager::subscribe`, [swr-device](../modules/swr-device.md#acquisition)). Data kind: native IQ blocks (`swr_core::IqBlock`) |
+| **Product sink** | The exit of the products (files, images, messages), a trait injected by the composition root; the pipeline never knows where products go |
+
+## Rules
+
+1. **Protocol independence.** `swr-pipeline` holds no protocol name, constant or satellite fact. Definitions
+   and protocol stages come from plugins through `swr-plugin`; the satellite profile names the plugin and
+   its parameters ([../modules/swr-satellite.md](../modules/swr-satellite.md)).
+2. **One source per instance.** The source is a subscriber of the device's acquisition with its own bounded
+   queue (`processingQueueCapacity`, `DropNewest`): the processing queue of
+   [data-flow.md](data-flow.md#rules). A slow pipeline lets that queue fill; the drops are counted there and
+   never reach the acquisition thread. A recorded IQ file enters through the SDR-HAL (task 065) and looks
+   the same. The FFT tap and the IQ recorder are other subscribers, outside any pipeline.
+3. **Graph.** The model is a directed acyclic graph of stages with typed ports. Every input has exactly one
+   producer; every port is connected; every stage is reachable from the source; link kinds match at both
+   ends; every link is bounded.
+4. **Contract version 1 executes linear chains only:** source → stage → … → stage → (sink), each stage with
+   one input and at most one output. Any other valid shape (fan-out, fan-in, several sinks) is rejected with
+   an `Unsupported` reason, not an error of the definition. One active pipeline per sample source.
+5. **Bounded links.** A link's capacity is a class (`processing`, `tap`, `decode`, `product`, mapped to the
+   profile parameters of the same names) or a fixed count of 1 to 1 024. Missing or zero is invalid.
+6. **Products leave through the sink.** `swr-pipeline` never depends on `swr-storage`, `swr-image`,
+   `swr-monitor` or `swr-api`; products are `swr-core` product descriptors handed to the injected sink.
+7. **Isolation.** A stage error or panic never reaches acquisition; the engine records it, exposes the state
+   and recovers (tasks 070–072, [data-flow.md](data-flow.md#rules) rule 8).
+
+## Crate placement
+
+Plugin crates may depend only on `core`, `dsp`, `decoder`, `plugin`; `swr-pipeline` on `core`, `dsp`,
+`plugin` ([modules.md](modules.md)). Hence:
+
+| Contract | Crate | Task |
+|---|---|---|
+| Data-unit types of the links (the IQ block of Phase 6 reused; complex and real sample buffers, symbols, bits, frames, packets) and the product descriptor | `swr-core` | 056 (`IqBlock`), 068 |
+| Pipeline definition types (`PipelineDescriptor`, `StageDescriptor`, `PortDescriptor`, `LinkDescriptor`, `DataKind`, `LinkCapacity`, `Version`, contract version) | `swr-plugin` | 067 |
+| Stage contract (trait of a stage, its factory and parameters) | `swr-plugin` | 068 |
+| Plugin metadata and the registry of internal plugins | `swr-plugin` | 164 |
+| Pipeline graph model and definition validator | `swr-pipeline` | 067 |
+| Stage management: building stages from a graph through the registry, parameters | `swr-pipeline` | 069 |
+| Execution control: segments and their threads, run-time queues, start/stop commands, the product sink trait | `swr-pipeline` | 070 |
+| Pipeline and stage states | `swr-pipeline` | 071 |
+| Error handling, isolation and restart | `swr-pipeline` | 072 |
+| Pipeline and stage metrics | `swr-pipeline` | 073 |
+| Management interface (REST, WebSocket channel, screen) | `swr-api`, frontend | 074 |
+| Binding a device subscription to the source and the sink to storage | composition root (`crates/app`) | 070, 168 |
+
+Another placement requires updating the table of [modules.md](modules.md) in the same change.
+
+## Lifecycle outline
+
+1. **Build.** The definition chosen by the satellite profile is validated into a graph (067); each stage is
+   built from its kind through the plugin registry with its parameters (069). Any failure leaves nothing
+   running.
+2. **Start.** The source subscribes to the device; the segments' threads start (070); the instance reports
+   its state (071).
+3. **Run.** Blocks flow source → stages → sink. Inside a segment the stages run in sequence on the same
+   block; between segments a bounded queue applies backpressure ([threading.md](threading.md)). Which
+   links cross a segment boundary is decided by the execution control (070) and the profile
+   (`mergePipelineSegments`).
+4. **Stop.** The subscription is dropped (the processing queue closes and its blocks return to the pool);
+   each segment drains and stops in data-flow order; pending products reach the sink.
+
+## Extension points
+
+Kept open, not implemented ([../requirements/future.md](../requirements/future.md)):
+
+- Other protocols (GRB, HRPT, LRPT, APT, other LRIT/HRIT): new plugin crates with their own definitions and
+  stage kinds; the engine does not change. New data kinds are added to the non-exhaustive `DataKind`.
+- Shapes beyond linear chains (taps for a constellation view, several product streams): the graph model and
+  validator already describe them; a later contract version enables their execution.
+- Several stations or devices: one instance per source; the one-pipeline-per-source rule is per source.
+- External plugins (task 195): definitions are plain, versioned data (`contract_version`), so a loader can
+  supply them without changing the model.

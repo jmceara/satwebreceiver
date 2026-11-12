@@ -12,6 +12,8 @@ members = [
     "crates/swr-dsp",
     "crates/swr-logging",
     "crates/swr-monitor",
+    "crates/swr-pipeline",
+    "crates/swr-plugin",
     "crates/swr-satellite",
     "crates/swr-sdr-hal",
     "crates/swr-storage",
@@ -34,6 +36,8 @@ swr-device = { path = "crates/swr-device" }
 swr-dsp = { path = "crates/swr-dsp" }
 swr-logging = { path = "crates/swr-logging" }
 swr-monitor = { path = "crates/swr-monitor" }
+swr-pipeline = { path = "crates/swr-pipeline" }
+swr-plugin = { path = "crates/swr-plugin" }
 swr-satellite = { path = "crates/swr-satellite" }
 swr-sdr-hal = { path = "crates/swr-sdr-hal", default-features = false }
 swr-storage = { path = "crates/swr-storage" }

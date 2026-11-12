@@ -22,6 +22,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-014](ADR-014-reference-data-format.md) | Reference data: SigMF recordings in native format plus a set manifest | Accepted |
 | [ADR-015](ADR-015-credential-storage.md) | Credentials in a dedicated SQLite database with owner-only permissions | Accepted |
 | [ADR-016](ADR-016-lan-access-before-authentication.md) | Explicit opt-in for LAN access before authentication exists (ends at M4) | Accepted |
+| [ADR-017](ADR-017-pipeline-topology-and-contract-placement.md) | Pipelines: acyclic graph fed by one source, linear chains in contract v1; contract placement | Accepted |
 
 ## How to create an ADR
 

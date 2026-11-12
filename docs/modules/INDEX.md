@@ -15,8 +15,10 @@ The document of a module is created by the task that implements it and listed he
 | [swr-monitor.md](swr-monitor.md) | Monitoring: source contract and provenance, sampling service, history, registration point, general information source | Working on or depending on this crate |
 | [swr-satellite.md](swr-satellite.md) | Satellite Manager: profile contract and its data files, built-in loading, overrides, selection rules, first use | Working on satellite profiles or their selection |
 | [swr-sdr-hal.md](swr-sdr-hal.md) | SDR Hardware Abstraction Layer: layout, build features, driver registry, FFI isolation rules, binding approach, linking policy | Working on the device contract or any SDR driver |
-| [swr-device.md](swr-device.md) | Device Manager: device discovery and identity, the device list and its events, driver states, the discovery thread | Working on SDR devices, their list or their events |
+| [swr-device.md](swr-device.md) | Device Manager: device discovery and identity, the device list and its events, driver states, connection management, the acquisition stage and its subscribers | Working on SDR devices, their list or their events |
 | [swr-dsp.md](swr-dsp.md) | Signal Processing Engine: format conversion into the working format; later DSP blocks, FFT, IQ recording | Converting samples, DC offset removal or adding a DSP block |
+| [swr-plugin.md](swr-plugin.md) | Plugin Manager: the pipeline definition types a plugin declares; later the stage contract and the plugin registry | Declaring a pipeline or working on plugins |
+| [swr-pipeline.md](swr-pipeline.md) | Pipeline Engine: the pipeline graph model and the definition validator; later stage management and execution | Working on the Pipeline Engine |
 | [swr-auth.md](swr-auth.md) | Authentication and Authorization: current state and allowed dependencies (`Not Implemented`) | Working on or depending on this crate |
 | [swr-api.md](swr-api.md) | Web API: current state and allowed dependencies (`Not Implemented`) | Working on or depending on this crate |
 | [frontend.md](frontend.md) | Frontend: tool chain, scripts, deviations from defaults, source layout, tests | Working on the web interface or its tooling |

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "swr-plugin"
+description = "SatWebReceiver Plugin Manager (layer 3)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# swr-core only (docs/architecture/modules.md); enforced by
+# crates/app/tests/dependency_direction.rs.
+[dependencies]
+swr-core.workspace = true
+
+[lints]
+workspace = true

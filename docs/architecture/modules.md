@@ -101,19 +101,22 @@ correction, packet layers, LRIT/HRIT file reconstruction) used by plugins; parse
 size and limit of data from the air ([../security/baseline.md](../security/baseline.md)). Receives:
 symbol or bit streams from DSP stages. Events: none directly (the pipeline publishes).
 
-**`swr-plugin`** — Provides: registry of internal plugins with versioned metadata (identifier,
-version, protocols, required capabilities, stage factory, contract version). Receives:
-registrations from the composition root. Events: none.
+**`swr-plugin`** — Provides: the pipeline definition types a plugin declares (task 067), the stage
+contract and its factory (task 068), and the registry of internal plugins with versioned metadata
+(identifier, version, protocols, required capabilities, stage factories, contract version; task 164)
+([pipelines.md](pipelines.md#crate-placement)). Receives: registrations from the composition root.
+Events: none.
 
 **`swr-satellite`** — Provides: versioned satellite profiles (frequencies, protocol, plugin,
 default parameters) and the active selection. Receives: profile files and the satellite section of
 the configuration. Events: active satellite changed.
 
-**`swr-pipeline`** — Provides: assembly of a pipeline from a satellite profile and a plugin's
-stages, execution on the signal and decode segments, start/stop, states, per-stage metrics, error
-isolation and restart, product output as product descriptors on the product queue. Receives: the
-acquisition queue of a device and the selected profile, injected by the composition root. Events:
-pipeline state, product completed.
+**`swr-pipeline`** — Provides: the pipeline graph model and the definition validator (task 067),
+assembly of a pipeline from a satellite profile and a plugin's stages, execution on the signal and
+decode segments, start/stop, states, per-stage metrics, error isolation and restart, product output
+as product descriptors through the injected product sink ([pipelines.md](pipelines.md)). Receives: a
+subscription to the acquisition of a device (the processing queue) and the selected profile,
+injected by the composition root. Events: pipeline state, product completed.
 
 **`swr-image-proc`** — Provides: enhancement and composition operations that read an original and
 write a derived version with its parameters recorded; image worker jobs. Receives: jobs from

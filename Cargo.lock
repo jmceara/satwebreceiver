@@ -783,6 +783,8 @@ dependencies = [
  "swr-dsp",
  "swr-logging",
  "swr-monitor",
+ "swr-pipeline",
+ "swr-plugin",
  "swr-satellite",
  "swr-sdr-hal",
  "swr-storage",
@@ -1005,6 +1007,22 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "swr-pipeline"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "swr-core",
+ "swr-plugin",
+]
+
+[[package]]
+name = "swr-plugin"
+version = "0.1.0"
+dependencies = [
+ "swr-core",
 ]
 
 [[package]]

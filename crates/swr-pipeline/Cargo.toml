@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "swr-pipeline"
+description = "SatWebReceiver Pipeline Engine (layer 3)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# swr-core, swr-dsp and swr-plugin only (docs/architecture/modules.md); enforced by
+# crates/app/tests/dependency_direction.rs. swr-dsp is not needed yet (stages arrive with tasks
+# 068-069).
+[dependencies]
+swr-core.workspace = true
+swr-plugin.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

@@ -108,4 +108,5 @@ A recorded IQ file enters at the same point as the SDR (alternative sample sourc
 so that the entire later path is exercised identically in tests
 ([../development/testing.md](../development/testing.md#reference-data)).
 
-Thread map, priorities and use of the Tokio runtime: [threading.md](threading.md).
+Thread map, priorities and use of the Tokio runtime: [threading.md](threading.md). Pipeline model from the
+processing queue onward (source, stages, links, product sink): [pipelines.md](pipelines.md).
