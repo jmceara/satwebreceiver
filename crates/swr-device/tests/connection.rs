@@ -364,7 +364,9 @@ fn a_driver_call_that_does_not_return_is_an_error_and_holds_no_other_device_back
     let rig = rig_with(
         DriverSource::registry(),
         ConnectionSettings {
-            open_timeout: Duration::from_millis(50),
+            // Wide margins: the quick unit must open inside the timeout and the slow one must
+            // outlast it by far, whatever the load of the machine.
+            open_timeout: Duration::from_secs(1),
             ..settings(2)
         },
         None,
@@ -372,8 +374,7 @@ fn a_driver_call_that_does_not_return_is_an_error_and_holds_no_other_device_back
     let (slow, slow_id) = unit("conn-slow");
     let (quick, quick_id) = unit("conn-quick");
     rig.manager.devices().scan_now();
-    slow.faults().set_open_delay(Duration::from_millis(400));
-    let started = Instant::now();
+    slow.faults().set_open_delay(Duration::from_secs(4));
     assert_eq!(
         rig.manager.connect(&slow_id),
         Err(ConnectionError::NotResponding {
@@ -385,7 +386,8 @@ fn a_driver_call_that_does_not_return_is_an_error_and_holds_no_other_device_back
     assert_eq!(state.reason.unwrap().code(), NOT_RESPONDING_CODE);
     // Another device works meanwhile.
     rig.manager.connect(&quick_id).unwrap();
-    assert!(started.elapsed() < Duration::from_millis(400));
+    // The slow open is still pending: the quick unit was not held back by it.
+    assert_eq!(lifecycle(&rig, &slow_id), Lifecycle::Failed);
     // The late open completes and the device is where its worker really is.
     rig.wait_state(&slow_id, Lifecycle::Connected);
     rig.manager.shutdown(WAIT);

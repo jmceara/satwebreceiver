@@ -1363,13 +1363,14 @@ impl Worker {
 
     /// Replies to a setting command; on success, records and publishes the settings applied.
     fn reply_setting<T>(&mut self, reply: &Reply<T>, result: Result<T, ConnectionError>) {
-        let ok = result.is_ok();
-        let _ = reply.try_send(result);
-        if ok {
+        // The state and the events come first: a caller that gets the reply reads the settings
+        // and the events of its own command, however late this thread runs.
+        if result.is_ok() {
             self.applied = self.device.as_ref().and_then(|d| d.status().applied);
             self.settings_changed(true);
             self.capabilities_changed();
         }
+        let _ = reply.try_send(result);
     }
 
     /// Records the capabilities of the open device and publishes them when their revision or

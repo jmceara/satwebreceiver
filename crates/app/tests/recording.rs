@@ -114,7 +114,19 @@ fn a_recording_holds_exactly_the_samples_of_the_acquisition() {
         "SatWebReceiver test".to_owned(),
     );
     let started = recordings.start(id.as_str(), None).unwrap();
-    std::thread::sleep(Duration::from_millis(800));
+    // Wait for the samples, not for a time: a loaded machine starts the stream late.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let running = recordings.list().unwrap();
+        if running
+            .iter()
+            .any(|r| r.id == started.id && r.samples > 100_000)
+        {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the recording never progressed");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let summary = recordings.stop(&started.id).unwrap();
     assert_eq!(summary.state, RecordingState::Complete);
     assert_eq!(summary.losses, 0);

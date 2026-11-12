@@ -91,26 +91,35 @@ mod tests {
 
     #[test]
     fn a_reader_never_sees_half_of_a_change() {
+        /// Reads the reader must complete while the writer is still writing.
+        const MIN_READS: u64 = 10_000;
         let cell = Arc::new(TuneCell::default());
         let stop = Arc::new(AtomicBool::new(false));
+        let reads = Arc::new(AtomicU64::new(0));
         let reader = {
             let cell = Arc::clone(&cell);
             let stop = Arc::clone(&stop);
+            let reads = Arc::clone(&reads);
             thread::spawn(move || {
-                let mut reads = 0u64;
                 while !stop.load(Ordering::Relaxed) {
                     let t = cell.read();
                     // The writer always sets rate = 2 × frequency.
                     assert_eq!(t.rate, t.frequency_hz * 2);
-                    reads += 1;
+                    reads.fetch_add(1, Ordering::Relaxed);
                 }
-                reads
             })
         };
-        for n in 1..200_000u64 {
+        // The writer goes on until the reader has really read during the writes, however late the
+        // reader thread is scheduled.
+        let mut n = 1u64;
+        while n < 200_000 || reads.load(Ordering::Relaxed) < MIN_READS {
             cell.set(n, n * 2);
+            n += 1;
         }
         stop.store(true, Ordering::Relaxed);
-        assert!(reader.join().unwrap_or(0) > 0);
+        reader
+            .join()
+            .unwrap_or_else(|_| panic!("the reader saw half of a change"));
+        assert!(reads.load(Ordering::Relaxed) >= MIN_READS);
     }
 }
