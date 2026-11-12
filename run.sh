@@ -21,11 +21,10 @@ APT_NODE_PACKAGES="nodejs npm"
 # SDR libraries, needed only when the matching driver feature is enabled (--features).
 # feature|pkg-config module|apt package
 SDR_LIBS=(
-    "sdr-airspy|libairspy|libairspy-dev"
-    "sdr-airspy-mini|libairspy|libairspy-dev"
-    "sdr-rtlsdr|librtlsdr|librtlsdr-dev"
-    "sdr-plutosdr|libiio|libiio-dev"
-    "sdr-soapy|SoapySDR|libsoapysdr-dev"
+    "driver-airspy|libairspy|libairspy-dev"
+    "driver-rtlsdr|librtlsdr|librtlsdr-dev"
+    "driver-plutosdr|libiio|libiio-dev"
+    "driver-soapysdr|SoapySDR|libsoapysdr-dev"
 )
 # ---------------------------------------------------------------------------------------------
 
@@ -59,7 +58,7 @@ Options:
   --target <linux-x64|linux-arm64>
                             Build for another Linux platform (build and check); the artifact is
                             copied to dist/<target>/
-  --features <list>         Cargo features, comma separated (for example sdr-airspy)
+  --features <list>         Cargo features, comma separated (for example driver-airspy)
 
 Missing required dependencies are listed with the exact install command; each one runs only after
 you answer "yes". Without a terminal nothing is installed and the script fails with the list.

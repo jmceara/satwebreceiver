@@ -19,7 +19,7 @@ Use the release profile.
 linux-x64 or linux-arm64: build for Linux through WSL (build and check only).
 
 .PARAMETER Features
-Cargo features, comma separated (for example sdr-airspy).
+Cargo features, comma separated (for example driver-airspy).
 
 .PARAMETER AppArgs
 Arguments passed to the application by the run command.
@@ -66,11 +66,27 @@ $WingetPackages = @{
     }
     node  = @{ Id = 'OpenJS.NodeJS.LTS'; Label = 'Node.js LTS'; Extra = @(); Admin = $false }
 }
+# Native SDR libraries of the driver features (docs/modules/swr-sdr-hal.md#linking-policy): the
+# official Windows build, checked by SHA-256 and unpacked under $NativeRoot (no administrator
+# rights). Each driver task that links a library adds its entry.
+$NativeRoot = Join-Path $env:LOCALAPPDATA 'SatWebReceiver\native'
+$NativeLibraries = [ordered]@{
+    'driver-airspy' = @{
+        Name     = 'airspy'
+        Label    = 'libairspy 1.0.10 (official Windows build, github.com/airspy/airspyone_host release v1.0.10)'
+        Url      = 'https://github.com/airspy/airspyone_host/releases/download/v1.0.10/airspy_host_tools_win32_x86_x64_v1_0_10.zip'
+        Sha256   = 'FCF1F0E10A8377A342162D0E7E929C1221B013573F80205544D681E1F9D4A551'
+        Folder   = 'airspy_host_tools_win32_x86_x64_v1_0_10/x64'
+        Files    = @('airspy.lib', 'airspy.dll')
+        Variable = 'SWR_AIRSPY_LIB_DIR'
+    }
+}
 # -------------------------------------------------------------------------------------------------
 
 $BinName = 'satwebreceiver.exe'
 $script:MissingRequired = [System.Collections.Generic.List[string]]::new()
 $script:ToInstall = [System.Collections.Generic.List[string]]::new()
+$script:NativeToInstall = [System.Collections.Generic.List[string]]::new()
 
 function Write-Info {
     param([string]$Message)
@@ -130,9 +146,80 @@ function Get-WslDistributions {
     return @($raw | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })
 }
 
+function Get-FeatureList {
+    return @($Features -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+
+function Get-NativeLibraryDirectory {
+    param([hashtable]$Library)
+    $configured = [Environment]::GetEnvironmentVariable($Library.Variable)
+    if ($configured) { return $configured }
+    return (Join-Path $NativeRoot $Library.Name)
+}
+
+function Test-NativeLibrary {
+    foreach ($feature in Get-FeatureList) {
+        if (-not $NativeLibraries.Contains($feature)) { continue }
+        $library = $NativeLibraries[$feature]
+        $directory = Get-NativeLibraryDirectory $library
+        $present = @($library.Files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $directory $_)) }).Count -eq 0
+        if ($present) {
+            Write-Found "$($library.Name) in $directory (feature $feature)"
+        } else {
+            Add-Missing "$($library.Name) library (feature $feature; expected in $directory)"
+            if (-not $script:NativeToInstall.Contains($feature)) { $script:NativeToInstall.Add($feature) }
+        }
+    }
+}
+
+function Install-NativeLibrary {
+    param([string]$Feature)
+    $library = $NativeLibraries[$Feature]
+    $directory = Get-NativeLibraryDirectory $library
+    Write-Info ''
+    Write-Info "Install $($library.Label):"
+    Write-Info "  download  $($library.Url)"
+    Write-Info "  SHA-256   $($library.Sha256)"
+    Write-Info "  into      $directory (no administrator rights)"
+    if (-not (Request-Confirmation 'Download and install it?')) {
+        Stop-WithError "$($library.Name) was not installed"
+    }
+    $work = Join-Path ([IO.Path]::GetTempPath()) ("swr-native-" + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $work | Out-Null
+    try {
+        $archive = Join-Path $work 'library.zip'
+        Invoke-WebRequest -Uri $library.Url -OutFile $archive -UseBasicParsing
+        $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+        if ($hash -ne $library.Sha256) {
+            Stop-WithError "$($library.Name): the download does not match the expected SHA-256 ($hash); nothing was installed"
+        }
+        $unpacked = Join-Path $work 'unpacked'
+        Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
+        $source = Join-Path $unpacked $library.Folder
+        New-Item -ItemType Directory -Force -Path $directory | Out-Null
+        Get-ChildItem -LiteralPath $source -File | Copy-Item -Destination $directory -Force
+    } finally {
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Write-Info "  installed in $directory"
+}
+
+# Makes the native libraries of the enabled features visible to the build (link search path) and
+# to the processes it starts (DLL search path), for this session only.
+function Enable-NativeLibraryPath {
+    foreach ($feature in Get-FeatureList) {
+        if (-not $NativeLibraries.Contains($feature)) { continue }
+        $library = $NativeLibraries[$feature]
+        $directory = Get-NativeLibraryDirectory $library
+        [Environment]::SetEnvironmentVariable($library.Variable, $directory)
+        if (($env:Path -split ';') -notcontains $directory) { $env:Path = "$directory;$env:Path" }
+    }
+}
+
 function Test-Dependencies {
     $script:MissingRequired.Clear()
     $script:ToInstall.Clear()
+    $script:NativeToInstall.Clear()
     Write-Info "Dependency check (Windows x86_64)"
 
     if ([Environment]::Is64BitOperatingSystem -eq $false) {
@@ -179,9 +266,7 @@ function Test-Dependencies {
         Add-Missing "node >= $NodeMin and npm (needed once the frontend exists)" -Optional
     }
 
-    if ($Features -match 'sdr-') {
-        Write-Output '  [note]     SDR driver libraries on Windows are provided by the driver tasks; none is checked yet'
-    }
+    Test-NativeLibrary
 
     if ($Target) { Test-WslToolchain }
 }
@@ -207,15 +292,16 @@ function Install-Missing {
     Write-Info ''
     Write-Info 'Missing required items:'
     $script:MissingRequired | ForEach-Object { Write-Output "  - $_" }
-    if ($script:ToInstall.Count -eq 0) {
+    if ($script:ToInstall.Count -eq 0 -and $script:NativeToInstall.Count -eq 0) {
         Stop-WithError 'install the items above and run again'
     }
     if (-not (Test-Interactive)) {
         Stop-WithError 'no terminal: nothing was installed. Install the items above and run again'
     }
-    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    if ($script:ToInstall.Count -gt 0 -and -not (Get-Command winget -ErrorAction SilentlyContinue)) {
         Stop-WithError 'winget is not available: install the items above manually and run again'
     }
+    foreach ($feature in @($script:NativeToInstall)) { Install-NativeLibrary $feature }
     foreach ($key in $script:ToInstall) {
         $package = $WingetPackages[$key]
         $arguments = @('install', '--id', $package.Id, '--exact', '--source', 'winget') + $package.Extra
@@ -244,6 +330,7 @@ function Install-Missing {
 function Confirm-Dependencies {
     Test-Dependencies
     Install-Missing
+    Enable-NativeLibraryPath
 }
 
 function Get-CargoArguments {

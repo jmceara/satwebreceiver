@@ -71,9 +71,14 @@ un.ps1 run -AppArgs ...` on Windows) go to the application |
 Rust at least the `rust-version` of `Cargo.toml`; a C compiler and `pkg-config` (Linux) or the Visual
 Studio 2022 Build Tools C++ workload (Windows); Node.js 24.15 and npm, required only once the frontend
 project exists; Git (optional, for the revision in the version string). The SDR libraries of a driver
-feature (`libairspy`, `librtlsdr`, `libiio`, `SoapySDR`) are checked on Linux only when that feature is
-passed with `--features`; no driver feature exists yet. On Windows the driver libraries belong to the
-driver tasks and are not checked.
+feature (`libairspy`, `librtlsdr`, `libiio`, `SoapySDR`) are checked only when that feature is passed
+with `--features` (for example `--features driver-airspy`; `-Features driver-airspy` in `run.ps1`). On
+Linux the script offers the distribution package (`libairspy-dev`). On Windows, for the drivers that
+have one (today `driver-airspy`), `run.ps1` offers to download the library's official Windows build,
+checks its SHA-256 and unpacks it into `%LOCALAPPDATA%\SatWebReceiver\native\<library>` (no
+administrator rights; `SWR_AIRSPY_LIB_DIR` overrides the place); it then points the build at that
+directory and adds it to the `PATH` of the processes it starts. Source and checksum:
+[../hardware/airspy.md](../hardware/airspy.md#library).
 
 **Installation is always confirmed.** For each missing required item the script prints the exact
 command (`apt-get install` on Debian-based systems, the official `rustup` installer, `rustup target
@@ -83,8 +88,7 @@ installed and the script exits with the list of missing items. Node.js on Linux 
 distribution packages, which may be older than the required version; the script then reports the
 version problem and points to Node.js 24 LTS instead of adding a third-party repository.
 
-**Cross build from Windows.** `.
-un.ps1 build -Target linux-arm64` (or `linux-x64`) checks that WSL
+**Cross build from Windows.** `.\run.ps1 build -Target linux-arm64` (or `linux-x64`) checks that WSL
 and a distribution exist, runs `./run.sh build --target linux-arm64` inside the first distribution on
 the same checkout, and leaves the artifact in `dist/linux-arm64/`. `run.sh` uses its own target
 directory (`target/cross`), so the Windows and Linux outputs do not mix. It needs, inside WSL, the
