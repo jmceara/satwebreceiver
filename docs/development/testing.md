@@ -65,7 +65,7 @@ and security.
   pull request CI; each parser task runs its target locally and records duration and result.
   Crashes found become regression tests in the crate. Current targets: `frame_sync` (the frame synchronizer of `swr-decoder` on hostile soft symbols with
   configurations chosen by the data, task 079; `crates/swr-decoder/tests/sync.rs` runs the same properties on
-  the stable toolchain), `config_document` (parse and validate a configuration document, task 028; seed corpus `tests/data/config/`, run command in the target's header; same status as below, with `crates/swr-config/tests/validation.rs` running the same code over generated hostile input on stable) and `ws_client_message` (the
+  the stable toolchain), `error_correction` (the concatenated decoder and Reed-Solomon codes of `swr-decoder` on hostile frames and codewords, task 080; `crates/swr-decoder/tests/correction.rs` runs the same properties on the stable toolchain; it compiles but was not run under libFuzzer, as below), `config_document` (parse and validate a configuration document, task 028; seed corpus `tests/data/config/`, run command in the target's header; same status as below, with `crates/swr-config/tests/validation.rs` running the same code over generated hostile input on stable) and `ws_client_message` (the
   WebSocket incoming message parser of `swr-api`, task 025); it compiles (`cargo check --manifest-path
   fuzz/Cargo.toml`) but was not run under libFuzzer, which needs the nightly toolchain and
   `cargo-fuzz` not available when the task was executed. `crates/swr-api/tests/parser_fuzz.rs` runs the

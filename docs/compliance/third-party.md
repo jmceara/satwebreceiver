@@ -79,7 +79,8 @@ chain and under which license, so that porting decisions (task 075 onward) start
 
 Decisions per component (task 075): [../protocols/goestools-analysis.md](../protocols/goestools-analysis.md#component-decisions).
 Candidates for the implementing tasks, **not incorporated**: libaec (task 083, Rice decompression,
-native library), libcorrect (task 080, fallback only). No other Goestools or SatDump dependency is
+native library), libcorrect (not used by task 080, which implemented Viterbi and Reed-Solomon in Rust
+without copying code; fallback only if the Raspberry Pi 3 budget is missed, task 132). No other Goestools or SatDump dependency is
 planned.
 
 Consequences for porting: Goestools and its HRIT dependencies are permissive and can be ported with

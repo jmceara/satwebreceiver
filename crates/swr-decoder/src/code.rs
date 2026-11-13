@@ -64,25 +64,70 @@ impl ConvolutionalCode {
         })
     }
 
+    /// Constraint length `K`.
+    #[must_use]
+    pub fn constraint(&self) -> u32 {
+        self.constraint
+    }
+
+    /// Output bits per input bit (`n`, the number of polynomials).
+    #[must_use]
+    pub fn rate_inverse(&self) -> usize {
+        self.polynomials.len()
+    }
+
+    /// The `n` output bits for the `K`-bit register value `register` (newest input bit in bit 0),
+    /// in polynomial order, inversions applied.
+    #[must_use]
+    pub fn outputs_of(&self, register: u32) -> Vec<u8> {
+        let k = self.constraint;
+        let register = register & ((1u32 << k) - 1);
+        // Register bit 0 = newest; polynomial bit K−1 taps the newest: reverse the register.
+        let reversed = register.reverse_bits() >> (32 - k);
+        self.polynomials
+            .iter()
+            .zip(&self.invert)
+            .map(|(polynomial, &invert)| {
+                u8::try_from((reversed & polynomial).count_ones() & 1).unwrap_or(0)
+                    ^ u8::from(invert)
+            })
+            .collect()
+    }
+
     /// Encodes `bits` (0 or 1 each) from the register holding `state` (the previous `K−1` input
     /// bits, newest in bit 0); returns `n` output bits per input bit.
     #[must_use]
     pub fn encode(&self, bits: &[u8], state: u32) -> Vec<u8> {
-        let k = self.constraint;
-        let mask = (1u32 << k) - 1;
+        let mask = (1u32 << self.constraint) - 1;
         let mut register = state & (mask >> 1);
         let mut out = Vec::with_capacity(bits.len() * self.polynomials.len());
         for &bit in bits {
-            // Register bit 0 = newest; polynomial bit K−1 taps the newest: reverse the register.
             register = ((register << 1) | u32::from(bit & 1)) & mask;
-            let reversed = register.reverse_bits() >> (32 - k);
-            for (polynomial, &invert) in self.polynomials.iter().zip(&self.invert) {
-                let parity = u8::try_from((reversed & polynomial).count_ones() & 1).unwrap_or(0);
-                out.push(parity ^ u8::from(invert));
-            }
+            out.extend(self.outputs_of(register));
         }
         out
     }
+
+    /// The register state (previous `K−1` input bits, newest in bit 0) after `bits` from `state`.
+    #[must_use]
+    pub fn state_after(&self, bits: &[u8], state: u32) -> u32 {
+        let mask = (1u32 << (self.constraint - 1)) - 1;
+        bits.iter()
+            .fold(state & mask, |s, &b| ((s << 1) | u32::from(b & 1)) & mask)
+    }
+}
+
+/// NRZ-M decoding in place of a packed bit string (most significant bit first):
+/// `b[i] = e[i] ⊕ e[i−1]`, with `previous` the encoded bit before the first one. Returns the last
+/// encoded bit, the `previous` of a following block.
+pub fn nrzm_decode_packed(bits: &mut [u8], previous: u8) -> u8 {
+    let mut carry = previous & 1;
+    for octet in bits.iter_mut() {
+        let encoded = *octet;
+        *octet = encoded ^ ((encoded >> 1) | (carry << 7));
+        carry = encoded & 1;
+    }
+    carry
 }
 
 #[cfg(test)]
@@ -94,6 +139,36 @@ mod tests {
         assert_eq!(nrzm_encode(&[1, 0, 1, 1, 0], 0), [1, 1, 0, 1, 1]);
         assert_eq!(nrzm_encode(&[1, 0, 1, 1, 0], 1), [0, 0, 1, 0, 0]);
         assert_eq!(nrzm_encode(&[], 1), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn nrzm_decoding_inverts_the_encoding_across_octets() {
+        let bits: Vec<u8> = (0..40u32)
+            .map(|i| u8::from(i % 3 == 0 || i % 7 == 1))
+            .collect();
+        for initial in [0, 1] {
+            let encoded = nrzm_encode(&bits, initial);
+            let mut packed = [0u8; 5];
+            for (i, &b) in encoded.iter().enumerate() {
+                packed[i / 8] |= b << (7 - i % 8);
+            }
+            let last = nrzm_decode_packed(&mut packed[..2], initial);
+            assert_eq!(last, encoded[15]);
+            nrzm_decode_packed(&mut packed[2..], last);
+            let decoded: Vec<u8> = (0..40)
+                .map(|i| (packed[i / 8] >> (7 - i % 8)) & 1)
+                .collect();
+            assert_eq!(decoded, bits);
+        }
+    }
+
+    #[test]
+    fn state_after_follows_the_register() {
+        let code = ConvolutionalCode::new(7, &[0x79, 0x5B], &[false, false]).unwrap();
+        assert_eq!(code.state_after(&[1, 0, 1], 0), 0b101);
+        assert_eq!(code.state_after(&[1, 1, 1, 1, 1, 1, 1, 0], 0), 0b11_1110);
+        assert_eq!(code.rate_inverse(), 2);
+        assert_eq!(code.constraint(), 7);
     }
 
     #[test]

@@ -83,8 +83,9 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 #[test]
 fn no_protocol_value_is_written_outside_the_parameter_set() {
-    // The literal values of the parameter set (symbol rate, working rate, tolerance) appear only
-    // in src/protocol.rs.
+    // The literal values of the parameter set (symbol rate, working rate, tolerance, marker, code
+    // polynomials, randomizer, Reed-Solomon field and basis, frame lengths) appear only in
+    // src/protocol.rs.
     let mut files = Vec::new();
     rust_files(&crate_dir().join("src"), &mut files);
     for file in files {
@@ -93,7 +94,8 @@ fn no_protocol_value_is_written_outside_the_parameter_set() {
         }
         let text = std::fs::read_to_string(&file).unwrap();
         for value in [
-            "927", "1_854", "1854", "0.002", "1ACF", "1acf", "0x5B", "0x79",
+            "927", "1_854", "1854", "0.002", "1ACF", "1acf", "0x5B", "0x79", "0x187", "0x1A9",
+            "0x1a9", "117", "1020", "1_020", "892",
         ] {
             assert!(
                 !text.contains(value),

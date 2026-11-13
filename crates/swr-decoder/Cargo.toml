@@ -22,5 +22,9 @@ proptest.workspace = true
 name = "sync"
 harness = false
 
+[[bench]]
+name = "correction"
+harness = false
+
 [lints]
 workspace = true

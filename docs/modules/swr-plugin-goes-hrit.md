@@ -8,10 +8,11 @@ requirement: [goes-hrit.md](../requirements/goes-hrit.md).
 ## Purpose and state
 
 Delivered: the typed protocol parameter set, the demodulator as six pipeline stages, IQ to soft symbols
-(task 078), and frame synchronization, soft symbols to aligned frames with the lock state (task 079). **Not registered**: no plugin metadata exists yet and
-`crates/app/src/plugins.rs` does not register the crate, so the application, the Plugin Manager screen and
-the API do not know it. Decoding (tasks 080–083), the plugin metadata, its pipeline definition and the
-registration (task 168) come later.
+(task 078), frame synchronization, soft symbols to aligned frames with the lock state (task 079), and error
+correction, frames to corrected VCDUs with their statistics (task 080). **Not registered**: no plugin metadata
+exists yet and `crates/app/src/plugins.rs` does not register the crate, so the application, the Plugin Manager
+screen and the API do not know it. Frame and packet decoding (tasks 081–083), the plugin metadata, its pipeline
+definition and the registration (task 168) come later.
 
 ## Layer and allowed dependencies
 
@@ -43,9 +44,16 @@ writes one of the values.
 | `CADU_BITS` | 8 192 | HRIT-FRAME-01 | confirmed |
 | `PHASE_AMBIGUITIES` | 2 | HRIT-SYNC-03 | implementation only |
 | `CODED_SYNC_SKIP`, `coded_sync_pattern()`, `frame_symbols()` | coded symbols 12–63 of the marker; 16 384 symbols per frame | HRIT-SYNC-04 (with HRIT-FEC-07), HRIT-FRAME-01 | implementation only, verified on the recordings |
+| `DIFFERENTIAL` | NRZ-M decoding after Viterbi | HRIT-FEC-07 | implementation only, verified end to end (task 080) |
+| `CVCDU_OCTETS`, `VCDU_OCTETS` | 1 020 octets after the marker; 892 after Reed-Solomon | HRIT-FRAME-02, HRIT-VCDU-07 | confirmed |
+| `PN_POLYNOMIAL`, `PN_INITIAL_STATE` | x⁸ + x⁷ + x⁵ + x³ + 1, all ones; over the whole CVCDU, restarted per frame | HRIT-RAND-01, HRIT-RAND-02 (HRIT-RAND-03) | confirmed |
+| `RS_N`, `RS_K`, `RS_INTERLEAVE_DEPTH` | 255, 223, 4 (octet `j` in codeword `j mod 4`) | HRIT-RS-01, HRIT-RS-03 (HRIT-RS-10) | confirmed; order implementation only, verified |
+| `RS_FIRST_ROOT`, `RS_ROOT_SPACING` | 112, 11 | HRIT-RS-05, HRIT-RS-06 | confirmed |
+| `RS_FIELD_POLYNOMIAL`, `RS_DUAL_BASIS_EXPONENT` | x⁸ + x⁷ + x² + x + 1; dual basis of `{γ^i}`, `γ = α^117` | HRIT-RS-09 | implementation only, verified on the recordings (task 080) |
 
-`HritSignal::GOES_R` groups them; the factories take a `HritSignal`, so nothing else in the crate carries a
-protocol value. Nothing differs between GOES-16, GOES-18 and GOES-19 at this layer.
+`HritSignal::GOES_R` groups the physical-layer values and `HritCoding::GOES_R` the channel coding; the
+factories take them, so nothing else in the crate carries a protocol value. Nothing differs between GOES-16,
+GOES-18 and GOES-19 at these layers.
 
 ## Demodulator
 
@@ -166,8 +174,9 @@ moments): 2.9 dB nominal, 1.7 dB marginal.
 
 **Roll-off (divergence D1).** The same recording with the matched filter at 0.3 and at 0.5: Es/N0 estimate
 2.92 dB and 2.81 dB; agreement with goesrecv (which uses 0.5) median 99.13 % and 99.37 %. The official 0.3
-gives the higher signal-to-noise ratio, as a matched filter should; the default stays 0.3 and the final
-comparison by bit error rate needs the decoder (task 080).
+gives the higher signal-to-noise ratio, as a matched filter should. Task 080 measured the channel error rate
+after decoding ([Error correction](#error-correction)): 2.380 % with 0.3 against 2.522 % with 0.5 on the nominal
+recording, 4.194 % against 4.390 % on the marginal one, every frame decoded with both; the default stays 0.3.
 
 **Throughput.** In the test, file read included: 3.0× real time (Windows x86_64, Intel Core i7-7700).
 `cargo bench -p swr-plugin-goes-hrit --features test-support --bench demodulator` (synthetic signal at
@@ -244,6 +253,64 @@ cargo test -p satwebreceiver --release --test goes_hrit_synchronization -- --ign
 Cost: the synchronizer's 3.5 ns per symbol while searching ([swr-decoder](swr-decoder.md#frame-synchronization))
 plus one 16 KiB copy per frame; under 0.5 % of a core at the symbol rate on the development computer.
 
+## Error correction
+
+Task 080. `src/error_correction.rs`: the stage `goes-hrit.error_correction` wraps the concatenated decoder of
+[swr-decoder](swr-decoder.md#error-correction), configured by `correction_config(&HritCoding)` from the
+parameter set: Viterbi rate 1/2 K = 7 (HRIT-FEC-01–04) starting in the known state after the 32-bit marker
+(HRIT-SYNC-01, NRZ-M encoded from state 0: the frame comes in the canonical polarity), NRZ-M decoding
+(HRIT-FEC-07), marker removal, de-randomization of the 1 020 octets (HRIT-RAND-01–03), Reed-Solomon (255,223)
+interleaved to 4 with dual-basis symbols (HRIT-RS-01–10). Decision of task 075 applied: Rust reimplementation,
+no library and no copied code; libcorrect stays the fallback only if the Raspberry Pi 3 misses its budget
+(measured in Phase 13, tasks 127–129, 132).
+
+| Port | Kind | Unit |
+|---|---|---|
+| input | `frames` (attribute `unit_size` 16 384) | `FrameUnit` of [frame synchronization](#frame-synchronization) |
+| output | `frames` (attribute `unit_size` 892) | `FrameUnit`: the VCDU (6-octet header + 886-octet M_PDU) |
+
+**Output frames** (consumed by task 081): only frames that passed Reed-Solomon, `corrected = Some(true)`;
+`header.quality.corrected` = octets Reed-Solomon corrected; `header.quality.error_rate` = Viterbi corrections per
+channel symbol of the frame (an **estimate** of the channel symbol error rate); `sync_errors`, `ambiguity`,
+`header.time` and `snr_db` carried from the input; `sequence` per stage from 0; an input `discontinuity` is
+carried to the next output. A frame Reed-Solomon cannot correct is **not forwarded** (its data is never repaired
+by guessing): the stage returns `DataError` (weak signals produce data errors: counters, not incidents,
+[swr-pipeline](swr-pipeline.md#states)) and counts it as the well-known counter `decoding_errors` (the "decoding
+errors" of the dashboard). A missing frame shows downstream as a gap of the VCDU counter (HRIT-VCDU-04), not as a
+discontinuity. No parameter.
+
+**Lock** (HRIT-LOCK-01): the stage status is `Nominal` while the last frame passed Reed-Solomon and `LockLost`
+otherwise (also before the first frame), so the engine derives `Warning` when decoding fails. SatDump's BER
+threshold is not used: the error rate estimate is published instead.
+
+**Statistics.** `CorrectionReport` (one cell per stage, created with the reporting interval; the interval is
+counted in frames of signal, 16 384 / 927 000 s each): `snapshot()` gives `CorrectionStatus` with `totals`
+(`CorrectionCounters`: frames, valid, corrected, uncorrectable, Viterbi corrections, channel symbols, RS
+corrections, refused), `last_interval` (`IntervalStatistics`: frames, frames corrected, frames uncorrectable, RS
+octets corrected, Viterbi symbols corrected, `channel_error_rate_estimate`, labeled an estimate, `None` without
+frames) and `locked`. Stored with relaxed atomics once per interval and at each change of lock; nothing per
+frame is logged or allocated. The API and the dashboard take them with task 168 (and 166).
+
+**Validation.**
+
+| Data | Result (2026-11-13) |
+|---|---|
+| `softbits-1340-40.s8` (in the repository) through frame synchronization and this stage | 40 / 40 frames valid; the 38 VCDUs goesrecv decoded are bit-exact; frames 1360 and 1361, which goesrecv lost, fit their virtual channel's VCDU counter sequence; Reed-Solomon corrected 69 octets where goesrecv corrected 202 |
+| goesrecv's soft bits of the whole nominal recording (external) | 3 391 frames, 3 388 valid, 3 uncorrectable; every one of goesrecv's 3 371 VCDUs bit-exact and in order, 17 more; no frame goesrecv decoded fails here; Reed-Solomon octets on the frames both decoded: 475 here, 22 794 in goesrecv (its Viterbi output carries more residual errors); channel error rate estimate 2.50 %; decoding 16.8× real time |
+| IQ nominal → tasks 078, 079 → this stage | 3 394 frames, 3 394 valid (goesrecv: 3 371 of 3 394), goesrecv's VCDUs bit-exact and in order; channel error rate estimate 2.380 % (roll-off 0.3), 2.522 % (0.5) |
+| IQ marginal (`nominal-awgn25`) | 1 131 frames, 1 131 valid (goesrecv: 914 of 1 124); estimate 4.194 % (0.3), 4.390 % (0.5) |
+| IQ degraded, IQ noise | no frame; stage `LockLost` |
+
+The end-to-end Reed-Solomon check closes open items O2 (NRZ-M after Viterbi) and O3 (dual basis, derived from
+its definition, and interleave order) of the protocol document, and the decoder comparison of D1.
+
+```
+cargo test -p satwebreceiver --release --test goes_hrit_error_correction -- --ignored --nocapture --test-threads 1
+```
+
+Cost: 1.05 ms per frame on the development computer (5.9 % of one core at the symbol rate,
+[swr-decoder](swr-decoder.md#error-correction)) plus one 16 KiB copy per frame.
+
 ## Errors
 
 `ERROR_CODES`: `goes_hrit.stage_build_failed` (a factory could not build its stage: input rate unknown or
@@ -267,3 +334,10 @@ the 40 reference frames aligned, oriented and tagged, and the same stream negate
 counters and one event per change through `SyncReport`, the discontinuity marker after a re-acquisition; 30 M
 synthetic noise symbols without lock; a synthetic signal through the demodulator and the synchronizer);
 `tests/allocation.rs` (the stage allocates nothing in steady state).
+Error correction (task 080): `tests/error_correction.rs` (the channel coding against the protocol document: the
+sequence `FF 48 0E C0 9A`, the frame and VCDU lengths, the documented basis; the 40 reference frames corrected
+bit-exact, the two goesrecv lost checked by their VCDU counters, per-frame counts against goesrecv's; the
+conformance kit; two frames replaced by noise: not forwarded, `DataError`, `decoding_errors` 2, `LockLost` while
+failing, the discontinuity carried, a wrong unit refused, reset; the interval statistics);
+`tests/protocol_rows.rs` (the new constants cite their rows; their values appear nowhere else);
+`tests/allocation.rs` (the stage allocates nothing in steady state, an uncorrectable frame included).

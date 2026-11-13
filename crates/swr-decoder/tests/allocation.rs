@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The frame synchronizer allocates nothing after construction: a counting global allocator
-//! observes it searching, confirming, tracking, slipping, losing and regaining the lock on a
-//! **synthetic** stream (task 079; same allocator as `crates/swr-dsp/tests/allocation.rs`).
+//! The frame synchronizer and the concatenated error-correction decoder allocate nothing after
+//! construction: a counting global allocator observes the synchronizer searching, confirming,
+//! tracking, slipping, losing and regaining the lock (task 079), and the decoder correcting clean,
+//! corrected and uncorrectable frames (task 080), on **synthetic** streams (same allocator as
+//! `crates/swr-dsp/tests/allocation.rs`).
 
 #![allow(clippy::unwrap_used)]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
+use swr_decoder::code::ConvolutionalCode;
+use swr_decoder::correction::{ConcatenatedDecoder, CorrectionConfig};
+use swr_decoder::randomizer::PnSequence;
+use swr_decoder::reed_solomon::{GaloisField, InterleavedRs, ReedSolomon, RsParameters};
 use swr_decoder::sync::{FrameSync, FrameSyncConfig, SyncOutput, SyncPattern};
 
 struct CountingAllocator;
@@ -126,4 +132,76 @@ fn synchronizing_allocates_nothing() {
     assert_eq!(allocations, 0);
     assert!(frames > 30, "{frames}");
     assert!(events >= 3, "{events}");
+}
+
+#[test]
+fn error_correction_allocates_nothing() {
+    let field = GaloisField::new(0x187).unwrap();
+    let rs = ReedSolomon::new(&RsParameters {
+        field_polynomial: 0x187,
+        n: 255,
+        k: 223,
+        first_root: 112,
+        root_spacing: 11,
+        dual_basis: Some((0..8).map(|i| field.power(117 * i)).collect()),
+    })
+    .unwrap();
+    let code = ConvolutionalCode::new(7, &[0x79, 0x5B], &[false, false]).unwrap();
+    let config = CorrectionConfig {
+        code: code.clone(),
+        marker: (0..32)
+            .map(|i| u8::from((0x1ACF_FC1Du32 >> (31 - i)) & 1 == 1))
+            .collect(),
+        differential: false,
+        block_octets: 1020,
+        randomizer: Some(PnSequence::new(0x1A9, 0xFF, 1020).unwrap()),
+        reed_solomon: Some(InterleavedRs::new(rs, 4).unwrap()),
+    };
+    // A clean frame of zeros (zero data, zero parity, no randomizer effect needed: the decoder
+    // is exercised the same), the same with a few octet errors, and noise.
+    let mut block = vec![0u8; 1020];
+    PnSequence::new(0x1A9, 0xFF, 1020)
+        .unwrap()
+        .apply(&mut block);
+    let mut bits: Vec<u8> = config.marker.clone();
+    bits.extend((0..8160).map(|i| (block[i / 8] >> (7 - i % 8)) & 1));
+    let clean: Vec<i8> = code
+        .encode(&bits, 0)
+        .iter()
+        .map(|&b| if b == 1 { -40 } else { 40 })
+        .collect();
+    let mut damaged = clean.clone();
+    for p in [400, 3000, 9000, 15_000] {
+        for s in &mut damaged[p..p + 24] {
+            *s = s.saturating_neg();
+        }
+    }
+    let mut x = 0x1234_5678u64;
+    let noise: Vec<i8> = (0..16_384)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 56) as i8
+        })
+        .collect();
+    let short = clean[1..].to_owned();
+    let frames = [&clean, &damaged, &noise, &short];
+    let mut decoder = ConcatenatedDecoder::new(&config).unwrap();
+    let mut valid = 0;
+    let allocations = count(|| {
+        for frame in frames {
+            if let Ok(r) = decoder.decode(frame) {
+                valid += usize::from(r.valid);
+            }
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert_eq!(valid, 2);
+    let c = decoder.counters();
+    assert_eq!(
+        (c.frames, c.frames_uncorrectable, c.frames_refused),
+        (3, 1, 1)
+    );
+    assert!(c.rs_corrected > 0);
 }

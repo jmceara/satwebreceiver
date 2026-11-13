@@ -35,6 +35,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "error_correction"
+path = "fuzz_targets/error_correction.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "config_document"
 path = "fuzz_targets/config_document.rs"
 test = false

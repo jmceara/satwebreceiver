@@ -258,9 +258,9 @@ Goestools output (task 086), with no line of code copied.
 | Symbol timing (M&M + MMSE interpolator) | Reimplement in Rust | Reimplemented from the published algorithm; the interpolator table is designed by the project (no copy of the GNU Radio table, although GPL-3.0-or-later would be compatible) | None | `swr-plugin-goes-hrit` (demodulator) | 078 |
 | Soft-bit quantization | Reimplement in Rust | Trivial; the scaling must match the Viterbi input of task 080 | None | `swr-plugin-goes-hrit` (demodulator) | 078 |
 | Frame synchronization (correlator, phase variants) | Reimplement in Rust | Correlation against the encoded sync word, BPSK phase ambiguity handled; adds SatDump's lock hysteresis | None | `swr-decoder` (shared CCSDS layers) | 079 |
-| Viterbi (r = 1/2, K = 7) | Reimplement in Rust | A safe, SIMD-friendly Rust decoder avoids a C dependency on three targets; libcorrect (BSD-3-Clause) is the **fallback** to integrate through a native library if the Rust decoder misses the Raspberry Pi 3 budget measured in task 080 | None for the Rust path; libcorrect would need its notice | `swr-decoder` | 080 |
-| NRZ-M decoding, de-randomization | Reimplement in Rust | A few lines each; sequence generated from its polynomial | None | `swr-decoder` | 080 |
-| Reed-Solomon (255,223) I=4, dual basis | Reimplement in Rust | Same reasoning as Viterbi; the dual-basis conversion table is derived from the CCSDS document, not copied; libcorrect is the fallback | As Viterbi | `swr-decoder` | 080 |
+| Viterbi (r = 1/2, K = 7) | Reimplement in Rust | A safe, SIMD-friendly Rust decoder avoids a C dependency on three targets; libcorrect (BSD-3-Clause) is the **fallback** to integrate through a native library if the Rust decoder misses the Raspberry Pi 3 budget. **Applied by task 080**: Rust decoder, 5.5 % of one core of the development computer at 927 000 symbols/s; the Raspberry Pi measurement belongs to Phase 13 (tasks 127–129, 132) | None (no library, no copied code) | `swr-decoder` | 080 |
+| NRZ-M decoding, de-randomization | Reimplement in Rust | A few lines each; sequence generated from its polynomial. **Applied by task 080** | None | `swr-decoder` | 080 |
+| Reed-Solomon (255,223) I=4, dual basis | Reimplement in Rust | Same reasoning as Viterbi; the dual-basis conversion is computed from the definition of a dual basis (the CCSDS document was not obtained; the basis was identified on the recordings, [goes-hrit.md](goes-hrit.md#channel-coding) HRIT-RS-09), not copied; libcorrect is the fallback. **Applied by task 080**, bit-exact against goesrecv | None | `swr-decoder` | 080 |
 | VCDU demultiplexing, M_PDU, CRC-16 | Reimplement in Rust | Parsing code must be memory-safe and fuzzed (testing policy) | None | `swr-decoder` | 081, 082 |
 | Transport and session PDU assembly | Reimplement in Rust | Same; adds the incomplete-file recovery as an option (SatDump's `fill_missing`) | None | `swr-decoder` | 082, 083 |
 | LRIT header parsing (types 0–7, 128–132) | Reimplement in Rust | Parser of over-the-air data: safe and fuzzed | None | `swr-plugin-goes-hrit` (LRIT layer) | 083 |
@@ -287,7 +287,7 @@ allow a port with its notice, so the decision is technical, not legal.
 
 | Dependency (Goestools) | Purpose | License | Linux ARM64 | Linux x86_64 | Windows x86_64 | SatWebReceiver |
 |---|---|---|---|---|---|---|
-| libcorrect (fork `pietern/libcorrect`) | Viterbi, Reed-Solomon | BSD-3-Clause | Builds from source (Goestools submodule) | Same | Not verified (CMake; MSVC untested) | Fallback only (task 080) |
+| libcorrect (fork `pietern/libcorrect`) | Viterbi, Reed-Solomon | BSD-3-Clause | Builds from source (Goestools submodule) | Same | Not verified (CMake; MSVC untested) | Not used: task 080 implemented both in Rust; fallback only if the Raspberry Pi 3 budget is missed (task 132) |
 | libaec | Rice decompression | BSD-2-Clause | Distribution package `libaec-dev` | Same | Builds with CMake (not verified here) | Candidate for task 083, adopted only after its evaluation |
 | nanomsg | Inter-process sockets | MIT | Package | Package | Not verified | Not used |
 | tinytoml | TOML configuration | BSD-2-Clause | Header-only | Header-only | Header-only | Not used |
@@ -322,9 +322,9 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | Network sample input (nanomsg) (`goesrecv`) | Not applicable — replaced by IQ playback (065) and remote operation (M4) |
 | AGC, Costas, RRC, timing recovery (`goesrecv`) | Planned — 078 |
 | Integer decimation option (`goesrecv`) | Planned differently — rate planner (063) |
-| Frame sync with phase ambiguity, Viterbi, NRZ-M, de-randomization, RS (`goesrecv`) | Planned — 079, 080 |
+| Frame sync with phase ambiguity, Viterbi, NRZ-M, de-randomization, RS (`goesrecv`) | Done — 079, 080 (stages; registered with 168) |
 | Demodulator statistics: gain, frequency, omega (`goesrecv`) | Planned — 066, 073, 166 |
-| Decoder statistics: skipped symbols, Viterbi and RS corrections, ok (`goesrecv`) | Planned — 080, 073, 166 |
+| Decoder statistics: skipped symbols, Viterbi and RS corrections, ok (`goesrecv`) | Partly done — 079 (sync counters), 080 (correction statistics); shown by 168, 166 |
 | statsd export (`goesrecv`) | Deferred — no external metrics system in scope; the API exposes the metrics |
 | Sample and soft-bit debug publishers (`goesrecv`) | Planned differently — taps (048) and recording (064) |
 | `benchmark` and `packetdump` tools | Planned differently — benches per DSP block (tasks 047–063) and packet tests (081) |

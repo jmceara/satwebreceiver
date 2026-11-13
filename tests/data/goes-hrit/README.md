@@ -109,3 +109,6 @@ gaps.
 - Frame synchronization on the soft bits and the IQ sets (task 079, results in
   [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#frame-synchronization)):
   `cargo test -p satwebreceiver --release --test goes_hrit_synchronization -- --ignored`.
+- Error correction on the soft bits and the IQ sets, VCDUs compared with goesrecv's (task 080, results in
+  [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#error-correction)):
+  `cargo test -p satwebreceiver --release --test goes_hrit_error_correction -- --ignored --test-threads 1`.

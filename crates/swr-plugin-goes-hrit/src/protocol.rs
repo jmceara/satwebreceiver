@@ -152,3 +152,101 @@ pub fn coded_sync_pattern() -> (Vec<u8>, usize) {
     let pattern = coded.get(CODED_SYNC_SKIP..).unwrap_or_default().to_vec();
     (pattern, CODED_SYNC_SKIP)
 }
+
+/// [HRIT-FEC-07] `differential_coding`: the Viterbi output is NRZ-M decoded (the marker and the
+/// data were NRZ-M encoded before the convolutional encoder). Implementation only (S4); its
+/// position after Viterbi is confirmed end to end by the Reed-Solomon check of task 080 (O2).
+pub const DIFFERENTIAL: bool = true;
+
+/// [HRIT-FRAME-02] `cvcdu_length`: 1020 octets after the marker (6 + 886 + 128). Confirmed (S1
+/// Figure 8-4; S2).
+pub const CVCDU_OCTETS: usize = 1020;
+
+/// [HRIT-VCDU-07] `vcdu_length`: 892 octets after Reed-Solomon decoding, the output unit of error
+/// correction. Confirmed (S1; S4).
+pub const VCDU_OCTETS: usize = 892;
+
+/// [HRIT-RAND-01] `pn_polynomial`: h(x) = x⁸ + x⁷ + x⁵ + x³ + 1, bit `e` the coefficient of `x^e`.
+/// Confirmed (S1 §8.3.2.2; S2).
+pub const PN_POLYNOMIAL: u64 = 0x1A9;
+
+/// [HRIT-RAND-02] `pn_initial_state`: all ones (the sequence begins `FF 48 0E C0 9A`); restarted
+/// on every frame over the whole CVCDU ([HRIT-RAND-03]). Confirmed (S1 §8.3.2.2; S2).
+pub const PN_INITIAL_STATE: u32 = 0xFF;
+
+/// [HRIT-RS-01] `rs_n`: 255 symbols. Confirmed (S1 §8.3.1; S3).
+pub const RS_N: usize = 255;
+
+/// [HRIT-RS-01] `rs_k`: 223 symbols (32 parity, [HRIT-RS-02]; 16 correctable, [HRIT-RS-04]).
+/// Confirmed (S1 §8.3.1; S3).
+pub const RS_K: usize = 223;
+
+/// [HRIT-RS-03] `rs_interleave_depth`: 4; octet `j` of the CVCDU belongs to codeword `j mod 4`
+/// ([HRIT-RS-10], the convention of `swr_decoder::reed_solomon::InterleavedRs`). Confirmed (S3;
+/// S2); order implementation only, verified on the recordings by task 080.
+pub const RS_INTERLEAVE_DEPTH: usize = 4;
+
+/// [HRIT-RS-05] `rs_first_consecutive_root`: 112. Confirmed (S2).
+pub const RS_FIRST_ROOT: u32 = 112;
+
+/// [HRIT-RS-06] `rs_root_spacing`: 11. Confirmed (S2).
+pub const RS_ROOT_SPACING: u32 = 11;
+
+/// [HRIT-RS-09] `rs_field_polynomial`: x⁸ + x⁷ + x² + x + 1 (8-bit symbols, [HRIT-RS-07]).
+/// Implementation only (S4, the CCSDS polynomial of libcorrect); verified on the recordings by
+/// task 080.
+pub const RS_FIELD_POLYNOMIAL: u32 = 0x187;
+
+/// [HRIT-RS-09] `rs_symbol_basis`: the symbols are coordinates in the dual basis of
+/// `{1, γ, γ², …, γ⁷}`, `γ = α^117` (`α` a root of [`RS_FIELD_POLYNOMIAL`]): this exponent.
+/// Derived by task 080 from the definition of a dual basis and the received frames (the only step
+/// for which codewords of the recordings have zero syndromes; any scale of the basis gives the same
+/// decoding); implementation only (O3).
+pub const RS_DUAL_BASIS_EXPONENT: i64 = 117;
+
+/// The channel coding of the frames, built from the rows above.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HritCoding {
+    /// Sync marker (HRIT-SYNC-01).
+    pub marker: u32,
+    /// Constraint length (HRIT-FEC-02).
+    pub constraint_length: u32,
+    /// Polynomials (HRIT-FEC-03, HRIT-FEC-04).
+    pub polynomials: [u32; 2],
+    /// NRZ-M after Viterbi (HRIT-FEC-07).
+    pub differential: bool,
+    /// Octets after the marker (HRIT-FRAME-02).
+    pub cvcdu_octets: usize,
+    /// Randomizer polynomial and initial state (HRIT-RAND-01, HRIT-RAND-02).
+    pub pn: (u64, u32),
+    /// Reed-Solomon `n`, `k` (HRIT-RS-01).
+    pub rs_n_k: (usize, usize),
+    /// Interleave depth (HRIT-RS-03).
+    pub rs_depth: usize,
+    /// First root and spacing (HRIT-RS-05, HRIT-RS-06).
+    pub rs_roots: (u32, u32),
+    /// Field polynomial and dual-basis exponent (HRIT-RS-09).
+    pub rs_field: (u32, i64),
+}
+
+impl HritCoding {
+    /// The GOES-R HRIT channel coding (the same on every satellite of the series).
+    pub const GOES_R: Self = Self {
+        marker: SYNC_MARKER,
+        constraint_length: CONSTRAINT_LENGTH,
+        polynomials: [POLYNOMIAL_G1, POLYNOMIAL_G2],
+        differential: DIFFERENTIAL,
+        cvcdu_octets: CVCDU_OCTETS,
+        pn: (PN_POLYNOMIAL, PN_INITIAL_STATE),
+        rs_n_k: (RS_N, RS_K),
+        rs_depth: RS_INTERLEAVE_DEPTH,
+        rs_roots: (RS_FIRST_ROOT, RS_ROOT_SPACING),
+        rs_field: (RS_FIELD_POLYNOMIAL, RS_DUAL_BASIS_EXPONENT),
+    };
+}
+
+impl Default for HritCoding {
+    fn default() -> Self {
+        Self::GOES_R
+    }
+}

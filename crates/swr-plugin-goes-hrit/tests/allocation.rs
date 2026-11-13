@@ -156,3 +156,83 @@ fn the_frame_sync_stage_allocates_nothing_in_steady_state() {
     assert_eq!(allocations, 0);
     assert!(frames >= 79, "{frames}");
 }
+
+#[test]
+fn the_error_correction_stage_allocates_nothing_in_steady_state() {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use swr_core::{SoftBitsUnit, Unit};
+    use swr_plugin::{BuildContext, Output, StageFactory, resolve};
+    use swr_plugin_goes_hrit::error_correction::{CorrectionReport, ErrorCorrectionFactory};
+    use swr_plugin_goes_hrit::frame_sync::{FrameSyncFactory, SyncReport};
+    use swr_plugin_goes_hrit::protocol::{HritCoding, HritSignal};
+
+    // The 40 reference frames (kept in the repository) through frame synchronization, outside the
+    // count; one of them replaced by noise so that the uncorrectable path is exercised.
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/goes-hrit/goes19-hrit-softbits-nominal/input/softbits-1340-40.s8");
+    let soft: Vec<i8> = std::fs::read(path)
+        .unwrap()
+        .iter()
+        .map(|&b| b.cast_signed())
+        .collect();
+    let profile =
+        PerformanceProfile::catalog(ProfileId::RaspberryPi3, SelectionReason::Board, None);
+    let context = BuildContext {
+        profile: &profile,
+        input_rate: SYMBOL_RATE,
+    };
+    let sync_factory = FrameSyncFactory::new(&HritSignal::GOES_R, Arc::new(SyncReport::default()));
+    let mut sync = sync_factory
+        .build(
+            &resolve(sync_factory.parameters(), &BTreeMap::new()).unwrap(),
+            &context,
+        )
+        .unwrap();
+    let mut frames_out = Output::with_capacity(sync.info().max_outputs_per_input);
+    let mut frames = Vec::new();
+    for piece in soft.chunks(16_448) {
+        let mut unit = SoftBitsUnit::with_bound(16_448).unwrap();
+        unit.extend(piece).unwrap();
+        sync.process(&Unit::SoftBits(unit), &mut frames_out);
+        frames.extend(frames_out.drain());
+    }
+    if let Unit::Frame(f) = &mut frames[7] {
+        let mut x = 99u64;
+        for b in &mut f.data_mut()[64..] {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            *b = (x >> 56) as u8;
+        }
+    }
+    let factory = ErrorCorrectionFactory::new(
+        &HritSignal::GOES_R,
+        &HritCoding::GOES_R,
+        Arc::new(CorrectionReport::new(std::time::Duration::from_millis(50))),
+    );
+    let mut stage = factory
+        .build(
+            &resolve(factory.parameters(), &BTreeMap::new()).unwrap(),
+            &context,
+        )
+        .unwrap();
+    let mut output = Output::with_capacity(stage.info().max_outputs_per_input);
+    let mut vcdus = 0usize;
+    let mut play = |stage: &mut Box<dyn swr_plugin::Stage>, output: &mut Output| {
+        for frame in &frames {
+            stage.process(frame, output);
+            loop {
+                let next = output.drain().next();
+                let Some(vcdu) = next else { break };
+                vcdus += 1;
+                output.recycle(vcdu);
+            }
+        }
+    };
+    play(&mut stage, &mut output);
+    let allocations = count(|| play(&mut stage, &mut output));
+    assert_eq!(allocations, 0);
+    assert_eq!(vcdus, 78);
+}
