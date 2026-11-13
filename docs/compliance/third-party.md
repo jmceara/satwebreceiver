@@ -87,6 +87,16 @@ their notices. Code derived from SatDump is GPL-3.0 and fits the project license
 libcorrect and libaec must be traced to the upstream file and notice before use. VOLK is not needed
 (Rust SIMD and `rustfft`).
 
+## Reference data (task 077)
+
+| Item | Origin | License | How it enters |
+|---|---|---|---|
+| GOES-19 HRIT IQ recordings and every set derived from them (`tests/data/goes-hrit/`) | Own recordings of the project's station, 2026-11-11 | CC-BY-4.0, set by the project owner on 2026-11-13; attribution in the [catalogue](../../tests/data/goes-hrit/README.md) | Small sets in Git; IQ and large files external. GOES-R broadcasts are NOAA transmissions; the recordings carry no third-party code |
+| Goestools `80ece1a` (BSD-2-Clause) | Built outside the repository to produce the expected results | BSD-2-Clause | Not incorporated, not linked into the application, binaries not committed. Its outputs (soft bits, VCDUs, LRIT files, products) are data recorded with the commit, configuration and platform |
+| nanomsg (MIT), through the Goestools build tree | Linked statically only into `tests/data/goes-hrit/tools/swr-iqfeed.c` and `swr-nnsub.c`, own code compiled locally to drive goesrecv | MIT | Not distributed; nothing of it is in the repository |
+
+No public sample was used, so no third-party license applies to the data.
+
 ## Open items for the project owner
 
 1. **Theme copyright holder (resolved 2026-11-11).** The project owner stated being the author of

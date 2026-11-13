@@ -64,13 +64,16 @@ played without the option by writing a minimal `.sigmf-meta` next to it (renamed
 ## Reference data sets
 
 ```
-tests/data/
-  <set-id>/                 lowercase, hyphen-separated (e.g. goes19-hrit-short)
+tests/data/<protocol>/      one folder per protocol (goes-hrit), with the catalogue README.md
+  tools/                    derivation and reference-generation scripts, outside the build
+  <set-id>/                 lowercase, hyphen-separated (e.g. goes19-hrit-iq-nominal)
     manifest.json
-    input/                  small inputs kept in Git (packets, frames, LRIT/HRIT files)
+    input/                  small inputs kept in Git (packets, frames, LRIT/HRIT files, .sigmf-meta)
     expected/               expected results kept in Git
     external/               large files fetched locally; ignored by Git
 ```
+
+Catalogues: [GOES HRIT](../../tests/data/goes-hrit/README.md) (task 077).
 
 `manifest.json` (`format_version` 1):
 
@@ -82,40 +85,51 @@ tests/data/
   "category": "nominal",
   "origin": { "kind": "recorded", "station": "…", "equipment": "Airspy Mini", "date": "2026-…" },
   "redistribution": "CC-BY-4.0",
+  "tasks": ["078", "079"],
   "inputs": [
     { "path": "external/goes19-hrit-short.sigmf-data", "size": 123456789,
-      "sha256": "…", "location": "see task 077" },
-    { "path": "external/goes19-hrit-short.sigmf-meta", "sha256": "…" }
+      "sha256": "…", "location": "where the file is obtained" },
+    { "path": "input/goes19-hrit-short.sigmf-meta", "size": 1033, "sha256": "…" }
   ],
   "expected": [
-    { "path": "expected/vcid-60.bin", "kind": "exact", "sha256": "…" },
-    { "metric": "frames_decoded", "kind": "bounds", "min": 1490 },
-    { "metric": "reed_solomon_failures", "kind": "bounds", "max": 3 }
-  ]
+    { "path": "expected/vcid-20.raw", "size": 53520, "kind": "exact", "sha256": "…" },
+    { "path": "output/lrit/file.lrit", "kind": "exact", "sha256": "…" },
+    { "metric": "frames_ok", "kind": "bounds", "min": 1490, "reference_value": 1505 },
+    { "kind": "reference", "set": "goes19-hrit-short-vcdu" }
+  ],
+  "reference": { "tool": "Goestools", "commit": "…", "configuration": "…", "platform": "…",
+                 "date": "…" }
 }
 ```
 
 | Field | Rule |
 |---|---|
 | `category` | `nominal`, `degraded` (low SNR), `incomplete` (cut transmission) or `error-case` (corrupted input) |
-| `origin.kind` | `recorded` (station and equipment), `synthetic` (generator and seed in `origin`) or `third-party` (source URL and its license) |
+| `origin.kind` | `recorded` (`station`, `equipment`, `date`), `synthetic` (`generator`, `seed`), `third-party` (`source` URL, `license`) or `derived` (`from`: the set it was made from, `procedure`: the command with its arguments and seed); `origin.tools` lists the scripts used, relative to the protocol folder |
 | `redistribution` | SPDX identifier or `not-redistributable`; a non-redistributable input is always external |
-| `inputs[].sha256` | Mandatory for every file; verified before the test uses it |
-| `expected[].kind` | `exact`: SHA-256 of the output; `bounds`: `min` and/or `max` of a named metric |
+| `tasks` | Task numbers that consume the set (the catalogue repeats them) |
+| `inputs[]` | `path` under `input/` (kept in Git) or `external/` (then with `location`), `size` and `sha256`, mandatory for every file and verified before the test uses it |
+| `expected[].kind` | `exact`: SHA-256 of an output, stored under `expected/` (with `size`) or named `output/…` and identified by its hash only; `bounds`: `min` and/or `max` of a named metric, optionally with the `reference_value` the independent reference produced; `reference`: a file under `expected/`, or another `set`, produced by the independent reference for comparison, whose tolerance the consuming task defines |
+| `reference` | When the expected results come from an independent tool: `tool`, `commit`, `configuration`, `platform` and `date` |
+| `satellite`, `signal`, `notes` | Optional: satellite, `frequency_hz`, `sample_rate`, `format` of an IQ set; free remarks |
 
 Minimum content of a set: manifest, at least one input, at least one expected result, origin and
 redistribution. A set is never modified in place once used by a test: a correction creates a new set
-id, so earlier results stay comparable.
+id, so earlier results stay comparable. `crates/app/tests/reference_data.rs` checks every manifest,
+the files kept in Git and the catalogue on every test run.
 
 ## Large files
 
 - IQ recordings are never committed (`.gitignore` excludes `*.sigmf-data`, `*.cu8`, `*.cs16`,
   `*.cf32`, `*.iq`). Tests generate small synthetic IQ at run time instead of storing it.
-- A large file lives under `tests/data/<set-id>/external/` on the developer's machine, or in the
-  directory named by the `SWR_REFERENCE_DATA` environment variable (same `<set-id>/` layout).
-- Before use, the test helper checks size and SHA-256 against the manifest and fails with the
-  expected and actual values when they differ.
-- Hosting location (download URL) is an open item of task 077; until then the manifest
-  `location` records where the file can be obtained.
+- A large file lives under `tests/data/<protocol>/<set-id>/external/` on the developer's machine,
+  or in the directory named by the `SWR_REFERENCE_DATA` environment variable (same
+  `<set-id>/external/` layout).
+- Before use, the test checks size and SHA-256 against the manifest and fails with the expected and
+  actual values when they differ. An absent file fails the test with `Not executed: <reason>`: it
+  never passes silently.
+- Hosting location (download URL): **not decided**. The GOES HRIT recordings are kept by the project
+  owner; the manifest `location` says where each file comes from, and derived external files are
+  regenerated by the scripts of `tools/`.
 - Tests that need external files follow the marking in
   [testing.md](testing.md#rust-test-conventions) and do not run in CI.

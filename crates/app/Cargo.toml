@@ -40,6 +40,8 @@ driver-file = ["swr-sdr-hal/driver-file"]
 
 [dev-dependencies]
 serde_json.workspace = true
+# SHA-256 of the reference data sets (tests/reference_data.rs, task 077).
+sha2.workspace = true
 # The simulated driver for the end-to-end recording test (tests/recording.rs).
 swr-sdr-hal = { workspace = true, features = ["driver-simulated", "driver-file"] }
 # The test stages of the pipeline tests (src/pipelines.rs, tests/pipeline.rs).

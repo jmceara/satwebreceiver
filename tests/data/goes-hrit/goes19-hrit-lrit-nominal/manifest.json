@@ -1,0 +1,446 @@
+{
+  "format_version": 1,
+  "id": "goes19-hrit-lrit-nominal",
+  "description": "The 44 LRIT files goeslrit assembled from goes19-hrit-vcdu-nominal (30 EMWIN text, 14 DCS) and the EMWIN text products goesproc wrote from them",
+  "category": "nominal",
+  "satellite": "GOES-19",
+  "origin": {
+    "kind": "derived",
+    "from": "goes19-hrit-vcdu-nominal",
+    "procedure": "goeslrit --all --out lrit vcdu.raw; goesproc -m packet with the stock goesproc-goesr.conf plus an emwin handler",
+    "tools": [
+      "tools/goestools-reference.sh",
+      "tools/build-sets.sh"
+    ]
+  },
+  "redistribution": "CC-BY-4.0",
+  "tasks": [
+    "083",
+    "084",
+    "169"
+  ],
+  "inputs": [
+    {
+      "path": "input/lrit/A_ASUS46KEKA112340_C_KWIN_20261111234048_382176-3-RWREKACA.lrit",
+      "size": 2630,
+      "sha256": "853c4ee3c44e4f14802907192e1e7098b09279cfb3577ac12fa8d12000ce7542"
+    },
+    {
+      "path": "input/lrit/A_FNUS55KPUB112339_C_KWIN_20261111233959_382121-3-FWFPUBCO.lrit",
+      "size": 6062,
+      "sha256": "5d4d96841399ec8564241ed9105adba76bab0577a3f993800bd568db2d7fbf90"
+    },
+    {
+      "path": "input/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234014_382145-1-TAFHFOHI.lrit",
+      "size": 268,
+      "sha256": "66a9b853f2622e0efa314c4538f9dce09b73ca233785144d4d58cbe2d9ec1b03"
+    },
+    {
+      "path": "input/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234014_382146-1-TAFHFOHI.lrit",
+      "size": 293,
+      "sha256": "2480f6e40207d9d5b238b2c0fba26e25f9ea24c855d8a0b436c7d0976e7bcf13"
+    },
+    {
+      "path": "input/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234014_382148-1-TAFHFOHI.lrit",
+      "size": 274,
+      "sha256": "622ed67f6cce1401d4cfb7cc460125329baa03f592cf6cf07bcc92f877146a1a"
+    },
+    {
+      "path": "input/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234015_382151-1-TAFHFOHI.lrit",
+      "size": 325,
+      "sha256": "a0d19d6360d1b68ae3610f94d5a1a0adfd9a444bea0c87fb36a833ae66070c5f"
+    },
+    {
+      "path": "input/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234015_382152-1-TAFHFOHI.lrit",
+      "size": 284,
+      "sha256": "8eb5e4b1e543347d8b40f56c1cfcf3951c8c7fa060e7934ec7ab565d8f669d4f"
+    },
+    {
+      "path": "input/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234015_382154-1-TAFHFOHI.lrit",
+      "size": 256,
+      "sha256": "9e191e6c26e03228fac0c7a7a311bbb446c7476e25f6313f0ea18305c523406a"
+    },
+    {
+      "path": "input/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234015_382155-1-TAFHFOHI.lrit",
+      "size": 193,
+      "sha256": "ea47b9b8502a72c4ca6c812b13353e8d12db728197658eac16b1b6d868a94fa0"
+    },
+    {
+      "path": "input/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234016_382157-1-TAFHFOHI.lrit",
+      "size": 286,
+      "sha256": "fd7f0a270beee5d4a0289e9c56e6d931f6ff14c7c0e61e07e497e252dd79342a"
+    },
+    {
+      "path": "input/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234016_382158-1-TAFHFOHI.lrit",
+      "size": 334,
+      "sha256": "bfbbf8dc3d3c52896c597b4da44db0af3c92af6309d4119e75c795dc95585f1e"
+    },
+    {
+      "path": "input/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234016_382159-1-TAFHFOHI.lrit",
+      "size": 377,
+      "sha256": "c7ce65cd2a365cf57f4224840f7ccaf64a56d760a899e716ff477dcf13eca787"
+    },
+    {
+      "path": "input/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234016_382160-1-TAFHFOHI.lrit",
+      "size": 375,
+      "sha256": "670a8bc2cea566aba7237ce86655e089ac16f1154ef8987b962ab36cd6600f6f"
+    },
+    {
+      "path": "input/lrit/A_FXUS62KRAH112340_C_KWIN_20261111234015_382156-2-AFDRAHNC.lrit",
+      "size": 3216,
+      "sha256": "c955e8239d44d2f768a87e122e537a1d68d3d799ec5b393e5f0a2ba03a4aaf7e"
+    },
+    {
+      "path": "input/lrit/A_FXUS65KBOU112340_C_KWIN_20261111234013_382141-2-AFDBOUCO.lrit",
+      "size": 3703,
+      "sha256": "1018cac0b86f33fc6f5a8ae2325d91e7b978a21e32a0fe5382add738e322e776"
+    },
+    {
+      "path": "input/lrit/A_SACA32KWBC112300_C_KWIN_20261111234002_382133-2-SAHOURLY.lrit",
+      "size": 212,
+      "sha256": "9fd5a0c521dd6b2f821834eea0c99d2282c77d6b12990103a9e48609164ca636"
+    },
+    {
+      "path": "input/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382122-2-SAHOURLY.lrit",
+      "size": 3833,
+      "sha256": "dcaaa5c7873a7a40b95d9b4beab03d17f2488f023b7ed26f3228c3cc327e1a37"
+    },
+    {
+      "path": "input/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382123-2-SAHOURLY.lrit",
+      "size": 3811,
+      "sha256": "bea1d31dd2a5a9f8d9e953c8a9306eed84fd109ecaacff2f3ff74eefab7acb5c"
+    },
+    {
+      "path": "input/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382124-2-SAHOURLY.lrit",
+      "size": 3795,
+      "sha256": "3619282252f937a6e509b58da21589009f0902883d6226e653bc2d2ffb73873e"
+    },
+    {
+      "path": "input/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382125-2-SAHOURLY.lrit",
+      "size": 3791,
+      "sha256": "d6d09b9af4d50e1d53a47ac33b3653c7fa73df0f6fab5c2a61c85b0c039a9abb"
+    },
+    {
+      "path": "input/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382126-2-SAHOURLY.lrit",
+      "size": 3500,
+      "sha256": "f7c0e6b4ffea3cd14dfe43f6262206ee3d731914669f293f63346ea86aa12994"
+    },
+    {
+      "path": "input/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382127-2-SAHOURLY.lrit",
+      "size": 3807,
+      "sha256": "b98d12da43437a92eb501cdb9d5e009e3f43ded88b33c9f9489c8df0ad844515"
+    },
+    {
+      "path": "input/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382131-2-SAHOURLY.lrit",
+      "size": 3792,
+      "sha256": "39120e08c71d8b654f3cb91bbb1395c95be9404c3998f60580dd1dfea5e47552"
+    },
+    {
+      "path": "input/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382132-2-SAHOURLY.lrit",
+      "size": 3765,
+      "sha256": "87d037b52a42f7afef114a00048f1f37b8ec738c54e9dee644db01206f068414"
+    },
+    {
+      "path": "input/lrit/A_SAUS80KWBC112340_C_KWIN_20261111234002_382130-2-SAHOURLY.lrit",
+      "size": 1934,
+      "sha256": "7a5efb2888991a6648f19294156e9ab6c838cdf5724c5fd29850926ead30d78b"
+    },
+    {
+      "path": "input/lrit/A_SPUS70KWBC112340_C_KWIN_20261111234002_382129-2-MISS70US.lrit",
+      "size": 636,
+      "sha256": "0b56e15623e6b0ab10372bedda9989a7d437d09b2c012fef6dc734da248c22f8"
+    },
+    {
+      "path": "input/lrit/A_SPUS80KWBC112340_C_KWIN_20261111234002_382128-2-MISS80US.lrit",
+      "size": 228,
+      "sha256": "aec43dd98e594ad195f3db9488502b5126292a54f1b60a630b16c0cd891ec310"
+    },
+    {
+      "path": "input/lrit/A_SXMN20KWAL112340_C_KWIN_20261111234025_382167-2-MISDCPNI.lrit",
+      "size": 166,
+      "sha256": "219cccd878ddfe0d2eab8339931d2c67d4d42941f48c75686752e5addb217a84"
+    },
+    {
+      "path": "input/lrit/A_SXUS86KMTR112340_C_KWIN_20261111234015_382153-2-OMRMTRCA.lrit",
+      "size": 4913,
+      "sha256": "0a4b0a46348f3eda0eec4506feff83e053117b2d14675018aafdb83a0409b51f"
+    },
+    {
+      "path": "input/lrit/A_WWUS53KPAH112339_C_KWIN_20261111233958_382120-1-SVSPAHKY.lrit",
+      "size": 993,
+      "sha256": "8bc163d901201676ce9d7e838784f86ecf90b645acf06d02099b1e6d4104e9bc"
+    },
+    {
+      "path": "input/lrit/pH-26315233954-A.lrit",
+      "size": 7878,
+      "sha256": "d1224786d9c04572c32057064707d14c58eeb1c2baad58c59debaa565a041787"
+    },
+    {
+      "path": "input/lrit/pH-26315234000-A.lrit",
+      "size": 7924,
+      "sha256": "5597c1a0651a23fab0011281093304fc0e649735213df363fd392b8170df8274"
+    },
+    {
+      "path": "input/lrit/pH-26315234003-A.lrit",
+      "size": 7915,
+      "sha256": "09618622e0110ed74a04badf5708411397159eb7d20769513af98d7cc4d0cf60"
+    },
+    {
+      "path": "input/lrit/pH-26315234008-A.lrit",
+      "size": 7872,
+      "sha256": "e9da3281a5498f1d911ab141492825df874c1c785785dba560204b7250bb9579"
+    },
+    {
+      "path": "input/lrit/pH-26315234013-A.lrit",
+      "size": 8016,
+      "sha256": "cd8ca930b963ad096b538ce6a69f6aac72c8d062e9d21824b03b693197d762e8"
+    },
+    {
+      "path": "input/lrit/pH-26315234015-A.lrit",
+      "size": 8021,
+      "sha256": "f0a93c035a20697a34a5546ba4a187611e876e73a257eb2857e5302cf4c9b0f6"
+    },
+    {
+      "path": "input/lrit/pH-26315234020-A.lrit",
+      "size": 7941,
+      "sha256": "c3da7325041e2a3e1efdd6ffdb3c7700e1c0d7a4ede30a9d35012547a1da4f27"
+    },
+    {
+      "path": "input/lrit/pH-26315234024-A.lrit",
+      "size": 7910,
+      "sha256": "854a0bc61a98a01fc196dcf64f8a98d11841d7e726ee6e0716a2b1cdb747ef7a"
+    },
+    {
+      "path": "input/lrit/pH-26315234030-A.lrit",
+      "size": 7887,
+      "sha256": "72a4e99e887929752eec8c5883c9038da5e68bd97b45fd2c4aae0c6fa36aa4f6"
+    },
+    {
+      "path": "input/lrit/pH-26315234033-A.lrit",
+      "size": 7912,
+      "sha256": "c7392906480ce296faf425aab1b6c9c07fd874b811b42e95e2f880df9abb5544"
+    },
+    {
+      "path": "input/lrit/pH-26315234036-A.lrit",
+      "size": 7883,
+      "sha256": "62c4eff8425b06a5c0391388cbb51d9bcc1363453470e657eb8e4edb3524569f"
+    },
+    {
+      "path": "input/lrit/pH-26315234040-A.lrit",
+      "size": 8025,
+      "sha256": "c0e8c0166b9c67d85e49f56d7d870a67c7352e2d12e68a56a2baec6d73b0d4c3"
+    },
+    {
+      "path": "input/lrit/pH-26315234044-A.lrit",
+      "size": 7891,
+      "sha256": "2a4072f1f3826c4c663fbc4ca1e45bdc75c8488d176cd7c80d0a20b162d212c7"
+    },
+    {
+      "path": "input/lrit/pH-26315234048-A.lrit",
+      "size": 7891,
+      "sha256": "a9b24d4a0e2b53340ba0745d60f263656282ead47bc95eb8b27ececcad6ddceb"
+    }
+  ],
+  "expected": [
+    {
+      "metric": "emwin_products",
+      "kind": "bounds",
+      "min": 30,
+      "max": 30
+    },
+    {
+      "metric": "dcs_files",
+      "kind": "bounds",
+      "min": 14,
+      "max": 14,
+      "note": "goesproc has no DCS handler at this commit: no reference product for them"
+    },
+    {
+      "path": "expected/emwin/A_ASUS46KEKA112340_C_KWIN_20261111234048_382176-3-RWREKACA.TXT",
+      "size": 2534,
+      "sha256": "7d1bf747b392fdaf9b9dc66884b1fee28a7f57463a94539488d94ebdc88374cb",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FNUS55KPUB112339_C_KWIN_20261111233959_382121-3-FWFPUBCO.TXT",
+      "size": 49737,
+      "sha256": "46ff84c85ab55db47c43fcfc05f613d971fc1d2a425e7dbd900ba53a95e83293",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FTPA31PHFO112340_C_KWIN_20261111234014_382145-1-TAFHFOHI.TXT",
+      "size": 172,
+      "sha256": "1268653449069b77b0dfe5afe93ddc5d6dbe34b0ee708220e0ad42bfdb2c2cfc",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FTPA31PHFO112340_C_KWIN_20261111234014_382146-1-TAFHFOHI.TXT",
+      "size": 197,
+      "sha256": "472467ac131bd7eb4bf5c4f89f1d8405f34a994f99d4221cccf6455469d47fd1",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FTPA31PHFO112340_C_KWIN_20261111234014_382148-1-TAFHFOHI.TXT",
+      "size": 178,
+      "sha256": "76c89ff59232a8a3352a5ec64582b3a9535c4453fc816cfd4b69d4db90461e3d",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FTPA31PHFO112340_C_KWIN_20261111234015_382151-1-TAFHFOHI.TXT",
+      "size": 229,
+      "sha256": "9be1abce9362195b388eb6cb566fb9c7106566ec396a056eed4c5d37b495d998",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FTPA31PHFO112340_C_KWIN_20261111234015_382152-1-TAFHFOHI.TXT",
+      "size": 188,
+      "sha256": "1f9d27ef3a7500f010288d74688e85c3e4271c9b3427f1ea6c3a2f1295ea2c1e",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FTPA31PHFO112340_C_KWIN_20261111234015_382154-1-TAFHFOHI.TXT",
+      "size": 160,
+      "sha256": "3f95d8cd71f9259eb3dd00576671ab254e740c1185266f9c2def087661a9c8b1",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FTPA31PHFO112340_C_KWIN_20261111234015_382155-1-TAFHFOHI.TXT",
+      "size": 97,
+      "sha256": "f53683df6acecf4f7a132344ffbe4b691b96723be4873d3d75b53cb17294a9d0",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FTPA31PHFO112340_C_KWIN_20261111234016_382157-1-TAFHFOHI.TXT",
+      "size": 190,
+      "sha256": "b5f847487a2259e77cf5c6d8f1c045d069a7d6e96dbea8696617ed4f2502aefb",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FTPA31PHFO112340_C_KWIN_20261111234016_382158-1-TAFHFOHI.TXT",
+      "size": 238,
+      "sha256": "f561149bbd21f7ffbaf2d41632f03b65d779e254fe5ccc68de6ec993ce698ebd",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FTPA31PHFO112340_C_KWIN_20261111234016_382159-1-TAFHFOHI.TXT",
+      "size": 281,
+      "sha256": "11a6467a335e3f3402ef21223c2155d9296cba8e2910fec2f505974f3d557529",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FTPA31PHFO112340_C_KWIN_20261111234016_382160-1-TAFHFOHI.TXT",
+      "size": 279,
+      "sha256": "184d25f4edc2da1a709ec3583f6d5ef35788f8b5c7ce0a581d72d4155ca623fe",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FXUS62KRAH112340_C_KWIN_20261111234015_382156-2-AFDRAHNC.TXT",
+      "size": 6809,
+      "sha256": "6a671325bfc833543483c59f25a5f4795ca07b93a1db2f3ad573e29433267f20",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_FXUS65KBOU112340_C_KWIN_20261111234013_382141-2-AFDBOUCO.TXT",
+      "size": 3607,
+      "sha256": "297e61b39434f2d029f8c739c765714fdc907d0a1670d0020b20b8eeea987931",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SACA32KWBC112300_C_KWIN_20261111234002_382133-2-SAHOURLY.TXT",
+      "size": 116,
+      "sha256": "47c8ef991ab1bf7810f8e8ab30b1b255dd8d3bb255ab1604e102c78e91bc2e3d",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SAUS70KWBC112340_C_KWIN_20261111234002_382122-2-SAHOURLY.TXT",
+      "size": 3737,
+      "sha256": "dfe8252d4c88b53f1972fbbb9e8d27186ddb686218afc83f9643e7fc50e974c3",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SAUS70KWBC112340_C_KWIN_20261111234002_382123-2-SAHOURLY.TXT",
+      "size": 3715,
+      "sha256": "3b0f2d41f732f2039112bae7d24eac82ea3dc99fbb1c3430864683c7d7e8aa06",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SAUS70KWBC112340_C_KWIN_20261111234002_382124-2-SAHOURLY.TXT",
+      "size": 3699,
+      "sha256": "5287c8bea5d25cb27538aa4a6917c0df773c0eaa0c0d38f0c731e4a143e0a7dd",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SAUS70KWBC112340_C_KWIN_20261111234002_382125-2-SAHOURLY.TXT",
+      "size": 3695,
+      "sha256": "313d2a2b7203649080dd1ddb0319ea1f1640f7e1465fed6449f28a1cadb90d4c",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SAUS70KWBC112340_C_KWIN_20261111234002_382126-2-SAHOURLY.TXT",
+      "size": 3404,
+      "sha256": "ab3f7231881acefe0219424c3a26fcf03103d2565ebc368169abb856e6a24ef9",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SAUS70KWBC112340_C_KWIN_20261111234002_382127-2-SAHOURLY.TXT",
+      "size": 3711,
+      "sha256": "841877d48e9976340805fc051e1c05f7b758c4345d9a77269035046e5eb68e40",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SAUS70KWBC112340_C_KWIN_20261111234002_382131-2-SAHOURLY.TXT",
+      "size": 3696,
+      "sha256": "a4458b59cf95e8ab28f29928223af44e8f8e304dc1d0628062be50ee5fb8d48d",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SAUS70KWBC112340_C_KWIN_20261111234002_382132-2-SAHOURLY.TXT",
+      "size": 3669,
+      "sha256": "c77245a3d27c002da9ce90de2a9ccd896a9232f5f7f2dff78cbee3be5941d809",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SAUS80KWBC112340_C_KWIN_20261111234002_382130-2-SAHOURLY.TXT",
+      "size": 1838,
+      "sha256": "e93dd3abc4916dedfb2bbd0cdade48c691bd064403e7635e2992f670ff1d5048",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SPUS70KWBC112340_C_KWIN_20261111234002_382129-2-MISS70US.TXT",
+      "size": 540,
+      "sha256": "d98b7c4529d3e435f06678848f31d28f68d0b06e47d4714291cfc1539a5b6f28",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SPUS80KWBC112340_C_KWIN_20261111234002_382128-2-MISS80US.TXT",
+      "size": 132,
+      "sha256": "d63d094a00fe0c2e9cfff080219b2922a11aa96e05cf318557fac99ee9ad8147",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SXMN20KWAL112340_C_KWIN_20261111234025_382167-2-MISDCPNI.TXT",
+      "size": 70,
+      "sha256": "1fdb2df2fbc504b9cfeaea797964006bae4bd44faef0ad61e1506805a4e1a9a9",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_SXUS86KMTR112340_C_KWIN_20261111234015_382153-2-OMRMTRCA.TXT",
+      "size": 4817,
+      "sha256": "4fec0787f4d9b6a48a79b1933b7664e7eefb0a515257fe908ea443c5c5526b63",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/emwin/A_WWUS53KPAH112339_C_KWIN_20261111233958_382120-1-SVSPAHKY.TXT",
+      "size": 897,
+      "sha256": "3603cf748b8609669b1f8b74de2ebff7d422caf17e5c0d424745b1e3bb305c01",
+      "kind": "exact"
+    }
+  ],
+  "reference": {
+    "tool": "Goestools (goesrecv, goeslrit, goespackets, goesproc)",
+    "commit": "80ece1a7ab8a93fb5dfa50d47387ae7c4a8f2a73",
+    "configuration": "goesproc -c goesproc-goesr.conf (map paths rewritten to the source tree, emwin handler appended) -m packet --out products vcdu.raw",
+    "platform": "Linux x86_64 (WSL2, kernel 6.18.58.1, Ubuntu 24.04), gcc 13.3.0, Release build",
+    "date": "2026-11-13"
+  }
+}

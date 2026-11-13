@@ -1,0 +1,86 @@
+SXUS86 KMTR 112340
+OMRMTR
+Environmental Buoy and Coastal Weather Reports
+National Weather Service San Francisco CA
+03 PM PST Wed Nov 11 2026
+
+ --------------------------------------------------------------------
+                       Time  Wind        Temp(F)  Pressure Wave Data 
+ Buoy   Location       GMT   Dir KTS     Air Sea  (MB)     (FT) (SEC)
+ --------------------------------------------------------------------
+ 46001  Glf Alaska     ---   --- -----   --  --   ------   --   --
+ 46041  Cp Elizabeth   23Z   200 14G18   56  --   1011.9   16   10
+ 46005  Washington     23Z   210 16G21   56  56   1005.9   16   14
+ 46089  Tillamook      23Z   170 14G18   --  54   1011.1   --   --
+ 46050  Stnwall Bnks   23Z   190 21G25   --  --   1013.6   15   13
+ 46002  West Oregon    23Z   250 14G18   --  --   1009.6   --   --
+ 46015  Port Orford    23Z   170 16G18   60  --   1014.6   --   --
+ 46027  St Georges     23Z   130 08G10   62  --   1014.8   10   13
+ 46022  Eel River      23Z   210 16G19   63  64   1014.9   10   13
+ 46006  SE Papa        23Z   310 16G21   --  63   1011.4   --   --
+ 46213  Cp Mendocino   ---               --                --   --
+ --------------------------------------------------------------------
+ 46014  Pt Arna(Nrth)  23Z   240 12G14   --  65   1015.7   --   --
+ 46059  California     23Z   180 19G25   63  64   1009.3   15   14
+ 46013  Bodega Bay     23Z   190 06G08   65  --   1015.4   07   13
+ 46214  Pt Reyes       23Z               66                08   13
+ 46237  SF Bar         23Z               64                07   13
+ 46026  San Francisco  23Z   000 00G02   --  66   1015.3   --   --
+ 46012  Half Moon Bay  23Z   130 04G06   64  67   1015.7   07   13
+ 46266  Pajaro Beach   23Z               75                03   13
+ 46042  Monterey       23Z   360 02G04   66  67   1015.3   08   14
+ 46092  MBay Outer     23Z   330 06---   --  --   1014.8   --   --
+ 46240  Lovers Point   ---               --                --   --
+ 46239  Pt Sur         ---               --                --   --
+ 46028  Cp San Martn   23Z   000 00G02   65  65   1015.8   --   --
+ --------------------------------------------------------------------
+ 46215  Diablo Canyon  23Z               72                07   12
+ 46011  Santa Maria    23Z   350 08G12   69  72   1016.0   --   --
+ 46218  Hrvest Pltfrm  23Z               71                10   13
+ 46054  Santa Brbra    23Z   220 06G08   --  --   1014.7   10   14
+ 46053  E Snta Brbra   23Z   260 06G08   72  74   1016.1   --   --
+ 46025  Santa Monica   23Z   240 10G12   71  75   1015.9   --   --
+ 46219  San Niclas Is  23Z               69                08   13
+
+
+ Coastal Reports
+ --------------------------------------------------------------------
+                       Time  Wind       Temp Pres   Weather -   
+ Id     Location       GMT   Dir KTS    (F)  (MB)   Visibility	
+ --------------------------------------------------------------------
+ PORO3  Port Orford OR 23Z   200 14G16  61  1015.0
+ CECC1  Crescent City  23Z   150 07G10  63  1015.9
+ ANVC1  Arena Cove     23Z   230 03G05  65  1015.0
+ BGAC1  Bodega Bay CG  ---   --- -----  --
+ SFXC1  Rush Rnch SFBr 23Z   080 08--   74  1016.0
+ PREC1  Point Reyes    ---   --- -----  --
+ FNDC1  Farallon Isl   ---   --- -----  --
+ GGBC1  GG Bridge      ---   --- -----  --
+ PCOC1  Port Chicago   23Z   070 09G12  71  1015.9
+ DPXC1  Davis Pt       ---   --- -----  --  ------
+ PSBC1  Suisun Bay     23Z   140 08G09  69  1016.1
+ UPBC1  UPRR Br Mrtnez 23Z   080 10G12  --  ------
+ MZXC1  Amorco Pier    23Z   050 07G09  69  1016.4
+ RCMC1  Richmond       23Z   000 00G02  73  1015.3
+ PPXC1  Pt Potrero     23Z   270 03G05  69  1016.1
+ TIBC1  Tiburon Pier   ---   --- -----  --  ------
+ AISC1  Angel Isl      ---   --- -----  --
+ AAMC1  Alameda        23Z   260 04G04  65  1015.8
+ FTPC1  San Francisco  23Z   050 04G05  68  1015.6
+ OKXC1  Oklnd Berth 34 23Z   320 02G03  65  1015.6
+ OBXC1  Oklnd Berth 38 23Z   --- ----   --  ------
+ LNDC1  Oklnd Berth 67 23Z   290 03G05  72  1015.6
+ OMHC1  Oklnd Mid Hbr  23Z   280 02G02  --  ------
+ PXSC1  SF Pier 17     23Z   --- ----   --  ------
+ PXOC1  SF Pier 1      23Z   350 02G02  67  1014.7
+ KOAK   Oakland Arpt   22Z   220 05---  66  1015.6  CLEAR
+ KSFO   SF Arpt        22Z   060 03---  66  1015.4  MSTSUNY
+ RTYC1  Redwood City   23Z   340 03G04  66  1015.5
+ MBWC1  Montara Beach  ---   --- -----  --
+ KHAF   Half Moon Bay  22Z   240 03---  72  1015.4  HZE; CLEAR
+ ELXC1  Elkhrn Slough  23Z   300 04--   74  1015.0
+ MTYC1  Monterey       ---   --- -----  --  ------
+ PSLC1  Port San Luis  23Z   --- ----   74  1016.6
+ PTGC1  Pt Arguello    23Z   120 04G17  73  1015.2
+
+$$

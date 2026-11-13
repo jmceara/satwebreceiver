@@ -27,7 +27,9 @@ node_modules/
 *.cs16
 *.cu8
 *.sigmf-data
-/tests/data/*/external/
+/tests/data/**/external/
+# Local capture folders of the station (task 077); never committed
+/samples/
 
 # Segredos
 .env

@@ -1,0 +1,50 @@
+ASUS46 KEKA 112340
+RWREKA
+Eureka Area Weather Roundup
+National Weather Service Eureka CA
+300 PM PST WED NOV 11 2026
+
+Note: "fair" indicates few or no clouds below 12,000 feet with no
+significant weather and/or obstructions to visibility.
+
+Southwest Oregon...
+  
+CITY           SKY/WX    TMP DP  RH WIND       PRES   REMARKS
+MEDFORD        MOSUNNY   61  48  62 S3        29.97F                  
+KLAMATH FALLS  MOSUNNY   66  22  18 SW9       30.07F                  
+NORTH BEND     PTSUNNY   65  55  70 SW16G22   29.97F                  
+ROSEBURG       PTSUNNY   69  52  54 N3        29.95F                  
+SEXTON SUMMIT  PTSUNNY   57  40  52 SW8       30.03F                  
+BROOKINGS      PTSUNNY   64  54  69 SE7       30.01F                  
+
+Northwest California...
+  
+CITY           SKY/WX    TMP DP  RH WIND       PRES   REMARKS
+CRESCENT CITY  PTSUNNY   65  55  70 SE9       29.99F                  
+MCKINLEYVILLE  PTSUNNY   64  58  80 VRB3      29.99S                  
+EUREKA         MOSUNNY   64  32  30 W8        29.98S                  
+FORTUNA        SUNNY     73  52  46 SW5       29.96S                  
+TRINITY CENTER SUNNY     66  45  45 CALM      30.05F                  
+UKIAH          SUNNY     78  45  30 CALM      29.97F                  
+
+North & Central California...
+  
+CITY           SKY/WX    TMP DP  RH WIND       PRES   REMARKS
+YREKA          SUNNY     69  35  28 W5        30.02F                  
+MOUNT SHASTA   SUNNY     63  38  39 CALM      30.08F                  
+REDDING        SUNNY     74  45  35 SW6       30.00F                  
+RED BLUFF      SUNNY     74  46  36 S7        30.02F                  
+CHICO          SUNNY     75  41  29 VRB6      30.03F                  
+YUBA CITY      SUNNY     76  58  53 SE3       30.02F                  
+SACRAMENTO     SUNNY     74  47  38 VRB3      30.02F                  
+SANTA ROSA     SUNNY     77  51  40 S8        29.98F                  
+NAPA           SUNNY     74  47  38 E14       29.99F                  
+TRAVIS AFB     NOT AVBL                                               
+SAN FRANCISCO  MOSUNNY   66  55  67 NE3       29.99F                  
+OAKLAND        SUNNY     66  55  67 SW6       29.99F                  
+STOCKTON       NOT AVBL                                               
+SALINAS        SUNNY     78  51  38 NW9       29.97F                  
+MONTEREY       SUNNY     69  59  70 N7        29.99F                  
+
+$$
+  

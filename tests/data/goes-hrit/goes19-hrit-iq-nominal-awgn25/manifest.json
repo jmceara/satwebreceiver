@@ -1,0 +1,73 @@
+{
+  "format_version": 1,
+  "id": "goes19-hrit-iq-nominal-awgn25",
+  "description": "GOES-19 HRIT, marginal signal: first 20 s of the nominal recording plus Gaussian noise (sigma 25)",
+  "category": "degraded",
+  "satellite": "GOES-19",
+  "signal": {
+    "frequency_hz": 1694100000,
+    "sample_rate": 3000000,
+    "format": "ci16_le"
+  },
+  "origin": {
+    "kind": "derived",
+    "from": "goes19-hrit-iq-nominal",
+    "procedure": "swr-iqderive awgn <goes19-nominal.sigmf-data> <out> 0 60000000 25 77 (first 60 000 000 samples, sigma 25 in 12-bit units, seed 77)",
+    "tools": [
+      "tools/swr-iqderive.c",
+      "tools/build-sets.sh"
+    ],
+    "platform": "glibc 2.39 libm (Ubuntu 24.04, x86_64)"
+  },
+  "redistribution": "CC-BY-4.0",
+  "tasks": [
+    "078",
+    "079",
+    "080"
+  ],
+  "inputs": [
+    {
+      "path": "external/goes19-nominal-awgn25.sigmf-data",
+      "size": 240000000,
+      "sha256": "bd3122985e98b40764dac2ed499e0922ee0cefa85b93c2e271a9ff4678b94ed0",
+      "location": "Regenerate with tools/build-sets.sh step 2 from goes19-hrit-iq-nominal; the SHA-256 tells whether the bytes are identical"
+    },
+    {
+      "path": "input/goes19-nominal-awgn25.sigmf-meta",
+      "size": 1048,
+      "sha256": "1c359647b580b9b10c275d4ce6115b57d5a22756f03711dfaf4f51f587c2ebd8"
+    }
+  ],
+  "expected": [
+    {
+      "metric": "iq_samples",
+      "kind": "bounds",
+      "min": 60000000,
+      "max": 60000000,
+      "note": "samples delivered by the IQ file source"
+    },
+    {
+      "metric": "soft_symbols",
+      "kind": "bounds",
+      "min": 18502920,
+      "max": 18577080,
+      "reference_value": 18540005,
+      "note": "927 000 symbols/s times the duration, within the +/-0.2 % symbol-timing range of Goestools (open item O1); reference_value is what goesrecv produced"
+    },
+    {
+      "metric": "frames_ok",
+      "kind": "bounds",
+      "min": 868,
+      "reference_value": 914,
+      "note": "frames that pass Reed-Solomon; at least 95 % of the reference"
+    }
+  ],
+  "reference": {
+    "tool": "Goestools (goesrecv, goeslrit, goespackets, goesproc)",
+    "commit": "80ece1a7ab8a93fb5dfa50d47387ae7c4a8f2a73",
+    "configuration": "tools/goestools-reference.sh: goesrecv HRIT mode, nanomsg source at 3 MS/s, costas max_deviation 200 kHz, ci16_le converted to int8 with the scale of tools/build-sets.sh",
+    "platform": "Linux x86_64 (WSL2, kernel 6.18.58.1, Ubuntu 24.04), gcc 13.3.0, Release build",
+    "date": "2026-11-13"
+  },
+  "notes": "goesrecv attempted 1124 frames and 914 passed Reed-Solomon."
+}

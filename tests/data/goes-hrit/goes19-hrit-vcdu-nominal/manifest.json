@@ -1,0 +1,319 @@
+{
+  "format_version": 1,
+  "id": "goes19-hrit-vcdu-nominal",
+  "description": "The 3 371 VCDUs (892 octets each) goesrecv decoded from goes19-hrit-iq-nominal: virtual channels 20 and 22 (EMWIN), 32 (DCS) and 63 (fill); no image channel was transmitted in the minute recorded",
+  "category": "nominal",
+  "satellite": "GOES-19",
+  "origin": {
+    "kind": "derived",
+    "from": "goes19-hrit-iq-nominal",
+    "procedure": "Packet publisher of goesrecv, VCDUs that passed Reed-Solomon, in order",
+    "tools": [
+      "tools/goestools-reference.sh",
+      "tools/build-sets.sh"
+    ]
+  },
+  "redistribution": "CC-BY-4.0",
+  "tasks": [
+    "081",
+    "082",
+    "083"
+  ],
+  "inputs": [
+    {
+      "path": "input/vcdu.raw",
+      "size": 3006932,
+      "sha256": "5c5bbf555858863e1c8a5e022b62338a4822c13dcdbc20b24ae99d91db44f37a"
+    }
+  ],
+  "expected": [
+    {
+      "metric": "vcdus",
+      "kind": "bounds",
+      "min": 3371,
+      "max": 3371
+    },
+    {
+      "metric": "vcdus_fill",
+      "kind": "bounds",
+      "min": 3166,
+      "max": 3166,
+      "note": "virtual channel 63, discarded"
+    },
+    {
+      "metric": "spacecraft_id",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "note": "value of the field in every VCDU of this recording"
+    },
+    {
+      "metric": "counter_gaps_data",
+      "kind": "bounds",
+      "max": 0,
+      "reference_value": 0,
+      "note": "VCDU counter gaps on channels 20, 22 and 32 (the fill channel has 15, from the 23 frames lost)"
+    },
+    {
+      "path": "expected/vcid-20.raw",
+      "size": 53520,
+      "sha256": "cde4b8bd30957f148090778b43d3c2c85aef88a5fb147df2d0af3187d7f7cf17",
+      "kind": "exact",
+      "note": "VCDUs of virtual channel 20, written by goespackets --vcid 20"
+    },
+    {
+      "path": "expected/vcid-22.raw",
+      "size": 9812,
+      "sha256": "d61044269a59454e3bfc1058c463e3b18f340ce72552e8ff80b8f9939a46643b",
+      "kind": "exact",
+      "note": "VCDUs of virtual channel 22, written by goespackets --vcid 22"
+    },
+    {
+      "path": "expected/vcid-32.raw",
+      "size": 119528,
+      "sha256": "47a72c067e92ce7b2c2b62bfc7f0b7940aac861841e394e2d7a1df95025debf1",
+      "kind": "exact",
+      "note": "VCDUs of virtual channel 32, written by goespackets --vcid 32"
+    },
+    {
+      "path": "output/vcid-63.raw",
+      "kind": "exact",
+      "sha256": "2fb689661eade136e20fda256b031b56ae07c603222a2fdb1509155507df59f3",
+      "note": "fill channel, by goespackets --vcid 63 (not stored, 2 824 072 octets)"
+    },
+    {
+      "metric": "lrit_files",
+      "kind": "bounds",
+      "min": 44,
+      "max": 44,
+      "note": "files goeslrit --all assembled: stored in goes19-hrit-lrit-nominal"
+    },
+    {
+      "path": "output/lrit/A_ASUS46KEKA112340_C_KWIN_20261111234048_382176-3-RWREKACA.lrit",
+      "kind": "exact",
+      "sha256": "853c4ee3c44e4f14802907192e1e7098b09279cfb3577ac12fa8d12000ce7542"
+    },
+    {
+      "path": "output/lrit/A_FNUS55KPUB112339_C_KWIN_20261111233959_382121-3-FWFPUBCO.lrit",
+      "kind": "exact",
+      "sha256": "5d4d96841399ec8564241ed9105adba76bab0577a3f993800bd568db2d7fbf90"
+    },
+    {
+      "path": "output/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234014_382145-1-TAFHFOHI.lrit",
+      "kind": "exact",
+      "sha256": "66a9b853f2622e0efa314c4538f9dce09b73ca233785144d4d58cbe2d9ec1b03"
+    },
+    {
+      "path": "output/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234014_382146-1-TAFHFOHI.lrit",
+      "kind": "exact",
+      "sha256": "2480f6e40207d9d5b238b2c0fba26e25f9ea24c855d8a0b436c7d0976e7bcf13"
+    },
+    {
+      "path": "output/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234014_382148-1-TAFHFOHI.lrit",
+      "kind": "exact",
+      "sha256": "622ed67f6cce1401d4cfb7cc460125329baa03f592cf6cf07bcc92f877146a1a"
+    },
+    {
+      "path": "output/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234015_382151-1-TAFHFOHI.lrit",
+      "kind": "exact",
+      "sha256": "a0d19d6360d1b68ae3610f94d5a1a0adfd9a444bea0c87fb36a833ae66070c5f"
+    },
+    {
+      "path": "output/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234015_382152-1-TAFHFOHI.lrit",
+      "kind": "exact",
+      "sha256": "8eb5e4b1e543347d8b40f56c1cfcf3951c8c7fa060e7934ec7ab565d8f669d4f"
+    },
+    {
+      "path": "output/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234015_382154-1-TAFHFOHI.lrit",
+      "kind": "exact",
+      "sha256": "9e191e6c26e03228fac0c7a7a311bbb446c7476e25f6313f0ea18305c523406a"
+    },
+    {
+      "path": "output/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234015_382155-1-TAFHFOHI.lrit",
+      "kind": "exact",
+      "sha256": "ea47b9b8502a72c4ca6c812b13353e8d12db728197658eac16b1b6d868a94fa0"
+    },
+    {
+      "path": "output/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234016_382157-1-TAFHFOHI.lrit",
+      "kind": "exact",
+      "sha256": "fd7f0a270beee5d4a0289e9c56e6d931f6ff14c7c0e61e07e497e252dd79342a"
+    },
+    {
+      "path": "output/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234016_382158-1-TAFHFOHI.lrit",
+      "kind": "exact",
+      "sha256": "bfbbf8dc3d3c52896c597b4da44db0af3c92af6309d4119e75c795dc95585f1e"
+    },
+    {
+      "path": "output/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234016_382159-1-TAFHFOHI.lrit",
+      "kind": "exact",
+      "sha256": "c7ce65cd2a365cf57f4224840f7ccaf64a56d760a899e716ff477dcf13eca787"
+    },
+    {
+      "path": "output/lrit/A_FTPA31PHFO112340_C_KWIN_20261111234016_382160-1-TAFHFOHI.lrit",
+      "kind": "exact",
+      "sha256": "670a8bc2cea566aba7237ce86655e089ac16f1154ef8987b962ab36cd6600f6f"
+    },
+    {
+      "path": "output/lrit/A_FXUS62KRAH112340_C_KWIN_20261111234015_382156-2-AFDRAHNC.lrit",
+      "kind": "exact",
+      "sha256": "c955e8239d44d2f768a87e122e537a1d68d3d799ec5b393e5f0a2ba03a4aaf7e"
+    },
+    {
+      "path": "output/lrit/A_FXUS65KBOU112340_C_KWIN_20261111234013_382141-2-AFDBOUCO.lrit",
+      "kind": "exact",
+      "sha256": "1018cac0b86f33fc6f5a8ae2325d91e7b978a21e32a0fe5382add738e322e776"
+    },
+    {
+      "path": "output/lrit/A_SACA32KWBC112300_C_KWIN_20261111234002_382133-2-SAHOURLY.lrit",
+      "kind": "exact",
+      "sha256": "9fd5a0c521dd6b2f821834eea0c99d2282c77d6b12990103a9e48609164ca636"
+    },
+    {
+      "path": "output/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382122-2-SAHOURLY.lrit",
+      "kind": "exact",
+      "sha256": "dcaaa5c7873a7a40b95d9b4beab03d17f2488f023b7ed26f3228c3cc327e1a37"
+    },
+    {
+      "path": "output/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382123-2-SAHOURLY.lrit",
+      "kind": "exact",
+      "sha256": "bea1d31dd2a5a9f8d9e953c8a9306eed84fd109ecaacff2f3ff74eefab7acb5c"
+    },
+    {
+      "path": "output/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382124-2-SAHOURLY.lrit",
+      "kind": "exact",
+      "sha256": "3619282252f937a6e509b58da21589009f0902883d6226e653bc2d2ffb73873e"
+    },
+    {
+      "path": "output/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382125-2-SAHOURLY.lrit",
+      "kind": "exact",
+      "sha256": "d6d09b9af4d50e1d53a47ac33b3653c7fa73df0f6fab5c2a61c85b0c039a9abb"
+    },
+    {
+      "path": "output/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382126-2-SAHOURLY.lrit",
+      "kind": "exact",
+      "sha256": "f7c0e6b4ffea3cd14dfe43f6262206ee3d731914669f293f63346ea86aa12994"
+    },
+    {
+      "path": "output/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382127-2-SAHOURLY.lrit",
+      "kind": "exact",
+      "sha256": "b98d12da43437a92eb501cdb9d5e009e3f43ded88b33c9f9489c8df0ad844515"
+    },
+    {
+      "path": "output/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382131-2-SAHOURLY.lrit",
+      "kind": "exact",
+      "sha256": "39120e08c71d8b654f3cb91bbb1395c95be9404c3998f60580dd1dfea5e47552"
+    },
+    {
+      "path": "output/lrit/A_SAUS70KWBC112340_C_KWIN_20261111234002_382132-2-SAHOURLY.lrit",
+      "kind": "exact",
+      "sha256": "87d037b52a42f7afef114a00048f1f37b8ec738c54e9dee644db01206f068414"
+    },
+    {
+      "path": "output/lrit/A_SAUS80KWBC112340_C_KWIN_20261111234002_382130-2-SAHOURLY.lrit",
+      "kind": "exact",
+      "sha256": "7a5efb2888991a6648f19294156e9ab6c838cdf5724c5fd29850926ead30d78b"
+    },
+    {
+      "path": "output/lrit/A_SPUS70KWBC112340_C_KWIN_20261111234002_382129-2-MISS70US.lrit",
+      "kind": "exact",
+      "sha256": "0b56e15623e6b0ab10372bedda9989a7d437d09b2c012fef6dc734da248c22f8"
+    },
+    {
+      "path": "output/lrit/A_SPUS80KWBC112340_C_KWIN_20261111234002_382128-2-MISS80US.lrit",
+      "kind": "exact",
+      "sha256": "aec43dd98e594ad195f3db9488502b5126292a54f1b60a630b16c0cd891ec310"
+    },
+    {
+      "path": "output/lrit/A_SXMN20KWAL112340_C_KWIN_20261111234025_382167-2-MISDCPNI.lrit",
+      "kind": "exact",
+      "sha256": "219cccd878ddfe0d2eab8339931d2c67d4d42941f48c75686752e5addb217a84"
+    },
+    {
+      "path": "output/lrit/A_SXUS86KMTR112340_C_KWIN_20261111234015_382153-2-OMRMTRCA.lrit",
+      "kind": "exact",
+      "sha256": "0a4b0a46348f3eda0eec4506feff83e053117b2d14675018aafdb83a0409b51f"
+    },
+    {
+      "path": "output/lrit/A_WWUS53KPAH112339_C_KWIN_20261111233958_382120-1-SVSPAHKY.lrit",
+      "kind": "exact",
+      "sha256": "8bc163d901201676ce9d7e838784f86ecf90b645acf06d02099b1e6d4104e9bc"
+    },
+    {
+      "path": "output/lrit/pH-26315233954-A.lrit",
+      "kind": "exact",
+      "sha256": "d1224786d9c04572c32057064707d14c58eeb1c2baad58c59debaa565a041787"
+    },
+    {
+      "path": "output/lrit/pH-26315234000-A.lrit",
+      "kind": "exact",
+      "sha256": "5597c1a0651a23fab0011281093304fc0e649735213df363fd392b8170df8274"
+    },
+    {
+      "path": "output/lrit/pH-26315234003-A.lrit",
+      "kind": "exact",
+      "sha256": "09618622e0110ed74a04badf5708411397159eb7d20769513af98d7cc4d0cf60"
+    },
+    {
+      "path": "output/lrit/pH-26315234008-A.lrit",
+      "kind": "exact",
+      "sha256": "e9da3281a5498f1d911ab141492825df874c1c785785dba560204b7250bb9579"
+    },
+    {
+      "path": "output/lrit/pH-26315234013-A.lrit",
+      "kind": "exact",
+      "sha256": "cd8ca930b963ad096b538ce6a69f6aac72c8d062e9d21824b03b693197d762e8"
+    },
+    {
+      "path": "output/lrit/pH-26315234015-A.lrit",
+      "kind": "exact",
+      "sha256": "f0a93c035a20697a34a5546ba4a187611e876e73a257eb2857e5302cf4c9b0f6"
+    },
+    {
+      "path": "output/lrit/pH-26315234020-A.lrit",
+      "kind": "exact",
+      "sha256": "c3da7325041e2a3e1efdd6ffdb3c7700e1c0d7a4ede30a9d35012547a1da4f27"
+    },
+    {
+      "path": "output/lrit/pH-26315234024-A.lrit",
+      "kind": "exact",
+      "sha256": "854a0bc61a98a01fc196dcf64f8a98d11841d7e726ee6e0716a2b1cdb747ef7a"
+    },
+    {
+      "path": "output/lrit/pH-26315234030-A.lrit",
+      "kind": "exact",
+      "sha256": "72a4e99e887929752eec8c5883c9038da5e68bd97b45fd2c4aae0c6fa36aa4f6"
+    },
+    {
+      "path": "output/lrit/pH-26315234033-A.lrit",
+      "kind": "exact",
+      "sha256": "c7392906480ce296faf425aab1b6c9c07fd874b811b42e95e2f880df9abb5544"
+    },
+    {
+      "path": "output/lrit/pH-26315234036-A.lrit",
+      "kind": "exact",
+      "sha256": "62c4eff8425b06a5c0391388cbb51d9bcc1363453470e657eb8e4edb3524569f"
+    },
+    {
+      "path": "output/lrit/pH-26315234040-A.lrit",
+      "kind": "exact",
+      "sha256": "c0e8c0166b9c67d85e49f56d7d870a67c7352e2d12e68a56a2baec6d73b0d4c3"
+    },
+    {
+      "path": "output/lrit/pH-26315234044-A.lrit",
+      "kind": "exact",
+      "sha256": "2a4072f1f3826c4c663fbc4ca1e45bdc75c8488d176cd7c80d0a20b162d212c7"
+    },
+    {
+      "path": "output/lrit/pH-26315234048-A.lrit",
+      "kind": "exact",
+      "sha256": "a9b24d4a0e2b53340ba0745d60f263656282ead47bc95eb8b27ececcad6ddceb"
+    }
+  ],
+  "reference": {
+    "tool": "Goestools (goesrecv, goeslrit, goespackets, goesproc)",
+    "commit": "80ece1a7ab8a93fb5dfa50d47387ae7c4a8f2a73",
+    "configuration": "goespackets --vcid N --record; goeslrit --all on input/vcdu.raw",
+    "platform": "Linux x86_64 (WSL2, kernel 6.18.58.1, Ubuntu 24.04), gcc 13.3.0, Release build",
+    "date": "2026-11-13"
+  }
+}

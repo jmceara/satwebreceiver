@@ -1,0 +1,31 @@
+WWUS53 KPAH 112339 RRA
+SVSPAH
+
+Severe Weather Statement
+National Weather Service Paducah KY
+539 PM CST Wed Nov 11 2026
+
+INC147-163-173-112349-
+/O.EXP.KPAH.SV.W.0370.000000T0000Z-261111T2330Z/
+Spencer IN-Vanderburgh IN-Warrick IN-
+539 PM CST Wed Nov 11 2026
+
+...SEVERE THUNDERSTORM WARNING HAS EXPIRED FOR WEST CENTRAL SPENCER,
+NORTHERN VANDERBURGH AND WESTERN WARRICK COUNTIES...
+
+The Severe Thunderstorm Warning that was previously in effect has
+been reissued for Vanderburgh, Warrick, and Spencer Counties and is
+in effect until 615 PM CST. Please refer to that bulletin for the
+latest severe weather information.
+
+A Severe Thunderstorm Watch remains in effect until 1000 PM CST
+Wednesday for a portion of southwest Indiana.
+
+&&
+
+LAT...LON 3805 8765 3817 8761 3817 8712 3793 8721
+TIME...MOT...LOC 2319Z 280DEG 28KT 3811 8753
+
+$$
+
+AZ

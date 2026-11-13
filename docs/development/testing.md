@@ -129,7 +129,9 @@ equipment, platform, date and result in `docs/hardware/`.
   them (`SWR_UPDATE_SAMPLES=1` rewrites them) and the frontend client tests read them, so both sides
   test the same contract. Large IQ recordings stay outside Git, identified by size and SHA-256.
 - For GOES HRIT, compare against reference results using: IQ files, known packets, LRIT/HRIT files,
-  reconstructed images, error cases and incomplete transmissions.
+  reconstructed images, error cases and incomplete transmissions. Sets, expected results and their
+  origin (Goestools): [catalogue](../../tests/data/goes-hrit/README.md) (task 077; reconstructed
+  images Blocked, task 200).
 
 ## Tests under load
 

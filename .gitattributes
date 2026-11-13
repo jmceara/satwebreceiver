@@ -11,3 +11,7 @@
 *.cu8 binary
 *.sigmf-data binary
 *.lrit binary
+
+# Reference data sets: stored byte for byte (their SHA-256 is in the manifests)
+tests/data/**/input/** -text
+tests/data/**/expected/** -text

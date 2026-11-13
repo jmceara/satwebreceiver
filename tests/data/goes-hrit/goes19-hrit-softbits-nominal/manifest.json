@@ -1,0 +1,84 @@
+{
+  "format_version": 1,
+  "id": "goes19-hrit-softbits-nominal",
+  "description": "Soft bits of goesrecv for goes19-hrit-iq-nominal (one int8 per coded symbol), the position of every frame in them, and the VCDUs of a 40-frame slice",
+  "category": "nominal",
+  "satellite": "GOES-19",
+  "origin": {
+    "kind": "derived",
+    "from": "goes19-hrit-iq-nominal",
+    "procedure": "Soft-bit publisher of goesrecv (int8 = real part x 127, truncated); frame positions by tools/derive.py align from the decoder statistics; slice of frames 1340-1379 by tools/derive.py slice, starting 1 024 symbols before frame 1340 (absolute symbol 21 962 213)",
+    "tools": [
+      "tools/goestools-reference.sh",
+      "tools/derive.py",
+      "tools/build-sets.sh"
+    ]
+  },
+  "redistribution": "CC-BY-4.0",
+  "tasks": [
+    "079",
+    "080"
+  ],
+  "inputs": [
+    {
+      "path": "external/softbits.s8",
+      "size": 55620018,
+      "sha256": "38fc88119e40e91eda4dfbf9ccfe22068d9aa6db3bdcd6e19da89e00368f26dd",
+      "location": "Regenerate with tools/build-sets.sh step 1 (goesrecv is deterministic on the same input)"
+    },
+    {
+      "path": "input/softbits-1340-40.s8",
+      "size": 656448,
+      "sha256": "0f2f8d090d84641dc605707fe6fe2cd1b145b1392f7b3ce321f64790d11322e7"
+    }
+  ],
+  "expected": [
+    {
+      "path": "expected/frames.csv",
+      "size": 96344,
+      "sha256": "5f8168380fd98df67941dfc14a72f707f039574120aa5706dacc5780d7593a4d",
+      "kind": "reference",
+      "note": "per frame: offset of its first symbol in softbits.s8, symbols skipped before it, Viterbi and Reed-Solomon corrections (-1 = uncorrectable), ok, index in the VCDU stream. In the slice, frame 1340 starts at symbol 1 024 and each next one 16 384 later"
+    },
+    {
+      "path": "expected/vcdu-1340-40.raw",
+      "size": 33896,
+      "sha256": "c3b8b0cb89adea997757ccf8563517a0c9b9b95d183862c5e4fde603e66102fe",
+      "kind": "reference",
+      "note": "the 38 VCDUs goesrecv decoded from the slice (frames 1360 and 1361 failed Reed-Solomon); a decoder of the slice yields these VCDUs bit-exact for every frame it decodes"
+    },
+    {
+      "metric": "frames_ok",
+      "kind": "bounds",
+      "min": 3337,
+      "reference_value": 3371,
+      "note": "whole soft-bit file: frames that pass Reed-Solomon"
+    },
+    {
+      "metric": "frames_ok_slice",
+      "kind": "bounds",
+      "min": 37,
+      "reference_value": 38,
+      "note": "slice: frames that pass Reed-Solomon"
+    },
+    {
+      "metric": "sync_marker_distance",
+      "kind": "bounds",
+      "max": 12,
+      "reference_value": 12,
+      "note": "largest Hamming distance of symbols 12-63 of a decoded frame to the coded sync marker or its inverse (tools/derive.py align)"
+    },
+    {
+      "kind": "reference",
+      "set": "goes19-hrit-vcdu-nominal",
+      "note": "all 3 371 VCDUs of the recording"
+    }
+  ],
+  "reference": {
+    "tool": "Goestools (goesrecv, goeslrit, goespackets, goesproc)",
+    "commit": "80ece1a7ab8a93fb5dfa50d47387ae7c4a8f2a73",
+    "configuration": "tools/goestools-reference.sh as for goes19-hrit-iq-nominal (scale 0.5)",
+    "platform": "Linux x86_64 (WSL2, kernel 6.18.58.1, Ubuntu 24.04), gcc 13.3.0, Release build",
+    "date": "2026-11-13"
+  }
+}

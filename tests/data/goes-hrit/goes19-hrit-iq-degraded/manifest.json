@@ -1,0 +1,73 @@
+{
+  "format_version": 1,
+  "id": "goes19-hrit-iq-degraded",
+  "description": "GOES-19 HRIT, 30 s, gain lowered to 5: no frame decodable (soft-bit statistics equal to the noise recording)",
+  "category": "degraded",
+  "satellite": "GOES-19",
+  "signal": {
+    "frequency_hz": 1694100000,
+    "sample_rate": 3000000,
+    "format": "ci16_le"
+  },
+  "origin": {
+    "kind": "recorded",
+    "station": "SatWebReceiver development station (location not recorded)",
+    "equipment": "Airspy Mini (serial 0x0000000000000000, firmware v1.0.0-rc9-0-ga56adfd), airspy_rx -t 2 with libairspy 1.0.11 on a Raspberry Pi (Linux 6.18.50 aarch64); antenna, LNA and filter not recorded",
+    "date": "2026-11-11T23:40:54Z",
+    "conditions": "Airspy linearity gain 5, Bias-T on (LNA powered); weather not recorded",
+    "tools": [
+      "../../../capture-goes19.sh"
+    ]
+  },
+  "redistribution": "CC-BY-4.0",
+  "tasks": [
+    "078",
+    "079",
+    "080"
+  ],
+  "inputs": [
+    {
+      "path": "external/goes19-degraded.sigmf-data",
+      "size": 360000000,
+      "sha256": "720eb5df1478ba5bb1ab885928c452fb217d3383490e3443a190468fa8153ce1",
+      "location": "Not hosted yet (open item of task 077): kept by the project owner; recorded by capture-goes19.sh, file goes19-degraded.cs16 of the capture folder swr-goes19-20261111T233913Z"
+    },
+    {
+      "path": "input/goes19-degraded.sigmf-meta",
+      "size": 1059,
+      "sha256": "932191bb4e200fe6fede420fa81a986d5523146219819939a5510d9ca120add3"
+    }
+  ],
+  "expected": [
+    {
+      "metric": "iq_samples",
+      "kind": "bounds",
+      "min": 90000000,
+      "max": 90000000,
+      "note": "samples delivered by the IQ file source"
+    },
+    {
+      "metric": "soft_symbols",
+      "kind": "bounds",
+      "min": 27754380,
+      "max": 27865620,
+      "reference_value": 27801975,
+      "note": "927 000 symbols/s times the duration, within the +/-0.2 % symbol-timing range of Goestools (open item O1); reference_value is what goesrecv produced"
+    },
+    {
+      "metric": "frames_ok",
+      "kind": "bounds",
+      "max": 0,
+      "reference_value": 0,
+      "note": "no frame may pass Reed-Solomon: a pass here is a false lock"
+    }
+  ],
+  "reference": {
+    "tool": "Goestools (goesrecv, goeslrit, goespackets, goesproc)",
+    "commit": "80ece1a7ab8a93fb5dfa50d47387ae7c4a8f2a73",
+    "configuration": "tools/goestools-reference.sh: goesrecv HRIT mode, nanomsg source at 3 MS/s, costas max_deviation 200 kHz, ci16_le converted to int8 with the scale of tools/build-sets.sh",
+    "platform": "Linux x86_64 (WSL2, kernel 6.18.58.1, Ubuntu 24.04), gcc 13.3.0, Release build",
+    "date": "2026-11-13"
+  },
+  "notes": "goesrecv attempted 1037 frames and 0 passed Reed-Solomon."
+}

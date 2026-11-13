@@ -1,0 +1,33 @@
+{
+  "global": {
+    "core:datatype": "ci16_le",
+    "core:version": "1.2.6",
+    "core:sample_rate": 3000000,
+    "core:sha512": "9af7a47743ef14c7e829b1a6871f34b53afca72081a7292e1b50d30019d8d8c8c89337be2a7ea1f82eb0c1566efee252b0dc6ba33e7f8c1a48226081687e2d49",
+    "core:hw": "Airspy Mini, serial 0x0000000000000000, firmware v1.0.0-rc9-0-ga56adfd",
+    "core:recorder": "airspy_rx (libairspy 1.0.11), capture-goes19.sh",
+    "core:license": "https://creativecommons.org/licenses/by/4.0/",
+    "core:description": "Receiver noise only, 10 s, Bias-T off (LNA unpowered), tuned to the GOES HRIT downlink",
+    "core:extensions": [
+      {
+        "name": "swr",
+        "version": "1.0.0",
+        "optional": true
+      }
+    ],
+    "swr:state": "complete",
+    "swr:samples": 30000000
+  },
+  "captures": [
+    {
+      "core:sample_start": 0,
+      "core:frequency": 1694100000,
+      "core:datetime": "2026-11-11T23:41:25Z",
+      "swr:gain": {
+        "linearity": 15
+      },
+      "swr:bias_tee": false
+    }
+  ],
+  "annotations": []
+}

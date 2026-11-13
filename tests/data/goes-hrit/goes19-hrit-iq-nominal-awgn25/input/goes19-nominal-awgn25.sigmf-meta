@@ -1,0 +1,33 @@
+{
+  "global": {
+    "core:datatype": "ci16_le",
+    "core:version": "1.2.6",
+    "core:sample_rate": 3000000,
+    "core:sha512": "2fb22033bb31d63b5748dbf1b60739a481859614f7ce2843f5cb9bafe4cab70d1a5501c07325827745924d1cc1a01f3f26327321a0d6eafc8d78e351c098eccb",
+    "core:hw": "Airspy Mini, serial 0x0000000000000000, firmware v1.0.0-rc9-0-ga56adfd",
+    "core:recorder": "swr-iqderive awgn (tests/data/goes-hrit/tools)",
+    "core:license": "https://creativecommons.org/licenses/by/4.0/",
+    "core:description": "GOES-19 HRIT, marginal signal: first 20 s of the nominal recording plus Gaussian noise (sigma 25)",
+    "core:extensions": [
+      {
+        "name": "swr",
+        "version": "1.0.0",
+        "optional": true
+      }
+    ],
+    "swr:state": "complete",
+    "swr:samples": 60000000
+  },
+  "captures": [
+    {
+      "core:sample_start": 0,
+      "core:frequency": 1694100000,
+      "core:datetime": "2026-11-11T23:39:53Z",
+      "swr:gain": {
+        "linearity": 15
+      },
+      "swr:bias_tee": true
+    }
+  ],
+  "annotations": []
+}

@@ -775,6 +775,7 @@ name = "satwebreceiver"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "sha2",
  "swr-api",
  "swr-auth",
  "swr-config",
