@@ -68,6 +68,19 @@ pub struct Quality {
     pub error_rate: Option<f32>,
 }
 
+/// Units of the same stream known to be missing immediately before a unit: the in-band loss
+/// marker of the frame and packet layers (stage contract 1.5). A unit carrying it also carries
+/// `discontinuity`. What "the same stream" is belongs to the producer (a virtual channel, an
+/// application identifier).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Gap {
+    /// Estimated number of units missing; `None` when it cannot be estimated (the stream's
+    /// counter restarted, or the stream starts).
+    pub missing: Option<u64>,
+    /// The count may be off by whole cycles of the producer's counter: an estimate, labeled so.
+    pub estimate: bool,
+}
+
 /// The common header of every unit.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct UnitHeader {
@@ -78,6 +91,10 @@ pub struct UnitHeader {
     /// Data is missing before this unit (or it is not contiguous with the previous one): a
     /// synchronizer re-acquires. Every stage propagates it to its next output.
     pub discontinuity: bool,
+    /// Units of this unit's stream missing immediately before it, when the producer counts them
+    /// (contract 1.5); `None` otherwise. A stage does not propagate it: it describes its
+    /// producer's stream only.
+    pub gap: Option<Gap>,
     /// Quality indicators, when the producer measures them.
     pub quality: Quality,
 }
@@ -588,6 +605,7 @@ impl Unit {
                     sequence: metadata.sequence,
                     time: metadata.monotonic_time,
                     discontinuity: metadata.discontinuity,
+                    gap: None,
                     quality: Quality::default(),
                 }
             }

@@ -166,6 +166,55 @@ pub const CVCDU_OCTETS: usize = 1020;
 /// correction. Confirmed (S1; S4).
 pub const VCDU_OCTETS: usize = 892;
 
+/// [HRIT-VCDU-01] `vcdu_version`: 1, the CCSDS version-2 (AOS) structure. Confirmed (S1 §8.3.1).
+pub const VCDU_VERSION: u8 = 1;
+
+/// [HRIT-VCDU-03] `virtual_channel_id` of fill VCDUs: 63, discarded. Confirmed (S1 §8.3.1; S2).
+pub const FILL_VIRTUAL_CHANNEL: u8 = 63;
+
+/// [HRIT-VCDU-06] `signalling_spare`: documented as spare, but the frames of the recordings carry
+/// non-zero values (D7), so it is not a validity check. Observed by task 081.
+pub const VCDU_SPARE_MUST_BE_ZERO: bool = false;
+
+/// [HRIT-MPDU-01] `mpdu_length`: 886 octets, the VCDU data zone (2-octet header and 884-octet
+/// packet zone). Confirmed (S1 §8.2.1; S2).
+pub const MPDU_OCTETS: usize = 886;
+
+/// [HRIT-MPDU-03] `first_header_pointer` value when no packet header starts in the zone: 2047.
+/// Confirmed (S1 §8.2.1; S2).
+pub const NO_HEADER_POINTER: u16 = 2047;
+
+/// [HRIT-PKT-02] `packet_version`: 0. Confirmed (S1 §7.1).
+pub const PACKET_VERSION: u8 = 0;
+
+/// [HRIT-PKT-03] `packet_type`: 0. Confirmed (S1 §7.1).
+pub const PACKET_TYPE: u8 = 0;
+
+/// [HRIT-PKT-05] `apid` of fill (idle) packets: 2047, discarded. Confirmed (S1 §7.2.2, §8.2.3.2).
+pub const IDLE_APID: u16 = 2047;
+
+/// [HRIT-PKT-08] largest packet: 6-octet header ([HRIT-PKT-01]) plus 8192 octets of user data.
+/// Confirmed (S1 §7.1; S2).
+pub const MAX_PACKET_OCTETS: usize = 6 + 8192;
+
+/// [HRIT-XPORT-01] `segment_crc` polynomial x¹⁶ + x¹² + x⁵ + 1, over the user data without its
+/// last 2 octets, which carry it. Confirmed (S1 §6.2.2; S2).
+pub const CRC_POLYNOMIAL: u16 = 0x1021;
+
+/// [HRIT-XPORT-01] `segment_crc` initial value. Confirmed (S1 §6.2.2; S2).
+pub const CRC_INITIAL: u16 = 0xFFFF;
+
+/// [HRIT-XPORT-01] `segment_crc` octets at the end of each packet's user data: 2. Confirmed (S1
+/// §6.2.2; S2).
+pub const CRC_OCTETS: usize = 2;
+
+/// [HRIT-PKT-01] `packet_header_length`: 6 octets. Confirmed (S1 §7.1).
+pub const PACKET_HEADER_OCTETS: usize = 6;
+
+/// [HRIT-XPORT-03] `transport_header`: 10 octets at the start of the first segment of a file (file
+/// counter, 16 bits; file length in bits, 64 bits). Confirmed (S1 §6.2.2; S2).
+pub const TRANSPORT_HEADER_OCTETS: usize = 10;
+
 /// [HRIT-RAND-01] `pn_polynomial`: h(x) = x⁸ + x⁷ + x⁵ + x³ + 1, bit `e` the coefficient of `x^e`.
 /// Confirmed (S1 §8.3.2.2; S2).
 pub const PN_POLYNOMIAL: u64 = 0x1A9;

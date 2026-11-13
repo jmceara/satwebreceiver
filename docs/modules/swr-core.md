@@ -113,7 +113,7 @@ Task 068. `src/units.rs`; mapping to the link data kinds in
 
 | Item | Description |
 |---|---|
-| `UnitHeader` | `sequence`, `time` (stream time of the first element), `discontinuity`, `quality` (`Quality`: `snr_db`, `corrected`, `error_rate`, each optional, never invented) |
+| `UnitHeader` | `sequence`, `time` (stream time of the first element), `discontinuity`, `gap` (`Option<Gap>`, stage contract 1.5, task 081: units of this unit's own stream missing just before it — `Gap { missing: Option<u64>, estimate }`, `missing: None` when it cannot be estimated; set by the producer with `discontinuity`, never propagated by other stages), `quality` (`Quality`: `snr_db`, `corrected`, `error_rate`, each optional, never invented) |
 | `SampleUnit<T>` (`ComplexUnit`, `RealUnit`, `SoftBitsUnit`) | `with_bound(n)` allocates once; `extend` (never grows past the bound), `data`, `rate`, `center_frequency_hz`, `clear` |
 | `BitsUnit` | Packed bits, `push`, `bit(i)`, `len`, `bytes` |
 | `FrameUnit` | `set`, `data_mut` (correction in place), `sync_errors`, `ambiguity` (the phase ambiguity the synchronizer corrected, index in its set; `None` when none is resolved; task 079, an added field), `corrected` |

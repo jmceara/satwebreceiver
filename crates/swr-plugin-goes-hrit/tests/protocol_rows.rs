@@ -105,3 +105,39 @@ fn no_protocol_value_is_written_outside_the_parameter_set() {
         }
     }
 }
+
+#[test]
+fn every_lrit_constant_cites_an_existing_row() {
+    let document =
+        std::fs::read_to_string(crate_dir().join("../../docs/protocols/lrit.md")).unwrap();
+    let source = std::fs::read_to_string(crate_dir().join("src/lrit.rs")).unwrap();
+    let lines: Vec<&str> = source.lines().collect();
+    let mut checked = 0;
+    for (index, line) in lines.iter().enumerate() {
+        if !line.starts_with("pub const ") {
+            continue;
+        }
+        let mut ids = Vec::new();
+        for above in lines[..index].iter().rev() {
+            let above = above.trim_start();
+            if above.starts_with("///") {
+                ids.extend(cited(above));
+            } else {
+                break;
+            }
+        }
+        if line.contains("FILL_OCTET") {
+            // The fill value is the project's recovery rule (docs/modules/swr-plugin-goes-hrit.md).
+            continue;
+        }
+        assert!(!ids.is_empty(), "`{line}` cites no row");
+        for id in ids {
+            assert!(
+                document.contains(&format!("| {id} |")),
+                "`{line}` cites {id}, which is not a row of lrit.md"
+            );
+        }
+        checked += 1;
+    }
+    assert!(checked >= 10, "{checked} items checked");
+}

@@ -112,3 +112,8 @@ gaps.
 - Error correction on the soft bits and the IQ sets, VCDUs compared with goesrecv's (task 080, results in
   [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#error-correction)):
   `cargo test -p satwebreceiver --release --test goes_hrit_error_correction -- --ignored --test-threads 1`.
+- Frames, packets and files (tasks 081–083, results in
+  [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#file-reconstruction)): the sets kept in
+  the repository run in `cargo test -p swr-plugin-goes-hrit`; the external derived VCDU sets and the nominal IQ
+  recording through the whole chain:
+  `cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored --test-threads 1`.

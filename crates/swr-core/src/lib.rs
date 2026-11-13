@@ -50,7 +50,7 @@ pub use threads::{
     ThreadState,
 };
 pub use units::{
-    BitsUnit, ComplexUnit, FileUnit, FrameUnit, MAX_FILE_NAME_BYTES, MAX_FILE_TYPE_BYTES,
+    BitsUnit, ComplexUnit, FileUnit, FrameUnit, Gap, MAX_FILE_NAME_BYTES, MAX_FILE_TYPE_BYTES,
     MAX_UNIT_BOUND, PacketUnit, Quality, RealUnit, SampleUnit, SoftBitsUnit, Unit, UnitError,
     UnitHeader, UnitKind,
 };

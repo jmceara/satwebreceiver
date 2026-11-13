@@ -8,8 +8,9 @@ component decisions: [goestools-analysis.md](../protocols/goestools-analysis.md#
 
 The channel layers shared by the protocol plugins, generic over their parameters: nothing here names a
 protocol or holds a protocol value (the plugins pass them, each citing its source row). Delivered: frame
-synchronization (task 079), the encoders that tell what a marker looks like on the channel, and error
-correction (task 080). Frame headers and packets follow (tasks 081–083). Module state `Not Implemented`
+synchronization (task 079), the encoders that tell what a marker looks like on the channel, error correction
+(task 080), transfer frames and virtual channels (task 081), packets (task 082), file assembly and LRIT
+headers (task 083). Module state `Not Implemented`
 (`descriptor()`): no decoder runs in the application until task 168 registers the GOES HRIT plugin.
 
 ## Layer and allowed dependencies
@@ -117,11 +118,110 @@ add-compare-select loop halved the first version's 1 841 µs. Not measured on AR
 verified in Phase 13 (tasks 127–129) and optimized in task 132, where the fallback of the component decision
 (libcorrect through a native library) is weighed if the Raspberry Pi 3 misses its budget.
 
+## Transfer frames and virtual channels
+
+Task 081. `src/frame.rs`, public module `swr_decoder::frame`: the transfer-frame primary header of the CCSDS
+AOS (version-2) structure — version 2 bits, spacecraft identifier 8, virtual channel 6, frame counter 24, replay
+flag 1, signalling 7 (the layout is the structure's; every value a protocol chooses is a parameter, GOES-R HRIT:
+[swr-plugin-goes-hrit](swr-plugin-goes-hrit.md#frame-decoding)).
+
+| Item | Meaning |
+|---|---|
+| `FrameHeader::parse(frame)`, `to_bytes()` | The six fields (`version`, `spacecraft_id`, `virtual_channel`, `counter`, `replay`, `spare`); `None` below 6 octets. `data_zone(frame)`: the octets after the header (no copy) |
+| `DemuxConfig` | `frame_octets` (7–65 536), `version` (0–3), `fill_channel` (optional), `max_channels` (1–64), `max_frame_rate` (frames per second of the whole link, 0 disables the time rule), `reset_threshold` (1–2²⁴), `accept_nonzero_spare` |
+| `Demultiplexer::new(&config)` | The channel table is reserved here at its maximum; nothing allocates afterwards (counting-allocator test) |
+| `push(frame, time) -> FrameEvent` | `Frame(ChannelFrame { header, slot, first, gap })` in order on its channel; `Fill`, `Duplicate` (same counter as the channel's previous frame), `Overflow` (a channel beyond the maximum) and `Rejected(Length / Version / Reserved)` are discarded. `time`: stream time of the frame, when known |
+| `uncorrectable()`, `link_discontinuity()` | Count a frame the upstream decoder could not correct (not parsed: its channel is unknown) and a link discontinuity |
+| `channels()`, `channel(id)`, `counters()`, `reset()` | Per-channel and link counters; back to a new demultiplexer |
+
+**Gap rule.** `d = (counter − last − 1) mod 2²⁴` frames are missing on the channel. When both frames carry a time
+and the link rate is known, a `d` larger than the frames the link can carry in the elapsed time (rate × elapsed
+× 1.01 + 2) is a **counter reset** (`GapKind::Reset`, `missing: None`, counted in `resets`, not as lost), and the
+count is labeled an **estimate** when the elapsed time allows a full counter cycle; without time, `d` at or above
+`reset_threshold` is a reset and the count assumes less than one cycle went by.
+
+**Counters.** `ChannelCounters` (per channel): `virtual_channel`, `spacecraft_id` of its last frame, `frames`
+delivered, `frames_lost` (sum of the gaps, resets excluded), `gaps`, `resets`, `duplicates`, `lost_estimate`,
+`last_time`. `DemuxCounters` (link): `frames` presented (= data + fill + rejected + duplicates + overflow; an
+uncorrectable frame counts in `frames` and `uncorrectable`), `data_frames`, `fill_frames`, `rejected` and its three
+reasons, `frames_lost`, `lost_estimate`, `gaps`, `resets`, `duplicates`, `overflow`, `uncorrectable`,
+`link_discontinuities`, `spacecraft_id` and `last_time` of the last valid frame. A frame lost after the last frame
+of its channel is not visible until the channel's next frame.
+
+## Packets
+
+Task 082. `src/packet.rs`, public module `swr_decoder::packet`: source packets (CCSDS space packets) rebuilt from
+the M_PDU of each virtual channel. Layouts are the structures' (M_PDU header: 5 spare bits and an 11-bit
+first-header pointer; packet primary header: version 3 bits, type 1, secondary header flag 1, APID 11, sequence
+flags 2, sequence count 14, data length 16).
+
+| Item | Meaning |
+|---|---|
+| `PacketHeader::parse`, `to_bytes`, `total_octets` | The header fields; `total_octets` = 6 + data length + 1 |
+| `Crc16::new(polynomial, initial)`, `compute` | CRC-16 most significant bit first, no reflection, no final XOR (table built once) |
+| `ExtractorConfig` | `mpdu_octets` (3–65 536), `no_header_pointer`, `packet_version`, `packet_type`, `idle_apid` (optional), `max_packet_octets` (7–65 542), `crc` (optional: over the user data but its last 2 octets, which carry it), `max_channels` (1–64), `max_streams` (1–4 096) |
+| `PacketExtractor::new(&config)` | Channel and stream tables reserved at their maximum; one reassembly buffer of `max_packet_octets` per channel at first sight; nothing allocates afterwards |
+| `push(channel, mpdu, gap, out)` | One M_PDU of a channel; `gap` (`ZoneGap { missing }`) is the frame layer's marker before it. `out` receives `PacketEvent::Packet(Packet { channel, header, bytes, first, gap, tracked })` (the whole packet, borrowed: a packet inside one zone is never copied) and `PacketEvent::Lost { channel, apid, gap }`, at most `max_events()` per zone |
+| `counters()`, `streams()`, `reset()` | `PacketCounters`, `StreamCounters` per (channel, APID) in order of first sight |
+
+**Extraction.** A zone gap drops the channel's partial packet (counted `partial_discarded`, or `idle` when its
+header says idle). With a packet in progress, the start of the zone completes it (its header first when it was
+split); the first-header pointer must point exactly where it ends: a pointer inside it drops it, a pointer after
+it or "no header" where one should start is a **boundary error** (counted) and the pointer wins. Without a packet
+in progress, extraction starts at the pointer ("no header": the zone is skipped). Headers are validated (version,
+type, `total_octets` ≤ maximum); an invalid header skips the rest of its zone (`invalid_headers`). A pointer
+beyond the zone is a boundary error. Every length is checked against the zone and the maximum before use.
+
+**Delivery.** Idle packets are counted and dropped. A packet failing the CRC is dropped (`crc_failed`); if its
+stream is known and its count is the next one, the stream lost exactly it: the count advances, `packets_lost`
+counts one and a `Lost` event is emitted. Otherwise the sequence check of its stream: the same count as the last
+one is a duplicate (dropped); a jump `d = (count − last − 1) mod 2¹⁴ > 0` is a gap of `d` packets reported on the
+packet, labeled an **estimate** when frames were lost on the channel since the stream's previous packet in a
+number that can carry a full cycle of packets (lost frames × the most packets per zone ≥ 16 384), or in an unknown
+number. A stream beyond `max_streams` is forwarded untracked (`stream_overflow`).
+
+**Counters.** `PacketCounters`: `zones`, `zones_rejected` (wrong length), `packets` (valid, forwarded),
+`packets_lost` (gaps plus CRC failures of known streams with the next count: each lost packet once),
+`lost_estimate`, `gaps`, `partial_discarded`, `crc_failed`, `idle`, `invalid_headers`, `boundary_errors`,
+`duplicates`, `channel_overflow`, `stream_overflow`. `StreamCounters`: `channel`, `apid`, `packets`,
+`packets_lost`, `lost_estimate`, `gaps`, `crc_failed`, `duplicates`. A packet lost after the last packet of its
+stream is not visible until the stream's next packet.
+
+## File assembly and LRIT headers
+
+Task 083. `src/transport.rs` (`swr_decoder::transport`): the transport layer joins the packets of a stream into
+a file under control of their sequence flags (1 first, 0 continuation, 2 last, 3 whole), removes the transport
+header (10 octets: file counter 16 bits, file length in bits 64) and the trailer of every packet.
+
+| Item | Meaning |
+|---|---|
+| `AssemblerConfig` | `packet_header_octets`, `trailer_octets`, `transport_header_octets` (10), `max_open` (1–256), `max_file_octets` (1–2³⁰), `max_segments` (1–2²⁰), `timeout` (optional, stream time) |
+| `FileAssembler::new(&config)` | Table of open files reserved at `max_open`; each file's buffers grow with its data up to the maximum and are reused by later files |
+| `push(channel, packet, missing, time, out)` | A verified packet; `missing`: packets of its stream lost just before it (`Some(None)` an unknown number). A first or whole packet closes the stream's open file (`Superseded`) and opens one; a continuation or last packet without an open file is an **orphan** (counted, dropped) |
+| `lost(channel, apid, packets)`, `tick(now, out)`, `flush(out)` | A loss marker of the packet layer recorded in the stream's open file; files idle longer than the timeout closed (`Timeout`); every open file closed (`Flushed`) |
+| `AssembledFile` | `channel`, `apid`, `file_counter`, `declared_bits`, `data` (borrowed), `segments` (offset, length and count of each packet's part), `missing` (`MissingPart { at, packets }`: offset in the received data, count when known; at most 64, further ones merged), `closure` (`Last`, `Superseded`, `Timeout`, `Evicted`, `Flushed`), times; `complete()` = closed by its last packet with nothing missing. A file closed otherwise gets a missing tail of unknown size |
+| `counters()` | `AssemblerCounters`: `packets`, `files_complete`, `files_incomplete`, `orphan_packets`, `files_refused` (declared or grown beyond the maximum size or segments, first packet shorter than the transport header), `timeouts`, `evictions` (the least recently used file closed when the table is full) |
+
+`src/lrit.rs` (`swr_decoder::lrit`): the header records of the CGMS LRIT/HRIT global specification
+([lrit.md](../protocols/lrit.md#header-records)). `LritHeaders::parse(file)` checks the primary header (type 0,
+length 16, first), the total header length (16 … file length) and that every record (type, length ≥ 3) lies
+inside it, then gives `primary` (`file_type`, `total_header_length`, `data_field_bits`), `records()` (each
+`HeaderRecord { header_type, offset, bytes }`, borrowed), `find(type)`, `len()`, and the global records
+`image_structure()` (1), `image_navigation()` (2, the scaling fields signed, D6), `annotation()` (4),
+`time_stamp()` (5: preamble octet, days, milliseconds, O9) and `ancillary_text()` (6). Unknown and
+mission-specific types are kept as raw records; character fields are read as the ASCII prefix up to the first NUL
+or non-ASCII octet (`text`). Errors: `LritError` (`TooShort`, `NoPrimaryHeader`, `HeaderLength`, `RecordLength`).
+
+**Untrusted input** (frames, packets, files). Every length and identifier is range-checked before use, tables have
+fixed maxima, nothing panics: deterministic fuzzing in `tests/frame.rs`, `tests/packet.rs`, `tests/transport.rs`
+and the libFuzzer targets `frame_decoding`, `packet_extraction` and `lrit_file`.
+
 ## Errors
 
 `ERROR_CODES`: `decoder.invalid_parameter` (`invalid_input`): a parameter of a block outside its range, or an
 input whose length the block refuses; carries the block (`frame_sync`, `convolutional_code`, `viterbi`,
-`pn_sequence`, `reed_solomon`, `correction`) and parameter names. An uncorrectable codeword is not an error but
+`pn_sequence`, `reed_solomon`, `correction`, `frame_demux`, `packet_extractor`, `file_assembler`) and parameter
+names. Malformed frames, packets and files are not errors but counted results (rejections, `LritError`). An uncorrectable codeword is not an error but
 a result (`Uncorrectable`, `valid = false`).
 
 ## Tests
@@ -145,4 +245,16 @@ received, 300 trials each; a shortened code; interleaving with 16, 5, 0 and 17 e
 sequence `FF 48 0E C0 9A`; the concatenated decoder through a test-only encoder of the whole chain with each
 layer's counts; noise never valid, hostile lengths refused; 2 000 hostile codewords over random codes; property
 test: encode–corrupt–decode recovers the data and the statistics equal the injected counts, 24 cases).
-The GOES-R HRIT vectors are in [swr-plugin-goes-hrit](swr-plugin-goes-hrit.md#frame-synchronization).
+Frames, packets and files (tasks 081–083): `tests/frame.rs` (header fields, demultiplexing and fill, gaps of one
+and many frames and across the wrap-around, duplicates, resets by the time rule and by the threshold, a gap of more
+than a cycle labeled an estimate, malformed frames, the channel maximum, refusals, deterministic fuzzing; property
+tests: header round trip, removed frames counted exactly, 64 cases each); `tests/packet.rs` (a test-only packer:
+packets ending at a zone end, headers split 1, 3 and 5 octets, many packets per zone, a packet of 8 192 octets
+over ten zones, the smallest packets; a lost zone at each position of a spanning packet; sequence gaps,
+duplicates and wrap-around; CRC failures of a known and an unknown stream; hostile pointers and lengths;
+deterministic fuzzing; property test: packets split at random with zones dropped at random are recovered exactly
+or reported lost, 48 cases); `tests/transport.rs` (whole and multi-packet files, missing parts at their offsets,
+superseded files, orphans, timeout, eviction, flush, sizes refused; LRIT records, unknown types, malformed
+lengths; deterministic fuzzing); `tests/allocation.rs` (demultiplexing and packet extraction allocate nothing
+after the first frame of each channel, a lost frame included); `src/packet.rs` (CRC-16 of `123456789` is
+`29B1`). The GOES-R HRIT vectors are in [swr-plugin-goes-hrit](swr-plugin-goes-hrit.md#frame-synchronization).

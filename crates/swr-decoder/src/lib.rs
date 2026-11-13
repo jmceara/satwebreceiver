@@ -13,9 +13,13 @@
 pub mod code;
 pub mod correction;
 mod error;
+pub mod frame;
+pub mod lrit;
+pub mod packet;
 pub mod randomizer;
 pub mod reed_solomon;
 pub mod sync;
+pub mod transport;
 pub mod viterbi;
 
 pub use error::{DecoderError, ERROR_CODES};

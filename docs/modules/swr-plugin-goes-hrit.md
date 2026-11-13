@@ -8,11 +8,13 @@ requirement: [goes-hrit.md](../requirements/goes-hrit.md).
 ## Purpose and state
 
 Delivered: the typed protocol parameter set, the demodulator as six pipeline stages, IQ to soft symbols
-(task 078), frame synchronization, soft symbols to aligned frames with the lock state (task 079), and error
-correction, frames to corrected VCDUs with their statistics (task 080). **Not registered**: no plugin metadata
-exists yet and `crates/app/src/plugins.rs` does not register the crate, so the application, the Plugin Manager
-screen and the API do not know it. Frame and packet decoding (tasks 081–083), the plugin metadata, its pipeline
-definition and the registration (task 168) come later.
+(task 078), frame synchronization, soft symbols to aligned frames with the lock state (task 079), error
+correction, frames to corrected VCDUs with their statistics (task 080), frame decoding by virtual channel
+(task 081), packet reconstruction (task 082) and LRIT/HRIT file reconstruction with the product handler
+contract (task 083). **Not registered**: no plugin metadata exists yet and `crates/app/src/plugins.rs` does not
+register the crate, so the application, the Plugin Manager screen and the API do not know it. The product
+handlers (tasks 084, 169, 085), Rice decompression (task 202), the plugin metadata, its pipeline definition and
+the registration (task 168) come later.
 
 ## Layer and allowed dependencies
 
@@ -50,9 +52,17 @@ writes one of the values.
 | `RS_N`, `RS_K`, `RS_INTERLEAVE_DEPTH` | 255, 223, 4 (octet `j` in codeword `j mod 4`) | HRIT-RS-01, HRIT-RS-03 (HRIT-RS-10) | confirmed; order implementation only, verified |
 | `RS_FIRST_ROOT`, `RS_ROOT_SPACING` | 112, 11 | HRIT-RS-05, HRIT-RS-06 | confirmed |
 | `RS_FIELD_POLYNOMIAL`, `RS_DUAL_BASIS_EXPONENT` | x⁸ + x⁷ + x² + x + 1; dual basis of `{γ^i}`, `γ = α^117` | HRIT-RS-09 | implementation only, verified on the recordings (task 080) |
+| `VCDU_VERSION`, `FILL_VIRTUAL_CHANNEL` | 1; virtual channel 63 | HRIT-VCDU-01, HRIT-VCDU-03 | confirmed |
+| `VCDU_SPARE_MUST_BE_ZERO` | false: the 7 signalling bits are not a validity check | HRIT-VCDU-06 | divergent (D7) |
+| `MPDU_OCTETS`, `NO_HEADER_POINTER` | 886 octets; first-header pointer 2047 = no header in the zone | HRIT-MPDU-01, HRIT-MPDU-03 | confirmed |
+| `PACKET_VERSION`, `PACKET_TYPE`, `PACKET_HEADER_OCTETS`, `IDLE_APID`, `MAX_PACKET_OCTETS` | 0, 0, 6 octets, APID 2047, 6 + 8 192 octets | HRIT-PKT-01–03, HRIT-PKT-05, HRIT-PKT-08 | confirmed |
+| `CRC_POLYNOMIAL`, `CRC_INITIAL`, `CRC_OCTETS` | 0x1021, 0xFFFF, last 2 octets of the user data | HRIT-XPORT-01 | confirmed |
+| `TRANSPORT_HEADER_OCTETS` | 10 (file counter, file length in bits) | HRIT-XPORT-03 | confirmed |
 
 `HritSignal::GOES_R` groups the physical-layer values and `HritCoding::GOES_R` the channel coding; the
-factories take them, so nothing else in the crate carries a protocol value. Nothing differs between GOES-16,
+factories take them, so nothing else in the crate carries a protocol value. The LRIT values (file types, record
+types, NOAA product identifiers) are in `src/lrit.rs`, each citing its row of [lrit.md](../protocols/lrit.md),
+checked the same way by `tests/protocol_rows.rs`. Nothing differs between GOES-16,
 GOES-18 and GOES-19 at these layers.
 
 ## Demodulator
@@ -311,6 +321,161 @@ cargo test -p satwebreceiver --release --test goes_hrit_error_correction -- --ig
 Cost: 1.05 ms per frame on the development computer (5.9 % of one core at the symbol rate,
 [swr-decoder](swr-decoder.md#error-correction)) plus one 16 KiB copy per frame.
 
+## Frame decoding
+
+Task 081. `src/frame_decoding.rs`: the stage `goes-hrit.frame_decoding` runs the demultiplexer of
+[swr-decoder](swr-decoder.md#transfer-frames-and-virtual-channels), configured by `demux_config(&HritSignal,
+max_channels)`: 892-octet VCDUs, version 1, fill channel 63, the link frame rate 927 000 / 16 384 frames/s for
+the reset rule, half the counter cycle as the reset threshold without time, the signalling spare accepted (D7).
+
+| Port | Kind | Unit |
+|---|---|---|
+| input | `frames` (`unit_size` 892) | VCDUs of [error correction](#error-correction); a frame with `corrected = Some(false)` is counted as uncorrectable, not parsed |
+| output | `frames` (`unit_size` 892) | the VCDUs of the data channels, unchanged, in order, one port for every channel (the virtual channel is in the header) |
+
+**In-band marker of a channel.** `UnitHeader::gap` (stage contract 1.5) with `discontinuity`: on the first frame
+of a channel (`missing: None`), on the first frame after a counter gap (`missing` = the estimated number of lost
+frames, `estimate` when the elapsed time allows a full 2²⁴ cycle) and after a counter reset (`missing: None`). A
+link discontinuity on the input is counted and carried to the next output as the contract requires; it does not
+say that channel lost frames, its counter does. Fill VCDUs, duplicates (same counter as the channel's previous
+frame), malformed frames (length, version) and frames of channels beyond `max_channels` are discarded and counted;
+the last two return `DataError`. No code path depends on the spacecraft identifier: it is reported as data.
+
+**Parameter.** `max_channels` (1–64, default 32, channels; restart): the channel table is allocated at build.
+
+**Statistics.** `FrameReport` (`Published<FrameStatus>`, `src/report.rs`: the stage stores a copy once per
+reporting interval of stream time — or every interval × frame rate frames when units carry no time — with
+`try_lock`, so the frame path never waits; reused buffers, nothing allocated per frame or logged):
+`FrameStatus { link: DemuxCounters, channels: Vec<ChannelCounters> }` with the definitions of
+[swr-decoder](swr-decoder.md#transfer-frames-and-virtual-channels). No well-known counter (lost frames are not
+one of the keys of contract 1.5).
+
+**Validation** (`tests/frame_decoding.rs`, data in the repository): the 3 371 VCDUs of `goes19-hrit-vcdu-nominal`
+give channels 20, 22 and 32 with 60, 11 and 134 frames, the streams of channels 20 and 22 byte for byte equal to
+the goespackets files `vcid-20.raw` and `vcid-22.raw`; 3 166 fill frames; spacecraft identifier 0; no gap. The 12
+frames `goes19-hrit-vcdu-dropped` removes, removed in memory with frame times at the link rate: 11 reported
+in-band on the right frames with their exact count (the twelfth is the last frame of channel 32, undetectable at
+the end of the stream), none labeled an estimate.
+
+## Packet reconstruction
+
+Task 082. `src/packet_reconstruction.rs`: the stage `goes-hrit.packet_reconstruction` runs the extractor of
+[swr-decoder](swr-decoder.md#packets), configured by `extractor_config(max_channels, max_streams)`: 886-octet
+M_PDUs, pointer 2047, packet version 0 and type 0, idle APID 2047, packets of at most 6 + 8 192 octets, the CRC
+of HRIT-XPORT-01 on every packet.
+
+| Port | Kind | Unit |
+|---|---|---|
+| input | `frames` (`unit_size` 892) | VCDUs of [frame decoding](#frame-decoding), each channel's marker in `UnitHeader::gap` |
+| output | `packets` (`max_unit` 8 198) | `PacketUnit`: `channel` = virtual channel, `application` = APID, payload = the whole packet as transmitted (header, user data, CRC octets) |
+
+A packet is forwarded only complete and with a valid CRC. **Markers**: a gap in a packet stream (virtual
+channel, APID) is carried on its next packet (`gap.missing` = packets missing, `estimate` when frames were lost
+on the channel in a number that can hold a full 16 384-count cycle of packets, or in an unknown number); a packet
+of a known stream failing its CRC with the next count becomes a **loss marker**: a `PacketUnit` with an empty
+payload, its `channel` and `application`, `gap.missing = 1`. A frame marker drops the partial packet of its
+channel; extraction resumes at the next first-header pointer (O5: a disagreement between the pointer and the
+packet in progress is counted as a boundary error and the pointer wins; a cut fill packet counts as idle).
+`max_outputs_per_input` is 128 (126 smallest packets per zone, the one completed from the previous zone, one
+marker); the stage asks for that much room.
+
+**Parameters** (restart): `max_channels` (1–64, default 32) and `max_streams` (1–4 096, default 256). Memory:
+one reassembly buffer of 8 198 octets per channel seen, reserved at first sight.
+
+**Statistics.** `PacketReport` (`Published<PacketStatus>`): `totals` (`PacketCounters`) and `streams`
+(`StreamCounters` per virtual channel and APID). Well-known counters: `packets_received` = valid packets
+forwarded; `packets_lost` = packets missing from the sequence of their stream plus packets of a known stream
+dropped for their CRC (each counted once; `lost_estimate` labels an estimate). Partial packets, idle packets,
+CRC failures, invalid headers, boundary errors and duplicates are separate counters, defined in
+[swr-decoder](swr-decoder.md#packets), for tasks 166 and 168 to map without reinterpretation.
+
+**Validation** (`tests/packet_reconstruction.rs`): the packets of the nominal VCDUs, joined as the transport
+layer joins them, give the 44 LRIT files goeslrit wrote, byte for byte; 44 packets (each file is one packet on
+this recording), 4 streams (APIDs 641 and 642 on channel 20, 707 on 22, 1 025 on 32), 27 idle packets, no loss,
+no CRC failure, no boundary error. The dropped-frames case: 8 packets lost and reported, 5 partial packets
+discarded, every packet forwarded passes its CRC, and the 35 files the rest forms are goeslrit files.
+
+## File reconstruction
+
+Task 083. `src/file_reconstruction.rs` (stage) and `src/lrit.rs` (GOES-specific records, classification,
+reconstructed file, recovery rule, handler contract). The stage `goes-hrit.file_reconstruction` assembles the
+files with [swr-decoder](swr-decoder.md#file-assembly-and-lrit-headers) (`assembler_config`: 6-octet packet
+header, 2 CRC octets, 10-octet transport header) and parses their headers.
+
+| Port | Kind | Unit |
+|---|---|---|
+| input | `packets` (`max_unit` 8 198) | packets and loss markers of [packet reconstruction](#packet-reconstruction) |
+| output | `products` (`max_unit` = `max_file_kib`) | `FileUnit` of each file of a kind without a handler: name = the annotation (LRIT-CLS-04; characters outside letters, digits, `.`, `_`, `-` replaced by `_`; `vc<channel>-apid<apid>-file<counter>.lrit` without one), type `lrit-<kind>`, content = the LRIT file as transmitted (headers and data field), `complete` |
+
+**Reconstructed file** (`ReconstructedFile`, what a handler receives): `channel`, `apid`, `file_counter`, `bytes`
+(the file as transmitted, unmodified; recovered fill inserted where packets are missing), `decompressed`
+(`None`: Rice decompression is task 202), `compressed`, `kind`, `name`, `complete`, `missing` (offsets in the
+received data and packet counts), `filled` (octet ranges of `bytes` that are fill), `first_time`, `last_time`;
+`headers()` parses them again (borrowed), `data_field()`.
+
+**Classification** (`classify`, LRIT-CLS-01/05/08, never from the virtual channel or APID): NOAA `product_id` 9 →
+`emwin`; product 8 or file type 130 → `dcs`; file type 0 → `image`; file types 1 and 2 → `text`; anything else
+`other`. GOES records: segment identification (128), NOAA header (129), Rice compression (131); type 130 (O8) and
+unknown types are kept and counted (`unknown_records`), never an error.
+
+**Handler contract** (`ProductHandler`): `kind()`, `max_outputs()` (units per file), `handle(&ReconstructedFile,
+&mut Output) -> usize`, `reset()`. Registered with `FileReconstructionFactory::with_handler(builder)` (one per
+kind; the stage builds one per instance); tasks 084 (EMWIN), 169 (text) and 085 (images) add theirs. A file of a
+kind without a handler is forwarded as a file unit and counted in `unhandled`.
+
+**Recovery rule** (`recovery`; LRIT-SEG-05: an option, **off by default**, parameter `fill_missing`): an
+incomplete file (a loss marker inside it, or closed before its last packet by a new file on its stream, the
+timeout, eviction or the end of the stream) is recovered only when its headers arrived (a file whose first packet
+is lost never opens: its packets are orphans), it is an uncompressed image (file type 0, compression flag 0, no
+Rice record) and the size of each hole is determined: the primary header's data field length gives the total
+missing; one hole takes it all; several take `packets × segment size` each when every received segment but the
+first and last has the same size and the sum matches. The hole is filled with zero octets (`FILL_OCTET`, black),
+listed in `filled`, and the file is marked incomplete. Otherwise the file is discarded and counted. Differences
+from Goestools (which repeats the last line, or black): zero fill, so that a filled line is never mistaken for
+data; text, EMWIN and DCS files with a hole are discarded, as Goestools does; a compressed image cannot be
+recovered until its packets are decompressed (task 202).
+
+**Parameters** (restart): `max_open_files` (0–256, default 0 = from the performance profile: Raspberry Pi 3: 8,
+Raspberry Pi 4 and 5: 16, computers: 32); `max_file_kib` (64–1 048 576, default 8 192); `timeout_s` (1–86 400,
+default 300: a file without a packet for that long, in stream time, is closed incomplete; never without time);
+`fill_missing` (default false). Memory: at most `max_open_files × max_file_kib` of file data; a declared length
+beyond the maximum is refused before anything grows; when the table is full the least recently used file is
+closed (`evictions`).
+
+**Statistics.** `FileReport` (`Published<FileStatus>`): `assembly` (`AssemblerCounters`: packets, files closed
+complete and incomplete, orphan packets, files refused, timeouts, evictions), `files_reconstructed` (complete
+files delivered), `files_recovered`, `files_discarded`, `header_errors`, `by_kind` and `unhandled` (per kind, in
+the order image, EMWIN, text, DCS, other), `not_decompressed` (compressed files delivered without decompression),
+`decompression_failures`, `length_mismatches` (complete uncompressed files whose transport header length differs
+from their size), `unknown_records`, `open_files`. Well-known counter `files_reconstructed` = complete plus
+recovered files delivered (the "reconstructed files" of [dashboard.md](../requirements/dashboard.md)).
+
+**Validation** (`tests/file_reconstruction.rs`, in the repository): the nominal VCDUs give the 44 files of
+`goes19-hrit-lrit-nominal` byte for byte, with goeslrit names (30 `lrit-emwin`, 14 `lrit-dcs`), every transport
+length equal to the file size; the dropped-frames and truncated cases rebuilt in memory give goeslrit's 35 and 31
+files, all equal to its files; a handler of EMWIN receives the 30 EMWIN files; a synthetic uncompressed image with
+a lost packet is discarded by default and recovered with the 500-octet hole zero-filled when `fill_missing` is
+on; a text file with a hole and a file without its first packet are discarded; twelve files interleaved in a
+table of eight evict four; an oversize file is refused; the timeout closes an abandoned file.
+
+External data (`crates/app/tests/goes_hrit_transport.rs`, results of 2026-11-13):
+
+| Data | Frames (lost) | Packets (lost, partial, CRC failed) | Files | Result |
+|---|---|---|---|---|
+| `goes19-hrit-vcdu-dropped` (12 data VCDUs removed) | 193 data, 11 lost in 9 gaps | 35 (8, 5, 0) | 35 | goeslrit's 35 files, by SHA-256 |
+| `goes19-hrit-vcdu-corrupted` (40 bits flipped in 12 data VCDUs) | 205, none lost | 34 (5, 1, 9; 1 boundary error) | 34 | goeslrit's 34 files, by SHA-256 |
+| `goes19-hrit-vcdu-truncated` (first 1 700 VCDUs) | 135, none lost | 31 (0, 0, 0) | 31 | goeslrit's 31 files, by SHA-256 |
+| IQ nominal → tasks 078–080 → the three stages | 3 394 decoded, 210 data, none lost | 45 (0, 0, 0) | 45 | the 44 files of goeslrit byte for byte, plus `pH-26315233952-A.lrit` (DCS, complete), assembled from frames goesrecv lost at the start of the recording |
+
+```
+cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored --nocapture --test-threads 1
+```
+
+**Decompression.** Rice-compressed images (LRIT-CMP-02) are delivered with `compressed = true`,
+`decompressed = None`, and counted in `not_decompressed`; they cannot be validated yet (no image in the
+reference recording, task 200), and the libaec integration of the component decision needs a decision first
+(task 202). No file of the reference data is compressed.
+
 ## Errors
 
 `ERROR_CODES`: `goes_hrit.stage_build_failed` (a factory could not build its stage: input rate unknown or
@@ -341,3 +506,7 @@ conformance kit; two frames replaced by noise: not forwarded, `DataError`, `deco
 failing, the discontinuity carried, a wrong unit refused, reset; the interval statistics);
 `tests/protocol_rows.rs` (the new constants cite their rows; their values appear nowhere else);
 `tests/allocation.rs` (the stage allocates nothing in steady state, an uncorrectable frame included).
+Frames, packets and files (tasks 081–083): `tests/frame_decoding.rs`, `tests/packet_reconstruction.rs` and
+`tests/file_reconstruction.rs` (results above; the conformance kit for each stage; uncorrectable and malformed
+frames; a corrupted packet becomes a loss marker); `tests/protocol_rows.rs` (the new constants of
+`src/protocol.rs` and `src/lrit.rs` cite rows of goes-hrit.md and lrit.md).

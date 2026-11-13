@@ -48,4 +48,25 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "frame_decoding"
+path = "fuzz_targets/frame_decoding.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "packet_extraction"
+path = "fuzz_targets/packet_extraction.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lrit_file"
+path = "fuzz_targets/lrit_file.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]

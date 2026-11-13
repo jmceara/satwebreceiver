@@ -205,3 +205,104 @@ fn error_correction_allocates_nothing() {
     );
     assert!(c.rs_corrected > 0);
 }
+
+#[test]
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::maybe_infinite_iter
+)]
+fn demultiplexing_and_packet_extraction_allocate_nothing() {
+    use swr_decoder::frame::{Demultiplexer, DemuxConfig, FrameEvent, FrameHeader, data_zone};
+    use swr_decoder::packet::{Crc16, ExtractorConfig, PacketExtractor, PacketHeader, ZoneGap};
+    const OCTETS: usize = 892;
+    // Frames of two channels carrying packets of 300 octets of user data (a CRC included), split
+    // across zones; a frame of each channel and a stream of each APID are seen before counting
+    // (their tables and buffers are reserved at first sight).
+    let crc = Crc16::new(0x1021, 0xFFFF);
+    let mut streams: [Vec<u8>; 2] = [Vec::new(), Vec::new()];
+    for (c, stream) in streams.iter_mut().enumerate() {
+        for i in 0..200u16 {
+            let user: Vec<u8> = (0..298).map(|k| (k as u8) ^ (i as u8)).collect();
+            let header = PacketHeader {
+                apid: 100 + c as u16,
+                sequence_flags: 3,
+                sequence_count: i,
+                data_length: 299,
+                ..PacketHeader::default()
+            };
+            stream.extend_from_slice(&header.to_bytes());
+            stream.extend_from_slice(&user);
+            stream.extend_from_slice(&crc.compute(&user).to_be_bytes());
+        }
+    }
+    let zone = OCTETS - 8;
+    let frames: Vec<Vec<u8>> = (0..60)
+        .map(|k| {
+            let c = k % 2;
+            let n = k / 2;
+            let start = n * zone;
+            let first = (0..)
+                .map(|p| p * 306)
+                .find(|&s| s >= start)
+                .filter(|&s| s < start + zone)
+                .map_or(2047u16, |s| (s - start) as u16);
+            let mut f = FrameHeader {
+                version: 1,
+                virtual_channel: 20 + c as u8,
+                counter: n as u32,
+                ..FrameHeader::default()
+            }
+            .to_bytes()
+            .to_vec();
+            f.extend_from_slice(&first.to_be_bytes());
+            f.extend_from_slice(&streams[c][start..start + zone]);
+            f
+        })
+        .collect();
+    let mut demux = Demultiplexer::new(&DemuxConfig {
+        frame_octets: OCTETS,
+        version: 1,
+        fill_channel: Some(63),
+        max_channels: 8,
+        max_frame_rate: 0.0,
+        reset_threshold: 1 << 23,
+        accept_nonzero_spare: true,
+    })
+    .unwrap();
+    let mut extractor = PacketExtractor::new(&ExtractorConfig {
+        mpdu_octets: OCTETS - 6,
+        no_header_pointer: 2047,
+        packet_version: 0,
+        packet_type: 0,
+        idle_apid: Some(2047),
+        max_packet_octets: 8198,
+        crc: Some(crc),
+        max_channels: 8,
+        max_streams: 16,
+    })
+    .unwrap();
+    let mut packets = 0u64;
+    let mut run = |frames: &[Vec<u8>], packets: &mut u64| {
+        for f in frames {
+            if let FrameEvent::Frame(cf) = demux.push(f, None) {
+                let gap = cf.gap.map(|g| ZoneGap { missing: g.missing });
+                extractor.push(cf.header.virtual_channel, data_zone(f), gap, &mut |_| {
+                    *packets += 1;
+                });
+            }
+        }
+    };
+    run(&frames[..4], &mut packets);
+    // A lost frame of channel 20 in the counted part.
+    let rest: Vec<Vec<u8>> = frames[4..]
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != 10)
+        .map(|(_, f)| f.clone())
+        .collect();
+    assert_eq!(count(|| run(&rest, &mut packets)), 0);
+    assert!(packets > 100);
+    assert_eq!(demux.counters().frames_lost, 1);
+    assert!(extractor.counters().partial_discarded + extractor.counters().packets_lost > 0);
+}

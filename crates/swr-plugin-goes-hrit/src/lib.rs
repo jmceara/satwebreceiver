@@ -10,8 +10,13 @@
 
 pub mod demod;
 pub mod error_correction;
+pub mod file_reconstruction;
+pub mod frame_decoding;
 pub mod frame_sync;
+pub mod lrit;
+pub mod packet_reconstruction;
 pub mod protocol;
+pub mod report;
 
 /// Plugin identifier, also the prefix of its stage kinds (`goes-hrit.<stage>`).
 pub const PLUGIN_ID: &str = "goes-hrit";

@@ -69,7 +69,7 @@
     "compatibility": {
       "pipelineContract": 1,
       "pluginContract": "1.0",
-      "stageContract": "1.4",
+      "stageContract": "1.5",
       "validatedPlatforms": []
     },
     "configurationParameters": [

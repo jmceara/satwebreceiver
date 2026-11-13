@@ -150,6 +150,7 @@ octet is implementation only (open item O9; the document is internally inconsist
 | LRIT-CLS-05 | Virtual channel and APID are transport attributes and are **not** a classification: the product is decided from the headers | goes-hrit.md O4; S3 | confirmed |
 | LRIT-CLS-06 | Time sources: time stamp record (type 5) when present; otherwise the time embedded in the annotation text (the GOES-R text stream has no type 5 record); times are UTC | S4 `handler_text.cc`; S1 B.4 | implementation only |
 | LRIT-CLS-07 | EMWIN products are carried in LRIT files of the EMWIN virtual channels (20–22); their format is defined by task 084 (`docs/protocols/emwin.md`) | S3 | confirmed (carriage) |
+| LRIT-CLS-08 | GOES-R stream: NOAA `product_id` 9 marks EMWIN files and 8 DCS files; DCS files have `file_type_code` 130 (mission specific). On the recording of task 077 every file follows it: 30 EMWIN text files (file type 2, product 9, virtual channels 20 and 22; one with `noaa_specific_compression` 10, a ZIP member for task 084) and 14 DCS files (file type 130, product 8, channel 32); no time stamp record (type 5) and no unknown record type | S4 `goesproc` handlers; recordings (task 083) | implementation only |
 
 ## Divergences and open items
 

@@ -27,8 +27,10 @@ pub struct ContractVersion {
 /// [`Stage::well_known`] and [`Stage::known_counters`] with defaults (task 073); version 1.4 added
 /// the frame synchronization keys of [`WellKnown`] (task 079). A stage built against an earlier
 /// minor version keeps working unchanged: it never returns the new outcome and declares no
-/// well-known counter (or only those of its version).
-pub const STAGE_CONTRACT: ContractVersion = ContractVersion { major: 1, minor: 4 };
+/// well-known counter (or only those of its version). Version 1.5 added the in-band loss marker
+/// `UnitHeader::gap` of `swr-core` (task 081): a stage of an earlier minor version leaves it
+/// `None` and never reads it.
+pub const STAGE_CONTRACT: ContractVersion = ContractVersion { major: 1, minor: 5 };
 
 /// Why a stage's contract version is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
