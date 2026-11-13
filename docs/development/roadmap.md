@@ -11,7 +11,10 @@ from ../../tasks/INDEX.md.
 
 Batches `L001`–`L142` are the original sequence. Batches `L143`–`L165` were added for features that
 had no batch of their own; they are listed under "Additional batches" in their phase. Batches
-`L166`–`L185` are the post-1.0 epics of Phase 16.
+`L166`–`L185` are the post-1.0 epics of Phase 16. Batches `L186`–`L192` were added by decision of the
+project owner (friendly configuration without JSON input, SDR device detection screen, pass
+prediction and pass scheduling); their tasks are numbered 203–209, outside the "batch + 10" rule
+because tasks 196–202 already used those numbers.
 
 Model categories: **E** economy, **I** intermediate, **A** advanced; each task names the Claude model
 and effort ([ADR-011](../architecture/decisions/ADR-011-claude-model-recommendation.md)).
@@ -70,7 +73,8 @@ L017 JSON manager · L018 Configuration validation · L019 Atomic persistence ·
 restore · L021 System monitoring · L022 CPU and memory information · L023 Storage monitoring · L024
 Configuration through the interface.
 **Additional batches:** L143 Platform detection and performance profiles · L144 SQLite metadata store and migrations ·
-L146 Logs module · L147 System Monitor screen · L148 Recovery after unexpected shutdown.
+L146 Logs module · L147 System Monitor screen · L148 Recovery after unexpected shutdown · L186
+Structured configuration editors (M1).
 **Outcome:** system configurable and monitorable through the web interface.
 
 ### Phase 4 — SDR Hardware Abstraction Layer · A · high/very high
@@ -79,7 +83,8 @@ L025 SDR-HAL architecture · L026 Device contracts · L027 Discovery · L028 Con
 L029 Capability detection · L030 RTL-SDR driver · L031 Airspy driver · L032 Airspy Mini driver ·
 L033 PlutoSDR driver · L034 Bias-T management · L035 Hardware tests · L036 Simulated tests.
 **Additional batches:** L149 SDR control API · L150 SDR Manager screen · L151 SoapySDR optional driver · L152
-Dashboard SDR block.
+Dashboard SDR block · L187 Device discovery and capability API (M1) · L188 SDR device configuration
+screen (M1).
 **Outcome:** SDR management available in the interface.
 
 ### Phase 5 — Spectrum and Waterfall · A · high
@@ -93,7 +98,7 @@ L042 Average · L043 Markers · L044 Gain adjustment through the interface · L0
 L046 IQ acquisition · L047 Buffers · L048 Queues · L049 Backpressure · L050 Thread management ·
 L051 Frequency Correction · L052 Filtering · L053 Resampling · L054 IQ recording · L055 IQ
 playback · L056 Processing metrics.
-**Additional batches:** L153 DC offset removal.
+**Additional batches:** L153 DC offset removal · L189 Playback files editor (M1).
 **Outcome:** sample acquisition and processing working in a controlled manner.
 
 ### Phase 7 — Pipeline Engine · A · very high
@@ -101,7 +106,7 @@ playback · L056 Processing metrics.
 L057 Pipeline architecture · L058 Processing contracts · L059 Stage management · L060 Execution
 control · L061 Pipeline states · L062 Error management · L063 Metrics · L064 Management interface.
 **Additional batches:** L154 Plugin Manager · L155 Satellite Manager and profiles · L156 Dashboard processing
-block.
+block · L190 Pipeline instance editor (M1).
 **Outcome:** protocol-independent pipeline engine.
 
 ### Phase 8 — GOES-R HRIT · A · very high
@@ -134,6 +139,7 @@ Color · L096 Processing history.
 L097 Station registration · L098 Antenna registration · L099 Satellite registration · L100 Orbital
 data · L101 Azimuth calculation · L102 Elevation calculation · L103 Pointing indicators · L104
 Signal monitoring · L105 Alignment assistant.
+**Additional batches:** L191 Pass prediction for non-geostationary satellites.
 **Outcome:** pointing and calibration tools available.
 
 ### Phase 12 — Security and hardening · A · high
@@ -174,7 +180,8 @@ NOAA HRPT · L172 Meteor LRPT · L173 Other LRIT/HRIT systems · L174 Antenna ro
 L175 Automatic satellite tracking · L176 Configurable alerts · L177 Georeferencing and cartographic
 reprojection · L178 Map overlays · L179 Temporal animations · L180 Temporal comparison · L181
 Derived meteorological products · L182 Data export and external tool integration · L183 Public API
-for third-party applications · L184 Multi-station management · L185 External plugin loading.
+for third-party applications · L184 Multi-station management · L185 External plugin loading · L192
+Pass scheduler and automatic reception.
 **Outcome:** none before version 1.0. These are epics: each one is scheduled only by decision of the
 project owner and is split into session-sized tasks first. They are planned so that contracts are
 checked against them, not so that they are built early.
