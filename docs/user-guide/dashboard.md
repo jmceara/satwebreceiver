@@ -59,15 +59,23 @@ If the first request fails, the General information card shows a message, the re
 (`Request ID: …`) and a **Try again** button. Give the identifier to whoever helps you: it finds the
 matching line in the log.
 
+## Processing
+
+The satellite, the pipeline (plugin and pipeline names) and the state of the selected instance, then the
+processing rate and ratio, latency, packets received and lost, decoding errors, files reconstructed,
+images received, data errors and automatic restarts. Any other `pipeline.*` measurement a plugin
+declares (for example lock or error-correction statistics) is listed with its own unit and, when it
+declares thresholds, the warning and error colors. When several instances exist, a selector chooses which
+one the satellite, pipeline and state describe.
+
+The counters are the sum of every pipeline: the backend does not publish per-instance counters yet, and the
+block says so when more than one instance exists. A value no pipeline provides is shown as "—", never as
+zero. The time of the last reception is not published yet and is not shown. A link opens the Pipeline Manager.
+
 ## Information that is not available yet
 
-Two more blocks are on the page. Each shows its name, the state `Not Implemented` and one sentence,
-and nothing else:
-
-| Block | Will show | Available from |
-|---|---|---|
-| SDR | The connected receiver and its settings | A later version |
-| Processing | The satellite, the pipeline and the results of the reception | A later version |
+The SDR block shows its name, the state `Not Implemented` and one sentence, and nothing else. It will
+show the connected receiver and its settings in a later version.
 
 ## Related
 

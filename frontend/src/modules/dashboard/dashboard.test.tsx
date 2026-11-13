@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { createMemoryRouter } from 'react-router';
+import { createMemoryRouter, MemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,6 +18,7 @@ import { CATALOGS } from '../../i18n/catalog';
 import { fakeSocketClient, TestProviders, type FakeSocketClient } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { DashboardPage } from './DashboardPage';
+import type { ProcessingServices } from './ProcessingBlock';
 import type { MonitorServices } from './useMonitor';
 import { UPTIME_TICK_MS, type DashboardServices } from './useSystemOverview';
 
@@ -30,6 +31,19 @@ const NO_MONITOR: MonitorServices = {
       Promise.resolve({ sequence: 0, time: '2026-11-10T14:03:07.120Z', degradationLevel: 'normal', measurements: [] }),
   },
   socket: { subscribeMonitor: () => () => undefined },
+};
+
+const NO_PROCESSING: ProcessingServices = {
+  pipelines: {
+    api: {
+      getPipelines: () => Promise.resolve({ instances: [] }),
+      getPipeline: () => Promise.reject(new Error('unused')),
+      commandPipeline: () => Promise.reject(new Error('unused')),
+      changePipelineParameters: () => Promise.reject(new Error('unused')),
+    },
+    socket: { subscribe: () => () => undefined },
+  },
+  monitor: NO_MONITOR,
 };
 
 interface Harness {
@@ -72,7 +86,9 @@ function harness(answer: () => Promise<SystemInfo>): Harness {
 function renderDashboard(h: Harness, language?: 'en' | 'pt-BR') {
   return render(
     <TestProviders socketClient={h.client} language={language}>
-      <DashboardPage services={h.services} monitorServices={NO_MONITOR} />
+      <MemoryRouter>
+        <DashboardPage services={h.services} monitorServices={NO_MONITOR} processingServices={NO_PROCESSING} />
+      </MemoryRouter>
     </TestProviders>,
   );
 }
@@ -130,11 +146,11 @@ describe('Dashboard', () => {
     expect(tile('Operating system')).toHaveTextContent(/^Operating systemWindows$/);
   });
 
-  it('shows the two blocks that are not available as Not Implemented, with no field values', async () => {
+  it('shows the SDR block as Not Implemented, with no field values', async () => {
     const h = harness(() => Promise.resolve(SAMPLE));
     renderDashboard(h);
     await settle();
-    for (const title of ['SDR', 'Processing']) {
+    for (const title of ['SDR']) {
       const card = screen.getByRole('heading', { level: 2, name: title }).closest('section');
       expect(card).not.toBeNull();
       expect(within(card as HTMLElement).getByText('Not Implemented')).toHaveClass('badge', 'dashed');
@@ -151,7 +167,7 @@ describe('Dashboard', () => {
     const h = harness(() => (answers.shift() as () => Promise<SystemInfo>)());
     renderDashboard(h);
     // The general information card and the resources card are loading.
-    expect(screen.getAllByRole('status', { busy: true })).toHaveLength(2);
+    expect(screen.getAllByRole('status', { busy: true })).toHaveLength(3);
     await settle();
     expect(screen.getByText('The data could not be loaded')).toBeInTheDocument();
     expect(screen.getByText('Request ID: REQ-9')).toBeInTheDocument();
@@ -265,7 +281,7 @@ describe('Dashboard', () => {
     expect(tile('Estado do sistema')).toHaveTextContent('Running');
     expect(screen.getByText('Tempo de atividade')).toBeInTheDocument();
     expect(screen.getByText('Recursos do sistema')).toBeInTheDocument();
-    expect(screen.getAllByText('Not Implemented')).toHaveLength(2);
+    expect(screen.getAllByText('Not Implemented')).toHaveLength(1);
   });
 
   it('has texts for every key in both languages', () => {

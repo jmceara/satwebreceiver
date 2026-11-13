@@ -10,6 +10,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { GeneralInformation } from './GeneralInformation';
 import { NotImplementedBlock } from './NotImplementedBlock';
+import { ProcessingBlock, type ProcessingServices } from './ProcessingBlock';
 import { ResourcesBlock } from './ResourcesBlock';
 import type { MonitorServices } from './useMonitor';
 import { useSystemOverview, type DashboardServices } from './useSystemOverview';
@@ -19,15 +20,17 @@ const APPLICATION_MONITOR: MonitorServices = { api, socket };
 
 /**
  * The Dashboard: the general information block and the resources block (CPU, memory, temperature)
- * with the real data of the backend, and a block in the `Not Implemented` state for each kind of
+ * with the real data of the backend, the processing block, and a block in the `Not Implemented` state for each kind of
  * information that does not exist yet. Nothing is simulated.
  */
 export function DashboardPage({
   services = APPLICATION_SERVICES,
   monitorServices = APPLICATION_MONITOR,
+  processingServices = { pipelines: { api, socket }, monitor: monitorServices },
 }: {
   readonly services?: DashboardServices;
   readonly monitorServices?: MonitorServices;
+  readonly processingServices?: ProcessingServices;
 }) {
   const { t } = useI18n();
   const overview = useSystemOverview(services);
@@ -59,8 +62,13 @@ export function DashboardPage({
         </Card>
         <div className="dashboard-blocks">
           <NotImplementedBlock title={t('dashboard.sdrTitle')} text={t('dashboard.sdrText')} />
-          <NotImplementedBlock title={t('dashboard.processingTitle')} text={t('dashboard.processingText')} />
         </div>
+        <Card>
+          <CardHeader title={t('dashboard.processingTitle')} />
+          <CardBody>
+            <ProcessingBlock services={processingServices} />
+          </CardBody>
+        </Card>
       </div>
     </>
   );
