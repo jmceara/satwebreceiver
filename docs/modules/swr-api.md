@@ -228,7 +228,7 @@ composition root injects them (`ApiContext::with_recordings`). Start and stop ru
 |---|---|
 | `GET /api/v1/recordings` | `{recordings: [...], maxSizeMib, maxDurationSeconds, minFreeMib}`: every recording, newest first, each `{id, device, state, started, datatype, sampleRate, samples, bytes, losses, stopReason}`, and the default limits |
 | `POST /api/v1/recordings` | Body `{"device": "<device id>", "maxSizeMib"?: n, "maxDurationSeconds"?: n}` (unknown fields refused): `201` with the recording. Errors: the device's own (`device.not_connected`, …), `409 dsp.recording_busy`, `dsp.recording_limit`, `dsp.recording_low_space`, `400 dsp.recording_invalid_limit` |
-| `POST /api/v1/recordings/{id}/stop` | The recording, finalized; `404 dsp.recording_not_found` |
+| `POST /api/v1/recordings/{id}/stop` | The recording, finalized; `404 dsp.recording_not_found`; `503 dsp.recording_stop_timeout` when the writer did not finish within 10 s (the recording completes in the background and is listed afterwards; no summary is invented) |
 
 ### `GET /api/v1/system/platform`
 

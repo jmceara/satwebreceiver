@@ -17,6 +17,7 @@ pub const ERROR_CODES: &[&str] = &[
     "dsp.recording_low_space",
     "dsp.recording_invalid_limit",
     "dsp.recording_io",
+    "dsp.recording_stop_timeout",
 ];
 
 /// Errors of the Signal Processing Engine.
@@ -165,6 +166,7 @@ mod tests {
             crate::recording::RecordingError::TooMany { limit: 1 }.code(),
             crate::recording::RecordingError::NotFound.code(),
             crate::recording::RecordingError::LowSpace.code(),
+            crate::recording::RecordingError::StopTimedOut.code(),
             crate::recording::RecordingError::InvalidLimit { parameter: "x" }.code(),
             crate::recording::RecordingError::Io {
                 detail: String::new(),

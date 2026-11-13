@@ -151,14 +151,16 @@ fn pace(
     period: Duration,
     rate: f64,
     age: Option<Duration>,
-) -> u64 {
+) -> (u64, Duration) {
     let begun = Instant::now();
     let mut queued = 0;
+    let mut lag = Duration::ZERO;
     for n in 0..count {
         let due = begun + period * n as u32;
         if let Some(wait) = due.checked_duration_since(Instant::now()) {
             thread::sleep(wait);
         }
+        lag = lag.max(Instant::now().saturating_duration_since(due));
         let time = age.and_then(|a| Instant::now().checked_sub(a));
         let Some(block) = block(feed, n, rate, time) else {
             continue;
@@ -167,7 +169,25 @@ fn pace(
             queued += 1;
         }
     }
-    queued
+    (queued, lag)
+}
+
+/// Whether the run kept its schedule: no block was offered more than 20 ms after its due time.
+/// The nominal comparisons below need a run that was really paced as planned, whatever the
+/// machine did while it ran.
+fn on_schedule(lag: Duration) -> bool {
+    lag < Duration::from_millis(20)
+}
+
+/// Whether the pipeline took every block that was offered: the processing queue of the run dropped
+/// nothing. A pipeline whose threads a saturated machine schedules late falls behind a feeder that is
+/// on schedule, and then the rates and times it measures are those of the machine.
+fn kept_up(feed: &Feed) -> bool {
+    feed.queue
+        .lock()
+        .unwrap()
+        .clone()
+        .is_some_and(|queue| queue.stats().lost() == 0)
 }
 
 /// Every snapshot waiting in `subscription`.
@@ -196,6 +216,40 @@ fn median(mut values: Vec<f64>) -> f64 {
     assert!(!values.is_empty(), "no value");
     values.sort_by(f64::total_cmp);
     values[values.len() / 2]
+}
+
+/// Whether this machine is too loaded to schedule the injected real-time pattern. The pipelines
+/// hand each unit from thread to thread; on a saturated machine every handoff waits for the
+/// scheduler, so a block "every 10 ms" is not offered every 10 ms, a stage that sleeps 4 ms
+/// is not ready 4 ms later, and the nominal rates, times and fill levels these tests compare the
+/// measurements with are not what was injected. This measures what the pipelines depend on, the
+/// round trip of a message between two threads (the 75th percentile of forty, over 3 ms here,
+/// where an idle machine takes tens of microseconds): the comparison with the plan is skipped
+/// when it is slow, the invariants that hold at any speed (every block counted once, stages and
+/// links consistent, rates agreeing with the sample counts) are not. The arithmetic of the
+/// metrics is covered without a clock by the unit tests of the crate.
+fn saturated() -> bool {
+    let (to_echo, at_echo) = std::sync::mpsc::channel::<()>();
+    let (from_echo, at_caller) = std::sync::mpsc::channel::<()>();
+    let echo = thread::spawn(move || {
+        while at_echo.recv().is_ok() {
+            if from_echo.send(()).is_err() {
+                return;
+            }
+        }
+    });
+    let mut trips: Vec<Duration> = (0..40)
+        .map(|_| {
+            let begun = Instant::now();
+            to_echo.send(()).unwrap();
+            at_caller.recv().unwrap();
+            begun.elapsed()
+        })
+        .collect();
+    drop(to_echo);
+    let _ = echo.join();
+    trips.sort();
+    trips[30] > Duration::from_millis(3)
 }
 
 fn near(value: f64, expected: f64, tolerance: f64) -> bool {
@@ -270,6 +324,8 @@ fn throughput_and_processing_time_match_the_injected_rate_and_delay() {
     const PERIOD: Duration = Duration::from_millis(10);
     const DELAY: Duration = Duration::from_millis(4);
     const RATE: f64 = 102_400.0;
+    let _serial = support::serial();
+    let timed = !saturated();
     let feed = Feed::new(64);
     let bus = EventBus::new();
     let subscription = bus.subscribe(256);
@@ -282,28 +338,33 @@ fn throughput_and_processing_time_match_the_injected_rate_and_delay() {
     );
     start(&pipeline);
     let mut sender = feed.sender.lock().unwrap().take().unwrap();
-    let queued = pace(&mut sender, &feed, 300, PERIOD, RATE, None);
+    let (queued, lag) = pace(&mut sender, &feed, 300, PERIOD, RATE, None);
+    let timed = timed && on_schedule(lag);
     let snapshots = drain(&subscription);
     drop(sender);
     events.wait_ended(1);
+    let timed = timed && kept_up(&feed);
     let runs = windows(&snapshots);
     assert!(runs.len() >= 4, "{} windows", runs.len());
-    let of = |f: &dyn Fn(&RunMetrics) -> Option<f64>| median(runs.iter().filter_map(f).collect());
-    let units = of(&|r| stage(r, "second").units_in_per_second);
-    assert!(near(units, 100.0, 0.35), "units per second {units}");
-    let samples = of(&|r| stage(r, "convert").items_in_per_second);
-    assert!(near(samples, RATE, 0.35), "samples per second {samples}");
-    let input = of(&|r| r.input_samples_per_second);
-    assert!(near(input, RATE, 0.35), "input samples per second {input}");
-    let ratio = of(&|r| r.processing_ratio);
-    assert!(near(ratio, 1.0, 0.35), "processing ratio {ratio}");
-    let mean = of(&|r| stage(r, "second").batch_time_mean.map(|d| d.as_secs_f64()));
-    assert!(
-        mean >= DELAY.as_secs_f64() && mean <= DELAY.as_secs_f64() + 0.025,
-        "time per batch {mean}"
-    );
-    let busy = of(&|r| stage(r, "second").busy_percent);
-    assert!((20.0..=80.0).contains(&busy), "busy {busy} %");
+    if timed {
+        let of =
+            |f: &dyn Fn(&RunMetrics) -> Option<f64>| median(runs.iter().filter_map(f).collect());
+        let units = of(&|r| stage(r, "second").units_in_per_second);
+        assert!(near(units, 100.0, 0.35), "units per second {units}");
+        let samples = of(&|r| stage(r, "convert").items_in_per_second);
+        assert!(near(samples, RATE, 0.35), "samples per second {samples}");
+        let input = of(&|r| r.input_samples_per_second);
+        assert!(near(input, RATE, 0.35), "input samples per second {input}");
+        let ratio = of(&|r| r.processing_ratio);
+        assert!(near(ratio, 1.0, 0.35), "processing ratio {ratio}");
+        let mean = of(&|r| stage(r, "second").batch_time_mean.map(|d| d.as_secs_f64()));
+        assert!(
+            mean >= DELAY.as_secs_f64() && mean <= DELAY.as_secs_f64() + 0.025,
+            "time per batch {mean}"
+        );
+        let busy = of(&|r| stage(r, "second").busy_percent);
+        assert!((20.0..=80.0).contains(&busy), "busy {busy} %");
+    }
     for run in &runs {
         let second = stage(run, "second");
         let max = second.batch_time_max.unwrap();
@@ -312,7 +373,9 @@ fn throughput_and_processing_time_match_the_injected_rate_and_delay() {
             "{second:?}"
         );
         let convert = stage(run, "convert");
-        assert!(convert.batch_time_mean.unwrap() < second.batch_time_mean.unwrap());
+        if timed {
+            assert!(convert.batch_time_mean.unwrap() < second.batch_time_mean.unwrap());
+        }
         assert_eq!(convert.items_in_unit, Some("samples"));
         assert_eq!(second.items_out_unit, Some("samples"));
         assert_eq!(run.sample_rate, Some(RATE));
@@ -353,6 +416,8 @@ fn a_slow_stage_fills_its_link_and_holds_the_producer() {
     // The second stage takes 10 ms per unit while blocks are offered every millisecond: its
     // input link stays full and the first unit spends most of its time held by backpressure.
     const LINK: u32 = 3;
+    let _serial = support::serial();
+    let timed = !saturated();
     let feed = Feed::new(64);
     let bus = EventBus::new();
     let subscription = bus.subscribe(256);
@@ -365,7 +430,7 @@ fn a_slow_stage_fills_its_link_and_holds_the_producer() {
     );
     start(&pipeline);
     let mut sender = feed.sender.lock().unwrap().take().unwrap();
-    let _ = pace(
+    let (_, lag) = pace(
         &mut sender,
         &feed,
         1_500,
@@ -373,41 +438,48 @@ fn a_slow_stage_fills_its_link_and_holds_the_producer() {
         2e6,
         None,
     );
+    let timed = timed && on_schedule(lag);
     let snapshots = drain(&subscription);
     drop(sender);
     events.wait_ended(1);
     let runs = windows(&snapshots);
     assert!(runs.len() >= 4, "{} windows", runs.len());
-    let held = median(
-        runs.iter()
-            .filter_map(|r| r.links[0].held_percent)
-            .collect(),
-    );
-    assert!(held > 50.0, "producer held {held} % of the time");
-    let busy = median(
-        runs.iter()
-            .filter_map(|r| stage(r, "second").busy_percent)
-            .collect(),
-    );
-    assert!(busy > 70.0, "slow stage busy {busy} %");
+    if timed {
+        let held = median(
+            runs.iter()
+                .filter_map(|r| r.links[0].held_percent)
+                .collect(),
+        );
+        assert!(held > 50.0, "producer held {held} % of the time");
+        let busy = median(
+            runs.iter()
+                .filter_map(|r| stage(r, "second").busy_percent)
+                .collect(),
+        );
+        assert!(busy > 70.0, "slow stage busy {busy} %");
+    }
     for run in &runs {
         let link = &run.links[0];
         assert_eq!(link.capacity, LINK as usize);
         assert!(link.occupancy <= link.capacity, "{link:?}");
-        assert_eq!(link.high_water, LINK as usize, "{link:?}");
-        // The processing rate cannot follow a block per millisecond.
-        assert!(
-            run.processing_ratio.unwrap() < 0.5,
-            "{:?}",
-            run.processing_ratio
-        );
+        if timed {
+            assert_eq!(link.high_water, LINK as usize, "{link:?}");
+            // The processing rate cannot follow a block per millisecond.
+            assert!(
+                run.processing_ratio.unwrap() < 0.5,
+                "{:?}",
+                run.processing_ratio
+            );
+        }
     }
     let last = pipeline.controller().metrics().run.unwrap();
-    assert!(
-        last.links[0].held > Duration::from_millis(500),
-        "{:?}",
-        last.links[0]
-    );
+    if timed {
+        assert!(
+            last.links[0].held > Duration::from_millis(500),
+            "{:?}",
+            last.links[0]
+        );
+    }
     pipeline.shutdown(TIMEOUT).unwrap();
 }
 
@@ -416,6 +488,8 @@ fn end_to_end_latency_follows_the_acquisition_time() {
     // Each block is acquired 100 ms before it is offered; the chain adds about 2 ms. The blocks
     // declare twice the rate they are offered at: the processing ratio is about 0.5.
     const AGE: Duration = Duration::from_millis(100);
+    let _serial = support::serial();
+    let timed = !saturated();
     let feed = Feed::new(64);
     let bus = EventBus::new();
     let subscription = bus.subscribe(256);
@@ -429,7 +503,7 @@ fn end_to_end_latency_follows_the_acquisition_time() {
     start(&pipeline);
     let mut sender = feed.sender.lock().unwrap().take().unwrap();
     let begun = SystemTime::now();
-    let _ = pace(
+    let (_, lag) = pace(
         &mut sender,
         &feed,
         200,
@@ -437,22 +511,30 @@ fn end_to_end_latency_follows_the_acquisition_time() {
         204_800.0,
         Some(AGE),
     );
+    let timed = timed && on_schedule(lag);
     let snapshots = drain(&subscription);
     drop(sender);
     events.wait_ended(1);
+    let timed = timed && kept_up(&feed);
     let runs = windows(&snapshots);
     assert!(runs.len() >= 4, "{} windows", runs.len());
-    let ratio = median(runs.iter().filter_map(|r| r.processing_ratio).collect());
-    assert!(near(ratio, 0.5, 0.35), "processing ratio {ratio}");
+    // The ratio is the input sample rate over the declared rate, at any speed.
+    for run in &runs {
+        if let (Some(ratio), Some(input)) = (run.processing_ratio, run.input_samples_per_second) {
+            assert!(near(ratio, input / 204_800.0, 0.01), "{ratio} {input}");
+        }
+    }
     let mean = median(
         runs.iter()
             .filter_map(|r| r.latency.map(|l| l.mean.as_secs_f64()))
             .collect(),
     );
-    assert!(
-        (AGE.as_secs_f64()..AGE.as_secs_f64() + 0.15).contains(&mean),
-        "latency {mean}"
-    );
+    assert!(mean >= AGE.as_secs_f64(), "latency {mean}");
+    if timed {
+        let ratio = median(runs.iter().filter_map(|r| r.processing_ratio).collect());
+        assert!(near(ratio, 0.5, 0.35), "processing ratio {ratio}");
+        assert!(mean < AGE.as_secs_f64() + 0.15, "latency {mean}");
+    }
     for run in &runs {
         let latency = run.latency.unwrap();
         assert!(latency.count > 0);
@@ -469,6 +551,7 @@ fn end_to_end_latency_follows_the_acquisition_time() {
 
 #[test]
 fn a_value_that_does_not_exist_is_absent_not_zero() {
+    let _serial = support::serial();
     let feed = Feed::new(64);
     let bus = EventBus::new();
     let subscription = bus.subscribe(64);
@@ -530,6 +613,7 @@ fn a_value_that_does_not_exist_is_absent_not_zero() {
 
 #[test]
 fn counters_reset_at_each_start_and_the_reset_is_visible() {
+    let _serial = support::serial();
     let feed = Feed::new(64);
     let bus = EventBus::new();
     let (pipeline, events) = spawn(
@@ -563,6 +647,7 @@ fn counters_reset_at_each_start_and_the_reset_is_visible() {
 
 #[test]
 fn data_errors_reach_the_snapshot() {
+    let _serial = support::serial();
     let control = Arc::new(FaultControl::default());
     control.data_error_every.store(2, Ordering::Relaxed);
     let hostile = Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -595,6 +680,7 @@ fn data_errors_reach_the_snapshot() {
 fn snapshots_follow_the_interval_and_stretch_under_load() {
     const INTERVAL: Duration = Duration::from_millis(100);
     const SLACK: Duration = Duration::from_millis(5);
+    let _serial = support::serial();
     let mut load = DegradationController::new(DegradationThresholds {
         elevated: 50,
         high: 70,
@@ -662,6 +748,7 @@ fn snapshots_follow_the_interval_and_stretch_under_load() {
 
 #[test]
 fn collection_can_be_turned_off() {
+    let _serial = support::serial();
     let feed = Feed::new(64);
     let bus = EventBus::new();
     let mut options = options(Duration::from_millis(50), &bus);

@@ -220,6 +220,13 @@ pub enum RecordingError {
         /// Name of the parameter.
         parameter: &'static str,
     },
+    /// The writer did not finish within [`STOP_TIMEOUT`] of the stop request (a saturated or
+    /// stalled machine). The stop was requested and the writer finishes the files by itself: the
+    /// recording is listed with its final state once it does. No summary is invented for it.
+    #[error(
+        "the recording did not finish within the stop time limit; it finishes in the background"
+    )]
+    StopTimedOut,
     /// The recordings directory or a file could not be written.
     #[error("the recording files could not be written")]
     Io {
@@ -238,6 +245,7 @@ impl RecordingError {
             Self::TooMany { .. } => "dsp.recording_limit",
             Self::NotFound => "dsp.recording_not_found",
             Self::LowSpace => "dsp.recording_low_space",
+            Self::StopTimedOut => "dsp.recording_stop_timeout",
             Self::InvalidLimit { .. } => "dsp.recording_invalid_limit",
             Self::Io { .. } => "dsp.recording_io",
         }
@@ -251,6 +259,7 @@ impl RecordingError {
             Self::AlreadyRecording => ErrorClass::Conflict,
             Self::TooMany { .. } | Self::LowSpace => ErrorClass::ResourceLimitExceeded,
             Self::NotFound => ErrorClass::NotFound,
+            Self::StopTimedOut => ErrorClass::TemporarilyUnavailable,
             Self::InvalidLimit { .. } => ErrorClass::InvalidInput,
             Self::Io { .. } => ErrorClass::Internal,
         }
@@ -302,6 +311,8 @@ struct Inner {
     active: Mutex<HashMap<String, Active>>,
     counter: AtomicU64,
     latency: Arc<LatencyHistogram>,
+    /// How long `stop` waits for a writer, in milliseconds ([`STOP_TIMEOUT`] unless changed).
+    stop_timeout_ms: AtomicU64,
 }
 
 /// The recordings of the application. Cloning shares it.
@@ -343,8 +354,20 @@ impl Recordings {
                 active: Mutex::new(HashMap::new()),
                 counter: AtomicU64::new(0),
                 latency: Arc::new(LatencyHistogram::default()),
+                stop_timeout_ms: AtomicU64::new(
+                    u64::try_from(STOP_TIMEOUT.as_millis()).unwrap_or(u64::MAX),
+                ),
             }),
         }
+    }
+
+    /// Changes how long [`Recordings::stop`] waits for a writer to finish ([`STOP_TIMEOUT`] by
+    /// default): for tests that need the wait to end at once.
+    pub fn set_stop_timeout(&self, timeout: Duration) {
+        self.inner.stop_timeout_ms.store(
+            u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX),
+            Ordering::Relaxed,
+        );
     }
 
     /// The directory of the recordings.
@@ -468,7 +491,7 @@ impl Recordings {
         let active = lock(&self.inner.active)
             .remove(id)
             .ok_or(RecordingError::NotFound)?;
-        Ok(self.finish(id, &active))
+        self.finish(id, &active)
     }
 
     /// Stops every recording (application shutdown).
@@ -476,14 +499,22 @@ impl Recordings {
         let all: Vec<(String, Active)> = lock(&self.inner.active).drain().collect();
         for (id, active) in all {
             active.shutdown.store(true, Ordering::Release);
+            // At shutdown a writer that does not finish in time is left to the process's end.
             let _ = self.finish(&id, &active);
         }
     }
 
-    fn finish(&self, id: &str, active: &Active) -> RecordingSummary {
+    /// Stops the writer and reads the finished recording. A writer that does not end within
+    /// [`STOP_TIMEOUT`] is reported as such: its sidecar still says `recording` and its counters
+    /// are not final, so a summary made of them (state `incomplete`, no samples) would say that
+    /// the recording is lost when it is only late.
+    fn finish(&self, id: &str, active: &Active) -> Result<RecordingSummary, RecordingError> {
         active.handle.stop();
-        let _ = active.handle.join_timeout(STOP_TIMEOUT);
-        summary_of(&self.inner.dir, id).unwrap_or_else(|| active_summary(id, active))
+        let wait = Duration::from_millis(self.inner.stop_timeout_ms.load(Ordering::Relaxed));
+        if active.handle.join_timeout(wait).is_none() {
+            return Err(RecordingError::StopTimedOut);
+        }
+        Ok(summary_of(&self.inner.dir, id).unwrap_or_else(|| active_summary(id, active)))
     }
 
     /// Forgets the recordings whose writer ended by itself (a limit, the device released).

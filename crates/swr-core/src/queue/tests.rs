@@ -194,8 +194,11 @@ fn a_producer_waiting_for_room_is_woken_by_a_pop_and_by_a_close() {
     let start = Instant::now();
     assert_eq!(tx.wait_room(Duration::from_millis(30)), Room::Timeout);
     assert!(start.elapsed() >= Duration::from_millis(30));
+    let waiting = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let signal = std::sync::Arc::clone(&waiting);
     let producer = thread::spawn(move || {
         // Wait without a deadline that matters: a pop must wake this thread.
+        signal.store(true, std::sync::atomic::Ordering::SeqCst);
         let first = tx.wait_room(Duration::from_secs(10));
         let pushed = tx.push(3);
         let woken_at = Instant::now();
@@ -203,10 +206,21 @@ fn a_producer_waiting_for_room_is_woken_by_a_pop_and_by_a_close() {
         let second = tx.wait_room(Duration::from_secs(10));
         (first, pushed, second, woken_at, Instant::now())
     });
+    // Conditions, not times: the producer thread is started (and had a moment to block), the pop
+    // happens, the producer pushed its item (the queue is full again), and only then the close.
+    // On a saturated machine the producer can be scheduled far later than any fixed sleep, and a
+    // close that came first would end its first wait.
+    while !waiting.load(std::sync::atomic::Ordering::SeqCst) {
+        thread::sleep(Duration::from_millis(1));
+    }
     thread::sleep(Duration::from_millis(50));
     let popped_at = Instant::now();
     assert_eq!(rx.try_pop().unwrap().item, 1);
-    thread::sleep(Duration::from_millis(50));
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while rx.stats().len < 2 {
+        assert!(Instant::now() < deadline, "the pop never woke the producer");
+        thread::sleep(Duration::from_millis(1));
+    }
     let closed_at = Instant::now();
     rx.close();
     let (first, pushed, second, woken_at, ended) = producer.join().unwrap();

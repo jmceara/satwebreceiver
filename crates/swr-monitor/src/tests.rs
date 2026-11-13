@@ -441,7 +441,10 @@ fn runtime() -> tokio::runtime::Runtime {
 #[test]
 fn the_service_samples_at_the_interval_of_each_group_and_stops() {
     let runtime = runtime();
-    let monitor = Monitor::new(settings(20));
+    // An interval far longer than the lateness of a loaded machine: a service woken late samples
+    // every group that is due at once, and at 20 ms the slow group (120 ms) is due at every wake,
+    // so the ratio of the two counts would measure the machine and not the service.
+    let monitor = Monitor::new(settings(200));
     let (fast, fast_count) = counting("fast", "test.fast", IntervalGroup::Fast);
     let (slow, slow_count) = counting("slow", "test.slow", IntervalGroup::Slow);
     monitor.register(fast).unwrap();
@@ -467,7 +470,7 @@ fn the_service_samples_at_the_interval_of_each_group_and_stops() {
 
     let fast = fast_count.load(Ordering::SeqCst);
     let slow = slow_count.load(Ordering::SeqCst);
-    // Fast: every 20 ms; slow: every 120 ms. The first sample is taken at once.
+    // Fast: every 200 ms; slow: every 1.2 s. The first sample is taken at once.
     assert!(fast >= 5, "fast sampled {fast} times");
     assert!(slow >= 2, "slow sampled {slow} times");
     assert!(

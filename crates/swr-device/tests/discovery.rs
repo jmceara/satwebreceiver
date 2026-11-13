@@ -327,19 +327,21 @@ fn present_without_permission_is_distinct_from_absent() {
 fn a_slow_driver_is_abandoned_at_the_time_limit_and_never_enumerated_twice_at_once() {
     let slow = Bench::with(vec![unit(DriverId::RtlSdr, Some("S"), "usb:1")]);
     // The delay outlasts the limit by far, so that only a scan that really gave up in time can
-    // return before it ends, however loaded the machine is.
-    *slow.delay.lock().unwrap() = Duration::from_secs(8);
+    // return before it ends, however loaded the machine is. The limit itself is wide enough for
+    // the fast driver's worker thread to be scheduled and answer on a saturated machine: a limit
+    // of a few hundred milliseconds made that thread late, and the fast unit was abandoned too.
+    *slow.delay.lock().unwrap() = Duration::from_secs(12);
     let fast = Bench::with(vec![unit(DriverId::Airspy, Some("F"), "usb:2")]);
     let (manager, _events) = manager_with(
         vec![slow.source(DriverId::RtlSdr), fast.source(DriverId::Airspy)],
         DiscoverySettings {
-            scan_timeout: Duration::from_millis(400),
+            scan_timeout: Duration::from_secs(3),
             ..settings()
         },
     );
     let started = Instant::now();
     manager.scan_now();
-    assert!(started.elapsed() < Duration::from_secs(6));
+    assert!(started.elapsed() < Duration::from_secs(10));
     let list = manager.list();
     assert_eq!(ids(&manager), ["airspy:sn:F"]);
     let state = &list.driver(DriverId::RtlSdr).unwrap().state;

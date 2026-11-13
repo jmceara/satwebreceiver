@@ -131,6 +131,45 @@ equipment, platform, date and result in `docs/hardware/`.
 - For GOES HRIT, compare against reference results using: IQ files, known packets, LRIT/HRIT files,
   reconstructed images, error cases and incomplete transmissions.
 
+## Tests under load
+
+A test that fails on a saturated machine has a cause in the test or in the product; it is found and
+fixed, never classified as intermittent. The check (task 199): start 16 busy-loop processes on an
+8-core machine (twice the cores), run `cargo test --workspace --no-fail-fast` three times in a row, stop
+the loops. Run it with nothing else running; three consecutive rounds without a failure are the goal,
+and `cargo fmt --check` and `cargo clippy --workspace --all-targets` stay clean. On Windows the loops
+are `powershell -NoProfile -Command "while($true){}"` processes.
+
+What the rounds found, as rules for new tests:
+
+- **Wait for a condition, never for a time, and for a count the machine can reach.** A test that sleeps
+  600 ms and then expects 100 offers of a 1 ms feeder measures the scheduler. Wait until the count is
+  reached (`Feeding::wait_offers` in `swr-pipeline/tests/errors.rs`).
+- **Serialize tests that run threaded pipelines in one binary** (`support::serial()`). A pipeline hands
+  each unit from thread to thread; on a saturated machine every handoff waits for the scheduler, and
+  several pipelines at once, each with its feeder and supervisor, slow each other by far more than their
+  share (conditions that took 4 s alone did not happen in 120 s).
+- **A mock clock must not run faster than the product's real-time limits.** A mock clock that jumps ten
+  seconds per window turned a descheduled stage into a "stalled" one; such a test sets the limit it does
+  not measure out of the way.
+- **Compare the measurement with what happened, not with the plan.** The rate, time and fill-level
+  assertions of `swr-pipeline/tests/metrics.rs` compare with the injected real-time pattern, which a
+  saturated machine cannot deliver; they run when a thread round trip is fast (`saturated()`), the feeder kept
+  its schedule and the processing queue dropped nothing, and the
+  invariants that hold at any speed (counts, consistency of ratio and rate) always run.
+- **Do not let a warning condition of the product enter an order test.** The history of transitions in
+  `states.rs` is checked with the no-input and drop thresholds out of reach; the lock condition is the
+  only one wanted.
+- **A limit that is wide enough on an idle machine is not a limit.** The scan time limit of the discovery
+  test is three seconds, wide enough for the fast driver's thread to answer on a saturated machine.
+- **A lowered-priority thread can wait very long.** The IQ writer runs at a lowered priority; `stop`
+  waits at most `STOP_TIMEOUT` (10 s) and then answers `dsp.recording_stop_timeout`
+  ([swr-dsp.md](../modules/swr-dsp.md#errors)) instead of a summary with no samples. The recording tests
+  set the wait to their guard (`Recordings::set_stop_timeout`): they check what a stop produces, and one
+  test checks the timeout.
+- **Make the interval longer than the lateness.** The monitor service test samples every 200 ms (slow
+  group 1.2 s), not every 20 ms: a late wake samples every group that is due at once.
+
 ## Continuous integration
 
 Platform: GitHub Actions. Checks: formatting, lint, build, unit tests, applicable integration tests,

@@ -716,6 +716,61 @@ fn after_an_unexpected_loss_the_state_is_unknown_and_the_stored_choice_is_applie
 }
 
 #[test]
+fn the_bias_tee_state_is_current_when_the_reconnection_is_announced() {
+    // A reader that acts on the first sign of the reconnection (the attempt, or the state change
+    // to connected) must find the read-back state of the reconnected unit, never the unknown
+    // state of the lost one: the status is refreshed before either is published. A reader as fast
+    // as the worker, on a saturated machine, is what used to see `Unknown` here.
+    capture_logs();
+    let (installed, id) = unit("bias-announce", Profile::Full);
+    let (_config, store) = store();
+    let rig = rig(DriverSource::registry(), Some(store));
+    rig.manager.connect(&id).unwrap();
+    rig.manager.configure(&id, &full(false)).unwrap();
+    rig.manager.set_bias_tee(&id, true).unwrap();
+    rig.manager.start_stream(&id).unwrap();
+    rig.lose(&installed, &id);
+    assert_eq!(rig.bias(&id).reading, BiasTeeReading::Unknown);
+
+    installed.faults().clear();
+    let deadline = Instant::now() + WAIT;
+    let mut announced = false;
+    while !announced {
+        assert!(Instant::now() < deadline, "the reconnection never happened");
+        rig.clock.advance(Duration::from_secs(1));
+        let until = Instant::now() + Duration::from_millis(20);
+        while Instant::now() < until && !announced {
+            match rig.events.try_recv() {
+                Some(delivery) => {
+                    announced = match &delivery.event {
+                        ConnectionEvent::ReconnectAttempt {
+                            id: i,
+                            failure: None,
+                            ..
+                        } => i == &id,
+                        ConnectionEvent::StateChanged { id: i, current, .. } => {
+                            i == &id
+                                && matches!(
+                                    current.lifecycle,
+                                    Lifecycle::Connected | Lifecycle::Streaming
+                                )
+                        }
+                        _ => false,
+                    };
+                    if announced {
+                        // Read at once, in the thread that received the announcement.
+                        assert_eq!(rig.bias(&id).reading, read_back(true));
+                    }
+                }
+                None => thread::sleep(Duration::from_millis(1)),
+            }
+        }
+    }
+    rig.manager.shutdown(WAIT);
+    simulated::uninstall(installed.descriptor());
+}
+
+#[test]
 fn a_device_lost_without_reconnection_reports_an_unknown_state() {
     capture_logs();
     let (installed, id) = unit("bias-lost", Profile::Full);

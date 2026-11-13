@@ -1694,6 +1694,10 @@ impl Worker {
         }
         self.entry = entry;
         self.device = Some(device);
+        // The Bias-T status is current before anything announces the reconnection: the attempt
+        // event and the state change are published after `reopen` returns, and a reader that acts
+        // on either must not still find the status of the lost device (unknown).
+        self.refresh_bias();
         Ok(())
     }
 

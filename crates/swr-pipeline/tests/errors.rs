@@ -161,9 +161,15 @@ fn options(clock: Option<&ManualClock>) -> SupervisorOptions {
 /// The "acquisition": offers a block every `interval` until `stop` is set (a block the pool
 /// cannot give is lost, as acquisition counts it); returns the offers made and the longest time
 /// one took (it must never wait for the pipeline).
-fn feeder(feed: &Feed, interval: Duration, stop: &Arc<AtomicBool>) -> JoinHandle<(u64, Duration)> {
+fn feeder(
+    feed: &Feed,
+    interval: Duration,
+    stop: &Arc<AtomicBool>,
+    count: &Arc<AtomicU64>,
+) -> JoinHandle<(u64, Duration)> {
     let feed = feed.clone();
     let stop = Arc::clone(stop);
+    let count = Arc::clone(count);
     thread::spawn(move || {
         let mut n = 0;
         let mut offers = 0;
@@ -178,6 +184,7 @@ fn feeder(feed: &Feed, interval: Duration, stop: &Arc<AtomicBool>) -> JoinHandle
                 n += 1;
             }
             offers += 1;
+            count.store(offers, Ordering::Relaxed);
             thread::sleep(interval);
         }
         (offers, longest)
@@ -186,14 +193,28 @@ fn feeder(feed: &Feed, interval: Duration, stop: &Arc<AtomicBool>) -> JoinHandle
 
 struct Feeding {
     stop: Arc<AtomicBool>,
+    offers: Arc<AtomicU64>,
     handle: Option<JoinHandle<(u64, Duration)>>,
 }
 
 impl Feeding {
     fn start(feed: &Feed) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
-        let handle = Some(feeder(feed, Duration::from_millis(1), &stop));
-        Self { stop, handle }
+        let offers = Arc::new(AtomicU64::new(0));
+        let handle = Some(feeder(feed, Duration::from_millis(1), &stop, &offers));
+        Self {
+            stop,
+            offers,
+            handle,
+        }
+    }
+
+    /// Waits until the acquisition made `n` offers: how many a loaded machine manages in a given
+    /// time is not the property under test, so the tests wait for the count, not for the time.
+    fn wait_offers(&self, n: u64) {
+        wait_for("offers of the acquisition", || {
+            self.offers.load(Ordering::Relaxed) >= n
+        });
     }
 
     /// Stops feeding; the blocks offered and the longest push.
@@ -251,6 +272,7 @@ fn never_failed(rig: &Rig) {
 
 #[test]
 fn data_errors_are_counters_and_only_a_sustained_rate_warns() {
+    let _serial = support::serial();
     let rig = rig(options(None));
     // One unit in ten invalid: counted, no state change.
     rig.control.data_error_every.store(10, Ordering::Relaxed);
@@ -284,6 +306,7 @@ fn data_errors_are_counters_and_only_a_sustained_rate_warns() {
 
 #[test]
 fn a_recoverable_failure_resets_the_stage_and_the_pipeline_continues() {
+    let _serial = support::serial();
     let rig = rig(options(None));
     rig.control.recoverable_every.store(7, Ordering::Relaxed);
     start(&rig);
@@ -313,6 +336,7 @@ fn a_recoverable_failure_resets_the_stage_and_the_pipeline_continues() {
 
 #[test]
 fn a_fatal_failure_recovers_with_bounded_attempts_and_increasing_delays() {
+    let _serial = support::serial();
     let clock = ManualClock::new();
     let rig = rig(options(Some(&clock)));
     // Every run fails at its fifth unit.
@@ -382,6 +406,7 @@ fn a_fatal_failure_recovers_with_bounded_attempts_and_increasing_delays() {
 
 #[test]
 fn a_recovery_that_succeeds_returns_to_running_and_resets_the_attempts() {
+    let _serial = support::serial();
     let clock = ManualClock::new();
     let rig = rig(options(Some(&clock)));
     start(&rig);
@@ -423,6 +448,7 @@ fn a_recovery_that_succeeds_returns_to_running_and_resets_the_attempts() {
 
 #[test]
 fn a_panic_is_contained_as_a_fatal_failure_and_the_stages_are_kept() {
+    let _serial = support::serial();
     let clock = ManualClock::new();
     let rig = rig(options(Some(&clock)));
     rig.control.panic_after.store(3, Ordering::Relaxed);
@@ -453,6 +479,7 @@ fn a_panic_is_contained_as_a_fatal_failure_and_the_stages_are_kept() {
 
 #[test]
 fn a_stalled_stage_is_abandoned_and_the_instance_is_in_error() {
+    let _serial = support::serial();
     let rig = rig(options(None));
     start(&rig);
     let feeding = Feeding::start(&rig.feed);
@@ -480,14 +507,15 @@ fn a_stalled_stage_is_abandoned_and_the_instance_is_in_error() {
         controller.execute_blocking(Command::Start, TIMEOUT).is_ok()
     });
     wait_state(&rig, "running again", |s| *s == State::Running);
-    let (offered, longest) = feeding.end();
-    assert!(offered > 100);
+    feeding.wait_offers(100);
+    let (_, longest) = feeding.end();
     assert!(longest < BLOCKED, "{longest:?}");
     assert_eq!(controller.refused_transitions(), 0);
 }
 
 #[test]
 fn a_refusing_sink_holds_the_pipeline_and_warns() {
+    let _serial = support::serial();
     let sink = RefusingSink::default();
     let control = Arc::new(FaultControl::default());
     let rig = rig_with(
@@ -532,25 +560,33 @@ fn a_refusing_sink_holds_the_pipeline_and_warns() {
 
 #[test]
 fn a_burst_of_identical_errors_gives_a_bounded_number_of_notices() {
+    let _serial = support::serial();
     let clock = ManualClock::new();
     let bus = EventBus::new();
     let notices = bus.subscribe(1024);
     let mut options = options(Some(&clock));
     options.errors = Some(bus);
     options.recovery.summary_interval = Duration::from_secs(60);
+    // The mock clock jumps ten seconds per window, far more than `stall_after`: a unit that is
+    // merely descheduled on a loaded machine for the time of one window would be taken for a
+    // stalled stage and abandoned. Stalls are not what this test measures.
+    options.recovery.stall_after = Duration::from_secs(1 << 32);
     let rig = rig(options);
-    // Every unit fails and is recovered: hundreds of identical errors.
+    // Every unit fails and is recovered: dozens of identical errors, far more than the notices.
     rig.control.recoverable_every.store(1, Ordering::Relaxed);
     start(&rig);
     let feeding = Feeding::start(&rig.feed);
-    // Ten minutes of the mock clock in 600 windows.
-    for _ in 0..60 {
+    // The mock clock runs in windows of ten seconds until the errors are in: how many units a
+    // saturated machine processes per window is not the property under test, and the clock must
+    // keep moving while it waits (a stopped clock holds the summaries, and the count it waits
+    // for may come after the last window). At least ten minutes pass.
+    let controller = rig.pipeline.controller();
+    let mut windows: u64 = 0;
+    wait_for("many errors", || {
         thread::sleep(Duration::from_millis(5));
         clock.advance(Duration::from_secs(10));
-    }
-    let controller = rig.pipeline.controller();
-    wait_for("many errors", || {
-        controller.errors().stages[1].recoverable > 300
+        windows += 1;
+        windows >= 60 && controller.errors().stages[1].recoverable > 60
     });
     drop(feeding);
     // Let the last window be observed.
@@ -574,9 +610,11 @@ fn a_burst_of_identical_errors_gives_a_bounded_number_of_notices() {
             }
         }
     }
-    // One first occurrence, then at most one summary per minute of the clock.
+    // One first occurrence, then at most one summary per minute of the clock that passed (the
+    // last window may be observed after the loop).
     assert_eq!(firsts, 1);
-    assert!(summaries <= 11, "{summaries}");
+    let minutes = windows / 6;
+    assert!(summaries <= minutes + 1, "{summaries} in {minutes} minutes");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -585,6 +623,7 @@ fn a_burst_of_identical_errors_gives_a_bounded_number_of_notices() {
 #[test]
 fn no_failure_mode_blocks_the_acquisition() {
     type Arm = fn(&FaultControl);
+    let _serial = support::serial();
     let modes: [(&str, Arm); 5] = [
         ("fatal", |c| c.fatal_after.store(20, Ordering::Relaxed)),
         ("panic", |c| c.panic_after.store(20, Ordering::Relaxed)),
@@ -600,11 +639,13 @@ fn no_failure_mode_blocks_the_acquisition() {
         start(&rig);
         let feeding = Feeding::start(&rig.feed);
         thread::sleep(Duration::from_millis(600));
+        // A block every millisecond or so (the timer granularity of the system), whatever the
+        // pipeline does: the count of offers is waited for, not assumed for the 600 ms, so that a
+        // saturated machine that schedules the acquisition rarely is not a failure.
+        feeding.wait_offers(100);
         rig.control.stall.store(false, Ordering::Relaxed);
         let (offered, longest) = feeding.end();
-        // A block every millisecond or so (the timer granularity of the system), whatever the
-        // pipeline does.
-        assert!(offered > 100, "{name}: {offered}");
+        assert!(offered >= 100, "{name}: {offered}");
         assert!(longest < BLOCKED, "{name}: {longest:?}");
         // The supervisor still answers.
         let answer = rig.pipeline.controller().execute_blocking(
@@ -651,6 +692,7 @@ proptest! {
             1..40,
         )
     ) {
+        let _serial = support::serial();
         let control = Arc::new(FaultControl::default());
         let hostile = Arc::new(AtomicU64::new(0));
         let registry = fault_registry(&control, &hostile);

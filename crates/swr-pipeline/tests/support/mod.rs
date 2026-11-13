@@ -48,6 +48,17 @@ pub fn platform() -> Platform {
     )
 }
 
+/// Serializes the tests of one binary that run pipelines on worker threads. A pipeline hands
+/// each unit from thread to thread, and on a saturated machine every handoff waits for the
+/// scheduler: several pipelines at once, each with its feeder and supervisor, slow each other down
+/// by far more than their share and conditions the tests wait for take minutes. One pipeline at a
+/// time keeps the time a test needs proportional to the machine's load, never worse.
+pub fn serial() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Waits until `condition` holds; panics after [`PATIENCE`].
 pub fn wait_for(what: &str, mut condition: impl FnMut() -> bool) {
     let deadline = Instant::now() + PATIENCE;

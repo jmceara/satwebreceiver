@@ -73,6 +73,7 @@ fn state_of(kind: StateKind) -> State {
 
 #[test]
 fn the_eight_names_match_the_standard_list_character_by_character() {
+    let _serial = support::serial();
     let expected = [
         "Available",
         "Initializing",
@@ -130,6 +131,7 @@ fn documented() -> BTreeMap<StateKind, Vec<StateKind>> {
 
 #[test]
 fn every_allowed_and_every_forbidden_transition_follows_the_table() {
+    let _serial = support::serial();
     let table = documented();
     for from in StateKind::ALL {
         for to in StateKind::ALL {
@@ -141,6 +143,7 @@ fn every_allowed_and_every_forbidden_transition_follows_the_table() {
 
 #[test]
 fn the_pipeline_state_is_the_most_severe_with_the_stage_named() {
+    let _serial = support::serial();
     let order = [
         StateKind::Available,
         StateKind::Stopped,
@@ -233,6 +236,17 @@ fn spawn(
     events: Option<EventBus<Transition>>,
     threads: &ThreadManager,
 ) -> Pipeline {
+    spawn_with(graph, registry, feed, events, threads, fast())
+}
+
+fn spawn_with(
+    graph: &PipelineGraph,
+    registry: &StageRegistry,
+    feed: &Feed,
+    events: Option<EventBus<Transition>>,
+    threads: &ThreadManager,
+    states: StatePolicy,
+) -> Pipeline {
     let platform = platform();
     let plan = ExecutionPlan::new(
         graph,
@@ -252,7 +266,7 @@ fn spawn(
         },
         threads,
         SupervisorOptions {
-            states: fast(),
+            states,
             // A failure is `Error` at once here; the recovery is tested in `tests/errors.rs`.
             recovery: swr_pipeline::RecoveryPolicy::default().without_restart(),
             events,
@@ -297,6 +311,7 @@ fn code(state: &State) -> Option<&str> {
 
 #[test]
 fn a_test_pipeline_shows_each_state_in_its_situation() {
+    let _serial = support::serial();
     let feed = Feed::new(64);
     let locked = Arc::new(AtomicBool::new(true));
     let threads = ThreadManager::new();
@@ -388,6 +403,7 @@ fn a_test_pipeline_shows_each_state_in_its_situation() {
 
 #[test]
 fn a_failed_stage_is_an_error_naming_the_stage_and_a_restart_leaves_it() {
+    let _serial = support::serial();
     let feed = Feed::new(64);
     let threads = ThreadManager::new();
     let graph = chain(
@@ -448,6 +464,7 @@ fn a_failed_stage_is_an_error_naming_the_stage_and_a_restart_leaves_it() {
 
 #[test]
 fn a_source_that_cannot_open_is_an_error_with_the_command_code() {
+    let _serial = support::serial();
     let threads = ThreadManager::new();
     let graph = lock_chain();
     let locked = Arc::new(AtomicBool::new(true));
@@ -501,6 +518,7 @@ fn a_source_that_cannot_open_is_an_error_with_the_command_code() {
 
 #[test]
 fn sustained_drops_at_the_processing_queue_raise_a_warning() {
+    let _serial = support::serial();
     let feed = Feed::new(64);
     let threads = ThreadManager::new();
     let graph = chain(
@@ -534,8 +552,28 @@ fn sustained_drops_at_the_processing_queue_raise_a_warning() {
         .execute_blocking(Command::Start, TIMEOUT)
         .unwrap();
     let stop = Arc::new(AtomicBool::new(false));
-    // A block every 0.2 ms against 5 ms per block: the processing queue (8) keeps dropping.
-    let feeding = feeder(&feed, Duration::from_micros(200), &stop);
+    // Bursts of sixteen blocks against 5 ms per block: the processing queue (8) overflows at every
+    // burst, however rarely the machine schedules the "acquisition" (a block every 0.2 ms would
+    // depend on a timer finer than a loaded scheduler grants, and a window without a drop would
+    // break the streak).
+    let feeding = {
+        let feed = feed.clone();
+        let stop = Arc::clone(&stop);
+        thread::spawn(move || {
+            let mut n = 0;
+            while !stop.load(Ordering::Relaxed) {
+                for _ in 0..16 {
+                    if let Some(sender) = feed.sender.lock().unwrap().as_mut()
+                        && let Some(block) = feed.block(n)
+                    {
+                        let _ = sender.push(block);
+                        n += 1;
+                    }
+                }
+                thread::sleep(Duration::from_millis(1));
+            }
+        })
+    };
     let warning = wait_state(&pipeline, "drops", |s| {
         code(s) == Some("pipeline.input_drops")
     });
@@ -551,17 +589,33 @@ fn sustained_drops_at_the_processing_queue_raise_a_warning() {
 
 #[test]
 fn every_transition_is_published_once_in_order() {
+    let _serial = support::serial();
     let feed = Feed::new(64);
     let locked = Arc::new(AtomicBool::new(true));
     let threads = ThreadManager::new();
     let bus = EventBus::new();
     let subscription = bus.subscribe(1024);
-    let pipeline = spawn(
+    // The order of the transitions is what is checked, not the warnings a loaded machine adds:
+    // a block that arrives late (no input) or a queue that overflows (drops) would put a warning
+    // of their own in the history, and the lock is the only condition wanted here.
+    let patient = StatePolicy {
+        no_input: Hysteresis {
+            raise_after: 1_000_000,
+            clear_after: 1,
+        },
+        input_drops: Hysteresis {
+            raise_after: 1_000_000,
+            clear_after: 1,
+        },
+        ..fast()
+    };
+    let pipeline = spawn_with(
         &lock_chain(),
         &lock_registry(&locked),
         &feed,
         Some(bus),
         &threads,
+        patient,
     );
     let controller = pipeline.controller();
     controller
@@ -659,6 +713,7 @@ fn check_chains(transitions: &[Transition]) {
 
 #[test]
 fn unbuildable_definitions_are_not_implemented_or_unsupported_and_refuse_to_start() {
+    let _serial = support::serial();
     // A stage kind that does not exist in this version.
     let graph = chain(
         &[
@@ -788,6 +843,7 @@ proptest! {
 
     #[test]
     fn random_commands_and_reports_never_give_an_undefined_state(ops in prop::collection::vec(op(), 1..14)) {
+        let _serial = support::serial();
         let feed = Feed::new(64);
         let locked = Arc::new(AtomicBool::new(true));
         let threads = ThreadManager::new();

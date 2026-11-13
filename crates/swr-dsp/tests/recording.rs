@@ -83,15 +83,21 @@ fn rig(name: &str, capacity: usize, limits: RecordingLimits) -> Rig {
     let free = Arc::new(AtomicU64::new(u64::MAX));
     let space = Arc::clone(&free);
     let free_space: FreeSpace = Arc::new(move |_: &Path| Some(space.load(Ordering::Relaxed)));
+    let recordings = Recordings::new(
+        dir.clone(),
+        limits,
+        opener,
+        free_space,
+        ThreadManager::new(),
+        "SatWebReceiver test".to_owned(),
+    );
+    // The writer runs at a lowered priority and on a saturated machine it can wait for a long
+    // time to be scheduled: the tests check what a stop produces, not how soon the scheduler
+    // lets the writer end. `stop` reports a writer that did not finish in time
+    // (`a_writer_that_does_not_finish_in_time_is_reported_not_summarized_as_lost`).
+    recordings.set_stop_timeout(WAIT);
     Rig {
-        recordings: Recordings::new(
-            dir.clone(),
-            limits,
-            opener,
-            free_space,
-            ThreadManager::new(),
-            "SatWebReceiver test".to_owned(),
-        ),
+        recordings,
         feeds,
         free,
         dir,
@@ -568,4 +574,41 @@ fn the_manager_refuses_what_it_cannot_do_and_lists_newest_first() {
     // Files from elsewhere in the directory are not listed.
     std::fs::write(rig.dir.join("notes.sigmf-meta"), b"{}").unwrap();
     assert_eq!(rig.recordings.list().unwrap().len(), 4);
+}
+
+#[test]
+fn a_writer_that_does_not_finish_in_time_is_reported_not_summarized_as_lost() {
+    let rig = rig("late", 8, limits());
+    let id = rig.recordings.start("sdr", None).unwrap().id;
+    let mut tx = rig.feed();
+    let pool = BlockPool::<Cs16>::new(4, BLOCK).unwrap();
+    let mut block = pool.try_acquire().unwrap();
+    block.write().set_len(BLOCK).unwrap();
+    *block.write().metadata_mut() = BlockMetadata {
+        sequence: 0,
+        sample_rate_hz: RATE,
+        center_frequency_hz: 1,
+        ..BlockMetadata::default()
+    };
+    tx.push(IqBlock::from(block.freeze()));
+    wait_drained(&tx);
+    // The writer notices a stop at its next poll (100 ms): with no time to wait, `stop` cannot see
+    // it finish. It says so, instead of answering with a summary that has no samples.
+    rig.recordings.set_stop_timeout(Duration::ZERO);
+    let error = rig.recordings.stop(&id).unwrap_err();
+    assert_eq!(error.code(), "dsp.recording_stop_timeout");
+    assert_eq!(error.class(), swr_core::ErrorClass::TemporarilyUnavailable);
+    // The writer finishes the files by itself: the recording is listed, complete.
+    let deadline = Instant::now() + WAIT;
+    loop {
+        let listed = rig.recordings.list().unwrap();
+        if let Some(found) = listed.iter().find(|r| r.id == id)
+            && found.state == RecordingState::Complete
+        {
+            assert_eq!(found.samples, BLOCK as u64);
+            break;
+        }
+        assert!(Instant::now() < deadline, "the recording never completed");
+        thread::sleep(Duration::from_millis(10));
+    }
 }

@@ -371,6 +371,7 @@ Error type `DspError` (`src/error.rs`), convertible into `swr_core::Error`; code
 | `dsp.recording_low_space` | `resource_limit_exceeded` | Less free space than `min_free_bytes` at the start |
 | `dsp.recording_invalid_limit` | `invalid_input` | A limit outside its range |
 | `dsp.recording_io` | `internal` | The directory or a file could not be written (detail in the log only) |
+| `dsp.recording_stop_timeout` | `temporarily_unavailable` | `stop` asked the writer to end and it did not within `STOP_TIMEOUT` (10 s): a saturated or stalled machine. The writer finishes the files by itself; the recording is listed with its final state afterwards. No summary is invented (task 199) |
 | `dsp.invalid_parameter` | `invalid_input` | A parameter of another block out of range (mixer sample rate or shift, DC blocker sample rate or time constant, PPM value, filter design values, taps count, decimation factor, resampler factors, ratio, rates, chain block size); carries the block and parameter names |
 
 ## Tests
