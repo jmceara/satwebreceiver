@@ -269,7 +269,7 @@ Goestools output (task 086), with no line of code copied.
 | Radiometry, LUT, gradients, false color | Reimplement in Rust | Image operations on 8/10-bit data; no OpenCV | None | `swr-image-proc` | 085 (enhancement later: M6) |
 | Map overlays (PROJ) | Replace with a technically superior alternative | GEOS projection is a closed formula; first implementation computes it in Rust without PROJ; PROJ (MIT) only if other projections are needed later | None | `swr-image-proc` | deferred (M6) |
 | Image writing (OpenCV) | Replace with a technically superior alternative | OpenCV is a large C++ dependency for PNG/JPEG writing; first implementation uses Rust image encoders chosen in task 085 after the dependency evaluation | Chosen crates evaluated in task 085 | `swr-image` | 085 |
-| ZIP extraction (EMWIN, zlib) | Reimplement in Rust | EMWIN ZIP members are small; a Rust ZIP/deflate crate is evaluated in task 084 (no zlib C dependency) | Chosen crate evaluated in task 084 | `swr-plugin-goes-hrit` | 084 |
+| ZIP extraction (EMWIN, zlib) | Reimplement in Rust | EMWIN ZIP members are small; task 084: own ZIP reader (structure, limits, CRC-32) on `miniz_oxide` for raw DEFLATE (no zlib C dependency) | `miniz_oxide` 0.9.1 (MIT OR Zlib OR Apache-2.0), [dependencies.md](../development/dependencies.md) | `swr-plugin-goes-hrit` | 084 |
 | EMWIN (QBT and HRIT EMWIN files) | Reimplement in Rust | Product logic; names per AWIPS | None | `swr-plugin-goes-hrit` | 084 |
 | NWS text and administrative messages | Reimplement in Rust | Text products and messages | None | `swr-plugin-goes-hrit` | 169 |
 | DCS | Reimplement in Rust (planned later) | Not implemented in Goestools; SatDump parses it; deferred | None | — | deferred (post-M1) |
@@ -336,7 +336,7 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | Raw `.lrit` file output (`goeslrit`) | Planned — 083 (optional, needed by task 086 comparisons) |
 | Dry run (`goeslrit`) | Not applicable — configuration validation (028) covers it |
 | Record/forward VCDUs (`goespackets`) | Deferred — IQ recording (064) is the replay format; VCDU recording reconsidered after 086 |
-| EMWIN from the QBT stream (`goesemwin`) | Planned — 084 |
+| EMWIN from the QBT stream (`goesemwin`) | Not applicable — QBT is the GOES-N EMWIN broadcast; GOES-R carries each EMWIN product as one LRIT file ([emwin.md](emwin.md), EMWIN-ID-01; task 084) |
 | GOES-R image products: segments, regions, channels (`goesproc`) | Planned — 085, 167 |
 | Image data function, LUT, gradients (`goesproc`) | Planned — 085 (basic), M6 enhancement |
 | False color composite (`goesproc`) | Planned — 085 (M3 shows it on the web) / M6 |

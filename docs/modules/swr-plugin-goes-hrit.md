@@ -10,16 +10,18 @@ requirement: [goes-hrit.md](../requirements/goes-hrit.md).
 Delivered: the typed protocol parameter set, the demodulator as six pipeline stages, IQ to soft symbols
 (task 078), frame synchronization, soft symbols to aligned frames with the lock state (task 079), error
 correction, frames to corrected VCDUs with their statistics (task 080), frame decoding by virtual channel
-(task 081), packet reconstruction (task 082) and LRIT/HRIT file reconstruction with the product handler
-contract (task 083). **Not registered**: no plugin metadata exists yet and `crates/app/src/plugins.rs` does not
-register the crate, so the application, the Plugin Manager screen and the API do not know it. The product
-handlers (tasks 084, 169, 085), Rice decompression (task 202), the plugin metadata, its pipeline definition and
+(task 081), packet reconstruction (task 082), LRIT/HRIT file reconstruction with the product handler
+contract (task 083), and EMWIN processing with the shared product output (task 084). **Not registered**: no plugin metadata exists yet and `crates/app/src/plugins.rs` does not
+register the crate, so the application, the Plugin Manager screen and the API do not know it; the EMWIN handler
+is not yet registered on a pipeline either (task 168). The other product handlers (tasks 169, 085), Rice
+decompression (task 202), the plugin metadata, its pipeline definition and
 the registration (task 168) come later.
 
 ## Layer and allowed dependencies
 
 Layer 3. `swr-core`, `swr-dsp`, `swr-decoder` and `swr-plugin`; enforced by
-`crates/app/tests/dependency_direction.rs`. Feature `test-support` (tests and benchmarks only, never in the
+`crates/app/tests/dependency_direction.rs`. External: `miniz_oxide` (raw DEFLATE of the EMWIN archives, task 084,
+[dependencies.md](../development/dependencies.md)). Feature `test-support` (tests and benchmarks only, never in the
 binary): `demod::testing::StageChain`, a driver that runs the six stages the way an execution unit does.
 
 ## Protocol parameter set
@@ -476,6 +478,96 @@ cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored -
 reference recording, task 200), and the libaec integration of the component decision needs a decision first
 (task 202). No file of the reference data is compressed.
 
+## EMWIN processing
+
+Task 084. `src/emwin.rs` (handler, names, ZIP reader) and `src/product.rs` (the product output shared by the
+product handlers). Format, identifiers and sources: [emwin.md](../protocols/emwin.md); every constant cites its
+row (`tests/protocol_rows.rs`). Registered with
+`FileReconstructionFactory::with_handler(EmwinHandler::builder(limits, report))`; the plugin wiring is task 168. A
+pure transformation inside the file reconstruction stage, which runs behind the bounded queues of the pipeline,
+never on the sample path; no disk or network I/O.
+
+**Identification.** The stage gives the handler every file classified EMWIN (NOAA `product_id` 9, LRIT-CLS-08).
+The NOAA header's `noaa_specific_compression` decides (EMWIN-ID-06): 0 — the data field is the product; 10 — it is
+a ZIP archive whose entries are the products; any other value — delivered raw as `unknown`, `not-extracted`.
+
+**Kinds** (`EmwinKind`, unit type `emwin-<kind>`):
+
+| Kind | Uncompressed file | Archive entry |
+|---|---|---|
+| `text` | file type 2 and no graphic signature | extension `TXT` |
+| `graphic` | GIF, PNG or JPEG signature (EMWIN-KIND-04) | extension `GIF`, `PNG`, `JPG`, `JPEG` |
+| `unknown` | anything else (extension `BIN`); data starting with a ZIP signature (nested archive, `ZIS`) | other extensions; `ZIS`, `ZIP` or ZIP content (nested archive, **never expanded**) |
+
+Graphics are not in the reference data (EMWIN-OPEN-01): their recognition is verified on synthetic files only.
+
+**Names.** A product name is never taken from the stream: it is the stage's file name (the annotation, already
+restricted to letters, digits, `.`, `_`, `-`) without `.lrit`, at most 224 octets, plus `.<EXT>` with a validated
+extension (1–8 letters or digits; `BIN` otherwise); the entries after the first of a multi-entry archive get
+`-<index>`. The entry name is kept only as escaped metadata (`emwin.entry.name`); a name with `/`, `\`, `:`, `..`,
+a leading dot or a control character is counted (`unsafe_entry_names`) and marked (`emwin.entry.name_unsafe`).
+The name fields (EMWIN-NAME-01 to -06) are parsed into the record; a name that does not follow the convention is
+counted (`unparsed_names`) and its product still delivered.
+
+**Limits** (`EmwinLimits`, checked before anything is allocated or expanded): at most **8 entries** per archive
+(an archive with more is not read), **4 MiB** per expanded entry, **8 MiB** expanded per archive (the entries past
+it are refused). DEFLATE expands at most to the entry's declared size (a stream that would expand further is
+refused, so a bomb costs no more than the declared size); the declared size, the CRC-32, the local header
+signature and every offset are verified; entries must lie before the central directory; multi-disk and ZIP64
+archives, encrypted entries and methods other than stored and deflated are refused. Memory per file: the LRIT file
+plus at most 8 MiB; time: linear in the input and the expanded size.
+
+**Damage and completeness** (`ProductStatus`; `FileUnit::complete` is true only for `complete`):
+
+| Case | Delivered | Status | Counted in |
+|---|---|---|---|
+| Archive whose structure cannot be read (no end record, bad signature, truncated) | the archive, raw, `<stem>.ZIS`, `unknown` | `not-extracted`, with the reason | `damaged_files`, `products_rejected` |
+| Archive refused by the entry-count limit | the archive, raw | `not-extracted` | `limit_refusals`, `products_rejected` |
+| Entry damaged (DEFLATE error, size or CRC-32 mismatch), unsupported or over a size limit | the good entries, then the archive raw once | `complete`, then `not-extracted` | `products_rejected` (per entry), `limit_refusals` |
+| Text file with a hole (only if the stage delivers one: today the recovery rule discards incomplete EMWIN files, LRIT-SEG-05) | the data field with its fill | `incomplete` | `products_incomplete` |
+| Archive with a hole | the archive, raw | `not-extracted` | `products_rejected` |
+| Headers that do not parse | the whole file, raw, `<stem>.BIN` | `not-extracted` | `damaged_files` |
+
+**Product output** (`src/product.rs`, the shape tasks 169 and 085 reuse). Each product leaves as two file units:
+the product (name, type `emwin-<kind>`, the original bytes, `complete`), then its **product record** (name
+`<product>.record`, type `product-record`): text, first line `format=swr-product-record/1`, then one `key=value`
+per line; values escape `\` as `\\` and every octet outside printable ASCII as `\xHH`, so a value from the stream
+can never add a line or a key. Keys:
+
+| Key | Content |
+|---|---|
+| `product`, `type`, `status`, `reason`, `size` | product name, unit type, `complete`/`incomplete`/`not-extracted`, why (when not complete), octets |
+| `source.file`, `source.channel`, `source.apid`, `source.counter` | the originating LRIT file and its transport identifiers |
+| `received.stream_s` | stream time of the file's last packet, in seconds (absent when the units carry no time); the wall-clock reception time is stamped by the sink (task 168) |
+| `transmitted`, `transmitted.zone` | the name's time stamp in RFC 3339, and `UTC (assumed, EMWIN-NAME-05)` |
+| `emwin.pflag`, `emwin.identifier`, `emwin.ttaaii`, `emwin.cccc`, `emwin.yygggg`, `emwin.bbb`, `emwin.originator`, `emwin.sequence`, `emwin.priority`, `emwin.awips` | name fields (absent when they do not parse; `emwin.name=not parsed` when the name does not follow the convention) |
+| `emwin.compression` | `noaa_specific_compression` |
+| `emwin.entry.index`, `emwin.entry.name`, `emwin.entry.name_unsafe`, `emwin.entry.method`, `emwin.entry.crc32` | archive entries only |
+
+Duplicates (priority 1 and 2 products are broadcast twice, EMWIN-ID-07) are delivered as received.
+
+**Statistics** (`EmwinReport` = `Published<EmwinStatus>`, published after each file and on reset): `files` (EMWIN
+files received), `archives` (archives read), `products` per kind (text, graphic, unknown — the unknown kinds),
+`products_incomplete`, `products_rejected`, `damaged_files`, `limit_refusals`, `nested_archives`,
+`unsafe_entry_names`, `unparsed_names`, `output_failures`. The handler writes at most `2 × (max_entries + 1)` units
+per file.
+
+**Divergences from Goestools** (EMWIN-OPEN-05): Goestools ignores EMWIN files whose type is not 2, whose name does
+not parse, or whose archive does not have exactly one entry, and does not check the CRC-32; this handler delivers
+and counts each case. Otherwise the products are the same: `<stem>.TXT` for uncompressed text, the entry's
+extension for archives, identical bytes.
+
+**Validation** (`tests/emwin.rs`, in the repository): the 30 EMWIN files of `goes19-hrit-lrit-nominal` (28
+uncompressed, 2 ZIP archives) give the 30 products goesproc wrote, by name and byte for byte, all `text` and
+`complete`, every name parsed; the known VCDUs through the frame, packet and file stages with the handler
+registered give the same 30 products, each followed by its record, plus the 14 DCS files unhandled; counters
+`files` 30, `archives` 2, `products` [30, 0, 0], nothing rejected. Error cases on synthetic archives: truncation at
+five points, damaged DEFLATE data, a wrong CRC-32 beside a good entry, bad signature, encryption, unknown method,
+each limit, 64 MiB of zeros declared as 100 octets, seven hostile entry names, nested archives, unknown
+extensions, graphics by signature, unknown file type and compression, damaged headers, incomplete text and
+archive. Property tests (proptest, 256 cases each) on arbitrary archives, mutated reference archives and arbitrary
+files: no panic, expansion within the limits. Fuzz target `fuzz/fuzz_targets/emwin.rs`.
+
 ## Errors
 
 `ERROR_CODES`: `goes_hrit.stage_build_failed` (a factory could not build its stage: input rate unknown or
@@ -510,3 +602,5 @@ Frames, packets and files (tasks 081–083): `tests/frame_decoding.rs`, `tests/p
 `tests/file_reconstruction.rs` (results above; the conformance kit for each stage; uncorrectable and malformed
 frames; a corrupted packet becomes a loss marker); `tests/protocol_rows.rs` (the new constants of
 `src/protocol.rs` and `src/lrit.rs` cite rows of goes-hrit.md and lrit.md).
+EMWIN (task 084): `tests/emwin.rs` (results in [EMWIN processing](#emwin-processing)); `tests/protocol_rows.rs`
+(the constants of `src/emwin.rs` cite rows of emwin.md).

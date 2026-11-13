@@ -117,3 +117,7 @@ gaps.
   the repository run in `cargo test -p swr-plugin-goes-hrit`; the external derived VCDU sets and the nominal IQ
   recording through the whole chain:
   `cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored --test-threads 1`.
+- EMWIN products (task 084, results in
+  [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#emwin-processing)): the 30 EMWIN files
+  of `goes19-hrit-lrit-nominal` against goesproc's products, and the known VCDUs through the file stage with the
+  EMWIN handler: `cargo test -p swr-plugin-goes-hrit --test emwin`.

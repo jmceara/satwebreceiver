@@ -49,6 +49,7 @@ Rows marked "later phase" are pinned now and added by the task named.
 | `sha2` | 0.11.1 | MIT OR Apache-2.0 | SHA-512 of IQ recordings (`core:sha512`, task 064) in `swr-dsp`; already in the graph at this version, now a direct dependency | default features off |
 | `rustfft` | 6.4.1 | MIT OR Apache-2.0 | FFT engine of `swr-dsp` (task 047) | `avx`, `sse`, `neon` (the default set, listed explicitly; `wasm_simd` not used). Adds `num-complex` 0.4.6, `num-integer` 0.1.47, `num-traits` 0.2.19, `primal-check` 0.3.4, `strength_reduce` 0.2.4 and `transpose` 0.2.3, all MIT OR Apache-2.0 |
 | `proptest` | 1.12.0 | MIT OR Apache-2.0 | Property tests (dev-dependency only; first used by task 047 in `swr-dsp`) | `std` only (default features off: no `fork`/`timeout`, so no `rusty-fork` and no `tempfile` from it). Adds `rand` 0.10.3, `rand_core` 0.10.1, `rand_xorshift` 0.5.0, `chacha20` 0.10.2, `regex-syntax` 0.8.11 and `unarray` 0.1.4, all MIT OR Apache-2.0 |
+| `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | Raw DEFLATE of the EMWIN ZIP members in `swr-plugin-goes-hrit` (task 084); the ZIP structure, limits and CRC-32 are the project's own code | `with-alloc` (the default set, listed explicitly). Adds `adler2` 2.0.1 (0BSD OR MIT OR Apache-2.0) |
 
 ### Evaluation
 
@@ -73,6 +74,17 @@ verification build has 160 crates, all under permissive licenses compatible with
   (`hash_password(password)`).
 - Not adopted for Phases 1–3: `anyhow` (typed errors are enough), `clap` and `uuid` (no need identified
   in the module contracts; added by the task that needs them, after evaluation).
+
+Task 084 notes (evaluation of `standards.md#dependencies`, read on crates.io and in the crate source
+2026-11-13): `miniz_oxide` 0.9.1 — MIT OR Zlib OR Apache-2.0; released 2026-03-13; maintained since 2017
+(Frommi/miniz_oxide), the DEFLATE implementation under `flate2` and `png` and in the Rust standard library's
+dependency graph, over 1.1 billion downloads; `#![forbid(unsafe_code)]`, pure Rust, so the three targets build
+the same code; no advisory in `cargo deny`. Used through `inflate::decompress_to_vec_with_limit`, which never grows
+its output past the given limit (the entry's declared size, itself checked against the EMWIN limits first), so
+memory and time stay bounded on hostile archives. Not adopted: the `zip` crate (a large graph, with encryption and
+many compression formats EMWIN does not use; the archive reader EMWIN needs is a few hundred lines with explicit
+limits) and `flate2` (a wrapper over the same backend). The C zlib of Goestools is avoided as decided by task 075.
+`cargo deny check` passes (2026-11-13).
 
 Task 060 notes: no new crate in the graph. `libc` 0.2.191 (rust-lang) and `windows-sys` 0.61.2
 (Microsoft) were already resolved through Tokio and its dependencies; `swr-core` now names them

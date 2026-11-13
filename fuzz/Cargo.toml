@@ -18,6 +18,7 @@ libfuzzer-sys = "=0.4.13"
 swr-api = { path = "../crates/swr-api" }
 swr-config = { path = "../crates/swr-config" }
 swr-decoder = { path = "../crates/swr-decoder" }
+swr-plugin-goes-hrit = { path = "../crates/swr-plugin-goes-hrit" }
 serde_json = "=1.0.154"
 
 [[bin]]
@@ -65,6 +66,13 @@ bench = false
 [[bin]]
 name = "lrit_file"
 path = "fuzz_targets/lrit_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "emwin"
+path = "fuzz_targets/emwin.rs"
 test = false
 doc = false
 bench = false
