@@ -587,7 +587,7 @@ administrative file (30 EMWIN and 14 DCS files only, [lrit.md](../protocols/lrit
 text exists for these kinds. The text handler is verified on **synthetic** LRIT files built in
 `tests/text.rs` (labelled so there); its identifiers rest on the rows' sources (Goestools handlers, **implementation
 only**) and are unconfirmed against a real broadcast. A capture that holds NWS or administrative text is needed to
-confirm them (the request is in the Execution log of the task).
+confirm them (task 210, after the capture of task 200).
 
 **Text handler** (`TextHandler`, registered for `ProductKind::Text`: file types 1 and 2 that are not EMWIN).
 `text_kind` decides from the headers, never from the virtual channel or the APID: file type 1 gives `gts`; file type 2
