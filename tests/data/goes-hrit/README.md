@@ -20,7 +20,7 @@ stay under `<set>/external/` (ignored by Git) or `$SWR_REFERENCE_DATA/<set>/exte
 | [goes19-hrit-iq-nominal-awgn25](goes19-hrit-iq-nominal-awgn25/manifest.json) | IQ file (derived) | degraded | 4 KB | 240 000 000 B | 078, 079, 080 |
 | [goes19-hrit-softbits-nominal](goes19-hrit-softbits-nominal/manifest.json) | Intermediate vectors: soft symbols, frame positions | nominal | 790 KB | 55 620 018 B | 079, 080 |
 | [goes19-hrit-vcdu-nominal](goes19-hrit-vcdu-nominal/manifest.json) | Known packets: VCDUs, per virtual channel | nominal | 3.2 MB | — | 081, 082, 083, 168 |
-| [goes19-hrit-lrit-nominal](goes19-hrit-lrit-nominal/manifest.json) | LRIT/HRIT files and products (EMWIN text) | nominal | 289 KB | — | 083, 084, 168, 169 |
+| [goes19-hrit-lrit-nominal](goes19-hrit-lrit-nominal/manifest.json) | LRIT/HRIT files and products (EMWIN text; no GTS, text or administrative file) | nominal | 289 KB | — | 083, 084, 168, 169 |
 | [goes19-hrit-vcdu-corrupted](goes19-hrit-vcdu-corrupted/manifest.json) | Error case (derived) | error-case | 8 KB | 3 006 932 B | 081, 082, 083 |
 | [goes19-hrit-vcdu-dropped](goes19-hrit-vcdu-dropped/manifest.json) | Error case (derived) | error-case | 8 KB | 2 996 228 B | 081, 082, 083 |
 | [goes19-hrit-vcdu-truncated](goes19-hrit-vcdu-truncated/manifest.json) | Incomplete transmission (derived) | incomplete | 8 KB | 1 516 400 B | 082, 083 |

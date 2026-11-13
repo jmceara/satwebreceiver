@@ -74,7 +74,7 @@ started with a queue of `productQueueCapacity` products. A product unit waits fo
 (type `product-record`, name `<product>.record`); a file with no handler (type `lrit-<kind>`) has none and gets
 a record built by the sink (`format`, `product`, `type`, `status`, `size`). Every record gains `plugin`,
 `satellite` (when the instance has one) and `received` (UTC, RFC 3339), which only the composition root knows.
-`plugins.goesHritStoreLritFiles` off: the files with no handler are counted (`skipped`) and not stored.
+`plugins.goesHritStoreLritFiles` off: the files with no handler (`lrit-<kind>`) and the files delivered raw with their header metadata (`unhandled-<kind>`, task 169; the record that follows one is dropped with it) are counted (`skipped`) and not stored.
 
 The sink runs on the last execution unit of the pipeline and never touches the disk. When the store refuses
 (its queue is full because the disk is slow or failing), the sink keeps at most two products and then refuses

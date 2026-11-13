@@ -19,7 +19,7 @@ use swr_monitor::{
     IntervalGroup, MeasurementSource, MeasurementSpec, Reading, SourceFailure, Value,
 };
 use swr_pipeline::{InstanceError, InstanceSpec, ProductSink, Refused, SinkFactory};
-use swr_plugin_goes_hrit::product::{RECORD_FORMAT, RECORD_KIND, RECORD_SUFFIX};
+use swr_plugin_goes_hrit::product::{RECORD_FORMAT, RECORD_KIND, RECORD_SUFFIX, UNHANDLED_PREFIX};
 use swr_storage::products::utc_timestamp;
 use swr_storage::{ProductStore, StoreEvent, StoredProduct};
 use tokio::runtime::Handle;
@@ -68,6 +68,9 @@ pub struct StoreSink {
     store_raw: bool,
     /// A product waiting for its record, the next unit.
     pending: Option<FileUnit>,
+    /// The name of a product not stored (a kind delivered raw while `store_raw` is off) whose
+    /// record is the next unit and is dropped with it.
+    skipped: Option<String>,
     /// Products the store refused, offered again before anything else.
     held: Vec<StoredProduct>,
     counters: Arc<SinkCounters>,
@@ -89,6 +92,7 @@ impl StoreSink {
             satellite: satellite.map(str::to_owned),
             store_raw,
             pending: None,
+            skipped: None,
             held: Vec::with_capacity(HELD_LIMIT),
             counters,
         }
@@ -162,7 +166,11 @@ impl ProductSink for StoreSink {
             self.counters.orphans.fetch_add(1, Ordering::Relaxed);
             return Ok(());
         };
+        let skipped = self.skipped.take();
         if file.kind() == RECORD_KIND {
+            if skipped.is_some_and(|name| file.name().strip_suffix(RECORD_SUFFIX) == Some(&name)) {
+                return Ok(());
+            }
             match self.pending.take() {
                 Some(product)
                     if file.name().strip_suffix(RECORD_SUFFIX) == Some(product.name()) =>
@@ -188,6 +196,9 @@ impl ProductSink for StoreSink {
             } else {
                 self.counters.skipped.fetch_add(1, Ordering::Relaxed);
             }
+        } else if file.kind().starts_with(UNHANDLED_PREFIX) && !self.store_raw {
+            self.counters.skipped.fetch_add(1, Ordering::Relaxed);
+            self.skipped = Some(file.name().to_owned());
         } else {
             self.pending = Some(file);
         }

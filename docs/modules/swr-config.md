@@ -336,7 +336,7 @@ not. Additive; the schema version stays 1. Shape for the operator:
 
 ## Plugin options (task 168)
 
-`plugins.goesHritStoreLritFiles` (`bool`, default `true`), in `Plugins` (`src/schema/plugins.rs`; the section is
+`plugins.goesHritStoreLritFiles` (`bool`, default `true`; the files that are not decoded: images, DCS and other kinds), in `Plugins` (`src/schema/plugins.rs`; the section is
 no longer reserved). An option of this section is named after its plugin, and the plugin declares the same
 parameter in its metadata (`configurationParameters`, key `store_lrit_files`). Read from the file only; the
 validation checks the type from the descriptor. `restart_required: false`: the composition root reads it when a

@@ -334,7 +334,7 @@
       "instances": "Pipeline instances as JSON, by instance name: plugin, pipeline, source (a device or a raw IQ file), satellite, parameters and autostart. Read at startup."
     },
     "plugins": {
-      "goesHritStoreLritFiles": "Stores, as received, the LRIT files that no product handler processes yet (images, text and DCS messages). Off, they are counted and not written. Applies when a pipeline instance starts."
+      "goesHritStoreLritFiles": "Stores, as received, the LRIT files that no handler decodes (images, DCS and other files). Off, they are counted and not written. Applies when a pipeline instance starts."
     }
   },
   "configIssue": {

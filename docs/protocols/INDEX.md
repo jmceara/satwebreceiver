@@ -5,7 +5,7 @@ Transmission protocols: modulation, frames, error correction, packets and file f
 | Document | Purpose |
 |---|---|
 | [goes-hrit.md](goes-hrit.md) | GOES-R HRIT link layer: modulation, coding, synchronization, randomization, Reed-Solomon, VCDU, virtual channels, packets and transport, with source and status per parameter; divergences and open items (task 076) |
-| [lrit.md](lrit.md) | LRIT/HRIT file format: header records and field tables, segmentation, Rice compression, product classification (task 076) |
+| [lrit.md](lrit.md) | LRIT/HRIT file format: header records and field tables, segmentation, Rice compression, product classification (task 076), the non-image, non-EMWIN product kinds and their encoding (task 169) |
 | [goestools-analysis.md](goestools-analysis.md) | Study of Goestools (`goesrecv`, `goeslrit`, `goesproc`) and SatDump for GOES-R HRIT: algorithms, formats, flows, features, dependencies, and the decision per component (task 075) |
 | [emwin.md](emwin.md) | EMWIN products in GOES-R HRIT: identification in the LRIT files, NWS file naming, product kinds, the ZIP container, with source and status per row; open items (task 084) |
 

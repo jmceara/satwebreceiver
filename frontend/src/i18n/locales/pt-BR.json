@@ -334,7 +334,7 @@
       "instances": "Instâncias de pipeline em JSON, por nome da instância: plugin, pipeline, fonte (um dispositivo ou um arquivo IQ bruto), satélite, parâmetros e início automático. Lidas na inicialização."
     },
     "plugins": {
-      "goesHritStoreLritFiles": "Armazena, como recebidos, os arquivos LRIT que nenhum tratador de produtos processa ainda (imagens, textos e mensagens DCS). Desligado, eles são contados e não são gravados. Vale quando uma instância de pipeline é iniciada."
+      "goesHritStoreLritFiles": "Armazena, como recebidos, os arquivos LRIT que nenhum tratador decodifica (imagens, DCS e outros arquivos). Desligado, eles são contados e não são gravados. Vale quando uma instância de pipeline é iniciada."
     }
   },
   "configIssue": {

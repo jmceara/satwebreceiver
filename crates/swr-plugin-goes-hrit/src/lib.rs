@@ -6,8 +6,9 @@
 //! task 078), frame synchronization, soft symbols to aligned frames ([`frame_sync`], task 079), and
 //! error correction, frames to corrected VCDUs ([`error_correction`], task 080), frame and packet
 //! decoding and LRIT/HRIT file reconstruction with the product handler contract (tasks 081–083),
-//! and the EMWIN handler ([`emwin`], task 084) with the shared product output ([`product`]), and
-//! the plugin metadata, its pipeline definition and its stage factories ([`plugin`], task 168),
+//! the EMWIN handler ([`emwin`], task 084) with the shared product output ([`product`]), the text
+//! and message handler ([`text`], task 169) with the raw delivery of the kinds whose content format
+//! is not documented ([`unhandled`]), and the plugin metadata, its pipeline definition and its stage factories ([`plugin`], task 168),
 //! which the composition root registers.
 
 pub mod demod;
@@ -22,6 +23,8 @@ pub mod plugin;
 pub mod product;
 pub mod protocol;
 pub mod report;
+pub mod text;
+pub mod unhandled;
 
 pub use plugin::{GoesHritPlugin, PIPELINE_ID, Reports, stage_factories};
 

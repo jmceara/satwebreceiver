@@ -152,6 +152,30 @@ octet is implementation only (open item O9; the document is internally inconsist
 | LRIT-CLS-07 | EMWIN products are carried in LRIT files of the EMWIN virtual channels (20–22); their format is in [emwin.md](emwin.md) (task 084) | S3 | confirmed (carriage) |
 | LRIT-CLS-08 | GOES-R stream: NOAA `product_id` 9 marks EMWIN files and 8 DCS files; DCS files have `file_type_code` 130 (mission specific). On the recording of task 077 every file follows it: 30 EMWIN text files (file type 2, product 9, virtual channels 20 and 22; two with `noaa_specific_compression` 10, a ZIP archive of one member, [emwin.md](emwin.md) EMWIN-ID-06; corrected by task 084, which counted two) and 14 DCS files (file type 130, product 8, channel 32); no time stamp record (type 5) and no unknown record type | S4 `goesproc` handlers; recordings (task 083) | implementation only |
 
+## Non-image, non-EMWIN products
+
+Task 169. Every kind of file the broadcast carries that is neither an image (task 085) nor EMWIN
+([emwin.md](emwin.md), task 084). The rows add **no new identifier**: they apply CLS-01, CLS-02,
+CLS-05, CLS-06 and CLS-08 to the handlers of task 169 and state the content format and encoding of each
+kind. They were reviewed on **2026-11-13** against the sources already recorded in
+[goes-hrit.md#sources](goes-hrit.md#sources); no new source was consulted, and none of them could be
+checked against a recording, because the reference recording of task 077 (30 EMWIN files, 14 DCS files)
+carries no GTS, text or administrative file.
+
+| Id | Kind | Identifying header fields | Content format | Text encoding | Source | Status |
+|---|---|---|---|---|---|---|
+| LRIT-PRD-01 | Alphanumeric text (not EMWIN) | `file_type_code` 2 | The data field is the message, plain, not compressed (CMP-05); line ends are as sent | 7-bit ASCII; the document obtained does not state the encoding of the data field, so an octet of 0x80 or more is not decoded: it is replaced visibly and counted | S1 §4.2.3.3 (plain message); encoding: none | content confirmed; encoding implementation only |
+| LRIT-PRD-02 | GTS message | `file_type_code` 1 | The data field is the message as transmitted, with any framing octets (not compressed, CMP-05); the framing is not interpreted | as PRD-01 | S1 §4.2.3.2 | content confirmed; framing not documented here, never interpreted |
+| LRIT-PRD-03 | NWS text product | `file_type_code` 2 and NOAA `product_id` 6 (GOES-R stream); or `product_id` 1 (GOES-N) with an annotation that starts with `NWS` | text, as PRD-01 | as PRD-01 | S4 `goesproc` text handlers (CLS-02) | implementation only (open item O12) |
+| LRIT-PRD-04 | Administrative message | `file_type_code` 2 that is neither EMWIN (`product_id` 9) nor PRD-03 | text, as PRD-01 | as PRD-01 | S4 `goesproc` handler `other` | implementation only |
+| LRIT-PRD-05 | Transmission time of a message | time stamp record (type 5) when present; the GOES-R text stream has none (CLS-06) | days since 1958-01-01 and milliseconds of the day, UTC (B.4, O9) | — | S1 B.4 | record layout confirmed; the leading octet is open item O9. The time embedded in the annotation text (CLS-06) has no documented format here and is **not decoded** |
+| LRIT-PRD-06 | DCS file | `file_type_code` 130 or NOAA `product_id` 8; header record 132 (DCS file name) | not documented in the sources obtained (S4 does not decode it; CLS-08) | — | S4 | **Not Implemented**: delivered raw as `unhandled-dcs` with its header metadata |
+| LRIT-PRD-07 | Any other file type | `file_type_code` 3 (encryption key message), 4…127 (reserved), any other mission-specific value | not documented | — | S1 Table 4-2 | **Not Implemented**: delivered raw as `unhandled-other` with its header metadata |
+| LRIT-PRD-08 | NWS image (chart) | `file_type_code` 0 and NOAA `product_id` 6 | an image file: the image family of CLS-01 and SEG-04 | — | S4 `goesproc` (CLS-02) | not text: classified `image`, owned by task 085 (the goestools inventory listed it under task 169 before the classification was fixed by task 083) |
+
+Handlers deliver the data field as the product's original bytes and never decode a kind whose content
+format is not in this table.
+
 ## Divergences and open items
 
 | Id | Item | Official text | Implementation | Adopted value | Blocks |

@@ -15,8 +15,13 @@ use std::fmt::Write as _;
 use swr_core::{FileUnit, Unit};
 use swr_plugin::Output;
 
+use crate::lrit::ReconstructedFile;
+
 /// Product type of a record unit.
 pub const RECORD_KIND: &str = "product-record";
+/// Prefix of the product type of a file whose kind has a handler that only delivers it raw, with
+/// its header metadata (`unhandled-<kind>`, task 169).
+pub const UNHANDLED_PREFIX: &str = "unhandled-";
 /// Suffix of a record unit's name.
 pub const RECORD_SUFFIX: &str = ".record";
 /// First line of every record: the format and its version.
@@ -121,6 +126,85 @@ pub struct Product {
     pub status: ProductStatus,
     /// Metadata.
     pub record: ProductRecord,
+}
+
+impl Product {
+    /// A product whose record starts with the fields every product has (`product`, `type`,
+    /// `status`, `reason` when given, `size`), followed by `record`.
+    #[must_use]
+    pub fn build(
+        name: String,
+        kind: String,
+        bytes: Vec<u8>,
+        status: ProductStatus,
+        reason: Option<&str>,
+        record: ProductRecord,
+    ) -> Self {
+        let mut fields = ProductRecord::new();
+        fields.set("product", &name);
+        fields.set("type", &kind);
+        fields.set("status", status.name());
+        if let Some(reason) = reason {
+            fields.set("reason", reason);
+        }
+        fields.set("size", &bytes.len().to_string());
+        fields.extend(record);
+        Self {
+            name,
+            kind,
+            bytes,
+            status,
+            record: fields,
+        }
+    }
+}
+
+/// The record fields that identify the file a product comes from: its name, its transport
+/// identifiers and the stream time of its last packet (absent when the units carry no time).
+#[must_use]
+pub fn source_record(file: &ReconstructedFile) -> ProductRecord {
+    let mut r = ProductRecord::new();
+    r.set("source.file", &file.name);
+    r.set("source.channel", &file.channel.to_string());
+    r.set("source.apid", &file.apid.to_string());
+    r.set("source.counter", &file.file_counter.to_string());
+    if let Some(t) = file.last_time {
+        r.set("received.stream_s", &format!("{:.3}", t.as_secs_f64()));
+    }
+    r
+}
+
+/// The product name stem: the file name without its `.lrit` extension, restricted to letters,
+/// digits, `.`, `_`, `-` and to a length that leaves room for an index and an extension (at most
+/// 16 octets under [`MAX_PRODUCT_NAME`]); `vc<channel>-apid<apid>-file<counter>` when nothing
+/// usable is left. Names from the stream are never used as they are.
+#[must_use]
+pub fn stem(file: &ReconstructedFile) -> String {
+    let name = file.name.as_str();
+    let base = match name.len().checked_sub(5) {
+        Some(cut) if name.is_char_boundary(cut) && name[cut..].eq_ignore_ascii_case(".lrit") => {
+            &name[..cut]
+        }
+        _ => name,
+    };
+    let mut stem: String = base
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(MAX_PRODUCT_NAME - 16)
+        .collect();
+    if stem.is_empty() || stem.starts_with('.') {
+        stem = format!(
+            "vc{}-apid{}-file{}",
+            file.channel, file.apid, file.file_counter
+        );
+    }
+    stem
 }
 
 /// Writes `product` and its record into `output`, numbering them from `*sequence`; returns the

@@ -20,7 +20,7 @@ use swr_plugin::Output;
 
 use crate::file_reconstruction::HandlerBuilder;
 use crate::lrit::{ProductHandler, ProductKind, ReconstructedFile, noaa_header};
-use crate::product::{MAX_PRODUCT_NAME, Product, ProductRecord, ProductStatus, push_product};
+use crate::product::{Product, ProductRecord, ProductStatus, push_product, source_record, stem};
 use crate::report::Published;
 
 /// [EMWIN-ID-06] `noaa_specific_compression` of an uncompressed EMWIN file. Implementation only.
@@ -616,50 +616,13 @@ fn is_archive(bytes: &[u8]) -> bool {
     bytes.starts_with(&LOCAL_SIGNATURE.to_le_bytes())
 }
 
-/// The product name stem: the file name without its `.lrit` extension, restricted to letters,
-/// digits, `.`, `_`, `-` and to a length that leaves room for an index and an extension.
-fn stem(file: &ReconstructedFile) -> String {
-    let name = file.name.as_str();
-    let base = match name.len().checked_sub(5) {
-        Some(cut) if name.is_char_boundary(cut) && name[cut..].eq_ignore_ascii_case(".lrit") => {
-            &name[..cut]
-        }
-        _ => name,
-    };
-    let mut stem: String = base
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .take(MAX_PRODUCT_NAME - 16)
-        .collect();
-    if stem.is_empty() || stem.starts_with('.') {
-        stem = format!(
-            "vc{}-apid{}-file{}",
-            file.channel, file.apid, file.file_counter
-        );
-    }
-    stem
-}
-
 /// The record fields common to every product of `file`.
 fn base_record(
     file: &ReconstructedFile,
     name: Option<&EmwinName>,
     compression: Option<u8>,
 ) -> ProductRecord {
-    let mut r = ProductRecord::new();
-    r.set("source.file", &file.name);
-    r.set("source.channel", &file.channel.to_string());
-    r.set("source.apid", &file.apid.to_string());
-    r.set("source.counter", &file.file_counter.to_string());
-    if let Some(t) = file.last_time {
-        r.set("received.stream_s", &format!("{:.3}", t.as_secs_f64()));
-    }
+    let mut r = source_record(file);
     if let Some(c) = compression {
         r.set("emwin.compression", &c.to_string());
     }
@@ -711,25 +674,9 @@ fn product(
     record: ProductRecord,
 ) -> EmwinProduct {
     let unit_kind = format!("{PRODUCT_PREFIX}-{}", kind.name());
-    // Common fields first, then the handler's.
-    let mut fields = ProductRecord::new();
-    fields.set("product", &name);
-    fields.set("type", &unit_kind);
-    fields.set("status", status.name());
-    if let Some(reason) = reason {
-        fields.set("reason", reason);
-    }
-    fields.set("size", &bytes.len().to_string());
-    fields.extend(record);
     EmwinProduct {
         kind,
-        product: Product {
-            name,
-            kind: unit_kind,
-            bytes,
-            status,
-            record: fields,
-        },
+        product: Product::build(name, unit_kind, bytes, status, reason, record),
     }
 }
 

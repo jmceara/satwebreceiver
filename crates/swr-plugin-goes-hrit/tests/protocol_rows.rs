@@ -175,3 +175,41 @@ fn every_emwin_constant_cites_an_existing_row() {
     }
     assert!(checked >= 15, "{checked} items checked");
 }
+
+#[test]
+fn every_text_constant_cites_an_existing_row() {
+    let document =
+        std::fs::read_to_string(crate_dir().join("../../docs/protocols/lrit.md")).unwrap();
+    let source = std::fs::read_to_string(crate_dir().join("src/text.rs")).unwrap();
+    let lines: Vec<&str> = source.lines().collect();
+    let mut checked = 0;
+    for (index, line) in lines.iter().enumerate() {
+        // Unit types, extensions and record limits are the project's naming and bounds, not
+        // protocol values.
+        if !line.starts_with("pub const ")
+            || ["PRODUCT_PREFIX", "RENDITION_KIND", "EXTENSION_", "MAX_"]
+                .iter()
+                .any(|name| line.contains(name))
+        {
+            continue;
+        }
+        let mut ids = Vec::new();
+        for above in lines[..index].iter().rev() {
+            let above = above.trim_start();
+            if above.starts_with("///") {
+                ids.extend(cited(above));
+            } else {
+                break;
+            }
+        }
+        assert!(!ids.is_empty(), "`{line}` cites no row");
+        for id in ids {
+            assert!(
+                document.contains(&format!("| {id} |")),
+                "`{line}` cites {id}, which is not a row of lrit.md"
+            );
+        }
+        checked += 1;
+    }
+    assert!(checked >= 5, "{checked} items checked");
+}

@@ -24,7 +24,9 @@ pub const CHANNEL_ERROR_RATE: &str = "pipeline.channel_error_rate_percent";
 pub const FRAMES_DECODED: &str = "pipeline.frames_decoded";
 /// Octets Reed-Solomon corrected.
 pub const RS_CORRECTED: &str = "pipeline.rs_octets_corrected";
-/// Files delivered as received because their kind has no handler yet.
+/// Files delivered as received because their kind has no decoding handler: the kinds without any
+/// handler (images) and the files of the kinds whose content format is not documented (DCS and
+/// the others, delivered raw with their header metadata).
 pub const FILES_UNHANDLED: &str = "pipeline.files_unhandled";
 /// EMWIN products extracted.
 pub const EMWIN_PRODUCTS: &str = "pipeline.emwin_products";
@@ -106,6 +108,9 @@ pub fn readings(reports: &Reports) -> Vec<Reading> {
     let frames = reports.frames.snapshot();
     let files = reports.files.snapshot();
     let emwin = reports.emwin.snapshot();
+    let unhandled = |cell: &swr_plugin_goes_hrit::unhandled::UnhandledReport| {
+        cell.snapshot().map_or(0, |u| u.files)
+    };
     vec![
         estimate(SIGNAL_LEVEL, demod.signal_level_dbfs),
         estimate(CARRIER_OFFSET, demod.carrier_offset_hz),
@@ -118,7 +123,14 @@ pub fn readings(reports: &Reports) -> Vec<Reading> {
         ),
         count(FRAMES_DECODED, decoded.map(|t| t.frames_valid)),
         count(RS_CORRECTED, decoded.map(|t| t.rs_corrected)),
-        count(FILES_UNHANDLED, files.map(|f| f.unhandled.iter().sum())),
+        count(
+            FILES_UNHANDLED,
+            files.map(|f| {
+                f.unhandled.iter().sum::<u64>()
+                    + unhandled(&reports.unhandled_dcs)
+                    + unhandled(&reports.unhandled_other)
+            }),
+        ),
         count(EMWIN_PRODUCTS, emwin.map(|e| e.products.iter().sum())),
         count(
             SPACECRAFT_ID,

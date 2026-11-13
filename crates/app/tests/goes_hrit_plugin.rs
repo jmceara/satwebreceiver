@@ -274,15 +274,16 @@ fn the_reference_vcdus_give_the_expected_stored_products_and_counters() {
             "{received}"
         );
     }
-    // The 14 DCS files have no handler yet: stored as received, with a record built by the sink.
+    // The 14 DCS files have no documented content format (task 169): stored as received, with
+    // the record of the unhandled-kind handler (header metadata, never decoded).
     let reference = reference_dcs();
     assert_eq!(reference.len(), 14);
-    let (dcs, dcs_records) = stored(&kind_dir(dir.path(), SATELLITE, "lrit-dcs"));
+    let (dcs, dcs_records) = stored(&kind_dir(dir.path(), SATELLITE, "unhandled-dcs"));
     assert_eq!(dcs, reference);
     for (name, record) in &dcs_records {
         assert!(
             record.starts_with(&format!(
-                "format=swr-product-record/1\nproduct={name}\ntype=lrit-dcs\nstatus=complete\n"
+                "format=swr-product-record/1\nproduct={name}\ntype=unhandled-dcs\nstatus=complete\n"
             )),
             "{record}"
         );
@@ -303,7 +304,7 @@ fn the_reference_vcdus_give_the_expected_stored_products_and_counters() {
     .collect();
     assert_eq!(
         kinds,
-        BTreeSet::from(["emwin-text".to_owned(), "lrit-dcs".to_owned()])
+        BTreeSet::from(["emwin-text".to_owned(), "unhandled-dcs".to_owned()])
     );
 
     // Counters: the recorded expectations of the reference run (tasks 082–084).
@@ -319,7 +320,17 @@ fn the_reference_vcdus_give_the_expected_stored_products_and_counters() {
     let files = reports.files.snapshot().unwrap();
     assert_eq!(files.files_reconstructed, 44);
     assert_eq!(files.by_kind, [0, 30, 0, 14, 0]);
-    assert_eq!(files.unhandled, [0, 0, 0, 14, 0]);
+    // Every file has a handler: the raw delivery of the DCS files is counted by its own cell.
+    assert_eq!(files.unhandled, [0, 0, 0, 0, 0]);
+    assert_eq!(reports.unhandled_dcs.snapshot().unwrap().files, 14);
+    assert!(
+        reports
+            .unhandled_other
+            .snapshot()
+            .is_none_or(|u| u.files == 0)
+    );
+    let text_status = reports.text.snapshot();
+    assert!(text_status.is_none_or(|t| t.messages == 0));
     let emwin_status = reports.emwin.snapshot().unwrap();
     assert_eq!((emwin_status.files, emwin_status.archives), (30, 2));
     assert_eq!(emwin_status.products, [30, 0, 0]);
@@ -366,7 +377,7 @@ fn the_reference_vcdus_give_the_expected_stored_products_and_counters() {
     let (emwin, _) = stored(&kind_dir(dir.path(), "unknown-satellite", "emwin-text"));
     assert_eq!(emwin, expected);
     assert!(
-        !kind_dir(dir.path(), "unknown-satellite", "lrit-dcs").exists(),
+        !kind_dir(dir.path(), "unknown-satellite", "unhandled-dcs").exists(),
         "no raw file stored"
     );
 }
@@ -897,7 +908,7 @@ fn ext_the_nominal_recording_gives_the_stored_products_through_the_instance_mana
     let (emwin, records) = stored(&kind_dir(dir, SATELLITE, "emwin-text"));
     assert_eq!(emwin, expected_emwin());
     assert_eq!(records.len(), 30);
-    let (dcs, dcs_records) = stored(&kind_dir(dir, SATELLITE, "lrit-dcs"));
+    let (dcs, dcs_records) = stored(&kind_dir(dir, SATELLITE, "unhandled-dcs"));
     let reference = reference_dcs();
     for (name, bytes) in &reference {
         assert_eq!(dcs.get(name), Some(bytes), "{name}");

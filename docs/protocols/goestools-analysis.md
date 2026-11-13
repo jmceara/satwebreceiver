@@ -343,8 +343,8 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | Crop and remap (`goesproc`) | Deferred — M6 (image enhancement) |
 | Map overlays (`goesproc`) | Deferred — M6 |
 | PNG/JPEG output, JSON side file (`goesproc`) | Planned — 085 |
-| NWS images and text with AWIPS names (`goesproc`) | Planned — 169 |
-| Administrative messages (`goesproc` `other`) | Planned — 169 |
+| NWS text with AWIPS names (`goesproc`) | Done — 169 (text, GTS and administrative messages; verified on synthetic files, the recording has none); NWS images are image files, task 085 |
+| Administrative messages (`goesproc` `other`) | Done — 169 (`text-admin`) |
 | EMWIN products (`goesproc`) | Planned — 084 |
 | GOES-N and Himawari-8 relayed imagery (`goesproc`) | Deferred — not part of GOES-R HRIT M1 scope; revisited with the satellite profiles |
 | DCS (Goestools TODO; SatDump parses) | Deferred — post-M1 |
@@ -359,10 +359,10 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | ABI imagery, full disk and mesoscale regions, channels 1–16 (segmented, Rice) | LRIT image files, NOAA product ids of the satellites | Task 085 |
 | False-color composite (derived) | From two channels | Task 085 |
 | EMWIN (text and graphics, ZIP members) | LRIT files of the EMWIN virtual channel; QBT stream | Task 084 |
-| NWS text products (AWIPS-named) | LRIT text files | Task 169 |
-| NWS images (charts) | LRIT image files of origin NWS | Task 169 |
-| Administrative messages (plain text) | LRIT text files | Task 169 |
-| DCS data | LRIT DCS files (header type 132) | Deferred (post-M1) |
+| NWS text products (AWIPS-named) | LRIT text files | Task 169 (`text-nws`) |
+| NWS images (charts) | LRIT image files of origin NWS | Task 085 (an image file, file type 0; listed under task 169 before task 083 fixed the classification) |
+| Administrative messages (plain text) | LRIT text files | Task 169 (`text-admin`); GTS messages: `text-gts` |
+| DCS data | LRIT DCS files (header type 132) | Decoding deferred (post-M1); task 169 delivers the files raw as `unhandled-dcs`, `Not Implemented` |
 | GOES-N / Himawari-8 relayed images | LRIT image files | Deferred |
 | Fill packets (APID 2047) | Transport layer | Dropped (082) |
 

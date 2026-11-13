@@ -24,8 +24,11 @@ use crate::error_correction::{self, CorrectionReport, ErrorCorrectionFactory};
 use crate::file_reconstruction::{self, FileReconstructionFactory, FileReport};
 use crate::frame_decoding::{self, FrameDecodingFactory, FrameReport};
 use crate::frame_sync::{self, FrameSyncFactory, SyncReport};
+use crate::lrit::ProductKind;
 use crate::packet_reconstruction::{self, PacketReconstructionFactory, PacketReport};
 use crate::protocol::{HritCoding, HritSignal};
+use crate::text::{TextHandler, TextLimits, TextReport};
+use crate::unhandled::{UnhandledHandler, UnhandledReport};
 
 /// Identifier of the reception pipeline.
 pub const PIPELINE_ID: &str = "goes-hrit-reception";
@@ -36,9 +39,11 @@ pub const VERSION: Version = Version::new(0, 1, 0);
 /// Key of the plugin parameter that keeps the LRIT files no handler processed.
 pub const STORE_LRIT_FILES: &str = "store_lrit_files";
 
-/// What the plugin does today. A product kind without a handler (images: tasks 202 and 085; text
-/// and DCS messages: task 169) is not a capability: its LRIT files are stored as received.
-pub const CAPABILITIES: [&str; 8] = [
+/// What the plugin does today. A product kind without a handler (images: tasks 202 and 085) is not
+/// a capability: its LRIT files are stored as received. DCS files and the kinds the classification
+/// does not name are delivered raw with their header metadata (`unhandled-<kind>`), which is not a
+/// capability either.
+pub const CAPABILITIES: [&str; 9] = [
     "demodulation",
     "frame-synchronization",
     "error-correction",
@@ -46,19 +51,24 @@ pub const CAPABILITIES: [&str; 8] = [
     "packet-reconstruction",
     "file-reconstruction",
     "emwin-products",
+    "text-messages",
     "incomplete-file-recovery",
 ];
 
-/// Product types the pipeline delivers: the EMWIN products, the LRIT files of the kinds without
-/// a handler, and the metadata record of each product.
-pub const OUTPUT_FORMATS: [&str; 8] = [
+/// Product types the pipeline delivers: the EMWIN products, the text messages and their
+/// renditions, the files of the kinds delivered raw with their header metadata, the LRIT files of
+/// the kinds without a handler, and the metadata record of each product.
+pub const OUTPUT_FORMATS: [&str; 11] = [
     "emwin-text",
     "emwin-graphic",
     "emwin-unknown",
+    "text-nws",
+    "text-gts",
+    "text-admin",
+    "text-rendition",
+    "unhandled-dcs",
+    "unhandled-other",
     "lrit-image",
-    "lrit-text",
-    "lrit-dcs",
-    "lrit-other",
     "product-record",
 ];
 
@@ -284,6 +294,12 @@ pub struct Reports {
     pub files: Arc<FileReport>,
     /// EMWIN products.
     pub emwin: Arc<EmwinReport>,
+    /// Text messages.
+    pub text: Arc<TextReport>,
+    /// DCS files delivered raw (content format not documented).
+    pub unhandled_dcs: Arc<UnhandledReport>,
+    /// Files of the other kinds delivered raw (content format not documented).
+    pub unhandled_other: Arc<UnhandledReport>,
 }
 
 impl Reports {
@@ -298,13 +314,17 @@ impl Reports {
             packets: Arc::new(PacketReport::new(interval)),
             files: Arc::new(FileReport::new(interval)),
             emwin: Arc::new(EmwinReport::new(interval)),
+            text: Arc::new(TextReport::new(interval)),
+            unhandled_dcs: Arc::new(UnhandledReport::new(interval)),
+            unhandled_other: Arc::new(UnhandledReport::new(interval)),
         }
     }
 }
 
 /// The factory of every stage kind of the plugin (`goes-hrit.*`), publishing into `reports`: the
 /// six demodulator stages, frame synchronization, error correction, frame decoding, packet
-/// reconstruction and file reconstruction with the product handlers that exist (EMWIN).
+/// reconstruction and file reconstruction with the product handlers that exist (EMWIN, text, and
+/// the raw delivery of DCS and the other kinds).
 #[must_use]
 pub fn stage_factories(reports: &Reports) -> Vec<Arc<dyn StageFactory>> {
     let signal = HritSignal::GOES_R;
@@ -329,9 +349,23 @@ pub fn stage_factories(reports: &Reports) -> Vec<Arc<dyn StageFactory>> {
         Arc::clone(&reports.packets),
     )));
     factories.push(Arc::new(
-        FileReconstructionFactory::new(Arc::clone(&reports.files)).with_handler(
-            EmwinHandler::builder(EmwinLimits::default(), Arc::clone(&reports.emwin)),
-        ),
+        FileReconstructionFactory::new(Arc::clone(&reports.files))
+            .with_handler(EmwinHandler::builder(
+                EmwinLimits::default(),
+                Arc::clone(&reports.emwin),
+            ))
+            .with_handler(TextHandler::builder(
+                TextLimits::default(),
+                Arc::clone(&reports.text),
+            ))
+            .with_handler(UnhandledHandler::builder(
+                ProductKind::Dcs,
+                Arc::clone(&reports.unhandled_dcs),
+            ))
+            .with_handler(UnhandledHandler::builder(
+                ProductKind::Other,
+                Arc::clone(&reports.unhandled_other),
+            )),
     ));
     factories
 }
