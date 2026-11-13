@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "swr-decoder"
+description = "SatWebReceiver Decoder Engine: frame synchronization and the shared channel layers (layer 3)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# swr-core only so far (docs/architecture/modules.md allows core and dsp); enforced by
+# crates/app/tests/dependency_direction.rs.
+[dependencies]
+swr-core.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[[bench]]
+name = "sync"
+harness = false
+
+[lints]
+workspace = true

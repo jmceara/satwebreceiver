@@ -71,7 +71,7 @@ pub struct HritSignal {
 }
 
 impl HritSignal {
-    /// The GOES-R HRIT downlink (GOES-16, GOES-18, GOES-19: nothing here differs per satellite).
+    /// The GOES-R HRIT downlink (every satellite of the series: nothing here differs per satellite).
     pub const GOES_R: Self = Self {
         modulation: Modulation::Bpsk,
         symbol_rate: SYMBOL_RATE,
@@ -93,4 +93,62 @@ impl Default for HritSignal {
     fn default() -> Self {
         Self::GOES_R
     }
+}
+
+/// [HRIT-SYNC-01] `sync_marker`: `0x1ACFFC1D`, 32 bits, before the convolutional code. Confirmed
+/// (S1 §8.3.2.2; S2).
+pub const SYNC_MARKER: u32 = 0x1ACF_FC1D;
+
+/// [HRIT-FEC-01] `conv_rate` 1/2: channel symbols per coded bit. Confirmed (S3).
+pub const SYMBOLS_PER_BIT: usize = 2;
+
+/// [HRIT-FEC-02] `conv_constraint_length`: 7. Confirmed (S3).
+pub const CONSTRAINT_LENGTH: u32 = 7;
+
+/// [HRIT-FEC-03] `conv_polynomial_g1`: `1111001`, the most significant coefficient on the newest
+/// bit. Implementation only for HRIT (S2 states it for LRIT); verified by HRIT-SYNC-04.
+pub const POLYNOMIAL_G1: u32 = 0b111_1001;
+
+/// [HRIT-FEC-04] `conv_polynomial_g2`: `1011011`, same convention. Implementation only for HRIT;
+/// verified by HRIT-SYNC-04.
+pub const POLYNOMIAL_G2: u32 = 0b101_1011;
+
+/// [HRIT-FRAME-01] `cadu_length`: 8192 bits from the start of the marker, before coding. Confirmed
+/// (S1 §8.3.2.2; S2).
+pub const CADU_BITS: usize = 8192;
+
+/// [HRIT-SYNC-03] `phase_ambiguities`: 2 (0° and 180°); a frame found inverted is negated.
+/// Implementation only (S4 `packetizer.cc`).
+pub const PHASE_AMBIGUITIES: u8 = 2;
+
+/// [HRIT-SYNC-04] `coded_sync_pattern`: the marker as it appears on the channel, symbols 12–63 of
+/// the 64 that start a frame (the first 12 depend on the previous frame's last 6 bits): the marker
+/// NRZ-M encoded (HRIT-FEC-07) from state 0, then convolutionally encoded with g1 then g2 for each
+/// bit and no output inversion; a coded 1 is a negative soft symbol. Implementation only, verified
+/// on the reference recordings (task 079).
+pub const CODED_SYNC_SKIP: usize = 12;
+
+/// Channel symbols per frame: [`CADU_BITS`] × [`SYMBOLS_PER_BIT`] (HRIT-FRAME-01, HRIT-FEC-01).
+#[must_use]
+pub fn frame_symbols() -> usize {
+    CADU_BITS * SYMBOLS_PER_BIT
+}
+
+/// The coded sync pattern (HRIT-SYNC-04) as hard decisions (1 = negative soft symbol) and its
+/// offset from the frame start, computed from the marker and the code.
+#[must_use]
+pub fn coded_sync_pattern() -> (Vec<u8>, usize) {
+    let bits: Vec<u8> = (0..32)
+        .map(|i| u8::from((SYNC_MARKER >> (31 - i)) & 1 == 1))
+        .collect();
+    let differential = swr_decoder::code::nrzm_encode(&bits, 0);
+    let coded = swr_decoder::code::ConvolutionalCode::new(
+        CONSTRAINT_LENGTH,
+        &[POLYNOMIAL_G1, POLYNOMIAL_G2],
+        &[false, false],
+    )
+    .map(|code| code.encode(&differential, 0))
+    .unwrap_or_default();
+    let pattern = coded.get(CODED_SYNC_SKIP..).unwrap_or_default().to_vec();
+    (pattern, CODED_SYNC_SKIP)
 }

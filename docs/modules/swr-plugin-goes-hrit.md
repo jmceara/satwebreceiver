@@ -7,15 +7,15 @@ requirement: [goes-hrit.md](../requirements/goes-hrit.md).
 
 ## Purpose and state
 
-Delivered (task 078): the typed protocol parameter set of the physical layer and the demodulator as six
-pipeline stages, IQ to soft symbols. **Not registered**: no plugin metadata exists yet and
+Delivered: the typed protocol parameter set, the demodulator as six pipeline stages, IQ to soft symbols
+(task 078), and frame synchronization, soft symbols to aligned frames with the lock state (task 079). **Not registered**: no plugin metadata exists yet and
 `crates/app/src/plugins.rs` does not register the crate, so the application, the Plugin Manager screen and
-the API do not know it. Frame synchronization (task 079), decoding (tasks 080–083), the plugin metadata, its
-pipeline definition and the registration (task 168) come later.
+the API do not know it. Decoding (tasks 080–083), the plugin metadata, its pipeline definition and the
+registration (task 168) come later.
 
 ## Layer and allowed dependencies
 
-Layer 3. `swr-core`, `swr-dsp` and `swr-plugin` (and `swr-decoder` once it exists); enforced by
+Layer 3. `swr-core`, `swr-dsp`, `swr-decoder` and `swr-plugin`; enforced by
 `crates/app/tests/dependency_direction.rs`. Feature `test-support` (tests and benchmarks only, never in the
 binary): `demod::testing::StageChain`, a driver that runs the six stages the way an execution unit does.
 
@@ -36,6 +36,13 @@ writes one of the values.
 | `MIN_SAMPLES_PER_SYMBOL` | 2 | HRIT-MOD-07 | derived |
 | `SYMBOL_RATE_TOLERANCE` | ±0.2 % (timing loop bound default) | O1 | open item |
 | `SoftSource::InPhase` | real part of the recovered symbol | HRIT-MOD-08 | implementation only |
+| `SYNC_MARKER` | `0x1ACFFC1D` | HRIT-SYNC-01 | confirmed |
+| `SYMBOLS_PER_BIT` | 2 (rate 1/2) | HRIT-FEC-01 | confirmed |
+| `CONSTRAINT_LENGTH` | 7 | HRIT-FEC-02 | confirmed |
+| `POLYNOMIAL_G1`, `POLYNOMIAL_G2` | `1111001`, `1011011` (newest bit on the most significant coefficient) | HRIT-FEC-03, HRIT-FEC-04 | implementation only, verified by HRIT-SYNC-04 |
+| `CADU_BITS` | 8 192 | HRIT-FRAME-01 | confirmed |
+| `PHASE_AMBIGUITIES` | 2 | HRIT-SYNC-03 | implementation only |
+| `CODED_SYNC_SKIP`, `coded_sync_pattern()`, `frame_symbols()` | coded symbols 12–63 of the marker; 16 384 symbols per frame | HRIT-SYNC-04 (with HRIT-FEC-07), HRIT-FRAME-01 | implementation only, verified on the recordings |
 
 `HritSignal::GOES_R` groups them; the factories take a `HritSignal`, so nothing else in the crate carries a
 protocol value. Nothing differs between GOES-16, GOES-18 and GOES-19 at this layer.
@@ -169,6 +176,74 @@ the Raspberry Pi 3 (16 384) and the computer (65 536) block sizes alike. Not mea
 Raspberry Pi the cost has to be measured (tasks 127–129) and reduced (task 132) before live use; the
 resampler (39 ns per input sample) and the carrier loop are the largest parts.
 
+## Frame synchronization
+
+Task 079. `src/frame_sync.rs`: the stage `goes-hrit.frame_sync` wraps the generic synchronizer of
+[swr-decoder](swr-decoder.md#frame-synchronization) with the parameter set: the coded sync pattern
+(`coded_sync_pattern()`, row HRIT-SYNC-04: the marker HRIT-SYNC-01 NRZ-M encoded and convolutionally encoded
+with HRIT-FEC-02/03/04; symbols 12–63, 52 symbols), frames of `frame_symbols()` = 8 192 bits × 2 = 16 384
+symbols (HRIT-FRAME-01, HRIT-FEC-01) starting at the first symbol of the coded marker, both polarities
+resolved (HRIT-SYNC-03). `tests/frame_sync.rs` checks that the computed pattern is the one written in the
+protocol document.
+
+**Position in the chain.** The protocol document puts frame synchronization on the coded stream (HRIT-SYNC-02):
+the stage takes the soft symbols of task 078 and needs nothing of task 080 before it; the boundary stays where
+the document puts it.
+
+| Port | Kind | Unit |
+|---|---|---|
+| input | `soft_symbols` | `SoftBitsUnit` of task 078, at most `blockSizeSamples + 64` symbols |
+| output | `frames` (attribute `unit_size` 16 384) | `FrameUnit` |
+
+**Frame units** (consumed by task 080): 16 384 bytes, each an `i8` soft symbol, from the first symbol of the
+coded marker; negated when the marker was found inverted, so every frame carries the canonical pattern (the
+NRZ-M state before the marker becomes 0 in every frame); `sync_errors` = marker distance of the frame as
+delivered (0–52; above the track threshold for a frame delivered on a tolerated miss); `ambiguity` =
+`Some(0)` as received or `Some(1)` inverted; `header.quality.error_rate` = distance / 52; `header.time` of the
+input unit; the first frame after a re-acquisition, and the first after an input discontinuity, carry
+`discontinuity` (frames are missing before them). A frame not complete at the end of the stream is not
+delivered.
+
+**Parameters** (restart; no live change):
+
+| Key | Range | Default | Why the default (measured, `crates/app/tests/goes_hrit_synchronization.rs`) |
+|---|---|---|---|
+| `search_threshold` | 0–51 symbols | 8 | Marker distances of the delivered frames: nominal 0–6, marginal 0–9 (one frame at 9, five at 7). On noise a candidate occurs with probability 2·P(Bin(52, ½) ≤ 8) = 4.0·10⁻⁷ per symbol (0.37 per second; measured 3 in 10 s on the noise recording, 9 in 30 s on the degraded one, 9 in 30 M synthetic symbols); a false lock needs a second one exactly one frame later: 1.5·10⁻⁷ per second, one per 77 days of noise. At 10 the same rate would be 6.6 per day |
+| `track_threshold` | 0–51 | 16 | Accepts any marker seen on the recordings with a wide margin once the position is known; a random word passes it with probability 0.8 % per position, which matters only when the true marker is destroyed |
+| `confirm` | 1–4 frames | 2 | One candidate and one confirmation, as above |
+| `tolerate` | 0–64 frames | 4 | No marker was missed on the recordings; four misses (71 ms) bridge a short fade, the fifth declares the loss within 88 ms |
+| `slip_window` | 0–64 symbols | 2 | No slip on the recordings; the timing loop slips by one symbol at a time (synthetic slips of ±1 and +2 are followed) |
+
+**Reporting.** Lock state reaches the engine as the stage status: `Nominal` while `Locked`, `LockLost` while
+`Searching` or `Lost`, so the pipeline shows `Running` when locked and `Warning` with the reason
+`pipelines.reason.lockLost` otherwise (after the engine's hysteresis, [swr-pipeline](swr-pipeline.md#states)); no
+new state. Counters are the well-known counters of stage contract 1.4: `frames_synchronized`, `sync_losses`,
+`sync_slips`, `markers_with_errors` (summed per pipeline by the engine, shown by the monitor as
+`pipeline.frames_synchronized`, …). `SyncReport` (one cell per stage, created by the caller with the reporting
+interval) holds `FrameSyncStatus`: state, distance of the last marker, frames, markers with errors, missed,
+slips, acquisitions, losses, candidates refused (measured values, stored once per interval and at each change of
+state), and `events()`, an `EventBus<FrameSyncEvent>` with exactly one event (`transition` and wall-clock
+`time`) per change of state; publishing never blocks the stage. The API and the dashboard take them with task
+168 (and 166).
+
+**Validation.**
+
+| Data | Result (2026-11-13) |
+|---|---|
+| `softbits-1340-40.s8` (in the repository: goesrecv's soft symbols of frames 1340–1379) | 40 / 40 frames at their positions, both polarities present, content equal to the received symbols with the polarity corrected, `sync_errors` equal to the marker distance of each delivered frame (at most 12); the same stream negated gives the same frames with the ambiguity swapped |
+| goesrecv's soft bits of the whole nominal recording (external) | 3 391 frames delivered, every one of the 3 371 frames goesrecv decoded at goesrecv's position; one acquisition, no loss, no slip; polarities 1 819 / 1 572 |
+| IQ nominal → task 078 stages → this stage | 3 394 frames (goesrecv found 3 394), one acquisition, no loss, no slip, no miss; marker distances 0: 1 052, 1: 1 181, 2: 736, 3: 292, 4: 107, 5: 23, 6: 3 |
+| IQ marginal (`nominal-awgn25`) | 1 131 frames (goesrecv found 1 124 and decoded 914), one acquisition, no loss; distances up to 9 |
+| IQ degraded, IQ noise | no lock, no frame; stage `LockLost` |
+| Synthetic: 24 coded frames modulated at 3 MS/s, Es/N0 6 dB, demodulated by task 078 | ≥ 22 frames, one acquisition, distances ≤ 6 |
+
+```
+cargo test -p satwebreceiver --release --test goes_hrit_synchronization -- --ignored --nocapture
+```
+
+Cost: the synchronizer's 3.5 ns per symbol while searching ([swr-decoder](swr-decoder.md#frame-synchronization))
+plus one 16 KiB copy per frame; under 0.5 % of a core at the symbol rate on the development computer.
+
 ## Errors
 
 `ERROR_CODES`: `goes_hrit.stage_build_failed` (a factory could not build its stage: input rate unknown or
@@ -187,3 +262,8 @@ processing goes on; a gap of 100 000 samples bridged by re-acquisition; build re
 property test: soft symbols bit-identical for any split of the input, 12 cases); `tests/allocation.rs` (no
 allocation in steady state, discontinuity included); `tests/protocol_rows.rs` (every constant cites an
 existing row, no protocol value elsewhere); `src/demod/telemetry.rs` (absent values, never zero).
+Frame synchronization (task 079): `tests/frame_sync.rs` (the coded pattern equals the protocol document's;
+the 40 reference frames aligned, oriented and tagged, and the same stream negated; conformance kit; state,
+counters and one event per change through `SyncReport`, the discontinuity marker after a re-acquisition; 30 M
+synthetic noise symbols without lock; a synthetic signal through the demodulator and the synchronizer);
+`tests/allocation.rs` (the stage allocates nothing in steady state).

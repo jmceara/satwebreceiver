@@ -92,7 +92,9 @@ fn no_protocol_value_is_written_outside_the_parameter_set() {
             continue;
         }
         let text = std::fs::read_to_string(&file).unwrap();
-        for value in ["927", "1_854", "1854", "0.002"] {
+        for value in [
+            "927", "1_854", "1854", "0.002", "1ACF", "1acf", "0x5B", "0x79",
+        ] {
             assert!(
                 !text.contains(value),
                 "{} writes the protocol value {value}",

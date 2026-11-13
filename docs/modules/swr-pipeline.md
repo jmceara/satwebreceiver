@@ -488,11 +488,13 @@ error report (task 072), carried in `PipelineMetrics::errors`.
 
 ### Well-known counters
 
-Keys of the stage contract 1.3 ([swr-plugin](swr-plugin.md#stage-contract)): `packets_received`,
+Keys of the stage contract 1.4 ([swr-plugin](swr-plugin.md#stage-contract)): `frames_synchronized`, `sync_losses`, `sync_slips`, `markers_with_errors` (task 079), `packets_received`,
 `packets_lost`, `decoding_errors`, `files_reconstructed`, `images_received`. A stage declares the keys it
 counts (`Stage::well_known`) and reports their values (`Stage::known_counters`, read at the sampling window
 like the status); the engine needs no change for a stage to publish one. The values are produced by the
-decoding stages of Phase 8 (tasks 081–085); until then no stage declares a key and every one is absent.
+stages of Phase 8: the frame keys by the frame synchronization of the GOES HRIT plugin (task 079), the others
+by tasks 081–085; until task 168 registers the plugin no stage of the application declares a key and every one
+is absent.
 
 ### Monitoring and interface
 

@@ -24,10 +24,11 @@ pub struct ContractVersion {
 /// The stage contract this crate defines.
 /// Version 1.1 added [`Stage::status`] with a default (task 071); version 1.2 added
 /// [`Outcome::Recoverable`] (task 072); version 1.3 added the well-known counters,
-/// [`Stage::well_known`] and [`Stage::known_counters`] with defaults (task 073). A stage built
-/// against an earlier minor version keeps working unchanged: it never returns the new outcome and
-/// declares no well-known counter.
-pub const STAGE_CONTRACT: ContractVersion = ContractVersion { major: 1, minor: 3 };
+/// [`Stage::well_known`] and [`Stage::known_counters`] with defaults (task 073); version 1.4 added
+/// the frame synchronization keys of [`WellKnown`] (task 079). A stage built against an earlier
+/// minor version keeps working unchanged: it never returns the new outcome and declares no
+/// well-known counter (or only those of its version).
+pub const STAGE_CONTRACT: ContractVersion = ContractVersion { major: 1, minor: 4 };
 
 /// Why a stage's contract version is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -272,16 +273,28 @@ pub enum WellKnown {
     FilesReconstructed,
     /// Images received.
     ImagesReceived,
+    /// Frames delivered by a frame synchronizer (contract 1.4).
+    FramesSynchronized,
+    /// Times a frame synchronizer lost its lock (contract 1.4).
+    SyncLosses,
+    /// Markers found away from where the lock expected them, re-aligning the frames (contract 1.4).
+    SyncSlips,
+    /// Markers accepted with at least one symbol in error (contract 1.4).
+    MarkersWithErrors,
 }
 
 impl WellKnown {
     /// Every key of this contract version, in the order of [`KnownCounters`].
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 9] = [
         Self::PacketsReceived,
         Self::PacketsLost,
         Self::DecodingErrors,
         Self::FilesReconstructed,
         Self::ImagesReceived,
+        Self::FramesSynchronized,
+        Self::SyncLosses,
+        Self::SyncSlips,
+        Self::MarkersWithErrors,
     ];
 
     /// Stable key.
@@ -293,6 +306,10 @@ impl WellKnown {
             Self::DecodingErrors => "decoding_errors",
             Self::FilesReconstructed => "files_reconstructed",
             Self::ImagesReceived => "images_received",
+            Self::FramesSynchronized => "frames_synchronized",
+            Self::SyncLosses => "sync_losses",
+            Self::SyncSlips => "sync_slips",
+            Self::MarkersWithErrors => "markers_with_errors",
         }
     }
 
@@ -304,6 +321,9 @@ impl WellKnown {
             Self::DecodingErrors => "errors",
             Self::FilesReconstructed => "files",
             Self::ImagesReceived => "images",
+            Self::FramesSynchronized | Self::MarkersWithErrors => "frames",
+            Self::SyncLosses => "losses",
+            Self::SyncSlips => "slips",
         }
     }
 
@@ -320,6 +340,10 @@ impl WellKnown {
             Self::DecodingErrors => 2,
             Self::FilesReconstructed => 3,
             Self::ImagesReceived => 4,
+            Self::FramesSynchronized => 5,
+            Self::SyncLosses => 6,
+            Self::SyncSlips => 7,
+            Self::MarkersWithErrors => 8,
         }
     }
 }
@@ -327,7 +351,7 @@ impl WellKnown {
 /// A value for each well-known counter, absent unless set: a fixed array, never allocated.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KnownCounters {
-    values: [Option<u64>; 5],
+    values: [Option<u64>; 9],
 }
 
 impl KnownCounters {
@@ -506,7 +530,11 @@ mod tests {
                 "packets_lost",
                 "decoding_errors",
                 "files_reconstructed",
-                "images_received"
+                "images_received",
+                "frames_synchronized",
+                "sync_losses",
+                "sync_slips",
+                "markers_with_errors"
             ]
         );
         for key in WellKnown::ALL {

@@ -35,6 +35,10 @@ pub fn known_name(key: WellKnown) -> &'static str {
         WellKnown::DecodingErrors => "pipeline.decoding_errors",
         WellKnown::FilesReconstructed => "pipeline.files_reconstructed",
         WellKnown::ImagesReceived => "pipeline.images_received",
+        WellKnown::FramesSynchronized => "pipeline.frames_synchronized",
+        WellKnown::SyncLosses => "pipeline.sync_losses",
+        WellKnown::SyncSlips => "pipeline.sync_slips",
+        WellKnown::MarkersWithErrors => "pipeline.markers_with_errors",
     }
 }
 

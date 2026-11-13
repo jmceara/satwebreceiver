@@ -98,3 +98,61 @@ fn the_stages_allocate_nothing_in_steady_state() {
     assert!(produced > 140_000);
     assert_eq!(chain.data_errors(), 0);
 }
+
+#[test]
+fn the_frame_sync_stage_allocates_nothing_in_steady_state() {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use swr_core::{SoftBitsUnit, Unit};
+    use swr_plugin::{BuildContext, Output, StageFactory, resolve};
+    use swr_plugin_goes_hrit::frame_sync::{FrameSyncFactory, SyncReport};
+    use swr_plugin_goes_hrit::protocol::HritSignal;
+
+    // goesrecv's soft symbols of 40 frames (kept in the repository), played twice.
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/goes-hrit/goes19-hrit-softbits-nominal/input/softbits-1340-40.s8");
+    let bytes = std::fs::read(path).unwrap();
+    // Drop the 64 symbols after the last frame so that the replay continues frame by frame.
+    let soft: Vec<i8> = bytes[1024..bytes.len() - 64]
+        .iter()
+        .map(|&b| b.cast_signed())
+        .collect();
+    let profile =
+        PerformanceProfile::catalog(ProfileId::RaspberryPi3, SelectionReason::Board, None);
+    let report = Arc::new(SyncReport::default());
+    let factory = FrameSyncFactory::new(&HritSignal::GOES_R, Arc::clone(&report));
+    let parameters = resolve(factory.parameters(), &BTreeMap::new()).unwrap();
+    let mut stage = factory
+        .build(
+            &parameters,
+            &BuildContext {
+                profile: &profile,
+                input_rate: SYMBOL_RATE,
+            },
+        )
+        .unwrap();
+    let mut output = Output::with_capacity(stage.info().max_outputs_per_input);
+    let mut input = Unit::SoftBits(SoftBitsUnit::with_bound(16_448).unwrap());
+    let mut frames = 0usize;
+    let mut play =
+        |stage: &mut Box<dyn swr_plugin::Stage>, output: &mut Output, input: &mut Unit| {
+            for piece in soft.chunks(16_384) {
+                if let Unit::SoftBits(unit) = input {
+                    unit.clear();
+                    unit.extend(piece).unwrap();
+                }
+                stage.process(input, output);
+                loop {
+                    let next = output.drain().next();
+                    let Some(frame) = next else { break };
+                    frames += 1;
+                    output.recycle(frame);
+                }
+            }
+        };
+    play(&mut stage, &mut output, &mut input);
+    let allocations = count(|| play(&mut stage, &mut output, &mut input));
+    assert_eq!(allocations, 0);
+    assert!(frames >= 79, "{frames}");
+}

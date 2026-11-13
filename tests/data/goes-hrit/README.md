@@ -106,3 +106,6 @@ gaps.
 - Demodulation of the IQ sets compared with the goesrecv soft bits (task 078, tolerance in
   [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#validation-with-the-reference-recordings)):
   `cargo test -p satwebreceiver --release --test goes_hrit_demodulation -- --ignored`.
+- Frame synchronization on the soft bits and the IQ sets (task 079, results in
+  [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#frame-synchronization)):
+  `cargo test -p satwebreceiver --release --test goes_hrit_synchronization -- --ignored`.

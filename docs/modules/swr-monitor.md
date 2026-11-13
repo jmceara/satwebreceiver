@@ -242,7 +242,7 @@ per link, the snapshots go to the management interface (task 074), not to the mo
 | `pipeline.latency_ms` | ms | calculated | Highest 95th percentile of the latency from acquisition to the last stage among the running pipelines |
 | `pipeline.data_errors` | errors | measured | Data errors and oversized refusals of every pipeline since it was created; unavailable without a pipeline |
 | `pipeline.recoveries` | restarts | measured | Automatic restarts of every pipeline since it was created |
-| `pipeline.packets_received`, `pipeline.packets_lost`, `pipeline.decoding_errors`, `pipeline.files_reconstructed`, `pipeline.images_received` | packets, errors, files, images | measured | The well-known counters, summed over the pipelines whose stages declare them; unavailable when none does |
+| `pipeline.packets_received`, `pipeline.packets_lost`, `pipeline.decoding_errors`, `pipeline.files_reconstructed`, `pipeline.images_received`, `pipeline.frames_synchronized`, `pipeline.sync_losses`, `pipeline.sync_slips`, `pipeline.markers_with_errors` | packets, errors, files, images, frames, losses, slips | measured | The well-known counters, summed over the pipelines whose stages declare them; unavailable when none does |
 
 ## Errors
 

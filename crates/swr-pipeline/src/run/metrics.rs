@@ -6,7 +6,7 @@
 //! rates and averages by the supervisor at snapshot time, and published as snapshots at an
 //! interval of the performance profile that stretches under load.
 
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use swr_core::{
@@ -96,8 +96,8 @@ pub(crate) struct StageMeter {
     batch_max_ns: AtomicU64,
     discontinuities: AtomicU64,
     /// Bit `n` set: well-known counter `n` declared by the stage.
-    declared: AtomicU8,
-    known: [AtomicU64; 5],
+    declared: AtomicU16,
+    known: [AtomicU64; 9],
 }
 
 impl StageMeter {
@@ -105,7 +105,7 @@ impl StageMeter {
     pub(crate) fn store_known(&self, stage: &dyn Stage) {
         let mut values = KnownCounters::default();
         stage.known_counters(&mut values);
-        let mut declared = 0u8;
+        let mut declared = 0u16;
         for &key in stage.well_known() {
             let n = known_index(key);
             if let Some(value) = values.get(key) {

@@ -3,10 +3,12 @@
 //! GOES-R HRIT plugin (layer 3, `docs/modules/swr-plugin-goes-hrit.md`). Delivered: the typed
 //! protocol parameter set of the physical layer ([`protocol`], rows of
 //! `docs/protocols/goes-hrit.md`) and the demodulator stages, IQ to soft symbols ([`demod`],
-//! task 078). Frame synchronization, decoding and the plugin metadata come with tasks 079–083 and
-//! 168; until task 168 registers it, the application does not know this crate.
+//! task 078) and frame synchronization, soft symbols to aligned frames ([`frame_sync`], task 079).
+//! Decoding and the plugin metadata come with tasks 080–083 and 168; until task 168 registers it,
+//! the application does not know this crate.
 
 pub mod demod;
+pub mod frame_sync;
 pub mod protocol;
 
 /// Plugin identifier, also the prefix of its stage kinds (`goes-hrit.<stage>`).

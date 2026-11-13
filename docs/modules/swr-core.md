@@ -116,7 +116,7 @@ Task 068. `src/units.rs`; mapping to the link data kinds in
 | `UnitHeader` | `sequence`, `time` (stream time of the first element), `discontinuity`, `quality` (`Quality`: `snr_db`, `corrected`, `error_rate`, each optional, never invented) |
 | `SampleUnit<T>` (`ComplexUnit`, `RealUnit`, `SoftBitsUnit`) | `with_bound(n)` allocates once; `extend` (never grows past the bound), `data`, `rate`, `center_frequency_hz`, `clear` |
 | `BitsUnit` | Packed bits, `push`, `bit(i)`, `len`, `bytes` |
-| `FrameUnit` | `set`, `data_mut` (correction in place), `sync_errors`, `corrected` |
+| `FrameUnit` | `set`, `data_mut` (correction in place), `sync_errors`, `ambiguity` (the phase ambiguity the synchronizer corrected, index in its set; `None` when none is resolved; task 079, an added field), `corrected` |
 | `PacketUnit` | `extend`, `payload`, opaque `channel` and `application` |
 | `FileUnit` | `set_name(name, type)` (letters, digits, `.`, `_`, `-`, not starting with `.`: no path reaches the sink), `extend`, `take_content` (hand-off of the owned buffer), `complete` |
 | `Unit`, `UnitKind` | Any unit (`Iq` holds the Phase 6 `IqBlock`); `kind`, `header`, `header_mut` (`None` for an IQ block), `len`, `clear` |

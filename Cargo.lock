@@ -780,6 +780,7 @@ dependencies = [
  "swr-auth",
  "swr-config",
  "swr-core",
+ "swr-decoder",
  "swr-device",
  "swr-dsp",
  "swr-logging",
@@ -969,6 +970,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "swr-decoder"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "swr-core",
+ "thiserror",
+]
+
+[[package]]
 name = "swr-device"
 version = "0.1.0"
 dependencies = [
@@ -1043,6 +1053,7 @@ version = "0.1.0"
 dependencies = [
  "proptest",
  "swr-core",
+ "swr-decoder",
  "swr-dsp",
  "swr-plugin",
  "swr-plugin-goes-hrit",

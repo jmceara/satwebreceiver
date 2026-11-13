@@ -9,7 +9,7 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# swr-core, swr-dsp and swr-plugin (docs/architecture/modules.md, protocol plugins); enforced by
+# swr-core, swr-dsp, swr-decoder and swr-plugin (docs/architecture/modules.md, protocol plugins); enforced by
 # crates/app/tests/dependency_direction.rs. Not registered in the application until task 168.
 [features]
 # The stage chain driver for tests and benchmarks (`demod::testing`); never enabled in the binary.
@@ -17,6 +17,7 @@ test-support = []
 
 [dependencies]
 swr-core.workspace = true
+swr-decoder.workspace = true
 swr-dsp.workspace = true
 swr-plugin.workspace = true
 

@@ -77,6 +77,7 @@ pub fn copy_unit(input: &Unit, bound: usize, spare: Option<Unit>) -> Result<Unit
             };
             out.header = u.header;
             out.sync_errors = u.sync_errors;
+            out.ambiguity = u.ambiguity;
             out.corrected = u.corrected;
             out.set(u.data())?;
             Unit::Frame(out)
@@ -123,7 +124,10 @@ pub fn same_unit(a: &Unit, b: &Unit) -> bool {
             (Unit::SoftBits(x), Unit::SoftBits(y)) => x.data() == y.data(),
             (Unit::Bits(x), Unit::Bits(y)) => x.len() == y.len() && x.bytes() == y.bytes(),
             (Unit::Frame(x), Unit::Frame(y)) => {
-                x.data() == y.data() && x.sync_errors == y.sync_errors && x.corrected == y.corrected
+                x.data() == y.data()
+                    && x.sync_errors == y.sync_errors
+                    && x.ambiguity == y.ambiguity
+                    && x.corrected == y.corrected
             }
             (Unit::Packet(x), Unit::Packet(y)) => {
                 x.payload() == y.payload()

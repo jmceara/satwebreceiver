@@ -32,7 +32,7 @@ use crate::protocol::HritSignal;
 
 /// Mean magnitude of the soft symbols (`soft_symbols.target_mean_abs` default): 44, the mean
 /// magnitude goesrecv produces on the nominal reference recording (44.4 over its first 200 frames,
-/// `tests/data/goes-hrit/goes19-hrit-softbits-nominal`), so the later stages see the same scale as
+/// the nominal soft-bit set of `tests/data/goes-hrit`), so the later stages see the same scale as
 /// on the reference soft bits.
 pub const SOFT_TARGET_MEAN_ABS: f64 = 44.0;
 

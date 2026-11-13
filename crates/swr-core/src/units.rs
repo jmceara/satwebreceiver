@@ -276,6 +276,9 @@ pub struct FrameUnit {
     pub header: UnitHeader,
     /// Bit errors in the synchronization marker that was matched.
     pub sync_errors: u32,
+    /// The phase ambiguity the synchronizer found and corrected, as an index of its ambiguity set
+    /// (0: as received); `None` when the producer resolves none (task 079).
+    pub ambiguity: Option<u8>,
     /// Whether the frame passed error correction (`None` before correction).
     pub corrected: Option<bool>,
     data: Vec<u8>,
@@ -293,6 +296,7 @@ impl FrameUnit {
         Ok(Self {
             header: UnitHeader::default(),
             sync_errors: 0,
+            ambiguity: None,
             corrected: None,
             data: Vec::with_capacity(bound),
             bound,
@@ -337,6 +341,7 @@ impl FrameUnit {
     pub fn clear(&mut self) {
         self.data.clear();
         self.sync_errors = 0;
+        self.ambiguity = None;
         self.corrected = None;
         self.header = UnitHeader::default();
     }
