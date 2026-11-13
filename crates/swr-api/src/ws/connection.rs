@@ -353,7 +353,18 @@ impl Connection {
                 return;
             }
             // The client's close frame ends the stream; anything else is ignored.
-            while let Some(Ok(_)) = self.socket.recv().await {}
+            loop {
+                match self.socket.recv().await {
+                    Some(Ok(_)) => {}
+                    None => return,
+                    // The stream fails at once when input was refused unread (a message over the
+                    // limit): dropping the socket now, with that input still in its receive
+                    // buffer, makes the TCP stack reset the connection, and on Windows the reset
+                    // discards the close frame before the client reads it. Hold the socket until
+                    // the bounded close timeout instead.
+                    Some(Err(_)) => std::future::pending::<()>().await,
+                }
+            }
         };
         let _ = tokio::time::timeout(self.limits.close_timeout, closing).await;
     }

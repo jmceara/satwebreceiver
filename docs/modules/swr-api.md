@@ -396,7 +396,7 @@ makes them configurable.
 | Invalid messages | 5 within 60 s | `error` `api.ws_too_many_violations`, then close with 1008 |
 | Ping interval / silence timeout | 20 s / 60 s | Connection dropped when no frame of any kind arrives for 60 s |
 | Write of one frame | 30 s | Connection dropped (the client does not read) |
-| Wait for the client's close frame | 2 s | The connection is dropped |
+| Wait for the client's close frame | 2 s | The connection is dropped. When the read fails after our close frame (input refused unread, as for a message over the limit), the socket is still held until this timeout: dropping it with unread input resets the connection, and on Windows the reset discards the close frame before the client reads it (task 201) |
 | Wait for the clients at shutdown | 5 s | The connections are dropped; a warning is logged |
 | Period of `system.status` | 5 s | — |
 
