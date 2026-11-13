@@ -11,13 +11,14 @@
   },
   "origin": {
     "kind": "recorded",
-    "station": "SatWebReceiver development station (location not recorded)",
-    "equipment": "Airspy Mini (serial 0x0000000000000000, firmware v1.0.0-rc9-0-ga56adfd), airspy_rx -t 2 with libairspy 1.0.11 on a Raspberry Pi (Linux 6.18.50 aarch64); antenna, LNA and filter not recorded",
+    "station": "SatWebReceiver development station, São Paulo state, Brazil (recorded live at the station)",
+    "equipment": "Discovery Dish (KrakenRF) with its L-band feed, LNA and filter integrated in the feed (KrakenRF); Airspy Mini (serial 0x0000000000000000, firmware v1.0.0-rc9-0-ga56adfd); airspy_rx -t 2 with libairspy 1.0.11 on a Raspberry Pi 4 (Linux 6.18.50 aarch64)",
     "date": "2026-11-11T23:40:54Z",
     "conditions": "Airspy linearity gain 5, Bias-T on (LNA powered); weather not recorded",
     "tools": [
       "../../../capture-goes19.sh"
-    ]
+    ],
+    "script_commit": "d02e5a3 (capture-goes19.sh as it was when the recordings were made)"
   },
   "redistribution": "CC-BY-4.0",
   "tasks": [
@@ -34,8 +35,8 @@
     },
     {
       "path": "input/goes19-degraded.sigmf-meta",
-      "size": 1059,
-      "sha256": "932191bb4e200fe6fede420fa81a986d5523146219819939a5510d9ca120add3"
+      "size": 1129,
+      "sha256": "ee0dcc86aba3010804c4d701102401b2e2b72dfc6cdb07d8490d1d02492de8d4"
     }
   ],
   "expected": [

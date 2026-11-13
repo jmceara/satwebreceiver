@@ -34,8 +34,8 @@
     },
     {
       "path": "input/goes19-nominal-awgn25.sigmf-meta",
-      "size": 1048,
-      "sha256": "1c359647b580b9b10c275d4ce6115b57d5a22756f03711dfaf4f51f587c2ebd8"
+      "size": 1118,
+      "sha256": "a12afa9808cdb628a793dc6f53fcbf86fc6318907fca5869bfe26f000e5ffffd"
     }
   ],
   "expected": [

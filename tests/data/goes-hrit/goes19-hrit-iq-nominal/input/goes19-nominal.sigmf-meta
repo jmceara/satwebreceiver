@@ -4,7 +4,7 @@
     "core:version": "1.2.6",
     "core:sample_rate": 3000000,
     "core:sha512": "b612bd69c328524cfcf2d2b46ecee14b09a807757f0f244739cf31689762d0d30535639c6e5c9144e7324fd214313c75663c0aece8d8e6d29f4a00d489e59657",
-    "core:hw": "Airspy Mini, serial 0x0000000000000000, firmware v1.0.0-rc9-0-ga56adfd",
+    "core:hw": "Airspy Mini, serial 0x0000000000000000, firmware v1.0.0-rc9-0-ga56adfd; Discovery Dish (KrakenRF) L-band feed with integrated LNA and filter",
     "core:recorder": "airspy_rx (libairspy 1.0.11), capture-goes19.sh",
     "core:license": "https://creativecommons.org/licenses/by/4.0/",
     "core:description": "GOES-19 HRIT, 60 s, nominal reception (Viterbi corrections median 436 per frame)",

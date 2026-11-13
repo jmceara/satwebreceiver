@@ -36,9 +36,11 @@ cannot validate anything.
 ## Recordings
 
 One session, 2026-11-11, GOES-19 at 1694.1 MHz, 3 MS/s `ci16_le` (`airspy_rx -t 2`), Airspy Mini
-serial `…940B`, firmware rc9, libairspy 1.0.11, on the station's Raspberry Pi; script
-capture-goes19.sh. Antenna, LNA, filter, location and weather were
-not recorded. Session log: [airspy.md](../../../docs/hardware/airspy.md#real-hardware-tests).
+serial `…940B`, firmware rc9, libairspy 1.0.11, recorded live on the station's Raspberry Pi 4 in
+São Paulo state, Brazil. Antenna: Discovery Dish (KrakenRF) with its L-band feed, which
+integrates the LNA and the filter. Weather was not recorded. Script: `capture-goes19.sh` as of
+commit `d02e5a3` (rewritten later for task 200). Session log:
+[airspy.md](../../../docs/hardware/airspy.md#real-hardware-tests).
 
 | Recording | Start (UTC) | Duration | Gain | Bias-T | Result of goesrecv |
 |---|---|---|---|---|---|

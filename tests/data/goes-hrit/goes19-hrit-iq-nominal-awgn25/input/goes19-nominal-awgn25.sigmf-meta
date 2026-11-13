@@ -4,7 +4,7 @@
     "core:version": "1.2.6",
     "core:sample_rate": 3000000,
     "core:sha512": "2fb22033bb31d63b5748dbf1b60739a481859614f7ce2843f5cb9bafe4cab70d1a5501c07325827745924d1cc1a01f3f26327321a0d6eafc8d78e351c098eccb",
-    "core:hw": "Airspy Mini, serial 0x0000000000000000, firmware v1.0.0-rc9-0-ga56adfd",
+    "core:hw": "Airspy Mini, serial 0x0000000000000000, firmware v1.0.0-rc9-0-ga56adfd; Discovery Dish (KrakenRF) L-band feed with integrated LNA and filter",
     "core:recorder": "swr-iqderive awgn (tests/data/goes-hrit/tools)",
     "core:license": "https://creativecommons.org/licenses/by/4.0/",
     "core:description": "GOES-19 HRIT, marginal signal: first 20 s of the nominal recording plus Gaussian noise (sigma 25)",
