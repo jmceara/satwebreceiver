@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "swr-plugin-goes-hrit"
+description = "SatWebReceiver GOES-R HRIT plugin: protocol parameters and stages (layer 3)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# swr-core, swr-dsp and swr-plugin (docs/architecture/modules.md, protocol plugins); enforced by
+# crates/app/tests/dependency_direction.rs. Not registered in the application until task 168.
+[features]
+# The stage chain driver for tests and benchmarks (`demod::testing`); never enabled in the binary.
+test-support = []
+
+[dependencies]
+swr-core.workspace = true
+swr-dsp.workspace = true
+swr-plugin.workspace = true
+
+[dev-dependencies]
+# Synthetic BPSK signals (swr_dsp::demod::testing) and the conformance kit (swr_plugin::testing).
+swr-dsp = { workspace = true, features = ["test-support"] }
+swr-plugin = { workspace = true, features = ["test-support"] }
+swr-plugin-goes-hrit = { path = ".", features = ["test-support"] }
+proptest.workspace = true
+
+[[bench]]
+name = "demodulator"
+harness = false
+required-features = ["test-support"]
+
+[lints]
+workspace = true

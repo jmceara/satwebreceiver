@@ -19,6 +19,11 @@ serde_json.workspace = true
 sha2.workspace = true
 time.workspace = true
 
+[features]
+# Synthetic signals for the demodulation tests of this crate and of the protocol plugins
+# (`demod::testing`); never enabled in the binary.
+test-support = []
+
 [dev-dependencies]
 # Property tests over FFT sizes (task 047; docs/development/testing.md).
 proptest.workspace = true
@@ -46,6 +51,11 @@ harness = false
 [[bench]]
 name = "resample"
 harness = false
+
+[[bench]]
+name = "demod"
+harness = false
+required-features = ["test-support"]
 
 [lints]
 workspace = true

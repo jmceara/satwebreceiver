@@ -3,7 +3,8 @@
 //! The FFT engine, the NCO mixer and the FIR filters allocate nothing after they are configured: a
 //! counting global allocator observes steady-state processing (frames, rate decimation, history
 //! wrap), resets, mixing with a shift change, the direct, decimating and overlap-save filters, and
-//! the resamplers and their chain.
+//! the resamplers and their chain, and the demodulation blocks (gain control, carrier and timing
+//! recovery, soft symbols).
 //!
 //! The allocator wraps the system allocator and only counts on the thread that enabled counting,
 //! so allocations of the test harness and of the other tests, which run on other threads, do not
@@ -16,6 +17,10 @@ use std::cell::Cell;
 
 use swr_core::Cf32;
 use swr_dsp::dc::{DcBlocker, ImbalanceEstimator};
+use swr_dsp::demod::{
+    Agc, AgcConfig, CostasConfig, CostasLoop, SoftConfig, SoftQuantizer, SymbolSync,
+    SymbolSyncConfig,
+};
 use swr_dsp::fft::{FftConfig, FftEngine, FftLimits, Window};
 use swr_dsp::filter::{DecimatingFir, FftFir, Fir, LowpassSpec, lowpass, root_raised_cosine};
 use swr_dsp::freq::Mixer;
@@ -237,4 +242,72 @@ fn resampling_allocates_nothing() {
         chain.reset();
     });
     assert_eq!(count, 0);
+}
+
+#[test]
+fn demodulation_blocks_allocate_nothing() {
+    let rate = 1_854_000.0;
+    let mut agc = Agc::new(rate, &AgcConfig::default()).unwrap();
+    let mut costas = CostasLoop::new(
+        rate,
+        &CostasConfig {
+            loop_bandwidth: 0.004,
+            damping: 0.707,
+            max_offset_hz: 120_000.0,
+            lock_window: 4096,
+            lock_on: 0.25,
+            lock_off: 0.15,
+        },
+    )
+    .unwrap();
+    let mut sync = SymbolSync::new(
+        &SymbolSyncConfig {
+            samples_per_symbol: 2.0,
+            loop_bandwidth: 0.001,
+            damping: 0.707,
+            max_deviation: 0.002,
+            interpolator_taps: 8,
+            interpolator_phases: 128,
+            interpolator_bandwidth: 0.4,
+            lock_window: 8192,
+            lock_on: 0.82,
+            lock_off: 0.80,
+        },
+        4096,
+    )
+    .unwrap();
+    let mut soft = SoftQuantizer::new(&SoftConfig {
+        target_mean_abs: 44.0,
+        time_constant_symbols: 4096.0,
+    })
+    .unwrap();
+    // A BPSK-like square wave of period 4 samples with a small carrier offset.
+    let input: Vec<Cf32> = (0..4096)
+        .map(|n| {
+            let a = if (n / 2) % 2 == 0 { 0.1 } else { -0.1 };
+            let p = n as f32 * 0.003;
+            Cf32::new(a * p.cos(), a * p.sin())
+        })
+        .collect();
+    let mut work = vec![Cf32::default(); 4096];
+    let mut symbols = vec![Cf32::default(); sync.max_outputs(4096)];
+    let mut bits = vec![0i8; symbols.len()];
+    let mut produced = 0;
+    let count = allocations_during(|| {
+        for round in 0..200 {
+            agc.process_into(&input, &mut work).unwrap();
+            costas.process(&mut work);
+            let n = sync.process(&work, &mut symbols).unwrap();
+            soft.process(&symbols[..n], &mut bits).unwrap();
+            produced += n;
+            if round == 100 {
+                sync.reset_history(false);
+                agc.reset();
+                costas.reset();
+                soft.reset();
+            }
+        }
+    });
+    assert_eq!(count, 0);
+    assert!(produced > 300_000);
 }

@@ -2,10 +2,13 @@
 
 //! Shared helpers for the process-level tests: run the built binary in a temporary data
 //! directory, detect readiness from its output, request termination like an operator would and
-//! collect the result. Every wait is bounded.
+//! collect the result. Every wait is bounded. [`reference_sets`]: the GOES HRIT reference data
+//! sets and the replay of their IQ recordings.
 
 // Not every test file uses every helper; helpers outside `#[test]` functions may expect and panic.
-#![allow(dead_code, clippy::expect_used, clippy::panic)]
+#![allow(dead_code, unused_imports, clippy::expect_used, clippy::panic)]
+
+pub mod reference_sets;
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};

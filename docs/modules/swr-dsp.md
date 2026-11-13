@@ -13,7 +13,8 @@ signal segment, the spectrum tap and the recorder contexts of [threading.md](../
 
 Layer 2. Depends on `swr-core`, the workspace `thiserror` and `rustfft` (task 047), `serde_json`,
 `sha2` and `time` for IQ recording (task 064); `proptest` in tests only. Enforced by
-`crates/app/tests/dependency_direction.rs`.
+`crates/app/tests/dependency_direction.rs`. Feature `test-support` (task 078): the synthetic signals of
+`demod::testing` for the tests of this crate and of the protocol plugins; never enabled in the binary.
 
 ## Current state
 
@@ -21,7 +22,7 @@ Layer 2. Depends on `swr-core`, the workspace `thiserror` and `rustfft` (task 04
 (task 047), [frequency correction](#frequency-correction) (task 061), [filtering](#filtering) (task
 062) and [resampling](#resampling) (task 063) exist, but nothing runs them in the application yet
 (the spectrum tap and its API are task 048, the pipeline stages tasks 067–070). [DC offset
-removal](#dc-offset-removal) (task 163) exists too. [IQ recording](#iq-recording) (task 064) runs in
+removal](#dc-offset-removal) (task 163) and the [demodulation](#demodulation) blocks (task 078) exist too. [IQ recording](#iq-recording) (task 064) runs in
 the application: started through the API or at startup, written by its own thread.
 
 ## Format conversion
@@ -312,6 +313,61 @@ rational 4/5; 2.4 → 1 MS/s = decimate 2 + rational 5/6. Rational 4/5 alone: 19
 The cost on a Raspberry Pi is not measured yet (Phase 13); if it exceeds the budget there, the working
 rate or the attenuation is the lever, and an FFT-based or structure-of-arrays kernel the optimization.
 
+## Demodulation
+
+Task 078. `src/demod/` (`mod.rs` loop gains and lock decision, `agc.rs`, `costas.rs`, `interp.rs`,
+`timing.rs`, `soft.rs`), public module `swr_dsp::demod`. Generic blocks: every value is an argument (the
+protocol plugin holds the protocol's parameter set, [swr-plugin-goes-hrit](swr-plugin-goes-hrit.md));
+`tests/protocol_independence.rs` fails when a source of the module names a protocol. Algorithms follow the
+component decisions of task 075 ([goestools-analysis.md](../protocols/goestools-analysis.md#component-decisions)):
+reimplemented from the published algorithms, no code ported.
+
+| Item | Description |
+|---|---|
+| `LoopGains::new(bandwidth, damping)` | Second-order loop: proportional `4ζω/d`, integral `4ω²/d`, `d = 1 + 2ζω + ω²`, `ω` in radians per update |
+| `LockDetector::new(on, off)` | Decision with hysteresis over an indicator measured per window: `update(metric)`, `locked()`, `metric()`, `reset()` |
+| `Agc::new(fs, &AgcConfig)` | Level `L += a·(|x| − L)`, `a` from the attack or decay time constant by direction; gain `target/L` bounded to `[min_gain, max_gain]` (defaults: target 1.0, 10 ms and 10 ms, ±60 dB). `process`, `process_into`, `level()` (estimate), `gain()`, `reset()` |
+| `CostasLoop::new(fs, &CostasConfig)` | BPSK: `y = x·e^{−jφ}`, error `clip(Re y·Im y, ±1)`, `f ← clip(f + K_i·e, ±f_max)`, `φ ← φ + f + K_p·e`. `frequency_hz()`, `mean_frequency_hz()` (window mean), `phase()`, `lock_metric()` = `(ΣRe² − ΣIm²)/(ΣRe² + ΣIm²)` per window, `locked()`, `reset()` |
+| `MmseInterpolator::new(taps, phases, band)` | Fractional delay: per phase `μ = p/phases`, the taps minimizing `∫_{−B}^{B}|H(f) − e^{−j2πf(d+μ)}|² df` (normal equations with `R(t) = 2B·sinc(2Bt)`, solved in double precision at construction); `d = taps/2 − 1`; `interpolate(window, μ)`, `phase_taps(μ)` |
+| `SymbolSync::new(&SymbolSyncConfig, max_block)` | Mueller & Müller on complex symbols, decisions `sgn Re + j·sgn Im`: `e = clip(Re[(y_k − y_{k−2})c*_{k−1} − (c_k − c_{k−2})y*_{k−1}], ±1)`; `ω` bounded to `ω₀(1 ± δ)`; position advanced by `ω + K_p·e`. `process(&in, &mut out) -> count`, `max_outputs(n)`, `samples_per_symbol()`, `rate_deviation()`, `lock_metric()` = `(mean|y|)²/mean|y|²` per window, `locked()`, `reset_history(full)`, `reset()` |
+| `SoftQuantizer::new(&SoftConfig)` | `s = clip(round(Re y · target / L), −127, 127)`, `L` the mean `|Re y|` (time constant in symbols); `process(&symbols, &mut i8)`, `level()` |
+| `testing` (feature `test-support`) | Synthetic signals for tests only: seeded generator, continuous RRC pulse, BPSK with carrier, phase, timing and rate offsets at a stated `Es/N0`, `bpsk_ser` (theory), `compare_symbols` (alignment, ambiguity and error count) |
+
+Conventions:
+
+- **State and splits.** Every block keeps its state across calls; the output is bit-identical for any split
+  of the input (property test, 24 cases over the four blocks in chain). `SymbolSync` processes pieces of
+  `max_block` samples through one buffer of `max_block + taps`; nothing allocates after construction
+  (counting allocator test).
+- **Acquisition of the carrier loop** (synthetic BPSK at 2 samples per symbol, 1.854 MS/s, Es/N0 10 dB,
+  bandwidth 0.004 rad/sample, damping 0.707): within 1 % + 500 Hz of the offset after at most 10 000 samples
+  for 0 and 2 kHz, 40 000 for 20 kHz, 250 000 (0.13 s) for 50 kHz, 1 000 000 (0.54 s) for 100 kHz; the time
+  grows with the square of the offset. Frequency jitter at 10 dB: about ±200 Hz. The frequency never goes
+  past `max_offset_hz`; noise alone gives an indicator below 0.1.
+- **Interpolator accuracy** (8 taps, 128 phases, band 0.4): worst error over `μ` for a unit tone 0.0038 at
+  0.05 cycles/sample, 0.0116 at 0.15, 0.0205 at 0.25, 0.0346 at 0.325 (the least-squares design spreads its
+  error over the band; the phase step adds at most `2π·f/256`). Tests allow the measured value + 20 %.
+- **Symbol timing** on a clean matched-filtered signal: no symbol error for timing offsets 0 to 0.77 symbol
+  and symbol-rate errors from −10⁻³ to +10⁻⁴; the rate estimate within 2·10⁻⁴; one symbol per period
+  (100 000 symbols within 20).
+- **Chain tolerance** (AGC, Costas, RRC 33 taps, timing, synthetic: carrier +10 kHz, phase 2 rad, timing
+  0.37, rate +50 ppm, 300 000 symbols): the symbol error rate lies between the theoretical BPSK rate at
+  `Es/N0 + 0.3 dB` and at `Es/N0 − 1 dB` (implementation loss at most 1 dB), checked at 4 and 6 dB.
+
+Benchmark (`cargo bench -p swr-dsp --features test-support --bench demod`, release, Windows `x86_64`, Intel
+Core i7-7700, Rust 1.99.1, 2026-11-13, synthetic signal at 1.854 MS/s, blocks of 16 384 samples):
+
+| Block | ns per input sample | One core at 1.854 MS/s |
+|---|---|---|
+| `Agc` | 7.2 | 1.3 % |
+| `CostasLoop` | 32.8 | 6.1 % |
+| RRC `Fir`, 33 taps | 20.7 | 3.8 % |
+| `SymbolSync` | 23.3 | 4.3 % |
+| `SoftQuantizer` (per symbol) | 5.2 | 1.0 % |
+| The chain | 79.6 | 14.8 % |
+
+The carrier loop's per-sample `sin_cos` and the serial recursions dominate. Not measured on ARM64 (Phase 13).
+
 ## IQ recording
 
 Task 064. `src/recording/` (`mod.rs` manager, `sigmf.rs` metadata, `writer.rs` writer thread). Format:
@@ -372,9 +428,18 @@ Error type `DspError` (`src/error.rs`), convertible into `swr_core::Error`; code
 | `dsp.recording_invalid_limit` | `invalid_input` | A limit outside its range |
 | `dsp.recording_io` | `internal` | The directory or a file could not be written (detail in the log only) |
 | `dsp.recording_stop_timeout` | `temporarily_unavailable` | `stop` asked the writer to end and it did not within `STOP_TIMEOUT` (10 s): a saturated or stalled machine. The writer finishes the files by itself; the recording is listed with its final state afterwards. No summary is invented (task 199) |
-| `dsp.invalid_parameter` | `invalid_input` | A parameter of another block out of range (mixer sample rate or shift, DC blocker sample rate or time constant, PPM value, filter design values, taps count, decimation factor, resampler factors, ratio, rates, chain block size); carries the block and parameter names |
+| `dsp.invalid_parameter` | `invalid_input` | A parameter of another block out of range (mixer sample rate or shift, DC blocker sample rate or time constant, PPM value, filter design values, taps count, decimation factor, resampler factors, ratio, rates, chain block size; demodulation blocks `loop`, `lock_detector`, `agc`, `costas`, `interpolator`, `symbol_sync`, `soft_quantizer`); carries the block and parameter names |
 
 ## Tests
+
+Demodulation (task 078): `src/demod/tests.rs` (synthetic signals generated in the test: loop gains; lock
+hysteresis; gain control reaching its target from −60 to −1 dBFS, attack and decay against their time
+constants, bounded gain and silence; interpolator impulse at `μ = 0` and 1 and tone accuracy; carrier
+acquisition at five offsets with its lock indicator, frequency bound, no lock on noise; timing on a clean
+signal for four offsets and three rate errors; one symbol per period; chain symbol error rate within 1 dB of
+theory at 4 and 6 dB; theory helpers against reference values; soft-symbol scale, clipping and sign;
+refusals; property test of block-split independence); `tests/allocation.rs` (the demodulation blocks
+allocate nothing, resets included); `tests/protocol_independence.rs`.
 
 IQ recording (task 064): unit tests of the limits, identifiers, codes, datatypes, RFC 3339 times, the
 metadata fields and their bounds. `tests/recording.rs` (synthetic sources): bit-exact content and SHA-512

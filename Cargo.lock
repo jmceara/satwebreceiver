@@ -786,6 +786,7 @@ dependencies = [
  "swr-monitor",
  "swr-pipeline",
  "swr-plugin",
+ "swr-plugin-goes-hrit",
  "swr-satellite",
  "swr-sdr-hal",
  "swr-storage",
@@ -1034,6 +1035,17 @@ dependencies = [
  "proptest",
  "swr-core",
  "swr-plugin",
+]
+
+[[package]]
+name = "swr-plugin-goes-hrit"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "swr-core",
+ "swr-dsp",
+ "swr-plugin",
+ "swr-plugin-goes-hrit",
 ]
 
 [[package]]

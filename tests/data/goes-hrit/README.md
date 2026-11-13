@@ -103,3 +103,6 @@ gaps.
 - The IQ files are not hosted yet: ask the project owner. Derived external files are regenerated
   with `tools/build-sets.sh`; their SHA-256 in the manifest tells whether the bytes are identical.
 - Replay of the IQ sets: `cargo test -p satwebreceiver --release --test reference_data -- --ignored ext_`.
+- Demodulation of the IQ sets compared with the goesrecv soft bits (task 078, tolerance in
+  [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#validation-with-the-reference-recordings)):
+  `cargo test -p satwebreceiver --release --test goes_hrit_demodulation -- --ignored`.

@@ -14,6 +14,7 @@ members = [
     "crates/swr-monitor",
     "crates/swr-pipeline",
     "crates/swr-plugin",
+    "crates/swr-plugin-goes-hrit",
     "crates/swr-satellite",
     "crates/swr-sdr-hal",
     "crates/swr-storage",
@@ -38,6 +39,7 @@ swr-logging = { path = "crates/swr-logging" }
 swr-monitor = { path = "crates/swr-monitor" }
 swr-pipeline = { path = "crates/swr-pipeline" }
 swr-plugin = { path = "crates/swr-plugin" }
+swr-plugin-goes-hrit = { path = "crates/swr-plugin-goes-hrit" }
 swr-satellite = { path = "crates/swr-satellite" }
 swr-sdr-hal = { path = "crates/swr-sdr-hal", default-features = false }
 swr-storage = { path = "crates/swr-storage" }

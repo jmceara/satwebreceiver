@@ -20,6 +20,10 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("swr-dsp", &["swr-core"]),
     ("swr-plugin", &["swr-core"]),
     ("swr-pipeline", &["swr-core", "swr-dsp", "swr-plugin"]),
+    (
+        "swr-plugin-goes-hrit",
+        &["swr-core", "swr-dsp", "swr-plugin"],
+    ),
     ("swr-auth", &["swr-core", "swr-config", "swr-storage"]),
     (
         "swr-api",
@@ -52,6 +56,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "swr-pipeline",
             "swr-auth",
             "swr-api",
+            "swr-plugin-goes-hrit",
         ],
     ),
 ];

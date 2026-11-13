@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 fn all_codes() -> Vec<(&'static str, &'static str)> {
-    let lists: [(&str, &[&str]); 13] = [
+    let lists: [(&str, &[&str]); 14] = [
         ("config", swr_config::ERROR_CODES),
         ("config", swr_config::ISSUE_CODES),
         ("storage", swr_storage::ERROR_CODES),
@@ -19,6 +19,7 @@ fn all_codes() -> Vec<(&'static str, &'static str)> {
         ("pipeline", swr_pipeline::ERROR_CODES),
         ("auth", swr_auth::ERROR_CODES),
         ("api", swr_api::ERROR_CODES),
+        ("goes_hrit", swr_plugin_goes_hrit::ERROR_CODES),
     ];
     lists
         .iter()

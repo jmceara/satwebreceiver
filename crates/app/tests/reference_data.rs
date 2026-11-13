@@ -26,29 +26,17 @@
     clippy::too_many_lines
 )]
 
-use std::collections::BTreeSet;
-use std::fmt::Write as _;
-use std::io::Read as _;
-use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+mod common;
 
+use std::collections::BTreeSet;
+use std::path::{Component, Path, PathBuf};
+
+use common::reference_sets::{self, manifest, root, sha256_of};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
-use swr_core::{Cs16, SampleFormat};
-use swr_sdr_hal::contract::{
-    AgcSetting, DeviceSetting, DeviceSettings, GainMode, SampleBuffer, SettingValue, StreamError,
-    ValueSet,
-};
-use swr_sdr_hal::file::{self, FileSources, LOOP_KEY, PACING_KEY, SigmfSummary};
 
 const CATEGORIES: [&str; 4] = ["nominal", "degraded", "incomplete", "error-case"];
 const ORIGINS: [&str; 4] = ["recorded", "synthetic", "third-party", "derived"];
 const STORED: [&str; 2] = ["input/", "expected/"];
-
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/goes-hrit")
-}
 
 /// The set directories: every folder of the root that holds a manifest.
 fn sets() -> Vec<(String, PathBuf)> {
@@ -60,30 +48,6 @@ fn sets() -> Vec<(String, PathBuf)> {
         .collect();
     sets.sort();
     sets
-}
-
-fn manifest(dir: &Path) -> Value {
-    serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).unwrap()).unwrap()
-}
-
-fn sha256_of(path: &Path) -> (u64, String) {
-    let mut file = std::fs::File::open(path).unwrap();
-    let mut hash = Sha256::new();
-    let mut buffer = vec![0u8; 1 << 20];
-    let mut size = 0u64;
-    loop {
-        let n = file.read(&mut buffer).unwrap();
-        if n == 0 {
-            break;
-        }
-        hash.update(&buffer[..n]);
-        size += n as u64;
-    }
-    let mut hex = String::with_capacity(64);
-    for byte in hash.finalize() {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    (size, hex)
 }
 
 fn is_sha256(value: &Value) -> bool {
@@ -397,145 +361,16 @@ fn derivation_tools_named_by_the_manifests_exist() {
 
 // --- External data ------------------------------------------------------------------------------
 
-/// The directory holding the external files of a set.
-fn external_root(id: &str) -> PathBuf {
-    std::env::var_os("SWR_REFERENCE_DATA")
-        .map_or_else(|| root().join(id), |d| PathBuf::from(d).join(id))
-}
-
-/// The IQ file source is configured process-wide: one replay at a time.
-fn serial() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: Mutex<()> = Mutex::new(());
-    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn metric(m: &Value, name: &str) -> (Option<u64>, Option<u64>) {
-    let e = m["expected"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|e| e["metric"] == name)
-        .unwrap_or_else(|| panic!("{}: no {name} metric", m["id"]));
-    (e["min"].as_u64(), e["max"].as_u64())
-}
-
 /// Checks the external recording of `id` against its manifest and replays it through the IQ file
 /// source; the samples delivered must equal the `iq_samples` metric.
 fn replay(id: &str) {
-    let _serial = serial();
-    let set = root().join(id);
-    let m = manifest(&set);
-    let inputs = m["inputs"].as_array().unwrap();
-    let data = inputs
-        .iter()
-        .find(|i| i["path"].as_str().unwrap().ends_with(".sigmf-data"))
-        .unwrap();
-    let meta = inputs
-        .iter()
-        .find(|i| i["path"].as_str().unwrap().ends_with(".sigmf-meta"))
-        .unwrap();
-    let base = external_root(id);
-    let data_path = base.join(data["path"].as_str().unwrap());
-    assert!(
-        data_path.is_file(),
-        "Not executed: {id}: {} is absent; obtain it as the manifest says ({})",
-        data_path.display(),
-        data["location"].as_str().unwrap_or_default()
-    );
-    let (size, sha) = sha256_of(&data_path);
-    assert_eq!(
-        Some(size),
-        data["size"].as_u64(),
-        "{id}: size of {}",
-        data_path.display()
-    );
-    assert_eq!(
-        Some(sha.as_str()),
-        data["sha256"].as_str(),
-        "{id}: sha256 of {}",
-        data_path.display()
-    );
-
-    // The file source pairs `<name>.sigmf-meta` with `<name>.sigmf-data` in one directory: the
-    // metadata kept in the repository is placed next to the external data when it is not there.
-    let directory = data_path.parent().unwrap().to_path_buf();
-    let stem = data_path
-        .file_stem()
-        .unwrap()
-        .to_string_lossy()
-        .into_owned();
-    let meta_target = directory.join(format!("{stem}.sigmf-meta"));
-    let meta_source = set.join(meta["path"].as_str().unwrap());
-    if std::fs::read(&meta_target).ok() != std::fs::read(&meta_source).ok() {
-        std::fs::copy(&meta_source, &meta_target).unwrap();
-    }
-
-    file::configure(FileSources {
-        directories: vec![directory],
-        raw: Vec::new(),
-        metadata: Some(Arc::new(|bytes: &[u8]| {
-            swr_dsp::recording::read_metadata(bytes).map(|m| SigmfSummary {
-                datatype: m.datatype,
-                sample_rate: m.sample_rate,
-                frequency_hz: m.frequency_hz,
-                losses: m.losses,
-            })
-        })),
-    });
-    let descriptor = file::entry_point()
-        .discover()
-        .unwrap()
-        .into_iter()
-        .find(|d| d.serial.as_deref() == Some(stem.as_str()))
-        .unwrap_or_else(|| panic!("{id}: {stem} is not listed by the file source"));
-    let mut device = file::entry_point().connect(&descriptor).unwrap();
-    let caps = device.capabilities().clone();
-    assert_eq!(
-        caps.formats[0].format,
-        SampleFormat::Cs16,
-        "{id}: ci16_le recording"
-    );
-    let (ValueSet::List(frequencies), ValueSet::List(rates)) =
-        (&caps.frequencies, &caps.sample_rates)
-    else {
-        panic!("{id}: a recording has one frequency and one rate");
-    };
-    device
-        .configure(&DeviceSettings {
-            frequency: frequencies[0],
-            sample_rate: rates[0],
-            bandwidth: None,
-            gain: GainMode::Stages(Vec::new()),
-            agc: AgcSetting::Off,
-            bias_tee: false,
-            format: SampleFormat::Cs16,
-            device_settings: vec![
-                DeviceSetting {
-                    key: PACING_KEY.to_owned(),
-                    value: SettingValue::Choice("fast".to_owned()),
-                },
-                DeviceSetting {
-                    key: LOOP_KEY.to_owned(),
-                    value: SettingValue::Bool(false),
-                },
-            ],
-        })
-        .unwrap();
-    let mut reader = device.start_stream().unwrap();
-    let mut buffer = vec![Cs16::default(); 1 << 16];
     let mut samples = 0u64;
     let mut discontinuities = 0u32;
-    loop {
-        match reader.read(SampleBuffer::from(&mut buffer[..]), Duration::from_secs(5)) {
-            Ok(info) => {
-                samples += info.samples as u64;
-                discontinuities += u32::from(info.discontinuity && samples > info.samples as u64);
-            }
-            Err(StreamError::EndOfStream) => break,
-            Err(other) => panic!("{id}: {other:?}"),
-        }
-    }
-    let (min, max) = metric(&m, "iq_samples");
+    let m = reference_sets::stream_recording(id, &mut |block, discontinuity| {
+        samples += block.len() as u64;
+        discontinuities += u32::from(discontinuity && samples > block.len() as u64);
+    });
+    let (min, max) = reference_sets::metric(&m, "iq_samples");
     println!("{id}: {samples} samples replayed, {discontinuities} discontinuities");
     assert_eq!(Some(samples), min, "{id}: samples replayed");
     assert_eq!(Some(samples), max, "{id}: samples replayed");
