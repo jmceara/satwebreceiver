@@ -186,10 +186,11 @@
     "decodingErrors": "Erros de decodificação",
     "filesReconstructed": "Arquivos reconstruídos",
     "imagesReceived": "Imagens recebidas",
+    "lastReception": "Última recepção",
     "dataErrors": "Erros de dados",
     "recoveries": "Reinícios automáticos",
-    "processingAggregate": "Os contadores somam todos os pipelines; o backend ainda não publica contadores por instância. O horário da última recepção ainda não é publicado.",
-    "processingCounters": "Os contadores são a soma dos pipelines que os declaram. O horário da última recepção ainda não é publicado.",
+    "processingAggregate": "Os contadores somam todos os pipelines; o backend ainda não publica contadores por instância. A última recepção é o horário em que o último produto foi armazenado.",
+    "processingCounters": "Os contadores são a soma dos pipelines que os declaram. A última recepção é o horário em que o último produto foi armazenado.",
     "cpu": "CPU",
     "cpuApplication": "Esta aplicação",
     "cpuCores_one": "{count} núcleo",
@@ -295,6 +296,9 @@
     },
     "pipelines": {
       "instances": "Instâncias de pipeline"
+    },
+    "plugins": {
+      "goesHritStoreLritFiles": "GOES HRIT: armazenar arquivos LRIT não processados"
     }
   },
   "config": {
@@ -328,6 +332,9 @@
     },
     "pipelines": {
       "instances": "Instâncias de pipeline em JSON, por nome da instância: plugin, pipeline, fonte (um dispositivo ou um arquivo IQ bruto), satélite, parâmetros e início automático. Lidas na inicialização."
+    },
+    "plugins": {
+      "goesHritStoreLritFiles": "Armazena, como recebidos, os arquivos LRIT que nenhum tratador de produtos processa ainda (imagens, textos e mensagens DCS). Desligado, eles são contados e não são gravados. Vale quando uma instância de pipeline é iniciada."
     }
   },
   "configIssue": {
@@ -565,6 +572,56 @@
       "notImplemented": "Este pipeline não está implementado.",
       "unsupported": "Este pipeline não é suportado por este hardware ou plataforma.",
       "buildFailed": "O pipeline não pôde ser construído a partir de sua definição."
+    }
+  },
+  "stage": {
+    "goes-hrit": {
+      "rate": {
+        "samples_per_symbol": "Amostras por símbolo da taxa de trabalho",
+        "attenuation_db": "Atenuação na banda de rejeição do filtro de reamostragem"
+      },
+      "agc": {
+        "attack_s": "Tempo que o controle de ganho leva para acompanhar um nível que sobe",
+        "decay_s": "Tempo que o controle de ganho leva para acompanhar um nível que desce"
+      },
+      "carrier": {
+        "loop_bandwidth": "Largura de banda da malha de recuperação de portadora",
+        "damping": "Fator de amortecimento da malha de recuperação de portadora",
+        "max_offset_hz": "Maior desvio de portadora que a malha acompanha"
+      },
+      "matched_filter": {
+        "roll_off": "Roll-off do filtro casado",
+        "span_symbols": "Comprimento do filtro casado, em símbolos"
+      },
+      "timing": {
+        "loop_bandwidth": "Largura de banda da malha de sincronismo de símbolo",
+        "damping": "Fator de amortecimento da malha de sincronismo de símbolo",
+        "max_deviation": "Maior desvio da taxa de símbolos que a malha acompanha"
+      },
+      "soft_symbols": {
+        "target_mean_abs": "Magnitude média dos símbolos suaves",
+        "time_constant_symbols": "Comprimento da média do nível dos símbolos suaves"
+      },
+      "frame_sync": {
+        "search_threshold": "Símbolos com erro aceitos no marcador de sincronismo durante a busca",
+        "track_threshold": "Símbolos com erro aceitos no marcador de sincronismo com trava",
+        "confirm": "Marcadores necessários para declarar a trava",
+        "tolerate": "Marcadores perdidos tolerados antes de perder a trava",
+        "slip_window": "Símbolos procurados em torno da posição esperada do marcador"
+      },
+      "frame_decoding": {
+        "max_channels": "Máximo de canais virtuais acompanhados"
+      },
+      "packet_reconstruction": {
+        "max_channels": "Máximo de canais virtuais acompanhados",
+        "max_streams": "Máximo de fluxos de pacotes acompanhados"
+      },
+      "file_reconstruction": {
+        "max_open_files": "Máximo de arquivos montados ao mesmo tempo (0: do perfil de desempenho)",
+        "max_file_kib": "Maior arquivo aceito",
+        "timeout_s": "Tempo sem pacotes após o qual um arquivo é fechado incompleto",
+        "fill_missing": "Recuperar imagens incompletas sem compressão preenchendo as linhas ausentes com preto"
+      }
     }
   }
 }

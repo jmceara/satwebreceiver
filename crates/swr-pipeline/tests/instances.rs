@@ -85,6 +85,11 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(RATE, None)
+}
+
+/// A fixture whose sources deliver `rate` samples per second, with an optional source preparer.
+fn fixture_with(rate: f64, prepare: Option<swr_pipeline::SourcePreparer>) -> Fixture {
     let mut builder = RegistryBuilder::new(
         Box::new(|d| {
             validate(d)
@@ -127,13 +132,17 @@ fn fixture() -> Fixture {
                 .unwrap()
                 .iter()
                 .any(|d| d == device)
-                .then_some(RATE)
+                .then_some(rate)
         }),
     )
     .with_persistence(Arc::new(move |name: &str, values: &StageValues| {
         sink.lock().unwrap().push((name.to_owned(), values.clone()));
         Ok(())
     }));
+    let manager = match prepare {
+        Some(prepare) => manager.with_source_preparer(prepare),
+        None => manager,
+    };
     Fixture {
         manager,
         feeds,
@@ -430,4 +439,74 @@ fn the_autostart_list_names_the_marked_instances() {
     f.manager.add(spec("plain", OTHER_DEVICE)).unwrap();
     assert_eq!(f.manager.autostart(), ["marked"]);
     assert_eq!(f.manager.names(), ["marked", "plain"]);
+}
+
+/// Task 168: the hardware requirements of the plugin are checked before anything is built. The
+/// test plugin needs 2 MS/s.
+#[test]
+fn a_source_below_the_plugin_requirements_is_refused_as_unsupported() {
+    let f = fixture_with(RATE / 2.0, None);
+    f.manager.add(spec("slow", DEVICE)).unwrap();
+    let error = f.manager.start("slow").unwrap_err();
+    assert_eq!(error.code, "pipeline.hardware_insufficient");
+    assert_eq!(error.class, swr_core::ErrorClass::Unsupported);
+    assert!(error.message.contains("1000000") && error.message.contains("2000000"));
+    let view = f.manager.view("slow").unwrap();
+    assert_eq!(view.state.kind(), StateKind::Unsupported);
+    assert_eq!(
+        view.last_error.as_ref().unwrap().code,
+        "pipeline.hardware_insufficient"
+    );
+    // Nothing was built and the source stays free.
+    assert_eq!(view.stage_states, []);
+    f.manager.add(spec("other", DEVICE)).unwrap();
+    assert_eq!(
+        f.manager.start("other").unwrap_err().code,
+        "pipeline.hardware_insufficient"
+    );
+}
+
+/// Task 168: the composition root prepares the source (requirements of the receiver, tuning)
+/// before the build; its refusal is the instance's failure, and nothing is built.
+#[test]
+fn the_source_preparer_runs_before_the_build_and_its_refusal_is_recorded() {
+    let allow = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let (gate, calls) = (allow.clone(), seen.clone());
+    let f = fixture_with(
+        RATE,
+        Some(Arc::new(move |spec, plugin| {
+            calls
+                .lock()
+                .unwrap()
+                .push((spec.name.clone(), plugin.id.clone()));
+            if gate.load(std::sync::atomic::Ordering::SeqCst) {
+                Ok(())
+            } else {
+                Err(swr_pipeline::InstanceError::new(
+                    "pipeline.hardware_insufficient",
+                    swr_core::ErrorClass::Unsupported,
+                    "The receiver cannot tune to the frequency of the satellite.",
+                ))
+            }
+        })),
+    );
+    f.manager.add(spec("one", DEVICE)).unwrap();
+    let error = f.manager.start("one").unwrap_err();
+    assert_eq!(error.code, "pipeline.hardware_insufficient");
+    let view = f.manager.view("one").unwrap();
+    assert_eq!(view.state.kind(), StateKind::Unsupported);
+    assert_eq!(view.stage_states, []);
+
+    allow.store(true, std::sync::atomic::Ordering::SeqCst);
+    f.manager.start("one").unwrap();
+    assert!(f.manager.view("one").unwrap().last_error.is_none());
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [
+            ("one".to_owned(), "catalog".to_owned()),
+            ("one".to_owned(), "catalog".to_owned())
+        ]
+    );
+    f.manager.stop("one").unwrap();
 }

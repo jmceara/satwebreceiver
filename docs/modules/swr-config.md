@@ -334,6 +334,15 @@ the instance manager ([swr-pipeline.md](swr-pipeline.md#instances)), which knows
 not. Additive; the schema version stays 1. Shape for the operator:
 [configuration.md](../operations/configuration.md#pipeline-instances).
 
+## Plugin options (task 168)
+
+`plugins.goesHritStoreLritFiles` (`bool`, default `true`), in `Plugins` (`src/schema/plugins.rs`; the section is
+no longer reserved). An option of this section is named after its plugin, and the plugin declares the same
+parameter in its metadata (`configurationParameters`, key `store_lrit_files`). Read from the file only; the
+validation checks the type from the descriptor. `restart_required: false`: the composition root reads it when a
+pipeline instance is built, so a change applies at the next start of the instance. Additive; the schema
+version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`.
+
 ## Configuration screen support (task 034)
 
 - **`interface.language`** (`InterfaceLanguage`, `src/schema/interface.rs`): `en` or `pt-BR`, default `en`

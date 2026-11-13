@@ -562,6 +562,7 @@ fn services(
     let threads = ThreadManager::new();
     let recording_threads = threads.clone();
     let pipeline_threads = threads.clone();
+    let product_threads = threads.clone();
     let thread_log = ThreadLog::new(
         threads.events(THREAD_EVENT_QUEUE),
         monitor.level_changes(THREAD_EVENT_QUEUE),
@@ -607,28 +608,36 @@ fn services(
     ))) {
         swr_logging::system!(warn, "the pipeline metrics are not monitored: {error}");
     }
-    // Internal plugins (task 164): registered explicitly, validated at startup.
-    let plugins = crate::plugins::registry(&pipelines);
-    // The pipeline instances of the configuration (task 074); the API and the autostart both go
-    // through this manager.
-    let instances = crate::instances::manager(
-        Arc::clone(&plugins),
-        platform.profile(),
-        pipelines.clone(),
+    let satellites = satellite_manager();
+    // Plugins, product storage and the pipeline instances (tasks 164, 168 and 074).
+    let (plugins, products, instances) = reception(
+        paths,
+        &platform,
+        &pipelines,
         &connections,
         configuration,
+        &monitor,
+        &product_threads,
+        &satellites,
     );
     let recording_service = RecordingService::new(
         recordings.clone(),
         connections.clone(),
         crate::recording::devices_at_startup(&configuration.startup().sdr),
     );
-    vec![
+    let mut services: Vec<Box<dyn Service>> = vec![
         Box::new(storage_log),
         Box::new(thread_log),
         Box::new(MonitorService::new(monitor.clone())),
         Box::new(DiscoveryService::new(devices)),
-        Box::new(crate::pipelines::PipelineService::new(pipelines)),
+    ];
+    // Before the pipelines in the list, so that it stops after them and writes what they
+    // delivered (reverse order).
+    if let Some(store) = products {
+        services.push(Box::new(crate::products::ProductService::new(store)));
+    }
+    services.extend([
+        Box::new(crate::pipelines::PipelineService::new(pipelines)) as Box<dyn Service>,
         Box::new(ConnectionService::new(connections)),
         Box::new(recording_service),
         Box::new(crate::instances::AutostartService::new(instances.clone())),
@@ -643,9 +652,99 @@ fn services(
                 recordings,
                 plugins,
                 instances,
+                satellites,
             },
         ),
-    ]
+    ]);
+    services
+}
+
+/// The reception side of the composition root: the internal plugins (task 164: registered
+/// explicitly, validated at startup), the GOES HRIT stage factories beside the engine catalog
+/// with their measurements (task 168), the product store, and the pipeline instances of the
+/// configuration (task 074), through which the API and the autostart both go.
+#[allow(clippy::too_many_arguments)] // the composition root connects the modules here
+fn reception(
+    paths: &Paths,
+    platform: &Platform,
+    pipelines: &swr_pipeline::Pipelines,
+    connections: &ConnectionManager,
+    configuration: &Arc<ConfigManager>,
+    monitor: &Monitor,
+    threads: &ThreadManager,
+    satellites: &Arc<SatelliteManager>,
+) -> (
+    Arc<swr_plugin::PluginRegistry>,
+    Option<swr_storage::ProductStore>,
+    swr_pipeline::InstanceManager,
+) {
+    let plugins = crate::plugins::registry(pipelines);
+    let reports = crate::goes_hrit::reports(platform.profile());
+    let mut stages = swr_pipeline::StageRegistry::with_catalog();
+    crate::goes_hrit::register_stages(&mut stages, &reports);
+    if let Err(error) = monitor.register(Box::new(crate::goes_hrit::GoesHritSource::new(
+        reports,
+        pipelines.clone(),
+    ))) {
+        swr_logging::system!(warn, "the GOES HRIT metrics are not monitored: {error}");
+    }
+    // One writer thread behind a queue sized by the profile. Without the store a pipeline that
+    // delivers products is refused at its start, with the reason.
+    let products = product_store(paths, platform, threads, monitor, configuration);
+    let instances = crate::instances::manager(
+        Arc::clone(&plugins),
+        platform.profile(),
+        pipelines.clone(),
+        connections,
+        configuration,
+        crate::instances::Reception {
+            stages,
+            sinks: products.as_ref().map(|(_, sinks)| Arc::clone(sinks)),
+            prepare: Some(crate::tuning::source_preparer(
+                connections.clone(),
+                Arc::clone(satellites),
+                Arc::clone(configuration),
+            )),
+        },
+    );
+    (plugins, products.map(|(store, _)| store), instances)
+}
+
+/// The product store and the sink factory of the pipelines, with the store's measurements
+/// registered. `None` when the store cannot start: the failure is logged and the pipelines that
+/// deliver products are refused.
+fn product_store(
+    paths: &Paths,
+    platform: &Platform,
+    threads: &ThreadManager,
+    monitor: &Monitor,
+    configuration: &Arc<ConfigManager>,
+) -> Option<(swr_storage::ProductStore, swr_pipeline::SinkFactory)> {
+    let capacity = platform.profile().count(Parameter::ProductQueueCapacity);
+    let store = match swr_storage::ProductStore::start(
+        &paths.data_dir,
+        swr_storage::StoreOptions::new(capacity),
+        threads,
+    ) {
+        Ok(store) => store,
+        Err(error) => {
+            swr_logging::system!(
+                error,
+                code = error.code(),
+                "the product store did not start, products cannot be stored: {error}"
+            );
+            return None;
+        }
+    };
+    let counters = Arc::new(crate::products::SinkCounters::default());
+    if let Err(error) = monitor.register(Box::new(crate::products::ProductSource::new(
+        store.clone(),
+        Arc::clone(&counters),
+    ))) {
+        swr_logging::system!(warn, "the product store is not monitored: {error}");
+    }
+    let sinks = crate::products::sink_factory(store.clone(), Arc::clone(configuration), counters);
+    Some((store, sinks))
 }
 
 /// The services of the reception side the Web API reads.
@@ -656,6 +755,8 @@ struct ApiResources {
     plugins: Arc<swr_plugin::PluginRegistry>,
     /// The pipeline instances (task 074).
     instances: swr_pipeline::InstanceManager,
+    /// The satellite profiles (task 165), shared with the tuning of the receivers.
+    satellites: Arc<SatelliteManager>,
 }
 
 /// Thread events waiting for the log; they are rare (a refused priority, a failure), and the
@@ -666,9 +767,9 @@ const THREAD_EVENT_QUEUE: usize = 64;
 /// crossing), and the oldest is dropped when the log cannot keep up.
 const STORAGE_EVENT_QUEUE: usize = 16;
 
-/// The data categories that have a configured location today: the whole data directory and the
-/// logs and the IQ recordings (task 064). The other categories (backups, database, products) are
-/// added by the tasks that give them a directory.
+/// The data categories that have a configured location today: the whole data directory, the
+/// logs, the IQ recordings (task 064) and the products (task 168). The other categories (backups,
+/// database) are added by the tasks that give them a directory.
 fn storage_categories(paths: &Paths) -> Vec<StorageCategory> {
     vec![
         StorageCategory {
@@ -682,6 +783,10 @@ fn storage_categories(paths: &Paths) -> Vec<StorageCategory> {
         StorageCategory {
             category: Category::Logs,
             path: paths.data_dir.join(LOG_DIR),
+        },
+        StorageCategory {
+            category: Category::Products,
+            path: paths.data_dir.join(swr_storage::PRODUCTS_DIR),
         },
     ]
 }
@@ -781,7 +886,7 @@ fn api_server(
     // No service manager is integrated yet (packaging, milestone 10), so no restart control:
     // the restart resource answers `unsupported` and the interface says so.
     .with_config(ConfigServices::new(Arc::clone(configuration), None))
-    .with_satellites(satellite_manager())
+    .with_satellites(resources.satellites)
     .with_plugins(resources.plugins)
     .with_pipelines(resources.instances);
     Box::new(ApiServer::new(plan, context))

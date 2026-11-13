@@ -14,5 +14,8 @@ thiserror.workspace = true
 swr-core.workspace = true
 swr-config.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

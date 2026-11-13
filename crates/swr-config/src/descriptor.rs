@@ -284,6 +284,15 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read when a pipeline instance is built: a change applies at its next start.
+        restart_required: false,
+        ..Spec::new(
+            "plugins.goesHritStoreLritFiles",
+            FieldKind::Boolean,
+            "config.plugins.goesHritStoreLritFiles",
+        )
+    },
+    Spec {
         // Read by the composition root when it starts (the file source is configured once).
         max_items: Some(crate::MAX_PLAYBACK_FILES),
         max_length: Some(crate::MAX_PLAYBACK_PATH_BYTES),
@@ -424,8 +433,8 @@ mod tests {
         for field in fields() {
             assert_ne!(field.default, Value::Null, "{}", field.key);
             assert_eq!(field.description_key, format!("config.{}", field.key));
-            // Only the file sets the language, the satellite, pipeline and SDR options: no environment
-            // variable.
+            // Only the file sets the language, the satellite, pipeline, SDR and plugin options: no
+            // environment variable.
             assert!(
                 field
                     .environment
@@ -434,6 +443,7 @@ mod tests {
                     || field.key.starts_with("satellites.")
                     || field.key.starts_with("sdr.")
                     || field.key.starts_with("pipelines.")
+                    || field.key.starts_with("plugins.")
             );
             assert!(!field.secret, "{}", field.key);
         }

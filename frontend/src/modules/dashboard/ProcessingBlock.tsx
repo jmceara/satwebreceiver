@@ -34,6 +34,7 @@ const FIELDS: readonly (readonly [string, TranslationKey])[] = [
   ['pipeline.decoding_errors', 'dashboard.decodingErrors'],
   ['pipeline.files_reconstructed', 'dashboard.filesReconstructed'],
   ['pipeline.images_received', 'dashboard.imagesReceived'],
+  ['pipeline.last_reception', 'dashboard.lastReception'],
   ['pipeline.data_errors', 'dashboard.dataErrors'],
   ['pipeline.recoveries', 'dashboard.recoveries'],
 ];

@@ -635,3 +635,32 @@ fn sdr_options_outside_their_limits_are_refused() {
         );
     }
 }
+
+/// Task 168: the `plugins` section.
+#[test]
+fn the_plugin_option_defaults_to_on_and_comes_from_the_file_only() {
+    let defaults = run(None, &CommandLine::default(), &Environment::default()).unwrap();
+    assert!(defaults.settings.plugins.goes_hrit_store_lrit_files);
+    assert!(
+        defaults
+            .origins
+            .contains(&("plugins.goesHritStoreLritFiles", Origin::Default))
+    );
+    let loaded = from_file(r#"{ "plugins": { "goesHritStoreLritFiles": false } }"#).unwrap();
+    assert!(!loaded.settings.plugins.goes_hrit_store_lrit_files);
+    assert!(
+        loaded
+            .origins
+            .contains(&("plugins.goesHritStoreLritFiles", Origin::File))
+    );
+    // An empty section, as files written before the option have it, takes the default.
+    let empty = from_file(r#"{ "plugins": {} }"#).unwrap();
+    assert!(empty.settings.plugins.goes_hrit_store_lrit_files);
+    for text in [
+        r#"{ "plugins": { "goesHritStoreLritFiles": "no" } }"#,
+        r#"{ "plugins": { "goesHritStoreLritFiles": 0 } }"#,
+        r#"{ "plugins": { "unknownOption": true } }"#,
+    ] {
+        assert!(from_file(text).is_err(), "{text}");
+    }
+}

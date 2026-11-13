@@ -18,6 +18,7 @@ swr-core.workspace = true
 swr-device.workspace = true
 swr-dsp.workspace = true
 swr-plugin.workspace = true
+swr-plugin-goes-hrit.workspace = true
 swr-pipeline.workspace = true
 swr-logging.workspace = true
 swr-monitor.workspace = true
@@ -47,8 +48,8 @@ swr-sdr-hal = { workspace = true, features = ["driver-simulated", "driver-file"]
 # The test stages of the pipeline tests (src/pipelines.rs, tests/pipeline.rs).
 swr-plugin = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
-# The GOES-R HRIT demodulator stages on the reference recordings (tests/goes_hrit_demodulation.rs,
-# task 078); the plugin is registered in the composition root by task 168.
+# The stage chain driver of the GOES-R HRIT plugin on the reference recordings
+# (tests/goes_hrit_demodulation.rs, task 078).
 swr-plugin-goes-hrit = { workspace = true, features = ["test-support"] }
 # The generic frame synchronizer on the reference soft bits (tests/goes_hrit_synchronization.rs).
 swr-decoder.workspace = true

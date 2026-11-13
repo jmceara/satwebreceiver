@@ -14,6 +14,7 @@ Available:
 | [satellite-manager.md](satellite-manager.md) | Satellite profiles, their sources and dates, and selecting the active satellite |
 | [plugin-manager.md](plugin-manager.md) | The protocol plugins of this version, their state and what each one declares |
 | [pipeline-manager.md](pipeline-manager.md) | The pipeline instances of the station: state, stages, parameters, history, and starting, stopping and restarting them |
+| [goes-hrit-reception.md](goes-hrit-reception.md) | Receiving GOES-R HRIT: choosing the satellite, starting the reception, what the states mean and where the products are stored |
 | [iq-recording.md](iq-recording.md) | Recording the samples of a receiver to disk: start, stop, limits, the files and what they contain |
 | [sdr-configuration.md](sdr-configuration.md) | The Bias-T safety rules of the receiver (the rest of the SDR page follows with task 160) |
 

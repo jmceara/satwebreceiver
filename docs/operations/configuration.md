@@ -37,7 +37,8 @@ yields it. The complete default document, as the application writes it:
   "sdr": { "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false,
     "maxConnectedDevices": 1, "devices": {} },
   "satellites": {}, "antenna": {}, "pipelines": {},
-  "processing": {}, "storage": {}, "images": {}, "monitoring": {}, "plugins": {}
+  "processing": {}, "storage": {}, "images": {}, "monitoring": {},
+  "plugins": { "goesHritStoreLritFiles": true }
 }
 ```
 
@@ -61,7 +62,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `storage` | Retention and storage limits | none yet |
 | `images` | Image products | none yet |
 | `monitoring` | System monitor | none yet |
-| `plugins` | Plugin settings | none yet |
+| `plugins` | Plugin settings | `goesHritStoreLritFiles` |
 
 A section without options is an empty object. Its options are added by the task that implements
 their consumer, never ahead of the feature.
@@ -87,6 +88,7 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `sdr.simulatedDevicesEnabled` | `false` | none (only the file, or the Configuration page) | `true` or `false` (a JSON boolean). Lists the units of the simulated driver (demonstration and tests), always flagged as simulated | yes | no |
 | `sdr.maxConnectedDevices` | `1` | none (only the file, or the Configuration page) | Integer 1 to 8: how many receivers the device manager may have connected at the same time; a further Connect is refused | yes | no |
 | `pipelines.instances` | `{}` (no instance) | none (only the file, or the Configuration page as JSON) | Object `{ "<name>": { "plugin", "pipeline", "source", "satellite", "parameters", "autostart" } }`, at most 32: see [Pipeline instances](#pipeline-instances). Read at startup | yes | yes |
+| `plugins.goesHritStoreLritFiles` | `true` | none (only the file, or the Configuration page) | `true` or `false`. GOES HRIT: stores, as received, the LRIT files that no product handler processes yet (images, text and DCS messages), under `products/goes-hrit/<satellite>/<date>/lrit-<kind>/`. Off, they are counted and not written. Read when a pipeline instance starts | no | no |
 | `sdr.playbackFiles` | `{}` (none) | none (only the file, or the Configuration page as JSON) | Object `{ "<name>": { "path", "format", "sampleRate", "frequencyHz" } }`, at most 64: see [Raw playback files](#raw-playback-files). Read at startup | yes | no |
 | `sdr.devices` | `{}` (no entry) | none (only the file, or the Configuration page as JSON) | Object `{ "<device identifier>": { … } }`, one entry per receiver, at most 64: see [SDR device entries](#sdr-device-entries). Written by the device manager as settings are applied; read when a device connects | no | yes |
 | `satellites.selection` | `{}` (nothing selected) | none (only the file, or the Satellite Manager) | Object `{ "<pipeline id>": "<profile id>" }`: the satellite profile of each pipeline. Identifiers are lowercase letters, digits and hyphens, 1 to 64 characters; at most 64 entries. Until pipelines exist the only pipeline identifier is `default`. A profile that is not loaded is reported by the Satellite Manager and ignored. Applies without a restart | no | yes |

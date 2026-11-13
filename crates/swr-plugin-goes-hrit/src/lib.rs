@@ -6,9 +6,9 @@
 //! task 078), frame synchronization, soft symbols to aligned frames ([`frame_sync`], task 079), and
 //! error correction, frames to corrected VCDUs ([`error_correction`], task 080), frame and packet
 //! decoding and LRIT/HRIT file reconstruction with the product handler contract (tasks 081–083),
-//! and the EMWIN handler ([`emwin`], task 084) with the shared product output ([`product`]). The
-//! plugin metadata comes with task 168; until task 168 registers it, the application does not know
-//! this crate.
+//! and the EMWIN handler ([`emwin`], task 084) with the shared product output ([`product`]), and
+//! the plugin metadata, its pipeline definition and its stage factories ([`plugin`], task 168),
+//! which the composition root registers.
 
 pub mod demod;
 pub mod emwin;
@@ -18,9 +18,12 @@ pub mod frame_decoding;
 pub mod frame_sync;
 pub mod lrit;
 pub mod packet_reconstruction;
+pub mod plugin;
 pub mod product;
 pub mod protocol;
 pub mod report;
+
+pub use plugin::{GoesHritPlugin, PIPELINE_ID, Reports, stage_factories};
 
 /// Plugin identifier, also the prefix of its stage kinds (`goes-hrit.<stage>`).
 pub const PLUGIN_ID: &str = "goes-hrit";

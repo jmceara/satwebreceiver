@@ -33,7 +33,13 @@ version of the application brings new plugins.
 
 Each reason also shows a technical text in English, useful when you report the problem.
 
+## The plugin of this version
+
+**GOES-R HRIT** (`goes-hrit`): the HRIT/EMWIN broadcast of GOES-16, GOES-18 and GOES-19. Its capabilities list
+what it does today; image, text and DCS processing are not listed because they do not exist yet (those files
+are stored as received). How to use it: [GOES HRIT reception](goes-hrit-reception.md).
+
 ## When the list is empty
 
-*No plugins are included in this version* means exactly that: the decoders arrive in a later version, and
-until then nothing can be decoded. The screen never shows an example plugin in their place.
+*No plugins are included in this version* appears only in a build without any plugin; the screen never shows
+an example plugin in their place.

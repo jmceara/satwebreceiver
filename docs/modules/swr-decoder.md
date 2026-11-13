@@ -11,7 +11,8 @@ protocol or holds a protocol value (the plugins pass them, each citing its sourc
 synchronization (task 079), the encoders that tell what a marker looks like on the channel, error correction
 (task 080), transfer frames and virtual channels (task 081), packets (task 082), file assembly and LRIT
 headers (task 083). Module state `Not Implemented`
-(`descriptor()`): no decoder runs in the application until task 168 registers the GOES HRIT plugin.
+(`descriptor()`); its blocks run in the application inside the stages of the GOES HRIT plugin, registered by
+task 168 ([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline)).
 
 ## Layer and allowed dependencies
 

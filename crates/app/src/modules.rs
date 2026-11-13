@@ -59,6 +59,7 @@ mod tests {
             [
                 "swr-core",
                 "swr-config",
+                "swr-storage",
                 "swr-logging",
                 "swr-monitor",
                 "swr-satellite",
@@ -72,7 +73,7 @@ mod tests {
                 .iter()
                 .filter(|m| m.state() == &StandardState::NotImplemented)
                 .count(),
-            5
+            4
         );
     }
 

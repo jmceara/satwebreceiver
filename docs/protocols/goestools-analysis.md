@@ -322,9 +322,9 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | Network sample input (nanomsg) (`goesrecv`) | Not applicable — replaced by IQ playback (065) and remote operation (M4) |
 | AGC, Costas, RRC, timing recovery (`goesrecv`) | Planned — 078 |
 | Integer decimation option (`goesrecv`) | Planned differently — rate planner (063) |
-| Frame sync with phase ambiguity, Viterbi, NRZ-M, de-randomization, RS (`goesrecv`) | Done — 079, 080 (stages; registered with 168) |
+| Frame sync with phase ambiguity, Viterbi, NRZ-M, de-randomization, RS (`goesrecv`) | Done — 079, 080 (stages), 168 (registered) |
 | Demodulator statistics: gain, frequency, omega (`goesrecv`) | Planned — 066, 073, 166 |
-| Decoder statistics: skipped symbols, Viterbi and RS corrections, ok (`goesrecv`) | Partly done — 079 (sync counters), 080 (correction statistics); shown by 168, 166 |
+| Decoder statistics: skipped symbols, Viterbi and RS corrections, ok (`goesrecv`) | Done — 079 (sync counters), 080 (correction statistics), 166 and 168 (dashboard measurements) |
 | statsd export (`goesrecv`) | Deferred — no external metrics system in scope; the API exposes the metrics |
 | Sample and soft-bit debug publishers (`goesrecv`) | Planned differently — taps (048) and recording (064) |
 | `benchmark` and `packetdump` tools | Planned differently — benches per DSP block (tasks 047–063) and packet tests (081) |
@@ -332,7 +332,7 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | Transport/session PDU assembly with CRC (`goeslrit`) | Planned — 082, 083 |
 | Rice decompression (`goeslrit`) | Planned — 083 |
 | Recovery of incomplete line-by-line images (`goeslrit`) | Planned — 083 (option, like SatDump `fill_missing`) |
-| Product selection: images, messages, text, DCS, EMWIN (`goeslrit`) | Planned — 168 (pipeline configuration) |
+| Product selection: images, messages, text, DCS, EMWIN (`goeslrit`) | Partly done — 168 (`plugins.goesHritStoreLritFiles` keeps or drops the files with no handler); selection per kind not implemented |
 | Raw `.lrit` file output (`goeslrit`) | Planned — 083 (optional, needed by task 086 comparisons) |
 | Dry run (`goeslrit`) | Not applicable — configuration validation (028) covers it |
 | Record/forward VCDUs (`goespackets`) | Deferred — IQ recording (064) is the replay format; VCDU recording reconsidered after 086 |
@@ -348,9 +348,9 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | EMWIN products (`goesproc`) | Planned — 084 |
 | GOES-N and Himawari-8 relayed imagery (`goesproc`) | Deferred — not part of GOES-R HRIT M1 scope; revisited with the satellite profiles |
 | DCS (Goestools TODO; SatDump parses) | Deferred — post-M1 |
-| Naming templates (`goesproc`) | Planned — 168 (compatible fields for 086) |
+| Naming templates (`goesproc`) | Not done — 168 stores EMWIN products under goesproc's names in the fixed layout of `swr-storage`; templates are left to the Storage Manager (087) if 086 needs them |
 | `--force` overwrite (`goesproc`) | Planned differently — storage policy (087) |
-| `lrit` mode: process a directory of LRIT files (`goesproc`) | Planned — 168 (reprocessing from stored files) |
+| `lrit` mode: process a directory of LRIT files (`goesproc`) | Not done — not part of 168 as executed; no task holds it yet |
 
 ## Product inventory
 

@@ -24,6 +24,4 @@ reserved_section!(
     Images,
     /// `monitoring` section (system monitor).
     Monitoring,
-    /// `plugins` section (plugin settings).
-    Plugins,
 );

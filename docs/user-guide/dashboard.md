@@ -63,14 +63,19 @@ matching line in the log.
 
 The satellite, the pipeline (plugin and pipeline names) and the state of the selected instance, then the
 processing rate and ratio, latency, packets received and lost, decoding errors, files reconstructed,
-images received, data errors and automatic restarts. Any other `pipeline.*` measurement a plugin
+images received, last reception, data errors and automatic restarts. Any other `pipeline.*` measurement a plugin
 declares (for example lock or error-correction statistics) is listed with its own unit and, when it
 declares thresholds, the warning and error colors. When several instances exist, a selector chooses which
 one the satellite, pipeline and state describe.
 
 The counters are the sum of every pipeline: the backend does not publish per-instance counters yet, and the
 block says so when more than one instance exists. A value no pipeline provides is shown as "—", never as
-zero. The time of the last reception is not published yet and is not shown. A link opens the Pipeline Manager.
+zero. The last reception is the time (UTC) at which the last product was stored on disk; it is "—" until
+a product was stored. "Images received" stays "—" while no image handler exists. With the GOES HRIT pipeline
+the block also lists the signal level, the carrier offset and the channel error rate, each marked as an
+estimate, the frames decoded, the octets Reed-Solomon corrected, the EMWIN products, the files stored as
+received and the products stored ([GOES HRIT reception](goes-hrit-reception.md)). A link opens the Pipeline
+Manager.
 
 ## Information that is not available yet
 

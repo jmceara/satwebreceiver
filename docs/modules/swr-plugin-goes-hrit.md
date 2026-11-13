@@ -11,11 +11,11 @@ Delivered: the typed protocol parameter set, the demodulator as six pipeline sta
 (task 078), frame synchronization, soft symbols to aligned frames with the lock state (task 079), error
 correction, frames to corrected VCDUs with their statistics (task 080), frame decoding by virtual channel
 (task 081), packet reconstruction (task 082), LRIT/HRIT file reconstruction with the product handler
-contract (task 083), and EMWIN processing with the shared product output (task 084). **Not registered**: no plugin metadata exists yet and `crates/app/src/plugins.rs` does not
-register the crate, so the application, the Plugin Manager screen and the API do not know it; the EMWIN handler
-is not yet registered on a pipeline either (task 168). The other product handlers (tasks 169, 085), Rice
-decompression (task 202), the plugin metadata, its pipeline definition and
-the registration (task 168) come later.
+contract (task 083), EMWIN processing with the shared product output (task 084), and the plugin metadata, its
+reception pipeline and the registration in the application (task 168, [Plugin and pipeline](#plugin-and-pipeline)):
+the plugin is listed by the Plugin Manager and its pipeline runs from the Pipeline Manager. The other product
+handlers (tasks 169, 085) and Rice decompression (task 202) come later; until then image, text and DCS files
+are stored as received.
 
 ## Layer and allowed dependencies
 
@@ -84,7 +84,7 @@ pipeline by `engine.convert` (native IQ to `cf32`). Each stage wraps one block o
 | `goes-hrit.soft_symbols` | `SoftQuantizer` | `complex` → `soft_symbols` | `target_mean_abs` 8–100 (44), `time_constant_symbols` 64–1 048 576 (4 096) |
 
 No parameter is live: the loops and filters are designed at build, a change needs a restart. Description
-keys follow `stage.<kind>.<key>`; their texts are added with the registration (task 168).
+keys follow `stage.<kind>.<key>`; their texts are in the translation catalog of the interface.
 
 **Order and rates.** The order is that of the reception chain of the protocol document: gain control, carrier
 recovery, matched filter, timing. The rate stage refuses an input below `samples_per_symbol × symbol_rate`
@@ -153,7 +153,8 @@ not yet measured is `None`.
 | `soft_symbol_level` | soft_symbols | `L` above |
 | `updates` | all | Publications since the cell was created |
 
-Spectrum-based SNR and signal quality are task 055; the estimates reach the API with task 168.
+Spectrum-based SNR and signal quality are task 055; the level and the carrier offset are monitoring
+measurements ([Plugin and pipeline](#plugin-and-pipeline)).
 
 ## Validation with the reference recordings
 
@@ -244,8 +245,8 @@ new state. Counters are the well-known counters of stage contract 1.4: `frames_s
 interval) holds `FrameSyncStatus`: state, distance of the last marker, frames, markers with errors, missed,
 slips, acquisitions, losses, candidates refused (measured values, stored once per interval and at each change of
 state), and `events()`, an `EventBus<FrameSyncEvent>` with exactly one event (`transition` and wall-clock
-`time`) per change of state; publishing never blocks the stage. The API and the dashboard take them with task
-168 (and 166).
+`time`) per change of state; publishing never blocks the stage. The dashboard shows the well-known counters
+and the lock through the pipeline state.
 
 **Validation.**
 
@@ -301,7 +302,8 @@ counted in frames of signal, 16 384 / 927 000 s each): `snapshot()` gives `Corre
 corrections, refused), `last_interval` (`IntervalStatistics`: frames, frames corrected, frames uncorrectable, RS
 octets corrected, Viterbi symbols corrected, `channel_error_rate_estimate`, labeled an estimate, `None` without
 frames) and `locked`. Stored with relaxed atomics once per interval and at each change of lock; nothing per
-frame is logged or allocated. The API and the dashboard take them with task 168 (and 166).
+frame is logged or allocated. The totals and the estimate of the last interval are monitoring measurements
+([Plugin and pipeline](#plugin-and-pipeline)).
 
 **Validation.**
 
@@ -483,7 +485,8 @@ reference recording, task 200), and the libaec integration of the component deci
 Task 084. `src/emwin.rs` (handler, names, ZIP reader) and `src/product.rs` (the product output shared by the
 product handlers). Format, identifiers and sources: [emwin.md](../protocols/emwin.md); every constant cites its
 row (`tests/protocol_rows.rs`). Registered with
-`FileReconstructionFactory::with_handler(EmwinHandler::builder(limits, report))`; the plugin wiring is task 168. A
+`FileReconstructionFactory::with_handler(EmwinHandler::builder(limits, report))` by `stage_factories`
+([Plugin and pipeline](#plugin-and-pipeline)). A
 pure transformation inside the file reconstruction stage, which runs behind the bounded queues of the pipeline,
 never on the sample path; no disk or network I/O.
 
@@ -568,6 +571,116 @@ extensions, graphics by signature, unknown file type and compression, damaged he
 archive. Property tests (proptest, 256 cases each) on arbitrary archives, mutated reference archives and arbitrary
 files: no panic, expansion within the limits. Fuzz target `fuzz/fuzz_targets/emwin.rs`.
 
+## Plugin and pipeline
+
+Task 168. `src/plugin.rs`: the plugin value `GoesHritPlugin` (registered in `crates/app/src/plugins.rs`), its
+pipeline definition and `stage_factories(&Reports)`, the factories of the 11 stage kinds `goes-hrit.*`, which
+the composition root registers beside the engine catalog ([app.md](app.md#reception)). The crate still depends
+only on `swr-core`, `swr-dsp`, `swr-decoder` and `swr-plugin`: the satellite profile, the configuration, the
+sample source and the product output are injected.
+
+**Metadata** (the 13 items of [plugins-satellites.md](../requirements/plugins-satellites.md)):
+
+| Item | Value |
+|---|---|
+| `id`, `name`, `version` | `goes-hrit`, GOES-R HRIT, 0.1.0 |
+| `protocol` | `goes-hrit`, the `plugin` of a profile's transmission |
+| `supportedSatellites` | Given to `GoesHritPlugin::new` by the composition root: the built-in profiles that declare a transmission for the protocol (`crates/app/src/plugins.rs`, `satellites_of`; today `goes-16`, `goes-18`, `goes-19`). The crate names no satellite (`crates/swr-satellite/tests/goes_profiles.rs` enforces it) |
+| `capabilities` | `demodulation`, `frame-synchronization`, `error-correction`, `frame-decoding`, `packet-reconstruction`, `file-reconstruction`, `emwin-products`, `incomplete-file-recovery` |
+| `hardwareRequirements` | From the parameter set: `min_sample_rate` = `MIN_SAMPLES_PER_SYMBOL × SYMBOL_RATE` (1 854 000 samples/s), `min_bandwidth_hz` = `SYMBOL_RATE × (1 + ROLL_OFF)` (1 205 100 Hz); no platform constraint |
+| `configurationParameters` | `store_lrit_files` (boolean, default true): the `plugins.goesHritStoreLritFiles` option ([configuration.md](../operations/configuration.md)) |
+| `availablePipelines` | `goes-hrit-reception` |
+| `outputFormats` | `emwin-text`, `emwin-graphic`, `emwin-unknown`, `lrit-image`, `lrit-text`, `lrit-dcs`, `lrit-other`, `product-record` |
+| `dependencies` | none |
+| `compatibility` | Plugin contract 1.0, pipeline contract 1, stage contract 1.5; validated on `windows-x86_64` (the tests below; no other platform is declared) |
+
+**Capabilities not implemented.** Image processing (tasks 202 and 085) and text and DCS message processing
+(task 169) have no handler: their LRIT files leave the pipeline as received (`lrit-<kind>`), are stored raw and
+counted as unhandled (`pipeline.files_unhandled`). They are **not declared** as capabilities, and the
+description of the plugin says so. The plugin contract of task 164 has no per-capability state, so a
+capability cannot be listed as `Not Implemented`; the Plugin Manager shows only what works.
+
+**Pipeline `goes-hrit-reception`**: one chain of 14 stages, from the sample source to the product sink.
+
+| # | Stage id | Kind | In → out | Role |
+|---|---|---|---|---|
+| 1 | `convert` | `engine.convert` | `iq` → `complex` | Native samples to `cf32` |
+| 2 | `dc` | `engine.dc_block` | `complex` | Input conditioning: DC offset removal |
+| 3 | `shift` | `engine.frequency_shift` | `complex` | Input conditioning: frequency correction (`shift_hz`, live, default 0; the carrier loop follows ±120 kHz by itself) |
+| 4 | `rate` | `goes-hrit.rate` | `complex` | Input conditioning: filtering and resampling to the working rate |
+| 5–9 | `agc`, `carrier`, `matched-filter`, `timing`, `soft-symbols` | `goes-hrit.*` | `complex` → `soft_symbols` | [Demodulator](#demodulator) |
+| 10 | `frame-sync` | `goes-hrit.frame_sync` | `soft_symbols` → `frames` | [Frame synchronization](#frame-synchronization) |
+| 11 | `error-correction` | `goes-hrit.error_correction` | `frames` | [Error correction](#error-correction) |
+| 12 | `frame-decoding` | `goes-hrit.frame_decoding` | `frames` | [Frame decoding](#frame-decoding) |
+| 13 | `packets` | `goes-hrit.packet_reconstruction` | `frames` → `packets` | [Packet reconstruction](#packet-reconstruction) |
+| 14 | `files` | `goes-hrit.file_reconstruction` | `packets` → `products` | [File reconstruction](#file-reconstruction) with the [EMWIN handler](#emwin-processing) |
+
+Link capacities are classes: `processing` for sample links, `decode` for decoded data, `product` for the
+link to the sink. The parameters of every stage are those of its section, changed per instance
+(`pipelines.instances.<name>.parameters.<stage id>.<key>`); their description texts are in the translation
+catalog (`stage.goes-hrit.<stage>.<key>`, English and Brazilian Portuguese). Nothing in the pipeline is
+satellite-specific: the frequency and the identity (profile identifier, used for the storage path and the
+records) come from the profile selected for the instance.
+
+**Features of the requirement** ([goes-hrit.md](../requirements/goes-hrit.md)): reception (tuning from the
+profile, device or file source, [app.md](app.md#reception)) and storage (minimal,
+[swr-storage.md](swr-storage.md#product-store)) are completed here; demodulation, synchronization, error
+correction, decoding, packet reconstruction, LRIT/HRIT reconstruction, EMWIN processing and the recovery of
+incomplete files are integrated; image processing and message processing are not implemented (above).
+
+**Reports and measurements.** `Reports::new(interval)` creates the cells the stages publish into
+(`Telemetry`, `SyncReport`, `CorrectionReport`, `FrameReport`, `PacketReport`, `FileReport`, `EmwinReport`).
+One set serves the registered factories: with two instances of the plugin the values are those of the instance
+that published last (one receiver per station is the supported case). The composition root reads them on the
+monitoring side (`crates/app/src/goes_hrit.rs`), only while a pipeline of the plugin exists:
+
+| Measurement | Source | Provenance |
+|---|---|---|
+| `pipeline.signal_level_dbfs`, `pipeline.carrier_offset_hz` | `Telemetry` | **estimate** |
+| `pipeline.channel_error_rate_percent` | `CorrectionReport`, last interval | **estimate** |
+| `pipeline.frames_decoded`, `pipeline.rs_octets_corrected` | `CorrectionReport` totals | measured |
+| `pipeline.files_unhandled` | `FileReport`, sum of `unhandled` | measured |
+| `pipeline.emwin_products` | `EmwinReport`, sum of `products` | measured |
+| `pipeline.spacecraft_id` | `FrameReport`, last valid frame | measured |
+
+A value no stage published yet is unavailable, never zero. The fields of the dashboard processing block
+([dashboard.md](../requirements/dashboard.md)) map as follows, with nothing derived:
+
+| Field | Source |
+|---|---|
+| Selected satellite, active pipeline | The instance (`satellite`, `plugin` / `pipeline`) and its state |
+| Processing rate | `pipeline.input_samples_per_second`, measured by the engine |
+| Packets received, packets lost | Well-known counters of [packet reconstruction](#packet-reconstruction) |
+| Decoding errors | Well-known counter of [error correction](#error-correction) |
+| Reconstructed files | Well-known counter of [file reconstruction](#file-reconstruction) |
+| Images received | No source until the image handler (task 085): shown as unavailable |
+| Last reception | `pipeline.last_reception`: when the last product was stored ([app.md](app.md#product-output)) |
+
+**Spacecraft identifier.** The identifier of the frames (HRIT-VCDU-02) is reported as data and logged when it
+changes (`Decoder` category). The satellite profiles of task 167 carry no spacecraft identifier, so the
+warning "identifier differs from the profile" of task 168 is **not implemented**: there is nothing verified to
+compare with. The reference recording of GOES-19 carries identifier 0.
+
+**Validation** (`crates/app/tests/goes_hrit_plugin.rs`, Windows x86_64, 2026-11-13):
+
+| Test | Data | Result |
+|---|---|---|
+| Stored products from the known VCDUs | `goes19-hrit-vcdu-nominal` (in the repository) through stages 12–14 built from the application's stage registry, the product sink and the product store | 44 products stored: the 30 EMWIN products of goesproc by name and byte for byte, each with its record stamped `plugin`, `satellite`, `received`; the 14 DCS files of goeslrit stored as received with a record built by the sink; counters: packets received 44, lost 0, files reconstructed 44, images received absent; EMWIN files 30, archives 2; unhandled 14. With `store_lrit_files` off: 30 stored, 14 skipped |
+| Product sink against a slow and a failing store | The same products, a store taking 50 ms per product with a queue of 2, then a store whose directory cannot be created | The sink refuses instead of waiting (no call as long as one write), every product is stored once the store catches up, none lost; with the failing store the sink refuses at once and the failure is counted |
+| Pipeline on a simulated receiver | Simulated driver, 2 MS/s, real-time pacing, no HRIT signal | The receiver is tuned from 137.1 MHz to the profile's 1 694.1 MHz at start; the 14 stages run (`Running` or `Warning`, lock lost; never `Error`); the plugin is `Running`; acquisition goes on; estimates published and labeled; stop frees the source, restart runs again; an unknown satellite is refused before the receiver is touched; a 500 kHz bandwidth and a 1 MS/s rate are refused as `Unsupported` with `pipeline.hardware_insufficient`; a disconnected source ends or recovers the run and the instance still stops; no product is made up |
+| IQ file to stored products (external data, `--ignored`) | `goes19-hrit-iq-nominal` (60 s, 3 MS/s) played by the IQ file source through the instance manager | 45 products stored: the 30 EMWIN products byte for byte, the 14 DCS files of goeslrit and `pH-26315233952-A.lrit` (the file of [File reconstruction](#file-reconstruction)); frames synchronized 3 394, decoding errors 0, packets received 45, lost 0, files reconstructed 45, images received absent; 210 data frames, 3 184 fill frames; graceful stop, nothing discarded; 19.6 s for the 60 s recording (3.1× real time, release build, Intel Core i7-7700) |
+
+```
+cargo test -p satwebreceiver --test goes_hrit_plugin
+cargo test -p satwebreceiver --release --test goes_hrit_plugin -- --ignored --nocapture
+```
+
+The second command reports "Not executed" with the reason when the external recording is absent
+([tests/data/goes-hrit](../../tests/data/goes-hrit/README.md)). The DC removal and frequency shift stages
+added before the demodulator leave the result of the reference recording unchanged (same 3 394 frames and 45
+files as tasks 080 and 083). **Not executed:** live reception with a receiver and an antenna (real hardware),
+and any run on Linux or ARM64.
+
 ## Errors
 
 `ERROR_CODES`: `goes_hrit.stage_build_failed` (a factory could not build its stage: input rate unknown or
@@ -604,3 +717,7 @@ frames; a corrupted packet becomes a loss marker); `tests/protocol_rows.rs` (the
 `src/protocol.rs` and `src/lrit.rs` cite rows of goes-hrit.md and lrit.md).
 EMWIN (task 084): `tests/emwin.rs` (results in [EMWIN processing](#emwin-processing)); `tests/protocol_rows.rs`
 (the constants of `src/emwin.rs` cite rows of emwin.md).
+Plugin (task 168): `tests/plugin.rs` (the 13 metadata items declared and valid, registration, the hardware
+requirements from the parameter set, the pipeline one chain from source to sink with a factory for every kind
+it names); the registration with the engine's validator, the wiring and the end-to-end runs are in `crates/app`
+([Plugin and pipeline](#plugin-and-pipeline)).

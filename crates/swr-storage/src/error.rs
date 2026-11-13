@@ -5,7 +5,13 @@
 use swr_core::ErrorClass;
 
 /// Error codes of this crate, namespaced by module and never reused.
-pub const ERROR_CODES: &[&str] = &["storage.not_implemented"];
+pub const ERROR_CODES: &[&str] = &[
+    "storage.not_implemented",
+    "storage.invalid_capacity",
+    "storage.thread_unavailable",
+    "storage.unsafe_product_name",
+    "storage.too_many_duplicates",
+];
 
 /// Errors of the Storage Manager.
 #[derive(Debug, thiserror::Error)]
@@ -13,6 +19,15 @@ pub enum StorageError {
     /// The module does not exist yet in this version.
     #[error("the Storage Manager is not implemented")]
     NotImplemented,
+    /// A product store was asked for with a queue of no capacity.
+    #[error("the product queue needs a capacity of at least one")]
+    InvalidCapacity,
+    /// The system refused the writer thread.
+    #[error("the product writer thread cannot be created: {0}")]
+    Thread(String),
+    /// A product was refused for good (`docs/modules/swr-storage.md#product-store`).
+    #[error("the product cannot be stored ({})", .0.code())]
+    Rejected(crate::products::Rejection),
 }
 
 impl StorageError {
@@ -21,6 +36,9 @@ impl StorageError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::NotImplemented => "storage.not_implemented",
+            Self::InvalidCapacity => "storage.invalid_capacity",
+            Self::Thread(_) => "storage.thread_unavailable",
+            Self::Rejected(rejection) => rejection.code(),
         }
     }
 
@@ -29,12 +47,17 @@ impl StorageError {
     pub fn class(&self) -> ErrorClass {
         match self {
             Self::NotImplemented => ErrorClass::NotImplemented,
+            Self::InvalidCapacity | Self::Rejected(_) => ErrorClass::InvalidInput,
+            Self::Thread(_) => ErrorClass::Internal,
         }
     }
 
     fn safe_message(&self) -> &'static str {
         match self {
             Self::NotImplemented => "This feature is not implemented in this version.",
+            Self::InvalidCapacity => "The product queue needs a capacity of at least one.",
+            Self::Thread(_) => "The product writer could not be started.",
+            Self::Rejected(_) => "The product cannot be stored under its name.",
         }
     }
 }
@@ -65,7 +88,14 @@ mod tests {
 
     #[test]
     fn every_variant_code_is_listed_and_valid() {
-        let codes = [StorageError::NotImplemented.code()];
+        use crate::products::Rejection;
+        let codes = [
+            StorageError::NotImplemented.code(),
+            StorageError::InvalidCapacity.code(),
+            StorageError::Thread(String::new()).code(),
+            StorageError::Rejected(Rejection::UnsafeName).code(),
+            StorageError::Rejected(Rejection::TooManyDuplicates).code(),
+        ];
         for code in codes {
             assert!(ERROR_CODES.contains(&code));
             assert!(swr_core::is_valid_code("storage", code));

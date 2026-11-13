@@ -186,10 +186,11 @@
     "decodingErrors": "Decoding errors",
     "filesReconstructed": "Files reconstructed",
     "imagesReceived": "Images received",
+    "lastReception": "Last reception",
     "dataErrors": "Data errors",
     "recoveries": "Automatic restarts",
-    "processingAggregate": "Counters add up every pipeline; the backend publishes no per-instance counters yet. The time of the last reception is not published yet.",
-    "processingCounters": "Counters are the sum of the pipelines that declare them. The time of the last reception is not published yet.",
+    "processingAggregate": "Counters add up every pipeline; the backend publishes no per-instance counters yet. The last reception is the time the last product was stored.",
+    "processingCounters": "Counters are the sum of the pipelines that declare them. The last reception is the time the last product was stored.",
     "cpu": "CPU",
     "cpuApplication": "This application",
     "cpuCores_one": "{count} core",
@@ -295,6 +296,9 @@
     },
     "pipelines": {
       "instances": "Pipeline instances"
+    },
+    "plugins": {
+      "goesHritStoreLritFiles": "GOES HRIT: store unprocessed LRIT files"
     }
   },
   "config": {
@@ -328,6 +332,9 @@
     },
     "pipelines": {
       "instances": "Pipeline instances as JSON, by instance name: plugin, pipeline, source (a device or a raw IQ file), satellite, parameters and autostart. Read at startup."
+    },
+    "plugins": {
+      "goesHritStoreLritFiles": "Stores, as received, the LRIT files that no product handler processes yet (images, text and DCS messages). Off, they are counted and not written. Applies when a pipeline instance starts."
     }
   },
   "configIssue": {
@@ -565,6 +572,56 @@
       "notImplemented": "This pipeline is not implemented.",
       "unsupported": "This pipeline is not supported by this hardware or platform.",
       "buildFailed": "The pipeline could not be built from its definition."
+    }
+  },
+  "stage": {
+    "goes-hrit": {
+      "rate": {
+        "samples_per_symbol": "Samples per symbol of the working rate",
+        "attenuation_db": "Stop-band attenuation of the resampling filter"
+      },
+      "agc": {
+        "attack_s": "Time the gain control takes to follow a rising level",
+        "decay_s": "Time the gain control takes to follow a falling level"
+      },
+      "carrier": {
+        "loop_bandwidth": "Bandwidth of the carrier recovery loop",
+        "damping": "Damping factor of the carrier recovery loop",
+        "max_offset_hz": "Largest carrier offset the loop follows"
+      },
+      "matched_filter": {
+        "roll_off": "Roll-off of the matched filter",
+        "span_symbols": "Length of the matched filter, in symbols"
+      },
+      "timing": {
+        "loop_bandwidth": "Bandwidth of the symbol timing loop",
+        "damping": "Damping factor of the symbol timing loop",
+        "max_deviation": "Largest symbol rate deviation the loop follows"
+      },
+      "soft_symbols": {
+        "target_mean_abs": "Mean magnitude of the soft symbols",
+        "time_constant_symbols": "Averaging length of the soft symbol level"
+      },
+      "frame_sync": {
+        "search_threshold": "Symbols in error accepted in the sync marker while searching",
+        "track_threshold": "Symbols in error accepted in the sync marker while locked",
+        "confirm": "Markers needed to declare the lock",
+        "tolerate": "Missed markers tolerated before the lock is lost",
+        "slip_window": "Symbols searched around the expected marker position"
+      },
+      "frame_decoding": {
+        "max_channels": "Most virtual channels followed"
+      },
+      "packet_reconstruction": {
+        "max_channels": "Most virtual channels followed",
+        "max_streams": "Most packet streams followed"
+      },
+      "file_reconstruction": {
+        "max_open_files": "Most files assembled at once (0: from the performance profile)",
+        "max_file_kib": "Largest file accepted",
+        "timeout_s": "Time without a packet after which a file is closed incomplete",
+        "fill_missing": "Recover incomplete uncompressed images by filling the missing lines with black"
+      }
     }
   }
 }

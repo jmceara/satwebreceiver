@@ -14,7 +14,7 @@ use crate::descriptor::{FieldDescriptor, FieldKind};
 use crate::loader::valid_host;
 use crate::schema::{
     General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
-    Pipelines, Processing, Satellites, Sdr, Settings, is_identifier, split_override_key,
+    Pipelines, Plugins, Processing, Satellites, Sdr, Settings, is_identifier, split_override_key,
 };
 
 /// Checks every option present in the document. A missing option is valid (its default applies).
@@ -408,6 +408,10 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
     if let Some(value) = lookup(document, "pipelines.instances") {
         pipelines.instances = crate::schema::instances_from_value(value)?;
     }
+    let mut plugins = Plugins::default();
+    if let Some(value) = lookup(document, "plugins.goesHritStoreLritFiles") {
+        plugins.goes_hrit_store_lrit_files = value.as_bool()?;
+    }
     Some(Settings {
         general,
         network,
@@ -416,6 +420,7 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
         satellites,
         pipelines,
         processing,
+        plugins,
         ..defaults
     })
 }
