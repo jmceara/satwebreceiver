@@ -18,6 +18,15 @@ SNR; RSSI (when available or calculated); signal quality; sample loss.
 Selected satellite; active pipeline; processing rate; packets received; packets lost; decoding
 errors; reconstructed files; images received; last reception.
 
+## Reception quality history
+
+Owner decision of 2026-11-14 (task 203). Besides the current values, the station keeps a bounded
+history of the reception quality and shows it as time-series charts in the Reception Quality module:
+lock state, carrier frequency offset, Viterbi corrections, Reed-Solomon corrected and uncorrectable
+frames, valid frames per second, packets lost per virtual channel, SNR when measured, sample loss
+(tasks 212, 213). A live constellation of the demodulated symbols is shown when a pipeline offers it
+(task 214). Every value keeps its provenance (measured, calculated, estimate).
+
 ## Progressive delivery
 
 - Phase 2 (L013): initial dashboard with the general information the backend already provides.

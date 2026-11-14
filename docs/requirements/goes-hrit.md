@@ -21,6 +21,20 @@ Reception; demodulation; synchronization; error correction; decoding; packet rec
 LRIT/HRIT reconstruction; image processing; message processing; EMWIN processing; storage; recovery
 of incomplete files, when possible.
 
+## Every channel of the broadcast
+
+Owner decision of 2026-11-14 (task 203): the station receives **everything** the broadcast carries.
+Every virtual channel of the HRIT stream (imagery of every band and region, relays of other
+satellites, Level 2 products, graphics, EMWIN, administrative text, DCS) ends as a stored product,
+decoded when the format is known and stored as received otherwise; a virtual channel the decoder
+does not know is never dropped ([../protocols/goes-hrit.md](../protocols/goes-hrit.md#virtual-channels-of-the-goes-r-hrit-broadcast)).
+Task 086 verifies it with an inventory test.
+
+The HRIT broadcast carries only part of the 16 ABI bands (in the table of 2026-03-11: bands 2, 7, 8,
+9, 13, 14 and 15 of the full disk, plus mesoscale, relays and Level 2 products). All 16 bands at full
+resolution are carried only by GOES GRB, planned as the post-1.0 epic task 176, for stations with the
+antenna and receiver GRB requires; the preliminary hardware notes are in that task.
+
 ## Strategy
 
 Do not rewrite everything from scratch unnecessarily. First study Goestools and identify:

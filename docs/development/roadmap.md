@@ -11,7 +11,9 @@ from ../../tasks/INDEX.md.
 
 Batches `L001`–`L142` are the original sequence. Batches `L143`–`L165` were added for features that
 had no batch of their own; they are listed under "Additional batches" in their phase. Batches
-`L166`–`L185` are the post-1.0 epics of Phase 16.
+`L166`–`L185` are the post-1.0 epics of Phase 16. Batches `L186`–`L192` are unused (tasks 196–202
+belong to existing batches). Batches `L193`–`L204` were added by the image management plan
+revision (task 203, owner decision of 2026-11-14) and are listed under "Additional batches".
 
 Model categories: **E** economy, **I** intermediate, **A** advanced; each task names the Claude model
 and effort ([ADR-011](../architecture/decisions/ADR-011-claude-model-recommendation.md)).
@@ -23,7 +25,7 @@ and effort ([ADR-011](../architecture/decisions/ADR-011-claude-model-recommendat
 | M0 | — | Repository ready for independent sessions | Phase 0 |
 | M1 | 0.1 | GOES-R HRIT received unattended with the Airspy Mini; products on disk; status on the dashboard | Phase 1; Phase 2 status views; configuration validation; platform profiles; SDR-HAL, Airspy family driver, Bias-T; IQ acquisition, recording, playback; pipeline engine; GOES HRIT decoder |
 | M2 | 0.2 | Signal visible and tunable in the browser | Phase 5; SDR control API |
-| M3 | 0.3 | Products browsed, viewed and exported from the browser | Phase 9; SQLite metadata |
+| M3 | 0.3 | Products browsed, searched, viewed, animated and exported from the browser, on desktop and phone; reception quality history | Phase 9; SQLite metadata |
 | M4 | 0.4 | Remote, secure operation: configuration, monitoring, logs, backup, administration | Phase 3 remainder; authentication, authorization, sessions, REST security, network hardening, administration |
 | M5 | 0.5 | Every priority SDR managed from the interface | RTL-SDR, PlutoSDR, SoapySDR drivers; hardware campaign; SDR Manager; dashboard SDR block |
 | M6 | 0.6 | Image enhancement | Phase 10 |
@@ -86,6 +88,7 @@ Dashboard SDR block.
 
 L037 FFT engine · L038 Spectrum API · L039 Spectrum Analyzer · L040 Waterfall · L041 Peak Hold ·
 L042 Average · L043 Markers · L044 Gain adjustment through the interface · L045 Quality indicators.
+**Additional batches:** L204 Constellation view.
 **Outcome:** real visualization of the SDR signal in real time.
 
 ### Phase 6 — IQ acquisition and processing · A · very high
@@ -119,14 +122,20 @@ integration · L159 Message and text product processing.
 L077 Storage Manager · L078 Image index · L079 Image Gallery · L080 Image Viewer · L081 Zoom and
 navigation · L082 Filters and organization · L083 Metadata · L084 Display of incomplete images ·
 L085 Export.
-**Additional batches:** L160 Reception History · L161 Retention policies · L162 Image comparison.
-**Outcome:** functional gallery of meteorological images.
+**Additional batches:** L160 Reception History · L161 Retention policies · L162 Image comparison ·
+L193 Image management plan revision · L194 Product catalog and channel descriptions · L195 Image
+renditions and zoom tiles · L196 Latest images overview · L197 Image animation playback · L199
+Lossless storage compaction · L201 Touch interaction and installable web app · L202 Reception
+quality history store · L203 Reception quality screen.
+**Outcome:** functional gallery of meteorological images, searchable and animated, on desktop and
+phone; reception quality over time.
 
 ### Phase 10 — Image Enhancement · I/A · medium/high
 
 L086 Basic adjustments · L087 Brightness and contrast · L088 Gamma · L089 Histogram Equalization ·
 L090 CLAHE · L091 Sharpen · L092 Noise Reduction · L093 LUT · L094 RGB Composition · L095 False
 Color · L096 Processing history.
+**Additional batches:** L198 Animation export · L200 Reduced-fidelity archival.
 **Outcome:** image processing and enhancement tools.
 
 ### Phase 11 — Antenna Alignment · A · high
@@ -172,7 +181,7 @@ Release 1.0.
 L166 GOES GRB · L167 GOES GVAR · L168 HimawariCast · L169 GK-2A LRIT/HRIT · L170 NOAA APT · L171
 NOAA HRPT · L172 Meteor LRPT · L173 Other LRIT/HRIT systems · L174 Antenna rotator integration ·
 L175 Automatic satellite tracking · L176 Configurable alerts · L177 Georeferencing and cartographic
-reprojection · L178 Map overlays · L179 Temporal animations · L180 Temporal comparison · L181
+reprojection · L178 Map overlays · L179 Advanced temporal animations · L180 Temporal comparison · L181
 Derived meteorological products · L182 Data export and external tool integration · L183 Public API
 for third-party applications · L184 Multi-station management · L185 External plugin loading.
 **Outcome:** none before version 1.0. These are epics: each one is scheduled only by decision of the

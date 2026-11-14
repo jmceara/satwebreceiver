@@ -18,13 +18,17 @@ and compatible with different resolutions.
 
 - Interface language: English by default, with Brazilian Portuguese available as an option
   ([ADR-001](../architecture/decisions/ADR-001-project-identity.md)).
+- Fully usable on desktop computers and on phones (owner decision of 2026-11-14): every screen
+  works from 360 px wide, touch targets of at least 44 × 44 px, no horizontal page scroll, gestures
+  where the screen shows images or charts; installable through a web app manifest (task 211).
 
 ## Required modules
 
 1. Dashboard · 2. SDR Manager · 3. Spectrum Analyzer · 4. Waterfall · 5. Antenna Alignment ·
 6. Satellite Manager · 7. Plugin Manager · 8. Pipeline Manager · 9. Image Gallery · 10. Image
 Viewer · 11. Image Enhancement · 12. Reception History · 13. System Monitor · 14. Logs ·
-15. Configuration · 16. Administration.
+15. Configuration · 16. Administration · 17. Product Catalog (task 204) · 18. Latest Images
+(task 206) · 19. Image Animation (task 207) · 20. Reception Quality (task 213).
 
 Menu position and state of each one: [../frontend/navigation.md](../frontend/navigation.md).
 
