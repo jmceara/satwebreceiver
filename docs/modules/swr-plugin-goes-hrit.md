@@ -631,6 +631,12 @@ text exists for these kinds. The text handler is verified on **synthetic** LRIT 
 only**) and are unconfirmed against a real broadcast. A capture that holds NWS or administrative text is needed to
 confirm them (task 210, after the capture of task 200).
 
+Task 210 result: the 40-minute capture has no GTS, `product_id` 1 or non-EMWIN administrative file either. Its 847
+NWS bulletins are EMWIN files (`product_id` 9), outside this handler's classification. The rendition and the original
+bytes were checked on its 606 uncompressed bulletins (`tests/text_real.rs`): original bytes equal to the data field,
+no replaced octet, only 0x1E as an extra control octet (82 files), no time stamp record. `text_kind` now classifies `product_id` 9 as an NWS product (confirmed); the stage still routes EMWIN files to the
+EMWIN handler. The `product_id` 6 and 1 rules and the GTS and administrative kinds stay unconfirmed.
+
 **Text handler** (`TextHandler`, registered for `ProductKind::Text`: file types 1 and 2 that are not EMWIN).
 `text_kind` decides from the headers, never from the virtual channel or the APID: file type 1 gives `gts`; file type 2
 with NOAA `product_id` 6, or 1 with an annotation that starts with `NWS`, gives `nws`; any other text gives `admin`.

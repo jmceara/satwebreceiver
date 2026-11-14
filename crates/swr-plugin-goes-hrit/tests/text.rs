@@ -177,6 +177,7 @@ fn the_kind_comes_from_the_identifying_headers() {
         (1, None, None, Gts),
         (1, Some(6), Some("NWS"), Gts),
         (2, Some(6), None, Nws),
+        (2, Some(9), None, Nws),
         (2, Some(1), Some("NWSTEXT"), Nws),
         (2, Some(1), Some("OTHER"), Admin),
         (2, Some(1), None, Admin),

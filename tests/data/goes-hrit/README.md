@@ -95,6 +95,7 @@ complete run gave identical soft bits, VCDUs and statistics for the four IQ sets
 | [tools/swr-iqfeed.c](tools/swr-iqfeed.c) | Feeds a `ci16_le` recording to the nanomsg source, converted to int8 (scale 0.5 / 1.5 / 1.0 / 0.423, so the 8-bit RMS is about 25; under 0.0005 % of values clip), paced in real time |
 | [tools/swr-nnsub.c](tools/swr-nnsub.c) | Records a goesrecv publisher to a file |
 | [tools/swr-iqderive.c](tools/swr-iqderive.c) | Adds seeded Gaussian noise to a recording |
+| capture-text-watch.sh | Task 210: runs on the receiving machine next to a live goesrecv, keeps only GTS, non-EMWIN text and other uncatalogued LRIT files (everything else is counted and deleted), stops by itself and packs them with the surrounding VCDUs, the goesproc text output and the inventory of file types |
 | [tools/derive.py](tools/derive.py) | Frame positions in the soft bits, the soft-bit slice, corrupted, dropped and truncated VCDU streams, virtual channel summary |
 | [tools/image-pixel-reference.py](tools/image-pixel-reference.py) | Task 085: the pixel reference of the image sets. Assembles the transmitted pixel matrix from goeslrit's files (missing segments as lines of 0), runs goesproc with [tools/goesproc-pixels085.conf](tools/goesproc-pixels085.conf) (PNG, no map overlay), decodes its PNG and stops unless it equals the transmitted matrix after goesproc's fixed edge mapping; writes both SHA-256 values (`output/<image>.pixels`, `output/<image>.goesproc.pixels`) and the image size into the manifests. Standard library only; run after `build-image-sets.py` |
 

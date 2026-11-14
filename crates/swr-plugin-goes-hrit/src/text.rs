@@ -26,6 +26,10 @@ use crate::report::Published;
 
 /// [LRIT-PRD-03] `product_id` of the NWS products on the GOES-R stream. Implementation only (S4).
 pub const PRODUCT_NWS: u16 = 6;
+/// [LRIT-PRD-03] `product_id` of the EMWIN stream, whose text bulletins are NWS products in WMO heading
+/// form. Confirmed on the 847 bulletins of the capture of 2026-11-14 (task 210); the stage gives EMWIN
+/// files to the EMWIN handler, this only classifies a file handed to the text handler directly.
+pub const PRODUCT_EMWIN_TEXT: u16 = 9;
 /// [LRIT-PRD-03] `product_id` of text on the GOES-N LRIT, an NWS report when the annotation starts
 /// with [`NWS_ANNOTATION_PREFIX`]. Implementation only (S4).
 pub const PRODUCT_TEXT_GOES_N: u16 = 1;
@@ -93,7 +97,7 @@ pub fn text_kind(file_type: u8, product_id: Option<u16>, annotation: Option<&str
         return TextKind::Gts;
     }
     let nws = match product_id {
-        Some(PRODUCT_NWS) => true,
+        Some(PRODUCT_NWS | PRODUCT_EMWIN_TEXT) => true,
         Some(PRODUCT_TEXT_GOES_N) => {
             annotation.is_some_and(|a| a.starts_with(NWS_ANNOTATION_PREFIX))
         }
