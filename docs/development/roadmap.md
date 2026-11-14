@@ -18,7 +18,7 @@ because tasks 196–202 already used those numbers. Batches `L193`–`L197` (tas
 bulletin triage; the first is 216 because 211 was already used, [ADR-019](../architecture/decisions/ADR-019-weather-bulletin-triage.md)) were added
 by decision of the project owner.
 Batches `L198`–`L209` were added by the image management plan revision (task 217, owner decision of
-2026-11-14) and are listed under "Additional batches".
+2026-11-14) and are listed under "Additional batches". Batch `L210` (task 229) records a limit found by task 085.
 
 Model categories: **E** economy, **I** intermediate, **A** advanced; each task names the Claude model
 and effort ([ADR-011](../architecture/decisions/ADR-011-claude-model-recommendation.md)).
@@ -121,7 +121,8 @@ Demodulation · L069 Synchronization · L070 Error correction · L071 Decoding �
 reconstruction · L073 LRIT/HRIT reconstruction · L074 EMWIN processing · L075 Image processing ·
 L076 Compatibility tests.
 **Additional batches:** L157 GOES-16, GOES-18 and GOES-19 satellite profiles · L158 GOES HRIT plugin end-to-end
-integration · L159 Message and text product processing.
+integration · L159 Message and text product processing · L210 Large image products and the unit bound (task 229,
+found by task 085).
 **Outcome:** first functional reception and reconstruction of GOES-R HRIT products.
 
 ### Phase 9 — Image Manager · I · medium
