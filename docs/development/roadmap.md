@@ -14,7 +14,9 @@ had no batch of their own; they are listed under "Additional batches" in their p
 `L166`–`L185` are the post-1.0 epics of Phase 16. Batches `L186`–`L192` were added by decision of the
 project owner (friendly configuration without JSON input, SDR device detection screen, pass
 prediction and pass scheduling); their tasks are numbered 203–209, outside the "batch + 10" rule
-because tasks 196–202 already used those numbers.
+because tasks 196–202 already used those numbers. Batches `L193`–`L197` (tasks 211–215, weather
+bulletin triage, [ADR-019](../architecture/decisions/ADR-019-weather-bulletin-triage.md)) were added
+by decision of the project owner.
 
 Model categories: **E** economy, **I** intermediate, **A** advanced; each task names the Claude model
 and effort ([ADR-011](../architecture/decisions/ADR-011-claude-model-recommendation.md)).
@@ -181,7 +183,9 @@ L175 Automatic satellite tracking · L176 Configurable alerts · L177 Georeferen
 reprojection · L178 Map overlays · L179 Temporal animations · L180 Temporal comparison · L181
 Derived meteorological products · L182 Data export and external tool integration · L183 Public API
 for third-party applications · L184 Multi-station management · L185 External plugin loading · L192
-Pass scheduler and automatic reception.
+Pass scheduler and automatic reception · L193 Weather bulletin classification · L194 Bulletin
+retention policy and storage · L195 Geographic reference data for bulletins · L196 Watch areas and
+bulletin rules · L197 Bulletin alerts.
 **Outcome:** none before version 1.0. These are epics: each one is scheduled only by decision of the
 project owner and is split into session-sized tasks first. They are planned so that contracts are
 checked against them, not so that they are built early.
