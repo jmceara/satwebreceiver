@@ -11,6 +11,7 @@ import {
   isMonitorSnapshot,
   isPipelineDetail,
   isPipelineList,
+  isPlatformReport,
   isPluginDetail,
   isPluginList,
   isRestartAccepted,
@@ -31,6 +32,7 @@ import type {
   PipelineDetail,
   PipelineList,
   PipelineParameterChange,
+  PlatformReport,
   PluginDetail,
   PluginList,
   RestartCapability,
@@ -105,6 +107,8 @@ export interface ApiClient {
     revision: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<ConfigSaved>;
+  /** `GET /api/v1/system/platform`: the platform and its performance profile. */
+  getPlatform: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PlatformReport>;
   /** `GET /api/v1/system/restart`. */
   getRestartCapability: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<RestartCapability>;
   /** `POST /api/v1/system/restart`, after the operator confirmed. */
@@ -226,6 +230,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         body: values,
         headers: { 'If-Match': `"${revision}"` },
       }),
+    getPlatform: (requestOptions) => request('/api/v1/system/platform', isPlatformReport, requestOptions),
     getRestartCapability: (requestOptions) =>
       request('/api/v1/system/restart', isRestartCapability, requestOptions),
     requestRestart: (requestOptions) =>

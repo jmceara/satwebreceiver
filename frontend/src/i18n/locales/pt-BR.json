@@ -244,7 +244,6 @@
     "range": "Aceito: {minimum} a {maximum}.",
     "unit": "Unidade: {unit}.",
     "notInteger": "Digite um número inteiro.",
-    "badOverride": "Escreva um nome=valor por linha, com número inteiro ou true/false.",
     "needsRestart": "Exige reinício",
     "affectsReception": "Afeta a recepção",
     "confirmReceptionTitle": "Alterar uma opção que afeta a recepção?",
@@ -261,9 +260,42 @@
     "conflictTitle": "A configuração mudou nesse meio tempo",
     "conflictText": "Outra pessoa salvou uma alteração depois que esta página foi carregada. Nada foi salvo. Carregue a configuração atual e faça a alteração de novo.",
     "reload": "Carregar a configuração atual",
-    "badSelection": "Escreva um pipeline=perfil por linha, com os dois nomes em letras minúsculas, dígitos e hífens.",
-    "badFrequency": "Escreva um perfil/transmissão=hertz por linha, com um número inteiro de hertz.",
-    "badJson": "Escreva um objeto JSON, como {}."
+    "badJson": "Escreva um objeto JSON, como {}.",
+    "parse": {
+      "emptyRow": "Preencha esta entrada ou remova-a.",
+      "missingKey": "Escolha a chave desta entrada.",
+      "missingValue": "Preencha o valor desta entrada.",
+      "duplicateKey": "Esta chave já é usada por outra entrada.",
+      "badFrequency": "Informe uma frequência em MHz (até 6 casas decimais) ou kHz (até 3 casas decimais).",
+      "rowProblems": "Corrija as entradas marcadas."
+    },
+    "structured": {
+      "add": "Adicionar uma entrada",
+      "remove": "Remover a entrada {number}",
+      "empty": "Nenhuma entrada.",
+      "entryRow": "Entrada {number}",
+      "networkRow": "Rede {number}",
+      "hostRow": "Nome de host {number}",
+      "cell": "{column} da entrada {number}",
+      "name": "Nome",
+      "value": "Valor",
+      "parameter": "Parâmetro",
+      "pipeline": "Pipeline",
+      "satelliteProfile": "Perfil de satélite",
+      "transmission": "Transmissão",
+      "frequency": "Frequência",
+      "unit": "Unidade",
+      "choose": "Escolha…",
+      "unknownChoice": "{value} (não disponível)",
+      "namedChoice": "{name} ({id})",
+      "on": "Ligado",
+      "off": "Desligado",
+      "powerOfTwo": "Uma potência de dois.",
+      "profileValue": "Valor do perfil: {value}.",
+      "nominal": "Frequência verificada: {frequency} MHz.",
+      "resetNominal": "Usar a frequência verificada",
+      "resetNominalRow": "Usar a frequência verificada na entrada {number}"
+    }
   },
   "configLabel": {
     "general": {
@@ -320,15 +352,15 @@
       "listenAddress": "O endereço em que a interface web escuta. Um endereço local a mantém restrita a este computador.",
       "port": "A porta da interface web.",
       "allowUnauthenticatedRemote": "Permite que outros computadores acessem a interface sem senha. Ative somente em uma rede de confiança.",
-      "allowedClientNetworks": "Com o acesso remoto ligado, só estas redes são atendidas. Uma rede CIDR por linha.",
-      "allowedHosts": "Nomes de host extras pelos quais a interface pode ser acessada. Um por linha."
+      "allowedClientNetworks": "Com o acesso remoto ligado, apenas estas redes são atendidas. Uma rede CIDR por entrada, como 192.168.1.0/24.",
+      "allowedHosts": "Nomes de host adicionais pelos quais a interface pode ser acessada, um por entrada."
     },
     "processing": {
-      "profileOverrides": "Substitui valores individuais do perfil de desempenho. Um nome=valor por linha; veja os nomes e limites na página da plataforma."
+      "profileOverrides": "Substitui valores individuais do perfil de desempenho. Escolha um parâmetro e informe o valor; a unidade, a faixa aceita e o valor do perfil são mostrados."
     },
     "satellites": {
-      "selection": "O perfil de satélite usado por cada pipeline, um pipeline=perfil por linha. O Gerenciador de Satélites altera isso por você.",
-      "frequencyOverrides": "Substitui a frequência verificada de uma transmissão de um perfil, um perfil/transmissão=hertz por linha. É mostrado como ajuste, nunca como dado verificado."
+      "selection": "O perfil de satélite usado por cada pipeline. O Gerenciador de Satélites altera esta opção por você.",
+      "frequencyOverrides": "Substitui a frequência verificada de uma transmissão de um perfil. Mostrada como substituição, nunca como dado verificado."
     },
     "pipelines": {
       "instances": "Instâncias de pipeline em JSON, por nome da instância: plugin, pipeline, fonte (um dispositivo ou um arquivo IQ bruto), satélite, parâmetros e início automático. Lidas na inicialização."

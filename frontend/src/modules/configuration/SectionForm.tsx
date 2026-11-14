@@ -17,10 +17,22 @@ import { Textarea } from '../../components/Textarea';
 import { useToast } from '../../components/toastContext';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
-import { fromDraft, optionOf, sameValue, toDraft, valueAt, type Draft } from './fieldModel';
+import {
+  editorOf,
+  fromDraft,
+  locateProblem,
+  optionOf,
+  sameValue,
+  toDraft,
+  valueAt,
+  type Draft,
+  type MapRow,
+  type ParseReason,
+} from './fieldModel';
 import { issueMessage } from './issueMessage';
+import { ListField, MapField, useChoiceData, type ChoiceApi } from './StructuredField';
 
-export type SectionApi = Pick<ApiClient, 'validateConfigSection' | 'saveConfigSection'>;
+export type SectionApi = Pick<ApiClient, 'validateConfigSection' | 'saveConfigSection'> & ChoiceApi;
 
 interface SectionFormProps {
   readonly section: string;
@@ -37,32 +49,24 @@ interface SectionFormProps {
 
 const label = (field: ConfigField) => `configLabel.${field.key}` as TranslationKey;
 
-/** Message of each way a draft cannot be read. */
+/** Message of each way a draft, or one of its rows, cannot be read. */
 const PARSE_PROBLEMS = {
   notInteger: 'configuration.notInteger',
-  badOverride: 'configuration.badOverride',
-  badSelection: 'configuration.badSelection',
-  badFrequency: 'configuration.badFrequency',
   badJson: 'configuration.badJson',
-} as const satisfies Record<string, TranslationKey>;
+  emptyRow: 'configuration.parse.emptyRow',
+  missingKey: 'configuration.parse.missingKey',
+  missingValue: 'configuration.parse.missingValue',
+  duplicateKey: 'configuration.parse.duplicateKey',
+  badFrequency: 'configuration.parse.badFrequency',
+} as const satisfies Record<ParseReason, TranslationKey>;
 
-/** Kinds edited as several lines of text. */
-const WIDE_KINDS: readonly string[] = [
-  'networkList',
-  'hostNameList',
-  'profileOverrides',
-  'satelliteSelection',
-  'satelliteFrequencyOverrides',
-  'sdrDevices',
-  'sdrPlaybackFiles',
-  'pipelineInstances',
-];
-
-/** The field a problem path belongs to: `network.allowedHosts[2]` belongs to `network.allowedHosts`. */
-function fieldKey(path: string): string {
-  const bracket = path.indexOf('[');
-  return bracket === -1 ? path : path.slice(0, bracket);
+/** The problems of one field: of the whole field and of its rows (lists and maps). */
+interface FieldErrors {
+  readonly field?: string | undefined;
+  readonly rows: Readonly<Record<number, string>>;
 }
+
+const NO_ROWS: Readonly<Record<number, string>> = {};
 
 /**
  * The form of one section, generated from the metadata the server sends: a control by field kind,
@@ -75,7 +79,8 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
     Object.fromEntries(fields.map((field) => [field.key, toDraft(field, valueAt(settings, field))])),
   );
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, FieldErrors>>({});
+  const choices = useChoiceData(api, fields);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
@@ -88,11 +93,21 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
   /** The values of every field, or `null` after showing what could not be read. */
   const collect = (): Record<string, unknown> | null => {
     const values: Record<string, unknown> = {};
-    const problems: Record<string, string> = {};
+    const problems: Record<string, FieldErrors> = {};
     for (const field of fields) {
       const parsed = fromDraft(field, drafts[field.key] ?? '');
-      if (parsed.ok) values[optionOf(field)] = parsed.value;
-      else problems[field.key] = t(PARSE_PROBLEMS[parsed.reason]);
+      if (parsed.ok) {
+        values[optionOf(field)] = parsed.value;
+        continue;
+      }
+      const rows: Record<number, string> = {};
+      let message: string | undefined;
+      for (const problem of parsed.problems) {
+        const text = t(PARSE_PROBLEMS[problem.reason]);
+        if (problem.row === null) message ??= text;
+        else rows[problem.row] ??= text;
+      }
+      problems[field.key] = { field: message, rows };
     }
     setErrors(problems);
     return Object.keys(problems).length === 0 ? values : null;
@@ -101,14 +116,19 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
   const changed = (values: Record<string, unknown>) =>
     fields.filter((field) => !sameValue(values[optionOf(field)], valueAt(settings, field)));
 
+  /** Puts each problem of the server on the field and row that caused it. */
   const showProblems = (list: readonly { path: string; message: string }[]) => {
-    const known = new Set(fields.map((field) => field.key));
-    const byField: Record<string, string> = {};
+    const byField: Record<string, { field?: string; rows: Record<number, string> }> = {};
     const other: string[] = [];
     for (const problem of list) {
-      const key = fieldKey(problem.path);
-      if (known.has(key)) byField[key] ??= problem.message;
-      else other.push(problem.message);
+      const place = locateProblem(problem.path, fields, drafts);
+      if (place === null) {
+        other.push(problem.message);
+        continue;
+      }
+      const entry = (byField[place.field] ??= { rows: {} });
+      if (place.row === null) entry.field ??= problem.message;
+      else entry.rows[place.row] ??= problem.message;
     }
     setErrors(byField);
     setFormError(other.length > 0 ? other.join(' ') : null);
@@ -173,6 +193,42 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
     const onText = (value: string) => {
       setDraft(field.key, value);
     };
+    const rowErrors = errors[field.key]?.rows ?? NO_ROWS;
+    const group = { id, 'aria-describedby': extra['aria-describedby'] };
+    switch (editorOf(field)) {
+      case 'list':
+        return (
+          <ListField
+            field={field}
+            control={group}
+            rows={Array.isArray(draft) ? (draft as readonly string[]) : []}
+            onChange={(rows) => {
+              setDraft(field.key, rows);
+            }}
+            errors={rowErrors}
+          />
+        );
+      case 'map':
+        return (
+          <MapField
+            field={field}
+            control={group}
+            rows={Array.isArray(draft) ? (draft as readonly MapRow[]) : []}
+            onChange={(rows) => {
+              setDraft(field.key, rows);
+            }}
+            errors={rowErrors}
+            choices={choices}
+          />
+        );
+      case 'fallback':
+        // Only the kinds tasks 205-207 replace (ADR-018); a test keeps the list from growing.
+        return (
+          <Textarea {...extra} id={id} rows={10} value={text} onChange={(event) => { onText(event.target.value); }} />
+        );
+      case 'scalar':
+        break;
+    }
     switch (field.kind.type) {
       case 'enumeration':
         return (
@@ -200,15 +256,9 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
       case 'profileOverrides':
       case 'satelliteSelection':
       case 'satelliteFrequencyOverrides':
-        return (
-          <Textarea {...extra} id={id} rows={4} value={text} onChange={(event) => { onText(event.target.value); }} />
-        );
       case 'sdrDevices':
       case 'sdrPlaybackFiles':
       case 'pipelineInstances':
-        return (
-          <Textarea {...extra} id={id} rows={10} value={text} onChange={(event) => { onText(event.target.value); }} />
-        );
       case 'boolean':
       case 'path':
       case 'ipAddress':
@@ -230,11 +280,14 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
             : field.restartRequired
               ? ({ kind: 'restart', text: t('configuration.needsRestart') } as const)
               : undefined;
+          const editor = editorOf(field);
+          // A list or a table shows the unit and range of its values on each row.
+          const scalar = editor === 'scalar';
           const range =
-            field.minimum !== null && field.maximum !== null
+            scalar && field.minimum !== null && field.maximum !== null
               ? t('configuration.range', { minimum: field.minimum, maximum: field.maximum })
               : null;
-          const unit = field.unit === null ? null : t('configuration.unit', { unit: field.unit });
+          const unit = !scalar || field.unit === null ? null : t('configuration.unit', { unit: field.unit });
           const help = [t(field.descriptionKey as TranslationKey), range, unit].filter((part) => part !== null).join(' ');
           if (field.kind.type === 'boolean') {
             const draft = drafts[field.key] === true;
@@ -258,14 +311,17 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
               </div>
             );
           }
+          const fieldErrors = errors[field.key];
+          const rowProblems = fieldErrors !== undefined && Object.keys(fieldErrors.rows).length > 0;
           return (
             <Field
               key={field.key}
               label={t(label(field))}
               help={help}
-              error={errors[field.key]}
+              error={fieldErrors?.field ?? (rowProblems ? t('configuration.parse.rowProblems') : undefined)}
               flag={flag}
-              wide={WIDE_KINDS.includes(field.kind.type)}
+              wide={editor !== 'scalar'}
+              group={editor === 'list' || editor === 'map'}
             >
               {(controlProps) => (
                 <>

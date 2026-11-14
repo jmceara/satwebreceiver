@@ -15,8 +15,8 @@ use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use swr_config::{
-    Applied, ConfigError, ConfigManager, FieldDescriptor, Revision, SCHEMA_VERSION, Section,
-    ValidationIssue, fields,
+    Applied, ConfigError, ConfigManager, FieldDescriptor, METADATA_VERSION, Revision,
+    SCHEMA_VERSION, Section, ValidationIssue, fields,
 };
 
 use crate::error::ApiError;
@@ -106,6 +106,8 @@ struct ConfigBody {
 #[serde(rename_all = "camelCase")]
 struct SchemaBody {
     schema_version: u64,
+    /// Version of the field metadata (2 since task 203: `items` of list and map options).
+    metadata_version: u32,
     sections: Vec<&'static str>,
     fields: Vec<FieldDescriptor>,
 }
@@ -181,6 +183,7 @@ pub(crate) async fn get_schema(State(context): State<ApiContext>) -> Result<Resp
     manager(&context)?;
     let body = SchemaBody {
         schema_version: SCHEMA_VERSION,
+        metadata_version: METADATA_VERSION,
         sections: Section::ALL.map(Section::key).to_vec(),
         fields: fields(),
     };

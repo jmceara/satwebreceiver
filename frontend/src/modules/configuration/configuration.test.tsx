@@ -3,9 +3,20 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import platformSample from '../../../../tests/data/api/system-platform.json';
+import satellitesSample from '../../../../tests/data/api/satellites-list.json';
 import { ApiClientError } from '../../api/errors';
-import { isConfigDocument, isConfigSaved, isConfigSchema, isConfigValidation } from '../../api/guards';
-import type { ConfigDocument, ConfigField, ConfigSaved, ConfigSchema, ConfigValidation } from '../../api/types';
+import { isConfigDocument, isConfigSaved, isConfigSchema, isConfigValidation, isPlatformReport, isSatelliteList } from '../../api/guards';
+import type {
+  ConfigDocument,
+  ConfigField,
+  ConfigItem,
+  ConfigSaved,
+  ConfigSchema,
+  ConfigValidation,
+  PlatformReport,
+  SatelliteList,
+} from '../../api/types';
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { ConfigurationPage, type ConfigurationApi } from './ConfigurationPage';
@@ -38,6 +49,14 @@ function field(key: string, kind: ConfigField['kind'], extra: Partial<ConfigFiel
   };
 }
 
+function item(kind: ConfigItem['kind'], extra: Partial<ConfigItem> = {}): ConfigItem {
+  return { kind, choices: null, minimum: null, maximum: null, maxLength: null, unit: null, ...extra };
+}
+
+if (!isPlatformReport(platformSample) || !isSatelliteList(satellitesSample)) throw new Error('unexpected sample');
+const PLATFORM: PlatformReport = platformSample;
+const SATELLITES: SatelliteList = satellitesSample;
+
 const FIELDS: ConfigField[] = [
   field('general.dataDir', { type: 'path' }, { default: 'data' }),
   field('general.logLevel', { type: 'enumeration', values: ['error', 'warning', 'information', 'debug', 'trace'] }, { default: 'information' }),
@@ -45,8 +64,19 @@ const FIELDS: ConfigField[] = [
   field('network.listenAddress', { type: 'ipAddress' }, { default: '127.0.0.1' }),
   field('network.port', { type: 'integer' }, { default: 8790, minimum: 1, maximum: 65535 }),
   field('network.allowUnauthenticatedRemote', { type: 'boolean' }, { default: false }),
-  field('network.allowedClientNetworks', { type: 'networkList' }, { default: ['127.0.0.0/8'] }),
-  field('processing.profileOverrides', { type: 'profileOverrides' }, { default: {}, affectsReception: true }),
+  field('network.allowedClientNetworks', { type: 'networkList' }, {
+    default: ['127.0.0.0/8'],
+    maxItems: 64,
+    items: { key: null, value: item('cidr') },
+  }),
+  field('processing.profileOverrides', { type: 'profileOverrides' }, {
+    default: {},
+    affectsReception: true,
+    items: {
+      key: item('text', { choices: 'profileParameters' }),
+      value: item('parameterValue', { choices: 'profileParameters' }),
+    },
+  }),
 ];
 
 const SCHEMA: ConfigSchema = { schemaVersion: 1, sections: SECTIONS, fields: FIELDS };
@@ -69,6 +99,7 @@ interface Harness {
   readonly save: ReturnType<typeof vi.fn<ConfigurationApi['saveConfigSection']>>;
   readonly validate: ReturnType<typeof vi.fn<ConfigurationApi['validateConfigSection']>>;
   readonly restart: ReturnType<typeof vi.fn<ConfigurationApi['requestRestart']>>;
+  readonly platform: ReturnType<typeof vi.fn<ConfigurationApi['getPlatform']>>;
 }
 
 function harness(options: {
@@ -85,6 +116,7 @@ function harness(options: {
     return outcome instanceof Error ? Promise.reject(outcome) : Promise.resolve(outcome);
   });
   const restart = vi.fn<ConfigurationApi['requestRestart']>(() => Promise.resolve({ restarting: true }));
+  const platform = vi.fn<ConfigurationApi['getPlatform']>(() => Promise.resolve(PLATFORM));
   const api: ConfigurationApi = {
     getConfig: () => Promise.resolve(document(options.language)),
     getConfigSchema: () => Promise.resolve(SCHEMA),
@@ -92,8 +124,10 @@ function harness(options: {
     validateConfigSection: validate,
     saveConfigSection: save,
     requestRestart: restart,
+    getPlatform: platform,
+    getSatellites: () => Promise.resolve(SATELLITES),
   };
-  return { api, save, validate, restart };
+  return { api, save, validate, restart, platform };
 }
 
 const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
@@ -124,19 +158,34 @@ describe('the field model', () => {
   it('shows each kind of value as the text or flag of its control', () => {
     expect(toDraft(byKey('network.port'), 8790)).toBe('8790');
     expect(toDraft(byKey('network.allowUnauthenticatedRemote'), true)).toBe(true);
-    expect(toDraft(byKey('network.allowedClientNetworks'), ['a', 'b'])).toBe('a\nb');
-    expect(toDraft(byKey('processing.profileOverrides'), { fftMaxSize: 4096, mergePipelineSegments: true })).toBe('fftMaxSize=4096\nmergePipelineSegments=true');
+    expect(toDraft(byKey('network.allowedClientNetworks'), ['a', 'b'])).toEqual(['a', 'b']);
+    expect(toDraft(byKey('processing.profileOverrides'), { fftMaxSize: 4096, mergePipelineSegments: true })).toEqual([
+      { key: 'fftMaxSize', value: '4096' },
+      { key: 'mergePipelineSegments', value: true },
+    ]);
     expect(toDraft(byKey('general.dataDir'), undefined)).toBe('');
   });
 
-  it('reads the text back and only refuses what is not a whole number or a name=value line', () => {
+  it('reads the drafts back and only refuses what has not the shape of the value', () => {
+    const notInteger = { ok: false, problems: [{ row: null, reason: 'notInteger' }] };
     expect(fromDraft(byKey('network.port'), ' 9001 ')).toEqual({ ok: true, value: 9001 });
-    expect(fromDraft(byKey('network.port'), '90.5')).toEqual({ ok: false, reason: 'notInteger' });
-    expect(fromDraft(byKey('network.port'), '')).toEqual({ ok: false, reason: 'notInteger' });
-    expect(fromDraft(byKey('network.allowedClientNetworks'), 'a\n\n b \r\nc')).toEqual({ ok: true, value: ['a', 'b', 'c'] });
-    expect(fromDraft(byKey('processing.profileOverrides'), 'x=1\ny=false')).toEqual({ ok: true, value: { x: 1, y: false } });
-    expect(fromDraft(byKey('processing.profileOverrides'), 'x')).toEqual({ ok: false, reason: 'badOverride' });
-    expect(fromDraft(byKey('processing.profileOverrides'), 'x=high')).toEqual({ ok: false, reason: 'badOverride' });
+    expect(fromDraft(byKey('network.port'), '90.5')).toEqual(notInteger);
+    expect(fromDraft(byKey('network.port'), '')).toEqual(notInteger);
+    expect(fromDraft(byKey('network.allowedClientNetworks'), ['a', ' b '])).toEqual({ ok: true, value: ['a', 'b'] });
+    expect(fromDraft(byKey('network.allowedClientNetworks'), ['a', ' '])).toEqual({
+      ok: false,
+      problems: [{ row: 1, reason: 'emptyRow' }],
+    });
+    const overrides = byKey('processing.profileOverrides');
+    expect(fromDraft(overrides, [{ key: 'x', value: '1' }, { key: 'y', value: false }])).toEqual({ ok: true, value: { x: 1, y: false } });
+    expect(fromDraft(overrides, [{ key: '', value: '1' }, { key: 'x', value: 'high' }, { key: 'y', value: '2' }, { key: 'y', value: '3' }])).toEqual({
+      ok: false,
+      problems: [
+        { row: 0, reason: 'missingKey' },
+        { row: 1, reason: 'notInteger' },
+        { row: 3, reason: 'duplicateKey' },
+      ],
+    });
     expect(fromDraft(byKey('general.dataDir'), ' /srv/data ')).toEqual({ ok: true, value: '/srv/data' });
     expect(fromDraft(byKey('network.allowUnauthenticatedRemote'), false)).toEqual({ ok: true, value: false });
   });
@@ -148,8 +197,8 @@ describe('the field model', () => {
     expect(toDraft(devices, undefined)).toBe('{}');
     expect(fromDraft(devices, JSON.stringify(entries))).toEqual({ ok: true, value: entries });
     expect(fromDraft(devices, '  ')).toEqual({ ok: true, value: {} });
-    expect(fromDraft(devices, '[1]')).toEqual({ ok: false, reason: 'badJson' });
-    expect(fromDraft(devices, '{"a":')).toEqual({ ok: false, reason: 'badJson' });
+    expect(fromDraft(devices, '[1]')).toEqual({ ok: false, problems: [{ row: null, reason: 'badJson' }] });
+    expect(fromDraft(devices, '{"a":')).toEqual({ ok: false, problems: [{ row: null, reason: 'badJson' }] });
   });
 
   it('edits the raw playback files as a JSON object', () => {
@@ -158,7 +207,7 @@ describe('the field model', () => {
     expect(toDraft(files, entries)).toBe(JSON.stringify(entries, null, 2));
     expect(toDraft(files, undefined)).toBe('{}');
     expect(fromDraft(files, JSON.stringify(entries))).toEqual({ ok: true, value: entries });
-    expect(fromDraft(files, '[1]')).toEqual({ ok: false, reason: 'badJson' });
+    expect(fromDraft(files, '[1]')).toEqual({ ok: false, problems: [{ row: null, reason: 'badJson' }] });
   });
 
   it('edits the pipeline instances as a JSON object', () => {
@@ -167,7 +216,7 @@ describe('the field model', () => {
     expect(toDraft(instances, entries)).toBe(JSON.stringify(entries, null, 2));
     expect(toDraft(instances, undefined)).toBe('{}');
     expect(fromDraft(instances, JSON.stringify(entries))).toEqual({ ok: true, value: entries });
-    expect(fromDraft(instances, '[1]')).toEqual({ ok: false, reason: 'badJson' });
+    expect(fromDraft(instances, '[1]')).toEqual({ ok: false, problems: [{ row: null, reason: 'badJson' }] });
   });
 
   it('compares plain JSON values', () => {
@@ -227,11 +276,14 @@ describe('the Configuration page', () => {
     expect(port).toHaveValue('8790');
     expect(screen.getByText(/Accepted: 1 to 65,535\./)).toBeInTheDocument();
     expect(screen.getByRole('switch')).not.toBeChecked();
-    expect(screen.getByRole('textbox', { name: /Allowed client networks/ })).toHaveValue('127.0.0.0/8\n::1/128');
+    expect(screen.getByRole('group', { name: /Allowed client networks/ })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Network 1' })).toHaveValue('127.0.0.0/8');
+    expect(screen.getByRole('textbox', { name: 'Network 2' })).toHaveValue('::1/128');
     expect(screen.getAllByText('Needs a restart').length).toBeGreaterThan(0);
     await go('Processing');
     expect(screen.getByText('Affects the reception')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /Performance profile overrides/ })).toHaveValue('fftMaxSize=4096');
+    expect(screen.getByRole('combobox', { name: 'Parameter of entry 1' })).toHaveValue('fftMaxSize');
+    expect(screen.getByRole('textbox', { name: 'Value of entry 1' })).toHaveValue('4096');
     await go('Interface');
     expect(screen.queryByText('Needs a restart')).toBeNull();
   });
@@ -288,7 +340,12 @@ describe('the Configuration page', () => {
     await go('Network');
     await press('Save');
     expect(screen.getByText(/The number is outside the accepted range/)).toBeInTheDocument();
-    expect(screen.getByText('The value does not have the required format.')).toBeInTheDocument();
+    // The problem of the second network is shown on its row.
+    const second = screen.getByRole('textbox', { name: 'Network 2' });
+    expect(second).toBeInvalid();
+    expect(second).toHaveAccessibleDescription('The value does not have the required format.');
+    expect(screen.getByRole('textbox', { name: 'Network 1' })).toBeValid();
+    expect(screen.getByText('Correct the marked entries.')).toBeInTheDocument();
     expect(h.save).not.toHaveBeenCalled();
   });
 
@@ -313,7 +370,7 @@ describe('the Configuration page', () => {
     const h = harness();
     await open(h);
     await go('Processing');
-    fireEvent.change(screen.getByRole('textbox', { name: /Performance profile overrides/ }), { target: { value: 'fftMaxSize=2048' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Value of entry 1' }), { target: { value: '2048' } });
     await press('Save');
     expect(h.save).not.toHaveBeenCalled();
     const dialog = screen.getByRole('dialog');

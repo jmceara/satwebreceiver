@@ -244,7 +244,6 @@
     "range": "Accepted: {minimum} to {maximum}.",
     "unit": "Unit: {unit}.",
     "notInteger": "Enter a whole number.",
-    "badOverride": "Write one name=value per line, with a whole number or true/false.",
     "needsRestart": "Needs a restart",
     "affectsReception": "Affects the reception",
     "confirmReceptionTitle": "Change an option that affects the reception?",
@@ -261,9 +260,42 @@
     "conflictTitle": "The configuration changed meanwhile",
     "conflictText": "Someone else saved a change after this page was loaded. Nothing was saved. Load the current configuration and make your change again.",
     "reload": "Load the current configuration",
-    "badSelection": "Write one pipeline=profile per line, with both names in lowercase letters, digits and hyphens.",
-    "badFrequency": "Write one profile/transmission=hertz per line, with a whole number of hertz.",
-    "badJson": "Write a JSON object, such as {}."
+    "badJson": "Write a JSON object, such as {}.",
+    "parse": {
+      "emptyRow": "Fill in this entry or remove it.",
+      "missingKey": "Choose the key of this entry.",
+      "missingValue": "Fill in the value of this entry.",
+      "duplicateKey": "This key is already used by another entry.",
+      "badFrequency": "Enter a frequency in MHz (up to 6 decimals) or kHz (up to 3 decimals).",
+      "rowProblems": "Correct the marked entries."
+    },
+    "structured": {
+      "add": "Add an entry",
+      "remove": "Remove entry {number}",
+      "empty": "No entry.",
+      "entryRow": "Entry {number}",
+      "networkRow": "Network {number}",
+      "hostRow": "Host name {number}",
+      "cell": "{column} of entry {number}",
+      "name": "Name",
+      "value": "Value",
+      "parameter": "Parameter",
+      "pipeline": "Pipeline",
+      "satelliteProfile": "Satellite profile",
+      "transmission": "Transmission",
+      "frequency": "Frequency",
+      "unit": "Unit",
+      "choose": "Choose…",
+      "unknownChoice": "{value} (not available)",
+      "namedChoice": "{name} ({id})",
+      "on": "On",
+      "off": "Off",
+      "powerOfTwo": "A power of two.",
+      "profileValue": "Profile value: {value}.",
+      "nominal": "Verified frequency: {frequency} MHz.",
+      "resetNominal": "Use the verified frequency",
+      "resetNominalRow": "Use the verified frequency in entry {number}"
+    }
   },
   "configLabel": {
     "general": {
@@ -320,15 +352,15 @@
       "listenAddress": "The address the web interface listens on. A local address keeps it private to this computer.",
       "port": "The port of the web interface.",
       "allowUnauthenticatedRemote": "Lets other computers reach the interface without a password. Only enable it on a network you trust.",
-      "allowedClientNetworks": "With remote access on, only these networks are served. One CIDR network per line.",
-      "allowedHosts": "Extra host names the interface may be reached by. One per line."
+      "allowedClientNetworks": "With remote access on, only these networks are served. One CIDR network per entry, such as 192.168.1.0/24.",
+      "allowedHosts": "Extra host names the interface may be reached by, one per entry."
     },
     "processing": {
-      "profileOverrides": "Replaces individual values of the performance profile. One name=value per line; see the platform page for the names and limits."
+      "profileOverrides": "Replaces individual values of the performance profile. Choose a parameter and enter its value; the unit, the accepted range and the profile value are shown."
     },
     "satellites": {
-      "selection": "The satellite profile used by each pipeline, one pipeline=profile per line. The Satellite Manager changes it for you.",
-      "frequencyOverrides": "Replaces the verified frequency of one transmission of a profile, one profile/transmission=hertz per line. Shown as an override, never as verified data."
+      "selection": "The satellite profile used by each pipeline. The Satellite Manager changes it for you.",
+      "frequencyOverrides": "Replaces the verified frequency of one transmission of a profile. Shown as an override, never as verified data."
     },
     "pipelines": {
       "instances": "Pipeline instances as JSON, by instance name: plugin, pipeline, source (a device or a raw IQ file), satellite, parameters and autostart. Read at startup."

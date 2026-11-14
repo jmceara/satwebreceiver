@@ -13,7 +13,8 @@ exist yet. Implemented components live in `frontend/src/components/` ([frontend.
 | Page header | `page-header` | Title, subtitle, and actions | Implemented (task 021): `PageHeader` |
 | Card | `card`, `card-header`, `card-body`, `card-footer` | Group content | Implemented (task 020): `Card`, `CardHeader`, `CardBody`, `CardFooter` |
 | Buttons | `button button-primary\|secondary\|ghost\|success\|danger\|danger-solid\|outline`, `button-small\|large`, `icon-button` | Actions | Implemented (task 020): `Button`, `IconButton` |
-| Field | `field`, `field-label`, `input`, `field-help`, `field-error`, `form-grid` | Forms | Implemented (task 020): `Field`, `FormGrid`, `Input`, `Select`, `Textarea` |
+| Field | `field`, `field-label`, `input`, `field-help`, `field-error`, `form-grid` | Forms | Implemented (task 020): `Field`, `FormGrid`, `Input`, `Select`, `Textarea`; `Field` `group` renders a `fieldset` named by its `legend` for a group of controls (task 203) |
+| Structured editors | `structured-editor`, `structured-rows`, `structured-row`, `structured-pair`, `structured-detail`, `frequency-input` | Lists, key/value tables and frequencies without typing code ([ADR-018](../architecture/decisions/ADR-018-no-code-in-the-interface.md)) | Implemented (task 203): `ListEditor`, `KeyValueTable`, `FrequencyInput` ([below](#structured-editors)) |
 | Switch | `switch` | On/off (AGC, Bias-T) | Implemented (task 020): `Switch` |
 | Badge and chip | `badge`, `chip` | States and markings | Implemented (task 020): `Badge`, `Chip` |
 | Alert | `alert info\|success\|attention\|error` | Inline notice | Implemented (task 020): `Alert` |
@@ -46,6 +47,24 @@ exist yet. Implemented components live in `frontend/src/components/` ([frontend.
   condition of the screen; operational events of the station go to the Logs module, not to toasts.
 - **Real-time data:** a missing value appears as "—", never as zero; an estimated or demonstration
   value carries a visible marking. The `Value` component implements it ([below](#values)).
+
+## Structured editors
+
+Task 203, `src/components/` (styles in `styles/components/structured.css`). Texts come from the caller;
+the rules of the values stay the server's.
+
+- **`ListEditor`** — one input per item (accessible name per row from `itemLabel`), a remove button per
+  row and an add button disabled at `maxItems`. The new row takes the focus; after a removal the focus
+  goes to the row that took its place, the previous one, or the add button. `errors` puts a message on a
+  row (`aria-invalid` and `aria-describedby` on its input).
+- **`KeyValueTable<V>`** — a key control (`select` of choices, `text`, or `custom`, for example two
+  dependent selects), a value control drawn by `renderValue`, an optional `detail` line (unit, range,
+  default) and a remove button per row. A key used by another row is disabled in the select and, when
+  typed, reported on the row with `duplicateText`; the add button is disabled at `maxItems` or when every
+  choice is used. `valueForKey` gives the value of a row whose key changed. Rows stack below 560 px.
+- **`FrequencyInput`** — a decimal value with a unit select (MHz, kHz) given to the caller as a whole
+  number of hertz (`parseFrequency`, exact, `.` or `,` as separator, at most 6 or 3 decimals);
+  `formatFrequency` shows a value without trailing zeros; a value set by the caller replaces the text.
 
 ## Notifications
 

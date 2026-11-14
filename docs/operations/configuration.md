@@ -5,8 +5,9 @@ Requirements: [configuration.md](../requirements/configuration.md).
 
 Without the file the defaults apply and the fact is logged; the first save creates it. Every save is
 atomic and keeps a previous good copy, and an invalid file found at startup is preserved and replaced
-instead of stopping the station: [recovery.md](recovery.md). Changing options from the web interface
-is task 034. Never put passwords, tokens or other secrets in this file.
+instead of stopping the station: [recovery.md](recovery.md). The Configuration page of the web interface
+edits the same file with typed controls, never with code
+([ADR-018](../architecture/decisions/ADR-018-no-code-in-the-interface.md)). Never put passwords, tokens or other secrets in this file.
 
 ## Location
 

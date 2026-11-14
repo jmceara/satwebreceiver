@@ -1,0 +1,487 @@
+{
+  "fields": [
+    {
+      "affectsReception": false,
+      "default": "data",
+      "descriptionKey": "config.general.dataDir",
+      "environment": "SATWEBRECEIVER_DATA_DIR",
+      "items": null,
+      "key": "general.dataDir",
+      "kind": {
+        "type": "path"
+      },
+      "maxItems": null,
+      "maxLength": 4096,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": "information",
+      "descriptionKey": "config.general.logLevel",
+      "environment": "SATWEBRECEIVER_GENERAL_LOG_LEVEL",
+      "items": null,
+      "key": "general.logLevel",
+      "kind": {
+        "type": "enumeration",
+        "values": [
+          "error",
+          "warning",
+          "information",
+          "debug",
+          "trace"
+        ]
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": "en",
+      "descriptionKey": "config.interface.language",
+      "environment": null,
+      "items": null,
+      "key": "interface.language",
+      "kind": {
+        "type": "enumeration",
+        "values": [
+          "en",
+          "pt-BR"
+        ]
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": "127.0.0.1",
+      "descriptionKey": "config.network.listenAddress",
+      "environment": "SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS",
+      "items": null,
+      "key": "network.listenAddress",
+      "kind": {
+        "type": "ipAddress"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 8790,
+      "descriptionKey": "config.network.port",
+      "environment": "SATWEBRECEIVER_NETWORK_PORT",
+      "items": null,
+      "key": "network.port",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 65535,
+      "minimum": 1,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": false,
+      "descriptionKey": "config.network.allowUnauthenticatedRemote",
+      "environment": "SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE",
+      "items": null,
+      "key": "network.allowUnauthenticatedRemote",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": [
+        "127.0.0.0/8",
+        "::1/128",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "169.254.0.0/16",
+        "fc00::/7",
+        "fe80::/10"
+      ],
+      "descriptionKey": "config.network.allowedClientNetworks",
+      "environment": "SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS",
+      "items": {
+        "key": null,
+        "value": {
+          "choices": null,
+          "kind": "cidr",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "network.allowedClientNetworks",
+      "kind": {
+        "type": "networkList"
+      },
+      "maxItems": 64,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": [],
+      "descriptionKey": "config.network.allowedHosts",
+      "environment": "SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS",
+      "items": {
+        "key": null,
+        "value": {
+          "choices": null,
+          "kind": "hostName",
+          "maxLength": 253,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "network.allowedHosts",
+      "kind": {
+        "type": "hostNameList"
+      },
+      "maxItems": 64,
+      "maxLength": 253,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": true,
+      "default": {},
+      "descriptionKey": "config.processing.profileOverrides",
+      "environment": "SATWEBRECEIVER_PROCESSING_PROFILE_OVERRIDES",
+      "items": {
+        "key": {
+          "choices": "profileParameters",
+          "kind": "text",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": "profileParameters",
+          "kind": "parameterValue",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "processing.profileOverrides",
+      "kind": {
+        "type": "profileOverrides"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 3,
+      "descriptionKey": "config.sdr.scanIntervalSeconds",
+      "environment": null,
+      "items": null,
+      "key": "sdr.scanIntervalSeconds",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 60,
+      "minimum": 1,
+      "restartRequired": true,
+      "secret": false,
+      "unit": "s"
+    },
+    {
+      "affectsReception": false,
+      "default": false,
+      "descriptionKey": "config.sdr.simulatedDevicesEnabled",
+      "environment": null,
+      "items": null,
+      "key": "sdr.simulatedDevicesEnabled",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 1,
+      "descriptionKey": "config.sdr.maxConnectedDevices",
+      "environment": null,
+      "items": null,
+      "key": "sdr.maxConnectedDevices",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 8,
+      "minimum": 1,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": true,
+      "default": {},
+      "descriptionKey": "config.sdr.devices",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": null,
+          "kind": "text",
+          "maxLength": 256,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "sdr.devices",
+      "kind": {
+        "type": "sdrDevices"
+      },
+      "maxItems": 64,
+      "maxLength": 256,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": true,
+      "default": {},
+      "descriptionKey": "config.pipelines.instances",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": null,
+          "kind": "identifier",
+          "maxLength": 64,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "pipelines.instances",
+      "kind": {
+        "type": "pipelineInstances"
+      },
+      "maxItems": 32,
+      "maxLength": 64,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": true,
+      "descriptionKey": "config.plugins.goesHritStoreLritFiles",
+      "environment": null,
+      "items": null,
+      "key": "plugins.goesHritStoreLritFiles",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": {},
+      "descriptionKey": "config.sdr.playbackFiles",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": null,
+          "kind": "text",
+          "maxLength": 128,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "sdr.playbackFiles",
+      "kind": {
+        "type": "sdrPlaybackFiles"
+      },
+      "maxItems": 64,
+      "maxLength": 4096,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": true,
+      "default": {},
+      "descriptionKey": "config.satellites.selection",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": "satellitePipelines",
+          "kind": "identifier",
+          "maxLength": 64,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": "satelliteProfiles",
+          "kind": "identifier",
+          "maxLength": 64,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "satellites.selection",
+      "kind": {
+        "type": "satelliteSelection"
+      },
+      "maxItems": 64,
+      "maxLength": 64,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": true,
+      "default": {},
+      "descriptionKey": "config.satellites.frequencyOverrides",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": "satelliteTransmissions",
+          "kind": "transmissionReference",
+          "maxLength": 129,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "frequency",
+          "maxLength": null,
+          "maximum": 40000000000,
+          "minimum": 1000000,
+          "unit": "Hz"
+        }
+      },
+      "key": "satellites.frequencyOverrides",
+      "kind": {
+        "type": "satelliteFrequencyOverrides"
+      },
+      "maxItems": 64,
+      "maxLength": null,
+      "maximum": 40000000000,
+      "minimum": 1000000,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "Hz"
+    }
+  ],
+  "metadataVersion": 2,
+  "schemaVersion": 1,
+  "sections": [
+    "general",
+    "network",
+    "interface",
+    "security",
+    "sdr",
+    "satellites",
+    "antenna",
+    "pipelines",
+    "processing",
+    "storage",
+    "images",
+    "monitoring",
+    "plugins"
+  ]
+}

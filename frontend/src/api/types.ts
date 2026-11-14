@@ -183,6 +183,40 @@ export type ConfigFieldKind =
     }
   | { type: 'enumeration'; values: string[] };
 
+/** What one key or value of a list or map option is (`ItemKind` of `swr-config`, task 203). */
+export type ConfigItemKind =
+  | 'text'
+  | 'identifier'
+  | 'cidr'
+  | 'hostName'
+  | 'frequency'
+  | 'parameterValue'
+  | 'transmissionReference'
+  | 'entry';
+
+/** Where the accepted choices of a key or value are read (`ChoiceSource` of `swr-config`). */
+export type ConfigChoiceSource =
+  | 'profileParameters'
+  | 'satellitePipelines'
+  | 'satelliteProfiles'
+  | 'satelliteTransmissions';
+
+/** Metadata of the keys or the values of a list or map option. */
+export interface ConfigItem {
+  kind: ConfigItemKind;
+  choices: ConfigChoiceSource | null;
+  minimum: number | null;
+  maximum: number | null;
+  maxLength: number | null;
+  unit: string | null;
+}
+
+/** Metadata of the items of a list (`key` is `null`) or map option. */
+export interface ConfigItems {
+  key: ConfigItem | null;
+  value: ConfigItem;
+}
+
 /** Metadata of one option, from `GET /api/v1/config/schema`. */
 export interface ConfigField {
   /** `section.option`. */
@@ -194,6 +228,8 @@ export interface ConfigField {
   maxLength: number | null;
   maxItems: number | null;
   unit: string | null;
+  /** The keys and values of a list or map option (metadata version 2); absent from version 1. */
+  items?: ConfigItems | null;
   restartRequired: boolean;
   affectsReception: boolean;
   environment: string | null;
@@ -206,6 +242,8 @@ export interface ConfigField {
 /** Body of `GET /api/v1/config/schema`. */
 export interface ConfigSchema {
   schemaVersion: number;
+  /** Version of the field metadata: 2 since task 203; absent means 1. */
+  metadataVersion?: number;
   sections: string[];
   fields: ConfigField[];
 }
@@ -238,6 +276,35 @@ export interface ConfigSaved {
   changedSections: string[];
   restartPending: string[];
   warnings: ConfigIssue[];
+}
+
+/** One parameter of the performance profile, from `GET /api/v1/system/platform`. */
+export interface PlatformParameter {
+  key: string;
+  kind: 'number' | 'flag';
+  unit: string;
+  /** The value in effect. */
+  value: number | boolean;
+  /** The value of the profile, before any override. */
+  profileValue: number | boolean;
+  /** Hard limits; `null` for flags. */
+  minimum: number | null;
+  maximum: number | null;
+  powerOfTwo: boolean;
+  overridden: boolean;
+  estimate: boolean;
+}
+
+/**
+ * Body of `GET /api/v1/system/platform`, the part the interface reads: the selected profile and its
+ * parameters. The description and the degradation contract are documented in `swr-api.md`.
+ */
+export interface PlatformReport {
+  profile: {
+    id: string;
+    name: string;
+    parameters: PlatformParameter[];
+  };
 }
 
 /** Body of `GET /api/v1/system/restart`. */

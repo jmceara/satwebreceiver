@@ -143,6 +143,67 @@ async fn the_schema_lists_the_thirteen_sections_and_every_field_with_its_metadat
 }
 
 #[tokio::test]
+async fn the_schema_describes_the_items_of_every_list_and_map_option() {
+    let app = app(&manager(), None);
+    let reply = get(&app, "/api/v1/config/schema").await;
+    assert_eq!(reply.body["metadataVersion"], 2);
+    let fields = reply.body["fields"].as_array().unwrap();
+    let by_key = |key: &str| fields.iter().find(|f| f["key"] == key).unwrap();
+    for field in fields {
+        let structured = [
+            "networkList",
+            "hostNameList",
+            "profileOverrides",
+            "satelliteSelection",
+            "satelliteFrequencyOverrides",
+            "sdrDevices",
+            "sdrPlaybackFiles",
+            "pipelineInstances",
+        ]
+        .contains(&field["kind"]["type"].as_str().unwrap());
+        assert_eq!(field["items"].is_object(), structured, "{}", field["key"]);
+        assert!(field["items"].is_null() || field["items"]["value"]["kind"].is_string());
+    }
+    assert_eq!(
+        by_key("network.allowedClientNetworks")["items"],
+        json!({"key": null, "value": {"kind": "cidr", "choices": null, "minimum": null, "maximum": null, "maxLength": null, "unit": null}})
+    );
+    let overrides = &by_key("processing.profileOverrides")["items"];
+    assert_eq!(overrides["key"]["choices"], "profileParameters");
+    assert_eq!(overrides["value"]["kind"], "parameterValue");
+    let selection = &by_key("satellites.selection")["items"];
+    assert_eq!(selection["key"]["choices"], "satellitePipelines");
+    assert_eq!(selection["value"]["choices"], "satelliteProfiles");
+    let frequencies = &by_key("satellites.frequencyOverrides")["items"];
+    assert_eq!(frequencies["key"]["kind"], "transmissionReference");
+    assert_eq!(frequencies["key"]["choices"], "satelliteTransmissions");
+    assert_eq!(
+        frequencies["value"],
+        json!({"kind": "frequency", "choices": null, "minimum": 1_000_000, "maximum": 40_000_000_000_i64, "maxLength": null, "unit": "Hz"})
+    );
+    assert_eq!(by_key("sdr.devices")["items"]["value"]["kind"], "entry");
+    verify_sample("config-schema.json", &reply.body);
+}
+
+/// Compares a body with its sample in `tests/data/api` (read by the frontend tests); the
+/// environment variable `SWR_UPDATE_SAMPLES` rewrites the sample first.
+fn verify_sample(name: &str, actual: &Value) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/data/api")
+        .join(name);
+    if std::env::var_os("SWR_UPDATE_SAMPLES").is_some() {
+        let mut text = serde_json::to_string_pretty(actual).unwrap();
+        text.push('\n');
+        std::fs::write(&path, text).unwrap();
+    }
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        panic!("sample {name} is missing ({e}); run with SWR_UPDATE_SAMPLES=1")
+    });
+    let expected: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(actual, &expected, "sample {name} is out of date");
+}
+
+#[tokio::test]
 async fn a_dry_run_reports_the_problems_by_field_and_changes_nothing() {
     let manager = manager();
     let app = app(&manager, None);

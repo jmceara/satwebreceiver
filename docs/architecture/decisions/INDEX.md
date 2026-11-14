@@ -23,6 +23,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-015](ADR-015-credential-storage.md) | Credentials in a dedicated SQLite database with owner-only permissions | Accepted |
 | [ADR-016](ADR-016-lan-access-before-authentication.md) | Explicit opt-in for LAN access before authentication exists (ends at M4) | Accepted |
 | [ADR-017](ADR-017-pipeline-topology-and-contract-placement.md) | Pipelines: acyclic graph fed by one source, linear chains in contract v1; contract placement | Accepted |
+| [ADR-018](ADR-018-no-code-in-the-interface.md) | Configuration edited only through typed controls; JSON stays the storage and transport format | Accepted |
 
 ## How to create an ADR
 

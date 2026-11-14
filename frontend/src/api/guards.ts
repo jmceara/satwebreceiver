@@ -3,8 +3,11 @@
 import type {
   ApiErrorBody,
   ConfigDocument,
+  ConfigChoiceSource,
   ConfigField,
   ConfigIssue,
+  ConfigItem,
+  ConfigItemKind,
   ConfigSaved,
   ConfigSchema,
   ConfigValidation,
@@ -17,6 +20,8 @@ import type {
   PipelineState,
   PipelineSummary,
   PipelineTransition,
+  PlatformParameter,
+  PlatformReport,
   PluginDetail,
   PluginLink,
   PluginList,
@@ -253,6 +258,46 @@ function isNumberOrNull(value: unknown): value is number | null {
   return value === null || (typeof value === 'number' && Number.isFinite(value));
 }
 
+const CONFIG_ITEM_KINDS: readonly string[] = [
+  'text',
+  'identifier',
+  'cidr',
+  'hostName',
+  'frequency',
+  'parameterValue',
+  'transmissionReference',
+  'entry',
+] satisfies ConfigItemKind[];
+
+const CONFIG_CHOICE_SOURCES: readonly string[] = [
+  'profileParameters',
+  'satellitePipelines',
+  'satelliteProfiles',
+  'satelliteTransmissions',
+] satisfies ConfigChoiceSource[];
+
+function isConfigItem(value: unknown): value is ConfigItem {
+  return (
+    isObject(value) &&
+    isText(value['kind']) &&
+    CONFIG_ITEM_KINDS.includes(value['kind']) &&
+    (value['choices'] === null || (isText(value['choices']) && CONFIG_CHOICE_SOURCES.includes(value['choices']))) &&
+    isNumberOrNull(value['minimum']) &&
+    isNumberOrNull(value['maximum']) &&
+    isNumberOrNull(value['maxLength']) &&
+    isTextOrNull(value['unit'])
+  );
+}
+
+/** The `items` of a field: absent (metadata version 1), `null`, or the description of the items. */
+function isConfigItems(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    (isObject(value) && (value['key'] === null || isConfigItem(value['key'])) && isConfigItem(value['value']))
+  );
+}
+
 function isConfigField(value: unknown): value is ConfigField {
   if (!isObject(value) || !isObject(value['kind'])) {
     return false;
@@ -269,6 +314,7 @@ function isConfigField(value: unknown): value is ConfigField {
     isNumberOrNull(value['maxLength']) &&
     isNumberOrNull(value['maxItems']) &&
     isTextOrNull(value['unit']) &&
+    isConfigItems(value['items']) &&
     typeof value['restartRequired'] === 'boolean' &&
     typeof value['affectsReception'] === 'boolean' &&
     isTextOrNull(value['environment']) &&
@@ -282,9 +328,42 @@ export function isConfigSchema(value: unknown): value is ConfigSchema {
   return (
     isObject(value) &&
     isCount(value['schemaVersion']) &&
+    (value['metadataVersion'] === undefined || isCount(value['metadataVersion'])) &&
     isTextList(value['sections']) &&
     Array.isArray(value['fields']) &&
     value['fields'].every(isConfigField)
+  );
+}
+
+function isPlatformParameter(value: unknown): value is PlatformParameter {
+  if (!isObject(value)) return false;
+  const number = value['kind'] === 'number';
+  const flag = value['kind'] === 'flag';
+  const ofKind = (item: unknown) =>
+    number ? typeof item === 'number' && Number.isFinite(item) : typeof item === 'boolean';
+  return (
+    isText(value['key']) &&
+    (number || flag) &&
+    isText(value['unit']) &&
+    ofKind(value['value']) &&
+    ofKind(value['profileValue']) &&
+    isNumberOrNull(value['minimum']) &&
+    isNumberOrNull(value['maximum']) &&
+    typeof value['powerOfTwo'] === 'boolean' &&
+    typeof value['overridden'] === 'boolean' &&
+    typeof value['estimate'] === 'boolean'
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/system/platform` (the part the interface reads). */
+export function isPlatformReport(value: unknown): value is PlatformReport {
+  if (!isObject(value) || !isObject(value['profile'])) return false;
+  const profile = value['profile'];
+  return (
+    isText(profile['id']) &&
+    isText(profile['name']) &&
+    Array.isArray(profile['parameters']) &&
+    profile['parameters'].every(isPlatformParameter)
   );
 }
 

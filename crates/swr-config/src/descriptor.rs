@@ -8,9 +8,15 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::schema::{
-    InterfaceLanguage, LogLevel, MAX_DEVICE_ENTRIES, MAX_DEVICE_ID_BYTES, MAX_IDENTIFIER_BYTES,
-    MAX_SATELLITE_ENTRIES, Settings,
+    InterfaceLanguage, LogLevel, MAX_DEVICE_ENTRIES, MAX_DEVICE_ID_BYTES, MAX_FREQUENCY_HZ,
+    MAX_IDENTIFIER_BYTES, MAX_PLAYBACK_NAME_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ,
+    Settings,
 };
+
+/// Version of the field metadata served by `GET /api/v1/config/schema`. Version 1 (task 034) had
+/// no `items`; version 2 (task 203) describes the items of every list and map option. Additive:
+/// a consumer of version 1 ignores the new member.
+pub const METADATA_VERSION: u32 = 2;
 
 /// Type of an option's value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -61,6 +67,12 @@ pub enum FieldKind {
 }
 
 impl FieldKind {
+    /// Whether the value is a list of items.
+    #[must_use]
+    pub const fn is_list(self) -> bool {
+        matches!(self, Self::NetworkList | Self::HostNameList)
+    }
+
     /// Whether the value is an object edited as a whole (its keys are data, not options).
     #[must_use]
     pub const fn is_map(self) -> bool {
@@ -74,6 +86,91 @@ impl FieldKind {
                 | Self::PipelineInstances
         )
     }
+}
+
+/// What one key or value of a list or map option is (task 203). The interface picks the control
+/// from it; the rules stay those of the validation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ItemKind {
+    /// Free text up to `maxLength` bytes.
+    Text,
+    /// An identifier: lowercase letters, digits and hyphens, not starting with a hyphen, up to
+    /// `maxLength` bytes.
+    Identifier,
+    /// A network in CIDR notation.
+    Cidr,
+    /// A host name.
+    HostName,
+    /// A frequency, a whole number of `unit` (hertz) between `minimum` and `maximum`.
+    Frequency,
+    /// The value of the profile parameter named by the key: a whole number or a flag, with the
+    /// kind, unit, limits and profile default reported by the choice source.
+    ParameterValue,
+    /// A transmission of a satellite profile, written `<profile id>/<transmission id>`.
+    TransmissionReference,
+    /// An object entry with its own options (SDR device, playback file, pipeline instance),
+    /// documented in `docs/operations/configuration.md`.
+    Entry,
+}
+
+/// Where the interface reads the accepted choices of a key or value. Each source is an existing
+/// endpoint; an entry stored in the file and absent from the source is still shown, as unknown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ChoiceSource {
+    /// The parameters of the performance profile: `profile.parameters` of
+    /// `GET /api/v1/system/platform`.
+    ProfileParameters,
+    /// The pipelines that have a satellite selection: `selections[].pipelineId` of
+    /// `GET /api/v1/satellites`.
+    SatellitePipelines,
+    /// The loaded satellite profiles: `profiles[].profile.id` of `GET /api/v1/satellites`.
+    SatelliteProfiles,
+    /// The transmissions of the loaded satellite profiles: `profiles[].profile.transmissions` of
+    /// `GET /api/v1/satellites`, with their verified frequency.
+    SatelliteTransmissions,
+}
+
+/// Metadata of the keys or the values of a list or map option.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemDescriptor {
+    /// What the item is.
+    pub kind: ItemKind,
+    /// Where the accepted choices are read, when they come from the system.
+    pub choices: Option<ChoiceSource>,
+    /// Smallest accepted number, for numbers.
+    pub minimum: Option<i64>,
+    /// Largest accepted number, for numbers.
+    pub maximum: Option<i64>,
+    /// Longest accepted text, in bytes.
+    pub max_length: Option<usize>,
+    /// Unit of a number, when it has one.
+    pub unit: Option<&'static str>,
+}
+
+impl ItemDescriptor {
+    const fn new(kind: ItemKind) -> Self {
+        Self {
+            kind,
+            choices: None,
+            minimum: None,
+            maximum: None,
+            max_length: None,
+            unit: None,
+        }
+    }
+}
+
+/// Metadata of the items of a list or map option.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemsDescriptor {
+    /// The key of each entry, for a map; `None` for a list.
+    pub key: Option<ItemDescriptor>,
+    /// The value of each entry (the item itself, for a list).
+    pub value: ItemDescriptor,
 }
 
 /// Metadata of one option.
@@ -96,6 +193,8 @@ pub struct FieldDescriptor {
     pub max_items: Option<usize>,
     /// Unit of a number, when it has one.
     pub unit: Option<&'static str>,
+    /// The keys and values of a list or map option (metadata version 2); `None` for the others.
+    pub items: Option<ItemsDescriptor>,
     /// A change is stored at once but takes effect only after a restart.
     pub restart_required: bool,
     /// A change can interrupt or alter an ongoing reception.
@@ -118,6 +217,7 @@ struct Spec {
     max_length: Option<usize>,
     max_items: Option<usize>,
     unit: Option<&'static str>,
+    items: Option<ItemsDescriptor>,
     restart_required: bool,
     affects_reception: bool,
     environment: Option<&'static str>,
@@ -135,6 +235,7 @@ impl Spec {
             max_length: None,
             max_items: None,
             unit: None,
+            items: None,
             // Every option consumed so far is read once at startup.
             restart_required: true,
             affects_reception: false,
@@ -151,6 +252,45 @@ pub(crate) const MAX_PATH_BYTES: usize = 4096;
 pub(crate) const MAX_LIST_ENTRIES: usize = 64;
 /// Longest host name accepted, in bytes.
 pub(crate) const MAX_HOST_BYTES: usize = 253;
+
+/// Longest frequency override key: two identifiers and the `/`.
+const MAX_TRANSMISSION_REFERENCE_BYTES: usize = 2 * MAX_IDENTIFIER_BYTES + 1;
+
+/// A frequency limit as a descriptor number; every limit is far below `i64::MAX`.
+#[allow(clippy::cast_possible_wrap)]
+const fn hertz(value: u64) -> i64 {
+    value as i64
+}
+
+const fn list(value: ItemDescriptor) -> ItemsDescriptor {
+    ItemsDescriptor { key: None, value }
+}
+
+const fn map(key: ItemDescriptor, value: ItemDescriptor) -> ItemsDescriptor {
+    ItemsDescriptor {
+        key: Some(key),
+        value,
+    }
+}
+
+/// An identifier, optionally chosen from a source.
+const fn identifier(choices: Option<ChoiceSource>) -> ItemDescriptor {
+    ItemDescriptor {
+        choices,
+        max_length: Some(MAX_IDENTIFIER_BYTES),
+        ..ItemDescriptor::new(ItemKind::Identifier)
+    }
+}
+
+/// Free text up to `max_length` bytes.
+const fn text(max_length: usize) -> ItemDescriptor {
+    ItemDescriptor {
+        max_length: Some(max_length),
+        ..ItemDescriptor::new(ItemKind::Text)
+    }
+}
+
+const ENTRY: ItemDescriptor = ItemDescriptor::new(ItemKind::Entry);
 
 const SPECS: &[Spec] = &[
     Spec {
@@ -203,6 +343,7 @@ const SPECS: &[Spec] = &[
     },
     Spec {
         max_items: Some(MAX_LIST_ENTRIES),
+        items: Some(list(ItemDescriptor::new(ItemKind::Cidr))),
         environment: Some(crate::env_names::ALLOWED_CLIENT_NETWORKS),
         ..Spec::new(
             "network.allowedClientNetworks",
@@ -213,6 +354,10 @@ const SPECS: &[Spec] = &[
     Spec {
         max_items: Some(MAX_LIST_ENTRIES),
         max_length: Some(MAX_HOST_BYTES),
+        items: Some(list(ItemDescriptor {
+            max_length: Some(MAX_HOST_BYTES),
+            ..ItemDescriptor::new(ItemKind::HostName)
+        })),
         environment: Some(crate::env_names::ALLOWED_HOSTS),
         ..Spec::new(
             "network.allowedHosts",
@@ -221,6 +366,16 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        items: Some(map(
+            ItemDescriptor {
+                choices: Some(ChoiceSource::ProfileParameters),
+                ..ItemDescriptor::new(ItemKind::Text)
+            },
+            ItemDescriptor {
+                choices: Some(ChoiceSource::ProfileParameters),
+                ..ItemDescriptor::new(ItemKind::ParameterValue)
+            },
+        )),
         environment: Some(crate::env_names::PROFILE_OVERRIDES),
         // Buffer, queue and thread sizing of the acquisition and processing path.
         affects_reception: true,
@@ -266,6 +421,7 @@ const SPECS: &[Spec] = &[
         restart_required: false,
         max_items: Some(MAX_DEVICE_ENTRIES),
         max_length: Some(MAX_DEVICE_ID_BYTES),
+        items: Some(map(text(MAX_DEVICE_ID_BYTES), ENTRY)),
         // Settings and reconnection policy of the receivers.
         affects_reception: true,
         ..Spec::new("sdr.devices", FieldKind::SdrDevices, "config.sdr.devices")
@@ -275,6 +431,7 @@ const SPECS: &[Spec] = &[
         // changed from the interface.
         max_items: Some(crate::MAX_PIPELINE_INSTANCES),
         max_length: Some(crate::MAX_IDENTIFIER_BYTES),
+        items: Some(map(identifier(None), ENTRY)),
         // Instances decide what is received.
         affects_reception: true,
         ..Spec::new(
@@ -296,6 +453,7 @@ const SPECS: &[Spec] = &[
         // Read by the composition root when it starts (the file source is configured once).
         max_items: Some(crate::MAX_PLAYBACK_FILES),
         max_length: Some(crate::MAX_PLAYBACK_PATH_BYTES),
+        items: Some(map(text(MAX_PLAYBACK_NAME_BYTES), ENTRY)),
         ..Spec::new(
             "sdr.playbackFiles",
             FieldKind::SdrPlaybackFiles,
@@ -307,6 +465,10 @@ const SPECS: &[Spec] = &[
         restart_required: false,
         max_items: Some(MAX_SATELLITE_ENTRIES),
         max_length: Some(MAX_IDENTIFIER_BYTES),
+        items: Some(map(
+            identifier(Some(ChoiceSource::SatellitePipelines)),
+            identifier(Some(ChoiceSource::SatelliteProfiles)),
+        )),
         // Changing the satellite of a running pipeline changes what is received.
         affects_reception: true,
         ..Spec::new(
@@ -318,9 +480,22 @@ const SPECS: &[Spec] = &[
     Spec {
         restart_required: false,
         max_items: Some(MAX_SATELLITE_ENTRIES),
-        minimum: Some(1_000_000),
-        maximum: Some(40_000_000_000),
+        minimum: Some(hertz(MIN_FREQUENCY_HZ)),
+        maximum: Some(hertz(MAX_FREQUENCY_HZ)),
         unit: Some("Hz"),
+        items: Some(map(
+            ItemDescriptor {
+                choices: Some(ChoiceSource::SatelliteTransmissions),
+                max_length: Some(MAX_TRANSMISSION_REFERENCE_BYTES),
+                ..ItemDescriptor::new(ItemKind::TransmissionReference)
+            },
+            ItemDescriptor {
+                minimum: Some(hertz(MIN_FREQUENCY_HZ)),
+                maximum: Some(hertz(MAX_FREQUENCY_HZ)),
+                unit: Some("Hz"),
+                ..ItemDescriptor::new(ItemKind::Frequency)
+            },
+        )),
         affects_reception: true,
         ..Spec::new(
             "satellites.frequencyOverrides",
@@ -347,6 +522,7 @@ pub fn fields() -> Vec<FieldDescriptor> {
             max_length: spec.max_length,
             max_items: spec.max_items,
             unit: spec.unit,
+            items: spec.items,
             restart_required: spec.restart_required,
             affects_reception: spec.affects_reception,
             environment: spec.environment,
@@ -499,6 +675,113 @@ mod tests {
         assert!(text.contains(r#""kind":{"type":"enumeration","values":["error","warning","information","debug","trace"]}"#), "{text}");
         assert!(text.contains(r#""restartRequired":true"#));
         assert!(text.contains(r#""affectsReception":false"#));
+    }
+
+    #[test]
+    fn every_list_and_map_option_describes_its_items_and_no_other_does() {
+        for field in fields() {
+            let structured = field.kind.is_list() || field.kind.is_map();
+            assert_eq!(field.items.is_some(), structured, "{}", field.key);
+            if let Some(items) = field.items {
+                assert_eq!(items.key.is_some(), field.kind.is_map(), "{}", field.key);
+            }
+        }
+    }
+
+    #[test]
+    fn item_metadata_carries_the_kinds_sources_and_limits_of_the_validation() {
+        let items = |key: &str| field(key).unwrap().items.unwrap();
+        let networks = items("network.allowedClientNetworks");
+        assert_eq!(networks.value.kind, ItemKind::Cidr);
+        let hosts = items("network.allowedHosts");
+        assert_eq!(hosts.value.kind, ItemKind::HostName);
+        assert_eq!(hosts.value.max_length, Some(MAX_HOST_BYTES));
+
+        let overrides = items("processing.profileOverrides");
+        let key = overrides.key.unwrap();
+        assert_eq!(key.choices, Some(ChoiceSource::ProfileParameters));
+        assert_eq!(overrides.value.kind, ItemKind::ParameterValue);
+        assert_eq!(
+            overrides.value.choices,
+            Some(ChoiceSource::ProfileParameters)
+        );
+
+        let selection = items("satellites.selection");
+        let key = selection.key.unwrap();
+        assert_eq!(key.kind, ItemKind::Identifier);
+        assert_eq!(key.choices, Some(ChoiceSource::SatellitePipelines));
+        assert_eq!(key.max_length, Some(MAX_IDENTIFIER_BYTES));
+        assert_eq!(
+            selection.value.choices,
+            Some(ChoiceSource::SatelliteProfiles)
+        );
+        assert_eq!(selection.value.max_length, Some(MAX_IDENTIFIER_BYTES));
+
+        let frequencies = field("satellites.frequencyOverrides").unwrap();
+        let items = frequencies.items.unwrap();
+        let key = items.key.unwrap();
+        assert_eq!(key.kind, ItemKind::TransmissionReference);
+        assert_eq!(key.choices, Some(ChoiceSource::SatelliteTransmissions));
+        // The longest key the validation accepts: two identifiers and the separator.
+        let longest = format!("{}/{}", "a".repeat(64), "b".repeat(64));
+        assert!(crate::split_override_key(&longest).is_some());
+        assert_eq!(key.max_length, Some(longest.len()));
+        assert_eq!(items.value.kind, ItemKind::Frequency);
+        assert_eq!(
+            (items.value.minimum, items.value.maximum, items.value.unit),
+            (frequencies.minimum, frequencies.maximum, frequencies.unit)
+        );
+        assert_eq!(items.value.minimum, i64::try_from(MIN_FREQUENCY_HZ).ok());
+        assert_eq!(items.value.maximum, i64::try_from(MAX_FREQUENCY_HZ).ok());
+
+        for key in ["sdr.devices", "sdr.playbackFiles", "pipelines.instances"] {
+            assert_eq!(
+                super::field(key).unwrap().items.unwrap().value.kind,
+                ItemKind::Entry,
+                "{key}"
+            );
+        }
+        assert_eq!(
+            super::field("sdr.devices")
+                .unwrap()
+                .items
+                .unwrap()
+                .key
+                .unwrap()
+                .max_length,
+            Some(MAX_DEVICE_ID_BYTES)
+        );
+        assert_eq!(
+            super::field("sdr.playbackFiles")
+                .unwrap()
+                .items
+                .unwrap()
+                .key
+                .unwrap()
+                .max_length,
+            Some(MAX_PLAYBACK_NAME_BYTES)
+        );
+        assert_eq!(
+            super::field("pipelines.instances")
+                .unwrap()
+                .items
+                .unwrap()
+                .key
+                .unwrap()
+                .kind,
+            ItemKind::Identifier
+        );
+    }
+
+    #[test]
+    fn item_metadata_serializes_for_the_interface() {
+        let text = serde_json::to_string(&field("satellites.selection").unwrap()).unwrap();
+        assert!(
+            text.contains(r#""items":{"key":{"kind":"identifier","choices":"satellitePipelines","minimum":null,"maximum":null,"maxLength":64,"unit":null},"value":{"kind":"identifier","choices":"satelliteProfiles""#),
+            "{text}"
+        );
+        let text = serde_json::to_string(&field("network.port").unwrap()).unwrap();
+        assert!(text.contains(r#""items":null"#), "{text}");
     }
 
     #[test]

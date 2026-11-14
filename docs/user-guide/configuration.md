@@ -17,10 +17,30 @@ says `Not Implemented`.
 2. Press **Save**. If a value is not valid, the message appears next to the field and **nothing** is saved.
 3. A field marked **Affects the reception** can interrupt a reception in progress: you are asked to
    confirm before it is saved.
-4. A field marked **Needs a restart** is saved at once but only takes effect after the application
+4. Lists and tables are edited entry by entry: **Add an entry** adds a row, the bin button removes it.
+   Names the station knows (a parameter, a pipeline, a satellite profile, a transmission) are chosen from
+   a list; while that list loads, or if it cannot be read, the page says so instead of showing an empty
+   list. A problem in one entry is shown on that entry.
+5. A field marked **Needs a restart** is saved at once but only takes effect after the application
    restarts. After saving, the page lists the options that wait for a restart. If your installation
    allows it, the **Restart the application** button restarts it (after a confirmation); otherwise
    restart it from the service manager of your computer.
+
+## Structured options
+
+- **Network → Allowed client networks / Allowed host names:** one network (`192.168.1.0/24`) or host
+  name per entry.
+- **Processing → Performance profile overrides:** choose a parameter and enter its value; below the
+  entry you see its unit, the accepted range and the value of the profile. On/off parameters have an
+  **On**/**Off** list.
+- **Satellites → Active satellite per pipeline:** choose the pipeline and the satellite profile. The
+  Satellite Manager does the same with one button.
+- **Satellites → Satellite frequency overrides:** choose the satellite profile, then the transmission;
+  its verified frequency is filled in. Type the corrected frequency in MHz or kHz (with `.` or `,`).
+  **Use the verified frequency** puts the verified value back; remove the entry to stop overriding.
+
+SDR devices, raw playback files and pipeline instances are still edited as JSON text in this version;
+their own screens replace it.
 
 ## The interface language
 
