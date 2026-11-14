@@ -14,7 +14,6 @@ import { FormGrid } from '../../components/FormGrid';
 import { Input } from '../../components/Input';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
-import { Textarea } from '../../components/Textarea';
 import { useToast } from '../../components/toastContext';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
@@ -32,6 +31,8 @@ import {
   type ParseReason,
 } from './fieldModel';
 import { issueMessage } from './issueMessage';
+import { PipelineInstancesEditor, type InstanceApi } from './PipelineInstancesEditor';
+import type { InstanceRow } from './pipelineInstances';
 import { PlaybackFilesEditor } from './PlaybackFilesEditor';
 import { playbackMetadata, type PlaybackRow } from './playbackFiles';
 import type { EntriesJson } from './sdrEntry';
@@ -40,6 +41,7 @@ import { ListField, MapField, useChoiceData, type ChoiceApi } from './Structured
 
 export type SectionApi = Pick<ApiClient, 'validateConfigSection' | 'saveConfigSection'> &
   Pick<ApiClient, 'getSdrDevices' | 'rescanSdrDevices' | 'getSdrCapabilities' | 'probeSdrDevice'> &
+  InstanceApi &
   ChoiceApi;
 
 interface SectionFormProps {
@@ -55,6 +57,8 @@ interface SectionFormProps {
   readonly onSaved: (saved: ConfigSaved, values: Record<string, unknown>) => void;
   /** The server refused the save because the document changed meanwhile. */
   readonly onConflict: () => void;
+  /** Open the form of a new pipeline instance on arrival ("New reception"). */
+  readonly newReception?: boolean | undefined;
 }
 
 const label = (field: ConfigField) => `configLabel.${field.key}` as TranslationKey;
@@ -62,7 +66,6 @@ const label = (field: ConfigField) => `configLabel.${field.key}` as TranslationK
 /** Message of each way a draft, or one of its rows, cannot be read. */
 const PARSE_PROBLEMS = {
   notInteger: 'configuration.notInteger',
-  badJson: 'configuration.badJson',
   emptyRow: 'configuration.parse.emptyRow',
   missingKey: 'configuration.parse.missingKey',
   missingValue: 'configuration.parse.missingValue',
@@ -74,6 +77,10 @@ const PARSE_PROBLEMS = {
   missingPath: 'configuration.parse.missingPath',
   missingRate: 'configuration.parse.missingRate',
   missingFrequency: 'configuration.parse.missingFrequency',
+  missingPlugin: 'configuration.parse.missingPlugin',
+  missingPipeline: 'configuration.parse.missingPipeline',
+  missingSource: 'configuration.parse.missingSource',
+  badParameter: 'configuration.parse.badParameter',
 } as const satisfies Record<ParseReason, TranslationKey>;
 
 /** The problems of one field: of the whole field and of its rows (lists and maps). */
@@ -85,6 +92,13 @@ interface FieldErrors {
 }
 
 const NO_ROWS: Readonly<Record<number, string>> = {};
+
+/** The raw playback files the document declares (`sdr.playbackFiles`): the sources a file instance can name. */
+function playbackFilesOf(settings: Record<string, unknown>): Record<string, unknown> {
+  const sdr = settings['sdr'];
+  const files = typeof sdr === 'object' && sdr !== null ? (sdr as Record<string, unknown>)['playbackFiles'] : undefined;
+  return typeof files === 'object' && files !== null && !Array.isArray(files) ? (files as Record<string, unknown>) : {};
+}
 const NO_DETAILS: Readonly<Record<string, string>> = {};
 
 /**
@@ -92,7 +106,17 @@ const NO_DETAILS: Readonly<Record<string, string>> = {};
  * the unit, the range, the default with a reset, and the flags that tell what a change costs. The
  * server validates everything; this component only reads whole numbers and lists.
  */
-export function SectionForm({ section, fields, settings, revision, api, socket, onSaved, onConflict }: SectionFormProps) {
+export function SectionForm({
+  section,
+  fields,
+  settings,
+  revision,
+  api,
+  socket,
+  onSaved,
+  onConflict,
+  newReception,
+}: SectionFormProps) {
   const { t, setLanguage } = useI18n();
   const toasts = useToast();
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
@@ -100,6 +124,7 @@ export function SectionForm({ section, fields, settings, revision, api, socket, 
   );
   const [errors, setErrors] = useState<Record<string, FieldErrors>>({});
   const choices = useChoiceData(api, fields);
+  const playbackNames = Object.keys(playbackFilesOf(settings));
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
@@ -272,10 +297,28 @@ export function SectionForm({ section, fields, settings, revision, api, socket, 
           />
         );
       }
-      case 'fallback':
-        // Only the kind task 207 replaces (ADR-018); a test keeps the list from growing.
+      case 'pipelineInstances':
         return (
-          <Textarea {...extra} id={id} rows={10} value={text} onChange={(event) => { onText(event.target.value); }} />
+          <PipelineInstancesEditor
+            rows={Array.isArray(draft) ? (draft as readonly InstanceRow[]) : []}
+            onChange={(rows) => {
+              setDraft(field.key, rows);
+            }}
+            maxItems={field.maxItems}
+            nameMaxLength={field.maxLength}
+            rowErrors={rowErrors}
+            problems={errors[field.key]?.details ?? NO_DETAILS}
+            playbackNames={playbackNames}
+            api={api}
+            startNew={newReception}
+          />
+        );
+      case 'unavailable':
+        // The server did not describe the option well enough for a control: say so, change nothing.
+        return (
+          <Alert tone="attention" title={t('configuration.unavailableTitle')}>
+            {t('configuration.unavailableText')}
+          </Alert>
         );
       case 'scalar':
         break;
@@ -310,6 +353,8 @@ export function SectionForm({ section, fields, settings, revision, api, socket, 
       case 'sdrDevices':
       case 'sdrPlaybackFiles':
       case 'pipelineInstances':
+        // Structured kinds are handled by their editors above; none is ever edited as text.
+        return null;
       case 'boolean':
       case 'path':
       case 'ipAddress':
@@ -372,12 +417,18 @@ export function SectionForm({ section, fields, settings, revision, api, socket, 
               error={fieldErrors?.field ?? (rowProblems ? t('configuration.parse.rowProblems') : undefined)}
               flag={flag}
               wide={editor !== 'scalar'}
-              group={editor === 'list' || editor === 'map' || editor === 'sdrDevices' || editor === 'playbackFiles'}
+              group={
+                editor === 'list' ||
+                editor === 'map' ||
+                editor === 'sdrDevices' ||
+                editor === 'playbackFiles' ||
+                editor === 'pipelineInstances'
+              }
             >
               {(controlProps) => (
                 <>
                   {control(field, controlProps.id, controlProps)}
-                  {editor !== 'sdrDevices' && (
+                  {editor !== 'sdrDevices' && editor !== 'pipelineInstances' && editor !== 'unavailable' && (
                     <ResetButton
                       field={field}
                       onReset={() => {

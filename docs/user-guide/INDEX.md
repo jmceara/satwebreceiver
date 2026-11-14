@@ -16,6 +16,7 @@ Available:
 | [pipeline-manager.md](pipeline-manager.md) | The pipeline instances of the station: state, stages, parameters, history, and starting, stopping and restarting them |
 | [goes-hrit-reception.md](goes-hrit-reception.md) | Receiving GOES-R HRIT: choosing the satellite, starting the reception, what the states mean and where the products are stored |
 | [iq-recording.md](iq-recording.md) | Recording the samples of a receiver to disk: start, stop, limits, the files and what they contain |
+| [creating-a-reception.md](creating-a-reception.md) | Creating, editing, duplicating and removing a reception (a pipeline instance) from lists, without typing JSON; Brazilian Portuguese: [creating-a-reception.pt-BR.md](creating-a-reception.pt-BR.md) |
 | [sdr-configuration.md](sdr-configuration.md) | Finding the receivers (Refresh), configuring each one from its capabilities without typing JSON, and the Bias-T safety rules (live control follows with task 160) |
 
 Planned:

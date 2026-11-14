@@ -90,6 +90,20 @@ of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from t
   dialog. Every option the receiver does not have shows an `Unsupported` badge. A value the receiver does not accept
   is held as unreadable and blocks the save (`incompleteDevice`); the problems of the server are placed on the control
   by their path (`<id>.settings.gain`, `<id>.reconnect.maxIntervalMs`).
+- **`PipelineInstancesEditor` and `PipelineInstanceForm`** (task 207) — the `pipelines.instances` option as a table
+  (name, plugin / pipeline, source, satellite, autostart, state) with *Add a reception*, *Edit*, *Duplicate* and
+  *Remove* (confirmed; refused with the reason while the instance runs or starts), and the guided form of the
+  reception being edited: name (an empty or repeated name is refused at once), plugin `Select`, pipeline `Select` of the
+  chosen plugin, source `Select` grouped into configured receivers (with their state) and declared playback files,
+  satellite `Select` limited to what the plugin supports, an autostart `Switch` and the parameters of every stage.
+  Every list is read from an endpoint (`GET /api/v1/plugins`, `/plugins/{id}`, `/sdr/devices`, `/satellites`,
+  `/pipelines`) and shows the loading or error state while it cannot be read; nothing about a plugin is written in
+  the component. Changing the plugin clears the pipeline, the satellite and the parameters. The draft is one row per
+  instance (`pipelineInstances.ts`: values given by stage and key, never a value equal to the default; stored values
+  the plugin does not describe are kept); the problems of the server are placed on the control by their path
+  (`<name>.source.device`).
+- **`ParameterFields`** (task 074; `onReset` since task 207) — the parameter form of a stage, rendered from its
+  descriptors. Given `onReset`, a parameter that differs from its default offers *Reset to default*.
 - **`PlaybackFilesEditor`** (task 206) — the declared raw IQ files of `sdr.playbackFiles` as a table (name, path,
   format, sample rate, frequency) with *Add a file*, *Edit* and *Remove* (behind a confirmation), and the form of
   the file being edited: name (an empty or repeated name is refused at once), path typed (inside the `recordings` or

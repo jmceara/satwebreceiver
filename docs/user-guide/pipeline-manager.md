@@ -2,9 +2,10 @@
 
 The **Pipeline Manager** (menu *Processing*) shows the pipeline instances of your station. An instance is
 one processing chain (a plugin's pipeline) fed by one source, such as a receiver or a raw IQ file, for one
-satellite. Instances are not created here: they are declared in the configuration, under
-`pipelines.instances` in `satwebreceiver.json` (or in the *Pipelines* section of the Configuration page).
-This screen starts, stops and restarts them, shows what they are doing and changes their parameters.
+satellite. Instances are created in the *Pipelines* section of the Configuration page: press **New reception**
+here to go there ([creating-a-reception.md](creating-a-reception.md)); they are stored under
+`pipelines.instances` in `satwebreceiver.json`. This screen starts, stops and restarts them, shows what they
+are doing and changes their parameters.
 
 To operate instances without the interface, see
 [../operations/configuration.md](../operations/configuration.md#pipeline-instances).
@@ -65,4 +66,5 @@ limits, a choice offers its options and a text has a maximum length.
 ## When the list is empty
 
 *No pipeline instance is configured* means exactly that: nothing is declared under `pipelines.instances`.
-The screen never shows an example instance in its place.
+The screen never shows an example instance in its place. Use **New reception** to declare one
+([creating-a-reception.md](creating-a-reception.md)).

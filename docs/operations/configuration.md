@@ -88,7 +88,7 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `sdr.scanIntervalSeconds` | `3` | none (only the file, or the Configuration page) | Integer 1 to 60 (seconds, a JSON number): how often the device manager searches the receivers for plugged and removed devices | yes | no |
 | `sdr.simulatedDevicesEnabled` | `false` | none (only the file, or the Configuration page) | `true` or `false` (a JSON boolean). Lists the units of the simulated driver (demonstration and tests), always flagged as simulated | yes | no |
 | `sdr.maxConnectedDevices` | `1` | none (only the file, or the Configuration page) | Integer 1 to 8: how many receivers the device manager may have connected at the same time; a further Connect is refused | yes | no |
-| `pipelines.instances` | `{}` (no instance) | none (only the file, or the Configuration page as JSON) | Object `{ "<name>": { "plugin", "pipeline", "source", "satellite", "parameters", "autostart" } }`, at most 32: see [Pipeline instances](#pipeline-instances). Read at startup | yes | yes |
+| `pipelines.instances` | `{}` (no instance) | none (the file, or the reception editor of the Configuration page: no JSON typed, [guide](../user-guide/creating-a-reception.md)) | Object `{ "<name>": { "plugin", "pipeline", "source", "satellite", "parameters", "autostart" } }`, at most 32: see [Pipeline instances](#pipeline-instances). Read at startup | yes | yes |
 | `plugins.goesHritStoreLritFiles` | `true` | none (only the file, or the Configuration page) | `true` or `false`. GOES HRIT: stores, as received, the files that no handler decodes: image files (`lrit-image`, no handler yet) and DCS and other files whose content format is not documented (`unhandled-dcs`, `unhandled-other`, with a record of their header metadata), under `products/goes-hrit/<satellite>/<date>/<type>/`. Off, they are counted and not written. EMWIN products and text messages are always stored. Read when a pipeline instance starts | no | no |
 | `sdr.playbackFiles` | `{}` (none) | none (the file, or the playback files editor of the Configuration page: no JSON typed) | Object `{ "<name>": { "path", "format", "sampleRate", "frequencyHz" } }`, at most 64: see [Raw playback files](#raw-playback-files). Read at startup | yes | no |
 | `sdr.devices` | `{}` (no entry) | none (the file, or the device editor of the Configuration page: no JSON typed) | Object `{ "<device identifier>": { … } }`, one entry per receiver, at most 64: see [SDR device entries](#sdr-device-entries). Written by the device manager as settings are applied; read when a device connects | no | yes |
@@ -195,7 +195,10 @@ stays listed in the `Error` state with its reason (`pipeline.instance_invalid`),
 never stops the application. Parameter values changed on the Pipeline Manager screen are written back to
 `parameters` of the instance (atomically, through the configuration manager) and take effect at once for
 live parameters, or at the next start for the others. Instances are read when the application starts; adding
-or removing one needs a restart, which is why the option is marked as restart-required.
+or removing one needs a restart, which is why the option is marked as restart-required. The Configuration page
+edits the instances with a table and a guided form (task 207): the plugin, the pipeline, the source, the
+satellite and the stage parameters are chosen from lists the station supplies, so no JSON is typed; a
+saved change applies at the next restart and an instance that is running or starting cannot be removed there.
 
 **Headless operation.** Reception runs without the interface from this file alone: the device of the
 `source` must have `connectAtStartup` and its `settings` in [`sdr.devices`](#sdr-device-entries) (an IQ file

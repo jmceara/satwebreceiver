@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { ConfigField, ConfigItem } from '../../api/types';
+import {
+  rowProblem as instanceProblem,
+  rowsFromJson as instancesFromJson,
+  rowsToJson as instancesToJson,
+  type InstanceRow,
+} from './pipelineInstances';
 import { playbackMetadata, rowProblem, rowsFromJson, rowsToJson, type PlaybackRow } from './playbackFiles';
 import { entriesAreComplete, type EntriesJson } from './sdrEntry';
 
@@ -17,17 +23,26 @@ export interface MapRow {
  * What the control of a field holds: a flag, the text of the field, the rows of a list, or the rows
  * of a map.
  */
-export type Draft = string | boolean | readonly string[] | readonly MapRow[] | readonly PlaybackRow[] | EntriesJson;
+export type Draft =
+  | string
+  | boolean
+  | readonly string[]
+  | readonly MapRow[]
+  | readonly PlaybackRow[]
+  | readonly InstanceRow[]
+  | EntriesJson;
 
-/** How a field is edited (ADR-018): a scalar control, a list of rows, a table of keys and values,
- * the SDR device editor (task 205), the playback files editor (task 206) or — only for the kind task 207
- * replaces — the JSON text area. */
-export type Editor = 'scalar' | 'list' | 'map' | 'sdrDevices' | 'playbackFiles' | 'fallback';
+/**
+ * How a field is edited (ADR-018): a scalar control, a list of rows, a table of keys and values, the
+ * SDR device editor (task 205), the playback files editor (task 206) or the pipeline instance editor
+ * (task 207). `unavailable` is a field the server did not describe well enough to edit: it is
+ * said so and its stored value is kept as it is; no text is ever accepted in its place.
+ */
+export type Editor = 'scalar' | 'list' | 'map' | 'sdrDevices' | 'playbackFiles' | 'pipelineInstances' | 'unavailable';
 
 /** Why a draft, or one of its rows, cannot be read. */
 export type ParseReason =
   | 'notInteger'
-  | 'badJson'
   | 'emptyRow'
   | 'missingKey'
   | 'missingValue'
@@ -38,7 +53,11 @@ export type ParseReason =
   | 'duplicateName'
   | 'missingPath'
   | 'missingRate'
-  | 'missingFrequency';
+  | 'missingFrequency'
+  | 'missingPlugin'
+  | 'missingPipeline'
+  | 'missingSource'
+  | 'badParameter';
 
 /** A problem of a draft: of the whole field (`row` is `null`) or of one row. */
 export interface ParseProblem {
@@ -81,16 +100,17 @@ const MAP_KINDS: readonly string[] = [
 /**
  * The editor of a field, from its kind and its item metadata: a list kind is a list of rows; a map
  * kind is a table of keys and values unless its values are whole entries (SDR devices, playback
- * files, pipeline instances: tasks 205–207) or the server sent no item metadata (version 1).
+ * files, pipeline instances: tasks 205–207). A map the server sent no item metadata for (metadata
+ * version 1), or the playback files without the entry options, is `unavailable`.
  */
 export function editorOf(field: ConfigField): Editor {
   if (LIST_KINDS.includes(field.kind.type)) return 'list';
   if (field.kind.type === 'sdrDevices') return 'sdrDevices';
-  // Without the entry metadata (an older server) the files stay on the JSON text.
-  if (field.kind.type === 'sdrPlaybackFiles') return playbackMetadata(field) === null ? 'fallback' : 'playbackFiles';
+  if (field.kind.type === 'sdrPlaybackFiles') return playbackMetadata(field) === null ? 'unavailable' : 'playbackFiles';
+  if (field.kind.type === 'pipelineInstances') return 'pipelineInstances';
   if (!MAP_KINDS.includes(field.kind.type)) return 'scalar';
   const items = field.items ?? null;
-  return items === null || items.key === null || items.value.kind === 'entry' ? 'fallback' : 'map';
+  return items === null || items.key === null || items.value.kind === 'entry' ? 'unavailable' : 'map';
 }
 
 /** The value of a map entry as its control holds it. */
@@ -129,25 +149,14 @@ export function toDraft(field: ConfigField, value: unknown): Draft {
       return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as EntriesJson) : {};
     case 'playbackFiles':
       return rowsFromJson(value);
-    case 'fallback':
-      return JSON.stringify(value ?? {}, null, 2);
+    case 'pipelineInstances':
+      return instancesFromJson(value);
+    case 'unavailable':
+      // Kept as the document has it, so saving the other options does not change it.
+      return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as EntriesJson) : {};
     case 'scalar':
       if (field.kind.type === 'boolean') return value === true;
       return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-  }
-}
-
-/** A JSON object (the entries edited on the fallback); its keys and options are checked by the server. */
-function parseObject(text: string): Parsed {
-  const trimmed = text.trim();
-  if (trimmed === '') return { ok: true, value: {} };
-  try {
-    const value: unknown = JSON.parse(trimmed);
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-      ? { ok: true, value }
-      : { ok: false, problems: [{ row: null, reason: 'badJson' }] };
-  } catch {
-    return { ok: false, problems: [{ row: null, reason: 'badJson' }] };
   }
 }
 
@@ -242,13 +251,21 @@ export function fromDraft(field: ConfigField, draft: Draft): Parsed {
     });
     return problems.length === 0 ? { ok: true, value: rowsToJson(rows) } : { ok: false, problems };
   }
+  if (editor === 'pipelineInstances') {
+    const rows = draft as readonly InstanceRow[];
+    const problems: ParseProblem[] = [];
+    rows.forEach((row, index) => {
+      const reason = instanceProblem(row, rows, index);
+      if (reason !== null) problems.push({ row: index, reason });
+    });
+    return problems.length === 0 ? { ok: true, value: instancesToJson(rows) } : { ok: false, problems };
+  }
+  if (editor === 'unavailable') return { ok: true, value: draft };
   if (Array.isArray(draft)) {
     if (editor === 'list') return parseList(draft as readonly string[]);
-    if (editor === 'map') return parseMap(field, draft as readonly MapRow[]);
-    return { ok: false, problems: [{ row: null, reason: 'badJson' }] };
+    return parseMap(field, draft as readonly MapRow[]);
   }
   const text = draft as string;
-  if (editor === 'fallback') return parseObject(text);
   if (field.kind.type === 'integer') {
     const trimmed = text.trim();
     return /^-?\d+$/.test(trimmed)
@@ -264,8 +281,7 @@ const MAX_PATH_KEY_CHARS = 64;
 /**
  * The field and the row a problem path of the server belongs to: `network.allowedHosts[2]` is row
  * 2 of `network.allowedHosts`; `processing.profileOverrides.fftMaxSize` is the row with that key
- * (the server cuts keys at 64 characters). A path inside an entry of the fallback, or a key that no
- * row has, belongs to the field. `null` when no field of the form matches.
+ * (the server cuts keys at 64 characters). A key that no row has belongs to the field. `null` when no field of the form matches.
  */
 export function locateProblem(
   path: string,
@@ -294,7 +310,7 @@ export function locateProblem(
 
 /**
  * The field and the path inside it that a problem of the server belongs to, for the fields whose
- * entries are edited whole (the SDR devices and the playback files): `sdr.devices.airspy:sn:A.settings.gain` is
+ * entries are edited whole (the SDR devices, the playback files and the pipeline instances): `sdr.devices.airspy:sn:A.settings.gain` is
  * `settings.gain` of the entry `airspy:sn:A` of `sdr.devices`. `null` for any other path.
  */
 export function locateDetail(
@@ -302,7 +318,7 @@ export function locateDetail(
   fields: readonly ConfigField[],
 ): { readonly field: string; readonly sub: string } | null {
   for (const field of fields) {
-    if (['sdrDevices', 'playbackFiles'].includes(editorOf(field)) && path.startsWith(`${field.key}.`)) {
+    if (['sdrDevices', 'playbackFiles', 'pipelineInstances'].includes(editorOf(field)) && path.startsWith(`${field.key}.`)) {
       return { field: field.key, sub: path.slice(field.key.length + 1) };
     }
   }

@@ -260,7 +260,6 @@
     "conflictTitle": "The configuration changed meanwhile",
     "conflictText": "Someone else saved a change after this page was loaded. Nothing was saved. Load the current configuration and make your change again.",
     "reload": "Load the current configuration",
-    "badJson": "Write a JSON object, such as {}.",
     "parse": {
       "emptyRow": "Fill in this entry or remove it.",
       "missingKey": "Choose the key of this entry.",
@@ -273,7 +272,13 @@
       "duplicateName": "Another file already has this name.",
       "missingPath": "Enter the path of the file.",
       "missingRate": "Enter the sample rate as a whole number.",
-      "missingFrequency": "Enter the center frequency in MHz (up to 6 decimals) or kHz (up to 3 decimals)."
+      "missingFrequency": "Enter the center frequency in MHz (up to 6 decimals) or kHz (up to 3 decimals).",
+      "missingInstanceName": "Give this reception a name.",
+      "duplicateInstanceName": "Another reception already has this name.",
+      "missingPlugin": "Choose the plugin of this reception.",
+      "missingPipeline": "Choose the pipeline of this reception.",
+      "missingSource": "Choose what feeds this reception.",
+      "badParameter": "Correct the marked parameters."
     },
     "structured": {
       "add": "Add an entry",
@@ -328,6 +333,66 @@
       "frequencyHelp": "The frequency the recording was centered on.",
       "frequencyUnit": "Frequency unit",
       "frequencyHz": "Frequency (Hz)"
+    },
+    "unavailableTitle": "This option cannot be edited here",
+    "unavailableText": "The station did not describe this option, so there is no safe control for it. Its stored value is kept as it is; update the application to edit it.",
+    "instances": {
+      "caption": "Declared pipeline instances",
+      "empty": "No reception is declared.",
+      "add": "Add a reception",
+      "full": "At most {maximum} receptions.",
+      "actions": "Actions",
+      "name": "Name",
+      "chain": "Plugin / pipeline",
+      "source": "Source",
+      "satellite": "Satellite",
+      "autostart": "Start with the application",
+      "state": "State",
+      "yes": "Yes",
+      "no": "No",
+      "file": "file",
+      "notApplied": "Not applied yet",
+      "duplicate": "Duplicate",
+      "editInstance": "Edit the reception {name}",
+      "duplicateInstance": "Duplicate the reception {name}",
+      "removeInstance": "Remove the reception {name}",
+      "removeTitle": "Remove this reception?",
+      "removeText": "The reception {name} is no longer declared. It disappears from the Pipeline Manager after the station restarts. Products already received are not deleted.",
+      "removeRefusedTitle": "The reception is running",
+      "removeRefused": "The reception {name} is running or starting. Stop it in the Pipeline Manager, then remove it.",
+      "newTitle": "New reception",
+      "formTitle": "Reception {name}",
+      "done": "Done",
+      "appliesAfterRestart": "Receptions are read when the station starts: a saved change applies after the next restart.",
+      "nameHelp": "Lowercase letters, digits and hyphens, up to {maximum} characters. It identifies the reception in the Pipeline Manager.",
+      "plugin": "Plugin",
+      "pluginHelp": "The protocol decoder that processes the signal.",
+      "choosePlugin": "Choose a plugin",
+      "pluginUnavailable": "{name} ({state})",
+      "notInstalled": "{name} (not available)",
+      "pipeline": "Pipeline",
+      "pipelineHelp": "One of the processing chains the plugin offers.",
+      "choosePipeline": "Choose a pipeline",
+      "sourceHelp": "A configured receiver, or a raw IQ file declared for playback.",
+      "chooseSource": "Choose a source",
+      "receivers": "Receivers",
+      "playbackFiles": "Playback files",
+      "deviceOption": "{name} · {id} · {state}",
+      "notDeclared": "{name} (not declared)",
+      "deviceState": {
+        "free": "free",
+        "owned": "in use",
+        "error": "error",
+        "disconnected": "not detected"
+      },
+      "satelliteHelp": "Only the satellites the plugin supports are listed. Optional.",
+      "noSupportedSatellite": "The plugin does not list satellites it supports.",
+      "noSatellite": "none",
+      "autostartHelp": "Start the reception when the application starts.",
+      "parameters": "Parameters",
+      "noParameters": "This pipeline has no parameter to set.",
+      "parametersUnknownTitle": "Parameters of stage {stage} are not known",
+      "parametersUnknown": "The application has no description of what this stage accepts, so its parameters cannot be edited here. Its defaults apply."
     }
   },
   "configLabel": {
@@ -396,7 +461,7 @@
       "frequencyOverrides": "Replaces the verified frequency of one transmission of a profile. Shown as an override, never as verified data."
     },
     "pipelines": {
-      "instances": "Pipeline instances as JSON, by instance name: plugin, pipeline, source (a device or a raw IQ file), satellite, parameters and autostart. Read at startup."
+      "instances": "Receptions of the station: each one names a plugin and pipeline, what feeds it (a receiver or a raw IQ file), the satellite, the stage parameters and whether it starts with the application. Read at startup."
     },
     "plugins": {
       "goesHritStoreLritFiles": "Stores, as received, the LRIT files that no handler decodes (images, DCS and other files). Off, they are counted and not written. Applies when a pipeline instance starts."
@@ -574,7 +639,7 @@
     "listLabel": "Pipeline instances",
     "open": "Show details of instance {name}",
     "emptyTitle": "No pipeline instance is configured",
-    "emptyText": "Instances are declared in the configuration, under pipelines.instances in satwebreceiver.json. Nothing is listed as an example.",
+    "emptyText": "Use New reception to declare one: it is stored under pipelines.instances in satwebreceiver.json. Nothing is listed as an example.",
     "chain": "{plugin} / {pipeline}",
     "source": "Source",
     "satellite": "Satellite",
@@ -637,7 +702,10 @@
       "notImplemented": "This pipeline is not implemented.",
       "unsupported": "This pipeline is not supported by this hardware or platform.",
       "buildFailed": "The pipeline could not be built from its definition."
-    }
+    },
+    "newReception": "New reception",
+    "resetToDefault": "Reset to default",
+    "resetParameter": "Reset {name} to its default"
   },
   "stage": {
     "goes-hrit": {

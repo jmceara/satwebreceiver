@@ -2,6 +2,7 @@
 
 import { Workflow } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { api, socket } from '../../api';
 import { useConnection } from '../../api/connection';
@@ -58,7 +59,17 @@ export function PipelineManagerPage({ services = APPLICATION_SERVICES }: { reado
   const connection = useConnection();
   const [openName, setOpenName] = useState<string | null>(null);
 
-  const header = <PageHeader title={t('modules.pipelineManager')} subtitle={t('pipelines.intro')} />;
+  const header = (
+    <PageHeader
+      title={t('modules.pipelineManager')}
+      subtitle={t('pipelines.intro')}
+      actions={
+        <Link className="button button-primary" to="/configuration?section=pipelines&new=reception">
+          {t('pipelines.newReception')}
+        </Link>
+      }
+    />
+  );
   if (pipelines.status !== 'ready') {
     return (
       <>

@@ -254,6 +254,63 @@ async fn wait_state(app: &Router, name: &str, accepted: &[&str]) -> Value {
     }
 }
 
+/// The registry with the same plugin as the manager's, for the plugin resources.
+fn plugin_registry() -> swr_plugin::PluginRegistry {
+    let mut builder = RegistryBuilder::new(Box::new(|_| Ok(())), PlatformTarget::current());
+    let plugin =
+        TestPlugin::new("catalog").with(|m| m.available_pipelines = Some(vec![definition()]));
+    builder
+        .register(&plugin)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    builder.build(Arc::new(NoActivity))
+}
+
+#[tokio::test]
+async fn the_plugin_detail_lists_the_parameters_each_stage_accepts() {
+    let (manager, _saved) = manager();
+    let app = router(
+        context()
+            .with_pipelines(manager)
+            .with_plugins(Arc::new(plugin_registry())),
+    );
+    let (status, body) = get(&app, "/api/v1/plugins/catalog").await;
+    assert_eq!(status, StatusCode::OK);
+    let stages = body["metadata"]["availablePipelines"][0]["stages"]
+        .as_array()
+        .unwrap();
+    let filter = stages.iter().find(|s| s["id"] == "filter").unwrap();
+    let keys: Vec<_> = filter["parameters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["key"].as_str().unwrap())
+        .collect();
+    assert!(!keys.is_empty(), "the low-pass stage has parameters");
+    let first = &filter["parameters"][0];
+    // The same descriptor the instance detail shows: kind, unit, default, description, live.
+    for field in ["kind", "unit", "default", "descriptionKey", "live"] {
+        assert!(first.get(field).is_some(), "{field}");
+    }
+    // A stage with no parameter has an empty list, not `null`.
+    assert!(stages.iter().all(|s| s["parameters"].is_array()));
+}
+
+#[tokio::test]
+async fn a_stage_kind_without_a_factory_has_no_known_parameters() {
+    // The test plugin's own stage kinds (`test.convert`) have no factory in the application.
+    let (manager, _saved) = manager();
+    let mut builder = RegistryBuilder::new(Box::new(|_| Ok(())), PlatformTarget::current());
+    builder.register(&TestPlugin::new("alpha")).unwrap();
+    let app = router(
+        context()
+            .with_pipelines(manager)
+            .with_plugins(Arc::new(builder.build(Arc::new(NoActivity)))),
+    );
+    let (_, body) = get(&app, "/api/v1/plugins/alpha").await;
+    let stage = &body["metadata"]["availablePipelines"][0]["stages"][0];
+    assert_eq!(stage["parameters"], Value::Null);
+}
+
 #[tokio::test]
 async fn without_a_manager_the_resources_are_not_implemented() {
     let app = router(context());

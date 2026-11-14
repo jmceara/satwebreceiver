@@ -38,7 +38,7 @@ and is updated by the task that delivers the module.
 | Reception | success | Reception History | `/reception-history` | 9 | Not Implemented |
 | Processing | attention | Satellite Manager | `/satellite-manager` | 7–8 | Available (task 165): lists the loaded profiles with their sources and dates and selects the active satellite; with no verified profile it says so |
 | Processing | attention | Plugin Manager | `/plugin-manager` | 7 | Available (task 164): lists exactly the registered plugins with their state and reasons, and the 13 fields of each; with no plugin it says so |
-| Processing | attention | Pipeline Manager | `/pipeline-manager` | 7 | Available (task 074): lists the configured pipeline instances with their state, shows the stages, parameters and state history of each, and starts, stops and restarts them; with no instance it says where they are declared |
+| Processing | attention | Pipeline Manager | `/pipeline-manager` | 7 | Available (task 074): lists the configured pipeline instances with their state, shows the stages, parameters and state history of each, and starts, stops and restarts them; with no instance it says where they are declared; *New reception* opens the Configuration page on the *Pipelines* section with the form of a new instance open (`/configuration?section=pipelines&new=reception`) |
 | Images | info | Image Gallery | `/image-gallery` | 9 | Not Implemented |
 | Images | info | Image Viewer | `/image-viewer` | 9 | Not Implemented |
 | Images | info | Image Enhancement | `/image-enhancement` | 10 | Not Implemented |

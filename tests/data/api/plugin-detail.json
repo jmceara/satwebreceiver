@@ -41,7 +41,8 @@
                 "kind": "complex",
                 "name": "out"
               }
-            ]
+            ],
+            "parameters": null
           },
           {
             "id": "decode",
@@ -57,7 +58,8 @@
                 "kind": "products",
                 "name": "out"
               }
-            ]
+            ],
+            "parameters": null
           }
         ],
         "version": "1.0.0"

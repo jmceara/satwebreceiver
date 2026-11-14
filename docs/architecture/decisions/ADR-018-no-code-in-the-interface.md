@@ -33,9 +33,11 @@ section. The project owner made a friendly configuration interface a condition f
 - **Validation stays on the server.** The controls only prevent malformed shapes (an empty row, a
   repeated key, a number that is not a number) and show the limits the metadata carries; the server
   decides, and its problems are shown on the row and control that caused them.
-- **Transition.** The text-area fallback remains only for `sdr.devices`, `sdr.playbackFiles` and
-  `pipelines.instances` until tasks 205, 206 and 207 replace it; a test lists the kinds still on the
-  fallback so the list cannot grow.
+- **Transition (completed).** The text-area fallback remained only for `sdr.devices`, `sdr.playbackFiles` and
+  `pipelines.instances` until tasks 205, 206 and 207 replaced it; task 207 removed it (with `parseObject` and
+  the `badJson` reason). A field the server does not describe well enough for a control is shown as unavailable and
+  its stored value is kept: no text control stands in for it. A test asserts that no field of the schema is
+  unavailable.
 
 ## Consequences
 

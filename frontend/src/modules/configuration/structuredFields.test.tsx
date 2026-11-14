@@ -55,10 +55,11 @@ function legacyValue(field: ConfigField, text: string): unknown {
 }
 
 describe('the converted fields', () => {
-  it('leave only the pipeline instances on the JSON fallback', () => {
-    // ADR-018: this list only shrinks, as task 207 replaces the last one (205 replaced the devices, 206 the playback files).
-    const fallback = SCHEMA.fields.filter((field) => editorOf(field) === 'fallback').map((field) => field.kind.type);
-    expect(fallback.sort()).toEqual(['pipelineInstances']);
+  it('leave no field on a text control', () => {
+    // ADR-018: every option has a typed control; the JSON fallback is gone (task 207 replaced the last one).
+    const unusable = SCHEMA.fields.filter((field) => editorOf(field) === 'unavailable').map((field) => field.key);
+    expect(unusable).toEqual([]);
+    expect(editorOf(byKey('pipelines.instances'))).toBe('pipelineInstances');
     expect(editorOf(byKey('sdr.playbackFiles'))).toBe('playbackFiles');
     expect(editorOf(byKey('sdr.devices'))).toBe('sdrDevices');
     expect(SCHEMA.metadataVersion).toBe(3);
@@ -67,11 +68,11 @@ describe('the converted fields', () => {
     for (const key of ['processing.profileOverrides', 'satellites.selection', 'satellites.frequencyOverrides']) {
       expect(editorOf(byKey(key)), key).toBe('map');
     }
-    // A server of metadata version 1 sends no items: its maps stay on the fallback.
+    // A server of metadata version 1 sends no items: its maps get no control (never a text area).
     const version1 = Object.fromEntries(
       Object.entries(byKey('satellites.selection')).filter(([name]) => name !== 'items'),
     ) as unknown as ConfigField;
-    expect(editorOf(version1)).toBe('fallback');
+    expect(editorOf(version1)).toBe('unavailable');
   });
 
   it.each([
@@ -152,6 +153,9 @@ function harness(options: { platform?: () => Promise<PlatformReport>; satellites
     rescanSdrDevices: () => Promise.reject(new Error('the SDR devices are not read by this test')),
     getSdrCapabilities: () => Promise.reject(new Error('the SDR devices are not read by this test')),
     probeSdrDevice: () => Promise.reject(new Error('the SDR devices are not read by this test')),
+    getPlugins: () => Promise.reject(new Error('the plugins are not read by this test')),
+    getPlugin: () => Promise.reject(new Error('the plugins are not read by this test')),
+    getPipelines: () => Promise.reject(new Error('the pipelines are not read by this test')),
   };
   return { api, save, validate };
 }

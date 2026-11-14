@@ -230,6 +230,9 @@ injects the sample rate of a source (`RateProbe`) and the persistence of changed
   live while the instance runs (`pipeline.restart_required`), hands live values to the stages
   (`ParameterControl`, applied at the next batch boundary), stores the values through the sink
   (`pipeline.parameters_not_saved` if that fails, the values being already applied) and publishes a change.
+- **Stage parameters (task 207).** `stage_parameters(kind)` gives the descriptors of the stage factory of `kind`
+  (`None` when none is registered) without an instance, so a form can be drawn before one is created; the API
+  publishes them with each stage of a plugin's pipelines.
 - **Views.** `InstanceView`: the definition, the state with its reason and `since`, the state of each stage, the
   stages with their descriptors and current values (`InstanceStage`: `name`, `version` are `None` until the
   instance was built once; nothing is invented), the last error and the state history. `changes()` publishes an
@@ -243,7 +246,7 @@ and `pipeline.tuning_failed` (the last two are raised by the source preparer of 
 for the source, stop and restart, the source owner named, parameters checked first, applied live or at the next
 start and stored, the buses, the autostart list; a source below the plugin's requirement refused as
 `Unsupported` with nothing built; the source preparer called before the build with the instance and the
-plugin, its refusal recorded).
+plugin, its refusal recorded; the parameters a stage accepts known before any instance exists).
 
 ### Overhead baseline
 

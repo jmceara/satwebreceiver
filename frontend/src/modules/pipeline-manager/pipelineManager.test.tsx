@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import detailSample from '../../../../tests/data/api/pipeline-detail.json';
@@ -142,7 +143,9 @@ const settle = () =>
 async function open(h: Harness, language?: 'pt-BR') {
   render(
     <TestProviders language={language}>
-      <PipelineManagerPage services={h.services} />
+      <MemoryRouter>
+        <PipelineManagerPage services={h.services} />
+      </MemoryRouter>
     </TestProviders>,
   );
   await settle();
@@ -253,6 +256,12 @@ describe('the Pipeline Manager list', () => {
     expect(screen.getByText('No pipeline instance is configured')).toBeInTheDocument();
     expect(screen.getByText(/pipelines\.instances in satwebreceiver\.json/u)).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Pipeline instances' })).toBeNull();
+  });
+
+  it('offers New reception, which opens the instance form of the Configuration page', async () => {
+    await open(harness({ instances: [] }));
+    const link = screen.getByRole('link', { name: 'New reception' });
+    expect(link).toHaveAttribute('href', '/configuration?section=pipelines&new=reception');
   });
 
   it('shows an error block with a retry when the list cannot be read', async () => {
@@ -550,7 +559,9 @@ describe('language and accessibility', () => {
   it('has no accessibility violation in either theme', async () => {
     await expectAccessibleInBothThemes(
       <TestProviders>
-        <PipelineManagerPage services={harness().services} />
+        <MemoryRouter>
+          <PipelineManagerPage services={harness().services} />
+        </MemoryRouter>
       </TestProviders>,
     );
   });
@@ -558,7 +569,9 @@ describe('language and accessibility', () => {
   it('has no accessibility violation in either theme with the parameter form', async () => {
     await expectAccessibleInBothThemes(
       <TestProviders>
-        <PipelineManagerPage services={parameterHarness('Running').services} />
+        <MemoryRouter>
+          <PipelineManagerPage services={parameterHarness('Running').services} />
+        </MemoryRouter>
       </TestProviders>,
     );
   });
@@ -567,7 +580,9 @@ describe('language and accessibility', () => {
     document.documentElement.dataset.theme = theme;
     const { unmount } = render(
       <TestProviders>
-        <PipelineManagerPage services={parameterHarness('Running').services} />
+        <MemoryRouter>
+          <PipelineManagerPage services={parameterHarness('Running').services} />
+        </MemoryRouter>
       </TestProviders>,
     );
     await settle();
@@ -581,7 +596,9 @@ describe('language and accessibility', () => {
   it('has no accessibility violation in either theme when empty', async () => {
     await expectAccessibleInBothThemes(
       <TestProviders>
-        <PipelineManagerPage services={harness({ instances: [] }).services} />
+        <MemoryRouter>
+          <PipelineManagerPage services={harness({ instances: [] }).services} />
+        </MemoryRouter>
       </TestProviders>,
     );
   });

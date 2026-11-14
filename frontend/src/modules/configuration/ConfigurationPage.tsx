@@ -33,9 +33,15 @@ export type ConfigurationApi = SectionApi &
 export function ConfigurationPage({
   api = applicationApi,
   socket = applicationSocket,
+  initialSection,
+  newReception = false,
 }: {
   readonly api?: ConfigurationApi;
   readonly socket?: Pick<SocketClient, 'subscribe'>;
+  /** The section to open first (the Pipeline Manager sends the operator to `pipelines`). */
+  readonly initialSection?: string | undefined;
+  /** Open the form of a new pipeline instance on arrival ("New reception"). */
+  readonly newReception?: boolean | undefined;
 }) {
   const { t } = useI18n();
   const loadSchema = useCallback((signal: AbortSignal) => api.getConfigSchema({ signal }), [api]);
@@ -44,7 +50,8 @@ export function ConfigurationPage({
   const schema = useRequest(loadSchema);
   const config = useRequest(loadConfig);
   const restart = useRequest(loadRestart);
-  const [current, setCurrent] = useState('general');
+  const [current, setCurrent] = useState(initialSection ?? 'general');
+  const [openNew, setOpenNew] = useState(newReception);
   const [saved, setSaved] = useState<{ readonly document: ConfigDocument; readonly of: ConfigDocument } | null>(null);
   const [conflict, setConflict] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
@@ -81,6 +88,7 @@ export function ConfigurationPage({
   const onSaved = (result: ConfigSaved, values: Record<string, unknown>) => {
     const base = config.data;
     if (base === null) return;
+    setOpenNew(false);
     setSaved({
       of: base,
       document: {
@@ -154,7 +162,10 @@ export function ConfigurationPage({
             label: t(`configuration.section.${section}` as TranslationKey),
           }))}
           current={current}
-          onSelect={setCurrent}
+          onSelect={(section) => {
+            setOpenNew(false);
+            setCurrent(section);
+          }}
         />
         <Card>
           <CardHeader title={t(`configuration.section.${current}` as TranslationKey)} />
@@ -173,6 +184,7 @@ export function ConfigurationPage({
                 revision={document.revision}
                 api={api}
                 socket={socket}
+                newReception={openNew && current === 'pipelines'}
                 onSaved={onSaved}
                 onConflict={() => {
                   setConflict(true);

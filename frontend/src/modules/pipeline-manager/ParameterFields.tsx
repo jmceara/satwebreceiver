@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { PipelineParameter, PipelineStage, StandardStateName } from '../../api/types';
+import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
 import { FormGrid } from '../../components/FormGrid';
 import { Input } from '../../components/Input';
@@ -18,6 +19,11 @@ interface ParameterFieldsProps {
   /** A request is running: nothing can be edited. */
   readonly busy: boolean;
   readonly onChange: (key: string, draft: Draft) => void;
+  /**
+   * When given, a parameter that differs from its default offers "reset to default" (the instance
+   * editor, task 207); the Pipeline Manager edits the values in effect and gives none.
+   */
+  readonly onReset?: ((parameter: PipelineParameter) => void) | undefined;
 }
 
 /** The text that describes a parameter: its translation, or the last segment of its key. */
@@ -35,7 +41,7 @@ function useDescription(): (parameter: PipelineParameter) => string {
  * with its length limit for a text. A parameter that needs a restart is locked while the instance
  * runs.
  */
-export function ParameterFields({ stage, state, drafts, problems, busy, onChange }: ParameterFieldsProps) {
+export function ParameterFields({ stage, state, drafts, problems, busy, onChange, onReset }: ParameterFieldsProps) {
   const { t, formatNumber } = useI18n();
   const describe = useDescription();
 
@@ -67,6 +73,21 @@ export function ParameterFields({ stage, state, drafts, problems, busy, onChange
         const help = description === parameter.key ? undefined : description;
         const flag = locked ? { kind: 'restart' as const, text: t('pipelines.afterRestart') } : undefined;
         const { kind } = parameter;
+        const reset =
+          onReset !== undefined && String(draft) !== String(parameter.default) ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="small"
+              disabled={disabled}
+              onClick={() => {
+                onReset(parameter);
+              }}
+              aria-label={t('pipelines.resetParameter', { name: parameter.key })}
+            >
+              {t('pipelines.resetToDefault')}
+            </Button>
+          ) : null;
 
         if (kind.type === 'boolean') {
           const hint = locked ? t('pipelines.afterRestart') : undefined;
@@ -82,12 +103,15 @@ export function ParameterFields({ stage, state, drafts, problems, busy, onChange
                   onChange(id, event.target.checked);
                 }}
               />
+              {reset}
             </div>
           );
         }
         return (
           <Field key={id} label={label} help={help} flag={flag} error={problemText(parameter, problems.get(id))}>
-            {(control) => {
+            {(control) => (
+              <>
+                {(() => {
               switch (kind.type) {
                 case 'enumeration':
                   return (
@@ -136,7 +160,10 @@ export function ParameterFields({ stage, state, drafts, problems, busy, onChange
                     />
                   );
               }
-            }}
+                })()}
+                {reset}
+              </>
+            )}
           </Field>
         );
       })}

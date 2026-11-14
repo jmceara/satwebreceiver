@@ -183,7 +183,15 @@ JSON). Nothing installs, removes or loads a plugin. Public at this stage like ev
 | Resource | Meaning |
 |---|---|
 | `GET /api/v1/plugins` | `contract` (the plugin contract of this build, `major.minor`) and `plugins`, every registered plugin, valid or not, in registration order: `position`, `id`, `name`, `protocol`, `version` (what the plugin declares, `null` when missing or refused), `state` (`available`, `running`, `error`, `unsupported`) and `reasons` (`code`, `field`, `message`). An empty `plugins` is the honest state of a build with no plugin |
-| `GET /api/v1/plugins/{id}` | The summary above and `metadata`: the 13 fields (`id`, `name`, `version`, `description`, `protocol`, `supportedSatellites`, `capabilities`, `hardwareRequirements` `{minSampleRate, minBandwidthHz, platforms}`, `configurationParameters` `[{key, kind: {type, …limits}, unit, default, descriptionKey, live}]`, `availablePipelines` `[{id, name, version, contractVersion, stages: [{id, kind, inputs, outputs}], links: [{from, to, capacityClass, capacityFixed}]}]`, `outputFormats`, `dependencies` `[{plugin, minVersion}]`, `compatibility` `{pluginContract, pipelineContract, stageContract, validatedPlatforms}`); `null` when the metadata itself was refused |
+| `GET /api/v1/plugins/{id}` | The summary above and `metadata`: the 13 fields (`id`, `name`, `version`, `description`, `protocol`, `supportedSatellites`, `capabilities`, `hardwareRequirements` `{minSampleRate, minBandwidthHz, platforms}`, `configurationParameters` `[{key, kind: {type, …limits}, unit, default, descriptionKey, live}]`, `availablePipelines` `[{id, name, version, contractVersion, stages: [{id, kind, inputs, outputs, parameters}], links: [{from, to, capacityClass, capacityFixed}]}]`, `outputFormats`, `dependencies` `[{plugin, minVersion}]`, `compatibility` `{pluginContract, pipelineContract, stageContract, validatedPlatforms}`); `null` when the metadata itself was refused |
+
+**Stage parameters (task 207).** Each stage of `availablePipelines` carries `parameters`: the descriptors of what an
+instance of that stage accepts (`key`, `kind`, `unit`, `default`, `descriptionKey`, `live`, the shape of
+`configurationParameters`), read from the stage factory of its `kind` that the instance manager holds. A stage that
+takes no parameter has `[]`; `null` means the application has no stage factory of that kind (or no instance manager),
+so the parameters are not known and the interface does not guess them. The field is additive in `plugin-detail.json`
+(plugin contract unchanged); the instance editor of the Configuration page renders its parameter form from it before
+any instance exists, with the same descriptors `GET /api/v1/pipelines/{name}` shows for a built one.
 
 Errors: an identifier that is not lowercase letters, digits and hyphens `400 plugin.invalid_identifier`
 (checked before the lookup); no plugin with that identifier `404 plugin.unknown_plugin`. The reason texts

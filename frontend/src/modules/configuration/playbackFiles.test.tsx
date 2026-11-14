@@ -58,6 +58,9 @@ function harness(options: Options = {}) {
     rescanSdrDevices: unused,
     getSdrCapabilities: unused,
     probeSdrDevice: unused,
+    getPlugins: () => Promise.reject(new Error('the plugins are not read by this test')),
+    getPlugin: () => Promise.reject(new Error('the plugins are not read by this test')),
+    getPipelines: () => Promise.reject(new Error('the pipelines are not read by this test')),
   };
   return { api, save };
 }
@@ -139,10 +142,10 @@ describe('the playback files model', () => {
     expect(fromDraft(PLAYBACK, [{ ...row, frequencyHz: null }])).toEqual({ ok: false, problems: [{ row: 0, reason: 'missingFrequency' }] });
   });
 
-  it('stays on the JSON text when the server sent no entry metadata', () => {
+  it('is not edited as text when the server sent no entry metadata', () => {
     const { items, ...older } = PLAYBACK;
     expect(items).toBeDefined();
-    expect(editorOf(older as ConfigField)).toBe('fallback');
+    expect(editorOf(older as ConfigField)).toBe('unavailable');
   });
 });
 

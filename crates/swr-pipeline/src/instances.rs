@@ -394,6 +394,16 @@ impl InstanceManager {
         source.is_some_and(|source| (self.shared.rate)(&source).is_some())
     }
 
+    /// The parameter descriptors of the stage factory of `kind`; `None` when no factory is
+    /// registered for it. They are what a new instance of a pipeline accepts for that stage.
+    #[must_use]
+    pub fn stage_parameters(&self, kind: &str) -> Option<&[swr_plugin::ParameterDescriptor]> {
+        self.shared
+            .stages
+            .factory(kind)
+            .map(|factory| factory.parameters())
+    }
+
     /// The names of the instances, sorted.
     #[must_use]
     pub fn names(&self) -> Vec<String> {

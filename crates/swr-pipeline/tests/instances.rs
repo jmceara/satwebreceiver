@@ -168,6 +168,21 @@ fn kind(fixture: &Fixture, name: &str) -> StateKind {
 }
 
 #[test]
+fn the_parameters_a_stage_accepts_are_known_before_any_instance_exists() {
+    let fixture = fixture();
+    // The descriptors of a registered factory are the ones an instance of it is checked against.
+    let lowpass = fixture.manager.stage_parameters("engine.lowpass").unwrap();
+    assert!(!lowpass.is_empty());
+    assert!(lowpass.iter().all(|p| !p.key.is_empty()));
+    // A stage that takes no parameter has an empty list, a kind nobody registered has none at all.
+    assert_eq!(
+        fixture.manager.stage_parameters("engine.convert"),
+        Some(&[][..])
+    );
+    assert!(fixture.manager.stage_parameters("test.unknown").is_none());
+}
+
+#[test]
 fn a_valid_instance_is_available_and_a_wrong_definition_is_kept_in_error_with_its_reason() {
     let f = fixture();
     f.manager.add(spec("good", DEVICE)).unwrap();

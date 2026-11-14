@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { ReactElement } from 'react';
-import type { RouteObject } from 'react-router';
+import { useSearchParams, type RouteObject } from 'react-router';
 
 import type { RouteHandle } from '../layout/pageMeta';
 import { AppLayout } from './AppLayout';
@@ -24,10 +24,24 @@ export function moduleHandle(module: ModuleEntry): RouteHandle {
   return { page: { titleKey: module.labelKey, crumbs } };
 }
 
+/**
+ * The Configuration screen. `?section=pipelines&new=reception` opens the form of a new pipeline
+ * instance (the "New reception" action of the Pipeline Manager); the address is read once, on arrival.
+ */
+function ConfigurationRoute() {
+  const [params] = useSearchParams();
+  return (
+    <ConfigurationPage
+      initialSection={params.get('section') ?? undefined}
+      newReception={params.get('new') === 'reception'}
+    />
+  );
+}
+
 /** The delivered screen of a module, by registry id; a module absent here shows the `Not Implemented` page. */
 const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   dashboard: () => <DashboardPage />,
-  configuration: () => <ConfigurationPage />,
+  configuration: () => <ConfigurationRoute />,
   'satellite-manager': () => <SatelliteManagerPage />,
   'plugin-manager': () => <PluginManagerPage />,
   'pipeline-manager': () => <PipelineManagerPage />,

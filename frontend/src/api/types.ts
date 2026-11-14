@@ -465,6 +465,11 @@ export interface PluginStage {
   kind: string;
   inputs: PluginPort[];
   outputs: PluginPort[];
+  /**
+   * What an instance accepts for this stage; `null` when the application has no stage factory of
+   * this kind, so the parameters are not known (task 207).
+   */
+  parameters: PluginParameter[] | null;
 }
 
 export interface PluginLink {

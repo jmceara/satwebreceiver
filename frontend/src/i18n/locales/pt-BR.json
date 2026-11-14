@@ -260,7 +260,6 @@
     "conflictTitle": "A configuração mudou nesse meio tempo",
     "conflictText": "Outra pessoa salvou uma alteração depois que esta página foi carregada. Nada foi salvo. Carregue a configuração atual e faça a alteração de novo.",
     "reload": "Carregar a configuração atual",
-    "badJson": "Escreva um objeto JSON, como {}.",
     "parse": {
       "emptyRow": "Preencha esta entrada ou remova-a.",
       "missingKey": "Escolha a chave desta entrada.",
@@ -273,7 +272,13 @@
       "duplicateName": "Outro arquivo já tem este nome.",
       "missingPath": "Informe o caminho do arquivo.",
       "missingRate": "Informe a taxa de amostragem como número inteiro.",
-      "missingFrequency": "Informe a frequência central em MHz (até 6 casas decimais) ou kHz (até 3 casas decimais)."
+      "missingFrequency": "Informe a frequência central em MHz (até 6 casas decimais) ou kHz (até 3 casas decimais).",
+      "missingInstanceName": "Dê um nome a esta recepção.",
+      "duplicateInstanceName": "Outra recepção já tem este nome.",
+      "missingPlugin": "Escolha o plugin desta recepção.",
+      "missingPipeline": "Escolha o pipeline desta recepção.",
+      "missingSource": "Escolha o que alimenta esta recepção.",
+      "badParameter": "Corrija os parâmetros marcados."
     },
     "structured": {
       "add": "Adicionar uma entrada",
@@ -328,6 +333,66 @@
       "frequencyHelp": "A frequência em que a gravação foi centrada.",
       "frequencyUnit": "Unidade da frequência",
       "frequencyHz": "Frequência (Hz)"
+    },
+    "unavailableTitle": "Esta opção não pode ser editada aqui",
+    "unavailableText": "A estação não descreveu esta opção, então não há um controle seguro para ela. O valor guardado é mantido como está; atualize o aplicativo para editá-la.",
+    "instances": {
+      "caption": "Instâncias de pipeline declaradas",
+      "empty": "Nenhuma recepção declarada.",
+      "add": "Adicionar recepção",
+      "full": "No máximo {maximum} recepções.",
+      "actions": "Ações",
+      "name": "Nome",
+      "chain": "Plugin / pipeline",
+      "source": "Fonte",
+      "satellite": "Satélite",
+      "autostart": "Iniciar com o aplicativo",
+      "state": "Estado",
+      "yes": "Sim",
+      "no": "Não",
+      "file": "arquivo",
+      "notApplied": "Ainda não aplicada",
+      "duplicate": "Duplicar",
+      "editInstance": "Editar a recepção {name}",
+      "duplicateInstance": "Duplicar a recepção {name}",
+      "removeInstance": "Remover a recepção {name}",
+      "removeTitle": "Remover esta recepção?",
+      "removeText": "A recepção {name} deixa de ser declarada. Ela some do Gerenciador de Pipelines depois que a estação reiniciar. Os produtos já recebidos não são apagados.",
+      "removeRefusedTitle": "A recepção está em execução",
+      "removeRefused": "A recepção {name} está em execução ou iniciando. Pare-a no Gerenciador de Pipelines e depois remova.",
+      "newTitle": "Nova recepção",
+      "formTitle": "Recepção {name}",
+      "done": "Concluído",
+      "appliesAfterRestart": "As recepções são lidas quando a estação inicia: uma alteração salva vale após a próxima reinicialização.",
+      "nameHelp": "Letras minúsculas, dígitos e hífens, até {maximum} caracteres. Identifica a recepção no Gerenciador de Pipelines.",
+      "plugin": "Plugin",
+      "pluginHelp": "O decodificador de protocolo que processa o sinal.",
+      "choosePlugin": "Escolha um plugin",
+      "pluginUnavailable": "{name} ({state})",
+      "notInstalled": "{name} (indisponível)",
+      "pipeline": "Pipeline",
+      "pipelineHelp": "Uma das cadeias de processamento que o plugin oferece.",
+      "choosePipeline": "Escolha um pipeline",
+      "sourceHelp": "Um receptor configurado, ou um arquivo IQ bruto declarado para reprodução.",
+      "chooseSource": "Escolha uma fonte",
+      "receivers": "Receptores",
+      "playbackFiles": "Arquivos de reprodução",
+      "deviceOption": "{name} · {id} · {state}",
+      "notDeclared": "{name} (não declarado)",
+      "deviceState": {
+        "free": "livre",
+        "owned": "em uso",
+        "error": "erro",
+        "disconnected": "não detectado"
+      },
+      "satelliteHelp": "Só aparecem os satélites que o plugin suporta. Opcional.",
+      "noSupportedSatellite": "O plugin não lista satélites que suporta.",
+      "noSatellite": "nenhum",
+      "autostartHelp": "Inicia a recepção quando o aplicativo inicia.",
+      "parameters": "Parâmetros",
+      "noParameters": "Este pipeline não tem parâmetro a definir.",
+      "parametersUnknownTitle": "Os parâmetros do estágio {stage} não são conhecidos",
+      "parametersUnknown": "O aplicativo não tem a descrição do que este estágio aceita, então seus parâmetros não podem ser editados aqui. Valem os padrões."
     }
   },
   "configLabel": {
@@ -396,7 +461,7 @@
       "frequencyOverrides": "Substitui a frequência verificada de uma transmissão de um perfil. Mostrada como substituição, nunca como dado verificado."
     },
     "pipelines": {
-      "instances": "Instâncias de pipeline em JSON, por nome da instância: plugin, pipeline, fonte (um dispositivo ou um arquivo IQ bruto), satélite, parâmetros e início automático. Lidas na inicialização."
+      "instances": "Recepções da estação: cada uma indica um plugin e um pipeline, o que a alimenta (um receptor ou um arquivo IQ bruto), o satélite, os parâmetros dos estágios e se inicia com o aplicativo. Lidas na inicialização."
     },
     "plugins": {
       "goesHritStoreLritFiles": "Armazena, como recebidos, os arquivos LRIT que nenhum tratador decodifica (imagens, DCS e outros arquivos). Desligado, eles são contados e não são gravados. Vale quando uma instância de pipeline é iniciada."
@@ -574,7 +639,7 @@
     "listLabel": "Instâncias de pipeline",
     "open": "Mostrar detalhes da instância {name}",
     "emptyTitle": "Nenhuma instância de pipeline está configurada",
-    "emptyText": "As instâncias são declaradas na configuração, em pipelines.instances no satwebreceiver.json. Nada é listado como exemplo.",
+    "emptyText": "Use Nova recepção para declarar uma: ela fica em pipelines.instances no satwebreceiver.json. Nada é listado como exemplo.",
     "chain": "{plugin} / {pipeline}",
     "source": "Fonte",
     "satellite": "Satélite",
@@ -637,7 +702,10 @@
       "notImplemented": "Este pipeline não está implementado.",
       "unsupported": "Este pipeline não é suportado por este hardware ou plataforma.",
       "buildFailed": "O pipeline não pôde ser construído a partir de sua definição."
-    }
+    },
+    "newReception": "Nova recepção",
+    "resetToDefault": "Restaurar padrão",
+    "resetParameter": "Restaurar o padrão de {name}"
   },
   "stage": {
     "goes-hrit": {

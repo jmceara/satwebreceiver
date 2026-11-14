@@ -217,7 +217,13 @@ struct Stage {
     kind: String,
     inputs: Vec<Port>,
     outputs: Vec<Port>,
+    /// What an instance accepts for this stage (descriptor of each parameter); `null` when the
+    /// application has no stage factory of this kind, so the parameters are not known.
+    parameters: Option<Vec<Parameter>>,
 }
+
+/// The descriptors of the parameters of a stage kind, when the application knows them.
+type Parameters<'a> = &'a dyn Fn(&str) -> Option<Vec<Parameter>>;
 
 /// `source`, `sink` or `<stage>.<port>`.
 fn endpoint(endpoint: &Endpoint) -> String {
@@ -250,8 +256,8 @@ struct Pipeline {
     links: Vec<Link>,
 }
 
-impl From<&PipelineDescriptor> for Pipeline {
-    fn from(pipeline: &PipelineDescriptor) -> Self {
+impl Pipeline {
+    fn new(pipeline: &PipelineDescriptor, parameters: Parameters<'_>) -> Self {
         Self {
             id: pipeline.id.clone(),
             name: pipeline.name.clone(),
@@ -265,6 +271,7 @@ impl From<&PipelineDescriptor> for Pipeline {
                     kind: s.kind.clone(),
                     inputs: s.inputs.iter().map(Port::from).collect(),
                     outputs: s.outputs.iter().map(Port::from).collect(),
+                    parameters: parameters(&s.kind),
                 })
                 .collect(),
             links: pipeline
@@ -337,8 +344,8 @@ struct Metadata {
     compatibility: CompatibilityBody,
 }
 
-impl From<&PluginInfo> for Metadata {
-    fn from(info: &PluginInfo) -> Self {
+impl Metadata {
+    fn new(info: &PluginInfo, parameters: Parameters<'_>) -> Self {
         Self {
             id: info.id.clone(),
             name: info.name.clone(),
@@ -356,7 +363,7 @@ impl From<&PluginInfo> for Metadata {
             available_pipelines: info
                 .available_pipelines
                 .iter()
-                .map(Pipeline::from)
+                .map(|pipeline| Pipeline::new(pipeline, parameters))
                 .collect(),
             output_formats: info.output_formats.clone(),
             dependencies: info
@@ -394,9 +401,16 @@ pub(crate) async fn detail(
     let entry = registry
         .get(&id)
         .ok_or_else(|| ApiFailure::from(swr_plugin::unknown_plugin()))?;
+    // The stage factories live with the instance manager; without one no stage is known.
+    let manager = context.pipelines();
+    let parameters = |kind: &str| -> Option<Vec<Parameter>> {
+        manager?
+            .stage_parameters(kind)
+            .map(|list| list.iter().map(Parameter::from).collect())
+    };
     let body = DetailBody {
         summary: summary(registry, entry),
-        metadata: entry.info().map(Metadata::from),
+        metadata: entry.info().map(|info| Metadata::new(info, &parameters)),
     };
     Ok(json_response(StatusCode::OK, &body))
 }

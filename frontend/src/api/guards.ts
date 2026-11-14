@@ -625,7 +625,9 @@ function isPluginStage(value: unknown): value is PluginStage {
     isText(value['id']) &&
     isText(value['kind']) &&
     isPluginPorts(value['inputs']) &&
-    isPluginPorts(value['outputs'])
+    isPluginPorts(value['outputs']) &&
+    (value['parameters'] === null ||
+      (Array.isArray(value['parameters']) && value['parameters'].every(isPluginParameter)))
   );
 }
 

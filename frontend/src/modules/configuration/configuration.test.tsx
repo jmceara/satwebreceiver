@@ -130,6 +130,9 @@ function harness(options: {
     rescanSdrDevices: () => Promise.reject(new Error('the SDR devices are not read by this test')),
     getSdrCapabilities: () => Promise.reject(new Error('the SDR devices are not read by this test')),
     probeSdrDevice: () => Promise.reject(new Error('the SDR devices are not read by this test')),
+    getPlugins: () => Promise.reject(new Error('the plugins are not read by this test')),
+    getPlugin: () => Promise.reject(new Error('the plugins are not read by this test')),
+    getPipelines: () => Promise.reject(new Error('the pipelines are not read by this test')),
   };
   return { api, save, validate, restart, platform };
 }
@@ -209,23 +212,32 @@ describe('the field model', () => {
     expect(fromDraft(devices, incomplete)).toEqual({ ok: false, problems: [{ row: null, reason: 'incompleteDevice' }] });
   });
 
-  it('keeps the raw playback files on the JSON text when the server sent no entry metadata', () => {
+  it('does not offer a text control for the playback files when the server sent no entry metadata', () => {
     const files = field('sdr.playbackFiles', { type: 'sdrPlaybackFiles' }, { default: {}, restartRequired: true });
     const entries = { 'a.raw': { path: 'playback/a.raw', format: 'cs16', sampleRate: 2048000, frequencyHz: 137100000 } };
-    expect(editorOf(files)).toBe('fallback');
-    expect(toDraft(files, entries)).toBe(JSON.stringify(entries, null, 2));
-    expect(toDraft(files, undefined)).toBe('{}');
-    expect(fromDraft(files, JSON.stringify(entries))).toEqual({ ok: true, value: entries });
-    expect(fromDraft(files, '[1]')).toEqual({ ok: false, problems: [{ row: null, reason: 'badJson' }] });
+    expect(editorOf(files)).toBe('unavailable');
+    // The stored value is kept as it is; nothing typed can replace it.
+    expect(toDraft(files, entries)).toEqual(entries);
+    expect(fromDraft(files, entries)).toEqual({ ok: true, value: entries });
   });
 
-  it('edits the pipeline instances as a JSON object', () => {
+  it('edits the pipeline instances as rows of a form, not as JSON', () => {
     const instances = field('pipelines.instances', { type: 'pipelineInstances' }, { default: {}, restartRequired: true });
-    const entries = { main: { plugin: 'catalog', pipeline: 'catalog-chain', source: { file: 'a.raw' }, autostart: true } };
-    expect(toDraft(instances, entries)).toBe(JSON.stringify(entries, null, 2));
-    expect(toDraft(instances, undefined)).toBe('{}');
-    expect(fromDraft(instances, JSON.stringify(entries))).toEqual({ ok: true, value: entries });
-    expect(fromDraft(instances, '[1]')).toEqual({ ok: false, problems: [{ row: null, reason: 'badJson' }] });
+    const entries = {
+      main: {
+        plugin: 'catalog',
+        pipeline: 'catalog-chain',
+        source: { file: 'a.raw' },
+        satellite: null,
+        parameters: {},
+        autostart: true,
+      },
+    };
+    expect(editorOf(instances)).toBe('pipelineInstances');
+    const rows = toDraft(instances, entries);
+    expect(Array.isArray(rows)).toBe(true);
+    expect(fromDraft(instances, rows)).toEqual({ ok: true, value: entries });
+    expect(toDraft(instances, undefined)).toEqual([]);
   });
 
   it('compares plain JSON values', () => {

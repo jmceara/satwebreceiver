@@ -157,7 +157,7 @@ describe('the Plugin Manager screen', () => {
     expect(screen.getByText('Any supported platform')).toBeInTheDocument();
     expect(screen.getByText('No other plugin needed')).toBeInTheDocument();
     expect(screen.getByText('Not validated on any platform yet')).toBeInTheDocument();
-    expect(screen.getByText('plugin 1.0 · pipeline 1 · stage 1.3')).toBeInTheDocument();
+    expect(screen.getByText('plugin 1.0 · pipeline 1 · stage 1.5')).toBeInTheDocument();
     const table = screen.getByRole('table');
     expect(within(table).getByText('symbol_rate')).toBeInTheDocument();
     expect(within(table).getByText('Number from 1,000 to 1,000,000')).toBeInTheDocument();
