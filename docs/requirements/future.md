@@ -9,7 +9,7 @@ advance; each one enters the roadmap by decision of the project owner.
 - Geospatial processing; map overlay.
 - Advanced temporal animations (uniform enhancement chain, reprojected or overlaid frames) and
   temporal comparison. The basic loop of a product over a day and its export are no longer future:
-  they are planned for 0.3 and 0.6 (tasks 207, 208; owner decision of 2026-11-14).
+  they are planned for 0.3 and 0.6 (tasks 221, 222; owner decision of 2026-11-14).
 - Derived weather products.
 - Data export; integration with external tools.
 - Public API for third-party applications.

@@ -1,6 +1,6 @@
 # ADR-006 — Persistence: JSON, SQLite and files
 
-- **Status:** Accepted — amended by [ADR-018](ADR-018-image-storage-tiers-and-reduced-fidelity-archival.md)
+- **Status:** Accepted — amended by [ADR-021](ADR-021-image-storage-tiers-and-reduced-fidelity-archival.md)
   (lossless compaction and opt-in reduced-fidelity archival of originals)
 - **Date:** 2026-11-10
 
@@ -22,7 +22,7 @@ accumulates queryable metadata, histories and indexes, as well as large files (i
   configuration file; credentials use their own storage with hashing and restricted permissions
   ([../../security/baseline.md](../../security/baseline.md)).
 - Received originals are never modified, except by lossless compaction or by an enabled
-  reduced-fidelity archival policy (ADR-018); enhancement operations produce derived versions with
+  reduced-fidelity archival policy (ADR-021); enhancement operations produce derived versions with
   the parameters recorded. Nothing received is deleted without an explicit, configured retention policy.
 
 ## Consequences

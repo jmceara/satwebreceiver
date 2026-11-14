@@ -11,7 +11,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-003](ADR-003-acquisition-processing-separation.md) | IQ acquisition separated from processing | Accepted |
 | [ADR-004](ADR-004-technology-stack.md) | Technology stack | Accepted |
 | [ADR-005](ADR-005-frontend-visual-identity.md) | Visual identity ported from the reference theme | Accepted |
-| [ADR-006](ADR-006-persistence.md) | JSON for configuration, SQLite for metadata, files for products | Accepted — amended by ADR-018 |
+| [ADR-006](ADR-006-persistence.md) | JSON for configuration, SQLite for metadata, files for products | Accepted — amended by ADR-021 |
 | [ADR-007](ADR-007-project-license.md) | Main license GPL-3.0-or-later | Accepted |
 | [ADR-008](ADR-008-documentation-and-task-governance.md) | Modular documentation and one file per task | Accepted |
 | [ADR-009](ADR-009-sdr-hal-native-drivers.md) | SDR-HAL with native drivers; SoapySDR optional | Proposed — confirm with tests (task 045) |
@@ -23,7 +23,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-015](ADR-015-credential-storage.md) | Credentials in a dedicated SQLite database with owner-only permissions | Accepted |
 | [ADR-016](ADR-016-lan-access-before-authentication.md) | Explicit opt-in for LAN access before authentication exists (ends at M4) | Accepted |
 | [ADR-017](ADR-017-pipeline-topology-and-contract-placement.md) | Pipelines: acyclic graph fed by one source, linear chains in contract v1; contract placement | Accepted |
-| [ADR-018](ADR-018-image-storage-tiers-and-reduced-fidelity-archival.md) | Image storage tiers: received, display, lossless compaction and opt-in reduced-fidelity archival | Accepted |
+| [ADR-021](ADR-021-image-storage-tiers-and-reduced-fidelity-archival.md) | Image storage tiers: received, display, lossless compaction and opt-in reduced-fidelity archival | Accepted |
 
 ## How to create an ADR
 

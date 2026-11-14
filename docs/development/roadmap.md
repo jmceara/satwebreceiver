@@ -12,8 +12,8 @@ from ../../tasks/INDEX.md.
 Batches `L001`–`L142` are the original sequence. Batches `L143`–`L165` were added for features that
 had no batch of their own; they are listed under "Additional batches" in their phase. Batches
 `L166`–`L185` are the post-1.0 epics of Phase 16. Batches `L186`–`L192` are unused (tasks 196–202
-belong to existing batches). Batches `L193`–`L204` were added by the image management plan
-revision (task 203, owner decision of 2026-11-14) and are listed under "Additional batches".
+belong to existing batches). Batches `L198`–`L209` were added by the image management plan
+revision (task 217, owner decision of 2026-11-14) and are listed under "Additional batches".
 
 Model categories: **E** economy, **I** intermediate, **A** advanced; each task names the Claude model
 and effort ([ADR-011](../architecture/decisions/ADR-011-claude-model-recommendation.md)).
@@ -88,7 +88,7 @@ Dashboard SDR block.
 
 L037 FFT engine · L038 Spectrum API · L039 Spectrum Analyzer · L040 Waterfall · L041 Peak Hold ·
 L042 Average · L043 Markers · L044 Gain adjustment through the interface · L045 Quality indicators.
-**Additional batches:** L204 Constellation view.
+**Additional batches:** L209 Constellation view.
 **Outcome:** real visualization of the SDR signal in real time.
 
 ### Phase 6 — IQ acquisition and processing · A · very high
@@ -123,10 +123,10 @@ L077 Storage Manager · L078 Image index · L079 Image Gallery · L080 Image Vie
 navigation · L082 Filters and organization · L083 Metadata · L084 Display of incomplete images ·
 L085 Export.
 **Additional batches:** L160 Reception History · L161 Retention policies · L162 Image comparison ·
-L193 Image management plan revision · L194 Product catalog and channel descriptions · L195 Image
-renditions and zoom tiles · L196 Latest images overview · L197 Image animation playback · L199
-Lossless storage compaction · L201 Touch interaction and installable web app · L202 Reception
-quality history store · L203 Reception quality screen.
+L198 Image management plan revision · L199 Product catalog and channel descriptions · L200 Image
+renditions and zoom tiles · L201 Latest images overview · L202 Image animation playback · L204
+Lossless storage compaction · L206 Touch interaction and installable web app · L207 Reception
+quality history store · L208 Reception quality screen.
 **Outcome:** functional gallery of meteorological images, searchable and animated, on desktop and
 phone; reception quality over time.
 
@@ -135,7 +135,7 @@ phone; reception quality over time.
 L086 Basic adjustments · L087 Brightness and contrast · L088 Gamma · L089 Histogram Equalization ·
 L090 CLAHE · L091 Sharpen · L092 Noise Reduction · L093 LUT · L094 RGB Composition · L095 False
 Color · L096 Processing history.
-**Additional batches:** L198 Animation export · L200 Reduced-fidelity archival.
+**Additional batches:** L203 Animation export · L205 Reduced-fidelity archival.
 **Outcome:** image processing and enhancement tools.
 
 ### Phase 11 — Antenna Alignment · A · high

@@ -15,8 +15,8 @@ space.
 - Configurable retention policies.
 - Received files are never deleted without an explicit, configured policy.
 - Besides deletion, a policy can compact old images losslessly or reduce their fidelity after a
-  configurable age (owner decision of 2026-11-14; tasks 209 and 210,
-  [ADR-018](../architecture/decisions/ADR-018-image-storage-tiers-and-reduced-fidelity-archival.md)).
+  configurable age (owner decision of 2026-11-14; tasks 223 and 224,
+  [ADR-021](../architecture/decisions/ADR-021-image-storage-tiers-and-reduced-fidelity-archival.md)).
   Both follow the retention rules: disabled by default, preview before enabling, audit of every
   file changed.
 

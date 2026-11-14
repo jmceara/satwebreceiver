@@ -23,7 +23,7 @@ of incomplete files, when possible.
 
 ## Every channel of the broadcast
 
-Owner decision of 2026-11-14 (task 203): the station receives **everything** the broadcast carries.
+Owner decision of 2026-11-14 (task 217): the station receives **everything** the broadcast carries.
 Every virtual channel of the HRIT stream (imagery of every band and region, relays of other
 satellites, Level 2 products, graphics, EMWIN, administrative text, DCS) ends as a stored product,
 decoded when the format is known and stored as received otherwise; a virtual channel the decoder
