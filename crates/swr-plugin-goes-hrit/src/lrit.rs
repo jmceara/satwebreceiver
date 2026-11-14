@@ -188,11 +188,13 @@ pub struct ReconstructedFile {
     /// File counter of its transport header.
     pub file_counter: u16,
     /// The file as transmitted (header records then data field), unmodified; when an incomplete
-    /// file is recovered, the fill is inserted where packets are missing and listed in `filled`.
+    /// uncompressed file is recovered, the fill is inserted where packets are missing and listed
+    /// in `filled`. A compressed file keeps its received data here, without fill.
     pub bytes: Vec<u8>,
-    /// The decompressed data field, when the file is compressed and was decompressed; `None`
-    /// otherwise (an uncompressed data field is in `bytes`). Rice decompression is not
-    /// implemented yet (task 202): a compressed file keeps `None` and `compressed` is true.
+    /// The decompressed copy of a Rice-compressed file (task 202): the header records, unchanged
+    /// but for the primary header's data field length (LRIT-FILE-04), then the decompressed data
+    /// field, with the fill of a recovered file. `None` for an uncompressed file and for a
+    /// compressed one that is not decompressed (`compressed` true).
     pub decompressed: Option<Vec<u8>>,
     /// The data field is compressed.
     pub compressed: bool,
@@ -204,7 +206,7 @@ pub struct ReconstructedFile {
     pub complete: bool,
     /// Where packets are missing (offsets in the received data, before any fill).
     pub missing: Vec<MissingPart>,
-    /// Octet ranges of `bytes` that are fill, not received data.
+    /// Octet ranges of [`Self::content`] that are fill, not received data.
     pub filled: Vec<Range<usize>>,
     /// Stream time of the first and last packets, when known.
     pub first_time: Option<Duration>,
@@ -230,6 +232,12 @@ impl ReconstructedFile {
             .and_then(|h| self.bytes.get(h.len()..))
             .unwrap_or(&[])
     }
+
+    /// The file a product is made from: the decompressed copy when there is one, else `bytes`.
+    #[must_use]
+    pub fn content(&self) -> &[u8] {
+        self.decompressed.as_deref().unwrap_or(&self.bytes)
+    }
 }
 
 /// Octet value of the fill of a recovered file (zero, black in an image).
@@ -246,10 +254,11 @@ pub enum Recovery {
     Discarded(&'static str),
 }
 
-/// The recovery rule (`docs/modules/swr-plugin-goes-hrit.md#file-reconstruction`): an incomplete
+/// The recovery rule of uncompressed files (`docs/modules/swr-plugin-goes-hrit.md#file-reconstruction`;
+/// Rice-compressed images follow [`crate::decompression::decompress`]): an incomplete
 /// file is recovered only when `fill_missing` is on, its headers parse, it is an uncompressed image
 /// (file type 0, image structure present, compression flag 0) — a text, EMWIN or DCS file with a
-/// hole is useless and a compressed one needs its packets decompressed first — and the size of each
+/// hole is useless and a compressed one is recovered after decompression or not at all — and the size of each
 /// missing part is determined: the data field length of the primary header gives the total; one
 /// missing part takes all of it; several take `packets × segment size` each when every received
 /// segment but the first and last has the same size and the sum matches. Otherwise it is

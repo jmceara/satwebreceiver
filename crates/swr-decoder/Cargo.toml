@@ -11,12 +11,18 @@ publish.workspace = true
 
 # swr-core only so far (docs/architecture/modules.md allows core and dsp); enforced by
 # crates/app/tests/dependency_direction.rs.
+[features]
+# The test-only Rice encoder (`rice::testing`); never enabled in the binary.
+test-support = []
+
 [dependencies]
 swr-core.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+# The test-only Rice encoder in the integration tests.
+swr-decoder = { path = ".", features = ["test-support"] }
 
 [[bench]]
 name = "sync"

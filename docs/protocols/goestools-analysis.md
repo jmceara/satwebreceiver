@@ -264,7 +264,7 @@ Goestools output (task 086), with no line of code copied.
 | VCDU demultiplexing, M_PDU, CRC-16 | Reimplement in Rust | Parsing code must be memory-safe and fuzzed (testing policy). **Applied by tasks 081 and 082**: the 44 files of the reference recording byte for byte | None | `swr-decoder` | 081, 082 |
 | Transport and session PDU assembly | Reimplement in Rust | Same; adds the incomplete-file recovery as an option (SatDump's `fill_missing`). **Applied by task 083** (option `fill_missing`, off by default) | None | `swr-decoder` | 082, 083 |
 | LRIT header parsing (types 0–7, 128–132) | Reimplement in Rust | Parser of over-the-air data: safe and fuzzed. **Applied by task 083** (types 0–7 in `swr-decoder`, 128–132 in the plugin) | None | `swr-plugin-goes-hrit` (LRIT layer) | 083 |
-| Rice decompression (CCSDS 121.0) | Integrate through a native library | libaec is the reference implementation (BSD-2-Clause), maintained by DKRZ, builds on the three targets; a Rust reimplementation is the later replacement once a test corpus from task 077 proves bit-exact output. **Not applied by task 083**: the binding found (`libaec-sys` 0.1.3) builds libaec with CMake (absent from the development computer) and generates its bindings with bindgen (libclang), and the reference data has no compressed image to validate any implementation (task 200); the decision is reviewed and applied by task 202 | libaec notice in the third-party inventory when adopted | `swr-plugin-goes-hrit` | 083 |
+| Rice decompression (CCSDS 121.0) | Reimplement in Rust | Originally "integrate libaec through a native library" (BSD-2-Clause, the reference implementation), with a Rust replacement once a corpus proved bit-exact output. Task 083 could not apply it: the binding found (`libaec-sys` 0.1.3) needs CMake and bindgen (libclang) on every build machine, and there was no compressed image. **Changed and applied by task 202** ([ADR-020](../architecture/decisions/ADR-020-rice-decoder-reimplementation.md)): decoder written from CCSDS 121.0 in `swr-decoder`, the GOES parameters in the plugin; bit-exact with goeslrit on the 34 decompressed files of task 200 (190 images decompressed, no failure) | None (no library, no copied code) | `swr-decoder` (decoder), `swr-plugin-goes-hrit` (parameters, recovery) | 202 |
 | GOES-R image assembly (segments, products, regions, channels) | Reimplement in Rust | Business logic of the product model; driven by the satellite profiles (task 167) | None | `swr-plugin-goes-hrit`, `swr-image` | 085 |
 | Radiometry, LUT, gradients, false color | Reimplement in Rust | Image operations on 8/10-bit data; no OpenCV | None | `swr-image-proc` | 085 (enhancement later: M6) |
 | Map overlays (PROJ) | Replace with a technically superior alternative | GEOS projection is a closed formula; first implementation computes it in Rust without PROJ; PROJ (MIT) only if other projections are needed later | None | `swr-image-proc` | deferred (M6) |
@@ -288,7 +288,7 @@ allow a port with its notice, so the decision is technical, not legal.
 | Dependency (Goestools) | Purpose | License | Linux ARM64 | Linux x86_64 | Windows x86_64 | SatWebReceiver |
 |---|---|---|---|---|---|---|
 | libcorrect (fork `pietern/libcorrect`) | Viterbi, Reed-Solomon | BSD-3-Clause | Builds from source (Goestools submodule) | Same | Not verified (CMake; MSVC untested) | Not used: task 080 implemented both in Rust; fallback only if the Raspberry Pi 3 budget is missed (task 132) |
-| libaec | Rice decompression | BSD-2-Clause | Distribution package `libaec-dev` | Same | Builds with CMake (not verified here) | Candidate for task 083, adopted only after its evaluation |
+| libaec | Rice decompression | BSD-2-Clause | Distribution package `libaec-dev` | Same | Builds with CMake (not verified here) | Not used: task 202 implemented the decoder in Rust ([ADR-020](../architecture/decisions/ADR-020-rice-decoder-reimplementation.md)) |
 | nanomsg | Inter-process sockets | MIT | Package | Package | Not verified | Not used |
 | tinytoml | TOML configuration | BSD-2-Clause | Header-only | Header-only | Header-only | Not used |
 | nlohmann/json 3.2.0 | JSON | MIT | Header-only | Header-only | Header-only | Not used (serde) |
@@ -330,8 +330,8 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | `benchmark` and `packetdump` tools | Planned differently — benches per DSP block (tasks 047–063) and packet tests (081) |
 | VCID demultiplexing and filter (`goeslrit`, `goespackets`) | Planned — 081 |
 | Transport/session PDU assembly with CRC (`goeslrit`) | Planned — 082, 083 |
-| Rice decompression (`goeslrit`) | Planned — 083 |
-| Recovery of incomplete line-by-line images (`goeslrit`) | Planned — 083 (option, like SatDump `fill_missing`) |
+| Rice decompression (`goeslrit`) | Done — 202 (bit-exact with goeslrit on the reference images of task 200) |
+| Recovery of incomplete line-by-line images (`goeslrit`) | Done — 083 (uncompressed), 202 (Rice-compressed: lost and undecodable packets become lines of fill); option `fill_missing`, like SatDump |
 | Product selection: images, messages, text, DCS, EMWIN (`goeslrit`) | Partly done — 168 (`plugins.goesHritStoreLritFiles` keeps or drops the files with no handler); selection per kind not implemented |
 | Raw `.lrit` file output (`goeslrit`) | Planned — 083 (optional, needed by task 086 comparisons) |
 | Dry run (`goeslrit`) | Not applicable — configuration validation (028) covers it |

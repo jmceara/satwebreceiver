@@ -117,7 +117,8 @@ octet is implementation only (open item O9; the document is internally inconsist
 **Type 131 — Rice compression** (S2 Figure 6; confirmed): `header_type` 131, `header_length` 7,
 `flags` (2 octets, bitwise or of the values of S2's Table 19), `pixels_per_block` (1 octet),
 `scan_lines_per_packet` (1 octet). Defaults when the record is absent (S2): `flags` 49 (0x31),
-`pixels_per_block` 16, `scan_lines_per_packet` 1.
+`pixels_per_block` 16, `scan_lines_per_packet` 1. Observed on every ABI image of the capture of
+2026-11-14 (task 200, 190 files): `flags` 177 (0xB1), `pixels_per_block` 32, `scan_lines_per_packet` 1.
 
 ## Segmentation
 
@@ -138,6 +139,9 @@ octet is implementation only (open item O9; the document is internally inconsist
 | LRIT-CMP-03 | Rice decoding parameters: block size = `pixels_per_block`; pixel width = `bits_per_pixel` of the image structure record; the scan-line length is `columns`; `scan_lines_per_packet` lines per packet; option bits from `flags` | S2 | confirmed (parameters); the mapping of `flags` bits to coding options is [open item O11](#divergences-and-open-items) |
 | LRIT-CMP-04 | Goestools decompresses with libaec in the CCSDS 121.0 `szip` interface using the record's flags; SatDump uses 16 pixels per block with MSB/NN/K13/RAW options | S4, S5 | implementation only |
 | LRIT-CMP-05 | Non-image files (text, GTS) are not compressed; their data field is the plain message | S1 §4.2.3.2–3 | confirmed |
+| LRIT-CMP-06 | Without a Rice record, a Rice-compressed image uses `flags` 49, `pixels_per_block` 16 and `scan_lines_per_packet` 1 | S2 | confirmed |
+| LRIT-CMP-07 | The NOAA header's `noaa_specific_compression` names the coding of a compressed image: 1 for Rice (every ABI image of task 200); 5 for the NWS images (product id 6), whose data field is a GIF file (`GIF8…`) with the image structure's compression flag 1 and no Rice record. Only Rice is decompressed; the others are delivered as received | S4 enumeration; recording of task 200 | implementation only (values observed) |
+| LRIT-CMP-08 | `szip` convention of the coded packet data: each scan line is one reference sample interval, padded to whole blocks (the padding samples are decoded and dropped); lines follow each other without octet alignment; the last octet of a packet is padded with zero bits | S4 (libaec `SZ_BufftoBuffDecompress`) | implementation only; confirmed bit-exact on 34 goeslrit files of task 200 (columns 500 and 5 424, neither a multiple of 32) |
 
 ## Classification, names and times
 
@@ -184,7 +188,7 @@ format is not in this table.
 | O8 | Header type 130 (header structure record) layout | not obtained | skipped by S4 | keep as unknown record | 083 |
 | O9 | Time-stamp record: leading octet before the 6 octets of time | S1 Table 4-8 gives 7 octets and `header_length` 10; appendix B.4 describes 6 octets with the preamble not transmitted | S4 reads 7 octets | parse the leading octet as a preamble and read days/ms after it; verify on a recording | 083 |
 | O10 | First `segment_number` value (0 or 1) | not obtained | S4 | determine on the recordings of task 077 | 085 |
-| O11 | Meaning of the `flags` bits of the Rice record (S2 Table 19 was not legible in the copy obtained) | S2 Table 19 | libaec flags in S4; defaults 49 | use the defaults and the libaec mapping of S4 until the table is recovered | 083 |
+| O11 | Meaning of the `flags` bits of the Rice record (S2 Table 19 was not legible in the copy obtained) | S2 Table 19 | libaec `szip` flags in S4: 1 allow K13, 2 chip, 4 entropy coding, 8 LSB, 16 MSB, 32 nearest-neighbour preprocessing, 128 raw; libaec applies only 16 (MSB) and 32 (preprocessing); defaults 49 | the libaec mapping (task 202): 32 → unit-delay preprocessing, 16 → most significant octet first, the other bits ignored; bit-exact with Goestools on the 34 reference files of task 200 (flags 177). The official table is still not recovered | 202 |
 | O12 | Complete list of `product_id`, `product_sub_id` and `parameter` values | NOAA GOES-R product documentation not obtained | partial in S4 | per-satellite profile data (task 167); the parser reports unknown values, it does not drop the file | 167, 085, 169 |
 
 Open items O1–O7 (physical layer, coding, virtual channels) are in

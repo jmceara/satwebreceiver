@@ -57,7 +57,7 @@ IQ (Airspy, cf32)
 [ segment CRC-16, sequence flags → transport file (10-octet transport header + file) ]   task 082/083
   │  LRIT/HRIT file (lrit.md)
   ▼
-[ Rice decompression, header parsing, products ]                          tasks 083, 084, 085, 169
+[ Rice decompression, header parsing, products ]                     tasks 083, 202, 084, 085, 169
 ```
 
 Stage boundaries (the data unit that crosses each): soft symbols → soft-bit frames (8192 bits

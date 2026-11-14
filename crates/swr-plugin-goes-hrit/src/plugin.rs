@@ -39,11 +39,11 @@ pub const VERSION: Version = Version::new(0, 1, 0);
 /// Key of the plugin parameter that keeps the LRIT files no handler processed.
 pub const STORE_LRIT_FILES: &str = "store_lrit_files";
 
-/// What the plugin does today. A product kind without a handler (images: tasks 202 and 085) is not
-/// a capability: its LRIT files are stored as received. DCS files and the kinds the classification
-/// does not name are delivered raw with their header metadata (`unhandled-<kind>`), which is not a
-/// capability either.
-pub const CAPABILITIES: [&str; 9] = [
+/// What the plugin does today. A product kind without a handler (images: task 085) is not a
+/// capability: its LRIT files are stored, Rice-compressed images decompressed (task 202). DCS files
+/// and the kinds the classification does not name are delivered raw with their header metadata
+/// (`unhandled-<kind>`), which is not a capability either.
+pub const CAPABILITIES: [&str; 10] = [
     "demodulation",
     "frame-synchronization",
     "error-correction",
@@ -53,6 +53,7 @@ pub const CAPABILITIES: [&str; 9] = [
     "emwin-products",
     "text-messages",
     "incomplete-file-recovery",
+    "rice-decompression",
 ];
 
 /// Product types the pipeline delivers: the EMWIN products, the text messages and their
@@ -251,8 +252,9 @@ impl Plugin for GoesHritPlugin {
             description: Some(
                 "Receives the HRIT/EMWIN broadcast of the GOES-R series: demodulation, frame \
                  synchronization, error correction, virtual channels, packets and LRIT/HRIT \
-                 files. EMWIN products are extracted; image, text and DCS files have no handler \
-                 yet and are stored as received."
+                 files. EMWIN products and text messages are extracted; Rice-compressed image \
+                 files are decompressed and stored as LRIT files (no image products yet); DCS \
+                 files are stored as received."
                     .to_owned(),
             ),
             protocol: Some(PROTOCOL.to_owned()),

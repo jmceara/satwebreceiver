@@ -11,6 +11,7 @@
 //! is not documented ([`unhandled`]), and the plugin metadata, its pipeline definition and its stage factories ([`plugin`], task 168),
 //! which the composition root registers.
 
+pub mod decompression;
 pub mod demod;
 pub mod emwin;
 pub mod error_correction;

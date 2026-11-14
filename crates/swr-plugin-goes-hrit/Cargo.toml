@@ -28,6 +28,8 @@ miniz_oxide.workspace = true
 # Synthetic BPSK signals (swr_dsp::demod::testing) and the conformance kit (swr_plugin::testing).
 swr-dsp = { workspace = true, features = ["test-support"] }
 swr-plugin = { workspace = true, features = ["test-support"] }
+# The test-only Rice encoder (swr_decoder::rice::testing) for synthetic compressed images.
+swr-decoder = { workspace = true, features = ["test-support"] }
 swr-plugin-goes-hrit = { path = ".", features = ["test-support"] }
 proptest.workspace = true
 

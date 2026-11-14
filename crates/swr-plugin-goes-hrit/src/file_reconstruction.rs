@@ -5,8 +5,9 @@
 //! ([`swr_decoder::transport`]), parses their headers ([`swr_decoder::lrit`] and
 //! [`crate::lrit`]), applies the recovery rule to incomplete files, classifies them and hands each
 //! one to the product handler of its kind ([`ProductHandler`]); a file of a kind without a handler
-//! is forwarded as a file unit (the LRIT file as transmitted, type `lrit-<kind>`) and counted as
-//! unhandled.
+//! is forwarded as a file unit (the LRIT file as transmitted, or its decompressed copy, type
+//! `lrit-<kind>`) and counted as unhandled. Rice-compressed images are decompressed packet by
+//! packet ([`crate::decompression`], task 202).
 //!
 //! Memory is bounded by the parameters `max_open_files` (0: from the performance profile) and
 //! `max_file_kib`. Statistics: the [`FileReport`] cell once per reporting interval and the
@@ -24,9 +25,12 @@ use swr_plugin::{
     STAGE_CONTRACT, Stage, StageCounters, StageFactory, StageInfo, Version, WellKnown,
 };
 
+use crate::decompression::{
+    Compression, Outcome as Decompression, RiceSetup, compression, decompress,
+};
 use crate::lrit::{
-    ProductHandler, RECORD_HEADER_STRUCTURE, RECORD_RICE, ReconstructedFile, Recovery, classify,
-    file_name, recovery,
+    ProductHandler, RECORD_HEADER_STRUCTURE, ReconstructedFile, Recovery, classify, file_name,
+    recovery,
 };
 use crate::protocol::{
     CRC_OCTETS, MAX_PACKET_OCTETS, PACKET_HEADER_OCTETS, TRANSPORT_HEADER_OCTETS,
@@ -70,11 +74,14 @@ pub struct FileStatus {
     pub by_kind: [u64; 5],
     /// Files delivered with no handler for their kind, per kind.
     pub unhandled: [u64; 5],
-    /// Compressed files delivered without decompression (Rice decompression: task 202).
+    /// Rice-compressed files delivered decompressed (complete or recovered).
+    pub files_decompressed: u64,
+    /// Compressed files delivered without decompression (not Rice, or parameters out of range).
     pub not_decompressed: u64,
-    /// Decompression failures.
+    /// Packets of compressed files that did not decompress.
     pub decompression_failures: u64,
-    /// Complete uncompressed files whose transport header length differs from their size.
+    /// Complete uncompressed files whose transport header length differs from their size, and
+    /// decompressed files whose data differs from the size of their image structure.
     pub length_mismatches: u64,
     /// Header records of a type this layer does not know, preserved.
     pub unknown_records: u64,
@@ -256,9 +263,72 @@ fn known_record(t: u8) -> bool {
 }
 
 impl Delivery {
-    /// One closed file: the recovery rule, the headers, the classification, then its handler or
-    /// a file unit.
+    /// One closed file: a Rice-compressed image is decompressed (its own recovery rule);
+    /// anything else goes through the recovery rule of uncompressed files.
     fn deliver(&mut self, file: &AssembledFile<'_>, output: &mut Output) {
+        if let Ok(headers) = LritHeaders::parse(file.data)
+            && let Compression::Rice(setup) = compression(&headers, self.max_file_octets)
+        {
+            self.deliver_rice(file, &headers, &setup, output);
+            return;
+        }
+        self.deliver_plain(file, output);
+    }
+
+    /// A Rice-compressed image: decompressed packet by packet, holes filled when recovery is on.
+    fn deliver_rice(
+        &mut self,
+        file: &AssembledFile<'_>,
+        headers: &LritHeaders<'_>,
+        setup: &RiceSetup,
+        output: &mut Output,
+    ) {
+        if !file.complete() && !self.fill_missing {
+            self.status.files_discarded += 1;
+            return;
+        }
+        let done = match decompress(file, headers, setup, self.fill_missing) {
+            Decompression::Done(d) => d,
+            Decompression::Discarded { failures, .. } => {
+                self.status.decompression_failures += failures;
+                self.status.files_discarded += 1;
+                return;
+            }
+        };
+        self.status.decompression_failures += done.failures;
+        self.status.files_decompressed += 1;
+        if done.file.len() - headers.len() != setup.data_octets() {
+            self.status.length_mismatches += 1;
+        }
+        self.count_unknown(headers);
+        let reconstructed = ReconstructedFile {
+            channel: file.channel,
+            apid: file.apid,
+            file_counter: file.file_counter,
+            decompressed: Some(done.file),
+            compressed: true,
+            kind: classify(headers),
+            name: file_name(Some(headers), file),
+            complete: file.complete() && done.failures == 0,
+            missing: file.missing.to_vec(),
+            filled: done.filled,
+            first_time: file.first_time,
+            last_time: file.last_time,
+            bytes: file.data.to_vec(),
+        };
+        self.hand_over(&reconstructed, output);
+    }
+
+    fn count_unknown(&mut self, headers: &LritHeaders<'_>) {
+        self.status.unknown_records += headers
+            .records()
+            .flatten()
+            .filter(|r| !known_record(r.header_type))
+            .count() as u64;
+    }
+
+    /// Any other file: the recovery rule, the headers, the classification.
+    fn deliver_plain(&mut self, file: &AssembledFile<'_>, output: &mut Output) {
         let insert = match recovery(file, self.fill_missing, self.max_file_octets) {
             Recovery::Complete => None,
             Recovery::Recovered(parts) => Some(parts),
@@ -284,15 +354,8 @@ impl Delivery {
             return;
         };
         let kind = classify(&headers);
-        let compressed = headers
-            .image_structure()
-            .is_some_and(|s| s.compression != 0)
-            || headers.find(RECORD_RICE).is_some();
-        self.status.unknown_records += headers
-            .records()
-            .flatten()
-            .filter(|r| !known_record(r.header_type))
-            .count() as u64;
+        let compressed = compression(&headers, self.max_file_octets) != Compression::None;
+        self.count_unknown(&headers);
         if compressed {
             self.status.not_decompressed += 1;
         } else if insert.is_none() && file.declared_bits != (bytes.len() as u64) * 8 {
@@ -314,6 +377,13 @@ impl Delivery {
             last_time: file.last_time,
             bytes,
         };
+        self.hand_over(&reconstructed, output);
+    }
+
+    /// Counts a delivered file and gives it to the handler of its kind, or forwards it as a file
+    /// unit (the decompressed copy when there is one).
+    fn hand_over(&mut self, reconstructed: &ReconstructedFile, output: &mut Output) {
+        let kind = reconstructed.kind;
         if reconstructed.complete {
             self.status.files_reconstructed += 1;
         } else {
@@ -321,17 +391,17 @@ impl Delivery {
         }
         self.status.by_kind[kind.index()] += 1;
         if let Some(handler) = self.handlers[kind.index()].as_mut() {
-            self.written += handler.handle(&reconstructed, output) as u64;
+            self.written += handler.handle(reconstructed, output) as u64;
             return;
         }
         self.status.unhandled[kind.index()] += 1;
-        let Ok(mut unit) = FileUnit::with_bound(reconstructed.bytes.len().max(1)) else {
+        let content = reconstructed.content();
+        let Ok(mut unit) = FileUnit::with_bound(content.len().max(1)) else {
             self.failed += 1;
             return;
         };
         let kind_name = format!("lrit-{}", kind.name());
-        if unit.set_name(&reconstructed.name, &kind_name).is_err()
-            || unit.extend(&reconstructed.bytes).is_err()
+        if unit.set_name(&reconstructed.name, &kind_name).is_err() || unit.extend(content).is_err()
         {
             self.failed += 1;
             return;

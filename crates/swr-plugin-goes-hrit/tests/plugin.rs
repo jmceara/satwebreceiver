@@ -55,14 +55,11 @@ fn every_required_item_is_declared_and_the_plugin_registers() {
     assert_eq!(info.configuration_parameters.len(), 1);
     assert_eq!(info.configuration_parameters[0].key, STORE_LRIT_FILES);
     assert_eq!(registry.by_protocol(PROTOCOL).len(), 1);
-    // A capability without a handler is not declared.
-    for absent in [
-        "image-processing",
-        "message-processing",
-        "rice-decompression",
-    ] {
+    // A capability without a handler is not declared; Rice decompression runs (task 202).
+    for absent in ["image-processing", "message-processing"] {
         assert!(!info.capabilities.iter().any(|c| c == absent));
     }
+    assert!(info.capabilities.iter().any(|c| c == "rice-decompression"));
 }
 
 #[test]

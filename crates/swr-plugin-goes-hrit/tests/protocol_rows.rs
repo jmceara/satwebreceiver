@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Every protocol constant of the parameter set cites its row of `docs/protocols/goes-hrit.md` (and
-//! those of `src/lrit.rs` and `src/emwin.rs` their rows of `lrit.md` and `emwin.md`),
+//! those of `src/lrit.rs`, `src/decompression.rs` and `src/emwin.rs` their rows of `lrit.md` and
+//! `emwin.md`),
 //! and no protocol value is written outside it (task 078 acceptance criteria).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -212,4 +213,36 @@ fn every_text_constant_cites_an_existing_row() {
         checked += 1;
     }
     assert!(checked >= 5, "{checked} items checked");
+}
+
+#[test]
+fn every_decompression_constant_cites_an_existing_row() {
+    let document =
+        std::fs::read_to_string(crate_dir().join("../../docs/protocols/lrit.md")).unwrap();
+    let source = std::fs::read_to_string(crate_dir().join("src/decompression.rs")).unwrap();
+    let lines: Vec<&str> = source.lines().collect();
+    let mut checked = 0;
+    for (index, line) in lines.iter().enumerate() {
+        if !line.starts_with("pub const ") {
+            continue;
+        }
+        let mut ids = Vec::new();
+        for above in lines[..index].iter().rev() {
+            let above = above.trim_start();
+            if above.starts_with("///") {
+                ids.extend(cited(above));
+            } else {
+                break;
+            }
+        }
+        assert!(!ids.is_empty(), "`{line}` cites no row");
+        for id in ids {
+            assert!(
+                document.contains(&format!("| {id} |")),
+                "`{line}` cites {id}, which is not a row of lrit.md"
+            );
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 6);
 }

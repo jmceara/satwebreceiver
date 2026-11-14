@@ -10,7 +10,7 @@ The channel layers shared by the protocol plugins, generic over their parameters
 protocol or holds a protocol value (the plugins pass them, each citing its source row). Delivered: frame
 synchronization (task 079), the encoders that tell what a marker looks like on the channel, error correction
 (task 080), transfer frames and virtual channels (task 081), packets (task 082), file assembly and LRIT
-headers (task 083). Module state `Not Implemented`
+headers (task 083), Rice decoding of CCSDS 121.0 (task 202, [Rice decoding](#rice-decoding)). Module state `Not Implemented`
 (`descriptor()`); its blocks run in the application inside the stages of the GOES HRIT plugin, registered by
 task 168 ([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline)).
 
@@ -217,12 +217,36 @@ or non-ASCII octet (`text`). Errors: `LritError` (`TooShort`, `NoPrimaryHeader`,
 fixed maxima, nothing panics: deterministic fuzzing in `tests/frame.rs`, `tests/packet.rs`, `tests/transport.rs`
 and the libFuzzer targets `frame_decoding`, `packet_extraction` and `lrit_file`.
 
+## Rice decoding
+
+Task 202. `src/rice.rs` (`swr_decoder::rice`): lossless Rice decoding of CCSDS 121.0, written from the standard
+([ADR-020](../architecture/decisions/ADR-020-rice-decoder-reimplementation.md)); the protocol plugin passes the
+parameters and applies its own conventions (GOES: [swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#file-reconstruction)).
+
+| Item | Meaning |
+|---|---|
+| `RiceParameters` | `bits_per_sample` (1–16), `block_size` (8, 16, 32, 64), `samples_per_line` (1–65 536), `preprocess` (unit-delay predictor and the mapping of its errors), `msb_first` (octet order of samples wider than 8 bits); `validate()`, `octets_per_sample()` (1 or 2), `octets_per_line()` |
+| `RiceDecoder::new(parameters)` | Allocates one padded line; `DecoderError::InvalidParameter` (block `rice`) out of range |
+| `decode(input, max_lines, out)` | Appends up to `max_lines` lines to `out`; stops at `max_lines`, at the end of the input, or when a line after the first starts in the last 7 bits and does not complete (the padding of the last octet); returns the lines appended. `RiceError::Truncated` (input ended inside a line) or `Invalid` (a fundamental sequence or a value beyond the sample range, a zero-block run past the end of the line); the complete lines before the error stay appended |
+| `testing::encode(parameters, lines, choice)` | Feature `test-support` only: the inverse, choosing per block the shortest option or forcing split-sample with a given `k`, second extension or no compression |
+
+Layout: a line is one reference sample interval, padded to whole blocks (padding samples decoded and dropped).
+Option identifiers of 3 bits up to 8-bit samples and 4 bits up to 16: 0 then one bit (zero-block run, or second
+extension), `k + 1` for split-sample (the fundamental sequences of the block, then the `k` low bits), all ones for
+no compression. Zero-block runs: fundamental sequence `m` gives `m + 1` blocks up to 4, 4 means "remainder of
+segment" (to the next multiple of 64 blocks or the end of the line), `m` blocks from 5. With preprocessing, the
+reference sample (raw) follows the identifier (and the extension bit) in the first block of each line.
+
+**Untrusted input.** The decoder never reads or writes outside its line, never appends more than `max_lines`
+lines, and refuses any value outside the sample range: property tests in `tests/rice.rs` and the libFuzzer target
+`rice` ([testing.md](../development/testing.md#rust-test-conventions)).
+
 ## Errors
 
 `ERROR_CODES`: `decoder.invalid_parameter` (`invalid_input`): a parameter of a block outside its range, or an
 input whose length the block refuses; carries the block (`frame_sync`, `convolutional_code`, `viterbi`,
-`pn_sequence`, `reed_solomon`, `correction`, `frame_demux`, `packet_extractor`, `file_assembler`) and parameter
-names. Malformed frames, packets and files are not errors but counted results (rejections, `LritError`). An uncorrectable codeword is not an error but
+`pn_sequence`, `reed_solomon`, `correction`, `frame_demux`, `packet_extractor`, `file_assembler`, `rice`) and
+parameter names. Malformed frames, packets and files are not errors but counted results (rejections, `LritError`). An uncorrectable codeword is not an error but
 a result (`Uncorrectable`, `valid = false`).
 
 ## Tests
@@ -259,3 +283,12 @@ superseded files, orphans, timeout, eviction, flush, sizes refused; LRIT records
 lengths; deterministic fuzzing); `tests/allocation.rs` (demultiplexing and packet extraction allocate nothing
 after the first frame of each channel, a lost frame included); `src/packet.rs` (CRC-16 of `123456789` is
 `29B1`). The GOES-R HRIT vectors are in [swr-plugin-goes-hrit](swr-plugin-goes-hrit.md#frame-synchronization).
+Rice decoding (task 202): `tests/rice.rs` (round trips through the test-only encoder for every option —
+zero-block runs with and without "remainder of segment", second extension, split-sample with every `k`, no
+compression — with and without preprocessing, block sizes 8–64, sample widths 1–16, lines padded or not, both
+octet orders; the GOES image parameters, line by line as transmitted; stopping at `max_lines` and at the final
+padding; a cut stream keeps its complete lines; invalid runs and sequences refused; parameters out of range;
+property tests: random samples round-trip, hostile streams never panic or exceed `max_lines`); `src/rice.rs` (the
+inverse mapping for every pair of 8-bit samples, the second-extension table). The bit-exact comparison with
+Goestools is in `crates/app/tests/goes_hrit_transport.rs`
+([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#file-reconstruction)).

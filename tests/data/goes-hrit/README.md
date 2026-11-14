@@ -24,10 +24,10 @@ stay under `<set>/external/` (ignored by Git) or `$SWR_REFERENCE_DATA/<set>/exte
 | [goes19-hrit-vcdu-corrupted](goes19-hrit-vcdu-corrupted/manifest.json) | Error case (derived) | error-case | 8 KB | 3 006 932 B | 081, 082, 083 |
 | [goes19-hrit-vcdu-dropped](goes19-hrit-vcdu-dropped/manifest.json) | Error case (derived) | error-case | 8 KB | 2 996 228 B | 081, 082, 083 |
 | [goes19-hrit-vcdu-truncated](goes19-hrit-vcdu-truncated/manifest.json) | Incomplete transmission (derived) | incomplete | 8 KB | 1 516 400 B | 082, 083 |
-| [goes19-hrit-vcdu-long](goes19-hrit-vcdu-long/manifest.json) | Known packets: 40-minute VCDU capture, 15 virtual channels | nominal | 12 KB | 121 117 544 B | 081, 082, 083, 085, 200, 210 |
-| [goes19-hrit-image-mesoscale](goes19-hrit-image-mesoscale/manifest.json) | Reconstructed images: mesoscale 1, channels 7 and 13 (LRIT files and JPEG) | nominal | 660 KB | — | 085, 200 |
-| [goes19-hrit-image-fulldisk](goes19-hrit-image-fulldisk/manifest.json) | Reconstructed images: GOES-19 full disk channel 13 (16 segments) | nominal | 8 KB | 29 503 968 B | 085, 200 |
-| [goes18-hrit-image-fulldisk](goes18-hrit-image-fulldisk/manifest.json) | Reconstructed images: GOES-18 full disk channel 13 (16 segments, relayed in the GOES-19 stream) | nominal | 8 KB | 7 439 152 B | 085, 200 |
+| [goes19-hrit-vcdu-long](goes19-hrit-vcdu-long/manifest.json) | Known packets: 40-minute VCDU capture, 15 virtual channels | nominal | 12 KB | 121 117 544 B | 081, 082, 083, 085, 200, 202, 210 |
+| [goes19-hrit-image-mesoscale](goes19-hrit-image-mesoscale/manifest.json) | Reconstructed images: mesoscale 1, channels 7 and 13 (LRIT files and JPEG) | nominal | 660 KB | — | 085, 200, 202 |
+| [goes19-hrit-image-fulldisk](goes19-hrit-image-fulldisk/manifest.json) | Reconstructed images: GOES-19 full disk channel 13 (16 segments) | nominal | 8 KB | 29 503 968 B | 085, 200, 202 |
+| [goes18-hrit-image-fulldisk](goes18-hrit-image-fulldisk/manifest.json) | Reconstructed images: GOES-18 full disk channel 13 (16 segments, relayed in the GOES-19 stream) | nominal | 8 KB | 7 439 152 B | 085, 200, 202 |
 | [goes19-hrit-image-incomplete](goes19-hrit-image-incomplete/manifest.json) | Incomplete image (derived): 14 of 16 segments | incomplete | 8 KB | 25 815 972 B | 085, 200 |
 | [goes19-hrit-emwin-long](goes19-hrit-emwin-long/manifest.json) | EMWIN: 912 LRIT files and the 912 products (847 TXT) goesproc writes | nominal | 4 KB | 11 520 000 B | 084, 200, 210 |
 
@@ -146,6 +146,12 @@ gaps.
   to stored products in `cargo test -p satwebreceiver --test goes_hrit_plugin`; the nominal IQ recording
   through the instance manager, the file source and the product store:
   `cargo test -p satwebreceiver --release --test goes_hrit_plugin -- --ignored --nocapture`.
+- Rice decompression (task 202, results in
+  [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#file-reconstruction)): the 40-minute VCDU
+  capture through the frame, packet and file stages; the decompressed images equal to goeslrit's files of
+  `goes19-hrit-image-mesoscale`, `goes19-hrit-image-fulldisk` and `goes18-hrit-image-fulldisk` by SHA-256 (only the
+  capture is needed; the image files themselves are not read):
+  `cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored --nocapture ext_long`.
 - EMWIN products (task 084, results in
   [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#emwin-processing)): the 30 EMWIN files
   of `goes19-hrit-lrit-nominal` against goesproc's products, and the known VCDUs through the file stage with the

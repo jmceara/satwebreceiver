@@ -78,8 +78,9 @@ chain and under which license, so that porting decisions (task 075 onward) start
 | FFTW3, libpng, libtiff, libcurl, SQLite, NNG, jemalloc | System, required | General purpose (FFT, image files, network, storage) | Not surveyed: not specific to GOES HRIT; the project uses its own Rust stack ([dependencies](../development/dependencies.md)) |
 
 Decisions per component (task 075): [../protocols/goestools-analysis.md](../protocols/goestools-analysis.md#component-decisions).
-Candidates for the implementing tasks, **not incorporated**: libaec (task 083, Rice decompression,
-native library), libcorrect (not used by task 080, which implemented Viterbi and Reed-Solomon in Rust
+Candidates for the implementing tasks, **not incorporated**: libaec (not used by task 202, which implemented
+Rice decompression in Rust from CCSDS 121.0 without copying code,
+[ADR-020](../architecture/decisions/ADR-020-rice-decoder-reimplementation.md)), libcorrect (not used by task 080, which implemented Viterbi and Reed-Solomon in Rust
 without copying code; fallback only if the Raspberry Pi 3 budget is missed, task 132). No other Goestools or SatDump dependency is
 planned.
 
