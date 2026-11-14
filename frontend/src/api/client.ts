@@ -11,6 +11,9 @@ import {
   isMonitorSnapshot,
   isPipelineDetail,
   isPipelineList,
+  isSdrCapabilitiesAnswer,
+  isSdrDeviceList,
+  isSdrRescan,
   isPlatformReport,
   isPluginDetail,
   isPluginList,
@@ -32,6 +35,9 @@ import type {
   PipelineDetail,
   PipelineList,
   PipelineParameterChange,
+  SdrCapabilitiesAnswer,
+  SdrDeviceList,
+  SdrRescan,
   PlatformReport,
   PluginDetail,
   PluginList,
@@ -131,6 +137,20 @@ export interface ApiClient {
   getPlugins: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PluginList>;
   /** `GET /api/v1/plugins/{id}`. */
   getPlugin: (id: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PluginDetail>;
+  /** `GET /api/v1/sdr/devices`: the detected devices, and the configured ones that are not detected. */
+  getSdrDevices: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<SdrDeviceList>;
+  /** `POST /api/v1/sdr/devices/rescan`: scans now and returns the list. */
+  rescanSdrDevices: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<SdrRescan>;
+  /** `GET /api/v1/sdr/devices/{id}/capabilities`: what was read, never opening the device. */
+  getSdrCapabilities: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SdrCapabilitiesAnswer>;
+  /** `POST /api/v1/sdr/devices/{id}/probe`: reads the capabilities of a free device. */
+  probeSdrDevice: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SdrCapabilitiesAnswer>;
   /** `GET /api/v1/pipelines`. */
   getPipelines: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PipelineList>;
   /** `GET /api/v1/pipelines/{name}`. */
@@ -252,6 +272,20 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     getPlugins: (requestOptions) => request('/api/v1/plugins', isPluginList, requestOptions),
     getPlugin: (id, requestOptions) =>
       request(`/api/v1/plugins/${encodeURIComponent(id)}`, isPluginDetail, requestOptions),
+    getSdrDevices: (requestOptions) => request('/api/v1/sdr/devices', isSdrDeviceList, requestOptions),
+    rescanSdrDevices: (requestOptions) =>
+      request('/api/v1/sdr/devices/rescan', isSdrRescan, { ...requestOptions, method: 'POST' }),
+    getSdrCapabilities: (id, requestOptions) =>
+      request(
+        `/api/v1/sdr/devices/${encodeURIComponent(id)}/capabilities`,
+        isSdrCapabilitiesAnswer,
+        requestOptions,
+      ),
+    probeSdrDevice: (id, requestOptions) =>
+      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/probe`, isSdrCapabilitiesAnswer, {
+        ...requestOptions,
+        method: 'POST',
+      }),
     getPipelines: (requestOptions) => request('/api/v1/pipelines', isPipelineList, requestOptions),
     getPipeline: (name, requestOptions) =>
       request(`/api/v1/pipelines/${encodeURIComponent(name)}`, isPipelineDetail, requestOptions),

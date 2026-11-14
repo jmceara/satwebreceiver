@@ -24,6 +24,7 @@ mod recordings;
 mod response;
 mod router;
 mod satellites;
+mod sdr;
 mod server;
 mod system;
 mod ws;
@@ -57,14 +58,18 @@ pub use router::{
     MONITOR_HISTORY_PATH, MONITOR_SNAPSHOT_PATH, SYSTEM_INFO_PATH, SYSTEM_PLATFORM_PATH, router,
 };
 pub use satellites::{SATELLITE_PATH, SATELLITE_SELECTION_PATH, SATELLITES_PATH};
+pub use sdr::{
+    DEFAULT_MIN_RESCAN_INTERVAL, SDR_CAPABILITIES_PATH, SDR_DEVICES_PATH, SDR_PROBE_PATH,
+    SDR_RESCAN_PATH, SdrServices,
+};
 pub use server::ApiServer;
 pub use system::{
     ApiContext, Clock, SystemClock, SystemInfo, SystemStatus, SystemStatusData, format_time,
 };
 pub use ws::{
     ChannelRegistry, ChannelSpec, ClientMessage, DropPolicy, FieldProblem, Hub, MAX_ID_CHARS,
-    MONITOR_CHANNEL, PIPELINES_CHANNEL, Rejected, SYSTEM_STATUS_CHANNEL, WS_ERROR_CODES, WS_PATH,
-    WsError, WsStats, is_valid_channel_name, parse_client_message,
+    MONITOR_CHANNEL, PIPELINES_CHANNEL, Rejected, SDR_DEVICES_CHANNEL, SYSTEM_STATUS_CHANNEL,
+    WS_ERROR_CODES, WS_PATH, WsError, WsStats, is_valid_channel_name, parse_client_message,
 };
 
 use swr_core::{ModuleDescriptor, StandardState};

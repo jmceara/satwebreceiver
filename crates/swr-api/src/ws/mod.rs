@@ -28,7 +28,7 @@ use crate::system::ApiContext;
 
 pub use channels::{
     ChannelRegistry, ChannelSpec, DropPolicy, MONITOR_CHANNEL, PIPELINES_CHANNEL,
-    SYSTEM_STATUS_CHANNEL, is_valid_channel_name,
+    SDR_DEVICES_CHANNEL, SYSTEM_STATUS_CHANNEL, is_valid_channel_name,
 };
 pub use hub::Hub;
 pub(crate) use monitor::publish_monitor;

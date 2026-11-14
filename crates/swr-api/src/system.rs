@@ -21,6 +21,7 @@ use crate::assets::AssetSource;
 use crate::config::ConfigServices;
 use crate::limits::ApiLimits;
 use crate::response::json_response;
+use crate::sdr::SdrServices;
 use crate::ws::{ChannelRegistry, Hub};
 
 /// Source of the time elapsed since the application started. Monotonic, so a change of the wall
@@ -137,6 +138,7 @@ struct Inner {
     plugins: Option<Arc<PluginRegistry>>,
     recordings: Option<swr_dsp::recording::Recordings>,
     pipelines: Option<swr_pipeline::InstanceManager>,
+    sdr: Option<SdrServices>,
 }
 
 impl ApiContext {
@@ -178,6 +180,7 @@ impl ApiContext {
                 plugins: None,
                 recordings: None,
                 pipelines: None,
+                sdr: None,
             }),
         }
     }
@@ -293,6 +296,30 @@ impl ApiContext {
 
     pub(crate) fn pipelines(&self) -> Option<&swr_pipeline::InstanceManager> {
         self.inner.pipelines.as_ref()
+    }
+
+    /// The same with the SDR device resources (task 204): without them they answer
+    /// `api.not_implemented`.
+    #[must_use]
+    pub fn with_sdr(self, sdr: SdrServices) -> Self {
+        self.rebuild(|inner| inner.sdr = Some(sdr))
+    }
+
+    pub(crate) fn sdr(&self) -> Option<&SdrServices> {
+        self.inner.sdr.as_ref()
+    }
+
+    /// The device entries of the configuration, by identifier; empty without a configuration
+    /// manager.
+    pub(crate) fn configured_devices(
+        &self,
+    ) -> std::collections::BTreeMap<String, swr_config::SdrDevice> {
+        self.inner
+            .config
+            .manager
+            .as_ref()
+            .map(|manager| manager.snapshot().settings().sdr.devices.clone())
+            .unwrap_or_default()
     }
 
     pub(crate) fn recordings(&self) -> Option<&swr_dsp::recording::Recordings> {

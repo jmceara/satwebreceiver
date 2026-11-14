@@ -638,7 +638,7 @@ fn services(
     }
     services.extend([
         Box::new(crate::pipelines::PipelineService::new(pipelines)) as Box<dyn Service>,
-        Box::new(ConnectionService::new(connections)),
+        Box::new(ConnectionService::new(connections.clone())),
         Box::new(recording_service),
         Box::new(crate::instances::AutostartService::new(instances.clone())),
         api_server(
@@ -653,6 +653,7 @@ fn services(
                 plugins,
                 instances,
                 satellites,
+                devices: connections,
             },
         ),
     ]);
@@ -757,6 +758,8 @@ struct ApiResources {
     instances: swr_pipeline::InstanceManager,
     /// The satellite profiles (task 165), shared with the tuning of the receivers.
     satellites: Arc<SatelliteManager>,
+    /// The device manager the SDR resources read (task 204).
+    devices: ConnectionManager,
 }
 
 /// Thread events waiting for the log; they are rare (a refused priority, a failure), and the
@@ -888,7 +891,8 @@ fn api_server(
     .with_config(ConfigServices::new(Arc::clone(configuration), None))
     .with_satellites(resources.satellites)
     .with_plugins(resources.plugins)
-    .with_pipelines(resources.instances);
+    .with_pipelines(resources.instances)
+    .with_sdr(swr_api::SdrServices::new(resources.devices));
     Box::new(ApiServer::new(plan, context))
 }
 

@@ -21,6 +21,7 @@ use crate::plugins;
 use crate::recordings;
 use crate::response::ApiFailure;
 use crate::satellites;
+use crate::sdr;
 use crate::system::{self, ApiContext};
 use crate::ws;
 
@@ -67,6 +68,10 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
             pipelines::PIPELINE_PARAMETERS_PATH,
             put(pipelines::set_parameters),
         )
+        .route(sdr::SDR_DEVICES_PATH, get(sdr::list))
+        .route(sdr::SDR_RESCAN_PATH, post(sdr::rescan))
+        .route(sdr::SDR_CAPABILITIES_PATH, get(sdr::capabilities))
+        .route(sdr::SDR_PROBE_PATH, post(sdr::probe))
         .route(plugins::PLUGINS_PATH, get(plugins::list))
         .route(plugins::PLUGIN_PATH, get(plugins::detail))
         .route(

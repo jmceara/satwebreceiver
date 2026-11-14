@@ -38,6 +38,20 @@ import type {
   SatelliteProfileView,
   SatelliteSelected,
   SatelliteSelectionView,
+  SdrAvailability,
+  SdrBiasTee,
+  SdrCapabilities,
+  SdrCapabilitiesAnswer,
+  SdrDevice,
+  SdrDeviceList,
+  SdrDeviceSetting,
+  SdrDevicesChanged,
+  SdrDriverStatus,
+  SdrGainModel,
+  SdrGainStage,
+  SdrReason,
+  SdrRescan,
+  SdrValueSet,
   Verified,
   FieldProblem,
   Measurement,
@@ -755,5 +769,208 @@ export function isPipelineDetail(value: unknown): value is PipelineDetail {
     stages.every(isPipelineStage) &&
     Array.isArray(history) &&
     history.every(isPipelineTransition)
+  );
+}
+
+// ---- SDR devices (task 204) -------------------------------------------------------------------
+
+const AVAILABILITY_STATES: readonly string[] = ['free', 'owned', 'error', 'disconnected'];
+const CAPABILITY_STATES: readonly string[] = ['live', 'lastKnown', 'unknown'];
+const CAPABILITY_SOURCES: readonly string[] = ['live', 'probed', 'lastKnown', 'unknown'];
+const SAMPLE_FORMATS: readonly string[] = ['cu8', 'cs16', 'cf32'];
+const SETTING_KINDS: readonly string[] = ['bool', 'integer', 'float', 'choice'];
+
+function isSdrReason(value: unknown): value is SdrReason {
+  return isObject(value) && isText(value['code']) && isText(value['message']);
+}
+
+function isStandardState(value: unknown): boolean {
+  return isText(value) && (STANDARD_STATE_NAMES as readonly string[]).includes(value);
+}
+
+function isSdrAvailability(value: unknown): value is SdrAvailability {
+  if (!isObject(value)) return false;
+  const owner = value['owner'];
+  return (
+    isText(value['state']) &&
+    AVAILABILITY_STATES.includes(value['state']) &&
+    isTextOrNull(value['lifecycle']) &&
+    (value['standardState'] === null || isStandardState(value['standardState'])) &&
+    (value['reason'] === null || isSdrReason(value['reason'])) &&
+    (owner === null || (isObject(owner) && isText(owner['pipeline'])))
+  );
+}
+
+function isSdrDevice(value: unknown): value is SdrDevice {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isText(value['driver']) &&
+    isTextOrNull(value['manufacturer']) &&
+    isTextOrNull(value['model']) &&
+    isTextOrNull(value['serial']) &&
+    isTextOrNull(value['firmware']) &&
+    typeof value['simulated'] === 'boolean' &&
+    (value['stableIdentifier'] === null || typeof value['stableIdentifier'] === 'boolean') &&
+    typeof value['detected'] === 'boolean' &&
+    typeof value['configured'] === 'boolean' &&
+    isSdrAvailability(value['availability']) &&
+    isText(value['capabilities']) &&
+    CAPABILITY_STATES.includes(value['capabilities'])
+  );
+}
+
+function isSdrDriverStatus(value: unknown): value is SdrDriverStatus {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isStandardState(value['state']) &&
+    (value['reason'] === null || isSdrReason(value['reason'])) &&
+    isCount(value['devices']) &&
+    typeof value['scanPostponed'] === 'boolean'
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/sdr/devices`. */
+export function isSdrDeviceList(value: unknown): value is SdrDeviceList {
+  return (
+    isObject(value) &&
+    isCount(value['revision']) &&
+    isTextOrNull(value['lastScan']) &&
+    isCount(value['scanIntervalSeconds']) &&
+    Array.isArray(value['devices']) &&
+    value['devices'].every(isSdrDevice) &&
+    Array.isArray(value['drivers']) &&
+    value['drivers'].every(isSdrDriverStatus)
+  );
+}
+
+/** Whether a parsed message has the shape of the data of the `sdr.devices` channel. */
+export function isSdrDevicesChanged(value: unknown): value is SdrDevicesChanged {
+  return (
+    isSdrDeviceList(value) &&
+    (value as unknown as Json)['event'] === 'devicesChanged' &&
+    isTextList((value as unknown as Json)['detected']) &&
+    isTextList((value as unknown as Json)['removed'])
+  );
+}
+
+/** Whether a parsed body has the shape of `POST /api/v1/sdr/devices/rescan`. */
+export function isSdrRescan(value: unknown): value is SdrRescan {
+  if (!isSdrDeviceList(value)) return false;
+  const scan = (value as unknown as Json)['scan'];
+  return (
+    isObject(scan) &&
+    isCount(scan['added']) &&
+    isCount(scan['removed']) &&
+    isCount(scan['changed']) &&
+    isTextList(scan['postponedDrivers'])
+  );
+}
+
+function isSdrValueSet(value: unknown): value is SdrValueSet {
+  if (!isObject(value)) return false;
+  if (value['kind'] === 'list') {
+    return Array.isArray(value['values']) && value['values'].every(isFiniteNumber);
+  }
+  return (
+    value['kind'] === 'ranges' &&
+    Array.isArray(value['ranges']) &&
+    value['ranges'].every(
+      (range: unknown) =>
+        isObject(range) &&
+        isFiniteNumber(range['min']) &&
+        isFiniteNumber(range['max']) &&
+        isNumberOrNull(range['step']),
+    )
+  );
+}
+
+function isSdrGainStage(value: unknown): value is SdrGainStage {
+  if (!isObject(value) || !isText(value['name']) || !isObject(value['scale'])) return false;
+  const scale = value['scale'];
+  return (
+    (scale['kind'] === 'decibels' && isSdrValueSet(scale['values'])) ||
+    (scale['kind'] === 'index' && isCount(scale['max']))
+  );
+}
+
+function isSdrGainModel(value: unknown): value is SdrGainModel {
+  return (
+    isObject(value) &&
+    Array.isArray(value['stages']) &&
+    value['stages'].every(isSdrGainStage) &&
+    (value['overall'] === null || isSdrValueSet(value['overall'])) &&
+    Array.isArray(value['presets']) &&
+    value['presets'].every(
+      (preset: unknown) => isObject(preset) && isText(preset['name']) && isCount(preset['maxIndex']),
+    )
+  );
+}
+
+function isSdrBiasTee(value: unknown): value is SdrBiasTee {
+  return (
+    isObject(value) &&
+    typeof value['supported'] === 'boolean' &&
+    (value['readback'] === null || typeof value['readback'] === 'boolean') &&
+    isNumberOrNull(value['voltageMv']) &&
+    isNumberOrNull(value['maxCurrentMa']) &&
+    isTextList(value['limitations'])
+  );
+}
+
+function isSdrDeviceSetting(value: unknown): value is SdrDeviceSetting {
+  return (
+    isObject(value) &&
+    isText(value['key']) &&
+    isText(value['label']) &&
+    isText(value['kind']) &&
+    SETTING_KINDS.includes(value['kind']) &&
+    isNumberOrNull(value['min']) &&
+    isNumberOrNull(value['max']) &&
+    isNumberOrNull(value['step']) &&
+    isTextList(value['choices']) &&
+    (typeof value['default'] === 'boolean' || isFiniteNumber(value['default']) || isText(value['default']))
+  );
+}
+
+function isSdrCapabilities(value: unknown): value is SdrCapabilities {
+  if (!isObject(value)) return false;
+  const changes = value['streamingChanges'];
+  return (
+    isCount(value['revision']) &&
+    isSdrValueSet(value['frequencies']) &&
+    isSdrValueSet(value['sampleRates']) &&
+    (value['bandwidths'] === null || isSdrValueSet(value['bandwidths'])) &&
+    isSdrGainModel(value['gain']) &&
+    isTextList(value['agcModes']) &&
+    isSdrBiasTee(value['biasTee']) &&
+    typeof value['temperatureSensor'] === 'boolean' &&
+    Array.isArray(value['formats']) &&
+    value['formats'].every(
+      (format: unknown) =>
+        isObject(format) &&
+        isText(format['format']) &&
+        SAMPLE_FORMATS.includes(format['format']) &&
+        isNumberOrNull(format['resolutionBits']),
+    ) &&
+    isObject(changes) &&
+    ['frequency', 'sampleRate', 'bandwidth', 'gain', 'agc', 'biasTee'].every(
+      (key) => typeof changes[key] === 'boolean',
+    ) &&
+    Array.isArray(value['deviceSettings']) &&
+    value['deviceSettings'].every(isSdrDeviceSetting)
+  );
+}
+
+/** Whether a parsed body has the shape of the capability resource and of the probe. */
+export function isSdrCapabilitiesAnswer(value: unknown): value is SdrCapabilitiesAnswer {
+  return (
+    isObject(value) &&
+    isText(value['device']) &&
+    isText(value['source']) &&
+    CAPABILITY_SOURCES.includes(value['source']) &&
+    isTextOrNull(value['observedAt']) &&
+    (value['capabilities'] === null || isSdrCapabilities(value['capabilities']))
   );
 }

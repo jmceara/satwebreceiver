@@ -499,6 +499,190 @@ export interface PluginDetail extends PluginSummary {
   metadata: PluginMetadata | null;
 }
 
+/** Name of the channel that carries the SDR device list (task 204). */
+export const SDR_DEVICES_CHANNEL = 'sdr.devices';
+
+/** Who may use a device now: listed and free, owned by the station, failed, or not detected. */
+export type SdrAvailabilityState = 'free' | 'owned' | 'error' | 'disconnected';
+
+/** A code and a technical message in English, as the driver or the device manager gave them. */
+export interface SdrReason {
+  code: string;
+  message: string;
+}
+
+export interface SdrAvailability {
+  state: SdrAvailabilityState;
+  /** Life cycle of the device manager; `null` for a device that is not detected. */
+  lifecycle: string | null;
+  standardState: StandardStateName | null;
+  reason: SdrReason | null;
+  /** The pipeline instance that reads the device while it starts or runs. */
+  owner: { pipeline: string } | null;
+}
+
+/** Where the capabilities of a device come from, as the list says it. */
+export type SdrCapabilitiesState = 'live' | 'lastKnown' | 'unknown';
+
+/** One device of the list: detected, or configured and not detected. */
+export interface SdrDevice {
+  /** Identifier, also the key of the entry in `sdr.devices`. */
+  id: string;
+  driver: string;
+  /** `null` for a device that is not detected. */
+  manufacturer: string | null;
+  model: string | null;
+  /** Masked: at most its last four characters. */
+  serial: string | null;
+  /** `null`: no driver reports a firmware version yet. */
+  firmware: string | null;
+  simulated: boolean;
+  stableIdentifier: boolean | null;
+  detected: boolean;
+  /** Whether the device has an entry in `sdr.devices`. */
+  configured: boolean;
+  availability: SdrAvailability;
+  capabilities: SdrCapabilitiesState;
+}
+
+export interface SdrDriverStatus {
+  id: string;
+  state: StandardStateName;
+  reason: SdrReason | null;
+  devices: number;
+  scanPostponed: boolean;
+}
+
+/** Body of `GET /api/v1/sdr/devices`. */
+export interface SdrDeviceList {
+  revision: number;
+  /** RFC 3339, UTC; `null` before the first scan. */
+  lastScan: string | null;
+  scanIntervalSeconds: number;
+  devices: SdrDevice[];
+  drivers: SdrDriverStatus[];
+}
+
+/** Data of the `sdr.devices` channel: the list, and what entered and left it since the last message. */
+export interface SdrDevicesChanged extends SdrDeviceList {
+  event: 'devicesChanged';
+  detected: string[];
+  removed: string[];
+}
+
+/** Body of `POST /api/v1/sdr/devices/rescan`. */
+export interface SdrRescan extends SdrDeviceList {
+  scan: {
+    added: number;
+    removed: number;
+    changed: number;
+    /** Drivers whose scan was postponed because one of their units streams. */
+    postponedDrivers: string[];
+  };
+}
+
+export interface SdrValueRange {
+  min: number;
+  max: number;
+  /** `null` for a continuous range. */
+  step: number | null;
+}
+
+/** The accepted values of a setting: a discrete list or ranges. */
+export type SdrValueSet =
+  | { kind: 'list'; values: number[] }
+  | { kind: 'ranges'; ranges: SdrValueRange[] };
+
+export type SdrGainScale =
+  | { kind: 'decibels'; values: SdrValueSet }
+  | { kind: 'index'; max: number };
+
+export interface SdrGainStage {
+  name: string;
+  scale: SdrGainScale;
+}
+
+export interface SdrGainPreset {
+  name: string;
+  maxIndex: number;
+}
+
+export interface SdrGainModel {
+  stages: SdrGainStage[];
+  overall: SdrValueSet | null;
+  presets: SdrGainPreset[];
+}
+
+export interface SdrBiasTee {
+  supported: boolean;
+  /** Whether the driver reads the real state back; `null` without a Bias-T. */
+  readback: boolean | null;
+  voltageMv: number | null;
+  maxCurrentMa: number | null;
+  /** English sentences written by the driver. */
+  limitations: string[];
+}
+
+export type SdrSampleFormat = 'cu8' | 'cs16' | 'cf32';
+
+export interface SdrStreamFormat {
+  format: SdrSampleFormat;
+  resolutionBits: number | null;
+}
+
+export interface SdrStreamingChanges {
+  frequency: boolean;
+  sampleRate: boolean;
+  bandwidth: boolean;
+  gain: boolean;
+  agc: boolean;
+  biasTee: boolean;
+}
+
+export type SdrSettingKind = 'bool' | 'integer' | 'float' | 'choice';
+
+/** A setting particular to a model, described by the driver. */
+export interface SdrDeviceSetting {
+  key: string;
+  label: string;
+  kind: SdrSettingKind;
+  min: number | null;
+  max: number | null;
+  step: number | null;
+  choices: string[];
+  default: boolean | number | string;
+}
+
+/** What the unit supports, as its driver reported it. */
+export interface SdrCapabilities {
+  revision: number;
+  frequencies: SdrValueSet;
+  sampleRates: SdrValueSet;
+  /** `null`: the bandwidth cannot be set. */
+  bandwidths: SdrValueSet | null;
+  gain: SdrGainModel;
+  /** Empty: no AGC. */
+  agcModes: string[];
+  biasTee: SdrBiasTee;
+  temperatureSensor: boolean;
+  formats: SdrStreamFormat[];
+  streamingChanges: SdrStreamingChanges;
+  deviceSettings: SdrDeviceSetting[];
+}
+
+/** Where the capabilities of an answer were read. */
+export type SdrCapabilitiesSource = 'live' | 'probed' | 'lastKnown' | 'unknown';
+
+/** Body of `GET /api/v1/sdr/devices/{id}/capabilities` and `POST …/probe`. */
+export interface SdrCapabilitiesAnswer {
+  device: string;
+  source: SdrCapabilitiesSource;
+  /** RFC 3339, UTC; `null` when they were never read. */
+  observedAt: string | null;
+  /** `null` when they were never read: nothing is guessed from the model. */
+  capabilities: SdrCapabilities | null;
+}
+
 /** Name of the channel that carries the state of every pipeline instance. */
 export const PIPELINES_CHANNEL = 'pipelines.state';
 

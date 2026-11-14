@@ -39,6 +39,8 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "swr-pipeline",
             "swr-dsp",
             "swr-auth",
+            "swr-sdr-hal",
+            "swr-device",
         ],
     ),
     (

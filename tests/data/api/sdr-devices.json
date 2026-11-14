@@ -1,0 +1,76 @@
+{
+  "devices": [
+    {
+      "availability": {
+        "lifecycle": "connected",
+        "owner": null,
+        "reason": null,
+        "standardState": "Stopped",
+        "state": "owned"
+      },
+      "capabilities": "live",
+      "configured": false,
+      "detected": true,
+      "driver": "simulated",
+      "firmware": null,
+      "id": "simulated:sn:SIM-sample-owned",
+      "manufacturer": "SatWebReceiver (simulated)",
+      "model": "Simulated SDR, minimal profile",
+      "serial": "************wned",
+      "simulated": true,
+      "stableIdentifier": true
+    },
+    {
+      "availability": {
+        "lifecycle": "detected",
+        "owner": null,
+        "reason": null,
+        "standardState": "Available",
+        "state": "free"
+      },
+      "capabilities": "lastKnown",
+      "configured": true,
+      "detected": true,
+      "driver": "simulated",
+      "firmware": null,
+      "id": "simulated:sn:SIM-sample-probed",
+      "manufacturer": "SatWebReceiver (simulated)",
+      "model": "Simulated SDR, full profile",
+      "serial": "*************obed",
+      "simulated": true,
+      "stableIdentifier": true
+    },
+    {
+      "availability": {
+        "lifecycle": null,
+        "owner": null,
+        "reason": null,
+        "standardState": null,
+        "state": "disconnected"
+      },
+      "capabilities": "unknown",
+      "configured": true,
+      "detected": false,
+      "driver": "airspy",
+      "firmware": null,
+      "id": "airspy:sn:A74068C82F6B6D5F",
+      "manufacturer": null,
+      "model": null,
+      "serial": "************6D5F",
+      "simulated": false,
+      "stableIdentifier": null
+    }
+  ],
+  "drivers": [
+    {
+      "devices": 2,
+      "id": "simulated",
+      "reason": null,
+      "scanPostponed": false,
+      "state": "Available"
+    }
+  ],
+  "lastScan": "2026-11-14T12:00:00.000Z",
+  "revision": 1,
+  "scanIntervalSeconds": 3
+}

@@ -1,0 +1,138 @@
+{
+  "capabilities": {
+    "agcModes": [
+      "auto"
+    ],
+    "bandwidths": {
+      "kind": "ranges",
+      "ranges": [
+        {
+          "max": 10000000,
+          "min": 200000,
+          "step": null
+        }
+      ]
+    },
+    "biasTee": {
+      "limitations": [
+        "Simulated: no power is delivered."
+      ],
+      "maxCurrentMa": null,
+      "readback": true,
+      "supported": true,
+      "voltageMv": null
+    },
+    "deviceSettings": [
+      {
+        "choices": [],
+        "default": 0,
+        "key": "ppm",
+        "kind": "integer",
+        "label": "Frequency correction (ppm)",
+        "max": 100.0,
+        "min": -100.0,
+        "step": 1
+      },
+      {
+        "choices": [],
+        "default": true,
+        "key": "noise",
+        "kind": "bool",
+        "label": "Noise floor",
+        "max": null,
+        "min": null,
+        "step": null
+      }
+    ],
+    "formats": [
+      {
+        "format": "cf32",
+        "resolutionBits": null
+      },
+      {
+        "format": "cs16",
+        "resolutionBits": 16
+      },
+      {
+        "format": "cu8",
+        "resolutionBits": 8
+      }
+    ],
+    "frequencies": {
+      "kind": "ranges",
+      "ranges": [
+        {
+          "max": 6000000000,
+          "min": 1000000,
+          "step": null
+        }
+      ]
+    },
+    "gain": {
+      "overall": {
+        "kind": "ranges",
+        "ranges": [
+          {
+            "max": 45.0,
+            "min": 0.0,
+            "step": 0.5
+          }
+        ]
+      },
+      "presets": [
+        {
+          "maxIndex": 21,
+          "name": "linearity"
+        }
+      ],
+      "stages": [
+        {
+          "name": "lna",
+          "scale": {
+            "kind": "decibels",
+            "values": {
+              "kind": "ranges",
+              "ranges": [
+                {
+                  "max": 30.0,
+                  "min": 0.0,
+                  "step": 1.0
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "vga",
+          "scale": {
+            "kind": "index",
+            "max": 15
+          }
+        }
+      ]
+    },
+    "revision": 1,
+    "sampleRates": {
+      "kind": "ranges",
+      "ranges": [
+        {
+          "max": 10000000,
+          "min": 250000,
+          "step": null
+        }
+      ]
+    },
+    "streamingChanges": {
+      "agc": true,
+      "bandwidth": true,
+      "biasTee": true,
+      "frequency": true,
+      "gain": true,
+      "sampleRate": false
+    },
+    "temperatureSensor": true
+  },
+  "device": "simulated:sn:SIM-sample-probed",
+  "observedAt": "2026-11-14T12:00:00.000Z",
+  "source": "probed"
+}

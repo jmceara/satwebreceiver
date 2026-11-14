@@ -12,7 +12,7 @@ per-client queues and its limits (task 025).
 
 ## Layer and allowed dependencies
 
-Layer 4. May depend on: `swr-core`, `swr-config`, `swr-storage`, `swr-logging`, `swr-monitor`, `swr-satellite`, `swr-plugin`, `swr-pipeline`, `swr-dsp`, `swr-auth`. The rule is enforced by the manifest and by the test
+Layer 4. May depend on: `swr-core`, `swr-config`, `swr-storage`, `swr-logging`, `swr-monitor`, `swr-satellite`, `swr-plugin`, `swr-pipeline`, `swr-dsp`, `swr-auth`, `swr-sdr-hal` (the capability types) and `swr-device`. The rule is enforced by the manifest and by the test
 `crates/app/tests/dependency_direction.rs`.
 
 ## Exclusive resource
@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074). Not delivered: authentication (116–118, 120), REST security
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204). Not delivered: authentication (116–118, 120), REST security
 hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
 
 ## Server
@@ -219,6 +219,63 @@ at most once per interface update interval. Samples shared with the frontend tes
 `tests/data/api/pipelines-list.json`, `pipeline-detail.json` (contract tests in `tests/pipelines.rs` and the
 channel test in `src/pipelines.rs`).
 
+### SDR devices
+
+Task 204. Source: the `ConnectionManager` of [swr-device.md](swr-device.md) (which holds the device manager),
+given to the context with `ApiContext::with_sdr(SdrServices::new(connections))`; without it every resource answers
+`501 api.not_implemented`. The JSON is built in `src/sdr/` (`swr-device` and `swr-sdr-hal` know no JSON). The
+resources read the list the device manager keeps as a snapshot and its worker queues; anything that can wait for a
+driver or a device runs in the blocking pool, and nothing here runs on an acquisition thread or opens a device that
+is in use ([data-flow.md](../architecture/data-flow.md)). The commands (connect, disconnect, configure) are task 159,
+which builds on these resources. Contract version: `/api/v1`; this task only adds resources and a channel.
+
+| Resource | Answer |
+|---|---|
+| `GET /api/v1/sdr/devices` | `revision`, `lastScan`, `scanIntervalSeconds` and `devices`: the detected devices in the order of the device manager, then the configured devices that are not detected. Each: `id`, `driver`, `manufacturer`, `model`, `serial` (masked, below), `firmware` (always `null`: no driver reports one yet), `simulated`, `stableIdentifier`, `detected`, `configured` (the device has an entry in `sdr.devices`), `availability` and `capabilities` (`live`, `lastKnown` or `unknown`). Also `drivers`: `id`, `state`, `reason`, `devices` and `scanPostponed` for every known driver |
+| `GET /api/v1/sdr/devices/{id}/capabilities` | `device`, `source` (`live`: read now from the open device; `lastKnown`: read earlier since the application started; `unknown`), `observedAt` and `capabilities`, which is `null` for `unknown`: nothing is guessed from the model. Never opens a device |
+| `POST /api/v1/sdr/devices/{id}/probe` | Reads the capabilities of a detected device that nobody owns by opening it briefly ([probe](swr-device.md#capability-cache-and-probe)); answers as the capability resource, with `source: "probed"`. A device that is already open answers from the open device (`live`) and stays connected |
+| `POST /api/v1/sdr/devices/rescan` | Scans now and answers with the list after it plus `scan`: `added`, `removed`, `changed` and `postponedDrivers` (drivers whose scan was postponed because one of their units streams: their devices are shown as last seen) |
+
+`availability`: `state` is `free` (listed, nobody owns it), `owned` (connecting, connected, streaming or being
+reconnected), `error` (the last open failed, or the unit was lost: `reason` has the driver's code) or `disconnected`
+(configured, not detected: `manufacturer`, `model` and `lifecycle` are `null`, the station keeps no description of a
+unit it does not see). `lifecycle` and `standardState` are those of the device manager; `owner` is
+`{"pipeline": "<instance name>"}` when a pipeline instance that is initializing, running or in warning reads the
+device, otherwise `null`.
+
+`capabilities` is the contract of the driver as JSON: `revision`; `frequencies`, `sampleRates` and `bandwidths`
+(`null`: not settable) as accepted-values sets `{"kind": "list", "values": [...]}` or `{"kind": "ranges", "ranges":
+[{"min", "max", "step"}]}` in hertz or samples per second (`step` is `null` for a continuous range); `gain` with `stages`
+(`name` and `scale`: `{"kind": "decibels", "values": <set in dB>}` or `{"kind": "index", "max"}`), `overall` (a set in
+dB, or `null`) and `presets` (`name`, `maxIndex`); `agcModes` (empty: no AGC); `biasTee` (`supported`, `readback`,
+`voltageMv`, `maxCurrentMa`, `limitations`: as the driver declares them, `null` when it does not); `temperatureSensor`;
+`formats` (`format`, `resolutionBits`); `streamingChanges` (which settings the unit accepts while streaming) and
+`deviceSettings` (`key`, `label`, `kind` (`bool`, `integer`, `float` or `choice`), `min`, `max`, `step`, `choices`,
+`default`).
+
+**Serial numbers.** `serial` shows at most the last four characters and never more than half of the serial, the rest
+replaced by `*` (`****************4567`). The identifier `id` still carries the whole serial (`<driver>:sn:<serial>`):
+it is the key of the device's entry in the configuration and the path segment of the resources, so the masking covers
+the serial as displayed, not the identifier. Control HW-2 of the [security baseline](../security/baseline.md#hardware).
+
+**Rescan.** One at a time and not more often than every `DEFAULT_MIN_RESCAN_INTERVAL` (2 s, from the end of the last
+one): `409 api.rescan_in_progress` while another runs, `429 api.rescan_rate_limited` with the `Retry-After` header
+within the interval. The periodic discovery of the device manager (`sdr.scanIntervalSeconds`, default 3 s) is separate
+and is not limited. A rescan opens no device and never disturbs a reception: the device manager keeps the entry of an
+open device as it is and postpones the scan of a driver whose enumeration is not safe while one of its units streams
+([swr-device.md](swr-device.md#no-disturbance-of-reception)).
+
+Errors: `404 device.not_listed` (an identifier that is not well formed, or a device that is neither detected nor
+configured; for the probe, one that is not detected), and the device's own for the probe: `sdr.device_busy`,
+`sdr.permission_denied`, `409 device.limit_reached` (the probe holds one of the `sdr.maxConnectedDevices` places while
+it lasts), `device.not_responding`.
+
+**Channel `sdr.devices`.** Data: `event` (`devicesChanged`), `detected` and `removed` (the identifiers that entered and
+left the list since the previous message) and the same JSON as `GET /api/v1/sdr/devices`. Drop policy `Latest` with a
+message on subscription; published after each change of the device list, of the state of a device and of the pipeline
+that owns one, at most once per interface update interval. The whole list is authoritative: a client that missed a
+message still has the right list.
+
 ### Recordings
 
 IQ recordings (task 064, [swr-dsp](swr-dsp.md#iq-recording)); `501 api.not_implemented` until the
@@ -348,6 +405,8 @@ refused (`api.ws_unknown_channel`). Channel names are a stable contract.
 | Channel | Data | Rate | Drop policy |
 |---|---|---|---|
 | `monitor.snapshot` | The monitoring snapshot ([Monitoring](#monitoring)) | After each sample of the monitor, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
+| `pipelines.state` | The pipeline instances ([Pipelines](#pipelines)) | After each change of an instance and each state transition, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
+| `sdr.devices` | `{"event": "devicesChanged", "detected", "removed", ...}` and the device list ([SDR devices](#sdr-devices)) | After each change of the list, of a device state or of the owning pipeline, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `system.status` | `{"state": {"state", "reason", "since"}, "uptimeSeconds"}`: the standard state of the system (the same object as `state` of `GET /api/v1/system/info`) and the uptime, from the same source | On every change of the state (at most one per `interfaceUpdateIntervalMs` of the profile, 250 ms or more, so at most 4 per second) and every 5 s otherwise (`status_interval`) | `Latest`, snapshot on subscription |
 
 Measured values only: no demonstration or random data.
@@ -469,6 +528,8 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `api.host_not_allowed` | `invalid_input` | 421 | `Host` not in the allow-list |
 | `api.origin_not_allowed` | `not_permitted` | 403 | `Origin` missing or not in the allow-list |
 | `api.headers_too_large` | `resource_limit_exceeded` | 431 | Request target and headers over the limit |
+| `api.rescan_in_progress` | `conflict` | 409 | A device rescan was asked while another one runs |
+| `api.rescan_rate_limited` | `resource_limit_exceeded` | 429 | A device rescan was asked within the shortest interval after the last one (`Retry-After`) |
 | `api.internal_error` | `internal` | 500 | Unexpected failure while serving a request |
 | `api.listen_address_refused` | `invalid_input` | — | Startup: non-loopback address without the opt-in (exit code 3) |
 | `api.ws_handshake_invalid` | `invalid_input` | 400 | The request to `/api/v1/ws` is not a valid WebSocket upgrade |
@@ -485,6 +546,7 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `api.ws_field_required`, `api.ws_field_invalid` | — | — | Codes of the field problems in `fields` of `api.ws_malformed_message` |
 | `satellite.unknown_profile`, `satellite.invalid_identifier` | `not_found`, `invalid_input` | 404, 400 | Codes of the satellite resources, owned by `swr-satellite` |
 | `plugin.unknown_plugin`, `plugin.invalid_identifier` | `not_found`, `invalid_input` | 404, 400 | Codes of the plugin resources, owned by `swr-plugin` |
+| `device.not_listed`, `device.limit_reached`, `device.not_responding` and the `sdr.*` codes of the drivers | `not_found`, `conflict` and the class of each | 404, 409 and the class table | Codes of the SDR resources, owned by `swr-device` and `swr-sdr-hal` |
 
 Codes without a status are sent in `error` messages of the WebSocket, not in HTTP responses.
 
@@ -530,6 +592,7 @@ Codes without a status are sent in `error` messages of the WebSocket, not in HTT
   (428), stale (409) and unreadable; an unchanged section keeps the revision; a saved value survives a
   restart (the file is opened again); not implemented without a manager; secret masking; the restart
   unsupported, needing the confirmation and asking the platform.
+- **SDR devices** (`tests/sdr.rs`, simulated driver, no hardware): `501` without the services; a detected device free with the serial masked; a configured device that is not detected as `disconnected`; an owned device and a failed open with the driver's reason; capabilities `unknown` until read and never opening the device; the probe for the `Full` and `Minimal` profiles (different capabilities, Bias-T supported or not) releasing the device and then served as `lastKnown`; an open device answering `live` and never probed; `404` for an unknown or malformed identifier; the last known capabilities of an absent device; a probe with no place free refused; a rescan that finds a plugged device and forgets a removed one; the rate limit with `Retry-After`; concurrent rescans one at a time; ten rescans during a stream with no sample lost and no discontinuity; the `sdr.devices` channel on plug, removal and state changes over a real WebSocket. Units in `src/sdr/` (serial masking, owner, rescan guard).
 - **Parser fuzzing** (`tests/parser_fuzz.rs`): 60 000 random and mutated inputs and hostile structures
   from a fixed seed in the normal test run, plus the libFuzzer target
   `fuzz/fuzz_targets/ws_client_message.rs` ([testing.md](../development/testing.md#rust-test-conventions)).
