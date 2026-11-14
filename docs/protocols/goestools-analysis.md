@@ -399,3 +399,24 @@ Original text:
 The repository already contains `capture-goes19.sh`, a script that records GOES-19 IQ with an
 Airspy Mini at 3 MS/s together with `goesrecv` statistics and `goesproc` output; those recordings
 are the input of tasks 077 and 086.
+
+## Reference runs of task 200
+
+Goestools `80ece1a` was built again (WSL2, Ubuntu 26.04, gcc 15.2; CMake 4 needs
+`-DCMAKE_POLICY_VERSION_MINIMUM=3.5`) to process the 40-minute VCDU capture of 2026-11-14.
+Findings from the source and the runs, recorded so they are not re-derived:
+
+- GOES-18 and GOES-19 need no code change: `goesproc.cc` and `handler_goesr.cc` accept the `goes18` and
+  `goes19` image origins. Only the stock `goesproc-goesr.conf` lacks handlers for them; the repository
+  keeps its own [goesproc-capture200.conf](../../tests/data/goes-hrit/tools/goesproc-capture200.conf),
+  the stock "store all products" handler repeated for both.
+- The `emwin` handler writes the TXT of every text bulletin and takes only `directory` and `filename`;
+  there is no `exclude_txt` option. The `text` handler (origins `nws` and `other`) accepts only files of
+  file type 2 and product id 1 (the GOES-N text stream), so it writes nothing from the GOES-R stream.
+- The VCDU `spacecraft_id` is 0 for every frame, GOES-18 images included; they are told apart by `G18` in
+  the LRIT file names. GOES-19 HRIT relays GOES-18 products.
+- Of 1 721 LRIT files: 912 EMWIN (file type 2, product id 9), 613 DCS (type 130, product id 8), 190 ABI
+  images, 6 NWS images (type 0, product id 6). No GTS, NWS text or administrative file.
+- A segmented image is written only when every segment is present: a full disk with two of 16 segments
+  removed gives no image (`goesproc -m lrit`), and the same image from the VCDUs and from the LRIT
+  files alone is byte-identical.

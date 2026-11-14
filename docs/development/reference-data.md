@@ -73,7 +73,7 @@ tests/data/<protocol>/      one folder per protocol (goes-hrit), with the catalo
     external/               large files fetched locally; ignored by Git
 ```
 
-Catalogues: [GOES HRIT](../../tests/data/goes-hrit/README.md) (task 077).
+Catalogues: [GOES HRIT](../../tests/data/goes-hrit/README.md) (tasks 077 and 200).
 
 `manifest.json` (`format_version` 1):
 

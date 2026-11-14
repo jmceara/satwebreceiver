@@ -1,0 +1,264 @@
+{
+  "format_version": 1,
+  "id": "goes19-hrit-vcdu-long",
+  "satellite": "GOES-19",
+  "description": "VCDU capture of 40 minutes (goespackets --record, 41 files joined, 135782 VCDUs of 892 octets, 15 virtual channels)",
+  "category": "nominal",
+  "origin": {
+    "kind": "recorded",
+    "station": "São Paulo state, Brazil",
+    "equipment": "Airspy Mini, Discovery Dish (KrakenRF) with its L-band feed, Raspberry Pi 4; goesrecv 80ece1a",
+    "date": "2026-11-14T16:48:03Z to 17:28:04Z"
+  },
+  "redistribution": "CC-BY-4.0",
+  "tasks": [
+    "081",
+    "082",
+    "083",
+    "085",
+    "200",
+    "210"
+  ],
+  "inputs": [
+    {
+      "path": "external/vcdu-capture.raw",
+      "size": 121117544,
+      "sha256": "62476292c79228173bccff6cfaedf9440aafa0c76ce0bd43f0ea51b0ea97b655",
+      "location": "project owner: station capture swr-goes19-20261114T164752Z (archive SHA-256 f3016371f8d0326eba9798b40539b320986aa627cb22ba56dc62416d2ce033f2)"
+    }
+  ],
+  "expected": [
+    {
+      "metric": "vcdus",
+      "kind": "bounds",
+      "min": 135782,
+      "max": 135782,
+      "reference_value": 135782
+    },
+    {
+      "metric": "lrit_files",
+      "kind": "bounds",
+      "min": 1721,
+      "max": 1721,
+      "reference_value": 1721
+    },
+    {
+      "metric": "vcdus_vc1",
+      "kind": "bounds",
+      "min": 10610,
+      "max": 10610,
+      "reference_value": 10610
+    },
+    {
+      "metric": "counter_gaps_vc1",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc2",
+      "kind": "bounds",
+      "min": 29936,
+      "max": 29936,
+      "reference_value": 29936
+    },
+    {
+      "metric": "counter_gaps_vc2",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc7",
+      "kind": "bounds",
+      "min": 9269,
+      "max": 9269,
+      "reference_value": 9269
+    },
+    {
+      "metric": "counter_gaps_vc7",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc8",
+      "kind": "bounds",
+      "min": 10415,
+      "max": 10415,
+      "reference_value": 10415
+    },
+    {
+      "metric": "counter_gaps_vc8",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc9",
+      "kind": "bounds",
+      "min": 11670,
+      "max": 11670,
+      "reference_value": 11670
+    },
+    {
+      "metric": "counter_gaps_vc9",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc13",
+      "kind": "bounds",
+      "min": 9200,
+      "max": 9200,
+      "reference_value": 9200
+    },
+    {
+      "metric": "counter_gaps_vc13",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc14",
+      "kind": "bounds",
+      "min": 13493,
+      "max": 13493,
+      "reference_value": 13493
+    },
+    {
+      "metric": "counter_gaps_vc14",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc15",
+      "kind": "bounds",
+      "min": 8956,
+      "max": 8956,
+      "reference_value": 8956
+    },
+    {
+      "metric": "counter_gaps_vc15",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc17",
+      "kind": "bounds",
+      "min": 2921,
+      "max": 2921,
+      "reference_value": 2921
+    },
+    {
+      "metric": "counter_gaps_vc17",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc20",
+      "kind": "bounds",
+      "min": 941,
+      "max": 941,
+      "reference_value": 941
+    },
+    {
+      "metric": "counter_gaps_vc20",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc21",
+      "kind": "bounds",
+      "min": 10767,
+      "max": 10767,
+      "reference_value": 10767
+    },
+    {
+      "metric": "counter_gaps_vc21",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc22",
+      "kind": "bounds",
+      "min": 1608,
+      "max": 1608,
+      "reference_value": 1608
+    },
+    {
+      "metric": "counter_gaps_vc22",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc24",
+      "kind": "bounds",
+      "min": 647,
+      "max": 647,
+      "reference_value": 647
+    },
+    {
+      "metric": "counter_gaps_vc24",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc32",
+      "kind": "bounds",
+      "min": 5919,
+      "max": 5919,
+      "reference_value": 5919
+    },
+    {
+      "metric": "counter_gaps_vc32",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    },
+    {
+      "metric": "vcdus_vc63",
+      "kind": "bounds",
+      "min": 9430,
+      "max": 9430,
+      "reference_value": 9430
+    },
+    {
+      "metric": "counter_gaps_vc63",
+      "kind": "bounds",
+      "min": 0,
+      "max": 0,
+      "reference_value": 0
+    }
+  ],
+  "reference": {
+    "tool": "Goestools",
+    "commit": "80ece1a7ab8a93fb5dfa50d47387ae7c4a8f2a73",
+    "configuration": "tools/goesproc-capture200.conf (goesproc -m packet on the VCDUs, goesproc -m lrit on the LRIT files of each set)",
+    "platform": "Linux x86_64 (WSL2, Ubuntu 26.04 LTS), gcc 15.2.0",
+    "date": "2026-11-14"
+  },
+  "notes": "Virtual channels with images: 1, 2, 7, 8, 9, 13, 14, 15, 17, 24; EMWIN 20 and 22; DCS 32; fill 63. The VCDU spacecraft_id is 0 in every frame, so the GOES-18 images in the stream are told apart only by the LRIT file names and headers."
+}
