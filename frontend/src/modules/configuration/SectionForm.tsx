@@ -32,6 +32,8 @@ import {
   type ParseReason,
 } from './fieldModel';
 import { issueMessage } from './issueMessage';
+import { PlaybackFilesEditor } from './PlaybackFilesEditor';
+import { playbackMetadata, type PlaybackRow } from './playbackFiles';
 import type { EntriesJson } from './sdrEntry';
 import { SdrDevicesEditor } from './SdrDevicesEditor';
 import { ListField, MapField, useChoiceData, type ChoiceApi } from './StructuredField';
@@ -67,6 +69,11 @@ const PARSE_PROBLEMS = {
   duplicateKey: 'configuration.parse.duplicateKey',
   badFrequency: 'configuration.parse.badFrequency',
   incompleteDevice: 'configuration.parse.incompleteDevice',
+  missingName: 'configuration.parse.missingName',
+  duplicateName: 'configuration.parse.duplicateName',
+  missingPath: 'configuration.parse.missingPath',
+  missingRate: 'configuration.parse.missingRate',
+  missingFrequency: 'configuration.parse.missingFrequency',
 } as const satisfies Record<ParseReason, TranslationKey>;
 
 /** The problems of one field: of the whole field and of its rows (lists and maps). */
@@ -251,8 +258,22 @@ export function SectionForm({ section, fields, settings, revision, api, socket, 
             problems={errors[field.key]?.details ?? NO_DETAILS}
           />
         );
+      case 'playbackFiles': {
+        const metadata = playbackMetadata(field);
+        return metadata === null ? null : (
+          <PlaybackFilesEditor
+            rows={Array.isArray(draft) ? (draft as readonly PlaybackRow[]) : []}
+            onChange={(rows) => {
+              setDraft(field.key, rows);
+            }}
+            metadata={metadata}
+            rowErrors={rowErrors}
+            problems={errors[field.key]?.details ?? NO_DETAILS}
+          />
+        );
+      }
       case 'fallback':
-        // Only the kinds tasks 206 and 207 replace (ADR-018); a test keeps the list from growing.
+        // Only the kind task 207 replaces (ADR-018); a test keeps the list from growing.
         return (
           <Textarea {...extra} id={id} rows={10} value={text} onChange={(event) => { onText(event.target.value); }} />
         );
@@ -351,7 +372,7 @@ export function SectionForm({ section, fields, settings, revision, api, socket, 
               error={fieldErrors?.field ?? (rowProblems ? t('configuration.parse.rowProblems') : undefined)}
               flag={flag}
               wide={editor !== 'scalar'}
-              group={editor === 'list' || editor === 'map' || editor === 'sdrDevices'}
+              group={editor === 'list' || editor === 'map' || editor === 'sdrDevices' || editor === 'playbackFiles'}
             >
               {(controlProps) => (
                 <>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { ConfigField, ConfigItem } from '../../api/types';
+import { playbackMetadata, rowProblem, rowsFromJson, rowsToJson, type PlaybackRow } from './playbackFiles';
 import { entriesAreComplete, type EntriesJson } from './sdrEntry';
 
 /** The value of one row of a map editor, as its control holds it. */
@@ -16,11 +17,12 @@ export interface MapRow {
  * What the control of a field holds: a flag, the text of the field, the rows of a list, or the rows
  * of a map.
  */
-export type Draft = string | boolean | readonly string[] | readonly MapRow[] | EntriesJson;
+export type Draft = string | boolean | readonly string[] | readonly MapRow[] | readonly PlaybackRow[] | EntriesJson;
 
 /** How a field is edited (ADR-018): a scalar control, a list of rows, a table of keys and values,
- * the SDR device editor (task 205) or — only for the kinds tasks 206 and 207 replace — the JSON text area. */
-export type Editor = 'scalar' | 'list' | 'map' | 'sdrDevices' | 'fallback';
+ * the SDR device editor (task 205), the playback files editor (task 206) or — only for the kind task 207
+ * replaces — the JSON text area. */
+export type Editor = 'scalar' | 'list' | 'map' | 'sdrDevices' | 'playbackFiles' | 'fallback';
 
 /** Why a draft, or one of its rows, cannot be read. */
 export type ParseReason =
@@ -31,7 +33,12 @@ export type ParseReason =
   | 'missingValue'
   | 'duplicateKey'
   | 'badFrequency'
-  | 'incompleteDevice';
+  | 'incompleteDevice'
+  | 'missingName'
+  | 'duplicateName'
+  | 'missingPath'
+  | 'missingRate'
+  | 'missingFrequency';
 
 /** A problem of a draft: of the whole field (`row` is `null`) or of one row. */
 export interface ParseProblem {
@@ -79,6 +86,8 @@ const MAP_KINDS: readonly string[] = [
 export function editorOf(field: ConfigField): Editor {
   if (LIST_KINDS.includes(field.kind.type)) return 'list';
   if (field.kind.type === 'sdrDevices') return 'sdrDevices';
+  // Without the entry metadata (an older server) the files stay on the JSON text.
+  if (field.kind.type === 'sdrPlaybackFiles') return playbackMetadata(field) === null ? 'fallback' : 'playbackFiles';
   if (!MAP_KINDS.includes(field.kind.type)) return 'scalar';
   const items = field.items ?? null;
   return items === null || items.key === null || items.value.kind === 'entry' ? 'fallback' : 'map';
@@ -97,6 +106,8 @@ function rowValue(item: ConfigItem, value: unknown): MapValue {
     case 'hostName':
     case 'transmissionReference':
     case 'entry':
+    case 'choice':
+    case 'integer':
       return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   }
 }
@@ -116,6 +127,8 @@ export function toDraft(field: ConfigField, value: unknown): Draft {
     }
     case 'sdrDevices':
       return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as EntriesJson) : {};
+    case 'playbackFiles':
+      return rowsFromJson(value);
     case 'fallback':
       return JSON.stringify(value ?? {}, null, 2);
     case 'scalar':
@@ -172,7 +185,9 @@ function entryValue(item: ConfigItem, value: MapValue): { ok: true; value: unkno
     case 'cidr':
     case 'hostName':
     case 'transmissionReference':
-    case 'entry': {
+    case 'entry':
+    case 'choice':
+    case 'integer': {
       const text = typeof value === 'string' ? value.trim() : '';
       return text === '' ? { ok: false, reason: 'missingValue' } : { ok: true, value: text };
     }
@@ -217,6 +232,15 @@ export function fromDraft(field: ConfigField, draft: Draft): Parsed {
     return entriesAreComplete(entries)
       ? { ok: true, value: entries }
       : { ok: false, problems: [{ row: null, reason: 'incompleteDevice' }] };
+  }
+  if (editor === 'playbackFiles') {
+    const rows = draft as readonly PlaybackRow[];
+    const problems: ParseProblem[] = [];
+    rows.forEach((row, index) => {
+      const reason = rowProblem(row, rows, index);
+      if (reason !== null) problems.push({ row: index, reason });
+    });
+    return problems.length === 0 ? { ok: true, value: rowsToJson(rows) } : { ok: false, problems };
   }
   if (Array.isArray(draft)) {
     if (editor === 'list') return parseList(draft as readonly string[]);
@@ -270,7 +294,7 @@ export function locateProblem(
 
 /**
  * The field and the path inside it that a problem of the server belongs to, for the fields whose
- * entries are edited whole (the SDR devices): `sdr.devices.airspy:sn:A.settings.gain` is
+ * entries are edited whole (the SDR devices and the playback files): `sdr.devices.airspy:sn:A.settings.gain` is
  * `settings.gain` of the entry `airspy:sn:A` of `sdr.devices`. `null` for any other path.
  */
 export function locateDetail(
@@ -278,7 +302,7 @@ export function locateDetail(
   fields: readonly ConfigField[],
 ): { readonly field: string; readonly sub: string } | null {
   for (const field of fields) {
-    if (editorOf(field) === 'sdrDevices' && path.startsWith(`${field.key}.`)) {
+    if (['sdrDevices', 'playbackFiles'].includes(editorOf(field)) && path.startsWith(`${field.key}.`)) {
       return { field: field.key, sub: path.slice(field.key.length + 1) };
     }
   }

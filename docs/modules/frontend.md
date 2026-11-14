@@ -337,9 +337,13 @@ shows the loading indicator or the error block with a retry while it is not avai
 no list has stays selectable, marked *(not available)*. A list or map field is a `fieldset` (`Field`
 `group`) and does not repeat the option's range and unit (the rows show their own). `fieldModel.ts` keeps
 the drafts as rows and only refuses an empty row, a missing or repeated key, a value that is not a whole
-number or a frequency, each on its row. The JSON text area remains only for `sdrDevices`,
-`sdrPlaybackFiles` and `pipelineInstances` (tasks 205–207); a test over the backend schema sample keeps
-that list from growing.
+number or a frequency, each on its row. The JSON text area remains only for `pipelineInstances`
+(task 207); a test over the backend schema sample keeps that list from growing. The playback files have their
+own editor (`PlaybackFilesEditor`, task 206): a table of the declared files and a form whose formats, ranges and
+limits are read from the `options` of the field metadata (`playbackFiles.ts` keeps the rows and the checks of a
+row; a server of metadata version 2 or less sends no `options`, and the field then stays on the JSON text). The
+row checks only refuse an empty or repeated name, an empty path and a missing number; the problems of the server
+are placed on the control by their path (`<name>.sampleRate`). Tests: `playbackFiles.test.tsx`.
 
 Save flow: shape check, `POST /config/validate` (problems shown next to each field, translated by code with
 the parameters of the rule; `locateProblem` puts `option[index]` on that list row and `option.<key>` on the
@@ -372,7 +376,7 @@ alert with its status, other failures show the translated reason. Profile files 
 overrides that match nothing are listed in alerts. With no profile the screen is the empty state *No
 satellite profiles are included in this version*: nothing is simulated. The Configuration page edits the
 two satellite options with selects and a frequency input ([Configuration module](#configuration-module));
-the SDR device entries (`sdrDevices`, task 038) the declared raw playback files (`sdrPlaybackFiles`, task 198) and the pipeline instances (`pipelineInstances`, task 074) are still edited as a JSON object until tasks 205–207, refused
+the SDR device entries (`sdrDevices`, task 205) and the declared raw playback files (`sdrPlaybackFiles`, task 206) have their own editors; only the pipeline instances (`pipelineInstances`, task 074) are still edited as a JSON object until task 207, refused
 with `configuration.badJson` when the text is not one, every other rule being the server's. Translation keys: `satellites.*`, the labels and descriptions of the two options and
 `errors.satellite.*`; both languages have the same keys (tested). Tests:
 `src/modules/satellite-manager/satelliteManager.test.tsx`, `src/modules/configuration/structuredFields.test.tsx`;

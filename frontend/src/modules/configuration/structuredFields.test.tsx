@@ -55,12 +55,13 @@ function legacyValue(field: ConfigField, text: string): unknown {
 }
 
 describe('the converted fields', () => {
-  it('leave only the playback files and pipeline instances on the JSON fallback', () => {
-    // ADR-018: this list only shrinks, as tasks 206 and 207 replace each one (205 replaced the devices).
+  it('leave only the pipeline instances on the JSON fallback', () => {
+    // ADR-018: this list only shrinks, as task 207 replaces the last one (205 replaced the devices, 206 the playback files).
     const fallback = SCHEMA.fields.filter((field) => editorOf(field) === 'fallback').map((field) => field.kind.type);
-    expect(fallback.sort()).toEqual(['pipelineInstances', 'sdrPlaybackFiles']);
+    expect(fallback.sort()).toEqual(['pipelineInstances']);
+    expect(editorOf(byKey('sdr.playbackFiles'))).toBe('playbackFiles');
     expect(editorOf(byKey('sdr.devices'))).toBe('sdrDevices');
-    expect(SCHEMA.metadataVersion).toBe(2);
+    expect(SCHEMA.metadataVersion).toBe(3);
     expect(editorOf(byKey('network.allowedClientNetworks'))).toBe('list');
     expect(editorOf(byKey('network.allowedHosts'))).toBe('list');
     for (const key of ['processing.profileOverrides', 'satellites.selection', 'satellites.frequencyOverrides']) {

@@ -268,7 +268,12 @@
       "duplicateKey": "This key is already used by another entry.",
       "badFrequency": "Enter a frequency in MHz (up to 6 decimals) or kHz (up to 3 decimals).",
       "rowProblems": "Correct the marked entries.",
-      "incompleteDevice": "Complete the marked device settings, or remove the device."
+      "incompleteDevice": "Complete the marked device settings, or remove the device.",
+      "missingName": "Give this file a name.",
+      "duplicateName": "Another file already has this name.",
+      "missingPath": "Enter the path of the file.",
+      "missingRate": "Enter the sample rate as a whole number.",
+      "missingFrequency": "Enter the center frequency in MHz (up to 6 decimals) or kHz (up to 3 decimals)."
     },
     "structured": {
       "add": "Add an entry",
@@ -296,6 +301,33 @@
       "nominal": "Verified frequency: {frequency} MHz.",
       "resetNominal": "Use the verified frequency",
       "resetNominalRow": "Use the verified frequency in entry {number}"
+    },
+    "playback": {
+      "caption": "Declared raw IQ files",
+      "empty": "No raw IQ file declared.",
+      "add": "Add a file",
+      "full": "At most {maximum} files.",
+      "actions": "Actions",
+      "editFile": "Edit the file {name}",
+      "removeFile": "Remove the file {name}",
+      "removeTitle": "Remove this file?",
+      "removeText": "The file {name} is no longer declared for playback. The file itself is not deleted, and a pipeline that uses it can no longer start.",
+      "newTitle": "New raw IQ file",
+      "formTitle": "File {name}",
+      "done": "Done",
+      "name": "Name",
+      "nameHelp": "Letters, digits, dots, underscores and hyphens, up to {maximum} characters. The file appears as the receiver file:sn:<name>.",
+      "path": "Path",
+      "pathHelp": "Inside the recordings or playback folder of the data directory, absolute or relative to the data directory. Copy the file there and restart the station.",
+      "format": "Sample format",
+      "formatHelp": "How each sample is stored: cu8 is 8-bit unsigned, cs16 is 16-bit signed, cf32 is 32-bit float, all little-endian I/Q pairs.",
+      "sampleRate": "Sample rate",
+      "sampleRateHelp": "In samples per second.",
+      "range": "From {minimum} to {maximum}.",
+      "frequency": "Center frequency",
+      "frequencyHelp": "The frequency the recording was centered on.",
+      "frequencyUnit": "Frequency unit",
+      "frequencyHz": "Frequency (Hz)"
     }
   },
   "configLabel": {
@@ -347,7 +379,7 @@
       "simulatedDevicesEnabled": "Lists the simulated receiver for demonstration and tests. Its data is always marked as simulated.",
       "maxConnectedDevices": "How many receivers may be connected at the same time.",
       "devices": "One entry per receiver: detected devices appear above, and Configure adds the receiver you choose. Each entry holds the startup and reconnection options, the receiver settings and the Bias-T choice.",
-      "playbackFiles": "Third-party raw IQ files, by name, as JSON: path (inside the data directory's recordings or playback folder), format (cu8, cs16 or cf32), sample rate and center frequency in hertz. Read at startup."
+      "playbackFiles": "Third-party raw IQ files, by name: path (inside the data directory's recordings or playback folder), format (cu8, cs16 or cf32), sample rate and center frequency in hertz. Read at startup."
     },
     "network": {
       "listenAddress": "The address the web interface listens on. A local address keeps it private to this computer.",

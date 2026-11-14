@@ -381,6 +381,57 @@
           "maxLength": null,
           "maximum": null,
           "minimum": null,
+          "options": [
+            {
+              "item": {
+                "choices": null,
+                "kind": "text",
+                "maxLength": 4096,
+                "maximum": null,
+                "minimum": null,
+                "unit": null
+              },
+              "name": "path"
+            },
+            {
+              "item": {
+                "choices": null,
+                "kind": "choice",
+                "maxLength": null,
+                "maximum": null,
+                "minimum": null,
+                "unit": null,
+                "values": [
+                  "cu8",
+                  "cs16",
+                  "cf32"
+                ]
+              },
+              "name": "format"
+            },
+            {
+              "item": {
+                "choices": null,
+                "kind": "integer",
+                "maxLength": null,
+                "maximum": 1000000000,
+                "minimum": 1,
+                "unit": "sps"
+              },
+              "name": "sampleRate"
+            },
+            {
+              "item": {
+                "choices": null,
+                "kind": "frequency",
+                "maxLength": null,
+                "maximum": 40000000000,
+                "minimum": 0,
+                "unit": "Hz"
+              },
+              "name": "frequencyHz"
+            }
+          ],
           "unit": null
         }
       },
@@ -467,7 +518,7 @@
       "unit": "Hz"
     }
   ],
-  "metadataVersion": 2,
+  "metadataVersion": 3,
   "schemaVersion": 1,
   "sections": [
     "general",

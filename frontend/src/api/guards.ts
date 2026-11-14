@@ -281,6 +281,8 @@ const CONFIG_ITEM_KINDS: readonly string[] = [
   'parameterValue',
   'transmissionReference',
   'entry',
+  'choice',
+  'integer',
 ] satisfies ConfigItemKind[];
 
 const CONFIG_CHOICE_SOURCES: readonly string[] = [
@@ -299,7 +301,13 @@ function isConfigItem(value: unknown): value is ConfigItem {
     isNumberOrNull(value['minimum']) &&
     isNumberOrNull(value['maximum']) &&
     isNumberOrNull(value['maxLength']) &&
-    isTextOrNull(value['unit'])
+    isTextOrNull(value['unit']) &&
+    (value['values'] === undefined || isTextList(value['values'])) &&
+    (value['options'] === undefined ||
+      (Array.isArray(value['options']) &&
+        value['options'].every(
+          (option: unknown) => isObject(option) && isText(option['name']) && isConfigItem(option['item']),
+        )))
   );
 }
 

@@ -16,7 +16,7 @@ use crate::schema::{
 /// Version of the field metadata served by `GET /api/v1/config/schema`. Version 1 (task 034) had
 /// no `items`; version 2 (task 203) describes the items of every list and map option. Additive:
 /// a consumer of version 1 ignores the new member.
-pub const METADATA_VERSION: u32 = 2;
+pub const METADATA_VERSION: u32 = 3;
 
 /// Type of an option's value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -110,8 +110,14 @@ pub enum ItemKind {
     /// A transmission of a satellite profile, written `<profile id>/<transmission id>`.
     TransmissionReference,
     /// An object entry with its own options (SDR device, playback file, pipeline instance),
-    /// documented in `docs/operations/configuration.md`.
+    /// documented in `docs/operations/configuration.md`. When the entry's options are simple
+    /// enough to be described, `options` lists them (metadata version 3).
     Entry,
+    /// One of a fixed set of texts, listed in `values` (metadata version 3).
+    Choice,
+    /// A whole number between `minimum` and `maximum`, in `unit` when it has one (metadata
+    /// version 3).
+    Integer,
 }
 
 /// Where the interface reads the accepted choices of a key or value. Each source is an existing
@@ -148,6 +154,13 @@ pub struct ItemDescriptor {
     pub max_length: Option<usize>,
     /// Unit of a number, when it has one.
     pub unit: Option<&'static str>,
+    /// The accepted texts, for a [`ItemKind::Choice`] (metadata version 3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub values: Option<&'static [&'static str]>,
+    /// The options of an [`ItemKind::Entry`] that can be described, in the order a form shows
+    /// them (metadata version 3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub options: Option<&'static [EntryOption]>,
 }
 
 impl ItemDescriptor {
@@ -159,8 +172,20 @@ impl ItemDescriptor {
             maximum: None,
             max_length: None,
             unit: None,
+            values: None,
+            options: None,
         }
     }
+}
+
+/// One option of an object entry (metadata version 3): its name and what its value is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntryOption {
+    /// The name of the option in the entry.
+    pub name: &'static str,
+    /// What its value is, with the limits the validation applies.
+    pub item: ItemDescriptor,
 }
 
 /// Metadata of the items of a list or map option.
@@ -291,6 +316,40 @@ const fn text(max_length: usize) -> ItemDescriptor {
 }
 
 const ENTRY: ItemDescriptor = ItemDescriptor::new(ItemKind::Entry);
+
+/// The options of a raw playback file: the limits are those the validation applies
+/// (`MAX_PLAYBACK_*` and `SAMPLE_FORMATS`, checked by a test).
+const PLAYBACK_OPTIONS: &[EntryOption] = &[
+    EntryOption {
+        name: "path",
+        item: text(crate::MAX_PLAYBACK_PATH_BYTES),
+    },
+    EntryOption {
+        name: "format",
+        item: ItemDescriptor {
+            values: Some(crate::SAMPLE_FORMATS),
+            ..ItemDescriptor::new(ItemKind::Choice)
+        },
+    },
+    EntryOption {
+        name: "sampleRate",
+        item: ItemDescriptor {
+            minimum: Some(1),
+            maximum: Some(hertz(crate::MAX_PLAYBACK_SAMPLE_RATE)),
+            unit: Some("sps"),
+            ..ItemDescriptor::new(ItemKind::Integer)
+        },
+    },
+    EntryOption {
+        name: "frequencyHz",
+        item: ItemDescriptor {
+            minimum: Some(0),
+            maximum: Some(hertz(crate::MAX_PLAYBACK_FREQUENCY_HZ)),
+            unit: Some("Hz"),
+            ..ItemDescriptor::new(ItemKind::Frequency)
+        },
+    },
+];
 
 const SPECS: &[Spec] = &[
     Spec {
@@ -453,7 +512,13 @@ const SPECS: &[Spec] = &[
         // Read by the composition root when it starts (the file source is configured once).
         max_items: Some(crate::MAX_PLAYBACK_FILES),
         max_length: Some(crate::MAX_PLAYBACK_PATH_BYTES),
-        items: Some(map(text(MAX_PLAYBACK_NAME_BYTES), ENTRY)),
+        items: Some(map(
+            text(MAX_PLAYBACK_NAME_BYTES),
+            ItemDescriptor {
+                options: Some(PLAYBACK_OPTIONS),
+                ..ENTRY
+            },
+        )),
         ..Spec::new(
             "sdr.playbackFiles",
             FieldKind::SdrPlaybackFiles,
@@ -580,6 +645,30 @@ mod tests {
             }
             _ => keys.push(prefix.to_owned()),
         }
+    }
+
+    #[test]
+    fn playback_entry_options_carry_the_limits_of_the_validation() {
+        let items = field("sdr.playbackFiles").unwrap().items.unwrap();
+        let options = items.value.options.unwrap();
+        let names: Vec<&str> = options.iter().map(|option| option.name).collect();
+        assert_eq!(names, ["path", "format", "sampleRate", "frequencyHz"]);
+        let by = |name: &str| options.iter().find(|o| o.name == name).unwrap().item;
+        assert_eq!(by("path").max_length, Some(crate::MAX_PLAYBACK_PATH_BYTES));
+        assert_eq!(by("format").kind, ItemKind::Choice);
+        assert_eq!(by("format").values, Some(crate::SAMPLE_FORMATS));
+        assert_eq!(
+            by("sampleRate").maximum,
+            Some(hertz(crate::MAX_PLAYBACK_SAMPLE_RATE))
+        );
+        assert_eq!(
+            by("frequencyHz").maximum,
+            Some(hertz(crate::MAX_PLAYBACK_FREQUENCY_HZ))
+        );
+        assert_eq!(
+            items.key.unwrap().max_length,
+            Some(crate::MAX_PLAYBACK_NAME_BYTES)
+        );
     }
 
     #[test]

@@ -209,9 +209,10 @@ describe('the field model', () => {
     expect(fromDraft(devices, incomplete)).toEqual({ ok: false, problems: [{ row: null, reason: 'incompleteDevice' }] });
   });
 
-  it('edits the raw playback files as a JSON object', () => {
+  it('keeps the raw playback files on the JSON text when the server sent no entry metadata', () => {
     const files = field('sdr.playbackFiles', { type: 'sdrPlaybackFiles' }, { default: {}, restartRequired: true });
     const entries = { 'a.raw': { path: 'playback/a.raw', format: 'cs16', sampleRate: 2048000, frequencyHz: 137100000 } };
+    expect(editorOf(files)).toBe('fallback');
     expect(toDraft(files, entries)).toBe(JSON.stringify(entries, null, 2));
     expect(toDraft(files, undefined)).toBe('{}');
     expect(fromDraft(files, JSON.stringify(entries))).toEqual({ ok: true, value: entries });

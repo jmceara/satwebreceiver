@@ -160,10 +160,10 @@ and threads of the reception path).
 
 ### Item metadata (task 203)
 
-`METADATA_VERSION` = 2. For a list or map kind (`FieldKind::is_list`, `is_map`) `items` is an
+`METADATA_VERSION` = 3 (task 206 added `choice`, `integer`, `values` and `options`; version 2 is task 203). For a list or map kind (`FieldKind::is_list`, `is_map`) `items` is an
 `ItemsDescriptor { key, value }` (`key` is `None` for a list); for every other kind it is `None`. Each is an
 `ItemDescriptor { kind, choices, minimum, maximum, maxLength, unit }` — `kind` (`ItemKind`): `text`,
-`identifier`, `cidr`, `hostName`, `frequency`, `parameterValue` (kind, unit and limits of the parameter
+`identifier`, `cidr`, `hostName`, `frequency`, `integer` (a whole number between `minimum` and `maximum`), `choice` (one of `values`), `parameterValue` (kind, unit and limits of the parameter
 named by the key, from the choice source), `transmissionReference` (`<profile>/<transmission>`) or `entry`
 (an object with its own options); `choices` (`ChoiceSource`): `profileParameters`, `satellitePipelines`,
 `satelliteProfiles`, `satelliteTransmissions` — each an existing endpoint, named in the doc comment. The
@@ -177,11 +177,24 @@ limits are those of the validation (tests compare them with the constants):
 | `satellites.selection` | `identifier` (64) from `satellitePipelines` | `identifier` (64) from `satelliteProfiles` |
 | `satellites.frequencyOverrides` | `transmissionReference` (129) from `satelliteTransmissions` | `frequency`, 1 000 000 to 40 000 000 000 Hz |
 | `sdr.devices` | `text` (256) | `entry` |
-| `sdr.playbackFiles` | `text` (128) | `entry` |
+| `sdr.playbackFiles` | `text` (128) | `entry` with `options` (below) |
 | `pipelines.instances` | `identifier` (64) | `entry` |
 
-Additive: the document, the validation and the other descriptor members are unchanged. Consumers: the
-configuration screen (task 034, 203) and the contract test of `swr-api`.
+`options` (version 3, task 206) lists, in the order a form shows them, the options of an `entry` that can be
+described, each `{ name, item }` with the same `ItemDescriptor` (`values` for a `choice`). Only the playback
+file entry has them; the other entries (SDR devices, pipeline instances) are edited by their own editors. The
+playback file options, from the constants of the validation (a test compares them):
+
+| Option | Item |
+|---|---|
+| `path` | `text`, 4096 bytes |
+| `format` | `choice`: `cu8`, `cs16`, `cf32` (`SAMPLE_FORMATS`) |
+| `sampleRate` | `integer`, 1 to 1 000 000 000, `sps` |
+| `frequencyHz` | `frequency`, 0 to 40 000 000 000, `Hz` |
+
+`values` and `options` are omitted from the JSON when absent. Additive: the document, the validation and the
+other descriptor members are unchanged. Consumers: the configuration screen (tasks 034, 203, 206) and the
+contract test of `swr-api`.
 
 ## Validation
 

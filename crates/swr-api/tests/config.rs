@@ -146,7 +146,7 @@ async fn the_schema_lists_the_thirteen_sections_and_every_field_with_its_metadat
 async fn the_schema_describes_the_items_of_every_list_and_map_option() {
     let app = app(&manager(), None);
     let reply = get(&app, "/api/v1/config/schema").await;
-    assert_eq!(reply.body["metadataVersion"], 2);
+    assert_eq!(reply.body["metadataVersion"], 3);
     let fields = reply.body["fields"].as_array().unwrap();
     let by_key = |key: &str| fields.iter().find(|f| f["key"] == key).unwrap();
     for field in fields {

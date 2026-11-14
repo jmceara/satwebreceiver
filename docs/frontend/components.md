@@ -90,6 +90,13 @@ of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from t
   dialog. Every option the receiver does not have shows an `Unsupported` badge. A value the receiver does not accept
   is held as unreadable and blocks the save (`incompleteDevice`); the problems of the server are placed on the control
   by their path (`<id>.settings.gain`, `<id>.reconnect.maxIntervalMs`).
+- **`PlaybackFilesEditor`** (task 206) — the declared raw IQ files of `sdr.playbackFiles` as a table (name, path,
+  format, sample rate, frequency) with *Add a file*, *Edit* and *Remove* (behind a confirmation), and the form of
+  the file being edited: name (an empty or repeated name is refused at once), path typed (inside the `recordings` or
+  `playback` folder of the data directory), sample format as a `Select` of the formats the server lists, sample rate
+  as a whole number in samples per second, and the center frequency as a `FrequencyInput` (MHz or kHz, kept as hertz).
+  Formats and limits come from the `options` of the field metadata, never from lists in the component. The draft is one
+  row per file; the problems of the server are placed on the control by their path (`<name>.sampleRate`).
 - **Capabilities** are read when the form opens; when unknown and the device is free they are read from the device once
   (the probe), and the notice says whether they are live, the last known or unknown.
 

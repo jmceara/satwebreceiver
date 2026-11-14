@@ -192,7 +192,9 @@ export type ConfigItemKind =
   | 'frequency'
   | 'parameterValue'
   | 'transmissionReference'
-  | 'entry';
+  | 'entry'
+  | 'choice'
+  | 'integer';
 
 /** Where the accepted choices of a key or value are read (`ChoiceSource` of `swr-config`). */
 export type ConfigChoiceSource =
@@ -209,6 +211,16 @@ export interface ConfigItem {
   maximum: number | null;
   maxLength: number | null;
   unit: string | null;
+  /** The accepted texts of a `choice` (metadata version 3). */
+  values?: string[];
+  /** The options of an `entry` that can be described (metadata version 3). */
+  options?: ConfigEntryOption[];
+}
+
+/** One option of an object entry: its name and what its value is (`EntryOption` of `swr-config`). */
+export interface ConfigEntryOption {
+  name: string;
+  item: ConfigItem;
 }
 
 /** Metadata of the items of a list (`key` is `null`) or map option. */

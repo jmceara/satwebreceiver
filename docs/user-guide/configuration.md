@@ -42,8 +42,11 @@ says `Not Implemented`.
 - **SDR → Device entries:** the receivers the station detects, each configured with a form generated from its
   capabilities, with a **Refresh** button and no JSON ([SDR configuration](sdr-configuration.md)).
 
-Raw playback files and pipeline instances are still edited as JSON text in this version; their own screens
-replace it.
+- **SDR → Raw playback files:** the raw IQ files from other tools, in a table with *Add a file*, *Edit* and
+  *Remove*; each file has a name, a path, a sample format, a sample rate and a center frequency, with the
+  units next to the number ([IQ recording](iq-recording.md#playing-a-recording-back)).
+
+Pipeline instances are still edited as JSON text in this version; their own screen replaces it.
 
 ## The interface language
 
