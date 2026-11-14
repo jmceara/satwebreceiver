@@ -20,7 +20,7 @@ import type {
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { ConfigurationPage, type ConfigurationApi } from './ConfigurationPage';
-import { fromDraft, sameValue, toDraft } from './fieldModel';
+import { editorOf, fromDraft, sameValue, toDraft } from './fieldModel';
 import { issueMessage } from './issueMessage';
 
 // The language chosen in one test is kept in the browser: start every test without one.
@@ -126,16 +126,22 @@ function harness(options: {
     requestRestart: restart,
     getPlatform: platform,
     getSatellites: () => Promise.resolve(SATELLITES),
+    getSdrDevices: () => Promise.reject(new Error('the SDR devices are not read by this test')),
+    rescanSdrDevices: () => Promise.reject(new Error('the SDR devices are not read by this test')),
+    getSdrCapabilities: () => Promise.reject(new Error('the SDR devices are not read by this test')),
+    probeSdrDevice: () => Promise.reject(new Error('the SDR devices are not read by this test')),
   };
   return { api, save, validate, restart, platform };
 }
+
+const NO_SOCKET = { subscribe: () => () => undefined };
 
 const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
 async function open(h: Harness, language?: 'pt-BR') {
   render(
     <TestProviders language={language}>
-      <ConfigurationPage api={h.api} />
+      <ConfigurationPage api={h.api} socket={NO_SOCKET} />
     </TestProviders>,
   );
   await settle();
@@ -190,15 +196,17 @@ describe('the field model', () => {
     expect(fromDraft(byKey('network.allowUnauthenticatedRemote'), false)).toEqual({ ok: true, value: false });
   });
 
-  it('edits the SDR device entries as a JSON object', () => {
+  it('edits the SDR device entries with the device editor, not as text', () => {
     const devices = field('sdr.devices', { type: 'sdrDevices' }, { default: {}, restartRequired: false });
     const entries = { 'airspy:sn:A1': { connectAtStartup: true } };
-    expect(toDraft(devices, entries)).toBe(JSON.stringify(entries, null, 2));
-    expect(toDraft(devices, undefined)).toBe('{}');
-    expect(fromDraft(devices, JSON.stringify(entries))).toEqual({ ok: true, value: entries });
-    expect(fromDraft(devices, '  ')).toEqual({ ok: true, value: {} });
-    expect(fromDraft(devices, '[1]')).toEqual({ ok: false, problems: [{ row: null, reason: 'badJson' }] });
-    expect(fromDraft(devices, '{"a":')).toEqual({ ok: false, problems: [{ row: null, reason: 'badJson' }] });
+    expect(editorOf(devices)).toBe('sdrDevices');
+    expect(toDraft(devices, entries)).toEqual(entries);
+    expect(toDraft(devices, undefined)).toEqual({});
+    expect(fromDraft(devices, entries)).toEqual({ ok: true, value: entries });
+    expect(fromDraft(devices, {})).toEqual({ ok: true, value: {} });
+    // An entry the form could not complete (a number the receiver does not accept) is not saved.
+    const incomplete = { 'airspy:sn:A1': { reconnect: { enabled: true, initialIntervalMs: null, maxIntervalMs: 30000 } } };
+    expect(fromDraft(devices, incomplete)).toEqual({ ok: false, problems: [{ row: null, reason: 'incompleteDevice' }] });
   });
 
   it('edits the raw playback files as a JSON object', () => {

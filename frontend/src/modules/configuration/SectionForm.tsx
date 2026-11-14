@@ -3,6 +3,7 @@
 import { useState, type SubmitEvent } from 'react';
 
 import type { ApiClient } from '../../api/client';
+import type { SocketClient } from '../../api/socket';
 import { isApiClientError } from '../../api/errors';
 import type { ConfigField, ConfigSaved } from '../../api/types';
 import { Alert } from '../../components/Alert';
@@ -20,6 +21,7 @@ import { useI18n } from '../../i18n/useI18n';
 import {
   editorOf,
   fromDraft,
+  locateDetail,
   locateProblem,
   optionOf,
   sameValue,
@@ -30,9 +32,13 @@ import {
   type ParseReason,
 } from './fieldModel';
 import { issueMessage } from './issueMessage';
+import type { EntriesJson } from './sdrEntry';
+import { SdrDevicesEditor } from './SdrDevicesEditor';
 import { ListField, MapField, useChoiceData, type ChoiceApi } from './StructuredField';
 
-export type SectionApi = Pick<ApiClient, 'validateConfigSection' | 'saveConfigSection'> & ChoiceApi;
+export type SectionApi = Pick<ApiClient, 'validateConfigSection' | 'saveConfigSection'> &
+  Pick<ApiClient, 'getSdrDevices' | 'rescanSdrDevices' | 'getSdrCapabilities' | 'probeSdrDevice'> &
+  ChoiceApi;
 
 interface SectionFormProps {
   readonly section: string;
@@ -42,6 +48,8 @@ interface SectionFormProps {
   /** Revision of that document: the save is refused when someone else saved since. */
   readonly revision: string;
   readonly api: SectionApi;
+  /** The channels the SDR device list follows (`sdr.devices`). */
+  readonly socket: Pick<SocketClient, 'subscribe'>;
   readonly onSaved: (saved: ConfigSaved, values: Record<string, unknown>) => void;
   /** The server refused the save because the document changed meanwhile. */
   readonly onConflict: () => void;
@@ -58,22 +66,26 @@ const PARSE_PROBLEMS = {
   missingValue: 'configuration.parse.missingValue',
   duplicateKey: 'configuration.parse.duplicateKey',
   badFrequency: 'configuration.parse.badFrequency',
+  incompleteDevice: 'configuration.parse.incompleteDevice',
 } as const satisfies Record<ParseReason, TranslationKey>;
 
 /** The problems of one field: of the whole field and of its rows (lists and maps). */
 interface FieldErrors {
   readonly field?: string | undefined;
   readonly rows: Readonly<Record<number, string>>;
+  /** Problems inside an entry the field edits whole (SDR devices), by their path in the field. */
+  readonly details?: Readonly<Record<string, string>> | undefined;
 }
 
 const NO_ROWS: Readonly<Record<number, string>> = {};
+const NO_DETAILS: Readonly<Record<string, string>> = {};
 
 /**
  * The form of one section, generated from the metadata the server sends: a control by field kind,
  * the unit, the range, the default with a reset, and the flags that tell what a change costs. The
  * server validates everything; this component only reads whole numbers and lists.
  */
-export function SectionForm({ section, fields, settings, revision, api, onSaved, onConflict }: SectionFormProps) {
+export function SectionForm({ section, fields, settings, revision, api, socket, onSaved, onConflict }: SectionFormProps) {
   const { t, setLanguage } = useI18n();
   const toasts = useToast();
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
@@ -118,15 +130,22 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
 
   /** Puts each problem of the server on the field and row that caused it. */
   const showProblems = (list: readonly { path: string; message: string }[]) => {
-    const byField: Record<string, { field?: string; rows: Record<number, string> }> = {};
+    const byField: Record<string, { field?: string; rows: Record<number, string>; details: Record<string, string> }> = {};
     const other: string[] = [];
     for (const problem of list) {
+      const detail = locateDetail(problem.path, fields);
+      if (detail !== null) {
+        const entry = (byField[detail.field] ??= { rows: {}, details: {} });
+        entry.details[detail.sub] ??= problem.message;
+        entry.field ??= t('configuration.parse.rowProblems');
+        continue;
+      }
       const place = locateProblem(problem.path, fields, drafts);
       if (place === null) {
         other.push(problem.message);
         continue;
       }
-      const entry = (byField[place.field] ??= { rows: {} });
+      const entry = (byField[place.field] ??= { rows: {}, details: {} });
       if (place.row === null) entry.field ??= problem.message;
       else entry.rows[place.row] ??= problem.message;
     }
@@ -221,8 +240,19 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
             choices={choices}
           />
         );
+      case 'sdrDevices':
+        return (
+          <SdrDevicesEditor
+            value={typeof draft === 'object' && !Array.isArray(draft) ? (draft as EntriesJson) : {}}
+            onChange={(entries) => {
+              setDraft(field.key, entries);
+            }}
+            services={{ api, socket }}
+            problems={errors[field.key]?.details ?? NO_DETAILS}
+          />
+        );
       case 'fallback':
-        // Only the kinds tasks 205-207 replace (ADR-018); a test keeps the list from growing.
+        // Only the kinds tasks 206 and 207 replace (ADR-018); a test keeps the list from growing.
         return (
           <Textarea {...extra} id={id} rows={10} value={text} onChange={(event) => { onText(event.target.value); }} />
         );
@@ -321,17 +351,19 @@ export function SectionForm({ section, fields, settings, revision, api, onSaved,
               error={fieldErrors?.field ?? (rowProblems ? t('configuration.parse.rowProblems') : undefined)}
               flag={flag}
               wide={editor !== 'scalar'}
-              group={editor === 'list' || editor === 'map'}
+              group={editor === 'list' || editor === 'map' || editor === 'sdrDevices'}
             >
               {(controlProps) => (
                 <>
                   {control(field, controlProps.id, controlProps)}
-                  <ResetButton
-                    field={field}
-                    onReset={() => {
-                      setDraft(field.key, toDraft(field, field.default));
-                    }}
-                  />
+                  {editor !== 'sdrDevices' && (
+                    <ResetButton
+                      field={field}
+                      onReset={() => {
+                        setDraft(field.key, toDraft(field, field.default));
+                      }}
+                    />
+                  )}
                 </>
               )}
             </Field>

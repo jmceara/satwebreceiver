@@ -55,10 +55,11 @@ function legacyValue(field: ConfigField, text: string): unknown {
 }
 
 describe('the converted fields', () => {
-  it('leave only the SDR devices, playback files and pipeline instances on the JSON fallback', () => {
-    // ADR-018: this list only shrinks, as tasks 205, 206 and 207 replace each one.
+  it('leave only the playback files and pipeline instances on the JSON fallback', () => {
+    // ADR-018: this list only shrinks, as tasks 206 and 207 replace each one (205 replaced the devices).
     const fallback = SCHEMA.fields.filter((field) => editorOf(field) === 'fallback').map((field) => field.kind.type);
-    expect(fallback.sort()).toEqual(['pipelineInstances', 'sdrDevices', 'sdrPlaybackFiles']);
+    expect(fallback.sort()).toEqual(['pipelineInstances', 'sdrPlaybackFiles']);
+    expect(editorOf(byKey('sdr.devices'))).toBe('sdrDevices');
     expect(SCHEMA.metadataVersion).toBe(2);
     expect(editorOf(byKey('network.allowedClientNetworks'))).toBe('list');
     expect(editorOf(byKey('network.allowedHosts'))).toBe('list');
@@ -146,9 +147,15 @@ function harness(options: { platform?: () => Promise<PlatformReport>; satellites
     requestRestart: () => Promise.resolve({ restarting: true }),
     getPlatform: options.platform ?? (() => Promise.resolve(PLATFORM)),
     getSatellites: options.satellites ?? (() => Promise.resolve(SATELLITES)),
+    getSdrDevices: () => Promise.reject(new Error('the SDR devices are not read by this test')),
+    rescanSdrDevices: () => Promise.reject(new Error('the SDR devices are not read by this test')),
+    getSdrCapabilities: () => Promise.reject(new Error('the SDR devices are not read by this test')),
+    probeSdrDevice: () => Promise.reject(new Error('the SDR devices are not read by this test')),
   };
   return { api, save, validate };
 }
+
+const NO_SOCKET = { subscribe: () => () => undefined };
 
 const settle = () =>
   act(async () => {
@@ -158,7 +165,7 @@ const settle = () =>
 async function open(api: ConfigurationApi, section: string, language?: 'pt-BR') {
   render(
     <TestProviders language={language}>
-      <ConfigurationPage api={api} />
+      <ConfigurationPage api={api} socket={NO_SOCKET} />
     </TestProviders>,
   );
   await settle();

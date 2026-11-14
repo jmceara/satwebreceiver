@@ -66,6 +66,33 @@ the rules of the values stay the server's.
   number of hertz (`parseFrequency`, exact, `.` or `,` as separator, at most 6 or 3 decimals);
   `formatFrequency` shows a value without trailing zeros; a value set by the caller replaces the text.
 
+## SDR device editor
+
+Task 205, `src/modules/sdr/` and `src/modules/configuration/` (styles in `styles/components/sdr.css`). The editor
+of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from the capabilities of
+[`GET /api/v1/sdr/devices/{id}/capabilities`](../modules/swr-api.md#sdr-devices) and the server validates the section.
+
+- **`useSdrDevices`** — the list (`GET /api/v1/sdr/devices` on entry, the `sdr.devices` channel while connected, the
+  answer of a rescan) and `refresh()`, with `refreshing` and the `outcome` of the last Refresh (`done`, `refused` for
+  `api.rescan_in_progress` and `api.rescan_rate_limited`, `failed`).
+- **`SdrDeviceList`** — **written for reuse by the SDR Manager (task 160)**: cards of the devices it is given (driver,
+  model, masked serial, standard state badge, owner pipeline, *Simulated* and *Configured* badges), the Refresh button
+  (disabled with a progress indicator while it runs) and its result or refusal, the empty state with the checks
+  (cable, driver, permissions per platform, the user guide) and an `actions` slot per card. `DeviceStateBadge` shows
+  `Disconnected` for a configured device that is not detected.
+- **`SdrDevicesEditor`** — the list with *Configure* / *Edit* per card, the *Configured devices* list (present or
+  not) with *Remove* behind a confirmation, and the form of the device being edited. The entry key is the device
+  identifier, never typed. The draft of the field is the JSON of `sdr.devices`, saved by the section form.
+- **`SdrDeviceForm`** — startup and reconnection options, then the receiver settings generated from the
+  capabilities: a select for a list of values and a number for ranges (the accepted values in the help), a slider and
+  a number for a stepped range, the gain as a preset, one overall value or one control per stage, the AGC as a switch
+  (one mode) or a select, the model's own settings from their descriptors, and the Bias-T switch with a confirmation
+  dialog. Every option the receiver does not have shows an `Unsupported` badge. A value the receiver does not accept
+  is held as unreadable and blocks the save (`incompleteDevice`); the problems of the server are placed on the control
+  by their path (`<id>.settings.gain`, `<id>.reconnect.maxIntervalMs`).
+- **Capabilities** are read when the form opens; when unknown and the device is free they are read from the device once
+  (the probe), and the notice says whether they are live, the last known or unknown.
+
 ## Notifications
 
 Task 026. Three channels, one per kind of message:

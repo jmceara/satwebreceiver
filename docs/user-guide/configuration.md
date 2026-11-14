@@ -39,8 +39,11 @@ says `Not Implemented`.
   its verified frequency is filled in. Type the corrected frequency in MHz or kHz (with `.` or `,`).
   **Use the verified frequency** puts the verified value back; remove the entry to stop overriding.
 
-SDR devices, raw playback files and pipeline instances are still edited as JSON text in this version;
-their own screens replace it.
+- **SDR → Device entries:** the receivers the station detects, each configured with a form generated from its
+  capabilities, with a **Refresh** button and no JSON ([SDR configuration](sdr-configuration.md)).
+
+Raw playback files and pipeline instances are still edited as JSON text in this version; their own screens
+replace it.
 
 ## The interface language
 

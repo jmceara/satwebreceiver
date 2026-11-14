@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { ConfigField, ConfigItem } from '../../api/types';
+import { entriesAreComplete, type EntriesJson } from './sdrEntry';
 
 /** The value of one row of a map editor, as its control holds it. */
 export type MapValue = string | boolean | number | null;
@@ -15,11 +16,11 @@ export interface MapRow {
  * What the control of a field holds: a flag, the text of the field, the rows of a list, or the rows
  * of a map.
  */
-export type Draft = string | boolean | readonly string[] | readonly MapRow[];
+export type Draft = string | boolean | readonly string[] | readonly MapRow[] | EntriesJson;
 
 /** How a field is edited (ADR-018): a scalar control, a list of rows, a table of keys and values,
- * or — only for the kinds tasks 205–207 replace — the JSON text area. */
-export type Editor = 'scalar' | 'list' | 'map' | 'fallback';
+ * the SDR device editor (task 205) or — only for the kinds tasks 206 and 207 replace — the JSON text area. */
+export type Editor = 'scalar' | 'list' | 'map' | 'sdrDevices' | 'fallback';
 
 /** Why a draft, or one of its rows, cannot be read. */
 export type ParseReason =
@@ -29,7 +30,8 @@ export type ParseReason =
   | 'missingKey'
   | 'missingValue'
   | 'duplicateKey'
-  | 'badFrequency';
+  | 'badFrequency'
+  | 'incompleteDevice';
 
 /** A problem of a draft: of the whole field (`row` is `null`) or of one row. */
 export interface ParseProblem {
@@ -76,6 +78,7 @@ const MAP_KINDS: readonly string[] = [
  */
 export function editorOf(field: ConfigField): Editor {
   if (LIST_KINDS.includes(field.kind.type)) return 'list';
+  if (field.kind.type === 'sdrDevices') return 'sdrDevices';
   if (!MAP_KINDS.includes(field.kind.type)) return 'scalar';
   const items = field.items ?? null;
   return items === null || items.key === null || items.value.kind === 'entry' ? 'fallback' : 'map';
@@ -111,6 +114,8 @@ export function toDraft(field: ConfigField, value: unknown): Draft {
         value: rowValue(item, entry),
       }));
     }
+    case 'sdrDevices':
+      return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as EntriesJson) : {};
     case 'fallback':
       return JSON.stringify(value ?? {}, null, 2);
     case 'scalar':
@@ -205,6 +210,14 @@ function parseMap(field: ConfigField, rows: readonly MapRow[]): Parsed {
 export function fromDraft(field: ConfigField, draft: Draft): Parsed {
   if (typeof draft === 'boolean') return { ok: true, value: draft };
   const editor = editorOf(field);
+  if (editor === 'sdrDevices') {
+    // The devices are edited as the JSON the server stores; only an entry the form could not
+    // complete (a number the receiver does not accept) is refused here.
+    const entries = draft as EntriesJson;
+    return entriesAreComplete(entries)
+      ? { ok: true, value: entries }
+      : { ok: false, problems: [{ row: null, reason: 'incompleteDevice' }] };
+  }
   if (Array.isArray(draft)) {
     if (editor === 'list') return parseList(draft as readonly string[]);
     if (editor === 'map') return parseMap(field, draft as readonly MapRow[]);
@@ -250,6 +263,23 @@ export function locateProblem(
         (entry) => Array.from(entry.key.trim()).slice(0, MAX_PATH_KEY_CHARS).join('') === key,
       );
       return { field: field.key, row: row === -1 ? null : row };
+    }
+  }
+  return null;
+}
+
+/**
+ * The field and the path inside it that a problem of the server belongs to, for the fields whose
+ * entries are edited whole (the SDR devices): `sdr.devices.airspy:sn:A.settings.gain` is
+ * `settings.gain` of the entry `airspy:sn:A` of `sdr.devices`. `null` for any other path.
+ */
+export function locateDetail(
+  path: string,
+  fields: readonly ConfigField[],
+): { readonly field: string; readonly sub: string } | null {
+  for (const field of fields) {
+    if (editorOf(field) === 'sdrDevices' && path.startsWith(`${field.key}.`)) {
+      return { field: field.key, sub: path.slice(field.key.length + 1) };
     }
   }
   return null;

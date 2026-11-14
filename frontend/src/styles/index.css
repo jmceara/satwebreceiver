@@ -19,6 +19,7 @@
 @import './components/satellites.css';
 @import './components/plugins.css';
 @import './components/pipelines.css';
+@import './components/sdr.css';
 @import './components/tabs.css';
 @import './components/modal.css';
 @import './components/shell.css';
