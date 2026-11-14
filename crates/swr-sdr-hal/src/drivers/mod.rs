@@ -18,6 +18,8 @@ mod airspy;
 pub(crate) mod file;
 #[cfg(any(feature = "driver-plutosdr", test))]
 mod plutosdr;
+#[cfg(any(feature = "driver-airspy", feature = "driver-rtlsdr", test))]
+mod ring;
 #[cfg(any(feature = "driver-rtlsdr", test))]
 mod rtlsdr;
 #[cfg(feature = "driver-simulated")]
