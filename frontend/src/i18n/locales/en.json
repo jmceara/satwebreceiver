@@ -186,10 +186,11 @@
     "decodingErrors": "Decoding errors",
     "filesReconstructed": "Files reconstructed",
     "imagesReceived": "Images received",
+    "lastReception": "Last reception",
     "dataErrors": "Data errors",
     "recoveries": "Automatic restarts",
-    "processingAggregate": "Counters add up every pipeline; the backend publishes no per-instance counters yet. The time of the last reception is not published yet.",
-    "processingCounters": "Counters are the sum of the pipelines that declare them. The time of the last reception is not published yet.",
+    "processingAggregate": "Counters add up every pipeline; the backend publishes no per-instance counters yet. The last reception is the time the last product was stored.",
+    "processingCounters": "Counters are the sum of the pipelines that declare them. The last reception is the time the last product was stored.",
     "cpu": "CPU",
     "cpuApplication": "This application",
     "cpuCores_one": "{count} core",
@@ -243,7 +244,6 @@
     "range": "Accepted: {minimum} to {maximum}.",
     "unit": "Unit: {unit}.",
     "notInteger": "Enter a whole number.",
-    "badOverride": "Write one name=value per line, with a whole number or true/false.",
     "needsRestart": "Needs a restart",
     "affectsReception": "Affects the reception",
     "confirmReceptionTitle": "Change an option that affects the reception?",
@@ -260,9 +260,43 @@
     "conflictTitle": "The configuration changed meanwhile",
     "conflictText": "Someone else saved a change after this page was loaded. Nothing was saved. Load the current configuration and make your change again.",
     "reload": "Load the current configuration",
-    "badSelection": "Write one pipeline=profile per line, with both names in lowercase letters, digits and hyphens.",
-    "badFrequency": "Write one profile/transmission=hertz per line, with a whole number of hertz.",
-    "badJson": "Write a JSON object, such as {}."
+    "badJson": "Write a JSON object, such as {}.",
+    "parse": {
+      "emptyRow": "Fill in this entry or remove it.",
+      "missingKey": "Choose the key of this entry.",
+      "missingValue": "Fill in the value of this entry.",
+      "duplicateKey": "This key is already used by another entry.",
+      "badFrequency": "Enter a frequency in MHz (up to 6 decimals) or kHz (up to 3 decimals).",
+      "rowProblems": "Correct the marked entries.",
+      "incompleteDevice": "Complete the marked device settings, or remove the device."
+    },
+    "structured": {
+      "add": "Add an entry",
+      "remove": "Remove entry {number}",
+      "empty": "No entry.",
+      "entryRow": "Entry {number}",
+      "networkRow": "Network {number}",
+      "hostRow": "Host name {number}",
+      "cell": "{column} of entry {number}",
+      "name": "Name",
+      "value": "Value",
+      "parameter": "Parameter",
+      "pipeline": "Pipeline",
+      "satelliteProfile": "Satellite profile",
+      "transmission": "Transmission",
+      "frequency": "Frequency",
+      "unit": "Unit",
+      "choose": "Choose…",
+      "unknownChoice": "{value} (not available)",
+      "namedChoice": "{name} ({id})",
+      "on": "On",
+      "off": "Off",
+      "powerOfTwo": "A power of two.",
+      "profileValue": "Profile value: {value}.",
+      "nominal": "Verified frequency: {frequency} MHz.",
+      "resetNominal": "Use the verified frequency",
+      "resetNominalRow": "Use the verified frequency in entry {number}"
+    }
   },
   "configLabel": {
     "general": {
@@ -295,6 +329,9 @@
     },
     "pipelines": {
       "instances": "Pipeline instances"
+    },
+    "plugins": {
+      "goesHritStoreLritFiles": "GOES HRIT: store unprocessed LRIT files"
     }
   },
   "config": {
@@ -309,25 +346,28 @@
       "scanIntervalSeconds": "How often the receivers are searched for plugged and removed devices, in seconds.",
       "simulatedDevicesEnabled": "Lists the simulated receiver for demonstration and tests. Its data is always marked as simulated.",
       "maxConnectedDevices": "How many receivers may be connected at the same time.",
-      "devices": "One entry per receiver, by device identifier: connect at startup, automatic reconnection and the last settings applied (written by the application as settings change), as JSON.",
+      "devices": "One entry per receiver: detected devices appear above, and Configure adds the receiver you choose. Each entry holds the startup and reconnection options, the receiver settings and the Bias-T choice.",
       "playbackFiles": "Third-party raw IQ files, by name, as JSON: path (inside the data directory's recordings or playback folder), format (cu8, cs16 or cf32), sample rate and center frequency in hertz. Read at startup."
     },
     "network": {
       "listenAddress": "The address the web interface listens on. A local address keeps it private to this computer.",
       "port": "The port of the web interface.",
       "allowUnauthenticatedRemote": "Lets other computers reach the interface without a password. Only enable it on a network you trust.",
-      "allowedClientNetworks": "With remote access on, only these networks are served. One CIDR network per line.",
-      "allowedHosts": "Extra host names the interface may be reached by. One per line."
+      "allowedClientNetworks": "With remote access on, only these networks are served. One CIDR network per entry, such as 192.168.1.0/24.",
+      "allowedHosts": "Extra host names the interface may be reached by, one per entry."
     },
     "processing": {
-      "profileOverrides": "Replaces individual values of the performance profile. One name=value per line; see the platform page for the names and limits."
+      "profileOverrides": "Replaces individual values of the performance profile. Choose a parameter and enter its value; the unit, the accepted range and the profile value are shown."
     },
     "satellites": {
-      "selection": "The satellite profile used by each pipeline, one pipeline=profile per line. The Satellite Manager changes it for you.",
-      "frequencyOverrides": "Replaces the verified frequency of one transmission of a profile, one profile/transmission=hertz per line. Shown as an override, never as verified data."
+      "selection": "The satellite profile used by each pipeline. The Satellite Manager changes it for you.",
+      "frequencyOverrides": "Replaces the verified frequency of one transmission of a profile. Shown as an override, never as verified data."
     },
     "pipelines": {
       "instances": "Pipeline instances as JSON, by instance name: plugin, pipeline, source (a device or a raw IQ file), satellite, parameters and autostart. Read at startup."
+    },
+    "plugins": {
+      "goesHritStoreLritFiles": "Stores, as received, the LRIT files that no handler decodes (images, DCS and other files). Off, they are counted and not written. Applies when a pipeline instance starts."
     }
   },
   "configIssue": {
@@ -565,6 +605,201 @@
       "notImplemented": "This pipeline is not implemented.",
       "unsupported": "This pipeline is not supported by this hardware or platform.",
       "buildFailed": "The pipeline could not be built from its definition."
+    }
+  },
+  "stage": {
+    "goes-hrit": {
+      "rate": {
+        "samples_per_symbol": "Samples per symbol of the working rate",
+        "attenuation_db": "Stop-band attenuation of the resampling filter"
+      },
+      "agc": {
+        "attack_s": "Time the gain control takes to follow a rising level",
+        "decay_s": "Time the gain control takes to follow a falling level"
+      },
+      "carrier": {
+        "loop_bandwidth": "Bandwidth of the carrier recovery loop",
+        "damping": "Damping factor of the carrier recovery loop",
+        "max_offset_hz": "Largest carrier offset the loop follows"
+      },
+      "matched_filter": {
+        "roll_off": "Roll-off of the matched filter",
+        "span_symbols": "Length of the matched filter, in symbols"
+      },
+      "timing": {
+        "loop_bandwidth": "Bandwidth of the symbol timing loop",
+        "damping": "Damping factor of the symbol timing loop",
+        "max_deviation": "Largest symbol rate deviation the loop follows"
+      },
+      "soft_symbols": {
+        "target_mean_abs": "Mean magnitude of the soft symbols",
+        "time_constant_symbols": "Averaging length of the soft symbol level"
+      },
+      "frame_sync": {
+        "search_threshold": "Symbols in error accepted in the sync marker while searching",
+        "track_threshold": "Symbols in error accepted in the sync marker while locked",
+        "confirm": "Markers needed to declare the lock",
+        "tolerate": "Missed markers tolerated before the lock is lost",
+        "slip_window": "Symbols searched around the expected marker position"
+      },
+      "frame_decoding": {
+        "max_channels": "Most virtual channels followed"
+      },
+      "packet_reconstruction": {
+        "max_channels": "Most virtual channels followed",
+        "max_streams": "Most packet streams followed"
+      },
+      "file_reconstruction": {
+        "max_open_files": "Most files assembled at once (0: from the performance profile)",
+        "max_file_kib": "Largest file accepted",
+        "timeout_s": "Time without a packet after which a file is closed incomplete",
+        "fill_missing": "Recover incomplete uncompressed images by filling the missing lines with black"
+      }
+    }
+  },
+  "sdr": {
+    "detected": {
+      "title": "Detected devices",
+      "refresh": "Refresh",
+      "refreshing": "Searching…",
+      "neverScanned": "The receivers have not been searched yet.",
+      "lastScan": "Last search: {time}.",
+      "refreshed": "Search finished: {added} added, {removed} removed.",
+      "refreshedNothing": "Search finished: no change.",
+      "postponedTitle": "Search postponed for a driver",
+      "postponed": "The search of {drivers} was postponed because a receiver of that driver is receiving. A device plugged in meanwhile appears after the reception stops.",
+      "notScanned": "The search did not run",
+      "refusedBusy": "Another search is running. Wait for it to finish.",
+      "refusedSoon": "A search finished a moment ago. Wait a few seconds and try again.",
+      "refreshFailed": "The station did not answer. Check that it is running and try again.",
+      "emptyTitle": "No SDR receiver detected",
+      "emptyText": "Plug a receiver in and press Refresh. If it does not appear, check the points below.",
+      "checkCable": "The USB cable and port: try another cable or a port on the computer itself, not a hub.",
+      "checkDriver": "The driver of the receiver is installed and the station was built with it (the Pipeline and System Monitor pages list the drivers).",
+      "checkPermissionsLinux": "Linux: the user that runs the station may open the device (a udev rule for the receiver, and the user in the plugdev group).",
+      "checkPermissionsWindows": "Windows: the receiver uses the WinUSB driver (installed with Zadig) and no other program holds it.",
+      "checkGuide": "Details: the user guide, page SDR device configuration (docs/user-guide/sdr-configuration.md)."
+    },
+    "card": {
+      "driver": "Driver",
+      "serial": "Serial",
+      "noSerial": "none",
+      "owner": "Used by the pipeline {pipeline}",
+      "simulated": "Simulated",
+      "configured": "Configured",
+      "configure": "Configure",
+      "edit": "Edit",
+      "unknownModel": "not detected"
+    },
+    "state": {
+      "disconnected": "Disconnected"
+    },
+    "reason": {
+      "unknown": "No reason given",
+      "sdr_device_busy": "The device is open in another program.",
+      "sdr_permission_denied": "The system refuses access to the device.",
+      "sdr_device_disconnected": "The device was unplugged.",
+      "sdr_driver_unavailable": "The driver of the device is not available.",
+      "sdr_library_error": "The driver library reported an error.",
+      "device_absent": "The device is no longer listed.",
+      "device_not_responding": "The device did not respond in time.",
+      "device_stream_failed": "The stream of the device failed.",
+      "device_ambiguous_identity": "Several devices could be the one that was lost.",
+      "device_reconnecting": "Waiting for the device to come back."
+    },
+    "configured": {
+      "title": "Configured devices",
+      "empty": "No device has settings yet. Choose Configure on a detected device.",
+      "hasProblems": "Has problems",
+      "remove": "Remove",
+      "removeTitle": "Remove the settings of this device?",
+      "removeText": "The settings of {name} (startup, reconnection, receiver settings and Bias-T choice) are removed when you save. The receiver itself is not touched."
+    },
+    "units": {
+      "hz": "{value} Hz",
+      "sps": "{value} S/s",
+      "db": "{value} dB"
+    },
+    "form": {
+      "title": "Settings of {name}",
+      "done": "Done",
+      "retry": "Try again",
+      "problemTitle": "The station refused these settings",
+      "loadingCapabilities": "Reading what the receiver supports…",
+      "probing": "Reading what the receiver supports from the device…",
+      "capabilitiesFailedTitle": "The capabilities could not be read",
+      "capabilitiesFailed": "The station could not read what this receiver supports, so the receiver settings and the Bias-T cannot be shown. The startup and reconnection options below still work.",
+      "lastKnownTitle": "Last known capabilities",
+      "lastKnown": "The receiver is not open now. The options below follow what it supported when it was last read: {time}.",
+      "unknownTitle": "The capabilities are not known",
+      "unknownProbe": "The station has not read what this receiver supports. Reading it opens the receiver briefly; nothing is changed on it.",
+      "unknownCannotProbe": "The station has not read what this receiver supports and cannot read it now (the receiver is not detected or is in use). Connect it, or free it, and open this page again.",
+      "probe": "Read from the device",
+      "startup": "Startup",
+      "connectAtStartup": "Connect when the station starts",
+      "connectAtStartupHelp": "A failure (the device is in use, no permission) is shown in its state and is not retried.",
+      "recordAtStartup": "Record IQ when the station starts",
+      "recordAtStartupHelp": "Starts a recording of this device with the default limits once it is connected.",
+      "reconnect": "Reconnection",
+      "reconnectEnabled": "Reconnect automatically",
+      "reconnectEnabledHelp": "After an unexpected disconnection the station waits and tries to open the same device again.",
+      "reconnectInitial": "Wait before the first attempt",
+      "reconnectMax": "Longest wait between attempts",
+      "milliseconds": "In milliseconds, from {minimum} to {maximum}.",
+      "wholeNumber": "Enter a whole number of milliseconds from {minimum} to {maximum}.",
+      "receiver": "Receiver settings",
+      "receiverNeedsCapabilities": "The receiver settings depend on what the receiver supports, which is not known yet.",
+      "receiverRemember": "Apply these settings when the device connects",
+      "receiverRememberHelp": "Off: the receiver opens with its own defaults. On: the values below are applied each time it connects. New values start from the GOES HRIT frequency and rate, or the nearest the receiver accepts.",
+      "frequency": "Center frequency",
+      "frequencyUnit": "Frequency unit",
+      "sampleRate": "Sample rate",
+      "bandwidth": "Bandwidth",
+      "bandwidthUnsupported": "This receiver does not let the station set the bandwidth.",
+      "driverChoice": "Let the driver choose",
+      "format": "Sample format",
+      "formatHelp": "The first one listed is the preferred one.",
+      "formatBits": "{format} ({bits} bits)",
+      "choose": "Choose…",
+      "accepted": "Accepted: {values}.",
+      "valueRequired": "Enter a value the receiver accepts.",
+      "indexRange": "From 0 to {maximum}.",
+      "gain": "Gain",
+      "gainUnsupported": "This receiver has no gain the station can set.",
+      "gainMode": "Gain control",
+      "gainModeHelp": "How the gain is set on this receiver.",
+      "gainModes": {
+        "overall": "One overall gain",
+        "stages": "Each stage separately",
+        "preset": "A preset"
+      },
+      "gainOverall": "Overall gain",
+      "gainStage": "Gain of stage {stage}",
+      "gainPreset": "Gain preset",
+      "gainPresetIndex": "Position in the preset",
+      "agc": "Automatic gain control",
+      "agcUnsupported": "This receiver has no automatic gain control.",
+      "agcHelp": "Mode: {mode}.",
+      "agcModesHelp": "Off keeps the gain above.",
+      "agcOff": "Off",
+      "biasTee": "Bias-T",
+      "biasWaiting": "The Bias-T support is shown once the capabilities are read.",
+      "biasUnknown": "The station does not know whether this receiver has a Bias-T it can control.",
+      "biasUnsupported": "This receiver has no Bias-T that the station can control.",
+      "biasSwitch": "Power the antenna input (Bias-T)",
+      "biasHelp": "Off by default. When on, the station switches it on each time the device connects.",
+      "biasStoredOn": "The Bias-T is stored as on. You can switch it off here.",
+      "biasStoredOnUnsupported": "A Bias-T choice of on is stored for this device, but the receiver reports none.",
+      "biasForgetStored": "Forget the stored choice",
+      "biasVoltage": "Output: {volts} V.",
+      "biasCurrent": "At most {milliamps} mA.",
+      "biasReadback": "The station reads the real state back from the receiver.",
+      "biasCommanded": "The state shown is the last one commanded, not a measurement.",
+      "biasConfirmTitle": "Power the antenna input?",
+      "biasConfirmText": "The Bias-T puts DC power on the antenna connector. An antenna or cable that is shorted, or equipment that is not meant to receive DC power, can be damaged.",
+      "biasConfirmCheck": "Confirm that an LNA or other equipment that needs it is connected, and read its limits first. The Bias-T is applied each time the device connects, until you switch it off here.",
+      "biasConfirmYes": "Switch it on",
+      "capabilitiesRevision": "Capabilities revision {revision}."
     }
   }
 }

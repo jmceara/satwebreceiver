@@ -13,14 +13,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use swr_core::{ErrorClass, EventBus, PerformanceProfile};
-use swr_plugin::{ParameterValue, PipelineDescriptor, PluginRegistry, check_value};
+use swr_plugin::{ParameterValue, PipelineDescriptor, PluginInfo, PluginRegistry, check_value};
 
 use crate::build::{
     BuildRequest, ChangeError, ParameterView, StageRegistry, StageValues, StageView, build,
 };
 use crate::run::{
     Command, CommandOutcome, Controller, DEFAULT_STOP_DEADLINE, ExecutionPlan, Pipelines,
-    PlacementPolicy, SetupError,
+    PlacementPolicy, ProductSink, SetupError,
 };
 use crate::state::{Reason, StageState, State, Transition, reasons};
 use crate::validate::validate;
@@ -38,6 +38,17 @@ pub type RateProbe = Arc<dyn Fn(&str) -> Option<f64> + Send + Sync>;
 /// Stores the parameter values of instance `name` (the composition root writes them to the
 /// configuration). The text of an error is safe to show.
 pub type ValuesSink = Arc<dyn Fn(&str, &StageValues) -> Result<(), String> + Send + Sync>;
+
+/// Gives the product sink of an instance whose pipeline ends at the sink (task 168): the
+/// composition root decides where products go. Called at each build of the instance.
+pub type SinkFactory =
+    Arc<dyn Fn(&InstanceSpec) -> Result<Box<dyn ProductSink>, InstanceError> + Send + Sync>;
+
+/// Prepares the source of an instance before it is built (task 168): the composition root checks
+/// the receiver against the requirements of the plugin and tunes it from the satellite profile.
+/// A refusal of class `Unsupported` leaves the instance in the `Unsupported` state.
+pub type SourcePreparer =
+    Arc<dyn Fn(&InstanceSpec, &PluginInfo) -> Result<(), InstanceError> + Send + Sync>;
 
 /// What defines one instance.
 #[derive(Clone, Debug, PartialEq)]
@@ -82,7 +93,9 @@ pub struct InstanceError {
 }
 
 impl InstanceError {
-    fn new(code: &'static str, class: ErrorClass, message: impl Into<String>) -> Self {
+    /// An error with a stable code, its class and a message safe to show.
+    #[must_use]
+    pub fn new(code: &'static str, class: ErrorClass, message: impl Into<String>) -> Self {
         Self {
             code,
             class,
@@ -187,6 +200,8 @@ struct Shared {
     pipelines: Pipelines,
     rate: RateProbe,
     persist: Option<ValuesSink>,
+    sinks: Option<SinkFactory>,
+    prepare: Option<SourcePreparer>,
     entries: Mutex<BTreeMap<String, Entry>>,
     changes: EventBus<InstanceChange>,
 }
@@ -234,6 +249,8 @@ impl InstanceManager {
                 pipelines,
                 rate,
                 persist: None,
+                sinks: None,
+                prepare: None,
                 entries: Mutex::new(BTreeMap::new()),
                 changes: EventBus::new(),
             }),
@@ -246,6 +263,27 @@ impl InstanceManager {
     pub fn with_persistence(mut self, sink: ValuesSink) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.persist = Some(sink);
+        }
+        self
+    }
+
+    /// The same manager whose instances deliver their products to the sinks of `sinks`. Without
+    /// it a pipeline that ends at the product sink is refused (`pipeline.sink_missing`). Call
+    /// before the manager is shared.
+    #[must_use]
+    pub fn with_sinks(mut self, sinks: SinkFactory) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.sinks = Some(sinks);
+        }
+        self
+    }
+
+    /// The same manager that prepares the source of an instance through `prepare` before each
+    /// build. Call before the manager is shared.
+    #[must_use]
+    pub fn with_source_preparer(mut self, prepare: SourcePreparer) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.prepare = Some(prepare);
         }
         self
     }
@@ -439,6 +477,14 @@ impl InstanceManager {
     }
 
     fn definition(&self, spec: &InstanceSpec) -> Result<PipelineDescriptor, InstanceError> {
+        self.plugin(spec).map(|(_, definition)| definition)
+    }
+
+    /// The plugin of `spec` and the pipeline definition it names.
+    fn plugin(
+        &self,
+        spec: &InstanceSpec,
+    ) -> Result<(PluginInfo, PipelineDescriptor), InstanceError> {
         let invalid = |message: String| {
             InstanceError::new(
                 "pipeline.instance_invalid",
@@ -457,7 +503,8 @@ impl InstanceManager {
                 spec.plugin
             )));
         };
-        info.available_pipelines
+        let definition = info
+            .available_pipelines
             .iter()
             .find(|p| p.id == spec.pipeline)
             .cloned()
@@ -466,7 +513,8 @@ impl InstanceManager {
                     "The plugin `{}` has no pipeline `{}`.",
                     spec.plugin, spec.pipeline
                 ))
-            })
+            })?;
+        Ok((info.clone(), definition))
     }
 
     /// The view of instance `name`.
@@ -495,7 +543,8 @@ impl InstanceManager {
     ///
     /// `pipeline.unknown_instance`; `pipeline.instance_invalid`; `pipeline.source_not_ready` when
     /// the source is not connected yet; `pipeline.source_in_use` naming the instance that holds
-    /// the device; the build and start errors.
+    /// the device; `pipeline.hardware_insufficient` (the instance is then `Unsupported`) and the
+    /// refusals of the source preparer; the build and start errors.
     pub fn start(&self, name: &str) -> Result<(), InstanceError> {
         let result = self.start_inner(name);
         if let Err(error) = &result {
@@ -509,10 +558,13 @@ impl InstanceManager {
         if let Some(entry) = lock(&self.shared.entries).get_mut(name)
             && entry.controller.is_none()
         {
-            entry.idle = (
-                State::Error(Reason::new(error.code, reasons::START_FAILED_KEY)),
-                SystemTime::now(),
-            );
+            // A requirement the hardware does not meet is `Unsupported`, not a failure.
+            let state = if error.class == ErrorClass::Unsupported {
+                State::Unsupported(Reason::new(error.code, reasons::UNSUPPORTED_KEY))
+            } else {
+                State::Error(Reason::new(error.code, reasons::START_FAILED_KEY))
+            };
+            entry.idle = (state, SystemTime::now());
             entry.last_error = Some(failure(error.code, &error.message));
         }
     }
@@ -549,7 +601,7 @@ impl InstanceManager {
         // The same checks as `add`: a definition the plugins do not support is refused with the
         // same reason, before the source is looked at.
         self.check(spec)?;
-        let definition = self.definition(spec)?;
+        let (plugin, definition) = self.plugin(spec)?;
         let graph = validate(&definition).map_err(|e| {
             InstanceError::new(
                 "pipeline.instance_invalid",
@@ -571,6 +623,23 @@ impl InstanceManager {
                 ),
             ));
         };
+        // The hardware requirements of the plugin against the source, before anything is built:
+        // an insufficient receiver is refused with the reason, never started to fail later.
+        let required = plugin.hardware_requirements.min_sample_rate;
+        if source_rate < required {
+            return Err(InstanceError::new(
+                "pipeline.hardware_insufficient",
+                ErrorClass::Unsupported,
+                format!(
+                    "The source `{}` delivers {source_rate:.0} samples/s; the plugin `{}` needs \
+                     at least {required:.0}.",
+                    spec.source, spec.plugin
+                ),
+            ));
+        }
+        if let Some(prepare) = &self.shared.prepare {
+            prepare(spec, &plugin)?;
+        }
         let instance = build(
             &BuildRequest {
                 graph: &graph,
@@ -597,10 +666,14 @@ impl InstanceManager {
             &self.shared.profile,
             PlacementPolicy::from_profile(&self.shared.profile),
         );
+        let sink = match &self.shared.sinks {
+            Some(sinks) if plan.has_sink() => Some(sinks(spec)?),
+            _ => None,
+        };
         let controller = self
             .shared
             .pipelines
-            .create(&spec.source, instance, plan, None, None)
+            .create(&spec.source, instance, plan, sink, None)
             .map_err(|error| self.setup_error(spec, &error))?;
         if let Some(entry) = lock(&self.shared.entries).get_mut(&spec.name) {
             entry.controller = Some(controller.clone());

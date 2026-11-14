@@ -29,7 +29,7 @@ pub use graph::{Link, Node, PipelineGraph, Port, Stage};
 pub use ident::{Identifier, MAX_IDENTIFIER_LEN};
 pub use instances::{
     InstanceChange, InstanceError, InstanceFailure, InstanceManager, InstanceSpec, InstanceStage,
-    InstanceView, MAX_INSTANCES, RateProbe, START_TIMEOUT, ValuesSink,
+    InstanceView, MAX_INSTANCES, RateProbe, START_TIMEOUT, SinkFactory, SourcePreparer, ValuesSink,
 };
 pub use run::{
     COMMAND_QUEUE, Clock, Command, CommandError, CommandOutcome, Controller, DEFAULT_STOP_DEADLINE,

@@ -26,7 +26,10 @@ profile ([../requirements/platforms.md](../requirements/platforms.md#profile-cat
 
 When a driver library owns the streaming thread and delivers samples by callback (libairspy,
 librtlsdr asynchronous mode), that callback **is** the acquisition context and follows the same
-rules. Only one of the two forms exists per device.
+rules. librtlsdr's read loop blocks the thread that calls it, so the RTL-SDR driver starts that thread
+itself (`swr-rtlsdr-rx`, one per streaming unit) and the callback runs on it
+([../hardware/rtl-sdr.md](../hardware/rtl-sdr.md#thread-safety)). Only one of the two forms exists per
+device.
 
 Splitting a pipeline into a signal segment and a decode segment is the default. A profile may merge
 both segments into one thread (limited hardware) or a plugin may declare more segments; the total is

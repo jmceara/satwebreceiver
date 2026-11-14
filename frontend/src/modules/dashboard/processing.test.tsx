@@ -104,6 +104,18 @@ describe('Processing block', () => {
     expect(tile('viterbi ber')).toHaveTextContent('0.07');
   });
 
+  it('shows the time of the last reception once a product was stored, and "—" before', async () => {
+    const last: Measurement = { ...m('pipeline.last_reception', 'text', null), value: '2026-11-13T12:00:00Z', provenance: 'measured' };
+    await show(services([instance('main', 'Running')], [...RUNNING, last]));
+    expect(tile('Last reception')).toHaveTextContent('2026-11-13T12:00:00Z');
+    expect(tile('Images received')).toHaveTextContent('—');
+  });
+
+  it('shows no last reception that no source provides', async () => {
+    await show(services([instance('main', 'Running')], RUNNING));
+    expect(tile('Last reception')).toHaveTextContent('—');
+  });
+
   it('shows a stopped instance without invented values', async () => {
     await show(services([instance('main', 'Stopped', null)], []));
     expect(tile('State')).toHaveTextContent('Stopped');

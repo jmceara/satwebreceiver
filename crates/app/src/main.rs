@@ -5,6 +5,7 @@
 mod args;
 mod datadir;
 mod exit;
+mod goes_hrit;
 mod instances;
 mod lifecycle;
 mod modules;
@@ -12,12 +13,14 @@ mod panic_hook;
 mod pipeline_metrics;
 mod pipelines;
 mod plugins;
+mod products;
 mod reception_metrics;
 mod recording;
 mod run;
 mod signals;
 mod storage_log;
 mod thread_log;
+mod tuning;
 mod version;
 
 use std::panic::{self, AssertUnwindSafe};

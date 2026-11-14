@@ -4,11 +4,17 @@
 //!
 //! Exclusive resource: the SQLite database and the file layout on disk.
 //!
-//! Not implemented yet: the crate only reports its module descriptor.
+//! Delivered: the minimal product store ([`products`], task 168), which writes received products
+//! and their metadata records to the data directory. The SQLite database, the index and the
+//! retention are not implemented yet (tasks 087, 171, 088).
 
 mod error;
+pub mod products;
 
 pub use error::{ERROR_CODES, StorageError};
+pub use products::{
+    PRODUCTS_DIR, ProductStore, Rejection, StoreEvent, StoreOptions, StoreStatus, StoredProduct,
+};
 
 use swr_core::{ModuleDescriptor, StandardState};
 
@@ -19,7 +25,7 @@ pub fn descriptor() -> ModuleDescriptor {
         "swr-storage",
         "Storage Manager",
         1,
-        StandardState::NotImplemented,
+        StandardState::Available,
     )
 }
 
@@ -28,10 +34,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn descriptor_reports_not_implemented() {
+    fn descriptor_reports_the_module() {
         let d = descriptor();
         assert_eq!(d.id(), "swr-storage");
         assert_eq!(d.layer(), 1);
-        assert_eq!(d.state(), &StandardState::NotImplemented);
+        assert_eq!(d.state(), &StandardState::Available);
     }
 }

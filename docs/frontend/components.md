@@ -13,7 +13,8 @@ exist yet. Implemented components live in `frontend/src/components/` ([frontend.
 | Page header | `page-header` | Title, subtitle, and actions | Implemented (task 021): `PageHeader` |
 | Card | `card`, `card-header`, `card-body`, `card-footer` | Group content | Implemented (task 020): `Card`, `CardHeader`, `CardBody`, `CardFooter` |
 | Buttons | `button button-primary\|secondary\|ghost\|success\|danger\|danger-solid\|outline`, `button-small\|large`, `icon-button` | Actions | Implemented (task 020): `Button`, `IconButton` |
-| Field | `field`, `field-label`, `input`, `field-help`, `field-error`, `form-grid` | Forms | Implemented (task 020): `Field`, `FormGrid`, `Input`, `Select`, `Textarea` |
+| Field | `field`, `field-label`, `input`, `field-help`, `field-error`, `form-grid` | Forms | Implemented (task 020): `Field`, `FormGrid`, `Input`, `Select`, `Textarea`; `Field` `group` renders a `fieldset` named by its `legend` for a group of controls (task 203) |
+| Structured editors | `structured-editor`, `structured-rows`, `structured-row`, `structured-pair`, `structured-detail`, `frequency-input` | Lists, key/value tables and frequencies without typing code ([ADR-018](../architecture/decisions/ADR-018-no-code-in-the-interface.md)) | Implemented (task 203): `ListEditor`, `KeyValueTable`, `FrequencyInput` ([below](#structured-editors)) |
 | Switch | `switch` | On/off (AGC, Bias-T) | Implemented (task 020): `Switch` |
 | Badge and chip | `badge`, `chip` | States and markings | Implemented (task 020): `Badge`, `Chip` |
 | Alert | `alert info\|success\|attention\|error` | Inline notice | Implemented (task 020): `Alert` |
@@ -46,6 +47,51 @@ exist yet. Implemented components live in `frontend/src/components/` ([frontend.
   condition of the screen; operational events of the station go to the Logs module, not to toasts.
 - **Real-time data:** a missing value appears as "—", never as zero; an estimated or demonstration
   value carries a visible marking. The `Value` component implements it ([below](#values)).
+
+## Structured editors
+
+Task 203, `src/components/` (styles in `styles/components/structured.css`). Texts come from the caller;
+the rules of the values stay the server's.
+
+- **`ListEditor`** — one input per item (accessible name per row from `itemLabel`), a remove button per
+  row and an add button disabled at `maxItems`. The new row takes the focus; after a removal the focus
+  goes to the row that took its place, the previous one, or the add button. `errors` puts a message on a
+  row (`aria-invalid` and `aria-describedby` on its input).
+- **`KeyValueTable<V>`** — a key control (`select` of choices, `text`, or `custom`, for example two
+  dependent selects), a value control drawn by `renderValue`, an optional `detail` line (unit, range,
+  default) and a remove button per row. A key used by another row is disabled in the select and, when
+  typed, reported on the row with `duplicateText`; the add button is disabled at `maxItems` or when every
+  choice is used. `valueForKey` gives the value of a row whose key changed. Rows stack below 560 px.
+- **`FrequencyInput`** — a decimal value with a unit select (MHz, kHz) given to the caller as a whole
+  number of hertz (`parseFrequency`, exact, `.` or `,` as separator, at most 6 or 3 decimals);
+  `formatFrequency` shows a value without trailing zeros; a value set by the caller replaces the text.
+
+## SDR device editor
+
+Task 205, `src/modules/sdr/` and `src/modules/configuration/` (styles in `styles/components/sdr.css`). The editor
+of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from the capabilities of
+[`GET /api/v1/sdr/devices/{id}/capabilities`](../modules/swr-api.md#sdr-devices) and the server validates the section.
+
+- **`useSdrDevices`** — the list (`GET /api/v1/sdr/devices` on entry, the `sdr.devices` channel while connected, the
+  answer of a rescan) and `refresh()`, with `refreshing` and the `outcome` of the last Refresh (`done`, `refused` for
+  `api.rescan_in_progress` and `api.rescan_rate_limited`, `failed`).
+- **`SdrDeviceList`** — **written for reuse by the SDR Manager (task 160)**: cards of the devices it is given (driver,
+  model, masked serial, standard state badge, owner pipeline, *Simulated* and *Configured* badges), the Refresh button
+  (disabled with a progress indicator while it runs) and its result or refusal, the empty state with the checks
+  (cable, driver, permissions per platform, the user guide) and an `actions` slot per card. `DeviceStateBadge` shows
+  `Disconnected` for a configured device that is not detected.
+- **`SdrDevicesEditor`** — the list with *Configure* / *Edit* per card, the *Configured devices* list (present or
+  not) with *Remove* behind a confirmation, and the form of the device being edited. The entry key is the device
+  identifier, never typed. The draft of the field is the JSON of `sdr.devices`, saved by the section form.
+- **`SdrDeviceForm`** — startup and reconnection options, then the receiver settings generated from the
+  capabilities: a select for a list of values and a number for ranges (the accepted values in the help), a slider and
+  a number for a stepped range, the gain as a preset, one overall value or one control per stage, the AGC as a switch
+  (one mode) or a select, the model's own settings from their descriptors, and the Bias-T switch with a confirmation
+  dialog. Every option the receiver does not have shows an `Unsupported` badge. A value the receiver does not accept
+  is held as unreadable and blocks the save (`incompleteDevice`); the problems of the server are placed on the control
+  by their path (`<id>.settings.gain`, `<id>.reconnect.maxIntervalMs`).
+- **Capabilities** are read when the form opens; when unknown and the device is free they are read from the device once
+  (the probe), and the notice says whether they are live, the last known or unknown.
 
 ## Notifications
 

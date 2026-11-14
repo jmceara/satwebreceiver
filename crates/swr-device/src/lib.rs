@@ -60,9 +60,10 @@ pub use events::{ConnectionEvent, DeviceEvent, StatusSnapshot};
 pub use identity::{DeviceEntry, DeviceId};
 pub use lifecycle::{DeviceState, Lifecycle, RECONNECTING_CODE};
 pub use manager::{
-    ConnectionManager, ConnectionSettings, DEFAULT_COMMAND_QUEUE, DEFAULT_COMMAND_TIMEOUT,
-    DEFAULT_MAX_CONNECTED, DEFAULT_OPEN_TIMEOUT, DEFAULT_POLL_INTERVAL, DEFAULT_STATUS_INTERVAL,
-    DeviceStore, MIN_STATUS_INTERVAL, MISSING_SCANS_FOR_LOSS, StoredDevice,
+    CachedCapabilities, ConnectionManager, ConnectionSettings, DEFAULT_COMMAND_QUEUE,
+    DEFAULT_COMMAND_TIMEOUT, DEFAULT_MAX_CONNECTED, DEFAULT_OPEN_TIMEOUT, DEFAULT_POLL_INTERVAL,
+    DEFAULT_STATUS_INTERVAL, DeviceStore, MIN_STATUS_INTERVAL, MISSING_SCANS_FOR_LOSS,
+    StoredDevice,
 };
 pub use persist::ConfigDeviceStore;
 pub use reconnect::{

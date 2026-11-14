@@ -19,7 +19,7 @@ capabilities; a feature a device does not have is `Unsupported`, never simulated
 
 | Device | Driver | Native library | License of the library | Build feature | Implemented by | Real-hardware test |
 |---|---|---|---|---|---|---|
-| RTL-SDR Blog V3 | `rtlsdr` | librtlsdr | GPL-2.0-or-later | `driver-rtlsdr` | task 040 | Not tested |
+| RTL-SDR Blog V3 | `rtlsdr` | librtlsdr (RTL-SDR Blog library V1.4.0) | GPL-2.0-or-later | `driver-rtlsdr` | task 040 | Passed on Windows x86_64, 2026-11-14 ([rtl-sdr.md](rtl-sdr.md#real-hardware-tests)); Linux not tested |
 | Airspy | `airspy` | libairspy | BSD-3-Clause | `driver-airspy` | task 041 | Not tested |
 | Airspy Mini | `airspy` | libairspy | BSD-3-Clause | `driver-airspy` | task 042 | Not tested |
 | PlutoSDR | `plutosdr` | libiio | LGPL-2.1-or-later (always dynamic) | `driver-plutosdr` | task 043 | Not tested |
@@ -29,11 +29,12 @@ capabilities; a feature a device does not have is `Unsupported`, never simulated
 
 Licenses as verified in [../compliance/third-party.md](../compliance/third-party.md#native-libraries-linked-phase-4).
 State today: the simulated driver (task 046; in the default build,
-[description](../modules/swr-sdr-hal.md#simulated-driver)) and the Airspy driver (tasks 041 and 042: Airspy R0/R2
-and Airspy Mini, feature `driver-airspy`, [airspy.md](airspy.md)) are implemented; the other native drivers are `Unsupported`
-without their feature and `Not Implemented` with it. **No device is declared compatible**: compatibility is declared only
-after a level 2 test recorded in the device document
-([../development/testing.md](../development/testing.md#hardware-two-levels)).
+[description](../modules/swr-sdr-hal.md#simulated-driver)), the Airspy driver (tasks 041 and 042: Airspy R0/R2
+and Airspy Mini, feature `driver-airspy`, [airspy.md](airspy.md)) and the RTL-SDR driver (task 040, feature
+`driver-rtlsdr`, [rtl-sdr.md](rtl-sdr.md)) are implemented; the other native drivers are `Unsupported`
+without their feature and `Not Implemented` with it. Compatibility is declared only after a level 2 test recorded in the
+device document ([../development/testing.md](../development/testing.md#hardware-two-levels)), and only for the platform
+of that run (the RTL-SDR Blog V3: Windows x86_64).
 
 ## Bias-T
 
@@ -55,7 +56,7 @@ have, or lack, anything:
 
 | Device | Driver task | Bias-T declared | Read-back | Voltage / current / port | Real-hardware test |
 |---|---|---|---|---|---|
-| RTL-SDR Blog V3 | 040 | Not documented yet | Not documented yet | Not documented yet | Not tested |
+| RTL-SDR Blog V3 | 040 | Supported: raw control of GPIO 0 for every RTL2832U unit ([rtl-sdr.md](rtl-sdr.md#bias-t)); refused off when the EEPROM forces it on | No (last commanded) | Not declared (the unit cannot tell its board); the V3 datasheet documents 4.5 V, about 180 mA | `hw_bias_tee` on a V3 (Windows, 2026-11-14): 5.045 V open circuit on, 0 V off and after shutdown |
 | Airspy (R0/R2) | 041 | Supported ([airspy.md](airspy.md#bias-t)) | No (last commanded) | 4.5 V; current not documented | Not tested |
 | Airspy Mini | 042 | Supported ([airspy.md](airspy.md#airspy-mini)) | No (last commanded) | 4.5 V; current not documented | Not tested (`hw_bias_tee` of `swr-device` and `hw_airspy_*`, pending a unit on the test machine) |
 | PlutoSDR | 043 | Not documented yet | Not documented yet | Not documented yet | Not tested |

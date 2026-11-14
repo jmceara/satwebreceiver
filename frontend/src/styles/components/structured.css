@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Structured editors (task 203): list rows, key/value tables and the frequency input. Rows are a
+   list, not a table, so they stack on a narrow screen. Tokens only. */
+fieldset.field { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+fieldset.field > legend.field-label { padding: 0; margin-bottom: var(--space-2); }
+
+.structured-editor { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.structured-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.structured-row { display: flex; flex-direction: column; gap: var(--space-1); }
+.structured-row.has-error .input { border-color: var(--acc-error); }
+.structured-cells { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.structured-cells > .input { flex: 1 1 auto; min-width: 0; }
+.structured-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.structured-key, .structured-value { display: flex; gap: var(--space-2); align-items: center; min-width: 0; }
+.structured-key > *, .structured-value > * { flex: 1 1 0; min-width: 0; }
+.structured-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; gap: var(--space-2); font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.structured-detail { font-size: 12.5px; color: var(--text-muted); line-height: 1.45; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: center; }
+.structured-empty { font-size: 13px; color: var(--text-muted); margin: 0; }
+.structured-actions { display: flex; gap: var(--space-2); }
+.structured-actions .button .icon { width: 14px; height: 14px; }
+
+.frequency-input { display: flex; gap: var(--space-2); min-width: 0; }
+.frequency-input > .input:first-child { flex: 1 1 auto; min-width: 0; }
+.frequency-input > select.input { flex: 0 0 auto; width: auto; }
+
+@media (max-width: 560px) {
+  .structured-pair { grid-template-columns: minmax(0, 1fr) auto; }
+  .structured-pair > .structured-value { grid-column: 1 / 2; }
+  .structured-head { display: none; }
+}

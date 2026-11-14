@@ -1,16 +1,47 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { ConfigField } from '../../api/types';
+import type { ConfigField, ConfigItem } from '../../api/types';
+import { entriesAreComplete, type EntriesJson } from './sdrEntry';
 
-/** What a form control holds: a flag, or the text of the field. */
-export type Draft = string | boolean;
+/** The value of one row of a map editor, as its control holds it. */
+export type MapValue = string | boolean | number | null;
+
+/** One row of a map editor: the key and the value as the controls hold them. */
+export interface MapRow {
+  readonly key: string;
+  readonly value: MapValue;
+}
+
+/**
+ * What the control of a field holds: a flag, the text of the field, the rows of a list, or the rows
+ * of a map.
+ */
+export type Draft = string | boolean | readonly string[] | readonly MapRow[] | EntriesJson;
+
+/** How a field is edited (ADR-018): a scalar control, a list of rows, a table of keys and values,
+ * the SDR device editor (task 205) or — only for the kinds tasks 206 and 207 replace — the JSON text area. */
+export type Editor = 'scalar' | 'list' | 'map' | 'sdrDevices' | 'fallback';
+
+/** Why a draft, or one of its rows, cannot be read. */
+export type ParseReason =
+  | 'notInteger'
+  | 'badJson'
+  | 'emptyRow'
+  | 'missingKey'
+  | 'missingValue'
+  | 'duplicateKey'
+  | 'badFrequency'
+  | 'incompleteDevice';
+
+/** A problem of a draft: of the whole field (`row` is `null`) or of one row. */
+export interface ParseProblem {
+  readonly row: number | null;
+  readonly reason: ParseReason;
+}
 
 export type Parsed =
   | { readonly ok: true; readonly value: unknown }
-  | {
-      readonly ok: false;
-      readonly reason: 'notInteger' | 'badOverride' | 'badSelection' | 'badFrequency' | 'badJson';
-    };
+  | { readonly ok: false; readonly problems: readonly ParseProblem[] };
 
 /** The option name of a key: `network.port` becomes `port`. */
 export function optionOf(field: ConfigField): string {
@@ -30,81 +61,70 @@ export function valueAt(settings: Record<string, unknown>, field: ConfigField): 
     : undefined;
 }
 
-function lines(value: unknown): string {
-  return Array.isArray(value) ? value.map(String).join('\n') : '';
+const LIST_KINDS: readonly string[] = ['networkList', 'hostNameList'];
+const MAP_KINDS: readonly string[] = [
+  'profileOverrides',
+  'satelliteSelection',
+  'satelliteFrequencyOverrides',
+  'sdrDevices',
+  'sdrPlaybackFiles',
+  'pipelineInstances',
+];
+
+/**
+ * The editor of a field, from its kind and its item metadata: a list kind is a list of rows; a map
+ * kind is a table of keys and values unless its values are whole entries (SDR devices, playback
+ * files, pipeline instances: tasks 205–207) or the server sent no item metadata (version 1).
+ */
+export function editorOf(field: ConfigField): Editor {
+  if (LIST_KINDS.includes(field.kind.type)) return 'list';
+  if (field.kind.type === 'sdrDevices') return 'sdrDevices';
+  if (!MAP_KINDS.includes(field.kind.type)) return 'scalar';
+  const items = field.items ?? null;
+  return items === null || items.key === null || items.value.kind === 'entry' ? 'fallback' : 'map';
 }
 
-/** One `name=value` line per override, in the order the server sent. */
-function overrideLines(value: unknown): string {
-  if (typeof value !== 'object' || value === null) return '';
-  return Object.entries(value as Record<string, unknown>)
-    .map(([name, item]) => `${name}=${String(item)}`)
-    .join('\n');
-}
-
-/** The text or flag a control shows for a value of the document. */
-export function toDraft(field: ConfigField, value: unknown): Draft {
-  switch (field.kind.type) {
-    case 'boolean':
-      return value === true;
-    case 'networkList':
-    case 'hostNameList':
-      return lines(value);
-    case 'profileOverrides':
-    case 'satelliteSelection':
-    case 'satelliteFrequencyOverrides':
-      return overrideLines(value);
-    case 'sdrDevices':
-    case 'sdrPlaybackFiles':
-    case 'pipelineInstances':
-      return JSON.stringify(value ?? {}, null, 2);
-    case 'integer':
-    case 'path':
-    case 'enumeration':
-    case 'ipAddress':
+/** The value of a map entry as its control holds it. */
+function rowValue(item: ConfigItem, value: unknown): MapValue {
+  switch (item.kind) {
+    case 'parameterValue':
+      return typeof value === 'boolean' ? value : typeof value === 'number' ? String(value) : '';
+    case 'frequency':
+      return typeof value === 'number' ? value : null;
+    case 'text':
+    case 'identifier':
+    case 'cidr':
+    case 'hostName':
+    case 'transmissionReference':
+    case 'entry':
       return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   }
 }
 
-function splitLines(text: string): string[] {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line !== '');
-}
-
-function parseOverrides(text: string): Parsed {
-  const result: Record<string, unknown> = {};
-  for (const line of splitLines(text)) {
-    const at = line.indexOf('=');
-    if (at <= 0) return { ok: false, reason: 'badOverride' };
-    const name = line.slice(0, at).trim();
-    const raw = line.slice(at + 1).trim();
-    if (raw === 'true' || raw === 'false') {
-      result[name] = raw === 'true';
-    } else if (/^-?\d+$/.test(raw)) {
-      result[name] = Number(raw);
-    } else {
-      return { ok: false, reason: 'badOverride' };
+/** The flag, text or rows a control shows for a value of the document. */
+export function toDraft(field: ConfigField, value: unknown): Draft {
+  switch (editorOf(field)) {
+    case 'list':
+      return Array.isArray(value) ? value.map(String) : [];
+    case 'map': {
+      const item = (field.items as NonNullable<ConfigField['items']>).value;
+      if (typeof value !== 'object' || value === null) return [];
+      return Object.entries(value as Record<string, unknown>).map(([key, entry]) => ({
+        key,
+        value: rowValue(item, entry),
+      }));
     }
+    case 'sdrDevices':
+      return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as EntriesJson) : {};
+    case 'fallback':
+      return JSON.stringify(value ?? {}, null, 2);
+    case 'scalar':
+      if (field.kind.type === 'boolean') return value === true;
+      return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   }
-  return { ok: true, value: result };
 }
 
-/** `pipeline=profile` lines: both sides are text; whether the profile exists is the server's. */
-function parseSelection(text: string): Parsed {
-  const result: Record<string, string> = {};
-  for (const line of splitLines(text)) {
-    const at = line.indexOf('=');
-    const name = line.slice(0, at).trim();
-    const raw = line.slice(at + 1).trim();
-    if (at <= 0 || raw === '') return { ok: false, reason: 'badSelection' };
-    result[name] = raw;
-  }
-  return { ok: true, value: result };
-}
-
-/** A JSON object (device entries); its keys and options are checked by the server. */
+/** A JSON object (the entries edited on the fallback); its keys and options are checked by the server. */
 function parseObject(text: string): Parsed {
   const trimmed = text.trim();
   if (trimmed === '') return { ok: true, value: {} };
@@ -112,56 +132,157 @@ function parseObject(text: string): Parsed {
     const value: unknown = JSON.parse(trimmed);
     return typeof value === 'object' && value !== null && !Array.isArray(value)
       ? { ok: true, value }
-      : { ok: false, reason: 'badJson' };
+      : { ok: false, problems: [{ row: null, reason: 'badJson' }] };
   } catch {
-    return { ok: false, reason: 'badJson' };
+    return { ok: false, problems: [{ row: null, reason: 'badJson' }] };
   }
 }
 
-/** `profile/transmission=hertz` lines. */
-function parseFrequencies(text: string): Parsed {
-  const result: Record<string, number> = {};
-  for (const line of splitLines(text)) {
-    const at = line.indexOf('=');
-    const name = line.slice(0, at).trim();
-    const raw = line.slice(at + 1).trim();
-    if (at <= 0 || !/^-?\d+$/.test(raw)) return { ok: false, reason: 'badFrequency' };
-    result[name] = Number(raw);
+/** Rows of a list: each trimmed; an empty row is a problem of that row, not silently dropped. */
+function parseList(rows: readonly string[]): Parsed {
+  const problems: ParseProblem[] = [];
+  const value = rows.map((row, index) => {
+    const text = row.trim();
+    if (text === '') problems.push({ row: index, reason: 'emptyRow' });
+    return text;
+  });
+  return problems.length === 0 ? { ok: true, value } : { ok: false, problems };
+}
+
+/** Whether a map key is complete: a transmission reference needs both of its parts. */
+function completeKey(item: ConfigItem, key: string): boolean {
+  if (key === '') return false;
+  if (item.kind !== 'transmissionReference') return true;
+  const at = key.indexOf('/');
+  return at > 0 && at < key.length - 1;
+}
+
+/** The value of one map row, or the reason it cannot be read. */
+function entryValue(item: ConfigItem, value: MapValue): { ok: true; value: unknown } | { ok: false; reason: ParseReason } {
+  switch (item.kind) {
+    case 'parameterValue': {
+      if (typeof value === 'boolean') return { ok: true, value };
+      const text = typeof value === 'string' ? value.trim() : '';
+      return /^-?\d+$/.test(text) ? { ok: true, value: Number(text) } : { ok: false, reason: 'notInteger' };
+    }
+    case 'frequency':
+      return typeof value === 'number' ? { ok: true, value } : { ok: false, reason: 'badFrequency' };
+    case 'text':
+    case 'identifier':
+    case 'cidr':
+    case 'hostName':
+    case 'transmissionReference':
+    case 'entry': {
+      const text = typeof value === 'string' ? value.trim() : '';
+      return text === '' ? { ok: false, reason: 'missingValue' } : { ok: true, value: text };
+    }
   }
-  return { ok: true, value: result };
+}
+
+/** Rows of a map, in their order: a key is required and used once; the value has the shape of its kind. */
+function parseMap(field: ConfigField, rows: readonly MapRow[]): Parsed {
+  const items = field.items as NonNullable<ConfigField['items']>;
+  const keyItem = items.key as ConfigItem;
+  const problems: ParseProblem[] = [];
+  const value: Record<string, unknown> = {};
+  rows.forEach((row, index) => {
+    const key = row.key.trim();
+    if (!completeKey(keyItem, key)) {
+      problems.push({ row: index, reason: 'missingKey' });
+      return;
+    }
+    if (Object.hasOwn(value, key)) {
+      problems.push({ row: index, reason: 'duplicateKey' });
+      return;
+    }
+    const entry = entryValue(items.value, row.value);
+    if (entry.ok) value[key] = entry.value;
+    else problems.push({ row: index, reason: entry.reason });
+  });
+  return problems.length === 0 ? { ok: true, value } : { ok: false, problems };
 }
 
 /**
- * The value a control's draft stands for. Only the shape is checked here (a whole number, a
- * `name=value` line); every rule about limits and formats is the server's, which answers with the
- * problems by field.
+ * The value a control's draft stands for. Only the shape is checked here (a whole number, a filled
+ * row, a key used once); every rule about limits and formats is the server's, which answers with
+ * the problems by field and row.
  */
 export function fromDraft(field: ConfigField, draft: Draft): Parsed {
   if (typeof draft === 'boolean') return { ok: true, value: draft };
-  switch (field.kind.type) {
-    case 'integer': {
-      const text = draft.trim();
-      return /^-?\d+$/.test(text) ? { ok: true, value: Number(text) } : { ok: false, reason: 'notInteger' };
-    }
-    case 'networkList':
-    case 'hostNameList':
-      return { ok: true, value: splitLines(draft) };
-    case 'profileOverrides':
-      return parseOverrides(draft);
-    case 'satelliteSelection':
-      return parseSelection(draft);
-    case 'satelliteFrequencyOverrides':
-      return parseFrequencies(draft);
-    case 'sdrDevices':
-    case 'sdrPlaybackFiles':
-    case 'pipelineInstances':
-      return parseObject(draft);
-    case 'boolean':
-    case 'path':
-    case 'enumeration':
-    case 'ipAddress':
-      return { ok: true, value: draft.trim() };
+  const editor = editorOf(field);
+  if (editor === 'sdrDevices') {
+    // The devices are edited as the JSON the server stores; only an entry the form could not
+    // complete (a number the receiver does not accept) is refused here.
+    const entries = draft as EntriesJson;
+    return entriesAreComplete(entries)
+      ? { ok: true, value: entries }
+      : { ok: false, problems: [{ row: null, reason: 'incompleteDevice' }] };
   }
+  if (Array.isArray(draft)) {
+    if (editor === 'list') return parseList(draft as readonly string[]);
+    if (editor === 'map') return parseMap(field, draft as readonly MapRow[]);
+    return { ok: false, problems: [{ row: null, reason: 'badJson' }] };
+  }
+  const text = draft as string;
+  if (editor === 'fallback') return parseObject(text);
+  if (field.kind.type === 'integer') {
+    const trimmed = text.trim();
+    return /^-?\d+$/.test(trimmed)
+      ? { ok: true, value: Number(trimmed) }
+      : { ok: false, problems: [{ row: null, reason: 'notInteger' }] };
+  }
+  return { ok: true, value: text.trim() };
+}
+
+/** Longest key the server echoes in a problem path, in characters (`MAX_KEY_CHARS` of `swr-config`). */
+const MAX_PATH_KEY_CHARS = 64;
+
+/**
+ * The field and the row a problem path of the server belongs to: `network.allowedHosts[2]` is row
+ * 2 of `network.allowedHosts`; `processing.profileOverrides.fftMaxSize` is the row with that key
+ * (the server cuts keys at 64 characters). A path inside an entry of the fallback, or a key that no
+ * row has, belongs to the field. `null` when no field of the form matches.
+ */
+export function locateProblem(
+  path: string,
+  fields: readonly ConfigField[],
+  drafts: Readonly<Record<string, Draft>>,
+): { readonly field: string; readonly row: number | null } | null {
+  for (const field of fields) {
+    if (path === field.key) return { field: field.key, row: null };
+    const index = /^\[(\d+)\]$/.exec(path.slice(field.key.length));
+    if (path.startsWith(field.key) && index !== null) {
+      return { field: field.key, row: Number(index[1]) };
+    }
+    if (path.startsWith(`${field.key}.`)) {
+      const draft = drafts[field.key];
+      if (editorOf(field) !== 'map' || !Array.isArray(draft)) return { field: field.key, row: null };
+      const key = path.slice(field.key.length + 1);
+      // The server counts Unicode scalar values (`chars()`), which `Array.from` yields.
+      const row = (draft as readonly MapRow[]).findIndex(
+        (entry) => Array.from(entry.key.trim()).slice(0, MAX_PATH_KEY_CHARS).join('') === key,
+      );
+      return { field: field.key, row: row === -1 ? null : row };
+    }
+  }
+  return null;
+}
+
+/**
+ * The field and the path inside it that a problem of the server belongs to, for the fields whose
+ * entries are edited whole (the SDR devices): `sdr.devices.airspy:sn:A.settings.gain` is
+ * `settings.gain` of the entry `airspy:sn:A` of `sdr.devices`. `null` for any other path.
+ */
+export function locateDetail(
+  path: string,
+  fields: readonly ConfigField[],
+): { readonly field: string; readonly sub: string } | null {
+  for (const field of fields) {
+    if (editorOf(field) === 'sdrDevices' && path.startsWith(`${field.key}.`)) {
+      return { field: field.key, sub: path.slice(field.key.length + 1) };
+    }
+  }
+  return null;
 }
 
 /** Whether two values of the document are the same (documents are plain JSON). */

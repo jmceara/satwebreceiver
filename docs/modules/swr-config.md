@@ -151,12 +151,37 @@ loading:
 (`boolean`, `integer`, `path`, `enumeration` with its values, `ipAddress`, `networkList`,
 `hostNameList`, `satelliteSelection` (object of pipeline identifier to profile identifier), `satelliteFrequencyOverrides` (object of `<profile>/<transmission>` to hertz), `sdrPlaybackFiles` (object of file name to raw-file entry, task 198), `pipelineInstances` (object of instance name to instance entry, task 074), `sdrDevices` (object of device identifier to device entry; `FieldKind::is_map` tells the kinds that are objects edited as a whole), `profileOverrides`: an object of profile parameters whose keys, units and limits are
 those of `swr_core::Parameter`, reported with the profile by `GET /api/v1/system/platform`), `default` (taken from `Settings::default()`), `minimum`, `maximum`, `maxLength`,
-`maxItems`, `unit`, `restartRequired`, `affectsReception`, `environment` and `descriptionKey`
+`maxItems`, `unit`, `items`, `restartRequired`, `affectsReception`, `environment` and `descriptionKey`
 (`config.<section>.<option>`, translated by the interface in task 034). Serializable as JSON
 (`camelCase`). Maintained beside the typed structures in `src/descriptor.rs`; a test fails when an
 option has no descriptor or a descriptor names no option. Every option of version 1 is
 `restartRequired`; only `processing.profileOverrides` affects reception (it sizes the buffers, queues
 and threads of the reception path).
+
+### Item metadata (task 203)
+
+`METADATA_VERSION` = 2. For a list or map kind (`FieldKind::is_list`, `is_map`) `items` is an
+`ItemsDescriptor { key, value }` (`key` is `None` for a list); for every other kind it is `None`. Each is an
+`ItemDescriptor { kind, choices, minimum, maximum, maxLength, unit }` — `kind` (`ItemKind`): `text`,
+`identifier`, `cidr`, `hostName`, `frequency`, `parameterValue` (kind, unit and limits of the parameter
+named by the key, from the choice source), `transmissionReference` (`<profile>/<transmission>`) or `entry`
+(an object with its own options); `choices` (`ChoiceSource`): `profileParameters`, `satellitePipelines`,
+`satelliteProfiles`, `satelliteTransmissions` — each an existing endpoint, named in the doc comment. The
+limits are those of the validation (tests compare them with the constants):
+
+| Option | Key | Value |
+|---|---|---|
+| `network.allowedClientNetworks` | — | `cidr` |
+| `network.allowedHosts` | — | `hostName`, 253 bytes |
+| `processing.profileOverrides` | `text` from `profileParameters` | `parameterValue` from `profileParameters` |
+| `satellites.selection` | `identifier` (64) from `satellitePipelines` | `identifier` (64) from `satelliteProfiles` |
+| `satellites.frequencyOverrides` | `transmissionReference` (129) from `satelliteTransmissions` | `frequency`, 1 000 000 to 40 000 000 000 Hz |
+| `sdr.devices` | `text` (256) | `entry` |
+| `sdr.playbackFiles` | `text` (128) | `entry` |
+| `pipelines.instances` | `identifier` (64) | `entry` |
+
+Additive: the document, the validation and the other descriptor members are unchanged. Consumers: the
+configuration screen (task 034, 203) and the contract test of `swr-api`.
 
 ## Validation
 
@@ -333,6 +358,15 @@ typed builder share `instances_from_value`. Whether the plugin, the pipeline and
 the instance manager ([swr-pipeline.md](swr-pipeline.md#instances)), which knows the plugins: this crate does
 not. Additive; the schema version stays 1. Shape for the operator:
 [configuration.md](../operations/configuration.md#pipeline-instances).
+
+## Plugin options (task 168)
+
+`plugins.goesHritStoreLritFiles` (`bool`, default `true`; the files that are not decoded: images, DCS and other kinds), in `Plugins` (`src/schema/plugins.rs`; the section is
+no longer reserved). An option of this section is named after its plugin, and the plugin declares the same
+parameter in its metadata (`configurationParameters`, key `store_lrit_files`). Read from the file only; the
+validation checks the type from the descriptor. `restart_required: false`: the composition root reads it when a
+pipeline instance is built, so a change applies at the next start of the instance. Additive; the schema
+version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`.
 
 ## Configuration screen support (task 034)
 

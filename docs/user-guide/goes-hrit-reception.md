@@ -1,0 +1,119 @@
+# User guide — GOES HRIT reception
+
+How to receive the HRIT/EMWIN broadcast of a GOES-R satellite (GOES-16, GOES-18, GOES-19) and where the
+received products go. Everything is done in the web interface and in `satwebreceiver.json`; no other
+program is run.
+
+## What you need
+
+- A receiver that delivers at least **1.854 million samples per second** (two samples per symbol) and
+  passes about **1.2 MHz** around 1694.1 MHz. The Airspy Mini at 3 MS/s is the receiver the reference
+  recordings were made with.
+- An antenna, a filter and a low-noise amplifier for 1.7 GHz pointed at the satellite. If the amplifier is
+  powered through the cable, read the Bias-T rules first: [SDR configuration](sdr-configuration.md).
+- The receiver connected and configured (sample rate, gain). Its frequency does not need to be set: the
+  application tunes it from the satellite profile when the reception starts.
+
+A recorded IQ file can be used instead of a receiver, to check the station without a signal:
+[IQ recording](iq-recording.md).
+
+## 1. Choose the satellite
+
+Open **Satellite Manager**. Each profile shows the satellite, its status and its HRIT frequency, with the
+source and the date of each value. Choose the satellite your antenna points at (GOES-19 is GOES-East,
+GOES-18 is GOES-West). A satellite that is not transmitting is marked; do not choose it without checking.
+Details: [Satellite Manager](satellite-manager.md).
+
+## 2. Create the reception instance
+
+A reception is a **pipeline instance**: the GOES HRIT pipeline, fed by one receiver, for one satellite.
+Add it to the `pipelines` section, in **Configuration** (the `instances` option, as JSON) or in
+`satwebreceiver.json`:
+
+```json
+"pipelines": {
+  "instances": {
+    "goes-east": {
+      "plugin": "goes-hrit",
+      "pipeline": "goes-hrit-reception",
+      "source": { "device": "airspy:sn:0123456789ABCDEF" },
+      "satellite": "goes-19",
+      "autostart": true
+    }
+  }
+}
+```
+
+| Option | Meaning |
+|---|---|
+| `plugin`, `pipeline` | Always `goes-hrit` and `goes-hrit-reception`. **Plugin Manager** lists them |
+| `source` | `{ "device": "<identifier>" }` for a receiver (the identifier is shown in the device list and in the log), or `{ "file": "<name>" }` for a recording |
+| `satellite` | The profile identifier chosen in step 1 (`goes-16`, `goes-18`, `goes-19`). It decides the frequency and the folder of the products |
+| `autostart` | `true` starts the reception by itself when the application starts and the receiver is connected |
+
+The instances are read when the application starts: restart it after adding one. Reference:
+[configuration](../operations/configuration.md#pipeline-instances).
+
+## 3. Start and follow the reception
+
+Open **Pipeline Manager**, select the instance and press **Start** (not needed with `autostart`). The
+application checks the receiver, tunes it to the frequency of the satellite and starts the 14 stages.
+Details of the screen: [Pipeline Manager](pipeline-manager.md).
+
+| State | Meaning | What to do |
+|---|---|---|
+| `Running` | The signal is locked and frames are decoded | Nothing |
+| `Warning`, lock lost | The pipeline runs but has no carrier, timing or frame lock | Check the antenna pointing, the amplifier power, the gain and the frequency. Right after the start this lasts a few seconds |
+| `Warning`, data errors | Some frames cannot be corrected: the signal is weak | Improve the signal; reception continues with losses |
+| `Warning`, input drops | The computer does not keep up with the sample rate | Lower the sample rate (not below 1.854 MS/s) or close other programs |
+| `Warning`, product sink refused | The disk is slow, full or failing: products wait, and reception pauses rather than lose them | Free space or fix the disk; the log (`Storage`) says what failed. Writing resumes by itself |
+| `Unsupported` | The receiver cannot do it: sample rate below 1.854 MS/s, bandwidth below 1.2 MHz, or it cannot tune to the frequency | The reason is shown with the numbers. Change the receiver settings, then press **Start** again |
+| `Error` | The start failed: receiver not connected, unknown satellite, device in use by another instance | Read the reason, fix it, press **Start** |
+
+The **Dashboard** shows the satellite, the pipeline, the state and the counters: packets received and lost,
+decoding errors, files reconstructed, last reception, and the estimates of the demodulator (marked as
+estimates). A value with no source yet is "—": "Images received" stays "—" in this version
+([Dashboard](dashboard.md#processing)).
+
+## 4. Where the products are
+
+Under the data directory (`data` by default):
+
+```
+products/goes-hrit/<satellite>/<date>/<type>/<name>
+products/goes-hrit/<satellite>/<date>/<type>/<name>.record
+```
+
+`<date>` is the day of reception in UTC. Each product has a `.record` file beside it: a text with one
+`key=value` per line (type, size, completeness, originating file, time of reception, satellite) that later
+versions use to index the products.
+
+| Folder (`<type>`) | Content |
+|---|---|
+| `emwin-text` | EMWIN text bulletins (`.TXT`), ready to read |
+| `emwin-graphic` | EMWIN graphics (GIF, PNG, JPEG) |
+| `emwin-unknown` | EMWIN files of another kind, and archives that could not be extracted, as received |
+| `text-nws`, `text-gts`, `text-admin` | Text messages (NWS text products, GTS messages, administrative messages), **the original bytes** as received (`.raw`) |
+| `text-rendition` | The same messages decoded to plain UTF-8 text (`.txt`), ready to read; invalid octets and control characters are replaced visibly and counted in the record |
+| `unhandled-dcs`, `unhandled-other` | DCS files and files of other kinds, whose content format is not documented: **stored as received**, never decoded, with their header fields in the record |
+| `lrit-image` | Image files, **stored as received**. They are not decoded into pictures in this version |
+
+Rules you can rely on: a file is complete when it appears (it is written under a hidden temporary name
+first); an existing file is never overwritten, a second product of the same name is stored as
+`name~1.ext`; nothing is deleted. Retention and cleaning do not exist yet: watch the free space on the
+Dashboard.
+
+To stop storing the LRIT files that are not decoded (images, DCS and other files), turn off **GOES HRIT: store unprocessed LRIT files** in
+**Configuration**, section Plugins (`plugins.goesHritStoreLritFiles`); it applies the next time the instance
+starts.
+
+## Not available in this version
+
+Decoded images, DCS decoding, a screen to read the messages and the list of received products in the interface, retention. The text messages are verified on synthetic files only: the reference recording holds none.
+The screens say `Not Implemented` where they apply.
+
+## Related
+
+- [Pipeline Manager](pipeline-manager.md), [Satellite Manager](satellite-manager.md), [Plugin Manager](plugin-manager.md)
+- [Dashboard](dashboard.md)
+- Technical description: [swr-plugin-goes-hrit.md](../modules/swr-plugin-goes-hrit.md#plugin-and-pipeline)

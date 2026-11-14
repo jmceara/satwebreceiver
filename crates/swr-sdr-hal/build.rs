@@ -9,7 +9,10 @@ use std::env;
 
 /// Driver feature (as Cargo exposes it to build scripts) and the variable naming its library
 /// directory. Each driver task that links a library adds its line.
-const LIBRARIES: &[(&str, &str)] = &[("CARGO_FEATURE_DRIVER_AIRSPY", "SWR_AIRSPY_LIB_DIR")];
+const LIBRARIES: &[(&str, &str)] = &[
+    ("CARGO_FEATURE_DRIVER_AIRSPY", "SWR_AIRSPY_LIB_DIR"),
+    ("CARGO_FEATURE_DRIVER_RTLSDR", "SWR_RTLSDR_LIB_DIR"),
+];
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");

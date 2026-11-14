@@ -77,6 +77,9 @@ pub const ERROR_CODES: &[&str] = &[
     "pipeline.instance_exists",
     "pipeline.too_many_instances",
     "pipeline.source_not_ready",
+    "pipeline.hardware_insufficient",
+    "pipeline.satellite_invalid",
+    "pipeline.tuning_failed",
     "pipeline.parameters_not_saved",
 ];
 

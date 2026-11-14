@@ -1044,7 +1044,7 @@ mod suite {
     use super::super::Driver;
     use super::super::mock::{Auto, MockLibrary, UnitReplies};
     use super::unit;
-    use crate::contract::{Device, DeviceDescriptor, DriverEntryPoint};
+    use crate::contract::{ConnectFn, Device, DeviceDescriptor, DiscoverFn, DriverEntryPoint};
     use crate::error::SdrHalError;
     use crate::testing::{ContractTarget, run_contract_suite};
 
@@ -1052,41 +1052,76 @@ mod suite {
     const UNRECOGNIZED: u64 = 0xA2;
     const MINI: u64 = 0xA3;
 
-    fn driver() -> &'static Arc<Driver<MockLibrary>> {
-        static DRIVER: OnceLock<Arc<Driver<MockLibrary>>> = OnceLock::new();
-        DRIVER.get_or_init(|| {
+    type Shared = OnceLock<Arc<Driver<MockLibrary>>>;
+
+    /// One mock library per suite run: Discovery briefly opens every unit of its library, which a
+    /// suite running in parallel on the same library would see as a busy unit.
+    fn driver_of(
+        cell: &'static Shared,
+        serial: u64,
+        replies: fn() -> UnitReplies,
+    ) -> &'static Arc<Driver<MockLibrary>> {
+        cell.get_or_init(|| {
             let library = MockLibrary::default();
-            let auto = Some(Auto {
-                samples: 4_096,
-                interval: Duration::from_millis(1),
-            });
-            library.plug(AIRSPY, UnitReplies::airspy());
-            library.plug(
-                UNRECOGNIZED,
-                UnitReplies {
-                    firmware: "Custom firmware v1.0.0".into(),
-                    rates: Ok(vec![6_000_000, 3_000_000]),
-                    ..UnitReplies::airspy()
-                },
+            library.plug(serial, replies());
+            library.set_auto(
+                serial,
+                Some(Auto {
+                    samples: 4_096,
+                    interval: Duration::from_millis(1),
+                }),
             );
-            library.plug(MINI, UnitReplies::airspy_mini());
-            library.set_auto(AIRSPY, auto);
-            library.set_auto(UNRECOGNIZED, auto);
-            library.set_auto(MINI, auto);
             Arc::new(Driver::new(library))
         })
     }
 
-    #[allow(clippy::unnecessary_wraps)] // the signature is the contract's `DiscoverFn`
-    fn discover() -> Result<Vec<DeviceDescriptor>, SdrHalError> {
-        driver().discover()
+    fn unrecognized() -> UnitReplies {
+        UnitReplies {
+            firmware: "Custom firmware v1.0.0".into(),
+            rates: Ok(vec![6_000_000, 3_000_000]),
+            ..UnitReplies::airspy()
+        }
     }
 
-    fn connect(descriptor: &DeviceDescriptor) -> Result<Box<dyn Device>, SdrHalError> {
-        Driver::connect(driver(), descriptor)
+    fn airspy() -> &'static Arc<Driver<MockLibrary>> {
+        static DRIVER: Shared = OnceLock::new();
+        driver_of(&DRIVER, AIRSPY, UnitReplies::airspy)
     }
 
-    fn run(serial: u64, name: &str) {
+    fn mini() -> &'static Arc<Driver<MockLibrary>> {
+        static DRIVER: Shared = OnceLock::new();
+        driver_of(&DRIVER, MINI, UnitReplies::airspy_mini)
+    }
+
+    fn other() -> &'static Arc<Driver<MockLibrary>> {
+        static DRIVER: Shared = OnceLock::new();
+        driver_of(&DRIVER, UNRECOGNIZED, unrecognized)
+    }
+
+    // The signatures are the contract's `DiscoverFn` and `ConnectFn`.
+    #[allow(clippy::unnecessary_wraps)]
+    fn discover_airspy() -> Result<Vec<DeviceDescriptor>, SdrHalError> {
+        airspy().discover()
+    }
+    fn connect_airspy(descriptor: &DeviceDescriptor) -> Result<Box<dyn Device>, SdrHalError> {
+        Driver::connect(airspy(), descriptor)
+    }
+    #[allow(clippy::unnecessary_wraps)]
+    fn discover_mini() -> Result<Vec<DeviceDescriptor>, SdrHalError> {
+        mini().discover()
+    }
+    fn connect_mini(descriptor: &DeviceDescriptor) -> Result<Box<dyn Device>, SdrHalError> {
+        Driver::connect(mini(), descriptor)
+    }
+    #[allow(clippy::unnecessary_wraps)]
+    fn discover_other() -> Result<Vec<DeviceDescriptor>, SdrHalError> {
+        other().discover()
+    }
+    fn connect_other(descriptor: &DeviceDescriptor) -> Result<Box<dyn Device>, SdrHalError> {
+        Driver::connect(other(), descriptor)
+    }
+
+    fn run(serial: u64, name: &str, discover: DiscoverFn, connect: ConnectFn) {
         let entry = DriverEntryPoint::new(discover, connect).validated();
         let descriptor = discover()
             .unwrap()
@@ -1099,17 +1134,32 @@ mod suite {
 
     #[test]
     fn the_driver_passes_the_contract_suite_with_the_mock_airspy() {
-        run(AIRSPY, "airspy (mock library)");
+        run(
+            AIRSPY,
+            "airspy (mock library)",
+            discover_airspy,
+            connect_airspy,
+        );
     }
 
     #[test]
     fn the_driver_passes_the_contract_suite_with_the_mock_airspy_mini() {
-        run(MINI, "airspy mini (mock library)");
+        run(
+            MINI,
+            "airspy mini (mock library)",
+            discover_mini,
+            connect_mini,
+        );
     }
 
     #[test]
     fn the_driver_passes_the_contract_suite_with_an_unrecognized_unit() {
-        run(UNRECOGNIZED, "unrecognized libairspy unit (mock library)");
+        run(
+            UNRECOGNIZED,
+            "unrecognized libairspy unit (mock library)",
+            discover_other,
+            connect_other,
+        );
     }
 }
 

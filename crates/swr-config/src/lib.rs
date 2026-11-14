@@ -22,7 +22,10 @@ mod schema;
 mod settings;
 mod validation;
 
-pub use descriptor::{FieldDescriptor, FieldKind, field, fields};
+pub use descriptor::{
+    ChoiceSource, FieldDescriptor, FieldKind, ItemDescriptor, ItemKind, ItemsDescriptor,
+    METADATA_VERSION, field, fields,
+};
 pub use error::{ConfigError, ERROR_CODES};
 pub use loader::{
     CommandLine, ENV_PREFIX, Environment, LoadInput, Locations, MAX_FILE_BYTES, env_names, load,

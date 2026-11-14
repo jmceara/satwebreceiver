@@ -936,12 +936,14 @@ dependencies = [
  "swr-auth",
  "swr-config",
  "swr-core",
+ "swr-device",
  "swr-dsp",
  "swr-logging",
  "swr-monitor",
  "swr-pipeline",
  "swr-plugin",
  "swr-satellite",
+ "swr-sdr-hal",
  "swr-storage",
  "tempfile",
  "thiserror",
@@ -990,6 +992,7 @@ version = "0.1.0"
 dependencies = [
  "proptest",
  "swr-core",
+ "swr-decoder",
  "thiserror",
 ]
 
@@ -1100,6 +1103,7 @@ version = "0.1.0"
 dependencies = [
  "swr-config",
  "swr-core",
+ "tempfile",
  "thiserror",
 ]
 

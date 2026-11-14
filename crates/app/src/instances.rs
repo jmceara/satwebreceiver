@@ -17,7 +17,8 @@ use swr_config::{ConfigError, ConfigManager, PipelineInstance, PipelineParameter
 use swr_core::{PerformanceProfile, Service, ServiceError, ShutdownSignal};
 use swr_device::{ConnectionManager, DeviceId, Lifecycle};
 use swr_pipeline::{
-    InstanceManager, InstanceSpec, Pipelines, RateProbe, StageRegistry, StageValues, ValuesSink,
+    InstanceManager, InstanceSpec, Pipelines, RateProbe, SinkFactory, SourcePreparer,
+    StageRegistry, StageValues, ValuesSink,
 };
 use swr_plugin::{ParameterValue, PluginRegistry};
 
@@ -135,6 +136,18 @@ pub fn persistence(config: Arc<ConfigManager>) -> ValuesSink {
     })
 }
 
+/// What the composition root injects into the instances (task 168): the stage factories (the
+/// engine catalog and those of the plugins), the product sinks, and the preparation of a source
+/// before a build (requirements of the receiver, tuning from the satellite profile).
+pub struct Reception {
+    /// Stage factories by kind.
+    pub stages: StageRegistry,
+    /// The product sink of an instance; without it a pipeline ending at the sink is refused.
+    pub sinks: Option<SinkFactory>,
+    /// The preparation of a source.
+    pub prepare: Option<SourcePreparer>,
+}
+
 /// The manager of the application, holding the instances of the configuration. An instance the
 /// plugins cannot support is logged and kept in `Error` (the manager records why).
 pub fn manager(
@@ -143,15 +156,22 @@ pub fn manager(
     pipelines: Pipelines,
     connections: &ConnectionManager,
     configuration: &Arc<ConfigManager>,
+    reception: Reception,
 ) -> InstanceManager {
-    let manager = InstanceManager::new(
+    let mut manager = InstanceManager::new(
         plugins,
-        StageRegistry::with_catalog(),
+        reception.stages,
         profile.clone(),
         pipelines,
         rate_probe(connections.clone()),
     )
     .with_persistence(persistence(Arc::clone(configuration)));
+    if let Some(sinks) = reception.sinks {
+        manager = manager.with_sinks(sinks);
+    }
+    if let Some(prepare) = reception.prepare {
+        manager = manager.with_source_preparer(prepare);
+    }
     for (name, instance) in &configuration.startup().pipelines.instances {
         let spec = spec_of(name, instance);
         if let Err(error) = manager.add(spec) {

@@ -25,6 +25,8 @@ pub const ERROR_CODES: &[&str] = &[
     "api.listen_address_refused",
     "api.ws_handshake_invalid",
     "api.ws_connection_limit",
+    "api.rescan_in_progress",
+    "api.rescan_rate_limited",
     // The messages of the WebSocket protocol (`ws::WS_ERROR_CODES`).
     "api.ws_malformed_message",
     "api.ws_unknown_type",
@@ -84,6 +86,12 @@ pub enum ApiError {
     /// The WebSocket connection limit is reached, or the application is stopping.
     #[error("the WebSocket connection limit is reached")]
     WebSocketConnectionLimit,
+    /// A rescan of the SDR devices was asked while another one runs.
+    #[error("a device rescan is already in progress")]
+    RescanInProgress,
+    /// A rescan of the SDR devices was asked too soon after the last one.
+    #[error("a device rescan was made too recently")]
+    RescanRateLimited,
     /// Unexpected failure while serving the request.
     #[error("internal error while serving the request")]
     Internal,
@@ -115,6 +123,8 @@ impl ApiError {
             Self::HeadersTooLarge => "api.headers_too_large",
             Self::WebSocketHandshakeInvalid => "api.ws_handshake_invalid",
             Self::WebSocketConnectionLimit => "api.ws_connection_limit",
+            Self::RescanInProgress => "api.rescan_in_progress",
+            Self::RescanRateLimited => "api.rescan_rate_limited",
             Self::Internal => "api.internal_error",
             Self::ListenAddressRefused { .. } => "api.listen_address_refused",
         }
@@ -130,7 +140,10 @@ impl ApiError {
             Self::RequestTimeout | Self::WebSocketConnectionLimit => {
                 ErrorClass::TemporarilyUnavailable
             }
-            Self::BodyTooLarge | Self::HeadersTooLarge => ErrorClass::ResourceLimitExceeded,
+            Self::BodyTooLarge | Self::HeadersTooLarge | Self::RescanRateLimited => {
+                ErrorClass::ResourceLimitExceeded
+            }
+            Self::RescanInProgress => ErrorClass::Conflict,
             Self::MethodNotAllowed
             | Self::UnsupportedMediaType
             | Self::MalformedBody
@@ -163,11 +176,13 @@ impl ApiError {
             | Self::NotFound
             | Self::OriginNotAllowed
             | Self::RestartUnsupported
+            | Self::RescanInProgress
+            | Self::RescanRateLimited
             | Self::Internal => status_for_class(self.class()),
         }
     }
 
-    fn safe_message(&self) -> &'static str {
+    pub(crate) fn safe_message(&self) -> &'static str {
         match self {
             Self::NotImplemented => "This feature is not implemented in this version.",
             Self::NotFound => "There is no API resource at this path.",
@@ -188,6 +203,10 @@ impl ApiError {
             }
             Self::WebSocketConnectionLimit => {
                 "The server accepts no more WebSocket connections at this time."
+            }
+            Self::RescanInProgress => "A device rescan is already running; wait for it to finish.",
+            Self::RescanRateLimited => {
+                "A device rescan was made a moment ago; wait before scanning again."
             }
             Self::Internal => crate::response::INTERNAL_MESSAGE,
             Self::ListenAddressRefused { .. } => {
@@ -242,6 +261,8 @@ mod tests {
             ApiError::HeadersTooLarge,
             ApiError::WebSocketHandshakeInvalid,
             ApiError::WebSocketConnectionLimit,
+            ApiError::RescanInProgress,
+            ApiError::RescanRateLimited,
             ApiError::Internal,
             ApiError::ListenAddressRefused {
                 address: "0.0.0.0".parse().unwrap(),
@@ -294,6 +315,8 @@ mod tests {
             (ApiError::HeadersTooLarge, 431),
             (ApiError::WebSocketHandshakeInvalid, 400),
             (ApiError::WebSocketConnectionLimit, 503),
+            (ApiError::RescanInProgress, 409),
+            (ApiError::RescanRateLimited, 429),
             (ApiError::Internal, 500),
             (ApiError::NotImplemented, 501),
         ];

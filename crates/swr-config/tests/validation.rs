@@ -1193,3 +1193,23 @@ fn pipeline_instances_are_typed_and_round_trip() {
         issue_code::INVALID_TYPE
     );
 }
+
+/// Task 168: the `plugins` section through the validation gate of a candidate document.
+#[test]
+fn the_plugin_option_is_a_boolean_and_round_trips() {
+    let valid = validator()
+        .validate(&json!({ "plugins": { "goesHritStoreLritFiles": false } }))
+        .unwrap();
+    assert!(!valid.settings.plugins.goes_hrit_store_lrit_files);
+    assert_eq!(
+        valid.settings.to_value().unwrap()["plugins"],
+        json!({ "goesHritStoreLritFiles": false })
+    );
+    let defaults = validator().validate(&json!({})).unwrap();
+    assert!(defaults.settings.plugins.goes_hrit_store_lrit_files);
+    let report = report_of(&json!({ "plugins": { "goesHritStoreLritFiles": "false" } }));
+    assert_eq!(
+        code_at(&report, "plugins.goesHritStoreLritFiles"),
+        issue_code::INVALID_TYPE
+    );
+}

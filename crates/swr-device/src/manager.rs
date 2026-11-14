@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use swr_config::Sdr;
 use swr_core::{
@@ -255,6 +255,16 @@ impl Done {
     }
 }
 
+/// The capabilities last read from a unit, and when. Kept after the unit is released, so that the
+/// interface can show them for a device that is not open (labeled as the last known).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CachedCapabilities {
+    /// What the driver reported, at the revision last seen.
+    pub capabilities: Arc<Capabilities>,
+    /// When they were read.
+    pub observed_at: SystemTime,
+}
+
 #[derive(Debug)]
 struct WorkerHandle {
     generation: u64,
@@ -279,6 +289,8 @@ struct Inner {
     events: EventBus<ConnectionEvent>,
     snapshots: EventBus<Arc<StatusSnapshot>>,
     table: Mutex<HashMap<DeviceId, Slot>>,
+    /// The capabilities last read from each unit, kept after it is released.
+    cache: Mutex<HashMap<DeviceId, CachedCapabilities>>,
     closing: AtomicBool,
     generations: AtomicU64,
     /// The load signal input and the degradation level, once bound (task 059).
@@ -369,6 +381,7 @@ impl ConnectionManager {
                 events: EventBus::new(),
                 snapshots: EventBus::new(),
                 table: Mutex::new(HashMap::new()),
+                cache: Mutex::new(HashMap::new()),
                 closing: AtomicBool::new(false),
                 generations: AtomicU64::new(0),
                 load: Mutex::new(LoadBinding::default()),
@@ -559,13 +572,21 @@ impl ConnectionManager {
     /// does), or the driver's error (`sdr.device_busy`, `sdr.permission_denied`, …), which also
     /// leaves the device `Failed` with that reason. No automatic retry follows a failed open.
     pub fn connect(&self, id: &DeviceId) -> Result<(), ConnectionError> {
+        self.connect_with(id, false)
+    }
+
+    fn connect_with(&self, id: &DeviceId, probe: bool) -> Result<(), ConnectionError> {
         let inner = &self.inner;
         if inner.closing.load(Ordering::Acquire) {
             return Err(ConnectionError::ShuttingDown);
         }
         let list = inner.devices.list();
         let entry = list.device(id).ok_or(ConnectionError::NotListed)?;
-        let stored = inner.store.as_ref().and_then(|s| s.device(id));
+        // A probe never carries the stored configuration: it must not apply settings or switch
+        // the Bias-T on.
+        let stored = (!probe)
+            .then(|| inner.store.as_ref().and_then(|s| s.device(id)))
+            .flatten();
         let bias_choice = stored.as_ref().is_some_and(|s| s.bias_tee);
         let (opened, shared) = {
             let mut table = lock(&inner.table);
@@ -617,6 +638,7 @@ impl ConnectionManager {
                 losses: LossLog::default(),
                 dropping: false,
                 capabilities: None,
+                probe,
                 exit: None,
             };
             let worker_done = Arc::clone(&done);
@@ -843,6 +865,41 @@ impl ConnectionManager {
         self.call(id, Operation::StopStream, Command::StopStream)
     }
 
+    /// The capabilities last read from this unit, by a connection or a probe, or `None` when none
+    /// was read since the application started. Never waits for a device and never opens one.
+    #[must_use]
+    pub fn cached_capabilities(&self, id: &DeviceId) -> Option<CachedCapabilities> {
+        lock(&self.inner.cache).get(id).cloned()
+    }
+
+    /// Reads the capabilities of a listed device that nobody owns: opens it, reads them, releases
+    /// it at once, and returns (and caches) what was read. Nothing stored for the device is
+    /// applied (no settings, no Bias-T choice: the Bias-T is switched off if the unit was left
+    /// powered) and nothing is persisted. No event is published for the capabilities.
+    ///
+    /// A device that is owned is refused (`AlreadyConnected`): its capabilities come from
+    /// [`ConnectionManager::capabilities`] and the cache the connection keeps up to date, so a
+    /// probe never touches a device in use, a running reception included. The probe also holds one
+    /// of the `maxConnectedDevices` places while it lasts (`LimitReached` when none is free).
+    ///
+    /// # Errors
+    ///
+    /// `NotListed`, `AlreadyConnected`, `LimitReached`, `ShuttingDown`, `NotResponding`, or the
+    /// driver's error (`sdr.device_busy`, `sdr.permission_denied`, …).
+    pub fn probe_capabilities(&self, id: &DeviceId) -> Result<CachedCapabilities, ConnectionError> {
+        self.connect_with(id, true)?;
+        let read = self.cached_capabilities(id);
+        if let Err(error) = self.disconnect(id) {
+            sdr_log!(
+                warn,
+                device = id.as_str(),
+                code = error.code(),
+                "the device did not release cleanly after a capability probe"
+            );
+        }
+        read.ok_or(ConnectionError::NotConnected)
+    }
+
     /// `GetCapabilities`.
     ///
     /// # Errors
@@ -1042,6 +1099,9 @@ struct Worker {
     dropping: bool,
     /// The capabilities last seen of the device (kept across reconnections), to publish a change.
     capabilities: Option<Arc<Capabilities>>,
+    /// Whether this open only reads the capabilities (`probe_capabilities`): the stored settings
+    /// and the stored Bias-T choice are not applied and nothing is persisted.
+    probe: bool,
     exit: Option<Exit>,
 }
 
@@ -1386,8 +1446,15 @@ impl Worker {
             return;
         }
         let current = Arc::new(current.clone());
+        lock(&self.inner.cache).insert(
+            self.id.clone(),
+            CachedCapabilities {
+                capabilities: Arc::clone(&current),
+                observed_at: SystemTime::now(),
+            },
+        );
         let previous = self.capabilities.replace(Arc::clone(&current));
-        if previous.is_some() {
+        if previous.is_some() && !self.probe {
             self.inner
                 .events
                 .publish(ConnectionEvent::CapabilitiesChanged {

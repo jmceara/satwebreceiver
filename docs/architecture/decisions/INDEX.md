@@ -23,6 +23,9 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-015](ADR-015-credential-storage.md) | Credentials in a dedicated SQLite database with owner-only permissions | Accepted |
 | [ADR-016](ADR-016-lan-access-before-authentication.md) | Explicit opt-in for LAN access before authentication exists (ends at M4) | Accepted |
 | [ADR-017](ADR-017-pipeline-topology-and-contract-placement.md) | Pipelines: acyclic graph fed by one source, linear chains in contract v1; contract placement | Accepted |
+| [ADR-018](ADR-018-no-code-in-the-interface.md) | Configuration edited only through typed controls; JSON stays the storage and transport format | Accepted |
+| [ADR-019](ADR-019-weather-bulletin-triage.md) | Weather text bulletins classified and kept by retention tier, not stored wholesale | Proposed — confirm with tasks 216 and 212 |
+| [ADR-020](ADR-020-rice-decoder-reimplementation.md) | Rice decompression (CCSDS 121.0) reimplemented in Rust instead of libaec | Accepted |
 | [ADR-021](ADR-021-image-storage-tiers-and-reduced-fidelity-archival.md) | Image storage tiers: received, display, lossless compaction and opt-in reduced-fidelity archival | Accepted |
 
 ## How to create an ADR

@@ -14,24 +14,33 @@ stay under `<set>/external/` (ignored by Git) or `$SWR_REFERENCE_DATA/<set>/exte
 
 | Set | Class | Category | In Git | External | Used by |
 |---|---|---|---|---|---|
-| [goes19-hrit-iq-nominal](goes19-hrit-iq-nominal/manifest.json) | IQ file | nominal | 4 KB | 720 000 000 B | 078, 079, 080, 086 |
+| [goes19-hrit-iq-nominal](goes19-hrit-iq-nominal/manifest.json) | IQ file | nominal | 4 KB | 720 000 000 B | 078, 079, 080, 168, 086 |
 | [goes19-hrit-iq-degraded](goes19-hrit-iq-degraded/manifest.json) | IQ file | degraded | 4 KB | 360 000 000 B | 078, 079, 080 |
 | [goes19-hrit-iq-noise](goes19-hrit-iq-noise/manifest.json) | IQ file, error case | error-case | 4 KB | 120 000 000 B | 078, 079, 080 |
 | [goes19-hrit-iq-nominal-awgn25](goes19-hrit-iq-nominal-awgn25/manifest.json) | IQ file (derived) | degraded | 4 KB | 240 000 000 B | 078, 079, 080 |
 | [goes19-hrit-softbits-nominal](goes19-hrit-softbits-nominal/manifest.json) | Intermediate vectors: soft symbols, frame positions | nominal | 790 KB | 55 620 018 B | 079, 080 |
-| [goes19-hrit-vcdu-nominal](goes19-hrit-vcdu-nominal/manifest.json) | Known packets: VCDUs, per virtual channel | nominal | 3.2 MB | — | 081, 082, 083 |
-| [goes19-hrit-lrit-nominal](goes19-hrit-lrit-nominal/manifest.json) | LRIT/HRIT files and products (EMWIN text) | nominal | 289 KB | — | 083, 084, 169 |
+| [goes19-hrit-vcdu-nominal](goes19-hrit-vcdu-nominal/manifest.json) | Known packets: VCDUs, per virtual channel | nominal | 3.2 MB | — | 081, 082, 083, 168 |
+| [goes19-hrit-lrit-nominal](goes19-hrit-lrit-nominal/manifest.json) | LRIT/HRIT files and products (EMWIN text; no GTS, text or administrative file) | nominal | 289 KB | — | 083, 084, 168, 169 |
 | [goes19-hrit-vcdu-corrupted](goes19-hrit-vcdu-corrupted/manifest.json) | Error case (derived) | error-case | 8 KB | 3 006 932 B | 081, 082, 083 |
 | [goes19-hrit-vcdu-dropped](goes19-hrit-vcdu-dropped/manifest.json) | Error case (derived) | error-case | 8 KB | 2 996 228 B | 081, 082, 083 |
 | [goes19-hrit-vcdu-truncated](goes19-hrit-vcdu-truncated/manifest.json) | Incomplete transmission (derived) | incomplete | 8 KB | 1 516 400 B | 082, 083 |
+| [goes19-hrit-vcdu-long](goes19-hrit-vcdu-long/manifest.json) | Known packets: 40-minute VCDU capture, 15 virtual channels | nominal | 12 KB | 121 117 544 B | 081, 082, 083, 085, 200, 202, 210 |
+| [goes19-hrit-image-mesoscale](goes19-hrit-image-mesoscale/manifest.json) | Reconstructed images: mesoscale 1, channels 7 and 13 (LRIT files and JPEG) | nominal | 660 KB | — | 085, 200, 202 |
+| [goes19-hrit-image-fulldisk](goes19-hrit-image-fulldisk/manifest.json) | Reconstructed images: GOES-19 full disk channel 13 (16 segments) | nominal | 8 KB | 29 503 968 B | 085, 200, 202 |
+| [goes18-hrit-image-fulldisk](goes18-hrit-image-fulldisk/manifest.json) | Reconstructed images: GOES-18 full disk channel 13 (16 segments, relayed in the GOES-19 stream) | nominal | 8 KB | 7 439 152 B | 085, 200, 202 |
+| [goes19-hrit-image-incomplete](goes19-hrit-image-incomplete/manifest.json) | Incomplete image (derived): 14 of 16 segments | incomplete | 8 KB | 25 815 972 B | 085, 200 |
+| [goes19-hrit-emwin-long](goes19-hrit-emwin-long/manifest.json) | EMWIN: 912 LRIT files and the 912 products (847 TXT) goesproc writes | nominal | 4 KB | 11 520 000 B | 084, 200, 210 |
 
 Classes required by [goes-hrit.md](../../../docs/requirements/goes-hrit.md#validation): IQ files,
-known packets, LRIT/HRIT files, error cases and incomplete transmissions exist. **Reconstructed
-images: Blocked** — the recording window (2026-11-11 23:39:53–23:41:36 UTC) carried no image
-virtual channel (only EMWIN 20 and 22, DCS 32 and fill 63), so there is no image product with its
-input. Needed: a VCDU capture of at least 30 minutes at the station (task 200). The JPEG images the
-station's goesproc wrote around that time are not added: their input was not recorded, so they
-cannot validate anything.
+known packets, LRIT/HRIT files, reconstructed images, error cases and incomplete transmissions
+exist. The image class comes from the 40-minute capture of 2026-11-14 (task 200): complete GOES-19
+mesoscale and full-disk images, a GOES-18 full disk relayed in the same stream, and a full disk with
+two segments removed, for which Goestools writes no image.
+
+Not in the data: no GTS, NWS text or administrative LRIT file. In the 1 721 LRIT files every file
+of type 2 is EMWIN (product id 9, 912 files); the others are DCS (type 130, product id 8, 613
+files), NWS images (type 0, product id 6, 6 files) and ABI images (190 files). Task 210 therefore
+stays blocked until a capture carries such a file.
 
 ## Recordings
 
@@ -57,6 +66,21 @@ The marginal-signal set is derived because the low-gain recording has no usable 
 20 s of `goes19-nominal` with Gaussian noise of sigma 25 (seed 77) leave 914 of 1 124 frames
 decodable (Reed-Solomon median 34 of 64 correctable octets). Sigma 20 gives 1 106 and sigma 30
 gives 126 frames.
+
+Second session, 2026-11-14 (task 200): GOES-19, Airspy Mini serial `…940B` (firmware rc10),
+libairspy 1.0.11, same station and antenna, `capture-goes19.sh`: 40 minutes of VCDUs (16:48:03 to
+17:28:04 UTC, goesrecv gain 21, Bias-T on, 135 782 VCDUs, no counter gap, Reed-Solomon median 0,
+Viterbi median 216) followed by IQ files that are not catalogued yet. The VCDU `spacecraft_id` is
+0 in every frame; the relayed GOES-18 images are identified by the `G18` of the LRIT file names.
+Archive SHA-256 `f3016371f8d0326eba9798b40539b320986aa627cb22ba56dc62416d2ce033f2`.
+
+Task 200 results: [tools/build-image-sets.py](tools/build-image-sets.py) builds the six sets from
+the capture (VCDUs, goeslrit, goesproc with
+[tools/goesproc-capture200.conf](tools/goesproc-capture200.conf)) and stops when an image from the
+VCDUs differs from the image from the LRIT files alone. Goestools at the same commit and the stock
+`goesproc-goesr.conf` handlers, with GOES-18 and GOES-19 handlers added: that commit's code accepts
+the `goes18` and `goes19` origins, only the stock file lacks the handlers. Linux x86_64 (WSL2,
+Ubuntu 26.04, gcc 15.2), built with `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`.
 
 ## How the expected results were produced
 
@@ -117,6 +141,17 @@ gaps.
   the repository run in `cargo test -p swr-plugin-goes-hrit`; the external derived VCDU sets and the nominal IQ
   recording through the whole chain:
   `cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored --test-threads 1`.
+- The plugin end to end (task 168, results in
+  [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#plugin-and-pipeline)): the known VCDUs
+  to stored products in `cargo test -p satwebreceiver --test goes_hrit_plugin`; the nominal IQ recording
+  through the instance manager, the file source and the product store:
+  `cargo test -p satwebreceiver --release --test goes_hrit_plugin -- --ignored --nocapture`.
+- Rice decompression (task 202, results in
+  [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#file-reconstruction)): the 40-minute VCDU
+  capture through the frame, packet and file stages; the decompressed images equal to goeslrit's files of
+  `goes19-hrit-image-mesoscale`, `goes19-hrit-image-fulldisk` and `goes18-hrit-image-fulldisk` by SHA-256 (only the
+  capture is needed; the image files themselves are not read):
+  `cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored --nocapture ext_long`.
 - EMWIN products (task 084, results in
   [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#emwin-processing)): the 30 EMWIN files
   of `goes19-hrit-lrit-nominal` against goesproc's products, and the known VCDUs through the file stage with the

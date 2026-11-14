@@ -9,8 +9,8 @@ Plugin Manager (`crates/swr-plugin`), layer 3 ([modules.md](../architecture/modu
 
 State `Available`: the crate holds the types with which a plugin declares a pipeline (task 067), the stage
 contract with its conformance kit (task 068), stage factories and parameter descriptors (task 069), and the
-plugin contract with the registry of internal plugins (task 164). No plugin ships yet: the production
-registry is empty until the GOES HRIT plugin (task 168), and the Plugin Manager screen says so.
+plugin contract with the registry of internal plugins (task 164). One plugin ships: GOES-R HRIT
+([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline), task 168).
 
 ## Layer and allowed dependencies
 
@@ -156,7 +156,9 @@ registry to the Web API ([swr-api.md](swr-api.md#plugins)).
    stage kinds of the plugin (`<plugin>.<stage>`) and of the engine catalog (`engine.*`); declare in
    `compatibility.validated_platforms` only platforms where a test was executed.
 3. Register it with one call in `register_all` of `crates/app/src/plugins.rs`:
-   `let _ = builder.register(&swr_plugin_<protocol>::Plugin::new());`.
+   `let _ = builder.register(&swr_plugin_<protocol>::Plugin::new());`, and register its stage factories in the
+   stage registry of the instances beside it (`crates/app/src/goes_hrit.rs` is the model: the factories, their
+   report cells and a measurement source).
 4. Test it: registration succeeds with the real validator (`plugins::pipeline_check`), and its stages pass
    the conformance kit (`check_stage`).
 5. Document it in `docs/protocols/` and the module index. The Plugin Manager screen shows it with no

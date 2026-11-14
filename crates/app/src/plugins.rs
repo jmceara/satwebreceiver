@@ -30,11 +30,28 @@ pub fn pipeline_check() -> PipelineCheck {
     })
 }
 
-/// Registers the internal plugins of this build. None ships before the GOES HRIT plugin (task
-/// 168): the registry is empty and the interface says so. Adding a plugin is one call here,
-/// `let _ = builder.register(&swr_plugin_<protocol>::Plugin::new());`; a refused plugin is
-/// logged by [`registry`] and stays listed with its reasons.
-pub fn register_all(_builder: &mut RegistryBuilder) {}
+/// Registers the internal plugins of this build: the GOES-R HRIT plugin (task 168). Adding a
+/// plugin is one call here, `let _ = builder.register(&swr_plugin_<protocol>::Plugin::new());`;
+/// a refused plugin is logged by [`registry`] and stays listed with its reasons. The stage
+/// factories of a plugin enter the stage registry beside it (`crate::goes_hrit`).
+pub fn register_all(builder: &mut RegistryBuilder) {
+    let _ = builder.register(&swr_plugin_goes_hrit::GoesHritPlugin::new(satellites_of(
+        swr_plugin_goes_hrit::plugin::PROTOCOL,
+    )));
+}
+
+/// The satellites a protocol plugin serves: the built-in profiles that declare a transmission for
+/// `protocol`. The join between plugins and profiles is made here, by identifier; no plugin
+/// names a satellite.
+#[must_use]
+pub fn satellites_of(protocol: &str) -> Vec<String> {
+    swr_satellite::Catalog::builtin()
+        .profiles()
+        .iter()
+        .filter(|profile| profile.transmissions.iter().any(|t| t.plugin == protocol))
+        .map(|profile| profile.id.clone())
+        .collect()
+}
 
 /// Logs a plugin refused at registration: its declared identifier and every reason.
 fn report(id: Option<&str>, reasons: &[swr_plugin::PluginIssue]) {
@@ -93,10 +110,36 @@ mod tests {
     use swr_plugin::testing::{TestPlugin, test_pipeline};
 
     #[test]
-    fn this_build_registers_no_plugin() {
+    fn this_build_registers_the_goes_hrit_plugin_and_the_engine_accepts_its_pipeline() {
         let mut builder = RegistryBuilder::new(pipeline_check(), PlatformTarget::current());
         register_all(&mut builder);
-        assert!(builder.build(Arc::new(NoActivity)).is_empty());
+        let registry = builder.build(Arc::new(NoActivity));
+        assert_eq!(registry.len(), 1);
+        let entry = registry
+            .get(swr_plugin_goes_hrit::PLUGIN_ID)
+            .expect("listed");
+        // The real validator of the Pipeline Engine found nothing to refuse.
+        assert_eq!(entry.issues(), &[]);
+        assert!(entry.is_usable());
+        assert_eq!(registry.state(entry), swr_plugin::PluginState::Available);
+        let info = entry.info().expect("valid");
+        assert_eq!(
+            info.available_pipelines[0].id,
+            swr_plugin_goes_hrit::PIPELINE_ID
+        );
+        // The satellites are those of the catalog that declare a transmission for the protocol.
+        let catalog = swr_satellite::Catalog::builtin();
+        assert_eq!(info.supported_satellites.len(), catalog.profiles().len());
+        for satellite in &info.supported_satellites {
+            let profile = catalog.get(satellite).expect("profile");
+            assert!(
+                profile
+                    .transmissions
+                    .iter()
+                    .any(|t| t.plugin == info.protocol),
+                "{satellite}"
+            );
+        }
     }
 
     #[test]

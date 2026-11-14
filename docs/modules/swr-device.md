@@ -11,14 +11,15 @@ It keeps one device list for every driver of the registry, identifies each devic
 removed devices by itself on a dedicated thread and publishes each change on the event bus (task 037). It
 owns every open device exclusively: one worker thread per device serializes its commands, one stream
 lease per device hands the stream to a single consumer, a busy device is reported with its reason, and a
-device lost unexpectedly is reconnected automatically (task 038). The acquisition stage (task 056) reads
+device lost unexpectedly is reconnected automatically (task 038). The last capabilities read from each unit are kept and a free unit's can be read by a probe (task 204). The acquisition stage (task 056) reads
 the stream of each device on a dedicated thread into pool blocks and publishes them to the consumers that
 subscribe ([below](#acquisition)).
 
 State `Not Implemented`: devices are discovered, connected, configured and streamed, and their samples
-reach every subscriber, but no consumer subscribes yet (the pipeline, task 067 onward) and the list, the
-connection state and the acquisition status are not exposed by the Web API until task 159; today their
-changes and the sample losses reach the log only.
+reach every subscriber, but no consumer subscribes yet (the pipeline, task 067 onward). The Web API exposes
+the list, the availability, the capabilities, the probe and the rescan read-only (task 204,
+[swr-api.md](swr-api.md#sdr-devices)); the commands and the status stay for task 159, and the sample losses
+reach the log only.
 
 ## Layer and allowed dependencies
 
@@ -59,6 +60,7 @@ Connection management ([below](#connection-management)):
 | `start_stream(id)` / `lease_stream(id)` / `stop_stream(id)` | StartStream with the [acquisition stage](#acquisition), or handing the `StreamLease` to the caller instead; StopStream |
 | `subscribe(id, &SubscriberSpec)` / `acquisition(id)` | Attaches a consumer of the samples (a `swr_core::Receiver<IqBlock>`); the `AcquisitionStatus` (state, format, counters, pool, subscribers). See [Acquisition](#acquisition) |
 | `capabilities(id)` / `device_status(id)` | GetCapabilities and GetDeviceStatus, through the worker. The capabilities are those of the connected unit at their current revision, forwarded as the driver reports them |
+| `cached_capabilities(id)` / `probe_capabilities(id)` | The capabilities last read from a unit, and the read of a free unit by opening it briefly. See [Capability cache and probe](#capability-cache-and-probe) |
 | `state(id)` / `status(id)` / `connected()` | Life-cycle state with reason; the last `StatusSnapshot` with current state and counters; the owned devices. Never wait for a device |
 | `events()` / `snapshots()` | `EventBus<ConnectionEvent>` and `EventBus<Arc<StatusSnapshot>>` |
 | `startup_devices()` / `shutdown(timeout)` | Devices stored with `connectAtStartup`; release of every device |
@@ -254,6 +256,25 @@ entry point of the registry ([swr-sdr-hal.md](swr-sdr-hal.md#capability-detectio
 also carries the `BiasTeeStatus`. The two
 buses are separate, so a full subscriber queue drops its oldest snapshot and never pushes a state change
 out. Every state change is logged once in the SDR category (`Warning` with its reason).
+
+### Capability cache and probe
+
+Task 204. The capabilities of a unit are read from the unit, so they exist only while it is open. The manager keeps
+the last ones it read for each device, since the application started, so that the interface can show them for a device
+that is not open (labeled as the last known) and does not have to open one to draw a form.
+
+| Item | Meaning |
+|---|---|
+| `cached_capabilities(id)` | The `CachedCapabilities` (`capabilities`, `observed_at`) last read from this unit by a connection or a probe, or `None`. Never waits for a device and never opens one. Updated at each connection and at each change of the capabilities of an open device |
+| `probe_capabilities(id)` | Opens a listed device that nobody owns, reads its capabilities, releases it at once and returns what was read |
+
+A probe is a connection that carries nothing stored: no stored settings are applied, the stored Bias-T choice is not
+applied (the unit is left with its Bias-T off, and switched off if it was left powered), nothing is written to the
+configuration and no capabilities event is published. A device that is owned is refused (`AlreadyConnected`): its
+capabilities come from `capabilities(id)` and from the cache the connection keeps up to date, so a probe never touches
+a device in use, a running reception included. While it lasts the probe holds one of the `sdr.maxConnectedDevices`
+places, so with the limit reached it is refused (`LimitReached`) and the capabilities stay unknown. The cache is not
+persisted: after a restart a device that is not open has unknown capabilities until it is connected or probed.
 
 ### Persistence
 
@@ -472,6 +493,8 @@ startup; shutdown releases every device; a capability revision change published 
 capabilities and an out-of-range error passed unchanged with its accepted values; a generated property test of random operations (valid
 transitions, reasons, never two owners, released when not owned). Unplug and replug while streaming on real
 devices: driver tasks and task 045.
+
+Capability probe (`tests/capability_probe.rs`, simulated driver, no hardware): nothing cached before a read; a probe of the `Full` and `Minimal` profiles gives different capabilities, equal to those a connection reads, and releases the device; the cache stays after the release; a probe never touches an owned device; a probe waits for a free place like a connection; a probe applies and stores nothing and never powers the Bias-T although the store holds it on; an unlisted device is refused.
 
 Bias-T policy, unit tests: capability from the driver's declaration, provenance (read back only when both the
 capability and the driver say so), states of a unit without Bias-T and of a closed device, command checks,

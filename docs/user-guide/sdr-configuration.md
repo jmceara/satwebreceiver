@@ -1,7 +1,54 @@
 # SDR configuration
 
-How the station treats the SDR receiver. This version covers the **Bias-T**; the connection, frequency and gain
-parts follow with the SDR screen (task 160), and until then the interface has no SDR controls.
+How to find your SDR receivers and set them up, and how the station treats the **Bias-T**. You never type a
+device identifier or any JSON: the station shows the receivers it detects, and the forms are built from what each
+receiver reports it can do. Live control while receiving (frequency and gain of a running receiver) follows with the
+SDR screen (task 160).
+
+## Detecting and configuring a receiver
+
+Open **Configuration → SDR**. The **Detected devices** panel lists every receiver the station sees, with its model,
+driver, serial number (only its last characters are shown), state and, when a pipeline is using it, which one.
+
+- **Refresh** searches again right now. Use it after you plug a receiver in; the list also follows the receivers
+  by itself every few seconds. While the search runs the button is disabled. If a search ran a moment ago, or is
+  still running, the station says so and does not search again. A receiver that is receiving is never disturbed by a
+  search; the station may postpone the search of that driver and says so.
+- **No receiver listed?** Check the USB cable and port (a port on the computer, not a hub), that the driver of the
+  receiver is installed and built into the station, and the permissions: on Linux the user that runs the station
+  needs a udev rule for the receiver; on Windows the receiver uses the WinUSB driver (installed with Zadig) and no
+  other program may hold it.
+- **Configure** (on a receiver that has no settings yet) adds it to the configuration and opens its form. **Edit**
+  opens the form of one that is already configured. The entry is named after the receiver; you type nothing for it.
+
+### The form of a receiver
+
+The form is generated from the capabilities the receiver reports. If the station has not read them yet and the
+receiver is free, it reads them for you by opening the receiver for a moment (nothing is changed on it). If it cannot
+(the receiver is in use, or was not detected) it says so, and the startup and reconnection options below still work.
+
+- **Startup:** connect when the station starts, and record IQ when the station starts.
+- **Reconnection:** reconnect automatically after an unexpected disconnection, the wait before the first attempt and
+  the longest wait between attempts, in milliseconds.
+- **Receiver settings:** turn on *Apply these settings when the device connects* to keep the values below and apply
+  them every time the receiver connects. They start from the GOES HRIT frequency and rate (or the nearest values the
+  receiver accepts). The center frequency, the sample rate, the bandwidth, the sample format, the gain (a preset, one
+  value for all stages, or each stage with a slider and a number showing its unit, range and step), the automatic gain
+  control and any setting particular to the model are all offered **only as the receiver supports them**. What the
+  receiver does not have is shown as **Unsupported**, never hidden and never simulated. A value the receiver does
+  not accept is marked and the section cannot be saved until it is fixed.
+- **Bias-T:** a switch with a warning before it powers the antenna input (see [Bias-T safety](#bias-t-safety)), or
+  *Unsupported* when the receiver has none the station can control.
+
+Press **Done** to close the form, then **Save** at the bottom of the section: nothing is stored until you save, and
+the section is saved like every other (the station checks it and tells you which control has a problem).
+
+### Receivers that are not plugged in
+
+A configured receiver that is not detected is listed under **Configured devices** as **Disconnected**. You can still
+edit it: the form uses what the receiver supported when the station last read it (since the application started) and
+says so, or shows only the startup and reconnection options when it never read it. **Remove** deletes its settings
+after a confirmation; the receiver itself is not touched.
 
 ## Bias-T safety
 

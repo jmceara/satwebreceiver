@@ -264,7 +264,7 @@ Goestools output (task 086), with no line of code copied.
 | VCDU demultiplexing, M_PDU, CRC-16 | Reimplement in Rust | Parsing code must be memory-safe and fuzzed (testing policy). **Applied by tasks 081 and 082**: the 44 files of the reference recording byte for byte | None | `swr-decoder` | 081, 082 |
 | Transport and session PDU assembly | Reimplement in Rust | Same; adds the incomplete-file recovery as an option (SatDump's `fill_missing`). **Applied by task 083** (option `fill_missing`, off by default) | None | `swr-decoder` | 082, 083 |
 | LRIT header parsing (types 0–7, 128–132) | Reimplement in Rust | Parser of over-the-air data: safe and fuzzed. **Applied by task 083** (types 0–7 in `swr-decoder`, 128–132 in the plugin) | None | `swr-plugin-goes-hrit` (LRIT layer) | 083 |
-| Rice decompression (CCSDS 121.0) | Integrate through a native library | libaec is the reference implementation (BSD-2-Clause), maintained by DKRZ, builds on the three targets; a Rust reimplementation is the later replacement once a test corpus from task 077 proves bit-exact output. **Not applied by task 083**: the binding found (`libaec-sys` 0.1.3) builds libaec with CMake (absent from the development computer) and generates its bindings with bindgen (libclang), and the reference data has no compressed image to validate any implementation (task 200); the decision is reviewed and applied by task 202 | libaec notice in the third-party inventory when adopted | `swr-plugin-goes-hrit` | 083 |
+| Rice decompression (CCSDS 121.0) | Reimplement in Rust | Originally "integrate libaec through a native library" (BSD-2-Clause, the reference implementation), with a Rust replacement once a corpus proved bit-exact output. Task 083 could not apply it: the binding found (`libaec-sys` 0.1.3) needs CMake and bindgen (libclang) on every build machine, and there was no compressed image. **Changed and applied by task 202** ([ADR-020](../architecture/decisions/ADR-020-rice-decoder-reimplementation.md)): decoder written from CCSDS 121.0 in `swr-decoder`, the GOES parameters in the plugin; bit-exact with goeslrit on the 34 decompressed files of task 200 (190 images decompressed, no failure) | None (no library, no copied code) | `swr-decoder` (decoder), `swr-plugin-goes-hrit` (parameters, recovery) | 202 |
 | GOES-R image assembly (segments, products, regions, channels) | Reimplement in Rust | Business logic of the product model; driven by the satellite profiles (task 167) | None | `swr-plugin-goes-hrit`, `swr-image` | 085 |
 | Radiometry, LUT, gradients, false color | Reimplement in Rust | Image operations on 8/10-bit data; no OpenCV | None | `swr-image-proc` | 085 (enhancement later: M6) |
 | Map overlays (PROJ) | Replace with a technically superior alternative | GEOS projection is a closed formula; first implementation computes it in Rust without PROJ; PROJ (MIT) only if other projections are needed later | None | `swr-image-proc` | deferred (M6) |
@@ -288,7 +288,7 @@ allow a port with its notice, so the decision is technical, not legal.
 | Dependency (Goestools) | Purpose | License | Linux ARM64 | Linux x86_64 | Windows x86_64 | SatWebReceiver |
 |---|---|---|---|---|---|---|
 | libcorrect (fork `pietern/libcorrect`) | Viterbi, Reed-Solomon | BSD-3-Clause | Builds from source (Goestools submodule) | Same | Not verified (CMake; MSVC untested) | Not used: task 080 implemented both in Rust; fallback only if the Raspberry Pi 3 budget is missed (task 132) |
-| libaec | Rice decompression | BSD-2-Clause | Distribution package `libaec-dev` | Same | Builds with CMake (not verified here) | Candidate for task 083, adopted only after its evaluation |
+| libaec | Rice decompression | BSD-2-Clause | Distribution package `libaec-dev` | Same | Builds with CMake (not verified here) | Not used: task 202 implemented the decoder in Rust ([ADR-020](../architecture/decisions/ADR-020-rice-decoder-reimplementation.md)) |
 | nanomsg | Inter-process sockets | MIT | Package | Package | Not verified | Not used |
 | tinytoml | TOML configuration | BSD-2-Clause | Header-only | Header-only | Header-only | Not used |
 | nlohmann/json 3.2.0 | JSON | MIT | Header-only | Header-only | Header-only | Not used (serde) |
@@ -322,17 +322,17 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | Network sample input (nanomsg) (`goesrecv`) | Not applicable — replaced by IQ playback (065) and remote operation (M4) |
 | AGC, Costas, RRC, timing recovery (`goesrecv`) | Planned — 078 |
 | Integer decimation option (`goesrecv`) | Planned differently — rate planner (063) |
-| Frame sync with phase ambiguity, Viterbi, NRZ-M, de-randomization, RS (`goesrecv`) | Done — 079, 080 (stages; registered with 168) |
+| Frame sync with phase ambiguity, Viterbi, NRZ-M, de-randomization, RS (`goesrecv`) | Done — 079, 080 (stages), 168 (registered) |
 | Demodulator statistics: gain, frequency, omega (`goesrecv`) | Planned — 066, 073, 166 |
-| Decoder statistics: skipped symbols, Viterbi and RS corrections, ok (`goesrecv`) | Partly done — 079 (sync counters), 080 (correction statistics); shown by 168, 166 |
+| Decoder statistics: skipped symbols, Viterbi and RS corrections, ok (`goesrecv`) | Done — 079 (sync counters), 080 (correction statistics), 166 and 168 (dashboard measurements) |
 | statsd export (`goesrecv`) | Deferred — no external metrics system in scope; the API exposes the metrics |
 | Sample and soft-bit debug publishers (`goesrecv`) | Planned differently — taps (048) and recording (064) |
 | `benchmark` and `packetdump` tools | Planned differently — benches per DSP block (tasks 047–063) and packet tests (081) |
 | VCID demultiplexing and filter (`goeslrit`, `goespackets`) | Planned — 081 |
 | Transport/session PDU assembly with CRC (`goeslrit`) | Planned — 082, 083 |
-| Rice decompression (`goeslrit`) | Planned — 083 |
-| Recovery of incomplete line-by-line images (`goeslrit`) | Planned — 083 (option, like SatDump `fill_missing`) |
-| Product selection: images, messages, text, DCS, EMWIN (`goeslrit`) | Planned — 168 (pipeline configuration) |
+| Rice decompression (`goeslrit`) | Done — 202 (bit-exact with goeslrit on the reference images of task 200) |
+| Recovery of incomplete line-by-line images (`goeslrit`) | Done — 083 (uncompressed), 202 (Rice-compressed: lost and undecodable packets become lines of fill); option `fill_missing`, like SatDump |
+| Product selection: images, messages, text, DCS, EMWIN (`goeslrit`) | Partly done — 168 (`plugins.goesHritStoreLritFiles` keeps or drops the files with no handler); selection per kind not implemented |
 | Raw `.lrit` file output (`goeslrit`) | Planned — 083 (optional, needed by task 086 comparisons) |
 | Dry run (`goeslrit`) | Not applicable — configuration validation (028) covers it |
 | Record/forward VCDUs (`goespackets`) | Deferred — IQ recording (064) is the replay format; VCDU recording reconsidered after 086 |
@@ -343,14 +343,14 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | Crop and remap (`goesproc`) | Deferred — M6 (image enhancement) |
 | Map overlays (`goesproc`) | Deferred — M6 |
 | PNG/JPEG output, JSON side file (`goesproc`) | Planned — 085 |
-| NWS images and text with AWIPS names (`goesproc`) | Planned — 169 |
-| Administrative messages (`goesproc` `other`) | Planned — 169 |
+| NWS text with AWIPS names (`goesproc`) | Done — 169 (text, GTS and administrative messages; verified on synthetic files, the recording has none); NWS images are image files, task 085 |
+| Administrative messages (`goesproc` `other`) | Done — 169 (`text-admin`) |
 | EMWIN products (`goesproc`) | Planned — 084 |
 | GOES-N and Himawari-8 relayed imagery (`goesproc`) | Deferred — not part of GOES-R HRIT M1 scope; revisited with the satellite profiles |
 | DCS (Goestools TODO; SatDump parses) | Deferred — post-M1 |
-| Naming templates (`goesproc`) | Planned — 168 (compatible fields for 086) |
+| Naming templates (`goesproc`) | Not done — 168 stores EMWIN products under goesproc's names in the fixed layout of `swr-storage`; templates are left to the Storage Manager (087) if 086 needs them |
 | `--force` overwrite (`goesproc`) | Planned differently — storage policy (087) |
-| `lrit` mode: process a directory of LRIT files (`goesproc`) | Planned — 168 (reprocessing from stored files) |
+| `lrit` mode: process a directory of LRIT files (`goesproc`) | Not done — not part of 168 as executed; no task holds it yet |
 
 ## Product inventory
 
@@ -359,10 +359,10 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | ABI imagery, full disk and mesoscale regions, channels 1–16 (segmented, Rice) | LRIT image files, NOAA product ids of the satellites | Task 085 |
 | False-color composite (derived) | From two channels | Task 085 |
 | EMWIN (text and graphics, ZIP members) | LRIT files of the EMWIN virtual channel; QBT stream | Task 084 |
-| NWS text products (AWIPS-named) | LRIT text files | Task 169 |
-| NWS images (charts) | LRIT image files of origin NWS | Task 169 |
-| Administrative messages (plain text) | LRIT text files | Task 169 |
-| DCS data | LRIT DCS files (header type 132) | Deferred (post-M1) |
+| NWS text products (AWIPS-named) | LRIT text files | Task 169 (`text-nws`) |
+| NWS images (charts) | LRIT image files of origin NWS | Task 085 (an image file, file type 0; listed under task 169 before task 083 fixed the classification) |
+| Administrative messages (plain text) | LRIT text files | Task 169 (`text-admin`); GTS messages: `text-gts` |
+| DCS data | LRIT DCS files (header type 132) | Decoding deferred (post-M1); task 169 delivers the files raw as `unhandled-dcs`, `Not Implemented` |
 | GOES-N / Himawari-8 relayed images | LRIT image files | Deferred |
 | Fill packets (APID 2047) | Transport layer | Dropped (082) |
 
@@ -399,3 +399,24 @@ Original text:
 The repository already contains `capture-goes19.sh`, a script that records GOES-19 IQ with an
 Airspy Mini at 3 MS/s together with `goesrecv` statistics and `goesproc` output; those recordings
 are the input of tasks 077 and 086.
+
+## Reference runs of task 200
+
+Goestools `80ece1a` was built again (WSL2, Ubuntu 26.04, gcc 15.2; CMake 4 needs
+`-DCMAKE_POLICY_VERSION_MINIMUM=3.5`) to process the 40-minute VCDU capture of 2026-11-14.
+Findings from the source and the runs, recorded so they are not re-derived:
+
+- GOES-18 and GOES-19 need no code change: `goesproc.cc` and `handler_goesr.cc` accept the `goes18` and
+  `goes19` image origins. Only the stock `goesproc-goesr.conf` lacks handlers for them; the repository
+  keeps its own [goesproc-capture200.conf](../../tests/data/goes-hrit/tools/goesproc-capture200.conf),
+  the stock "store all products" handler repeated for both.
+- The `emwin` handler writes the TXT of every text bulletin and takes only `directory` and `filename`;
+  there is no `exclude_txt` option. The `text` handler (origins `nws` and `other`) accepts only files of
+  file type 2 and product id 1 (the GOES-N text stream), so it writes nothing from the GOES-R stream.
+- The VCDU `spacecraft_id` is 0 for every frame, GOES-18 images included; they are told apart by `G18` in
+  the LRIT file names. GOES-19 HRIT relays GOES-18 products.
+- Of 1 721 LRIT files: 912 EMWIN (file type 2, product id 9), 613 DCS (type 130, product id 8), 190 ABI
+  images, 6 NWS images (type 0, product id 6). No GTS, NWS text or administrative file.
+- A segmented image is written only when every segment is present: a full disk with two of 16 segments
+  removed gives no image (`goesproc -m lrit`), and the same image from the VCDUs and from the LRIT
+  files alone is byte-identical.

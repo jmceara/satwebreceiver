@@ -21,7 +21,9 @@ creates, connects, starts and stops them ([modules.md](../architecture/modules.m
 8. Start the services in order, then log `ready`.
 9. Wait for a termination signal.
 
-Seven services exist, in this start order: the storage log (`StorageLog`, task 033: writes the low-space
+Nine services exist. The product store (`ProductService`, task 168) is placed before the pipelines, so that it
+stops after them; the pipelines (`PipelineService`) and the autostart of the instances (`AutostartService`) are
+described in [swr-pipeline.md](swr-pipeline.md). The other seven, in this start order: the storage log (`StorageLog`, task 033: writes the low-space
 notifications of the monitoring to the log), the thread log (`ThreadLog`, tasks 056 and 059: writes the
 events of the application's `ThreadManager` — a refused priority once, a panic, a failure, a restart — and
 the changes of the degradation level to the `System` log), the monitoring (`MonitorService`, task 031; `build_monitor`
@@ -39,6 +41,53 @@ devices are released) and the Web API (`ApiServer`, task 024, with the recording
 runtime), the system status (`Running`, or `Warning` with `network.unauthenticated_remote`), the
 embedded web interface and the access rules. A port already in use fails its start with exit code 4.
 Each later module task adds its service there; the Web API stays last so that it stops first, and the monitoring stops after it.
+
+## Reception
+
+Task 168. What the composition root injects into the pipeline instances
+(`crates/app/src/instances.rs`, `Reception`; the manager is described in
+[swr-pipeline.md](swr-pipeline.md#instances)):
+
+- **Stage factories** (`crates/app/src/goes_hrit.rs`): the engine catalog plus the factories of the GOES HRIT
+  plugin, publishing into one set of report cells created with the profile's monitoring interval
+  ([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline)). The plugin value is registered in
+  `crates/app/src/plugins.rs`.
+- **Source preparation** (`crates/app/src/tuning.rs`), before each build of an instance:
+  1. the satellite of the instance must be a loaded profile with a transmission whose `plugin` is the
+     protocol of the instance's plugin (`pipeline.satellite_invalid` otherwise); its frequency is the one in
+     effect (the verified value or the operator's override, [swr-satellite.md](swr-satellite.md));
+  2. an IQ file source is not tuned (a recording has its own frequency) and nothing more is checked;
+  3. a receiver whose configured analog bandwidth is narrower than the plugin's `min_bandwidth_hz`, or that
+     cannot tune to the frequency, is refused with `pipeline.hardware_insufficient`: the instance is
+     `Unsupported` (the sample rate is checked by the instance manager);
+  4. the receiver is tuned (`ConnectionManager::set_frequency`) when its frequency differs, and the change is
+     logged (`Pipeline` category); a failure is `pipeline.tuning_failed`. An instance with no satellite keeps
+     the receiver's frequency, and says so in the log.
+
+  Nothing in this module names a satellite or a frequency.
+
+### Product output
+
+`crates/app/src/products.rs`. The product sink of an instance (`StoreSink`, one per build, from
+`sink_factory`) hands every product to the product store ([swr-storage.md](swr-storage.md#product-store)),
+started with a queue of `productQueueCapacity` products. A product unit waits for its record, the next unit
+(type `product-record`, name `<product>.record`); a file with no handler (type `lrit-<kind>`) has none and gets
+a record built by the sink (`format`, `product`, `type`, `status`, `size`). Every record gains `plugin`,
+`satellite` (when the instance has one) and `received` (UTC, RFC 3339), which only the composition root knows.
+`plugins.goesHritStoreLritFiles` off: the files with no handler (`lrit-<kind>`) and the files delivered raw with their header metadata (`unhandled-<kind>`, task 169; the record that follows one is dropped with it) are counted (`skipped`) and not stored.
+
+The sink runs on the last execution unit of the pipeline and never touches the disk. When the store refuses
+(its queue is full because the disk is slow or failing), the sink keeps at most two products and then refuses
+the engine, which holds the unit and shows `Warning` (`pipeline.sink_refused`,
+[swr-pipeline.md](swr-pipeline.md#error-management)): backpressure reaches the processing queue, whose
+blocks are dropped and counted, and acquisition is never blocked. When an instance is removed, what its sink
+still holds is offered for two seconds, then counted as lost and logged.
+
+`ProductService` logs the store's events (`Storage` category, on transitions only, never a path or a product
+name) and stops the store after the pipelines, within 5 s. Measurements (`ProductSource`):
+`pipeline.products_stored`, `pipeline.storage_failures`, `pipeline.products_lost` and `pipeline.last_reception`
+(the time the last product was stored, UTC; unavailable until one was). The products directory is the
+`products` storage category of the monitor.
 
 ## Shutdown
 
@@ -107,3 +156,5 @@ code 3, a busy port with exit code 4, the opt-in starting in `Warning`; each tes
 `tests/version_sync.rs` checks that `frontend/package.json` carries the workspace version,
 see [testing.md](../development/testing.md). Unit and integration tests: argument parsing, exit code uniqueness, data directory creation and
 failure, lifecycle order, rollback and timeout, module list, dependency direction.
+`tests/goes_hrit_plugin.rs` (task 168): the reception wiring end to end
+([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline)).

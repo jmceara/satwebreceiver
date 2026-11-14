@@ -1,0 +1,63 @@
+{
+  "format_version": 1,
+  "id": "goes19-hrit-image-mesoscale",
+  "satellite": "GOES-19",
+  "description": "GOES-19 mesoscale 1 at 16:52:25 UTC: the LRIT files of channels 7 and 13 (one file each) and the JPEG images goesproc writes from them",
+  "category": "nominal",
+  "origin": {
+    "kind": "derived",
+    "from": "goes19-hrit-vcdu-long",
+    "procedure": "goeslrit --all --out lrit vcdu-capture.raw; goesproc -c tools/goesproc-capture200.conf -m lrit on the two LRIT files (tools/build-image-sets.py)",
+    "tools": [
+      "tools/build-image-sets.py",
+      "tools/goesproc-capture200.conf"
+    ]
+  },
+  "redistribution": "CC-BY-4.0",
+  "tasks": [
+    "085",
+    "200",
+    "202"
+  ],
+  "inputs": [
+    {
+      "path": "input/lrit/OR_ABI-L2-CMIPM1-M6C07_G19_s20263181652254_e20263181652323_c20263181652374.lrit",
+      "size": 255105,
+      "sha256": "41380a52269755d101226898b2ae64b7bcaf718a3612a6fb82cd043dd7eff56d"
+    },
+    {
+      "path": "input/lrit/OR_ABI-L2-CMIPM1-M6C13_G19_s20263181652254_e20263181652325_c20263181652372.lrit",
+      "size": 255095,
+      "sha256": "2c0985fab0f8c3860d00689bb9b5b6e6c5d1d9350841f3a229cdb0e1d9dbe1c9"
+    }
+  ],
+  "expected": [
+    {
+      "path": "expected/GOES19_M1_CH07_20261114T165225Z.jpg",
+      "size": 71349,
+      "sha256": "80991acf95f995d780b6fcc94ff60cc5c9f558e236a4eea3c76b45fc856310fe",
+      "kind": "exact"
+    },
+    {
+      "path": "expected/GOES19_M1_CH13_20261114T165225Z.jpg",
+      "size": 78291,
+      "sha256": "cfef16860ada3e5451c7b469e96a806aa467a749bf6f31575cf36ee1ef54a07c",
+      "kind": "exact"
+    },
+    {
+      "metric": "images_written",
+      "kind": "bounds",
+      "min": 2,
+      "max": 2,
+      "reference_value": 2
+    }
+  ],
+  "reference": {
+    "tool": "Goestools",
+    "commit": "80ece1a7ab8a93fb5dfa50d47387ae7c4a8f2a73",
+    "configuration": "tools/goesproc-capture200.conf (goesproc -m packet on the VCDUs, goesproc -m lrit on the LRIT files of each set)",
+    "platform": "Linux x86_64 (WSL2, Ubuntu 26.04 LTS), gcc 15.2.0",
+    "date": "2026-11-14"
+  },
+  "notes": "Mesoscale images are single files (no segments). The images carry goesproc's map overlay; the same bytes come from the VCDUs (packet mode)."
+}

@@ -59,7 +59,7 @@ Tokens, base styles and the nine base components (task 020). Token names, values
   `index.css` (imported by `main.tsx`). Component CSS uses only `var(--token)`; tests enforce it.
 - **Components** (`src/components/`, one component per file, flat directory, tests grouped by area in
   `*.test.tsx`): `Card`, `CardHeader`, `CardBody`, `CardFooter`, `Button`, `IconButton`, `Field`,
-  `FormGrid`, `Input`, `Select`, `Textarea`, `Switch`, `Badge`, `Chip`, `Alert`, `Modal`,
+  `FormGrid`, `Input`, `Select`, `Textarea`, `ListEditor`, `KeyValueTable`, `FrequencyInput`, `Switch`, `Badge`, `Chip`, `Alert`, `Modal`,
   `ConfirmDialog`, `Tabs`, `TabPanel`, `SectionNav`, `Icon`.
 - **No text of their own.** Every label, help, error, `aria-label` and title comes from the caller (the
   translation catalog of task 155). `Field` takes a render function so the label, help and error are
@@ -322,22 +322,41 @@ temperature scale is 100 °C or the error threshold, whichever is larger. Tests:
 Task 034. `ConfigurationPage` (`src/modules/configuration/`) reads the schema (`GET /api/v1/config/schema`)
 and the document (`GET /api/v1/config`) and shows one page per section in a `SectionNav`; a section with no
 field says `Not Implemented`. `SectionForm` generates the controls from the metadata: switch for a
-boolean, select for an enumeration, text for a path, address or whole number (the server owns the range),
-textarea with one entry per line for the network and host lists, and `name=value` lines for the profile
-overrides; each shows its translated label and description, the range and unit, the flags *Needs a
-restart* and *Affects the reception*, and a *Default* button. `fieldModel.ts` converts between the document
-and the controls and only refuses what is not a whole number or a `name=value` line.
+boolean, select for an enumeration, text for a path, address or whole number (the server owns the range);
+each shows its translated label and description, the range and unit, the flags *Needs a restart* and
+*Affects the reception*, and a *Default* button. No option is typed as code
+([ADR-018](../architecture/decisions/ADR-018-no-code-in-the-interface.md)), task 203: `editorOf` (in
+`fieldModel.ts`) picks the editor from the kind and the `items` metadata — a `ListEditor` for the network
+and host lists, a `KeyValueTable` for the profile overrides (parameter select from
+`GET /api/v1/system/platform`, a whole number or an on/off select, with the unit, the range, *a power of
+two* and the profile value), the satellite selection (pipeline and profile selects from
+`GET /api/v1/satellites`) and the frequency overrides (profile then transmission selects, a
+`FrequencyInput` in MHz or kHz stored in hertz, the verified frequency and *Use the verified frequency*).
+`StructuredField.tsx` (`ListField`, `MapField`, `useChoiceData`) reads each choice list once per section and
+shows the loading indicator or the error block with a retry while it is not available; a stored value that
+no list has stays selectable, marked *(not available)*. A list or map field is a `fieldset` (`Field`
+`group`) and does not repeat the option's range and unit (the rows show their own). `fieldModel.ts` keeps
+the drafts as rows and only refuses an empty row, a missing or repeated key, a value that is not a whole
+number or a frequency, each on its row. The JSON text area remains only for `sdrDevices`,
+`sdrPlaybackFiles` and `pipelineInstances` (tasks 205–207); a test over the backend schema sample keeps
+that list from growing.
 
 Save flow: shape check, `POST /config/validate` (problems shown next to each field, translated by code with
-the parameters of the rule, a list index in the path belongs to its field), confirmation when a changed
+the parameters of the rule; `locateProblem` puts `option[index]` on that list row and `option.<key>` on the
+map row with that key — the server cuts keys at 64 characters — and anything else of a field on the field),
+confirmation when a changed
 option `affectsReception`, `PUT /config/sections/{section}` with `If-Match: "<revision>"`, a toast, and the
 list of saved options that need a restart. A `409` shows that someone saved meanwhile and offers to load
 the current configuration; nothing is merged silently. Saving `interface.language` switches the language
 at once; `useServerLanguage` (in `AppLayout`) takes the server language when the browser has no choice of
 its own. The restart button appears only when `GET /api/v1/system/restart` says it is available, behind a
 confirmation. Translation keys: `configuration.*`, `configLabel.<section>.<option>`,
-`config.<section>.<option>` (the `descriptionKey` of the metadata) and `configIssue.*`. Tests:
-`src/modules/configuration/configuration.test.tsx`.
+`config.<section>.<option>` (the `descriptionKey` of the metadata), `configuration.parse.*`,
+`configuration.structured.*` and `configIssue.*`. Tests: `src/modules/configuration/configuration.test.tsx`,
+`structuredFields.test.tsx` (round trip of every converted field against the parsers of the previous text
+editors, the fallback list, the choice states, rows, server problems by row, accessibility of the
+Network, Processing and Satellites sections in both themes) over the shared samples `config-schema.json`,
+`system-platform.json` and `satellites-list.json`.
 
 ## Satellite Manager module
 
@@ -352,11 +371,11 @@ list; a `409` offers to load the current state, a satellite that is not transmit
 alert with its status, other failures show the translated reason. Profile files that were not accepted and
 overrides that match nothing are listed in alerts. With no profile the screen is the empty state *No
 satellite profiles are included in this version*: nothing is simulated. The Configuration page edits the
-two satellite options as `key=value` lines (`satelliteSelection`, `satelliteFrequencyOverrides` in
-`fieldModel.ts`); the SDR device entries (`sdrDevices`, task 038) the declared raw playback files (`sdrPlaybackFiles`, task 198) and the pipeline instances (`pipelineInstances`, task 074) are edited as a JSON object, refused
+two satellite options with selects and a frequency input ([Configuration module](#configuration-module));
+the SDR device entries (`sdrDevices`, task 038) the declared raw playback files (`sdrPlaybackFiles`, task 198) and the pipeline instances (`pipelineInstances`, task 074) are still edited as a JSON object until tasks 205–207, refused
 with `configuration.badJson` when the text is not one, every other rule being the server's. Translation keys: `satellites.*`, the labels and descriptions of the two options and
 `errors.satellite.*`; both languages have the same keys (tested). Tests:
-`src/modules/satellite-manager/satelliteManager.test.tsx`, `src/modules/configuration/satelliteFields.test.ts`;
+`src/modules/satellite-manager/satelliteManager.test.tsx`, `src/modules/configuration/structuredFields.test.tsx`;
 the API samples are the shared ones of `tests/data/api/`.
 
 ## Plugin Manager module

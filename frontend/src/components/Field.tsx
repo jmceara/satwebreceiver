@@ -24,11 +24,16 @@ interface FieldProps {
   readonly flag?: { readonly kind: 'restart' | 'reception'; readonly text: string } | undefined;
   /** Spans both columns of the form grid. */
   readonly wide?: boolean | undefined;
+  /**
+   * The control is a group of controls (a list or a table of rows): the field is a `fieldset`
+   * whose `legend` names the group, and the help is linked to the group.
+   */
+  readonly group?: boolean | undefined;
   /** Renders the control, for example `(control) => <Input {...control} />`. */
   readonly children: (control: FieldControlProps) => ReactNode;
 }
 
-export function Field({ label, help, error, required, flag, wide, children }: FieldProps) {
+export function Field({ label, help, error, required, flag, wide, group, children }: FieldProps) {
   const id = useId();
   const helpId = `${id}-help`;
   const errorId = `${id}-error`;
@@ -36,22 +41,25 @@ export function Field({ label, help, error, required, flag, wide, children }: Fi
     [help !== undefined && helpId, error !== undefined && errorId]
       .filter((part): part is string => part !== false)
       .join(' ') || undefined;
-  return (
-    <div className={cx('field', error !== undefined && 'has-error', wide === true && 'field-full')}>
-      <label className="field-label" htmlFor={id}>
-        {label}
-        {required === true && (
-          <span className="required" aria-hidden="true">
-            *
-          </span>
-        )}
-        {flag !== undefined && (
-          <span className="label-chip attention" data-flag={flag.kind}>
-            <Icon icon={flag.kind === 'restart' ? RotateCw : Radio} />
-            {flag.text}
-          </span>
-        )}
-      </label>
+  const labelContent = (
+    <>
+      {label}
+      {required === true && (
+        <span className="required" aria-hidden="true">
+          *
+        </span>
+      )}
+      {flag !== undefined && (
+        <span className="label-chip attention" data-flag={flag.kind}>
+          <Icon icon={flag.kind === 'restart' ? RotateCw : Radio} />
+          {flag.text}
+        </span>
+      )}
+    </>
+  );
+  const className = cx('field', error !== undefined && 'has-error', wide === true && 'field-full');
+  const body = (
+    <>
       {children({
         id,
         'aria-describedby': describedBy,
@@ -69,6 +77,19 @@ export function Field({ label, help, error, required, flag, wide, children }: Fi
           {error}
         </p>
       )}
+    </>
+  );
+  return group === true ? (
+    <fieldset className={className} aria-describedby={describedBy}>
+      <legend className="field-label">{labelContent}</legend>
+      {body}
+    </fieldset>
+  ) : (
+    <div className={className}>
+      <label className="field-label" htmlFor={id}>
+        {labelContent}
+      </label>
+      {body}
     </div>
   );
 }

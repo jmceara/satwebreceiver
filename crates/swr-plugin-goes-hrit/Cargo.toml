@@ -11,7 +11,8 @@ publish.workspace = true
 
 # swr-core, swr-dsp, swr-decoder and swr-plugin (docs/architecture/modules.md, protocol plugins), plus
 # miniz_oxide for the EMWIN archives (task 084, docs/development/dependencies.md); the layer rule is enforced by
-# crates/app/tests/dependency_direction.rs. Not registered in the application until task 168.
+# crates/app/tests/dependency_direction.rs. Registered in the application by
+# crates/app/src/goes_hrit.rs (task 168).
 [features]
 # The stage chain driver for tests and benchmarks (`demod::testing`); never enabled in the binary.
 test-support = []
@@ -27,6 +28,8 @@ miniz_oxide.workspace = true
 # Synthetic BPSK signals (swr_dsp::demod::testing) and the conformance kit (swr_plugin::testing).
 swr-dsp = { workspace = true, features = ["test-support"] }
 swr-plugin = { workspace = true, features = ["test-support"] }
+# The test-only Rice encoder (swr_decoder::rice::testing) for synthetic compressed images.
+swr-decoder = { workspace = true, features = ["test-support"] }
 swr-plugin-goes-hrit = { path = ".", features = ["test-support"] }
 proptest.workspace = true
 

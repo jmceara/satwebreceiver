@@ -183,6 +183,40 @@ export type ConfigFieldKind =
     }
   | { type: 'enumeration'; values: string[] };
 
+/** What one key or value of a list or map option is (`ItemKind` of `swr-config`, task 203). */
+export type ConfigItemKind =
+  | 'text'
+  | 'identifier'
+  | 'cidr'
+  | 'hostName'
+  | 'frequency'
+  | 'parameterValue'
+  | 'transmissionReference'
+  | 'entry';
+
+/** Where the accepted choices of a key or value are read (`ChoiceSource` of `swr-config`). */
+export type ConfigChoiceSource =
+  | 'profileParameters'
+  | 'satellitePipelines'
+  | 'satelliteProfiles'
+  | 'satelliteTransmissions';
+
+/** Metadata of the keys or the values of a list or map option. */
+export interface ConfigItem {
+  kind: ConfigItemKind;
+  choices: ConfigChoiceSource | null;
+  minimum: number | null;
+  maximum: number | null;
+  maxLength: number | null;
+  unit: string | null;
+}
+
+/** Metadata of the items of a list (`key` is `null`) or map option. */
+export interface ConfigItems {
+  key: ConfigItem | null;
+  value: ConfigItem;
+}
+
 /** Metadata of one option, from `GET /api/v1/config/schema`. */
 export interface ConfigField {
   /** `section.option`. */
@@ -194,6 +228,8 @@ export interface ConfigField {
   maxLength: number | null;
   maxItems: number | null;
   unit: string | null;
+  /** The keys and values of a list or map option (metadata version 2); absent from version 1. */
+  items?: ConfigItems | null;
   restartRequired: boolean;
   affectsReception: boolean;
   environment: string | null;
@@ -206,6 +242,8 @@ export interface ConfigField {
 /** Body of `GET /api/v1/config/schema`. */
 export interface ConfigSchema {
   schemaVersion: number;
+  /** Version of the field metadata: 2 since task 203; absent means 1. */
+  metadataVersion?: number;
   sections: string[];
   fields: ConfigField[];
 }
@@ -238,6 +276,35 @@ export interface ConfigSaved {
   changedSections: string[];
   restartPending: string[];
   warnings: ConfigIssue[];
+}
+
+/** One parameter of the performance profile, from `GET /api/v1/system/platform`. */
+export interface PlatformParameter {
+  key: string;
+  kind: 'number' | 'flag';
+  unit: string;
+  /** The value in effect. */
+  value: number | boolean;
+  /** The value of the profile, before any override. */
+  profileValue: number | boolean;
+  /** Hard limits; `null` for flags. */
+  minimum: number | null;
+  maximum: number | null;
+  powerOfTwo: boolean;
+  overridden: boolean;
+  estimate: boolean;
+}
+
+/**
+ * Body of `GET /api/v1/system/platform`, the part the interface reads: the selected profile and its
+ * parameters. The description and the degradation contract are documented in `swr-api.md`.
+ */
+export interface PlatformReport {
+  profile: {
+    id: string;
+    name: string;
+    parameters: PlatformParameter[];
+  };
 }
 
 /** Body of `GET /api/v1/system/restart`. */
@@ -430,6 +497,190 @@ export interface PluginMetadata {
 /** Body of `GET /api/v1/plugins/{id}`; `metadata` is `null` when the metadata was refused. */
 export interface PluginDetail extends PluginSummary {
   metadata: PluginMetadata | null;
+}
+
+/** Name of the channel that carries the SDR device list (task 204). */
+export const SDR_DEVICES_CHANNEL = 'sdr.devices';
+
+/** Who may use a device now: listed and free, owned by the station, failed, or not detected. */
+export type SdrAvailabilityState = 'free' | 'owned' | 'error' | 'disconnected';
+
+/** A code and a technical message in English, as the driver or the device manager gave them. */
+export interface SdrReason {
+  code: string;
+  message: string;
+}
+
+export interface SdrAvailability {
+  state: SdrAvailabilityState;
+  /** Life cycle of the device manager; `null` for a device that is not detected. */
+  lifecycle: string | null;
+  standardState: StandardStateName | null;
+  reason: SdrReason | null;
+  /** The pipeline instance that reads the device while it starts or runs. */
+  owner: { pipeline: string } | null;
+}
+
+/** Where the capabilities of a device come from, as the list says it. */
+export type SdrCapabilitiesState = 'live' | 'lastKnown' | 'unknown';
+
+/** One device of the list: detected, or configured and not detected. */
+export interface SdrDevice {
+  /** Identifier, also the key of the entry in `sdr.devices`. */
+  id: string;
+  driver: string;
+  /** `null` for a device that is not detected. */
+  manufacturer: string | null;
+  model: string | null;
+  /** Masked: at most its last four characters. */
+  serial: string | null;
+  /** `null`: no driver reports a firmware version yet. */
+  firmware: string | null;
+  simulated: boolean;
+  stableIdentifier: boolean | null;
+  detected: boolean;
+  /** Whether the device has an entry in `sdr.devices`. */
+  configured: boolean;
+  availability: SdrAvailability;
+  capabilities: SdrCapabilitiesState;
+}
+
+export interface SdrDriverStatus {
+  id: string;
+  state: StandardStateName;
+  reason: SdrReason | null;
+  devices: number;
+  scanPostponed: boolean;
+}
+
+/** Body of `GET /api/v1/sdr/devices`. */
+export interface SdrDeviceList {
+  revision: number;
+  /** RFC 3339, UTC; `null` before the first scan. */
+  lastScan: string | null;
+  scanIntervalSeconds: number;
+  devices: SdrDevice[];
+  drivers: SdrDriverStatus[];
+}
+
+/** Data of the `sdr.devices` channel: the list, and what entered and left it since the last message. */
+export interface SdrDevicesChanged extends SdrDeviceList {
+  event: 'devicesChanged';
+  detected: string[];
+  removed: string[];
+}
+
+/** Body of `POST /api/v1/sdr/devices/rescan`. */
+export interface SdrRescan extends SdrDeviceList {
+  scan: {
+    added: number;
+    removed: number;
+    changed: number;
+    /** Drivers whose scan was postponed because one of their units streams. */
+    postponedDrivers: string[];
+  };
+}
+
+export interface SdrValueRange {
+  min: number;
+  max: number;
+  /** `null` for a continuous range. */
+  step: number | null;
+}
+
+/** The accepted values of a setting: a discrete list or ranges. */
+export type SdrValueSet =
+  | { kind: 'list'; values: number[] }
+  | { kind: 'ranges'; ranges: SdrValueRange[] };
+
+export type SdrGainScale =
+  | { kind: 'decibels'; values: SdrValueSet }
+  | { kind: 'index'; max: number };
+
+export interface SdrGainStage {
+  name: string;
+  scale: SdrGainScale;
+}
+
+export interface SdrGainPreset {
+  name: string;
+  maxIndex: number;
+}
+
+export interface SdrGainModel {
+  stages: SdrGainStage[];
+  overall: SdrValueSet | null;
+  presets: SdrGainPreset[];
+}
+
+export interface SdrBiasTee {
+  supported: boolean;
+  /** Whether the driver reads the real state back; `null` without a Bias-T. */
+  readback: boolean | null;
+  voltageMv: number | null;
+  maxCurrentMa: number | null;
+  /** English sentences written by the driver. */
+  limitations: string[];
+}
+
+export type SdrSampleFormat = 'cu8' | 'cs16' | 'cf32';
+
+export interface SdrStreamFormat {
+  format: SdrSampleFormat;
+  resolutionBits: number | null;
+}
+
+export interface SdrStreamingChanges {
+  frequency: boolean;
+  sampleRate: boolean;
+  bandwidth: boolean;
+  gain: boolean;
+  agc: boolean;
+  biasTee: boolean;
+}
+
+export type SdrSettingKind = 'bool' | 'integer' | 'float' | 'choice';
+
+/** A setting particular to a model, described by the driver. */
+export interface SdrDeviceSetting {
+  key: string;
+  label: string;
+  kind: SdrSettingKind;
+  min: number | null;
+  max: number | null;
+  step: number | null;
+  choices: string[];
+  default: boolean | number | string;
+}
+
+/** What the unit supports, as its driver reported it. */
+export interface SdrCapabilities {
+  revision: number;
+  frequencies: SdrValueSet;
+  sampleRates: SdrValueSet;
+  /** `null`: the bandwidth cannot be set. */
+  bandwidths: SdrValueSet | null;
+  gain: SdrGainModel;
+  /** Empty: no AGC. */
+  agcModes: string[];
+  biasTee: SdrBiasTee;
+  temperatureSensor: boolean;
+  formats: SdrStreamFormat[];
+  streamingChanges: SdrStreamingChanges;
+  deviceSettings: SdrDeviceSetting[];
+}
+
+/** Where the capabilities of an answer were read. */
+export type SdrCapabilitiesSource = 'live' | 'probed' | 'lastKnown' | 'unknown';
+
+/** Body of `GET /api/v1/sdr/devices/{id}/capabilities` and `POST …/probe`. */
+export interface SdrCapabilitiesAnswer {
+  device: string;
+  source: SdrCapabilitiesSource;
+  /** RFC 3339, UTC; `null` when they were never read. */
+  observedAt: string | null;
+  /** `null` when they were never read: nothing is guessed from the model. */
+  capabilities: SdrCapabilities | null;
 }
 
 /** Name of the channel that carries the state of every pipeline instance. */

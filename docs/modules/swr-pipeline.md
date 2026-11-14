@@ -11,8 +11,8 @@ State `Not Implemented`: the crate holds the pipeline graph model and the defini
 stage management with the engine catalog (task 069), execution control (task 070): a built instance runs
 on worker threads under its supervisor, the pipeline and stage states (task 071), error management:
 failure classes, isolation and bounded recovery (task 072) and metrics per stage, link and pipeline (task
-073). No pipeline is created by the application yet: the satellite integration (task 168) and the management
-interface (task 074) create them ([owner table](../architecture/pipelines.md#crate-placement)).
+073). The application creates pipelines as instances (task 074); the first real one is the GOES HRIT
+reception pipeline (task 168) ([owner table](../architecture/pipelines.md#crate-placement)).
 
 ## Layer and allowed dependencies
 
@@ -205,8 +205,19 @@ injects the sample rate of a source (`RateProbe`) and the persistence of changed
 - **Start.** The instance is built when it starts, because the source rate is only known then
   (`pipeline.source_not_ready` when the source is not connected and configured), put under a supervisor of
   `Pipelines` and started. `Start` of a running instance is a success. A failure sets the instance to `Error`
-  with the failure as `last_error` and never aborts anything; a start that works clears it. A pipeline that ends at
-  the product sink is refused (`pipeline.sink_missing`): no sink exists before the product storage.
+  with the failure as `last_error` and never aborts anything; a start that works clears it.
+- **Hardware requirements (task 168).** Before anything is built, the rate of the source is compared with the
+  plugin's `hardwareRequirements.min_sample_rate`: a slower source is refused with
+  `pipeline.hardware_insufficient` (class `unsupported`, the message gives both rates) and the instance is
+  `Unsupported`, not `Error`. Then the **source preparer** injected by the composition root
+  (`with_source_preparer`, `SourcePreparer = Fn(&InstanceSpec, &PluginInfo) -> Result<(), InstanceError>`) runs:
+  it checks the receiver and tunes it from the satellite profile ([app.md](app.md#reception)); its refusal is the
+  failure of the start, and a refusal of class `unsupported` gives the `Unsupported` state the same way.
+  Nothing is built, the source stays free, and a later start checks again.
+- **Product sink (task 168).** A pipeline that ends at the product sink takes its sink from the **sink
+  factory** injected by the composition root (`with_sinks`,
+  `SinkFactory = Fn(&InstanceSpec) -> Result<Box<dyn ProductSink>, InstanceError>`), called at each build.
+  Without a factory such a pipeline is refused (`pipeline.sink_missing`).
 - **Source ownership.** One pipeline per source (`Pipelines::create`). A second instance on the same source is
   refused with `pipeline.source_in_use` naming the instance that holds it. The device itself is opened only by
   `swr-device`; the instance holds its processing subscription.
@@ -227,9 +238,12 @@ injects the sample rate of a source (`RateProbe`) and the persistence of changed
 
 Errors added to `ERROR_CODES`: `pipeline.unknown_instance`, `pipeline.instance_invalid`,
 `pipeline.instance_exists`, `pipeline.too_many_instances`, `pipeline.source_not_ready`,
-`pipeline.parameters_not_saved`. Tests: `tests/instances.rs` (invalid definitions kept in `Error`, start waiting
+`pipeline.parameters_not_saved`, and with task 168 `pipeline.hardware_insufficient`, `pipeline.satellite_invalid`
+and `pipeline.tuning_failed` (the last two are raised by the source preparer of the composition root). Tests: `tests/instances.rs` (invalid definitions kept in `Error`, start waiting
 for the source, stop and restart, the source owner named, parameters checked first, applied live or at the next
-start and stored, the buses, the autostart list).
+start and stored, the buses, the autostart list; a source below the plugin's requirement refused as
+`Unsupported` with nothing built; the source preparer called before the build with the instance and the
+plugin, its refusal recorded).
 
 ### Overhead baseline
 
@@ -493,8 +507,8 @@ Keys of the stage contract 1.4 ([swr-plugin](swr-plugin.md#stage-contract)): `fr
 counts (`Stage::well_known`) and reports their values (`Stage::known_counters`, read at the sampling window
 like the status); the engine needs no change for a stage to publish one. The values are produced by the
 stages of Phase 8: the frame keys by the frame synchronization of the GOES HRIT plugin (task 079), the others
-by tasks 081–085; until task 168 registers the plugin no stage of the application declares a key and every one
-is absent.
+by tasks 081–085. The plugin is registered (task 168); `images_received` has no stage that declares it until
+the image handler (task 085) and is absent.
 
 ### Monitoring and interface
 

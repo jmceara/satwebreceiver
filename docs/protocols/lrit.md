@@ -117,7 +117,8 @@ octet is implementation only (open item O9; the document is internally inconsist
 **Type 131 — Rice compression** (S2 Figure 6; confirmed): `header_type` 131, `header_length` 7,
 `flags` (2 octets, bitwise or of the values of S2's Table 19), `pixels_per_block` (1 octet),
 `scan_lines_per_packet` (1 octet). Defaults when the record is absent (S2): `flags` 49 (0x31),
-`pixels_per_block` 16, `scan_lines_per_packet` 1.
+`pixels_per_block` 16, `scan_lines_per_packet` 1. Observed on every ABI image of the capture of
+2026-11-14 (task 200, 190 files): `flags` 177 (0xB1), `pixels_per_block` 32, `scan_lines_per_packet` 1.
 
 ## Segmentation
 
@@ -138,6 +139,9 @@ octet is implementation only (open item O9; the document is internally inconsist
 | LRIT-CMP-03 | Rice decoding parameters: block size = `pixels_per_block`; pixel width = `bits_per_pixel` of the image structure record; the scan-line length is `columns`; `scan_lines_per_packet` lines per packet; option bits from `flags` | S2 | confirmed (parameters); the mapping of `flags` bits to coding options is [open item O11](#divergences-and-open-items) |
 | LRIT-CMP-04 | Goestools decompresses with libaec in the CCSDS 121.0 `szip` interface using the record's flags; SatDump uses 16 pixels per block with MSB/NN/K13/RAW options | S4, S5 | implementation only |
 | LRIT-CMP-05 | Non-image files (text, GTS) are not compressed; their data field is the plain message | S1 §4.2.3.2–3 | confirmed |
+| LRIT-CMP-06 | Without a Rice record, a Rice-compressed image uses `flags` 49, `pixels_per_block` 16 and `scan_lines_per_packet` 1 | S2 | confirmed |
+| LRIT-CMP-07 | The NOAA header's `noaa_specific_compression` names the coding of a compressed image: 1 for Rice (every ABI image of task 200); 5 for the NWS images (product id 6), whose data field is a GIF file (`GIF8…`) with the image structure's compression flag 1 and no Rice record. Only Rice is decompressed; the others are delivered as received | S4 enumeration; recording of task 200 | implementation only (values observed) |
+| LRIT-CMP-08 | `szip` convention of the coded packet data: each scan line is one reference sample interval, padded to whole blocks (the padding samples are decoded and dropped); lines follow each other without octet alignment; the last octet of a packet is padded with zero bits | S4 (libaec `SZ_BufftoBuffDecompress`) | implementation only; confirmed bit-exact on 34 goeslrit files of task 200 (columns 500 and 5 424, neither a multiple of 32) |
 
 ## Classification, names and times
 
@@ -152,6 +156,30 @@ octet is implementation only (open item O9; the document is internally inconsist
 | LRIT-CLS-07 | EMWIN products are carried in LRIT files of the EMWIN virtual channels (20–22); their format is in [emwin.md](emwin.md) (task 084) | S3 | confirmed (carriage) |
 | LRIT-CLS-08 | GOES-R stream: NOAA `product_id` 9 marks EMWIN files and 8 DCS files; DCS files have `file_type_code` 130 (mission specific). On the recording of task 077 every file follows it: 30 EMWIN text files (file type 2, product 9, virtual channels 20 and 22; two with `noaa_specific_compression` 10, a ZIP archive of one member, [emwin.md](emwin.md) EMWIN-ID-06; corrected by task 084, which counted two) and 14 DCS files (file type 130, product 8, channel 32); no time stamp record (type 5) and no unknown record type | S4 `goesproc` handlers; recordings (task 083) | implementation only |
 
+## Non-image, non-EMWIN products
+
+Task 169. Every kind of file the broadcast carries that is neither an image (task 085) nor EMWIN
+([emwin.md](emwin.md), task 084). The rows add **no new identifier**: they apply CLS-01, CLS-02,
+CLS-05, CLS-06 and CLS-08 to the handlers of task 169 and state the content format and encoding of each
+kind. They were reviewed on **2026-11-13** against the sources already recorded in
+[goes-hrit.md#sources](goes-hrit.md#sources); no new source was consulted, and none of them could be
+checked against a recording, because the reference recording of task 077 (30 EMWIN files, 14 DCS files)
+carries no GTS, text or administrative file.
+
+| Id | Kind | Identifying header fields | Content format | Text encoding | Source | Status |
+|---|---|---|---|---|---|---|
+| LRIT-PRD-01 | Alphanumeric text (not EMWIN) | `file_type_code` 2 | The data field is the message, plain, not compressed (CMP-05); line ends are as sent | 7-bit ASCII; the document obtained does not state the encoding of the data field, so an octet of 0x80 or more is not decoded: it is replaced visibly and counted | S1 §4.2.3.3 (plain message); encoding: none | content confirmed; encoding implementation only |
+| LRIT-PRD-02 | GTS message | `file_type_code` 1 | The data field is the message as transmitted, with any framing octets (not compressed, CMP-05); the framing is not interpreted | as PRD-01 | S1 §4.2.3.2 | content confirmed; framing not documented here, never interpreted |
+| LRIT-PRD-03 | NWS text product | `file_type_code` 2 and NOAA `product_id` 6 (GOES-R stream); or `product_id` 1 (GOES-N) with an annotation that starts with `NWS` | text, as PRD-01 | as PRD-01 | S4 `goesproc` text handlers (CLS-02) | implementation only (open item O12) |
+| LRIT-PRD-04 | Administrative message | `file_type_code` 2 that is neither EMWIN (`product_id` 9) nor PRD-03 | text, as PRD-01 | as PRD-01 | S4 `goesproc` handler `other` | implementation only |
+| LRIT-PRD-05 | Transmission time of a message | time stamp record (type 5) when present; the GOES-R text stream has none (CLS-06) | days since 1958-01-01 and milliseconds of the day, UTC (B.4, O9) | — | S1 B.4 | record layout confirmed; the leading octet is open item O9. The time embedded in the annotation text (CLS-06) has no documented format here and is **not decoded** |
+| LRIT-PRD-06 | DCS file | `file_type_code` 130 or NOAA `product_id` 8; header record 132 (DCS file name) | not documented in the sources obtained (S4 does not decode it; CLS-08) | — | S4 | **Not Implemented**: delivered raw as `unhandled-dcs` with its header metadata |
+| LRIT-PRD-07 | Any other file type | `file_type_code` 3 (encryption key message), 4…127 (reserved), any other mission-specific value | not documented | — | S1 Table 4-2 | **Not Implemented**: delivered raw as `unhandled-other` with its header metadata |
+| LRIT-PRD-08 | NWS image (chart) | `file_type_code` 0 and NOAA `product_id` 6 | an image file: the image family of CLS-01 and SEG-04 | — | S4 `goesproc` (CLS-02) | not text: classified `image`, owned by task 085 (the goestools inventory listed it under task 169 before the classification was fixed by task 083) |
+
+Handlers deliver the data field as the product's original bytes and never decode a kind whose content
+format is not in this table.
+
 ## Divergences and open items
 
 | Id | Item | Official text | Implementation | Adopted value | Blocks |
@@ -160,7 +188,7 @@ octet is implementation only (open item O9; the document is internally inconsist
 | O8 | Header type 130 (header structure record) layout | not obtained | skipped by S4 | keep as unknown record | 083 |
 | O9 | Time-stamp record: leading octet before the 6 octets of time | S1 Table 4-8 gives 7 octets and `header_length` 10; appendix B.4 describes 6 octets with the preamble not transmitted | S4 reads 7 octets | parse the leading octet as a preamble and read days/ms after it; verify on a recording | 083 |
 | O10 | First `segment_number` value (0 or 1) | not obtained | S4 | determine on the recordings of task 077 | 085 |
-| O11 | Meaning of the `flags` bits of the Rice record (S2 Table 19 was not legible in the copy obtained) | S2 Table 19 | libaec flags in S4; defaults 49 | use the defaults and the libaec mapping of S4 until the table is recovered | 083 |
+| O11 | Meaning of the `flags` bits of the Rice record (S2 Table 19 was not legible in the copy obtained) | S2 Table 19 | libaec `szip` flags in S4: 1 allow K13, 2 chip, 4 entropy coding, 8 LSB, 16 MSB, 32 nearest-neighbour preprocessing, 128 raw; libaec applies only 16 (MSB) and 32 (preprocessing); defaults 49 | the libaec mapping (task 202): 32 → unit-delay preprocessing, 16 → most significant octet first, the other bits ignored; bit-exact with Goestools on the 34 reference files of task 200 (flags 177). The official table is still not recovered | 202 |
 | O12 | Complete list of `product_id`, `product_sub_id` and `parameter` values | NOAA GOES-R product documentation not obtained | partial in S4 | per-satellite profile data (task 167); the parser reports unknown values, it does not drop the file | 167, 085, 169 |
 
 Open items O1–O7 (physical layer, coding, virtual channels) are in

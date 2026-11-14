@@ -5,8 +5,9 @@ Requirements: [configuration.md](../requirements/configuration.md).
 
 Without the file the defaults apply and the fact is logged; the first save creates it. Every save is
 atomic and keeps a previous good copy, and an invalid file found at startup is preserved and replaced
-instead of stopping the station: [recovery.md](recovery.md). Changing options from the web interface
-is task 034. Never put passwords, tokens or other secrets in this file.
+instead of stopping the station: [recovery.md](recovery.md). The Configuration page of the web interface
+edits the same file with typed controls, never with code
+([ADR-018](../architecture/decisions/ADR-018-no-code-in-the-interface.md)). Never put passwords, tokens or other secrets in this file.
 
 ## Location
 
@@ -37,7 +38,8 @@ yields it. The complete default document, as the application writes it:
   "sdr": { "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false,
     "maxConnectedDevices": 1, "devices": {} },
   "satellites": {}, "antenna": {}, "pipelines": {},
-  "processing": {}, "storage": {}, "images": {}, "monitoring": {}, "plugins": {}
+  "processing": {}, "storage": {}, "images": {}, "monitoring": {},
+  "plugins": { "goesHritStoreLritFiles": true }
 }
 ```
 
@@ -61,7 +63,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `storage` | Retention and storage limits | none yet |
 | `images` | Image products | none yet |
 | `monitoring` | System monitor | none yet |
-| `plugins` | Plugin settings | none yet |
+| `plugins` | Plugin settings | `goesHritStoreLritFiles` |
 
 A section without options is an empty object. Its options are added by the task that implements
 their consumer, never ahead of the feature.
@@ -87,8 +89,9 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `sdr.simulatedDevicesEnabled` | `false` | none (only the file, or the Configuration page) | `true` or `false` (a JSON boolean). Lists the units of the simulated driver (demonstration and tests), always flagged as simulated | yes | no |
 | `sdr.maxConnectedDevices` | `1` | none (only the file, or the Configuration page) | Integer 1 to 8: how many receivers the device manager may have connected at the same time; a further Connect is refused | yes | no |
 | `pipelines.instances` | `{}` (no instance) | none (only the file, or the Configuration page as JSON) | Object `{ "<name>": { "plugin", "pipeline", "source", "satellite", "parameters", "autostart" } }`, at most 32: see [Pipeline instances](#pipeline-instances). Read at startup | yes | yes |
+| `plugins.goesHritStoreLritFiles` | `true` | none (only the file, or the Configuration page) | `true` or `false`. GOES HRIT: stores, as received, the files that no handler decodes: image files (`lrit-image`, no handler yet) and DCS and other files whose content format is not documented (`unhandled-dcs`, `unhandled-other`, with a record of their header metadata), under `products/goes-hrit/<satellite>/<date>/<type>/`. Off, they are counted and not written. EMWIN products and text messages are always stored. Read when a pipeline instance starts | no | no |
 | `sdr.playbackFiles` | `{}` (none) | none (only the file, or the Configuration page as JSON) | Object `{ "<name>": { "path", "format", "sampleRate", "frequencyHz" } }`, at most 64: see [Raw playback files](#raw-playback-files). Read at startup | yes | no |
-| `sdr.devices` | `{}` (no entry) | none (only the file, or the Configuration page as JSON) | Object `{ "<device identifier>": { … } }`, one entry per receiver, at most 64: see [SDR device entries](#sdr-device-entries). Written by the device manager as settings are applied; read when a device connects | no | yes |
+| `sdr.devices` | `{}` (no entry) | none (the file, or the device editor of the Configuration page: no JSON typed) | Object `{ "<device identifier>": { … } }`, one entry per receiver, at most 64: see [SDR device entries](#sdr-device-entries). Written by the device manager as settings are applied; read when a device connects | no | yes |
 | `satellites.selection` | `{}` (nothing selected) | none (only the file, or the Satellite Manager) | Object `{ "<pipeline id>": "<profile id>" }`: the satellite profile of each pipeline. Identifiers are lowercase letters, digits and hyphens, 1 to 64 characters; at most 64 entries. Until pipelines exist the only pipeline identifier is `default`. A profile that is not loaded is reported by the Satellite Manager and ignored. Applies without a restart | no | yes |
 | `satellites.frequencyOverrides` | `{}` (every frequency as verified) | none (only the file, or the Configuration page) | Object `{ "<profile id>/<transmission id>": <hertz> }`: replaces the verified frequency of one transmission, shown as an operator override. Integer 1000000 to 40000000000; at most 64 entries. An entry that matches no loaded profile or transmission is reported and not applied. Applies without a restart | no | yes |
 | `processing.profileOverrides` | `{}` (every value from the selected profile) | `SATWEBRECEIVER_PROCESSING_PROFILE_OVERRIDES` | Object `{ "<parameter>": <value> }` in the file; `parameter=value` pairs separated by commas in the variable (which replaces the whole object of the file). Each parameter of the [profile catalog](../requirements/platforms.md#profile-catalog), each value an integer inside its hard limits (a power of two for `blockSizeSamples` and `fftMaxSize`) or `true`/`false` for `mergePipelineSegments`; a parameter at most once | yes | yes |

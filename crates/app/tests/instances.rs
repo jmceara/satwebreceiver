@@ -217,8 +217,14 @@ fn an_autostart_instance_runs_from_the_configuration_and_a_failing_one_leaves_th
         Box::new(|d| validate(d).map(|_| ()).map_err(|_| "invalid".to_owned())),
         PlatformTarget::current(),
     );
-    let plugin =
-        TestPlugin::new("headless").with(|m| m.available_pipelines = Some(vec![definition()]));
+    // The test plugin needs 2 MS/s by default; this recording is played at 250 kS/s.
+    let plugin = TestPlugin::new("headless").with(|m| {
+        m.available_pipelines = Some(vec![definition()]);
+        if let Some(hardware) = &mut m.hardware_requirements {
+            hardware.min_sample_rate = f64::from(RATE);
+            hardware.min_bandwidth_hz = f64::from(RATE) / 2.0;
+        }
+    });
     builder
         .register(&plugin)
         .unwrap_or_else(|e| panic!("{e:?}"));
@@ -236,6 +242,12 @@ fn an_autostart_instance_runs_from_the_configuration_and_a_failing_one_leaves_th
         registry.clone(),
         &connections,
         &configuration,
+        // Only the engine catalog: no plugin stage, no product sink, no preparation.
+        instances::Reception {
+            stages: swr_pipeline::StageRegistry::with_catalog(),
+            sinks: None,
+            prepare: None,
+        },
     );
     // Before any start: the good instance is available, the other is in error with its reason.
     assert_eq!(

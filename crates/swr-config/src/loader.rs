@@ -291,6 +291,21 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         &mut origins,
     );
 
+    // The `plugins` section: only from the file; its type was checked with the whole document.
+    let store_lrit = section(input.path, document.as_ref(), "plugins", &mut notes)?
+        .and_then(|p| p.get("goesHritStoreLritFiles"))
+        .and_then(Value::as_bool);
+    settings.plugins.goes_hrit_store_lrit_files =
+        store_lrit.unwrap_or(defaults.plugins.goes_hrit_store_lrit_files);
+    origins.push((
+        "plugins.goesHritStoreLritFiles",
+        if store_lrit.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+
     let (value, origin) = pick(
         "processing.profileOverrides",
         None,
@@ -586,8 +601,8 @@ fn reserved_sections(
     let Some(document) = document else {
         return Ok(());
     };
-    // `general`, `network`, `interface`, `sdr`, `satellites`, `pipelines` and `processing` are read by `load`
-    // with their options.
+    // `general`, `network`, `interface`, `sdr`, `satellites`, `pipelines`, `processing` and
+    // `plugins` are read by `load` with their options.
     for reserved in Section::ALL.into_iter().filter(|s| {
         !matches!(
             s,
@@ -598,6 +613,7 @@ fn reserved_sections(
                 | Section::Satellites
                 | Section::Processing
                 | Section::Pipelines
+                | Section::Plugins
         )
     }) {
         if document.contains_key(reserved.key()) {

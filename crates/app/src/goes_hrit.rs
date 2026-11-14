@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The GOES-R HRIT plugin at the composition root (task 168): its stage factories enter the
+//! stage registry, publishing into one set of report cells created with the monitoring interval
+//! of the profile, and its estimates and statistics become monitoring measurements. The plugin
+//! value itself is registered in `crate::plugins`. Nothing of the plugin is known to the Pipeline
+//! Engine, the API or the interface beyond what its metadata declares.
+
+use swr_core::{Parameter, PerformanceProfile};
+use swr_monitor::{
+    IntervalGroup, MeasurementSource, MeasurementSpec, Reading, SourceFailure, Value,
+};
+use swr_pipeline::{Pipelines, StageRegistry};
+use swr_plugin_goes_hrit::{PIPELINE_ID, Reports, stage_factories};
+
+/// **Estimate**: mean input level before gain control.
+pub const SIGNAL_LEVEL: &str = "pipeline.signal_level_dbfs";
+/// **Estimate**: carrier offset followed by the carrier loop.
+pub const CARRIER_OFFSET: &str = "pipeline.carrier_offset_hz";
+/// **Estimate**: channel symbol error rate of the last reporting interval (Viterbi corrections
+/// per channel symbol).
+pub const CHANNEL_ERROR_RATE: &str = "pipeline.channel_error_rate_percent";
+/// Frames that passed Reed-Solomon.
+pub const FRAMES_DECODED: &str = "pipeline.frames_decoded";
+/// Octets Reed-Solomon corrected.
+pub const RS_CORRECTED: &str = "pipeline.rs_octets_corrected";
+/// Files delivered as received because their kind has no decoding handler: the kinds without any
+/// handler (images) and the files of the kinds whose content format is not documented (DCS and
+/// the others, delivered raw with their header metadata).
+pub const FILES_UNHANDLED: &str = "pipeline.files_unhandled";
+/// EMWIN products extracted.
+pub const EMWIN_PRODUCTS: &str = "pipeline.emwin_products";
+/// Spacecraft identifier of the last valid frame (data of the stream, never used to decide).
+pub const SPACECRAFT_ID: &str = "pipeline.spacecraft_id";
+
+/// The report cells of the plugin's stages, publishing once per monitoring interval of `profile`.
+#[must_use]
+pub fn reports(profile: &PerformanceProfile) -> Reports {
+    Reports::new(profile.duration(Parameter::MonitoringIntervalMs))
+}
+
+/// Registers the plugin's stage factories in `registry`. A factory the registry refuses is
+/// logged: the pipeline is then `Not Implemented` at its first build, never replaced.
+pub fn register_stages(registry: &mut StageRegistry, reports: &Reports) {
+    for factory in stage_factories(reports) {
+        let kind = factory.kind().to_owned();
+        if let Err(error) = registry.register(factory) {
+            swr_logging::system!(
+                error,
+                kind = kind.as_str(),
+                "a GOES HRIT stage factory was not registered: {error:?}"
+            );
+        }
+    }
+}
+
+/// The plugin's estimates and statistics as monitoring measurements, read from the report cells
+/// on the monitoring side. Every value is unavailable while no GOES HRIT pipeline exists, and a
+/// value no stage has published yet is unavailable too, never zero.
+pub struct GoesHritSource {
+    reports: Reports,
+    pipelines: Pipelines,
+    /// The spacecraft identifier last logged.
+    spacecraft: Option<u8>,
+}
+
+impl GoesHritSource {
+    /// A source over `reports`, active while `pipelines` holds a pipeline of the plugin.
+    #[must_use]
+    pub fn new(reports: Reports, pipelines: Pipelines) -> Self {
+        Self {
+            reports,
+            pipelines,
+            spacecraft: None,
+        }
+    }
+}
+
+const NAMES: [&str; 8] = [
+    SIGNAL_LEVEL,
+    CARRIER_OFFSET,
+    CHANNEL_ERROR_RATE,
+    FRAMES_DECODED,
+    RS_CORRECTED,
+    FILES_UNHANDLED,
+    EMWIN_PRODUCTS,
+    SPACECRAFT_ID,
+];
+
+/// The readings of `reports`.
+#[must_use]
+pub fn readings(reports: &Reports) -> Vec<Reading> {
+    let estimate = |name, value: Option<f64>| {
+        value.map_or_else(
+            || Reading::unavailable(name),
+            |v| Reading::estimate(name, Value::Number(v)),
+        )
+    };
+    let count = |name, value: Option<u64>| {
+        value.map_or_else(
+            || Reading::unavailable(name),
+            |v| Reading::measured(name, Value::Integer(v)),
+        )
+    };
+    let demod = reports.telemetry.snapshot();
+    let correction = reports.correction.snapshot();
+    let decoded = (correction.totals.frames > 0).then_some(correction.totals);
+    let frames = reports.frames.snapshot();
+    let files = reports.files.snapshot();
+    let emwin = reports.emwin.snapshot();
+    let unhandled = |cell: &swr_plugin_goes_hrit::unhandled::UnhandledReport| {
+        cell.snapshot().map_or(0, |u| u.files)
+    };
+    vec![
+        estimate(SIGNAL_LEVEL, demod.signal_level_dbfs),
+        estimate(CARRIER_OFFSET, demod.carrier_offset_hz),
+        estimate(
+            CHANNEL_ERROR_RATE,
+            correction
+                .last_interval
+                .and_then(|i| i.channel_error_rate_estimate)
+                .map(|rate| rate * 100.0),
+        ),
+        count(FRAMES_DECODED, decoded.map(|t| t.frames_valid)),
+        count(RS_CORRECTED, decoded.map(|t| t.rs_corrected)),
+        count(
+            FILES_UNHANDLED,
+            files.map(|f| {
+                f.unhandled.iter().sum::<u64>()
+                    + unhandled(&reports.unhandled_dcs)
+                    + unhandled(&reports.unhandled_other)
+            }),
+        ),
+        count(EMWIN_PRODUCTS, emwin.map(|e| e.products.iter().sum())),
+        count(
+            SPACECRAFT_ID,
+            frames.and_then(|f| f.link.spacecraft_id).map(u64::from),
+        ),
+    ]
+}
+
+impl MeasurementSource for GoesHritSource {
+    fn id(&self) -> &'static str {
+        "goes_hrit"
+    }
+
+    fn group(&self) -> IntervalGroup {
+        IntervalGroup::Fast
+    }
+
+    fn specs(&self) -> Vec<MeasurementSpec> {
+        vec![
+            MeasurementSpec::new(SIGNAL_LEVEL, "dBFS", true),
+            MeasurementSpec::new(CARRIER_OFFSET, "Hz", true),
+            MeasurementSpec::new(CHANNEL_ERROR_RATE, "percent", true),
+            MeasurementSpec::new(FRAMES_DECODED, "frames", true),
+            MeasurementSpec::new(RS_CORRECTED, "octets", false),
+            MeasurementSpec::new(FILES_UNHANDLED, "files", false),
+            MeasurementSpec::new(EMWIN_PRODUCTS, "products", false),
+            MeasurementSpec::new(SPACECRAFT_ID, "id", false),
+        ]
+    }
+
+    fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
+        let active = self
+            .pipelines
+            .snapshots()
+            .iter()
+            .any(|(_, metrics)| metrics.pipeline == PIPELINE_ID);
+        if !active {
+            return Ok(NAMES.into_iter().map(Reading::unavailable).collect());
+        }
+        // The spacecraft identifier of the frames is reported as data. The satellite profiles
+        // carry no identifier to compare it with (task 167), so a change is logged, not judged.
+        let spacecraft = self
+            .reports
+            .frames
+            .snapshot()
+            .and_then(|f| f.link.spacecraft_id);
+        if spacecraft.is_some() && spacecraft != self.spacecraft {
+            swr_logging::decoder!(
+                info,
+                spacecraft_id = spacecraft.unwrap_or_default(),
+                "the received frames carry this spacecraft identifier"
+            );
+            self.spacecraft = spacecraft;
+        }
+        Ok(readings(&self.reports))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use swr_monitor::Provenance;
+
+    use super::*;
+
+    #[test]
+    fn every_stage_kind_of_the_plugin_enters_the_registry_once() {
+        let reports = Reports::new(Duration::from_secs(1));
+        let mut registry = StageRegistry::with_catalog();
+        let before = registry.kinds().len();
+        register_stages(&mut registry, &reports);
+        let added: Vec<&str> = registry
+            .kinds()
+            .into_iter()
+            .filter(|k| k.starts_with("goes-hrit."))
+            .collect();
+        assert_eq!(added.len(), 11);
+        assert_eq!(registry.kinds().len(), before + 11);
+        // Every stage of the plugin's pipeline can be built from this registry.
+        for stage in swr_plugin_goes_hrit::plugin::pipeline().stages {
+            assert!(registry.factory(&stage.kind).is_some(), "{}", stage.kind);
+        }
+    }
+
+    #[test]
+    fn a_value_no_stage_published_is_unavailable_never_zero() {
+        let reports = Reports::new(Duration::from_secs(1));
+        let readings = readings(&reports);
+        assert_eq!(readings.len(), NAMES.len());
+        for reading in &readings {
+            assert_eq!(
+                reading.provenance,
+                Provenance::Unavailable,
+                "{}",
+                reading.name
+            );
+        }
+        for name in NAMES {
+            assert!(swr_monitor::is_valid_name(name), "{name}");
+        }
+    }
+}

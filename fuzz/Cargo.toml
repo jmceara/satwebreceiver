@@ -77,4 +77,18 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "text"
+path = "fuzz_targets/text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rice"
+path = "fuzz_targets/rice.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]

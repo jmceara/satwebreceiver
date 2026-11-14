@@ -11,11 +11,13 @@ Delivered: the typed protocol parameter set, the demodulator as six pipeline sta
 (task 078), frame synchronization, soft symbols to aligned frames with the lock state (task 079), error
 correction, frames to corrected VCDUs with their statistics (task 080), frame decoding by virtual channel
 (task 081), packet reconstruction (task 082), LRIT/HRIT file reconstruction with the product handler
-contract (task 083), and EMWIN processing with the shared product output (task 084). **Not registered**: no plugin metadata exists yet and `crates/app/src/plugins.rs` does not
-register the crate, so the application, the Plugin Manager screen and the API do not know it; the EMWIN handler
-is not yet registered on a pipeline either (task 168). The other product handlers (tasks 169, 085), Rice
-decompression (task 202), the plugin metadata, its pipeline definition and
-the registration (task 168) come later.
+contract (task 083), EMWIN processing with the shared product output (task 084), message and text processing
+with the raw delivery of the kinds whose content format is not documented (task 169,
+[Message and text processing](#message-and-text-processing)), and the plugin metadata, its
+reception pipeline and the registration in the application (task 168, [Plugin and pipeline](#plugin-and-pipeline)):
+the plugin is listed by the Plugin Manager and its pipeline runs from the Pipeline Manager. Rice-compressed image
+files are decompressed (task 202, [File reconstruction](#file-reconstruction)); the image handler (task 085) comes
+later, until then image files are stored as LRIT files (decompressed).
 
 ## Layer and allowed dependencies
 
@@ -84,7 +86,7 @@ pipeline by `engine.convert` (native IQ to `cf32`). Each stage wraps one block o
 | `goes-hrit.soft_symbols` | `SoftQuantizer` | `complex` → `soft_symbols` | `target_mean_abs` 8–100 (44), `time_constant_symbols` 64–1 048 576 (4 096) |
 
 No parameter is live: the loops and filters are designed at build, a change needs a restart. Description
-keys follow `stage.<kind>.<key>`; their texts are added with the registration (task 168).
+keys follow `stage.<kind>.<key>`; their texts are in the translation catalog of the interface.
 
 **Order and rates.** The order is that of the reception chain of the protocol document: gain control, carrier
 recovery, matched filter, timing. The rate stage refuses an input below `samples_per_symbol × symbol_rate`
@@ -153,7 +155,8 @@ not yet measured is `None`.
 | `soft_symbol_level` | soft_symbols | `L` above |
 | `updates` | all | Publications since the cell was created |
 
-Spectrum-based SNR and signal quality are task 055; the estimates reach the API with task 168.
+Spectrum-based SNR and signal quality are task 055; the level and the carrier offset are monitoring
+measurements ([Plugin and pipeline](#plugin-and-pipeline)).
 
 ## Validation with the reference recordings
 
@@ -244,8 +247,8 @@ new state. Counters are the well-known counters of stage contract 1.4: `frames_s
 interval) holds `FrameSyncStatus`: state, distance of the last marker, frames, markers with errors, missed,
 slips, acquisitions, losses, candidates refused (measured values, stored once per interval and at each change of
 state), and `events()`, an `EventBus<FrameSyncEvent>` with exactly one event (`transition` and wall-clock
-`time`) per change of state; publishing never blocks the stage. The API and the dashboard take them with task
-168 (and 166).
+`time`) per change of state; publishing never blocks the stage. The dashboard shows the well-known counters
+and the lock through the pipeline state.
 
 **Validation.**
 
@@ -301,7 +304,8 @@ counted in frames of signal, 16 384 / 927 000 s each): `snapshot()` gives `Corre
 corrections, refused), `last_interval` (`IntervalStatistics`: frames, frames corrected, frames uncorrectable, RS
 octets corrected, Viterbi symbols corrected, `channel_error_rate_estimate`, labeled an estimate, `None` without
 frames) and `locked`. Stored with relaxed atomics once per interval and at each change of lock; nothing per
-frame is logged or allocated. The API and the dashboard take them with task 168 (and 166).
+frame is logged or allocated. The totals and the estimate of the last interval are monitoring measurements
+([Plugin and pipeline](#plugin-and-pipeline)).
 
 **Validation.**
 
@@ -407,13 +411,16 @@ header, 2 CRC octets, 10-octet transport header) and parses their headers.
 | Port | Kind | Unit |
 |---|---|---|
 | input | `packets` (`max_unit` 8 198) | packets and loss markers of [packet reconstruction](#packet-reconstruction) |
-| output | `products` (`max_unit` = `max_file_kib`) | `FileUnit` of each file of a kind without a handler: name = the annotation (LRIT-CLS-04; characters outside letters, digits, `.`, `_`, `-` replaced by `_`; `vc<channel>-apid<apid>-file<counter>.lrit` without one), type `lrit-<kind>`, content = the LRIT file as transmitted (headers and data field), `complete` |
+| output | `products` (`max_unit` = `max_file_kib`) | `FileUnit` of each file of a kind without a handler: name = the annotation (LRIT-CLS-04; characters outside letters, digits, `.`, `_`, `-` replaced by `_`; `vc<channel>-apid<apid>-file<counter>.lrit` without one; goeslrit appends `_<segment>` to the name of a segmented image, this stage does not), type `lrit-<kind>`, content = the LRIT file as transmitted (headers and data field), or its decompressed copy for a Rice-compressed image, `complete` |
 
 **Reconstructed file** (`ReconstructedFile`, what a handler receives): `channel`, `apid`, `file_counter`, `bytes`
-(the file as transmitted, unmodified; recovered fill inserted where packets are missing), `decompressed`
-(`None`: Rice decompression is task 202), `compressed`, `kind`, `name`, `complete`, `missing` (offsets in the
-received data and packet counts), `filled` (octet ranges of `bytes` that are fill), `first_time`, `last_time`;
-`headers()` parses them again (borrowed), `data_field()`.
+(the file as transmitted, unmodified; recovered fill inserted where packets are missing in an uncompressed file; a
+compressed file keeps its received data, without fill), `decompressed` (the decompressed copy of a Rice-compressed
+file: the header records, unchanged but for the primary header's data field length (LRIT-FILE-04), then the
+decompressed data field with any fill; `None` otherwise), `compressed`, `kind`, `name`, `complete`, `missing`
+(offsets in the received data and packet counts), `filled` (octet ranges of `content()` that are fill),
+`first_time`, `last_time`; `headers()` parses `bytes` again (borrowed), `data_field()` (of `bytes`), `content()`
+(the decompressed copy when there is one, else `bytes`).
 
 **Classification** (`classify`, LRIT-CLS-01/05/08, never from the virtual channel or APID): NOAA `product_id` 9 →
 `emwin`; product 8 or file type 130 → `dcs`; file type 0 → `image`; file types 1 and 2 → `text`; anything else
@@ -434,8 +441,8 @@ missing; one hole takes it all; several take `packets × segment size` each when
 first and last has the same size and the sum matches. The hole is filled with zero octets (`FILL_OCTET`, black),
 listed in `filled`, and the file is marked incomplete. Otherwise the file is discarded and counted. Differences
 from Goestools (which repeats the last line, or black): zero fill, so that a filled line is never mistaken for
-data; text, EMWIN and DCS files with a hole are discarded, as Goestools does; a compressed image cannot be
-recovered until its packets are decompressed (task 202).
+data; text, EMWIN and DCS files with a hole are discarded, as Goestools does. Rice-compressed images follow the
+rule of **Decompression** below.
 
 **Parameters** (restart): `max_open_files` (0–256, default 0 = from the performance profile: Raspberry Pi 3: 8,
 Raspberry Pi 4 and 5: 16, computers: 32); `max_file_kib` (64–1 048 576, default 8 192); `timeout_s` (1–86 400,
@@ -449,7 +456,8 @@ complete and incomplete, orphan packets, files refused, timeouts, evictions), `f
 files delivered), `files_recovered`, `files_discarded`, `header_errors`, `by_kind` and `unhandled` (per kind, in
 the order image, EMWIN, text, DCS, other), `not_decompressed` (compressed files delivered without decompression),
 `decompression_failures`, `length_mismatches` (complete uncompressed files whose transport header length differs
-from their size), `unknown_records`, `open_files`. Well-known counter `files_reconstructed` = complete plus
+from their size, and decompressed files whose data differs from the size of their image structure),
+`files_decompressed` (Rice-compressed files delivered decompressed), `unknown_records`, `open_files`. Well-known counter `files_reconstructed` = complete plus
 recovered files delivered (the "reconstructed files" of [dashboard.md](../requirements/dashboard.md)).
 
 **Validation** (`tests/file_reconstruction.rs`, in the repository): the nominal VCDUs give the 44 files of
@@ -473,17 +481,54 @@ External data (`crates/app/tests/goes_hrit_transport.rs`, results of 2026-11-13)
 cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored --nocapture --test-threads 1
 ```
 
-**Decompression.** Rice-compressed images (LRIT-CMP-02) are delivered with `compressed = true`,
-`decompressed = None`, and counted in `not_decompressed`; they cannot be validated yet (no image in the
-reference recording, task 200), and the libaec integration of the component decision needs a decision first
-(task 202). No file of the reference data is compressed.
+**Decompression** (task 202; `src/decompression.rs` on the decoder of
+[swr-decoder](swr-decoder.md#rice-decoding), [ADR-020](../architecture/decisions/ADR-020-rice-decoder-reimplementation.md)).
+`compression(headers, max_octets)` decides from the headers (LRIT-FILE-06, LRIT-CMP-01–08): not compressed;
+**Rice** when the image structure's compression flag is set (or a Rice record is present) on an image file that
+carries the Rice record, or whose NOAA header names Rice (1) or is absent, with the record's parameters or its
+defaults (flags 49, 16 pixels per block, 1 line per packet; LRIT-CMP-06); otherwise compressed but **not
+decompressed** (NOAA compression 5: the NWS GIF images; parameters out of range; a decompressed size beyond
+`max_file_kib`), delivered as received and counted in `not_decompressed`. Parameters: bits per pixel and columns
+of the image structure, `pixels_per_block`, `flags` bit 32 → preprocessing and bit 16 → most significant octet
+first (O11, the libaec `szip` mapping), one line = one reference sample interval padded to whole blocks
+(LRIT-CMP-08).
+
+`decompress` decodes each packet's data after the headers independently into `min(scan_lines_per_packet, lines
+left)` lines (LRIT-CMP-02); a packet that does not decode into exactly that is a failure
+(`decompression_failures`, counted per packet). Memory: the decompressed copy is reserved once at the headers
+plus `columns × lines × octets per pixel` and never grows beyond. **Recovery** (option `fill_missing`, off by
+default): missing packets and failed packets are holes of `packets × scan_lines_per_packet` lines; at most one
+hole of unknown size (a missing tail, an unknown count) takes the lines the image structure leaves; the holes are
+zero lines (`FILL_OCTET`), listed in `filled`, the file marked incomplete. With recovery off, or when the sizes
+exceed the image structure or two holes have unknown sizes, the file is discarded (`files_discarded`). The
+corrected data field length is the size of the decompressed data (fill included).
+
+Validation (results of 2026-11-14): the 40-minute capture of task 200 (`goes19-hrit-vcdu-long`, 135 782 VCDUs)
+through the three stages gives goeslrit's 1 721 files (196 images, 912 EMWIN, 613 DCS; one file cut at the end of
+the capture discarded); the 190 Rice-compressed ABI images decompress with no failure and no length mismatch, and
+the 34 of them that the image sets keep (mesoscale 1 channels 7 and 13, 500 × 500; GOES-19 and GOES-18 full disk
+channel 13, 16 segments of 5 424 × 339) are equal to goeslrit's files by SHA-256; the 6 NWS images (GIF) are
+delivered as received. About 5 s for the whole capture in release on the development computer.
+
+```
+cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored --nocapture ext_long
+```
+
+In the repository (`tests/file_reconstruction.rs`, synthetic images from the test-only encoder): images with the
+GOES parameters, without a Rice record (defaults), with three lines per packet and without preprocessing
+decompress to the expected file; the handler receives the received and the decompressed copy; a lost packet is
+discarded by default and recovered as one zero line when asked; a missing tail takes the lines left; a packet
+that does not decompress is a counted failure and a hole; a GIF image and a Rice record out of range are
+delivered as received; property test: hostile coded data never panics and never exceeds the image size. Fuzz
+target `rice` ([testing.md](../development/testing.md#rust-test-conventions)).
 
 ## EMWIN processing
 
 Task 084. `src/emwin.rs` (handler, names, ZIP reader) and `src/product.rs` (the product output shared by the
 product handlers). Format, identifiers and sources: [emwin.md](../protocols/emwin.md); every constant cites its
 row (`tests/protocol_rows.rs`). Registered with
-`FileReconstructionFactory::with_handler(EmwinHandler::builder(limits, report))`; the plugin wiring is task 168. A
+`FileReconstructionFactory::with_handler(EmwinHandler::builder(limits, report))` by `stage_factories`
+([Plugin and pipeline](#plugin-and-pipeline)). A
 pure transformation inside the file reconstruction stage, which runs behind the bounded queues of the pipeline,
 never on the sample path; no disk or network I/O.
 
@@ -568,6 +613,215 @@ extensions, graphics by signature, unknown file type and compression, damaged he
 archive. Property tests (proptest, 256 cases each) on arbitrary archives, mutated reference archives and arbitrary
 files: no panic, expansion within the limits. Fuzz target `fuzz/fuzz_targets/emwin.rs`.
 
+## Message and text processing
+
+Task 169. `src/text.rs` (the text handler) and `src/unhandled.rs` (the raw delivery of the kinds that are not
+decoded); the shared parts (`stem`, `source_record`, `Product::build`) moved into `src/product.rs` and EMWIN uses
+them. Kinds, identifying fields, content format and encoding, each with its source and status:
+[lrit.md](../protocols/lrit.md#non-image-non-emwin-products) (rows LRIT-PRD-01 to -08; every constant of
+`src/text.rs` cites its row, `tests/protocol_rows.rs`). Both handlers are registered by `stage_factories` beside
+EMWIN, are pure transformations inside the file reconstruction stage (behind the bounded queues, never on the
+sample path) and do no disk or network I/O.
+
+**What the reference data can and cannot verify.** The recording of task 077 carries no GTS, text or
+administrative file (30 EMWIN and 14 DCS files only, [lrit.md](../protocols/lrit.md) CLS-08), so no expected
+text exists for these kinds. The text handler is verified on **synthetic** LRIT files built in
+`tests/text.rs` (labelled so there); its identifiers rest on the rows' sources (Goestools handlers, **implementation
+only**) and are unconfirmed against a real broadcast. A capture that holds NWS or administrative text is needed to
+confirm them (task 210, after the capture of task 200).
+
+**Text handler** (`TextHandler`, registered for `ProductKind::Text`: file types 1 and 2 that are not EMWIN).
+`text_kind` decides from the headers, never from the virtual channel or the APID: file type 1 gives `gts`; file type 2
+with NOAA `product_id` 6, or 1 with an annotation that starts with `NWS`, gives `nws`; any other text gives `admin`.
+Each message leaves as up to four units:
+
+| Product | Type | Name | Content |
+|---|---|---|---|
+| Original | `text-<kind>` | `<stem>.raw` | The **data field as received, byte for byte** |
+| Rendition | `text-rendition` | `<stem>.txt` | The decoded text, UTF-8, **plain text** |
+| Records | `product-record` | `<name>.record` | One for each of the two ([EMWIN processing](#emwin-processing) describes the shape) |
+
+The stem is the stage's file name restricted to letters, digits, `.`, `_`, `-` (`product::stem`); a name, title or
+annotation from the stream is metadata and never a path. **Rendition rules** (`render`): the source encoding is
+7-bit ASCII (LRIT-PRD-01: the document obtained does not state it); CR LF, CR and LF become one LF; the tab stays; every
+other C0 control and DEL becomes its control picture (U+2400 + code, U+2421) and is counted; every octet of 0x80 or
+more becomes U+FFFD and is counted. Nothing is dropped: one character per octet, less one per CR LF pair. **For the
+interface tasks: the rendition is plain text and must be shown as text, never interpreted as markup.**
+
+Record fields beyond those of [EMWIN processing](#emwin-processing) (`product`, `type`, `status`, `reason`, `size`,
+`source.*`, `received.stream_s`): `text.kind`, `lrit.file_type`, `noaa.agency`, `noaa.product_id`,
+`noaa.product_sub_id`, `noaa.parameter`, `noaa.compression`, `annotation` (the identifier of the message when
+present), `ancillary` (at most 256 octets), `transmitted`, `transmitted.zone` (`UTC`) and `transmitted.source`
+(only when the file has a time stamp record, type 5; the time inside the annotation has no documented format and is not
+decoded; the wall-clock reception time is stamped by the sink), `text.octets`, `text.replaced`, `text.controls`,
+`text.title` (the first non-blank line of the rendition, at most 80 characters), `text.rendition` on the original;
+`rendition.of`, `rendition.format`, `rendition.source_encoding`, `rendition.replaced`, `rendition.controls`,
+`rendition.lines` on the rendition.
+
+**Limits and damage** (`TextLimits`, checked before anything is decoded): a data field over **1 MiB** is delivered
+as its original bytes only, `not-extracted` (`reason=message over the size limit`), without a rendition; an
+**empty** data field delivers nothing (the product store refuses an empty product) and is counted; headers that do not
+parse deliver the whole file raw, `not-extracted`; an incomplete message (the recovery rule discards them today)
+would leave both products `incomplete`. Memory per file: the LRIT file, the original and the rendition.
+
+**Kinds delivered raw** (`UnhandledHandler`, registered for `dcs` and `other`): the file as transmitted (headers and
+data field, unmodified), name = the stage's file name, type `unhandled-<kind>`, with its record: `unhandled.kind`,
+`unhandled.reason=content format not documented`, `lrit.file_type`, `lrit.data_field_bits`, `lrit.records` (the types
+of the header records, in order), `noaa.*`, `annotation`. Never decoded, never an error or a panic; each file is
+counted. The record names the kind by what the classification says.
+
+**Statistics.** `TextReport` (`Published<TextStatus>`, after each message and on reset): `messages`, `by_kind` (nws,
+gts, admin), `renditions`, `products_incomplete`, `products_rejected` (over the limit or damaged headers), `oversize`,
+`damaged_files`, `empty`, `replaced_octets`, `neutralized_controls`, `output_failures`. `UnhandledReport` (one cell
+for DCS and one for the other kinds): `files`, `octets`, `incomplete`, `output_failures`. The measurement
+`pipeline.files_unhandled` is the files with no handler at all (images) plus the files delivered raw by these cells.
+
+**Coverage statement.** Every kind of the product inventory of
+[goestools-analysis.md](../protocols/goestools-analysis.md#product-inventory) has an owner; none is unassigned:
+
+| Product | Owner | State |
+|---|---|---|
+| ABI imagery, false-color composite | task 085 (Rice decompression: task 202) | not implemented: image files leave as `lrit-image`, counted in `files.unhandled` |
+| NWS images (charts) | task 085: an image file (file type 0) is classified `image` (LRIT-CLS-01, LRIT-PRD-08) | as above; moved from this task, which receives text only |
+| EMWIN | task 084 | implemented |
+| NWS text products (`text-nws`) | **169** | implemented; verified on synthetic files only |
+| Administrative messages (`text-admin`) | **169** | implemented; verified on synthetic files only |
+| GTS messages (`text-gts`) | **169** | implemented; verified on synthetic files only; the framing octets are kept, not interpreted |
+| DCS | **169** (raw delivery) | **Not Implemented**: decoding after M1; `unhandled-dcs`, the 14 files of the reference set |
+| Other file types (key messages, reserved, unknown mission-specific) | **169** (raw delivery) | **Not Implemented**: `unhandled-other` |
+| GOES-N and Himawari-8 relayed images | image files, task 085 | deferred with the image handler; not decoded |
+| Fill packets (APID 2047) | task 082 | dropped in the transport layer |
+
+**Validation** (`tests/text.rs`, `cargo test -p swr-plugin-goes-hrit --test text`): the 44 files of the reference VCDUs plus six
+synthetic files (NWS text, GTS, administrative text with an invalid octet and a time stamp, DCS, a key message, an image)
+through the file stage with every handler: 50 files, by kind image 1, EMWIN 30, text 3, DCS 15, other 1; each file is
+claimed by exactly one handler or counted as unhandled (the image), the sum of the handler counters equals the files
+reconstructed. Cases (all synthetic): rendition of line ends, controls, DEL, invalid octets and the empty message;
+the time stamp from the 1958 epoch (including a leap day); the kind from each combination of header fields; the
+two products and their records field by field; a hostile annotation, ancillary text and file name (no path, no extra
+record line); title cut at 80 characters; empty, oversize (at and over the limit), incomplete and damaged files;
+handler output and counters, full output; the raw delivery of DCS and other kinds, an unparsable file and a name too
+long. Property tests (proptest, 256 cases each): arbitrary data fields and files never panic, names stay valid,
+records stay one `key=value` per line, the original is the data field, the rendition keeps one character per octet
+less one per CR LF pair and no control character but the line feed and tab. Fuzz target `fuzz/fuzz_targets/text.rs`
+(compiled; **not run**: it needs the nightly toolchain with libFuzzer). The application tests
+(`crates/app/tests/goes_hrit_plugin.rs`) store the 14 DCS files as `unhandled-dcs` with their record and keep the
+`plugins.goesHritStoreLritFiles` behavior (off: counted and skipped, record included).
+
+## Plugin and pipeline
+
+Task 168. `src/plugin.rs`: the plugin value `GoesHritPlugin` (registered in `crates/app/src/plugins.rs`), its
+pipeline definition and `stage_factories(&Reports)`, the factories of the 11 stage kinds `goes-hrit.*`, which
+the composition root registers beside the engine catalog ([app.md](app.md#reception)). The crate still depends
+only on `swr-core`, `swr-dsp`, `swr-decoder` and `swr-plugin`: the satellite profile, the configuration, the
+sample source and the product output are injected.
+
+**Metadata** (the 13 items of [plugins-satellites.md](../requirements/plugins-satellites.md)):
+
+| Item | Value |
+|---|---|
+| `id`, `name`, `version` | `goes-hrit`, GOES-R HRIT, 0.1.0 |
+| `protocol` | `goes-hrit`, the `plugin` of a profile's transmission |
+| `supportedSatellites` | Given to `GoesHritPlugin::new` by the composition root: the built-in profiles that declare a transmission for the protocol (`crates/app/src/plugins.rs`, `satellites_of`; today `goes-16`, `goes-18`, `goes-19`). The crate names no satellite (`crates/swr-satellite/tests/goes_profiles.rs` enforces it) |
+| `capabilities` | `demodulation`, `frame-synchronization`, `error-correction`, `frame-decoding`, `packet-reconstruction`, `file-reconstruction`, `emwin-products`, `text-messages`, `incomplete-file-recovery`, `rice-decompression` |
+| `hardwareRequirements` | From the parameter set: `min_sample_rate` = `MIN_SAMPLES_PER_SYMBOL × SYMBOL_RATE` (1 854 000 samples/s), `min_bandwidth_hz` = `SYMBOL_RATE × (1 + ROLL_OFF)` (1 205 100 Hz); no platform constraint |
+| `configurationParameters` | `store_lrit_files` (boolean, default true): the `plugins.goesHritStoreLritFiles` option ([configuration.md](../operations/configuration.md)) |
+| `availablePipelines` | `goes-hrit-reception` |
+| `outputFormats` | `emwin-text`, `emwin-graphic`, `emwin-unknown`, `text-nws`, `text-gts`, `text-admin`, `text-rendition`, `unhandled-dcs`, `unhandled-other`, `lrit-image`, `product-record` |
+| `dependencies` | none |
+| `compatibility` | Plugin contract 1.0, pipeline contract 1, stage contract 1.5; validated on `windows-x86_64` (the tests below; no other platform is declared) |
+
+**Capabilities not implemented.** Image processing (task 085) has no handler: its LRIT files leave the pipeline
+as LRIT files (`lrit-image`; Rice-compressed images decompressed, task 202), are stored and counted as unhandled
+(`pipeline.files_unhandled`). DCS
+decoding is not implemented either: DCS files and the files of unknown kinds are delivered as received with their
+header metadata (`unhandled-<kind>`, [Message and text processing](#message-and-text-processing)). None of them is
+**declared** as a capability, and the description of the plugin says so. The plugin contract of task 164 has no per-capability state, so a
+capability cannot be listed as `Not Implemented`; the Plugin Manager shows only what works.
+
+**Pipeline `goes-hrit-reception`**: one chain of 14 stages, from the sample source to the product sink.
+
+| # | Stage id | Kind | In → out | Role |
+|---|---|---|---|---|
+| 1 | `convert` | `engine.convert` | `iq` → `complex` | Native samples to `cf32` |
+| 2 | `dc` | `engine.dc_block` | `complex` | Input conditioning: DC offset removal |
+| 3 | `shift` | `engine.frequency_shift` | `complex` | Input conditioning: frequency correction (`shift_hz`, live, default 0; the carrier loop follows ±120 kHz by itself) |
+| 4 | `rate` | `goes-hrit.rate` | `complex` | Input conditioning: filtering and resampling to the working rate |
+| 5–9 | `agc`, `carrier`, `matched-filter`, `timing`, `soft-symbols` | `goes-hrit.*` | `complex` → `soft_symbols` | [Demodulator](#demodulator) |
+| 10 | `frame-sync` | `goes-hrit.frame_sync` | `soft_symbols` → `frames` | [Frame synchronization](#frame-synchronization) |
+| 11 | `error-correction` | `goes-hrit.error_correction` | `frames` | [Error correction](#error-correction) |
+| 12 | `frame-decoding` | `goes-hrit.frame_decoding` | `frames` | [Frame decoding](#frame-decoding) |
+| 13 | `packets` | `goes-hrit.packet_reconstruction` | `frames` → `packets` | [Packet reconstruction](#packet-reconstruction) |
+| 14 | `files` | `goes-hrit.file_reconstruction` | `packets` → `products` | [File reconstruction](#file-reconstruction) with the [EMWIN handler](#emwin-processing) |
+
+Link capacities are classes: `processing` for sample links, `decode` for decoded data, `product` for the
+link to the sink. The parameters of every stage are those of its section, changed per instance
+(`pipelines.instances.<name>.parameters.<stage id>.<key>`); their description texts are in the translation
+catalog (`stage.goes-hrit.<stage>.<key>`, English and Brazilian Portuguese). Nothing in the pipeline is
+satellite-specific: the frequency and the identity (profile identifier, used for the storage path and the
+records) come from the profile selected for the instance.
+
+**Features of the requirement** ([goes-hrit.md](../requirements/goes-hrit.md)): reception (tuning from the
+profile, device or file source, [app.md](app.md#reception)) and storage (minimal,
+[swr-storage.md](swr-storage.md#product-store)) are completed here; demodulation, synchronization, error
+correction, decoding, packet reconstruction, LRIT/HRIT reconstruction, EMWIN processing, text message processing
+and the recovery of incomplete files are integrated; image processing and DCS decoding are not implemented
+(above).
+
+**Reports and measurements.** `Reports::new(interval)` creates the cells the stages publish into
+(`Telemetry`, `SyncReport`, `CorrectionReport`, `FrameReport`, `PacketReport`, `FileReport`, `EmwinReport`,
+`TextReport`, and `UnhandledReport` for DCS and for the other kinds).
+One set serves the registered factories: with two instances of the plugin the values are those of the instance
+that published last (one receiver per station is the supported case). The composition root reads them on the
+monitoring side (`crates/app/src/goes_hrit.rs`), only while a pipeline of the plugin exists:
+
+| Measurement | Source | Provenance |
+|---|---|---|
+| `pipeline.signal_level_dbfs`, `pipeline.carrier_offset_hz` | `Telemetry` | **estimate** |
+| `pipeline.channel_error_rate_percent` | `CorrectionReport`, last interval | **estimate** |
+| `pipeline.frames_decoded`, `pipeline.rs_octets_corrected` | `CorrectionReport` totals | measured |
+| `pipeline.files_unhandled` | `FileReport`, sum of `unhandled` (no handler: images), plus the files of the two `UnhandledReport` cells (DCS and other kinds delivered raw) | measured |
+| `pipeline.emwin_products` | `EmwinReport`, sum of `products` | measured |
+| `pipeline.spacecraft_id` | `FrameReport`, last valid frame | measured |
+
+A value no stage published yet is unavailable, never zero. The fields of the dashboard processing block
+([dashboard.md](../requirements/dashboard.md)) map as follows, with nothing derived:
+
+| Field | Source |
+|---|---|
+| Selected satellite, active pipeline | The instance (`satellite`, `plugin` / `pipeline`) and its state |
+| Processing rate | `pipeline.input_samples_per_second`, measured by the engine |
+| Packets received, packets lost | Well-known counters of [packet reconstruction](#packet-reconstruction) |
+| Decoding errors | Well-known counter of [error correction](#error-correction) |
+| Reconstructed files | Well-known counter of [file reconstruction](#file-reconstruction) |
+| Images received | No source until the image handler (task 085): shown as unavailable |
+| Last reception | `pipeline.last_reception`: when the last product was stored ([app.md](app.md#product-output)) |
+
+**Spacecraft identifier.** The identifier of the frames (HRIT-VCDU-02) is reported as data and logged when it
+changes (`Decoder` category). The satellite profiles of task 167 carry no spacecraft identifier, so the
+warning "identifier differs from the profile" of task 168 is **not implemented**: there is nothing verified to
+compare with. The reference recording of GOES-19 carries identifier 0.
+
+**Validation** (`crates/app/tests/goes_hrit_plugin.rs`, Windows x86_64, 2026-11-13):
+
+| Test | Data | Result |
+|---|---|---|
+| Stored products from the known VCDUs | `goes19-hrit-vcdu-nominal` (in the repository) through stages 12–14 built from the application's stage registry, the product sink and the product store | 44 products stored: the 30 EMWIN products of goesproc by name and byte for byte, each with its record stamped `plugin`, `satellite`, `received`; the 14 DCS files of goeslrit stored as received, type `unhandled-dcs`, with the record of the raw delivery (task 169; before it: `lrit-dcs` with a record built by the sink); counters: packets received 44, lost 0, files reconstructed 44, images received absent; EMWIN files 30, archives 2; files with no handler 0, DCS delivered raw 14. With `store_lrit_files` off: 30 stored, 14 skipped (products and records) |
+| Product sink against a slow and a failing store | The same products, a store taking 50 ms per product with a queue of 2, then a store whose directory cannot be created | The sink refuses instead of waiting (no call as long as one write), every product is stored once the store catches up, none lost; with the failing store the sink refuses at once and the failure is counted |
+| Pipeline on a simulated receiver | Simulated driver, 2 MS/s, real-time pacing, no HRIT signal | The receiver is tuned from 137.1 MHz to the profile's 1 694.1 MHz at start; the 14 stages run (`Running` or `Warning`, lock lost; never `Error`); the plugin is `Running`; acquisition goes on; estimates published and labeled; stop frees the source, restart runs again; an unknown satellite is refused before the receiver is touched; a 500 kHz bandwidth and a 1 MS/s rate are refused as `Unsupported` with `pipeline.hardware_insufficient`; a disconnected source ends or recovers the run and the instance still stops; no product is made up |
+| IQ file to stored products (external data, `--ignored`) | `goes19-hrit-iq-nominal` (60 s, 3 MS/s) played by the IQ file source through the instance manager | 45 products stored: the 30 EMWIN products byte for byte, the 14 DCS files of goeslrit and `pH-26315233952-A.lrit` (the file of [File reconstruction](#file-reconstruction)); frames synchronized 3 394, decoding errors 0, packets received 45, lost 0, files reconstructed 45, images received absent; 210 data frames, 3 184 fill frames; graceful stop, nothing discarded; 19.6 s for the 60 s recording (3.1× real time, release build, Intel Core i7-7700). Recorded before task 169 and not repeated since: the DCS files are now stored as `unhandled-dcs` with a record (the test source was updated and not executed, the recording being absent from this checkout) |
+
+```
+cargo test -p satwebreceiver --test goes_hrit_plugin
+cargo test -p satwebreceiver --release --test goes_hrit_plugin -- --ignored --nocapture
+```
+
+The second command reports "Not executed" with the reason when the external recording is absent
+([tests/data/goes-hrit](../../tests/data/goes-hrit/README.md)). The DC removal and frequency shift stages
+added before the demodulator leave the result of the reference recording unchanged (same 3 394 frames and 45
+files as tasks 080 and 083). **Not executed:** live reception with a receiver and an antenna (real hardware),
+and any run on Linux or ARM64.
+
 ## Errors
 
 `ERROR_CODES`: `goes_hrit.stage_build_failed` (a factory could not build its stage: input rate unknown or
@@ -602,5 +856,15 @@ Frames, packets and files (tasks 081–083): `tests/frame_decoding.rs`, `tests/p
 `tests/file_reconstruction.rs` (results above; the conformance kit for each stage; uncorrectable and malformed
 frames; a corrupted packet becomes a loss marker); `tests/protocol_rows.rs` (the new constants of
 `src/protocol.rs` and `src/lrit.rs` cite rows of goes-hrit.md and lrit.md).
+Rice decompression (task 202): `tests/file_reconstruction.rs` (results in [File reconstruction](#file-reconstruction),
+Decompression); `tests/protocol_rows.rs` (the constants of `src/decompression.rs` cite rows of lrit.md);
+`tests/plugin.rs` (`rice-decompression` declared).
 EMWIN (task 084): `tests/emwin.rs` (results in [EMWIN processing](#emwin-processing)); `tests/protocol_rows.rs`
 (the constants of `src/emwin.rs` cite rows of emwin.md).
+Text and message processing (task 169): `tests/text.rs` (results in
+[Message and text processing](#message-and-text-processing)); `tests/protocol_rows.rs` (the constants of
+`src/text.rs` cite rows of lrit.md).
+Plugin (task 168): `tests/plugin.rs` (the 13 metadata items declared and valid, registration, the hardware
+requirements from the parameter set, the pipeline one chain from source to sink with a factory for every kind
+it names); the registration with the engine's validator, the wiring and the end-to-end runs are in `crates/app`
+([Plugin and pipeline](#plugin-and-pipeline)).

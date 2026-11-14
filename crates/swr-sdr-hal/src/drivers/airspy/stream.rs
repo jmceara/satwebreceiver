@@ -6,21 +6,19 @@
 //! `swr_core::BlockPool`, copies the transfer into it and queues it; it never blocks, never
 //! allocates and never logs. When no block is free the transfer is dropped and counted
 //! (`DetectedByDriver`); the loss the library reports per transfer is counted apart
-//! (`ReportedByLibrary`). The queue is a ring of slots as long as the pool: a slot is written only
-//! by the producer and taken only by the reader, each slot behind a mutex that the protocol never
-//! lets two parties hold at once (the same argument as the block pool's own locks), so taking it is
-//! one uncontended atomic operation and needs no `unsafe` code.
+//! (`ReportedByLibrary`). The ring is the one shared by the native drivers (`drivers/ring.rs`).
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 use std::thread::{self, Thread};
 use std::time::{Duration, Instant};
 
-use swr_core::{BlockMetadata, BlockPool, Cf32, Cs16, Sample, SampleFormat, SharedBlock};
+use swr_core::{BlockMetadata, Cf32, Cs16, Sample, SampleFormat, SharedBlock};
 
 use crate::contract::{LossCounter, LossOrigin, ReadInfo, SampleBuffer, StreamError, StreamReader};
 
 use super::library::{StreamProbe, Transfer, TransferSamples, TransferSink};
+use crate::drivers::ring::Ring;
 
 /// Blocks of the ring. With the library's 65 536-sample transfers at 10 MS/s this holds about
 /// 0.2 s of samples: 16 × 65 536 × 8 bytes = 8 MiB in `cf32`, half in `cs16`.
@@ -57,89 +55,6 @@ impl LossTotals {
                 samples: Some(self.ring_samples.load(Ordering::Relaxed)),
             },
         ]
-    }
-}
-
-/// A queued block and the samples lost just before it.
-struct Queued<T: Sample> {
-    block: SharedBlock<T>,
-    lost_before: u64,
-}
-
-/// Bounded single-producer, single-consumer ring of pool blocks.
-struct Ring<T: Sample> {
-    pool: BlockPool<T>,
-    slots: Box<[Mutex<Option<Queued<T>>>]>,
-    /// Blocks queued since the start (written by the producer only).
-    head: AtomicU64,
-    /// Blocks taken since the start (written by the reader only).
-    tail: AtomicU64,
-}
-
-impl<T: Sample> Ring<T> {
-    fn new(blocks: usize, block_len: usize) -> Option<Self> {
-        let pool = BlockPool::new(blocks, block_len).ok()?;
-        let slots = (0..blocks).map(|_| Mutex::new(None)).collect();
-        Some(Self {
-            pool,
-            slots,
-            head: AtomicU64::new(0),
-            tail: AtomicU64::new(0),
-        })
-    }
-
-    fn slot(&self, position: u64) -> &Mutex<Option<Queued<T>>> {
-        #[allow(clippy::cast_possible_truncation)] // the remainder is below the slot count
-        let index = (position % self.slots.len() as u64) as usize;
-        &self.slots[index]
-    }
-
-    /// Producer: copies `samples` into one block and queues it. `false` when no block is free.
-    ///
-    /// A free block means at most `capacity - 1` blocks are queued, so the slot at `head` was
-    /// already taken by the reader, which released its lock before it returned that block.
-    fn push(&self, samples: &[T], lost_before: u64, received_at: Instant) -> bool {
-        let Ok(mut block) = self.pool.try_acquire() else {
-            return false;
-        };
-        {
-            let mut writer = block.write();
-            if writer.copy_from(samples).is_err() {
-                return false;
-            }
-            let metadata = writer.metadata_mut();
-            metadata.discontinuity = lost_before > 0;
-            metadata.monotonic_time = Some(received_at);
-        }
-        let head = self.head.load(Ordering::Relaxed);
-        *self
-            .slot(head)
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(Queued {
-            block: block.freeze(),
-            lost_before,
-        });
-        self.head.store(head + 1, Ordering::Release);
-        true
-    }
-
-    /// Reader: the oldest queued block, if any.
-    fn pop(&self) -> Option<Queued<T>> {
-        let tail = self.tail.load(Ordering::Relaxed);
-        if tail == self.head.load(Ordering::Acquire) {
-            return None;
-        }
-        let queued = self
-            .slot(tail)
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        self.tail.store(tail + 1, Ordering::Release);
-        queued
-    }
-
-    fn block_len(&self) -> usize {
-        self.pool.block_len()
     }
 }
 

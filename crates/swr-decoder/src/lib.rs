@@ -7,8 +7,10 @@
 //! machine ([`sync`], task 079), the encoders that tell what a marker looks like on the channel
 //! ([`code`]), and error correction (task 080): soft-decision Viterbi decoding ([`viterbi`]),
 //! de-randomization ([`randomizer`]), interleaved Reed-Solomon with dual-basis symbols
-//! ([`reed_solomon`]) and the concatenated decoder of a synchronized frame ([`correction`]).
-//! Frames and packets follow (tasks 081–083).
+//! ([`reed_solomon`]) and the concatenated decoder of a synchronized frame ([`correction`]);
+//! transfer frames ([`frame`]), packets ([`packet`]), file assembly and LRIT headers
+//! ([`transport`], [`lrit`]) (tasks 081–083); lossless Rice decoding of CCSDS 121.0 ([`rice`],
+//! task 202).
 
 pub mod code;
 pub mod correction;
@@ -18,6 +20,7 @@ pub mod lrit;
 pub mod packet;
 pub mod randomizer;
 pub mod reed_solomon;
+pub mod rice;
 pub mod sync;
 pub mod transport;
 pub mod viterbi;

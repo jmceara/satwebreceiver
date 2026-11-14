@@ -73,12 +73,15 @@ Studio 2022 Build Tools C++ workload (Windows); Node.js 24.15 and npm, required 
 project exists; Git (optional, for the revision in the version string). The SDR libraries of a driver
 feature (`libairspy`, `librtlsdr`, `libiio`, `SoapySDR`) are checked only when that feature is passed
 with `--features` (for example `--features driver-airspy`; `-Features driver-airspy` in `run.ps1`). On
-Linux the script offers the distribution package (`libairspy-dev`). On Windows, for the drivers that
-have one (today `driver-airspy`), `run.ps1` offers to download the library's official Windows build,
-checks its SHA-256 and unpacks it into `%LOCALAPPDATA%\SatWebReceiver\native\<library>` (no
-administrator rights; `SWR_AIRSPY_LIB_DIR` overrides the place); it then points the build at that
-directory and adds it to the `PATH` of the processes it starts. Source and checksum:
-[../hardware/airspy.md](../hardware/airspy.md#library).
+Linux the script offers the distribution package (`libairspy-dev`; for `driver-rtlsdr` the package it
+offers is the upstream `librtlsdr-dev`, while the supported library is the RTL-SDR Blog build, installed
+by hand as [../hardware/rtl-sdr.md](../hardware/rtl-sdr.md#operating-system-prerequisites) describes). On
+Windows, for the drivers that have one (`driver-airspy`, `driver-rtlsdr`), `run.ps1` offers to download
+the library's official Windows build, checks its SHA-256 and unpacks it into
+`%LOCALAPPDATA%\SatWebReceiver\native\<library>` (no administrator rights; `SWR_AIRSPY_LIB_DIR` or
+`SWR_RTLSDR_LIB_DIR` overrides the place); it then points the build at that directory and adds it to
+the `PATH` of the processes it starts. Sources and checksums:
+[../hardware/airspy.md](../hardware/airspy.md#library), [../hardware/rtl-sdr.md](../hardware/rtl-sdr.md#library).
 
 **Installation is always confirmed.** For each missing required item the script prints the exact
 command (`apt-get install` on Debian-based systems, the official `rustup` installer, `rustup target

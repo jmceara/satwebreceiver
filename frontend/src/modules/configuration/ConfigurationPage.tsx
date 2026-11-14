@@ -2,8 +2,9 @@
 
 import { useCallback, useState } from 'react';
 
-import { api as applicationApi } from '../../api';
+import { api as applicationApi, socket as applicationSocket } from '../../api';
 import type { ApiClient } from '../../api/client';
+import type { SocketClient } from '../../api/socket';
 import type { ConfigDocument, ConfigSaved } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
@@ -29,7 +30,13 @@ export type ConfigurationApi = SectionApi &
  * says `Not Implemented`; the others show the form generated from the metadata. Saved changes that
  * need a restart are listed, with the restart action when the platform offers one.
  */
-export function ConfigurationPage({ api = applicationApi }: { readonly api?: ConfigurationApi }) {
+export function ConfigurationPage({
+  api = applicationApi,
+  socket = applicationSocket,
+}: {
+  readonly api?: ConfigurationApi;
+  readonly socket?: Pick<SocketClient, 'subscribe'>;
+}) {
   const { t } = useI18n();
   const loadSchema = useCallback((signal: AbortSignal) => api.getConfigSchema({ signal }), [api]);
   const loadConfig = useCallback((signal: AbortSignal) => api.getConfig({ signal }), [api]);
@@ -165,6 +172,7 @@ export function ConfigurationPage({ api = applicationApi }: { readonly api?: Con
                 settings={document.settings}
                 revision={document.revision}
                 api={api}
+                socket={socket}
                 onSaved={onSaved}
                 onConflict={() => {
                   setConflict(true);
