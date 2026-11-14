@@ -209,7 +209,10 @@ reported: the last commanded one (`LastCommanded`).
   force it.
 - Never through offset tuning ([differences](#differences-from-the-upstream-library)).
 
-The voltage at the antenna port was not measured in this task. The policy that decides when the
+Measured on the tested V3 (2026-11-14, `hw_bias_tee` of `swr-device`, multimeter on the SMA centre pin,
+nothing connected): 5.045 V on, 0 V after Off and after shutdown. That is open circuit, above the
+datasheet's 4.5 V; the voltage under an LNA's load was not measured. The driver still declares no
+voltage, since the unit cannot tell its board. The policy that decides when the
 Bias-T may be switched: [../modules/swr-device.md](../modules/swr-device.md#bias-t-policy) (task 044).
 
 ## Errors
@@ -278,4 +281,5 @@ Record (equipment, library, platform, date, result):
 | 2026-11-14 | Same | Same | `hw_rtlsdr_streaming_at_each_rate` | Passed. 100.0 % of the nominal count from 225 001 to 2 560 000 S/s with one counter gap per run from 900 001 S/s (none at the two lowest rates); 2 880 000 S/s: 99.5 %, 786 gaps; 3 200 000 S/s: 98.5 %, 2 552 gaps. Driver loss 0 at every rate: the gaps above 2.56 MS/s are loss on the library side, which the driver cannot see (`NotObservable`). Antenna input not characterized (test mode replaces the samples) |
 | 2026-11-14 | Same | Same | `hw_rtlsdr_contract_suite` | **Failed** first: (1) a second Connect returned `DeviceNotFound`, because Windows hides the strings of a unit this process holds; (2) `set_bandwidth(8 MHz)` failed at 1766 MHz ("No valid PLL values for 1770570000 Hz"). Fixed (an open unit with the serial is busy; only the 6 MHz bandwidth setting offered); passed on the rerun: 164 checks, 0 violations. The tuner printed "PLL not locked!" at 1766 MHz, which the library does not report |
 | 2026-11-14 | Same | Same | `hw_rtlsdr_unplug_while_streaming` | Passed on the third attempt (the first two runs missed the operator's timing: no unplug in the window, then the unit already out before the open). Reader ended with `Disconnected`, status `Lost`/`Stopped`, driver loss 0, Disconnect succeeded |
+| 2026-11-14 | Same unit, SMA open (nothing connected) | Same | `hw_bias_tee` (`crates/swr-device`, task 044), 30 s on | Passed. Multimeter on the SMA centre pin: 5.045 V on (open circuit), 0 V after Off and after shutdown (operator measurement). The test now takes the lowest gain of the declared table when the unit has an overall gain (a fixed 10 dB is not an R820T value) |
 | — | — | Linux x86_64, Linux ARM64 | — | Not run: no Linux machine with an RTL-SDR in this task. Nothing declared for Linux |

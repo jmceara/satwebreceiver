@@ -88,13 +88,16 @@ fn hw_bias_tee_is_off_by_default_switches_on_and_off_and_is_released_off() {
         frequency: Hertz(137_100_000),
         sample_rate: rate,
         bandwidth: None,
-        // A receiver without an overall gain (the Airspy family) takes its first preset.
+        // A receiver without an overall gain (the Airspy family) takes its first preset; one with
+        // an overall gain takes the lowest value it declares (an RTL-SDR accepts only the values
+        // of its tuner's table).
         gain: match (&caps.gain.overall, caps.gain.presets.first()) {
             (None, Some(preset)) => GainMode::Preset {
                 name: preset.name.clone(),
                 index: 0,
             },
-            _ => GainMode::Overall(Decibels(10.0)),
+            (Some(overall), _) => GainMode::Overall(overall.min().unwrap_or(Decibels(0.0))),
+            (None, None) => GainMode::Stages(Vec::new()),
         },
         agc: AgcSetting::Off,
         bias_tee: false,

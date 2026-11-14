@@ -56,7 +56,7 @@ have, or lack, anything:
 
 | Device | Driver task | Bias-T declared | Read-back | Voltage / current / port | Real-hardware test |
 |---|---|---|---|---|---|
-| RTL-SDR Blog V3 | 040 | Supported: raw control of GPIO 0 for every RTL2832U unit ([rtl-sdr.md](rtl-sdr.md#bias-t)); refused off when the EEPROM forces it on | No (last commanded) | Not declared (the unit cannot tell its board); the V3 datasheet documents 4.5 V, about 180 mA | Switched on and off by the contract suite on a V3 (Windows, 2026-11-14); voltage not measured |
+| RTL-SDR Blog V3 | 040 | Supported: raw control of GPIO 0 for every RTL2832U unit ([rtl-sdr.md](rtl-sdr.md#bias-t)); refused off when the EEPROM forces it on | No (last commanded) | Not declared (the unit cannot tell its board); the V3 datasheet documents 4.5 V, about 180 mA | `hw_bias_tee` on a V3 (Windows, 2026-11-14): 5.045 V open circuit on, 0 V off and after shutdown |
 | Airspy (R0/R2) | 041 | Supported ([airspy.md](airspy.md#bias-t)) | No (last commanded) | 4.5 V; current not documented | Not tested |
 | Airspy Mini | 042 | Supported ([airspy.md](airspy.md#airspy-mini)) | No (last commanded) | 4.5 V; current not documented | Not tested (`hw_bias_tee` of `swr-device` and `hw_airspy_*`, pending a unit on the test machine) |
 | PlutoSDR | 043 | Not documented yet | Not documented yet | Not documented yet | Not tested |
