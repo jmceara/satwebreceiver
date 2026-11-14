@@ -663,8 +663,9 @@ buffer refused; real-time pacing within tolerance with timestamps; exclusive ope
 the contract suite passes with the file source.
 
 `cargo test -p swr-sdr-hal` (default: simulated driver), `cargo test -p swr-sdr-hal --all-features`
-and `cargo test -p swr-sdr-hal --no-default-features` (no driver; the simulated tests are compiled
-out, the broken-stub test still runs):
+and `cargo test -p swr-sdr-hal --no-default-features` (no driver; the simulated and file source tests
+are compiled out, each integration test file that needs a driver module being gated on its feature;
+the broken-stub test still runs):
 
 - registry: every known driver listed once, in order; identifiers round-trip and name their feature;
   Airspy and Airspy Mini share one driver; only the simulated driver has no native library; a

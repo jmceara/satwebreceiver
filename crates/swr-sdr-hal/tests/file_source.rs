@@ -6,6 +6,7 @@
 //!
 //! The file source is configured process-wide, so every test uses the sources of [`setup`].
 
+#![cfg(feature = "driver-file")]
 #![allow(clippy::unwrap_used, clippy::panic, clippy::cast_possible_truncation)]
 
 use std::path::PathBuf;
