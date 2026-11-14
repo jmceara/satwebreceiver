@@ -464,6 +464,12 @@ impl ProductHandler for TextHandler {
         4
     }
 
+    fn max_unit(&self) -> usize {
+        // A rendition has at most three UTF-8 octets per octet of the message (U+FFFD and the
+        // control pictures).
+        self.limits.max_octets.saturating_mul(3)
+    }
+
     fn handle(&mut self, file: &ReconstructedFile, output: &mut Output) -> usize {
         let x = extract(file, &self.limits);
         let s = &mut self.status;

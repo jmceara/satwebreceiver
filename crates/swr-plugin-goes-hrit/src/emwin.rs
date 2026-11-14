@@ -929,6 +929,11 @@ impl ProductHandler for EmwinHandler {
         2 * (self.limits.max_entries + 1)
     }
 
+    fn max_unit(&self) -> usize {
+        // An extracted entry; the raw archive is no larger than its file.
+        self.limits.max_entry_octets
+    }
+
     fn handle(&mut self, file: &ReconstructedFile, output: &mut Output) -> usize {
         let x = extract(file, &self.limits);
         let s = &mut self.status;

@@ -96,8 +96,8 @@ complete run gave identical soft bits, VCDUs and statistics for the four IQ sets
 | [tools/swr-nnsub.c](tools/swr-nnsub.c) | Records a goesrecv publisher to a file |
 | [tools/swr-iqderive.c](tools/swr-iqderive.c) | Adds seeded Gaussian noise to a recording |
 | [tools/derive.py](tools/derive.py) | Frame positions in the soft bits, the soft-bit slice, corrupted, dropped and truncated VCDU streams, virtual channel summary |
-
 | [tools/image-pixel-reference.py](tools/image-pixel-reference.py) | Task 085: the pixel reference of the image sets. Assembles the transmitted pixel matrix from goeslrit's files (missing segments as lines of 0), runs goesproc with [tools/goesproc-pixels085.conf](tools/goesproc-pixels085.conf) (PNG, no map overlay), decodes its PNG and stops unless it equals the transmitted matrix after goesproc's fixed edge mapping; writes both SHA-256 values (`output/<image>.pixels`, `output/<image>.goesproc.pixels`) and the image size into the manifests. Standard library only; run after `build-image-sets.py` |
+
 Checks of the replay: every 16 384-sample block reached the demodulator (10 987, 5 494, 1 832
 and 3 663 blocks); the soft-bit count is within 0.03 % of 927 000 symbols/s; every decoded frame
 has the coded sync marker at its computed position (largest distance 12 of 52 symbols).

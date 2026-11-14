@@ -26,7 +26,11 @@ and storage limits are not implemented (tasks 087, 171, 088): nothing here delet
 `src/products.rs`. `ProductStore::start(data_dir, StoreOptions, &ThreadManager)` starts one writer thread
 (`swr-products`, role `Storage`) behind a bounded queue (`Reject` policy; the composition root sizes it with
 `productQueueCapacity`). `offer(StoredProduct)` never blocks and never touches the disk: it queues the
-product or hands it back when the queue is full or the store is stopped. The caller (the product sink of a
+product or hands it back when the queue is full, over its byte budget, or the store is stopped. **Byte budget**
+(`StoreOptions::max_queued_octets`, default `DEFAULT_MAX_QUEUED_OCTETS`, 64 MiB, two of the largest file units;
+[ADR-022](../architecture/decisions/ADR-022-file-unit-bound.md), task 229): the octets of the products and records queued
+or being written; a product that would pass it is refused (`refused`, and `over_budget`), unless nothing is queued, so a
+product larger than the budget is still stored. `StoreStatus` gives `queued_octets` and `max_queued_octets`. The caller (the product sink of a
 pipeline, [app.md](app.md#product-output)) turns a refusal into backpressure, so a slow or failing disk
 never reaches acquisition ([data-flow.md](../architecture/data-flow.md)).
 

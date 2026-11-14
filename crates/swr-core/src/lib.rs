@@ -51,8 +51,8 @@ pub use threads::{
 };
 pub use units::{
     BitsUnit, ComplexUnit, FileUnit, FrameUnit, Gap, MAX_FILE_NAME_BYTES, MAX_FILE_TYPE_BYTES,
-    MAX_UNIT_BOUND, PacketUnit, Quality, RealUnit, SampleUnit, SoftBitsUnit, Unit, UnitError,
-    UnitHeader, UnitKind,
+    MAX_FILE_UNIT_BOUND, MAX_UNIT_BOUND, PacketUnit, Quality, RealUnit, SampleUnit, SoftBitsUnit,
+    Unit, UnitError, UnitHeader, UnitKind,
 };
 pub use version::{BuildInfo, BuildKind};
 

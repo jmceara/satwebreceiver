@@ -42,6 +42,8 @@ pub const MAX_COMPONENT_BYTES: usize = 64;
 pub const MAX_DUPLICATES: u32 = 9_999;
 /// Default wait between two attempts to write a product whose write failed.
 pub const DEFAULT_RETRY_DELAY: Duration = Duration::from_secs(1);
+/// Default byte budget of the queue (ADR-022): two of the largest images (file units of 32 MiB).
+pub const DEFAULT_MAX_QUEUED_OCTETS: usize = 64 << 20;
 
 /// How long the writer waits for a product before it checks its stop request again.
 const IDLE_POLL: Duration = Duration::from_millis(100);
@@ -122,12 +124,19 @@ pub struct StoreStatus {
     pub failing: bool,
     /// Products left unwritten at shutdown.
     pub abandoned: u64,
-    /// Products the producer was refused because the queue was full or closed.
+    /// Products the producer was refused because the queue was full, over its byte budget, or
+    /// closed.
     pub refused: u64,
+    /// Of `refused`, the products refused because the queue would have passed its byte budget.
+    pub over_budget: u64,
     /// Products waiting in the queue.
     pub queued: usize,
     /// Capacity of the queue.
     pub capacity: usize,
+    /// Octets (product and record) queued or being written.
+    pub queued_octets: u64,
+    /// Byte budget of the queue.
+    pub max_queued_octets: usize,
     /// When the last product was written.
     pub last_written: Option<SystemTime>,
 }
@@ -140,6 +149,9 @@ pub type WriteHook = Arc<dyn Fn(&Path) -> io::Result<()> + Send + Sync>;
 pub struct StoreOptions {
     /// Products the queue holds.
     pub capacity: usize,
+    /// Octets (product and record) the queue holds, the product being written included; a product
+    /// that would pass it is refused, unless the queue is empty (ADR-022).
+    pub max_queued_octets: usize,
     /// Wait between two attempts of a failing write.
     pub retry_delay: Duration,
     /// Called with the destination before each attempt; an error fails the attempt.
@@ -152,6 +164,7 @@ impl StoreOptions {
     pub fn new(capacity: usize) -> Self {
         Self {
             capacity,
+            max_queued_octets: DEFAULT_MAX_QUEUED_OCTETS,
             retry_delay: DEFAULT_RETRY_DELAY,
             before_write: None,
         }
@@ -167,6 +180,9 @@ struct Counters {
     failing: AtomicBool,
     abandoned: AtomicU64,
     refused: AtomicU64,
+    over_budget: AtomicU64,
+    /// Octets queued or being written.
+    queued_octets: AtomicU64,
     /// Milliseconds since the epoch, 0 when nothing was written.
     last_written_ms: AtomicU64,
 }
@@ -177,6 +193,12 @@ struct Shared {
     counters: Arc<Counters>,
     events: EventBus<StoreEvent>,
     thread: Mutex<Option<ThreadHandle>>,
+    max_queued_octets: usize,
+}
+
+/// Octets a product holds while it is queued: its bytes and its record.
+fn octets(product: &StoredProduct) -> u64 {
+    (product.bytes.len() + product.record.len()) as u64
 }
 
 /// The product store. Cloning shares it.
@@ -240,6 +262,7 @@ impl ProductStore {
                 counters,
                 events,
                 thread: Mutex::new(Some(thread)),
+                max_queued_octets: options.max_queued_octets,
             }),
         })
     }
@@ -267,12 +290,27 @@ impl ProductStore {
         reason = "the product is handed back by value: a refusal allocates nothing"
     )]
     pub fn offer(&self, product: StoredProduct) -> Result<(), StoredProduct> {
-        match lock(&self.shared.sender).push(product) {
+        let c = &self.shared.counters;
+        let size = octets(&product);
+        // Under the sender's lock: two offers never pass the budget together; the writer only
+        // lowers the count.
+        let mut sender = lock(&self.shared.sender);
+        let queued = c.queued_octets.load(Ordering::Relaxed);
+        let budget = self.shared.max_queued_octets as u64;
+        if queued > 0 && queued.saturating_add(size) > budget {
+            c.refused.fetch_add(1, Ordering::Relaxed);
+            c.over_budget.fetch_add(1, Ordering::Relaxed);
+            return Err(product);
+        }
+        match sender.push(product) {
             Pushed::Rejected(product) | Pushed::Closed(product) => {
-                self.shared.counters.refused.fetch_add(1, Ordering::Relaxed);
+                c.refused.fetch_add(1, Ordering::Relaxed);
                 Err(product)
             }
-            _ => Ok(()),
+            _ => {
+                c.queued_octets.fetch_add(size, Ordering::Relaxed);
+                Ok(())
+            }
         }
     }
 
@@ -290,8 +328,11 @@ impl ProductStore {
             failing: c.failing.load(Ordering::Relaxed),
             abandoned: c.abandoned.load(Ordering::Relaxed),
             refused: c.refused.load(Ordering::Relaxed),
+            over_budget: c.over_budget.load(Ordering::Relaxed),
             queued: queue.len,
             capacity: queue.capacity,
+            queued_octets: c.queued_octets.load(Ordering::Relaxed),
+            max_queued_octets: self.shared.max_queued_octets,
             last_written: (last > 0).then(|| UNIX_EPOCH + Duration::from_millis(last)),
         }
     }
@@ -441,7 +482,10 @@ impl Writer {
     fn run(&mut self, stop: &StopToken) {
         loop {
             match self.receiver.pop_timeout(IDLE_POLL) {
-                Ok(received) => self.store(&received.item, stop),
+                Ok(received) => {
+                    self.store(&received.item, stop);
+                    self.release(&received.item);
+                }
                 Err(PopTimeoutError::Closed) => return,
                 Err(PopTimeoutError::Timeout) => {
                     if stop.is_stopped() {
@@ -499,10 +543,18 @@ impl Writer {
         }
     }
 
+    /// The octets of a product the writer is done with leave the byte budget.
+    fn release(&self, product: &StoredProduct) {
+        self.counters
+            .queued_octets
+            .fetch_sub(octets(product), Ordering::Relaxed);
+    }
+
     /// Counts `first` products plus everything still queued as abandoned.
     fn abandon(&mut self, first: u64) {
         let mut products = first;
-        while self.receiver.try_pop().is_ok() {
+        while let Ok(received) = self.receiver.try_pop() {
+            self.release(&received.item);
             products += 1;
         }
         self.counters

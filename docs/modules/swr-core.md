@@ -118,9 +118,9 @@ Task 068. `src/units.rs`; mapping to the link data kinds in
 | `BitsUnit` | Packed bits, `push`, `bit(i)`, `len`, `bytes` |
 | `FrameUnit` | `set`, `data_mut` (correction in place), `sync_errors`, `ambiguity` (the phase ambiguity the synchronizer corrected, index in its set; `None` when none is resolved; task 079, an added field), `corrected` |
 | `PacketUnit` | `extend`, `payload`, opaque `channel` and `application` |
-| `FileUnit` | `set_name(name, type)` (letters, digits, `.`, `_`, `-`, not starting with `.`: no path reaches the sink), `extend`, `take_content` (hand-off of the owned buffer), `complete` |
+| `FileUnit` | `with_bound(n)` up to `MAX_FILE_UNIT_BOUND` (32 MiB, [ADR-022](../architecture/decisions/ADR-022-file-unit-bound.md), task 229: the largest image of the broadcast fits whatever its content; allocated at the exact size of the product), `set_name(name, type)` (letters, digits, `.`, `_`, `-`, not starting with `.`: no path reaches the sink), `extend`, `take_content` (hand-off of the owned buffer), `complete` |
 | `Unit`, `UnitKind` | Any unit (`Iq` holds the Phase 6 `IqBlock`); `kind`, `header`, `header_mut` (`None` for an IQ block), `len`, `clear` |
-| `UnitError` | `TooLarge { requested, bound }`, `InvalidBound` (0 or above `MAX_UNIT_BOUND`, 16 Mi), `InvalidName` |
+| `UnitError` | `TooLarge { requested, bound }`, `InvalidBound` (0 or above `MAX_UNIT_BOUND`, 16 Mi, for every unit but a file unit; above `MAX_FILE_UNIT_BOUND`, 32 MiB, for a file unit), `InvalidName` |
 
 ## Metrics
 

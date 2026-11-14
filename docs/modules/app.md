@@ -70,7 +70,7 @@ Task 168. What the composition root injects into the pipeline instances
 
 `crates/app/src/products.rs`. The product sink of an instance (`StoreSink`, one per build, from
 `sink_factory`) hands every product to the product store ([swr-storage.md](swr-storage.md#product-store)),
-started with a queue of `productQueueCapacity` products. A product unit waits for its record, the next unit
+started with a queue of `productQueueCapacity` products and the default byte budget of 64 MiB ([swr-storage.md](swr-storage.md#product-store), task 229). A product unit waits for its record, the next unit
 (type `product-record`, name `<product>.record`); a file delivered as received (type `lrit-<kind>`: a file of a kind with no handler, or the
 original of an image file, which the image handler forwards beside the image, task 085) has none and gets
 a record built by the sink (`format`, `product`, `type`, `status`, `size`). Every record gains `plugin`,

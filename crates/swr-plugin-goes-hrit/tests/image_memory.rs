@@ -221,3 +221,54 @@ fn ext_peak_memory_of_the_largest_reference_product() {
         "peak {peak}"
     );
 }
+
+/// Segment `n` of 16 of a 5 424 × 5 424 8-bit image of white noise (task 229): the worst case of
+/// the encoder, whose output does not compress.
+fn noise_segment(n: u16, state: &mut u64) -> ReconstructedFile {
+    let (width, lines) = (5424u16, 339u16);
+    let mut headers = Vec::new();
+    let mut structure = vec![8];
+    structure.extend_from_slice(&width.to_be_bytes());
+    structure.extend_from_slice(&lines.to_be_bytes());
+    structure.push(0);
+    headers.extend(record(1, &structure));
+    let mut segment = Vec::new();
+    for v in [2u16, n, 0, n * lines, 16, width, width] {
+        segment.extend_from_slice(&v.to_be_bytes());
+    }
+    headers.extend(record(128, &segment));
+    let data: Vec<u8> = (0..usize::from(width) * usize::from(lines))
+        .map(|_| {
+            *state ^= *state << 13;
+            *state ^= *state >> 7;
+            *state ^= *state << 17;
+            state.to_be_bytes()[0]
+        })
+        .collect();
+    let mut f = vec![0, 0, 16, 0];
+    f.extend_from_slice(&u32::try_from(16 + headers.len()).unwrap().to_be_bytes());
+    f.extend_from_slice(&(data.len() as u64 * 8).to_be_bytes());
+    f.extend(headers);
+    f.extend(data);
+    file(format!("noise_{n:03}.lrit"), f)
+}
+
+#[test]
+fn the_worst_case_image_stays_within_its_measured_bound() {
+    let mut state = 0x9E37_79B9_7F4A_7C15u64;
+    let files: Vec<ReconstructedFile> = (0..16).map(|n| noise_segment(n, &mut state)).collect();
+    let (peak, delivered, largest) = measure(&files);
+    let image = 5424 * 5424;
+    println!(
+        "incompressible 5424 x 5424: peak {peak} octets ({:.1} MiB), PNG {largest} octets",
+        peak as f64 / f64::from(1 << 20)
+    );
+    assert_eq!(delivered, largest, "one image");
+    assert!(largest > 16 << 20 && largest <= swr_core::MAX_FILE_UNIT_BOUND);
+    // The samples, the encoder output pre-sized to half of them and its growth to the full PNG
+    // (counted as a moving reallocation), one forwarded segment, the compressor.
+    assert!(
+        peak <= image + image / 2 + largest + 4 * 1024 * 1024,
+        "peak {peak}"
+    );
+}

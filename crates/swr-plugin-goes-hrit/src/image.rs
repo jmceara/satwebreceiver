@@ -27,7 +27,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use swr_core::{FileUnit, MAX_UNIT_BOUND, ProfileId, Unit};
+use swr_core::{FileUnit, MAX_FILE_UNIT_BOUND, ProfileId, Unit};
 use swr_decoder::lrit::LritHeaders;
 use swr_plugin::Output;
 
@@ -96,19 +96,20 @@ pub struct ImageLimits {
     pub max_lines: usize,
     /// Stream time after the last segment of an open image when it is closed incomplete.
     pub timeout: Duration,
-    /// Largest encoded image, in octets (the bound of a file unit).
+    /// Largest encoded image, in octets (at most the bound of a file unit).
     pub max_encoded_octets: usize,
 }
 
 impl Default for ImageLimits {
-    /// Profile-driven open images, the largest image of the broadcast, 15 minutes, 16 MiB.
+    /// Profile-driven open images, the largest image of the broadcast, 15 minutes, the file unit
+    /// bound (32 MiB, ADR-022: every 8-bit image of the largest size fits, whatever its content).
     fn default() -> Self {
         Self {
             max_open: 0,
             max_columns: MAX_COLUMNS,
             max_lines: MAX_LINES,
             timeout: Duration::from_mins(15),
-            max_encoded_octets: MAX_UNIT_BOUND,
+            max_encoded_octets: MAX_FILE_UNIT_BOUND,
         }
     }
 }
@@ -1128,6 +1129,10 @@ impl ProductHandler for ImageHandler {
         // evicts (one each at most: a new image opens only one slot and supersedes the one image of
         // its product) and its own.
         1 + 2 * 3
+    }
+
+    fn max_unit(&self) -> usize {
+        self.limits.max_encoded_octets.min(MAX_FILE_UNIT_BOUND)
     }
 
     fn set_profile(&mut self, profile: ProfileId) {

@@ -411,7 +411,7 @@ header, 2 CRC octets, 10-octet transport header) and parses their headers.
 | Port | Kind | Unit |
 |---|---|---|
 | input | `packets` (`max_unit` 8 198) | packets and loss markers of [packet reconstruction](#packet-reconstruction) |
-| output | `products` (`max_unit` = `max_file_kib`) | `FileUnit` of each file of a kind without a handler: name = the annotation (LRIT-CLS-04; characters outside letters, digits, `.`, `_`, `-` replaced by `_`; `vc<channel>-apid<apid>-file<counter>.lrit` without one; goeslrit appends `_<segment>` to the name of a segmented image, this stage does not), type `lrit-<kind>`, content = the LRIT file as transmitted (headers and data field), or its decompressed copy for a Rice-compressed image, `complete` |
+| output | `products` (`max_unit` = the larger of `max_file_kib` and the handlers' `max_unit()`: 32 MiB with the image handler, task 229) | `FileUnit` of each file of a kind without a handler: name = the annotation (LRIT-CLS-04; characters outside letters, digits, `.`, `_`, `-` replaced by `_`; `vc<channel>-apid<apid>-file<counter>.lrit` without one; goeslrit appends `_<segment>` to the name of a segmented image, this stage does not), type `lrit-<kind>`, content = the LRIT file as transmitted (headers and data field), or its decompressed copy for a Rice-compressed image, `complete` |
 
 **Reconstructed file** (`ReconstructedFile`, what a handler receives): `channel`, `apid`, `file_counter`, `bytes`
 (the file as transmitted, unmodified; recovered fill inserted where packets are missing in an uncompressed file; a
@@ -429,7 +429,7 @@ unknown types are kept and counted (`unknown_records`), never an error.
 
 **Handler contract** (`ProductHandler`): `kind()`, `max_outputs()` (units per file), `handle(&ReconstructedFile,
 &mut Output) -> usize`, `reset()`; task 085 added `set_profile`, `tick`, `flush`, `pending` and `images_received`,
-with defaults that hold nothing ([Image processing](#image-processing)). Registered with `FileReconstructionFactory::with_handler(builder)` (one per
+task 229 `max_unit`, with defaults that hold nothing ([Image processing](#image-processing)). Registered with `FileReconstructionFactory::with_handler(builder)` (one per
 kind; the stage builds one per instance); tasks 084 (EMWIN), 169 (text) and 085 (images) add theirs. A file of a
 kind without a handler is forwarded as a file unit and counted in `unhandled`.
 
@@ -710,12 +710,6 @@ less one per CR LF pair and no control character but the line feed and tab. Fuzz
 (`crates/app/tests/goes_hrit_plugin.rs`) store the 14 DCS files as `unhandled-dcs` with their record and keep the
 `plugins.goesHritStoreLritFiles` behavior (off: counted and skipped, record included).
 
-## Plugin and pipeline
-
-Task 168. `src/plugin.rs`: the plugin value `GoesHritPlugin` (registered in `crates/app/src/plugins.rs`), its
-pipeline definition and `stage_factories(&Reports)`, the factories of the 11 stage kinds `goes-hrit.*`, which
-the composition root registers beside the engine catalog ([app.md](app.md#reception)). The crate still depends
-only on `swr-core`, `swr-dsp`, `swr-decoder` and `swr-plugin`: the satellite profile, the configuration, the
 ## Image processing
 
 Task 085. `src/image.rs` (the image handler: grouping, placement, closing, metadata, counters) and `src/png.rs`
@@ -792,10 +786,11 @@ dependency, task 084; no new crate) and the CRC-32 of `emwin::crc32`. Grayscale;
 their PNG depth, 3 and 5–8 are 8-bit, 9–16 are 16-bit, with an `sBIT` chunk giving the bit depth transmitted when
 it is not a PNG depth; values are never scaled. Adaptive filter per line (the smallest sum of absolute residuals of
 the five filters), DEFLATE level 6, one IDAT chunk. The image is compressed line by line into an output sized once
-for half the samples; no filtered copy is made. An encoding beyond 16 MiB (the bound of a file unit) stops and the
-image is not delivered (`encoding_failures`; the original files were forwarded). The largest image of the 40-minute
-capture, the channel 2 (visible) full disk at local noon, takes 14 927 327 octets, 89 % of the bound (level 9 would
-save 3.5 %): a busier visible full disk may exceed it, so the bound is a **known limit** of this version. Not adopted: the `png` and `image`
+for half the samples; no filtered copy is made. An encoding beyond `max_encoded_octets` stops and the image is not
+delivered (`encoding_failures`; the original files were forwarded). Since task 229 the limit is the file unit bound,
+32 MiB ([ADR-022](../architecture/decisions/ADR-022-file-unit-bound.md)), which every image within the documented
+maxima fits whatever its content: an incompressible 5 424 × 5 424 8-bit image (white noise) encodes to 29 429 898
+octets (88 %); the largest image of the 40-minute capture, the channel 2 full disk at local noon, to 14 927 327. Not adopted: the `png` and `image`
 crates (a larger graph for a 250-line writer that only needs grayscale) and OpenCV (task 075).
 
 **Limits** (`ImageLimits`):
@@ -805,7 +800,7 @@ crates (a larger graph for a 250-line writer that only needs grayscale) and Open
 | `max_open` | from the profile: Raspberry Pi 3: 3, Raspberry Pi 4 and 5: 4, others: 6 | the least recently updated image is closed `evicted` |
 | `max_columns`, `max_lines` | 5 424 each (the largest image of the broadcast, LRIT-IMG-09) | a larger image is refused before allocation (`beyond_limits`) |
 | `timeout` | 15 minutes of stream time | closed `timeout` |
-| `max_encoded_octets` | 16 MiB | not delivered (`encoding_failures`) |
+| `max_encoded_octets` | 32 MiB, the file unit bound (`MAX_FILE_UNIT_BOUND`, task 229) | not delivered (`encoding_failures`); unreachable for images within `max_columns` × `max_lines` at 8 bits |
 
 Memory: the sample buffers of at most `max_open` images (8-bit full disk 28.1 MiB each; at most 3 × 28.1 MiB on a
 Raspberry Pi 3), plus, while one image is closed, its encoded output (sized for half the samples) and the
@@ -814,7 +809,9 @@ build, Windows x86_64): **peak 46 349 074 octets (44.2 MiB)** above the input fi
 assembled, encoded (8 466 863 octets of PNG) and delivered; 2.1 s for all of it on the development machine (Intel
 Core i7-7700). The handler runs inside the file reconstruction stage, behind the processing queue: while it encodes,
 the stages before it wait (backpressure between stages, [data-flow.md](../architecture/data-flow.md) rule 4),
-never the receiver; the time on a Raspberry Pi is **not measured**.
+never the receiver; the time on a Raspberry Pi is **not measured**. Worst case (task 229, `tests/image_memory.rs`, the
+incompressible 5 424 × 5 424 image): **peak 75 884 626 octets (72.4 MiB)**: the samples, the encoder output grown from
+half the samples to the 29.4 MB PNG (counted as a moving reallocation) and one forwarded segment; 1.4 s in release.
 
 **Counters** (`ImageStatus`, published in `ImageReport`, `Reports.images`): `files`, `segments_received`,
 `segments_discarded` (`duplicates`, `inconsistent`, `beyond_limits`, `late`, `unsupported`), `not_decoded`,
@@ -826,7 +823,9 @@ dashboard's "Images received", only when an image handler is registered.
 **Handler contract additions** (`ProductHandler`, `src/lrit.rs`): `set_profile(ProfileId)` (once at build, before
 `max_outputs`), `tick(now, output)` (the stream time, once per timed packet; at most `max_outputs` units),
 `flush(output)` and `pending()` (end of stream, as far as the output has room: the stage answers `OutputFull` while
-a handler still holds products, so the engine drains and calls again), `images_received()`. Every method has a
+a handler still holds products, so the engine drains and calls again), `images_received()`; task 229 added
+`max_unit()` (the largest unit the handler writes: the image limit, the largest EMWIN entry, three times the largest
+text message for its rendition; 0 for a handler whose units are no larger than their file). Every method has a
 default that holds nothing, so the handlers of tasks 084 and 169 are unchanged; the trait is internal to the plugin
 crate (no REST, WebSocket, JSON or SQLite change). The stage's `max_outputs_per_input` adds each handler's
 `max_outputs` for its tick. The image handler writes at most 7 units per file: the original, and three images with
@@ -863,6 +862,12 @@ cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored -
 **Not verified:** a Raspberry Pi (time and memory), live reception, GOES-16, a CONUS region, real images of a bit
 depth other than 8 (none on the broadcast; synthetic only), a channel value that is not a number on real data.
 
+## Plugin and pipeline
+
+Task 168. `src/plugin.rs`: the plugin value `GoesHritPlugin` (registered in `crates/app/src/plugins.rs`), its
+pipeline definition and `stage_factories(&Reports)`, the factories of the 11 stage kinds `goes-hrit.*`, which
+the composition root registers beside the engine catalog ([app.md](app.md#reception)). The crate still depends
+only on `swr-core`, `swr-dsp`, `swr-decoder` and `swr-plugin`: the satellite profile, the configuration, the
 sample source and the product output are injected.
 
 **Metadata** (the 13 items of [plugins-satellites.md](../requirements/plugins-satellites.md)):
@@ -962,14 +967,14 @@ cargo test -p satwebreceiver --test goes_hrit_plugin
 cargo test -p satwebreceiver --release --test goes_hrit_plugin -- --ignored --nocapture
 ```
 
+Since task 085 the image handler is registered: the known VCDUs and the nominal recording carry no image file, so
+`images_received` is 0 where the table says absent (checked for the known VCDUs; the IQ run was not repeated).
+
 The second command reports "Not executed" with the reason when the external recording is absent
 ([tests/data/goes-hrit](../../tests/data/goes-hrit/README.md)). The DC removal and frequency shift stages
 added before the demodulator leave the result of the reference recording unchanged (same 3 394 frames and 45
 files as tasks 080 and 083). **Not executed:** live reception with a receiver and an antenna (real hardware),
 and any run on Linux or ARM64.
-
-Since task 085 the image handler is registered: the known VCDUs and the nominal recording carry no image file, so
-`images_received` is 0 where the table says absent (checked for the known VCDUs; the IQ run was not repeated).
 
 ## Errors
 
@@ -1010,13 +1015,13 @@ Decompression); `tests/protocol_rows.rs` (the constants of `src/decompression.rs
 `tests/plugin.rs` (`rice-decompression` declared).
 EMWIN (task 084): `tests/emwin.rs` (results in [EMWIN processing](#emwin-processing)); `tests/protocol_rows.rs`
 (the constants of `src/emwin.rs` cite rows of emwin.md).
+Image processing (task 085): `tests/image.rs` and `tests/image_memory.rs` (results in [Image processing](#image-processing));
+`tests/protocol_rows.rs` (the constants of `src/image.rs` cite rows of lrit.md); `tests/plugin.rs` (`image-products` and
+the image types declared).
 Text and message processing (task 169): `tests/text.rs` (results in
 [Message and text processing](#message-and-text-processing)); `tests/protocol_rows.rs` (the constants of
 `src/text.rs` cite rows of lrit.md).
 Plugin (task 168): `tests/plugin.rs` (the 13 metadata items declared and valid, registration, the hardware
 requirements from the parameter set, the pipeline one chain from source to sink with a factory for every kind
 it names); the registration with the engine's validator, the wiring and the end-to-end runs are in `crates/app`
-Image processing (task 085): `tests/image.rs` and `tests/image_memory.rs` (results in [Image processing](#image-processing));
-`tests/protocol_rows.rs` (the constants of `src/image.rs` cite rows of lrit.md); `tests/plugin.rs` (`image-products` and
-the image types declared).
 ([Plugin and pipeline](#plugin-and-pipeline)).

@@ -334,3 +334,51 @@ fn a_store_needs_a_capacity() {
         ProductStore::start(dir.path(), StoreOptions::new(0), &ThreadManager::new()).unwrap_err();
     assert_eq!(error.code(), "storage.invalid_capacity");
 }
+
+#[test]
+fn the_queue_refuses_products_past_its_byte_budget_but_never_one_into_an_empty_queue() {
+    // ADR-022: the queue is bounded in octets as well as in products. The writer is held until
+    // `go` is set, so what is queued stays queued.
+    let dir = tempfile::tempdir().unwrap();
+    let go = Arc::new(AtomicBool::new(false));
+    let hook: WriteHook = {
+        let go = Arc::clone(&go);
+        Arc::new(move |_: &Path| {
+            while !go.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Ok(())
+        })
+    };
+    let options = StoreOptions {
+        before_write: Some(hook),
+        max_queued_octets: 1000,
+        ..StoreOptions::new(8)
+    };
+    let (store, _threads) = store(dir.path(), options);
+    // Larger than the budget, into an empty queue: taken.
+    store.offer(product("big.bin", &[7; 2000])).unwrap();
+    let status = store.status();
+    assert!(status.queued_octets >= 2000);
+    assert_eq!(status.max_queued_octets, 1000);
+    // Anything more would pass the budget: refused, handed back, counted.
+    let back = store.offer(product("small.txt", b"x")).unwrap_err();
+    assert_eq!(back.name, "small.txt");
+    let status = store.status();
+    assert_eq!((status.refused, status.over_budget), (1, 1));
+    // Once written, its octets leave the budget and the next product is taken.
+    go.store(true, Ordering::SeqCst);
+    wait("the large product written", || store.status().written == 1);
+    wait("the budget released", || store.status().queued_octets == 0);
+    store.offer(product("small.txt", b"x")).unwrap();
+    store.offer(product("other.txt", b"y")).unwrap();
+    wait("both small products written", || {
+        store.status().written == 3
+    });
+    let status = store.status();
+    assert_eq!(
+        (status.refused, status.over_budget, status.queued_octets),
+        (1, 1, 0)
+    );
+    assert!(store.shutdown(PATIENCE));
+}

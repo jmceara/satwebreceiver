@@ -27,7 +27,7 @@ use std::time::Duration;
 
 use proptest::prelude::*;
 use sha2::{Digest, Sha256};
-use swr_core::{FileUnit, ProfileId, Unit};
+use swr_core::{FileUnit, MAX_FILE_UNIT_BOUND, ProfileId, Unit};
 use swr_plugin::Output;
 use swr_plugin_goes_hrit::image::{
     Closed, ImageHandler, ImageLimits, ImageReport, ImageStatus, ancillary_pairs, describe,
@@ -1040,6 +1040,11 @@ fn the_stage_publishes_images_received_only_with_an_image_handler() {
     assert_eq!(known.get(WellKnown::ImagesReceived), Some(0));
     // Room for the images the handler may close per packet (3 open on a Raspberry Pi 3).
     assert!(b.info().max_outputs_per_input > a.info().max_outputs_per_input);
+    // The declared output bound covers what is emitted (task 229): the file limit alone, or the
+    // largest image the handler may write.
+    let file_limit = 8192 * 1024;
+    assert_eq!(a.info().output.unwrap().max_unit, file_limit);
+    assert_eq!(b.info().output.unwrap().max_unit, MAX_FILE_UNIT_BOUND);
 }
 
 // ---- Reference images of task 200. ----
@@ -1277,4 +1282,37 @@ fn ext_goes19_incomplete_full_disk_is_filled_and_marked() {
     assert_eq!(r["image.missing_line_count"], "678");
     assert_eq!(r["image.closed"], "end-of-stream");
     assert_eq!((s.images_complete, s.images_incomplete), (0, 1));
+}
+
+// ---- The worst case (task 229, ADR-022). ----
+
+/// The largest image of the broadcast with content that does not compress (white noise): its PNG
+/// is larger than 16 MiB, within the file unit bound, and delivered.
+#[test]
+fn an_incompressible_image_of_the_largest_size_is_delivered() {
+    let side = 5424u16;
+    let mut state = 0x2545_F491_4F6C_DD1Du64;
+    let pixels: Vec<u8> = (0..usize::from(side) * usize::from(side))
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state.to_be_bytes()[0]
+        })
+        .collect();
+    let files: Vec<ReconstructedFile> = segments(&pixels, side, side, 16, 77, T1)
+        .iter()
+        .map(Spec::file)
+        .collect();
+    let (mut h, report) = handler(ImageLimits::default());
+    let max_unit = h.max_unit();
+    assert_eq!(max_unit, MAX_FILE_UNIT_BOUND);
+    let found = images(&run(&mut h, &files));
+    let s = report.snapshot().unwrap();
+    assert_eq!((s.encoding_failures, s.images_complete), (0, 1));
+    let png = found[0].0.content();
+    println!("incompressible 5424 x 5424: PNG {} octets", png.len());
+    assert!(png.len() > 16 << 20, "larger than the former bound");
+    assert!(png.len() <= max_unit);
+    assert_eq!(eight_bit(&decode_png(png)), pixels);
 }

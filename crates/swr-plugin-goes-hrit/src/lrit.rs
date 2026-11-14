@@ -342,6 +342,13 @@ pub trait ProductHandler: Send {
     /// Most units written per file, and per call of [`Self::tick`].
     fn max_outputs(&self) -> usize;
 
+    /// Largest unit the handler writes, in octets; 0 when no unit is larger than the file it
+    /// comes from (the stage's file limit). The stage declares the larger of the two on its output
+    /// port (task 229).
+    fn max_unit(&self) -> usize {
+        0
+    }
+
     /// The performance profile of the station, given once when the stage is built, before
     /// [`Self::max_outputs`] is read.
     fn set_profile(&mut self, _profile: ProfileId) {}

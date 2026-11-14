@@ -27,6 +27,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-019](ADR-019-weather-bulletin-triage.md) | Weather text bulletins classified and kept by retention tier, not stored wholesale | Proposed — confirm with tasks 216 and 212 |
 | [ADR-020](ADR-020-rice-decoder-reimplementation.md) | Rice decompression (CCSDS 121.0) reimplemented in Rust instead of libaec | Accepted |
 | [ADR-021](ADR-021-image-storage-tiers-and-reduced-fidelity-archival.md) | Image storage tiers: received, display, lossless compaction and opt-in reduced-fidelity archival | Accepted |
+| [ADR-022](ADR-022-file-unit-bound.md) | A separate 32 MiB bound for file units and a byte budget on the product store queue | Accepted |
 
 ## How to create an ADR
 

@@ -211,6 +211,12 @@ impl StageFactory for FileReconstructionFactory {
         // A packet closes its own file, the file it supersedes, the file evicted for it, and the
         // files the timeout closes (at most every open one); then each handler's tick.
         let ticks: usize = handlers.iter().flatten().map(|h| h.max_outputs()).sum();
+        // The largest unit really emitted: a file, or a product a handler makes from one.
+        let max_unit = handlers
+            .iter()
+            .flatten()
+            .map(|h| h.max_unit())
+            .fold(max_file_octets, usize::max);
         let max_outputs = (max_open + 3) * per_file + ticks;
         // Packets per publication when units carry no time.
         let fallback = 1_000;
@@ -228,7 +234,7 @@ impl StageFactory for FileReconstructionFactory {
                 output: Some(PortSpec {
                     kind: DataKind::Products,
                     attributes: PortAttributes::default(),
-                    max_unit: max_file_octets,
+                    max_unit,
                 }),
                 max_outputs_per_input: max_outputs,
             },

@@ -11,8 +11,14 @@ use std::time::Instant;
 
 use crate::iq::{Cf32, IqBlock};
 
-/// Largest bound of any unit, in elements or bytes (16 MiB): a stage that declares more is refused.
+/// Largest bound of any unit but a file unit, in elements or bytes (16 MiB): a stage that declares
+/// more is refused.
 pub const MAX_UNIT_BOUND: usize = 16 << 20;
+/// Largest bound of a file unit, in bytes (32 MiB, ADR-022): the uncompressed size of the largest
+/// image of the broadcasts handled (5 424 × 5 424 samples of 8 bits) plus its encoding overhead, so
+/// every such image fits whatever its content. File units are allocated at the exact size of their
+/// product, so the bound costs nothing for small ones.
+pub const MAX_FILE_UNIT_BOUND: usize = 32 << 20;
 /// Longest name of a file unit, in bytes.
 pub const MAX_FILE_NAME_BYTES: usize = 255;
 /// Longest product type of a file unit, in bytes.
@@ -28,7 +34,7 @@ pub enum UnitError {
         /// Bound of the unit.
         bound: usize,
     },
-    /// A bound of 0 or above [`MAX_UNIT_BOUND`].
+    /// A bound of 0 or above [`MAX_UNIT_BOUND`] ([`MAX_FILE_UNIT_BOUND`] for a file unit).
     InvalidBound(usize),
     /// A file name or type that is empty, too long, or has characters outside letters, digits,
     /// `.`, `_`, `-` (no path separator can reach the product sink).
@@ -50,7 +56,11 @@ impl fmt::Display for UnitError {
 impl std::error::Error for UnitError {}
 
 fn check_bound(bound: usize) -> Result<usize, UnitError> {
-    if bound == 0 || bound > MAX_UNIT_BOUND {
+    check_bound_within(bound, MAX_UNIT_BOUND)
+}
+
+fn check_bound_within(bound: usize, max: usize) -> Result<usize, UnitError> {
+    if bound == 0 || bound > max {
         Err(UnitError::InvalidBound(bound))
     } else {
         Ok(bound)
@@ -452,13 +462,13 @@ fn valid_name(text: &str, max: usize) -> bool {
 }
 
 impl FileUnit {
-    /// An empty file of at most `bound` bytes.
+    /// An empty file of at most `bound` bytes (at most [`MAX_FILE_UNIT_BOUND`]), allocated now.
     ///
     /// # Errors
     ///
     /// `InvalidBound`.
     pub fn with_bound(bound: usize) -> Result<Self, UnitError> {
-        let bound = check_bound(bound)?;
+        let bound = check_bound_within(bound, MAX_FILE_UNIT_BOUND)?;
         Ok(Self {
             header: UnitHeader::default(),
             name: String::with_capacity(MAX_FILE_NAME_BYTES),
@@ -673,6 +683,28 @@ impl Unit {
 mod tests {
     use super::*;
     use crate::{BlockPool, Cs16};
+
+    #[test]
+    fn file_units_have_their_own_larger_bound_and_the_others_keep_theirs() {
+        // ADR-022: 32 MiB for file units, 16 MiB for every other unit.
+        assert!(FileUnit::with_bound(MAX_FILE_UNIT_BOUND).is_ok());
+        assert_eq!(
+            FileUnit::with_bound(MAX_FILE_UNIT_BOUND + 1).err(),
+            Some(UnitError::InvalidBound(MAX_FILE_UNIT_BOUND + 1))
+        );
+        assert_eq!(
+            FileUnit::with_bound(0).err(),
+            Some(UnitError::InvalidBound(0))
+        );
+        for bound in [MAX_UNIT_BOUND + 1, MAX_FILE_UNIT_BOUND] {
+            assert!(ComplexUnit::with_bound(bound).is_err());
+            assert!(RealUnit::with_bound(bound).is_err());
+            assert!(SoftBitsUnit::with_bound(bound).is_err());
+            assert!(BitsUnit::with_bound(bound).is_err());
+            assert!(FrameUnit::with_bound(bound).is_err());
+            assert!(PacketUnit::with_bound(bound).is_err());
+        }
+    }
 
     #[test]
     fn bounds_are_enforced_without_growing() {
