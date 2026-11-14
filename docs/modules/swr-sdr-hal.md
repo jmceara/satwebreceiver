@@ -29,9 +29,9 @@ below; task 036 defined the [device contract](#device-contract); task 046 added 
 [simulated driver](#simulated-driver) and the [contract suite](#contract-suite); task 039 added
 [capability detection](#capability-detection) and the validation every device of the registry goes
 through; task 041 added the [Airspy driver](#airspy-driver); task 065 added the
-[IQ file source](#iq-file-source). The simulated, Airspy and file drivers are `Available` in a build
-with their feature; the other native drivers (tasks 040, 043, 161) are
-`Not Implemented` with their feature. Every driver reports `Unsupported` in a build without its
+[IQ file source](#iq-file-source); task 040 added the [RTL-SDR driver](#rtl-sdr-driver). The
+simulated, Airspy, RTL-SDR and file drivers are `Available` in a build with their feature; the other
+native drivers (tasks 043, 161) are `Not Implemented` with their feature. Every driver reports `Unsupported` in a build without its
 feature.
 
 ## Layout
@@ -49,6 +49,8 @@ feature.
 | `drivers/<name>/ffi.rs` or `ffi/` | private | `extern` declarations and the real implementation of the seam. The **only** place for `unsafe` | driver task |
 | `drivers/<name>/mock.rs` | private, `#[cfg(test)]` | Mock implementation of the seam | driver task |
 | `drivers/airspy/` | private | [Airspy driver](#airspy-driver): `mod.rs` (Discovery, Connect, open units, error mapping, entry point), `library.rs` (seam), `ffi.rs` (feature only), `mock.rs` and `tests.rs` (tests only), `model.rs`, `capabilities.rs`, `device.rs`, `stream.rs` | 041 |
+| `drivers/rtlsdr/` | private | [RTL-SDR driver](#rtl-sdr-driver): the same files as the Airspy driver | 040 |
+| `drivers/ring.rs` | private | The bounded single-producer, single-consumer ring of pool blocks between a library callback and its reader, shared by the Airspy and RTL-SDR drivers | 041, moved here by 040 |
 | `drivers/simulated/` | private; control re-exported as `simulated` | [Simulated driver](#simulated-driver): `mod.rs` (bench, Discovery, Connect), `device.rs`, `stream.rs` (reader, pacing), `generator.rs`, `profiles.rs`, `faults.rs` | 046 |
 | `testing/` | public, feature `test-support` | [Contract suite](#contract-suite) shared by every driver: `contract_suite.rs` (046); `negative_cases.rs`, the [negative cases](#negative-cases) generated from the declared capabilities (039) | 046, 039 |
 
@@ -111,7 +113,7 @@ State of a driver (`DriverEntry::state`), which says nothing about connected dev
 
 Each driver module gives the registry exactly one item, `ENTRY_POINT: Option<DriverEntryPoint>`
 (Discovery and Connect of its devices), built with `DriverEntryPoint::new(discover, connect)` in
-`contract/`. Enumeration across drivers is done by the device manager ([swr-device.md](swr-device.md), task 037), the only caller of Discovery. Today the simulated driver and, with its feature, the Airspy driver provide one.
+`contract/`. Enumeration across drivers is done by the device manager ([swr-device.md](swr-device.md), task 037), the only caller of Discovery. Today the simulated driver, the file source and, with their features, the Airspy and RTL-SDR drivers provide one.
 
 ## FFI isolation rules
 
@@ -539,9 +541,38 @@ thread safety of the library, error table and real-hardware record:
 - **Firmware limitations.** `Identity::firmware_limitations` lists the library functions the unit's
   firmware lacks, with the reason (today: `packing` below v1.0.0-rc6). Such a function is left out of
   the capabilities, is never called, and a command that uses it is `Unsupported` with its key.
-- **Stream.** `stream.rs`: callback, `BlockPool` blocks in a bounded ring, `AirspyReader`; two loss
-  counters (`ReportedByLibrary`, `DetectedByDriver`); a library that stops on its own ends the reader
-  with `Disconnected` (probe of `airspy_is_streaming`, revoked before stop and close).
+- **Stream.** `stream.rs`: callback, `BlockPool` blocks in the shared ring (`drivers/ring.rs`),
+  `AirspyReader`; two loss counters (`ReportedByLibrary`, `DetectedByDriver`); a library that stops on
+  its own ends the reader with `Disconnected` (probe of `airspy_is_streaming`, revoked before stop and
+  close).
+
+## RTL-SDR driver
+
+Task 040. `src/drivers/rtlsdr/`, feature `driver-rtlsdr`, over librtlsdr in its RTL-SDR Blog variant
+(release V1.4.0). Library facts and variant, thread safety, error table and real-hardware record:
+[../hardware/rtl-sdr.md](../hardware/rtl-sdr.md).
+
+- **Seam.** `library.rs`: `RtlLibrary` (count, strings by index, open) and `RtlUnit` (the calls on an
+  open unit, `start_rx` with a `TransferSink`, `stop_rx`, `is_streaming`, a `StreamProbe`); library
+  values as `LibCode`, failures as `LibError { call, code }`. `ffi.rs` implements it over the library
+  (the only `unsafe` of the driver) and owns the stream thread `swr-rtlsdr-rx`, which runs the blocking
+  `rtlsdr_read_async`; `mock.rs` scripts unit replies, failures, unplugging with index shifts, units
+  held elsewhere (Linux and Windows forms) and a stream thread.
+- **Driver.** `Driver<L>` lists units by index with their USB strings (Discovery opens no unit for
+  streaming), keeps the units open in this process with their index and serial, and resolves a
+  descriptor to an index by serial (the index breaks ties; the path `rtlsdr:<index>` is not stable).
+  Connect opens, checks the serial again, reads the tuner, gain table and EEPROM Bias-T flag, switches
+  the Bias-T, the RTL2832 AGC and the test mode off and the gain to the lowest of the table; any failure
+  closes the unit first.
+- **Model.** `model.rs`: the descriptor shows what the unit reports (manufacturer, product, tuner); no
+  unit is named an RTL-SDR Blog V3, which reports the same as other R820T boards.
+- **Capabilities.** `capabilities.rs`: built from the tuner, the gain table and the EEPROM flag, and
+  from the sampling input (`direct_sampling` setting): `Device::capabilities_for` gives the
+  capabilities of the input a Configure asks for, and a change of input raises the revision. Sample
+  rates as the library's two resampler ranges; the applied rate is the library's.
+- **Stream.** `stream.rs`: callback, `BlockPool` blocks in the shared ring, `RtlReader`; the driver's
+  loss counter (`DetectedByDriver`) and the library side as `NotObservable`; a read loop that ends on
+  its own ends the reader with `Disconnected`.
 
 ## Contract suite
 
@@ -587,7 +618,9 @@ each undeclared format), as setters and as Configure. Each case states the error
 and asserts `report.passed()`; the suite does not change. Entries today
 (`tests/contract_simulated.rs`): the simulated driver in both profiles, unpaced and real time; the
 Airspy driver against its mock library, a recognized and an unrecognized unit (unit tests of
-`drivers/airspy/tests.rs`), and on real hardware (`tests/hw_airspy.rs`). Each
+`drivers/airspy/tests.rs`), and on real hardware (`tests/hw_airspy.rs`); the RTL-SDR driver against
+its mock library with an R820T, an E4000 and a tunerless unit (`drivers/rtlsdr/tests.rs`), and on real
+hardware (`tests/hw_rtlsdr.rs`). Each
 native driver task adds its entry as a real-hardware test (`hw_` prefix, `#[ignore]`,
 [testing.md](../development/testing.md#hardware-two-levels)); task 065 adds the IQ file source.
 `tests/contract_broken_stub.rs` runs the suite against a deliberately broken driver and asserts
@@ -636,7 +669,7 @@ out, the broken-stub test still runs):
 - registry: every known driver listed once, in order; identifiers round-trip and name their feature;
   Airspy and Airspy Mini share one driver; only the simulated driver has no native library; a
   driver without its feature is `Unsupported` and still listed; a compiled driver is `Available`
-  only with an entry point (the simulated and Airspy drivers), `Not Implemented` otherwise; the state table;
+  only with an entry point (the simulated, Airspy, RTL-SDR and file drivers), `Not Implemented` otherwise; the state table;
   unknown identifiers;
 - errors: codes listed, valid and namespaced; class of every kind; conversion keeps code, class and
   message, and puts context only in the detail; stream errors map to device kinds;
@@ -693,9 +726,27 @@ out, the broken-stub test still runs):
   it `Unsupported` and never called, loss counters at each rate the unit lists. With the feature
   (`ffi.rs`): structure layout, the callback path (typed slices, refusal, panic and bad transfers
   without unwinding), code mapping and a call to the installed library; level 2 in `tests/hw_airspy.rs`;
+- RTL-SDR driver (task 040, `drivers/rtlsdr/tests.rs` against the mock; built without the feature
+  too): Discovery by strings without opening units, open and held units reported, an empty list;
+  Connect call sequence (Bias-T, RTL2832 AGC and test mode off, lowest gain), resolution by serial after
+  the indices moved and by index between equal serials, error mapping (busy here, held elsewhere on
+  Linux and Windows, an open unit whose strings cannot be read, not found, failures closing a half-open
+  unit); Configure order, refusals reaching no library call, failure forgetting the applied set; the
+  sampling input changing the range and the revision; gain and AGC call sequences; the one bandwidth
+  setting; offset tuning only off the R82xx tuners; a Bias-T forced by the EEPROM; a tunerless unit;
+  the applied sample rate; the stream path (order across partial reads, wake-up, full ring with the
+  driver counter and the not-observable library side, buffers longer than a block); stop, reader drop
+  and device drop; unplugging while streaming and a control call reporting the unit gone; a callback
+  fault; a failed start; well-formed capabilities for each tuner; the contract suite for the three
+  units. `capabilities.rs`, `model.rs` unit tests. With the feature (`ffi.rs`): sample layout, the
+  callback path (pairs to the sink, refusal, panic, odd and null buffers, stop, all without unwinding),
+  value mapping, string bounding and a call to the installed library; level 2 in `tests/hw_rtlsdr.rs`;
+- `drivers/ring.rs`: blocks in order, a full ring refusing, blocks returned to the pool, a buffer longer
+  than a block refused;
 - `tests/structure.rs`: FFI-only items outside `drivers/<name>/ffi`, `unsafe` without `// SAFETY:`
   (with a test of the checker itself), dependencies limited to `swr-core`, features matching the
   registry.
 
 Timing checks use generous tolerances and the unpaced mode wherever possible, for slow ARM64
-runners. Level 2 tests come with each driver: `tests/hw_airspy.rs` (tasks 041 and 042, both models).
+runners. Level 2 tests come with each driver: `tests/hw_airspy.rs` (tasks 041 and 042, both models),
+`tests/hw_rtlsdr.rs` (task 040).

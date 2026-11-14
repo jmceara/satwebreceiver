@@ -72,8 +72,11 @@ clean release build about 4 s, binary 126,976 bytes; dev binary 141,824 bytes. A
   A driver feature that links a native library needs that library on the build machine
   ([linking policy](../modules/swr-sdr-hal.md#linking-policy)): `driver-airspy` links libairspy
   (`libairspy-dev` on Linux; on Windows the official build named by `SWR_AIRSPY_LIB_DIR`, with its
-  directory on `PATH` to run the binary or the tests). The run scripts install it on request
-  ([setup.md](setup.md)); versions and sources: [../hardware/airspy.md](../hardware/airspy.md#library).
+  directory on `PATH` to run the binary or the tests); `driver-rtlsdr` links librtlsdr, the RTL-SDR
+  Blog library (on Linux built from its release tag, see the device document; on Windows the release's
+  build named by `SWR_RTLSDR_LIB_DIR`, with its directory on `PATH`). The run scripts install them on
+  request where they can ([setup.md](setup.md)); versions and sources:
+  [../hardware/airspy.md](../hardware/airspy.md#library), [../hardware/rtl-sdr.md](../hardware/rtl-sdr.md#library).
 
 ## Targets
 

@@ -80,6 +80,15 @@ $NativeLibraries = [ordered]@{
         Files    = @('airspy.lib', 'airspy.dll')
         Variable = 'SWR_AIRSPY_LIB_DIR'
     }
+    'driver-rtlsdr' = @{
+        Name     = 'rtlsdr'
+        Label    = 'librtlsdr V1.4.0 (RTL-SDR Blog Windows build, github.com/rtlsdrblog/rtl-sdr-blog release V1.4.0)'
+        Url      = 'https://github.com/rtlsdrblog/rtl-sdr-blog/releases/download/V1.4.0/Release.zip'
+        Sha256   = '7EF33F1304647F65E5E0FDE43637A73D54F076E91E651A3CECC4F55A17FD9815'
+        Folder   = 'x64'
+        Files    = @('rtlsdr.lib', 'rtlsdr.dll')
+        Variable = 'SWR_RTLSDR_LIB_DIR'
+    }
 }
 # -------------------------------------------------------------------------------------------------
 

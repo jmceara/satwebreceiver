@@ -105,6 +105,34 @@ jobs:
           Get-ChildItem -LiteralPath (Join-Path $work 'airspy_host_tools_win32_x86_x64_v1_0_10/x64') -File | Copy-Item -Destination $dir
           "SWR_AIRSPY_LIB_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           $dir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      # librtlsdr: the RTL-SDR Blog library (docs/hardware/rtl-sdr.md#library). Linux has no
+      # package of it: the release tag is built and installed, its commit checked; Windows uses the
+      # release's own build, pinned by SHA-256.
+      - name: Install librtlsdr (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends libusb-1.0-0-dev cmake
+          git clone --quiet --depth 1 --branch V1.4.0 https://github.com/rtlsdrblog/rtl-sdr-blog.git "$RUNNER_TEMP/rtl-sdr-blog"
+          test "$(git -C "$RUNNER_TEMP/rtl-sdr-blog" rev-parse HEAD)" = aed0ea19f3a273370a13c9009b96313c75d54c7b
+          cmake -S "$RUNNER_TEMP/rtl-sdr-blog" -B "$RUNNER_TEMP/rtl-sdr-blog/build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/rtl-sdr-blog/build" --parallel
+          sudo cmake --install "$RUNNER_TEMP/rtl-sdr-blog/build"
+          sudo ldconfig
+      - name: Install librtlsdr (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'rtlsdr-download'
+          $dir = Join-Path $env:RUNNER_TEMP 'rtlsdr'
+          New-Item -ItemType Directory -Force -Path $work, $dir | Out-Null
+          $archive = Join-Path $work 'rtlsdr.zip'
+          Invoke-WebRequest -Uri 'https://github.com/rtlsdrblog/rtl-sdr-blog/releases/download/V1.4.0/Release.zip' -OutFile $archive
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          if ($hash -ne '7EF33F1304647F65E5E0FDE43637A73D54F076E91E651A3CECC4F55A17FD9815') { throw "librtlsdr archive SHA-256 mismatch: $hash" }
+          Expand-Archive -LiteralPath $archive -DestinationPath $work
+          Get-ChildItem -LiteralPath (Join-Path $work 'x64') -File | Copy-Item -Destination $dir
+          "SWR_RTLSDR_LIB_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - run: cargo clippy -p swr-sdr-hal -p satwebreceiver --all-targets --all-features --locked -- -D warnings
       - run: cargo test -p swr-sdr-hal --all-features --locked
       # And with no driver at all, which stays a valid build.
