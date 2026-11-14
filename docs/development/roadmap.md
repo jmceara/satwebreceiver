@@ -14,8 +14,8 @@ had no batch of their own; they are listed under "Additional batches" in their p
 `L166`–`L185` are the post-1.0 epics of Phase 16. Batches `L186`–`L192` were added by decision of the
 project owner (friendly configuration without JSON input, SDR device detection screen, pass
 prediction and pass scheduling); their tasks are numbered 203–209, outside the "batch + 10" rule
-because tasks 196–202 already used those numbers. Batches `L193`–`L197` (tasks 211–215, weather
-bulletin triage, [ADR-019](../architecture/decisions/ADR-019-weather-bulletin-triage.md)) were added
+because tasks 196–202 already used those numbers. Batches `L193`–`L197` (tasks 216 and 212–215, weather
+bulletin triage; the first is 216 because 211 was already used, [ADR-019](../architecture/decisions/ADR-019-weather-bulletin-triage.md)) were added
 by decision of the project owner.
 
 Model categories: **E** economy, **I** intermediate, **A** advanced; each task names the Claude model

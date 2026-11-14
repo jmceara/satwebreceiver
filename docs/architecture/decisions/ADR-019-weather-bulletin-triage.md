@@ -1,6 +1,6 @@
 # ADR-019 — Weather text bulletins are classified and kept by policy, not stored wholesale
 
-- **Status:** Proposed — confirm with task 211 (parser verified on the real bulletins) and task 212
+- **Status:** Proposed — confirm with task 216 (parser verified on the real bulletins) and task 212
 - **Date:** 2026-11-14 (proposal studied from the captures of tasks 077 and 200)
 
 ## Context
@@ -34,7 +34,7 @@ bulletins (Environment Canada warnings, Australian and New Zealand TAFs) do not 
 ## Decision
 
 - **Classify every text bulletin** with a parser of the WMO heading, the AWIPS identifier, UGC and
-  VTEC (task 211), recording what it could not parse instead of guessing.
+  VTEC (task 216), recording what it could not parse instead of guessing.
 - **Keep bulletins by retention tier**, decided per bulletin by rules (task 212):
   **A** — alerts (VTEC) and anything matching a watch area, kept until expiry plus a configurable
   number of days; **B** — products the operator chose to follow, kept a configurable number of days;
@@ -60,7 +60,7 @@ bulletins (Environment Canada warnings, Australian and New Zealand TAFs) do not 
 - Geographic reference data (NWS zones and counties, a place-name table) enters the repository with its
   license assessed under `docs/compliance/licensing.md`.
 - Alerts on bulletin content are post-1.0 (task 215 depends on 186); classification and retention
-  (211, 212) do not depend on it.
+  (216, 212) do not depend on it.
 - The decision stays Proposed until the parser has been verified on the real bulletins; rules about
   quantities (default retention days, storage budget) are settings, not fixed by this ADR.
 
