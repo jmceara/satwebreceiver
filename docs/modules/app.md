@@ -71,10 +71,11 @@ Task 168. What the composition root injects into the pipeline instances
 `crates/app/src/products.rs`. The product sink of an instance (`StoreSink`, one per build, from
 `sink_factory`) hands every product to the product store ([swr-storage.md](swr-storage.md#product-store)),
 started with a queue of `productQueueCapacity` products. A product unit waits for its record, the next unit
-(type `product-record`, name `<product>.record`); a file with no handler (type `lrit-<kind>`) has none and gets
+(type `product-record`, name `<product>.record`); a file delivered as received (type `lrit-<kind>`: a file of a kind with no handler, or the
+original of an image file, which the image handler forwards beside the image, task 085) has none and gets
 a record built by the sink (`format`, `product`, `type`, `status`, `size`). Every record gains `plugin`,
 `satellite` (when the instance has one) and `received` (UTC, RFC 3339), which only the composition root knows.
-`plugins.goesHritStoreLritFiles` off: the files with no handler (`lrit-<kind>`) and the files delivered raw with their header metadata (`unhandled-<kind>`, task 169; the record that follows one is dropped with it) are counted (`skipped`) and not stored.
+`plugins.goesHritStoreLritFiles` off: the files delivered as received (`lrit-<kind>`, the original image files included; the images themselves are always stored) and the files delivered raw with their header metadata (`unhandled-<kind>`, task 169; the record that follows one is dropped with it) are counted (`skipped`) and not stored.
 
 The sink runs on the last execution unit of the pipeline and never touches the disk. When the store refuses
 (its queue is full because the disk is slow or failing), the sink keeps at most two products and then refuses

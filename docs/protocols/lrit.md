@@ -126,9 +126,28 @@ octet is implementation only (open item O9; the document is internally inconsist
 |---|---|---|---|
 | LRIT-SEG-01 | A large image is sent as several files ("segments"); each carries the full header set with a type 128 record | S4 `lrit.h`, `goesproc` | implementation only |
 | LRIT-SEG-02 | `image_identifier` is shared by the segments of one image; `segment_number` orders them; `max_segment` is the count (bounds the image); `segment_start_line` places the segment in the full image of `max_column` × `max_line` pixels | S4 | implementation only |
-| LRIT-SEG-03 | An image is complete when every `segment_number` in 0…`max_segment`−1 (or 1…`max_segment`; the base is an [open item](#divergences-and-open-items) O10) has arrived; incomplete images are flushed after a timeout chosen by task 085, never silently completed | S4 `goesproc` joins segments by key until complete or flushed | implementation only |
+| LRIT-SEG-03 | An image is complete when every `segment_number` in 0…`max_segment`−1 (base 0, LRIT-IMG-01) has arrived; incomplete images are closed after a timeout (task 085: 15 minutes of stream time without a segment, [module](../modules/swr-plugin-goes-hrit.md#image-processing)), never silently completed | S4 `goesproc` joins segments by key until complete or flushed | implementation only |
 | LRIT-SEG-04 | Within a file, pixels are line by line, left to right, top to bottom, `bits_per_pixel` bits each, MSB first, no gaps; the first pixel is (1,1) | S1 §4.2.3.1 | confirmed |
 | LRIT-SEG-05 | Missing lines of a segment (lost packets) can be synthesized only as an explicit option; the data are marked as filled, not as received | S4 `goeslrit`, S5 `fill_missing` | implementation only (project policy: option, off by default) |
+
+## Image products
+
+Task 085. What an image file says about the image it belongs to, as the image handler reads it. Checked on
+the 196 image files of the 40-minute capture of 2026-11-14 (task 200: 190 ABI files of GOES-19 and GOES-18,
+6 NWS images) and on the image sets made from it; goesproc (S4) is the implementation reference.
+
+| Id | Rule | Source | Status |
+|---|---|---|---|
+| LRIT-IMG-01 | `segment_number` starts at 0: the segments of an image are 0…`max_segment`−1 (resolves O10) | recording of task 200 (every full disk: 0–15 of 16) | implementation only (observed) |
+| LRIT-IMG-02 | Segments of one image do not all have the same number of lines (GOES-18 full disk: 15 × 169 and one of 177); each is placed by its `segment_start_line` (SEG-02), not by its number; they arrive in any order | recording of task 200 | implementation only (observed) |
+| LRIT-IMG-03 | The ancillary text (type 6) of an ABI image is a list of `key = value` pairs separated by `;`: `Time of frame start`, `Satellite` (`G19`), `Instrument`, `Channel`, `Imaging Mode`, `Region`, `Resolution`, `Segmented`, then projection parameters; unknown keys are ignored | S4 `handler_goesr.cc`; recording of task 200 | implementation only |
+| LRIT-IMG-04 | Region: `Full Disk` is the full disk (`FD`); `Mesoscale` is a mesoscale sector whose number is only in the product field of the file name (`CMIPM1` → `M1`, `CMIPM2` → `M2`). Any other value is kept as it is | S4 | implementation only (FD, M1, M2 observed) |
+| LRIT-IMG-05 | Channel: the integer of the `Channel` pair (1–16); when it is not a number, the `C<nn>` of the mode-and-channel field of the file name (`M6C13`) | S4 | implementation only |
+| LRIT-IMG-06 | Product: the third `-` field of the annotation (file name) without its region suffix `F`, `M1` or `M2` (`OR_ABI-L2-CMIPF-M6C13_G19_…` → `CMIP`) | S4 | implementation only (only `CMIP` observed) |
+| LRIT-IMG-07 | Satellite of ABI imagery: NOAA `product_id` 16–19 are GOES-16 to GOES-19 (CLS-02); the `Satellite` pair agrees. GOES-18 images relayed in the GOES-19 stream carry `product_id` 18 | S4; recording of task 200 | implementation only; confirmed for 18 and 19 |
+| LRIT-IMG-08 | Image time: `Time of frame start`, UTC, `YYYY-MM-DDTHH:MM:SS.sZ`; it equals the start time (`s…`) of the file name. The time stamp record (type 5) is the transmission time, not the image time | S4 (goesproc names images by it); recording of task 200 | implementation only |
+| LRIT-IMG-09 | Largest image of the broadcast: 5 424 × 5 424 samples of 8 bits (GOES-19 full disk at 2 km, every channel, channel 2 included); GOES-18 full disk 2 712 × 2 712; mesoscale 2 000 × 2 000 (channel 2) and 500 × 500; NWS images 1 728 × 1 100. Every ABI and NWS image has 8 bits per pixel | recording of task 200 | implementation only (observed) |
+| LRIT-IMG-10 | goesproc applies a fixed mapping to every GOES-R image it writes: runs of 255 at both ends of each line become 0 (`Image::fillSides`, the space outside the disk); otherwise the pixels it writes are the transmitted ones. SatWebReceiver keeps the transmitted values; the mapping is enhancement (Phase 10) | S4 `image.cc`; image sets of task 200 (goesproc PNG = transmitted pixels after this mapping, 4 images) | implementation only (verified) |
 
 ## Compression
 
@@ -187,7 +206,7 @@ format is not in this table.
 | D6 | Navigation scaling fields sign | signed (S1) | unsigned in S4 | signed | 083, 085 |
 | O8 | Header type 130 (header structure record) layout | not obtained | skipped by S4 | keep as unknown record | 083 |
 | O9 | Time-stamp record: leading octet before the 6 octets of time | S1 Table 4-8 gives 7 octets and `header_length` 10; appendix B.4 describes 6 octets with the preamble not transmitted | S4 reads 7 octets | parse the leading octet as a preamble and read days/ms after it; verify on a recording | 083 |
-| O10 | First `segment_number` value (0 or 1) | not obtained | S4 | determine on the recordings of task 077 | 085 |
+| O10 | First `segment_number` value (0 or 1) | not obtained | S4 | **resolved by task 085**: 0, observed on every segmented image of the capture of task 200 (LRIT-IMG-01) | — |
 | O11 | Meaning of the `flags` bits of the Rice record (S2 Table 19 was not legible in the copy obtained) | S2 Table 19 | libaec `szip` flags in S4: 1 allow K13, 2 chip, 4 entropy coding, 8 LSB, 16 MSB, 32 nearest-neighbour preprocessing, 128 raw; libaec applies only 16 (MSB) and 32 (preprocessing); defaults 49 | the libaec mapping (task 202): 32 → unit-delay preprocessing, 16 → most significant octet first, the other bits ignored; bit-exact with Goestools on the 34 reference files of task 200 (flags 177). The official table is still not recovered | 202 |
 | O12 | Complete list of `product_id`, `product_sub_id` and `parameter` values | NOAA GOES-R product documentation not obtained | partial in S4 | per-satellite profile data (task 167); the parser reports unknown values, it does not drop the file | 167, 085, 169 |
 

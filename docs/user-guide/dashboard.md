@@ -71,7 +71,8 @@ one the satellite, pipeline and state describe.
 The counters are the sum of every pipeline: the backend does not publish per-instance counters yet, and the
 block says so when more than one instance exists. A value no pipeline provides is shown as "—", never as
 zero. The last reception is the time (UTC) at which the last product was stored on disk; it is "—" until
-a product was stored. "Images received" stays "—" while no image handler exists. With the GOES HRIT pipeline
+a product was stored. "Images received" counts the images the pipeline delivered, complete or incomplete;
+it is "—" for a pipeline without an image handler. With the GOES HRIT pipeline
 the block also lists the signal level, the carrier offset and the channel error rate, each marked as an
 estimate, the frames decoded, the octets Reed-Solomon corrected, the EMWIN products, the files stored as
 received and the products stored ([GOES HRIT reception](goes-hrit-reception.md)). A link opens the Pipeline

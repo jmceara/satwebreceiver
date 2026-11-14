@@ -24,6 +24,7 @@ use crate::error_correction::{self, CorrectionReport, ErrorCorrectionFactory};
 use crate::file_reconstruction::{self, FileReconstructionFactory, FileReport};
 use crate::frame_decoding::{self, FrameDecodingFactory, FrameReport};
 use crate::frame_sync::{self, FrameSyncFactory, SyncReport};
+use crate::image::{ImageHandler, ImageLimits, ImageReport};
 use crate::lrit::ProductKind;
 use crate::packet_reconstruction::{self, PacketReconstructionFactory, PacketReport};
 use crate::protocol::{HritCoding, HritSignal};
@@ -39,11 +40,9 @@ pub const VERSION: Version = Version::new(0, 1, 0);
 /// Key of the plugin parameter that keeps the LRIT files no handler processed.
 pub const STORE_LRIT_FILES: &str = "store_lrit_files";
 
-/// What the plugin does today. A product kind without a handler (images: task 085) is not a
-/// capability: its LRIT files are stored, Rice-compressed images decompressed (task 202). DCS files
-/// and the kinds the classification does not name are delivered raw with their header metadata
-/// (`unhandled-<kind>`), which is not a capability either.
-pub const CAPABILITIES: [&str; 10] = [
+/// What the plugin does today. DCS files and the kinds the classification does not name are
+/// delivered raw with their header metadata (`unhandled-<kind>`), which is not a capability.
+pub const CAPABILITIES: [&str; 11] = [
     "demodulation",
     "frame-synchronization",
     "error-correction",
@@ -54,12 +53,13 @@ pub const CAPABILITIES: [&str; 10] = [
     "text-messages",
     "incomplete-file-recovery",
     "rice-decompression",
+    "image-products",
 ];
 
 /// Product types the pipeline delivers: the EMWIN products, the text messages and their
-/// renditions, the files of the kinds delivered raw with their header metadata, the LRIT files of
-/// the kinds without a handler, and the metadata record of each product.
-pub const OUTPUT_FORMATS: [&str; 11] = [
+/// renditions, the images (task 085), the files of the kinds delivered raw with their header
+/// metadata, the original image files, and the metadata record of each product.
+pub const OUTPUT_FORMATS: [&str; 14] = [
     "emwin-text",
     "emwin-graphic",
     "emwin-unknown",
@@ -67,6 +67,9 @@ pub const OUTPUT_FORMATS: [&str; 11] = [
     "text-gts",
     "text-admin",
     "text-rendition",
+    "image-abi",
+    "image-nws",
+    "image-other",
     "unhandled-dcs",
     "unhandled-other",
     "lrit-image",
@@ -252,9 +255,10 @@ impl Plugin for GoesHritPlugin {
             description: Some(
                 "Receives the HRIT/EMWIN broadcast of the GOES-R series: demodulation, frame \
                  synchronization, error correction, virtual channels, packets and LRIT/HRIT \
-                 files. EMWIN products and text messages are extracted; Rice-compressed image \
-                 files are decompressed and stored as LRIT files (no image products yet); DCS \
-                 files are stored as received."
+                 files. EMWIN products, text messages and images are extracted: images are \
+                 assembled from their segments (Rice-compressed ones decompressed) and \
+                 delivered as lossless PNG at the bit depth transmitted, incomplete ones filled \
+                 and marked; DCS files are stored as received."
                     .to_owned(),
             ),
             protocol: Some(PROTOCOL.to_owned()),
@@ -298,6 +302,8 @@ pub struct Reports {
     pub emwin: Arc<EmwinReport>,
     /// Text messages.
     pub text: Arc<TextReport>,
+    /// Images.
+    pub images: Arc<ImageReport>,
     /// DCS files delivered raw (content format not documented).
     pub unhandled_dcs: Arc<UnhandledReport>,
     /// Files of the other kinds delivered raw (content format not documented).
@@ -317,6 +323,7 @@ impl Reports {
             files: Arc::new(FileReport::new(interval)),
             emwin: Arc::new(EmwinReport::new(interval)),
             text: Arc::new(TextReport::new(interval)),
+            images: Arc::new(ImageReport::new(interval)),
             unhandled_dcs: Arc::new(UnhandledReport::new(interval)),
             unhandled_other: Arc::new(UnhandledReport::new(interval)),
         }
@@ -325,7 +332,7 @@ impl Reports {
 
 /// The factory of every stage kind of the plugin (`goes-hrit.*`), publishing into `reports`: the
 /// six demodulator stages, frame synchronization, error correction, frame decoding, packet
-/// reconstruction and file reconstruction with the product handlers that exist (EMWIN, text, and
+/// reconstruction and file reconstruction with the product handlers that exist (EMWIN, text, images, and
 /// the raw delivery of DCS and the other kinds).
 #[must_use]
 pub fn stage_factories(reports: &Reports) -> Vec<Arc<dyn StageFactory>> {
@@ -355,6 +362,10 @@ pub fn stage_factories(reports: &Reports) -> Vec<Arc<dyn StageFactory>> {
             .with_handler(EmwinHandler::builder(
                 EmwinLimits::default(),
                 Arc::clone(&reports.emwin),
+            ))
+            .with_handler(ImageHandler::builder(
+                ImageLimits::default(),
+                Arc::clone(&reports.images),
             ))
             .with_handler(TextHandler::builder(
                 TextLimits::default(),

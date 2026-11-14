@@ -97,6 +97,7 @@ complete run gave identical soft bits, VCDUs and statistics for the four IQ sets
 | [tools/swr-iqderive.c](tools/swr-iqderive.c) | Adds seeded Gaussian noise to a recording |
 | [tools/derive.py](tools/derive.py) | Frame positions in the soft bits, the soft-bit slice, corrupted, dropped and truncated VCDU streams, virtual channel summary |
 
+| [tools/image-pixel-reference.py](tools/image-pixel-reference.py) | Task 085: the pixel reference of the image sets. Assembles the transmitted pixel matrix from goeslrit's files (missing segments as lines of 0), runs goesproc with [tools/goesproc-pixels085.conf](tools/goesproc-pixels085.conf) (PNG, no map overlay), decodes its PNG and stops unless it equals the transmitted matrix after goesproc's fixed edge mapping; writes both SHA-256 values (`output/<image>.pixels`, `output/<image>.goesproc.pixels`) and the image size into the manifests. Standard library only; run after `build-image-sets.py` |
 Checks of the replay: every 16 384-sample block reached the demodulator (10 987, 5 494, 1 832
 and 3 663 blocks); the soft-bit count is within 0.03 % of 927 000 symbols/s; every decoded frame
 has the coded sync marker at its computed position (largest distance 12 of 52 symbols).
@@ -156,3 +157,11 @@ gaps.
   [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#emwin-processing)): the 30 EMWIN files
   of `goes19-hrit-lrit-nominal` against goesproc's products, and the known VCDUs through the file stage with the
   EMWIN handler: `cargo test -p swr-plugin-goes-hrit --test emwin`.
+- Images (task 085, results in
+  [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#image-processing)): the image sets through
+  the image handler, every image compared with the pixel hashes of its manifest (the mesoscale set in every run of
+  `cargo test -p swr-plugin-goes-hrit --test image`; the full-disk sets and the peak memory with
+  `cargo test -p swr-plugin-goes-hrit --release --test image --test image_memory -- --ignored --nocapture`); the
+  40-minute capture through the frame, packet and file stages with the handler:
+  `cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored --nocapture ext_long_capture_gives`.
+  The JPEG files of the sets carry goesproc's map overlay and are not compared pixel for pixel.

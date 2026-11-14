@@ -265,10 +265,10 @@ Goestools output (task 086), with no line of code copied.
 | Transport and session PDU assembly | Reimplement in Rust | Same; adds the incomplete-file recovery as an option (SatDump's `fill_missing`). **Applied by task 083** (option `fill_missing`, off by default) | None | `swr-decoder` | 082, 083 |
 | LRIT header parsing (types 0–7, 128–132) | Reimplement in Rust | Parser of over-the-air data: safe and fuzzed. **Applied by task 083** (types 0–7 in `swr-decoder`, 128–132 in the plugin) | None | `swr-plugin-goes-hrit` (LRIT layer) | 083 |
 | Rice decompression (CCSDS 121.0) | Reimplement in Rust | Originally "integrate libaec through a native library" (BSD-2-Clause, the reference implementation), with a Rust replacement once a corpus proved bit-exact output. Task 083 could not apply it: the binding found (`libaec-sys` 0.1.3) needs CMake and bindgen (libclang) on every build machine, and there was no compressed image. **Changed and applied by task 202** ([ADR-020](../architecture/decisions/ADR-020-rice-decoder-reimplementation.md)): decoder written from CCSDS 121.0 in `swr-decoder`, the GOES parameters in the plugin; bit-exact with goeslrit on the 34 decompressed files of task 200 (190 images decompressed, no failure) | None (no library, no copied code) | `swr-decoder` (decoder), `swr-plugin-goes-hrit` (parameters, recovery) | 202 |
-| GOES-R image assembly (segments, products, regions, channels) | Reimplement in Rust | Business logic of the product model; driven by the satellite profiles (task 167) | None | `swr-plugin-goes-hrit`, `swr-image` | 085 |
-| Radiometry, LUT, gradients, false color | Reimplement in Rust | Image operations on 8/10-bit data; no OpenCV | None | `swr-image-proc` | 085 (enhancement later: M6) |
+| GOES-R image assembly (segments, products, regions, channels) | Reimplement in Rust | Business logic of the product model. **Applied by task 085** in the plugin (segment grouping is protocol-specific): region, channel, product and time from the documented header fields ([lrit.md](lrit.md#image-products)); pixel-identical to goesproc on the four images of task 200 once goesproc's fixed edge mapping is applied | None | `swr-plugin-goes-hrit` | 085 |
+| Radiometry, LUT, gradients, false color | Reimplement in Rust | Image operations on 8/10-bit data; no OpenCV. Task 085 stores the image data function verbatim and applies nothing | None | `swr-image-proc` | Phase 10 (M6) |
 | Map overlays (PROJ) | Replace with a technically superior alternative | GEOS projection is a closed formula; first implementation computes it in Rust without PROJ; PROJ (MIT) only if other projections are needed later | None | `swr-image-proc` | deferred (M6) |
-| Image writing (OpenCV) | Replace with a technically superior alternative | OpenCV is a large C++ dependency for PNG/JPEG writing; first implementation uses Rust image encoders chosen in task 085 after the dependency evaluation | Chosen crates evaluated in task 085 | `swr-image` | 085 |
+| Image writing (OpenCV) | Replace with a technically superior alternative | OpenCV is a large C++ dependency for PNG/JPEG writing. **Applied by task 085**: a grayscale PNG writer of the project (`src/png.rs`) over `miniz_oxide`, already a dependency; the `png` and `image` crates were evaluated and not adopted ([dependencies.md](../development/dependencies.md)) | `miniz_oxide` 0.9.1 (already used) | `swr-plugin-goes-hrit` | 085 |
 | ZIP extraction (EMWIN, zlib) | Reimplement in Rust | EMWIN ZIP members are small; task 084: own ZIP reader (structure, limits, CRC-32) on `miniz_oxide` for raw DEFLATE (no zlib C dependency) | `miniz_oxide` 0.9.1 (MIT OR Zlib OR Apache-2.0), [dependencies.md](../development/dependencies.md) | `swr-plugin-goes-hrit` | 084 |
 | EMWIN (QBT and HRIT EMWIN files) | Reimplement in Rust | Product logic; names per AWIPS | None | `swr-plugin-goes-hrit` | 084 |
 | NWS text and administrative messages | Reimplement in Rust | Text products and messages | None | `swr-plugin-goes-hrit` | 169 |
@@ -337,13 +337,13 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | Dry run (`goeslrit`) | Not applicable — configuration validation (028) covers it |
 | Record/forward VCDUs (`goespackets`) | Deferred — IQ recording (064) is the replay format; VCDU recording reconsidered after 086 |
 | EMWIN from the QBT stream (`goesemwin`) | Not applicable — QBT is the GOES-N EMWIN broadcast; GOES-R carries each EMWIN product as one LRIT file ([emwin.md](emwin.md), EMWIN-ID-01; task 084) |
-| GOES-R image products: segments, regions, channels (`goesproc`) | Planned — 085, 167 |
-| Image data function, LUT, gradients (`goesproc`) | Planned — 085 (basic), M6 enhancement |
-| False color composite (`goesproc`) | Planned — 085 (M3 shows it on the web) / M6 |
+| GOES-R image products: segments, regions, channels (`goesproc`) | Done — 085 (incomplete images are delivered filled and marked, where goesproc drops them) |
+| Image data function, LUT, gradients (`goesproc`) | Partly done — 085 stores the image data function verbatim; applying it, LUT and gradients: M6 |
+| False color composite (`goesproc`) | Planned — M6 (Phase 10, tasks 096–105) |
 | Crop and remap (`goesproc`) | Deferred — M6 (image enhancement) |
 | Map overlays (`goesproc`) | Deferred — M6 |
-| PNG/JPEG output, JSON side file (`goesproc`) | Planned — 085 |
-| NWS text with AWIPS names (`goesproc`) | Done — 169 (text, GTS and administrative messages; verified on synthetic files, the recording has none); NWS images are image files, task 085 |
+| PNG/JPEG output, JSON side file (`goesproc`) | Done — 085: lossless PNG at the bit depth transmitted and the product record in place of the JSON side file; no JPEG (lossy) |
+| NWS text with AWIPS names (`goesproc`) | Done — 169 (text, GTS and administrative messages; verified on synthetic files, the recording has none); NWS images are image files, task 085 (delivered as the GIF received) |
 | Administrative messages (`goesproc` `other`) | Done — 169 (`text-admin`) |
 | EMWIN products (`goesproc`) | Planned — 084 |
 | GOES-N and Himawari-8 relayed imagery (`goesproc`) | Deferred — not part of GOES-R HRIT M1 scope; revisited with the satellite profiles |
@@ -356,11 +356,11 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 
 | Product | Carried as | Handled by |
 |---|---|---|
-| ABI imagery, full disk and mesoscale regions, channels 1–16 (segmented, Rice) | LRIT image files, NOAA product ids of the satellites | Task 085 |
-| False-color composite (derived) | From two channels | Task 085 |
+| ABI imagery, full disk and mesoscale regions, channels 1–16 (segmented, Rice) | LRIT image files, NOAA product ids of the satellites | Task 085 (`image-abi`) |
+| False-color composite (derived) | From two channels | Phase 10 (tasks 096–105): composition is enhancement, out of task 085 |
 | EMWIN (text and graphics, ZIP members) | LRIT files of the EMWIN virtual channel; QBT stream | Task 084 |
 | NWS text products (AWIPS-named) | LRIT text files | Task 169 (`text-nws`) |
-| NWS images (charts) | LRIT image files of origin NWS | Task 085 (an image file, file type 0; listed under task 169 before task 083 fixed the classification) |
+| NWS images (charts) | LRIT image files of origin NWS | Task 085 (`image-nws`, the GIF data field as received; an image file, file type 0, listed under task 169 before task 083 fixed the classification) |
 | Administrative messages (plain text) | LRIT text files | Task 169 (`text-admin`); GTS messages: `text-gts` |
 | DCS data | LRIT DCS files (header type 132) | Decoding deferred (post-M1); task 169 delivers the files raw as `unhandled-dcs`, `Not Implemented` |
 | GOES-N / Himawari-8 relayed images | LRIT image files | Deferred |

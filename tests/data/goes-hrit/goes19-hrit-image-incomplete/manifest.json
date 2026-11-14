@@ -10,7 +10,9 @@
     "procedure": "the segments of goes19-hrit-image-fulldisk without *_005.lrit and *_006.lrit; goesproc -c tools/goesproc-capture200.conf -m lrit (tools/build-image-sets.py)",
     "tools": [
       "tools/build-image-sets.py",
-      "tools/goesproc-capture200.conf"
+      "tools/goesproc-capture200.conf",
+      "tools/image-pixel-reference.py",
+      "tools/goesproc-pixels085.conf"
     ]
   },
   "redistribution": "CC-BY-4.0",
@@ -111,6 +113,23 @@
       "min": 0,
       "max": 0,
       "reference_value": 0
+    },
+    {
+      "path": "output/GOES19_FD_CH13_20261114T170020Z.pixels",
+      "kind": "exact",
+      "sha256": "7c3b0db6e5a0879df1507c3549b0706c7b9b20d7d47e5353eb7d4b9c64021cec"
+    },
+    {
+      "metric": "image_columns",
+      "kind": "bounds",
+      "min": 5424,
+      "max": 5424
+    },
+    {
+      "metric": "image_lines",
+      "kind": "bounds",
+      "min": 5424,
+      "max": 5424
     }
   ],
   "reference": {

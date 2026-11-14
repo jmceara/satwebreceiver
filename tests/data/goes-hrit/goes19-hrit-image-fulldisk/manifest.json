@@ -10,7 +10,9 @@
     "procedure": "goeslrit --all --out lrit vcdu-capture.raw; goesproc -c tools/goesproc-capture200.conf -m lrit on the 16 segments (tools/build-image-sets.py)",
     "tools": [
       "tools/build-image-sets.py",
-      "tools/goesproc-capture200.conf"
+      "tools/goesproc-capture200.conf",
+      "tools/image-pixel-reference.py",
+      "tools/goesproc-pixels085.conf"
     ]
   },
   "redistribution": "CC-BY-4.0",
@@ -130,6 +132,28 @@
       "min": 1,
       "max": 1,
       "reference_value": 1
+    },
+    {
+      "path": "output/GOES19_FD_CH13_20261114T170020Z.pixels",
+      "kind": "exact",
+      "sha256": "c0dac7862e1d1f54ae2114caa0413273abd6f942cc6cff549f47aed51977fc4c"
+    },
+    {
+      "path": "output/GOES19_FD_CH13_20261114T170020Z.goesproc.pixels",
+      "kind": "exact",
+      "sha256": "c0dac7862e1d1f54ae2114caa0413273abd6f942cc6cff549f47aed51977fc4c"
+    },
+    {
+      "metric": "image_columns",
+      "kind": "bounds",
+      "min": 5424,
+      "max": 5424
+    },
+    {
+      "metric": "image_lines",
+      "kind": "bounds",
+      "min": 5424,
+      "max": 5424
     }
   ],
   "reference": {

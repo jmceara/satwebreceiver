@@ -464,7 +464,7 @@
       "instances": "Recepções da estação: cada uma indica um plugin e um pipeline, o que a alimenta (um receptor ou um arquivo IQ bruto), o satélite, os parâmetros dos estágios e se inicia com o aplicativo. Lidas na inicialização."
     },
     "plugins": {
-      "goesHritStoreLritFiles": "Armazena, como recebidos, os arquivos LRIT que nenhum tratador decodifica (imagens, DCS e outros arquivos). Desligado, eles são contados e não são gravados. Vale quando uma instância de pipeline é iniciada."
+      "goesHritStoreLritFiles": "Armazena, como recebidos, os arquivos LRIT originais das imagens (as imagens em si são sempre armazenadas, em PNG) e os arquivos que nenhum tratador decodifica (DCS e outros arquivos). Desligado, eles são contados e não são gravados. Vale quando uma instância de pipeline é iniciada."
     }
   },
   "configIssue": {

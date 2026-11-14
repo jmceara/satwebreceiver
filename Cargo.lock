@@ -1071,6 +1071,8 @@ version = "0.1.0"
 dependencies = [
  "miniz_oxide",
  "proptest",
+ "serde_json",
+ "sha2",
  "swr-core",
  "swr-decoder",
  "swr-dsp",

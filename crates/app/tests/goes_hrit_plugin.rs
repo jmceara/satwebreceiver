@@ -307,8 +307,9 @@ fn the_reference_vcdus_give_the_expected_stored_products_and_counters() {
         BTreeSet::from(["emwin-text".to_owned(), "unhandled-dcs".to_owned()])
     );
 
-    // Counters: the recorded expectations of the reference run (tasks 082–084).
-    assert_eq!(counters, [Some(44), Some(0), Some(44), None]);
+    // Counters: the recorded expectations of the reference run (tasks 082–084); the image handler
+    // (task 085) publishes images received, 0 here: the known VCDUs carry no image file.
+    assert_eq!(counters, [Some(44), Some(0), Some(44), Some(0)]);
     let status = store.status();
     assert_eq!(
         (status.written, status.rejected, status.failed_attempts),
@@ -935,8 +936,8 @@ fn ext_the_nominal_recording_gives_the_stored_products_through_the_instance_mana
     assert_eq!(known(WellKnown::DecodingErrors), Some(0));
     assert_eq!(known(WellKnown::FilesReconstructed), Some(45));
     assert_eq!(known(WellKnown::FramesSynchronized), Some(3_394));
-    // No image handler yet: the counter has no source and is absent, never zero.
-    assert_eq!(known(WellKnown::ImagesReceived), None);
+    // The image handler (task 085) counts the images delivered: the recording carries none.
+    assert_eq!(known(WellKnown::ImagesReceived), Some(0));
     let status = station.store.status();
     assert_eq!(
         (status.written, status.rejected, status.abandoned),

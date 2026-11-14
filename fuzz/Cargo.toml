@@ -18,6 +18,8 @@ libfuzzer-sys = "=0.4.13"
 swr-api = { path = "../crates/swr-api" }
 swr-config = { path = "../crates/swr-config" }
 swr-decoder = { path = "../crates/swr-decoder" }
+swr-core = { path = "../crates/swr-core" }
+swr-plugin = { path = "../crates/swr-plugin" }
 swr-plugin-goes-hrit = { path = "../crates/swr-plugin-goes-hrit" }
 serde_json = "=1.0.154"
 
@@ -80,6 +82,13 @@ bench = false
 [[bin]]
 name = "text"
 path = "fuzz_targets/text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image"
+path = "fuzz_targets/image.rs"
 test = false
 doc = false
 bench = false

@@ -8,7 +8,8 @@
 //! decoding and LRIT/HRIT file reconstruction with the product handler contract (tasks 081–083),
 //! the EMWIN handler ([`emwin`], task 084) with the shared product output ([`product`]), the text
 //! and message handler ([`text`], task 169) with the raw delivery of the kinds whose content format
-//! is not documented ([`unhandled`]), and the plugin metadata, its pipeline definition and its stage factories ([`plugin`], task 168),
+//! is not documented ([`unhandled`]), the image handler ([`image`], task 085) with its lossless PNG
+//! encoder ([`png`]), and the plugin metadata, its pipeline definition and its stage factories ([`plugin`], task 168),
 //! which the composition root registers.
 
 pub mod decompression;
@@ -18,9 +19,11 @@ pub mod error_correction;
 pub mod file_reconstruction;
 pub mod frame_decoding;
 pub mod frame_sync;
+pub mod image;
 pub mod lrit;
 pub mod packet_reconstruction;
 pub mod plugin;
+pub mod png;
 pub mod product;
 pub mod protocol;
 pub mod report;

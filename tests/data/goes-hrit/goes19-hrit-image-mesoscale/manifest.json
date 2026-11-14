@@ -10,7 +10,9 @@
     "procedure": "goeslrit --all --out lrit vcdu-capture.raw; goesproc -c tools/goesproc-capture200.conf -m lrit on the two LRIT files (tools/build-image-sets.py)",
     "tools": [
       "tools/build-image-sets.py",
-      "tools/goesproc-capture200.conf"
+      "tools/goesproc-capture200.conf",
+      "tools/image-pixel-reference.py",
+      "tools/goesproc-pixels085.conf"
     ]
   },
   "redistribution": "CC-BY-4.0",
@@ -50,6 +52,26 @@
       "min": 2,
       "max": 2,
       "reference_value": 2
+    },
+    {
+      "path": "output/GOES19_M1_CH07_20261114T165225Z.pixels",
+      "kind": "exact",
+      "sha256": "aa44ab11698f50e8147177c851a36ae45417d21e7551b1f89c56272ee5c671a5"
+    },
+    {
+      "path": "output/GOES19_M1_CH07_20261114T165225Z.goesproc.pixels",
+      "kind": "exact",
+      "sha256": "aa44ab11698f50e8147177c851a36ae45417d21e7551b1f89c56272ee5c671a5"
+    },
+    {
+      "path": "output/GOES19_M1_CH13_20261114T165225Z.pixels",
+      "kind": "exact",
+      "sha256": "8d3a55f0cb27793c991e8c8ecce17fd14d123b0f45d18714dca63053c1398dd8"
+    },
+    {
+      "path": "output/GOES19_M1_CH13_20261114T165225Z.goesproc.pixels",
+      "kind": "exact",
+      "sha256": "8d3a55f0cb27793c991e8c8ecce17fd14d123b0f45d18714dca63053c1398dd8"
     }
   ],
   "reference": {

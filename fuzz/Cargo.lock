@@ -952,7 +952,9 @@ dependencies = [
  "serde_json",
  "swr-api",
  "swr-config",
+ "swr-core",
  "swr-decoder",
+ "swr-plugin",
  "swr-plugin-goes-hrit",
 ]
 

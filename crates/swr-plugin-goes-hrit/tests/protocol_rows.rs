@@ -246,3 +246,48 @@ fn every_decompression_constant_cites_an_existing_row() {
     }
     assert_eq!(checked, 6);
 }
+
+#[test]
+fn every_image_constant_cites_an_existing_row() {
+    let document =
+        std::fs::read_to_string(crate_dir().join("../../docs/protocols/lrit.md")).unwrap();
+    let source = std::fs::read_to_string(crate_dir().join("src/image.rs")).unwrap();
+    let lines: Vec<&str> = source.lines().collect();
+    let mut checked = 0;
+    for (index, line) in lines.iter().enumerate() {
+        // Unit types, the fill value and record limits are the project's naming and rules, not
+        // protocol values.
+        if !line.starts_with("pub const ")
+            || [
+                "PRODUCT_ABI",
+                "PRODUCT_NWS_IMAGE",
+                "PRODUCT_OTHER",
+                "ORIGINAL_KIND",
+                "FILL_VALUE",
+                "MAX_RANGES",
+            ]
+            .iter()
+            .any(|name| line.contains(name))
+        {
+            continue;
+        }
+        let mut ids = Vec::new();
+        for above in lines[..index].iter().rev() {
+            let above = above.trim_start();
+            if above.starts_with("///") {
+                ids.extend(cited(above));
+            } else {
+                break;
+            }
+        }
+        assert!(!ids.is_empty(), "`{line}` cites no row");
+        for id in ids {
+            assert!(
+                document.contains(&format!("| {id} |")),
+                "`{line}` cites {id}, which is not a row of lrit.md"
+            );
+        }
+        checked += 1;
+    }
+    assert!(checked >= 12, "{checked} items checked");
+}

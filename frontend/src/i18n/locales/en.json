@@ -464,7 +464,7 @@
       "instances": "Receptions of the station: each one names a plugin and pipeline, what feeds it (a receiver or a raw IQ file), the satellite, the stage parameters and whether it starts with the application. Read at startup."
     },
     "plugins": {
-      "goesHritStoreLritFiles": "Stores, as received, the LRIT files that no handler decodes (images, DCS and other files). Off, they are counted and not written. Applies when a pipeline instance starts."
+      "goesHritStoreLritFiles": "Stores, as received, the original LRIT files of the images (the images themselves are always stored, as PNG) and the files no handler decodes (DCS and other files). Off, they are counted and not written. Applies when a pipeline instance starts."
     }
   },
   "configIssue": {

@@ -196,7 +196,8 @@ impl StageFactory for FileReconstructionFactory {
                 })?;
         let mut handlers: [Option<Box<dyn ProductHandler>>; 5] = Default::default();
         for builder in &self.handlers {
-            let handler = builder();
+            let mut handler = builder();
+            handler.set_profile(context.profile.id());
             let index = handler.kind().index();
             handlers[index] = Some(handler);
         }
@@ -208,8 +209,9 @@ impl StageFactory for FileReconstructionFactory {
             .unwrap_or(1)
             .max(1);
         // A packet closes its own file, the file it supersedes, the file evicted for it, and the
-        // files the timeout closes (at most every open one).
-        let max_outputs = (max_open + 3) * per_file;
+        // files the timeout closes (at most every open one); then each handler's tick.
+        let ticks: usize = handlers.iter().flatten().map(|h| h.max_outputs()).sum();
+        let max_outputs = (max_open + 3) * per_file + ticks;
         // Packets per publication when units carry no time.
         let fallback = 1_000;
         Ok(Box::new(FileStage {
@@ -428,6 +430,15 @@ struct FileStage {
 }
 
 impl FileStage {
+    /// Images delivered by the image handler, when one is registered.
+    fn images_received(&self) -> Option<u64> {
+        self.context
+            .handlers
+            .iter()
+            .flatten()
+            .find_map(|h| h.images_received())
+    }
+
     fn publish(&mut self) {
         self.context.status.assembly = self.assembler.counters();
         self.context.status.open_files = self.assembler.open_files() as u64;
@@ -489,6 +500,9 @@ impl Stage for FileStage {
             let context = &mut self.context;
             self.assembler
                 .tick(now, &mut |f| context.deliver(&f, output));
+            for h in self.context.handlers.iter_mut().flatten() {
+                self.context.written += h.tick(now, output) as u64;
+            }
         }
         if self.pacer.tick(time) {
             self.publish();
@@ -499,8 +513,18 @@ impl Stage for FileStage {
     fn flush(&mut self, output: &mut Output) -> Outcome {
         let context = &mut self.context;
         self.assembler.flush(&mut |f| context.deliver(&f, output));
+        let mut pending = false;
+        for h in self.context.handlers.iter_mut().flatten() {
+            self.context.written += h.flush(output) as u64;
+            pending |= h.pending();
+        }
         self.publish();
-        self.finish()
+        let outcome = self.finish();
+        // A handler still holds products the output had no room for: called again once drained.
+        if pending && outcome == Outcome::Processed {
+            return Outcome::OutputFull;
+        }
+        outcome
     }
 
     fn reset(&mut self) {
@@ -525,7 +549,11 @@ impl Stage for FileStage {
     }
 
     fn well_known(&self) -> &'static [WellKnown] {
-        &[WellKnown::FilesReconstructed]
+        if self.images_received().is_some() {
+            &[WellKnown::FilesReconstructed, WellKnown::ImagesReceived]
+        } else {
+            &[WellKnown::FilesReconstructed]
+        }
     }
 
     fn known_counters(&self, out: &mut KnownCounters) {
@@ -533,5 +561,8 @@ impl Stage for FileStage {
             WellKnown::FilesReconstructed,
             self.context.status.files_reconstructed + self.context.status.files_recovered,
         );
+        if let Some(images) = self.images_received() {
+            out.set(WellKnown::ImagesReceived, images);
+        }
     }
 }

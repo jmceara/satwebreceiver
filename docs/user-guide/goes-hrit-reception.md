@@ -72,7 +72,7 @@ Details of the screen: [Pipeline Manager](pipeline-manager.md).
 
 The **Dashboard** shows the satellite, the pipeline, the state and the counters: packets received and lost,
 decoding errors, files reconstructed, last reception, and the estimates of the demodulator (marked as
-estimates). A value with no source yet is "—": "Images received" stays "—" in this version
+estimates). "Images received" counts the images delivered, complete or not. A value with no source yet is "—"
 ([Dashboard](dashboard.md#processing)).
 
 ## 4. Where the products are
@@ -96,20 +96,22 @@ versions use to index the products.
 | `text-nws`, `text-gts`, `text-admin` | Text messages (NWS text products, GTS messages, administrative messages), **the original bytes** as received (`.raw`) |
 | `text-rendition` | The same messages decoded to plain UTF-8 text (`.txt`), ready to read; invalid octets and control characters are replaced visibly and counted in the record |
 | `unhandled-dcs`, `unhandled-other` | DCS files and files of other kinds, whose content format is not documented: **stored as received**, never decoded, with their header fields in the record |
-| `lrit-image` | Image files, **stored as received**. They are not decoded into pictures in this version |
+| `image-abi` | Satellite images (GOES-19 and the GOES-18 images it relays): one PNG per channel, region and time, named like Goestools (`GOES19_FD_CH13_20261114T170020Z.png`), with the pixel values as transmitted (no contrast or color adjustment; enhancement comes in a later version). An image with missing parts is stored too, its gaps black, and its record says `status=incomplete` and lists the missing segments and lines |
+| `image-nws` | NWS charts, the GIF file as received |
+| `lrit-image` | The original LRIT files of the images, **stored as received** (optional, see below) |
 
 Rules you can rely on: a file is complete when it appears (it is written under a hidden temporary name
 first); an existing file is never overwritten, a second product of the same name is stored as
 `name~1.ext`; nothing is deleted. Retention and cleaning do not exist yet: watch the free space on the
 Dashboard.
 
-To stop storing the LRIT files that are not decoded (images, DCS and other files), turn off **GOES HRIT: store unprocessed LRIT files** in
+To stop storing the original LRIT files of the images and the files that are not decoded (DCS and other files), turn off **GOES HRIT: store unprocessed LRIT files** in
 **Configuration**, section Plugins (`plugins.goesHritStoreLritFiles`); it applies the next time the instance
 starts.
 
 ## Not available in this version
 
-Decoded images, DCS decoding, a screen to read the messages and the list of received products in the interface, retention. The text messages are verified on synthetic files only: the reference recording holds none.
+Image enhancement and color composites, DCS decoding, a screen to see the images and read the messages and the list of received products in the interface, retention. The text messages are verified on synthetic files only: the reference recording holds none.
 The screens say `Not Implemented` where they apply.
 
 ## Related

@@ -12,6 +12,7 @@
 use std::ops::Range;
 use std::time::Duration;
 
+use swr_core::ProfileId;
 use swr_decoder::lrit::{LritError, LritHeaders, text};
 use swr_decoder::transport::{AssembledFile, MissingPart};
 use swr_plugin::Output;
@@ -329,15 +330,47 @@ pub fn recovery(file: &AssembledFile<'_>, fill_missing: bool, max_octets: usize)
 /// reconstruction stage gives it every file of that kind, complete or recovered, and the handler
 /// writes its products into the stage's output (at most `max_outputs` units per file). Files of a
 /// kind without a handler are forwarded as LRIT file units and counted as unhandled.
+///
+/// A handler that holds products across files (the image handler of task 085 joins segments) also
+/// receives the stream time ([`Self::tick`]) and the end of the stream ([`Self::flush`]); the
+/// methods added by task 085 have defaults that hold nothing, so the handlers of tasks 084 and 169
+/// are unchanged.
 pub trait ProductHandler: Send {
     /// The kind handled.
     fn kind(&self) -> ProductKind;
 
-    /// Most units written per file.
+    /// Most units written per file, and per call of [`Self::tick`].
     fn max_outputs(&self) -> usize;
+
+    /// The performance profile of the station, given once when the stage is built, before
+    /// [`Self::max_outputs`] is read.
+    fn set_profile(&mut self, _profile: ProfileId) {}
 
     /// Handles one file; returns the units written.
     fn handle(&mut self, file: &ReconstructedFile, output: &mut Output) -> usize;
+
+    /// The stream time reached `now` (once per packet that carries a time): the handler may
+    /// write what is due, at most [`Self::max_outputs`] units; returns the units written.
+    fn tick(&mut self, _now: Duration, _output: &mut Output) -> usize {
+        0
+    }
+
+    /// End of the stream: writes what the handler holds, as far as `output` has room; returns the
+    /// units written. [`Self::pending`] tells whether something is left for another call.
+    fn flush(&mut self, _output: &mut Output) -> usize {
+        0
+    }
+
+    /// Something is still held (see [`Self::flush`]).
+    fn pending(&self) -> bool {
+        false
+    }
+
+    /// Images delivered so far, for a handler that delivers images (the well-known counter
+    /// `images_received`).
+    fn images_received(&self) -> Option<u64> {
+        None
+    }
 
     /// Back to a new handler.
     fn reset(&mut self) {}
