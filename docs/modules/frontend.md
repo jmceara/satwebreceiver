@@ -471,6 +471,17 @@ through the real binary: connect, first configuration, live spectrum, the tone a
 retune, pause, phone width). The end-to-end support can write the configuration file of the server it starts
 (`test.use({ serverConfig })`). User description: [../user-guide/spectrum-waterfall.md](../user-guide/spectrum-waterfall.md).
 
+**Waterfall (task 050).** The waterfall is a card of the same screen, fed by the one spectrum subscription:
+`useSpectrumStream` takes an optional `onFrame` listener (kept in a ref, so changing it never resubscribes) that
+`AnalyzerCard` uses to push every frame into a `WaterfallHistory`. The `/waterfall` menu entry (`available`) opens the
+same page with the title Waterfall: a second page with its own subscription would be refused (one per connection).
+Component and rules: [../frontend/components.md](../frontend/components.md#waterfall-task-050). Translation keys
+`spectrum.waterfall.*`. Tests: `src/components/waterfallPlot.test.ts` (color maps, history bound and row rate,
+zoom mapping, painting), the waterfall block of `src/modules/spectrum/spectrum.test.tsx` (shared subscription,
+pause and resume, bounds, controls, both languages) and the end-to-end `e2e/spectrum.spec.ts` (the tone of the
+simulated receiver at its frequency in the image). The left margin of the plots grew from 52 to 62 px to fit the
+clock times of the time scale.
+
 ## Pipeline Manager module
 
 Task 074. `PipelineManagerPage` (`src/modules/pipeline-manager/`) takes `services` (`{ api, socket }`, the

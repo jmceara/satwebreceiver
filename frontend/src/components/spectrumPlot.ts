@@ -42,7 +42,7 @@ export interface PlotMargins {
   readonly bottom: number;
 }
 
-export const MARGINS: PlotMargins = { left: 52, right: 14, top: 10, bottom: 30 };
+export const MARGINS: PlotMargins = { left: 62, right: 14, top: 10, bottom: 30 };
 
 export interface PlotArea {
   readonly x: number;

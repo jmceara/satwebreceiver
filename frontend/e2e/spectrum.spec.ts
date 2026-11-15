@@ -109,6 +109,36 @@ test.describe('Spectrum Analyzer on the simulated receiver', () => {
     expect(Math.abs(second.toneHz - TONE_HZ)).toBeLessThan(second.spanHz / second.bins);
   });
 
+  test('draws the waterfall from the same frames, with the tone at its frequency', async ({ page }) => {
+    await page.goto('/spectrum-analyzer');
+    await expect(page.getByRole('img', { name: /Waterfall of Simulated SDR/ })).toBeVisible();
+    // Rows arrive at the row rate: wait for a few.
+    await expect(page.locator('.waterfall-readout')).toContainText(/[3-9] of 200 rows|[1-9][0-9] of 200 rows/, { timeout: 15_000 });
+    const frame = await measureFrame(page);
+    const brightest = await page.locator('.waterfall-image').evaluate((canvas: HTMLCanvasElement) => {
+      const context = canvas.getContext('2d');
+      if (context === null) return { colored: 0, column: -1, width: canvas.width };
+      const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const columns = new Float64Array(canvas.width);
+      let colored = 0;
+      for (let y = 0; y < canvas.height; y += 1) {
+        for (let x = 0; x < canvas.width; x += 1) {
+          const i = (y * canvas.width + x) * 4;
+          // The first color of the map is dark blue-violet; level shows as green and red.
+          const level = (data[i + 1] ?? 0) + (data[i] ?? 0);
+          columns[x] = (columns[x] ?? 0) + level;
+          if (level > 200) colored += 1;
+        }
+      }
+      let best = 0;
+      for (let x = 1; x < columns.length; x += 1) if ((columns[x] ?? 0) > (columns[best] ?? 0)) best = x;
+      return { colored, column: best, width: canvas.width };
+    });
+    expect(brightest.colored).toBeGreaterThan(50);
+    const expected = ((frame.toneHz - (frame.centerHz - frame.spanHz / 2)) / frame.spanHz) * brightest.width;
+    expect(Math.abs(brightest.column - expected)).toBeLessThan(brightest.width * 0.03);
+  });
+
   test('pauses and resumes', async ({ page }) => {
     await page.goto('/spectrum-analyzer');
     await expect(page.getByRole('img', { name: /Spectrum of Simulated SDR/ })).toBeVisible();

@@ -3,7 +3,7 @@
 The **Spectrum Analyzer** (menu *Reception*) draws the spectrum of the signal a receiver is getting, live: the
 strength of the signal (vertical axis, in dBFS) at each frequency (horizontal axis, in MHz). Use it to see whether
 the receiver hears anything, to tune to a signal and to check that the gain is not too high. The waterfall, the
-history of the spectrum, comes with a later version.
+history of the spectrum, is below the plot (see [The waterfall](#the-waterfall)).
 
 If a receiver is **simulated**, the screen says *Simulated: demonstration data* above the plot. A simulated
 receiver is for trying the station without hardware; its signals are not real.
@@ -56,6 +56,29 @@ floor) and the picture decoded from it is worse. Lower the gain until the warnin
 well below it. This is an **estimate** made from the spectrum: the receiver does not report its overload, so a
 strong signal that is really there can raise the warning without any overload, and a broadband overload can be
 missed.
+
+## The waterfall
+
+Below the plot, the **Waterfall** shows the history of the spectrum. Each row is one moment, **the newest at the top**;
+older rows move down. The horizontal axis is the same frequency scale as the plot above (when the zoom is 1x the two
+line up) and the labels on the left are the **clock times** of the rows. The color of a point is its level: the
+weakest levels have the first color of the map and the strongest the last. A steady signal is a vertical line; a
+signal that comes and goes is a dashed line; a signal that drifts is a slanted line.
+
+| Control | What it does |
+|---|---|
+| **Color map** | Classic (blue to red), Viridis, Heat or Grayscale. |
+| **Lowest level** and **Highest level** | The levels at the first and the last color. Raise the lowest level until the noise floor turns dark, and lower the highest level until weak signals show. The highest is always at least 10 dB above the lowest. |
+| **Frequency zoom** and **Zoom position** | Enlarge part of the band (2x, 4x or 8x) and move it with the position slider. It enlarges the rows already received: it does not ask the receiver for more detail, and the plot above keeps the whole band. |
+| **Time zoom** | Show the whole history or only the newest 100, 50 or 25 rows, stretched to fill the picture. |
+| **Rows per second** | How often a row is added. It cannot be more than the *Update rate* of the spectrum. A lower rate shows a longer time in the same picture. |
+| **History kept** | How many rows are kept (100 to 1000). The oldest are discarded. Lowering it discards rows at once. |
+| **Clear history** | Empties the waterfall. |
+
+**Pause** freezes both the plot and the waterfall and **keeps the history**; **Resume** continues the waterfall
+with new rows at the top, next to the last row before the pause (nothing is made up for the time that passed; the clock times show the gap). Retuning the receiver does not clear
+the waterfall: rows received at another center stay at their own frequencies. The waterfall is drawn on this
+screen only; it is not recorded to a file. The Waterfall menu entry opens this same screen.
 
 ## When something is wrong
 

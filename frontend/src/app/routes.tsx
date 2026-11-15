@@ -39,6 +39,8 @@ function ConfigurationRoute() {
   );
 }
 
+const WATERFALL_VIEW = 'waterfall';
+
 /** The delivered screen of a module, by registry id; a module absent here shows the `Not Implemented` page. */
 const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   dashboard: () => <DashboardPage />,
@@ -47,6 +49,8 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'plugin-manager': () => <PluginManagerPage />,
   'pipeline-manager': () => <PipelineManagerPage />,
   'spectrum-analyzer': () => <SpectrumPage />,
+  // The waterfall is fed by the same single subscription: it shares the screen of the analyzer.
+  waterfall: () => <SpectrumPage title={WATERFALL_VIEW} />,
 };
 
 function moduleRoute(module: ModuleEntry): RouteObject {

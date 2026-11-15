@@ -68,7 +68,8 @@ function usePageVisible(): boolean {
  * The spectrum frames of a device. Frames are kept in a ref (only the latest is drawn) and the
  * readout is refreshed twice a second, so the interface does not render once per frame. The
  * subscription exists only while `active` and the page is visible: pausing, or hiding the tab,
- * releases it and the server stops sending. The last frame stays in the ref. The caller keys the component by device, so a frame
+ * releases it and the server stops sending. The last frame stays in the ref. `onFrame` sees every
+ * frame received (the single subscription of the connection feeds the spectrum and the waterfall). The caller keys the component by device, so a frame
  * never outlives the device it came from.
  */
 export function useSpectrumStream(
@@ -76,8 +77,14 @@ export function useSpectrumStream(
   device: string | null,
   active: boolean,
   maxFps?: number,
+  onFrame?: (frame: SpectrumFrame) => void,
 ): SpectrumStream {
   const frameRef = useRef<SpectrumFrame | null>(null);
+  // The listener of every frame (the waterfall keeps them); a ref, so changing it never resubscribes.
+  const listener = useRef(onFrame);
+  useEffect(() => {
+    listener.current = onFrame;
+  });
   const [readout, setReadout] = useState<SpectrumReadout>(IDLE);
   const visible = usePageVisible();
   const subscribed = device !== null && active && visible;
@@ -113,6 +120,7 @@ export function useSpectrumStream(
     const stop = socket.subscribeSpectrum(subscription, {
       onFrame: (frame) => {
         frameRef.current = frame;
+        listener.current?.(frame);
         lastFrame = frame;
         received += 1;
         dropped += frame.dropped;

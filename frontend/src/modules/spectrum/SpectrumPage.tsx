@@ -52,12 +52,19 @@ function DeviceSection({ services, device }: { readonly services: SpectrumServic
  * the station detected; with none it says so (nothing is drawn for demonstration, and a simulated
  * device is always labeled as such).
  */
-export function SpectrumPage({ services = APPLICATION_SERVICES }: { readonly services?: SpectrumServices }) {
+export function SpectrumPage({
+  services = APPLICATION_SERVICES,
+  title = 'spectrum',
+}: {
+  readonly services?: SpectrumServices;
+  /** The menu entry that opened the page: the spectrum and the waterfall share one screen (one subscription). */
+  readonly title?: 'spectrum' | 'waterfall';
+}) {
   const { t } = useI18n();
   const devices = useSdrDevices(services);
   const [chosen, setChosen] = useState<string | null>(null);
 
-  const header = <PageHeader title={t('modules.spectrumAnalyzer')} subtitle={t('spectrum.intro')} />;
+  const header = <PageHeader title={t(title === 'waterfall' ? 'modules.waterfall' : 'modules.spectrumAnalyzer')} subtitle={t('spectrum.intro')} />;
   if (devices.status !== 'ready') {
     return (
       <>

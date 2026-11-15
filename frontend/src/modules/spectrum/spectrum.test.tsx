@@ -458,6 +458,84 @@ describe('the first configuration', () => {
   });
 });
 
+describe('the waterfall', () => {
+  const bins = [10, 20, 30, 40];
+
+  async function rendered(language?: 'en' | 'pt-BR') {
+    const h = harness();
+    renderPage(h, language);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    return h;
+  }
+
+  it('shares the one subscription of the spectrum and keeps a bounded history of its frames', async () => {
+    const h = await rendered();
+    expect(await screen.findByRole('img', { name: /Waterfall of Simulated receiver/ })).toBeInTheDocument();
+    expect(h.spectrum).toHaveLength(1);
+    // Frames 200 ms apart at 5 rows per second: every one becomes a row; frames in between do not.
+    for (let i = 0; i < 6; i += 1) sendFrame(h, { bins, captureMicros: 1_700_000_000_000_000 + i * 100_000 });
+    expect(await screen.findByText('3 of 200 rows')).toBeInTheDocument();
+    expect(h.spectrum).toHaveLength(1);
+  });
+
+  it('keeps the history while paused and continues it on resume; clearing empties it', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    sendFrame(h, { bins, captureMicros: 1_700_000_000_000_000 });
+    expect(await screen.findByText('1 of 200 rows')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Pause' }));
+    expect(screen.getByText(/Paused: the history is kept/)).toBeInTheDocument();
+    expect(screen.getByText('1 of 200 rows')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Resume' }));
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(2);
+    });
+    sendFrame(h, { bins, captureMicros: 1_700_000_001_000_000 });
+    expect(await screen.findByText('2 of 200 rows')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear history' }));
+    expect(screen.getByText('0 of 200 rows')).toBeInTheDocument();
+  });
+
+  it('bounds the rows per second by the spectrum rate and the history by the choice', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    const rate = await screen.findByLabelText('Rows per second');
+    const options = within(rate).getAllByRole('option').map((option) => Number(option.getAttribute('value')));
+    expect(Math.max(...options)).toBeLessThanOrEqual(SPECTRUM.config.framesPerSecond);
+    await user.selectOptions(screen.getByLabelText('History kept'), '100');
+    expect(await screen.findByText('0 of 100 rows')).toBeInTheDocument();
+    sendFrame(h, { bins, captureMicros: 1_700_000_000_000_000 });
+    expect(await screen.findByText('1 of 100 rows')).toBeInTheDocument();
+  });
+
+  it('offers the color map, the level range with a valid order, the zoom and the time zoom', async () => {
+    const user = userEvent.setup();
+    await rendered();
+    await user.selectOptions(await screen.findByLabelText('Color map'), 'grayscale');
+    expect(screen.getByLabelText('Color map')).toHaveValue('grayscale');
+    await user.selectOptions(screen.getByLabelText('Highest level (last color)'), '-90');
+    // The lowest level was -100: the range is kept at least 10 dB wide.
+    expect(screen.getByLabelText('Lowest level (first color)')).toHaveValue('-100');
+    await user.selectOptions(screen.getByLabelText('Lowest level (first color)'), '-60');
+    expect(screen.getByLabelText('Highest level (last color)')).toHaveValue('-50');
+    const position = screen.getByLabelText('Zoom position');
+    expect(position).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText('Frequency zoom'), '4');
+    expect(position).toBeEnabled();
+    await user.selectOptions(screen.getByLabelText('Time zoom'), '50');
+    expect(screen.getByLabelText('Time zoom')).toHaveValue('50');
+  });
+
+  it('shows the waterfall in Brazilian Portuguese', async () => {
+    await rendered('pt-BR');
+    expect(await screen.findByRole('img', { name: /Cascata de Simulated receiver/ })).toBeInTheDocument();
+    expect(screen.getByLabelText('Mapa de cores')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Limpar histórico' })).toBeInTheDocument();
+  });
+});
+
 describe('languages and accessibility', () => {
   it('has a translation of every text in both languages', () => {
     const english = [...CATALOGS.en.keys()].filter((key) => key.startsWith('spectrum.'));

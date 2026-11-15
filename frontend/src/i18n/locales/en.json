@@ -1116,6 +1116,36 @@
       "referenceHelp": "The level at the top of the plot.",
       "range": "Range",
       "sharedNote": "The FFT size, window and update rate belong to the receiver and apply to every screen that shows its spectrum; they are kept until the station restarts. Pausing and the display scale affect only this screen."
+    },
+    "waterfall": {
+      "title": "Waterfall",
+      "live": "Each row is one spectrum frame, newest at the top. Colors show the level between the two limits chosen below.",
+      "paused": "Paused: the history is kept and no new rows arrive. Resume to continue it.",
+      "label": "Waterfall of {device}",
+      "clear": "Clear history",
+      "rows": "History",
+      "rowsOf": "{rows} of {limit} rows",
+      "colorMap": "Color map",
+      "maps": {
+        "classic": "Classic (blue to red)",
+        "viridis": "Viridis",
+        "heat": "Heat",
+        "grayscale": "Grayscale"
+      },
+      "minLevel": "Lowest level (first color)",
+      "maxLevel": "Highest level (last color)",
+      "levelHelp": "Levels at or below the lowest are drawn in the first color, at or above the highest in the last.",
+      "zoom": "Frequency zoom",
+      "zoomHelp": "Enlarges part of the rows already received; the spectrum above keeps the whole span.",
+      "zoomFactor": "{factor}x",
+      "position": "Zoom position",
+      "timeZoom": "Time zoom",
+      "timeAll": "The whole history",
+      "timeRows": "{rows} rows",
+      "rowRate": "Rows per second",
+      "rowRateHelp": "Never more than the spectrum update rate.",
+      "history": "History kept",
+      "historyHelp": "The oldest rows are discarded beyond this."
     }
   }
 }

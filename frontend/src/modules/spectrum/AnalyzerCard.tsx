@@ -3,6 +3,8 @@
 import { Pause, Play } from 'lucide-react';
 import { useCallback, useState } from 'react';
 
+import { WaterfallHistory } from '../../components/waterfallPlot';
+
 import { presentApiError } from '../../api/present';
 import type { SdrDevice, SdrDeviceStatus, SpectrumConfig, SpectrumInfo } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
@@ -29,6 +31,7 @@ import { acceptsFrequency } from './firstConfig';
 import type { SpectrumServices } from './services';
 import { useCommand } from './useCommand';
 import { useSpectrumStream, type StreamState } from './useSpectrumStream';
+import { WaterfallCard } from './WaterfallCard';
 
 const REFERENCE_CHOICES = [20, 10, 0, -10, -20, -30, -40, -50, -60].filter(
   (value) => value >= REFERENCE_LIMITS.min && value <= REFERENCE_LIMITS.max,
@@ -74,7 +77,11 @@ export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCar
 
   const [paused, setPaused] = useState(false);
   const [scale, setScale] = useState<PowerScale>(DEFAULT_SCALE);
-  const { frameRef, readout } = useSpectrumStream(socket, device.id, !paused);
+  // The one subscription of the connection feeds the spectrum (latest frame) and the waterfall (every frame).
+  const [history] = useState(() => new WaterfallHistory());
+  const { frameRef, readout } = useSpectrumStream(socket, device.id, !paused, undefined, (frame) => {
+    history.push(frame);
+  });
 
   const loadInfo = useCallback((signal: AbortSignal) => api.getSpectrum(device.id, { signal }), [api, device.id]);
   const info = useRequest(loadInfo);
@@ -195,6 +202,14 @@ export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCar
           )}
         </CardBody>
       </Card>
+
+      <WaterfallCard
+        history={history}
+        spectrumRate={spectrum?.config.framesPerSecond ?? null}
+        paused={paused}
+        fallbackWindow={fallbackWindow}
+        deviceName={device.model ?? device.id}
+      />
 
       <Card>
         <CardHeader title={t('spectrum.controls.title')} />

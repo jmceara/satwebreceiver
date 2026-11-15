@@ -93,7 +93,7 @@ charts scroll inside their own card.
 ## Extensions required by this project
 
 These do not exist in the reference and will be defined, with tokens only, in the corresponding
-batch: waterfall color scale, the peak and average trace colors, and signal level meter. Each one is recorded
+batch: the peak and average trace colors, and signal level meter. Each one is recorded
 here when created.
 
 ### Spectrum and signal tokens
@@ -113,3 +113,13 @@ themes follow without a second declaration (the canvas reads the resolved value)
 | `--signal-clip` | `--acc-error` | Text of a level close to full scale |
 
 The peak, average and marker traces of tasks 051–053 add their own tokens here.
+
+### Waterfall color maps
+
+The waterfall encodes a level by a color, so its maps are a data palette, the same in the light and dark themes
+(they are not surface colors and have no tokens): `classic` (dark blue, blue, cyan, yellow, red), `viridis`
+(violet, blue, teal, green, yellow; the default), `heat` (black, dark red, orange, yellow, white) and `grayscale`.
+Each is 256 steps interpolated between five stops (two for grayscale), defined in
+`src/components/waterfallPlot.ts`. The map is never the only carrier of a reading: the lowest and highest level
+are shown in text in the controls, and the time and frequency scales are labeled. The scales and the plot
+border reuse the `--spectrum-*` tokens.

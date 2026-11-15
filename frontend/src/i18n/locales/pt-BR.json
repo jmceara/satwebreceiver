@@ -1116,6 +1116,36 @@
       "referenceHelp": "O nível no topo do gráfico.",
       "range": "Faixa",
       "sharedNote": "O tamanho da FFT, a janela e a taxa de atualização pertencem ao receptor e valem para toda tela que mostra o seu espectro; são mantidos até a estação reiniciar. Pausar e a escala de exibição afetam só esta tela."
+    },
+    "waterfall": {
+      "title": "Cascata",
+      "live": "Cada linha é um quadro do espectro, o mais recente no topo. As cores mostram o nível entre os dois limites escolhidos abaixo.",
+      "paused": "Pausado: o histórico é mantido e nenhuma linha nova chega. Retome para continuá-lo.",
+      "label": "Cascata de {device}",
+      "clear": "Limpar histórico",
+      "rows": "Histórico",
+      "rowsOf": "{rows} de {limit} linhas",
+      "colorMap": "Mapa de cores",
+      "maps": {
+        "classic": "Clássico (azul a vermelho)",
+        "viridis": "Viridis",
+        "heat": "Calor",
+        "grayscale": "Tons de cinza"
+      },
+      "minLevel": "Nível mais baixo (primeira cor)",
+      "maxLevel": "Nível mais alto (última cor)",
+      "levelHelp": "Níveis iguais ou abaixo do mais baixo usam a primeira cor; iguais ou acima do mais alto, a última.",
+      "zoom": "Zoom em frequência",
+      "zoomHelp": "Amplia parte das linhas já recebidas; o espectro acima mantém toda a largura.",
+      "zoomFactor": "{factor}x",
+      "position": "Posição do zoom",
+      "timeZoom": "Zoom no tempo",
+      "timeAll": "Todo o histórico",
+      "timeRows": "{rows} linhas",
+      "rowRate": "Linhas por segundo",
+      "rowRateHelp": "Nunca mais que a taxa de atualização do espectro.",
+      "history": "Histórico mantido",
+      "historyHelp": "As linhas mais antigas são descartadas além deste limite."
     }
   }
 }

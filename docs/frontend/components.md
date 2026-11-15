@@ -244,9 +244,35 @@ number formatter come from the caller.
 - **Signal states are never color alone**: the possible-overload warning is a badge and an alert with text, and the
   peak level is also written in the readout.
 
+### Waterfall (task 050)
+
+`WaterfallCanvas` (`src/components/WaterfallCanvas.tsx`; history, color maps and painting in `waterfallPlot.ts`) shows
+the history of the spectrum frames: one row per frame, newest at the top.
+
+- **History.** `WaterfallHistory` is a ring of fixed capacity (100, 200, 500 or 1000 rows, 200 by default) that
+  keeps the quantized bins of each frame (one byte per bin) with its center, span, scale and capture time, so memory
+  is bounded by the capacity times the bins of a row. It takes a row only when `1 / rows per second` has passed
+  since the last (the rate is bounded by the spectrum rate), and reuses the array of the row it evicts. Frames
+  reach it through the listener of `useSpectrumStream`: the connection allows one spectrum subscription, so the
+  spectrum and the waterfall share it, and **pause** (which releases the subscription) pauses both and keeps the
+  rows.
+- **Painting.** The image is repainted from the history when the history, the range, the color map, the zoom, the
+  size or the theme change (not on a timer), into one `ImageData` that is reused; each pixel column takes the bin of
+  its row under its frequency, so rows received at another center or span stay at their frequencies. This is a
+  deliberate difference from scrolling an image buffer: the range, color map and zoom apply to the rows already
+  received.
+- **Scales.** The plot area has the margins of the spectrum, so the frequency scale lines up with it (at zoom 1 the
+  spectrum above and the waterfall show the same window). The time scale labels rows with the clock time of their
+  capture. Frequency zoom (1, 2, 4 or 8 times, with a position control) and time zoom (the whole history, or the newest
+  100, 50 or 25 rows) are client-side over the bins received; the spectrum plot keeps the whole span.
+- **Level range and color maps.** The lowest and highest levels (every 10 dB between -140 and 0 dBFS, at least
+  10 dB apart) bound the colors; four maps are offered: classic, viridis, heat and grayscale
+  ([design-system.md](design-system.md#waterfall-color-maps)).
+- **Honesty.** The row rate and history are display settings of this screen; nothing here simulates data.
+
 ## New components (no equivalent in the reference)
 
-Spectrum chart (delivered, above), waterfall, signal meter, image viewer with zoom and pan, image comparator, and
+Spectrum chart and waterfall (delivered, above), signal meter, image viewer with zoom and pan, image comparator, and
 pointing indicator. They are designed in the corresponding batches, with tokens only, and recorded
 on this page.
 

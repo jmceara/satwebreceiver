@@ -15,8 +15,12 @@ itself (needs a field the device status does not have yet).
 
 ## Waterfall
 
-Visual history of the spectrum; frequency scale; time scale; zoom; dynamic range adjustment; pause;
-markers; update configuration.
+Delivered by task 050: the visual history of the spectrum frames on the Spectrum Analyzer screen (the `/waterfall`
+entry opens the same screen), bounded to 100 to 1000 rows; frequency scale aligned with the spectrum and time scale with
+clock times; frequency zoom and time zoom over the rows received; dynamic range (lowest and highest level) and four
+color maps; pause that keeps the history; rows per second never above the spectrum rate. Pending: markers (053);
+recording of the waterfall to files (out of scope); a request for a narrower span from the server (the zoom is
+client-side).
 
 ## Performance
 
