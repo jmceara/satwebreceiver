@@ -12,6 +12,7 @@
 //! ([`transport`], [`lrit`]) (tasks 081–083); lossless Rice decoding of CCSDS 121.0 ([`rice`],
 //! task 202).
 
+mod acs;
 pub mod code;
 pub mod correction;
 mod error;
