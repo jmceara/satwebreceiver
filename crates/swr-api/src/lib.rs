@@ -69,13 +69,15 @@ pub use system::{
 };
 pub use ws::{
     BINARY_FORMAT_VERSION, BINARY_FORMAT_VERSION_1, BINARY_FORMAT_VERSION_2, BINARY_HEADER_LEN,
-    BinaryHeader, ChannelRegistry, ChannelSpec, ClientMessage, DEFAULT_WIDTH, DecodedSpectrum,
+    BinaryHeader, CONSTELLATION_CHANNEL, CONSTELLATION_FULL_SCALE, CONSTELLATION_INTERVAL,
+    CONSTELLATION_MAX_MESSAGE_BYTES, CONSTELLATION_MAX_POINTS, ChannelRegistry, ChannelSpec,
+    ClientMessage, ConstellationFrame, ConstellationSource, DEFAULT_WIDTH, DecodedSpectrum,
     DropPolicy, FLAG_DISCONTINUITY, FLAG_QUALITY, FieldProblem, FrameError, Hub, MAX_ID_CHARS,
     MAX_WIDTH, MIN_WIDTH, MONITOR_CHANNEL, PIPELINES_CHANNEL, Rejected, SDR_DEVICES_CHANNEL,
     SDR_STATUS_CHANNEL, SPECTRUM_CHANNEL, SPECTRUM_FRAME_KIND, SPECTRUM_HEADER_LEN,
     SPECTRUM_HEADER_LEN_1, SPECTRUM_HEADER_LEN_2, SYSTEM_STATUS_CHANNEL, SpectrumParams,
-    SpectrumStats, WS_ERROR_CODES, WS_PATH, WsError, WsStats, decode_message, encode_payload,
-    is_valid_channel_name, parse_client_message, parse_params, stride_for,
+    SpectrumStats, WS_ERROR_CODES, WS_PATH, WsError, WsStats, decode_message, encode_constellation,
+    encode_payload, is_valid_channel_name, parse_client_message, parse_params, stride_for,
 };
 
 use swr_core::{ModuleDescriptor, StandardState};

@@ -192,6 +192,30 @@ test.describe('Spectrum Analyzer on the simulated receiver', () => {
     await expect(values).toBeHidden();
   });
 
+  test('shows the constellation panel empty while no pipeline runs, and the server offers its channel', async ({ page }) => {
+    await page.goto('/spectrum-analyzer');
+    await expect(page.getByRole('heading', { name: 'Constellation' })).toBeVisible();
+    await expect(page.getByText('No pipeline running')).toBeVisible();
+    // The channel exists and accepts a subscription; with no pipeline nothing is sent.
+    const answer = await page.evaluate(
+      () =>
+        new Promise<unknown>((resolve, reject) => {
+          const ws = new WebSocket(`ws://${location.host}/api/v1/ws`);
+          ws.onopen = () => {
+            ws.send(JSON.stringify({ type: 'subscribe', id: 'c', channel: 'pipelines.constellation' }));
+          };
+          ws.onmessage = (event) => {
+            ws.close();
+            resolve(JSON.parse(String(event.data)));
+          };
+          ws.onerror = () => {
+            reject(new Error('websocket error'));
+          };
+        }),
+    );
+    expect(answer).toEqual({ type: 'subscribed', id: 'c', channel: 'pipelines.constellation' });
+  });
+
   test('places markers by click, jumps to the tone, and reads the frequency and level', async ({ page }) => {
     await page.goto('/spectrum-analyzer');
     await expect(page.getByRole('img', { name: /Spectrum of Simulated SDR/ })).toBeVisible();

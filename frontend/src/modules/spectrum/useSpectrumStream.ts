@@ -56,7 +56,7 @@ export interface SpectrumStream {
 }
 
 /** Whether the page is in front: a hidden tab stops asking for frames. */
-function usePageVisible(): boolean {
+export function usePageVisible(): boolean {
   const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
   useEffect(() => {
     const onChange = () => {

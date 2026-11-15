@@ -589,6 +589,7 @@ refused (`api.ws_unknown_channel`). Channel names are a stable contract.
 | Channel | Data | Rate | Drop policy |
 |---|---|---|---|
 | `monitor.snapshot` | The monitoring snapshot ([Monitoring](#monitoring)) | After each sample of the monitor, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
+| `pipelines.constellation` | `{"instance", "time", "locked", "merDb", "count", "points"}`: the symbols of the running GOES HRIT demodulator (task 228); `points` is Base64 of `count` interleaved `i`, `q` pairs as `i8`, normalized by the symbol amplitude `A` with `±127` for `±2A` (at most 1 024 points); `merDb` calculated, `null` while unlocked. With no pipeline, one message with `instance: null` and `count: 0` | Every 200 ms while at least one client is subscribed, and only when the frame changed; nothing is asked of the demodulator and nothing is sent without a subscriber | `Latest`, snapshot on subscription |
 | `pipelines.state` | The pipeline instances ([Pipelines](#pipelines)) | After each change of an instance and each state transition, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `sdr.devices` | `{"event": "devicesChanged", "detected", "removed", ...}` and the device list ([SDR devices](#sdr-devices)) | After each change of the list, of a device state or of the owning pipeline, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `sdr.status` | `{"event": "statusChanged", "devices": [...]}`: the status of every owned device ([SDR device control](#sdr-device-control)) | After each snapshot of an owned device and each change of a device, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
@@ -644,6 +645,7 @@ makes them configurable.
 | Wait for the client's close frame | 2 s | The connection is dropped. When the read fails after our close frame (input refused unread, as for a message over the limit), the socket is still held until this timeout: dropping it with unread input resets the connection, and on Windows the reset discards the close frame before the client reads it (task 201) |
 | Wait for the clients at shutdown | 5 s | The connections are dropped; a warning is logged |
 | Period of `system.status` | 5 s | — |
+| `pipelines.constellation` | one message per 200 ms, 1 024 points, under 3 KiB a message | Points beyond 1 024 are not sent; coordinates beyond `±2A` are clipped |
 
 An *invalid message* is a message that is not a valid request: not JSON or not an object, a missing or
 bad field, an unknown `type`, an unknown or malformed channel, or a binary frame. A valid request that
@@ -765,7 +767,11 @@ Codes without a status are sent in `error` messages of the WebSocket, not in HTT
   dropped and counted and it is closed by the write timeout; an abrupt close releases the client; the
   keep-alive timeout closes a silent connection while a client that answers stays; shutdown closes every
   client with 1001 and does not wait forever for one that ignores the close; a state-like channel gives
-  a slow client the newest value; the messages match the shared samples.
+  a slow client the newest value; the messages match the shared samples; `pipelines.constellation`
+  (task 228) asks nothing of its source without a subscriber, sends one message per 200 ms at most,
+  each under 3 KiB with 1 024 points, says once that no pipeline runs and stops asking after the
+  unsubscription; units encode Base64 per RFC 4648, quantize to `±2A` and keep a full frame under the
+  limit.
 - **Units** of the WebSocket (`src/ws/`): validation of every field, sizes and nesting; channel names;
   the queue (order, `Latest` replacement, `DropOldest` displacement, capacity never exceeded, counters,
   `dropped` reported once, a push before the wait is not lost); the hub (routing, snapshot, limits,

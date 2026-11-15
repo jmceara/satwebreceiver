@@ -158,6 +158,25 @@ not yet measured is `None`.
 Spectrum-based SNR and signal quality are task 055; the level and the carrier offset are monitoring
 measurements ([Plugin and pipeline](#plugin-and-pipeline)).
 
+**Constellation (task 228).** The cell also holds a `SymbolSnapshot` ([swr-core](swr-core.md#symbol-snapshot)),
+reached with `Telemetry::constellation()`. The `soft_symbols` stage offers it each complex input unit
+before quantization (one call; no port, no stage, no change to the pipeline graph, ADR-017 unchanged): a
+copy of at most 1 024 symbols is made only after a reader's request and at most every 200 ms, never
+blocking or allocating. `Telemetry::clear` forgets the frame. The reader is the composition root
+(`crates/app/src/constellation.rs`): on each poll it takes the frame and asks for the next one, while a
+GOES HRIT pipeline exists. From a frame it computes, for BPSK, the amplitude `A` (mean `|re|`), the points
+normalized by `A`, the lock state (carrier and timing both locked) and, only while locked, the
+**modulation error ratio** `MER = 10·log10(Σ|ideal|² / Σ|point − ideal|²)` with each point decided to
+`±A` on the real axis. MER is published as the measurement `pipeline.mer_db` (dB, provenance
+`calculated`, with history; unavailable without a pipeline, without a recent frame (3 s) or while
+unlocked) and with the frame on the `pipelines.constellation` channel
+([swr-api](swr-api.md#channels)). The monitor polls once per sample of its fast group and the channel
+every 200 ms while a client is subscribed; both share the newest frame. On the nominal reference
+recording: 150 frames, MER median 3.1 dB against an Es/N0 of 2.94 dB estimated from the soft symbols by
+moments (the recording is a low-SNR one), the two clusters overlapping but distinct (in-phase density near
+±1 about 3.5 times the density near 0), soft symbols bit-exact with a chain without the view, and the
+same processing time (15.0 s and 15.1 s).
+
 ## Validation with the reference recordings
 
 `crates/app/tests/goes_hrit_demodulation.rs` (external data, `#[ignore]`; [testing.md](../development/testing.md)):
@@ -952,6 +971,7 @@ monitoring side (`crates/app/src/goes_hrit.rs`), only while a pipeline of the pl
 | `pipeline.files_unhandled` | `FileReport`, sum of `unhandled` (no handler; none since task 085), plus the files of the two `UnhandledReport` cells (DCS and other kinds delivered raw) | measured |
 | `pipeline.emwin_products` | `EmwinReport`, sum of `products` | measured |
 | `pipeline.spacecraft_id` | `FrameReport`, last valid frame | measured |
+| `pipeline.mer_db` | `Telemetry::constellation()`, last frame while locked (`crates/app/src/constellation.rs`, task 228; [Estimates](#estimates)) | calculated |
 
 A value no stage published yet is unavailable, never zero. The fields of the dashboard processing block
 ([dashboard.md](../requirements/dashboard.md)) map as follows, with nothing derived:
@@ -1012,6 +1032,12 @@ processing goes on; a gap of 100 000 samples bridged by re-acquisition; build re
 property test: soft symbols bit-identical for any split of the input, 12 cases); `tests/allocation.rs` (no
 allocation in steady state, discontinuity included); `tests/protocol_rows.rs` (every constant cites an
 existing row, no protocol value elsewhere); `src/demod/telemetry.rs` (absent values, never zero).
+Constellation (task 228): `tests/demodulator.rs` (soft symbols bit-exact with and without a frame requested
+before every piece; the last frame, of locked loops, in two clusters at ±A); `tests/allocation.rs` (steady
+state with a frame requested: still no allocation, and a frame copied); `crates/app/src/constellation.rs`
+(MER of synthetic BPSK at 12, 18 and 25 dB within 0.5 dB, normalization by A; unlocked ring, unknown lock,
+too few points and zero amplitude give no MER; lock needs both loops); `crates/app/tests/goes_hrit_demodulation.rs`
+(`--ignored`, external data: the nominal recording with the view, see [Estimates](#estimates)).
 Frame synchronization (task 079): `tests/frame_sync.rs` (the coded pattern equals the protocol document's;
 the 40 reference frames aligned, oriented and tagged, and the same stream negated; conformance kit; state,
 counters and one event per change through `SyncReport`, the discontinuity marker after a re-acquisition; 30 M

@@ -374,6 +374,9 @@ impl DemodulatorStage {
             };
             let mut unit = spare.or_else(|| SoftBitsUnit::with_bound(self.bound).ok())?;
             let dst = unit.fill(n).ok()?;
+            // The constellation view: a copy only when a reader asked for one (task 228); never
+            // blocks, never allocates.
+            self.telemetry.constellation().offer(samples);
             soft.process(samples, dst).ok()?;
             return Some(Unit::SoftBits(unit));
         }

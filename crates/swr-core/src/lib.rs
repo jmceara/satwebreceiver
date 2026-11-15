@@ -13,6 +13,7 @@ mod queue;
 mod redact;
 mod service;
 mod shutdown;
+mod snapshot;
 mod state;
 mod storage_event;
 mod threads;
@@ -42,6 +43,7 @@ pub use queue::{
 pub use redact::{REDACTED, Sensitive};
 pub use service::{Service, ServiceError};
 pub use shutdown::ShutdownSignal;
+pub use snapshot::{SNAPSHOT_CAPACITY, SNAPSHOT_MIN_INTERVAL, SymbolSnapshot};
 pub use state::{ModuleDescriptor, StandardState, StateReason};
 pub use storage_event::{StorageLevel, StorageThresholdCrossed};
 pub use threads::{

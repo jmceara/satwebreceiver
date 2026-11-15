@@ -3,6 +3,7 @@
 //! `SatWebReceiver` application binary.
 
 mod args;
+mod constellation;
 mod datadir;
 mod exit;
 mod goes_hrit;

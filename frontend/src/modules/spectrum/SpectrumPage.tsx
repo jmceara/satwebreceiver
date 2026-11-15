@@ -17,6 +17,7 @@ import { PageHeader } from '../../layout/PageHeader';
 import { DeviceStateBadge, deviceTitle } from '../sdr/SdrDeviceList';
 import { useSdrDevices } from '../sdr/useSdrDevices';
 import { AnalyzerCard } from './AnalyzerCard';
+import { ConstellationPanel } from './ConstellationPanel';
 import { ConnectCard, FirstConfigCard } from './SetupCards';
 import type { NamedMarker } from './markers';
 import type { SpectrumServices } from './services';
@@ -137,6 +138,7 @@ export function SpectrumPage({
           <DeviceStateBadge device={device} />
         </div>
         <DeviceSection key={device.id} services={services} device={device} profileMarkers={profileMarkers} />
+        <ConstellationPanel services={services} />
       </div>
     </>
   );

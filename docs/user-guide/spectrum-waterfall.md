@@ -77,6 +77,27 @@ hardware, and they do not say whether a decoder will lock; use them to compare a
 to steady them. A band wider than most of the span leaves little noise to compare with and reads too low; the
 occupied bandwidth is shown only from 3 dB of SNR.
 
+## Constellation
+
+The **Constellation** card shows the symbols of a running GOES HRIT pipeline as the demodulator sees them,
+just before they become soft bits, refreshed about five times per second. It needs no receiver selection: it
+follows the pipeline that runs. With no pipeline running it says **No pipeline running** and draws nothing.
+It pauses while the page is hidden.
+
+Each dot is one symbol; the two circles on the horizontal axis mark the ideal points at ±1 (the symbols are
+scaled so that their average distance from the vertical axis is 1). Each new set of dots is drawn over the
+previous ones, which fade, so you see a short history. How to read it:
+
+- **Two tight clusters** around the circles: the carrier and the timing are locked and the signal is clean.
+- **Two wide clouds** that touch in the middle: locked, but the signal is weak or noisy. A weak but decodable
+  GOES signal looks like this.
+- **A ring** (dots spread around a circle): the carrier is not locked; the symbols rotate.
+- **One round cloud** in the middle: noise, no signal.
+
+The badge says **Locked** or **Not locked**. **MER** (modulation error ratio) is calculated from each set of
+dots while locked: how far the dots are from the ideal points, in decibels; higher is better. It is calculated,
+not measured by the hardware, and it is also recorded with the other measurements. Without lock it shows —.
+
 ## Averaging
 
 The **Averaging** card makes the receiver average the power of successive spectra before the trace is drawn, which

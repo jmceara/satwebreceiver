@@ -9,6 +9,7 @@
 
 mod channels;
 mod connection;
+mod constellation;
 mod hub;
 mod monitor;
 mod protocol;
@@ -28,9 +29,14 @@ use crate::response::{ApiFailure, RequestId};
 use crate::system::ApiContext;
 
 pub use channels::{
-    ChannelRegistry, ChannelSpec, DropPolicy, MONITOR_CHANNEL, PIPELINES_CHANNEL,
-    SDR_DEVICES_CHANNEL, SDR_STATUS_CHANNEL, SPECTRUM_CHANNEL, SYSTEM_STATUS_CHANNEL,
-    is_valid_channel_name,
+    CONSTELLATION_CHANNEL, ChannelRegistry, ChannelSpec, DropPolicy, MONITOR_CHANNEL,
+    PIPELINES_CHANNEL, SDR_DEVICES_CHANNEL, SDR_STATUS_CHANNEL, SPECTRUM_CHANNEL,
+    SYSTEM_STATUS_CHANNEL, is_valid_channel_name,
+};
+pub(crate) use constellation::publish_constellation;
+pub use constellation::{
+    CONSTELLATION_FULL_SCALE, CONSTELLATION_INTERVAL, CONSTELLATION_MAX_MESSAGE_BYTES,
+    CONSTELLATION_MAX_POINTS, ConstellationFrame, ConstellationSource, encode_constellation,
 };
 pub use hub::Hub;
 pub(crate) use monitor::publish_monitor;

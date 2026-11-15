@@ -925,3 +925,112 @@ async fn the_messages_match_the_samples_the_frontend_tests_read() {
     verify_sample("ws-unsubscribed.json", &normalized(unsubscribed));
     harness.stop().await;
 }
+
+/// A constellation source that counts the frames asked of it; each answer is a new frame, or no
+/// pipeline once `running` is cleared.
+struct CountingConstellation {
+    asked: std::sync::atomic::AtomicUsize,
+    running: std::sync::atomic::AtomicBool,
+}
+
+impl swr_api::ConstellationSource for CountingConstellation {
+    fn latest(&self) -> Option<Arc<swr_api::ConstellationFrame>> {
+        use std::sync::atomic::Ordering;
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        self.running.load(Ordering::SeqCst).then(|| {
+            Arc::new(swr_api::ConstellationFrame {
+                instance: "goes-east".to_owned(),
+                time: SystemTime::now(),
+                locked: Some(true),
+                mer_db: Some(14.2),
+                points: vec![swr_core::Cf32::new(1.0, 0.1); 2_000],
+            })
+        })
+    }
+}
+
+/// The next text message, raw; pings and pongs are skipped.
+async fn next_text(ws: &mut Ws) -> Option<String> {
+    loop {
+        match within(ws.next()).await {
+            Some(Ok(Message::Text(text))) => return Some(text.to_string()),
+            Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+            _ => return None,
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_constellation_channel_is_rate_limited_bounded_and_silent_without_subscribers() {
+    use std::sync::atomic::Ordering;
+    let source = Arc::new(CountingConstellation {
+        asked: std::sync::atomic::AtomicUsize::new(0),
+        running: std::sync::atomic::AtomicBool::new(true),
+    });
+    let shared: Arc<dyn swr_api::ConstellationSource> = source.clone();
+    let harness = Harness::start_with(Harness::fast(), move |c| c.with_constellation(shared));
+    // No subscriber: the source is never asked, so the demodulator copies nothing.
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(source.asked.load(Ordering::SeqCst), 0);
+
+    let mut ws = harness.connect().await;
+    subscribe(&mut ws, "c1", swr_api::CONSTELLATION_CHANNEL).await;
+    assert_eq!(expect_json(&mut ws).await["type"], "subscribed");
+    let start = Instant::now();
+    let mut times = Vec::new();
+    while start.elapsed() < Duration::from_millis(1_500) {
+        let text = next_text(&mut ws).await.unwrap();
+        assert!(
+            text.len() < swr_api::CONSTELLATION_MAX_MESSAGE_BYTES,
+            "{}",
+            text.len()
+        );
+        let event: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(event["channel"], swr_api::CONSTELLATION_CHANNEL);
+        assert_eq!(event["data"]["instance"], "goes-east");
+        assert_eq!(event["data"]["count"], swr_api::CONSTELLATION_MAX_POINTS);
+        assert_eq!(event["data"]["merDb"], 14.2);
+        times.push(Instant::now());
+    }
+    // One message at most every 200 ms: at most 8 in 1.5 s, and the channel does flow.
+    assert!((3..=9).contains(&times.len()), "{}", times.len());
+    let span = times.last().unwrap().duration_since(times[0]);
+    let gaps = u32::try_from(times.len() - 1).unwrap();
+    assert!(span / gaps >= Duration::from_millis(150), "{span:?}");
+
+    // The pipeline stops: one message says so, then nothing while nothing changes.
+    source.running.store(false, Ordering::SeqCst);
+    let mut idle = None;
+    for _ in 0..5 {
+        let event: Value = serde_json::from_str(&next_text(&mut ws).await.unwrap()).unwrap();
+        if event["data"]["instance"].is_null() {
+            idle = Some(event);
+            break;
+        }
+    }
+    let idle = idle.expect("the message without a pipeline");
+    assert_eq!(idle["data"]["count"], 0);
+    let quiet = tokio::time::timeout(Duration::from_millis(600), async {
+        loop {
+            match ws.next().await {
+                Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+                other => return other,
+            }
+        }
+    })
+    .await;
+    assert!(quiet.is_err(), "no repeat of an unchanged state");
+
+    // Unsubscribed: the source is no longer asked.
+    send_json(
+        &mut ws,
+        serde_json::json!({"type":"unsubscribe","id":"u1","channel":swr_api::CONSTELLATION_CHANNEL}),
+    )
+    .await;
+    assert_eq!(expect_json(&mut ws).await["type"], "unsubscribed");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let asked = source.asked.load(Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(source.asked.load(Ordering::SeqCst), asked);
+    harness.stop().await;
+}

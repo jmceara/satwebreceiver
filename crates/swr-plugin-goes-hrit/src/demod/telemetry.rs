@@ -7,9 +7,15 @@
 //! stores: never per block, no lock, no allocation. Readers take a [`DemodulatorEstimates`]
 //! snapshot at any time. Every value is an **estimate** computed by a tracking loop or over a
 //! window; a value not yet measured is `None`, never 0.
+//!
+//! The cell also holds the [`SymbolSnapshot`] of the soft-symbol stage's input (task 228): the
+//! constellation of the demodulated symbols, copied only on a reader's request
+//! (`docs/modules/swr-core.md#symbol-snapshot`).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
+
+use swr_core::SymbolSnapshot;
 
 /// Indexes of the published values.
 #[derive(Clone, Copy, Debug)]
@@ -35,6 +41,7 @@ pub struct Telemetry {
     interval: Duration,
     values: [AtomicU64; FIELDS],
     updates: AtomicU64,
+    constellation: SymbolSnapshot,
 }
 
 /// A snapshot of the estimates. **Every value is an estimate**, labeled so wherever it is shown.
@@ -70,7 +77,15 @@ impl Telemetry {
             interval: interval.max(Duration::from_millis(10)),
             values: std::array::from_fn(|_| AtomicU64::new(ABSENT)),
             updates: AtomicU64::new(0),
+            constellation: SymbolSnapshot::new(),
         }
+    }
+
+    /// The symbols entering the soft-symbol stage (before quantization), copied at most once per
+    /// [`swr_core::SNAPSHOT_MIN_INTERVAL`] and only after [`SymbolSnapshot::request`].
+    #[must_use]
+    pub fn constellation(&self) -> &SymbolSnapshot {
+        &self.constellation
     }
 
     /// The reporting interval.
@@ -127,6 +142,7 @@ impl Telemetry {
         for value in &self.values {
             value.store(ABSENT, Ordering::Relaxed);
         }
+        self.constellation.clear();
     }
 }
 

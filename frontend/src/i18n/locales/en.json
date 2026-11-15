@@ -1034,6 +1034,18 @@
       "capabilitiesRevision": "Capabilities revision {revision}."
     }
   },
+  "constellation": {
+    "title": "Constellation",
+    "locked": "Locked",
+    "unlocked": "Not locked",
+    "emptyTitle": "No pipeline running",
+    "emptyText": "The constellation shows the demodulated symbols of a running GOES HRIT pipeline. Start one in Pipelines; nothing is drawn without it.",
+    "paused": "Paused while the page is hidden.",
+    "plotLabel": "Constellation of {instance}: {count} symbols",
+    "mer": "MER (calculated)",
+    "instance": "Pipeline",
+    "help": "Each dot is a demodulated symbol; the circles mark the ideal points at ±1. Two tight clusters mean a clean signal; a ring means the carrier is not locked; a single round cloud means noise. The modulation error ratio (MER) is calculated from each frame while the loops are locked."
+  },
   "spectrum": {
     "intro": "The real-time spectrum of a receiver, drawn from the signal it is receiving. Tune it, change the FFT and scale, and pause to look closely.",
     "emptyTitle": "No receiver detected",

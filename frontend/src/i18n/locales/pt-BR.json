@@ -1034,6 +1034,18 @@
       "capabilitiesRevision": "Revisão das capacidades {revision}."
     }
   },
+  "constellation": {
+    "title": "Constelação",
+    "locked": "Travado",
+    "unlocked": "Não travado",
+    "emptyTitle": "Nenhum pipeline em execução",
+    "emptyText": "A constelação mostra os símbolos demodulados de um pipeline GOES HRIT em execução. Inicie um em Pipelines; nada é desenhado sem ele.",
+    "paused": "Pausado enquanto a página está oculta.",
+    "plotLabel": "Constelação de {instance}: {count} símbolos",
+    "mer": "MER (calculado)",
+    "instance": "Pipeline",
+    "help": "Cada ponto é um símbolo demodulado; os círculos marcam os pontos ideais em ±1. Dois aglomerados compactos indicam um sinal limpo; um anel indica a portadora não travada; uma única nuvem redonda indica ruído. A razão de erro de modulação (MER) é calculada de cada quadro enquanto os laços estão travados."
+  },
   "spectrum": {
     "intro": "O espectro em tempo real de um receptor, desenhado a partir do sinal que ele recebe. Sintonize, altere a FFT e a escala e pause para olhar de perto.",
     "emptyTitle": "Nenhum receptor detectado",

@@ -90,11 +90,17 @@ fn the_stages_allocate_nothing_in_steady_state() {
     let (warm, steady) = signal.split_at(100_000);
     chain.push(warm, false, &mut |s| produced += s.len());
     let allocations = count(|| {
+        // With the constellation view requested (task 228): the soft-symbol stage copies a frame.
+        chain.telemetry().constellation().request();
         chain.push(steady, false, &mut |s| produced += s.len());
         // A discontinuity resets histories without allocating either.
         chain.push(&steady[..50_000], true, &mut |s| produced += s.len());
     });
     assert_eq!(allocations, 0, "allocations in steady state");
+    assert!(
+        chain.telemetry().constellation().take(&mut Vec::new()),
+        "a frame was copied"
+    );
     assert!(produced > 140_000);
     assert_eq!(chain.data_errors(), 0);
 }
