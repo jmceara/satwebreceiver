@@ -81,6 +81,12 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
             sdr::SDR_SPECTRUM_PATH,
             get(sdr::spectrum_get).put(sdr::spectrum_put),
         )
+        .route(
+            sdr::SDR_SIGNAL_QUALITY_PATH,
+            get(sdr::quality_get)
+                .put(sdr::quality_put)
+                .delete(sdr::quality_delete),
+        )
         .route(plugins::PLUGINS_PATH, get(plugins::list))
         .route(plugins::PLUGIN_PATH, get(plugins::detail))
         .route(

@@ -278,13 +278,25 @@ number formatter come from the caller.
   named marker per transmission at its effective frequency; the `profileMarkers` prop overrides it. With no
   selection the section stays hidden.
 
+### Signal quality (task 055)
+
+`QualityCard` selects the band to measure (between markers A and B, around a downlink of the selected satellite
+profile, or around a frequency the operator types; the profile gives the frequency, so the width is the
+operator's choice) and shows what the frames carry: the indicator (a badge whose text says none, weak, usable
+or good), SNR, channel power, noise power and density and the occupied bandwidth, with the band measured. The
+band is sent with `PUT .../signal-quality` and cleared with `DELETE`; the values come from the frame decoder
+(`FrameQuality`, format version 3), not from polling. The card always carries the badge "Calculated estimate" and
+says that the values are estimates from the spectrum, not hardware measurements and not a sign that a decoder
+will lock. `quality.ts` holds the band rules (pure, tested). A band that cannot be measured (outside the span,
+narrower than three bins) says so instead of showing numbers.
+
 ### Average (task 052)
 
 `AverageCard` (mode select, spectra per block or time constant of the mode in force, the noise floor estimate)
 changes the receiver's averaging through `PUT .../spectrum` (its own command, its own refusal alert) and hands the
 answer to the screen, which shows a badge of the averaging in force and lowers the waterfall's row rate to the
 published rate of a block average. The averaged trace is the trace itself: the server averages. The binary decoder
-reads format versions 1 and 2 (`noiseFloorDb` is `null` in version 1) and the readout carries the noise floor of the
+reads format versions 1 to 3 (`noiseFloorDb` is `null` in version 1, `quality` in versions 1 and 2) and the readout carries the noise floor of the
 last frame, refreshed twice a second.
 
 ### Waterfall (task 050)

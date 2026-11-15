@@ -12,6 +12,8 @@
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
+use super::quality::SignalQuality;
+
 /// dBFS of the quantized value 0. Also the lowest level a frame can show.
 pub const FLOOR_DB: f32 = -120.0;
 /// dB per quantization step.
@@ -90,6 +92,9 @@ pub struct SpectrumFrame {
     /// Noise floor estimate in dBFS: the median of the bins of the (averaged) spectrum at full
     /// FFT resolution, before quantization and reduction.
     pub noise_floor_db: f32,
+    /// Measurement of the selected quality band on this frame (task 055); `None` while no band
+    /// is selected or when the band cannot be measured on this spectrum.
+    pub quality: Option<SignalQuality>,
     /// Quantized levels (see [`dequantize_db`]), ascending frequency, DC-centered: bin `i` of `N`
     /// is at `center + (i − N/2)·span/N`.
     pub bins: Box<[u8]>,

@@ -65,6 +65,7 @@ fn frame(device: &str, sequence: u64, at: Instant, bins: Vec<u8>) -> SpectrumFra
         span_hz: 250_000.0,
         discontinuity: false,
         noise_floor_db: -87.25,
+        quality: None,
         bins: bins.into_boxed_slice(),
     }
 }
@@ -236,6 +237,68 @@ fn a_frame_of_format_version_1_is_still_read_without_a_noise_floor() {
     assert_eq!(decode_message(&bytes), Err(FrameError::Length));
 }
 
+fn quality_sample() -> swr_dsp::spectrum::SignalQuality {
+    use swr_dsp::spectrum::{QualityBand, QualityLevel, SignalQuality};
+    SignalQuality {
+        band: QualityBand {
+            center_hz: 137_100_000.0 + 25_000.0,
+            bandwidth_hz: 40_000.0,
+        },
+        bins: 41,
+        channel_power_dbfs: -31.5,
+        noise_power_dbfs: -52.25,
+        noise_density_dbfs_hz: -98.0,
+        snr_db: 20.75,
+        occupied_bandwidth_hz: Some(33_000.0),
+        level: QualityLevel::Good,
+    }
+}
+
+#[test]
+fn the_quality_block_survives_the_round_trip_and_is_absent_without_a_band() {
+    let bins: Vec<u8> = (0..=255).collect();
+    let mut source = frame(DEVICE, 1, Instant::now(), bins.clone());
+    let mut payload = Vec::new();
+    encode_payload(&source, 256, false, &mut payload);
+    let (_, decoded) = decode_message(&message(&payload, 3, 1, 0)).unwrap();
+    assert_eq!(decoded.quality, None);
+    assert_eq!(payload[48] & FLAG_QUALITY, 0);
+
+    source.quality = Some(quality_sample());
+    encode_payload(&source, 256, false, &mut payload);
+    assert_eq!(payload[48] & FLAG_QUALITY, FLAG_QUALITY);
+    let (_, decoded) = decode_message(&message(&payload, 3, 1, 0)).unwrap();
+    assert_eq!(decoded.quality, Some(quality_sample()));
+    assert_eq!(decoded.bins, bins);
+
+    // No occupied bandwidth is carried as not a number and read back as none.
+    let mut weak = quality_sample();
+    weak.occupied_bandwidth_hz = None;
+    weak.level = swr_dsp::spectrum::QualityLevel::None;
+    source.quality = Some(weak);
+    encode_payload(&source, 256, false, &mut payload);
+    let (_, decoded) = decode_message(&message(&payload, 3, 1, 0)).unwrap();
+    assert_eq!(decoded.quality, Some(weak));
+}
+
+#[test]
+fn a_frame_of_format_version_2_is_still_read_without_a_quality_block() {
+    let bins: Vec<u8> = (0..32).collect();
+    let mut source = frame(DEVICE, 5, Instant::now(), bins.clone());
+    source.quality = Some(quality_sample());
+    let mut payload = Vec::new();
+    encode_payload(&source, 32, false, &mut payload);
+    let mut old = payload[..SPECTRUM_HEADER_LEN_2].to_vec();
+    old.extend_from_slice(&payload[SPECTRUM_HEADER_LEN..]);
+    let mut bytes = message(&old, 3, 9, 0);
+    bytes[0] = BINARY_FORMAT_VERSION_2;
+    let (header, decoded) = decode_message(&bytes).unwrap();
+    assert_eq!(header.version, 2);
+    assert_eq!(decoded.noise_floor_db, Some(-87.25));
+    assert_eq!(decoded.quality, None);
+    assert_eq!(decoded.bins, bins);
+}
+
 #[test]
 fn a_width_above_the_fft_size_sends_the_whole_frame() {
     let source = frame(DEVICE, 0, Instant::now(), (0..100).collect());
@@ -283,8 +346,8 @@ fn damaged_messages_are_refused_without_panicking() {
         Err(FrameError::Length)
     );
     let mut wrong_version = good.clone();
-    wrong_version[0] = 3;
-    assert_eq!(decode_message(&wrong_version), Err(FrameError::Version(3)));
+    wrong_version[0] = 4;
+    assert_eq!(decode_message(&wrong_version), Err(FrameError::Version(4)));
     let mut wrong_kind = good.clone();
     wrong_kind[1] = 9;
     assert_eq!(decode_message(&wrong_kind), Err(FrameError::Kind(9)));

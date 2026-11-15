@@ -17,6 +17,9 @@ export interface SpectrumServices {
     | 'changeSdrSettings'
     | 'getSpectrum'
     | 'changeSpectrum'
+    | 'getSignalQuality'
+    | 'setQualityBand'
+    | 'clearQualityBand'
   >;
   readonly socket: Pick<SocketClient, 'subscribe' | 'subscribeSpectrum'>;
 }

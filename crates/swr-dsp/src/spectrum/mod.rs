@@ -16,6 +16,7 @@
 
 mod average;
 mod frame;
+mod quality;
 mod tap;
 
 use std::collections::HashMap;
@@ -37,6 +38,11 @@ pub use average::{
 pub use frame::{
     FLOOR_DB, STEP_DB, SpectrumFrame, dequantize_db, quantize_db, quantize_into, reduce_max,
 };
+pub use quality::{
+    GOOD_SNR_DB, MIN_BAND_BINS, NOISE_CUT_DB, OCCUPIED_FRACTION, OCCUPIED_MIN_SNR_DB, QualityBand,
+    QualityLevel, QualityMeter, SNR_MAX_DB, SNR_MIN_DB, SignalQuality, USABLE_SNR_DB, WEAK_SNR_DB,
+};
+pub use tap::QualityReading;
 use tap::{OVERLAP, TapShared};
 
 /// Most devices whose tap runs at the same time.
@@ -227,6 +233,7 @@ struct Inner {
     threads: ThreadManager,
     bus: EventBus<Arc<SpectrumFrame>>,
     configs: Mutex<HashMap<String, SpectrumConfig>>,
+    bands: Mutex<HashMap<String, QualityBand>>,
     taps: Mutex<HashMap<String, Tap>>,
     counter: AtomicU64,
 }
@@ -260,6 +267,7 @@ impl Spectrum {
                 threads,
                 bus: EventBus::new(),
                 configs: Mutex::new(HashMap::new()),
+                bands: Mutex::new(HashMap::new()),
                 taps: Mutex::new(HashMap::new()),
                 counter: AtomicU64::new(0),
             }),
@@ -319,6 +327,62 @@ impl Spectrum {
         Ok(())
     }
 
+    /// The band whose quality the frames of a device carry, if one was selected.
+    #[must_use]
+    pub fn quality_band(&self, device: &str) -> Option<QualityBand> {
+        lock(&self.inner.bands).get(device).copied()
+    }
+
+    /// Selects (`Some`) or clears (`None`) the band whose signal quality is measured on every
+    /// frame of a device (task 055). A running tap applies it at its next frame without
+    /// restarting its FFT; the last measurement is dropped. Held in memory only.
+    ///
+    /// # Errors
+    ///
+    /// `Config` for a band that is not valid; `TooMany` beyond [`MAX_CONFIGURED`] devices.
+    pub fn set_quality_band(
+        &self,
+        device: &str,
+        band: Option<QualityBand>,
+    ) -> Result<(), SpectrumError> {
+        if let Some(band) = band {
+            band.validate()?;
+        }
+        {
+            let mut bands = lock(&self.inner.bands);
+            match band {
+                Some(band) => {
+                    if !bands.contains_key(device) && bands.len() >= MAX_CONFIGURED {
+                        return Err(SpectrumError::TooMany {
+                            limit: MAX_CONFIGURED,
+                        });
+                    }
+                    bands.insert(device.to_owned(), band);
+                }
+                None => {
+                    bands.remove(device);
+                }
+            }
+        }
+        if let Some(tap) = lock(&self.inner.taps).get(device) {
+            tap.shared.set_band(band);
+        }
+        Ok(())
+    }
+
+    /// The latest measurement of the quality band of a device; `None` while its tap does not run,
+    /// no band is selected or none was measured yet.
+    #[must_use]
+    pub fn quality(&self, device: &str) -> Option<QualityReading> {
+        let taps = lock(&self.inner.taps);
+        let shared = &taps.get(device)?.shared;
+        if shared.is_live() {
+            shared.latest_quality()
+        } else {
+            None
+        }
+    }
+
     /// What the tap of a device is doing; all zero and not running when it is not started.
     #[must_use]
     pub fn status(&self, device: &str) -> SpectrumStatus {
@@ -375,7 +439,7 @@ impl Spectrum {
         }
         let source = (self.inner.source)(device).map_err(SpectrumError::Source)?;
         let config = self.config(device);
-        let shared = Arc::new(TapShared::new(device, config));
+        let shared = Arc::new(TapShared::new(device, config, self.quality_band(device)));
         let number = self.inner.counter.fetch_add(1, Ordering::Relaxed);
         let (worker, bus, limits) = (
             Arc::clone(&shared),

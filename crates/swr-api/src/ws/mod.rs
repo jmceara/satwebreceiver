@@ -39,10 +39,11 @@ pub use protocol::{
     parse_client_message,
 };
 pub use spectrum::{
-    BINARY_FORMAT_VERSION, BINARY_FORMAT_VERSION_1, BINARY_HEADER_LEN, BinaryHeader, DEFAULT_WIDTH,
-    DecodedSpectrum, FLAG_DISCONTINUITY, FrameError, MAX_WIDTH, MIN_WIDTH, SPECTRUM_FRAME_KIND,
-    SPECTRUM_HEADER_LEN, SPECTRUM_HEADER_LEN_1, SpectrumParams, SpectrumStats, decode_message,
-    encode_payload, parse_params, stride_for,
+    BINARY_FORMAT_VERSION, BINARY_FORMAT_VERSION_1, BINARY_FORMAT_VERSION_2, BINARY_HEADER_LEN,
+    BinaryHeader, DEFAULT_WIDTH, DecodedSpectrum, FLAG_DISCONTINUITY, FLAG_QUALITY, FrameError,
+    MAX_WIDTH, MIN_WIDTH, SPECTRUM_FRAME_KIND, SPECTRUM_HEADER_LEN, SPECTRUM_HEADER_LEN_1,
+    SPECTRUM_HEADER_LEN_2, SpectrumParams, SpectrumStats, decode_message, encode_payload,
+    parse_params, stride_for,
 };
 pub use stats::WsStats;
 pub(crate) use status::publish_system_status;

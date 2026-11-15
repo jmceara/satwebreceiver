@@ -53,6 +53,7 @@ import type {
   SdrRescan,
   SdrDeviceStatus,
   SdrStatusChanged,
+  SignalQualityInfo,
   SpectrumInfo,
   SdrValueSet,
   Verified,
@@ -1020,6 +1021,42 @@ export function isSdrStatusChanged(value: unknown): value is SdrStatusChanged {
     value['event'] === 'statusChanged' &&
     Array.isArray(value['devices']) &&
     value['devices'].every(isSdrDeviceStatus)
+  );
+}
+
+/** Whether a parsed body has the shape of the signal quality resource of a device (task 055). */
+export function isSignalQualityInfo(value: unknown): value is SignalQualityInfo {
+  if (!isObject(value) || !isText(value['device']) || !isText(value['provenance']) || !isText(value['method'])) {
+    return false;
+  }
+  const { thresholds, band, measurement } = value;
+  const bandOk = band === null || (isObject(band) && isFiniteNumber(band['centerHz']) && isFiniteNumber(band['bandwidthHz']));
+  const measurementOk =
+    measurement === null ||
+    (isObject(measurement) &&
+      isText(measurement['time']) &&
+      isCount(measurement['frameSequence']) &&
+      isObject(measurement['band']) &&
+      isFiniteNumber(measurement['band']['centerHz']) &&
+      isFiniteNumber(measurement['band']['bandwidthHz']) &&
+      isCount(measurement['band']['bins']) &&
+      isFiniteNumber(measurement['channelPowerDbfs']) &&
+      isFiniteNumber(measurement['noisePowerDbfs']) &&
+      isFiniteNumber(measurement['noiseDensityDbfsHz']) &&
+      isFiniteNumber(measurement['snrDb']) &&
+      (measurement['occupiedBandwidthHz'] === null || isFiniteNumber(measurement['occupiedBandwidthHz'])) &&
+      ['none', 'weak', 'usable', 'good'].includes(measurement['level'] as string));
+  return (
+    isObject(thresholds) &&
+    isFiniteNumber(thresholds['weakSnrDb']) &&
+    isFiniteNumber(thresholds['usableSnrDb']) &&
+    isFiniteNumber(thresholds['goodSnrDb']) &&
+    isFiniteNumber(thresholds['occupiedMinSnrDb']) &&
+    isFiniteNumber(thresholds['occupiedFraction']) &&
+    isFiniteNumber(thresholds['noiseCutDb']) &&
+    isCount(thresholds['minBandBins']) &&
+    bandOk &&
+    measurementOk
   );
 }
 

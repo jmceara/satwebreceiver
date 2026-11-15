@@ -55,7 +55,7 @@ async function measureFrame(page: Page): Promise<Measured> {
           const span = view.getFloat64(28, true);
           const count = view.getUint32(52, true);
           const fft = view.getUint32(56, true);
-          const bins = new Uint8Array(event.data as ArrayBuffer, 76, count);
+          const bins = new Uint8Array(event.data as ArrayBuffer, 108, count);
           let best = 0;
           for (let i = 1; i < count; i += 1) if ((bins[i] ?? 0) > (bins[best] ?? 0)) best = i;
           const toneHz = center + ((best + 0.5) / count - 0.5) * span - (0.5 * span) / Math.max(fft, count);
@@ -156,7 +156,7 @@ test.describe('Spectrum Analyzer on the simulated receiver', () => {
     await page.goto('/spectrum-analyzer');
     await expect(page.getByRole('img', { name: /Spectrum of Simulated SDR/ })).toBeVisible();
     const plain = await measureFrame(page);
-    expect(plain.version).toBe(2);
+    expect(plain.version).toBe(3);
     expect(plain.noiseFloorDb).toBeLessThan(-40);
     await expect(page.getByText(/Noise floor estimate: -\d+\.\d dBFS/)).toBeVisible();
 
@@ -171,6 +171,25 @@ test.describe('Spectrum Analyzer on the simulated receiver', () => {
 
     await page.getByLabel('Averaging', { exact: true }).selectOption('off');
     await expect(page.getByText('Average of 4 spectra')).toBeHidden();
+  });
+
+  test('measures the signal quality of a band around the tone and labels it a calculated estimate', async ({ page }) => {
+    await page.goto('/spectrum-analyzer');
+    await expect(page.getByRole('img', { name: /Spectrum of Simulated SDR/ })).toBeVisible();
+    await expect(page.getByText('Calculated estimate')).toBeVisible();
+    await page.getByLabel('Band', { exact: true }).selectOption('custom');
+    await page.getByLabel('Center frequency (MHz)').fill('137.125');
+    await page.getByLabel('Width (kHz)').fill('20');
+    await page.getByRole('button', { name: 'Measure this band' }).click();
+    await expect(page.getByText(/Measuring 137\.1250 MHz/)).toBeVisible();
+    const values = page.getByLabel('Signal quality of the band');
+    await expect(values).toBeVisible();
+    // The simulated tone is far above its noise: the indicator is good and the SNR is large.
+    await expect(values).toContainText('Good');
+    const snr = await values.locator('div', { hasText: 'SNR' }).first().locator('dd').innerText();
+    expect(Number.parseFloat(snr)).toBeGreaterThan(15);
+    await page.getByRole('button', { name: 'Stop measuring' }).click();
+    await expect(values).toBeHidden();
   });
 
   test('places markers by click, jumps to the tone, and reads the frequency and level', async ({ page }) => {

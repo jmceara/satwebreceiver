@@ -58,6 +58,25 @@ strongest peaks of the held line with frequency and level; a peak must stand at 
 (estimated as the median of the spectrum) and be at least 2 % of the span from a stronger one. The levels are
 relative to full scale (dBFS) and the list is computed in the browser from the frames it receives.
 
+## Signal quality
+
+The **Signal quality** card measures one band of the spectrum so you can tune the gain and point the antenna
+before a decoder is involved. Choose the band: **Between markers A and B** (place both markers first),
+**Around** the downlink of the selected satellite profile (the profile gives the frequency, you choose the width,
+100 kHz at first) or **Around a frequency I type**. Then press **Measure this band**; **Stop measuring** ends it.
+The band is remembered by the receiver until the application restarts.
+
+The card shows the **indicator** (no signal, weak, usable, good), the **SNR** in decibels, the **channel power**
+and the **noise in the band** in dBFS, the **noise density** in dBFS per hertz and the **occupied bandwidth**
+(the width that holds 99 % of the signal), and the band actually measured (the one you chose, cut to the span and
+to whole FFT bins). The SNR is the signal power over the noise power in the width of the band, so a wider band
+reads a lower SNR for the same signal. The indicator is weak from 3 dB, usable from 8 dB and good from 15 dB.
+
+These numbers are **calculated estimates from the spectrum**. They are not measurements from the receiver
+hardware, and they do not say whether a decoder will lock; use them to compare adjustments. Turn on averaging
+to steady them. A band wider than most of the span leaves little noise to compare with and reads too low; the
+occupied bandwidth is shown only from 3 dB of SNR.
+
 ## Averaging
 
 The **Averaging** card makes the receiver average the power of successive spectra before the trace is drawn, which

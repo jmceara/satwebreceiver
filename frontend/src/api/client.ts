@@ -14,6 +14,7 @@ import {
   isSdrCapabilitiesAnswer,
   isSdrDeviceDetail,
   isSdrDeviceStatus,
+  isSignalQualityInfo,
   isSpectrumInfo,
   isSdrDeviceList,
   isSdrRescan,
@@ -44,6 +45,8 @@ import type {
   SdrDeviceStatus,
   SdrSettingsRequest,
   SpectrumConfig,
+  SignalQualityInfo,
+  QualityBandRequest,
   SpectrumInfo,
   PlatformReport,
   PluginDetail,
@@ -185,6 +188,22 @@ export interface ApiClient {
     changes: Partial<SpectrumConfig>,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<SpectrumInfo>;
+  /** `GET /api/v1/sdr/devices/{id}/signal-quality`: the selected band, the thresholds and the latest measurement. */
+  getSignalQuality: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SignalQualityInfo>;
+  /** `PUT /api/v1/sdr/devices/{id}/signal-quality`: selects the band to measure. */
+  setQualityBand: (
+    id: string,
+    band: QualityBandRequest,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SignalQualityInfo>;
+  /** `DELETE /api/v1/sdr/devices/{id}/signal-quality`: stops measuring. */
+  clearQualityBand: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SignalQualityInfo>;
   /** `GET /api/v1/pipelines`. */
   getPipelines: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PipelineList>;
   /** `GET /api/v1/pipelines/{name}`. */
@@ -329,6 +348,19 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         ...requestOptions,
         method: 'PUT',
         body: changes,
+      }),
+    getSignalQuality: (id, requestOptions) =>
+      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/signal-quality`, isSignalQualityInfo, requestOptions),
+    setQualityBand: (id, band, requestOptions) =>
+      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/signal-quality`, isSignalQualityInfo, {
+        ...requestOptions,
+        method: 'PUT',
+        body: band,
+      }),
+    clearQualityBand: (id, requestOptions) =>
+      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/signal-quality`, isSignalQualityInfo, {
+        ...requestOptions,
+        method: 'DELETE',
       }),
     getSdrCapabilities: (id, requestOptions) =>
       request(

@@ -16,6 +16,7 @@ use swr_core::{
 use super::SpectrumConfig;
 use super::average::Averager;
 use super::frame::{SpectrumFrame, quantize_into};
+use super::quality::{QualityBand, QualityMeter, SignalQuality};
 use crate::convert::ToCf32;
 use crate::fft::{FftConfig, FftEngine, FftLimits};
 
@@ -37,6 +38,10 @@ pub(super) struct TapShared {
     /// The thread is running (cleared when its body ends, whatever the reason).
     pub(super) running: AtomicBool,
     config: Mutex<SpectrumConfig>,
+    /// Band whose quality each frame carries (task 055); changing it does not restart the FFT.
+    band: Mutex<Option<QualityBand>>,
+    /// The latest measurement of the band.
+    quality: Mutex<Option<QualityReading>>,
     generation: AtomicU64,
     pub(super) frames: AtomicU64,
     pub(super) lost_blocks: AtomicU64,
@@ -46,13 +51,15 @@ pub(super) struct TapShared {
 }
 
 impl TapShared {
-    pub(super) fn new(device: &str, config: SpectrumConfig) -> Self {
+    pub(super) fn new(device: &str, config: SpectrumConfig, band: Option<QualityBand>) -> Self {
         Self {
             device: Arc::from(device),
             leases: AtomicUsize::new(1),
             stop: AtomicBool::new(false),
             running: AtomicBool::new(true),
             config: Mutex::new(config),
+            band: Mutex::new(band),
+            quality: Mutex::new(None),
             generation: AtomicU64::new(1),
             frames: AtomicU64::new(0),
             lost_blocks: AtomicU64::new(0),
@@ -104,6 +111,15 @@ impl TapShared {
         self.generation.fetch_add(1, Ordering::AcqRel);
     }
 
+    pub(super) fn set_band(&self, band: Option<QualityBand>) {
+        *lock(&self.band) = band;
+        *lock(&self.quality) = None;
+    }
+
+    pub(super) fn latest_quality(&self) -> Option<QualityReading> {
+        *lock(&self.quality)
+    }
+
     fn config(&self) -> SpectrumConfig {
         *lock(&self.config)
     }
@@ -117,6 +133,17 @@ impl TapShared {
         let center = f64::from_bits(self.center_bits.load(Ordering::Relaxed));
         center.is_finite().then_some(center)
     }
+}
+
+/// A measurement of the quality band and the frame it came from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct QualityReading {
+    /// The measurement.
+    pub quality: SignalQuality,
+    /// Wall-clock time of the frame.
+    pub time: SystemTime,
+    /// Number of the frame in the tap.
+    pub sequence: u64,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -155,6 +182,8 @@ pub(super) fn run(
     let mut engine: Option<FftEngine> = None;
     let mut scratch: Vec<Cf32> = Vec::new();
     let mut averager = Averager::new();
+    let mut meter = QualityMeter::new();
+    let mut enbw_bins = 1.0_f64;
     let mut seen_generation = 0_u64;
     let mut rate = 0_u64;
     let mut center = f64::NAN;
@@ -220,6 +249,7 @@ pub(super) fn run(
                 .sample_rate_bits
                 .store(rate_hz.to_bits(), Ordering::Relaxed);
             averager.configure(config.average, config.fft_size);
+            enbw_bins = config.window.enbw_bins();
             broken = true;
         }
         let Some(engine) = engine.as_mut() else {
@@ -251,15 +281,25 @@ pub(super) fn run(
             let mut bins = vec![0_u8; levels.len()];
             quantize_into(levels, &mut bins);
             let sequence = shared.frames.fetch_add(1, Ordering::Relaxed);
+            let time = SystemTime::now();
+            let band = *lock(&shared.band);
+            let quality =
+                band.and_then(|band| meter.measure(levels, block_center, span_hz, enbw_bins, band));
+            *lock(&shared.quality) = quality.map(|quality| QualityReading {
+                quality,
+                time,
+                sequence,
+            });
             bus.publish(Arc::new(SpectrumFrame {
                 device: Arc::clone(&shared.device),
                 sequence,
-                time: SystemTime::now(),
+                time,
                 instant: Instant::now(),
                 center_frequency_hz: block_center,
                 span_hz,
                 discontinuity: std::mem::take(&mut broken),
                 noise_floor_db,
+                quality,
                 bins: bins.into_boxed_slice(),
             }));
         });

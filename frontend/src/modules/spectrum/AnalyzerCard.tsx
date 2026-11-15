@@ -35,6 +35,7 @@ import { MarkersCard, useMarkers } from './MarkersCard';
 import { profileMarkersOf, type NamedMarker } from './markers';
 import { PeakHold } from './peakHold';
 import { AverageCard } from './AverageCard';
+import { QualityCard } from './QualityCard';
 import { PeakHoldCard } from './PeakHoldCard';
 import type { SpectrumServices } from './services';
 import { useCommand } from './useCommand';
@@ -297,6 +298,15 @@ export function AnalyzerCard({ services, device, status, onStatus, profileMarker
         spectrum={spectrum}
         onChanged={setChanged}
         noiseFloorDb={readout.noiseFloorDb}
+      />
+
+      <QualityCard
+        services={services}
+        deviceId={device.id}
+        markers={markers.markers}
+        profile={selected}
+        quality={readout.quality}
+        live={readout.state === 'live' && !paused}
       />
 
       <PeakHoldCard

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import type { SocketClient, SpectrumSubscription } from '../../api/socket';
-import type { SpectrumFrame } from '../../api/spectrumFrame';
+import type { FrameQuality, SpectrumFrame } from '../../api/spectrumFrame';
 import type { SocketServerError } from '../../api/types';
 import { frameMaxLevel } from '../../components/spectrumPlot';
 
@@ -28,6 +28,8 @@ export interface SpectrumReadout {
   readonly peakDb: number | null;
   /** Noise floor the server estimated for the last frame, dBFS (null before one, or from an older server). */
   readonly noiseFloorDb: number | null;
+  /** Measurement of the selected quality band on the last frame (null without a band or from an older server). */
+  readonly quality: FrameQuality | null;
   /** Frames the server replaced before they reached this client, since the subscription. */
   readonly dropped: number;
   /** The last frame followed a retune, a reconfiguration or lost samples. */
@@ -42,6 +44,7 @@ const IDLE: SpectrumReadout = {
   framesPerSecond: null,
   peakDb: null,
   noiseFloorDb: null,
+  quality: null,
   dropped: 0,
   discontinuity: false,
 };
@@ -115,6 +118,7 @@ export function useSpectrumStream(
         framesPerSecond: state === 'live' ? rate : null,
         peakDb: frame === null ? null : frameMaxLevel(frame),
         noiseFloorDb: frame?.noiseFloorDb ?? null,
+        quality: frame?.quality ?? null,
         dropped,
         discontinuity: frame?.discontinuity ?? false,
       });

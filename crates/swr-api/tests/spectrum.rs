@@ -277,7 +277,7 @@ async fn the_configuration_is_read_changed_and_validated_against_the_profile() {
     assert_eq!(body["limits"]["widthMax"], 8192);
     assert_eq!(
         body["format"],
-        json!({"version": 2, "floorDb": -120.0, "stepDb": 0.5})
+        json!({"version": 3, "floorDb": -120.0, "stepDb": 0.5})
     );
     assert_eq!(body["status"]["running"], false);
     assert_eq!(body["status"]["consumers"], 0);
@@ -521,10 +521,10 @@ async fn a_client_receives_frames_of_the_device_at_the_configured_rate_and_width
     for (header, frame) in &frames {
         assert_eq!(
             (header.version, header.kind, header.binary_id),
-            (2, 1, binary_id)
+            (3, 1, binary_id)
         );
         // The noise floor of the simulated receiver is far under the tone.
-        let floor = frame.noise_floor_db.expect("format version 2 carries it");
+        let floor = frame.noise_floor_db.expect("format version 3 carries it");
         assert!(floor.is_finite() && floor < -40.0, "{floor}");
         assert_eq!(frame.bins.len(), 256, "reduced to the width asked for");
         assert_eq!(frame.source_bins, 1024);
@@ -831,6 +831,166 @@ async fn a_second_subscription_to_the_channel_is_refused_and_the_first_keeps_wor
     assert_eq!(frame.bins.len(), 64);
     assert_eq!(rig.spectrum.status(id.as_str()).consumers, 1);
     drop(ws);
+    stop(server, shutdown).await;
+    rig.spectrum.stop_all();
+    rig.connections.shutdown(Duration::from_secs(10));
+}
+
+// ---- signal quality (task 055) ----------------------------------------------------------------
+
+fn quality_path(id: &DeviceId) -> String {
+    format!("/api/v1/sdr/devices/{id}/signal-quality")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_quality_band_is_selected_read_cleared_and_validated() {
+    let rig = rig();
+    let app = router(rig.context.clone());
+    let (_unit, id) = unit("spec-quality-rest");
+    rig.connections.devices().scan_now();
+
+    let (status, body) = call(&app, Method::GET, &quality_path(&id), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["device"], id.as_str());
+    assert_eq!(body["provenance"], "calculated");
+    assert_eq!(body["method"], "spectrum-band-snr");
+    assert_eq!(body["band"], Value::Null);
+    assert_eq!(body["measurement"], Value::Null);
+    assert_eq!(
+        body["thresholds"],
+        json!({"weakSnrDb": 3.0, "usableSnrDb": 8.0, "goodSnrDb": 15.0, "occupiedMinSnrDb": 3.0,
+               "occupiedFraction": 0.99, "noiseCutDb": 10.0, "minBandBins": 3})
+    );
+
+    let band = json!({"centerHz": 137_162_500.0, "bandwidthHz": 20_000.0});
+    let (status, body) = call(&app, Method::PUT, &quality_path(&id), Some(band.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["band"], band);
+    // Nobody watches the device: the tap does not run and there is nothing to measure.
+    assert_eq!(body["measurement"], Value::Null);
+    // Changing the FFT keeps the band (it is not part of the FFT configuration).
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &path(&id),
+        Some(json!({"fftSize": 4096})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, body) = call(&app, Method::GET, &quality_path(&id), None).await;
+    assert_eq!(body["band"], band);
+
+    for (change, code, status) in [
+        (
+            json!({"centerHz": 0.0, "bandwidthHz": 1000.0}),
+            "dsp.invalid_parameter",
+            400,
+        ),
+        (
+            json!({"centerHz": 137e6, "bandwidthHz": -5.0}),
+            "dsp.invalid_parameter",
+            400,
+        ),
+        (json!({"centerHz": 137e6}), "api.malformed_body", 400),
+        (
+            json!({"centerHz": "x", "bandwidthHz": 1.0}),
+            "api.malformed_body",
+            400,
+        ),
+        (
+            json!({"centerHz": 137e6, "bandwidthHz": 1.0, "extra": 1}),
+            "api.malformed_body",
+            400,
+        ),
+    ] {
+        let (got, body) = call(&app, Method::PUT, &quality_path(&id), Some(change.clone())).await;
+        assert_eq!(got.as_u16(), status, "{change}: {body}");
+        assert_eq!(body["error"]["code"], code, "{change}");
+    }
+    // A refused change keeps the band.
+    let (_, body) = call(&app, Method::GET, &quality_path(&id), None).await;
+    assert_eq!(body["band"], band);
+
+    let (status, body) = call(&app, Method::DELETE, &quality_path(&id), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["band"], Value::Null);
+    let (status, _) = call(&app, Method::DELETE, &quality_path(&id), None).await;
+    assert_eq!(status, StatusCode::OK, "clearing no band is not an error");
+
+    // An unknown device and a service that is not installed.
+    let missing = "/api/v1/sdr/devices/simulated:sn:NOPE/signal-quality";
+    for method in [Method::GET, Method::DELETE] {
+        let (status, body) = call(&app, method, missing, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["error"]["code"], "device.not_listed");
+    }
+    let bare = router(base_context().with_sdr(SdrServices::new(connections())));
+    let (status, body) = call(&bare, Method::GET, &quality_path(&id), None).await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(body["error"]["code"], "api.not_implemented");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn frames_and_the_resource_carry_the_measurement_of_the_selected_band() {
+    let rig = rig();
+    let (_unit, id) = connected(&rig, "spec-quality-frames").await;
+    let app = router(rig.context.clone());
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &path(&id),
+        Some(json!({"fftSize": 1024, "window": "hann", "framesPerSecond": 20})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    // The simulated tone sits a quarter of the span above the center: 137.1 MHz + 62.5 kHz.
+    let band = json!({"centerHz": 137_162_500.0, "bandwidthHz": 10_000.0});
+    let (status, _) = call(&app, Method::PUT, &quality_path(&id), Some(band)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (server, shutdown, addr) = serve(rig.context.clone());
+    let mut ws = connect(addr).await;
+    let subscribed = subscribe(&mut ws, json!({"device": id.as_str(), "width": 256})).await;
+    assert_eq!(subscribed["type"], "subscribed");
+    let mut measured = None;
+    for _ in 0..60 {
+        let (_, frame) = decode_message(&next_binary(&mut ws).await).unwrap();
+        if let Some(quality) = frame.quality {
+            measured = Some(quality);
+            break;
+        }
+    }
+    let quality = measured.expect("the frames carry the measurement");
+    assert_eq!(quality.level.name(), "good", "{quality:?}");
+    assert!(quality.snr_db > 15.0, "{}", quality.snr_db);
+    assert!((quality.band.center_hz - 137_162_500.0).abs() < 300.0);
+    assert!((quality.band.bandwidth_hz - 10_000.0).abs() < 600.0);
+    assert!(quality.channel_power_dbfs > quality.noise_power_dbfs + 15.0);
+
+    // The resource shows the same, with its provenance, while the tap runs.
+    let (_, body) = call(&app, Method::GET, &quality_path(&id), None).await;
+    let measurement = &body["measurement"];
+    assert_eq!(body["provenance"], "calculated");
+    assert_eq!(measurement["level"], "good", "{body}");
+    assert!(measurement["snrDb"].as_f64().unwrap() > 15.0);
+    assert!(measurement["time"].as_str().unwrap().ends_with('Z'));
+    assert!(measurement["band"]["bins"].as_u64().unwrap() >= 3);
+
+    // Clearing the band stops the measurement on the frames of the running tap.
+    let (status, _) = call(&app, Method::DELETE, &quality_path(&id), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let mut cleared = false;
+    for _ in 0..60 {
+        let (_, frame) = decode_message(&next_binary(&mut ws).await).unwrap();
+        if frame.quality.is_none() {
+            cleared = true;
+            break;
+        }
+    }
+    assert!(cleared, "the frames kept carrying the measurement");
+    let (_, body) = call(&app, Method::GET, &quality_path(&id), None).await;
+    assert_eq!(body["measurement"], Value::Null);
+
     stop(server, shutdown).await;
     rig.spectrum.stop_all();
     rig.connections.shutdown(Duration::from_secs(10));

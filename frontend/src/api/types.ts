@@ -878,5 +878,47 @@ export interface SpectrumInfo {
   status: { running: boolean };
 }
 
+/** The band whose signal quality is measured (task 055); absolute frequencies. */
+export interface QualityBandRequest {
+  centerHz: number;
+  bandwidthHz: number;
+}
+
+/** A measurement of the quality band on one frame: every value is calculated from the spectrum. */
+export interface SignalQualityMeasurement {
+  /** RFC 3339 time of the frame. */
+  time: string;
+  frameSequence: number;
+  /** The band measured: the one selected, cut to the span and to whole FFT bins. */
+  band: { centerHz: number; bandwidthHz: number; bins: number };
+  channelPowerDbfs: number;
+  noisePowerDbfs: number;
+  noiseDensityDbfsHz: number;
+  snrDb: number;
+  /** `null` when the SNR is too low to tell. */
+  occupiedBandwidthHz: number | null;
+  level: 'none' | 'weak' | 'usable' | 'good';
+}
+
+/** The signal quality resource of a device (task 055). */
+export interface SignalQualityInfo {
+  device: string;
+  /** Always `calculated`: the values come from the spectrum, not from the hardware. */
+  provenance: string;
+  method: string;
+  thresholds: {
+    weakSnrDb: number;
+    usableSnrDb: number;
+    goodSnrDb: number;
+    occupiedMinSnrDb: number;
+    occupiedFraction: number;
+    noiseCutDb: number;
+    minBandBins: number;
+  };
+  band: QualityBandRequest | null;
+  /** `null` while no band is selected, nobody watches the device or no frame was measured yet. */
+  measurement: SignalQualityMeasurement | null;
+}
+
 /** Name of the binary channel that carries the spectrum frames (task 048). */
 export const SPECTRUM_CHANNEL = 'spectrum.frames';

@@ -9,7 +9,9 @@ import { ApiClientError } from '../../api/errors';
 import type { SocketSubscriber, SpectrumSubscriber, SpectrumSubscription } from '../../api/socket';
 import { decodeSpectrumFrame } from '../../api/spectrumFrame';
 import type {
+  QualityBandRequest,
   SdrCapabilitiesAnswer,
+  SignalQualityInfo,
   SdrDevice,
   SatelliteList,
   SdrDeviceList,
@@ -86,6 +88,25 @@ const SPECTRUM: SpectrumInfo = {
   status: { running: true },
 };
 
+function qualityInfo(band: QualityBandRequest | null): SignalQualityInfo {
+  return {
+    device: DEVICE_ID,
+    provenance: 'calculated',
+    method: 'spectrum-band-snr',
+    thresholds: {
+      weakSnrDb: 3,
+      usableSnrDb: 8,
+      goodSnrDb: 15,
+      occupiedMinSnrDb: 3,
+      occupiedFraction: 0.99,
+      noiseCutDb: 10,
+      minBandBins: 3,
+    },
+    band,
+    measurement: null,
+  };
+}
+
 interface Harness {
   readonly services: SpectrumServices;
   readonly api: {
@@ -102,6 +123,7 @@ const EMPTY_SATELLITES: SatelliteList = { revision: 'r', profiles: [], skipped: 
 function harness(options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spectrum?: SpectrumInfo; satellites?: SatelliteList } = {}): Harness {
   const current = { status: options.status ?? status(137_500_000) };
   let config = (options.spectrum ?? SPECTRUM).config;
+  let band: QualityBandRequest | null = null;
   const api = {
     getSatellites: vi.fn(() => Promise.resolve(options.satellites ?? EMPTY_SATELLITES)),
     getSdrDevices: vi.fn(() => Promise.resolve(options.list ?? listOf(device()))),
@@ -114,6 +136,15 @@ function harness(options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spec
       const next = status(change.frequencyHz ?? 137_500_000);
       current.status = next;
       return Promise.resolve(next);
+    }),
+    getSignalQuality: vi.fn(() => Promise.resolve(qualityInfo(band))),
+    setQualityBand: vi.fn((_id: string, next: QualityBandRequest) => {
+      band = next;
+      return Promise.resolve(qualityInfo(next));
+    }),
+    clearQualityBand: vi.fn(() => {
+      band = null;
+      return Promise.resolve(qualityInfo(null));
     }),
     getSpectrum: vi.fn(() => Promise.resolve(options.spectrum ?? SPECTRUM)),
     changeSpectrum: vi.fn((_id: string, change: Partial<SpectrumInfo['config']>) => {
@@ -644,6 +675,156 @@ describe('the averaging', () => {
     await user.selectOptions(await screen.findByLabelText('Averaging'), 'block');
     expect(await screen.findByText('Averaging was not changed')).toBeInTheDocument();
     expect(screen.getByLabelText('Averaging')).toHaveValue('off');
+  });
+});
+
+describe('the signal quality', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  const PROFILE: readonly NamedMarker[] = [{ name: 'Example downlink', frequencyHz: 137_912_500 }];
+  const MEASURED = {
+    version: 3,
+    bins: toneBins(100, 50, -30),
+    quality: {
+      level: 3,
+      bandCenterHz: 137_912_500,
+      bandwidthHz: 100_097.7,
+      channelPowerDbfs: -30.25,
+      noisePowerDbfs: -52.75,
+      noiseDensityDbfsHz: -102.5,
+      snrDb: 22.5,
+      occupiedBandwidthHz: 83_000,
+    },
+  } as const;
+
+  async function rendered(language?: 'en' | 'pt-BR') {
+    const h = harness();
+    renderPage(h, language, PROFILE);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    await screen.findByRole('button', { name: language === 'pt-BR' ? 'Medir esta faixa' : 'Measure this band' });
+    return h;
+  }
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+
+  it('says what it is and what it is not, lists the thresholds and asks for markers before it measures', async () => {
+    const h = await rendered();
+    expect(screen.getByText('Calculated estimate')).toBeInTheDocument();
+    expect(screen.getByText(/they do not say whether a decoder will lock/)).toBeInTheDocument();
+    expect(screen.getByText('Place markers A and B on the spectrum to measure the band between them.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Measure this band' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Stop measuring' })).toBeDisabled();
+    expect(await screen.findByText(/weak from 3 dB, usable from 8 dB and good from 15 dB of SNR/)).toBeInTheDocument();
+    expect(h.api.setQualityBand).not.toHaveBeenCalled();
+  });
+
+  it('selects the band around the profile downlink with the width chosen, then shows the measurement the frames carry', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    await user.selectOptions(screen.getByLabelText('Band'), 'profile:0');
+    expect(screen.getByLabelText('Width (kHz)')).toHaveValue('100');
+    await user.click(screen.getByRole('button', { name: 'Measure this band' }));
+    await waitFor(() => {
+      expect(h.api.setQualityBand).toHaveBeenCalledWith(DEVICE_ID, { centerHz: 137_912_500, bandwidthHz: 100_000 });
+    });
+    expect(await screen.findByText('Measuring 137.9125 MHz, 100.0 kHz wide.')).toBeInTheDocument();
+    sendFrame(h, MEASURED);
+    await settle();
+    const values = screen.getByLabelText('Signal quality of the band');
+    expect(within(values).getByText('Good')).toBeInTheDocument();
+    expect(within(values).getByText('22.5 dB')).toBeInTheDocument();
+    expect(within(values).getByText('-30.3 dBFS')).toBeInTheDocument();
+    expect(within(values).getByText('-52.8 dBFS')).toBeInTheDocument();
+    expect(within(values).getByText('-102.5 dBFS/Hz')).toBeInTheDocument();
+    expect(within(values).getByText('83.0 kHz')).toBeInTheDocument();
+    expect(screen.getByText(/Measured band: 137\.9125 MHz, 100\.1 kHz wide/)).toBeInTheDocument();
+  });
+
+  it('takes the band between the two markers once they are apart', async () => {
+    window.localStorage.setItem(
+      'swr.spectrum.markers',
+      JSON.stringify([
+        { id: 'A', frequencyHz: 137_480_000 },
+        { id: 'B', frequencyHz: 137_520_000 },
+      ]),
+    );
+    const user = userEvent.setup();
+    const h = await rendered();
+    expect(screen.queryByText('Place markers A and B on the spectrum to measure the band between them.')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Measure this band' }));
+    await waitFor(() => {
+      expect(h.api.setQualityBand).toHaveBeenCalledWith(DEVICE_ID, { centerHz: 137_500_000, bandwidthHz: 40_000 });
+    });
+  });
+
+  it('refuses a width outside the limits and reads a center typed with a comma', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    await user.selectOptions(screen.getByLabelText('Band'), 'custom');
+    expect(screen.getByRole('button', { name: 'Measure this band' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Center frequency (MHz)'), '137,5');
+    expect(screen.getByRole('button', { name: 'Measure this band' })).toBeEnabled();
+    const width = screen.getByLabelText('Width (kHz)');
+    await user.clear(width);
+    await user.type(width, '0.5');
+    expect(await screen.findByText('Enter a width from 1 to 20000 kHz.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Measure this band' })).toBeDisabled();
+    await user.clear(width);
+    await user.type(width, '25');
+    await user.click(screen.getByRole('button', { name: 'Measure this band' }));
+    await waitFor(() => {
+      expect(h.api.setQualityBand).toHaveBeenCalledWith(DEVICE_ID, { centerHz: 137_500_000, bandwidthHz: 25_000 });
+    });
+  });
+
+  it('says so when the band cannot be measured, and stops measuring on request', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    await user.selectOptions(screen.getByLabelText('Band'), 'profile:0');
+    await user.click(screen.getByRole('button', { name: 'Measure this band' }));
+    await screen.findByText(/Measuring 137\.9125 MHz/);
+    sendFrame(h, { version: 3, bins: toneBins(100, 50, -30) });
+    await settle();
+    expect(screen.getByText(/cannot be measured: it lies outside the span/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Stop measuring' }));
+    await waitFor(() => {
+      expect(h.api.clearQualityBand).toHaveBeenCalledWith(DEVICE_ID);
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(/Measuring 137/)).not.toBeInTheDocument();
+    });
+  });
+
+  it('shows the refusal of the band and keeps the form', async () => {
+    const user = userEvent.setup();
+    const h = harness();
+    h.api.setQualityBand.mockRejectedValueOnce(
+      new ApiClientError({
+        kind: 'api',
+        code: 'dsp.invalid_parameter',
+        message: 'bad band',
+        status: 400,
+        errorClass: 'invalid_input',
+        requestId: 'r3',
+      }),
+    );
+    renderPage(h, undefined, PROFILE);
+    await user.selectOptions(await screen.findByLabelText('Band'), 'profile:0');
+    await user.click(screen.getByRole('button', { name: 'Measure this band' }));
+    expect(await screen.findByText('The band was not changed')).toBeInTheDocument();
+    expect(screen.getByLabelText('Band')).toHaveValue('profile:0');
+  });
+
+  it('is shown in Brazilian Portuguese', async () => {
+    await rendered('pt-BR');
+    expect(screen.getByText('Estimativa calculada')).toBeInTheDocument();
+    expect(screen.getByText('Qualidade do sinal')).toBeInTheDocument();
   });
 });
 

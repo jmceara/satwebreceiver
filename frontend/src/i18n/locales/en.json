@@ -1092,7 +1092,8 @@
       "db": "{value} dB",
       "dbPerSecond": "{value} dB/s",
       "ms": "{value} ms",
-      "khz": "{value} kHz"
+      "khz": "{value} kHz",
+      "dbfsHz": "{value} dBFS/Hz"
     },
     "clipping": {
       "badge": "Close to full scale",
@@ -1152,6 +1153,43 @@
       "noiseFloor": "Noise floor estimate: {value} dBFS (median of the bins; about 1.6 dB under the mean noise power without averaging)",
       "noiseFloorNone": "Noise floor estimate: waiting for a frame",
       "refused": "Averaging was not changed"
+    },
+    "quality": {
+      "title": "Signal quality",
+      "estimate": "Calculated estimate",
+      "help": "Measures a band of the averaged spectrum: the signal-to-noise ratio, the power in the band, the noise density and the width that holds 99 % of the signal. These values are calculated from the spectrum on the receiver. They are estimates, not hardware measurements, and they do not say whether a decoder will lock. Averaging the spectrum makes them steadier.",
+      "source": "Band",
+      "sourceMarkers": "Between markers A and B",
+      "sourceProfile": "Around {name} ({frequency} MHz)",
+      "sourceCustom": "Around a frequency I type",
+      "center": "Center frequency (MHz)",
+      "width": "Width (kHz)",
+      "widthHelp": "The width of the band to measure, from 1 kHz to 20 000 kHz.",
+      "widthProfileHelp": "The profile gives the downlink frequency, not the width of the signal: choose the width to measure.",
+      "widthInvalid": "Enter a width from 1 to 20000 kHz.",
+      "needMarkers": "Place markers A and B on the spectrum to measure the band between them.",
+      "apply": "Measure this band",
+      "clear": "Stop measuring",
+      "refused": "The band was not changed",
+      "selected": "Measuring {center}, {width} wide.",
+      "waiting": "Waiting for frames to measure the band.",
+      "unmeasurable": "The band cannot be measured: it lies outside the span or is narrower than three FFT bins.",
+      "readoutLabel": "Signal quality of the band",
+      "indicator": "Indicator",
+      "levels": {
+        "none": "No signal",
+        "weak": "Weak",
+        "usable": "Usable",
+        "good": "Good"
+      },
+      "snr": "SNR",
+      "channelPower": "Channel power",
+      "noisePower": "Noise in the band",
+      "noiseDensity": "Noise density",
+      "occupied": "Occupied bandwidth",
+      "occupiedNone": "Too weak to tell",
+      "measured": "Measured band: {center}, {width} wide (cut to the span and to whole FFT bins).",
+      "thresholds": "The indicator is an estimate from the spectrum only: weak from {weak} dB, usable from {usable} dB and good from {good} dB of SNR."
     },
     "waterfall": {
       "title": "Waterfall",
