@@ -1,6 +1,7 @@
 # ADR-015 — Credential storage in a dedicated SQLite database
 
-- **Status:** Accepted
+- **Status:** Accepted — amended by [ADR-024](ADR-024-database-backends.md) (with a server backend the
+  credential database is a separate `<name>_auth` database on the same server)
 - **Date:** 2026-11-10
 
 ## Context

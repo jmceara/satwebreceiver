@@ -12,6 +12,7 @@ use swr_core::{Cidr, LimitError, Parameter, ParameterKind, ProfileOverrides};
 use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use crate::descriptor::{FieldDescriptor, FieldKind};
 use crate::loader::valid_host;
+use crate::schema::{Database, DatabaseBackend, TlsMode};
 use crate::schema::{
     General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
     Pipelines, Plugins, Processing, Satellites, Sdr, Settings, Storage, is_identifier,
@@ -47,6 +48,15 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
         FieldKind::Integer => check_integer(field, value, report),
         FieldKind::Path => match value.as_str() {
             Some(text) => check_path(field, text, report),
+            None => report.push(wrong_type(path, "string", value)),
+        },
+        FieldKind::Text => match value.as_str() {
+            Some(text) if field.max_length.is_some_and(|max| text.len() > max) => report.push(
+                ValidationIssue::error(path, code::TOO_LONG).with("maxLength", field.max_length),
+            ),
+            Some(text) if text.chars().any(char::is_control) => report
+                .push(ValidationIssue::error(path, code::INVALID_FORMAT).with("format", "text")),
+            Some(_) => {}
             None => report.push(wrong_type(path, "string", value)),
         },
         FieldKind::Enumeration { values } => match value.as_str() {
@@ -332,6 +342,40 @@ fn storage_from_document(document: &Map<String, Value>) -> Option<Storage> {
     Some(storage)
 }
 
+/// The `database` section of a document that passed the field rules.
+fn database_from_document(document: &Map<String, Value>) -> Option<Database> {
+    let mut database = Database::default();
+    let text = |key: &str| lookup(document, key).map(Value::as_str);
+    if let Some(value) = text("database.backend") {
+        database.backend = DatabaseBackend::parse(value?)?;
+    }
+    if let Some(value) = text("database.sqliteFile") {
+        database.sqlite_file = PathBuf::from(value?);
+    }
+    if let Some(value) = text("database.host") {
+        value?.clone_into(&mut database.host);
+    }
+    if let Some(value) = lookup(document, "database.port") {
+        database.port = u16::try_from(value.as_u64()?).ok()?;
+    }
+    if let Some(value) = text("database.name") {
+        value?.clone_into(&mut database.name);
+    }
+    if let Some(value) = text("database.user") {
+        value?.clone_into(&mut database.user);
+    }
+    if let Some(value) = text("database.tlsMode") {
+        database.tls_mode = TlsMode::parse(value?)?;
+    }
+    if let Some(value) = text("database.caFile") {
+        value?.clone_into(&mut database.ca_file);
+    }
+    if let Some(value) = lookup(document, "database.connectTimeoutSeconds") {
+        database.connect_timeout_seconds = value.as_u64()?;
+    }
+    Some(database)
+}
+
 /// Builds the typed document from a document that passed the field rules. A missing option takes
 /// its default. `None` only when a value the rules accepted cannot be read, which the caller
 /// treats as an error.
@@ -431,6 +475,7 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
         pipelines,
         processing,
         storage: storage_from_document(document)?,
+        database: database_from_document(document)?,
         plugins,
         ..defaults
     })

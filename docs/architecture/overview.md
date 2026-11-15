@@ -21,7 +21,7 @@ compiled to static files and served by the binary itself. No microservices.
 ├─────────────────────────────────────────────────────────────────┤
 │ Layer 0  Application Core (types, errors, states, events)       │
 └─────────────────────────────────────────────────────────────────┘
-        SDR (USB/network)                  Disk (JSON, SQLite, files)
+        SDR (USB/network)                  Disk (JSON, database, files)
 ```
 
 ## Principles
@@ -47,7 +47,7 @@ compiled to static files and served by the binary itself. No microservices.
 
 ## Persistence
 
-`satwebreceiver.json` is the source of the settings; SQLite stores metadata, histories and indexes;
+`satwebreceiver.json` is the source of the settings; the database (SQLite by default, ADR-024) stores metadata, histories and indexes;
 images, LRIT/HRIT files and IQ recordings are independent files
 ([ADR-006](decisions/ADR-006-persistence.md)).
 

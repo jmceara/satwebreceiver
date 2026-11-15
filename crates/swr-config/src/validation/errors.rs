@@ -53,6 +53,10 @@ pub mod code {
     pub const UNKNOWN_REFERENCE: &str = "config.unknown_reference";
     /// A number must be a power of two.
     pub const NOT_POWER_OF_TWO: &str = "config.not_power_of_two";
+    /// The value names something that does not exist in this version.
+    pub const NOT_IMPLEMENTED: &str = "config.not_implemented";
+    /// The option must have a value in this combination of options.
+    pub const REQUIRED: &str = "config.required";
 }
 
 /// Every issue code, in documentation order.
@@ -77,6 +81,8 @@ pub const ISSUE_CODES: &[&str] = &[
     code::DUPLICATE_ENTRY,
     code::UNKNOWN_REFERENCE,
     code::NOT_POWER_OF_TWO,
+    code::NOT_IMPLEMENTED,
+    code::REQUIRED,
 ];
 
 /// Whether an issue blocks the document.
@@ -173,6 +179,8 @@ impl ValidationIssue {
             code::DUPLICATE_ENTRY => "The identifier is used more than once.",
             code::UNKNOWN_REFERENCE => "The reference names an entry that does not exist.",
             code::NOT_POWER_OF_TWO => "The number must be a power of two.",
+            code::NOT_IMPLEMENTED => "This choice is not available in this version.",
+            code::REQUIRED => "This field is required for this choice.",
             _ => "The value is not valid.",
         }
     }

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The complete `satwebreceiver.json` document: the schema version and the 13 sections, each a
+//! The complete `satwebreceiver.json` document: the schema version and the 14 sections, each a
 //! strongly typed structure with a default for every option
 //! (`docs/operations/configuration.md`).
 
+mod database;
 mod general;
 mod interface;
 mod network;
@@ -19,6 +20,11 @@ use serde::Serialize;
 
 use crate::error::ConfigError;
 
+pub use database::{
+    DEFAULT_CONNECT_TIMEOUT_SECONDS, DEFAULT_DATABASE_NAME, DEFAULT_SQLITE_FILE, Database,
+    DatabaseBackend, MAX_CONNECT_TIMEOUT_SECONDS, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES,
+    MIN_CONNECT_TIMEOUT_SECONDS, TlsMode, is_database_identifier,
+};
 pub use general::{DEFAULT_DATA_DIR, General, LogLevel};
 pub use interface::{Interface, InterfaceLanguage};
 pub use network::{DEFAULT_PORT, Network};
@@ -78,6 +84,8 @@ pub struct Settings {
     pub processing: Processing,
     /// Storage section.
     pub storage: Storage,
+    /// Database section.
+    pub database: Database,
     /// Images section.
     pub images: Images,
     /// Monitoring section.
@@ -158,6 +166,8 @@ pub enum Section {
     Processing,
     /// `storage`.
     Storage,
+    /// `database`.
+    Database,
     /// `images`.
     Images,
     /// `monitoring`.
@@ -168,7 +178,7 @@ pub enum Section {
 
 impl Section {
     /// Every section, in schema order.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::General,
         Self::Network,
         Self::Interface,
@@ -179,6 +189,7 @@ impl Section {
         Self::Pipelines,
         Self::Processing,
         Self::Storage,
+        Self::Database,
         Self::Images,
         Self::Monitoring,
         Self::Plugins,
@@ -198,6 +209,7 @@ impl Section {
             Self::Pipelines => "pipelines",
             Self::Processing => "processing",
             Self::Storage => "storage",
+            Self::Database => "database",
             Self::Images => "images",
             Self::Monitoring => "monitoring",
             Self::Plugins => "plugins",
@@ -222,6 +234,7 @@ impl Section {
             Self::Pipelines => a.pipelines == b.pipelines,
             Self::Processing => a.processing == b.processing,
             Self::Storage => a.storage == b.storage,
+            Self::Database => a.database == b.database,
             Self::Images => a.images == b.images,
             Self::Monitoring => a.monitoring == b.monitoring,
             Self::Plugins => a.plugins == b.plugins,
@@ -255,7 +268,7 @@ mod tests {
     }
 
     #[test]
-    fn the_document_has_the_version_and_the_thirteen_sections_in_order() {
+    fn the_document_has_the_version_and_the_fourteen_sections_in_order() {
         let value = Settings::default().to_value().unwrap();
         let keys: Vec<&str> = value
             .as_object()
@@ -281,6 +294,8 @@ mod tests {
                 serde_json::json!({ "instances": {} })
             } else if *section == Section::Storage {
                 serde_json::json!({ "productsDir": "products" })
+            } else if *section == Section::Database {
+                serde_json::to_value(Database::default()).unwrap()
             } else if *section == Section::Plugins {
                 serde_json::json!({ "goesHritStoreLritFiles": true })
             } else if *section == Section::Sdr {

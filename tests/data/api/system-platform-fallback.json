@@ -476,6 +476,30 @@
         "profileValue": 90,
         "unit": "percent",
         "value": 90
+      },
+      {
+        "estimate": true,
+        "key": "databaseReadConnections",
+        "kind": "number",
+        "maximum": 16,
+        "minimum": 1,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 1,
+        "unit": "connections",
+        "value": 1
+      },
+      {
+        "estimate": true,
+        "key": "databaseQueueCapacity",
+        "kind": "number",
+        "maximum": 1024,
+        "minimum": 1,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 16,
+        "unit": "requests",
+        "value": 16
       }
     ],
     "selectionReason": "unknown_arm64_board"

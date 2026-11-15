@@ -568,6 +568,15 @@ fn services(
     // The dedicated threads (acquisition first, task 056) are created through one manager whose
     // events reach the log; the acquisition blocks and pool are sized by the profile.
     let threads = ThreadManager::new();
+    // The database (task 154): opened before the services that will record in it; a store that
+    // cannot be used is reported with its state and never stops reception.
+    let (database, database_events) =
+        crate::database::open(configuration, &paths.data_dir, platform.profile(), &threads);
+    if let Err(error) = monitor.register(Box::new(crate::database::DatabaseSource::new(
+        database.clone(),
+    ))) {
+        swr_logging::system!(warn, "the database is not monitored: {error}");
+    }
     let recording_threads = threads.clone();
     let spectrum_threads = threads.clone();
     let pipeline_threads = threads.clone();
@@ -642,6 +651,11 @@ fn services(
         crate::recording::devices_at_startup(&configuration.startup().sdr),
     );
     let mut services: Vec<Box<dyn Service>> = vec![
+        // First, so that it stops last, after every service that may record in it.
+        Box::new(crate::database::DatabaseService::new(
+            database,
+            database_events,
+        )),
         Box::new(storage_log),
         Box::new(thread_log),
         Box::new(MonitorService::new(monitor.clone())),

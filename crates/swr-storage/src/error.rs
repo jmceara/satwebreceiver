@@ -11,6 +11,22 @@ pub const ERROR_CODES: &[&str] = &[
     "storage.thread_unavailable",
     "storage.unsafe_product_name",
     "storage.too_many_duplicates",
+    // The database store (task 154): `crate::db::DB_ERROR_CODES`, in the same order.
+    "storage.database_busy",
+    "storage.database_unavailable",
+    "storage.database_not_implemented",
+    "storage.database_newer",
+    "storage.database_corrupt",
+    "storage.database_migration_failed",
+    "storage.database_migration_altered",
+    "storage.database_constraint",
+    "storage.database_invalid_request",
+    "storage.database_failed",
+    "storage.database_io",
+    "storage.database_password_missing",
+    "storage.database_password_unsafe",
+    "storage.database_export_invalid",
+    "storage.database_not_empty",
 ];
 
 /// Errors of the Storage Manager.
@@ -28,6 +44,9 @@ pub enum StorageError {
     /// A product was refused for good (`docs/modules/swr-storage.md#product-store`).
     #[error("the product cannot be stored ({})", .0.code())]
     Rejected(crate::products::Rejection),
+    /// A database operation failed (`docs/modules/swr-storage.md#database`).
+    #[error(transparent)]
+    Database(#[from] crate::db::DbError),
 }
 
 impl StorageError {
@@ -39,6 +58,7 @@ impl StorageError {
             Self::InvalidCapacity => "storage.invalid_capacity",
             Self::Thread(_) => "storage.thread_unavailable",
             Self::Rejected(rejection) => rejection.code(),
+            Self::Database(error) => error.code(),
         }
     }
 
@@ -49,6 +69,7 @@ impl StorageError {
             Self::NotImplemented => ErrorClass::NotImplemented,
             Self::InvalidCapacity | Self::Rejected(_) => ErrorClass::InvalidInput,
             Self::Thread(_) => ErrorClass::Internal,
+            Self::Database(error) => error.class(),
         }
     }
 
@@ -58,6 +79,7 @@ impl StorageError {
             Self::InvalidCapacity => "The product queue needs a capacity of at least one.",
             Self::Thread(_) => "The product writer could not be started.",
             Self::Rejected(_) => "The product cannot be stored under its name.",
+            Self::Database(error) => error.safe_message(),
         }
     }
 }
@@ -100,6 +122,10 @@ mod tests {
             assert!(ERROR_CODES.contains(&code));
             assert!(swr_core::is_valid_code("storage", code));
         }
-        assert_eq!(ERROR_CODES.len(), codes.len());
+        assert_eq!(&ERROR_CODES[codes.len()..], crate::db::DB_ERROR_CODES);
+        assert_eq!(
+            StorageError::from(crate::db::DbError::Busy).code(),
+            "storage.database_busy"
+        );
     }
 }

@@ -21,7 +21,15 @@ creates, connects, starts and stops them ([modules.md](../architecture/modules.m
 8. Start the services in order, then log `ready`.
 9. Wait for a termination signal.
 
-Nine services exist. The product store (`ProductService`, task 168) is placed before the pipelines, so that it
+Ten services exist. The database (`DatabaseService`, task 154, `crates/app/src/database.rs`) is first, so it
+stops last: the store is opened in `services()` from the `database` section with the profile's
+`databaseReadConnections` and `databaseQueueCapacity`, before the services that may record in it; a store
+that cannot be used (newer, refused engine, migration failure) is reported with its state and never stops
+the application or reception. Its events are written to the Storage log (never a path, a host or a secret)
+and its information is a monitoring source (`database.state`, `database.backend`, `database.engine_version`,
+`database.schema_version`, `database.integrity`, `database.size`, `database.connection`,
+`database.latency_ms`; Slow group, read from memory). At shutdown it serves the queued requests, marks the store
+closed cleanly and joins the database threads ([swr-storage.md](swr-storage.md#database)). The product store (`ProductService`, task 168) is placed before the pipelines, so that it
 stops after them; the pipelines (`PipelineService`) and the autostart of the instances (`AutostartService`, which
 also applies each saved `pipelines.instances` without a restart, task 232) are described in [swr-pipeline.md](swr-pipeline.md). The other seven, in this start order: the storage log (`StorageLog`, task 033: writes the low-space
 notifications of the monitoring to the log), the thread log (`ThreadLog`, tasks 056 and 059: writes the
@@ -172,6 +180,8 @@ the API served on the configured port and released on stop, a non-loopback addre
 code 3, a busy port with exit code 4, the opt-in starting in `Warning`; each test gets a free port), and
 `tests/version_sync.rs` checks that `frontend/package.json` carries the workspace version,
 see [testing.md](../development/testing.md). Unit and integration tests: argument parsing, exit code uniqueness, data directory creation and
-failure, lifecycle order, rollback and timeout, module list, dependency direction.
+failure, lifecycle order, rollback and timeout, module list, dependency direction, and
+`tests/database_boundary.rs` (task 154): only `swr-storage` links a database driver, and no crate but
+`swr-storage` holds SQL or names a database engine (`swr-config` may name engines: the `database` section).
 `tests/goes_hrit_plugin.rs` (task 168): the reception wiring end to end
 ([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline)).

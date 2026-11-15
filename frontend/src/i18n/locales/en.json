@@ -254,6 +254,7 @@
       "pipelines": "Pipelines",
       "processing": "Processing",
       "storage": "Storage",
+      "database": "Database",
       "images": "Images",
       "monitoring": "Monitoring",
       "plugins": "Plugins"
@@ -554,6 +555,17 @@
     "storage": {
       "productsDir": "Products directory"
     },
+    "database": {
+      "backend": "Database engine",
+      "sqliteFile": "SQLite file",
+      "host": "Server host",
+      "port": "Server port",
+      "name": "Database name",
+      "user": "User",
+      "tlsMode": "Connection security (TLS)",
+      "caFile": "CA certificates file",
+      "connectTimeoutSeconds": "Connection time limit"
+    },
     "plugins": {
       "goesHritStoreLritFiles": "GOES HRIT: store unprocessed LRIT files"
     }
@@ -593,6 +605,17 @@
     "storage": {
       "productsDir": "Where the received products are written: a full path, or a folder name inside the data directory. Applies when a reception starts and no other is running; products already written stay in the previous folder."
     },
+    "database": {
+      "backend": "Where the metadata, histories and indexes are kept. SQLite, a file in the data directory, needs no setup. PostgreSQL and MariaDB servers come in a later version. Takes effect after a restart and never moves data.",
+      "sqliteFile": "The SQLite file: a full path, or a file name inside the data directory. Takes effect after a restart; the previous file stays where it is.",
+      "host": "Name or address of the database server. Only for a server engine.",
+      "port": "Port of the database server; 0 uses the engine's usual port. Only for a server engine.",
+      "name": "Name of the database on the server: letters, digits and underscores. The credentials database uses the same name followed by _auth. Only for a server engine.",
+      "user": "User the station connects as: letters, digits and underscores. The password is not kept in the configuration. Only for a server engine.",
+      "tlsMode": "How the connection to the server is protected: disable, require (encrypted, certificate not checked), verifyCa (certificate checked) or verifyFull (certificate and host name checked). Only for a server engine.",
+      "caFile": "File with the certificate authorities that sign the server's certificate (PEM); empty uses the system's. Only for a server engine.",
+      "connectTimeoutSeconds": "How long one attempt to reach the server may take, in seconds. Only for a server engine."
+    },
     "plugins": {
       "goesHritStoreLritFiles": "Stores, as received, the original LRIT files of the images (the images themselves are always stored, as PNG) and the files no handler decodes (DCS and other files). Off, they are counted and not written. Applies when a pipeline instance starts."
     }
@@ -618,7 +641,9 @@
     "thresholdOrder": "The warning threshold must be reached before the critical one.",
     "duplicateEntry": "This identifier is used more than once.",
     "unknownReference": "This refers to an entry that does not exist.",
-    "notPowerOfTwo": "The number must be a power of two."
+    "notPowerOfTwo": "The number must be a power of two.",
+    "notImplemented": "This choice is not available in this version.",
+    "required": "This field is required for this choice."
   },
   "satellites": {
     "intro": "A satellite profile describes one satellite apart from the protocol that decodes it. Every verified value shows its source and the date it was checked.",

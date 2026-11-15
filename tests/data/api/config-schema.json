@@ -363,6 +363,179 @@
     },
     {
       "affectsReception": false,
+      "default": "sqlite",
+      "descriptionKey": "config.database.backend",
+      "environment": null,
+      "items": null,
+      "key": "database.backend",
+      "kind": {
+        "type": "enumeration",
+        "values": [
+          "sqlite",
+          "postgresql",
+          "mariadb"
+        ]
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": "metadata.sqlite",
+      "descriptionKey": "config.database.sqliteFile",
+      "environment": null,
+      "items": null,
+      "key": "database.sqliteFile",
+      "kind": {
+        "type": "path"
+      },
+      "maxItems": null,
+      "maxLength": 4096,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": "",
+      "descriptionKey": "config.database.host",
+      "environment": null,
+      "items": null,
+      "key": "database.host",
+      "kind": {
+        "type": "text"
+      },
+      "maxItems": null,
+      "maxLength": 253,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 0,
+      "descriptionKey": "config.database.port",
+      "environment": null,
+      "items": null,
+      "key": "database.port",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 65535,
+      "minimum": 0,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": "satwebreceiver",
+      "descriptionKey": "config.database.name",
+      "environment": null,
+      "items": null,
+      "key": "database.name",
+      "kind": {
+        "type": "text"
+      },
+      "maxItems": null,
+      "maxLength": 58,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": "",
+      "descriptionKey": "config.database.user",
+      "environment": null,
+      "items": null,
+      "key": "database.user",
+      "kind": {
+        "type": "text"
+      },
+      "maxItems": null,
+      "maxLength": 63,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": "verifyFull",
+      "descriptionKey": "config.database.tlsMode",
+      "environment": null,
+      "items": null,
+      "key": "database.tlsMode",
+      "kind": {
+        "type": "enumeration",
+        "values": [
+          "disable",
+          "require",
+          "verifyCa",
+          "verifyFull"
+        ]
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": "",
+      "descriptionKey": "config.database.caFile",
+      "environment": null,
+      "items": null,
+      "key": "database.caFile",
+      "kind": {
+        "type": "text"
+      },
+      "maxItems": null,
+      "maxLength": 4096,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 10,
+      "descriptionKey": "config.database.connectTimeoutSeconds",
+      "environment": null,
+      "items": null,
+      "key": "database.connectTimeoutSeconds",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 120,
+      "minimum": 1,
+      "restartRequired": true,
+      "secret": false,
+      "unit": "s"
+    },
+    {
+      "affectsReception": false,
       "default": true,
       "descriptionKey": "config.plugins.goesHritStoreLritFiles",
       "environment": null,
@@ -536,7 +709,7 @@
       "unit": "Hz"
     }
   ],
-  "metadataVersion": 3,
+  "metadataVersion": 4,
   "schemaVersion": 1,
   "sections": [
     "general",
@@ -549,6 +722,7 @@
     "pipelines",
     "processing",
     "storage",
+    "database",
     "images",
     "monitoring",
     "plugins"

@@ -171,6 +171,7 @@ export type ConfigFieldKind =
         | 'boolean'
         | 'integer'
         | 'path'
+        | 'text'
         | 'ipAddress'
         | 'networkList'
         | 'hostNameList'

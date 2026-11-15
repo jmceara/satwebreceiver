@@ -2,12 +2,15 @@
 
 //! Storage Manager (layer 1).
 //!
-//! Exclusive resource: the SQLite database and the file layout on disk.
+//! Exclusive resource: the database and the file layout on disk.
 //!
 //! Delivered: the minimal product store ([`products`], task 168), which writes received products
-//! and their metadata records to the data directory. The SQLite database, the index and the
-//! retention are not implemented yet (tasks 087, 171, 088).
+//! and their metadata records to the data directory, and the database store ([`db`], task 154):
+//! the backend-neutral contract, the SQLite backend, versioned migrations, integrity check,
+//! snapshots and the database threads. The index and the retention are not implemented yet
+//! (tasks 087, 171, 088).
 
+pub mod db;
 mod error;
 pub mod products;
 

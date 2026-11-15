@@ -9,7 +9,11 @@ use std::path::Path;
 
 use super::ValidationContext;
 use super::errors::{ValidationIssue, ValidationReport, code};
-use crate::schema::{DEFAULT_DATA_DIR, Settings};
+use crate::loader::valid_host;
+use crate::schema::{
+    DEFAULT_DATA_DIR, Database, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES, Settings,
+    is_database_identifier,
+};
 
 /// Applies the cross-field rules to a document whose fields are individually valid.
 pub(crate) fn check(
@@ -19,6 +23,7 @@ pub(crate) fn check(
 ) {
     check_data_dir(&settings.general.data_dir, context, report);
     check_products_dir(&settings.storage.products_dir, context, report);
+    check_database(&settings.database, report);
     check_remote_access(settings, report);
 }
 
@@ -73,6 +78,73 @@ fn is_system_directory(path: &Path) -> bool {
             .is_some_and(|tail| tail.is_empty() || tail.starts_with('/'))
     })
 }
+
+/// The `database` section (task 154, ADR-024): a server backend is refused while it does not exist
+/// in this version (tasks 235 and 236 lift it); it needs a host, a database name and a user, all
+/// valid; the SQLite file is not the credential database; a CA file has the shape of a path.
+fn check_database(database: &Database, report: &mut ValidationReport) {
+    if database.backend.is_server() {
+        report.push(ValidationIssue::error(
+            "database.backend",
+            code::NOT_IMPLEMENTED,
+        ));
+        let required = |key: &'static str, value: &str, report: &mut ValidationReport| {
+            if value.is_empty() {
+                report.push(
+                    ValidationIssue::error(key, code::REQUIRED).with("when", "server_backend"),
+                );
+                false
+            } else {
+                true
+            }
+        };
+        if required("database.host", &database.host, report) && !valid_host(&database.host) {
+            report.push(
+                ValidationIssue::error("database.host", code::INVALID_FORMAT)
+                    .with("format", "host_name"),
+            );
+        }
+        for (key, value, max) in [
+            ("database.name", &database.name, MAX_DATABASE_NAME_BYTES),
+            ("database.user", &database.user, MAX_DATABASE_USER_BYTES),
+        ] {
+            if required(key, value, report) && !is_database_identifier(value, max) {
+                report.push(
+                    ValidationIssue::error(key, code::INVALID_FORMAT).with("format", "identifier"),
+                );
+            }
+        }
+    }
+    let file = database.sqlite_file.as_os_str();
+    if file.eq_ignore_ascii_case(AUTH_DATABASE_FILE)
+        || database
+            .sqlite_file
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case(AUTH_DATABASE_FILE))
+    {
+        report.push(
+            ValidationIssue::error("database.sqliteFile", code::PATH_FORBIDDEN)
+                .with("reason", "credential_database"),
+        );
+    }
+    let ca = database.ca_file.as_str();
+    if !ca.is_empty() {
+        if ca.contains('\0') {
+            report.push(
+                ValidationIssue::error("database.caFile", code::INVALID_FORMAT)
+                    .with("format", "path"),
+            );
+        } else if ca.split(['/', '\\']).any(|part| part == "..") {
+            report.push(ValidationIssue::error(
+                "database.caFile",
+                code::PATH_TRAVERSAL,
+            ));
+        }
+    }
+}
+
+/// File name of the credential database (ADR-015), which the metadata file may not take.
+const AUTH_DATABASE_FILE: &str = "auth.sqlite";
 
 /// The products directory is relative to the data directory (it then cannot leave it: the shape
 /// rules refuse `..`) or absolute; it is not the file system root, the directory that holds the

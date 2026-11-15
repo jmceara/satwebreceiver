@@ -264,6 +264,7 @@ const CONFIG_KIND_TYPES = [
   'boolean',
   'integer',
   'path',
+  'text',
   'enumeration',
   'ipAddress',
   'networkList',

@@ -213,10 +213,14 @@ parameters! {
     DegradationHighPercent = "degradationHighPercent", Number, "percent", [75, 89], false;
     /// Load from which the `Critical` degradation level applies.
     DegradationCriticalPercent = "degradationCriticalPercent", Number, "percent", [90, 99], false;
+    /// Read connections of the database, each on its own thread (the writer is one more).
+    DatabaseReadConnections = "databaseReadConnections", Number, "connections", [1, 16], false;
+    /// Capacity of each request queue of the database (reads, writes).
+    DatabaseQueueCapacity = "databaseQueueCapacity", Number, "requests", [1, 1024], false;
 }
 
 /// Number of parameters.
-const COUNT: usize = 27;
+const COUNT: usize = 29;
 const _: () = assert!(Parameter::ALL.len() == COUNT);
 
 impl Parameter {
@@ -366,15 +370,15 @@ impl PerformanceProfile {
         let profile_values = match id {
             ProfileId::RaspberryPi3 => [
                 16_384, 32, 16, 2, 8, 16, 1, 1, 4096, 10, 1, 1, 8, 32, 5000, 500, 80, 95, 80, 92,
-                70, 80, 80, 92, 60, 75, 90,
+                70, 80, 80, 92, 60, 75, 90, 1, 16,
             ],
             ProfileId::RaspberryPi4 => [
                 32_768, 64, 32, 4, 16, 32, 0, 2, 8192, 20, 2, 2, 16, 64, 2000, 250, 80, 95, 80, 92,
-                70, 80, 85, 95, 65, 80, 92,
+                70, 80, 85, 95, 65, 80, 92, 2, 32,
             ],
             ProfileId::RaspberryPi5 => [
                 65_536, 96, 48, 4, 16, 32, 0, 3, 16_384, 25, 2, 2, 16, 64, 1000, 250, 80, 95, 80,
-                92, 70, 80, 85, 95, 70, 80, 95,
+                92, 70, 80, 85, 95, 70, 80, 95, 2, 32,
             ],
             ProfileId::LinuxComputer | ProfileId::WindowsComputer => [
                 65_536,
@@ -404,6 +408,8 @@ impl PerformanceProfile {
                 70,
                 80,
                 95,
+                per(2, 1, 4),
+                64,
             ],
         };
         Self {

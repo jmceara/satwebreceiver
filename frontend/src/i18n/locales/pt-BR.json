@@ -254,6 +254,7 @@
       "pipelines": "Pipelines",
       "processing": "Processamento",
       "storage": "Armazenamento",
+      "database": "Banco de dados",
       "images": "Imagens",
       "monitoring": "Monitoramento",
       "plugins": "Plugins"
@@ -554,6 +555,17 @@
     "storage": {
       "productsDir": "Pasta dos produtos"
     },
+    "database": {
+      "backend": "Mecanismo de banco de dados",
+      "sqliteFile": "Arquivo SQLite",
+      "host": "Servidor",
+      "port": "Porta do servidor",
+      "name": "Nome do banco",
+      "user": "Usuário",
+      "tlsMode": "Segurança da conexão (TLS)",
+      "caFile": "Arquivo de certificados da AC",
+      "connectTimeoutSeconds": "Tempo limite de conexão"
+    },
     "plugins": {
       "goesHritStoreLritFiles": "GOES HRIT: armazenar arquivos LRIT não processados"
     }
@@ -593,6 +605,17 @@
     "storage": {
       "productsDir": "Onde os produtos recebidos são gravados: um caminho completo ou o nome de uma pasta dentro do diretório de dados. Vale quando uma recepção começa e nenhuma outra está em andamento; os produtos já gravados ficam na pasta anterior."
     },
+    "database": {
+      "backend": "Onde ficam os metadados, históricos e índices. O SQLite, um arquivo no diretório de dados, não precisa de preparação. Os servidores PostgreSQL e MariaDB chegam numa versão futura. Vale após reiniciar e nunca move dados.",
+      "sqliteFile": "O arquivo SQLite: um caminho completo ou o nome de um arquivo dentro do diretório de dados. Vale após reiniciar; o arquivo anterior fica onde está.",
+      "host": "Nome ou endereço do servidor de banco de dados. Só para um mecanismo servidor.",
+      "port": "Porta do servidor de banco de dados; 0 usa a porta habitual do mecanismo. Só para um mecanismo servidor.",
+      "name": "Nome do banco no servidor: letras, dígitos e sublinhados. O banco das credenciais usa o mesmo nome seguido de _auth. Só para um mecanismo servidor.",
+      "user": "Usuário com que a estação se conecta: letras, dígitos e sublinhados. A senha não fica na configuração. Só para um mecanismo servidor.",
+      "tlsMode": "Como a conexão com o servidor é protegida: disable (desativada), require (cifrada, certificado não verificado), verifyCa (certificado verificado) ou verifyFull (certificado e nome do servidor verificados). Só para um mecanismo servidor.",
+      "caFile": "Arquivo com as autoridades certificadoras que assinam o certificado do servidor (PEM); vazio usa as do sistema. Só para um mecanismo servidor.",
+      "connectTimeoutSeconds": "Quanto tempo uma tentativa de alcançar o servidor pode levar, em segundos. Só para um mecanismo servidor."
+    },
     "plugins": {
       "goesHritStoreLritFiles": "Armazena, como recebidos, os arquivos LRIT originais das imagens (as imagens em si são sempre armazenadas, em PNG) e os arquivos que nenhum tratador decodifica (DCS e outros arquivos). Desligado, eles são contados e não são gravados. Vale quando uma instância de pipeline é iniciada."
     }
@@ -618,7 +641,9 @@
     "thresholdOrder": "O limite de aviso deve ser atingido antes do crítico.",
     "duplicateEntry": "Este identificador é usado mais de uma vez.",
     "unknownReference": "Isto se refere a uma entrada que não existe.",
-    "notPowerOfTwo": "O número deve ser uma potência de dois."
+    "notPowerOfTwo": "O número deve ser uma potência de dois.",
+    "notImplemented": "Esta opção não está disponível nesta versão.",
+    "required": "Este campo é obrigatório para esta escolha."
   },
   "satellites": {
     "intro": "Um perfil de satélite descreve um satélite à parte do protocolo que o decodifica. Cada valor verificado mostra sua fonte e a data da verificação.",

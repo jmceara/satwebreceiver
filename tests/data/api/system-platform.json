@@ -489,6 +489,30 @@
         "profileValue": 92,
         "unit": "percent",
         "value": 92
+      },
+      {
+        "estimate": true,
+        "key": "databaseReadConnections",
+        "kind": "number",
+        "maximum": 16,
+        "minimum": 1,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 2,
+        "unit": "connections",
+        "value": 2
+      },
+      {
+        "estimate": true,
+        "key": "databaseQueueCapacity",
+        "kind": "number",
+        "maximum": 1024,
+        "minimum": 1,
+        "overridden": false,
+        "powerOfTwo": false,
+        "profileValue": 32,
+        "unit": "requests",
+        "value": 32
       }
     ],
     "selectionReason": "board"

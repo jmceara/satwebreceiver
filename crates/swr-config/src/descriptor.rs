@@ -8,6 +8,10 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::schema::{
+    DatabaseBackend, MAX_CONNECT_TIMEOUT_SECONDS, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES,
+    MIN_CONNECT_TIMEOUT_SECONDS, TlsMode,
+};
+use crate::schema::{
     InterfaceLanguage, LogLevel, MAX_DEVICE_ENTRIES, MAX_DEVICE_ID_BYTES, MAX_FREQUENCY_HZ,
     MAX_IDENTIFIER_BYTES, MAX_PLAYBACK_NAME_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ,
     Settings,
@@ -15,8 +19,8 @@ use crate::schema::{
 
 /// Version of the field metadata served by `GET /api/v1/config/schema`. Version 1 (task 034) had
 /// no `items`; version 2 (task 203) describes the items of every list and map option. Additive:
-/// a consumer of version 1 ignores the new member.
-pub const METADATA_VERSION: u32 = 3;
+/// a consumer of version 1 ignores the new member. Version 4 (task 154) adds the `text` kind.
+pub const METADATA_VERSION: u32 = 4;
 
 /// Type of an option's value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -28,6 +32,8 @@ pub enum FieldKind {
     Integer,
     /// A file system path.
     Path,
+    /// Free text up to `maxLength` bytes (task 154); further rules are those of the validation.
+    Text,
     /// One of a fixed set of texts.
     Enumeration {
         /// The accepted texts.
@@ -513,6 +519,61 @@ const SPECS: &[Spec] = &[
             "config.storage.productsDir",
         )
     },
+    // The database options (task 154, ADR-024) are read once, when the store opens at startup: a
+    // change applies at the next start and never moves data.
+    Spec::new(
+        "database.backend",
+        FieldKind::Enumeration {
+            values: &DatabaseBackend::NAMES,
+        },
+        "config.database.backend",
+    ),
+    Spec {
+        max_length: Some(MAX_PATH_BYTES),
+        ..Spec::new(
+            "database.sqliteFile",
+            FieldKind::Path,
+            "config.database.sqliteFile",
+        )
+    },
+    Spec {
+        max_length: Some(MAX_HOST_BYTES),
+        ..Spec::new("database.host", FieldKind::Text, "config.database.host")
+    },
+    Spec {
+        minimum: Some(0),
+        maximum: Some(65_535),
+        ..Spec::new("database.port", FieldKind::Integer, "config.database.port")
+    },
+    Spec {
+        max_length: Some(MAX_DATABASE_NAME_BYTES),
+        ..Spec::new("database.name", FieldKind::Text, "config.database.name")
+    },
+    Spec {
+        max_length: Some(MAX_DATABASE_USER_BYTES),
+        ..Spec::new("database.user", FieldKind::Text, "config.database.user")
+    },
+    Spec::new(
+        "database.tlsMode",
+        FieldKind::Enumeration {
+            values: &TlsMode::NAMES,
+        },
+        "config.database.tlsMode",
+    ),
+    Spec {
+        max_length: Some(MAX_PATH_BYTES),
+        ..Spec::new("database.caFile", FieldKind::Text, "config.database.caFile")
+    },
+    Spec {
+        minimum: Some(MIN_CONNECT_TIMEOUT_SECONDS.cast_signed()),
+        maximum: Some(MAX_CONNECT_TIMEOUT_SECONDS.cast_signed()),
+        unit: Some("s"),
+        ..Spec::new(
+            "database.connectTimeoutSeconds",
+            FieldKind::Integer,
+            "config.database.connectTimeoutSeconds",
+        )
+    },
     Spec {
         // Read when a pipeline instance is built: a change applies at its next start.
         restart_required: false,
@@ -724,9 +785,23 @@ mod tests {
                     || field.key.starts_with("pipelines.")
                     || field.key.starts_with("plugins.")
                     || field.key.starts_with("storage.")
+                    || field.key.starts_with("database.")
             );
             assert!(!field.secret, "{}", field.key);
         }
+        // The database options apply at the next start; there is no password option (ADR-024).
+        for field in fields().iter().filter(|f| f.key.starts_with("database.")) {
+            assert!(field.restart_required, "{}", field.key);
+            assert!(!field.affects_reception, "{}", field.key);
+            assert!(!field.key.to_ascii_lowercase().contains("password"));
+        }
+        assert_eq!(
+            field("database.backend").unwrap().kind,
+            FieldKind::Enumeration {
+                values: &crate::DatabaseBackend::NAMES
+            }
+        );
+        assert_eq!(field("database.host").unwrap().kind, FieldKind::Text);
         let port = field("network.port").unwrap();
         assert_eq!(port.default, Value::from(crate::DEFAULT_PORT));
         assert_eq!((port.minimum, port.maximum), (Some(1), Some(65535)));

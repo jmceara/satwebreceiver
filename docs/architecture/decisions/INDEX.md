@@ -29,6 +29,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-021](ADR-021-image-storage-tiers-and-reduced-fidelity-archival.md) | Image storage tiers: received, display, lossless compaction and opt-in reduced-fidelity archival | Accepted |
 | [ADR-022](ADR-022-file-unit-bound.md) | A separate 32 MiB bound for file units and a byte budget on the product store queue | Accepted |
 | [ADR-023](ADR-023-simple-and-advanced-configuration.md) | Simple reception setup by default (receiver, satellite, products folder); full editors as advanced mode; saved receptions apply without restart | Accepted |
+| [ADR-024](ADR-024-database-backends.md) | Database behind a backend-neutral contract: SQLite by default, PostgreSQL and MariaDB selectable; server password in an owner-only file, never in the JSON | Accepted |
 
 ## How to create an ADR
 
