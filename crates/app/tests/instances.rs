@@ -31,7 +31,7 @@ use swr_core::{
 };
 use swr_device::{
     ConnectionError, ConnectionManager, ConnectionSettings, ConsumerClass, DeviceId, DeviceManager,
-    DiscoverySettings, DriverSource, SubscriberSpec,
+    DeviceStore, DiscoverySettings, DriverSource, ReconnectPolicy, StoredDevice, SubscriberSpec,
 };
 use swr_pipeline::{Pipelines, StateKind, validate};
 use swr_plugin::testing::TestPlugin;
@@ -528,6 +528,138 @@ fn a_saved_instance_is_applied_without_a_restart_and_a_running_one_is_never_inte
         "{:?}",
         view.state
     );
+
+    shutdown.trigger();
+    service.stop();
+    let _ = registry.shutdown_all(Duration::from_secs(10));
+    connections.shutdown(Duration::from_secs(10));
+    simulated::uninstall(installed.descriptor());
+}
+
+/// A store that holds the settings of one device, as the `sdr.devices` entry the interface saves.
+#[derive(Debug)]
+struct OneDevice {
+    id: DeviceId,
+    settings: DeviceSettings,
+}
+
+impl DeviceStore for OneDevice {
+    fn device(&self, id: &DeviceId) -> Option<StoredDevice> {
+        (*id == self.id).then(|| StoredDevice {
+            connect_at_startup: false,
+            reconnect: ReconnectPolicy::default(),
+            settings: Some(self.settings.clone()),
+            bias_tee: false,
+        })
+    }
+    fn startup_devices(&self) -> Vec<DeviceId> {
+        Vec::new()
+    }
+    fn save_settings(&self, _id: &DeviceId, _settings: &DeviceSettings) {}
+    fn save_bias_tee(&self, _id: &DeviceId, _enabled: bool) {}
+}
+
+/// Task 234 (ADR-023): a receiver that is detected, configured and not connected is connected by
+/// the station when a reception saved with `autostart` needs it, with the stored settings, so the
+/// simple setup works without a restart; the Bias-T stays off.
+#[test]
+fn a_saved_reception_connects_its_detected_receiver_without_a_restart() {
+    use swr_sdr_hal::simulated::{self, Pacing, Profile, SimulatedUnit};
+
+    let installed = simulated::install(SimulatedUnit {
+        pacing: Pacing::RealTime,
+        ..SimulatedUnit::new("app-instances-connect", Profile::Minimal)
+    })
+    .unwrap();
+    let sim = "simulated:sn:SIM-app-instances-connect";
+    let id = DeviceId::parse(sim).unwrap();
+    let devices = DeviceManager::new(
+        DriverSource::registry(),
+        DiscoverySettings {
+            simulated_devices_enabled: true,
+            ..DiscoverySettings::default()
+        },
+        EventBus::new(),
+    );
+    devices.scan_now();
+    let store = OneDevice {
+        id: id.clone(),
+        settings: DeviceSettings {
+            frequency: Hertz(1_694_100_000),
+            sample_rate: SamplesPerSecond(u64::from(RATE)),
+            bandwidth: None,
+            gain: GainMode::Stages(Vec::new()),
+            agc: AgcSetting::Off,
+            bias_tee: false,
+            format: SampleFormat::Cu8,
+            device_settings: Vec::new(),
+        },
+    };
+    let connections = ConnectionManager::new(
+        devices,
+        ConnectionSettings::default(),
+        Some(Arc::new(store)),
+    );
+    // Listed, never connected: the state before the operator saves anything.
+    assert_eq!(connections.connected(), Vec::<DeviceId>::new());
+
+    let configuration = Arc::new(ConfigManager::with_validator(
+        Settings::default(),
+        EventBus::new(),
+        Validator::default(),
+    ));
+    let mut builder = RegistryBuilder::new(
+        Box::new(|d| validate(d).map(|_| ()).map_err(|_| "invalid".to_owned())),
+        PlatformTarget::current(),
+    );
+    let plugin = TestPlugin::new("headless").with(|m| {
+        m.available_pipelines = Some(vec![definition()]);
+        if let Some(hardware) = &mut m.hardware_requirements {
+            hardware.min_sample_rate = f64::from(RATE);
+            hardware.min_bandwidth_hz = f64::from(RATE) / 2.0;
+        }
+    });
+    builder
+        .register(&plugin)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let plugins = Arc::new(builder.build(Arc::new(NoActivity)));
+    let platform = Platform::from_description(
+        PlatformDescription::from_identification(PlatformInfo::detect(), OsFamily::Linux),
+        &ProfileOverrides::new(),
+    );
+    let threads = ThreadManager::new();
+    let registry = pipelines(&connections, threads.clone());
+    let manager = instances::manager(
+        plugins,
+        platform.profile(),
+        registry.clone(),
+        &connections,
+        &configuration,
+        instances::Reception {
+            stages: swr_pipeline::StageRegistry::with_catalog(),
+            sinks: None,
+            prepare: None,
+        },
+    );
+    let shutdown = ShutdownSignal::new();
+    let mut service = instances::AutostartService::new(manager.clone(), &configuration);
+    service.start(shutdown.clone()).unwrap();
+
+    save(&configuration, |instances| {
+        instances.insert("simple".to_owned(), instance("headless", sim, true));
+    });
+    wait("the receiver is connected and the reception runs", || {
+        registry
+            .controller(sim)
+            .is_some_and(|c| c.status().source.is_some_and(|s| s.delivered > 0))
+    });
+    assert_eq!(connections.connected(), std::slice::from_ref(&id));
+    let status = connections.status(&id).unwrap();
+    assert!(
+        status.settings.is_some_and(|s| !s.bias_tee),
+        "the Bias-T is never switched on by the station"
+    );
+    assert!(manager.view("simple").unwrap().last_error.is_none());
 
     shutdown.trigger();
     service.stop();

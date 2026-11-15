@@ -49,7 +49,7 @@ function hasProblem(problems: Readonly<Record<string, string>>, id: string): boo
  * probe when they are not known and the device is free (once, on its own, and again on request),
  * and shown as what they are: live, last known or unknown.
  */
-function useCapabilities(
+export function useCapabilities(
   api: SdrDeviceServices['api'],
   id: string,
   canProbe: boolean,

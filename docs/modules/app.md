@@ -65,6 +65,12 @@ Task 168. What the composition root injects into the pipeline instances
      the receiver's frequency, and says so in the log.
 
   Nothing in this module names a satellite or a frequency.
+- **Source connection on demand** (`source_connector` in `crates/app/src/instances.rs`, task 234): before the rate of a
+  source is read at a start, a device that discovery lists and that is `Detected` (not connected) is connected through
+  `ConnectionManager::connect_if_detected`, which applies the settings stored for it with the Bias-T as the operator chose
+  (off unless chosen). Any other life-cycle state is left alone and a failed open is logged, not retried. The autostart
+  service calls it at each poll while an instance waits for its source, so a reception saved from the interface
+  starts without a restart.
 
 ### Product output
 

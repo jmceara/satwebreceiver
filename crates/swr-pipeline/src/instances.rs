@@ -42,6 +42,11 @@ pub const MAX_INSTANCES: usize = 32;
 /// configured; `None` otherwise.
 pub type RateProbe = Arc<dyn Fn(&str) -> Option<f64> + Send + Sync>;
 
+/// Opens the source `device` when it is listed and not connected, so that an instance that needs
+/// it can start without a restart of the application (task 234). It returns whether the source is
+/// now connected and configured. The composition root decides what opening means.
+pub type SourceConnector = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
 /// Stores the parameter values of instance `name` (the composition root writes them to the
 /// configuration). The text of an error is safe to show.
 pub type ValuesSink = Arc<dyn Fn(&str, &StageValues) -> Result<(), String> + Send + Sync>;
@@ -247,6 +252,7 @@ struct Shared {
     persist: Option<ValuesSink>,
     sinks: Option<SinkFactory>,
     prepare: Option<SourcePreparer>,
+    connect: Option<SourceConnector>,
     entries: Mutex<BTreeMap<String, Entry>>,
     changes: EventBus<InstanceChange>,
 }
@@ -304,6 +310,7 @@ impl InstanceManager {
                 persist: None,
                 sinks: None,
                 prepare: None,
+                connect: None,
                 entries: Mutex::new(BTreeMap::new()),
                 changes: EventBus::new(),
             }),
@@ -337,6 +344,16 @@ impl InstanceManager {
     pub fn with_source_preparer(mut self, prepare: SourcePreparer) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.prepare = Some(prepare);
+        }
+        self
+    }
+
+    /// The same manager that opens the source of an instance through `open` when a start finds it
+    /// listed but not connected. Call before the manager is shared.
+    #[must_use]
+    pub fn with_source_connector(mut self, open: SourceConnector) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.connect = Some(open);
         }
         self
     }
@@ -524,6 +541,28 @@ impl InstanceManager {
             .get(name)
             .map(|entry| entry.spec.source.clone());
         source.is_some_and(|source| (self.shared.rate)(&source).is_some())
+    }
+
+    /// Opens the source of instance `name` when it is listed and not connected (the connector of the
+    /// composition root), and tells whether it is now connected and configured. `false` for an
+    /// unknown instance or without a connector, unless the source was ready already.
+    #[must_use]
+    pub fn connect_source(&self, name: &str) -> bool {
+        let source = lock(&self.shared.entries)
+            .get(name)
+            .map(|entry| entry.spec.source.clone());
+        source.is_some_and(|source| self.source_rate(&source).is_some())
+    }
+
+    /// The sample rate of `source`; a source that is not ready is opened first, when the manager
+    /// has a connector.
+    fn source_rate(&self, source: &str) -> Option<f64> {
+        if let Some(rate) = (self.shared.rate)(source) {
+            return Some(rate);
+        }
+        let open = self.shared.connect.as_ref()?;
+        open(source);
+        (self.shared.rate)(source)
     }
 
     /// The parameter descriptors of the stage factory of `kind`; `None` when no factory is
@@ -771,7 +810,7 @@ impl InstanceManager {
                 ),
             )
         })?;
-        let Some(source_rate) = (self.shared.rate)(&spec.source) else {
+        let Some(source_rate) = self.source_rate(&spec.source) else {
             return Err(InstanceError::new(
                 "pipeline.source_not_ready",
                 ErrorClass::TemporarilyUnavailable,

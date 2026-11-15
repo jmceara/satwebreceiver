@@ -20,8 +20,8 @@ use swr_core::{
 };
 use swr_device::{ConnectionManager, DeviceId, Lifecycle};
 use swr_pipeline::{
-    InstanceManager, InstanceSpec, Pipelines, RateProbe, SinkFactory, SourcePreparer,
-    StageRegistry, StageValues, ValuesSink,
+    InstanceManager, InstanceSpec, Pipelines, RateProbe, SinkFactory, SourceConnector,
+    SourcePreparer, StageRegistry, StageValues, ValuesSink,
 };
 use swr_plugin::{ParameterValue, PluginRegistry};
 
@@ -111,6 +111,37 @@ pub fn rate_probe(connections: ConnectionManager) -> RateProbe {
     })
 }
 
+/// Opens a source for an instance that needs it (task 234, ADR-023): a device that discovery lists
+/// and that is not connected is connected, with the settings stored for it, so that a reception
+/// saved from the interface starts without a restart. A device in any other state (connecting,
+/// connected, reconnecting, lost, failed) is left as it is: a failed open is not retried here.
+pub fn source_connector(connections: ConnectionManager) -> SourceConnector {
+    let rate = rate_probe(connections.clone());
+    Arc::new(move |device: &str| {
+        let Some(id) = DeviceId::parse(device) else {
+            return false;
+        };
+        if rate(device).is_some() {
+            return true;
+        }
+        match connections.connect_if_detected(&id) {
+            Ok(true) => swr_logging::pipeline!(
+                info,
+                source = device,
+                "source connected for a reception that needs it"
+            ),
+            Ok(false) => {}
+            Err(error) => swr_logging::pipeline!(
+                warn,
+                source = device,
+                code = error.code(),
+                "the source of a reception could not be connected: {error}"
+            ),
+        }
+        rate(device).is_some()
+    })
+}
+
 /// Stores changed parameter values in `pipelines.instances.<name>.parameters`, atomically through
 /// the configuration manager (retried when the revision is stale).
 pub fn persistence(config: Arc<ConfigManager>) -> ValuesSink {
@@ -171,7 +202,8 @@ pub fn manager(
         pipelines,
         rate_probe(connections.clone()),
     )
-    .with_persistence(persistence(Arc::clone(configuration)));
+    .with_persistence(persistence(Arc::clone(configuration)))
+    .with_source_connector(source_connector(connections.clone()));
     if let Some(sinks) = reception.sinks {
         manager = manager.with_sinks(sinks);
     }
@@ -330,9 +362,10 @@ fn run_autostart(
             if shutdown.is_triggered() {
                 return true;
             }
-            // Past the deadline the start records why the instance cannot run: the source is
-            // not ready.
-            if manager.source_ready(&w.name) || now >= w.deadline {
+            // A source that is listed and not connected is connected here (task 234); one that
+            // is not listed yet is waited for. Past the deadline the start records why the
+            // instance cannot run: the source is not ready.
+            if manager.connect_source(&w.name) || now >= w.deadline {
                 start_instance(manager, &w.name, w.when);
                 false
             } else {

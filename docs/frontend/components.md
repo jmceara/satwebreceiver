@@ -115,6 +115,35 @@ of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from t
 - **Capabilities** are read when the form opens; when unknown and the device is free they are read from the device once
   (the probe), and the notice says whether they are live, the last known or unknown.
 
+## Simple reception setup
+
+Task 234 ([ADR-023](../architecture/decisions/ADR-023-simple-and-advanced-configuration.md)), `src/modules/configuration/`
+(styles `simple-*` and `mode-switch` in `styles/components/sdr.css`). The default view of the reception setup; the SDR and
+Pipelines editors above are the advanced mode, unchanged.
+
+- **`receptionMode.ts`** — the mode (`simple` default, `advanced`) kept in the browser under `swr.receptionMode`; every
+  storage access is guarded and the page works without it. `ConfigurationPage` shows the *Simple / Advanced* switch on the
+  *Reception*, *SDR* and *Pipelines* sections, replaces the *SDR* and *Pipelines* entries of the section list by *Reception*
+  in the simple mode, and opens an advanced section linked from outside (`?section=sdr`) in the advanced mode for that
+  visit without changing the preference. Switching never changes a setting: both modes edit `sdr.devices` and
+  `pipelines.instances`.
+- **`simpleSetup.ts`** — the derivation, no JSX: the satellites some available plugin supports (`satelliteChoices`), the
+  receivers that cannot be chosen (`receiverBlock`: driver `Unsupported` or `Not Implemented`, not detected, in error, in
+  use), the lowest supported sample rate at or above the plugin minimum (`lowestAtOrAbove`), the starting gain (the
+  middle of the range; the `sensitivity` preset at level 15 when there are presets; each stage at the middle of its scale),
+  the name (`generateName`: `<satellite>-<driver>`, then `-2`, `-3`), and `derive`, which returns the documents to save or
+  a `Refusal` with the numbers (sample rate, bandwidth, frequency, or the stored rate or bandwidth of an already configured
+  receiver). An existing entry with receiver settings is never overwritten; the Bias-T is never on unless chosen.
+- **`SimpleReceptionSetup`** — the four steps (*Receiver* with `SdrDeviceList` and its standard states, *Satellite* with a
+  `Select`, *Products folder*, *Summary* with the one *Bias-T* switch behind the warning of the SDR guide), then the
+  receptions with their live state (`usePipelines`, the `pipelines.state` channel) and *Start*, *Stop*, *Remove*. A
+  reception with a non-default parameter or a playback file says *Configured in advanced mode* and links to the advanced
+  editor. Confirming saves `storage`, `sdr` (only when it changes) and `pipelines` in that order, each on the revision the
+  previous save returned; a problem of the server is shown on the step its path belongs to, and the page says what was
+  already saved.
+- **Live states in the advanced editor.** `PipelineInstancesEditor` follows the `pipelines.state` channel too, so a
+  reception just saved no longer says *Not applied yet* until the section is reopened.
+
 ## Notifications
 
 Task 026. Three channels, one per kind of message:

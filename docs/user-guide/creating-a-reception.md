@@ -1,5 +1,9 @@
 # Creating a reception
 
+> This page describes the **advanced mode** (Configuration, switch *Advanced*). Most operators only need the simple
+> setup: choose the receiver, the satellite and the products folder in **Configuration → Reception**
+> ([GOES HRIT reception](goes-hrit-reception.md#2-set-up-the-reception)).
+
 A **reception** is one processing chain (a plugin's pipeline) fed by one source, for one satellite. You
 create receptions in the **Configuration** page, section **Pipelines**, with lists and switches: you never
 type JSON or any other code. Brazilian Portuguese version: [creating-a-reception.pt-BR.md](creating-a-reception.pt-BR.md).

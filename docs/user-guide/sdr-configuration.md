@@ -7,7 +7,13 @@ SDR screen (task 160).
 
 ## Detecting and configuring a receiver
 
-Open **Configuration → SDR**. The **Detected devices** panel lists every receiver the station sees, with its model,
+You do not need this page to receive a satellite: the simple setup (**Configuration → Reception**, see
+[GOES HRIT reception](goes-hrit-reception.md#2-set-up-the-reception)) chooses a receiver, adds it with settings the
+decoder accepts, and keeps the **Bias-T off** unless you switch on its one switch there, behind the same warning as
+below. To set every option of a receiver yourself, switch the reception setup to **Advanced**: the **SDR** section
+appears.
+
+Open **Configuration → SDR** (advanced mode). The **Detected devices** panel lists every receiver the station sees, with its model,
 driver, serial number (only its last characters are shown), state and, when a pipeline is using it, which one.
 
 - **Refresh** searches again right now. Use it after you plug a receiver in; the list also follows the receivers

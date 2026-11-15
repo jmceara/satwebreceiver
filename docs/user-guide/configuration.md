@@ -6,9 +6,16 @@ configuration stays.
 
 ## Sections
 
-One entry per section on the left: General, Network, Interface, Security, SDR, Satellites, Antenna,
-Pipelines, Processing, Storage, Images, Monitoring and Plugins. A section whose options do not exist yet
+One entry per section on the left: General, Network, Interface, Security, Reception, Satellites, Antenna,
+Processing, Storage, Images, Monitoring and Plugins. A section whose options do not exist yet
 says `Not Implemented`.
+
+**Reception** is where you set up a reception: choose the receiver, the satellite and the folder of the
+products, and the station does the rest ([goes-hrit-reception.md](goes-hrit-reception.md#2-set-up-the-reception)).
+The **Simple / Advanced** switch at the top of that section chooses how: *Simple* (the default) is the
+three-choice setup; *Advanced* replaces the entry by the **SDR** and **Pipelines** sections, where every option
+of the receivers and of the receptions is edited. Both change the same settings, so you can switch at any time
+without losing anything. The choice is remembered by this browser only.
 
 ## Changing a setting
 

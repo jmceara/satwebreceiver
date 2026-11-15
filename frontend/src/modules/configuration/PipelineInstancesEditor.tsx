@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react';
 
 import type { ApiClient } from '../../api/client';
+import type { SocketClient } from '../../api/socket';
 import type { PipelineSummary } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
@@ -14,6 +15,7 @@ import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { useI18n } from '../../i18n/useI18n';
 import { isActive } from '../pipeline-manager/parameters';
 import { PipelineStateBadge } from '../pipeline-manager/PipelineState';
+import { usePipelines } from '../pipeline-manager/usePipelines';
 import { PipelineInstanceForm, type InstanceLimits } from './PipelineInstanceForm';
 import { DEFAULT_NAME_LENGTH, duplicateRow, emptyRow, type InstanceRow } from './pipelineInstances';
 
@@ -36,6 +38,8 @@ interface PipelineInstancesEditorProps {
   /** The names of the raw playback files the configuration declares. */
   readonly playbackNames: readonly string[];
   readonly api: InstanceApi;
+  /** The channel that carries the state of the instances, so a saved reception shows its state without reopening. */
+  readonly socket: Pick<SocketClient, 'subscribe'>;
   /** Open the form of a new instance as soon as the editor appears ("New reception"). */
   readonly startNew?: boolean | undefined;
 }
@@ -55,17 +59,17 @@ export function PipelineInstancesEditor({
   problems,
   playbackNames,
   api,
+  socket,
   startNew,
 }: PipelineInstancesEditorProps) {
   const { t, formatNumber } = useI18n();
   const loadPlugins = useCallback((signal: AbortSignal) => api.getPlugins({ signal }), [api]);
   const loadDevices = useCallback((signal: AbortSignal) => api.getSdrDevices({ signal }), [api]);
   const loadSatellites = useCallback((signal: AbortSignal) => api.getSatellites({ signal }), [api]);
-  const loadPipelines = useCallback((signal: AbortSignal) => api.getPipelines({ signal }), [api]);
   const plugins = useRequest(loadPlugins);
   const devices = useRequest(loadDevices);
   const satellites = useRequest(loadSatellites);
-  const running = useRequest(loadPipelines);
+  const running = usePipelines({ api, socket });
 
   const [editing, setEditing] = useState<number | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
@@ -77,7 +81,7 @@ export function PipelineInstancesEditor({
 
   // A "New reception" request opens the form once, when the lists it needs are ready.
   const ready =
-    plugins.status === 'success' && devices.status === 'success' && satellites.status === 'success' && running.status === 'success';
+    plugins.status === 'success' && devices.status === 'success' && satellites.status === 'success' && running.status === 'ready';
   if (startNew === true && ready && !opened) {
     setOpened(true);
     if (!full) {
@@ -92,7 +96,7 @@ export function PipelineInstancesEditor({
   }
   if (!ready) return <LoadingIndicator />;
 
-  const states = new Map<string, PipelineSummary>(running.data.instances.map((instance) => [instance.name, instance]));
+  const states = new Map<string, PipelineSummary>(running.list.instances.map((instance) => [instance.name, instance]));
   const stateOf = (row: InstanceRow) => states.get(row.name.trim());
   const hasProblem = (row: InstanceRow) =>
     Object.keys(problems).some((key) => key === row.name.trim() || key.startsWith(`${row.name.trim()}.`));

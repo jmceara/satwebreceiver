@@ -1,5 +1,9 @@
 # Criando uma recepção
 
+> Esta página descreve o **modo avançado** (Configuração, chave *Avançado*). A maioria dos operadores só precisa da
+> configuração simples: escolher o receptor, o satélite e a pasta dos produtos em **Configuração → Recepção**
+> ([goes-hrit-reception.md](goes-hrit-reception.md#2-set-up-the-reception), em inglês).
+
 Uma **recepção** é uma cadeia de processamento (o pipeline de um plugin) alimentada por uma fonte, para um
 satélite. Você cria recepções na página **Configuração**, seção **Pipelines**, com listas e chaves: nunca é
 preciso digitar JSON nem qualquer outro código. Versão em inglês: [creating-a-reception.md](creating-a-reception.md).

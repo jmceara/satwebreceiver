@@ -20,9 +20,12 @@ import { StateBadge } from '../../components/StateBadge';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
+import { ADVANCED_SECTIONS, RECEPTION_SECTION, readMode, storeMode, type ReceptionMode } from './receptionMode';
 import { SectionForm, type SectionApi } from './SectionForm';
+import { SimpleReceptionSetup, type SimpleSetupApi } from './SimpleReceptionSetup';
 
 export type ConfigurationApi = SectionApi &
+  SimpleSetupApi &
   Pick<ApiClient, 'getConfig' | 'getConfigSchema' | 'getRestartCapability' | 'requestRestart'>;
 
 /**
@@ -50,8 +53,19 @@ export function ConfigurationPage({
   const schema = useRequest(loadSchema);
   const config = useRequest(loadConfig);
   const restart = useRequest(loadRestart);
-  const [current, setCurrent] = useState(initialSection ?? 'general');
-  const [openNew, setOpenNew] = useState(newReception);
+  // The reception setup is simple by default and remembered per browser (ADR-023). A link to an
+  // advanced section (a deep link) opens that editor for this visit without changing the
+  // preference; the "New reception" link of the Pipeline Manager opens the simple setup.
+  const [mode, setMode] = useState<ReceptionMode>(() => {
+    const stored = readMode();
+    if (initialSection === undefined || !ADVANCED_SECTIONS.includes(initialSection)) return stored;
+    return newReception ? stored : 'advanced';
+  });
+  const [current, setCurrent] = useState(() => {
+    if (initialSection === undefined) return 'general';
+    return mode === 'simple' && ADVANCED_SECTIONS.includes(initialSection) ? RECEPTION_SECTION : initialSection;
+  });
+  const [openNew, setOpenNew] = useState(newReception && mode === 'advanced');
   const [saved, setSaved] = useState<{ readonly document: ConfigDocument; readonly of: ConfigDocument } | null>(null);
   const [conflict, setConflict] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
@@ -85,19 +99,40 @@ export function ConfigurationPage({
   const { fields: allFields } = schema.data;
   const fields = allFields.filter((field) => field.key.startsWith(`${current}.`));
 
-  const onSaved = (result: ConfigSaved, values: Record<string, unknown>) => {
+  // Several sections can be saved one after the other (the simple setup): each result builds on the last.
+  const onSaved = (result: ConfigSaved, values: Record<string, unknown>, section: string) => {
     const base = config.data;
     if (base === null) return;
     setOpenNew(false);
-    setSaved({
-      of: base,
-      document: {
-        revision: result.revision,
-        restartPending: result.restartPending,
-        settings: { ...document.settings, [current]: values },
-      },
+    setSaved((previous) => {
+      const latest = previous !== null && previous.of === base ? previous.document : base;
+      return {
+        of: base,
+        document: {
+          revision: result.revision,
+          restartPending: result.restartPending,
+          settings: { ...latest.settings, [section]: values },
+        },
+      };
     });
   };
+
+  const chooseMode = (next: ReceptionMode) => {
+    setMode(next);
+    storeMode(next);
+    setOpenNew(false);
+    setCurrent(next === 'simple' ? RECEPTION_SECTION : 'sdr');
+  };
+
+  const nameLimit = allFields.find((field) => field.key === 'pipelines.instances')?.maxLength ?? null;
+  const visibleSections = sections.flatMap((section) => {
+    if (mode === 'simple') {
+      if (section === 'sdr') return [RECEPTION_SECTION];
+      if (section === 'pipelines') return [];
+    }
+    return [section];
+  });
+  const isReception = ADVANCED_SECTIONS.includes(current) || current === RECEPTION_SECTION;
 
   const reload = () => {
     setConflict(false);
@@ -157,7 +192,7 @@ export function ConfigurationPage({
       <div className="config-layout">
         <SectionNav
           label={t('configuration.sections')}
-          items={sections.map((section) => ({
+          items={visibleSections.map((section) => ({
             id: section,
             label: t(`configuration.section.${section}` as TranslationKey),
           }))}
@@ -170,7 +205,29 @@ export function ConfigurationPage({
         <Card>
           <CardHeader title={t(`configuration.section.${current}` as TranslationKey)} />
           <CardBody>
-            {fields.length === 0 ? (
+            {isReception && (
+              <ModeSwitch
+                mode={mode}
+                onChoose={chooseMode}
+              />
+            )}
+            {current === RECEPTION_SECTION ? (
+              <SimpleReceptionSetup
+                api={api}
+                socket={socket}
+                settings={document.settings}
+                revision={document.revision}
+                nameMaxLength={nameLimit}
+                onSaved={onSaved}
+                onConflict={() => {
+                  setConflict(true);
+                }}
+                onOpenAdvanced={(section) => {
+                  chooseMode('advanced');
+                  setCurrent(section);
+                }}
+              />
+            ) : fields.length === 0 ? (
               <div className="dashboard-block">
                 <StateBadge state="Not Implemented" />
                 <p>{t('configuration.noOptions')}</p>
@@ -185,7 +242,9 @@ export function ConfigurationPage({
                 api={api}
                 socket={socket}
                 newReception={openNew && current === 'pipelines'}
-                onSaved={onSaved}
+                onSaved={(result, values) => {
+                  onSaved(result, values, current);
+                }}
                 onConflict={() => {
                   setConflict(true);
                 }}
@@ -207,5 +266,29 @@ export function ConfigurationPage({
         onConfirm={() => void doRestart()}
       />
     </>
+  );
+}
+
+/** The Simple / Advanced switch of the reception setup (ADR-023). */
+function ModeSwitch({ mode, onChoose }: { readonly mode: ReceptionMode; readonly onChoose: (mode: ReceptionMode) => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="mode-switch">
+      <div role="group" aria-label={t('configuration.mode.label')} className="mode-switch-buttons">
+        {(['simple', 'advanced'] as const).map((choice) => (
+          <Button
+            key={choice}
+            variant={mode === choice ? 'primary' : 'secondary'}
+            aria-pressed={mode === choice}
+            onClick={() => {
+              if (mode !== choice) onChoose(choice);
+            }}
+          >
+            {t(`configuration.mode.${choice}`)}
+          </Button>
+        ))}
+      </div>
+      <p className="field-help">{t('configuration.mode.help')}</p>
+    </div>
   );
 }

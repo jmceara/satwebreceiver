@@ -211,6 +211,13 @@ renamed instance is a removal and an addition. An instance that is running, reco
 or started again from the Pipeline Manager; a removed one disappears when it stops. Saving its definition in
 effect again clears the mark. The application logs what each save changed (`Pipeline` category).
 
+**Connecting the source on demand (task 234).** When an instance starts (from the Pipeline Manager, or by `autostart`
+after a save) and its source device is listed by discovery but not connected, the application connects it with the
+settings stored in `sdr.devices` (the Bias-T only if the operator chose it), so a reception saved from the interface
+needs no restart. A device that is connecting, connected, reconnecting, lost or failed is left alone, and a failed open
+is not retried by the start (it is reported in the device state and in the instance error
+`pipeline.source_not_ready`). The log (`Pipeline` category) says "source connected for a reception that needs it".
+
 **Headless operation.** Reception runs without the interface from this file alone: the device of the
 `source` must have `connectAtStartup` and its `settings` in [`sdr.devices`](#sdr-device-entries) (an IQ file
 too), and the instance `autostart`. After the devices are discovered the application waits up to two minutes

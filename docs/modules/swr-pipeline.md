@@ -212,6 +212,13 @@ injects the sample rate of a source (`RateProbe`) and the persistence of changed
   (`pipeline.source_not_ready` when the source is not connected and configured), put under a supervisor of
   `Pipelines` and started. `Start` of a running instance is a success. A failure sets the instance to `Error`
   with the failure as `last_error` and never aborts anything; a start that works clears it.
+- **Source connector (task 234).** When the source is not connected and configured at a start, the manager asks the
+  **source connector** injected by the composition root (`with_source_connector`,
+  `SourceConnector = Fn(&str) -> bool`) to open it, then reads the rate again; without a connector, or when it
+  cannot, the start is `pipeline.source_not_ready` as before. `connect_source(name)` does the same for the
+  autostart, which calls it at each poll while an instance waits for its source. The application connects a device
+  that is listed and not connected, with its stored settings ([app.md](app.md#reception)); the manager still knows no
+  device.
 - **Hardware requirements (task 168).** Before anything is built, the rate of the source is compared with the
   plugin's `hardwareRequirements.min_sample_rate`: a slower source is refused with
   `pipeline.hardware_insufficient` (class `unsupported`, the message gives both rates) and the instance is

@@ -55,6 +55,7 @@ Connection management ([below](#connection-management)):
 |---|---|
 | `ConnectionManager::new(devices, settings, store)` / `with_clock(…, clock)` / `with_threads(…, clock, threads)` | Connection management over a `DeviceManager`, with an optional `DeviceStore`, a `Clock` (`SystemClock`, or `ManualClock` in tests) and the `swr_core::ThreadManager` that creates the acquisition threads (a private one unless given; the composition root gives the application's). Cloning shares it |
 | `connect(id)` / `disconnect(id)` | Connect and Disconnect by device identifier |
+| `connect_if_detected(id)` | Connect when the device is listed and not owned (`Detected`); nothing for any other state, no retry of a failed open (task 234: a reception that needs its receiver) |
 | `configure(id, &DeviceSettings)`, `set_frequency`, `set_sample_rate`, `set_bandwidth`, `set_gain`, `set_agc`, `set_bias_tee` | The contract's settings, each returning the value applied. `set_bias_tee` and a `configure` that carries the Bias-T are under the [Bias-T policy](#bias-t-policy) |
 | `bias_tee(id)` | The `BiasTeeStatus` of a device: capability and limits, state with its provenance, the operator's stored choice. Never waits for the device |
 | `start_stream(id)` / `lease_stream(id)` / `stop_stream(id)` | StartStream with the [acquisition stage](#acquisition), or handing the `StreamLease` to the caller instead; StopStream |

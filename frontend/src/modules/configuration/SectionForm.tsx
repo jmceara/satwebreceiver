@@ -310,6 +310,7 @@ export function SectionForm({
             problems={errors[field.key]?.details ?? NO_DETAILS}
             playbackNames={playbackNames}
             api={api}
+            socket={socket}
             startNew={newReception}
           />
         );

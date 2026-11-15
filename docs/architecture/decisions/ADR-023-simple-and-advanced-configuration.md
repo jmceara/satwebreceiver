@@ -73,6 +73,9 @@ folder of the products. The present editors stay available for advanced users.
   "Receptions are read when the station starts" and the user guide change with task 232.
 - The configuration document gains one additive option (`storage.productsDir`) and no
   migration: an absent option means the current location.
+- Starting a reception connects its receiver when discovery lists it and it is not connected (found by task 234: until
+  then a device was connected only at startup, so a receiver added from the interface needed a restart). The pipeline
+  manager gets a source connector injected by the composition root; the plugin contract and the REST API are unchanged.
 - The plugin contract gains nothing. The derivation uses what plugins already declare
   (`supportedSatellites`, `availablePipelines`, stage parameter defaults, minimum sample rate).
 

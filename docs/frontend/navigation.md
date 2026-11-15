@@ -38,13 +38,13 @@ and is updated by the task that delivers the module.
 | Reception | success | Reception History | `/reception-history` | 9 | Not Implemented |
 | Processing | attention | Satellite Manager | `/satellite-manager` | 7–8 | Available (task 165): lists the loaded profiles with their sources and dates and selects the active satellite; with no verified profile it says so |
 | Processing | attention | Plugin Manager | `/plugin-manager` | 7 | Available (task 164): lists exactly the registered plugins with their state and reasons, and the 13 fields of each; with no plugin it says so |
-| Processing | attention | Pipeline Manager | `/pipeline-manager` | 7 | Available (task 074): lists the configured pipeline instances with their state, shows the stages, parameters and state history of each, and starts, stops and restarts them; with no instance it says where they are declared; *New reception* opens the Configuration page on the *Pipelines* section with the form of a new instance open (`/configuration?section=pipelines&new=reception`) |
+| Processing | attention | Pipeline Manager | `/pipeline-manager` | 7 | Available (task 074): lists the configured pipeline instances with their state, shows the stages, parameters and state history of each, and starts, stops and restarts them; with no instance it says where they are declared; *New reception* opens the Configuration page on `/configuration?section=pipelines&new=reception`: the simple *Reception* setup, or the form of a new instance in the *Pipelines* section when the browser is in the advanced mode |
 | Images | info | Image Gallery | `/image-gallery` | 9 | Not Implemented |
 | Images | info | Image Viewer | `/image-viewer` | 9 | Not Implemented |
 | Images | info | Image Enhancement | `/image-enhancement` | 10 | Not Implemented |
 | System | identity | System Monitor | `/system-monitor` | 3 | Not Implemented |
 | System | identity | Logs | `/logs` | 3 | Not Implemented |
-| System | identity | Configuration | `/configuration` | 3 | Available (task 034); sections without options show `Not Implemented` |
+| System | identity | Configuration | `/configuration` | 3 | Available (task 034); sections without options show `Not Implemented`. The reception setup has two modes (task 234, [ADR-023](../architecture/decisions/ADR-023-simple-and-advanced-configuration.md)): *Simple*, the default, replaces the *SDR* and *Pipelines* sections by one *Reception* section (receiver, satellite, products folder, summary, the receptions with *Start*, *Stop* and *Remove*); *Advanced* shows the *SDR* and *Pipelines* editors. The choice is kept per browser (`swr.receptionMode`) and changes nothing on the station |
 | System | identity | Administration | `/administration` | 12 | Not Implemented |
 
 Routes are generated from the module registry (`frontend/src/app/modules.ts`); paths are lowercase English,

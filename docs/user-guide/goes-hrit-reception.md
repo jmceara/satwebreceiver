@@ -24,11 +24,37 @@ source and the date of each value. Choose the satellite your antenna points at (
 GOES-18 is GOES-West). A satellite that is not transmitting is marked; do not choose it without checking.
 Details: [Satellite Manager](satellite-manager.md).
 
-## 2. Create the reception instance
+## 2. Set up the reception
+
+Open **Configuration**, section **Reception** (the *Simple* mode, the default). Four steps, no typing of names or
+numbers:
+
+1. **Receiver.** The receivers the station detects now, with their state. Press **Refresh** after plugging yours in,
+   then **Use this receiver**. A receiver whose driver is not built into the station is marked `Unsupported` and
+   cannot be chosen; one that is in use by another reception is named and cannot be chosen either.
+2. **Satellite.** The satellites the station can receive (GOES-16, GOES-18, GOES-19), each with its status. One
+   that is not transmitting is marked; the station still lets you create the reception.
+3. **Products folder.** Filled in with the current folder (`products` inside the data directory unless you changed it,
+   see [below](#4-where-the-products-are)). Change it to use another disk.
+4. **Summary.** What the station will set up: the plugin and pipeline, the name of the reception (for example
+   `goes-19-rtlsdr`), the frequency of the satellite, the sample rate (the lowest the receiver supports that the
+   decoder accepts), the gain (a starting value in the middle of the receiver's range, to adjust in the advanced mode),
+   *start with the application*, and the folder. If the receiver is not configured yet it is added with those values;
+   one that is configured keeps its settings. A receiver that cannot reach the decoder's minimum sample rate or
+   bandwidth is refused here, with the numbers. The one switch, **Power the amplifier through the cable (Bias-T)**, is
+   off: read the [Bias-T rules](sdr-configuration.md#bias-t-safety) before switching it on.
+
+Press **Create the reception**. The station saves the settings and starts the reception by itself, connecting the
+receiver if it is not connected: no restart. The list **Your receptions** shows its state live, with **Start**, **Stop**
+and **Remove**. A reception edited in the advanced mode with non-default parameters, or fed by a playback file, is
+marked *Configured in advanced mode* with a link to it. The *Advanced* switch gives the SDR and Pipelines editors,
+which show the same reception, editable.
+
+### Advanced: the reception instance (JSON or editors)
 
 A reception is a **pipeline instance**: the GOES HRIT pipeline, fed by one receiver, for one satellite.
-Add it to the `pipelines` section, in **Configuration** (the `instances` option, as JSON) or in
-`satwebreceiver.json`:
+The simple setup above writes it for you; to set every option yourself, use the *Pipelines* section of the advanced
+mode ([creating-a-reception.md](creating-a-reception.md)) or `satwebreceiver.json`:
 
 ```json
 "pipelines": {

@@ -21,10 +21,13 @@ import type {
 import type { SocketSubscriber } from '../../api/socket';
 import { accessibilityViolations } from '../../test/axe';
 import { TestProviders } from '../../test/providers';
+import { MODE_STORAGE_KEY } from './receptionMode';
 import { ConfigurationPage, type ConfigurationApi } from './ConfigurationPage';
 
 beforeEach(() => {
   window.localStorage.clear();
+  // These tests exercise the advanced editors; the simple setup has its own tests.
+  window.localStorage.setItem(MODE_STORAGE_KEY, 'advanced');
 });
 
 if (!isSdrDeviceList(devicesSample)) throw new Error('unexpected sample');
@@ -209,6 +212,7 @@ function harness(options: Options = {}) {
     getPlugins: () => Promise.reject(new Error('the plugins are not read by this test')),
     getPlugin: () => Promise.reject(new Error('the plugins are not read by this test')),
     getPipelines: () => Promise.reject(new Error('the pipelines are not read by this test')),
+    commandPipeline: () => Promise.reject(new Error('the pipelines are not commanded by this test')),
   };
   return { api, save, capabilities, probe, rescan };
 }

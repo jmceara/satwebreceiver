@@ -18,6 +18,7 @@ import type {
   SatelliteList,
 } from '../../api/types';
 import { TestProviders } from '../../test/providers';
+import { MODE_STORAGE_KEY } from './receptionMode';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { ConfigurationPage, type ConfigurationApi } from './ConfigurationPage';
 import { editorOf, fromDraft, sameValue, toDraft } from './fieldModel';
@@ -26,6 +27,8 @@ import { issueMessage } from './issueMessage';
 // The language chosen in one test is kept in the browser: start every test without one.
 beforeEach(() => {
   window.localStorage.clear();
+  // These tests exercise the advanced editors; the simple setup has its own tests.
+  window.localStorage.setItem(MODE_STORAGE_KEY, 'advanced');
 });
 
 const SECTIONS = ['general', 'network', 'interface', 'security', 'sdr', 'satellites', 'antenna', 'pipelines', 'processing', 'storage', 'images', 'monitoring', 'plugins'];
@@ -135,6 +138,7 @@ function harness(options: {
     getPlugins: () => Promise.reject(new Error('the plugins are not read by this test')),
     getPlugin: () => Promise.reject(new Error('the plugins are not read by this test')),
     getPipelines: () => Promise.reject(new Error('the pipelines are not read by this test')),
+    commandPipeline: () => Promise.reject(new Error('the pipelines are not commanded by this test')),
   };
   return { api, save, validate, restart, platform };
 }

@@ -244,6 +244,26 @@ fn connect_and_disconnect_own_and_release_the_device() {
     simulated::uninstall(installed.descriptor());
 }
 
+/// Task 234: a reception that needs its receiver connects it when it is listed and free, and
+/// leaves it alone in any other state.
+#[test]
+fn connect_if_detected_connects_only_a_listed_device_that_is_not_owned() {
+    let rig = rig(2);
+    let (installed, id) = unit("conn-if-detected");
+    rig.manager.devices().scan_now();
+    assert_eq!(rig.manager.connect_if_detected(&id), Ok(true));
+    assert_eq!(lifecycle(&rig, &id), Lifecycle::Connected);
+    // Already connected: nothing happens and nothing fails.
+    assert_eq!(rig.manager.connect_if_detected(&id), Ok(false));
+    // A device the manager does not know is not an error either.
+    let unknown = DeviceId::parse("simulated:sn:SIM-conn-if-detected-absent").unwrap();
+    assert_eq!(rig.manager.connect_if_detected(&unknown), Ok(false));
+    rig.manager.disconnect(&id).unwrap();
+    assert_eq!(rig.manager.connect_if_detected(&id), Ok(true));
+    rig.manager.disconnect(&id).unwrap();
+    simulated::uninstall(installed.descriptor());
+}
+
 #[test]
 fn a_second_connect_and_a_second_lease_are_busy() {
     let rig = rig(1);

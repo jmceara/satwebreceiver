@@ -575,6 +575,26 @@ impl ConnectionManager {
         self.connect_with(id, false)
     }
 
+    /// `Connect` for a device that is listed and not owned (`Detected`), and nothing for a device in
+    /// any other state: a connecting, connected, reconnecting, lost or failed device is left as it
+    /// is, and a failed open is not retried here. `Ok(true)` when the device was connected now.
+    /// For a reception that needs its receiver (task 234, ADR-023): the stored settings apply as
+    /// at any connect, and the Bias-T follows the operator's stored choice only.
+    ///
+    /// # Errors
+    ///
+    /// As [`connect`](Self::connect), when the device was `Detected` and the open failed.
+    pub fn connect_if_detected(&self, id: &DeviceId) -> Result<bool, ConnectionError> {
+        if self
+            .state(id)
+            .is_some_and(|state| state.lifecycle == Lifecycle::Detected)
+        {
+            self.connect(id).map(|()| true)
+        } else {
+            Ok(false)
+        }
+    }
+
     fn connect_with(&self, id: &DeviceId, probe: bool) -> Result<(), ConnectionError> {
         let inner = &self.inner;
         if inner.closing.load(Ordering::Acquire) {

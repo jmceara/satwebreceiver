@@ -30,7 +30,7 @@ pub use ident::{Identifier, MAX_IDENTIFIER_LEN};
 pub use instances::{
     InstanceChange, InstanceDiff, InstanceError, InstanceFailure, InstanceManager, InstanceSpec,
     InstanceStage, InstanceView, MAX_INSTANCES, RateProbe, Reconciliation, START_TIMEOUT,
-    SinkFactory, SourcePreparer, ValuesSink, diff_instances,
+    SinkFactory, SourceConnector, SourcePreparer, ValuesSink, diff_instances,
 };
 pub use run::{
     COMMAND_QUEUE, Clock, Command, CommandError, CommandOutcome, Controller, DEFAULT_STOP_DEADLINE,

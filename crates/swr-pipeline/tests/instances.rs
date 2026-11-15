@@ -77,6 +77,9 @@ fn definition() -> PipelineDescriptor {
     }
 }
 
+/// Builds the connector of a test over the list of the devices it sees as connected.
+type Connector = fn(&Arc<Mutex<Vec<String>>>) -> swr_pipeline::SourceConnector;
+
 struct Fixture {
     manager: InstanceManager,
     feeds: [Feed; 2],
@@ -85,11 +88,15 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
-    fixture_with(RATE, None)
+    fixture_with(RATE, None, None)
 }
 
 /// A fixture whose sources deliver `rate` samples per second, with an optional source preparer.
-fn fixture_with(rate: f64, prepare: Option<swr_pipeline::SourcePreparer>) -> Fixture {
+fn fixture_with(
+    rate: f64,
+    prepare: Option<swr_pipeline::SourcePreparer>,
+    connect: Option<Connector>,
+) -> Fixture {
     let mut builder = RegistryBuilder::new(
         Box::new(|d| {
             validate(d)
@@ -141,6 +148,10 @@ fn fixture_with(rate: f64, prepare: Option<swr_pipeline::SourcePreparer>) -> Fix
     }));
     let manager = match prepare {
         Some(prepare) => manager.with_source_preparer(prepare),
+        None => manager,
+    };
+    let manager = match connect {
+        Some(connector) => manager.with_source_connector(connector(&connected)),
         None => manager,
     };
     Fixture {
@@ -460,7 +471,7 @@ fn the_autostart_list_names_the_marked_instances() {
 /// test plugin needs 2 MS/s.
 #[test]
 fn a_source_below_the_plugin_requirements_is_refused_as_unsupported() {
-    let f = fixture_with(RATE / 2.0, None);
+    let f = fixture_with(RATE / 2.0, None, None);
     f.manager.add(spec("slow", DEVICE)).unwrap();
     let error = f.manager.start("slow").unwrap_err();
     assert_eq!(error.code, "pipeline.hardware_insufficient");
@@ -505,6 +516,7 @@ fn the_source_preparer_runs_before_the_build_and_its_refusal_is_recorded() {
                 ))
             }
         })),
+        None,
     );
     f.manager.add(spec("one", DEVICE)).unwrap();
     let error = f.manager.start("one").unwrap_err();
@@ -692,4 +704,37 @@ fn a_saved_list_beyond_the_limit_reports_what_was_not_registered() {
     assert_eq!(report.refused.len(), 1);
     assert_eq!(report.refused[0].1.code, "pipeline.too_many_instances");
     assert_eq!(f.manager.names().len(), swr_pipeline::MAX_INSTANCES);
+}
+
+/// Task 234: a start that finds its source listed but not connected asks the connector of the
+/// composition root to open it, so that a reception saved from the interface starts without a
+/// restart. A source the connector cannot open is still "not connected and configured".
+#[test]
+fn a_start_connects_a_source_that_is_listed_and_not_connected() {
+    let f = fixture_with(
+        RATE,
+        None,
+        Some(|connected| {
+            let connected = connected.clone();
+            Arc::new(move |device: &str| {
+                if device == DEVICE {
+                    connected.lock().unwrap().push(device.to_owned());
+                }
+                true
+            })
+        }),
+    );
+    f.connected.lock().unwrap().clear();
+    f.manager.add(spec("one", DEVICE)).unwrap();
+    f.manager.add(spec("two", OTHER_DEVICE)).unwrap();
+    assert!(!f.manager.source_ready("one"));
+    assert!(f.manager.connect_source("one"));
+    f.manager.start("one").unwrap();
+    assert!(f.manager.view("one").unwrap().last_error.is_none());
+    f.manager.stop("one").unwrap();
+    // The connector did not open this one: the start says the source is not ready.
+    let error = f.manager.start("two").unwrap_err();
+    assert_eq!(error.code, "pipeline.source_not_ready");
+    assert!(!f.manager.connect_source("two"));
+    assert!(!f.manager.connect_source("unknown"));
 }

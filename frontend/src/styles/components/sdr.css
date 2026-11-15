@@ -35,3 +35,16 @@
 .playback-table thead th { color: var(--text-muted); font-weight: 600; }
 .playback-table tr.has-error th[scope="row"] { color: var(--text); }
 .playback-path { overflow-wrap: anywhere; }
+
+/* Simple reception setup (ADR-023): the steps, the summary and the Simple / Advanced switch. */
+.simple-setup { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.simple-step { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border-soft); border-radius: var(--radius-lg); min-width: 0; }
+.simple-summary { margin: 0; display: grid; gap: var(--space-2); }
+.simple-summary-row { display: grid; grid-template-columns: minmax(8em, 14em) 1fr; gap: var(--space-3); }
+.simple-summary-row dt { color: var(--text-muted); font-size: 13px; }
+.simple-summary-row dd { margin: 0; display: flex; flex-direction: column; gap: var(--space-1); overflow-wrap: anywhere; }
+.simple-bias { display: flex; flex-direction: column; gap: var(--space-2); }
+.simple-advanced { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); font-weight: 400; }
+.mode-switch { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-4); }
+.mode-switch-buttons { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
+@media (max-width: 560px) { .simple-summary-row { grid-template-columns: 1fr; gap: var(--space-1); } }
