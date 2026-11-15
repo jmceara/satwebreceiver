@@ -32,6 +32,11 @@ BIN_NAME="satwebreceiver"
 RELEASE=0
 TARGET=""
 FEATURES=""
+FEATURES_GIVEN=0
+# The hardware drivers a native build includes by default when their library is installed (task 230).
+DEFAULT_DRIVERS="driver-airspy driver-rtlsdr"
+# The RTL-SDR library driver-rtlsdr supports: the RTL-SDR Blog build (rtl-sdr.com), scripts/install-rtlsdr-blog.sh.
+RTLSDR_BLOG_TAG="V1.4.0"
 COMMAND="run"
 APP_ARGS=()
 MISSING_REQUIRED=()
@@ -59,6 +64,8 @@ Options:
                             Build for another Linux platform (build and check); the artifact is
                             copied to dist/<target>/
   --features <list>         Cargo features, comma separated (for example driver-airspy)
+                            Without it, a native build includes the SDR drivers whose
+                            library is installed (driver-airspy, driver-rtlsdr); --features "" none
 
 Missing required dependencies are listed with the exact install command; each one runs only after
 you answer "yes". Without a terminal nothing is installed and the script fails with the list.
@@ -103,6 +110,7 @@ parse_arguments() {
             --features)
                 [ $# -ge 2 ] || die "--features requires a value"
                 FEATURES="$2"
+                FEATURES_GIVEN=1
                 shift
                 ;;
             --)
@@ -240,6 +248,42 @@ check_node() {
     fi
 }
 
+# Without --features, a native build includes each default driver whose library pkg-config finds,
+# so a receiver plugged into the computer is detected; a missing one is offered through apt-get
+# (explicit yes) and a declined one leaves its driver out. --features (even "") keeps the choice
+# explicit.
+feature_listed() { case ",$2," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
+
+select_default_drivers() {
+    [ "$FEATURES_GIVEN" -eq 0 ] && [ -z "$TARGET" ] || return 0
+    local entry feature module package included=""
+    for entry in "${SDR_LIBS[@]}"; do
+        IFS='|' read -r feature module package <<<"$entry"
+        case " $DEFAULT_DRIVERS " in *" $feature "*) ;; *) continue ;; esac
+        if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists "$module"; then
+            included="${included:+$included,}$feature"
+        elif interactive && command -v apt-get >/dev/null 2>&1; then
+            info "SDR driver $feature needs $module, not installed"
+            if [ "$feature" = "driver-rtlsdr" ]; then
+                if confirm "Build and install the RTL-SDR Blog library $RTLSDR_BLOG_TAG (rtl-sdr.com) now (removes the distribution's librtlsdr, administrator rights)?"; then
+                    bash ./scripts/install-rtlsdr-blog.sh                         && pkg-config --exists "$module"                         && included="${included:+$included,}$feature"
+                fi
+            elif confirm "Install the package $package now (apt-get, administrator rights)?"; then
+                if [ "$(id -u)" -eq 0 ]; then apt-get install -y "$package"; else sudo apt-get install -y "$package"; fi                     && pkg-config --exists "$module"                     && included="${included:+$included,}$feature"
+            fi
+            feature_listed "$feature" "$included" || info "SDR driver $feature not included"
+        else
+            info "SDR driver $feature not included: $module is not installed"
+        fi
+    done
+    FEATURES="$included"
+    if [ -n "$FEATURES" ]; then
+        info "SDR drivers included: $FEATURES (their libraries are installed; --features \"\" builds without them)"
+    else
+        info "No SDR driver included: no driver library is installed"
+    fi
+}
+
 check_sdr_libraries() {
     local entry feature module package
     for entry in "${SDR_LIBS[@]}"; do
@@ -249,7 +293,12 @@ check_sdr_libraries() {
             ok "$module $(pkg-config --modversion "$module") (feature $feature)"
         else
             missing_required "$module (feature $feature)"
-            need_apt "$package"
+            if [ "$feature" = "driver-rtlsdr" ]; then
+                INSTALL_LABELS+=("Build and install the RTL-SDR Blog library $RTLSDR_BLOG_TAG (rtl-sdr.com; removes the distribution's librtlsdr, needs administrator rights)")
+                INSTALL_COMMANDS+=("bash ./scripts/install-rtlsdr-blog.sh")
+            else
+                need_apt "$package"
+            fi
         fi
     done
 }
@@ -446,15 +495,18 @@ main() {
         version) print_version ;;
         clean) clean ;;
         build)
+            select_default_drivers
             ensure_dependencies
             build
             [ -n "$TARGET" ] || print_version
             ;;
         test)
+            select_default_drivers
             ensure_dependencies
             run_tests
             ;;
         run)
+            select_default_drivers
             ensure_dependencies
             build
             print_version

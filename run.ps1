@@ -19,7 +19,8 @@ Use the release profile.
 linux-x64 or linux-arm64: build for Linux through WSL (build and check only).
 
 .PARAMETER Features
-Cargo features, comma separated (for example driver-airspy).
+Cargo features, comma separated (for example driver-airspy). When omitted, a native build includes
+the SDR drivers (driver-airspy, driver-rtlsdr) whose library is installed; -Features '' includes none.
 
 .PARAMETER AppArgs
 Arguments passed to the application by the run command.
@@ -155,6 +156,38 @@ function Get-WslDistributions {
     return @($raw | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })
 }
 
+# The hardware drivers a native build includes by default when their library is installed.
+$DefaultDrivers = @('driver-airspy', 'driver-rtlsdr')
+$FeaturesGiven = $PSBoundParameters.ContainsKey('Features')
+
+# Without -Features, a native build includes each default driver whose native library is installed,
+# so a receiver plugged into the computer is detected (task 230); a missing library is offered for
+# installation (explicit yes), and a declined one leaves its driver out. -Features (even '') keeps the
+# choice explicit.
+function Select-DefaultDrivers {
+    if ($FeaturesGiven -or $Target) { return }
+    $included = @()
+    foreach ($feature in $DefaultDrivers) {
+        $library = $NativeLibraries[$feature]
+        $directory = Get-NativeLibraryDirectory $library
+        $present = @($library.Files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $directory $_)) }).Count -eq 0
+        if ($present) {
+            $included += $feature
+        } elseif (Test-Interactive) {
+            Write-Info "SDR driver $feature needs $($library.Name), not installed in $directory"
+            if (Install-NativeLibrary $feature -Optional) { $included += $feature }
+        } else {
+            Write-Info "SDR driver $feature not included: $($library.Name) is not installed in $directory (no terminal to offer it)"
+        }
+    }
+    $script:Features = $included -join ','
+    if ($included.Count -gt 0) {
+        Write-Info "SDR drivers included: $($script:Features) (their libraries are installed; -Features '' builds without them)"
+    } else {
+        Write-Info 'No SDR driver included: no driver library is installed'
+    }
+}
+
 function Get-FeatureList {
     return @($Features -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 }
@@ -181,8 +214,10 @@ function Test-NativeLibrary {
     }
 }
 
+# Downloads and unpacks the library of $Feature after an explicit yes. Declined: the script stops, or,
+# with -Optional (a default driver, task 230), returns $false and the build goes on without it.
 function Install-NativeLibrary {
-    param([string]$Feature)
+    param([string]$Feature, [switch]$Optional)
     $library = $NativeLibraries[$Feature]
     $directory = Get-NativeLibraryDirectory $library
     Write-Info ''
@@ -191,6 +226,10 @@ function Install-NativeLibrary {
     Write-Info "  SHA-256   $($library.Sha256)"
     Write-Info "  into      $directory (no administrator rights)"
     if (-not (Request-Confirmation 'Download and install it?')) {
+        if ($Optional) {
+            Write-Info "  $($library.Name) not installed: the build goes on without $Feature"
+            return $false
+        }
         Stop-WithError "$($library.Name) was not installed"
     }
     $work = Join-Path ([IO.Path]::GetTempPath()) ("swr-native-" + [Guid]::NewGuid().ToString('N'))
@@ -211,6 +250,7 @@ function Install-NativeLibrary {
         Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
     }
     Write-Info "  installed in $directory"
+    return $true
 }
 
 # Makes the native libraries of the enabled features visible to the build (link search path) and
@@ -310,7 +350,7 @@ function Install-Missing {
     if ($script:ToInstall.Count -gt 0 -and -not (Get-Command winget -ErrorAction SilentlyContinue)) {
         Stop-WithError 'winget is not available: install the items above manually and run again'
     }
-    foreach ($feature in @($script:NativeToInstall)) { Install-NativeLibrary $feature }
+    foreach ($feature in @($script:NativeToInstall)) { [void](Install-NativeLibrary $feature) }
     foreach ($key in $script:ToInstall) {
         $package = $WingetPackages[$key]
         $arguments = @('install', '--id', $package.Id, '--exact', '--source', 'winget') + $package.Extra
@@ -460,10 +500,12 @@ switch ($Command) {
     'version' { Show-Version }
     'clean' { Clear-Build }
     'test' {
+        Select-DefaultDrivers
         Confirm-Dependencies
         Invoke-Tests
     }
     'build' {
+        Select-DefaultDrivers
         Confirm-Dependencies
         if ($Target) {
             Build-ThroughWsl
@@ -473,6 +515,7 @@ switch ($Command) {
         }
     }
     'run' {
+        Select-DefaultDrivers
         Confirm-Dependencies
         Build-Native
         Show-Version

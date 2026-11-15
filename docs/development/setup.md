@@ -73,15 +73,28 @@ Studio 2022 Build Tools C++ workload (Windows); Node.js 24.15 and npm, required 
 project exists; Git (optional, for the revision in the version string). The SDR libraries of a driver
 feature (`libairspy`, `librtlsdr`, `libiio`, `SoapySDR`) are checked only when that feature is passed
 with `--features` (for example `--features driver-airspy`; `-Features driver-airspy` in `run.ps1`). On
-Linux the script offers the distribution package (`libairspy-dev`; for `driver-rtlsdr` the package it
-offers is the upstream `librtlsdr-dev`, while the supported library is the RTL-SDR Blog build, installed
-by hand as [../hardware/rtl-sdr.md](../hardware/rtl-sdr.md#operating-system-prerequisites) describes). On
+Linux the script offers the distribution package (`libairspy-dev`; for `driver-rtlsdr`, the supported
+RTL-SDR Blog library built by `scripts/install-rtlsdr-blog.sh`, not the upstream `librtlsdr-dev`,
+[../hardware/rtl-sdr.md](../hardware/rtl-sdr.md#operating-system-prerequisites)). On
 Windows, for the drivers that have one (`driver-airspy`, `driver-rtlsdr`), `run.ps1` offers to download
 the library's official Windows build, checks its SHA-256 and unpacks it into
 `%LOCALAPPDATA%\SatWebReceiver\native\<library>` (no administrator rights; `SWR_AIRSPY_LIB_DIR` or
 `SWR_RTLSDR_LIB_DIR` overrides the place); it then points the build at that directory and adds it to
 the `PATH` of the processes it starts. Sources and checksums:
 [../hardware/airspy.md](../hardware/airspy.md#library), [../hardware/rtl-sdr.md](../hardware/rtl-sdr.md#library).
+
+**SDR drivers by default** (task 230). Without `--features` (`-Features`), a native `run`, `build` or
+`test` includes each implemented hardware driver whose library is already installed — `driver-airspy` and
+`driver-rtlsdr`; on Windows the library files in their directory above, on Linux the `pkg-config` module —
+and prints which drivers are included and which are not and why. A driver whose library is missing is
+offered for installation, with an explicit yes as for every item: on Windows the official build above; on
+Linux the distribution package for `driver-airspy` and, for `driver-rtlsdr`, the RTL-SDR Blog library
+(rtl-sdr.com) built from its checked tag by `scripts/install-rtlsdr-blog.sh`
+([../hardware/rtl-sdr.md](../hardware/rtl-sdr.md#operating-system-prerequisites)). Declined, or without a
+terminal, the build goes on without that driver. Without that, a plugged receiver is never
+listed: a build without its driver reports the driver `Unsupported`. A feature list given explicitly, even
+empty (`-Features ''`, `--features ""`), is used as it is; cross builds (`--target`) include no driver unless
+asked.
 
 **Installation is always confirmed.** For each missing required item the script prints the exact
 command (`apt-get install` on Debian-based systems, the official `rustup` installer, `rustup target

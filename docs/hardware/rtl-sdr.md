@@ -33,7 +33,7 @@ behavior differs below 24 MHz and for the Bias-T, see [differences](#differences
 | Linking | Dynamic, `#[link(name = "rtlsdr")]` in `drivers/rtlsdr/ffi.rs`; `SWR_RTLSDR_LIB_DIR` adds a search directory (`build.rs`) | [linking policy](../modules/swr-sdr-hal.md#linking-policy) |
 | Windows x86_64 | The release's own build, `Release.zip` (1 328 379 bytes, SHA-256 `7EF33F1304647F65E5E0FDE43637A73D54F076E91E651A3CECC4F55A17FD9815`), folder `x64/`: `rtlsdr.lib`, `rtlsdr.dll` (libusb linked in; needs the Visual C++ runtime), with the `rtl_*` tools, `pthreadVC2.dll` and `msvcr100.dll`. All 38 exported functions checked with `dumpbin /exports` | GitHub release, downloaded 2026-11-14 |
 | Linux x86_64 and ARM64 | No distribution package of this library: build the release tag with CMake (`libusb-1.0-0-dev`, `cmake`; `cmake --install` puts `librtlsdr.so` and `librtlsdr.pc` under `/usr/local`), and remove the distribution's `librtlsdr` packages so the two do not mix. The distribution package `librtlsdr-dev` (upstream) links but is not the supported variant | Repository README, read 2026-11-14 |
-| Installation | `run.ps1 -Features driver-rtlsdr` offers to download the Windows build above, check its SHA-256 and unpack it into `%LOCALAPPDATA%\SatWebReceiver\native\rtlsdr` ([../development/setup.md](../development/setup.md)). `run.sh` checks the `librtlsdr` pkg-config module, which the CMake install provides; the package it offers when missing is the distribution's (upstream). CI builds the tag on Linux and uses the Windows build ([../development/ci.md](../development/ci.md)) | task 040 |
+| Installation | `run.ps1 -Features driver-rtlsdr` offers to download the Windows build above, check its SHA-256 and unpack it into `%LOCALAPPDATA%\SatWebReceiver\native\rtlsdr` ([../development/setup.md](../development/setup.md)). `run.sh` checks the `librtlsdr` pkg-config module, which the CMake install provides; when it is missing it offers `scripts/install-rtlsdr-blog.sh` (task 230), which builds and installs this library from the `V1.4.0` tag (commit `aed0ea19f3a273370a13c9009b96313c75d54c7b`, checked) as the README describes, never the distribution's upstream package. Without `-Features`/`--features` both scripts include `driver-rtlsdr` when the library is installed and offer to install it when not ([../development/setup.md](../development/setup.md)). CI builds the tag on Linux and uses the Windows build ([../development/ci.md](../development/ci.md)) | task 040 |
 
 Declared functions (hand-written from the header, nothing copied): `rtlsdr_get_device_count`,
 `rtlsdr_get_device_usb_strings`, `rtlsdr_open`, `rtlsdr_close`, `rtlsdr_get_usb_strings`,
@@ -253,7 +253,10 @@ streams.
   running the application), run `ldconfig`, and blacklist the DVB-T kernel driver
   (`blacklist dvb_usb_rtl28xxu` in `/etc/modprobe.d/`) so it does not hold the unit. The README also
   gives a Debian package build (`dpkg-buildpackage`) for systems that depend on the `librtlsdr0`
-  packages. Automating these steps is tasks 139 and 140; none of it was verified here (no Linux run).
+  packages. `scripts/install-rtlsdr-blog.sh` (task 230) automates these steps for a development build
+  (purge of the distribution's packages, build dependencies, the tag at its checked commit,
+  `-DINSTALL_UDEV_RULES=ON`, install, `ldconfig`, the blacklist file `blacklist-rtlsdr-dvb.conf`);
+  installation by the packages is tasks 139 and 140. Not run on a Linux machine yet.
 
 ## Real-hardware tests
 
