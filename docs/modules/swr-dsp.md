@@ -532,7 +532,9 @@ portable scalar version (the reference of the tests and the fallback on other ta
 
 - **Group kernels:** NEON on ARM64; the other targets run the scalar versions, which give the same
   bits (`fused` is a fused multiply-add on both, the sums are taken in the same order; tests
-  `the_*_bit_for_bit`). SSE2 versions are left to task 132.
+  `the_*_bit_for_bit`). SSE2 versions are left to task 132. The suite of this crate, with the scalar paths that
+  `x86_64` runs for these kernels and the SSE2 dot-product kernels, passes on `x86_64` (Windows, Intel Core
+  i7-7700K, debug and release, 162 tests, task 239 session 5).
 - **Targets:** NEON on ARM64 and SSE2 on `x86_64` are part of the base architectures (every
   Raspberry Pi 3/4/5 with a 64-bit system, every 64-bit Windows or Linux computer): used without
   run-time detection. Other targets use the scalar version. AVX2/FMA with run-time detection on

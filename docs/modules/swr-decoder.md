@@ -110,7 +110,7 @@ the reference of the tests); the metrics are renormalized every 16 steps, the de
 per state (one `u64` per step), the traceback has no branch and the correction count re-encodes the path
 64 bits at a time. Other codes use the `i32` form. The decisions are bit-identical to the `i32` form (tests
 on six codes, every boundary combination, worst-case metrics). `unsafe` only in the NEON and SSE2 kernels,
-each with its `SAFETY` comment. The SSE2 kernel was compiled for `x86_64` but not yet run on one.
+each with its `SAFETY` comment. The SSE2 kernel ran on `x86_64` (Windows, Intel Core i7-7700K, 2026-11-15, task 239 session 5): `the_vector_block_equals_the_portable_steps` and the whole suite of the crate pass in debug and in release (87 tests).
 
 **Reed-Solomon decoding**: syndromes, Berlekamp-Massey, Chien search, Forney (with the first root `f`). A
 codeword is **uncorrectable** when the locator degree exceeds `(n − k)/2`, the roots are not that many distinct
