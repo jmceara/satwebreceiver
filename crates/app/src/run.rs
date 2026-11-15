@@ -661,6 +661,7 @@ fn services(
         &monitor,
         &product_threads,
         &satellites,
+        &database,
     );
     let recording_service = RecordingService::new(
         recordings.clone(),
@@ -680,6 +681,9 @@ fn services(
     ];
     // Before the pipelines in the list, so that it stops after them and writes what they
     // delivered (reverse order).
+    let storage = products
+        .clone()
+        .map(|store| (store, paths.data_dir.clone()));
     if let Some(store) = products {
         services.push(Box::new(crate::products::ProductService::new(store)));
     }
@@ -704,6 +708,7 @@ fn services(
                 satellites,
                 devices: connections,
                 constellation,
+                storage,
             },
         ),
     ]);
@@ -725,6 +730,7 @@ fn reception(
     monitor: &Monitor,
     threads: &ThreadManager,
     satellites: &Arc<SatelliteManager>,
+    database: &swr_storage::db::Database,
 ) -> (
     Arc<swr_plugin::PluginRegistry>,
     Option<swr_storage::ProductStore>,
@@ -744,7 +750,7 @@ fn reception(
     }
     // One writer thread behind a queue sized by the profile. Without the store a pipeline that
     // delivers products is refused at its start, with the reason.
-    let products = product_store(paths, platform, threads, monitor, configuration);
+    let products = product_store(paths, platform, threads, monitor, configuration, database);
     let instances = crate::instances::manager(
         Arc::clone(&plugins),
         platform.profile(),
@@ -788,23 +794,31 @@ fn product_store(
     threads: &ThreadManager,
     monitor: &Monitor,
     configuration: &Arc<ConfigManager>,
+    database: &swr_storage::db::Database,
 ) -> Option<(swr_storage::ProductStore, swr_pipeline::SinkFactory)> {
     let capacity = platform.profile().count(Parameter::ProductQueueCapacity);
-    let store = match swr_storage::ProductStore::start_at(
-        paths.products_dir.clone(),
-        swr_storage::StoreOptions::new(capacity),
-        threads,
-    ) {
-        Ok(store) => store,
-        Err(error) => {
-            swr_logging::system!(
-                error,
-                code = error.code(),
-                "the product store did not start, products cannot be stored: {error}"
-            );
-            return None;
-        }
+    // The writes in flight go to `<data>/tmp`, each stored file gets its database reference, and
+    // the free space of the volume of the products comes from the system's volume list (the
+    // measurement of the storage monitoring, task 033).
+    let options = swr_storage::StoreOptions {
+        data_dir: Some(paths.data_dir.clone()),
+        database: Some(database.clone()),
+        free_space: Some(crate::recording::free_space()),
+        min_free_bytes: configuration.snapshot().settings().storage.min_free_bytes(),
+        ..swr_storage::StoreOptions::new(capacity)
     };
+    let store =
+        match swr_storage::ProductStore::start_at(paths.products_dir.clone(), options, threads) {
+            Ok(store) => store,
+            Err(error) => {
+                swr_logging::system!(
+                    error,
+                    code = error.code(),
+                    "the product store did not start, products cannot be stored: {error}"
+                );
+                return None;
+            }
+        };
     let counters = Arc::new(crate::products::SinkCounters::default());
     if let Err(error) = monitor.register(Box::new(crate::products::ProductSource::new(
         store.clone(),
@@ -837,6 +851,8 @@ struct ApiResources {
     devices: ConnectionManager,
     /// The constellation of the running demodulator (task 228).
     constellation: Arc<crate::constellation::Constellation>,
+    /// The product store (task 087) and the data root the storage status reports.
+    storage: Option<(swr_storage::ProductStore, std::path::PathBuf)>,
 }
 
 /// Thread events waiting for the log; they are rare (a refused priority, a failure), and the
@@ -973,6 +989,10 @@ fn api_server(
     .with_pipelines(resources.instances)
     .with_sdr(swr_api::SdrServices::new(resources.devices))
     .with_constellation(resources.constellation);
+    let context = match resources.storage {
+        Some((store, data_dir)) => context.with_storage(store, data_dir),
+        None => context,
+    };
     Box::new(ApiServer::new(plan, context))
 }
 

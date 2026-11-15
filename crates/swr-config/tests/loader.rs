@@ -688,6 +688,21 @@ fn the_products_directory_defaults_to_products_and_comes_from_the_file_only() {
             .origins
             .contains(&("storage.productsDir", Origin::File))
     );
+    // Task 087: the minimum free space, default 512 MiB, from the file when present.
+    assert_eq!(defaults.settings.storage.min_free_mib, 512);
+    assert!(
+        defaults
+            .origins
+            .contains(&("storage.minFreeMib", Origin::Default))
+    );
+    let limited = from_file(r#"{ "storage": { "minFreeMib": 2048 } }"#).unwrap();
+    assert_eq!(limited.settings.storage.min_free_mib, 2048);
+    assert!(
+        limited
+            .origins
+            .contains(&("storage.minFreeMib", Origin::File))
+    );
+    assert!(from_file(r#"{ "storage": { "minFreeMib": -1 } }"#).is_err());
     // An empty section, as files written before the option have it, takes the default.
     let empty = from_file(r#"{ "storage": {} }"#).unwrap();
     assert_eq!(

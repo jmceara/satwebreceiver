@@ -339,6 +339,9 @@ fn storage_from_document(document: &Map<String, Value>) -> Option<Storage> {
     if let Some(value) = lookup(document, "storage.productsDir") {
         storage.products_dir = PathBuf::from(value.as_str()?);
     }
+    if let Some(value) = lookup(document, "storage.minFreeMib") {
+        storage.min_free_mib = value.as_u64()?;
+    }
     Some(storage)
 }
 

@@ -42,7 +42,8 @@ const EVENT_QUEUE: usize = 32;
 pub const PRODUCTS_STORED: &str = "pipeline.products_stored";
 /// Write attempts of the product store that failed.
 pub const STORAGE_FAILURES: &str = "pipeline.storage_failures";
-/// Products the store refused for good, plus those lost when a sink or the store stopped.
+/// Products the store refused for good or did not store for lack of space, plus those lost when a
+/// sink or the store stopped.
 pub const PRODUCTS_LOST: &str = "pipeline.products_lost";
 /// When the last product was stored (UTC).
 pub const LAST_RECEPTION: &str = "pipeline.last_reception";
@@ -69,6 +70,8 @@ pub struct StoreSink {
     satellite: Option<String>,
     /// Whether files with no handler are stored.
     store_raw: bool,
+    /// The reception (pipeline instance) the products come from.
+    reception: String,
     /// A product waiting for its record, the next unit.
     pending: Option<FileUnit>,
     /// The name of a product not stored (a kind delivered raw while `store_raw` is off) whose
@@ -86,6 +89,7 @@ impl StoreSink {
         store: ProductStore,
         plugin: &str,
         satellite: Option<&str>,
+        reception: &str,
         store_raw: bool,
         counters: Arc<SinkCounters>,
     ) -> Self {
@@ -94,6 +98,7 @@ impl StoreSink {
             store,
             plugin: plugin.to_owned(),
             satellite: satellite.map(str::to_owned),
+            reception: reception.to_owned(),
             store_raw,
             pending: None,
             skipped: None,
@@ -148,8 +153,10 @@ impl StoreSink {
             kind: file.kind().to_owned(),
             name: file.name().to_owned(),
             bytes: file.content().to_vec(),
+            product_time: product_time(&text),
             record: text,
             received,
+            reception: Some(self.reception.clone()),
         };
         match self.store.offer(product) {
             Ok(()) => {
@@ -235,16 +242,31 @@ impl Drop for StoreSink {
     }
 }
 
-/// Points `store` at the products directory the configuration names now (`storage.productsDir`,
-/// relative to `data_dir`), when no reception is delivering products: a directory saved while
-/// receptions run applies when they have all stopped and the next one starts. What was written
-/// to the previous directory is left there. Whether the directory changed.
+/// The record key that carries the observation time of an image (task 085), in UTC.
+const PRODUCT_TIME_KEY: &str = "image.time_utc";
+
+/// The time a product carries, read from its record: the date directory of the layout comes from
+/// it. A record without one, or with one that cannot be read, gives `None` (the reception time is
+/// used and the reference says so): a time is never guessed.
+fn product_time(record: &str) -> Option<SystemTime> {
+    record
+        .lines()
+        .find_map(|line| line.strip_prefix(PRODUCT_TIME_KEY)?.strip_prefix('='))
+        .and_then(|value| swr_storage::layout::parse_utc_timestamp(value.trim()))
+}
+
+/// Applies the storage settings the configuration names now to `store`: the minimum free space
+/// at once, and the products directory (`storage.productsDir`, relative to `data_dir`) when no
+/// reception is delivering products: a directory saved while receptions run applies when they
+/// have all stopped and the next one starts. What was written to the previous directory is left
+/// there. Whether the directory changed.
 fn follow_products_directory(
     store: &ProductStore,
     data_dir: &std::path::Path,
     configuration: &ConfigManager,
     counters: &SinkCounters,
 ) -> bool {
+    store.set_min_free_bytes(configuration.snapshot().settings().storage.min_free_bytes());
     if counters.active.load(Ordering::Acquire) != 0 {
         return false;
     }
@@ -288,6 +310,7 @@ pub fn sink_factory(
                 store.clone(),
                 &spec.plugin,
                 spec.satellite.as_deref(),
+                &spec.name,
                 store_raw,
                 Arc::clone(&counters),
             )))
@@ -318,6 +341,44 @@ pub fn describe(event: &StoreEvent) -> (bool, String) {
         StoreEvent::Abandoned { products } => (
             true,
             format!("product store: {products} products were not written before the stop"),
+        ),
+        StoreEvent::NameTaken { number } => (
+            true,
+            format!(
+                "product store: a product found its name taken by a file with other content and was stored as number {number}"
+            ),
+        ),
+        StoreEvent::SpaceLow { free, minimum } => (
+            true,
+            format!(
+                "product store: the free space is near the minimum ({} MiB free, minimum {} MiB)",
+                free >> 20,
+                minimum >> 20
+            ),
+        ),
+        StoreEvent::SpaceExhausted { free, minimum } => (
+            true,
+            format!(
+                "product store: the free space is below the minimum ({} MiB free, minimum {} MiB); new products are not stored, nothing is deleted",
+                free >> 20,
+                minimum >> 20
+            ),
+        ),
+        StoreEvent::SpaceRestored => (
+            false,
+            "product store: the free space is back above the minimum; storing again".to_owned(),
+        ),
+        StoreEvent::ReferenceFailing { code } => (
+            true,
+            format!(
+                "product store: files are stored but the database did not take their references ({code}); re-indexing will find them"
+            ),
+        ),
+        StoreEvent::ReferenceRecovered { unreferenced } => (
+            false,
+            format!(
+                "product store: references are recorded again ({unreferenced} files stored meanwhile have none yet)"
+            ),
         ),
     }
 }
@@ -367,6 +428,7 @@ impl Service for ProductService {
         swr_logging::storage!(
             info,
             directory = %self.store.directory().display(),
+            orphans_removed = self.store.status().orphans_removed,
             "product store ready"
         );
         let task = runtime.spawn(async move {
@@ -446,7 +508,10 @@ impl MeasurementSource for ProductSource {
 
     fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
         let status = self.store.status();
-        let lost = status.rejected + status.abandoned + self.counters.lost.load(Ordering::Relaxed);
+        let lost = status.rejected
+            + status.abandoned
+            + status.not_stored
+            + self.counters.lost.load(Ordering::Relaxed);
         Ok(vec![
             Reading::measured(PRODUCTS_STORED, Value::Integer(status.written)),
             Reading::measured(STORAGE_FAILURES, Value::Integer(status.failed_attempts)),
@@ -478,10 +543,54 @@ mod tests {
         );
         assert!(!describe(&StoreEvent::Recovered { failed_attempts: 3 }).0);
         assert_eq!(
-            describe(&StoreEvent::Rejected(Rejection::UnsafeName)).1,
-            "product store: a product was refused (storage.unsafe_product_name)"
+            describe(&StoreEvent::Rejected(Rejection::TooManyDuplicates)).1,
+            "product store: a product was refused (storage.too_many_duplicates)"
         );
         assert!(describe(&StoreEvent::Abandoned { products: 2 }).0);
+        // The space and reference events say the numbers in MiB and the codes, never a path or
+        // a product name.
+        let (warning, text) = describe(&StoreEvent::SpaceExhausted {
+            free: 100 << 20,
+            minimum: 512 << 20,
+        });
+        assert!(warning);
+        assert!(
+            text.contains("100 MiB free, minimum 512 MiB") && text.contains("nothing is deleted")
+        );
+        assert!(!describe(&StoreEvent::SpaceRestored).0);
+        assert!(
+            describe(&StoreEvent::ReferenceFailing {
+                code: "storage.database_unavailable"
+            })
+            .1
+            .contains("storage.database_unavailable")
+        );
+    }
+
+    #[test]
+    fn the_time_of_an_image_comes_from_its_record_and_nothing_is_guessed() {
+        /// 2026-11-13T12:00:00Z.
+        const RECEIVED: u64 = 1_794_571_200;
+        let record = "format=swr-product-record/1
+image.time_utc=2026-11-13T12:00:00Z
+image.date=2026-11-13
+";
+        assert_eq!(
+            product_time(record),
+            Some(SystemTime::UNIX_EPOCH + Duration::from_secs(RECEIVED))
+        );
+        for none in [
+            "format=swr-product-record/1
+",
+            "image.time_utc=yesterday
+",
+            "image.time_utc=
+",
+            "ximage.time_utc=2026-11-13T12:00:00Z
+",
+        ] {
+            assert_eq!(product_time(none), None, "{none:?}");
+        }
     }
 
     fn spec() -> InstanceSpec {

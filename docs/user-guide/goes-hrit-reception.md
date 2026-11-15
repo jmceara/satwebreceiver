@@ -119,11 +119,12 @@ Under the products folder (the folder `products` inside the data directory, `dat
 another, see below):
 
 ```
-products/goes-hrit/<satellite>/<date>/<type>/<name>
-products/goes-hrit/<satellite>/<date>/<type>/<name>.record
+products/<satellite>/<year>/<month>/<day>/<type>/<name>
+products/<satellite>/<year>/<month>/<day>/<type>/<name>.record
 ```
 
-`<date>` is the day of reception in UTC. Each product has a `.record` file beside it: a text with one
+The day is the day **of the product** in UTC when it carries a time (an image's observation time), otherwise the day
+of reception ([how files are stored](../operations/storage.md)). Each product has a `.record` file beside it: a text with one
 `key=value` per line (type, size, completeness, originating file, time of reception, satellite) that later
 versions use to index the products.
 
@@ -139,10 +140,12 @@ versions use to index the products.
 | `image-nws` | NWS charts, the GIF file as received |
 | `lrit-image` | The original LRIT files of the images, **stored as received** (optional, see below) |
 
-Rules you can rely on: a file is complete when it appears (it is written under a hidden temporary name
-first); an existing file is never overwritten, a second product of the same name is stored as
-`name~1.ext`; nothing is deleted. Retention and cleaning do not exist yet: watch the free space on the
-Dashboard.
+Rules you can rely on: a file is complete when it appears (it is written to a temporary area first); an existing
+file is never overwritten (the same product received again is not stored twice, a different one with the same name is
+stored as `name~1.ext`); stored files are read-only; nothing is deleted. Retention and cleaning do not exist yet. When
+the free space of the disk falls below the minimum (**Configuration**, Storage, **Minimum free space**, 512 MiB by
+default) new products are **not stored** (reception goes on and nothing is deleted); the state is visible at
+`/api/v1/storage/status` ([storage](../operations/storage.md#disk-space-guard)).
 
 **Choosing the folder of the products.** In **Configuration**, section Storage, **Products directory**
 (`storage.productsDir`) takes a full path (for example a larger disk) or a folder name inside the data

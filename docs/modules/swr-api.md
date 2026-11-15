@@ -470,6 +470,16 @@ composition root injects them (`ApiContext::with_recordings`). Start and stop ru
 | `POST /api/v1/recordings` | Body `{"device": "<device id>", "maxSizeMib"?: n, "maxDurationSeconds"?: n}` (unknown fields refused): `201` with the recording. Errors: the device's own (`device.not_connected`, …), `409 dsp.recording_busy`, `dsp.recording_limit`, `dsp.recording_low_space`, `400 dsp.recording_invalid_limit` |
 | `POST /api/v1/recordings/{id}/stop` | The recording, finalized; `404 dsp.recording_not_found`; `503 dsp.recording_stop_timeout` when the writer did not finish within 10 s (the recording completes in the background and is listed afterwards; no summary is invented) |
 
+### Storage status
+
+The state of the product store (task 087, [swr-storage](swr-storage.md#product-store),
+[storage.md](../operations/storage.md)); `501 api.not_implemented` until the composition root injects the store
+(`ApiContext::with_storage`). It answers from memory: no disk or database call.
+
+| Endpoint | Meaning |
+|---|---|
+| `GET /api/v1/storage/status` | `{state, reason, layoutVersion, dataRoot, productsDirectory, space: {freeBytes, minFreeBytes, level}, counters: {stored, storedBytes, duplicates, renamed, notStored, rejected, abandoned, referenced, unreferenced, failedAttempts, orphansRemoved}, queue: {queued, capacity, queuedBytes, maxQueuedBytes, refused}, lastStored}`. `state` is the standard state name (`Running`, `Warning`, `Error`, `Stopped`) with `reason: {code, message}` (`storage.insufficient_space`, `storage.low_space`, `storage.write_failing`, `storage.reference_failing`) or `null`; `space.level` is `unknown`, `ok`, `low` or `exhausted`; `freeBytes` is `null` when the volume cannot be measured; `lastStored` is a UTC time or `null` |
+
 ### `GET /api/v1/system/platform`
 
 Task 153. The platform detected at startup, the selected performance profile with the overrides in

@@ -108,18 +108,24 @@ fn reference_dcs() -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// The directory of one product type under the single date directory of a run.
+/// The directory of one product type under the single date directory of a run
+/// (`<satellite>/<YYYY>/<MM>/<DD>/<kind>`).
 fn kind_dir(data_dir: &Path, satellite: &str, kind: &str) -> PathBuf {
-    let base = data_dir
-        .join(swr_storage::PRODUCTS_DIR)
-        .join(PLUGIN_ID)
-        .join(satellite);
-    let dates: Vec<PathBuf> = std::fs::read_dir(&base)
-        .unwrap_or_else(|e| panic!("{}: {e}", base.display()))
-        .map(|e| e.unwrap().path())
+    let base = data_dir.join(swr_storage::PRODUCTS_DIR).join(satellite);
+    let subdirs = |dir: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(dir)
+            .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+            .map(|e| e.unwrap().path())
+            .collect()
+    };
+    // <satellite>/<YYYY>/<MM>/<DD>/<kind> (task 087).
+    let days: Vec<PathBuf> = subdirs(&base)
+        .iter()
+        .flat_map(|year| subdirs(year))
+        .flat_map(|month| subdirs(&month))
         .collect();
-    assert_eq!(dates.len(), 1, "one reception date: {dates:?}");
-    dates[0].join(kind)
+    assert_eq!(days.len(), 1, "one reception date: {days:?}");
+    days[0].join(kind)
 }
 
 /// Splits a stored directory into products and records (by name without `.record`).
@@ -233,6 +239,7 @@ fn the_reference_vcdus_give_the_expected_stored_products_and_counters() {
         store.clone(),
         PLUGIN_ID,
         Some(SATELLITE),
+        "reception",
         true,
         Arc::clone(&sink_counters),
     );
@@ -365,6 +372,7 @@ fn the_reference_vcdus_give_the_expected_stored_products_and_counters() {
         store.clone(),
         PLUGIN_ID,
         None,
+        "reception",
         false,
         Arc::clone(&sink_counters),
     );
@@ -409,6 +417,7 @@ fn the_product_sink_never_waits_for_a_slow_or_failing_store() {
         store.clone(),
         PLUGIN_ID,
         Some(SATELLITE),
+        "reception",
         true,
         Arc::clone(&counters),
     );
@@ -455,13 +464,14 @@ fn the_product_sink_never_waits_for_a_slow_or_failing_store() {
         store.clone(),
         PLUGIN_ID,
         Some(SATELLITE),
+        "reception",
         true,
         Arc::clone(&counters),
     );
     let started = Instant::now();
     let mut taken = 0;
     let mut refused = 0;
-    for unit in units {
+    for unit in units.clone() {
         match sink.deliver(unit) {
             Ok(()) => taken += 1,
             Err(_) => refused += 1,
@@ -471,6 +481,13 @@ fn the_product_sink_never_waits_for_a_slow_or_failing_store() {
     assert!(refused > taken, "{taken} taken, {refused} refused");
     wait("the failure counted", || store.status().failing);
     assert_eq!(store.status().written, 0);
+    // The writer may not have taken the first product off the queue when the loop ended (it
+    // takes it at its own pace), which leaves a place in the queue until it has. By now it holds
+    // that product, and a second pass fills the queue again: the sink holds what the full queue
+    // refuses, whatever the timing.
+    for unit in units {
+        let _ = sink.deliver(unit);
+    }
     drop(sink);
     assert!(counters.lost.load(Ordering::Relaxed) > 0);
     assert!(store.shutdown(PATIENCE));

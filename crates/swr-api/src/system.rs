@@ -147,6 +147,7 @@ struct Inner {
     spectrum: Option<swr_dsp::spectrum::Spectrum>,
     pipelines: Option<swr_pipeline::InstanceManager>,
     sdr: Option<SdrServices>,
+    storage: Option<crate::storage::StorageServices>,
     constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
 }
 
@@ -191,6 +192,7 @@ impl ApiContext {
                 spectrum: None,
                 pipelines: None,
                 sdr: None,
+                storage: None,
                 constellation: None,
             }),
         }
@@ -334,6 +336,23 @@ impl ApiContext {
 
     pub(crate) fn constellation(&self) -> Option<&Arc<dyn crate::ws::ConstellationSource>> {
         self.inner.constellation.as_ref()
+    }
+
+    /// The same with the product store (task 087): the storage status resource. Without it the
+    /// resource answers `api.not_implemented`. `data_dir` is the data root it reports.
+    #[must_use]
+    pub fn with_storage(
+        self,
+        store: swr_storage::ProductStore,
+        data_dir: std::path::PathBuf,
+    ) -> Self {
+        self.rebuild(|inner| {
+            inner.storage = Some(crate::storage::StorageServices { store, data_dir });
+        })
+    }
+
+    pub(crate) fn storage(&self) -> Option<&crate::storage::StorageServices> {
+        self.inner.storage.as_ref()
     }
 
     /// The same with the SDR device resources (task 204): without them they answer

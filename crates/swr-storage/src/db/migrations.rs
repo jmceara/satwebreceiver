@@ -61,14 +61,24 @@ pub fn checksum(script: &str) -> String {
 pub const IMPLEMENTED: &[BackendKind] = &[BackendKind::Sqlite];
 
 /// The migrations of this version, in order.
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    number: 1,
-    name: "baseline",
-    scripts: &[(
-        BackendKind::Sqlite,
-        include_str!("migrations/sqlite/0001_baseline.sql"),
-    )],
-}];
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        number: 1,
+        name: "baseline",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("migrations/sqlite/0001_baseline.sql"),
+        )],
+    },
+    Migration {
+        number: 2,
+        name: "stored_files",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("migrations/sqlite/0002_stored_files.sql"),
+        )],
+    },
+];
 
 /// Newest schema version this application knows.
 #[must_use]
@@ -236,7 +246,7 @@ mod tests {
     #[test]
     fn the_migrations_of_this_version_are_complete_for_every_implemented_backend() {
         assert_eq!(check_sets(MIGRATIONS, IMPLEMENTED), Ok(()));
-        assert_eq!(latest(), 1);
+        assert_eq!(latest(), 2);
     }
 
     /// A registered second backend without its script fails the check.
@@ -336,7 +346,7 @@ mod tests {
         assert_eq!(
             verify(
                 &[record(1, good.clone()), record(2, good.clone())],
-                MIGRATIONS,
+                &MIGRATIONS[..1],
                 BackendKind::Sqlite
             ),
             Err(DbError::Newer {

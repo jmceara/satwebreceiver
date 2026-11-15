@@ -26,6 +26,7 @@ mod router;
 mod satellites;
 mod sdr;
 mod server;
+mod storage;
 mod system;
 mod ws;
 
@@ -64,6 +65,7 @@ pub use sdr::{
     SDR_SIGNAL_QUALITY_PATH, SDR_SPECTRUM_PATH, SDR_STATUS_PATH, SdrServices,
 };
 pub use server::ApiServer;
+pub use storage::STORAGE_STATUS_PATH;
 pub use system::{
     ApiContext, Clock, SystemClock, SystemInfo, SystemStatus, SystemStatusData, format_time,
 };

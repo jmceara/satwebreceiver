@@ -65,7 +65,7 @@ describe('the converted fields', () => {
     expect(editorOf(byKey('pipelines.instances'))).toBe('pipelineInstances');
     expect(editorOf(byKey('sdr.playbackFiles'))).toBe('playbackFiles');
     expect(editorOf(byKey('sdr.devices'))).toBe('sdrDevices');
-    expect(SCHEMA.metadataVersion).toBe(3);
+    expect(SCHEMA.metadataVersion).toBe(4);
     expect(editorOf(byKey('network.allowedClientNetworks'))).toBe('list');
     expect(editorOf(byKey('network.allowedHosts'))).toBe('list');
     for (const key of ['processing.profileOverrides', 'satellites.selection', 'satellites.frequencyOverrides']) {

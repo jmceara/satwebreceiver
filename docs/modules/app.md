@@ -98,9 +98,22 @@ the engine, which holds the unit and shows `Warning` (`pipeline.sink_refused`,
 blocks are dropped and counted, and acquisition is never blocked. When an instance is removed, what its sink
 still holds is offered for two seconds, then counted as lost and logged.
 
+**Storage Manager wiring** (task 087, [swr-storage.md](swr-storage.md#product-store)). `product_store` starts the store with the
+data directory (writes in flight go to `<data>/tmp`), the database handle (every stored file gets a reference; the store
+never depends on the database being up), the free-space measurement of the system's volume list (`recording::free_space`,
+the same one the recordings use) and `storage.minFreeMib`. The sink adds what only the composition root knows: the
+reception name (`InstanceSpec::name`) and the time the product carries, read from the record key `image.time_utc`
+(`product_time`; absent or unreadable gives none and the reception time is used). `follow_products_directory` also hands
+the current `storage.minFreeMib` to the store each time an instance is built. The store's `ProductStore::stored_events()`
+bus is the `product stored` event for tasks 088 and 170. `GET /api/v1/storage/status` is served from the same store
+(`ApiContext::with_storage`). The survey of what writes files in Phase 8 is in
+[swr-storage.md](swr-storage.md#survey-of-phase-8-persistence-task-087): the sink is the only path from the pipelines to
+the disk.
+
 `ProductService` logs the store's events (`Storage` category, on transitions only, never a path or a product
 name) and stops the store after the pipelines, within 5 s. Measurements (`ProductSource`):
-`pipeline.products_stored`, `pipeline.storage_failures`, `pipeline.products_lost` and `pipeline.last_reception`
+`pipeline.products_stored`, `pipeline.storage_failures`, `pipeline.products_lost` (rejected, abandoned, **not stored for lack
+of space** and lost by a sink) and `pipeline.last_reception`
 (the time the last product was stored, UTC; unavailable until one was). The products directory is the
 `products` storage category of the monitor.
 

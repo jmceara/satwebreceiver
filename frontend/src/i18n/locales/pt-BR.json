@@ -553,7 +553,8 @@
       "instances": "Instâncias de pipeline"
     },
     "storage": {
-      "productsDir": "Pasta dos produtos"
+      "productsDir": "Pasta dos produtos",
+      "minFreeMib": "Espaço livre mínimo"
     },
     "database": {
       "backend": "Mecanismo de banco de dados",
@@ -603,7 +604,8 @@
       "instances": "Recepções da estação: cada uma indica um plugin e um pipeline, o que a alimenta (um receptor ou um arquivo IQ bruto), o satélite, os parâmetros dos estágios e se inicia com o aplicativo. Aplicadas ao salvar; uma recepção em execução continua até ser reiniciada."
     },
     "storage": {
-      "productsDir": "Onde os produtos recebidos são gravados: um caminho completo ou o nome de uma pasta dentro do diretório de dados. Vale quando uma recepção começa e nenhuma outra está em andamento; os produtos já gravados ficam na pasta anterior."
+      "productsDir": "Onde os produtos recebidos são gravados: um caminho completo ou o nome de uma pasta dentro do diretório de dados. Vale quando uma recepção começa e nenhuma outra está em andamento; os produtos já gravados ficam na pasta anterior.",
+      "minFreeMib": "Espaço livre que o volume dos produtos deve manter, em MiB. Abaixo dele os novos produtos não são gravados (a recepção continua e nada é apagado). Vale quando uma recepção começa; 0 desliga a proteção."
     },
     "database": {
       "backend": "Onde ficam os metadados, históricos e índices. O SQLite, um arquivo no diretório de dados, não precisa de preparação. Os servidores PostgreSQL e MariaDB chegam numa versão futura. Vale após reiniciar e nunca move dados.",

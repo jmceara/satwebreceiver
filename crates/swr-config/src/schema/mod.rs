@@ -51,7 +51,7 @@ pub use sdr::{
     SdrPlaybackFile, SdrReconnect, SdrSettingValue, SdrStageGain,
 };
 pub(crate) use sdr::{devices_from_value, playback_files_from_value};
-pub use storage::Storage;
+pub use storage::{MAX_MIN_FREE_MIB, Storage};
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments
 /// it and adds a migration step; an additive option with a default does not.
@@ -293,7 +293,7 @@ mod tests {
             } else if *section == Section::Pipelines {
                 serde_json::json!({ "instances": {} })
             } else if *section == Section::Storage {
-                serde_json::json!({ "productsDir": "products" })
+                serde_json::to_value(Storage::default()).unwrap()
             } else if *section == Section::Database {
                 serde_json::to_value(Database::default()).unwrap()
             } else if *section == Section::Plugins {

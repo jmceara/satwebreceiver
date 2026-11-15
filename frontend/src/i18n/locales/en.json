@@ -553,7 +553,8 @@
       "instances": "Pipeline instances"
     },
     "storage": {
-      "productsDir": "Products directory"
+      "productsDir": "Products directory",
+      "minFreeMib": "Minimum free space"
     },
     "database": {
       "backend": "Database engine",
@@ -603,7 +604,8 @@
       "instances": "Receptions of the station: each one names a plugin and pipeline, what feeds it (a receiver or a raw IQ file), the satellite, the stage parameters and whether it starts with the application. Applied when saved; a running reception keeps running until it is restarted."
     },
     "storage": {
-      "productsDir": "Where the received products are written: a full path, or a folder name inside the data directory. Applies when a reception starts and no other is running; products already written stay in the previous folder."
+      "productsDir": "Where the received products are written: a full path, or a folder name inside the data directory. Applies when a reception starts and no other is running; products already written stay in the previous folder.",
+      "minFreeMib": "Free space the volume of the products must keep, in MiB. Below it new products are not stored (reception goes on, nothing is deleted). Applies when a reception starts; 0 turns the guard off."
     },
     "database": {
       "backend": "Where the metadata, histories and indexes are kept. SQLite, a file in the data directory, needs no setup. PostgreSQL and MariaDB servers come in a later version. Takes effect after a restart and never moves data.",

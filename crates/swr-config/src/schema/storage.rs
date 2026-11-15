@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `storage` section (task 233): where the received products are written. Retention and storage
-//! limits join it with the tasks that implement them.
+//! `storage` section (tasks 233 and 087): where the received products are written and how much
+//! free space the volume must keep. Retention joins it with the task that implements it.
+//!
+//! The data root is `general.dataDir` (restart required, and a change never moves files); the
+//! products directory is resolved against it.
 
 use std::path::{Path, PathBuf};
 
@@ -10,6 +13,11 @@ use serde::Serialize;
 /// Default products directory: relative to the data directory (the location the product store
 /// has always used).
 pub const DEFAULT_PRODUCTS_DIR: &str = "products";
+/// Default minimum free space of the volume that holds the products, in MiB: below it the
+/// product store refuses new products (task 087).
+pub const DEFAULT_MIN_FREE_MIB: u64 = 512;
+/// Largest accepted minimum free space, in MiB (1 PiB: a bound for the arithmetic, not a goal).
+pub const MAX_MIN_FREE_MIB: u64 = 1 << 30;
 
 /// `storage` section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -17,12 +25,15 @@ pub const DEFAULT_PRODUCTS_DIR: &str = "products";
 pub struct Storage {
     /// Directory of the received products: absolute, or relative to the data directory.
     pub products_dir: PathBuf,
+    /// Minimum free space of the volume of the products, in MiB; `0` turns the guard off.
+    pub min_free_mib: u64,
 }
 
 impl Default for Storage {
     fn default() -> Self {
         Self {
             products_dir: PathBuf::from(DEFAULT_PRODUCTS_DIR),
+            min_free_mib: DEFAULT_MIN_FREE_MIB,
         }
     }
 }
@@ -34,6 +45,12 @@ impl Storage {
     pub fn resolved_products_dir(&self, data_dir: &Path) -> PathBuf {
         data_dir.join(&self.products_dir)
     }
+
+    /// The minimum free space in octets.
+    #[must_use]
+    pub fn min_free_bytes(&self) -> u64 {
+        self.min_free_mib.saturating_mul(1 << 20)
+    }
 }
 
 #[cfg(test)]
@@ -41,16 +58,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_is_written_with_its_key_and_stays_in_the_data_directory() {
+    fn the_default_is_written_with_its_keys_and_stays_in_the_data_directory() {
         assert_eq!(
             serde_json::to_value(Storage::default()).unwrap(),
-            serde_json::json!({ "productsDir": "products" })
+            serde_json::json!({ "productsDir": "products", "minFreeMib": 512 })
         );
         let data = Path::new("/srv/swr");
         assert_eq!(
             Storage::default().resolved_products_dir(data),
             data.join("products")
         );
+        assert_eq!(Storage::default().min_free_bytes(), 512 << 20);
     }
 
     #[test]
@@ -58,7 +76,17 @@ mod tests {
         let absolute = std::env::temp_dir().join("swr-products");
         let storage = Storage {
             products_dir: absolute.clone(),
+            ..Storage::default()
         };
         assert_eq!(storage.resolved_products_dir(Path::new("data")), absolute);
+    }
+
+    #[test]
+    fn the_largest_minimum_does_not_overflow() {
+        let storage = Storage {
+            min_free_mib: u64::MAX,
+            ..Storage::default()
+        };
+        assert_eq!(storage.min_free_bytes(), u64::MAX);
     }
 }

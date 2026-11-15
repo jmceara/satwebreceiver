@@ -22,8 +22,9 @@ use super::{DbError, DbValue, conformance};
 /// The migrations of this version plus a test table, as a later version would add one.
 const WITH_ITEMS: &[Migration] = &[
     MIGRATIONS[0],
+    MIGRATIONS[1],
     Migration {
-        number: 2,
+        number: 3,
         name: "test_items",
         scripts: &[(
             BackendKind::Sqlite,
@@ -37,8 +38,9 @@ const WITH_ITEMS: &[Migration] = &[
 const FAILING: &[Migration] = &[
     WITH_ITEMS[0],
     WITH_ITEMS[1],
+    WITH_ITEMS[2],
     Migration {
-        number: 3,
+        number: 4,
         name: "broken",
         scripts: &[(
             BackendKind::Sqlite,
@@ -139,8 +141,8 @@ fn a_fresh_store_applies_every_migration_and_records_the_version() {
     let info = store.database.info();
     assert_eq!(info.backend, BackendKind::Sqlite);
     assert_eq!(info.connection, ConnectionState::Connected);
-    assert_eq!(info.schema_version, Some(1));
-    assert_eq!(info.latest_schema_version, 1);
+    assert_eq!(info.schema_version, Some(2));
+    assert_eq!(info.latest_schema_version, 2);
     assert!(
         info.engine_version
             .as_deref()
@@ -152,10 +154,10 @@ fn a_fresh_store_applies_every_migration_and_records_the_version() {
     assert_eq!(
         store.drain(),
         [
-            DatabaseEvent::Migrated { from: 0, to: 1 },
+            DatabaseEvent::Migrated { from: 0, to: 2 },
             DatabaseEvent::Opened {
                 backend: BackendKind::Sqlite,
-                schema_version: 1,
+                schema_version: 2,
                 created: true
             }
         ]
@@ -178,11 +180,18 @@ fn a_fresh_store_applies_every_migration_and_records_the_version() {
         .unwrap();
     assert_eq!(
         applied,
-        [vec![
-            DbValue::Integer(1),
-            DbValue::text("baseline"),
-            DbValue::text("test-1")
-        ]]
+        [
+            vec![
+                DbValue::Integer(1),
+                DbValue::text("baseline"),
+                DbValue::text("test-1")
+            ],
+            vec![
+                DbValue::Integer(2),
+                DbValue::text("stored_files"),
+                DbValue::text("test-1")
+            ]
+        ]
     );
     assert_eq!(
         info_row,
@@ -207,7 +216,7 @@ fn a_fresh_store_applies_every_migration_and_records_the_version() {
         again.drain(),
         [DatabaseEvent::Opened {
             backend: BackendKind::Sqlite,
-            schema_version: 1,
+            schema_version: 2,
             created: false
         }]
     );
@@ -241,7 +250,7 @@ fn every_earlier_version_upgrades_to_the_current_one() {
             "{}",
             fixture.display()
         );
-        assert_eq!(store.database.info().schema_version, Some(2));
+        assert_eq!(store.database.info().schema_version, Some(3));
         let rt = runtime();
         insert_items(&store, &rt, 1, 3);
         assert_eq!(item_count(&store, &rt), 3);
@@ -260,7 +269,7 @@ fn every_earlier_version_upgrades_to_the_current_one() {
             open(&path, &WITH_ITEMS[..from]).close();
         }
         let store = open(&path, WITH_ITEMS);
-        assert_eq!(store.database.info().schema_version, Some(2), "from {from}");
+        assert_eq!(store.database.info().schema_version, Some(3), "from {from}");
         store.close();
     }
 }
@@ -278,13 +287,13 @@ fn a_failing_migration_rolls_back_and_keeps_the_previous_version_and_a_copy() {
         panic!("expected Error, got {:?}", store.database.state());
     };
     assert_eq!(reason.code(), "storage.database_migration_failed");
-    assert_eq!(store.database.info().schema_version, Some(2));
+    assert_eq!(store.database.info().schema_version, Some(3));
     let events = store.drain();
     let kept = events
         .iter()
         .find_map(|e| match e {
             DatabaseEvent::MigrationFailed {
-                number: 3,
+                number: 4,
                 kept_copy,
             } => kept_copy.clone(),
             _ => None,
@@ -296,7 +305,7 @@ fn a_failing_migration_rolls_back_and_keeps_the_previous_version_and_a_copy() {
         Err(DbError::Unavailable)
     );
     store.close();
-    // The half-applied migration left nothing: the store opens at version 2 with its rows.
+    // The half-applied migration left nothing: the store opens at version 3 with its rows.
     let back = open(&path, WITH_ITEMS);
     assert_eq!(back.database.state(), StandardState::Running);
     assert_eq!(item_count(&back, &rt), 5);
@@ -329,14 +338,17 @@ fn a_newer_store_is_refused_without_any_change() {
 
 #[test]
 fn an_edited_migration_is_reported_and_the_store_left_alone() {
-    const EDITED: &[Migration] = &[Migration {
-        number: 1,
-        name: "baseline",
-        scripts: &[(
-            BackendKind::Sqlite,
-            "CREATE TABLE schema_migrations (version INTEGER);",
-        )],
-    }];
+    const EDITED: &[Migration] = &[
+        Migration {
+            number: 1,
+            name: "baseline",
+            scripts: &[(
+                BackendKind::Sqlite,
+                "CREATE TABLE schema_migrations (version INTEGER);",
+            )],
+        },
+        MIGRATIONS[1],
+    ];
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("metadata.sqlite");
     open(&path, MIGRATIONS).close();
@@ -396,6 +408,14 @@ fn filled_store(path: &Path) {
     for batch in 0..10 {
         insert_items(&store, &rt, batch * 100, 100);
     }
+    // Move the rows into the main file: the connection that closes last (a reader cannot) is the
+    // one that would checkpoint, and `damage` needs the pages in the file.
+    rt.block_on(
+        store
+            .database
+            .write(|s| query(s, "PRAGMA wal_checkpoint(TRUNCATE)", &[]).map(drop)),
+    )
+    .unwrap();
     store.close();
 }
 
@@ -651,7 +671,7 @@ fn a_snapshot_taken_during_writes_is_consistent_and_an_export_restores_every_tab
     let file = rt
         .block_on(store.database.snapshot(SnapshotForm::File, copy.clone()))
         .unwrap();
-    assert_eq!(file.schema_version, 2);
+    assert_eq!(file.schema_version, 3);
     let logical = rt
         .block_on(
             store
@@ -660,7 +680,7 @@ fn a_snapshot_taken_during_writes_is_consistent_and_an_export_restores_every_tab
         )
         .unwrap();
     writing.join().unwrap();
-    assert_eq!(logical.tables, 2);
+    assert_eq!(logical.tables, 3);
     assert_eq!(
         logical.rows % 50,
         1,

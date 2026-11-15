@@ -9,8 +9,12 @@ pub const ERROR_CODES: &[&str] = &[
     "storage.not_implemented",
     "storage.invalid_capacity",
     "storage.thread_unavailable",
-    "storage.unsafe_product_name",
     "storage.too_many_duplicates",
+    "storage.insufficient_space",
+    // State reasons of the product store (`ProductStore::state`).
+    "storage.low_space",
+    "storage.write_failing",
+    "storage.reference_failing",
     // The database store (task 154): `crate::db::DB_ERROR_CODES`, in the same order.
     "storage.database_busy",
     "storage.database_unavailable",
@@ -115,8 +119,11 @@ mod tests {
             StorageError::NotImplemented.code(),
             StorageError::InvalidCapacity.code(),
             StorageError::Thread(String::new()).code(),
-            StorageError::Rejected(Rejection::UnsafeName).code(),
             StorageError::Rejected(Rejection::TooManyDuplicates).code(),
+            StorageError::Rejected(Rejection::InsufficientSpace).code(),
+            crate::products::CODE_LOW_SPACE,
+            crate::products::CODE_WRITE_FAILING,
+            crate::products::CODE_REFERENCE_FAILING,
         ];
         for code in codes {
             assert!(ERROR_CODES.contains(&code));

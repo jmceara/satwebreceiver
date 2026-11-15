@@ -519,6 +519,19 @@ const SPECS: &[Spec] = &[
             "config.storage.productsDir",
         )
     },
+    Spec {
+        // Read by the product store when a pipeline instance is built (task 087): the guard
+        // takes the new value when a reception starts. 0 turns the guard off.
+        restart_required: false,
+        minimum: Some(0),
+        maximum: Some(crate::schema::MAX_MIN_FREE_MIB.cast_signed()),
+        unit: Some("MiB"),
+        ..Spec::new(
+            "storage.minFreeMib",
+            FieldKind::Integer,
+            "config.storage.minFreeMib",
+        )
+    },
     // The database options (task 154, ADR-024) are read once, when the store opens at startup: a
     // change applies at the next start and never moves data.
     Spec::new(

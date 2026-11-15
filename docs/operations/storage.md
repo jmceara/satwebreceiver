@@ -1,0 +1,107 @@
+# Storage
+
+Where the station keeps what it receives, how a file gets there, and what protects the disk. For the
+operator; the code contract is in [swr-storage](../modules/swr-storage.md) (task 087).
+
+## File layout (version 1)
+
+Everything lives under the **data root** (`general.dataDir`, `data` by default; a change needs a restart and
+**never moves files**). The layout has a version, written in the database with every file reference, so a future
+change of the shape never confuses what is already stored.
+
+```text
+<data root>/
+  products/   received originals, immutable once written (storage.productsDir may point elsewhere)
+    <satellite>/<YYYY>/<MM>/<DD>/<product type>/<name>
+    <satellite>/<YYYY>/<MM>/<DD>/<product type>/<name>.record
+  derived/    derived versions of an original (renditions, thumbnails: later tasks)
+  cache/      files that can be regenerated
+  tmp/        writes in flight
+```
+
+- `<satellite>` is the satellite profile identifier (`goes-19`), or `unknown-satellite` when the reception has no
+  profile. `<product type>` is the type the plugin gives (`emwin-text`, `image-abi`, `unhandled-dcs`, …).
+- **The date** is the UTC time **of the product** when it carries one (an image's observation time, taken from its
+  record), otherwise the UTC time of **reception**. The database reference says which one it is
+  (`product_time_from_reception`); nothing is guessed from a time that cannot be read.
+- Each product has a `.record` file beside it (a text of `key=value` lines: type, size, completeness, originating
+  file, reception time, satellite). It lets the image index rebuild what was received if the database is lost.
+- `derived/` and `cache/` are created by the tasks that fill them; nothing writes there yet.
+
+`storage.productsDir` places `products/` on another disk or folder (absolute path, or a folder name inside the data
+root). The other areas stay in the data root. Products already written are not moved when it changes: they stay in
+the folder where they were, and you can move them yourself while no reception is running. The database stores
+paths **relative to the area**, so a moved folder only needs the option updated.
+
+## File names
+
+Names come from the air and from plugins, so they are never used as received. Every name goes through an
+allow-list: letters, digits, `.`, `_` and `-`; every other character becomes `_`; leading dots, underscores and
+hyphens and trailing dots are removed (no hidden file, no `.` or `..`); a Windows device name (`CON`, `NUL`,
+`COM1`…) gets a leading `_`; a name that would end in `.record` or `.part` gets a trailing `_`; at most 240 bytes
+(64 for the satellite, plugin and product type), keeping a short extension; nothing usable left becomes `unnamed`.
+A path separator can therefore never appear, and a file can never leave its directory.
+
+**A name is never overwritten.** If the name exists:
+
+| The file there | What happens |
+|---|---|
+| Same content (same size and SHA-256) | Nothing is written: the product is a duplicate, counted (`duplicates`), no new reference, no `product stored` event |
+| Other content | The new product is stored as `name~1.ext`, `name~2.ext`, … (up to 9 999), counted (`renamed`) and logged in the Storage category |
+
+## How a file is written
+
+1. The product and its record are written to `tmp/` under a name ending in `.part`, flushed and synchronized to
+   the disk.
+2. Each is given its final name by a hard link (it fails if the name exists) and the temporary name is removed;
+   where the file system has no hard links, or `tmp/` is on another volume, a rename or a copy next to the target is
+   used. The product comes first, then its record.
+3. The product and its record are marked **read-only** where the platform allows.
+4. Only then the **database reference** is recorded (table `stored_files`: area, path, size, SHA-256 checksum,
+   satellite, plugin, product type, product time, whether that time is the reception time, time stored,
+   reception, layout version, and the parent file for derived versions) and the `product stored` event is
+   published.
+
+A crash at any point leaves either **no file** under the product's name or a **complete** one. A `.part` file is
+never a product and never appears under `products/`. A file without a reference (a crash between 2 and 4, or a
+database that was unavailable) is found again by re-indexing (task 088); a reference never exists without its file.
+The identifier of a reference is derived from its area and path, so re-indexing cannot create a second one.
+
+**At startup** every `*.part` file left in `tmp/` by an interrupted write is removed (the count is in the
+log line `product store ready` and in the status). The recovery routine of task 158 will call the same function.
+
+## Originals are immutable
+
+The store has no operation that changes or deletes a stored file: it can only add. The `products/` files are read-only on
+disk, the checksum recorded with each lets the integrity be verified, and retention (task 171), the only task that
+will delete, is separate and explicit. Nothing in the guard below deletes either.
+
+## Disk-space guard
+
+`storage.minFreeMib` (default **512** MiB; `0` turns the guard off) is the free space the volume of the products
+must keep. The store measures the free space at most every 5 seconds and subtracts what it writes in between.
+
+| Free space | Level | State | Effect |
+|---|---|---|---|
+| At least twice the minimum | `ok` | Running | Products are stored |
+| Less than twice the minimum | `low` | Warning (`storage.low_space`) | Products are stored; the log says so once |
+| Less than the minimum, or a product that would leave less than the minimum | `exhausted` | Error (`storage.insufficient_space`) | The product is **not stored**: it is counted (`notStored`, and in `pipeline.products_lost`), the log says so once, reception continues, **nothing is deleted** |
+| Not measurable, or minimum `0` | `unknown` | — | Nothing is refused |
+
+When the space comes back, storing resumes and the log says so once. A change of `storage.minFreeMib` applies when
+a reception starts.
+
+## Reading the state
+
+`GET /api/v1/storage/status` (no authentication needed on the allowed networks; it answers from memory): the state
+with its reason, the data root and products directory, the layout version, the space (free, minimum, level), the
+counters (`stored`, `storedBytes`, `duplicates`, `renamed`, `notStored`, `rejected`, `abandoned`, `referenced`,
+`unreferenced`, `failedAttempts`, `orphansRemoved`) and the queue. `Warning` also appears when writes keep failing
+(`storage.write_failing`: the store retries, the pipeline is held and acquisition is never blocked) or when files
+are stored but the database does not take their references (`storage.reference_failing`: the files are safe).
+
+## Related
+
+[configuration.md](configuration.md) (`storage.*`), [recovery.md](recovery.md),
+[../architecture/data-flow.md](../architecture/data-flow.md) (storage yields before processing),
+[../architecture/decisions/ADR-006-persistence.md](../architecture/decisions/ADR-006-persistence.md).

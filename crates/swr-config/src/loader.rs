@@ -309,7 +309,8 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     // The `storage` section: only from the file; its type was checked with the whole document.
     // A relative directory stays relative: it is resolved against the data directory by the
     // consumer.
-    let products_dir = section(input.path, document.as_ref(), "storage", &mut notes)?
+    let storage = section(input.path, document.as_ref(), "storage", &mut notes)?;
+    let products_dir = storage
         .and_then(|s| s.get("productsDir"))
         .and_then(Value::as_str);
     settings.storage.products_dir =
@@ -317,6 +318,18 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     origins.push((
         "storage.productsDir",
         if products_dir.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+    let min_free = storage
+        .and_then(|s| s.get("minFreeMib"))
+        .and_then(Value::as_u64);
+    settings.storage.min_free_mib = min_free.unwrap_or(defaults.storage.min_free_mib);
+    origins.push((
+        "storage.minFreeMib",
+        if min_free.is_some() {
             Origin::File
         } else {
             Origin::Default

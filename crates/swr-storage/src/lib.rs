@@ -4,19 +4,25 @@
 //!
 //! Exclusive resource: the database and the file layout on disk.
 //!
-//! Delivered: the minimal product store ([`products`], task 168), which writes received products
-//! and their metadata records to the data directory, and the database store ([`db`], task 154):
-//! the backend-neutral contract, the SQLite backend, versioned migrations, integrity check,
-//! snapshots and the database threads. The index and the retention are not implemented yet
-//! (tasks 087, 171, 088).
+//! Delivered: the product store ([`products`], tasks 168 and 087) with the versioned file layout
+//! ([`layout`]), the disk-space guard ([`guard`]) and the database reference of every stored file
+//! ([`files`]); and the database store ([`db`], task 154): the backend-neutral contract, the SQLite
+//! backend, versioned migrations, integrity check, snapshots and the database threads. The image
+//! index and the retention are not implemented yet (tasks 088, 171).
 
 pub mod db;
 mod error;
+pub mod files;
+pub mod guard;
+pub mod layout;
 pub mod products;
 
 pub use error::{ERROR_CODES, StorageError};
+pub use guard::{FreeSpace, SpaceLevel};
+pub use layout::{Area, LAYOUT_VERSION};
 pub use products::{
-    PRODUCTS_DIR, ProductStore, Rejection, StoreEvent, StoreOptions, StoreStatus, StoredProduct,
+    PRODUCTS_DIR, ProductStore, ProductStored, Rejection, StoreEvent, StoreOptions, StoreStatus,
+    StoredProduct,
 };
 
 use swr_core::{ModuleDescriptor, StandardState};

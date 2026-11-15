@@ -119,6 +119,7 @@ impl Chain {
             store.clone(),
             PLUGIN_ID,
             Some(SATELLITE),
+            "reception",
             true,
             Arc::new(SinkCounters::default()),
         ));

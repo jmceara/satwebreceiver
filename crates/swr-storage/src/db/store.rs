@@ -645,6 +645,19 @@ impl Database {
         answer.recv().await.map_err(|_| DbError::Unavailable)?
     }
 
+    /// Runs `work` on the writer thread and waits for its result, for a caller that is itself a
+    /// dedicated thread (the product writer, task 087). Never call it from a runtime worker.
+    /// [`DbError::Busy`] when the write queue is full: the request is not queued.
+    pub(crate) fn write_blocking<T, F>(&self, work: F) -> Result<T, DbError>
+    where
+        F: FnOnce(&mut dyn Session) -> Result<T, DbError> + Send + 'static,
+        T: Send + 'static,
+    {
+        let (job, answer) = Self::job(work);
+        self.submit(true, job)?;
+        answer.recv_blocking().map_err(|_| DbError::Unavailable)?
+    }
+
     /// Runs `work` on a reader thread (see [`Database::write`]).
     pub(crate) async fn read<T, F>(&self, work: F) -> Result<T, DbError>
     where

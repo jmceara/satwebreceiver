@@ -17,11 +17,31 @@ The database (whatever its engine) and the file layout on disk.
 
 ## Current state
 
-`Available`, with two parts delivered: the **minimal product store** (task 168), which writes received
-products and their metadata records to the data directory, and the **database store** (task 154,
-[ADR-024](../architecture/decisions/ADR-024-database-backends.md)): contract, SQLite backend, migrations,
-integrity, snapshots and the database threads. It holds no consumer table yet. The product index, retention
-and storage limits are not implemented (tasks 087, 171, 088): nothing here deletes or indexes.
+`Available` ([ADR-025](../architecture/decisions/ADR-025-product-storage-policy.md)), with three parts delivered: the **product store** (tasks 168 and 087), which writes received
+products and their metadata records into the versioned file layout, behind a disk-space guard and with one database
+reference per file; the **database store** (task 154, [ADR-024](../architecture/decisions/ADR-024-database-backends.md)):
+contract, SQLite backend, migrations, integrity, snapshots and the database threads; and the **stored-file table**
+(migration 2, task 087). The image index, retention and storage limits beyond the free-space guard are not
+implemented (tasks 088, 171): nothing here deletes or indexes. Operator view: [storage.md](../operations/storage.md).
+
+## Layout
+
+`src/layout.rs`, pure functions with no disk access. `LAYOUT_VERSION` (1) is recorded with every reference.
+
+```
+<data root>/products/<satellite>/<YYYY>/<MM>/<DD>/<product type>/<name>[.record]
+<data root>/derived/   <data root>/cache/   <data root>/tmp/
+```
+
+`Area` (`Products`, `Derived`, `Cache`) names the area of a reference. `storage.productsDir` (task 233) moves
+`products/` only; `tmp/` is `<data root>/tmp` (the store is started with `StoreOptions::data_dir`; without it, `tmp`
+beside the products directory). **Names**: `sanitize_name` and `sanitize_component` map every character outside
+`[A-Za-z0-9._-]` to `_`, strip leading `.`, `_`, `-` and trailing `.`, prefix a Windows device name with `_`, append
+`_` to a name ending in `.record` or `.part`, shorten to 240 bytes (64 for a component) keeping a short extension,
+and return `unnamed` when nothing is left; the result always satisfies `is_valid_component` (a deterministic
+property sweep of 20 000 hostile inputs proves it, and that a path built from them has one normal component each).
+`numbered(name, n)` is `<stem>~<n><.ext>`. **Date**: `civil(time)`, `utc_date`, `utc_timestamp` and
+`parse_utc_timestamp` (the inverse; anything it cannot read is `None`, never guessed).
 
 ## Product store
 
@@ -32,47 +52,89 @@ product or hands it back when the queue is full, over its byte budget, or the st
 (`StoreOptions::max_queued_octets`, default `DEFAULT_MAX_QUEUED_OCTETS`, 64 MiB, two of the largest file units;
 [ADR-022](../architecture/decisions/ADR-022-file-unit-bound.md), task 229): the octets of the products and records queued
 or being written; a product that would pass it is refused (`refused`, and `over_budget`), unless nothing is queued, so a
-product larger than the budget is still stored. `StoreStatus` gives `queued_octets` and `max_queued_octets`. The caller (the product sink of a
+product larger than the budget is still stored. The caller (the product sink of a
 pipeline, [app.md](app.md#product-output)) turns a refusal into backpressure, so a slow or failing disk
 never reaches acquisition ([data-flow.md](../architecture/data-flow.md)).
 
 **Product** (`StoredProduct`): `plugin`, `satellite` (optional), `kind` (product type), `name`, `bytes`,
-`record` (the text of its metadata record) and `received` (wall clock).
+`record` (the text of its metadata record), `received` (wall clock), `product_time` (the time the product carries,
+optional) and `reception` (the pipeline instance, optional). `place(&product)` gives its `Placement` (directory,
+sanitized names, the time the date comes from, and whether that is the reception time).
 
-**Directory layout**, under the products directory (`<products>`; `<data>/products` unless
-`storage.productsDir` says otherwise, task 233; `ProductStore::start(data_dir, ...)` is `start_at(data_dir/products, ...)`):
-
-```
-<products>/<plugin>/<satellite>/<YYYY-MM-DD>/<kind>/<name>
-<products>/<plugin>/<satellite>/<YYYY-MM-DD>/<kind>/<name>.record
-```
-
-The root is chosen by the composition root and every path below it is built from safe components only, so the
-confinement rules below hold for any root (tested with an absolute root outside the data directory).
-`set_directory(dir)` changes the root for the products offered from then on and moves nothing; it is refused
-while products are queued or being written, so a product is never written to a directory other than the one in
-force when it was offered. `directory()` returns the root in force.
-
-`<satellite>` is the satellite profile identifier, or `unknown-satellite` when the pipeline has none; the
-date is the reception date in UTC; `<kind>` is the product type (`emwin-text`, `lrit-dcs`, …). The record is
-written by whoever produced the product (its format belongs to the producer:
-[swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#emwin-processing)); the store writes it unchanged beside the
-product, so that the index of tasks 087 and 088 can take in what was received before it existed.
+**Contract surface.** `offer`, `status`, `state`, `events`, `stored_events`, `directory`, `set_directory`,
+`set_min_free_bytes` and `shutdown`: there is **no operation that updates, overwrites, moves or deletes a stored
+file**, and none takes a path. `products/` can only grow; retention (task 171) will be the only deleter, and it
+will be a separate, explicit operation.
 
 **Rules.**
 
 | Rule | How |
 |---|---|
-| Path confinement | Every component (plugin, satellite, kind, name) must be a plain file name: letters, digits, `.`, `_`, `-`, starting with a letter or a digit, not ending with a dot, not a Windows device name (`CON`, `NUL`, `COM1`…), at most 64 bytes (240 for the name); a name ending in `.record` or `.part` is refused. Anything else is rejected (`storage.unsafe_product_name`), counted, and nothing is created |
-| Atomic write | Product and record are written to `.<name>.<pid>-<n>.part` in the destination directory, synchronized, then published under their names; a `.part` file is never a product. A failed attempt removes only its own partial files |
-| No overwrite | Publication is a hard link, which fails when the name exists (where the file system has no hard links: existence check, then rename). A name already taken, by a product or by a record, is numbered before its extension: `name~1.TXT`, `name~2.TXT`… up to 9 999, then `storage.too_many_duplicates` |
-| Nothing deleted | No published file is ever removed or changed |
-| Failure | A write that fails (disk full, permission, missing volume) is retried every second with the same product: the queue fills and the producer is refused. Nothing is lost while the store runs. `StoreEvent::Failing` (with the system's error kind, never a path) and `Recovered` are published on the transitions only |
-| Shutdown | `shutdown(deadline)` closes the queue, writes what is queued and joins the writer; products that still cannot be written are counted as `abandoned` (`StoreEvent::Abandoned`) |
+| Path confinement | Every component (satellite, plugin, product type, name) is sanitized ([Layout](#layout)), so the result is always inside the products directory; nothing is refused for its name |
+| Safe write | Product and record are written to `tmp/<pid>-<n>.part` (`create_new`), synchronized, then published under their names by a hard link (it fails when the name exists; where the file system has no hard links: existence check, then rename; across volumes: a copy to a hidden partial file beside the target, then a rename there). The temporary name is removed; the product is published first, then the record. Both are then marked read-only (best effort). A `.part` file is never a product. A failed attempt removes only its own partial files |
+| No overwrite | A name already taken by a file with **other content** (or by a lone record) is numbered before its extension: `name~1.TXT`, `name~2.TXT`… up to 9 999, then `storage.too_many_duplicates` and the product is counted `rejected`; a `StoreEvent::NameTaken` is published (logged in the Storage category) and `renamed` counts it |
+| Idempotence | A file of that name with the same size and SHA-256 is the same product: nothing is written (`duplicates`), no `product stored` event; the record is written if it is missing (a crash between product and record) and the reference is added if it is missing |
+| Immutable originals | The contract has no mutation; the files are read-only on disk; the checksum is recorded in the reference. Verified by checksum before and after a test run that offers the same names with other content, the same content again and hostile names |
+| Orphans | At start, `remove_orphans(tmp)` removes the `*.part` files an interrupted write left (only those, only in `tmp/`); `StoreStatus::orphans_removed` counts them. The recovery routine of task 158 will call the same function (task 158 is not implemented; the call is recorded in its file) |
+| Failure | A write that fails (disk full, permission, missing volume) is retried every second with the same product: the queue fills and the producer is refused. Nothing is lost while the store runs. `StoreEvent::Failing` (with the system's error kind, never a path) and `Recovered` are published on the transitions only. A step that fails after the product was published (the record) is finished by the next attempt, which counts the product as stored once |
+| Shutdown | `shutdown(deadline)` closes the queue, writes what is queued and joins the writer; products that still cannot be written are counted as `abandoned` (`StoreEvent::Abandoned`). `state()` is then `Stopped` |
 
-**Status** (`StoreStatus`, atomics): `written`, `bytes`, `rejected`, `failed_attempts`, `failing`, `abandoned`,
-`refused` (offers handed back), `queued`, `capacity`, `last_written`. Helpers: `is_safe_component`,
-`is_safe_product_name`, `relative_directory`, `utc_date`, `utc_timestamp`.
+### Disk-space guard
+
+`src/guard.rs`. The free space comes from `StoreOptions::free_space` (`FreeSpace = Arc<dyn Fn(&Path) -> Option<u64>>`),
+injected by the composition root from the system's volume list (the measurement of the storage monitoring, task 033;
+`swr-storage` does not depend on `swr-monitor`). The writer thread measures at most every
+`space_check_interval` (5 s by default, also while idle, so the state is visible without traffic) and subtracts what
+it writes in between. Levels (`SpaceLevel`): `Unknown` (not measurable, or minimum 0), `Ok`, `Low` (free below twice the
+minimum: `StoreEvent::SpaceLow`, state `Warning` `storage.low_space`), `Exhausted` (free below the minimum:
+`StoreEvent::SpaceExhausted`, state `Error` `storage.insufficient_space`). Before each write the product is refused when
+`free < minimum + its size`: it is **dropped and counted** (`not_stored`), never retried, so reception is not held;
+nothing is deleted. `StoreEvent::SpaceRestored` when the level returns to `Ok`. Events are published on transitions only.
+`set_min_free_bytes` (from `storage.minFreeMib`, applied by the sink factory when a reception starts) takes effect at
+once on the last measurement.
+
+### Database reference and the `product stored` event
+
+`src/files.rs`, table `stored_files` (migration 2, `src/db/migrations/sqlite/0002_stored_files.sql`; PostgreSQL and
+MariaDB scripts come with tasks 235 and 236 and must pass the same repository tests). One row per file: `id` (the
+first 32 hexadecimal characters of SHA-256 of `<area>/<path>`: the same file always has the same id), `area`
+(`products`, `derived`, `cache`), `path` (relative to the **area directory**, `/` separated: the products directory
+can be outside the data root, so the area directory is the base that can be relocated), `size_bytes`, `checksum` and
+`checksum_algorithm` (`sha256`, lowercase hexadecimal), `layout_version`, `satellite`, `plugin`, `product_type`,
+`product_time` (microseconds, UTC) with `product_time_from_reception` (1 when the product carries no time and the
+reception time was used), `stored_at`, `reception`, `parent_id` (the original of a derived version; foreign key) and
+`UNIQUE (area, path)`. `record_blocking(&Database, &FileReference)` inserts the row unless one exists, in one
+transaction on the database writer thread, waiting for the answer from the dedicated writer thread (a busy queue is
+tried again three times); `find` and `count` read. **The row is written after the file is complete and renamed**; a
+failure of the database never stops the store: the file stays, `unreferenced` counts it, `StoreEvent::ReferenceFailing`
+is published once and the state is `Warning` `storage.reference_failing` until a reference succeeds again
+(`ReferenceRecovered`). Re-indexing (task 088) adds the rows of files that have none.
+
+`ProductStore::stored_events()` is an `EventBus<ProductStored>` (`swr-core` bus): one event per product stored
+(`file: FileReference`, `id`, `referenced`), never for a duplicate. The image index and the reception history (tasks 088
+and 170) subscribe to it.
+
+**Status** (`StoreStatus`, atomics, read from memory): `written`, `bytes`, `rejected`, `duplicates`, `renamed`,
+`not_stored`, `failed_attempts`, `failing`, `abandoned`, `refused`, `over_budget`, `referenced`, `unreferenced`,
+`reference_failing`, `orphans_removed`, `queued`, `capacity`, `queued_octets`, `max_queued_octets`, `last_written`,
+`free_bytes`, `min_free_bytes`, `space`. `state()` gives the standard state: `Error` below the minimum, `Warning` near
+it, while writes fail or references fail, `Stopped` after shutdown, otherwise `Running`. The Web API serves it at
+`GET /api/v1/storage/status` ([swr-api.md](swr-api.md#storage-status)).
+
+### Survey of Phase 8 persistence (task 087)
+
+Every product written to disk by the reception path goes through one place. The survey of the crates that create files
+(`fs::write`, `File::create`, `OpenOptions`, `create_dir_all`, `fs::rename`) found: the product store (this module); the
+IQ recording writer (`swr-dsp::recording`, **its own writer by design**, task 064, out of scope here); the logging
+writer; the configuration persistence (`swr-config`); the database files (`swr-storage::db`); the data directory probe;
+and tools, benches and build scripts. No plugin (`swr-plugin-goes-hrit` and the others) writes to disk: plugins emit
+`Unit::File` through the pipeline's product output, the composition root connects it to the store
+(`crates/app/src/products.rs`, `StoreSink`), and the sink never touches the disk. Nothing needed rerouting; the task
+changed what the store does with what it receives. The one change to a contract: `StoredProduct` gained two optional
+fields (`product_time`, `reception`) and the rejection `UnsafeName` / code `storage.unsafe_product_name` was removed
+(names are sanitized instead of refused); the layout of task 168 (`<plugin>/<satellite>/<date>/<type>`) is replaced by
+the one above. Files already written under the previous layout stay where they are: nothing in this module moves
+files, and they have no reference (the operator can move them).
 
 ## Database
 
@@ -120,8 +182,9 @@ another; a test also compares the files on disk with the registry. Each migratio
 with its row in `schema_migrations` (version, name, SHA-256 of the script with `\r\n` read as `\n`, time,
 application version). Forward only; a released migration is never edited (`storage.database_migration_altered`).
 Migration 1 (`baseline`) creates `schema_migrations` and `store_info` (creation and last opening time and
-version, and `in_use`, set while a process has the store open). Every other table comes with its consumer task,
-for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite`
+version, and `in_use`, set while a process has the store open). Migration 2 (`stored_files`, task 087) creates the
+table of file references ([Database reference](#database-reference-and-the-product-stored-event)). Every other table comes with its
+consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001`, `v0002`)
 (written once by the ignored test `write_the_fixture_of_the_current_version`).
 
 ### Opening
@@ -197,8 +260,9 @@ file then renamed), never in the JSON, a log, an API answer or a backup. `read_p
 
 ## Planned
 
-PostgreSQL and MariaDB backends (tasks 235, 236), selection and transfer (task 237); product index and
-retention: M3 tasks (087, 171, 088).
+PostgreSQL and MariaDB backends (tasks 235, 236; each adds its script of migration 2 and runs the repository tests of
+`stored_files`), selection and transfer (task 237); the image index, re-indexing of files without a reference and
+retention: M3 tasks (088, 171). The call of `remove_orphans` from the recovery routine: task 158.
 
 ## Errors
 
@@ -209,8 +273,11 @@ Error type `StorageError` (`src/error.rs`), convertible into `swr_core::Error`.
 | `storage.not_implemented` | `not_implemented` | The feature does not exist yet in this version |
 | `storage.invalid_capacity` | `invalid_input` | A product store was asked for with a queue of no capacity |
 | `storage.thread_unavailable` | `internal` | The system refused the writer thread |
-| `storage.unsafe_product_name` | `invalid_input` | A path component of a product is not a plain file name |
 | `storage.too_many_duplicates` | `invalid_input` | Every numbered name of a product is taken |
+| `storage.insufficient_space` | `invalid_input` | The free space would fall below the minimum: the product is not stored (rejection and state reason) |
+| `storage.low_space` | state reason | The free space is near the minimum (`Warning`) |
+| `storage.write_failing` | state reason | Writes fail and are retried (`Warning`) |
+| `storage.reference_failing` | state reason | Files are stored but the database did not take their references (`Warning`) |
 | `storage.database_busy` | `temporarily_unavailable` | A database request queue is full; nothing was done |
 | `storage.database_unavailable` | `temporarily_unavailable` | The store is not open, is closed, or its server cannot be reached |
 | `storage.database_not_implemented` | `not_implemented` | The configured engine does not exist in this version |
@@ -229,13 +296,7 @@ Error type `StorageError` (`src/error.rs`), convertible into `swr_core::Error`.
 
 ## Tests
 
-`cargo test -p swr-storage`: the descriptor; safe names, numbering and UTC dates (unit tests);
-`tests/products.rs`: the layout and the record beside the product; hostile metadata (traversal, absolute and
-drive paths, separators, hidden and device names, control characters, hostile plugin, satellite and kind)
-creates nothing anywhere; an existing file, ours or foreign, and a lone record are never overwritten; an
-interrupted write leaves only partial files and the product is written whole once the medium recovers, with
-the `Failing` and `Recovered` events; a full queue refuses without waiting and a stop abandons what cannot be
-written; a stop writes what is queued; a queue needs a capacity.
+`cargo test -p swr-storage`: the layout (`src/layout.rs`: directory of a product, UTC dates and timestamps round trip and malformed ones refused, hostile names with their expected result, a long name keeping its extension, a deterministic sweep of 20 000 hostile inputs whose results are always valid names inside the target directory); the guard (`src/guard.rs`: levels against the minimum, a product that would pass the minimum, measurement interval, minimum 0); the reference (`src/files.rs`: identifiers, SHA-256 vectors); `tests/products.rs`: the layout and the record beside the product, read-only originals, an empty `tmp/`; the date directory from the product's time and the reception fallback (flagged in the reference); hostile metadata sanitized and confined (also with a configured directory); idempotent duplicates, numbered names, a collision reported once, no overwrite of ours, foreign or lone record files; originals unchanged by checksum after offers of the same names, other content and hostile names; interruption between each step of the write (temporary, product, record) leaving no file or a complete one and finishing once, with one `product stored` event; orphan cleanup at start; a failing medium retried and reported; a full queue refused without waiting and a stop abandoning what cannot be written; a stop writing what is queued; the byte budget; the guard (warning near the limit, refusal and error below it, the counter and events, space returning, nothing deleted, a product that would pass the minimum, minimum 0 and unmeasurable volumes); a product ending as a file, one reference and an event; a database that does not serve leaving the file stored with a warning.
 
 `src/db/` (task 154): the conformance suite of the portable data model on SQLite (`db::conformance`, reusable by
 tasks 235 and 236 with their own `schema`); fresh creation (version, bookkeeping, store information, owner-only

@@ -390,6 +390,13 @@ system root (`file_system_root`), the directory of the executable (`executable_d
 ([app.md](app.md#product-output)). Additive; the schema version stays 1. Tests: `tests/loader.rs`,
 `tests/validation.rs`.
 
+`storage.minFreeMib` (`u64`, default `DEFAULT_MIN_FREE_MIB` = 512, task 087): the free space of the volume of the
+products the store keeps, in MiB; `FieldKind::Integer`, 0 to `MAX_MIN_FREE_MIB` (2^30), unit `MiB`; `0` turns the
+guard off; `Storage::min_free_bytes()` converts it (saturating). Read from the file only; `restart_required: false`: the
+sink factory gives it to the store when a reception starts ([app.md](app.md#product-output)). The data root of the
+layout is the existing `general.dataDir` (restart required; a change never moves files), not a second key. Additive;
+the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`, the schema sample of the API.
+
 ## Plugin options (task 168)
 
 `plugins.goesHritStoreLritFiles` (`bool`, default `true`; the files that are not decoded: images, DCS and other kinds), in `Plugins` (`src/schema/plugins.rs`; the section is

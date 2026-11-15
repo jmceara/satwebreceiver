@@ -1224,7 +1224,7 @@ fn the_products_directory_defaults_to_products_and_accepts_relative_and_absolute
     );
     assert_eq!(
         defaults.settings.to_value().unwrap()["storage"],
-        json!({ "productsDir": "products" })
+        json!({ "productsDir": "products", "minFreeMib": 512 })
     );
     let relative = validator()
         .validate(&json!({ "storage": { "productsDir": "received/weather" } }))
@@ -1241,6 +1241,24 @@ fn the_products_directory_defaults_to_products_and_accepts_relative_and_absolute
         valid.settings.storage.products_dir,
         PathBuf::from(&absolute)
     );
+}
+
+/// Task 087: `storage.minFreeMib` defaults to 512, accepts 0 (guard off) up to its bound and
+/// refuses a negative, fractional, oversized or non-numeric value.
+#[test]
+fn the_minimum_free_space_has_a_default_a_range_and_a_type() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    assert_eq!(defaults.settings.storage.min_free_mib, 512);
+    for good in [0_u64, 1, 4096, 1 << 30] {
+        let valid = validator()
+            .validate(&json!({ "storage": { "minFreeMib": good } }))
+            .unwrap();
+        assert_eq!(valid.settings.storage.min_free_mib, good);
+    }
+    for bad in [json!(-1), json!((1_u64 << 30) + 1), json!(1.5), json!("5")] {
+        let report = report_of(&json!({ "storage": { "minFreeMib": bad } }));
+        assert!(report.at("storage.minFreeMib").is_some(), "{bad}");
+    }
 }
 
 #[test]

@@ -6,6 +6,7 @@ system.
 | Document | Purpose | Consult when |
 |---|---|---|
 | [configuration.md](configuration.md) | Reference for `satwebreceiver.json`: location, sections and options, defaults, environment variables, precedence, schema versions |
+| [storage.md](storage.md) | The file layout of the data root, file names, how a file is written and referenced, immutable originals, the disk-space guard, the storage status | Finding received products; a Warning or Error of the storage; choosing the products folder |
 | [recovery.md](recovery.md) | Atomic saves of the configuration, the invalid configuration at startup (preserved file, fallback, recovery record), file names | A warning about a recovered configuration; checking the files beside `satwebreceiver.json` | Configuring the station |
 
 Planned:
