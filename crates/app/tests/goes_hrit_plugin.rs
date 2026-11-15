@@ -569,6 +569,7 @@ fn station(
             stages: registry(&reports),
             sinks: Some(products::sink_factory(
                 store.clone(),
+                data_dir.path().to_path_buf(),
                 Arc::clone(&configuration),
                 Arc::new(SinkCounters::default()),
             )),

@@ -13,6 +13,7 @@ mod processing;
 mod reserved;
 mod satellites;
 mod sdr;
+mod storage;
 
 use serde::Serialize;
 
@@ -29,7 +30,7 @@ pub use pipelines::{
 };
 pub use plugins::Plugins;
 pub use processing::Processing;
-pub use reserved::{Antenna, Images, Monitoring, Security, Storage};
+pub use reserved::{Antenna, Images, Monitoring, Security};
 pub use satellites::{
     MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ, Satellites,
     is_identifier, override_key, split_override_key,
@@ -44,6 +45,7 @@ pub use sdr::{
     SdrPlaybackFile, SdrReconnect, SdrSettingValue, SdrStageGain,
 };
 pub(crate) use sdr::{devices_from_value, playback_files_from_value};
+pub use storage::Storage;
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments
 /// it and adds a migration step; an additive option with a default does not.
@@ -277,6 +279,8 @@ mod tests {
                 serde_json::json!({ "selection": {}, "frequencyOverrides": {} })
             } else if *section == Section::Pipelines {
                 serde_json::json!({ "instances": {} })
+            } else if *section == Section::Storage {
+                serde_json::json!({ "productsDir": "products" })
             } else if *section == Section::Plugins {
                 serde_json::json!({ "goesHritStoreLritFiles": true })
             } else if *section == Section::Sdr {

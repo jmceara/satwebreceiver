@@ -90,6 +90,16 @@ name) and stops the store after the pipelines, within 5 s. Measurements (`Produc
 (the time the last product was stored, UTC; unavailable until one was). The products directory is the
 `products` storage category of the monitor.
 
+**Products directory** (`storage.productsDir`, task 233). `Paths.products_dir` is the option resolved against the
+data directory at startup (`Storage::resolved_products_dir`); the store starts there (`ProductStore::start_at`),
+the `products` storage category measures it, and its volume is added to the volumes the monitor reports, so the free
+space of a products folder on another volume is shown. The monitor's directory is the one in force at startup. A
+folder saved afterwards applies through the sink factory (`follow_products_directory`): when a pipeline instance is
+built and no sink is alive (`SinkCounters.active`, incremented by each `StoreSink`, decremented when it is dropped)
+and the store's queue is empty, the store is pointed at the saved folder and the change is logged. While a reception
+runs the old folder stays in force, so one reception never writes to two folders; the new one applies when the
+receptions have all stopped and the next one starts. Products already written are not moved.
+
 ## Shutdown
 
 On the first signal the shared `ShutdownSignal` (`swr-core`) is triggered and the services are stopped

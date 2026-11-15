@@ -503,6 +503,17 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read when a pipeline instance is built: the product store switches directory at the
+        // start of an instance, when no other is running.
+        restart_required: false,
+        max_length: Some(MAX_PATH_BYTES),
+        ..Spec::new(
+            "storage.productsDir",
+            FieldKind::Path,
+            "config.storage.productsDir",
+        )
+    },
+    Spec {
         // Read when a pipeline instance is built: a change applies at its next start.
         restart_required: false,
         ..Spec::new(
@@ -701,7 +712,7 @@ mod tests {
         for field in fields() {
             assert_ne!(field.default, Value::Null, "{}", field.key);
             assert_eq!(field.description_key, format!("config.{}", field.key));
-            // Only the file sets the language, the satellite, pipeline, SDR and plugin options: no
+            // Only the file sets the language, the satellite, pipeline, SDR, plugin and storage options: no
             // environment variable.
             assert!(
                 field
@@ -712,6 +723,7 @@ mod tests {
                     || field.key.starts_with("sdr.")
                     || field.key.starts_with("pipelines.")
                     || field.key.starts_with("plugins.")
+                    || field.key.starts_with("storage.")
             );
             assert!(!field.secret, "{}", field.key);
         }

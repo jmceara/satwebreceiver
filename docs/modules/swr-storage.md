@@ -23,7 +23,7 @@ and storage limits are not implemented (tasks 087, 171, 088): nothing here delet
 
 ## Product store
 
-`src/products.rs`. `ProductStore::start(data_dir, StoreOptions, &ThreadManager)` starts one writer thread
+`src/products.rs`. `ProductStore::start_at(root, StoreOptions, &ThreadManager)` starts one writer thread
 (`swr-products`, role `Storage`) behind a bounded queue (`Reject` policy; the composition root sizes it with
 `productQueueCapacity`). `offer(StoredProduct)` never blocks and never touches the disk: it queues the
 product or hands it back when the queue is full, over its byte budget, or the store is stopped. **Byte budget**
@@ -37,12 +37,19 @@ never reaches acquisition ([data-flow.md](../architecture/data-flow.md)).
 **Product** (`StoredProduct`): `plugin`, `satellite` (optional), `kind` (product type), `name`, `bytes`,
 `record` (the text of its metadata record) and `received` (wall clock).
 
-**Directory layout**, under the data directory:
+**Directory layout**, under the products directory (`<products>`; `<data>/products` unless
+`storage.productsDir` says otherwise, task 233; `ProductStore::start(data_dir, ...)` is `start_at(data_dir/products, ...)`):
 
 ```
-products/<plugin>/<satellite>/<YYYY-MM-DD>/<kind>/<name>
-products/<plugin>/<satellite>/<YYYY-MM-DD>/<kind>/<name>.record
+<products>/<plugin>/<satellite>/<YYYY-MM-DD>/<kind>/<name>
+<products>/<plugin>/<satellite>/<YYYY-MM-DD>/<kind>/<name>.record
 ```
+
+The root is chosen by the composition root and every path below it is built from safe components only, so the
+confinement rules below hold for any root (tested with an absolute root outside the data directory).
+`set_directory(dir)` changes the root for the products offered from then on and moves nothing; it is refused
+while products are queued or being written, so a product is never written to a directory other than the one in
+force when it was offered. `directory()` returns the root in force.
 
 `<satellite>` is the satellite profile identifier, or `unknown-satellite` when the pipeline has none; the
 date is the reception date in UTC; `<kind>` is the product type (`emwin-text`, `lrit-dcs`, …). The record is

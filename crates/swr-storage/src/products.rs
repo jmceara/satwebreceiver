@@ -188,7 +188,7 @@ struct Counters {
 }
 
 struct Shared {
-    root: PathBuf,
+    root: Arc<Mutex<PathBuf>>,
     sender: Mutex<Sender<StoredProduct>>,
     counters: Arc<Counters>,
     events: EventBus<StoreEvent>,
@@ -232,13 +232,28 @@ impl ProductStore {
         options: StoreOptions,
         threads: &ThreadManager,
     ) -> Result<Self, StorageError> {
+        Self::start_at(data_dir.join(PRODUCTS_DIR), options, threads)
+    }
+
+    /// Starts a store writing under `root` (the products directory resolved from the
+    /// configuration, `storage.productsDir`). Every path of a product stays inside it
+    /// ([`relative_directory`]). The directory is created when the first product is written.
+    ///
+    /// # Errors
+    ///
+    /// As [`ProductStore::start`].
+    pub fn start_at(
+        root: PathBuf,
+        options: StoreOptions,
+        threads: &ThreadManager,
+    ) -> Result<Self, StorageError> {
         let (sender, receiver) = bounded(options.capacity, OverflowPolicy::Reject)
             .map_err(|_| StorageError::InvalidCapacity)?;
-        let root = data_dir.join(PRODUCTS_DIR);
+        let root = Arc::new(Mutex::new(root));
         let counters = Arc::new(Counters::default());
         let events = EventBus::new();
         let mut writer = Writer {
-            root: root.clone(),
+            root: Arc::clone(&root),
             receiver,
             counters: Arc::clone(&counters),
             events: events.clone(),
@@ -269,8 +284,22 @@ impl ProductStore {
 
     /// The products directory.
     #[must_use]
-    pub fn directory(&self) -> &Path {
-        &self.shared.root
+    pub fn directory(&self) -> PathBuf {
+        lock(&self.shared.root).clone()
+    }
+
+    /// Makes `directory` the products directory of the products offered from now on. Nothing is
+    /// moved: what was written stays where it is. Refused (`false`) while products are queued or
+    /// being written, so that no product is written to a directory other than the one in force
+    /// when it was offered; the caller tries again later. The caller also makes sure no producer
+    /// is offering products meanwhile.
+    #[must_use = "tells whether the directory changed"]
+    pub fn set_directory(&self, directory: PathBuf) -> bool {
+        if self.shared.counters.queued_octets.load(Ordering::Relaxed) > 0 {
+            return false;
+        }
+        *lock(&self.shared.root) = directory;
+        true
     }
 
     /// The bus of the store's events (the log subscribes).
@@ -468,7 +497,7 @@ impl From<io::Error> for WriteError {
 }
 
 struct Writer {
-    root: PathBuf,
+    root: Arc<Mutex<PathBuf>>,
     receiver: Receiver<StoredProduct>,
     counters: Arc<Counters>,
     events: EventBus<StoreEvent>,
@@ -586,7 +615,7 @@ impl Writer {
 
     fn write(&mut self, product: &StoredProduct) -> Result<(), WriteError> {
         let relative = relative_directory(product).map_err(WriteError::Rejected)?;
-        let directory = self.root.join(relative);
+        let directory = lock(&self.root).join(relative);
         if let Some(hook) = &self.before_write {
             hook(&directory)?;
         }

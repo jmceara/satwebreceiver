@@ -1213,3 +1213,107 @@ fn the_plugin_option_is_a_boolean_and_round_trips() {
         issue_code::INVALID_TYPE
     );
 }
+
+/// Task 233: `storage.productsDir` through the validation gate of a candidate document.
+#[test]
+fn the_products_directory_defaults_to_products_and_accepts_relative_and_absolute_paths() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    assert_eq!(
+        defaults.settings.storage.products_dir,
+        PathBuf::from("products")
+    );
+    assert_eq!(
+        defaults.settings.to_value().unwrap()["storage"],
+        json!({ "productsDir": "products" })
+    );
+    let relative = validator()
+        .validate(&json!({ "storage": { "productsDir": "received/weather" } }))
+        .unwrap();
+    assert_eq!(
+        relative.settings.storage.products_dir,
+        PathBuf::from("received/weather")
+    );
+    let absolute = format!("{}/products", absolute_dir());
+    let valid = validator()
+        .validate(&json!({ "storage": { "productsDir": absolute } }))
+        .unwrap();
+    assert_eq!(
+        valid.settings.storage.products_dir,
+        PathBuf::from(&absolute)
+    );
+}
+
+#[test]
+fn the_products_directory_refuses_traversal_unnormalized_and_forbidden_paths() {
+    let issue = |value: &str, context: &ValidationContext| {
+        Validator::new(context.clone())
+            .dry_run(&json!({ "storage": { "productsDir": value } }))
+            .at("storage.productsDir")
+            .map(|i| (i.code, i.params.clone()))
+    };
+    let none = ValidationContext::default();
+    let dir = absolute_dir();
+    assert_eq!(
+        issue("../elsewhere", &none).unwrap().0,
+        issue_code::PATH_TRAVERSAL
+    );
+    assert_eq!(
+        issue(&format!("{dir}/../x"), &none).unwrap().0,
+        issue_code::PATH_TRAVERSAL
+    );
+    assert_eq!(
+        issue("a/./b", &none).unwrap().0,
+        issue_code::PATH_NOT_NORMALIZED
+    );
+    assert_eq!(issue("", &none).unwrap().0, issue_code::INVALID_FORMAT);
+    assert_eq!(
+        issue("a\u{0}b", &none).unwrap().0,
+        issue_code::INVALID_FORMAT
+    );
+    // The file system root and the directory of the executable.
+    let root = std::env::temp_dir().ancestors().last().unwrap().to_owned();
+    let (code, params) = issue(root.to_str().unwrap(), &none).unwrap();
+    assert_eq!(code, issue_code::PATH_FORBIDDEN);
+    assert_eq!(params["reason"], "file_system_root");
+    let with_exe = ValidationContext {
+        executable_dir: Some(PathBuf::from(&dir)),
+    };
+    assert_eq!(
+        issue(&dir, &with_exe).unwrap().1["reason"],
+        "executable_directory"
+    );
+    // System directories, whatever the platform of the absolute form that reaches the check.
+    let system = if cfg!(windows) {
+        [r"C:\Windows\System32", r"C:\Program Files\x", r"c:\windows"]
+    } else {
+        ["/etc/swr", "/usr/local/products", "/proc"]
+    };
+    for path in system {
+        let (code, params) = issue(path, &none).unwrap_or_else(|| panic!("{path} accepted"));
+        assert_eq!(code, issue_code::PATH_FORBIDDEN, "{path}");
+        assert_eq!(params["reason"], "system_directory", "{path}");
+    }
+    // A sibling whose name only starts like a system directory is allowed.
+    let allowed = if cfg!(windows) {
+        r"C:\Windows-products"
+    } else {
+        "/etcetera/products"
+    };
+    assert_eq!(issue(allowed, &none), None);
+    // A rooted or drive-relative path of Windows would escape the data directory when joined.
+    if cfg!(windows) {
+        for path in [r"\products", "C:products"] {
+            assert_eq!(
+                issue(path, &none).unwrap().1["reason"],
+                "not_plain_relative",
+                "{path}"
+            );
+        }
+    }
+    // The wrong type is refused.
+    let report = report_of(&json!({ "storage": { "productsDir": 5 } }));
+    assert_eq!(
+        code_at(&report, "storage.productsDir"),
+        issue_code::INVALID_TYPE
+    );
+}

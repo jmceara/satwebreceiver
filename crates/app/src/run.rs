@@ -144,7 +144,12 @@ fn serve(options: &Options) -> ExitStatus {
             return status;
         }
     }
-    let paths = Paths { data_dir, config };
+    let products_dir = loaded.settings.storage.resolved_products_dir(&data_dir);
+    let paths = Paths {
+        data_dir,
+        config,
+        products_dir,
+    };
     report_configuration(&loaded);
     // The current document for the whole run; consumers receive snapshots of it and subscribe
     // to its change events (the configuration screen of task 034 applies new documents, which
@@ -723,8 +728,8 @@ fn product_store(
     configuration: &Arc<ConfigManager>,
 ) -> Option<(swr_storage::ProductStore, swr_pipeline::SinkFactory)> {
     let capacity = platform.profile().count(Parameter::ProductQueueCapacity);
-    let store = match swr_storage::ProductStore::start(
-        &paths.data_dir,
+    let store = match swr_storage::ProductStore::start_at(
+        paths.products_dir.clone(),
         swr_storage::StoreOptions::new(capacity),
         threads,
     ) {
@@ -745,7 +750,12 @@ fn product_store(
     ))) {
         swr_logging::system!(warn, "the product store is not monitored: {error}");
     }
-    let sinks = crate::products::sink_factory(store.clone(), Arc::clone(configuration), counters);
+    let sinks = crate::products::sink_factory(
+        store.clone(),
+        paths.data_dir.clone(),
+        Arc::clone(configuration),
+        counters,
+    );
     Some((store, sinks))
 }
 
@@ -790,7 +800,7 @@ fn storage_categories(paths: &Paths) -> Vec<StorageCategory> {
         },
         StorageCategory {
             category: Category::Products,
-            path: paths.data_dir.join(swr_storage::PRODUCTS_DIR),
+            path: paths.products_dir.clone(),
         },
     ]
 }
@@ -828,7 +838,8 @@ fn build_monitor(
     }
     let storage = swr_monitor::storage_source(
         platform.profile(),
-        std::slice::from_ref(&paths.data_dir),
+        // The volume of the products directory is reported too when it is on another one.
+        &[paths.data_dir.clone(), paths.products_dir.clone()],
         storage_categories(paths),
         Some(storage_events),
     );

@@ -427,6 +427,9 @@
     "pipelines": {
       "instances": "Pipeline instances"
     },
+    "storage": {
+      "productsDir": "Products directory"
+    },
     "plugins": {
       "goesHritStoreLritFiles": "GOES HRIT: store unprocessed LRIT files"
     }
@@ -462,6 +465,9 @@
     },
     "pipelines": {
       "instances": "Receptions of the station: each one names a plugin and pipeline, what feeds it (a receiver or a raw IQ file), the satellite, the stage parameters and whether it starts with the application. Applied when saved; a running reception keeps running until it is restarted."
+    },
+    "storage": {
+      "productsDir": "Where the received products are written: a full path, or a folder name inside the data directory. Applies when a reception starts and no other is running; products already written stay in the previous folder."
     },
     "plugins": {
       "goesHritStoreLritFiles": "Stores, as received, the original LRIT files of the images (the images themselves are always stored, as PNG) and the files no handler decodes (DCS and other files). Off, they are counted and not written. Applies when a pipeline instance starts."

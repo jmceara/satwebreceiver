@@ -18,6 +18,7 @@ pub(crate) fn check(
     report: &mut ValidationReport,
 ) {
     check_data_dir(&settings.general.data_dir, context, report);
+    check_products_dir(&settings.storage.products_dir, context, report);
     check_remote_access(settings, report);
 }
 
@@ -36,6 +37,69 @@ fn check_data_dir(path: &Path, context: &ValidationContext, report: &mut Validat
         report.push(
             ValidationIssue::error(KEY, code::PATH_FORBIDDEN)
                 .with("reason", "executable_directory"),
+        );
+    }
+}
+
+/// System directories no product may be written to (compared on the normalized text of an
+/// absolute path, in lower case, with `/` as the separator and without a drive letter).
+const SYSTEM_DIRECTORIES: &[&str] = &[
+    "/bin",
+    "/boot",
+    "/dev",
+    "/etc",
+    "/lib",
+    "/lib32",
+    "/lib64",
+    "/proc",
+    "/sbin",
+    "/sys",
+    "/usr",
+    "/windows",
+    "/program files",
+    "/program files (x86)",
+];
+
+/// Whether `path` is, or is inside, a system directory.
+fn is_system_directory(path: &Path) -> bool {
+    let text = path.to_string_lossy().replace('\\', "/").to_lowercase();
+    let mut rest = text.as_str();
+    let bytes = rest.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        rest = &rest[2..];
+    }
+    SYSTEM_DIRECTORIES.iter().any(|dir| {
+        rest.strip_prefix(dir)
+            .is_some_and(|tail| tail.is_empty() || tail.starts_with('/'))
+    })
+}
+
+/// The products directory is relative to the data directory (it then cannot leave it: the shape
+/// rules refuse `..`) or absolute; it is not the file system root, the directory that holds the
+/// executable or a system directory. A path that is neither absolute nor plainly relative (a
+/// drive-relative or rooted path of Windows) is refused: joined to the data directory it would
+/// escape it.
+fn check_products_dir(path: &Path, context: &ValidationContext, report: &mut ValidationReport) {
+    const KEY: &str = "storage.productsDir";
+    let plainly_relative = path
+        .components()
+        .all(|c| matches!(c, std::path::Component::Normal(_)));
+    if !path.is_absolute() && !plainly_relative {
+        report.push(
+            ValidationIssue::error(KEY, code::PATH_FORBIDDEN).with("reason", "not_plain_relative"),
+        );
+    } else if path.has_root() && path.parent().is_none() {
+        report.push(
+            ValidationIssue::error(KEY, code::PATH_FORBIDDEN).with("reason", "file_system_root"),
+        );
+    } else if context.executable_dir.as_deref() == Some(path) {
+        report.push(
+            ValidationIssue::error(KEY, code::PATH_FORBIDDEN)
+                .with("reason", "executable_directory"),
+        );
+    } else if path.is_absolute() && is_system_directory(path) {
+        report.push(
+            ValidationIssue::error(KEY, code::PATH_FORBIDDEN).with("reason", "system_directory"),
         );
     }
 }

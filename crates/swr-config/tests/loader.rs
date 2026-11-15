@@ -664,3 +664,41 @@ fn the_plugin_option_defaults_to_on_and_comes_from_the_file_only() {
         assert!(from_file(text).is_err(), "{text}");
     }
 }
+
+/// Task 233: the `storage` section.
+#[test]
+fn the_products_directory_defaults_to_products_and_comes_from_the_file_only() {
+    let defaults = run(None, &CommandLine::default(), &Environment::default()).unwrap();
+    assert_eq!(
+        defaults.settings.storage.products_dir,
+        std::path::PathBuf::from("products")
+    );
+    assert!(
+        defaults
+            .origins
+            .contains(&("storage.productsDir", Origin::Default))
+    );
+    let loaded = from_file(r#"{ "storage": { "productsDir": "received" } }"#).unwrap();
+    assert_eq!(
+        loaded.settings.storage.products_dir,
+        std::path::PathBuf::from("received")
+    );
+    assert!(
+        loaded
+            .origins
+            .contains(&("storage.productsDir", Origin::File))
+    );
+    // An empty section, as files written before the option have it, takes the default.
+    let empty = from_file(r#"{ "storage": {} }"#).unwrap();
+    assert_eq!(
+        empty.settings.storage.products_dir,
+        std::path::PathBuf::from("products")
+    );
+    for text in [
+        r#"{ "storage": { "productsDir": 1 } }"#,
+        r#"{ "storage": { "productsDir": "../x" } }"#,
+        r#"{ "storage": { "unknownOption": true } }"#,
+    ] {
+        assert!(from_file(text).is_err(), "{text}");
+    }
+}

@@ -14,7 +14,8 @@ use crate::descriptor::{FieldDescriptor, FieldKind};
 use crate::loader::valid_host;
 use crate::schema::{
     General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
-    Pipelines, Plugins, Processing, Satellites, Sdr, Settings, is_identifier, split_override_key,
+    Pipelines, Plugins, Processing, Satellites, Sdr, Settings, Storage, is_identifier,
+    split_override_key,
 };
 
 /// Checks every option present in the document. A missing option is valid (its default applies).
@@ -322,6 +323,15 @@ fn check_path(field: &FieldDescriptor, text: &str, report: &mut ValidationReport
     }
 }
 
+/// The `storage` section of a document that passed the field rules.
+fn storage_from_document(document: &Map<String, Value>) -> Option<Storage> {
+    let mut storage = Storage::default();
+    if let Some(value) = lookup(document, "storage.productsDir") {
+        storage.products_dir = PathBuf::from(value.as_str()?);
+    }
+    Some(storage)
+}
+
 /// Builds the typed document from a document that passed the field rules. A missing option takes
 /// its default. `None` only when a value the rules accepted cannot be read, which the caller
 /// treats as an error.
@@ -420,6 +430,7 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
         satellites,
         pipelines,
         processing,
+        storage: storage_from_document(document)?,
         plugins,
         ..defaults
     })

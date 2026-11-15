@@ -345,6 +345,24 @@
     },
     {
       "affectsReception": false,
+      "default": "products",
+      "descriptionKey": "config.storage.productsDir",
+      "environment": null,
+      "items": null,
+      "key": "storage.productsDir",
+      "kind": {
+        "type": "path"
+      },
+      "maxItems": null,
+      "maxLength": 4096,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
       "default": true,
       "descriptionKey": "config.plugins.goesHritStoreLritFiles",
       "environment": null,

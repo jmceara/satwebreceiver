@@ -69,6 +69,7 @@ const FIELDS: ConfigField[] = [
     maxItems: 64,
     items: { key: null, value: item('cidr') },
   }),
+  field('storage.productsDir', { type: 'path' }, { default: 'products', restartRequired: false }),
   field('processing.profileOverrides', { type: 'profileOverrides' }, {
     default: {},
     affectsReception: true,
@@ -90,6 +91,7 @@ function document(language = 'en'): ConfigDocument {
       interface: { language },
       network: { listenAddress: '127.0.0.1', port: 8790, allowUnauthenticatedRemote: false, allowedClientNetworks: ['127.0.0.0/8', '::1/128'] },
       processing: { profileOverrides: { fftMaxSize: 4096 } },
+      storage: { productsDir: 'products' },
     },
   };
 }
@@ -307,6 +309,22 @@ describe('the Configuration page', () => {
     expect(screen.getByRole('textbox', { name: 'Value of entry 1' })).toHaveValue('4096');
     await go('Interface');
     expect(screen.queryByText('Needs a restart')).toBeNull();
+  });
+
+  it('shows the products directory in Storage and saves a new one without a restart', async () => {
+    const h = harness();
+    await open(h);
+    await go('Storage');
+    const directory = screen.getByRole('textbox', { name: /Products directory/ });
+    expect(directory).toHaveValue('products');
+    expect(screen.getByText(/Applies when a reception starts and no other is running/)).toBeInTheDocument();
+    expect(screen.queryByText('Needs a restart')).toBeNull();
+    fireEvent.change(directory, { target: { value: '/srv/weather/products' } });
+    await press('Save');
+    expect(h.save).toHaveBeenCalledTimes(1);
+    const [section, values] = h.save.mock.calls[0] ?? [];
+    expect(section).toBe('storage');
+    expect(values).toEqual({ productsDir: '/srv/weather/products' });
   });
 
   it('restores the default of a field', async () => {

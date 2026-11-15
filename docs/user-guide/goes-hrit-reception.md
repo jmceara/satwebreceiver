@@ -78,7 +78,8 @@ estimates). "Images received" counts the images delivered, complete or not. A va
 
 ## 4. Where the products are
 
-Under the data directory (`data` by default):
+Under the products folder (the folder `products` inside the data directory, `data` by default, unless you choose
+another, see below):
 
 ```
 products/goes-hrit/<satellite>/<date>/<type>/<name>
@@ -105,6 +106,14 @@ Rules you can rely on: a file is complete when it appears (it is written under a
 first); an existing file is never overwritten, a second product of the same name is stored as
 `name~1.ext`; nothing is deleted. Retention and cleaning do not exist yet: watch the free space on the
 Dashboard.
+
+**Choosing the folder of the products.** In **Configuration**, section Storage, **Products directory**
+(`storage.productsDir`) takes a full path (for example a larger disk) or a folder name inside the data
+directory; the default is `products`. Some system folders and the root of a disk are refused. The new folder
+applies when a reception starts and no other is running; if you save it during a reception, that reception
+keeps writing to the old folder until it is stopped. **Products already received are not moved**: they stay in the
+previous folder, and you can move them yourself while no reception is running. The Dashboard shows the free space
+of the disk of the folder that was in force when the application started.
 
 To stop storing the original LRIT files of the images and the files that are not decoded (DCS and other files), turn off **GOES HRIT: store unprocessed LRIT files** in
 **Configuration**, section Plugins (`plugins.goesHritStoreLritFiles`); it applies the next time the instance

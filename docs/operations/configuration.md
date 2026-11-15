@@ -38,7 +38,7 @@ yields it. The complete default document, as the application writes it:
   "sdr": { "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false,
     "maxConnectedDevices": 1, "devices": {} },
   "satellites": {}, "antenna": {}, "pipelines": {},
-  "processing": {}, "storage": {}, "images": {}, "monitoring": {},
+  "processing": {}, "storage": { "productsDir": "products" }, "images": {}, "monitoring": {},
   "plugins": { "goesHritStoreLritFiles": true }
 }
 ```
@@ -60,7 +60,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `antenna` | Station and antenna alignment | none yet |
 | `pipelines` | Reception pipeline instances | `instances` |
 | `processing` | Decoding and image processing; performance profile overrides | `profileOverrides` |
-| `storage` | Retention and storage limits | none yet |
+| `storage` | Where products are written; retention and storage limits | `productsDir` |
 | `images` | Image products | none yet |
 | `monitoring` | System monitor | none yet |
 | `plugins` | Plugin settings | `goesHritStoreLritFiles` |
@@ -89,6 +89,7 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `sdr.simulatedDevicesEnabled` | `false` | none (only the file, or the Configuration page) | `true` or `false` (a JSON boolean). Lists the units of the simulated driver (demonstration and tests), always flagged as simulated | yes | no |
 | `sdr.maxConnectedDevices` | `1` | none (only the file, or the Configuration page) | Integer 1 to 8: how many receivers the device manager may have connected at the same time; a further Connect is refused | yes | no |
 | `pipelines.instances` | `{}` (no instance) | none (the file, or the reception editor of the Configuration page: no JSON typed, [guide](../user-guide/creating-a-reception.md)) | Object `{ "<name>": { "plugin", "pipeline", "source", "satellite", "parameters", "autostart" } }`, at most 32: see [Pipeline instances](#pipeline-instances). Applied when saved (task 232); a running instance is marked *restart needed* | no | yes |
+| `storage.productsDir` | `products` | none (only the file, or the Configuration page) | Path of at most 4096 bytes, no `..` or `.` component: **absolute**, or **relative to the data directory** (a relative value stays inside it). Refused: the file system root, the directory of the executable, a system directory (`/bin`, `/boot`, `/dev`, `/etc`, `/lib`, `/proc`, `/sbin`, `/sys`, `/usr`, `C:\Windows`, `C:\Program Files`) and, on Windows, a rooted or drive-relative path such as `\x` or `C:x`. Where received products are written (`<dir>/<plugin>/<satellite>/<date>/<type>/`). Read when a pipeline instance starts and applied when no other reception is running: saved while receptions run, it applies when they have all stopped and the next one starts. Products already written are **not moved**: they stay in the previous folder. The storage monitor follows the folder in force at startup | no | no |
 | `plugins.goesHritStoreLritFiles` | `true` | none (only the file, or the Configuration page) | `true` or `false`. GOES HRIT: stores, as received, the original image files (`lrit-image`; the images decoded from them, `image-abi` and `image-nws`, are always stored) and the files that no handler decodes: DCS and other files whose content format is not documented (`unhandled-dcs`, `unhandled-other`, with a record of their header metadata), under `products/goes-hrit/<satellite>/<date>/<type>/`. Off, they are counted and not written. EMWIN products and text messages are always stored. Read when a pipeline instance starts | no | no |
 | `sdr.playbackFiles` | `{}` (none) | none (the file, or the playback files editor of the Configuration page: no JSON typed) | Object `{ "<name>": { "path", "format", "sampleRate", "frequencyHz" } }`, at most 64: see [Raw playback files](#raw-playback-files). Read at startup | yes | no |
 | `sdr.devices` | `{}` (no entry) | none (the file, or the device editor of the Configuration page: no JSON typed) | Object `{ "<device identifier>": { … } }`, one entry per receiver, at most 64: see [SDR device entries](#sdr-device-entries). Written by the device manager as settings are applied; read when a device connects | no | yes |

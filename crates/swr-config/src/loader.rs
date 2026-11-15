@@ -306,6 +306,23 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         },
     ));
 
+    // The `storage` section: only from the file; its type was checked with the whole document.
+    // A relative directory stays relative: it is resolved against the data directory by the
+    // consumer.
+    let products_dir = section(input.path, document.as_ref(), "storage", &mut notes)?
+        .and_then(|s| s.get("productsDir"))
+        .and_then(Value::as_str);
+    settings.storage.products_dir =
+        products_dir.map_or_else(|| defaults.storage.products_dir.clone(), PathBuf::from);
+    origins.push((
+        "storage.productsDir",
+        if products_dir.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+
     let (value, origin) = pick(
         "processing.profileOverrides",
         None,
@@ -614,6 +631,7 @@ fn reserved_sections(
                 | Section::Processing
                 | Section::Pipelines
                 | Section::Plugins
+                | Section::Storage
         )
     }) {
         if document.contains_key(reserved.key()) {

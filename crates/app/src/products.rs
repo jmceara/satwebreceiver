@@ -9,8 +9,9 @@
 //! log, its counters the monitor, and it is stopped after the pipelines.
 
 use std::fmt::Write as _;
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use swr_config::ConfigManager;
@@ -57,6 +58,8 @@ pub struct SinkCounters {
     pub orphans: AtomicU64,
     /// Products a sink still held when it was dropped and the store did not take.
     pub lost: AtomicU64,
+    /// Sinks alive: the receptions that deliver products now.
+    pub active: AtomicUsize,
 }
 
 /// The product sink of one pipeline instance.
@@ -86,6 +89,7 @@ impl StoreSink {
         store_raw: bool,
         counters: Arc<SinkCounters>,
     ) -> Self {
+        counters.active.fetch_add(1, Ordering::AcqRel);
         Self {
             store,
             plugin: plugin.to_owned(),
@@ -227,19 +231,53 @@ impl Drop for StoreSink {
                 "products were not stored: the product store did not take them"
             );
         }
+        self.counters.active.fetch_sub(1, Ordering::AcqRel);
     }
+}
+
+/// Points `store` at the products directory the configuration names now (`storage.productsDir`,
+/// relative to `data_dir`), when no reception is delivering products: a directory saved while
+/// receptions run applies when they have all stopped and the next one starts. What was written
+/// to the previous directory is left there. Whether the directory changed.
+fn follow_products_directory(
+    store: &ProductStore,
+    data_dir: &std::path::Path,
+    configuration: &ConfigManager,
+    counters: &SinkCounters,
+) -> bool {
+    if counters.active.load(Ordering::Acquire) != 0 {
+        return false;
+    }
+    let wanted = configuration
+        .snapshot()
+        .settings()
+        .storage
+        .resolved_products_dir(data_dir);
+    if store.directory() == wanted || !store.set_directory(wanted.clone()) {
+        return false;
+    }
+    swr_logging::storage!(
+        info,
+        directory = %wanted.display(),
+        "products are now written to the configured directory"
+    );
+    true
 }
 
 /// The sink of each pipeline instance: its products go to `store`. Whether the files with no
 /// handler are stored is read from the configuration when the instance is built
-/// (`plugins.goesHritStoreLritFiles` for the GOES HRIT plugin; other plugins store them).
+/// (`plugins.goesHritStoreLritFiles` for the GOES HRIT plugin; other plugins store them). The
+/// products directory (`storage.productsDir`, relative to `data_dir`) is read when the instance
+/// is built too, and applied when no other reception is running.
 pub fn sink_factory(
     store: ProductStore,
+    data_dir: PathBuf,
     configuration: Arc<ConfigManager>,
     counters: Arc<SinkCounters>,
 ) -> SinkFactory {
     Arc::new(
         move |spec: &InstanceSpec| -> Result<Box<dyn ProductSink>, InstanceError> {
+            follow_products_directory(&store, &data_dir, &configuration, &counters);
             let store_raw = spec.plugin != swr_plugin_goes_hrit::PLUGIN_ID
                 || configuration
                     .snapshot()
@@ -444,5 +482,75 @@ mod tests {
             "product store: a product was refused (storage.unsafe_product_name)"
         );
         assert!(describe(&StoreEvent::Abandoned { products: 2 }).0);
+    }
+
+    fn spec() -> InstanceSpec {
+        InstanceSpec {
+            name: "reception".to_owned(),
+            plugin: "other".to_owned(),
+            pipeline: "p".to_owned(),
+            source: "dev".to_owned(),
+            satellite: None,
+            parameters: std::collections::BTreeMap::default(),
+            autostart: false,
+        }
+    }
+
+    /// Task 233: a directory saved while a reception runs applies when the receptions have all
+    /// stopped and the next one starts; the old directory is left as it is.
+    #[test]
+    fn a_saved_products_directory_applies_when_no_reception_is_running() {
+        let data = tempfile::tempdir().unwrap();
+        let first = data.path().join("products");
+        let threads = swr_core::ThreadManager::new();
+        let store =
+            ProductStore::start_at(first.clone(), swr_storage::StoreOptions::new(4), &threads)
+                .unwrap();
+        let manager = Arc::new(ConfigManager::with_validator(
+            swr_config::Settings::default(),
+            swr_core::EventBus::new(),
+            swr_config::Validator::default(),
+        ));
+        let counters = Arc::new(SinkCounters::default());
+        let factory = sink_factory(
+            store.clone(),
+            data.path().to_path_buf(),
+            Arc::clone(&manager),
+            Arc::clone(&counters),
+        );
+        let save = |directory: &str| {
+            let mut settings = manager.snapshot().settings().clone();
+            settings.storage.products_dir = directory.into();
+            let revision = manager.snapshot().revision();
+            manager.apply(revision, settings).unwrap();
+        };
+
+        // With the option absent the directory stays `<data>/products`.
+        let running = factory(&spec()).unwrap();
+        assert_eq!(store.directory(), first);
+        assert_eq!(counters.active.load(Ordering::Acquire), 1);
+
+        // Saved while a reception runs: the running reception keeps writing where it was, and a
+        // second one starting meanwhile does not change it either.
+        save("received");
+        let second = factory(&spec()).unwrap();
+        assert_eq!(store.directory(), first);
+        drop(second);
+        assert_eq!(store.directory(), first);
+
+        // After the last one stops, the next reception uses the saved directory (relative to the
+        // data directory).
+        drop(running);
+        assert_eq!(counters.active.load(Ordering::Acquire), 0);
+        let next = factory(&spec()).unwrap();
+        assert_eq!(store.directory(), data.path().join("received"));
+
+        // An absolute directory is taken as it is.
+        drop(next);
+        let absolute = std::env::temp_dir().join("swr-products-task-233");
+        save(absolute.to_str().unwrap());
+        let _next = factory(&spec()).unwrap();
+        assert_eq!(store.directory(), absolute);
+        assert!(store.shutdown(Duration::from_secs(5)));
     }
 }

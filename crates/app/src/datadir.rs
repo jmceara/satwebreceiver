@@ -38,6 +38,9 @@ pub struct Paths {
     pub data_dir: PathBuf,
     /// Absolute configuration file path.
     pub config: PathBuf,
+    /// Absolute products directory at startup (`storage.productsDir` resolved against the data
+    /// directory).
+    pub products_dir: PathBuf,
 }
 
 /// Makes a path absolute against the working directory without touching the file system.

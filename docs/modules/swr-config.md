@@ -372,6 +372,22 @@ the instance manager ([swr-pipeline.md](swr-pipeline.md#instances)), which knows
 not. Additive; the schema version stays 1. Shape for the operator:
 [configuration.md](../operations/configuration.md#pipeline-instances).
 
+## Storage options (task 233)
+
+`storage.productsDir` (`PathBuf`, default `products`), in `Storage` (`src/schema/storage.rs`; the section is
+no longer reserved, its retention and limit options come with their own tasks). Absolute, or relative to the data
+directory: `Storage::resolved_products_dir(data_dir)` is the one resolution (`data_dir.join(..)`, which an absolute
+value replaces); the composition root resolves it once at startup and the sink factory again when a reception
+starts. Read from the file only. Field rules (`FieldKind::Path`, `check_path`): bounded, non-empty, no NUL, no
+`..` (`PATH_TRAVERSAL`) or `.` component (`PATH_NOT_NORMALIZED`). Cross-field rule
+(`check_products_dir`, `src/validation/cross_field.rs`), all `config.path_forbidden` with a `reason`: the file
+system root (`file_system_root`), the directory of the executable (`executable_directory`), a system directory
+(`system_directory`: a fixed list compared on the text, so no file access) and a relative path that is not plain
+(`not_plain_relative`, Windows rooted or drive-relative: joined to the data directory it would leave it).
+`restart_required: false`: the option applies when a reception starts with none running
+([app.md](app.md#product-output)). Additive; the schema version stays 1. Tests: `tests/loader.rs`,
+`tests/validation.rs`.
+
 ## Plugin options (task 168)
 
 `plugins.goesHritStoreLritFiles` (`bool`, default `true`; the files that are not decoded: images, DCS and other kinds), in `Plugins` (`src/schema/plugins.rs`; the section is

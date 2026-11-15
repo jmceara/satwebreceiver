@@ -382,3 +382,116 @@ fn the_queue_refuses_products_past_its_byte_budget_but_never_one_into_an_empty_q
     );
     assert!(store.shutdown(PATIENCE));
 }
+
+// ---- the configured products directory (task 233) -----------------------------------------
+
+#[test]
+fn products_are_written_under_a_configured_directory_and_nothing_beside_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("elsewhere").join("received");
+    let threads = ThreadManager::new();
+    let store = ProductStore::start_at(root.clone(), StoreOptions::new(8), &threads).unwrap();
+    assert_eq!(store.directory(), root);
+    store.offer(product("A_TEST.TXT", b"hello")).unwrap();
+    wait("one product", || store.status().written == 1);
+    assert_eq!(
+        files(dir.path()),
+        BTreeSet::from([
+            "elsewhere/received/goes-hrit/goes-19/2026-11-13/emwin-text/A_TEST.TXT".to_owned(),
+            "elsewhere/received/goes-hrit/goes-19/2026-11-13/emwin-text/A_TEST.TXT.record"
+                .to_owned(),
+        ])
+    );
+    assert!(store.shutdown(PATIENCE));
+}
+
+#[test]
+fn hostile_metadata_never_leaves_a_configured_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = dir.path().join("outside.txt");
+    std::fs::write(&outside, b"untouched").unwrap();
+    let root = dir.path().join("chosen");
+    let threads = ThreadManager::new();
+    let store = ProductStore::start_at(root, StoreOptions::new(64), &threads).unwrap();
+    let names = [
+        "../outside.txt",
+        r"..\outside.txt",
+        "../../outside.txt",
+        "/etc/passwd",
+        r"C:\Windows\win.ini",
+        "sub/file",
+        ".hidden",
+    ];
+    for name in names {
+        store.offer(product(name, b"bad")).unwrap();
+    }
+    for field in 0..3 {
+        let mut p = product("ok.txt", b"bad");
+        match field {
+            0 => p.plugin = "../x".to_owned(),
+            1 => p.satellite = Some("..".to_owned()),
+            _ => p.kind = "a/b".to_owned(),
+        }
+        store.offer(p).unwrap();
+    }
+    wait("every hostile product refused", || {
+        store.status().rejected == names.len() as u64 + 3
+    });
+    assert_eq!(store.status().written, 0);
+    assert_eq!(
+        files(dir.path()),
+        BTreeSet::from(["outside.txt".to_owned()])
+    );
+    assert_eq!(std::fs::read(&outside).unwrap(), b"untouched");
+    assert!(store.shutdown(PATIENCE));
+}
+
+#[test]
+fn a_new_directory_takes_the_products_offered_after_it_and_the_old_one_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _threads) = store(dir.path(), StoreOptions::new(8));
+    store.offer(product("first.txt", b"1")).unwrap();
+    wait("the first product", || store.status().written == 1);
+    wait("the queue is empty", || store.status().queued_octets == 0);
+    let second = dir.path().join("moved");
+    assert!(store.set_directory(second.clone()));
+    assert_eq!(store.directory(), second);
+    store.offer(product("second.txt", b"2")).unwrap();
+    wait("the second product", || store.status().written == 2);
+    assert_eq!(
+        files(dir.path()),
+        BTreeSet::from([
+            "products/goes-hrit/goes-19/2026-11-13/emwin-text/first.txt".to_owned(),
+            "products/goes-hrit/goes-19/2026-11-13/emwin-text/first.txt.record".to_owned(),
+            "moved/goes-hrit/goes-19/2026-11-13/emwin-text/second.txt".to_owned(),
+            "moved/goes-hrit/goes-19/2026-11-13/emwin-text/second.txt.record".to_owned(),
+        ])
+    );
+    assert!(store.shutdown(PATIENCE));
+}
+
+#[test]
+fn the_directory_is_not_changed_while_products_are_queued() {
+    let dir = tempfile::tempdir().unwrap();
+    let gate = Arc::new(AtomicBool::new(false));
+    let hook_gate = Arc::clone(&gate);
+    let hook: WriteHook = Arc::new(move |_| {
+        if hook_gate.load(Ordering::Relaxed) {
+            Ok(())
+        } else {
+            Err(std::io::Error::other("held"))
+        }
+    });
+    let mut options = StoreOptions::new(8);
+    options.retry_delay = Duration::from_millis(5);
+    options.before_write = Some(hook);
+    let (store, _threads) = store(dir.path(), options);
+    store.offer(product("held.txt", b"1")).unwrap();
+    assert!(!store.set_directory(dir.path().join("other")));
+    assert_eq!(store.directory(), dir.path().join(PRODUCTS_DIR));
+    gate.store(true, Ordering::Relaxed);
+    wait("the product is written", || store.status().written == 1);
+    wait("the queue is empty", || store.status().queued_octets == 0);
+    assert!(store.set_directory(dir.path().join("other")));
+    assert!(store.shutdown(PATIENCE));
+}

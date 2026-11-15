@@ -427,6 +427,9 @@
     "pipelines": {
       "instances": "Instâncias de pipeline"
     },
+    "storage": {
+      "productsDir": "Pasta dos produtos"
+    },
     "plugins": {
       "goesHritStoreLritFiles": "GOES HRIT: armazenar arquivos LRIT não processados"
     }
@@ -462,6 +465,9 @@
     },
     "pipelines": {
       "instances": "Recepções da estação: cada uma indica um plugin e um pipeline, o que a alimenta (um receptor ou um arquivo IQ bruto), o satélite, os parâmetros dos estágios e se inicia com o aplicativo. Aplicadas ao salvar; uma recepção em execução continua até ser reiniciada."
+    },
+    "storage": {
+      "productsDir": "Onde os produtos recebidos são gravados: um caminho completo ou o nome de uma pasta dentro do diretório de dados. Vale quando uma recepção começa e nenhuma outra está em andamento; os produtos já gravados ficam na pasta anterior."
     },
     "plugins": {
       "goesHritStoreLritFiles": "Armazena, como recebidos, os arquivos LRIT originais das imagens (as imagens em si são sempre armazenadas, em PNG) e os arquivos que nenhum tratador decodifica (DCS e outros arquivos). Desligado, eles são contados e não são gravados. Vale quando uma instância de pipeline é iniciada."
