@@ -142,6 +142,16 @@ impl StageChain {
                 sink,
             );
         }
+        // The soft-symbols stage gathers short units into large ones: what it holds is written
+        // at the end of every push, so a caller sees the symbols of the samples it gave.
+        if let (Some(stage), Some(out)) = (self.stages.last_mut(), self.outputs.last_mut()) {
+            stage.flush(out);
+            let produced = out.drain().next();
+            if let Some(Unit::SoftBits(soft)) = produced {
+                sink(soft.data());
+                out.recycle(Unit::SoftBits(soft));
+            }
+        }
     }
 
     /// The stages, in chain order.

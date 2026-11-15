@@ -231,6 +231,11 @@ impl StageFactory for Factory {
             produced_since_report: 0,
             input_rate: rate,
             telemetry: Arc::clone(&self.telemetry),
+            pending: None,
+            stash: (self.stage == DemodStage::SoftSymbols)
+                .then(|| SoftBitsUnit::with_bound(bound).ok())
+                .flatten(),
+            scratch: vec![0; bound],
         }))
     }
 }
@@ -356,6 +361,15 @@ struct DemodulatorStage {
     since_report: u64,
     produced_since_report: u64,
     input_rate: f64,
+    /// Soft symbols gathered from short input units, not yet written (soft-symbols stage only):
+    /// the link to the decoding unit carries few large units whatever the size of the units
+    /// inside the signal unit.
+    pending: Option<SoftBitsUnit>,
+    /// A second empty unit of the soft-symbols stage: at a discontinuity the gathered unit is
+    /// written and the next one starts in the same call, before the engine recycled any.
+    stash: Option<SoftBitsUnit>,
+    /// Where the quantizer writes before the symbols are appended to `pending`.
+    scratch: Vec<i8>,
 }
 
 impl DemodulatorStage {
@@ -367,23 +381,110 @@ impl DemodulatorStage {
         Outcome::DataError { count: 1 }
     }
 
-    /// Runs the block on `samples` into a unit taken from the spares (or allocated during the
-    /// warm-up); `None` when the output does not fit.
-    fn run(&mut self, samples: &[swr_core::Cf32], output: &mut Output) -> Option<Unit> {
-        let n = self.block.outputs_for(samples.len());
-        if let Block::Soft(soft) = &mut self.block {
+    /// Counts an input of `consumed` samples that gave `produced` elements and publishes the
+    /// block's estimates once per telemetry interval.
+    fn report(&mut self, consumed: usize, produced: usize) {
+        self.since_report += consumed as u64;
+        self.produced_since_report += produced as u64;
+        if self.since_report >= self.interval {
+            #[allow(clippy::cast_precision_loss)]
+            let ratio = (self.produced_since_report as f64 * self.input_rate)
+                / (self.since_report as f64 * self.output_rate);
+            self.block.publish(&self.telemetry, ratio);
+            self.since_report = 0;
+            self.produced_since_report = 0;
+        }
+    }
+
+    /// Writes the gathered soft symbols as one unit.
+    fn write_pending(&mut self, output: &mut Output) -> bool {
+        let Some(mut unit) = self.pending.take() else {
+            return false;
+        };
+        unit.header.sequence = self.sequence;
+        self.sequence += 1;
+        self.counters.units_out += 1;
+        // The caller checked the room; a refused push is a sizing fault of the engine.
+        output.push(Unit::SoftBits(unit)).is_none()
+    }
+
+    /// The soft-symbols stage: quantizes `source` and appends the result to the gathered unit,
+    /// written when the next input may not fit or at a discontinuity.
+    fn soft(
+        &mut self,
+        source: &ComplexUnit,
+        header: swr_core::UnitHeader,
+        output: &mut Output,
+    ) -> Outcome {
+        let samples = source.data();
+        let n = samples.len();
+        if self.stash.is_none()
+            && let Some(Unit::SoftBits(unit)) = output.spare(UnitKind::SoftBits)
+        {
+            self.stash = Some(unit);
+        }
+        let held = self.pending.as_ref().map_or(0, |unit| unit.data().len());
+        let mut written = false;
+        if header.discontinuity {
+            // The stage contract puts the marker on the next output: that is the unit gathered
+            // before the gap, written now. The unit that starts at the gap carries it too.
+            output.mark_discontinuity();
+        }
+        if held > 0 && (header.discontinuity || held + n > self.bound) {
+            written = self.write_pending(output);
+        }
+        if header.discontinuity {
+            output.mark_discontinuity();
+        }
+        let Block::Soft(soft) = &mut self.block else {
+            return self.data_error(false, output);
+        };
+        // The constellation view: a copy only when a reader asked for one (task 228); never
+        // blocks, never allocates.
+        self.telemetry.constellation().offer(samples);
+        if soft.process(samples, &mut self.scratch[..n]).is_err() {
+            return self.data_error(false, output);
+        }
+        if self.pending.is_none() {
             let spare = match output.spare(UnitKind::SoftBits) {
                 Some(Unit::SoftBits(unit)) => Some(unit),
                 _ => None,
             };
-            let mut unit = spare.or_else(|| SoftBitsUnit::with_bound(self.bound).ok())?;
-            let dst = unit.fill(n).ok()?;
-            // The constellation view: a copy only when a reader asked for one (task 228); never
-            // blocks, never allocates.
-            self.telemetry.constellation().offer(samples);
-            soft.process(samples, dst).ok()?;
-            return Some(Unit::SoftBits(unit));
+            let Some(mut unit) = spare
+                .or_else(|| self.stash.take())
+                .or_else(|| SoftBitsUnit::with_bound(self.bound).ok())
+            else {
+                return self.data_error(false, output);
+            };
+            unit.header.time = header.time;
+            unit.header.quality = header.quality;
+            unit.rate = self.output_rate;
+            unit.center_frequency_hz = source.center_frequency_hz;
+            self.pending = Some(unit);
         }
+        let Some(unit) = self.pending.as_mut() else {
+            return self.data_error(false, output);
+        };
+        if unit.extend(&self.scratch[..n]).is_err() {
+            return self.data_error(false, output);
+        }
+        let held = unit.data().len();
+        self.report(n, n);
+        // An input of the same size would not fit any more: the unit is complete.
+        if !written && held + n > self.bound {
+            written = self.write_pending(output);
+        }
+        if written {
+            Outcome::Processed
+        } else {
+            Outcome::NeedsMoreInput
+        }
+    }
+
+    /// Runs the block on `samples` into a unit taken from the spares (or allocated during the
+    /// warm-up); `None` when the output does not fit.
+    fn run(&mut self, samples: &[swr_core::Cf32], output: &mut Output) -> Option<Unit> {
+        let n = self.block.outputs_for(samples.len());
         let spare = match output.spare(UnitKind::Complex) {
             Some(Unit::Complex(unit)) => Some(unit),
             _ => None,
@@ -414,6 +515,9 @@ impl Stage for DemodulatorStage {
         if samples.len() > self.bound {
             return self.data_error(header.discontinuity, output);
         }
+        if matches!(self.block, Block::Soft(_)) {
+            return self.soft(source, header, output);
+        }
         if header.discontinuity {
             self.block.discontinuity();
             output.mark_discontinuity();
@@ -421,16 +525,7 @@ impl Stage for DemodulatorStage {
         let Some(mut unit) = self.run(samples, output) else {
             return self.data_error(false, output);
         };
-        self.since_report += samples.len() as u64;
-        self.produced_since_report += unit.len() as u64;
-        if self.since_report >= self.interval {
-            #[allow(clippy::cast_precision_loss)]
-            let ratio = (self.produced_since_report as f64 * self.input_rate)
-                / (self.since_report as f64 * self.output_rate);
-            self.block.publish(&self.telemetry, ratio);
-            self.since_report = 0;
-            self.produced_since_report = 0;
-        }
+        self.report(samples.len(), unit.len());
         if unit.is_empty() {
             output.recycle(unit);
             return Outcome::NeedsMoreInput;
@@ -460,9 +555,15 @@ impl Stage for DemodulatorStage {
         Outcome::Processed
     }
 
-    fn flush(&mut self, _output: &mut Output) -> Outcome {
+    fn flush(&mut self, output: &mut Output) -> Outcome {
         // The blocks hold at most a filter history or a fraction of a symbol: nothing that forms
-        // an output of its own.
+        // an output of its own. The soft-symbols stage writes what it gathered.
+        if self.pending.as_ref().is_some_and(|u| !u.data().is_empty()) {
+            if output.room() == 0 {
+                return Outcome::OutputFull;
+            }
+            self.write_pending(output);
+        }
         Outcome::Processed
     }
 
@@ -472,6 +573,7 @@ impl Stage for DemodulatorStage {
         self.sequence = 0;
         self.since_report = 0;
         self.produced_since_report = 0;
+        self.pending = None;
     }
 
     fn apply(&mut self, _name: &str, _value: &ParameterValue) -> Result<(), ParameterError> {

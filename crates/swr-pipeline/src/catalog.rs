@@ -239,6 +239,7 @@ impl StageFactory for CatalogFactory {
             bound,
             counters: StageCounters::default(),
             sequence: 0,
+            cursor: 0,
         }))
     }
 }
@@ -260,13 +261,32 @@ struct CatalogStage {
     bound: usize,
     counters: StageCounters,
     sequence: u64,
+    /// Samples of the current IQ block already converted (`engine.convert` only).
+    cursor: usize,
+}
+
+/// Samples per unit `engine.convert` writes: an IQ block is split into pieces that stay in the
+/// processor's cache through every stage after it (task 239).
+const PIECE_SAMPLES: usize = 4096;
+
+/// Most pieces one IQ block is split into (below the engine's limit of `OutputFull` answers).
+const MAX_PIECES: usize = 256;
+
+/// The piece length for an IQ block of `len` samples.
+fn piece_len(len: usize) -> usize {
+    PIECE_SAMPLES.max(len.div_ceil(MAX_PIECES))
 }
 
 impl CatalogStage {
     /// Runs the block from `input` into `out`; `false` when the input does not fit.
     fn run(&mut self, input: &Unit, out: &mut ComplexUnit, discontinuity: bool) -> bool {
         match (&mut self.adapter, input) {
-            (Adapter::Convert, Unit::Iq(block)) => convert(block, out),
+            (Adapter::Convert, Unit::Iq(block)) => {
+                let end = block.len().min(self.cursor + piece_len(block.len()));
+                let done = convert(block, self.cursor..end, out);
+                self.cursor = end;
+                done
+            }
             (adapter, Unit::Complex(unit)) => {
                 let samples = unit.data();
                 let n = match adapter {
@@ -310,18 +330,26 @@ impl CatalogStage {
     }
 }
 
-fn convert(block: &IqBlock, out: &mut ComplexUnit) -> bool {
-    let n = block.len();
-    let Ok(dst) = out.fill(n) else {
+/// Converts the samples `range` of `block` into `out`.
+fn convert(block: &IqBlock, range: std::ops::Range<usize>, out: &mut ComplexUnit) -> bool {
+    let Ok(dst) = out.fill(range.len()) else {
         return false;
     };
     let done = match block {
-        IqBlock::Cu8(b) => cu8_to_cf32(b.read().samples(), dst).is_ok(),
-        IqBlock::Cs16(b) => cs16_to_cf32(b.read().samples(), dst).is_ok(),
-        IqBlock::Cf32(b) => {
-            dst.copy_from_slice(b.read().samples());
+        IqBlock::Cu8(b) => b
+            .read()
+            .samples()
+            .get(range)
+            .is_some_and(|src| cu8_to_cf32(src, dst).is_ok()),
+        IqBlock::Cs16(b) => b
+            .read()
+            .samples()
+            .get(range)
+            .is_some_and(|src| cs16_to_cf32(src, dst).is_ok()),
+        IqBlock::Cf32(b) => b.read().samples().get(range).is_some_and(|src| {
+            dst.copy_from_slice(src);
             true
-        }
+        }),
     };
     let metadata = block.metadata();
     out.rate = metadata.sample_rate_hz;
@@ -338,8 +366,15 @@ impl Stage for CatalogStage {
         if output.room() == 0 {
             return Outcome::OutputFull;
         }
-        self.counters.units_in += 1;
-        let header = input.header();
+        // An IQ block is converted piece by piece: the first call of a block counts it and
+        // carries its discontinuity marker, the following ones continue it.
+        let first = self.cursor == 0;
+        let mut header = input.header();
+        if first {
+            self.counters.units_in += 1;
+        } else {
+            header.discontinuity = false;
+        }
         let spare = match output.spare(UnitKind::Complex) {
             Some(Unit::Complex(unit)) => Some(unit),
             _ => None,
@@ -349,6 +384,7 @@ impl Stage for CatalogStage {
             return Outcome::DataError { count: 1 };
         };
         if !self.run(input, &mut unit, header.discontinuity) {
+            self.cursor = 0;
             self.counters.data_errors += 1;
             if header.discontinuity {
                 output.mark_discontinuity();
@@ -370,11 +406,16 @@ impl Stage for CatalogStage {
         if header.discontinuity {
             output.mark_discontinuity();
         }
+        // More of the IQ block is left: the engine drains the output and calls again with it.
+        let more = matches!(input, Unit::Iq(block) if self.cursor < block.len());
+        if !more {
+            self.cursor = 0;
+        }
         if unit.data().is_empty() {
             return Outcome::NeedsMoreInput;
         }
         self.counters.units_out += 1;
-        if output.push(Unit::Complex(unit)).is_some() {
+        if output.push(Unit::Complex(unit)).is_some() || more {
             return Outcome::OutputFull;
         }
         Outcome::Processed
@@ -394,6 +435,7 @@ impl Stage for CatalogStage {
         }
         self.counters = StageCounters::default();
         self.sequence = 0;
+        self.cursor = 0;
     }
 
     fn apply(&mut self, name: &str, value: &ParameterValue) -> Result<(), ParameterError> {
