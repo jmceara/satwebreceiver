@@ -17,11 +17,14 @@ use swr_core::ShutdownSignal;
 
 use crate::limits::WsLimits;
 use crate::response::RequestId;
+use crate::ws::channels::SPECTRUM_CHANNEL;
 use crate::ws::hub::Client;
 use crate::ws::protocol::{
     ClientMessage, FieldProblem, Rejected, WsError, parse_client_message, render_error,
-    render_event, render_subscribed, render_unsubscribed,
+    render_event, render_subscribed, render_subscribed_binary, render_unsubscribed,
 };
+use crate::ws::queue::Message as Queued;
+use crate::ws::spectrum::{BINARY_HEADER_LEN, write_binary_header};
 use crate::ws::stats::WsCounters;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -233,15 +236,22 @@ impl Connection {
                 channel,
                 params,
             } => {
-                let result = if params.is_some() {
-                    // No channel takes parameters in this version.
+                let answer = if channel == SPECTRUM_CHANNEL {
+                    // The one channel with parameters, which may wait for the device's worker.
+                    self.client
+                        .subscribe_spectrum(params.as_ref())
+                        .await
+                        .map(|binary_id| render_subscribed_binary(&id, &channel, binary_id))
+                } else if params.is_some() {
+                    // The other channels take no parameters.
                     Err(WsError::MalformedMessage(vec![FieldProblem::invalid(
                         "params",
                     )]))
                 } else {
-                    self.client.subscribe(&channel)
+                    self.client
+                        .subscribe(&channel)
+                        .map(|()| render_subscribed(&id, &channel))
                 };
-                let answer = result.map(|()| render_subscribed(&id, &channel));
                 (id, answer)
             }
             ClientMessage::Unsubscribe { id, channel } => {
@@ -303,14 +313,32 @@ impl Connection {
             let Some(out) = self.client.queue().pop() else {
                 return Ok(());
             };
-            let text = render_event(
-                out.event.channel(),
-                out.seq,
-                out.event.time(),
-                out.dropped,
-                out.event.data(),
-            );
-            self.send_text(text).await?;
+            match &out.event {
+                Queued::Json(event) => {
+                    let text = render_event(
+                        event.channel(),
+                        out.seq,
+                        event.time(),
+                        out.dropped,
+                        event.data(),
+                    );
+                    self.send_text(text).await?;
+                }
+                Queued::Binary(event) => {
+                    let mut frame = Vec::with_capacity(BINARY_HEADER_LEN + event.payload.len());
+                    write_binary_header(
+                        &mut frame,
+                        event.kind,
+                        out.binary_id.unwrap_or(0),
+                        out.seq,
+                        event.time,
+                        out.dropped,
+                    );
+                    frame.extend_from_slice(&event.payload);
+                    self.send(Message::Binary(frame.into())).await?;
+                    self.counters.messages_sent.fetch_add(1, Ordering::Relaxed);
+                }
+            }
         }
         if self.client.queue().len() > 0 {
             self.client.queue().wake();

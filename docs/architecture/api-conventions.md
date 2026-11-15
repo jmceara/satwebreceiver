@@ -130,7 +130,9 @@ profile and degradation contract: `GET /api/v1/system/platform` (task 153, addit
 ### Channels
 
 - Names are lowercase, dot-separated: `<area>.<subject>` with identifier segments where needed:
-  `system.status`, `monitor.snapshot`, `devices.<deviceId>.status`, `spectrum.<deviceId>`.
+  `system.status`, `monitor.snapshot`, `devices.<deviceId>.status`. A subject that is a device is a parameter of the
+  subscription, not a segment of the name: the identifier of a device holds `:` and capital letters, which a segment
+  cannot (`spectrum.frames` with `params.device`, task 048).
 - A client receives only the channels it subscribed to. On subscription the server first sends the
   current value (snapshot), then changes. A stream-like channel has no current value and sends no
   snapshot.
@@ -175,7 +177,7 @@ Little-endian header followed by the payload:
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 1 | Format version (`1`) |
-| 1 | 1 | Payload kind (assigned per channel family in the endpoint reference) |
+| 1 | 1 | Payload kind (assigned per channel family in the endpoint reference): `1` spectrum frame |
 | 2 | 2 | `binaryId` from `subscribed` |
 | 4 | 4 | `seq` |
 | 8 | 8 | Time, milliseconds since the Unix epoch, UTC |
@@ -203,6 +205,9 @@ rate in [swr-api.md](../modules/swr-api.md#monitoring).
 
 `pipelines.state` (task 074): the pipeline instances with their states; `Latest`, snapshot on subscription;
 data in [swr-api.md](../modules/swr-api.md#pipelines).
+
+`spectrum.frames` (task 048): binary spectrum frames of one device, `Latest` (latest frame wins), no snapshot, with
+parameters `device`, `width` and `maxFps`; layout and delivery in [swr-api.md](../modules/swr-api.md#spectrum).
 
 `sdr.devices` (task 204): the SDR device list after each change, with the `devicesChanged` event and the identifiers
 that were detected and removed; `Latest`, snapshot on subscription; data in [swr-api.md](../modules/swr-api.md#sdr-devices).

@@ -13,6 +13,9 @@ pub const MONITOR_CHANNEL: &str = "monitor.snapshot";
 pub const PIPELINES_CHANNEL: &str = "pipelines.state";
 /// Name of the SDR device channel: the device list after each change (task 204).
 pub const SDR_DEVICES_CHANNEL: &str = "sdr.devices";
+/// Name of the spectrum channel: binary spectrum frames of one device (task 048). A binary
+/// channel with parameters; it is fed by the spectrum service, not by the event bus.
+pub const SPECTRUM_CHANNEL: &str = "spectrum.frames";
 
 /// Longest channel name, in characters.
 const MAX_CHANNEL_CHARS: usize = 64;
@@ -60,6 +63,7 @@ pub enum DropPolicy {
 pub struct ChannelSpec {
     name: Arc<str>,
     policy: DropPolicy,
+    binary: bool,
 }
 
 impl ChannelSpec {
@@ -69,7 +73,24 @@ impl ChannelSpec {
         Self {
             name: Arc::from(name),
             policy,
+            binary: false,
         }
+    }
+
+    /// A channel of binary frames (`api-conventions.md#binary-frames`): its `subscribed` answer
+    /// carries a `binaryId`.
+    #[must_use]
+    pub fn binary(name: &str, policy: DropPolicy) -> Self {
+        Self {
+            binary: true,
+            ..Self::new(name, policy)
+        }
+    }
+
+    /// Whether the channel's messages are binary frames.
+    #[must_use]
+    pub fn is_binary(&self) -> bool {
+        self.binary
     }
 
     /// The channel name.
@@ -92,8 +113,8 @@ pub struct ChannelRegistry {
 }
 
 impl ChannelRegistry {
-    /// The channels of this version: `system.status`, `monitor.snapshot`, `pipelines.state` and
-    /// `sdr.devices`.
+    /// The channels of this version: `system.status`, `monitor.snapshot`, `pipelines.state`,
+    /// `sdr.devices` and `spectrum.frames`.
     #[must_use]
     pub fn standard() -> Self {
         Self {
@@ -102,6 +123,7 @@ impl ChannelRegistry {
                 ChannelSpec::new(MONITOR_CHANNEL, DropPolicy::Latest),
                 ChannelSpec::new(PIPELINES_CHANNEL, DropPolicy::Latest),
                 ChannelSpec::new(SDR_DEVICES_CHANNEL, DropPolicy::Latest),
+                ChannelSpec::binary(SPECTRUM_CHANNEL, DropPolicy::Latest),
             ],
         }
     }
@@ -178,9 +200,14 @@ mod tests {
     }
 
     #[test]
-    fn the_standard_registry_offers_the_system_status_monitor_pipeline_and_device_channels() {
+    fn the_standard_registry_offers_the_system_status_monitor_pipeline_device_and_spectrum_channels()
+     {
         let registry = ChannelRegistry::standard();
-        assert_eq!(registry.channels().len(), 4);
+        assert_eq!(registry.channels().len(), 5);
+        let spectrum = registry.get(SPECTRUM_CHANNEL).unwrap();
+        assert!(spectrum.is_binary());
+        assert_eq!(spectrum.policy(), DropPolicy::Latest);
+        assert!(!registry.get(SDR_DEVICES_CHANNEL).unwrap().is_binary());
         assert!(registry.get(PIPELINES_CHANNEL).is_some());
         assert_eq!(
             registry.get(SDR_DEVICES_CHANNEL).unwrap().policy(),
@@ -202,7 +229,7 @@ mod tests {
             .with_channel("test.log", DropPolicy::DropOldest)
             .with_channel("test.log", DropPolicy::Latest)
             .with_channel("Bad Name", DropPolicy::Latest);
-        assert_eq!(registry.channels().len(), 5);
+        assert_eq!(registry.channels().len(), 6);
         assert_eq!(
             registry.get("test.log").unwrap().policy(),
             DropPolicy::DropOldest

@@ -13,6 +13,7 @@ mod hub;
 mod monitor;
 mod protocol;
 mod queue;
+mod spectrum;
 mod stats;
 mod status;
 
@@ -28,13 +29,18 @@ use crate::system::ApiContext;
 
 pub use channels::{
     ChannelRegistry, ChannelSpec, DropPolicy, MONITOR_CHANNEL, PIPELINES_CHANNEL,
-    SDR_DEVICES_CHANNEL, SYSTEM_STATUS_CHANNEL, is_valid_channel_name,
+    SDR_DEVICES_CHANNEL, SPECTRUM_CHANNEL, SYSTEM_STATUS_CHANNEL, is_valid_channel_name,
 };
 pub use hub::Hub;
 pub(crate) use monitor::publish_monitor;
 pub use protocol::{
     ClientMessage, FieldProblem, MAX_ID_CHARS, Rejected, WS_ERROR_CODES, WsError,
     parse_client_message,
+};
+pub use spectrum::{
+    BINARY_FORMAT_VERSION, BINARY_HEADER_LEN, BinaryHeader, DEFAULT_WIDTH, DecodedSpectrum,
+    FLAG_DISCONTINUITY, FrameError, MAX_WIDTH, MIN_WIDTH, SPECTRUM_FRAME_KIND, SPECTRUM_HEADER_LEN,
+    SpectrumParams, SpectrumStats, decode_message, encode_payload, parse_params, stride_for,
 };
 pub use stats::WsStats;
 pub(crate) use status::publish_system_status;

@@ -98,6 +98,29 @@ pub enum WsError {
     MessageTooBig,
     /// Too many invalid messages; the connection is closing.
     TooManyViolations,
+    /// A valid subscription the server cannot honor now, for a reason of another module (the
+    /// device is not connected, the spectrum limit is reached, a parameter is outside the
+    /// profile). Carries the error of that module as it would be in the REST API.
+    Refused {
+        /// Stable code of the error.
+        code: &'static str,
+        /// Class of the error.
+        class: ErrorClass,
+        /// Safe text of the error.
+        message: String,
+    },
+}
+
+impl WsError {
+    /// The refusal of a subscription for the reason of a module's error.
+    #[must_use]
+    pub fn refused(error: &swr_core::Error) -> Self {
+        Self::Refused {
+            code: error.code(),
+            class: error.class(),
+            message: error.message().to_owned(),
+        }
+    }
 }
 
 /// Error codes of the WebSocket protocol, all in `ERROR_CODES`.
@@ -129,6 +152,7 @@ impl WsError {
             Self::NotSubscribed => "api.ws_not_subscribed",
             Self::MessageTooBig => "api.ws_message_too_big",
             Self::TooManyViolations => "api.ws_too_many_violations",
+            Self::Refused { code, .. } => code,
         }
     }
 
@@ -144,6 +168,7 @@ impl WsError {
             Self::SubscriptionLimit | Self::MessageTooBig | Self::TooManyViolations => {
                 ErrorClass::ResourceLimitExceeded
             }
+            Self::Refused { class, .. } => *class,
         }
     }
 
@@ -160,7 +185,7 @@ impl WsError {
         )
     }
 
-    fn message(&self) -> &'static str {
+    fn message(&self) -> &str {
         match self {
             Self::MalformedMessage(_) => "The message is not a valid request.",
             Self::UnknownType => "The message type is not known.",
@@ -173,6 +198,7 @@ impl WsError {
             Self::NotSubscribed => "The client is not subscribed to this channel.",
             Self::MessageTooBig => "The message is larger than the allowed size.",
             Self::TooManyViolations => "Too many invalid messages; the connection is closing.",
+            Self::Refused { message, .. } => message,
         }
     }
 
@@ -275,11 +301,14 @@ pub fn parse_client_message(bytes: &[u8], max_bytes: usize) -> Result<ClientMess
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Reply<'a> {
     #[serde(rename = "type")]
     kind: &'static str,
     id: &'a str,
     channel: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    binary_id: Option<u16>,
 }
 
 fn render<T: Serialize>(value: &T) -> String {
@@ -295,6 +324,19 @@ pub fn render_subscribed(id: &str, channel: &str) -> String {
         kind: "subscribed",
         id,
         channel,
+        binary_id: None,
+    })
+}
+
+/// The `subscribed` message of a binary channel: it carries the `binaryId` the channel's binary
+/// frames are tagged with on this connection.
+#[must_use]
+pub fn render_subscribed_binary(id: &str, channel: &str, binary_id: u16) -> String {
+    render(&Reply {
+        kind: "subscribed",
+        id,
+        channel,
+        binary_id: Some(binary_id),
     })
 }
 
@@ -305,6 +347,7 @@ pub fn render_unsubscribed(id: &str, channel: &str) -> String {
         kind: "unsubscribed",
         id,
         channel,
+        binary_id: None,
     })
 }
 
@@ -342,7 +385,7 @@ struct ErrorMessage<'a> {
 struct ErrorObject<'a> {
     code: &'static str,
     class: &'static str,
-    message: &'static str,
+    message: &'a str,
     request_id: &'a str,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     fields: Vec<FieldObject>,

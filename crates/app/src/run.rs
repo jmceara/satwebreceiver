@@ -39,6 +39,7 @@ use crate::lifecycle::{Lifecycle, StopOutcome};
 use crate::modules;
 use crate::recording::RecordingService;
 use crate::signals::Terminator;
+use crate::spectrum::SpectrumService;
 use crate::storage_log::StorageLog;
 use crate::thread_log::ThreadLog;
 
@@ -538,6 +539,7 @@ fn build_runtime(platform: &Platform) -> std::io::Result<tokio::runtime::Runtime
 }
 
 /// Services in startup order. Each module task adds its service here.
+#[allow(clippy::too_many_lines)] // the composition root lists every service in start order
 fn services(
     paths: &Paths,
     plan: ListenPlan,
@@ -567,6 +569,7 @@ fn services(
     // events reach the log; the acquisition blocks and pool are sized by the profile.
     let threads = ThreadManager::new();
     let recording_threads = threads.clone();
+    let spectrum_threads = threads.clone();
     let pipeline_threads = threads.clone();
     let product_threads = threads.clone();
     let thread_log = ThreadLog::new(
@@ -591,6 +594,13 @@ fn services(
         &connections,
         platform.profile().count(Parameter::ProcessingQueueCapacity),
         recording_threads,
+    );
+    // Spectrum (task 048): a tap per watched device, started by the first client of the
+    // `spectrum.frames` channel and stopped with the last; stopped before the devices are released.
+    let spectrum = crate::spectrum::spectrum(
+        &connections,
+        swr_dsp::fft::FftLimits::from_profile(platform.profile()),
+        spectrum_threads,
     );
     // Processing metrics of the reception path (task 066), read on the monitoring side.
     if let Err(error) = monitor.register(Box::new(crate::reception_metrics::ReceptionSource::new(
@@ -646,6 +656,7 @@ fn services(
         Box::new(crate::pipelines::PipelineService::new(pipelines)) as Box<dyn Service>,
         Box::new(ConnectionService::new(connections.clone())),
         Box::new(recording_service),
+        Box::new(SpectrumService::new(spectrum.clone())),
         Box::new(AutostartService::new(instances.clone(), configuration)),
         api_server(
             plan,
@@ -656,6 +667,7 @@ fn services(
             configuration,
             ApiResources {
                 recordings,
+                spectrum,
                 plugins,
                 instances,
                 satellites,
@@ -763,6 +775,8 @@ fn product_store(
 struct ApiResources {
     /// The IQ recordings (task 064).
     recordings: swr_dsp::recording::Recordings,
+    /// The spectrum service (task 048).
+    spectrum: swr_dsp::spectrum::Spectrum,
     /// The internal plugins (task 164).
     plugins: Arc<swr_plugin::PluginRegistry>,
     /// The pipeline instances (task 074).
@@ -898,6 +912,7 @@ fn api_server(
     )
     .with_monitor(monitor)
     .with_recordings(resources.recordings)
+    .with_spectrum(resources.spectrum)
     // No service manager is integrated yet (packaging, milestone 10), so no restart control:
     // the restart resource answers `unsupported` and the interface says so.
     .with_config(ConfigServices::new(Arc::clone(configuration), None))

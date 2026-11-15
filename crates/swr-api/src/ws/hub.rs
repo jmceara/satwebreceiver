@@ -12,14 +12,19 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use swr_core::{ChannelEvent, EventBus, ShutdownSignal, Subscription};
+use serde_json::{Map, Value};
+use swr_core::{ChannelEvent, DegradationState, EventBus, Priority, ShutdownSignal, Subscription};
+use swr_dsp::spectrum::Spectrum;
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
 use crate::limits::WsLimits;
-use crate::ws::channels::{ChannelRegistry, DropPolicy};
-use crate::ws::protocol::WsError;
+use crate::ws::channels::{ChannelRegistry, DropPolicy, SPECTRUM_CHANNEL};
+use crate::ws::protocol::{FieldProblem, WsError};
 use crate::ws::queue::ClientQueue;
+use crate::ws::spectrum::{
+    FRAME_QUEUE, Route, SpectrumRoutes, SpectrumStats, parse_params, refusal,
+};
 use crate::ws::stats::{DropReason, WsCounters, WsStats};
 
 /// Why a connection was not admitted.
@@ -47,6 +52,8 @@ struct Inner {
     state: Mutex<State>,
     next_client: AtomicU64,
     shutdown: OnceLock<ShutdownSignal>,
+    /// The spectrum channel's routes, once the spectrum service is attached (task 048).
+    spectrum: OnceLock<SpectrumRoutes>,
 }
 
 #[derive(Default)]
@@ -59,6 +66,8 @@ struct State {
 struct ClientEntry {
     queue: Arc<ClientQueue>,
     subscriptions: HashSet<Arc<str>>,
+    /// The `binaryId` of the next binary channel the client subscribes to.
+    next_binary_id: u16,
 }
 
 impl Hub {
@@ -78,8 +87,61 @@ impl Hub {
                 state: Mutex::new(State::default()),
                 next_client: AtomicU64::new(1),
                 shutdown: OnceLock::new(),
+                spectrum: OnceLock::new(),
             }),
         }
+    }
+
+    /// Serves the spectrum channel from `service`: the clients that subscribe to it hold a lease
+    /// on the tap of their device and receive its frames ([`Hub::start_spectrum`] forwards
+    /// them). Without it a subscription is refused as not implemented. Attached once.
+    pub fn attach_spectrum(&self, service: Spectrum) {
+        let _ = self.inner.spectrum.set(SpectrumRoutes::new(service));
+    }
+
+    /// Starts forwarding the spectrum frames to the clients until `shutdown` is triggered; the
+    /// rate of every client follows the treatment `degradation` gives to secondary visuals.
+    /// `None` when no spectrum service is attached.
+    #[must_use]
+    pub fn start_spectrum(
+        &self,
+        runtime: &Handle,
+        shutdown: &ShutdownSignal,
+        degradation: DegradationState,
+    ) -> Option<JoinHandle<()>> {
+        let routes = self.inner.spectrum.get()?.clone();
+        let frames = routes.service().subscribe(FRAME_QUEUE);
+        let shutdown = shutdown.clone();
+        Some(runtime.spawn(async move {
+            loop {
+                tokio::select! {
+                    biased;
+                    () = shutdown.wait() => break,
+                    delivery = frames.recv() => {
+                        let Some(delivery) = delivery else { break };
+                        if delivery.dropped > 0 {
+                            routes.count_lost(delivery.dropped);
+                        }
+                        routes.dispatch(
+                            &delivery.event,
+                            degradation.treatment(Priority::SecondaryVisuals),
+                        );
+                    }
+                }
+            }
+        }))
+    }
+
+    /// The counters of the spectrum channel; `None` without a spectrum service.
+    #[must_use]
+    pub fn spectrum_stats(&self) -> Option<SpectrumStats> {
+        self.inner.spectrum.get().map(SpectrumRoutes::stats)
+    }
+
+    /// Clients subscribed to the spectrum channel now.
+    #[must_use]
+    pub fn spectrum_clients(&self) -> usize {
+        self.inner.spectrum.get().map_or(0, SpectrumRoutes::len)
     }
 
     /// Starts forwarding events on `runtime` until `shutdown` is triggered. Clients also close
@@ -167,6 +229,7 @@ impl Hub {
             ClientEntry {
                 queue: Arc::clone(&queue),
                 subscriptions: HashSet::new(),
+                next_binary_id: 1,
             },
         );
         drop(state);
@@ -242,6 +305,12 @@ impl Client {
     pub(crate) fn subscribe(&self, channel: &str) -> Result<(), WsError> {
         let hub = &self.hub;
         let spec = hub.registry.get(channel).ok_or(WsError::UnknownChannel)?;
+        if spec.is_binary() {
+            // A binary channel is subscribed with its parameters ([`Client::subscribe_spectrum`]).
+            return Err(WsError::MalformedMessage(vec![FieldProblem::required(
+                "params",
+            )]));
+        }
         let mut state = hub.lock();
         let snapshot = (spec.policy() == DropPolicy::Latest)
             .then(|| state.snapshots.get(channel).cloned())
@@ -266,6 +335,77 @@ impl Client {
         Ok(())
     }
 
+    /// Subscribes to the spectrum channel: takes a lease on the tap of the device (which may wait
+    /// for the device's worker, so it runs in the blocking pool), registers the route of the
+    /// client and returns the `binaryId` of its frames.
+    pub(crate) async fn subscribe_spectrum(
+        &self,
+        params: Option<&Map<String, Value>>,
+    ) -> Result<u16, WsError> {
+        let hub = &self.hub;
+        let routes = hub.spectrum.get().ok_or_else(|| {
+            WsError::refused(&swr_core::Error::from(
+                crate::error::ApiError::NotImplemented,
+            ))
+        })?;
+        let spec = hub
+            .registry
+            .get(SPECTRUM_CHANNEL)
+            .ok_or(WsError::UnknownChannel)?;
+        {
+            let state = hub.lock();
+            let entry = state.clients.get(&self.id).ok_or(WsError::NotSubscribed)?;
+            if entry.subscriptions.contains(SPECTRUM_CHANNEL) {
+                return Err(WsError::AlreadySubscribed);
+            }
+            if entry.subscriptions.len() >= hub.limits.max_subscriptions {
+                return Err(WsError::SubscriptionLimit);
+            }
+        }
+        let params = parse_params(params)?;
+        let limits = routes.service().limits();
+        if let Some(fps) = params.max_fps
+            && fps > limits.max_frames_per_second
+        {
+            return Err(WsError::refused(&swr_core::Error::from(
+                swr_dsp::DspError::FftRateNotAllowed {
+                    frames_per_second: fps,
+                    max: limits.max_frames_per_second,
+                },
+            )));
+        }
+        let service = routes.service().clone();
+        let device = params.device.clone();
+        let lease = tokio::task::spawn_blocking(move || service.acquire(&device))
+            .await
+            .map_err(|_| {
+                WsError::refused(&swr_core::Error::from(crate::error::ApiError::Internal))
+            })?
+            .map_err(refusal)?;
+        let mut state = hub.lock();
+        let entry = state
+            .clients
+            .get_mut(&self.id)
+            .ok_or(WsError::NotSubscribed)?;
+        if entry.subscriptions.contains(SPECTRUM_CHANNEL) {
+            return Err(WsError::AlreadySubscribed);
+        }
+        let binary_id = entry.next_binary_id;
+        entry.next_binary_id = entry.next_binary_id.wrapping_add(1).max(1);
+        entry.subscriptions.insert(Arc::clone(spec.name()));
+        entry.queue.add_binary_channel(spec.name(), binary_id);
+        routes.add(
+            self.id,
+            Route::new(
+                Arc::clone(&entry.queue),
+                Arc::clone(spec.name()),
+                &params,
+                lease,
+            ),
+        );
+        Ok(binary_id)
+    }
+
     /// Unsubscribes from a channel; what was queued for it is discarded.
     pub(crate) fn unsubscribe(&self, channel: &str) -> Result<(), WsError> {
         let mut state = self.hub.lock();
@@ -277,6 +417,12 @@ impl Client {
             return Err(WsError::NotSubscribed);
         }
         entry.queue.remove_channel(channel);
+        drop(state);
+        if channel == SPECTRUM_CHANNEL
+            && let Some(routes) = self.hub.spectrum.get()
+        {
+            routes.remove(self.id);
+        }
         Ok(())
     }
 
@@ -292,8 +438,12 @@ impl Client {
 
 impl Drop for Client {
     fn drop(&mut self) {
-        // The entry owns the subscriptions; removing it releases them and the queue.
+        // The entry owns the subscriptions; removing it releases them and the queue. The route of
+        // the spectrum channel, with its lease on the tap, goes with it.
         let removed = self.hub.lock().clients.remove(&self.id).is_some();
+        if let Some(routes) = self.hub.spectrum.get() {
+            routes.remove(self.id);
+        }
         if removed {
             self.hub.counters.clients.fetch_sub(1, Ordering::Relaxed);
         }

@@ -8,7 +8,7 @@ knows HTTP. General format of the API: [api-conventions.md](../architecture/api-
 Serves the REST API and the web interface over HTTP, enforces the request limits and the network
 rules of [network-security.md](../security/network-security.md), and maps the errors of the modules to
 the error format of the conventions. It also serves the WebSocket endpoint, with its channels, its
-per-client queues and its limits (task 025).
+per-client queues and its limits (task 025), and the spectrum of a device (task 048).
 
 ## Layer and allowed dependencies
 
@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204). Not delivered: authentication (116–118, 120), REST security
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the spectrum resources and the binary `spectrum.frames` channel (task 048). Not delivered: authentication (116–118, 120), REST security
 hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
 
 ## Server
@@ -284,6 +284,88 @@ message on subscription; published after each change of the device list, of the 
 that owns one, at most once per interface update interval. The whole list is authoritative: a client that missed a
 message still has the right list.
 
+### Spectrum
+
+Task 048. The spectrum of a device: its configuration over REST and its frames over the binary channel
+`spectrum.frames`. Source: the spectrum service of [swr-dsp.md](swr-dsp.md#spectrum-service), given to the
+context with `ApiContext::with_spectrum(spectrum)`; without it the resources answer `501 api.not_implemented`
+and a subscription to the channel is refused with the same error. The device must be **connected** (by a
+reception pipeline or, later, the device control of task 159): subscribing to the channel of a device that is
+not connected is refused with `device.not_connected`; the spectrum starts the device's stream when nobody has
+(the same way as the IQ recorder) and never stops it.
+
+| Resource | Answer |
+|---|---|
+| `GET /api/v1/sdr/devices/{id}/spectrum` | `device`; `config` (`fftSize`, `window`, `framesPerSecond`: the default, 2 048 bins, `hann`, 15 per second within the platform profile, until changed); `limits` (`fftSizeMin`, `fftSizeMax` and `maxFramesPerSecond` from the profile, `windows`, `widthMin`, `widthMax`, `widthDefault` of the channel); `format` (`version` of the binary format, `floorDb`, `stepDb` of the quantization); `status` of the tap (`running`, `consumers`, `sampleRateHz`, `centerFrequencyHz`, `framesPublished`, `blocksLost`, `discontinuities`). `404 device.not_listed` for a device that is neither detected nor configured |
+| `PUT /api/v1/sdr/devices/{id}/spectrum` | Body `{"fftSize"?, "window"?, "framesPerSecond"?}`: the fields to change (unknown fields refused); answers like `GET`. `429 dsp.fft_size_not_allowed` (not a power of two in [16, `fftSize` of the profile]) and `429 dsp.fft_rate_not_allowed` (0 or above the profile's `fftMaxFramesPerSecond`) are the class of a limit of the platform profile; an unknown `window` or a value of the wrong type is `400 api.malformed_body`. A refused change keeps the configuration; an accepted one is applied to a running tap at its next block (the first frame after it is flagged as a break). Held in memory: not persisted |
+
+**Channel `spectrum.frames`.** One channel for every device (the device is a parameter): the identifier of a
+device holds `:` and capital letters, which a channel segment cannot, so the `spectrum.<deviceId>` of the
+conventions became `spectrum.frames` with `params.device`. A binary channel (it answers `subscribed` with a
+`binaryId`), drop policy `Latest` (latest frame wins), no snapshot. A client has **one** subscription; to change
+its parameters it unsubscribes and subscribes again.
+
+| `params` | Meaning |
+|---|---|
+| `device` (required) | Identifier of the device, as in the resources |
+| `width` | Bins the client wants, 16 to 8 192, default 1 024. Each frame is reduced to it by taking the maximum of the FFT bins that share an output bin ([swr-dsp.md](swr-dsp.md#spectrum-service)); a client that asks for more bins than the FFT has gets the FFT's bins, never interpolated ones |
+| `maxFps` | Most frames per second the client wants, a whole number from 1 to the profile's `fftMaxFramesPerSecond` (above it: `dsp.fft_rate_not_allowed`). Default: every frame the spectrum computes |
+
+Refusals (an `error` message with the `id` of the request, the connection stays open): the parameters that are
+missing or not valid are `api.ws_malformed_message` with `fields` `params.device`, `params.width`,
+`params.maxFps`; `maxFps` above the profile `dsp.fft_rate_not_allowed`; the device's own error
+(`device.not_connected`, `device.subscriber_limit`, …); `dsp.spectrum_limit` (four devices already have a tap);
+`api.ws_already_subscribed`; `api.not_implemented`.
+
+**Delivery.** The tap computes one frame per FFT and publishes it once; the forwarder of the API gives it to each
+subscribed client of its device:
+
+1. **Rate gate per client.** A frame is not sent when less than 0.9 intervals of `maxFps` have passed since the
+   last one sent to that client (a tenth of tolerance for jitter), so the rate is *at most* `maxFps`.
+2. **Degradation.** The treatment the load gives to secondary visuals ([data-flow.md](../architecture/data-flow.md#consumer-classes))
+   sets a stride over the frames that passed the gate: every frame at `full`, every second at `reduced`, every
+   fourth at `minimal`. This is on top of the tap's own thinning (one block in 2 or 4 reaches the tap), so the
+   rate falls first and the acquisition is untouched. A break flagged on a frame that is not sent reaches the
+   client on the next frame it gets.
+3. **Resolution per width.** The frame reduced to a width is shared by the clients that asked for that width
+   (one reduction and one buffer, `Arc`), so the cost does not grow with the number of clients of the same screen.
+4. **Latest frame wins.** The message goes to the one slot the client has for the channel and replaces the frame
+   it has not read: a client that does not read holds one frame, whatever the rate, and is told how many it lost
+   (`dropped` in the header). The server's memory does not grow with a slow client; the connection is closed by the
+   write timeout like any other.
+
+The forwarder reads the frames from a bounded queue of 8; a frame it cannot take in time is lost and counted
+(`frames_lost`). Counters (`Hub::spectrum_stats`): `frames_received`, `frames_sent`, `frames_rate_limited`,
+`frames_degraded`, `frames_lost`. Taking a lease on the tap may wait for the device's worker, so it runs in the
+blocking pool. The tap stops when the last client unsubscribes or disconnects; when the device is released the
+frames simply stop (the client sees the state in `sdr.devices` and subscribes again).
+
+#### Spectrum frames
+
+Binary message, little-endian, version 1. The header of every binary frame
+([api-conventions.md](../architecture/api-conventions.md#binary-frames)), 20 bytes, with kind `1` (spectrum frame)
+and `time` the moment the frame was queued, then the payload:
+
+| Offset | Size | Field |
+|---|---|---|
+| 20 | 8 | `f64` center frequency of the device, hertz |
+| 28 | 8 | `f64` span, hertz: the sample rate; the bins cover the center ± span/2 |
+| 36 | 8 | `u64` capture time of the frame, microseconds since the Unix epoch |
+| 44 | 8 | `u64` frame sequence of the spectrum since its tap started; it counts the frames the tap computed, so a gap is a frame this client was not sent (rate gate, degradation, replacement) |
+| 52 | 4 | `u32` bin count of this frame (the bytes that follow the header) |
+| 56 | 4 | `u32` bins of the FFT the frame was reduced from |
+| 60 | 4 | `f32` level of the value 0, dBFS (`floorDb`, −120) |
+| 64 | 4 | `f32` dB per step (`stepDb`, 0.5) |
+| 68 | 1 | `u8` flags: bit 0 = discontinuity (samples were lost, the device was retuned, or the FFT was reconfigured just before this frame, or before one that was not sent) |
+| 69 | 3 | reserved, zero |
+| 72 | bin count | one `u8` per bin, ascending frequency: `dBFS = floorDb + value · stepDb` |
+
+A message is `72 + bin count` bytes (1 096 for the default width). Bin `i` of `N` source bins is at
+`center + (i − N/2) · span / N` hertz (DC at `N/2`); an output bin of a reduced frame `j` of `W` covers the source
+bins `⌊j·N/W⌋ … ⌊(j+1)·N/W⌋`. A reader refuses a version it does not know and a length that does not match the bin
+count. `swr_api::decode_message` is the reference reader used by the tests; `encode_payload` writes the payload.
+The format is versioned by the first byte: a change that is not additive raises it.
+
 ### Recordings
 
 IQ recordings (task 064, [swr-dsp](swr-dsp.md#iq-recording)); `501 api.not_implemented` until the
@@ -395,13 +477,14 @@ JSON text frames, an object with `type`. Client to server: `subscribe` and `unsu
 
 - `id` is a text of 1 to 64 characters without control characters; the answer repeats it. Unknown
   fields in a request are ignored.
-- `params` must be an object when present. No channel of this version takes parameters, so a non-empty
-  `params` is refused as an invalid field.
+- `params` must be an object when present. Only the [spectrum channel](#spectrum) takes parameters; for every other
+  channel a non-empty `params` is refused as an invalid field.
 - Every valid request gets exactly one answer: `subscribed`/`unsubscribed`, or `error` with the same
   `id`. An `error` for a message with no usable `id` carries `"id": null`. The `error` object is the
   one of the REST API (`code`, `class`, `message`, `requestId`, `fields` for invalid fields);
   `requestId` is the request identifier of the handshake of the connection, which is also in the log.
-- Binary frames from the client are refused with `api.ws_binary_not_supported`.
+- Binary frames from the client are refused with `api.ws_binary_not_supported`. A channel of binary frames answers
+  `subscribed` with `binaryId`, the number its frames carry on this connection ([Spectrum frames](#spectrum-frames)).
 - Samples: `tests/data/api/ws-*.json`, verified by the backend and read by the frontend tests.
 
 ### Channels
@@ -415,6 +498,7 @@ refused (`api.ws_unknown_channel`). Channel names are a stable contract.
 | `monitor.snapshot` | The monitoring snapshot ([Monitoring](#monitoring)) | After each sample of the monitor, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `pipelines.state` | The pipeline instances ([Pipelines](#pipelines)) | After each change of an instance and each state transition, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `sdr.devices` | `{"event": "devicesChanged", "detected", "removed", ...}` and the device list ([SDR devices](#sdr-devices)) | After each change of the list, of a device state or of the owning pipeline, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
+| `spectrum.frames` | Binary spectrum frames of one device, at the width and rate the client asked for ([Spectrum](#spectrum)) | At most the rate of the device's spectrum (`fftMaxFramesPerSecond` or less), lowered by `maxFps` and by degradation | `Latest` (latest frame wins), no snapshot, binary |
 | `system.status` | `{"state": {"state", "reason", "since"}, "uptimeSeconds"}`: the standard state of the system (the same object as `state` of `GET /api/v1/system/info`) and the uptime, from the same source | On every change of the state (at most one per `interfaceUpdateIntervalMs` of the profile, 250 ms or more, so at most 4 per second) and every 5 s otherwise (`status_interval`) | `Latest`, snapshot on subscription |
 
 Measured values only: no demonstration or random data.
@@ -552,6 +636,7 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `api.ws_message_too_big` | `resource_limit_exceeded` | — | Incoming message over the limit (the connection closes with 1009) |
 | `api.ws_too_many_violations` | `resource_limit_exceeded` | — | Repeated invalid messages (the connection closes with 1008) |
 | `api.ws_field_required`, `api.ws_field_invalid` | — | — | Codes of the field problems in `fields` of `api.ws_malformed_message` |
+| `dsp.fft_size_not_allowed`, `dsp.fft_rate_not_allowed`, `dsp.spectrum_limit`, `dsp.spectrum_unavailable` | `resource_limit_exceeded` (the first three), `temporarily_unavailable` | 429, 503 | Codes of the spectrum resources and channel, owned by `swr-dsp`; the first two also answer a subscription with `maxFps` above the profile |
 | `satellite.unknown_profile`, `satellite.invalid_identifier` | `not_found`, `invalid_input` | 404, 400 | Codes of the satellite resources, owned by `swr-satellite` |
 | `plugin.unknown_plugin`, `plugin.invalid_identifier` | `not_found`, `invalid_input` | 404, 400 | Codes of the plugin resources, owned by `swr-plugin` |
 | `device.not_listed`, `device.limit_reached`, `device.not_responding` and the `sdr.*` codes of the drivers | `not_found`, `conflict` and the class of each | 404, 409 and the class table | Codes of the SDR resources, owned by `swr-device` and `swr-sdr-hal` |
@@ -601,6 +686,7 @@ Codes without a status are sent in `error` messages of the WebSocket, not in HTT
   restart (the file is opened again); not implemented without a manager; secret masking; the restart
   unsupported, needing the confirmation and asking the platform.
 - **SDR devices** (`tests/sdr.rs`, simulated driver, no hardware): `501` without the services; a detected device free with the serial masked; a configured device that is not detected as `disconnected`; an owned device and a failed open with the driver's reason; capabilities `unknown` until read and never opening the device; the probe for the `Full` and `Minimal` profiles (different capabilities, Bias-T supported or not) releasing the device and then served as `lastKnown`; an open device answering `live` and never probed; `404` for an unknown or malformed identifier; the last known capabilities of an absent device; a probe with no place free refused; a rescan that finds a plugged device and forgets a removed one; the rate limit with `Retry-After`; concurrent rescans one at a time; ten rescans during a stream with no sample lost and no discontinuity; the `sdr.devices` channel on plug, removal and state changes over a real WebSocket. Units in `src/sdr/` (serial masking, owner, rescan guard).
+- **Spectrum** (`tests/spectrum.rs`, simulated driver with a tone, real WebSocket; `src/ws/spectrum/tests.rs`, frames injected into the service): `501` without the service; the configuration read, changed partially and refused outside the profile (size, rate, window, types, unknown fields) with nothing kept, per device, `404` for an unknown device; a client receiving frames of the connected simulated device at the configured 20 per second for two seconds, reduced to its 256 bins, with the tone at its bin 40 dB over the floor, header fields and consecutive `seq`; a second client with another width and `maxFps` served from the same tap; the FFT changed over REST reaching the running tap with a flagged frame; unsubscribing and closing releasing the tap; a client that does not read leaving the acquisition at full rate with no sample lost and the reading client at its rate; `device.not_connected`, the parameter refusals and a second subscription refused with the connection kept. Units: parameters (defaults, bounds, every field named); the frame format round trip, damaged and truncated messages, the sequence wrapping and the loss saturating; peaks kept at every width; one payload shared per width and device filtering; the per-client rate gate, the stride of each treatment (80, 40, 20 of 80) and the forwarder following a controller from `normal` to `elevated` to `high`; a stalled client holding one frame with the newest winning and the loss reported; a break carried to the next frame sent; the subscription rules and the release of the tap on unsubscribe and on drop.
 - **Parser fuzzing** (`tests/parser_fuzz.rs`): 60 000 random and mutated inputs and hostile structures
   from a fixed seed in the normal test run, plus the libFuzzer target
   `fuzz/fuzz_targets/ws_client_message.rs` ([testing.md](../development/testing.md#rust-test-conventions)).

@@ -12,6 +12,7 @@
 mod body;
 mod publish;
 mod rescan;
+mod spectrum;
 
 use std::time::{Duration, SystemTime};
 
@@ -29,6 +30,8 @@ use body::{CapabilitiesAnswer, ListBody, ListSources, Source, list_body};
 pub(crate) use publish::publish;
 pub use rescan::DEFAULT_MIN_RESCAN_INTERVAL;
 use rescan::RescanGuard;
+pub use spectrum::SDR_SPECTRUM_PATH;
+pub(crate) use spectrum::{get as spectrum_get, put as spectrum_put};
 
 /// Path of the device list.
 pub const SDR_DEVICES_PATH: &str = "/api/v1/sdr/devices";

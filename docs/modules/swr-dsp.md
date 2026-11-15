@@ -20,8 +20,9 @@ Layer 2. Depends on `swr-core`, the workspace `thiserror` and `rustfft` (task 04
 
 `Not Implemented` (module descriptor): format conversion (task 057), the [FFT engine](#fft-engine)
 (task 047), [frequency correction](#frequency-correction) (task 061), [filtering](#filtering) (task
-062) and [resampling](#resampling) (task 063) exist, but nothing runs them in the application yet
-(the spectrum tap and its API are task 048, the pipeline stages tasks 067–070). [DC offset
+062) and [resampling](#resampling) (task 063) exist, but nothing runs them in a pipeline yet
+(the pipeline stages are tasks 067–070); the [spectrum service](#spectrum-service) (task 048) runs the FFT engine
+on the acquisition stream of a watched device. [DC offset
 removal](#dc-offset-removal) (task 163) and the [demodulation](#demodulation) blocks (task 078) exist too. [IQ recording](#iq-recording) (task 064) runs in
 the application: started through the API or at startup, written by its own thread.
 
@@ -113,6 +114,49 @@ AVX2, Rust 1.99.1, 2026-11-12), time per spectrum including window, FFT, power a
 A 10 MS/s stream in 65 536-sample blocks, 65 536 bins at 30 spectra per second, costs 2.1 % of one
 core (2.1 ns per input sample), dominated by the 30 spectra. Not yet measured on ARM64 (Phase 13);
 the Raspberry Pi 3 profile limits the engine to 4 096 bins at 10 spectra per second.
+
+## Spectrum service
+
+Task 048. `src/spectrum/` (`mod.rs` service, `tap.rs` tap thread, `frame.rs` frame and reduction), public
+module `swr_dsp::spectrum`. A tap on the acquisition stream of a device that runs the [FFT engine](#fft-engine)
+and publishes compact quantized frames, **one computation shared by every consumer**. The service knows no
+device and no transport: the composition root injects how to open a subscription
+(`crates/app/src/spectrum.rs`), and the WebSocket channel of `swr-api`
+([swr-api.md](swr-api.md#spectrum)) is the consumer.
+
+| Item | Description |
+|---|---|
+| `Spectrum::new(source, FftLimits, ThreadManager)` | The service. `SpectrumSource` opens a `spectrum` subscription to a device (class `spectrum`, `DropOldest`, 4 blocks) and starts its stream when it is not running; tap threads are created by the `ThreadManager` (role `low_priority`, `swr-spec-<n>`). Cloning shares it |
+| `acquire(device) -> SpectrumLease` | Takes a lease on the tap of a device, starting the tap with the first one (it may wait for the device's worker: call it from a thread that may block). The tap runs while a lease exists; dropping the last one asks the thread to stop (it never waits) and the thread releases its subscription within 50 ms |
+| `subscribe(capacity)` | The frames of every device, on a bounded lossy event bus: a consumer that falls behind loses frames of its own queue (`dropped_total`), never the tap's time |
+| `config(device)` / `configure(device, SpectrumConfig)` | `SpectrumConfig { fft_size, window, frames_per_second }`, validated by the FFT engine's rules against `FftLimits::from_profile` (`dsp.fft_size_not_allowed`, `dsp.fft_rate_not_allowed`). Default 2 048 bins, Hann, 15 frames per second, reduced to the limits of a low profile. A running tap applies the change at its next block (history cleared, so the first frame follows one FFT of samples later, flagged as a break). Memory only: not persisted. At most 64 devices hold a configuration |
+| `status(device) -> SpectrumStatus` | `running`, `consumers`, `sample_rate_hz`, `center_frequency_hz`, `frames_published`, `blocks_lost` (its own queue), `discontinuities` (reported by acquisition) |
+| `stop_all()` | Stops and joins every tap (application shutdown) |
+| `SpectrumFrame` | `device`, `sequence`, `time`, `instant`, `center_frequency_hz`, `span_hz` (the sample rate), `discontinuity`, `bins` (quantized, ascending frequency, DC-centered) |
+| `quantize_db`, `dequantize_db`, `reduce_max` | The quantization and the resolution reduction |
+
+- **The tap never disturbs acquisition.** It reads its own `spectrum` subscription, converts each block to `cf32`
+  into one reused buffer, feeds the engine (no allocation in `process`) and publishes. A tap that cannot keep
+  up loses blocks of its own queue, counted (`blocks_lost`, and `Received::lost` flags the gap); the acquisition
+  thread only offers a block to a bounded queue and goes on
+  ([data-flow.md](../architecture/data-flow.md#consumer-classes)). Under load the fan-out gives the tap one block
+  in 2 or 4 (`reduced`, `minimal`), so the work of the tap drops first; the per-client rate follows the same
+  levels in the API. The thread allocates one frame (the bins and the `Arc`) per published frame, outside the
+  acquisition path.
+- **Breaks.** A gap reported by acquisition (lost blocks, discontinuity flag), a retune (a different center
+  frequency) or a change of the sample rate resets the engine's history, so samples of different stretches never
+  share a spectrum, and the next frame carries `discontinuity`. A change of the sample rate rebuilds the engine
+  for the new rate.
+- **Quantization.** Linear in dB, one byte per bin: `dBFS = FLOOR_DB + value · STEP_DB`, `FLOOR_DB` = −120 and
+  `STEP_DB` = 0.5, so 0 is −120 dBFS, 240 is 0 dBFS (a full-scale complex tone) and 255 is +7.5 dBFS. Levels
+  outside the range clamp; the worst error inside it is a quarter of a dB. The scale travels in every frame header
+  of the binary format, so it can change without changing the layout.
+- **Reduction.** `reduce_max(source, out)` gives output bin `j` the maximum of the source bins
+  `⌊j·N/W⌋ … ⌊(j+1)·N/W⌋`: every source bin belongs to exactly one output bin, so a narrow carrier survives any
+  width (property tested at every position). The reduction is done per width in `swr-api`, not here.
+- **Lifecycle.** The tap ends by itself when its subscription closes (the device was released) and is replaced by
+  a new tap at the next `acquire`; a lease of an ended tap reports `is_live() == false`. At most four taps run
+  at once (`dsp.spectrum_limit`).
 
 ## Frequency correction
 
@@ -428,6 +472,8 @@ Error type `DspError` (`src/error.rs`), convertible into `swr_core::Error`; code
 | `dsp.recording_invalid_limit` | `invalid_input` | A limit outside its range |
 | `dsp.recording_io` | `internal` | The directory or a file could not be written (detail in the log only) |
 | `dsp.recording_stop_timeout` | `temporarily_unavailable` | `stop` asked the writer to end and it did not within `STOP_TIMEOUT` (10 s): a saturated or stalled machine. The writer finishes the files by itself; the recording is listed with its final state afterwards. No summary is invented (task 199) |
+| `dsp.spectrum_limit` | `resource_limit_exceeded` | Four spectrum taps run already, or 64 devices hold a spectrum configuration |
+| `dsp.spectrum_unavailable` | `temporarily_unavailable` | The thread of a spectrum tap could not be created (detail in the log only) |
 | `dsp.invalid_parameter` | `invalid_input` | A parameter of another block out of range (mixer sample rate or shift, DC blocker sample rate or time constant, PPM value, filter design values, taps count, decimation factor, resampler factors, ratio, rates, chain block size; demodulation blocks `loop`, `lock_detector`, `agc`, `costas`, `interpolator`, `symbol_sync`, `soft_quantizer`); carries the block and parameter names |
 
 ## Tests
@@ -440,6 +486,16 @@ signal for four offsets and three rate errors; one symbol per period; chain symb
 theory at 4 and 6 dB; theory helpers against reference values; soft-symbol scale, clipping and sign;
 refusals; property test of block-split independence); `tests/allocation.rs` (the demodulation blocks
 allocate nothing, resets included); `tests/protocol_independence.rs`.
+
+Spectrum service (task 048): `src/spectrum/frame.rs` (quantization linear, clamped and invertible within half a
+step; reduction keeping the maximum of each group, a copy at the same width, nothing written for a wider output,
+a single carrier kept at six positions and nine widths); `src/spectrum/tests.rs` (synthetic source, no device: a
+tone in its bin at 0 dBFS with the stream's center frequency and span, frame numbers consecutive and the first
+frame flagged; the tap starts with the first lease, is shared by the second and stops with the last, then starts
+anew; a device that cannot be opened reports its own error; configuration refused outside the profile and applied
+to a running tap with the new bin count and a flagged frame; defaults within a low profile; a consumer that never
+reads costs the tap nothing and its losses are counted; a block flagged by acquisition and a retune flag the next
+frame; at most four taps; `stop_all`; error codes).
 
 IQ recording (task 064): unit tests of the limits, identifiers, codes, datatypes, RFC 3339 times, the
 metadata fields and their bounds. `tests/recording.rs` (synthetic sources): bit-exact content and SHA-512

@@ -112,6 +112,12 @@ impl Service for ApiServer {
         // when the shutdown signal triggers, and so do the clients.
         let mut background = Vec::new();
         background.extend(self.context.hub().start(&runtime, &shutdown));
+        // The spectrum frames of the clients' devices, at the rate the load allows.
+        background.extend(self.context.hub().start_spectrum(
+            &runtime,
+            &shutdown,
+            self.context.monitor().degradation_state(),
+        ));
         background.push(runtime.spawn(crate::ws::publish_system_status(
             self.context.clone(),
             shutdown.clone(),

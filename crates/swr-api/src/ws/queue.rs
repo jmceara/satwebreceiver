@@ -8,6 +8,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::SystemTime;
 
 use swr_core::ChannelEvent;
 use tokio::sync::Notify;
@@ -15,14 +16,73 @@ use tokio::sync::Notify;
 use crate::ws::channels::DropPolicy;
 use crate::ws::stats::{DropReason, WsCounters};
 
+/// A binary message of a channel (task 048): the payload of a binary frame without its header.
+/// The payload is shared by every client that asked for the same resolution; the header, which is
+/// per client (`binaryId`, `seq`, `dropped`), is written when the frame is sent.
+#[derive(Debug, Clone)]
+pub(crate) struct BinaryEvent {
+    pub(crate) channel: Arc<str>,
+    pub(crate) time: SystemTime,
+    /// Payload kind of the binary frame header.
+    pub(crate) kind: u8,
+    pub(crate) payload: Arc<[u8]>,
+}
+
+/// What a client queue holds: a JSON event, whose text one rendering serves every client, or a
+/// binary event.
+#[derive(Debug, Clone)]
+pub(crate) enum Message {
+    Json(ChannelEvent),
+    Binary(BinaryEvent),
+}
+
+impl Message {
+    pub(crate) fn channel(&self) -> &str {
+        match self {
+            Self::Json(event) => event.channel(),
+            Self::Binary(event) => &event.channel,
+        }
+    }
+
+    pub(crate) fn channel_arc(&self) -> &Arc<str> {
+        match self {
+            Self::Json(event) => event.channel_arc(),
+            Self::Binary(event) => &event.channel,
+        }
+    }
+
+    /// The JSON text of a JSON event; empty for a binary one.
+    #[cfg(test)]
+    pub(crate) fn data(&self) -> &str {
+        match self {
+            Self::Json(event) => event.data(),
+            Self::Binary(_) => "",
+        }
+    }
+}
+
+impl From<ChannelEvent> for Message {
+    fn from(event: ChannelEvent) -> Self {
+        Self::Json(event)
+    }
+}
+
+impl From<BinaryEvent> for Message {
+    fn from(event: BinaryEvent) -> Self {
+        Self::Binary(event)
+    }
+}
+
 /// A message taken from the queue, ready to be written.
 #[derive(Debug)]
 pub(crate) struct Outgoing {
-    pub(crate) event: ChannelEvent,
+    pub(crate) event: Message,
     /// Messages of the channel sent on this connection, this one included.
     pub(crate) seq: u64,
     /// Updates of the channel lost since the previous message of the channel.
     pub(crate) dropped: u64,
+    /// The identifier of the channel in its binary frames, for a binary channel.
+    pub(crate) binary_id: Option<u16>,
 }
 
 #[derive(Debug)]
@@ -30,11 +90,12 @@ struct Account {
     channel: Arc<str>,
     seq: u64,
     dropped: u64,
+    binary_id: Option<u16>,
 }
 
 #[derive(Debug, Default)]
 struct State {
-    items: VecDeque<ChannelEvent>,
+    items: VecDeque<Message>,
     accounts: Vec<Account>,
 }
 
@@ -74,12 +135,22 @@ impl ClientQueue {
 
     /// Starts accounting for a channel the client subscribed to.
     pub(crate) fn add_channel(&self, channel: &Arc<str>) {
+        self.add_account(channel, None);
+    }
+
+    /// Starts accounting for a binary channel; its frames carry `binary_id`.
+    pub(crate) fn add_binary_channel(&self, channel: &Arc<str>, binary_id: u16) {
+        self.add_account(channel, Some(binary_id));
+    }
+
+    fn add_account(&self, channel: &Arc<str>, binary_id: Option<u16>) {
         let mut state = self.lock();
         if state.account(channel).is_none() {
             state.accounts.push(Account {
                 channel: Arc::clone(channel),
                 seq: 0,
                 dropped: 0,
+                binary_id,
             });
         }
     }
@@ -93,7 +164,8 @@ impl ClientQueue {
     }
 
     /// Queues an update for the client. Never blocks, never grows the queue past its capacity.
-    pub(crate) fn push(&self, policy: DropPolicy, event: ChannelEvent) {
+    pub(crate) fn push(&self, policy: DropPolicy, event: impl Into<Message>) {
+        let event = event.into();
         let mut state = self.lock();
         if state.account(event.channel()).is_none() {
             return;
@@ -150,6 +222,7 @@ impl ClientQueue {
                 return Some(Outgoing {
                     seq: account.seq,
                     dropped,
+                    binary_id: account.binary_id,
                     event,
                 });
             }

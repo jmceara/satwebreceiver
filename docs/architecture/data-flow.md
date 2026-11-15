@@ -111,7 +111,7 @@ the device worker from the counters of the queues, never on the acquisition thre
 | `processing` (pipelines) | 3 Processing | `DropNewest` | Reception data lost: counted, consumer state `Warning` (`device.consumer_overloaded`), logged once | Every block, always | Its occupancy is the processing load |
 | `recording` (IQ recorder) | 4 Storage | `DropNewest` | Reception data lost: counted, `Warning`, logged once | Every block, always | — |
 | `diagnostics` | 5 Operational information | `DropOldest` | Its own loss, counted | 1 / 2 / 4: one block offered every `stride` | — |
-| `spectrum` (FFT tap) | 6 Secondary visuals | `DropOldest` | Its own loss, counted | 1 / 2 / 4 | — |
+| `spectrum` (FFT tap, [spectrum service](../modules/swr-dsp.md#spectrum-service)) | 6 Secondary visuals | `DropOldest` | Its own loss, counted (`blocks_lost`) | 1 / 2 / 4 | — |
 
 - **Overload detector.** At every status snapshot (1 s) the worker feeds each subscriber's window (5 s by
   default) with its queue's occupancy and whether it lost blocks. A subscriber's load is the mean
@@ -122,7 +122,9 @@ the device worker from the counters of the queues, never on the acquisition thre
   subscriber (`skipped`), not as losses. Processing and recording are never thinned out: under overload
   they keep every block they can take and their drops are counted and shown. The monitor stretches its own
   sampling (operational information); the interface update rate and the image workers follow the level in
-  their own tasks (WebSocket, task 025 onward; images, M3).
+  their own tasks (images, M3). The spectrum channel does it (task 048): at `reduced` every second frame of a
+  client is sent, at `minimal` every fourth ([swr-api.md](../modules/swr-api.md#spectrum)), on top of the
+  tap's own thinning.
 - **Recovery.** Drops age out of the window once the consumer catches up, the load falls, and the
   controller lowers the level 5 points below each threshold (hysteresis); the strides return to 1 at the
   next assessment.

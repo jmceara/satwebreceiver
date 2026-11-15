@@ -113,6 +113,13 @@ impl SystemStatus {
     }
 }
 
+/// Gives the hub of the context the spectrum service it serves the spectrum channel from.
+fn attach_spectrum(inner: &Inner) {
+    if let Some(spectrum) = &inner.spectrum {
+        inner.hub.attach_spectrum(spectrum.clone());
+    }
+}
+
 /// Everything the handlers need. Cheap to clone.
 #[derive(Clone)]
 pub struct ApiContext {
@@ -137,6 +144,7 @@ struct Inner {
     satellites: Option<Arc<SatelliteManager>>,
     plugins: Option<Arc<PluginRegistry>>,
     recordings: Option<swr_dsp::recording::Recordings>,
+    spectrum: Option<swr_dsp::spectrum::Spectrum>,
     pipelines: Option<swr_pipeline::InstanceManager>,
     sdr: Option<SdrServices>,
 }
@@ -179,6 +187,7 @@ impl ApiContext {
                 satellites: None,
                 plugins: None,
                 recordings: None,
+                spectrum: None,
                 pipelines: None,
                 sdr: None,
             }),
@@ -204,6 +213,7 @@ impl ApiContext {
         self.rebuild(|inner| {
             inner.limits = limits;
             inner.hub = Hub::new(inner.bus.clone(), inner.registry.clone(), limits.ws);
+            attach_spectrum(inner);
         })
     }
 
@@ -213,6 +223,7 @@ impl ApiContext {
         self.rebuild(|inner| {
             inner.hub = Hub::new(inner.bus.clone(), registry.clone(), inner.limits.ws);
             inner.registry = registry;
+            attach_spectrum(inner);
         })
     }
 
@@ -285,6 +296,20 @@ impl ApiContext {
     #[must_use]
     pub fn with_recordings(self, recordings: swr_dsp::recording::Recordings) -> Self {
         self.rebuild(|inner| inner.recordings = Some(recordings))
+    }
+
+    /// The same with the spectrum service (task 048): the `spectrum.frames` channel and the
+    /// spectrum resources of the devices. Without it they answer `api.not_implemented`.
+    #[must_use]
+    pub fn with_spectrum(self, spectrum: swr_dsp::spectrum::Spectrum) -> Self {
+        self.rebuild(|inner| {
+            inner.spectrum = Some(spectrum);
+            attach_spectrum(inner);
+        })
+    }
+
+    pub(crate) fn spectrum(&self) -> Option<&swr_dsp::spectrum::Spectrum> {
+        self.inner.spectrum.as_ref()
     }
 
     /// The same with the pipeline instances (task 074): without them the pipeline resources

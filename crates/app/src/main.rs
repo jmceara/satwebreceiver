@@ -18,6 +18,7 @@ mod reception_metrics;
 mod recording;
 mod run;
 mod signals;
+mod spectrum;
 mod storage_log;
 mod thread_log;
 mod tuning;

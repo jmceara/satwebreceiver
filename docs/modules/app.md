@@ -36,7 +36,7 @@ load input and degradation state, task 059), the IQ recording (`RecordingService
 `crates/app/src/recording.rs` gives the recorder its directory `<data>/recordings`, a `recording`
 subscription to the device with its stream started, the free space of the volume, starts the recordings
 configured with `recordAtStartup` once their device is connected and stops every recording before the
-devices are released) and the Web API (`ApiServer`, task 024, with the recordings). Both are created in `services()` in
+devices are released) the spectrum service (`SpectrumService`, task 048: `crates/app/src/spectrum.rs` gives it a `spectrum` subscription to a connected device, with its stream started, bounded by the FFT limits of the profile; it stops the taps before the devices are released) and the Web API (`ApiServer`, task 024, with the recordings and the spectrum). Both are created in `services()` in
 `crates/app/src/run.rs`. The Web API is built with the build identity, the platform identification (read once, before the
 runtime), the system status (`Running`, or `Warning` with `network.unauthenticated_remote`), the
 embedded web interface and the access rules. A port already in use fails its start with exit code 4.

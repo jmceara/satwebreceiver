@@ -18,6 +18,8 @@ pub const ERROR_CODES: &[&str] = &[
     "dsp.recording_invalid_limit",
     "dsp.recording_io",
     "dsp.recording_stop_timeout",
+    "dsp.spectrum_limit",
+    "dsp.spectrum_unavailable",
 ];
 
 /// Errors of the Signal Processing Engine.
@@ -173,10 +175,21 @@ mod tests {
             }
             .code(),
         ];
-        for code in codes.iter().chain(&recording) {
+        // So have the spectrum errors (task 048); its configuration errors are the FFT's.
+        let spectrum = [
+            crate::spectrum::SpectrumError::TooMany { limit: 1 }.code(),
+            crate::spectrum::SpectrumError::Unavailable {
+                detail: String::new(),
+            }
+            .code(),
+        ];
+        for code in codes.iter().chain(&recording).chain(&spectrum) {
             assert!(ERROR_CODES.contains(code));
             assert!(swr_core::is_valid_code("dsp", code));
         }
-        assert_eq!(ERROR_CODES.len(), codes.len() + recording.len());
+        assert_eq!(
+            ERROR_CODES.len(),
+            codes.len() + recording.len() + spectrum.len()
+        );
     }
 }

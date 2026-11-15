@@ -60,16 +60,20 @@ pub use router::{
 pub use satellites::{SATELLITE_PATH, SATELLITE_SELECTION_PATH, SATELLITES_PATH};
 pub use sdr::{
     DEFAULT_MIN_RESCAN_INTERVAL, SDR_CAPABILITIES_PATH, SDR_DEVICES_PATH, SDR_PROBE_PATH,
-    SDR_RESCAN_PATH, SdrServices,
+    SDR_RESCAN_PATH, SDR_SPECTRUM_PATH, SdrServices,
 };
 pub use server::ApiServer;
 pub use system::{
     ApiContext, Clock, SystemClock, SystemInfo, SystemStatus, SystemStatusData, format_time,
 };
 pub use ws::{
-    ChannelRegistry, ChannelSpec, ClientMessage, DropPolicy, FieldProblem, Hub, MAX_ID_CHARS,
-    MONITOR_CHANNEL, PIPELINES_CHANNEL, Rejected, SDR_DEVICES_CHANNEL, SYSTEM_STATUS_CHANNEL,
-    WS_ERROR_CODES, WS_PATH, WsError, WsStats, is_valid_channel_name, parse_client_message,
+    BINARY_FORMAT_VERSION, BINARY_HEADER_LEN, BinaryHeader, ChannelRegistry, ChannelSpec,
+    ClientMessage, DEFAULT_WIDTH, DecodedSpectrum, DropPolicy, FLAG_DISCONTINUITY, FieldProblem,
+    FrameError, Hub, MAX_ID_CHARS, MAX_WIDTH, MIN_WIDTH, MONITOR_CHANNEL, PIPELINES_CHANNEL,
+    Rejected, SDR_DEVICES_CHANNEL, SPECTRUM_CHANNEL, SPECTRUM_FRAME_KIND, SPECTRUM_HEADER_LEN,
+    SYSTEM_STATUS_CHANNEL, SpectrumParams, SpectrumStats, WS_ERROR_CODES, WS_PATH, WsError,
+    WsStats, decode_message, encode_payload, is_valid_channel_name, parse_client_message,
+    parse_params, stride_for,
 };
 
 use swr_core::{ModuleDescriptor, StandardState};
