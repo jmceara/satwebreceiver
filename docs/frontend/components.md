@@ -101,7 +101,8 @@ of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from t
   the component. Changing the plugin clears the pipeline, the satellite and the parameters. The draft is one row per
   instance (`pipelineInstances.ts`: values given by stage and key, never a value equal to the default; stored values
   the plugin does not describe are kept); the problems of the server are placed on the control by their path
-  (`<name>.source.device`).
+  (`<name>.source.device`); a problem at the bare `<name>` (a name the server refuses) is shown on the Name control
+  (task 231).
 - **`ParameterFields`** (task 074; `onReset` since task 207) — the parameter form of a stage, rendered from its
   descriptors. Given `onReset`, a parameter that differs from its default offers *Reset to default*.
 - **`PlaybackFilesEditor`** (task 206) — the declared raw IQ files of `sdr.playbackFiles` as a table (name, path,

@@ -97,7 +97,8 @@ export function PipelineInstanceForm({
   const { t, formatNumber } = useI18n();
   const row = rows[index] as InstanceRow;
   const name = row.name.trim();
-  const server = (path: string) => problems[name === '' ? path : `${name}.${path}`];
+  // The problem of the entry itself (its name) is at the bare name; those of its options below it.
+  const server = (path: string) => problems[path === '' ? name : name === '' ? path : `${name}.${path}`];
   const reason = rowProblem(row, rows, index);
 
   const loadPlugin = useCallback(

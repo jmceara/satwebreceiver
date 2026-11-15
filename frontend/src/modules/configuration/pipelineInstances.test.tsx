@@ -427,6 +427,29 @@ describe('the pipeline instances editor', () => {
     expect(screen.getAllByText('Choose the pipeline of this reception.').length).toBeGreaterThan(0);
   });
 
+  it('shows a name the server refuses on the Name control', async () => {
+    const refused = new ApiClientError({
+      kind: 'api',
+      code: 'config.invalid',
+      message: 'invalid',
+      status: 400,
+      errorClass: 'invalid_input',
+      fields: [{ field: 'pipelines.instances.TestStation', code: 'config.invalid_format', message: 'Name refused.' }],
+    });
+    await open({ saved: refused });
+    await press('Add a reception');
+    type('Name', 'TestStation');
+    await choose('Plugin', 'goes-hrit');
+    await choose('Pipeline', 'goes-hrit-reception');
+    await choose('Source', `device:${DEVICE_ID}`);
+    await press('Done');
+    await save();
+    await press('Edit the reception TestStation');
+    const name = screen.getByLabelText(/^Name/);
+    expect(name).toBeInvalid();
+    expect(name).toHaveAccessibleDescription(/does not have the required format/);
+  });
+
   it('offers a plugin that cannot run, marked and not selectable', async () => {
     await open();
     await press('Add a reception');
