@@ -84,8 +84,12 @@ impl Factory {
                 }
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let (input, output) = (rate.round() as u64, working.round() as u64);
+                // The matched filter removes everything above the signal band: aliases may fall
+                // into the transition band (passband 80 % of the working Nyquist frequency: the
+                // signal band plus the carrier stage's default offset range).
                 let spec = ResamplerSpec {
                     attenuation_db: float("attenuation_db"),
+                    transition_aliasing: true,
                     ..ResamplerSpec::default()
                 };
                 let rate_plan = plan(input, output, &spec).map_err(dsp("attenuation_db"))?;

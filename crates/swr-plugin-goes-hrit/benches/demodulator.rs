@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use swr_core::{PerformanceProfile, ProfileId, SelectionReason};
 use swr_dsp::demod::testing::{BpskSpec, Rng, bpsk_signal};
+use swr_plugin_goes_hrit::demod::DemodStage;
 use swr_plugin_goes_hrit::demod::testing::StageChain;
 use swr_plugin_goes_hrit::protocol::SYMBOL_RATE;
 
@@ -41,6 +42,7 @@ fn main() {
         chain.push(&signal[..signal.len() / 4], false, &mut |s| {
             produced += s.len();
         });
+        chain.reset_times();
         let start = Instant::now();
         for _ in 0..2 {
             chain.push(&signal, false, &mut |s| produced += s.len());
@@ -54,5 +56,17 @@ fn main() {
             id.name(),
             100.0 / real_time
         );
+        for ((stage, time), built) in DemodStage::ALL
+            .iter()
+            .zip(chain.stage_times())
+            .zip(chain.stages())
+        {
+            println!(
+                "  {:<26} {:6.1} ns per input sample ({:?})",
+                stage.kind(),
+                time.as_secs_f64() * 1e9 / samples,
+                built.status()
+            );
+        }
     }
 }

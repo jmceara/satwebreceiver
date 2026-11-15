@@ -6,7 +6,7 @@
 //! binary).
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use swr_core::{Cf32, ComplexUnit, PerformanceProfile, Unit};
 use swr_plugin::{BuildContext, BuildError, Outcome, Output, ParameterValue, Stage, resolve};
@@ -26,29 +26,35 @@ pub struct StageChain {
     sequence: u64,
     data_errors: u64,
     telemetry: Arc<Telemetry>,
+    times: Vec<Duration>,
 }
 
 fn feed(
     stages: &mut [Box<dyn Stage>],
     outputs: &mut [Output],
+    times: &mut [Duration],
     unit: &Unit,
     errors: &mut u64,
     sink: &mut dyn FnMut(&[i8]),
 ) {
-    let (Some((stage, stages)), Some((out, outputs))) =
-        (stages.split_first_mut(), outputs.split_first_mut())
-    else {
+    let (Some((stage, stages)), Some((out, outputs)), Some((time, times))) = (
+        stages.split_first_mut(),
+        outputs.split_first_mut(),
+        times.split_first_mut(),
+    ) else {
         if let Unit::SoftBits(soft) = unit {
             sink(soft.data());
         }
         return;
     };
+    let start = Instant::now();
     if let Outcome::DataError { count } = stage.process(unit, out) {
         *errors += u64::from(count);
     }
+    *time += start.elapsed();
     let produced = out.drain().next();
     if let Some(next) = produced {
-        feed(stages, outputs, &next, errors, sink);
+        feed(stages, outputs, times, &next, errors, sink);
         out.recycle(next);
     }
 }
@@ -109,6 +115,7 @@ impl StageChain {
             sequence: 0,
             data_errors: 0,
             telemetry,
+            times: vec![Duration::ZERO; DemodStage::ALL.len()],
         })
     }
 
@@ -129,6 +136,7 @@ impl StageChain {
             feed(
                 &mut self.stages,
                 &mut self.outputs,
+                &mut self.times,
                 &self.input,
                 &mut self.data_errors,
                 sink,
@@ -140,6 +148,17 @@ impl StageChain {
     #[must_use]
     pub fn stages(&self) -> &[Box<dyn Stage>] {
         &self.stages
+    }
+
+    /// Time spent in each stage's `process` since the last [`Self::reset_times`], in chain order.
+    #[must_use]
+    pub fn stage_times(&self) -> &[Duration] {
+        &self.times
+    }
+
+    /// Clears the per-stage times.
+    pub fn reset_times(&mut self) {
+        self.times.fill(Duration::ZERO);
     }
 
     /// Data errors reported by any stage.

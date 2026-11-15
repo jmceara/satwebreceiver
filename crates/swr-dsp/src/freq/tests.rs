@@ -197,3 +197,27 @@ fn invalid_parameters_are_refused_and_the_mixer_is_unchanged() {
     mixer.reset();
     assert!(mixer.phase_turns().abs() < f64::EPSILON);
 }
+
+#[test]
+fn a_zero_shift_passes_the_samples_unchanged_until_a_phase_is_accumulated() {
+    let input = tone(0.5, 12_345.0, 3e6, 4_000);
+    let mut mixer = Mixer::new(3e6, 0.0).unwrap();
+    let mut out = vec![Cf32::default(); input.len()];
+    mixer.process_into(&input, &mut out).unwrap();
+    assert_eq!(out, input);
+    let mut in_place = input.clone();
+    mixer.process(&mut in_place);
+    assert_eq!(in_place, input);
+    // After a shift, a return to 0 Hz keeps the accumulated phase: a constant rotation.
+    mixer.set_shift(1_000.0).unwrap();
+    mixer
+        .process_into(&input[..1_001], &mut out[..1_001])
+        .unwrap();
+    mixer.set_shift(0.0).unwrap();
+    mixer.process_into(&input, &mut out).unwrap();
+    assert_ne!(out, input);
+    for (y, x) in out.iter().zip(&input) {
+        let (ny, nx) = (y.re.hypot(y.im), x.re.hypot(x.im));
+        assert!((ny - nx).abs() < 1e-6);
+    }
+}

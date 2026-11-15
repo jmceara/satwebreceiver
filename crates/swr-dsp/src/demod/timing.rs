@@ -8,7 +8,9 @@
 //! symbols and their decisions `c = sgn(Re) + j·sgn(Im)`:
 //! `e = clip(Re[(y_k − y_{k−2})·c*_{k−1} − (c_k − c_{k−2})·y*_{k−1}], −1, 1)`. The samples per
 //! symbol `ω` is updated `ω ← clip(ω + K_i·e, ω₀(1 ± δ))` and the position advances by
-//! `ω + K_p·e` (M. Mueller, H. Müller, *Timing Recovery in Digital Synchronous Data Receivers*,
+//! `ω + K_p·e`, with `e` the error of the **previous** symbol (task 239: one symbol of loop delay,
+//! negligible at the loop bandwidths used, lets the interpolation of a symbol overlap the error of
+//! the one before instead of waiting for it) (M. Mueller, H. Müller, *Timing Recovery in Digital Synchronous Data Receivers*,
 //! IEEE Trans. Commun. 24(5), 1976; the complex form with decisions on both axes is insensitive to
 //! a residual carrier phase).
 //!
@@ -59,6 +61,8 @@ pub struct SymbolSync {
     omega_limit: f64,
     omega: f64,
     mu: f64,
+    /// Error of the last symbol, applied at the next one (one symbol of loop delay).
+    delayed_error: f64,
     symbols: [Cf32; 3],
     decisions: [Cf32; 3],
     lock_window: usize,
@@ -121,6 +125,7 @@ impl SymbolSync {
             omega_limit: sps * config.max_deviation,
             omega: sps,
             mu: 0.0,
+            delayed_error: 0.0,
             symbols: [Cf32::default(); 3],
             decisions: [Cf32::default(); 3],
             lock_window: config.lock_window,
@@ -181,14 +186,19 @@ impl SymbolSync {
         let (kp, ki) = self.gains;
         let low = self.omega_nominal - self.omega_limit;
         let high = self.omega_nominal + self.omega_limit;
+        // The loop state in locals for the duration of the piece (kept in registers).
+        let (mut omega, mut mu, mut delayed) = (self.omega, self.mu, self.delayed_error);
+        let (mut symbols, mut decisions) = (self.symbols, self.decisions);
+        let (mut window_abs, mut window_power, mut window_count) =
+            (self.window_abs, self.window_power, self.window_count);
+        let (interpolator, buffer, lock_window) =
+            (&self.interpolator, &self.buffer, self.lock_window);
         let mut index = 0usize;
         let mut written = 0usize;
         while index + taps <= total {
-            let symbol = self
-                .interpolator
-                .interpolate(&self.buffer[index..index + taps], self.mu);
-            let [previous, before, _] = self.symbols;
-            let [previous_decision, before_decision, _] = self.decisions;
+            let symbol = interpolator.interpolate(&buffer[index..index + taps], mu);
+            let [previous, before, _] = symbols;
+            let [previous_decision, before_decision, _] = decisions;
             let current_decision = decision(symbol);
             // Re[(y_k − y_{k−2})·conj(c_{k−1})] − Re[(c_k − c_{k−2})·conj(y_{k−1})]
             let symbols_term = (symbol.re - before.re) * previous_decision.re
@@ -196,37 +206,45 @@ impl SymbolSync {
             let decisions_term = (current_decision.re - before_decision.re) * previous.re
                 + (current_decision.im - before_decision.im) * previous.im;
             let error = f64::from(symbols_term - decisions_term).clamp(-1.0, 1.0);
-            self.symbols = [symbol, previous, before];
-            self.decisions = [current_decision, previous_decision, before_decision];
-            self.omega = (self.omega + ki * error).clamp(low, high);
-            self.mu += self.omega + kp * error;
-            let step = self.mu.floor().max(0.0);
-            self.mu -= step;
+            symbols = [symbol, previous, before];
+            decisions = [current_decision, previous_decision, before_decision];
+            // The error of the previous symbol moves the loop (one symbol of loop delay): the
+            // position of the next symbol does not wait for this symbol's error, so the
+            // interpolation of one symbol and the error of the other overlap.
+            omega = (omega + ki * delayed).clamp(low, high);
+            mu += omega + kp * delayed;
+            delayed = error;
+            let step = mu.floor().max(0.0);
+            mu -= step;
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             {
                 index += step as usize;
             }
             output[written] = symbol;
             written += 1;
-            let magnitude = f64::from(symbol.re.hypot(symbol.im));
-            self.window_abs += magnitude;
-            self.window_power += magnitude * magnitude;
-            self.window_count += 1;
-            if self.window_count == self.lock_window {
+            let magnitude = f64::from((symbol.re * symbol.re + symbol.im * symbol.im).sqrt());
+            window_abs += magnitude;
+            window_power += magnitude * magnitude;
+            window_count += 1;
+            if window_count == lock_window {
                 #[allow(clippy::cast_precision_loss)]
-                let n = self.lock_window as f64;
-                let metric = if self.window_power > 0.0 {
-                    (self.window_abs / n).powi(2) / (self.window_power / n)
+                let n = lock_window as f64;
+                let metric = if window_power > 0.0 {
+                    (window_abs / n).powi(2) / (window_power / n)
                 } else {
                     0.0
                 };
                 #[allow(clippy::cast_possible_truncation)]
                 self.lock.update(metric as f32);
-                self.window_count = 0;
-                self.window_abs = 0.0;
-                self.window_power = 0.0;
+                window_count = 0;
+                window_abs = 0.0;
+                window_power = 0.0;
             }
         }
+        (self.omega, self.mu, self.delayed_error) = (omega, mu, delayed);
+        (self.symbols, self.decisions) = (symbols, decisions);
+        (self.window_abs, self.window_power, self.window_count) =
+            (window_abs, window_power, window_count);
         // The samples not yet consumed (fewer than `taps`) stay for the next piece; when the last
         // step went past the end, the samples it jumped over are dropped from the next piece.
         let keep_from = index.min(total);
@@ -266,6 +284,7 @@ impl SymbolSync {
         self.pending = 0;
         self.skip = 0;
         self.mu = 0.0;
+        self.delayed_error = 0.0;
         self.symbols = [Cf32::default(); 3];
         self.decisions = [Cf32::default(); 3];
         self.window_count = 0;

@@ -267,12 +267,19 @@ Design conventions:
   `δ = 10^(−A/20)`), so the window and the length are computed for `A + 2` dB (`DESIGN_MARGIN_DB`).
   With it, every tested design meets both its passband ripple `20·log10(1 + δ)` and its stopband
   `−A` (within 0.5 dB of grid measurement).
-- **Kernels:** the delay line is a double-length buffer, so the last `N` samples are always one
-  contiguous slice; the dot product uses eight partial sums per component in a fixed order (chunks of
-  fixed-size arrays, no bounds checks), which the compiler vectorizes and which makes streaming in any
-  split **bit-identical** to one-shot filtering. The decimating filter's outputs are bit-identical to
-  every M-th output of the full-rate filter. Agreement with a double-precision convolution: within
-  10⁻⁶ of full scale. Overlap-save agrees with the direct filter within 2·10⁻⁵ and is itself
+- **Kernels (task 239):** the history is a buffer of the last `N − 1` samples followed by a piece of
+  up to 1024 input samples, with the real and imaginary parts in **separate arrays**
+  (`SampleWindow`): the window of each output is one slice of each, every sample is stored before
+  any window is read, and the vector loads take whole vectors of one component. Real taps use the
+  explicit SIMD kernels of [SIMD kernels](#simd-kernels); the taps are padded with zeros on the
+  oldest side to a multiple of 4 (exact zeros added). `Fir<f32>` computes **eight consecutive
+  outputs at a time** (each loaded vector feeds several outputs, the taps stay in registers); the
+  outputs outside a block of eight are computed one by one in the same order of additions, so
+  streaming in any split is **bit-identical** to one-shot filtering. `DecimatingFir` and complex
+  taps compute each kept output alone (`Tap::dot`); the decimating filter's outputs equal every
+  M-th output of the full-rate filter within rounding (10⁻⁶; another order of additions) and are
+  bit-identical across splits. Agreement with a double-precision convolution: within 10⁻⁶ of full
+  scale. Overlap-save agrees with the direct filter within 2·10⁻⁵ and is itself
   bit-identical across splits (blocks are cut by sample count).
 - No allocation in `process` (checked); construction allocates.
 
@@ -291,8 +298,8 @@ samples, ns per sample):
 
 Complex taps, direct: 38 ns (31 taps), 154 ns (127 taps). Decimating, per input sample: 14.6 ns
 (127 taps, factor 4), 13.2 ns (255 taps, factor 8). The direct form keeps the interleaved sample
-layout, which limits its vectorization to about 0.17 ns per multiply-add; overlap-save wins from 31
-taps on this host, so `FftFir` was implemented. **Choice:** `FftFir` for filters of 31 taps or more
+layout, which limits its vectorization to about 0.17 ns per multiply-add (measured before task 239
+changed the layout); overlap-save wins from 31 taps on this host, so `FftFir` was implemented. **Choice:** `FftFir` for filters of 31 taps or more
 at full rate when its latency (one block) is acceptable; `Fir` for short filters, zero latency or
 sample-by-sample control loops; `DecimatingFir` when decimating (it computes only the kept
 outputs). Not yet measured on Raspberry Pi (Phase 13): the crossover there is recorded by that
@@ -305,8 +312,8 @@ Task 063. `src/resample/` (`mod.rs` resamplers, `plan.rs` planner and chain), pu
 
 | Item | Description |
 |---|---|
-| `ResamplerSpec { attenuation_db, passband_fraction }` | Default 60 dB and 0.8: passband up to 80 % of the Nyquist frequency of the lower rate, stopband from that Nyquist frequency |
-| `RationalResampler::new(L, M, &spec)` | Output rate = input × L/M (reduced; each ≤ 256). Polyphase bank of a Kaiser low-pass designed at `L·fs` with gain `L`; `outputs_for(n)` exact, `process(&in, &mut out) -> count`, `delay_input_samples()`, `factors()`, `reset()` |
+| `ResamplerSpec { attenuation_db, passband_fraction, transition_aliasing }` | Default 60 dB, 0.8, `false`: passband up to 80 % of the Nyquist frequency of the lower rate, stopband from that Nyquist frequency. With `transition_aliasing` (task 239) the stopband starts at `lower rate − passband edge`: aliases or images may fall into the transition band, never into the passband (the rule of the planner's decimating stages); about half the taps at 0.8. For a signal whose band ends at the passband edge and whose consumer removes the rest (a demodulator before its matched filter) |
+| `RationalResampler::new(L, M, &spec)` | Output rate = input × L/M (reduced; each ≤ 1024, task 239; was 256). Polyphase bank of a Kaiser low-pass designed at `L·fs` with gain `L`; `outputs_for(n)` exact, `process(&in, &mut out) -> count`, `delay_input_samples()`, `factors()`, `reset()` |
 | `ArbitraryResampler::new(ratio, &spec)` | Ratio in [1/4096, 64]: 64-branch bank (plus the shifted first branch) with linear interpolation between the two branches around each output time; `applied_ratio()` |
 | `plan(input_rate, output_rate, &spec) -> RatePlan` | Stages and cost (`macs_per_input_sample`, `macs_per_second()`); configuration time only |
 | `ResamplerChain::new(&plan, max_block)` | Runs a plan with intermediate buffers sized for `max_block`; `process`, `outputs_for` (exact), `process_block(&SharedBlock, &mut WritableBlock)` with metadata, `delay_input_samples()`, `reset()` |
@@ -320,6 +327,14 @@ Design:
   24.40 fixed point: the step is quantized to 2⁻⁴⁰ input samples (relative ratio error below 10⁻¹²);
   the accumulation itself is exact, so the timing drift is that quantization only (under one sample
   in 10¹² outputs at ratio 1); the output count after 2.1 M inputs is within one sample of the ideal.
+- **Rational loop (task 239):** a loop over the outputs, not the inputs: each output takes its
+  window and branch, then moves by the input advance of its slot (`⌊((s·M mod L) + M)/L⌋`,
+  precomputed; the pattern repeats every `L` outputs), so no branch depends on the irregular number
+  of outputs per input. The bank is stored **in the order the outputs use it** (output `k` uses
+  branch `k·M mod L`, at slot `k mod L`): a bank larger than the data cache (309 branches of 32 taps
+  for 3 → 1.854 MS/s, 40 KiB, against the 32 KiB of the Cortex-A72) is read sequentially instead of
+  with a stride of `M mod L` branches. The history is the split layout of the filters
+  ([Filtering](#filtering)); the branches are padded to a multiple of 4 taps.
 - **Arbitrary branches:** branch `b` holds `h[b + k·64]`; the extra branch 64 is branch 0 one input
   later, built from the same window (it omits the newest prototype tap `h[0]`, a window edge value
   whose effect is below the 55 dB tested floor).
@@ -327,8 +342,9 @@ Design:
   pre-decimation `D` — the largest `D ≤ floor(in/out)` whose prime factors are at most 7, split into
   stages of factor 2–8, largest first; each stage is a `DecimatingFir` with passband `f_p` and stopband
   `fs_stage_out − f_p` (aliases land only above `f_p`, where the last stage removes them); (2) the
-  remaining ratio `out·D/in`, reduced: a rational stage when both factors are at most 256 and the
-  design fits, else an arbitrary stage. Cost: 2·taps/D per decimating stage (scaled to the input
+  remaining ratio `out·D/in`, reduced: a rational stage when both factors are at most 1024 and the
+  design fits, else an arbitrary stage (with the limit at 1024, 3 → 1.854 MS/s is the rational
+  309/500 and 10 → 1.854 MS/s decimate 5 + rational 927/1000; at 256 both were arbitrary). Cost: 2·taps/D per decimating stage (scaled to the input
   rate), 2·K per output for rational, 4·K per output for arbitrary (two branches), in real
   multiply-adds per complex input sample. The pipeline compares `macs_per_second` with the profile's
   DSP budget at configuration time (task 067).
@@ -354,8 +370,11 @@ a 927 kbaud signal) and benchmark (`cargo bench -p swr-dsp --bench resample`, re
 
 Other plans checked by test: 10 MS/s → 1 MS/s = decimate 5 + 2; 6 → 3 MS/s = decimate 2; 3 → 2.4 MS/s =
 rational 4/5; 2.4 → 1 MS/s = decimate 2 + rational 5/6. Rational 4/5 alone: 19 ns per input sample.
-The cost on a Raspberry Pi is not measured yet (Phase 13); if it exceeds the budget there, the working
-rate or the attenuation is the lever, and an FFT-based or structure-of-arrays kernel the optimization.
+The table above predates task 239 (arbitrary stages, interleaved kernel). Raspberry Pi 4 (Cortex-A72
+1.8 GHz, release, Rust 1.100.0, 2026-11-15, default spec, after task 239): 3 MS/s → rational 309/500
+(64 taps/branch) 39.7 ns per input sample; with `transition_aliasing` (the GOES HRIT working-rate
+stage) 31 taps/branch and 24.2 ns per input sample in the demodulator benchmark
+([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#demodulator)).
 
 ## Demodulation
 
@@ -371,7 +390,7 @@ reimplemented from the published algorithms, no code ported.
 | `LoopGains::new(bandwidth, damping)` | Second-order loop: proportional `4ζω/d`, integral `4ω²/d`, `d = 1 + 2ζω + ω²`, `ω` in radians per update |
 | `LockDetector::new(on, off)` | Decision with hysteresis over an indicator measured per window: `update(metric)`, `locked()`, `metric()`, `reset()` |
 | `Agc::new(fs, &AgcConfig)` | Level `L += a·(|x| − L)`, `a` from the attack or decay time constant by direction; gain `target/L` bounded to `[min_gain, max_gain]` (defaults: target 1.0, 10 ms and 10 ms, ±60 dB). `process`, `process_into`, `level()` (estimate), `gain()`, `reset()` |
-| `CostasLoop::new(fs, &CostasConfig)` | BPSK: `y = x·e^{−jφ}`, error `clip(Re y·Im y, ±1)`, `f ← clip(f + K_i·e, ±f_max)`, `φ ← φ + f + K_p·e`. `frequency_hz()`, `mean_frequency_hz()` (window mean), `phase()`, `lock_metric()` = `(ΣRe² − ΣIm²)/(ΣRe² + ΣIm²)` per window, `locked()`, `reset()` |
+| `CostasLoop::new(fs, &CostasConfig)` | BPSK: `y = x·e^{−jφ}`, error `clip(Re y·Im y, ±1)`, `f ← clip(f + K_i·e, ±f_max)`, `φ ← φ + f + K_p·e`; while locked, updated once per group of 4 samples (below). `frequency_hz()`, `mean_frequency_hz()` (window mean), `phase()` (at the start of the current group), `lock_metric()` = `(ΣRe² − ΣIm²)/(ΣRe² + ΣIm²)` per window, `locked()`, `reset()` |
 | `MmseInterpolator::new(taps, phases, band)` | Fractional delay: per phase `μ = p/phases`, the taps minimizing `∫_{−B}^{B}|H(f) − e^{−j2πf(d+μ)}|² df` (normal equations with `R(t) = 2B·sinc(2Bt)`, solved in double precision at construction); `d = taps/2 − 1`; `interpolate(window, μ)`, `phase_taps(μ)` |
 | `SymbolSync::new(&SymbolSyncConfig, max_block)` | Mueller & Müller on complex symbols, decisions `sgn Re + j·sgn Im`: `e = clip(Re[(y_k − y_{k−2})c*_{k−1} − (c_k − c_{k−2})y*_{k−1}], ±1)`; `ω` bounded to `ω₀(1 ± δ)`; position advanced by `ω + K_p·e`. `process(&in, &mut out) -> count`, `max_outputs(n)`, `samples_per_symbol()`, `rate_deviation()`, `lock_metric()` = `(mean|y|)²/mean|y|²` per window, `locked()`, `reset_history(full)`, `reset()` |
 | `SoftQuantizer::new(&SoftConfig)` | `s = clip(round(Re y · target / L), −127, 127)`, `L` the mean `|Re y|` (time constant in symbols); `process(&symbols, &mut i8)`, `level()` |
@@ -383,6 +402,20 @@ Conventions:
   of the input (property test, 24 cases over the four blocks in chain). `SymbolSync` processes pieces of
   `max_block` samples through one buffer of `max_block + taps`; nothing allocates after construction
   (counting allocator test).
+- **Carrier loop update in groups (task 239).** Per sample, the loop waits for the sine and cosine
+  of the previous update: a chain of dependent operations that bounds it on any processor. While the
+  lock indicator reports lock, the loop is updated once per **group of 4 samples**: the samples of a
+  group are rotated by the phase predicted from the group start (`φ + k·f`, independent of each
+  other), then `f ← clip(f + K_i·Σe_k, ±f_max)` and `φ ← φ + 4f + K_p·Σe_k + K_i·Σ(4 − k)·e_k`, the
+  phase and frequency the per-sample loop reaches after the same errors; a correction acts up to 3
+  samples later. Until lock the group has one sample: with groups of 4 the pull-in at large offsets
+  failed (−100 kHz at 1.854 MS/s settled on a false frequency, −25.6 kHz), the per-sample loop
+  acquires it. The group size is decided at the group start and the group position is kept across
+  calls (bit-identical for any split). **Credit:** updating the Costas loop once per four samples is
+  the approach of the Costas loop of Goestools (`src/goesrecv/costas.cc`, Pieter Noordhuis,
+  BSD-2-Clause, studied, no code copied); the error weighting that keeps the per-sample loop's
+  update and the per-sample loop before lock are this project's. The sine and cosine come from
+  `simd::sin_cos` (polynomial, error below 10⁻⁶, no branch).
 - **Acquisition of the carrier loop** (synthetic BPSK at 2 samples per symbol, 1.854 MS/s, Es/N0 10 dB,
   bandwidth 0.004 rad/sample, damping 0.707): within 1 % + 500 Hz of the offset after at most 10 000 samples
   for 0 and 2 kHz, 40 000 for 20 kHz, 250 000 (0.13 s) for 50 kHz, 1 000 000 (0.54 s) for 100 kHz; the time
@@ -398,8 +431,9 @@ Conventions:
   0.37, rate +50 ppm, 300 000 symbols): the symbol error rate lies between the theoretical BPSK rate at
   `Es/N0 + 0.3 dB` and at `Es/N0 − 1 dB` (implementation loss at most 1 dB), checked at 4 and 6 dB.
 
-Benchmark (`cargo bench -p swr-dsp --features test-support --bench demod`, release, Windows `x86_64`, Intel
-Core i7-7700, Rust 1.99.1, 2026-11-13, synthetic signal at 1.854 MS/s, blocks of 16 384 samples):
+Benchmark before task 239 (`cargo bench -p swr-dsp --features test-support --bench demod`, release, Windows
+`x86_64`, Intel Core i7-7700, Rust 1.99.1, 2026-11-13, synthetic signal at 1.854 MS/s, blocks of 16 384
+samples):
 
 | Block | ns per input sample | One core at 1.854 MS/s |
 |---|---|---|
@@ -410,7 +444,56 @@ Core i7-7700, Rust 1.99.1, 2026-11-13, synthetic signal at 1.854 MS/s, blocks of
 | `SoftQuantizer` (per symbol) | 5.2 | 1.0 % |
 | The chain | 79.6 | 14.8 % |
 
-The carrier loop's per-sample `sin_cos` and the serial recursions dominate. Not measured on ARM64 (Phase 13).
+The carrier loop's per-sample `sin_cos` and the serial recursions dominate. Raspberry Pi 4 measurements
+before and after task 239: [SIMD kernels](#simd-kernels).
+
+## SIMD kernels
+
+Task 239. `src/simd.rs`, public module `swr_dsp::simd`: the hot kernels with explicit SIMD and a
+portable scalar version (the reference of the tests and the fallback on other targets).
+
+| Kernel | Use |
+|---|---|
+| `dot_real_split(taps, re, im)` | One output, real taps, samples as separate parts: resamplers, decimating filter |
+| `fir_real_split(taps, re, im, out)` | FIR with real taps over a block: eight consecutive outputs at a time, taps four at a time with lane-indexed multiply-adds (NEON); the outputs outside a block of eight in the same order of additions |
+| `dot_real_complex(taps, window)` | One output from interleaved samples (`Cf32`): the 8-tap interpolator of the symbol timing loop |
+| `sin_cos(x)` | Polynomial sine and cosine (reduction to ±π/4, degree 7 and 8, sign and swap by bit operations): the carrier loop |
+
+- **Targets:** NEON on ARM64 and SSE2 on `x86_64` are part of the base architectures (every
+  Raspberry Pi 3/4/5 with a 64-bit system, every 64-bit Windows or Linux computer): used without
+  run-time detection. Other targets use the scalar version. AVX2/FMA with run-time detection on
+  `x86_64` is left to task 132 (the computer has the margin). The GPU is not used: the carrier and
+  timing loops are sample-by-sample recursions, and the transfers of a 3 MS/s stream to a GPU cost
+  more than the arithmetic left to move.
+- **`unsafe`:** only inside the NEON and SSE2 functions (intrinsics and pointer loads), each with a
+  `SAFETY` comment on the bounds; callers see safe functions. Tests compare every kernel with its
+  scalar version or a double-precision reference (10⁻⁶ relative), and check that each FIR output is
+  the same in a block or alone.
+- **What bounds the Cortex-A72** (Raspberry Pi 4, measured 2026-11-15): one 128-bit load per cycle, one
+  128-bit multiply-add per cycle (latency about 3 cycles). A dot product per output reads two vectors
+  per multiply-add and is bound by loads (about 1 ns per tap); eight outputs together read half a
+  vector per multiply-add. Loops whose next sample waits for the previous one (carrier, timing, gain
+  control) are bound by the latency of that chain, not by arithmetic; a branch on data (an angle
+  quadrant, outputs per input of a resampler) costs a misprediction each time the pattern changes.
+
+Demodulator of the GOES HRIT plugin on the Raspberry Pi 4 (`cargo bench -p swr-plugin-goes-hrit
+--features test-support --bench demodulator`, 3 MS/s synthetic, release, Rust 1.100.0, 2026-11-15), ns
+per input sample:
+
+| Stage | Before task 239 | After |
+|---|---|---|
+| Working rate (resampler) | 94.2 | 24.2 |
+| Gain control | 19.2 | 13.3 |
+| Carrier recovery | 38.0 | 15.8 |
+| Matched filter (33 taps) | 27.5 | 11.0 |
+| Symbol timing | 29.0 | 27.9 |
+| Soft symbols | 3.5 | 3.5 |
+| Total (share of one core at 3 MS/s) | 215.4 (64.6 %) | 99.6 (29.9 %) |
+
+The gain of the resampler comes from the design (`transition_aliasing`: 31 instead of 61 taps per
+branch; rational 309/500: one branch per output instead of two) and from the loop and bank order;
+the matched filter from the eight-output kernel; the carrier loop from the groups. The symbol timing
+loop and the gain control are bound by their recursions (left to task 132).
 
 ## IQ recording
 

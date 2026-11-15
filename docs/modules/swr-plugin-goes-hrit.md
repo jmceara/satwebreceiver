@@ -78,7 +78,7 @@ pipeline by `engine.convert` (native IQ to `cf32`). Each stage wraps one block o
 
 | Kind | Block | Ports | Parameters (default) |
 |---|---|---|---|
-| `goes-hrit.rate` | `ResamplerChain` of the rate planner (task 063) to `samples_per_symbol × symbol_rate` | `complex` → `complex` | `samples_per_symbol` 2–4 (2), `attenuation_db` 40–100 (60) |
+| `goes-hrit.rate` | `ResamplerChain` of the rate planner (task 063) to `samples_per_symbol × symbol_rate`, with `transition_aliasing` (task 239: aliases only above 80 % of the working Nyquist frequency, which the matched filter removes) | `complex` → `complex` | `samples_per_symbol` 2–4 (2), `attenuation_db` 40–100 (60) |
 | `goes-hrit.agc` | `Agc` | `complex` → `complex` | `attack_s`, `decay_s` 1e-4–1 s (0.01) |
 | `goes-hrit.carrier` | `CostasLoop` (BPSK) | `complex` → `complex` | `loop_bandwidth` 1e-4–0.05 rad/sample (0.004), `damping` 0.1–4 (0.707), `max_offset_hz` 0–400 kHz (120 kHz) |
 | `goes-hrit.matched_filter` | `root_raised_cosine` + `Fir` (task 062) | `complex` → `complex` | `roll_off` 0.1–1 (`ROLL_OFF`, 0.3), `span_symbols` 4–64 (16: 33 taps at 2 samples per symbol) |
@@ -195,10 +195,20 @@ recording, 4.194 % against 4.390 % on the marginal one, every frame decoded with
 
 **Throughput.** In the test, file read included: 3.0× real time (Windows x86_64, Intel Core i7-7700).
 `cargo bench -p swr-plugin-goes-hrit --features test-support --bench demodulator` (synthetic signal at
-3 MS/s, release, Rust 1.99.1, 2026-11-13): 94 ns per input sample, 3.5× real time, 28 % of one core, with
-the Raspberry Pi 3 (16 384) and the computer (65 536) block sizes alike. Not measured on ARM64: on a
-Raspberry Pi the cost has to be measured (tasks 127–129) and reduced (task 132) before live use; the
-resampler (39 ns per input sample) and the carrier loop are the largest parts.
+3 MS/s, release; it prints the time of each stage): before task 239, 94 ns per input sample on the
+computer (Rust 1.99.1, 2026-11-13) and 215 ns, 64.6 % of one core, on a Raspberry Pi 4 (Rust 1.100.0,
+2026-11-15), where the live signal unit used about 80 % of one core and a lowered ARM clock lost samples
+(task 238). After task 239 on the Raspberry Pi 4: **95 ns per input sample, 3.5× real time, 28.5 % of one
+core** (working rate 24, gain control 13.5, carrier 15.8, matched filter 11, timing 22, soft symbols 3.5);
+per-stage figures and the changes in [swr-dsp.md](swr-dsp.md#simd-kernels). The live comparison with
+Goestools on the same station is recorded in [../hardware/airspy.md](../hardware/airspy.md).
+
+**Image encoding and the decode queue.** An ABI image is encoded to PNG in the decode unit when it
+closes; on a Raspberry Pi 4 a full-disk image takes several seconds. With the profile's
+`decodeQueueCapacity` (16 blocks, about 0.2 s of soft symbols at 3 MS/s) the link filled, the signal
+unit was held and acquisition dropped blocks each time an image closed (task 238). Raising
+`decodeQueueCapacity` to 1024 in `processing.profileOverrides` (about 11 s of soft symbols, a few MiB)
+removed those drops. Moving the encoding off the decode unit is a follow-up.
 
 ## Frame synchronization
 

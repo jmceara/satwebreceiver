@@ -157,6 +157,10 @@ impl Mixer {
                 available: output.len(),
             });
         }
+        if self.is_identity() {
+            output[..input.len()].copy_from_slice(input);
+            return Ok(());
+        }
         for (src, dst) in input.chunks(CHUNK).zip(output.chunks_mut(CHUNK)) {
             let base = phasor(self.phase);
             for ((x, y), r) in src.iter().zip(dst.iter_mut()).zip(&self.table) {
@@ -169,6 +173,9 @@ impl Mixer {
 
     /// Shifts `samples` in place. Allocates nothing.
     pub fn process(&mut self, samples: &mut [Cf32]) {
+        if self.is_identity() {
+            return;
+        }
         for chunk in samples.chunks_mut(CHUNK) {
             let base = phasor(self.phase);
             for (x, r) in chunk.iter_mut().zip(&self.table) {
@@ -176,6 +183,12 @@ impl Mixer {
             }
             self.advance(chunk.len());
         }
+    }
+
+    /// No shift and the phase at 0: the rotation is by exactly 1, so the samples pass unchanged
+    /// (task 239: a shift of 0 Hz, the default of `engine.frequency_shift`, costs a copy).
+    fn is_identity(&self) -> bool {
+        self.increment == 0 && self.phase == 0
     }
 
     fn advance(&mut self, samples: usize) {

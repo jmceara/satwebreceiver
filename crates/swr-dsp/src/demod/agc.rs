@@ -101,18 +101,17 @@ impl Agc {
             max_gain,
             ..
         } = self.config;
+        let (attack, decay) = (self.attack, self.decay);
         let mut level = self.level;
+        if !self.primed
+            && let Some(first) = samples.first()
+        {
+            level = (first.re * first.re + first.im * first.im).sqrt();
+            self.primed = true;
+        }
         for x in samples.iter_mut() {
-            let magnitude = x.re.hypot(x.im);
-            if !self.primed {
-                level = magnitude;
-                self.primed = true;
-            }
-            let rate = if magnitude > level {
-                self.attack
-            } else {
-                self.decay
-            };
+            let magnitude = (x.re * x.re + x.im * x.im).sqrt();
+            let rate = if magnitude > level { attack } else { decay };
             level += rate * (magnitude - level);
             let gain = if level > 0.0 {
                 (target / level).clamp(min_gain, max_gain)

@@ -174,7 +174,7 @@ pub fn plan(input_rate: u64, output_rate: u64, spec: &ResamplerSpec) -> Result<R
         let rational = (l <= u128::from(MAX_RATIONAL_FACTOR)
             && m <= u128::from(MAX_RATIONAL_FACTOR))
         .then(|| {
-            #[allow(clippy::cast_possible_truncation)] // both ≤ 256
+            #[allow(clippy::cast_possible_truncation)] // both ≤ MAX_RATIONAL_FACTOR
             RationalResampler::new(l as u32, m as u32, spec).ok()
         })
         .flatten();

@@ -6,9 +6,10 @@
 //! - **Delay line:** a double-length buffer (each sample written at `p` and `p + N`), so the last
 //!   `N` samples are always one contiguous slice and the dot product runs over two equal-length
 //!   slices with no index arithmetic.
-//! - **Dot product:** eight independent partial sums per component, combined in a fixed order: the
-//!   compiler vectorizes it (SSE2/AVX on `x86_64`, NEON on ARM64) and the result does not depend on
-//!   how the input is split into blocks (streaming is bit-identical to one-shot filtering).
+//! - **Dot product:** real taps use the explicit SIMD kernel of [`crate::simd`] (NEON on ARM64,
+//!   SSE2 on `x86_64`, scalar elsewhere); complex taps eight independent partial sums per component
+//!   that the compiler vectorizes. Both sum in a fixed order: the result does not depend on how the
+//!   input is split into blocks (streaming is bit-identical to one-shot filtering).
 //! - **Decimation:** only the kept outputs are computed (`N / M` multiply-adds per input sample, the
 //!   cost of a polyphase structure); its outputs are bit-identical to every `M`-th output of the
 //!   full-rate filter.
@@ -36,10 +37,25 @@ pub use design::{
 /// Lanes of the partial sums of the dot product.
 const LANES: usize = 8;
 
-/// Taps of a FIR filter: real (`f32`) or complex ([`Cf32`]).
+/// The filters pad their taps to a multiple of this length (the step of the SIMD dot product).
+const PAD: usize = 4;
+
+/// Taps of a FIR filter: real (`f32`) or complex ([`Cf32`]). The samples are given as separate
+/// real and imaginary parts (the layout of the filters' history, [`SampleWindow`]).
 pub trait Tap: Copy + Default + Send + Sync + 'static {
-    /// `Σ taps[k] · window[k]` over two slices of equal length, in a fixed order.
-    fn dot(taps: &[Self], window: &[Cf32]) -> Cf32;
+    /// `Σ taps[k] · (re[k] + j·im[k])` over the length of `taps` (`re` and `im` at least as long),
+    /// in a fixed order.
+    fn dot(taps: &[Self], re: &[f32], im: &[f32]) -> Cf32;
+
+    /// `out[j] = Σ taps[k] · x[j + k]` for every `j < out.len()` (`re` and `im` at least
+    /// `out.len() + taps.len() − 1` long). Each output equals [`Tap::dot`] on its window up to the
+    /// order of the additions.
+    fn filter(taps: &[Self], re: &[f32], im: &[f32], out: &mut [Cf32]) {
+        let n = taps.len();
+        for (j, y) in out.iter_mut().enumerate() {
+            *y = Self::dot(taps, &re[j..j + n], &im[j..j + n]);
+        }
+    }
 
     /// The tap as a complex number.
     fn complex(self) -> Cf32;
@@ -50,23 +66,12 @@ impl Tap for f32 {
         Cf32::new(self, 0.0)
     }
 
-    fn dot(taps: &[Self], window: &[Cf32]) -> Cf32 {
-        let (t_chunks, t_rest) = taps.as_chunks::<LANES>();
-        let (w_chunks, w_rest) = window.as_chunks::<LANES>();
-        let mut re = [0.0f32; LANES];
-        let mut im = [0.0f32; LANES];
-        for (tc, wc) in t_chunks.iter().zip(w_chunks) {
-            for lane in 0..LANES {
-                re[lane] += tc[lane] * wc[lane].re;
-                im[lane] += tc[lane] * wc[lane].im;
-            }
-        }
-        let mut sum = Cf32::new(re.iter().sum(), im.iter().sum());
-        for (&h, x) in t_rest.iter().zip(w_rest) {
-            sum.re += h * x.re;
-            sum.im += h * x.im;
-        }
-        sum
+    fn dot(taps: &[Self], re: &[f32], im: &[f32]) -> Cf32 {
+        crate::simd::dot_real_split(taps, re, im)
+    }
+
+    fn filter(taps: &[Self], re: &[f32], im: &[f32], out: &mut [Cf32]) {
+        crate::simd::fir_real_split(taps, re, im, out);
     }
 }
 
@@ -75,36 +80,115 @@ impl Tap for Cf32 {
         self
     }
 
-    fn dot(taps: &[Self], window: &[Cf32]) -> Cf32 {
+    fn dot(taps: &[Self], re: &[f32], im: &[f32]) -> Cf32 {
+        let n = taps.len();
+        let (re, im) = (&re[..n], &im[..n]);
         let (t_chunks, t_rest) = taps.as_chunks::<LANES>();
-        let (w_chunks, w_rest) = window.as_chunks::<LANES>();
-        let mut re = [0.0f32; LANES];
-        let mut im = [0.0f32; LANES];
-        for (tc, wc) in t_chunks.iter().zip(w_chunks) {
+        let (r_chunks, r_rest) = re.as_chunks::<LANES>();
+        let (i_chunks, i_rest) = im.as_chunks::<LANES>();
+        let mut sre = [0.0f32; LANES];
+        let mut sim = [0.0f32; LANES];
+        for ((tc, rc), ic) in t_chunks.iter().zip(r_chunks).zip(i_chunks) {
             for lane in 0..LANES {
-                let (h, x) = (tc[lane], wc[lane]);
-                re[lane] += h.re * x.re - h.im * x.im;
-                im[lane] += h.re * x.im + h.im * x.re;
+                let (h, xr, xi) = (tc[lane], rc[lane], ic[lane]);
+                sre[lane] += h.re * xr - h.im * xi;
+                sim[lane] += h.re * xi + h.im * xr;
             }
         }
-        let mut sum = Cf32::new(re.iter().sum(), im.iter().sum());
-        for (h, x) in t_rest.iter().zip(w_rest) {
-            sum.re += h.re * x.re - h.im * x.im;
-            sum.im += h.re * x.im + h.im * x.re;
+        let mut sum = Cf32::new(sre.iter().sum(), sim.iter().sum());
+        for ((h, &xr), &xi) in t_rest.iter().zip(r_rest).zip(i_rest) {
+            sum.re += h.re * xr - h.im * xi;
+            sum.im += h.re * xi + h.im * xr;
         }
         sum
     }
 }
 
-/// Delay line and reversed taps shared by both filters.
+/// History of the last `width − 1` samples followed by a piece of input, contiguous, with the real
+/// and imaginary parts in separate arrays: the window ending at each input sample is one slice of
+/// each, the samples are stored before any window is read, and the SIMD kernels load whole vectors
+/// of one component. Inputs are taken in pieces of [`SampleWindow::PIECE`] samples; the buffers
+/// are allocated once.
+#[derive(Clone, Debug)]
+pub(crate) struct SampleWindow {
+    re: Vec<f32>,
+    im: Vec<f32>,
+    width: usize,
+}
+
+impl SampleWindow {
+    /// Input samples loaded at a time.
+    pub(crate) const PIECE: usize = 1024;
+
+    /// A zero history for windows of `width ≥ 1` samples.
+    pub(crate) fn new(width: usize) -> Self {
+        let len = width - 1 + Self::PIECE;
+        Self {
+            re: vec![0.0; len],
+            im: vec![0.0; len],
+            width,
+        }
+    }
+
+    /// Calls `each(offset, re, im, len)` for every piece of up to [`Self::PIECE`] input samples
+    /// starting at `input[offset]`: `re` and `im` hold the `width − 1` samples before the piece
+    /// and its `len` samples, so the window ending at piece sample `j` is `re[j..j + width]`.
+    #[inline]
+    pub(crate) fn pieces(
+        &mut self,
+        input: &[Cf32],
+        mut each: impl FnMut(usize, &[f32], &[f32], usize),
+    ) {
+        let history = self.width - 1;
+        for (p, piece) in input.chunks(Self::PIECE).enumerate() {
+            let len = piece.len();
+            let (re, im) = (
+                &mut self.re[history..history + len],
+                &mut self.im[history..history + len],
+            );
+            for ((x, r), i) in piece.iter().zip(re.iter_mut()).zip(im.iter_mut()) {
+                *r = x.re;
+                *i = x.im;
+            }
+            each(
+                p * Self::PIECE,
+                &self.re[..history + len],
+                &self.im[..history + len],
+                len,
+            );
+            self.re.copy_within(len..len + history, 0);
+            self.im.copy_within(len..len + history, 0);
+        }
+    }
+
+    /// Calls `each(i, re, im)` for every sample `input[i]` in order, `re` and `im` being the last
+    /// `width` samples up to and including it, oldest first.
+    #[inline]
+    pub(crate) fn run(&mut self, input: &[Cf32], mut each: impl FnMut(usize, &[f32], &[f32])) {
+        let width = self.width;
+        self.pieces(input, |offset, re, im, len| {
+            for j in 0..len {
+                each(offset + j, &re[j..j + width], &im[j..j + width]);
+            }
+        });
+    }
+
+    pub(crate) fn reset(&mut self) {
+        self.re.fill(0.0);
+        self.im.fill(0.0);
+    }
+}
+
+/// History and reversed taps shared by both filters.
 #[derive(Clone, Debug)]
 struct Core<T: Tap> {
-    /// Taps in reverse order, so that `y[n] = Σ reversed[k] · line[k]` over the oldest-first window.
+    /// Taps in reverse order, so that `y[n] = Σ reversed[k] · window[k]` over the oldest-first
+    /// window; zero taps in front (on the oldest samples) make the length a multiple of [`PAD`], so
+    /// that the SIMD dot product has no scalar tail. They add exact zeros.
     reversed: Vec<T>,
-    /// Double-length delay line.
-    line: Vec<Cf32>,
-    /// Write position in `0..N`.
-    position: usize,
+    /// Taps of the filter as given (without the padding).
+    taps: usize,
+    window: SampleWindow,
 }
 
 impl<T: Tap> Core<T> {
@@ -115,34 +199,28 @@ impl<T: Tap> Core<T> {
                 parameter: "taps",
             });
         }
+        let padded = taps.len().next_multiple_of(PAD);
+        let reversed: Vec<T> = std::iter::repeat_n(T::default(), padded - taps.len())
+            .chain(taps.iter().rev().copied())
+            .collect();
         Ok(Self {
-            reversed: taps.iter().rev().copied().collect(),
-            line: vec![Cf32::default(); 2 * taps.len()],
-            position: 0,
+            reversed,
+            taps: taps.len(),
+            window: SampleWindow::new(padded),
         })
     }
 
+    /// Writes the filter output after every input sample to `output[..input.len()]`.
     #[inline]
-    fn push(&mut self, sample: Cf32) {
-        let n = self.reversed.len();
-        self.line[self.position] = sample;
-        self.line[self.position + n] = sample;
-        self.position += 1;
-        if self.position == n {
-            self.position = 0;
-        }
-    }
-
-    /// Output for the newest sample pushed: the window is the last `N` samples, oldest first.
-    #[inline]
-    fn output(&self) -> Cf32 {
-        let n = self.reversed.len();
-        T::dot(&self.reversed, &self.line[self.position..self.position + n])
+    fn run(&mut self, input: &[Cf32], output: &mut [Cf32]) {
+        let reversed = &self.reversed;
+        self.window.pieces(input, |offset, re, im, len| {
+            T::filter(reversed, re, im, &mut output[offset..offset + len]);
+        });
     }
 
     fn reset(&mut self) {
-        self.line.fill(Cf32::default());
-        self.position = 0;
+        self.window.reset();
     }
 }
 
@@ -168,7 +246,7 @@ impl<T: Tap> Fir<T> {
     /// Number of taps.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.core.reversed.len()
+        self.core.taps
     }
 
     /// Always `false`: a filter has at least one tap.
@@ -195,18 +273,17 @@ impl<T: Tap> Fir<T> {
                 available: output.len(),
             });
         }
-        for (&x, y) in input.iter().zip(output.iter_mut()) {
-            self.core.push(x);
-            *y = self.core.output();
-        }
+        self.core.run(input, output);
         Ok(())
     }
 
     /// Filters `samples` in place. Allocates nothing.
     pub fn process_in_place(&mut self, samples: &mut [Cf32]) {
-        for x in samples {
-            self.core.push(*x);
-            *x = self.core.output();
+        // Each window is read from the history buffer, never from `samples`: in place is safe.
+        let mut outputs = [Cf32::default(); SampleWindow::PIECE];
+        for piece in samples.chunks_mut(SampleWindow::PIECE) {
+            self.core.run(piece, &mut outputs);
+            piece.copy_from_slice(&outputs[..piece.len()]);
         }
     }
 
@@ -277,15 +354,17 @@ impl<T: Tap> DecimatingFir<T> {
             });
         }
         let mut written = 0;
-        for &x in input {
-            self.core.push(x);
-            self.countdown -= 1;
-            if self.countdown == 0 {
-                output[written] = self.core.output();
+        let (factor, mut countdown) = (self.factor, self.countdown);
+        let reversed = &self.core.reversed;
+        self.core.window.run(input, |_, re, im| {
+            countdown -= 1;
+            if countdown == 0 {
+                output[written] = T::dot(reversed, re, im);
                 written += 1;
-                self.countdown = self.factor;
+                countdown = factor;
             }
-        }
+        });
+        self.countdown = countdown;
         Ok(written)
     }
 

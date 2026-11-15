@@ -241,16 +241,26 @@ fn the_planner_handles_the_priority_device_rates() {
             }
         ]
     ));
-    // Airspy Mini 10 MS/s → 1.854 MS/s: decimate by 5, then an arbitrary ratio (927/1000 has a
-    // denominator above the rational limit).
+    // Airspy Mini 10 MS/s → 1.854 MS/s: decimate by 5, then 927/1000 (rational: both factors
+    // within the limit).
     let p = plan(10_000_000, 1_854_000, &spec).unwrap();
+    assert!(matches!(
+        p.stages[..],
+        [
+            Stage::Decimate { factor: 5, .. },
+            Stage::Rational {
+                interpolation: 927,
+                decimation: 1000,
+                ..
+            }
+        ]
+    ));
+    // A ratio with no rational form within the limit: an arbitrary stage.
+    let p = plan(10_000_000, 1_853_999, &spec).unwrap();
     assert!(matches!(
         p.stages[..],
         [Stage::Decimate { factor: 5, .. }, Stage::Arbitrary { .. }]
     ));
-    if let Stage::Arbitrary { ratio, .. } = p.stages[1] {
-        assert!((ratio - 0.927).abs() < 1e-12);
-    }
     // PlutoSDR at the target rate: nothing to do; upsampling: one stage.
     assert_eq!(
         plan(2_000_000, 2_000_000, &spec).unwrap().stages,
@@ -342,7 +352,7 @@ fn the_chain_updates_block_metadata() {
 fn invalid_parameters_are_refused() {
     let spec = ResamplerSpec::default();
     assert!(RationalResampler::new(0, 1, &spec).is_err());
-    assert!(RationalResampler::new(257, 1, &spec).is_err());
+    assert!(RationalResampler::new(1025, 1, &spec).is_err());
     assert_eq!(
         RationalResampler::new(10, 20, &spec).unwrap().factors(),
         (1, 2)

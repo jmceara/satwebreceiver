@@ -155,12 +155,6 @@ impl MmseInterpolator {
     /// samples; a shorter window uses only its first samples).
     #[must_use]
     pub fn interpolate(&self, window: &[Cf32], mu: f64) -> Cf32 {
-        let taps = self.phase_taps(mu);
-        let (mut re, mut im) = (0.0f32, 0.0f32);
-        for (h, x) in taps.iter().zip(window) {
-            re += h * x.re;
-            im += h * x.im;
-        }
-        Cf32::new(re, im)
+        crate::simd::dot_real_complex(self.phase_taps(mu), window)
     }
 }

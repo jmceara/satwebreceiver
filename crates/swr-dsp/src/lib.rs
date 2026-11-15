@@ -19,6 +19,7 @@ pub mod filter;
 pub mod freq;
 pub mod recording;
 pub mod resample;
+pub mod simd;
 pub mod spectrum;
 
 pub use convert::{ToCf32, convert_block, cs16_to_cf32, cu8_to_cf32};

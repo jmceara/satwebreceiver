@@ -18,7 +18,7 @@ use swr_core::Cf32;
 
 use crate::error::DspError;
 use crate::filter::design::{LowpassSpec, MAX_PROTOTYPE_TAPS, lowpass_prototype};
-use crate::filter::{MAX_TAPS, Tap};
+use crate::filter::{MAX_TAPS, SampleWindow, Tap};
 
 pub use plan::{RatePlan, ResamplerChain, Stage, plan};
 
@@ -26,7 +26,7 @@ pub use plan::{RatePlan, ResamplerChain, Stage, plan};
 pub const ARBITRARY_BRANCHES: usize = 64;
 
 /// Largest interpolation or decimation factor of the rational resampler (after reduction).
-pub const MAX_RATIONAL_FACTOR: u32 = 256;
+pub const MAX_RATIONAL_FACTOR: u32 = 1024;
 
 /// Fraction bits of the arbitrary resampler's time accumulator.
 const FRAC_BITS: u32 = 40;
@@ -57,16 +57,23 @@ pub struct ResamplerSpec {
     /// Stopband attenuation in dB (images and aliases), 21 to 150.
     pub attenuation_db: f64,
     /// Passband edge as a fraction of the Nyquist frequency of the lower of the two rates, in
-    /// `(0, 1)`; the stopband starts at that Nyquist frequency.
+    /// `(0, 1)`; the stopband starts at that Nyquist frequency (see `transition_aliasing`).
     pub passband_fraction: f64,
+    /// When `true`, the stopband starts at `lower rate − passband edge` instead of the Nyquist
+    /// frequency of the lower rate: aliases (or images) may fall into the transition band, never
+    /// into the passband. The same rule as the planner's integer decimation stages; for a signal
+    /// whose band ends at the passband edge and whose consumer removes the rest (a demodulator
+    /// followed by its matched filter). The filter is about half as long at the default fraction.
+    pub transition_aliasing: bool,
 }
 
 impl Default for ResamplerSpec {
-    /// 60 dB and 80 % of the lower Nyquist frequency.
+    /// 60 dB, 80 % of the lower Nyquist frequency, stopband from that Nyquist frequency.
     fn default() -> Self {
         Self {
             attenuation_db: 60.0,
             passband_fraction: 0.8,
+            transition_aliasing: false,
         }
     }
 }
@@ -88,18 +95,27 @@ fn branches(
     // Rates normalized to the input rate 1; the prototype runs at `branches`.
     #[allow(clippy::cast_precision_loss)]
     let high = branches as f64;
-    let nyquist = lower_rate_ratio.min(1.0) / 2.0;
+    let lower = lower_rate_ratio.min(1.0);
+    let passband = lower / 2.0 * spec.passband_fraction;
+    let stopband = if spec.transition_aliasing {
+        lower - passband
+    } else {
+        lower / 2.0
+    };
     let prototype = lowpass_prototype(
         &LowpassSpec {
             sample_rate: high,
-            passband_hz: nyquist * spec.passband_fraction,
-            transition_hz: nyquist * (1.0 - spec.passband_fraction),
+            passband_hz: passband,
+            transition_hz: stopband - passband,
             attenuation_db: spec.attenuation_db,
         },
         MAX_PROTOTYPE_TAPS,
     )?;
     // Taps per branch; one more when the bank has the extra branch (shifted branch 0).
-    let width = prototype.len().div_ceil(branches) + usize::from(extra_branch);
+    // Rounded up to a multiple of 4 (the step of the SIMD dot product): the added taps are zeros
+    // on the oldest samples.
+    let width =
+        (prototype.len().div_ceil(branches) + usize::from(extra_branch)).next_multiple_of(4);
     if width > MAX_TAPS {
         return Err(invalid("attenuation_db"));
     }
@@ -123,44 +139,6 @@ fn branches(
     Ok((bank, width, delay))
 }
 
-/// Double-length delay line of the last `width` inputs.
-#[derive(Clone, Debug)]
-struct Line {
-    samples: Vec<Cf32>,
-    position: usize,
-    width: usize,
-}
-
-impl Line {
-    fn new(width: usize) -> Self {
-        Self {
-            samples: vec![Cf32::default(); 2 * width],
-            position: 0,
-            width,
-        }
-    }
-
-    #[inline]
-    fn push(&mut self, x: Cf32) {
-        self.samples[self.position] = x;
-        self.samples[self.position + self.width] = x;
-        self.position += 1;
-        if self.position == self.width {
-            self.position = 0;
-        }
-    }
-
-    #[inline]
-    fn window(&self) -> &[Cf32] {
-        &self.samples[self.position..self.position + self.width]
-    }
-
-    fn reset(&mut self) {
-        self.samples.fill(Cf32::default());
-        self.position = 0;
-    }
-}
-
 /// Rational polyphase resampler: output rate = input rate × `L / M`.
 #[derive(Clone, Debug)]
 pub struct RationalResampler {
@@ -168,10 +146,19 @@ pub struct RationalResampler {
     decimation: u32,
     /// Group delay in input samples.
     delay: f64,
-    bank: Vec<Vec<f32>>,
-    line: Line,
+    /// The branches in the order the outputs use them: output `k` (from a fresh start) uses
+    /// branch `(k·M) mod L`, stored at slot `k mod L`. Consecutive outputs read consecutive
+    /// memory, so a bank larger than the data cache is streamed in order instead of visited with
+    /// a stride of `M mod L` branches.
+    ordered: Vec<f32>,
+    line: SampleWindow,
+    width: usize,
     /// High-rate offset (in `1/L` input samples) of the next output from the newest input.
     phase: u64,
+    /// Slot of the next output in `ordered`.
+    slot: usize,
+    /// Inputs between the output of each slot and the next output: `⌊((s·M mod L) + M) / L⌋`.
+    advance: Vec<u16>,
 }
 
 impl RationalResampler {
@@ -197,13 +184,30 @@ impl RationalResampler {
             return Err(invalid("factor"));
         }
         let (bank, width, delay) = branches(spec, l as usize, f64::from(l) / f64::from(m), false)?;
+        let ordered = (0..u64::from(l))
+            .flat_map(|k| {
+                #[allow(clippy::cast_possible_truncation)] // < L ≤ MAX_RATIONAL_FACTOR
+                let branch = ((k * u64::from(m)) % u64::from(l)) as usize;
+                bank[branch].iter().copied()
+            })
+            .collect();
+        let advance = (0..u64::from(l))
+            .map(|k| {
+                let phase = (k * u64::from(m)) % u64::from(l);
+                // ≤ (L − 1 + M) / L ≤ M ≤ MAX_RATIONAL_FACTOR
+                u16::try_from((phase + u64::from(m)) / u64::from(l)).unwrap_or(u16::MAX)
+            })
+            .collect();
         Ok(Self {
             interpolation: l,
             decimation: m,
             delay,
-            bank,
-            line: Line::new(width),
+            ordered,
+            advance,
+            line: SampleWindow::new(width),
+            width,
             phase: 0,
+            slot: 0,
         })
     }
 
@@ -216,7 +220,7 @@ impl RationalResampler {
     /// Taps per branch.
     #[must_use]
     pub fn taps_per_branch(&self) -> usize {
-        self.line.width
+        self.width
     }
 
     /// Group delay in input samples (`(N − 1) / 2 / L` for a prototype of `N` taps).
@@ -254,17 +258,32 @@ impl RationalResampler {
         let l = u64::from(self.interpolation);
         let m = u64::from(self.decimation);
         let mut written = 0;
-        for &x in input {
-            self.line.push(x);
-            while self.phase < l {
-                #[allow(clippy::cast_possible_truncation)] // phase < L ≤ 256
-                let branch = &self.bank[self.phase as usize];
-                output[written] = f32::dot(branch, self.line.window());
+        let mut slot = self.slot;
+        // Inputs before the one the next output follows (0: the next input).
+        #[allow(clippy::cast_possible_truncation)] // < M ≤ MAX_RATIONAL_FACTOR
+        let mut position = (self.phase / l) as usize;
+        let (ordered, advance, width) = (&self.ordered, &self.advance, self.width);
+        // A loop over the outputs: each takes its window and its branch, then moves by the
+        // advance of its slot. No branch depends on the data pattern of outputs per input.
+        self.line.pieces(input, |_, re, im, len| {
+            while position < len {
+                let taps = &ordered[slot * width..(slot + 1) * width];
+                output[written] = f32::dot(
+                    taps,
+                    &re[position..position + width],
+                    &im[position..position + width],
+                );
                 written += 1;
-                self.phase += m;
+                position += usize::from(advance[slot]);
+                slot += 1;
+                if slot == advance.len() {
+                    slot = 0;
+                }
             }
-            self.phase -= l;
-        }
+            position -= len;
+        });
+        self.slot = slot;
+        self.phase = position as u64 * l + (slot as u64 * m) % l;
         Ok(written)
     }
 
@@ -272,6 +291,7 @@ impl RationalResampler {
     pub fn reset(&mut self) {
         self.line.reset();
         self.phase = 0;
+        self.slot = 0;
     }
 }
 
@@ -285,7 +305,8 @@ pub struct ArbitraryResampler {
     /// Input samples per output, 24.40 fixed point.
     step: u64,
     bank: Vec<Vec<f32>>,
-    line: Line,
+    line: SampleWindow,
+    width: usize,
     /// Offset of the next output from the newest input, 24.40 fixed point.
     position: u64,
 }
@@ -310,7 +331,8 @@ impl ArbitraryResampler {
             delay,
             step,
             bank,
-            line: Line::new(width),
+            line: SampleWindow::new(width),
+            width,
             position: 0,
         })
     }
@@ -332,7 +354,7 @@ impl ArbitraryResampler {
     /// Taps per branch.
     #[must_use]
     pub fn taps_per_branch(&self) -> usize {
-        self.line.width
+        self.width
     }
 
     /// Group delay in input samples.
@@ -371,22 +393,23 @@ impl ArbitraryResampler {
         #[allow(clippy::cast_precision_loss)]
         let mu_scale = 1.0 / (1u64 << MU_BITS) as f32;
         let mut written = 0;
-        for &x in input {
-            self.line.push(x);
-            while self.position < ONE {
+        let (step, mut position) = (self.step, self.position);
+        let bank = &self.bank;
+        self.line.run(input, |_, re, im| {
+            while position < ONE {
                 #[allow(clippy::cast_possible_truncation)] // position < 2^40: branch < 64
-                let branch = (self.position >> MU_BITS) as usize;
+                let branch = (position >> MU_BITS) as usize;
                 #[allow(clippy::cast_precision_loss)]
-                let mu = (self.position & ((1 << MU_BITS) - 1)) as f32 * mu_scale;
-                let window = self.line.window();
-                let a = f32::dot(&self.bank[branch], window);
-                let b = f32::dot(&self.bank[branch + 1], window);
+                let mu = (position & ((1 << MU_BITS) - 1)) as f32 * mu_scale;
+                let a = f32::dot(&bank[branch], re, im);
+                let b = f32::dot(&bank[branch + 1], re, im);
                 output[written] = Cf32::new(a.re + mu * (b.re - a.re), a.im + mu * (b.im - a.im));
                 written += 1;
-                self.position += self.step;
+                position += step;
             }
-            self.position -= ONE;
-        }
+            position -= ONE;
+        });
+        self.position = position;
         Ok(written)
     }
 

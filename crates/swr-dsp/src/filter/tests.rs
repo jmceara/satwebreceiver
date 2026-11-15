@@ -168,6 +168,7 @@ fn decimation_equals_every_mth_output_of_the_full_filter() {
     let mut full = Fir::new(&taps).unwrap();
     let mut all = vec![Cf32::default(); input.len()];
     full.process(&input, &mut all).unwrap();
+    let mut reference_split: Option<Vec<Cf32>> = None;
     for factor in [1, 2, 3, 4, 7, 10] {
         let expected: Vec<Cf32> = all.iter().step_by(factor).copied().collect();
         for block in [1, 5, 128, 10_007] {
@@ -187,8 +188,21 @@ fn decimation_equals_every_mth_output_of_the_full_filter() {
                 expected.len(),
                 "factor {factor}, blocks of {block}"
             );
-            assert_eq!(out, expected, "factor {factor}, blocks of {block}");
+            // The full-rate filter computes eight outputs at a time (another order of the
+            // additions): equal within rounding, and bit-identical across block splits.
+            for (j, (a, b)) in out.iter().zip(&expected).enumerate() {
+                assert!(
+                    (a.re - b.re).abs() < 1e-6 && (a.im - b.im).abs() < 1e-6,
+                    "factor {factor}, blocks of {block}, output {j}: {a:?} vs {b:?}"
+                );
+            }
+            if block == 1 {
+                reference_split = Some(out.clone());
+            } else if let Some(reference) = &reference_split {
+                assert_eq!(&out, reference, "factor {factor}, blocks of {block}");
+            }
         }
+        reference_split = None;
     }
 }
 
