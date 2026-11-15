@@ -120,8 +120,10 @@ The gains: one loop update per group of samples in the gain control, the carrier
 and the soft quantizer ([swr-dsp](swr-dsp.md#demodulation)); units that fit the processor's cache
 ([engine catalog](swr-pipeline.md#engine-catalog)); the vector Viterbi decoder
 ([swr-decoder](swr-decoder.md#error-correction)). The quality is unchanged: the same frames, the error
-rate within 0.0005 percentage point. The live comparison with Goestools on the same station is in task
-239.
+rate within 0.0005 percentage point. Live on the owner's Raspberry Pi 4 (10 min each, back to back): the
+whole process used 51.3 % of one core (signal unit 25.7 %, decode unit 8.4 %) against Goestools' 71.1 %
+(goesrecv demodulator 35.3 %, decoder 19.8 %), with no sample loss and a lower channel error rate
+([../hardware/airspy.md](../hardware/airspy.md), task 239).
 
 **Loop defaults, chosen on the recordings.** With the timing loop at 0.005 rad/symbol and the carrier loop at
 0.008 rad/sample, the nominal recording showed 99 symbol slips in 60 s and the marginal one 273 in 20 s;
