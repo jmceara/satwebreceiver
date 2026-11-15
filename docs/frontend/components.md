@@ -221,9 +221,32 @@ screen:
 4. The request identifier is shown (`Request ID: …`) so the operator can find the entry in the log.
 5. Causes, stacks, status lines and exception texts are never displayed.
 
+## Spectrum plot (task 049)
+
+`SpectrumCanvas` (`src/components/SpectrumCanvas.tsx`, geometry and drawing in `spectrumPlot.ts`) is the first of
+the new components. Like the others it has no text of its own: the accessible label, the unit names and the
+number formatter come from the caller.
+
+- **Two stacked canvases.** The axes layer (background, grid, power and frequency labels, center marker, border)
+  is redrawn only when the size, the pixel ratio, the power scale, the frequency window, the language or the theme
+  change; the trace layer (a polyline over the bins with a translucent fill) is redrawn when a new frame is
+  there. The pair has `role="img"` and the label of the caller.
+- **Pacing.** Drawing is decoupled from arrival: the component reads the *latest* frame from a ref in a
+  `requestAnimationFrame` loop and draws it only if it is not the one already drawn, so frames that arrive faster
+  than the display are skipped and nothing is queued. A hidden page gets no animation frames. The trace loop walks
+  the bins once with no allocation; the axes layer formats its labels only when it is redrawn.
+- **Axes.** Frequency: the window is the center of the device plus or minus half the span (the frame carries
+  both), ticks at 1, 2 or 5 times a power of ten, labels in megahertz with the decimals the step needs. Power:
+  dBFS with an adjustable reference (the level at the top) and range. Bin `i` of a frame is drawn at the middle of
+  the FFT bins it stands for, so the DC bin of an unreduced frame is exactly on the center line.
+- **Colors** come from the `--spectrum-*` tokens ([design-system.md](design-system.md#spectrum-and-signal-tokens)),
+  read from the computed style and read again when `data-theme` or the system color scheme changes.
+- **Signal states are never color alone**: the possible-overload warning is a badge and an alert with text, and the
+  peak level is also written in the readout.
+
 ## New components (no equivalent in the reference)
 
-Spectrum chart, waterfall, signal meter, image viewer with zoom and pan, image comparator, and
+Spectrum chart (delivered, above), waterfall, signal meter, image viewer with zoom and pan, image comparator, and
 pointing indicator. They are designed in the corresponding batches, with tokens only, and recorded
 on this page.
 

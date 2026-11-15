@@ -1,0 +1,488 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import capabilitiesSample from '../../../../tests/data/api/sdr-capabilities.json';
+import { ApiClientError } from '../../api/errors';
+import type { SocketSubscriber, SpectrumSubscriber, SpectrumSubscription } from '../../api/socket';
+import { decodeSpectrumFrame } from '../../api/spectrumFrame';
+import type {
+  SdrCapabilitiesAnswer,
+  SdrDevice,
+  SdrDeviceList,
+  SdrDeviceStatus,
+  SpectrumInfo,
+} from '../../api/types';
+import { CATALOGS } from '../../i18n/catalog';
+import { accessibilityViolations } from '../../test/axe';
+import { TestProviders } from '../../test/providers';
+import { encodeFrame, toneBins } from '../../test/spectrumFixtures';
+import { SpectrumPage } from './SpectrumPage';
+import { firstConfiguration, firstGain, nearestValue } from './firstConfig';
+import type { SpectrumServices } from './services';
+
+const DEVICE_ID = 'simulated:sn:demo';
+const CAPABILITIES = capabilitiesSample as unknown as SdrCapabilitiesAnswer;
+
+function device(extra: Partial<SdrDevice> = {}): SdrDevice {
+  return {
+    id: DEVICE_ID,
+    driver: 'simulated',
+    manufacturer: 'SatWebReceiver',
+    model: 'Simulated receiver',
+    serial: '****demo',
+    firmware: null,
+    simulated: true,
+    stableIdentifier: true,
+    detected: true,
+    configured: false,
+    availability: { state: 'owned', lifecycle: 'connected', standardState: 'Available', reason: null, owner: null },
+    capabilities: 'live',
+    ...extra,
+  };
+}
+
+function listOf(...devices: SdrDevice[]): SdrDeviceList {
+  return { revision: 1, lastScan: '2026-11-15T12:00:00.000Z', scanIntervalSeconds: 3, devices, drivers: [] };
+}
+
+function status(frequencyHz: number | null, lifecycle = 'connected'): SdrDeviceStatus {
+  return {
+    device: DEVICE_ID,
+    state: { lifecycle, standardState: 'Available', reason: null },
+    settings: frequencyHz === null ? null : { frequencyHz, sampleRateSps: 2_400_000, bandwidthHz: null },
+  };
+}
+
+const SPECTRUM: SpectrumInfo = {
+  device: DEVICE_ID,
+  config: { fftSize: 2048, window: 'hann', framesPerSecond: 15 },
+  limits: {
+    fftSizeMin: 16,
+    fftSizeMax: 8192,
+    maxFramesPerSecond: 30,
+    windows: ['hann', 'hamming'],
+    widthMin: 16,
+    widthMax: 8192,
+    widthDefault: 1024,
+  },
+  format: { version: 1, floorDb: -120, stepDb: 0.5 },
+  status: { running: true },
+};
+
+interface Harness {
+  readonly services: SpectrumServices;
+  readonly api: {
+    [K in keyof SpectrumServices['api']]: ReturnType<typeof vi.fn<SpectrumServices['api'][K]>>;
+  };
+  /** The spectrum subscriptions asked for, newest last, with their watchers. */
+  readonly spectrum: { subscription: SpectrumSubscription; watcher: SpectrumSubscriber; stop: ReturnType<typeof vi.fn> }[];
+  /** The channel subscribers by channel name. */
+  readonly channels: Map<string, SocketSubscriber<never>>;
+}
+
+function harness(options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spectrum?: SpectrumInfo } = {}): Harness {
+  const current = { status: options.status ?? status(137_500_000) };
+  const api = {
+    getSdrDevices: vi.fn(() => Promise.resolve(options.list ?? listOf(device()))),
+    rescanSdrDevices: vi.fn(),
+    getSdrCapabilities: vi.fn(() => Promise.resolve(CAPABILITIES)),
+    probeSdrDevice: vi.fn(),
+    getSdrDeviceStatus: vi.fn(() => Promise.resolve(current.status)),
+    connectSdrDevice: vi.fn(() => Promise.resolve(status(null))),
+    changeSdrSettings: vi.fn((_id: string, change: { frequencyHz?: number }) => {
+      const next = status(change.frequencyHz ?? 137_500_000);
+      current.status = next;
+      return Promise.resolve(next);
+    }),
+    getSpectrum: vi.fn(() => Promise.resolve(options.spectrum ?? SPECTRUM)),
+    changeSpectrum: vi.fn((_id: string, change: Partial<SpectrumInfo['config']>) =>
+      Promise.resolve({ ...SPECTRUM, config: { ...SPECTRUM.config, ...change } }),
+    ),
+  } as unknown as Harness['api'];
+  const spectrum: Harness['spectrum'] = [];
+  const channels = new Map<string, SocketSubscriber<never>>();
+  const services: SpectrumServices = {
+    api,
+    socket: {
+      subscribe: ((channel: string, _accept: unknown, subscriber: SocketSubscriber<never>) => {
+        channels.set(channel, subscriber);
+        return () => {
+          channels.delete(channel);
+        };
+      }),
+      subscribeSpectrum: (subscription, watcher) => {
+        const stop = vi.fn();
+        spectrum.push({ subscription, watcher, stop });
+        return stop;
+      },
+    },
+  };
+  return { services, api, spectrum, channels };
+}
+
+function renderPage(h: Harness, language?: 'en' | 'pt-BR') {
+  return render(
+    <TestProviders language={language}>
+      <SpectrumPage services={h.services} />
+    </TestProviders>,
+  );
+}
+
+/** Sends a frame to the newest subscription, as the socket client would. */
+function sendFrame(h: Harness, spec: Parameters<typeof encodeFrame>[0]): void {
+  const frame = decodeSpectrumFrame(encodeFrame(spec));
+  const latest = h.spectrum.at(-1);
+  if (frame === null || latest === undefined) throw new Error('no frame or no subscription');
+  act(() => {
+    latest.watcher.onFrame(frame);
+  });
+}
+
+beforeEach(() => {
+  // The page reads the animation frames through the canvas; the tests do not draw.
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  vi.stubGlobal('cancelAnimationFrame', () => undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe('the Spectrum Analyzer screen', () => {
+  it('says so when no receiver is detected and draws nothing', async () => {
+    const h = harness({ list: listOf() });
+    renderPage(h);
+    expect(await screen.findByText('No receiver detected')).toBeInTheDocument();
+    expect(h.spectrum).toHaveLength(0);
+  });
+
+  it('subscribes to the spectrum of the connected receiver and shows the plot, the readout and the controls', async () => {
+    const h = harness();
+    renderPage(h);
+    expect(await screen.findByRole('img', { name: /Spectrum of Simulated receiver/ })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    expect(h.spectrum[0]?.subscription).toEqual({ device: DEVICE_ID, width: 1024 });
+    // Demonstration data is always identified.
+    expect(screen.getByText('Simulated: demonstration data')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Tune' })).toBeInTheDocument();
+    expect(screen.getByLabelText('FFT size')).toHaveValue('2048');
+    expect(screen.getByLabelText('FFT window')).toHaveValue('hann');
+    expect(screen.getByLabelText('Update rate')).toHaveValue('15');
+  });
+
+  it('shows the center, span and peak of the latest frame in the readout, and no clipping for a weak signal', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    const h = harness();
+    renderPage(h);
+    await vi.waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    sendFrame(h, { centerHz: 137_912_500, spanHz: 2_400_000, bins: toneBins(64, 20, -35), seq: 1 });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(screen.getByText('Live')).toBeInTheDocument();
+    expect(screen.getByText('137.912500 MHz')).toBeInTheDocument();
+    expect(screen.getByText('2.400 MHz')).toBeInTheDocument();
+    expect(screen.getByText('-35.0 dBFS')).toBeInTheDocument();
+    expect(screen.queryByText('Close to full scale')).not.toBeInTheDocument();
+  });
+
+  it('flags a frame close to full scale and clears the flag when the level falls', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    const h = harness();
+    renderPage(h);
+    await vi.waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    sendFrame(h, { bins: toneBins(64, 20, -1), seq: 1 });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(screen.getByText('Close to full scale')).toBeInTheDocument();
+    expect(screen.getByText('Possible overload')).toBeInTheDocument();
+    expect(screen.getByText(/lower the gain/)).toBeInTheDocument();
+    sendFrame(h, { bins: toneBins(64, 20, -40), seq: 2 });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(screen.queryByText('Close to full scale')).not.toBeInTheDocument();
+    expect(screen.queryByText('Possible overload')).not.toBeInTheDocument();
+  });
+
+  it('pauses by releasing the subscription, keeps the last frame and resumes with a new one', async () => {
+    const user = userEvent.setup();
+    const h = harness();
+    renderPage(h);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    await user.click(await screen.findByRole('button', { name: 'Pause' }));
+    expect(h.spectrum[0]?.stop).toHaveBeenCalledOnce();
+    const resume = screen.getByRole('button', { name: 'Resume' });
+    expect(screen.getAllByText('Paused').length).toBeGreaterThan(0);
+    await user.click(resume);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(2);
+    });
+  });
+
+  it('stops asking for frames while the tab is hidden and asks again when it is shown', async () => {
+    const h = harness();
+    renderPage(h);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    const state = vi.spyOn(document, 'visibilityState', 'get');
+    state.mockReturnValue('hidden');
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(h.spectrum[0]?.stop).toHaveBeenCalledOnce();
+    state.mockReturnValue('visible');
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(2);
+    });
+    state.mockRestore();
+  });
+
+  it('tunes through the SDR control API and follows the status it answers with', async () => {
+    const user = userEvent.setup();
+    const h = harness();
+    renderPage(h);
+    const input = await screen.findByRole('textbox');
+    await user.clear(input);
+    await user.type(input, '137.9125');
+    await user.click(screen.getByRole('button', { name: 'Tune' }));
+    await waitFor(() => {
+      expect(h.api.changeSdrSettings).toHaveBeenCalledWith(DEVICE_ID, { frequencyHz: 137_912_500 });
+    });
+    await waitFor(() => {
+      expect(screen.getByText('137.912500 MHz')).toBeInTheDocument();
+    });
+  });
+
+  it('does not tune to a frequency the receiver cannot reach', async () => {
+    const user = userEvent.setup();
+    const h = harness();
+    renderPage(h);
+    const input = await screen.findByRole('textbox');
+    await user.clear(input);
+    await user.type(input, '10000');
+    expect(screen.getByText('The receiver cannot tune to this frequency.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tune' })).toBeDisabled();
+  });
+
+  it('shows the refusal when a pipeline owns the receiver, and does not offer to tune it', async () => {
+    const owned = device({
+      availability: { state: 'owned', lifecycle: 'streaming', standardState: 'Running', reason: null, owner: { pipeline: 'goes' } },
+    });
+    const h = harness({ list: listOf(owned), status: status(137_500_000, 'streaming') });
+    renderPage(h);
+    expect(await screen.findByText(/The pipeline goes is using this receiver/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tune' })).toBeDisabled();
+  });
+
+  it('shows the error of a refused tune with its translated text', async () => {
+    const user = userEvent.setup();
+    const h = harness();
+    h.api.changeSdrSettings.mockRejectedValueOnce(
+      new ApiClientError({
+        kind: 'api',
+        code: 'sdr.out_of_range',
+        message: 'out of range',
+        status: 400,
+        errorClass: 'invalid_input',
+        requestId: 'r1',
+      }),
+    );
+    renderPage(h);
+    await user.click(await screen.findByRole('button', { name: 'Tune' }));
+    expect(await screen.findByText('The receiver does not accept this value.')).toBeInTheDocument();
+    expect(screen.getByText('The receiver was not tuned')).toBeInTheDocument();
+  });
+
+  it('changes the FFT size, the window and the rate through the spectrum resource', async () => {
+    const user = userEvent.setup();
+    const h = harness();
+    renderPage(h);
+    await user.selectOptions(await screen.findByLabelText('FFT size'), '4096');
+    await waitFor(() => {
+      expect(h.api.changeSpectrum).toHaveBeenCalledWith(DEVICE_ID, { fftSize: 4096 });
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText('FFT size')).toHaveValue('4096');
+    });
+    await user.selectOptions(screen.getByLabelText('FFT window'), 'hamming');
+    await waitFor(() => {
+      expect(h.api.changeSpectrum).toHaveBeenCalledWith(DEVICE_ID, { window: 'hamming' });
+    });
+    await user.selectOptions(screen.getByLabelText('Update rate'), '30');
+    await waitFor(() => {
+      expect(h.api.changeSpectrum).toHaveBeenCalledWith(DEVICE_ID, { framesPerSecond: 30 });
+    });
+  });
+
+  it('offers only the FFT sizes and rates the platform allows', async () => {
+    const h = harness({
+      spectrum: { ...SPECTRUM, limits: { ...SPECTRUM.limits, fftSizeMax: 1024, maxFramesPerSecond: 10 } },
+    });
+    renderPage(h);
+    const sizes = within(await screen.findByLabelText('FFT size'));
+    expect(sizes.getAllByRole('option').map((option) => option.getAttribute('value'))).toEqual([
+      '16', '32', '64', '128', '256', '512', '1024', '2048',
+    ]);
+    const rates = within(screen.getByLabelText('Update rate'));
+    // The configured 15 per second stays selectable although the limit is lower: it is the value in force.
+    expect(rates.getAllByRole('option').map((option) => option.getAttribute('value'))).toEqual(['1', '2', '5', '10', '15']);
+  });
+
+  it('changes the display scale locally, without a request', async () => {
+    const user = userEvent.setup();
+    const h = harness();
+    renderPage(h);
+    await user.selectOptions(await screen.findByLabelText('Reference level'), '-20');
+    await user.selectOptions(screen.getByLabelText('Range'), '60');
+    expect(screen.getByLabelText('Reference level')).toHaveValue('-20');
+    expect(screen.getByLabelText('Range')).toHaveValue('60');
+    expect(h.api.changeSpectrum).not.toHaveBeenCalled();
+    expect(h.api.changeSdrSettings).not.toHaveBeenCalled();
+  });
+
+  it('shows the refusal of the spectrum subscription with its translated text', async () => {
+    const h = harness();
+    renderPage(h);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    act(() => {
+      h.spectrum[0]?.watcher.onError?.({
+        code: 'dsp.spectrum_limit',
+        class: 'resource_limit_exceeded',
+        message: 'limit',
+        requestId: null,
+      } as never);
+    });
+    expect(await screen.findByText('The spectrum could not be started')).toBeInTheDocument();
+    expect(screen.getByText(/already computing the spectrum of as many receivers/)).toBeInTheDocument();
+  });
+});
+
+describe('a receiver that is not ready', () => {
+  it('offers to connect a receiver that is not open and connects it on request', async () => {
+    const user = userEvent.setup();
+    const closed = device({
+      availability: { state: 'free', lifecycle: 'detected', standardState: 'Available', reason: null, owner: null },
+    });
+    const h = harness({ list: listOf(closed) });
+    renderPage(h);
+    expect(await screen.findByText('The receiver is not connected')).toBeInTheDocument();
+    expect(h.spectrum).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() => {
+      expect(h.api.connectSdrDevice).toHaveBeenCalledWith(DEVICE_ID);
+    });
+  });
+
+  it('says why a connection was refused', async () => {
+    const user = userEvent.setup();
+    const closed = device({
+      availability: { state: 'free', lifecycle: 'detected', standardState: 'Available', reason: null, owner: null },
+    });
+    const h = harness({ list: listOf(closed) });
+    h.api.connectSdrDevice.mockRejectedValueOnce(
+      new ApiClientError({ kind: 'api', code: 'sdr.device_busy', message: 'busy', status: 409, errorClass: 'conflict', requestId: 'r' }),
+    );
+    renderPage(h);
+    await user.click(await screen.findByRole('button', { name: 'Connect' }));
+    expect(await screen.findByText('The receiver is open in another program.')).toBeInTheDocument();
+  });
+
+  it('asks for a first configuration of an open receiver that was never configured', async () => {
+    const user = userEvent.setup();
+    const h = harness({ status: status(null) });
+    renderPage(h);
+    expect(await screen.findByText('First configuration')).toBeInTheDocument();
+    expect(h.spectrum).toHaveLength(0);
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    await waitFor(() => {
+      expect(h.api.changeSdrSettings).toHaveBeenCalledWith(DEVICE_ID, {
+        frequencyHz: 137_500_000,
+        sampleRateSps: 2_400_000,
+        gain: { overallDb: 20 },
+      });
+    });
+  });
+});
+
+describe('the first configuration', () => {
+  const caps = CAPABILITIES.capabilities;
+
+  it('picks the value of a list or a range closest to the target', () => {
+    expect(nearestValue({ kind: 'list', values: [250_000, 1_024_000, 2_048_000, 3_200_000] }, 2_400_000)).toBe(2_048_000);
+    expect(nearestValue({ kind: 'ranges', ranges: [{ min: 225_001, max: 300_000, step: null }, { min: 900_001, max: 3_200_000, step: null }] }, 2_400_000)).toBe(2_400_000);
+    expect(nearestValue({ kind: 'ranges', ranges: [{ min: 0, max: 45, step: 0.5 }] }, 20.2)).toBe(20);
+    expect(nearestValue({ kind: 'list', values: [] }, 1)).toBeNull();
+  });
+
+  it('chooses an overall gain, else a preset, else the lowest of every stage', () => {
+    if (caps === null) throw new Error('sample without capabilities');
+    expect(firstGain(caps)).toEqual({ overallDb: 20 });
+    expect(firstGain({ ...caps, gain: { ...caps.gain, overall: null } })).toEqual({ preset: 'linearity', index: 0 });
+    expect(firstGain({ ...caps, gain: { ...caps.gain, overall: null, presets: [] } })).toEqual({
+      stages: [
+        { stage: 'lna', db: 0 },
+        { stage: 'vga', index: 0 },
+      ],
+    });
+    expect(firstGain({ ...caps, gain: { stages: [], overall: null, presets: [] } })).toBeNull();
+  });
+
+  it('builds the request with the operator frequency and the nearest sample rate', () => {
+    if (caps === null) throw new Error('sample without capabilities');
+    expect(firstConfiguration(caps, 137_500_000)).toEqual({
+      frequencyHz: 137_500_000,
+      sampleRateSps: 2_400_000,
+      gain: { overallDb: 20 },
+    });
+  });
+});
+
+describe('languages and accessibility', () => {
+  it('has a translation of every text in both languages', () => {
+    const english = [...CATALOGS.en.keys()].filter((key) => key.startsWith('spectrum.'));
+    const portuguese = [...CATALOGS['pt-BR'].keys()].filter((key) => key.startsWith('spectrum.'));
+    expect(english.length).toBeGreaterThan(40);
+    expect(portuguese).toEqual(english);
+  });
+
+  it('shows the screen in Brazilian Portuguese', async () => {
+    const h = harness();
+    renderPage(h, 'pt-BR');
+    expect(await screen.findByRole('button', { name: 'Sintonizar' })).toBeInTheDocument();
+    expect(screen.getByText('Simulado: dados de demonstração')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Tamanho da FFT')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeInTheDocument();
+  });
+
+  it('has no accessibility violations in either theme', async () => {
+    for (const theme of ['light', 'dark'] as const) {
+      document.documentElement.dataset.theme = theme;
+      const { container, unmount } = renderPage(harness());
+      await screen.findByRole('button', { name: 'Tune' });
+      expect(await accessibilityViolations(container), theme).toEqual([]);
+      unmount();
+    }
+    delete document.documentElement.dataset.theme;
+  });
+});

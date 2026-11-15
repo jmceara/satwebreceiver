@@ -93,5 +93,23 @@ charts scroll inside their own card.
 ## Extensions required by this project
 
 These do not exist in the reference and will be defined, with tokens only, in the corresponding
-batch: waterfall color scale, spectrum trace colors (current, peak, average, markers), and signal
-level meter. Each one is recorded here when created.
+batch: waterfall color scale, the peak and average trace colors, and signal level meter. Each one is recorded
+here when created.
+
+### Spectrum and signal tokens
+
+Task 049. They are defined once, in the light rule of `tokens.css`, as references to the theme tokens, so both
+themes follow without a second declaration (the canvas reads the resolved value).
+
+| Token | Points to | Use |
+|---|---|---|
+| `--spectrum-background` | `--surface` | Background of the plot |
+| `--spectrum-trace` | `--acc-info` | The current trace |
+| `--spectrum-fill` | `--acc-info` at 18% over transparent | Area under the trace |
+| `--spectrum-grid` | `--border` | Grid lines |
+| `--spectrum-axis` | `--text-faint` | Plot border |
+| `--spectrum-label` | `--text-muted` | Axis labels and units |
+| `--spectrum-marker` | `--acc-attention` | Center of the device (a dashed line) |
+| `--signal-clip` | `--acc-error` | Text of a level close to full scale |
+
+The peak, average and marker traces of tasks 051–053 add their own tokens here.

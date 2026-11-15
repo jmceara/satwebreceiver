@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+
+import { expect, test } from './fixtures';
+
+// The simulated receiver has two tones (docs/modules/swr-sdr-hal.md#simulated-driver): 137.125 MHz
+// and 137.9125 MHz. Its data is demonstration data, and the screen says so.
+const TONE_HZ = 137_125_000;
+const DEVICE = 'simulated:sn:SIM-demo';
+
+test.use({ serverConfig: { schemaVersion: 1, sdr: { simulatedDevicesEnabled: true } } });
+
+interface Measured {
+  readonly centerHz: number;
+  readonly spanHz: number;
+  /** Frequency of the strongest bin of the frame, hertz. */
+  readonly toneHz: number;
+  readonly bins: number;
+}
+
+/**
+ * Subscribes to the binary spectrum channel from the page, as any client would, and returns the
+ * center, the span and the frequency of the strongest bin of the next frame.
+ */
+async function measureFrame(page: Page): Promise<Measured> {
+  return page.evaluate(
+    (device) =>
+      new Promise<Measured>((resolve, reject) => {
+        const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/ws`);
+        socket.binaryType = 'arraybuffer';
+        let binaryId = -1;
+        const timer = setTimeout(() => {
+          socket.close();
+          reject(new Error('no spectrum frame within 8 s'));
+        }, 8_000);
+        socket.onopen = () => {
+          socket.send(JSON.stringify({ type: 'subscribe', id: 'e2e', channel: 'spectrum.frames', params: { device, width: 1024 } }));
+        };
+        socket.onmessage = (event: MessageEvent) => {
+          if (typeof event.data === 'string') {
+            const message = JSON.parse(event.data) as { type: string; binaryId?: number };
+            if (message.type === 'subscribed' && message.binaryId !== undefined) binaryId = message.binaryId;
+            return;
+          }
+          const view = new DataView(event.data as ArrayBuffer);
+          if (view.getUint16(2, true) !== binaryId) return;
+          const center = view.getFloat64(20, true);
+          const span = view.getFloat64(28, true);
+          const count = view.getUint32(52, true);
+          const fft = view.getUint32(56, true);
+          const bins = new Uint8Array(event.data as ArrayBuffer, 72, count);
+          let best = 0;
+          for (let i = 1; i < count; i += 1) if ((bins[i] ?? 0) > (bins[best] ?? 0)) best = i;
+          const toneHz = center + ((best + 0.5) / count - 0.5) * span - (0.5 * span) / Math.max(fft, count);
+          clearTimeout(timer);
+          socket.close();
+          resolve({ centerHz: center, spanHz: span, toneHz, bins: count });
+        };
+      }),
+    DEVICE,
+  );
+}
+
+test.describe('Spectrum Analyzer on the simulated receiver', () => {
+  // The tests share one server and its receiver: the first connects and configures it.
+  test.describe.configure({ mode: 'serial' });
+
+  test('connects the receiver, shows its spectrum live and moves the tone when the center frequency changes', async ({ page }) => {
+    await page.goto('/spectrum-analyzer');
+    await expect(page.getByRole('heading', { level: 1, name: 'Spectrum Analyzer' })).toBeVisible();
+
+    // The receiver is detected but not connected: the screen offers to connect it.
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await expect(page.getByText('First configuration')).toBeVisible();
+    await page.getByRole('button', { name: 'Start' }).click();
+
+    // Live, at the center frequency chosen, with the demonstration data identified as such.
+    await expect(page.getByRole('img', { name: /Spectrum of Simulated SDR/ })).toBeVisible();
+    await expect(page.getByText('Simulated: demonstration data')).toBeVisible();
+    const readout = page.locator('.spectrum-readout');
+    await expect(readout).toContainText('Live');
+    await expect(readout).toContainText('137.500000 MHz');
+    await expect(readout).toContainText('2.400 MHz');
+
+    // The first tone is where the axis puts it: 375 kHz below the center.
+    const first = await measureFrame(page);
+    expect(first.centerHz).toBe(137_500_000);
+    expect(first.spanHz).toBe(2_400_000);
+    expect(Math.abs(first.toneHz - TONE_HZ)).toBeLessThan(first.spanHz / first.bins);
+
+    // The plot is drawn: the trace layer has colored pixels.
+    const traced = await page.locator('.spectrum-canvas-trace').evaluate((canvas: HTMLCanvasElement) => {
+      const data = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data;
+      if (data === undefined) return 0;
+      let count = 0;
+      for (let i = 3; i < data.length; i += 4) if ((data[i] ?? 0) > 0) count += 1;
+      return count;
+    });
+    expect(traced).toBeGreaterThan(500);
+
+    // Tuning moves the tone on the axis: the tone stays at 137.125 MHz and the center follows.
+    await page.getByRole('textbox', { name: 'Center frequency' }).fill('137.9125');
+    await page.getByRole('button', { name: 'Tune' }).click();
+    await expect(readout).toContainText('137.912500 MHz');
+    const second = await measureFrame(page);
+    expect(second.centerHz).toBe(137_912_500);
+    expect(Math.abs(second.toneHz - TONE_HZ)).toBeLessThan(second.spanHz / second.bins);
+  });
+
+  test('pauses and resumes', async ({ page }) => {
+    await page.goto('/spectrum-analyzer');
+    await expect(page.getByRole('img', { name: /Spectrum of Simulated SDR/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect(page.locator('.spectrum-readout')).toContainText('Paused');
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await expect(page.locator('.spectrum-readout')).toContainText('Live');
+  });
+
+  test('has no accessibility violations and does not overflow a phone screen', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/spectrum-analyzer');
+    await expect(page.getByRole('img', { name: /Spectrum of Simulated SDR/ })).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations).toEqual([]);
+  });
+});

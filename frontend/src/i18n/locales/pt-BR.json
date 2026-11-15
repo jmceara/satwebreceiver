@@ -70,7 +70,9 @@
       "host_not_allowed": "Este endereço não tem permissão para usar a aplicação.",
       "origin_not_allowed": "Esta página não tem permissão para usar a aplicação.",
       "internal_error": "A aplicação falhou ao tratar a requisição. Tente novamente.",
-      "not_implemented": "Esta função não está disponível nesta versão."
+      "not_implemented": "Esta função não está disponível nesta versão.",
+      "device_owned_by_pipeline": "Um pipeline em execução está usando este receptor, então ele não pode ser alterado aqui. Pare o pipeline primeiro.",
+      "field_required": "Falta uma configuração obrigatória."
     },
     "config": {
       "invalid_value": "Uma configuração tem valor inválido.",
@@ -103,6 +105,27 @@
       "unknown_parameter": "Esse parâmetro não existe.",
       "unknown_stage": "Esse estágio não existe.",
       "parameters_not_saved": "A alteração foi aplicada, mas não pôde ser salva na configuração."
+    },
+    "device": {
+      "not_connected": "O receptor não está conectado.",
+      "already_connected": "O receptor já está conectado.",
+      "not_responding": "O receptor não respondeu a tempo. Tente de novo.",
+      "reconnecting": "O receptor está sendo reconectado. Tente de novo em instantes.",
+      "subscriber_limit": "O receptor não pode atender outro visualizador agora.",
+      "limit_reached": "O máximo de receptores permitido já está conectado."
+    },
+    "sdr": {
+      "out_of_range": "O receptor não aceita este valor.",
+      "unsupported": "O receptor não suporta isto.",
+      "invalid_state": "O receptor não pode alterar isto enquanto recebe.",
+      "device_busy": "O receptor está aberto em outro programa.",
+      "permission_denied": "O sistema recusa o acesso ao receptor."
+    },
+    "dsp": {
+      "fft_size_not_allowed": "Este tamanho de FFT não é permitido neste computador.",
+      "fft_rate_not_allowed": "Esta taxa de atualização não é permitida neste computador.",
+      "spectrum_limit": "A estação já calcula o espectro do máximo de receptores que consegue.",
+      "spectrum_unavailable": "O espectro deste receptor não está disponível agora."
     }
   },
   "pages": {
@@ -1009,6 +1032,90 @@
       "biasConfirmCheck": "Confirme que há um LNA ou outro equipamento que precise dela conectado e leia antes os limites dele. O Bias-T é aplicado a cada conexão do dispositivo, até você desligá-lo aqui.",
       "biasConfirmYes": "Ligar",
       "capabilitiesRevision": "Revisão das capacidades {revision}."
+    }
+  },
+  "spectrum": {
+    "intro": "O espectro em tempo real de um receptor, desenhado a partir do sinal que ele recebe. Sintonize, altere a FFT e a escala e pause para olhar de perto.",
+    "emptyTitle": "Nenhum receptor detectado",
+    "emptyText": "Conecte um receptor SDR, ou ative o receptor simulado em Configuração, e abra esta página de novo. Nada é desenhado sem um receptor.",
+    "simulated": "Simulado: dados de demonstração",
+    "device": {
+      "label": "Receptor"
+    },
+    "connect": {
+      "title": "O receptor não está conectado",
+      "text": "Conecte o receptor para ver o seu espectro. A estação o abre e o mantém até você desconectá-lo ou parar a estação.",
+      "button": "Conectar",
+      "connecting": "Conectando…",
+      "failedTitle": "Não foi possível abrir o receptor",
+      "refusedTitle": "A estação recusou conectar o receptor"
+    },
+    "first": {
+      "title": "Primeira configuração",
+      "text": "Este receptor ainda não foi configurado. Escolha a frequência central para começar; a estação então define uma taxa de amostragem e um ganho moderado que o receptor suporta.",
+      "button": "Iniciar",
+      "rate": "Taxa de amostragem: {rate} MS/s (a mais próxima que o receptor suporta). O ganho começa baixo; aumente-o nos controles de ganho.",
+      "refusedTitle": "O receptor recusou esta configuração",
+      "unknownTitle": "As capacidades não são conhecidas",
+      "unknown": "A estação não leu o que este receptor suporta, então não pode escolher uma primeira configuração. Abra a configuração de dispositivos SDR e leia do dispositivo."
+    },
+    "axis": {
+      "frequencyUnit": "MHz",
+      "powerUnit": "dBFS"
+    },
+    "plot": {
+      "title": "Espectro",
+      "label": "Espectro de {device}: potência em dBFS contra frequência em MHz"
+    },
+    "stream": {
+      "idle": "Sem recepção",
+      "waiting": "Aguardando quadros",
+      "live": "Ao vivo",
+      "stale": "Conexão perdida",
+      "refused": "Recusado",
+      "paused": "Pausado",
+      "refusedTitle": "Não foi possível iniciar o espectro",
+      "staleText": "A conexão com a estação foi perdida. O espectro volta sozinho quando ela voltar."
+    },
+    "readout": {
+      "state": "Estado",
+      "center": "Centro",
+      "span": "Largura",
+      "rate": "Taxa de quadros",
+      "peak": "Nível de pico",
+      "none": "nenhum"
+    },
+    "units": {
+      "mhz": "{value} MHz",
+      "fps": "{value} /s",
+      "dbfs": "{value} dBFS",
+      "db": "{value} dB"
+    },
+    "clipping": {
+      "badge": "Perto do fundo de escala",
+      "title": "Possível sobrecarga",
+      "text": "O ponto mais forte do espectro está em {level} dBFS, igual ou acima de {threshold} dBFS. O receptor pode estar sobrecarregado: reduza o ganho. É uma estimativa a partir do espectro; o receptor não informa a sua sobrecarga."
+    },
+    "controls": {
+      "title": "Controles",
+      "pause": "Pausar",
+      "resume": "Retomar",
+      "center": "Frequência central",
+      "unit": "Unidade da frequência",
+      "tune": "Sintonizar",
+      "outOfRange": "O receptor não consegue sintonizar esta frequência.",
+      "ownedHelp": "O pipeline {pipeline} está usando este receptor, então sua frequência não pode ser alterada aqui.",
+      "tuneRefused": "O receptor não foi sintonizado",
+      "fftSize": "Tamanho da FFT",
+      "fftHelp": "Mais bins separam sinais próximos; menos dão um traço mais rápido e suave.",
+      "window": "Janela da FFT",
+      "rate": "Taxa de atualização",
+      "rateHelp": "O máximo de quadros por segundo que a estação calcula.",
+      "fftRefused": "As configurações do espectro não foram alteradas",
+      "reference": "Nível de referência",
+      "referenceHelp": "O nível no topo do gráfico.",
+      "range": "Faixa",
+      "sharedNote": "O tamanho da FFT, a janela e a taxa de atualização pertencem ao receptor e valem para toda tela que mostra o seu espectro; são mantidos até a estação reiniciar. Pausar e a escala de exibição afetam só esta tela."
     }
   }
 }

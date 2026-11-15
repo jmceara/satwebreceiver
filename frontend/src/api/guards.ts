@@ -51,6 +51,9 @@ import type {
   SdrGainStage,
   SdrReason,
   SdrRescan,
+  SdrDeviceStatus,
+  SdrStatusChanged,
+  SpectrumInfo,
   SdrValueSet,
   Verified,
   FieldProblem,
@@ -229,7 +232,11 @@ export function isServerMessage(value: unknown): value is ServerMessage {
   switch (value['type']) {
     case 'subscribed':
     case 'unsubscribed':
-      return isText(value['id']) && isText(value['channel']);
+      return (
+        isText(value['id']) &&
+        isText(value['channel']) &&
+        (value['binaryId'] === undefined || isCount(value['binaryId']))
+      );
     case 'event':
       return (
         isText(value['channel']) &&
@@ -983,5 +990,58 @@ export function isSdrCapabilitiesAnswer(value: unknown): value is SdrCapabilitie
     CAPABILITY_SOURCES.includes(value['source']) &&
     isTextOrNull(value['observedAt']) &&
     (value['capabilities'] === null || isSdrCapabilities(value['capabilities']))
+  );
+}
+
+/** Whether a parsed body has the shape of the status of an SDR device. */
+export function isSdrDeviceStatus(value: unknown): value is SdrDeviceStatus {
+  if (!isObject(value) || !isText(value['device']) || !isObject(value['state'])) {
+    return false;
+  }
+  const { state, settings } = value;
+  const settingsOk =
+    settings === null ||
+    (isObject(settings) &&
+      isCount(settings['frequencyHz']) &&
+      isCount(settings['sampleRateSps']) &&
+      (settings['bandwidthHz'] === null || isCount(settings['bandwidthHz'])));
+  return isTextOrNull(state['lifecycle']) && isTextOrNull(state['standardState']) && settingsOk;
+}
+
+/** Whether a parsed value is the data of the `sdr.status` channel. */
+export function isSdrStatusChanged(value: unknown): value is SdrStatusChanged {
+  return (
+    isObject(value) &&
+    value['event'] === 'statusChanged' &&
+    Array.isArray(value['devices']) &&
+    value['devices'].every(isSdrDeviceStatus)
+  );
+}
+
+/** Whether a parsed body has the shape of the spectrum resource of a device. */
+export function isSpectrumInfo(value: unknown): value is SpectrumInfo {
+  if (!isObject(value) || !isText(value['device'])) {
+    return false;
+  }
+  const { config, limits, format, status } = value;
+  return (
+    isObject(config) &&
+    isCount(config['fftSize']) &&
+    isText(config['window']) &&
+    isCount(config['framesPerSecond']) &&
+    isObject(limits) &&
+    isCount(limits['fftSizeMin']) &&
+    isCount(limits['fftSizeMax']) &&
+    isCount(limits['maxFramesPerSecond']) &&
+    isTextList(limits['windows']) &&
+    isCount(limits['widthMin']) &&
+    isCount(limits['widthMax']) &&
+    isCount(limits['widthDefault']) &&
+    isObject(format) &&
+    isCount(format['version']) &&
+    isFiniteNumber(format['floorDb']) &&
+    isFiniteNumber(format['stepDb']) &&
+    isObject(status) &&
+    typeof status['running'] === 'boolean'
   );
 }

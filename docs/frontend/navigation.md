@@ -32,7 +32,7 @@ and is updated by the task that delivers the module.
 |---|---|---|---|---|---|
 | (top) | info | Dashboard | `/` | 2 | Available (task 023): general information is real; the System resources, SDR and Processing blocks are `Not Implemented` |
 | Reception | success | SDR Manager | `/sdr-manager` | 4 | Not Implemented |
-| Reception | success | Spectrum Analyzer | `/spectrum-analyzer` | 5 | Not Implemented |
+| Reception | success | Spectrum Analyzer | `/spectrum-analyzer` | 5 | Available (task 049): the live spectrum of a connected receiver from the binary `spectrum.frames` channel, with the frequency, FFT and display controls, pause and a possible-overload warning; it connects and first-configures a receiver when needed, and with no receiver it says so. Waterfall, peak hold, average, markers, gain and quality indicators follow in tasks 050–055 |
 | Reception | success | Waterfall | `/waterfall` | 5 | Not Implemented |
 | Reception | success | Antenna Alignment | `/antenna-alignment` | 11 | Not Implemented |
 | Reception | success | Reception History | `/reception-history` | 9 | Not Implemented |

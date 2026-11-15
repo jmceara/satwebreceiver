@@ -70,7 +70,9 @@
       "host_not_allowed": "This address is not allowed to use the application.",
       "origin_not_allowed": "This page is not allowed to use the application.",
       "internal_error": "The application failed to handle the request. Try again.",
-      "not_implemented": "This function is not available in this version."
+      "not_implemented": "This function is not available in this version.",
+      "device_owned_by_pipeline": "A running pipeline is using this receiver, so it cannot be changed here. Stop the pipeline first.",
+      "field_required": "A required setting is missing."
     },
     "config": {
       "invalid_value": "A setting has an invalid value.",
@@ -103,6 +105,27 @@
       "unknown_parameter": "That parameter does not exist.",
       "unknown_stage": "That stage does not exist.",
       "parameters_not_saved": "The change was applied but could not be saved to the configuration."
+    },
+    "device": {
+      "not_connected": "The receiver is not connected.",
+      "already_connected": "The receiver is already connected.",
+      "not_responding": "The receiver did not answer in time. Try again.",
+      "reconnecting": "The receiver is being reconnected. Try again in a moment.",
+      "subscriber_limit": "The receiver cannot serve another viewer now.",
+      "limit_reached": "The most receivers allowed are already connected."
+    },
+    "sdr": {
+      "out_of_range": "The receiver does not accept this value.",
+      "unsupported": "The receiver does not support this.",
+      "invalid_state": "The receiver cannot change this while it is receiving.",
+      "device_busy": "The receiver is open in another program.",
+      "permission_denied": "The system refuses access to the receiver."
+    },
+    "dsp": {
+      "fft_size_not_allowed": "This FFT size is not allowed on this computer.",
+      "fft_rate_not_allowed": "This update rate is not allowed on this computer.",
+      "spectrum_limit": "The station is already computing the spectrum of as many receivers as it can.",
+      "spectrum_unavailable": "The spectrum of this receiver is not available now."
     }
   },
   "pages": {
@@ -1009,6 +1032,90 @@
       "biasConfirmCheck": "Confirm that an LNA or other equipment that needs it is connected, and read its limits first. The Bias-T is applied each time the device connects, until you switch it off here.",
       "biasConfirmYes": "Switch it on",
       "capabilitiesRevision": "Capabilities revision {revision}."
+    }
+  },
+  "spectrum": {
+    "intro": "The real-time spectrum of a receiver, drawn from the signal it is receiving. Tune it, change the FFT and scale, and pause to look closely.",
+    "emptyTitle": "No receiver detected",
+    "emptyText": "Plug an SDR receiver in, or enable the simulated receiver in Configuration, then open this page again. Nothing is drawn without a receiver.",
+    "simulated": "Simulated: demonstration data",
+    "device": {
+      "label": "Receiver"
+    },
+    "connect": {
+      "title": "The receiver is not connected",
+      "text": "Connect the receiver to see its spectrum. The station opens it and keeps it until you disconnect it or stop the station.",
+      "button": "Connect",
+      "connecting": "Connecting…",
+      "failedTitle": "The receiver could not be opened",
+      "refusedTitle": "The station refused to connect the receiver"
+    },
+    "first": {
+      "title": "First configuration",
+      "text": "This receiver has not been configured yet. Choose the center frequency to start; the station then sets a sample rate and a modest gain that the receiver supports.",
+      "button": "Start",
+      "rate": "Sample rate: {rate} MS/s (the closest the receiver supports). The gain starts low; raise it in the gain controls.",
+      "refusedTitle": "The receiver refused this configuration",
+      "unknownTitle": "The capabilities are not known",
+      "unknown": "The station has not read what this receiver supports, so it cannot choose a first configuration. Open the SDR device configuration and read it from the device."
+    },
+    "axis": {
+      "frequencyUnit": "MHz",
+      "powerUnit": "dBFS"
+    },
+    "plot": {
+      "title": "Spectrum",
+      "label": "Spectrum of {device}: power in dBFS against frequency in MHz"
+    },
+    "stream": {
+      "idle": "Not receiving",
+      "waiting": "Waiting for frames",
+      "live": "Live",
+      "stale": "Connection lost",
+      "refused": "Refused",
+      "paused": "Paused",
+      "refusedTitle": "The spectrum could not be started",
+      "staleText": "The connection to the station was lost. The spectrum resumes by itself when it is back."
+    },
+    "readout": {
+      "state": "State",
+      "center": "Center",
+      "span": "Span",
+      "rate": "Frame rate",
+      "peak": "Peak level",
+      "none": "none"
+    },
+    "units": {
+      "mhz": "{value} MHz",
+      "fps": "{value} /s",
+      "dbfs": "{value} dBFS",
+      "db": "{value} dB"
+    },
+    "clipping": {
+      "badge": "Close to full scale",
+      "title": "Possible overload",
+      "text": "The strongest point of the spectrum is at {level} dBFS, at or above {threshold} dBFS. The receiver may be overloaded: lower the gain. This is an estimate from the spectrum; the receiver does not report its overload."
+    },
+    "controls": {
+      "title": "Controls",
+      "pause": "Pause",
+      "resume": "Resume",
+      "center": "Center frequency",
+      "unit": "Frequency unit",
+      "tune": "Tune",
+      "outOfRange": "The receiver cannot tune to this frequency.",
+      "ownedHelp": "The pipeline {pipeline} is using this receiver, so its frequency cannot be changed here.",
+      "tuneRefused": "The receiver was not tuned",
+      "fftSize": "FFT size",
+      "fftHelp": "More bins separate close signals; fewer give a faster, smoother trace.",
+      "window": "FFT window",
+      "rate": "Update rate",
+      "rateHelp": "The most frames per second the station computes.",
+      "fftRefused": "The spectrum settings were not changed",
+      "reference": "Reference level",
+      "referenceHelp": "The level at the top of the plot.",
+      "range": "Range",
+      "sharedNote": "The FFT size, window and update rate belong to the receiver and apply to every screen that shows its spectrum; they are kept until the station restarts. Pausing and the display scale affect only this screen."
     }
   }
 }

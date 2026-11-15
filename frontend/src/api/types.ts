@@ -159,7 +159,7 @@ export interface SocketServerError {
 
 /** What the server sends on the WebSocket. */
 export type ServerMessage =
-  | { type: 'subscribed'; id: string; channel: string }
+  | { type: 'subscribed'; id: string; channel: string; binaryId?: number }
   | { type: 'unsubscribed'; id: string; channel: string }
   | ({ type: 'event' } & ChannelEvent)
   | { type: 'error'; id: string | null; error: SocketServerError };
@@ -792,3 +792,68 @@ export interface PipelineParameterChange {
 
 /** The commands an instance accepts. */
 export type PipelineCommand = 'start' | 'stop' | 'restart';
+
+/** Name of the channel that carries the status of the SDR devices the station owns (task 159). */
+export const SDR_STATUS_CHANNEL = 'sdr.status';
+
+/** The settings a device reports as applied (the part the spectrum screen reads). */
+export interface SdrAppliedSettings {
+  frequencyHz: number;
+  sampleRateSps: number;
+  bandwidthHz: number | null;
+}
+
+/** Status of one device (`GET /api/v1/sdr/devices/{id}/status`; the part the spectrum screen reads). */
+export interface SdrDeviceStatus {
+  device: string;
+  state: { lifecycle: string | null; standardState: StandardStateName | null; reason: SdrReason | null };
+  /** `null` while the device is not open or was never configured. */
+  settings: SdrAppliedSettings | null;
+}
+
+/** Data of the `sdr.status` channel. */
+export interface SdrStatusChanged {
+  event: 'statusChanged';
+  devices: SdrDeviceStatus[];
+}
+
+/** Gain in one of the three forms of the settings request. */
+export type SdrGainRequest =
+  | { overallDb: number }
+  | { stages: ({ stage: string; db: number } | { stage: string; index: number })[] }
+  | { preset: string; index: number };
+
+/** Body of `PUT /api/v1/sdr/devices/{id}/settings`: the fields to change. */
+export interface SdrSettingsRequest {
+  frequencyHz?: number;
+  sampleRateSps?: number;
+  bandwidthHz?: number | null;
+  gain?: SdrGainRequest;
+}
+
+/** FFT configuration of a device's spectrum (task 048). */
+export interface SpectrumConfig {
+  fftSize: number;
+  window: string;
+  framesPerSecond: number;
+}
+
+/** What the spectrum of a device accepts and its tap's counters. */
+export interface SpectrumInfo {
+  device: string;
+  config: SpectrumConfig;
+  limits: {
+    fftSizeMin: number;
+    fftSizeMax: number;
+    maxFramesPerSecond: number;
+    windows: string[];
+    widthMin: number;
+    widthMax: number;
+    widthDefault: number;
+  };
+  format: { version: number; floorDb: number; stepDb: number };
+  status: { running: boolean };
+}
+
+/** Name of the binary channel that carries the spectrum frames (task 048). */
+export const SPECTRUM_CHANNEL = 'spectrum.frames';

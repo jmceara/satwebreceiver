@@ -21,12 +21,18 @@ export type {
   SocketFactory,
   SocketLike,
   SocketSubscriber,
+  SpectrumSubscriber,
+  SpectrumSubscription,
 } from './socket';
+export { decodeSpectrumFrame } from './spectrumFrame';
+export type { SpectrumFrame } from './spectrumFrame';
 export {
   MONITOR_CHANNEL,
   PIPELINES_CHANNEL,
   PROVENANCES,
   SDR_DEVICES_CHANNEL,
+  SDR_STATUS_CHANNEL,
+  SPECTRUM_CHANNEL,
   SYSTEM_STATUS_CHANNEL,
 } from './types';
 export type {
@@ -68,6 +74,11 @@ export type {
   SdrDeviceList,
   SdrDeviceSetting,
   SdrDevicesChanged,
+  SdrDeviceStatus,
+  SdrSettingsRequest,
+  SdrStatusChanged,
+  SpectrumConfig,
+  SpectrumInfo,
   SdrDriverStatus,
   SdrGainModel,
   SdrGainPreset,

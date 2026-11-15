@@ -8,7 +8,7 @@ only the Web API and never reads files of the backend. Visual identity, componen
 ## Current state
 
 Tool chain (task 019), design system (task 020), translation infrastructure (task 155), main layout
-(task 021), navigation (task 022), the interface state and error patterns (task 026), the Dashboard (task 023), the Satellite Manager (task 165), the Plugin Manager (task 164) and the Pipeline Manager (task 074). The interface has the shell, the menu built from the module
+(task 021), navigation (task 022), the interface state and error patterns (task 026), the Dashboard (task 023), the Satellite Manager (task 165), the Plugin Manager (task 164) the Pipeline Manager (task 074) and the Spectrum Analyzer (task 049). The interface has the shell, the menu built from the module
 registry, and one `Not Implemented` screen per module; no module has real content yet. The REST client
 (task 024) and the WebSocket client (task 025) are in `src/api/`; the first content is added by the
 module tasks (the dashboard, task 023, is the first).
@@ -60,7 +60,7 @@ Tokens, base styles and the nine base components (task 020). Token names, values
 - **Components** (`src/components/`, one component per file, flat directory, tests grouped by area in
   `*.test.tsx`): `Card`, `CardHeader`, `CardBody`, `CardFooter`, `Button`, `IconButton`, `Field`,
   `FormGrid`, `Input`, `Select`, `Textarea`, `ListEditor`, `KeyValueTable`, `FrequencyInput`, `Switch`, `Badge`, `Chip`, `Alert`, `Modal`,
-  `ConfirmDialog`, `Tabs`, `TabPanel`, `SectionNav`, `Icon`.
+  `ConfirmDialog`, `Tabs`, `TabPanel`, `SectionNav`, `Icon`, `SpectrumCanvas`.
 - **No text of their own.** Every label, help, error, `aria-label` and title comes from the caller (the
   translation catalog of task 155). `Field` takes a render function so the label, help and error are
   wired to any control through `id`, `aria-describedby`, `aria-invalid` and `required`.
@@ -427,6 +427,49 @@ Tests: `src/modules/plugin-manager/pluginManager.test.tsx` (guards on the shared
 plugin, plugin without identifier, detail with all fields, parameters and pipelines, each state badge,
 empty state, list and detail errors, Brazilian Portuguese, key parity, accessibility in both themes with
 and without plugins).
+
+## Spectrum Analyzer module
+
+Task 049. `SpectrumPage` (`src/modules/spectrum/`) takes `services` (`{ api, socket }`, the application's by
+default). It lists the detected devices (`useSdrDevices`, the `sdr.devices` channel) and shows, for the chosen one
+(the first that is already open, else the first), the card that fits its state: **Connect** for a device that is
+not open (`POST .../connect`), the **first configuration** for an open device that was never configured (the
+settings request needs the frequency, the sample rate and the gain together: the operator gives the frequency and
+`firstConfig.ts` chooses the sample rate nearest 2.4 MS/s and a modest gain in the form the device supports, from
+its capabilities), and the analyzer. The status comes from `useDeviceStatus` (`GET .../status`, the `sdr.status`
+channel, read again when the life cycle changes).
+
+The analyzer (`AnalyzerCard`) draws the frames of `useSpectrumStream`, which subscribes to the binary
+`spectrum.frames` channel (width 1 024) only while the screen is not paused and the page is visible, keeps the
+newest frame in a ref and refreshes the readout (state, center, span, frame rate, peak level) twice a second, so
+React does not render once per frame. Controls: the center frequency (`FrequencyInput`, checked against the
+capabilities; **Tune** sends `PUT .../settings` with `frequencyHz`; refused with the owner named when a pipeline
+reads the device), the FFT size (powers of two within the platform profile), the window and the update rate
+(`PUT .../spectrum`, shared by every viewer of the device and not persisted), the reference level and range of the
+plot (local to the screen) and **Pause** / **Resume** (pausing releases the subscription; the last frame stays).
+Server refusals are translated by code (`errors.device.*`, `errors.sdr.*`, `errors.dsp.*`, `errors.api.*`).
+
+**Clipping.** Neither the frames nor the device status carry an overload count, so the warning is an estimate from
+the spectrum: a frame whose strongest bin is at or above -3 dBFS (`NEAR_FULL_SCALE_DB`) shows the *Close to full
+scale* badge and a *Possible overload* alert that says it is an estimate. A device overload indicator needs a
+backend field and is recorded in the task log.
+
+**Socket client.** `SocketClient.subscribeSpectrum(subscription, subscriber)` asks for the channel with its
+`params`, sets `binaryType = 'arraybuffer'`, takes the `binaryId` from `subscribed`, decodes the binary messages of
+that id (`api/spectrumFrame.ts`, format version 1 of [swr-api.md](swr-api.md#spectrum-frames); a damaged or
+foreign frame is dropped) and asks again after a reconnection. The server allows one spectrum subscription per
+connection, so a new call replaces the previous one. The frame's bins are a view of the received message.
+
+Types, guards and client functions: `getSdrDeviceStatus`, `connectSdrDevice`, `changeSdrSettings`, `getSpectrum`,
+`changeSpectrum` (the `sdr.status` channel is `SDR_STATUS_CHANNEL`). Translation keys: `spectrum.*` and the error
+codes above; both languages have the same keys (tested). Styles: `src/styles/components/spectrum.css` and the
+`--spectrum-*` tokens. Tests: `src/api/spectrumFrame.test.ts`, `spectrumSocket.test.ts`, `spectrumApi.test.ts`,
+`src/components/spectrumPlot.test.ts` (axis mapping, ticks, a tone drawn at the x of its frequency and following
+the center), `src/modules/spectrum/spectrum.test.tsx` (screen, controls, pause, hidden tab, clipping, refusals,
+both languages, accessibility in both themes) and the end-to-end `e2e/spectrum.spec.ts` (the simulated receiver
+through the real binary: connect, first configuration, live spectrum, the tone at 137.125 MHz before and after a
+retune, pause, phone width). The end-to-end support can write the configuration file of the server it starts
+(`test.use({ serverConfig })`). User description: [../user-guide/spectrum-waterfall.md](../user-guide/spectrum-waterfall.md).
 
 ## Pipeline Manager module
 

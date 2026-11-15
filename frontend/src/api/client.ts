@@ -12,6 +12,8 @@ import {
   isPipelineDetail,
   isPipelineList,
   isSdrCapabilitiesAnswer,
+  isSdrDeviceStatus,
+  isSpectrumInfo,
   isSdrDeviceList,
   isSdrRescan,
   isPlatformReport,
@@ -38,6 +40,10 @@ import type {
   SdrCapabilitiesAnswer,
   SdrDeviceList,
   SdrRescan,
+  SdrDeviceStatus,
+  SdrSettingsRequest,
+  SpectrumConfig,
+  SpectrumInfo,
   PlatformReport,
   PluginDetail,
   PluginList,
@@ -151,6 +157,33 @@ export interface ApiClient {
     id: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<SdrCapabilitiesAnswer>;
+  /** `GET /api/v1/sdr/devices/{id}/status`: the state and the applied settings of a device. */
+  getSdrDeviceStatus: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SdrDeviceStatus>;
+  /** `POST /api/v1/sdr/devices/{id}/connect`: opens the device; answers with its status. */
+  connectSdrDevice: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SdrDeviceStatus>;
+  /** `PUT /api/v1/sdr/devices/{id}/settings`: changes settings of the open device. */
+  changeSdrSettings: (
+    id: string,
+    changes: SdrSettingsRequest,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SdrDeviceStatus>;
+  /** `GET /api/v1/sdr/devices/{id}/spectrum`: the FFT configuration, its limits and the tap's state. */
+  getSpectrum: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SpectrumInfo>;
+  /** `PUT /api/v1/sdr/devices/{id}/spectrum`: changes the FFT size, window or rate. */
+  changeSpectrum: (
+    id: string,
+    changes: Partial<SpectrumConfig>,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SpectrumInfo>;
   /** `GET /api/v1/pipelines`. */
   getPipelines: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PipelineList>;
   /** `GET /api/v1/pipelines/{name}`. */
@@ -275,6 +308,27 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     getSdrDevices: (requestOptions) => request('/api/v1/sdr/devices', isSdrDeviceList, requestOptions),
     rescanSdrDevices: (requestOptions) =>
       request('/api/v1/sdr/devices/rescan', isSdrRescan, { ...requestOptions, method: 'POST' }),
+    getSdrDeviceStatus: (id, requestOptions) =>
+      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/status`, isSdrDeviceStatus, requestOptions),
+    connectSdrDevice: (id, requestOptions) =>
+      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/connect`, isSdrDeviceStatus, {
+        ...requestOptions,
+        method: 'POST',
+      }),
+    changeSdrSettings: (id, changes, requestOptions) =>
+      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/settings`, isSdrDeviceStatus, {
+        ...requestOptions,
+        method: 'PUT',
+        body: changes,
+      }),
+    getSpectrum: (id, requestOptions) =>
+      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/spectrum`, isSpectrumInfo, requestOptions),
+    changeSpectrum: (id, changes, requestOptions) =>
+      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/spectrum`, isSpectrumInfo, {
+        ...requestOptions,
+        method: 'PUT',
+        body: changes,
+      }),
     getSdrCapabilities: (id, requestOptions) =>
       request(
         `/api/v1/sdr/devices/${encodeURIComponent(id)}/capabilities`,

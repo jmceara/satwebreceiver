@@ -11,6 +11,7 @@ import { DashboardPage } from '../modules/dashboard/DashboardPage';
 import { PipelineManagerPage } from '../modules/pipeline-manager/PipelineManagerPage';
 import { PluginManagerPage } from '../modules/plugin-manager/PluginManagerPage';
 import { SatelliteManagerPage } from '../modules/satellite-manager/SatelliteManagerPage';
+import { SpectrumPage } from '../modules/spectrum/SpectrumPage';
 import { MODULES, type ModuleEntry } from './modules';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -45,6 +46,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'satellite-manager': () => <SatelliteManagerPage />,
   'plugin-manager': () => <PluginManagerPage />,
   'pipeline-manager': () => <PipelineManagerPage />,
+  'spectrum-analyzer': () => <SpectrumPage />,
 };
 
 function moduleRoute(module: ModuleEntry): RouteObject {

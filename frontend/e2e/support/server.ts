@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -69,11 +69,18 @@ async function waitUntilReady(url: string, process: ChildProcess): Promise<void>
   throw new Error(`The application did not answer within ${String(READY_TIMEOUT_MS)} ms`);
 }
 
-export async function startServer(): Promise<RunningServer> {
+/**
+ * Starts the binary. `config` is written as the configuration file of the temporary data directory
+ * (for example `{ schemaVersion: 1, sdr: { simulatedDevicesEnabled: true } }` to list the simulated receiver).
+ */
+export async function startServer(config?: Record<string, unknown>): Promise<RunningServer> {
   const binary = process.env['SWR_E2E_BINARY'] ?? defaultBinary();
   const dataDir = mkdtempSync(join(tmpdir(), 'swr-e2e-'));
   const port = await freePort();
   const url = `http://127.0.0.1:${String(port)}`;
+  if (config !== undefined) {
+    writeFileSync(join(dataDir, 'satwebreceiver.json'), JSON.stringify(config));
+  }
 
   const child = spawn(binary, [], {
     cwd: dataDir,

@@ -7,10 +7,12 @@ import { startServer, type RunningServer } from './support/server';
 /**
  * Tests start from the real binary: `server` is started once per worker and `baseURL` points at it.
  */
-export const test = base.extend<{ baseURL: string }, { server: RunningServer }>({
+export const test = base.extend<{ baseURL: string }, { server: RunningServer; serverConfig: Record<string, unknown> | undefined }>({
+  /** Configuration file of the server's data directory; set with `test.use({ serverConfig })`. */
+  serverConfig: [undefined, { option: true, scope: 'worker' }],
   server: [
-    async ({}, use) => {
-      const server = await startServer();
+    async ({ serverConfig }, use) => {
+      const server = await startServer(serverConfig);
       try {
         await use(server);
       } finally {

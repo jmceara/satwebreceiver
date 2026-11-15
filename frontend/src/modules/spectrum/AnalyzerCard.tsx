@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { Pause, Play } from 'lucide-react';
+import { useCallback, useState } from 'react';
+
+import { presentApiError } from '../../api/present';
+import type { SdrDevice, SdrDeviceStatus, SpectrumConfig, SpectrumInfo } from '../../api/types';
+import { useRequest } from '../../api/useRequest';
+import { Alert } from '../../components/Alert';
+import { Badge } from '../../components/Badge';
+import { Button } from '../../components/Button';
+import { Card } from '../../components/Card';
+import { CardBody } from '../../components/CardBody';
+import { CardHeader } from '../../components/CardHeader';
+import { Field } from '../../components/Field';
+import { FrequencyInput } from '../../components/FrequencyInput';
+import { Icon } from '../../components/Icon';
+import { Select } from '../../components/Select';
+import { SpectrumCanvas } from '../../components/SpectrumCanvas';
+import {
+  DEFAULT_SCALE,
+  NEAR_FULL_SCALE_DB,
+  RANGE_LIMITS,
+  REFERENCE_LIMITS,
+  type PowerScale,
+} from '../../components/spectrumPlot';
+import { useI18n } from '../../i18n/useI18n';
+import { acceptsFrequency } from './firstConfig';
+import type { SpectrumServices } from './services';
+import { useCommand } from './useCommand';
+import { useSpectrumStream, type StreamState } from './useSpectrumStream';
+
+const REFERENCE_CHOICES = [20, 10, 0, -10, -20, -30, -40, -50, -60].filter(
+  (value) => value >= REFERENCE_LIMITS.min && value <= REFERENCE_LIMITS.max,
+);
+const RANGE_CHOICES = [40, 60, 80, 100, 120, 140].filter((value) => value >= RANGE_LIMITS.min && value <= RANGE_LIMITS.max);
+const RATE_CHOICES = [1, 2, 5, 10, 15, 20, 30, 60];
+
+/** Powers of two from the smallest to the largest FFT the platform allows. */
+function fftSizes(min: number, max: number): number[] {
+  const sizes: number[] = [];
+  for (let size = 1; size <= max; size *= 2) {
+    if (size >= min) sizes.push(size);
+  }
+  return sizes;
+}
+
+/** Options of a select, always including the value in force even if it is not a usual choice. */
+function withCurrent(choices: readonly number[], current: number): number[] {
+  return choices.includes(current) ? [...choices] : [...choices, current].sort((a, b) => a - b);
+}
+
+const STATE_KEYS = {
+  idle: 'spectrum.stream.idle',
+  waiting: 'spectrum.stream.waiting',
+  live: 'spectrum.stream.live',
+  stale: 'spectrum.stream.stale',
+  refused: 'spectrum.stream.refused',
+} as const satisfies Record<StreamState, string>;
+
+interface AnalyzerCardProps {
+  readonly services: SpectrumServices;
+  readonly device: SdrDevice;
+  readonly status: SdrDeviceStatus;
+  readonly onStatus: (status: SdrDeviceStatus) => void;
+}
+
+/** The live spectrum of a connected, configured device with its controls. */
+export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCardProps) {
+  const i18n = useI18n();
+  const { t, formatNumber } = i18n;
+  const { api, socket } = services;
+  const settings = status.settings;
+
+  const [paused, setPaused] = useState(false);
+  const [scale, setScale] = useState<PowerScale>(DEFAULT_SCALE);
+  const { frameRef, readout } = useSpectrumStream(socket, device.id, !paused);
+
+  const loadInfo = useCallback((signal: AbortSignal) => api.getSpectrum(device.id, { signal }), [api, device.id]);
+  const info = useRequest(loadInfo);
+  const [changed, setChanged] = useState<SpectrumInfo | null>(null);
+  const spectrum = changed?.device === device.id ? changed : info.data;
+  const loadCapabilities = useCallback(
+    (signal: AbortSignal) => api.getSdrCapabilities(device.id, { signal }),
+    [api, device.id],
+  );
+  const capabilities = useRequest(loadCapabilities).data?.capabilities ?? null;
+
+  const tune = useCommand((hertz: number) => api.changeSdrSettings(device.id, { frequencyHz: hertz }));
+  const reconfigure = useCommand((change: Partial<SpectrumConfig>) => api.changeSpectrum(device.id, change));
+  const [frequency, setFrequency] = useState<number | null>(settings?.frequencyHz ?? null);
+  const [seenFrequency, setSeenFrequency] = useState(settings?.frequencyHz ?? null);
+  if ((settings?.frequencyHz ?? null) !== seenFrequency) {
+    // The device was retuned (here, by a pipeline or by another client): the field follows it.
+    setSeenFrequency(settings?.frequencyHz ?? null);
+    setFrequency(settings?.frequencyHz ?? null);
+  }
+
+  const format = useCallback(
+    (value: number, digits: number) =>
+      formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits }),
+    [formatNumber],
+  );
+  const owner = device.availability.owner;
+  const accepted = frequency !== null && (capabilities === null || acceptsFrequency(capabilities.frequencies, frequency));
+  const nearFullScale = readout.peakDb !== null && readout.peakDb >= NEAR_FULL_SCALE_DB && !paused;
+  const fallbackWindow =
+    settings === null
+      ? null
+      : { startHz: settings.frequencyHz - settings.sampleRateSps / 2, endHz: settings.frequencyHz + settings.sampleRateSps / 2 };
+
+  const stateText = paused ? t('spectrum.stream.paused') : t(STATE_KEYS[readout.state]);
+  const refusal = readout.error === null ? null : i18n.has(`errors.${readout.error.code}`) ? t(`errors.${readout.error.code}` as never) : readout.error.message;
+  const applyConfig = (change: Partial<SpectrumConfig>) => {
+    void reconfigure.run(change).then((answer) => {
+      if (answer !== null) setChanged(answer);
+    });
+  };
+
+  return (
+    <>
+      <Card>
+        <CardHeader
+          title={t('spectrum.plot.title')}
+          actions={
+            <Button
+              onClick={() => {
+                setPaused((value) => !value);
+              }}
+            >
+              <Icon icon={paused ? Play : Pause} />
+              {paused ? t('spectrum.controls.resume') : t('spectrum.controls.pause')}
+            </Button>
+          }
+        />
+        <CardBody>
+          <div className="spectrum-badges">
+            {device.simulated && <Badge tone="attention">{t('spectrum.simulated')}</Badge>}
+            {nearFullScale && (
+              <Badge tone="error" role="status">
+                {t('spectrum.clipping.badge')}
+              </Badge>
+            )}
+            {paused && <Badge>{t('spectrum.stream.paused')}</Badge>}
+          </div>
+          <div className="spectrum-plot-wrap">
+            <SpectrumCanvas
+              frameRef={frameRef}
+              scale={scale}
+              fallbackWindow={fallbackWindow}
+              label={t('spectrum.plot.label', { device: device.model ?? device.id })}
+              frequencyUnit={t('spectrum.axis.frequencyUnit')}
+              powerUnit={t('spectrum.axis.powerUnit')}
+              formatNumber={format}
+            />
+          </div>
+          <dl className="spectrum-readout">
+            <div>
+              <dt>{t('spectrum.readout.state')}</dt>
+              <dd>{stateText}</dd>
+            </div>
+            <div>
+              <dt>{t('spectrum.readout.center')}</dt>
+              <dd>
+                {t('spectrum.units.mhz', { value: format((readout.centerHz ?? settings?.frequencyHz ?? 0) / 1e6, 6) })}
+              </dd>
+            </div>
+            <div>
+              <dt>{t('spectrum.readout.span')}</dt>
+              <dd>{t('spectrum.units.mhz', { value: format((readout.spanHz ?? settings?.sampleRateSps ?? 0) / 1e6, 3) })}</dd>
+            </div>
+            <div>
+              <dt>{t('spectrum.readout.rate')}</dt>
+              <dd>
+                {readout.framesPerSecond === null ? t('spectrum.readout.none') : t('spectrum.units.fps', { value: format(readout.framesPerSecond, 1) })}
+              </dd>
+            </div>
+            <div>
+              <dt>{t('spectrum.readout.peak')}</dt>
+              <dd className={nearFullScale ? 'spectrum-clip' : undefined}>
+                {readout.peakDb === null ? t('spectrum.readout.none') : t('spectrum.units.dbfs', { value: format(readout.peakDb, 1) })}
+              </dd>
+            </div>
+          </dl>
+          {readout.state === 'refused' && refusal !== null && (
+            <Alert tone="error" title={t('spectrum.stream.refusedTitle')}>
+              {refusal}
+            </Alert>
+          )}
+          {readout.state === 'stale' && !paused && <Alert tone="attention">{t('spectrum.stream.staleText')}</Alert>}
+          {nearFullScale && (
+            <Alert tone="attention" title={t('spectrum.clipping.title')}>
+              {t('spectrum.clipping.text', { level: format(readout.peakDb, 1), threshold: format(NEAR_FULL_SCALE_DB, 0) })}
+            </Alert>
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title={t('spectrum.controls.title')} />
+        <CardBody>
+          <div className="spectrum-controls">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (frequency !== null && accepted) {
+                  void tune.run(frequency).then((answer) => {
+                    if (answer !== null) onStatus(answer);
+                  });
+                }
+              }}
+            >
+              <div className="spectrum-tune">
+                <Field
+                  label={t('spectrum.controls.center')}
+                  help={owner === null ? undefined : t('spectrum.controls.ownedHelp', { pipeline: owner.pipeline })}
+                  error={frequency !== null && !accepted ? t('spectrum.controls.outOfRange') : undefined}
+                >
+                  {(control) => (
+                    <FrequencyInput
+                      {...control}
+                      value={frequency}
+                      onChange={setFrequency}
+                      unitLabel={t('spectrum.controls.unit')}
+                      decimalSeparator={i18n.language === 'pt-BR' ? ',' : '.'}
+                    />
+                  )}
+                </Field>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={frequency === null || !accepted || tune.pending || owner !== null}
+                >
+                  {t('spectrum.controls.tune')}
+                </Button>
+              </div>
+            </form>
+            {tune.error !== null && (
+              <Alert tone="error" title={t('spectrum.controls.tuneRefused')}>
+                {presentApiError(tune.error, i18n).message}
+              </Alert>
+            )}
+
+            {spectrum !== null && (
+              <div className="form-grid">
+                <Field label={t('spectrum.controls.fftSize')} help={t('spectrum.controls.fftHelp')}>
+                  {(control) => (
+                    <Select
+                      {...control}
+                      value={spectrum.config.fftSize}
+                      disabled={reconfigure.pending}
+                      onChange={(event) => {
+                        applyConfig({ fftSize: Number(event.target.value) });
+                      }}
+                    >
+                      {withCurrent(fftSizes(spectrum.limits.fftSizeMin, spectrum.limits.fftSizeMax), spectrum.config.fftSize).map((size) => (
+                        <option key={size} value={size}>
+                          {formatNumber(size)}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+                <Field label={t('spectrum.controls.window')}>
+                  {(control) => (
+                    <Select
+                      {...control}
+                      value={spectrum.config.window}
+                      disabled={reconfigure.pending}
+                      onChange={(event) => {
+                        applyConfig({ window: event.target.value });
+                      }}
+                    >
+                      {spectrum.limits.windows.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+                <Field label={t('spectrum.controls.rate')} help={t('spectrum.controls.rateHelp')}>
+                  {(control) => (
+                    <Select
+                      {...control}
+                      value={spectrum.config.framesPerSecond}
+                      disabled={reconfigure.pending}
+                      onChange={(event) => {
+                        applyConfig({ framesPerSecond: Number(event.target.value) });
+                      }}
+                    >
+                      {withCurrent(
+                        RATE_CHOICES.filter((rate) => rate <= spectrum.limits.maxFramesPerSecond),
+                        spectrum.config.framesPerSecond,
+                      ).map((rate) => (
+                        <option key={rate} value={rate}>
+                          {t('spectrum.units.fps', { value: formatNumber(rate) })}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+              </div>
+            )}
+            {reconfigure.error !== null && (
+              <Alert tone="error" title={t('spectrum.controls.fftRefused')}>
+                {presentApiError(reconfigure.error, i18n).message}
+              </Alert>
+            )}
+            {info.status === 'error' && spectrum === null && (
+              <Alert tone="error">{presentApiError(info.error, i18n).message}</Alert>
+            )}
+
+            <div className="form-grid">
+              <Field label={t('spectrum.controls.reference')} help={t('spectrum.controls.referenceHelp')}>
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={scale.referenceDb}
+                    onChange={(event) => {
+                      setScale({ ...scale, referenceDb: Number(event.target.value) });
+                    }}
+                  >
+                    {withCurrent(REFERENCE_CHOICES, scale.referenceDb)
+                      .sort((a, b) => b - a)
+                      .map((level) => (
+                        <option key={level} value={level}>
+                          {t('spectrum.units.dbfs', { value: formatNumber(level) })}
+                        </option>
+                      ))}
+                  </Select>
+                )}
+              </Field>
+              <Field label={t('spectrum.controls.range')}>
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={scale.rangeDb}
+                    onChange={(event) => {
+                      setScale({ ...scale, rangeDb: Number(event.target.value) });
+                    }}
+                  >
+                    {withCurrent(RANGE_CHOICES, scale.rangeDb).map((range) => (
+                      <option key={range} value={range}>
+                        {t('spectrum.units.db', { value: formatNumber(range) })}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            </div>
+            <p className="spectrum-note">{t('spectrum.controls.sharedNote')}</p>
+          </div>
+        </CardBody>
+      </Card>
+    </>
+  );
+}

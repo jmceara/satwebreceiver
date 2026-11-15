@@ -21,7 +21,7 @@ test.describe('Dashboard served by the real binary', () => {
     await expect(versionTile).toContainText(info.version);
     await expect(page.locator('.stat', { hasText: 'System state' })).toContainText(info.state.state);
     // The blocks without data say so; none shows a value.
-    await expect(page.getByText('Not Implemented')).toHaveCount(3);
+    await expect(page.getByText('Not Implemented')).toHaveCount(1);
     await expect(page.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
   });
 

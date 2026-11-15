@@ -27,6 +27,7 @@ export function fakeSocketClient(initial: ConnectionState = 'open'): FakeSocketC
       };
     },
     subscribe: () => () => undefined,
+    subscribeSpectrum: () => () => undefined,
     subscribeSystemStatus: () => () => undefined,
     subscribeMonitor: () => () => undefined,
     setState: (next) => {

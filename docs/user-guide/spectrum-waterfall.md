@@ -1,0 +1,70 @@
+# Spectrum Analyzer
+
+The **Spectrum Analyzer** (menu *Reception*) draws the spectrum of the signal a receiver is getting, live: the
+strength of the signal (vertical axis, in dBFS) at each frequency (horizontal axis, in MHz). Use it to see whether
+the receiver hears anything, to tune to a signal and to check that the gain is not too high. The waterfall, the
+history of the spectrum, comes with a later version.
+
+If a receiver is **simulated**, the screen says *Simulated: demonstration data* above the plot. A simulated
+receiver is for trying the station without hardware; its signals are not real.
+
+## Getting a spectrum
+
+1. Open **Spectrum Analyzer**. The **Receiver** list holds the receivers the station detected. If there are none,
+   plug one in (or switch on the simulated receiver in [Configuration](configuration.md)) and open the page again.
+2. If the receiver is not connected, press **Connect**. The station opens it and keeps it until you disconnect it
+   or stop the station.
+3. A receiver that was never configured asks for a **first configuration**: choose the center frequency and press
+   **Start**. The station picks the sample rate closest to 2.4 MS/s that the receiver supports and a modest gain.
+   Raising the gain is done in the gain controls, which come with a later version.
+4. The plot appears and moves. **State** says *Live* while frames arrive.
+
+A receiver that a **pipeline** is using (for example a running reception) shows its spectrum too, but its
+frequency cannot be changed here: stop the pipeline first.
+
+## Reading the plot
+
+- **Horizontal axis.** The frequency in MHz. The plot always shows the whole band the receiver captures: the
+  **center frequency** plus and minus half of the **span** (the sample rate). The dashed line is the center.
+- **Vertical axis.** The level in dBFS, decibels below the strongest signal the receiver can represent (0 is full
+  scale). A flat, noisy floor is the receiver's noise; a narrow peak is a signal.
+- **Readout.** *State*, *Center*, *Span*, *Frame rate* (how many frames per second this screen receives) and
+  *Peak level* (the strongest point of the last frame).
+
+## Controls
+
+| Control | What it does |
+|---|---|
+| **Center frequency**, **Tune** | Retunes the receiver. The unit (MHz or kHz) is chosen next to the field. A frequency the receiver cannot reach is refused before sending. |
+| **FFT size** | The number of points of the analysis. More points separate close signals; fewer give a faster, smoother trace. The sizes offered are the ones this computer allows. |
+| **FFT window** | The window applied before the analysis. *hann* is a good general choice. |
+| **Update rate** | The most frames per second the station computes. |
+| **Reference level** and **Range** | The level at the top of the plot and how many decibels it covers. They change only how this screen draws. |
+| **Pause** / **Resume** | Freezes the plot on the last frame and stops the station from sending frames to this screen. Resume asks for fresh ones. |
+
+The FFT size, window and update rate belong to the receiver: they apply to every screen that shows its spectrum
+and are kept until the station restarts. The center frequency belongs to the receiver too, so a change of it is a
+change for everything that uses the receiver. Pausing and the reference level and range affect only this screen.
+
+A hidden browser tab stops receiving frames by itself and starts again when you come back to it.
+
+## Possible overload
+
+When the strongest point of the spectrum reaches **-3 dBFS** or more, the screen shows **Close to full scale** and
+a *Possible overload* notice. A receiver that is overloaded produces false signals (ghost peaks and a raised
+floor) and the picture decoded from it is worse. Lower the gain until the warning goes away and the peaks stay
+well below it. This is an **estimate** made from the spectrum: the receiver does not report its overload, so a
+strong signal that is really there can raise the warning without any overload, and a broadband overload can be
+missed.
+
+## When something is wrong
+
+| What you see | Meaning |
+|---|---|
+| *Connection lost* | The connection to the station was lost. The plot resumes by itself when it is back. |
+| *The spectrum could not be started* | The station refused the subscription; the reason is written below it (for example, the receiver is not connected). |
+| *The receiver was not tuned* | The receiver refused the frequency, or a pipeline is using it. The reason is written below it. |
+| *No receiver detected* | The station found no receiver. Check the cable and the driver as described in [SDR device configuration](sdr-configuration.md). |
+
+Not verified yet: the screen has been exercised on the simulated receiver only; its behavior with a physical
+receiver is recorded separately when it is tested.

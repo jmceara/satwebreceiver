@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { isMonitorSnapshot, isServerMessage, isSystemStatusData } from './guards';
-import { MONITOR_CHANNEL, SYSTEM_STATUS_CHANNEL } from './types';
+import { decodeSpectrumFrame, peekBinaryId, type SpectrumFrame } from './spectrumFrame';
+import { MONITOR_CHANNEL, SPECTRUM_CHANNEL, SYSTEM_STATUS_CHANNEL } from './types';
 import type {
   ChannelEvent,
   MonitorSnapshot,
@@ -41,8 +42,32 @@ export interface SocketSubscriber<T> {
   onError?: (error: SocketServerError) => void;
 }
 
+/** Receives the frames of the spectrum channel. */
+export interface SpectrumSubscriber {
+  /** A decoded frame. Frames arrive at the rate of the subscription; keep only what you draw. */
+  onFrame: (frame: SpectrumFrame) => void;
+  /** The subscription is in force: the server accepted it and frames follow. */
+  onSubscribed?: () => void;
+  /** The connection was lost: no frame arrives until it is back (the subscription is then asked again). */
+  onStale?: () => void;
+  /** The server refused the subscription (device not connected, limit, parameters). */
+  onError?: (error: SocketServerError) => void;
+}
+
+/** Parameters of a subscription to `spectrum.frames`. */
+export interface SpectrumSubscription {
+  /** Identifier of the device. */
+  device: string;
+  /** Bins wanted per frame (16 to 8 192). */
+  width?: number;
+  /** Most frames per second wanted. */
+  maxFps?: number;
+}
+
 /** The part of the browser `WebSocket` the client uses; tests provide a simulated one. */
 export interface SocketLike {
+  /** Set to `arraybuffer` by the client when the socket has the property. */
+  binaryType?: string;
   readonly readyState: number;
   send: (data: string) => void;
   close: (code?: number, reason?: string) => void;
@@ -117,6 +142,11 @@ export interface SocketClient {
    * connection; a new one receives the last message at once when there is a current one.
    * Returns the way to unsubscribe.
    */
+  /**
+   * Subscribes to the binary `spectrum.frames` channel. The server allows one such subscription
+   * per connection: a new call replaces the previous one. Returns the way to unsubscribe.
+   */
+  subscribeSpectrum: (subscription: SpectrumSubscription, subscriber: SpectrumSubscriber) => () => void;
   subscribe: <T>(
     channel: string,
     accept: (data: unknown) => data is T,
@@ -143,6 +173,16 @@ interface ChannelEntry {
   last: ChannelEvent | null;
 }
 
+/** The one spectrum subscription of the connection. */
+interface SpectrumEntry {
+  subscription: SpectrumSubscription;
+  subscriber: SpectrumSubscriber;
+  /** Identifier of the subscribe request in flight or accepted; `null` when none was sent. */
+  requestId: string | null;
+  /** `binaryId` of its frames on this connection, once the server accepted it. */
+  binaryId: number | null;
+}
+
 function defaultUrl(): string {
   const { protocol, host } = window.location;
   return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}${SOCKET_PATH}`;
@@ -165,6 +205,7 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
   let stableTimer: ReturnType<typeof setTimeout> | null = null;
   let requestCounter = 0;
   const channels = new Map<string, ChannelEntry>();
+  let spectrum: SpectrumEntry | null = null;
   const stateListeners = new Set<(state: ConnectionState) => void>();
 
   function setState(next: ConnectionState): void {
@@ -203,7 +244,24 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
     }
   }
 
+  function requestSpectrum(entry: SpectrumEntry): void {
+    const id = nextId();
+    const { device, width, maxFps } = entry.subscription;
+    const params: Record<string, unknown> = { device };
+    if (width !== undefined) params['width'] = width;
+    if (maxFps !== undefined) params['maxFps'] = maxFps;
+    entry.binaryId = null;
+    if (send({ type: 'subscribe', id, channel: SPECTRUM_CHANNEL, params })) {
+      entry.requestId = id;
+    }
+  }
+
   function markStale(): void {
+    if (spectrum !== null) {
+      spectrum.requestId = null;
+      spectrum.binaryId = null;
+      spectrum.subscriber.onStale?.();
+    }
     for (const entry of channels.values()) {
       entry.requestId = null;
       entry.last = null;
@@ -243,6 +301,11 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
         if (message.id === null) {
           return;
         }
+        if (spectrum !== null && spectrum.requestId === message.id) {
+          spectrum.requestId = null;
+          spectrum.subscriber.onError?.(message.error);
+          return;
+        }
         for (const entry of channels.values()) {
           if (entry.requestId === message.id) {
             entry.requestId = null;
@@ -254,8 +317,23 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
         return;
       }
       case 'subscribed':
+        if (spectrum !== null && message.channel === SPECTRUM_CHANNEL && message.id === spectrum.requestId) {
+          spectrum.binaryId = message.binaryId ?? null;
+          spectrum.subscriber.onSubscribed?.();
+        }
+        return;
       case 'unsubscribed':
         return;
+    }
+  }
+
+  function handleBinary(buffer: ArrayBuffer): void {
+    if (spectrum === null || spectrum.binaryId === null || peekBinaryId(buffer) !== spectrum.binaryId) {
+      return;
+    }
+    const frame = decodeSpectrumFrame(buffer);
+    if (frame !== null) {
+      spectrum.subscriber.onFrame(frame);
     }
   }
 
@@ -300,6 +378,9 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
       return;
     }
     socket = created;
+    if ('binaryType' in created) {
+      created.binaryType = 'arraybuffer';
+    }
     created.onopen = () => {
       if (socket !== created) {
         return;
@@ -314,9 +395,19 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
           requestSubscription(channel, entry);
         }
       }
+      if (spectrum !== null) {
+        requestSpectrum(spectrum);
+      }
     };
     created.onmessage = (event) => {
-      if (socket !== created || typeof event.data !== 'string') {
+      if (socket !== created) {
+        return;
+      }
+      if (event.data instanceof ArrayBuffer) {
+        handleBinary(event.data);
+        return;
+      }
+      if (typeof event.data !== 'string') {
         return;
       }
       let parsed: unknown;
@@ -415,6 +506,26 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
     };
   }
 
+  function subscribeSpectrum(subscription: SpectrumSubscription, subscriber: SpectrumSubscriber): () => void {
+    if (spectrum !== null && spectrum.requestId !== null) {
+      send({ type: 'unsubscribe', id: nextId(), channel: SPECTRUM_CHANNEL });
+    }
+    const entry: SpectrumEntry = { subscription, subscriber, requestId: null, binaryId: null };
+    spectrum = entry;
+    if (isOpen()) {
+      requestSpectrum(entry);
+    }
+    return () => {
+      if (spectrum !== entry) {
+        return;
+      }
+      spectrum = null;
+      if (entry.requestId !== null) {
+        send({ type: 'unsubscribe', id: nextId(), channel: SPECTRUM_CHANNEL });
+      }
+    };
+  }
+
   return {
     connect,
     close,
@@ -426,6 +537,7 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
       };
     },
     subscribe,
+    subscribeSpectrum,
     subscribeSystemStatus: (subscriber) =>
       subscribe(SYSTEM_STATUS_CHANNEL, isSystemStatusData, subscriber),
     subscribeMonitor: (subscriber) => subscribe(MONITOR_CHANNEL, isMonitorSnapshot, subscriber),
