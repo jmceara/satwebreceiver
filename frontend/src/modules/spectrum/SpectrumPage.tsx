@@ -18,6 +18,7 @@ import { DeviceStateBadge, deviceTitle } from '../sdr/SdrDeviceList';
 import { useSdrDevices } from '../sdr/useSdrDevices';
 import { AnalyzerCard } from './AnalyzerCard';
 import { ConnectCard, FirstConfigCard } from './SetupCards';
+import type { NamedMarker } from './markers';
 import type { SpectrumServices } from './services';
 import { useDeviceStatus } from './useDeviceStatus';
 
@@ -34,7 +35,15 @@ function defaultDevice(devices: readonly SdrDevice[]): SdrDevice | null {
 }
 
 /** What the screen shows for the chosen device: connect it, configure it, or watch it. */
-function DeviceSection({ services, device }: { readonly services: SpectrumServices; readonly device: SdrDevice }) {
+function DeviceSection({
+  services,
+  device,
+  profileMarkers,
+}: {
+  readonly services: SpectrumServices;
+  readonly device: SdrDevice;
+  readonly profileMarkers: readonly NamedMarker[] | undefined;
+}) {
   const open = isOpen(device);
   const status = useDeviceStatus(services, device.id, device.availability.lifecycle);
   if (!open) return <ConnectCard services={services} device={device} />;
@@ -43,7 +52,15 @@ function DeviceSection({ services, device }: { readonly services: SpectrumServic
   if (status.value.settings === null) {
     return <FirstConfigCard services={services} device={device} onConfigured={status.accept} />;
   }
-  return <AnalyzerCard services={services} device={device} status={status.value} onStatus={status.accept} />;
+  return (
+    <AnalyzerCard
+      services={services}
+      device={device}
+      status={status.value}
+      onStatus={status.accept}
+      {...(profileMarkers === undefined ? {} : { profileMarkers })}
+    />
+  );
 }
 
 /**
@@ -55,10 +72,13 @@ function DeviceSection({ services, device }: { readonly services: SpectrumServic
 export function SpectrumPage({
   services = APPLICATION_SERVICES,
   title = 'spectrum',
+  profileMarkers,
 }: {
   readonly services?: SpectrumServices;
   /** The menu entry that opened the page: the spectrum and the waterfall share one screen (one subscription). */
   readonly title?: 'spectrum' | 'waterfall';
+  /** The downlink of the selected satellite profile, as named markers; there is no profile source until task 165. */
+  readonly profileMarkers?: readonly NamedMarker[];
 }) {
   const { t } = useI18n();
   const devices = useSdrDevices(services);
@@ -116,7 +136,7 @@ export function SpectrumPage({
           </Field>
           <DeviceStateBadge device={device} />
         </div>
-        <DeviceSection key={device.id} services={services} device={device} />
+        <DeviceSection key={device.id} services={services} device={device} profileMarkers={profileMarkers} />
       </div>
     </>
   );

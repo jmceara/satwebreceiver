@@ -170,6 +170,22 @@ test.describe('Spectrum Analyzer on the simulated receiver', () => {
     await expect(page.getByText('Average of 4 spectra')).toBeHidden();
   });
 
+  test('places markers by click, jumps to the tone, and reads the frequency and level', async ({ page }) => {
+    await page.goto('/spectrum-analyzer');
+    await expect(page.getByRole('img', { name: /Spectrum of Simulated SDR/ })).toBeVisible();
+    await expect(page.locator('.spectrum-readout')).toContainText('Live');
+    // A click on the spectrum places marker A; the strongest peak of the frame is the tone.
+    await page.locator('.marker-area').first().click({ position: { x: 20, y: 20 } });
+    const table = page.getByRole('table', { name: 'Markers' });
+    await expect(table).toBeVisible();
+    await page.getByRole('button', { name: 'Strongest peak for marker A' }).click();
+    const frequency = await table.getByRole('row').nth(1).getByRole('cell').first().innerText();
+    expect(Math.abs(Number.parseFloat(frequency) * 1e6 - TONE_HZ)).toBeLessThan(25_000);
+    await expect(table.getByRole('row').nth(1)).toContainText(/-\d+\.\d dBFS/);
+    // The waterfall shows the same marker.
+    await expect(page.getByRole('button', { name: /^Marker A at/ })).toHaveCount(2);
+  });
+
   test('pauses and resumes', async ({ page }) => {
     await page.goto('/spectrum-analyzer');
     await expect(page.getByRole('img', { name: /Spectrum of Simulated SDR/ })).toBeVisible();

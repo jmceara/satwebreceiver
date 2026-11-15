@@ -1091,7 +1091,8 @@
       "dbfs": "{value} dBFS",
       "db": "{value} dB",
       "dbPerSecond": "{value} dB/s",
-      "ms": "{value} ms"
+      "ms": "{value} ms",
+      "khz": "{value} kHz"
     },
     "clipping": {
       "badge": "Close to full scale",
@@ -1181,6 +1182,29 @@
       "rowRateHelp": "Never more than the spectrum update rate.",
       "history": "History kept",
       "historyHelp": "The oldest rows are discarded beyond this."
+    },
+    "markers": {
+      "title": "Markers",
+      "help": "Click the spectrum or the waterfall to place marker A, then B; with both placed a click moves the nearer one. Drag a marker, or focus it and use the arrow keys (Shift for ten bins) and Delete. Markers snap to the bins of the latest frame and are remembered in this browser only.",
+      "areaLabel": "Click to place or move a marker",
+      "markerLabel": "Marker {id} at {frequency} MHz. Arrow keys move it, Delete removes it.",
+      "addCenter": "Place marker at center",
+      "clear": "Remove all markers",
+      "none": "No markers placed.",
+      "marker": "Marker",
+      "frequency": "Frequency",
+      "level": "Level",
+      "outside": "Outside the span",
+      "remove": "Remove marker {id}",
+      "previousPeak": "Previous peak of marker {id}",
+      "strongestPeak": "Strongest peak for marker {id}",
+      "nextPeak": "Next peak of marker {id}",
+      "noPeak": "No peak stands out from the noise in that direction.",
+      "delta": "Delta (B minus A)",
+      "deltaFrequency": "Delta frequency",
+      "deltaLevel": "Delta level",
+      "profileTitle": "Profile markers",
+      "profileHelp": "Expected downlink of the selected satellite profile."
     }
   }
 }

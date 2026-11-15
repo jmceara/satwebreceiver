@@ -255,6 +255,23 @@ number formatter come from the caller.
   Frames are folded in only while the switch is on. The table gives the same information as the line (not color
   alone).
 
+### Markers (task 053)
+
+- `modules/spectrum/markers.ts`: pure functions: `snapFrequency` / `nearestBin` (to the center of a bin of the
+  latest frame), `moveByBins`, `levelAt`, `markerDelta` (B minus A), `placeMarker` (A, then B, then the nearer one
+  moves), `peakForMarker` (strongest, next or previous peak by frequency, on `findPeaks` with the Peak Hold
+  parameters) and `parseStoredMarkers`.
+- `MarkerOverlay`: DOM layer in the plot area (same margins as the plots) over the spectrum and over the waterfall,
+  both fed by the one marker state (`useMarkers`, persisted in `localStorage` as a convenience only). A click places
+  or moves a marker, a handle can be dragged, and a focused handle takes the arrow keys (Shift: ten bins) and Delete.
+  The window it positions by is read five times a second from the plot (frame or fallback window; the
+  waterfall's includes its zoom).
+- `MarkersCard`: table of frequency and level per marker, the delta row, marker to peak buttons, "place at center"
+  (keyboard path) and the profile markers table. Level is read from the latest frame, so it follows the live
+  trace; it is "Outside the span" when the marker is off the received span.
+- Profile markers: `SpectrumPage` / `AnalyzerCard` take `profileMarkers` (named, fixed frequencies, drawn dotted).
+  No satellite profile source exists before task 165, so none is passed and the section stays hidden.
+
 ### Average (task 052)
 
 `AverageCard` (mode select, spectra per block or time constant of the mode in force, the noise floor estimate)

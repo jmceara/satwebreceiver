@@ -1091,7 +1091,8 @@
       "dbfs": "{value} dBFS",
       "db": "{value} dB",
       "dbPerSecond": "{value} dB/s",
-      "ms": "{value} ms"
+      "ms": "{value} ms",
+      "khz": "{value} kHz"
     },
     "clipping": {
       "badge": "Perto do fundo de escala",
@@ -1181,6 +1182,29 @@
       "rowRateHelp": "Nunca mais que a taxa de atualização do espectro.",
       "history": "Histórico mantido",
       "historyHelp": "As linhas mais antigas são descartadas além deste limite."
+    },
+    "markers": {
+      "title": "Marcadores",
+      "help": "Clique no espectro ou na cascata para colocar o marcador A e depois o B; com os dois colocados, um clique move o mais próximo. Arraste um marcador, ou foque nele e use as setas (Shift para dez bins) e Delete. Os marcadores se ajustam aos bins do último quadro e são lembrados apenas neste navegador.",
+      "areaLabel": "Clique para colocar ou mover um marcador",
+      "markerLabel": "Marcador {id} em {frequency} MHz. As setas o movem, Delete o remove.",
+      "addCenter": "Colocar marcador no centro",
+      "clear": "Remover todos os marcadores",
+      "none": "Nenhum marcador colocado.",
+      "marker": "Marcador",
+      "frequency": "Frequência",
+      "level": "Nível",
+      "outside": "Fora da faixa",
+      "remove": "Remover marcador {id}",
+      "previousPeak": "Pico anterior do marcador {id}",
+      "strongestPeak": "Pico mais forte para o marcador {id}",
+      "nextPeak": "Próximo pico do marcador {id}",
+      "noPeak": "Nenhum pico se destaca do ruído nessa direção.",
+      "delta": "Delta (B menos A)",
+      "deltaFrequency": "Delta de frequência",
+      "deltaLevel": "Delta de nível",
+      "profileTitle": "Marcadores de perfil",
+      "profileHelp": "Downlink esperado do perfil de satélite selecionado."
     }
   }
 }

@@ -17,9 +17,9 @@ import { findPeaks, noiseFloorDb, type Peak, type PeakHold } from './peakHold';
 /** Decay choices, dB per second; 0 holds until reset. */
 export const DECAY_CHOICES = [0, 1, 3, 10] as const;
 const PEAK_COUNT = 5;
-const THRESHOLD_DB = 10;
+export const THRESHOLD_DB = 10;
 /** Separation between listed peaks, as a fraction of the span (about 2 %). */
-const SEPARATION_FRACTION = 1 / 50;
+export const SEPARATION_FRACTION = 1 / 50;
 const REFRESH_MS = 500;
 
 interface PeakHoldCardProps {

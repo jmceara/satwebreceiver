@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,6 +21,7 @@ import { TestProviders } from '../../test/providers';
 import { encodeFrame, toneBins } from '../../test/spectrumFixtures';
 import { SpectrumPage } from './SpectrumPage';
 import { firstConfiguration, firstGain, nearestValue } from './firstConfig';
+import type { NamedMarker } from './markers';
 import type { SpectrumServices } from './services';
 
 const DEVICE_ID = 'simulated:sn:demo';
@@ -138,10 +139,10 @@ function harness(options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spec
   return { services, api, spectrum, channels };
 }
 
-function renderPage(h: Harness, language?: 'en' | 'pt-BR') {
+function renderPage(h: Harness, language?: 'en' | 'pt-BR', profileMarkers?: readonly NamedMarker[]) {
   return render(
     <TestProviders language={language}>
-      <SpectrumPage services={h.services} />
+      <SpectrumPage services={h.services} {...(profileMarkers === undefined ? {} : { profileMarkers })} />
     </TestProviders>,
   );
 }
@@ -673,5 +674,119 @@ describe('the peak hold', () => {
     await user.click(toggle);
     expect(toggle).not.toBeChecked();
     expect(screen.queryByText('No peak stands out from the noise yet.')).not.toBeInTheDocument();
+  });
+});
+
+describe('the markers', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  async function rendered(language?: 'en' | 'pt-BR', profile?: readonly NamedMarker[]) {
+    const h = harness();
+    renderPage(h, language, profile);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    await screen.findByRole('button', { name: language === 'pt-BR' ? 'Colocar marcador no centro' : 'Place marker at center' });
+    return h;
+  }
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+  it('reads frequency and level at the markers and the delta between them', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    expect(screen.getByText('No markers placed.')).toBeInTheDocument();
+    sendFrame(h, { bins: toneBins(100, 50, -30) });
+    await user.click(screen.getByRole('button', { name: 'Place marker at center' }));
+    const table = await screen.findByRole('table', { name: 'Markers' });
+    expect(within(table).getByText('137.500000 MHz')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(table).getByText('-30.0 dBFS')).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: 'Strongest peak for marker A' }));
+    await user.click(screen.getByRole('button', { name: 'Place marker at center' }));
+    await user.click(screen.getByRole('button', { name: 'Strongest peak for marker B' }));
+    // A single tone: both markers sit on it, so the delta is zero.
+    await waitFor(() => {
+      expect(within(table).getByText('Delta (B minus A)')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Place marker at center' })).toBeDisabled();
+  });
+
+  it('moves a marker to the strongest, next and previous peak, and says when none stands out', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    const bins = toneBins(100, 50, -30);
+    bins[70] = bins[50] ?? 0;
+    bins[20] = (bins[50] ?? 0) - 20;
+    sendFrame(h, { bins });
+    await user.click(screen.getByRole('button', { name: 'Place marker at center' }));
+    await user.click(screen.getByRole('button', { name: 'Next peak of marker A' }));
+    expect(await screen.findByText('137.980000 MHz')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next peak of marker A' }));
+    expect(screen.getByText('No peak stands out from the noise in that direction.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Previous peak of marker A' }));
+    expect(within(screen.getByRole('table', { name: 'Markers' })).getByText('137.500000 MHz')).toBeInTheDocument();
+  });
+
+  it('places a marker with a click on either view, moves it with the keys and removes it', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    sendFrame(h, { bins: toneBins(100, 50, -30) });
+    await settle();
+    const areas = screen.getAllByTestId('marker-area');
+    expect(areas).toHaveLength(2);
+    for (const area of areas) {
+      vi.spyOn(area, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 1000, right: 1000, top: 0, bottom: 100, height: 100, x: 0, y: 0, toJSON: () => ({}) });
+    }
+    fireEvent.click(areas[1] as HTMLElement, { clientX: 500 });
+    const table = await screen.findByRole('table', { name: 'Markers' });
+    expect(within(table).getByText('137.500000 MHz')).toBeInTheDocument();
+    const handles = await screen.findAllByRole('button', { name: /^Marker A at 137\.500000 MHz/ });
+    expect(handles).toHaveLength(2);
+    (handles[0] as HTMLElement).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(await screen.findByText('137.524000 MHz')).toBeInTheDocument();
+    await user.keyboard('{Delete}');
+    expect(screen.getByText('No markers placed.')).toBeInTheDocument();
+  });
+
+  it('keeps the markers in this browser', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    sendFrame(h, { bins: toneBins(100, 50, -30) });
+    await user.click(screen.getByRole('button', { name: 'Place marker at center' }));
+    await screen.findByRole('table', { name: 'Markers' });
+    expect(window.localStorage.getItem('swr.spectrum.markers')).toContain('137500000');
+  });
+
+  it('shows a profile marker only when a profile gives one', async () => {
+    const without = await rendered();
+    sendFrame(without, { bins: toneBins(100, 50, -30) });
+    expect(screen.queryByText('Profile markers', { exact: false })).not.toBeInTheDocument();
+  });
+
+  it('lists a named profile marker with its frequency and level', async () => {
+    const h = await rendered('en', [{ name: 'NOAA 19', frequencyHz: 137_500_000 }]);
+    sendFrame(h, { bins: toneBins(100, 50, -30) });
+    const table = await screen.findByRole('table', { name: /Profile markers/ });
+    expect(within(table).getByText('NOAA 19')).toBeInTheDocument();
+    expect(within(table).getByText('137.500000 MHz')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(table).getByText('-30.0 dBFS')).toBeInTheDocument();
+    });
+  });
+
+  it('is available in Brazilian Portuguese', async () => {
+    const user = userEvent.setup();
+    const h = await rendered('pt-BR');
+    sendFrame(h, { bins: toneBins(100, 50, -30) });
+    await user.click(screen.getByRole('button', { name: 'Colocar marcador no centro' }));
+    expect(await screen.findByRole('table', { name: 'Marcadores' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Próximo pico do marcador A' })).toBeInTheDocument();
   });
 });

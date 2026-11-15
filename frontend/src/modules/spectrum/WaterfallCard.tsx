@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -10,7 +10,7 @@ import { CardHeader } from '../../components/CardHeader';
 import { Field } from '../../components/Field';
 import { Icon } from '../../components/Icon';
 import { Select } from '../../components/Select';
-import type { FrequencyWindow } from '../../components/spectrumPlot';
+import { frequencyWindow, type FrequencyWindow } from '../../components/spectrumPlot';
 import { WaterfallCanvas } from '../../components/WaterfallCanvas';
 import {
   COLOR_MAPS,
@@ -27,6 +27,7 @@ import {
   type ColorMapName,
   type FrequencyZoom,
   type LevelRange,
+  zoomWindow,
   type WaterfallHistory,
 } from '../../components/waterfallPlot';
 import { useI18n } from '../../i18n/useI18n';
@@ -56,10 +57,12 @@ interface WaterfallCardProps {
   readonly paused: boolean;
   readonly fallbackWindow: FrequencyWindow | null;
   readonly deviceName: string;
+  /** Layer drawn over the plot (the markers); receives a reader of the frequency window the plot shows. */
+  readonly overlay?: (getWindow: () => FrequencyWindow | null) => ReactNode;
 }
 
 /** The waterfall of the receiver: the history of the spectrum frames the analyzer already receives. */
-export function WaterfallCard({ history, spectrumRate, paused, fallbackWindow, deviceName }: WaterfallCardProps) {
+export function WaterfallCard({ history, spectrumRate, paused, fallbackWindow, deviceName, overlay }: WaterfallCardProps) {
   const i18n = useI18n();
   const { t, formatNumber } = i18n;
 
@@ -69,6 +72,12 @@ export function WaterfallCard({ history, spectrumRate, paused, fallbackWindow, d
   const [timeRows, setTimeRows] = useState<number>(TIME_CHOICES[0]);
   const [rowRate, setRowRate] = useState<number>(history.rowsPerSecond);
   const [limit, setLimit] = useState<number>(history.capacity);
+
+  const viewWindow = useCallback((): FrequencyWindow | null => {
+    const newest = history.at(0);
+    const full = newest === undefined ? fallbackWindow : frequencyWindow(newest.centerHz, newest.spanHz);
+    return full === null ? null : zoomWindow(full, zoom);
+  }, [history, fallbackWindow, zoom]);
 
   const rates = useMemo<number[]>(
     () => ROW_RATE_CHOICES.filter((rate) => spectrumRate === null || rate <= spectrumRate),
@@ -134,18 +143,21 @@ export function WaterfallCard({ history, spectrumRate, paused, fallbackWindow, d
         <p className="spectrum-note">
           {paused ? t('spectrum.waterfall.paused') : t('spectrum.waterfall.live')}
         </p>
-        <WaterfallCanvas
-          history={history}
-          colorMap={colorMap}
-          range={range}
-          zoom={zoom}
-          timeRows={timeRows}
-          fallbackWindow={fallbackWindow}
-          label={t('spectrum.waterfall.label', { device: deviceName })}
-          frequencyUnit={t('spectrum.axis.frequencyUnit')}
-          formatNumber={format}
-          formatClock={formatClock}
-        />
+        <div className="spectrum-plot-wrap">
+          <WaterfallCanvas
+            history={history}
+            colorMap={colorMap}
+            range={range}
+            zoom={zoom}
+            timeRows={timeRows}
+            fallbackWindow={fallbackWindow}
+            label={t('spectrum.waterfall.label', { device: deviceName })}
+            frequencyUnit={t('spectrum.axis.frequencyUnit')}
+            formatNumber={format}
+            formatClock={formatClock}
+          />
+          {overlay?.(viewWindow)}
+        </div>
         <dl className="waterfall-readout">
           <div>
             <dt>{t('spectrum.waterfall.rows')}</dt>

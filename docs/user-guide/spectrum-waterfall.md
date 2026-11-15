@@ -72,6 +72,20 @@ The card also shows the **noise floor estimate** the receiver publishes with eac
 the bins, so a few signals do not raise it. It is an estimate in dBFS: for noise alone and no averaging it reads
 about 1.6 dB under the mean noise power, and the difference fades as more spectra are averaged.
 
+## Markers
+
+Click the plot, or the waterfall, to place **marker A**; the next click places **B**. With both placed, a click moves
+the nearer one. A marker snaps to the nearest frequency bin of the latest frame. Drag a marker by its letter, or
+focus it with the keyboard and use the left and right arrows (Shift moves ten bins) and Delete to remove it;
+**Place marker at center** does the same without a pointer. The markers appear on both views at the same
+frequency and are remembered in this browser only.
+
+The **Markers** card gives each marker's frequency and level (the level of the latest frame at that frequency, or
+*Outside the span*) and, with both placed, the **delta** from A to B in kHz and dB. For each marker, the buttons
+**previous peak**, **peak** (the strongest) and **next peak** jump to a peak at least 10 dB above the noise floor
+estimate, the same rule as the peak table. When a satellite profile is selected, its expected downlink frequency
+appears as a fixed, named dotted marker; without a profile there is none.
+
 ## Possible overload
 
 When the strongest point of the spectrum reaches **-3 dBFS** or more, the screen shows **Close to full scale** and
