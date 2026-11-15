@@ -8,6 +8,7 @@ export interface SpectrumServices {
   readonly api: Pick<
     ApiClient,
     | 'getSdrDevices'
+    | 'getSatellites'
     | 'rescanSdrDevices'
     | 'getSdrCapabilities'
     | 'probeSdrDevice'

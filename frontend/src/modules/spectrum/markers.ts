@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { SatelliteList } from '../../api/types';
 import { binFrequencyHz, binLevelDb, type SpectrumFrame } from '../../api/spectrumFrame';
 import { findPeaks, type Peak } from './peakHold';
 
@@ -18,6 +19,20 @@ export interface Marker {
 export interface NamedMarker {
   readonly name: string;
   readonly frequencyHz: number;
+}
+
+/**
+ * The named markers of the profile selected for a pipeline (the first configured selection): one per
+ * transmission, at its effective frequency (an operator override applies). None without a selection.
+ */
+export function profileMarkersOf(list: SatelliteList | null): NamedMarker[] {
+  const selection = list?.selections.find((entry) => entry.source === 'configured' && entry.profileId !== null);
+  const view = list?.profiles.find((entry) => entry.profile.id === selection?.profileId);
+  if (view === undefined) return [];
+  return view.effectiveTransmissions.map((tx) => ({
+    name: view.effectiveTransmissions.length > 1 ? `${view.profile.name} ${tx.id}` : view.profile.name,
+    frequencyHz: tx.frequencyHz,
+  }));
 }
 
 /** What is needed of a frame to place and read markers. */

@@ -11,6 +11,7 @@ import { decodeSpectrumFrame } from '../../api/spectrumFrame';
 import type {
   SdrCapabilitiesAnswer,
   SdrDevice,
+  SatelliteList,
   SdrDeviceList,
   SdrDeviceStatus,
   SpectrumInfo,
@@ -96,10 +97,13 @@ interface Harness {
   readonly channels: Map<string, SocketSubscriber<never>>;
 }
 
-function harness(options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spectrum?: SpectrumInfo } = {}): Harness {
+const EMPTY_SATELLITES: SatelliteList = { revision: 'r', profiles: [], skipped: [], ignoredOverrides: [], selections: [], suggestion: null };
+
+function harness(options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spectrum?: SpectrumInfo; satellites?: SatelliteList } = {}): Harness {
   const current = { status: options.status ?? status(137_500_000) };
   let config = (options.spectrum ?? SPECTRUM).config;
   const api = {
+    getSatellites: vi.fn(() => Promise.resolve(options.satellites ?? EMPTY_SATELLITES)),
     getSdrDevices: vi.fn(() => Promise.resolve(options.list ?? listOf(device()))),
     rescanSdrDevices: vi.fn(),
     getSdrCapabilities: vi.fn(() => Promise.resolve(CAPABILITIES)),
@@ -779,6 +783,28 @@ describe('the markers', () => {
     await waitFor(() => {
       expect(within(table).getByText('-30.0 dBFS')).toBeInTheDocument();
     });
+  });
+
+  it('takes the profile markers from the profile selected in the Satellite Manager', async () => {
+    const view = {
+      profile: { id: 'demo', name: 'Demo Sat' },
+      effectiveTransmissions: [{ id: 'main', frequencyHz: 137_500_000, profileFrequencyHz: 137_500_000, overridden: false }],
+      suggested: false,
+      selectedBy: ['default'],
+    };
+    const satellites = {
+      ...EMPTY_SATELLITES,
+      profiles: [view],
+      selections: [{ pipelineId: 'default', profileId: 'demo', source: 'configured', status: 'active', staleProfileId: null }],
+    } as unknown as SatelliteList;
+    const h = harness({ satellites });
+    renderPage(h);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    sendFrame(h, { bins: toneBins(100, 50, -30) });
+    const table = await screen.findByRole('table', { name: /Profile markers/ });
+    expect(within(table).getByText('Demo Sat')).toBeInTheDocument();
   });
 
   it('is available in Brazilian Portuguese', async () => {

@@ -77,7 +77,7 @@ export function SpectrumPage({
   readonly services?: SpectrumServices;
   /** The menu entry that opened the page: the spectrum and the waterfall share one screen (one subscription). */
   readonly title?: 'spectrum' | 'waterfall';
-  /** The downlink of the selected satellite profile, as named markers; there is no profile source until task 165. */
+  /** The downlink of the selected satellite profile, as named markers; by default they come from the profile selected in the Satellite Manager. */
   readonly profileMarkers?: readonly NamedMarker[];
 }) {
   const { t } = useI18n();

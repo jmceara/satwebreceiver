@@ -269,8 +269,9 @@ number formatter come from the caller.
 - `MarkersCard`: table of frequency and level per marker, the delta row, marker to peak buttons, "place at center"
   (keyboard path) and the profile markers table. Level is read from the latest frame, so it follows the live
   trace; it is "Outside the span" when the marker is off the received span.
-- Profile markers: `SpectrumPage` / `AnalyzerCard` take `profileMarkers` (named, fixed frequencies, drawn dotted).
-  No satellite profile source exists before task 165, so none is passed and the section stays hidden.
+- Profile markers: `SpectrumPage` / `AnalyzerCard` show the profile selected in the Satellite Manager (`GET /api/v1/satellites`, first configured selection): one dotted,
+  named marker per transmission at its effective frequency; the `profileMarkers` prop overrides it. With no
+  selection the section stays hidden.
 
 ### Average (task 052)
 

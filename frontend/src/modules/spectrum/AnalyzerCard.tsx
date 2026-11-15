@@ -31,7 +31,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { acceptsFrequency } from './firstConfig';
 import { MarkerOverlay } from './MarkerOverlay';
 import { MarkersCard, useMarkers } from './MarkersCard';
-import type { NamedMarker } from './markers';
+import { profileMarkersOf, type NamedMarker } from './markers';
 import { PeakHold } from './peakHold';
 import { AverageCard } from './AverageCard';
 import { PeakHoldCard } from './PeakHoldCard';
@@ -39,8 +39,6 @@ import type { SpectrumServices } from './services';
 import { useCommand } from './useCommand';
 import { useSpectrumStream, type StreamState } from './useSpectrumStream';
 import { WaterfallCard } from './WaterfallCard';
-
-const NO_MARKERS: readonly NamedMarker[] = [];
 
 const REFERENCE_CHOICES = [20, 10, 0, -10, -20, -30, -40, -50, -60].filter(
   (value) => value >= REFERENCE_LIMITS.min && value <= REFERENCE_LIMITS.max,
@@ -82,12 +80,12 @@ interface AnalyzerCardProps {
   readonly device: SdrDevice;
   readonly status: SdrDeviceStatus;
   readonly onStatus: (status: SdrDeviceStatus) => void;
-  /** Fixed named markers (the downlink of the selected satellite profile); none until profiles exist (task 165). */
+  /** Overrides the markers of the selected satellite profile (tests); by default they come from the Satellite Manager selection. */
   readonly profileMarkers?: readonly NamedMarker[];
 }
 
 /** The live spectrum of a connected, configured device with its controls. */
-export function AnalyzerCard({ services, device, status, onStatus, profileMarkers = NO_MARKERS }: AnalyzerCardProps) {
+export function AnalyzerCard({ services, device, status, onStatus, profileMarkers }: AnalyzerCardProps) {
   const i18n = useI18n();
   const { t, formatNumber } = i18n;
   const { api, socket } = services;
@@ -105,6 +103,10 @@ export function AnalyzerCard({ services, device, status, onStatus, profileMarker
   });
 
   const markers = useMarkers(frameRef);
+  // The downlink of the profile selected in the Satellite Manager; a failed request just shows no profile markers.
+  const loadSatellites = useCallback((signal: AbortSignal) => api.getSatellites({ signal }), [api]);
+  const satellites = useRequest(loadSatellites).data;
+  const selected = useMemo(() => profileMarkers ?? profileMarkersOf(satellites), [profileMarkers, satellites]);
 
   const loadInfo = useCallback((signal: AbortSignal) => api.getSpectrum(device.id, { signal }), [api, device.id]);
   const info = useRequest(loadInfo);
@@ -204,7 +206,7 @@ export function AnalyzerCard({ services, device, status, onStatus, profileMarker
             />
             <MarkerOverlay
               markers={markers.markers}
-              named={profileMarkers}
+              named={selected}
               getWindow={spectrumWindow}
               snap={markers.snap}
               onPlace={markers.place}
@@ -267,7 +269,7 @@ export function AnalyzerCard({ services, device, status, onStatus, profileMarker
         overlay={(getWindow) => (
           <MarkerOverlay
             markers={markers.markers}
-            named={profileMarkers}
+            named={selected}
             getWindow={getWindow}
             snap={markers.snap}
             onPlace={markers.place}
@@ -284,7 +286,7 @@ export function AnalyzerCard({ services, device, status, onStatus, profileMarker
       <MarkersCard
         controls={markers}
         frameRef={frameRef}
-        named={profileMarkers}
+        named={selected}
         centerHz={readout.centerHz ?? settings?.frequencyHz ?? null}
       />
 
