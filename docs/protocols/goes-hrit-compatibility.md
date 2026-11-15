@@ -30,7 +30,7 @@ Executed 2026-11-15 on Windows x86_64 (Intel Core i7-7700), release build, excep
 | Reconstructed images | `goes19-hrit-vcdu-long` with the image handler | images from the VCDUs and from goeslrit's files | **Equivalent** for the four images of the sets; 30 images in all (28 complete, 2 incomplete, D-07) |
 | EMWIN products | `goes19-hrit-lrit-nominal` (in Git, 30 files) | products with goesproc's `emwin` handler | **Equivalent.** 30 of 30 by name and byte for byte |
 | EMWIN products | `goes19-hrit-emwin-long` (912 files) | products with goesproc's, by name and SHA-256 (`expected/emwin-products.sha256`, added by this task) | **Equivalent.** 912 of 912 (847 TXT, 47 GIF, 14 JPG, 4 PNG; 306 from ZIP archives), none extra |
-| Message and text products | no real GTS, non-EMWIN NWS text or administrative file in the data of this task | — | **Not executed** for these kinds (task 210 holds the real-file check); the NWS bulletins of the broadcast are EMWIN, above. Synthetic files only (task 169) |
+| Message and text products | `goes19-hrit-text-admin` (task 210): the administrative message of 2026-11-14, its 3 VCDUs (in Git) | LRIT file with goeslrit's; original bytes with goesproc's `other` text output | **Equivalent or better** (D-12): the file byte for byte; the original bytes equal goesproc's text, which goesproc writes only from a copy whose annotation it can parse; the rendition is UTF-8, nothing replaced. GTS and GOES-N NWS text: **Not executed**, no real file in either capture (synthetic files only, task 169); the NWS bulletins of the broadcast are EMWIN, above |
 | Error cases | `goes19-hrit-vcdu-corrupted` (40 bits flipped in 12 VCDUs), `goes19-hrit-vcdu-dropped` (12 VCDUs removed) | files with goeslrit | **Equivalent.** 34 and 35 files, all goeslrit's by SHA-256; no corrupt file delivered as complete |
 | Error cases | fuzz targets of tasks 079–085 and 169 under libFuzzer | no crash, no leak, bounded memory | See [Fuzzing](#fuzzing) |
 | Incomplete transmissions | `goes19-hrit-vcdu-truncated` (first 1 700 VCDUs) | files with goeslrit | **Equivalent.** 31 files, all goeslrit's |
@@ -94,7 +94,7 @@ Every feature of the [parity list](goestools-analysis.md#feature-parity-list). S
 | Map overlays (`goesproc`) | Deferred | M6 |
 | PNG/JPEG output, JSON side file (`goesproc`) | Different by design | Lossless PNG at the transmitted bit depth and the product record (D-06, D-09) |
 | NWS text with AWIPS names (`goesproc`) | Equivalent for the broadcast's NWS text | The NWS text of GOES-R HRIT is EMWIN (912 of 912 products equal); the GOES-N text rule (`product_id` 1 with `NWS`) has no real file |
-| Administrative messages (`goesproc` `other`) | Implemented, not compared | No real file in the data of this task (task 210) |
+| Administrative messages (`goesproc` `other`) | Equivalent or better | One real message (task 210): same bytes; goesproc skips it as transmitted (D-12) |
 | EMWIN products (`goesproc`) | Equivalent | 30 and 912 products byte for byte (D-08 for malformed files) |
 | GOES-N and Himawari relayed imagery (`goesproc`) | Deferred | Not part of the M1 scope; their files are stored (inventory) |
 | DCS (Goestools TODO; SatDump parses) | Not implemented (in either) | Delivered raw as `unhandled-dcs` |
@@ -118,6 +118,8 @@ Every feature of the [parity list](goestools-analysis.md#feature-parity-list). S
 | D-10 | The record of an NWS image delivered as GIF had no transport identifiers (`source.channel`, `source.apid`), unlike every other product record | **Defect in this project, fixed by this task** (regression assertion in `tests/image.rs`, `an_nws_gif_image_is_delivered_as_received`) | Found by the inventory test |
 | D-11 | The frame synchronizer's bound on the frames one push delivers (`FrameSync::max_frames`, which sizes the output of `goes-hrit.frame_sync`) assumed frames `frame_symbols` apart; a marker found early in the slip window brings them as close as `frame_symbols - slip_window`, so a hostile stream could exceed it | **Defect in this project, fixed by this task**: the bound divides by `frame_symbols - slip_window` (regression test `frames_brought_closer_by_slips_stay_within_max_frames` in `crates/swr-decoder/tests/sync.rs`; 142 frames against a bound of 106 before the fix). With the GOES defaults the bound grows by at most one frame | Found by the `frame_sync` fuzz target |
 
+| D-12 | goesproc's `other` text handler skips the GOES-R administrative message: it takes the time from an annotation `<prefix>_<yyddd>_<HHMMSS>.lrit`, which `GOES_EAST_Admin_message_updated_2025.04.07.lrit` is not, and writes nothing without a time; this project delivers it (`text-admin`, original bytes and a UTF-8 rendition) | Limitation of Goestools — result better here. On a copy with a parseable annotation goesproc writes the data field, equal to this project's original bytes | Task 210 |
+
 No difference remains undetermined.
 
 ## Virtual channel inventory
@@ -130,9 +132,12 @@ product are not counted. In CI: `goes19-hrit-vcdu-nominal` (channels 20, 22, 32)
 stream on channel 45, which no table lists, carrying a file of unknown type: stored as received
 (`unhandled-other`, the file byte for byte). External: the 40-minute capture of task 200.
 
+Task 210 added the 10 minutes of VCDUs kept by the text capture (`goes19-hrit-text-admin`, external; channels 0, 1,
+14, 15, 20, 21, 22, 25, 32, every one stored): the rows of channels 0 and 25 come from it.
+
 | Virtual channel (table of [goes-hrit.md](goes-hrit.md#virtual-channels-of-the-goes-r-hrit-broadcast)) | VCDUs in the 40-minute capture | Stored products | Status |
 |---|---|---|---|
-| 0 Administrative text | 0 | — | absent from the reference data |
+| 0 Administrative text | 0 (3 in the text capture) | `text-admin` 1, `text-rendition` 1 (text capture) | decoded |
 | 1 Mesoscale | 10 610 | `image-abi` 12 | decoded |
 | 2 CMI band 2 | 29 936 | `image-abi` 2 | decoded |
 | 7 CMI band 7 | 9 269 | `image-abi` 1 | decoded |
@@ -147,7 +152,7 @@ stream on channel 45, which no table lists, carrying a file of unknown type: sto
 | 21 EMWIN graphics | 10 767 | `emwin-graphic` 65 | decoded |
 | 22 EMWIN low priority | 1 608 | `emwin-text` 365 | decoded |
 | 24 NHC maritime graphics | 647 | `image-nws` 6 | decoded (GIF delivered as received) |
-| 25 Level 2+ products | 0 | — | absent from the reference data |
+| 25 Level 2+ products | 0 (9 929 in the text capture) | `image-abi` 2 (text capture) | decoded |
 | 32 DCS data | 5 919 | `unhandled-dcs` 613 | stored as received |
 | 60 Himawari-9 relay | 0 | — | absent from the reference data |
 | 45 (synthetic, no table lists it) | 4 | `unhandled-other` 1 | stored as received |
@@ -204,8 +209,8 @@ Known compatibility:
 Known limitations:
 
 - Reception from a live antenna through SatWebReceiver has not been run; ARM64 is not declared.
-- GTS, non-EMWIN NWS text and administrative messages are verified on synthetic files only (task
-  210 holds the real-file check).
+- Administrative messages are verified on one real message (UTF-8 text); GTS messages and GOES-N NWS
+  text are verified on synthetic files only: no real file was received.
 - No image enhancement (goesproc's edge mapping, LUTs, false color, map overlays): M6.
 - DCS files are stored raw; GOES-N and Himawari relayed images are stored, not specially handled.
 - Incomplete images are delivered with fill where goesproc writes none.

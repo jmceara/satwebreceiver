@@ -35,9 +35,10 @@ pub const PRODUCT_EMWIN_TEXT: u16 = 9;
 pub const PRODUCT_TEXT_GOES_N: u16 = 1;
 /// [LRIT-PRD-03] prefix of the annotation of an NWS report. Implementation only (S4).
 pub const NWS_ANNOTATION_PREFIX: &str = "NWS";
-/// [LRIT-PRD-01] source encoding of the data field of a text file: 7-bit ASCII. Implementation
-/// only (the document obtained does not state the encoding of the data field).
-pub const SOURCE_ENCODING: &str = "US-ASCII";
+/// [LRIT-PRD-01] source encoding of the data field of a text file: UTF-8, of which 7-bit ASCII is a
+/// subset. Observed on the administrative message of 2026-11-14 (task 210: en dashes as `E2 80 93`);
+/// the document obtained does not state it.
+pub const SOURCE_ENCODING: &str = "UTF-8";
 /// [LRIT-PRD-05] days from the epoch of the time stamp record (1958-01-01) to the Unix epoch.
 /// Confirmed (S1 appendix B.4).
 pub const DAYS_1958_TO_1970: i64 = 4_383;
@@ -140,8 +141,11 @@ pub struct Rendition {
 
 /// Decodes `data` ([`SOURCE_ENCODING`]) into a rendition. Line ends (CR LF, CR, LF) become LF and the
 /// tab stays; every other C0 control and DEL becomes its control picture (U+2400 + code, U+2421 for
-/// DEL), counted; every octet of 0x80 or more becomes U+FFFD, counted. Nothing is dropped: the
-/// rendition has one character for each octet, less one for each CR LF pair.
+/// DEL), counted; a valid UTF-8 sequence becomes its character, except the C1 controls and the
+/// bidirectional formatting characters, which become U+FFFD and are counted as controls; every octet
+/// that does not form a valid sequence becomes U+FFFD, counted ([LRIT-PRD-01]). Nothing is dropped:
+/// the rendition has one character for each ASCII or invalid octet and for each multi-octet
+/// sequence, less one for each CR LF pair.
 #[must_use]
 pub fn render(data: &[u8]) -> Rendition {
     let mut r = Rendition {
@@ -150,39 +154,66 @@ pub fn render(data: &[u8]) -> Rendition {
     };
     let mut after_cr = false;
     let mut open_line = false;
-    for &b in data {
-        let was_cr = std::mem::take(&mut after_cr);
-        match b {
-            b'\n' if was_cr => {}
-            b'\n' | b'\r' => {
-                r.text.push('\n');
-                r.lines += 1;
-                open_line = false;
-                after_cr = b == b'\r';
+    for chunk in data.utf8_chunks() {
+        for c in chunk.valid().chars() {
+            let was_cr = std::mem::take(&mut after_cr);
+            match c {
+                '\n' if was_cr => {}
+                '\n' | '\r' => {
+                    r.text.push('\n');
+                    r.lines += 1;
+                    open_line = false;
+                    after_cr = c == '\r';
+                }
+                '\t' | ' '..='~' => {
+                    r.text.push(c);
+                    open_line = true;
+                }
+                '\u{0}'..='\u{1f}' | '\u{7f}' => {
+                    let picture = if c == '\u{7f}' {
+                        0x2421
+                    } else {
+                        0x2400 + u32::from(c)
+                    };
+                    r.text.push(char::from_u32(picture).unwrap_or('\u{fffd}'));
+                    r.controls += 1;
+                    open_line = true;
+                }
+                c if neutralized(c) => {
+                    r.text.push('\u{fffd}');
+                    r.controls += 1;
+                    open_line = true;
+                }
+                c => {
+                    r.text.push(c);
+                    open_line = true;
+                }
             }
-            b'\t' | 0x20..=0x7e => {
-                r.text.push(char::from(b));
-                open_line = true;
-            }
-            0x00..=0x1f | 0x7f => {
-                let picture = if b == 0x7f {
-                    0x2421
-                } else {
-                    0x2400 + u32::from(b)
-                };
-                r.text.push(char::from_u32(picture).unwrap_or('\u{fffd}'));
-                r.controls += 1;
-                open_line = true;
-            }
-            _ => {
-                r.text.push('\u{fffd}');
-                r.replaced += 1;
-                open_line = true;
-            }
+        }
+        for _ in chunk.invalid() {
+            after_cr = false;
+            r.text.push('\u{fffd}');
+            r.replaced += 1;
+            open_line = true;
         }
     }
     r.lines += u64::from(open_line);
     r
+}
+
+/// Characters of valid UTF-8 a plain-text rendition must not carry: the C1 controls and the
+/// bidirectional formatting characters (they can reorder what a reader sees), and the byte order
+/// mark.
+fn neutralized(c: char) -> bool {
+    matches!(
+        c,
+        '\u{80}'..='\u{9f}'
+            | '\u{200e}'
+            | '\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{feff}'
+    )
 }
 
 /// The first non-blank line of a rendition, at most [`MAX_TITLE`] characters.

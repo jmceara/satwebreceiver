@@ -637,6 +637,14 @@ bytes were checked on its 606 uncompressed bulletins (`tests/text_real.rs`): ori
 no replaced octet, only 0x1E as an extra control octet (82 files), no time stamp record. `text_kind` now classifies `product_id` 9 as an NWS product (confirmed); the stage still routes EMWIN files to the
 EMWIN handler. The `product_id` 6 and 1 rules and the GTS and administrative kinds stay unconfirmed.
 
+Task 210, second capture (2026-11-14 21:55–22:35 UTC, set `goes19-hrit-text-admin`): one **real administrative
+message**, `GOES_EAST_Admin_message_updated_2025.04.07.lrit` (virtual channel 0, file type 2, `product_id` 1, no time
+stamp record). `tests/text_admin.rs`: its three VCDUs through the frame, packet and file stages give goeslrit's file
+byte for byte, claimed once by this handler as `text-admin`; the original bytes equal goesproc's text output (which
+goesproc writes only for a copy with a parseable annotation, compatibility D-12); the rendition is the text in UTF-8,
+nothing replaced. The message is **UTF-8** (seven en dashes, `E2 80 93`), which the 7-bit ASCII rendition of task 169
+replaced: the rendition rules were corrected (LRIT-PRD-01). Still no GTS file and no GOES-N NWS text.
+
 **Text handler** (`TextHandler`, registered for `ProductKind::Text`: file types 1 and 2 that are not EMWIN).
 `text_kind` decides from the headers, never from the virtual channel or the APID: file type 1 gives `gts`; file type 2
 with NOAA `product_id` 6, or 1 with an annotation that starts with `NWS`, gives `nws`; any other text gives `admin`.
@@ -650,9 +658,13 @@ Each message leaves as up to four units:
 
 The stem is the stage's file name restricted to letters, digits, `.`, `_`, `-` (`product::stem`); a name, title or
 annotation from the stream is metadata and never a path. **Rendition rules** (`render`): the source encoding is
-7-bit ASCII (LRIT-PRD-01: the document obtained does not state it); CR LF, CR and LF become one LF; the tab stays; every
-other C0 control and DEL becomes its control picture (U+2400 + code, U+2421) and is counted; every octet of 0x80 or
-more becomes U+FFFD and is counted. Nothing is dropped: one character per octet, less one per CR LF pair. **For the
+UTF-8, of which 7-bit ASCII is a subset (LRIT-PRD-01: observed on the real administrative message, task 210; the
+document obtained does not state it); CR LF, CR and LF become one LF; the tab stays; every other C0 control and DEL
+becomes its control picture (U+2400 + code, U+2421) and is counted; a valid UTF-8 sequence becomes its character,
+except the C1 controls, the bidirectional formatting characters (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) and
+the byte order mark, which become U+FFFD and are counted as controls; every octet that does not form a valid sequence
+becomes U+FFFD and is counted. Nothing is dropped: one character per ASCII or invalid octet and per multi-octet
+sequence, less one per CR LF pair. **For the
 interface tasks: the rendition is plain text and must be shown as text, never interpreted as markup.**
 
 Record fields beyond those of [EMWIN processing](#emwin-processing) (`product`, `type`, `status`, `reason`, `size`,
@@ -692,8 +704,8 @@ for DCS and one for the other kinds): `files`, `octets`, `incomplete`, `output_f
 | False-color composite | Phase 10 (tasks 096–105) | not implemented: RGB composition is enhancement |
 | NWS images (charts) | task 085: an image file (file type 0) is classified `image` (LRIT-CLS-01, LRIT-PRD-08) | implemented: `image-nws`, the GIF as received |
 | EMWIN | task 084 | implemented |
-| NWS text products (`text-nws`) | **169** | implemented; verified on synthetic files only |
-| Administrative messages (`text-admin`) | **169** | implemented; verified on synthetic files only |
+| NWS text products (`text-nws`) | **169** | implemented; verified on synthetic files and, for `product_id` 9, on the 606 real EMWIN bulletins (task 210) |
+| Administrative messages (`text-admin`) | **169** | implemented; verified on one real message (task 210) and synthetic files |
 | GTS messages (`text-gts`) | **169** | implemented; verified on synthetic files only; the framing octets are kept, not interpreted |
 | DCS | **169** (raw delivery) | **Not Implemented**: decoding after M1; `unhandled-dcs`, the 14 files of the reference set |
 | Other file types (key messages, reserved, unknown mission-specific) | **169** (raw delivery) | **Not Implemented**: `unhandled-other` |

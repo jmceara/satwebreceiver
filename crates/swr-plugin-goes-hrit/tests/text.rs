@@ -134,6 +134,27 @@ fn line_ends_become_line_feeds_and_nothing_else_is_dropped() {
     assert_eq!(render(b"\r\r\n").text, "\n\n");
 }
 
+/// Task 210: the real administrative message is UTF-8 (en dashes `E2 80 93`); valid sequences are
+/// decoded, invalid and truncated ones replaced, C1 controls and bidirectional formatting characters
+/// neutralized.
+#[test]
+fn valid_utf8_is_decoded_and_hazards_neutralized() {
+    let r = render("Band 8 \u{2013} Mid-Level".as_bytes());
+    assert_eq!(r.text, "Band 8 \u{2013} Mid-Level");
+    assert_eq!((r.controls, r.replaced), (0, 0));
+    // A truncated sequence, a lone continuation octet, an overlong encoding: each octet replaced.
+    let r = render(b"a\xe2\x80b\x80c\xc0\xafd");
+    assert_eq!(r.text, "a\u{fffd}\u{fffd}b\u{fffd}c\u{fffd}\u{fffd}d");
+    assert_eq!((r.controls, r.replaced), (0, 5));
+    // C1 control U+0085, right-to-left override U+202E, byte order mark U+FEFF.
+    let r = render("x\u{85}y\u{202e}z\u{feff}".as_bytes());
+    assert_eq!(r.text, "x\u{fffd}y\u{fffd}z\u{fffd}");
+    assert_eq!((r.controls, r.replaced), (3, 0));
+    // CR LF after a multi-octet character stays one line end.
+    let r = render("\u{e9}\r\n\u{e9}".as_bytes());
+    assert_eq!((r.text.as_str(), r.lines), ("\u{e9}\n\u{e9}", 2));
+}
+
 #[test]
 fn control_characters_are_neutralized_and_invalid_octets_replaced_visibly() {
     let r = render(&[0x01, b'X', 0x7f, 0x80, 0xff, 0x1b, 0x00]);
@@ -257,7 +278,7 @@ fn a_message_leaves_as_its_original_bytes_and_a_rendition_with_metadata() {
     let derived = rendition.product.record.encode();
     for line in [
         "rendition.of=NWS-TEXT-001.raw",
-        "rendition.source_encoding=US-ASCII",
+        "rendition.source_encoding=UTF-8",
         "rendition.lines=3",
         "rendition.replaced=0",
     ] {
@@ -821,7 +842,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
     #[test]
-    fn the_rendition_has_one_character_per_octet_less_the_pairs(data in proptest::collection::vec(any::<u8>(), 0..400)) {
+    fn the_rendition_has_at_most_one_character_per_octet_less_the_pairs(data in proptest::collection::vec(any::<u8>(), 0..400)) {
         let r = render(&data);
         let pairs = data.windows(2).filter(|w| w == b"\r\n").count();
         // `\r\r\n` counts one pair (the second CR and the LF), not two: a CR is a break by itself.
@@ -831,7 +852,12 @@ proptest! {
             .filter(|&(i, &b)| b == b'\n' && i > 0 && data[i - 1] == b'\r')
             .count();
         prop_assert_eq!(consumed, pairs);
-        prop_assert_eq!(r.text.chars().count(), data.len() - pairs);
+        // One character per octet when no octet forms a multi-octet UTF-8 sequence; fewer otherwise.
+        if data.iter().all(|&b| b < 0x80) {
+            prop_assert_eq!(r.text.chars().count(), data.len() - pairs);
+        } else {
+            prop_assert!(r.text.chars().count() <= data.len() - pairs);
+        }
         prop_assert!(r.controls + r.replaced <= data.len() as u64);
     }
 

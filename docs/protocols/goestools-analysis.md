@@ -345,7 +345,7 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | Map overlays (`goesproc`) | Deferred — M6 |
 | PNG/JPEG output, JSON side file (`goesproc`) | Done — 085: lossless PNG at the bit depth transmitted and the product record in place of the JSON side file; no JPEG (lossy) |
 | NWS text with AWIPS names (`goesproc`) | Done — 169 (text, GTS and administrative messages; verified on synthetic files, the recording has none); NWS images are image files, task 085 (delivered as the GIF received) |
-| Administrative messages (`goesproc` `other`) | Done — 169 (`text-admin`) |
+| Administrative messages (`goesproc` `other`) | Done — 169 (`text-admin`); checked on a real message by task 210 (goesproc skips it: no time in its annotation) |
 | EMWIN products (`goesproc`) | Planned — 084 |
 | GOES-N and Himawari-8 relayed imagery (`goesproc`) | Deferred — not part of GOES-R HRIT M1 scope; revisited with the satellite profiles |
 | DCS (Goestools TODO; SatDump parses) | Deferred — post-M1 |

@@ -30,6 +30,7 @@ stay under `<set>/external/` (ignored by Git) or `$SWR_REFERENCE_DATA/<set>/exte
 | [goes18-hrit-image-fulldisk](goes18-hrit-image-fulldisk/manifest.json) | Reconstructed images: GOES-18 full disk channel 13 (16 segments, relayed in the GOES-19 stream) | nominal | 8 KB | 7 439 152 B | 085, 200, 202 |
 | [goes19-hrit-image-incomplete](goes19-hrit-image-incomplete/manifest.json) | Incomplete image (derived): 14 of 16 segments | incomplete | 8 KB | 25 815 972 B | 085, 200 |
 | [goes19-hrit-emwin-long](goes19-hrit-emwin-long/manifest.json) | EMWIN: 912 LRIT files and the 912 products (847 TXT) goesproc writes (name and SHA-256 of each in Git) | nominal | 122 KB | 11 520 000 B | 084, 086, 200, 210 |
+| [goes19-hrit-text-admin](goes19-hrit-text-admin/manifest.json) | LRIT/HRIT files and products: the administrative text message (3 VCDUs, its LRIT file, goesproc's text) and 10 minutes of VCDUs around it | nominal | 9 KB | 25 848 376 B | 086, 210 |
 
 Classes required by [goes-hrit.md](../../../docs/requirements/goes-hrit.md#validation): IQ files,
 known packets, LRIT/HRIT files, reconstructed images, error cases and incomplete transmissions
@@ -37,10 +38,12 @@ exist. The image class comes from the 40-minute capture of 2026-11-14 (task 200)
 mesoscale and full-disk images, a GOES-18 full disk relayed in the same stream, and a full disk with
 two segments removed, for which Goestools writes no image.
 
-Not in the data: no GTS, NWS text or administrative LRIT file. In the 1 721 LRIT files every file
-of type 2 is EMWIN (product id 9, 912 files); the others are DCS (type 130, product id 8, 613
-files), NWS images (type 0, product id 6, 6 files) and ABI images (190 files). Task 210 therefore
-stays blocked until a capture carries such a file.
+In the 40-minute capture there is no GTS, NWS text or administrative LRIT file: every file of
+type 2 is EMWIN (product id 9, 912 files); the others are DCS (type 130, product id 8, 613 files),
+NWS images (type 0, product id 6, 6 files) and ABI images (190 files). A third session (task 210,
+`capture-text-watch.sh`, 2026-11-14 21:55:54 to 22:35:17 UTC, same station) watched for such files
+and kept the one it found, the administrative message of virtual channel 0, with the VCDUs around
+it (`goes19-hrit-text-admin`); still no GTS file and no NWS text outside EMWIN.
 
 ## Recordings
 
@@ -166,6 +169,12 @@ gaps.
   40-minute capture through the frame, packet and file stages with the handler:
   `cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored --nocapture ext_long_capture_gives`.
   The JPEG files of the sets carry goesproc's map overlay and are not compared pixel for pixel.
+- Administrative text (task 210, results in
+  [swr-plugin-goes-hrit.md](../../../docs/modules/swr-plugin-goes-hrit.md#message-and-text-processing)): the real
+  message through the text handler and its three VCDUs through the frame, packet and file stages, against goeslrit's
+  file and goesproc's text: `cargo test -p swr-plugin-goes-hrit --test text_admin`. goesproc skips this file as
+  transmitted (its annotation holds no time it can parse); [tools/build-text-admin-set.py](tools/build-text-admin-set.py)
+  builds the set and obtains goesproc's output from a copy with a parseable annotation, data field unchanged.
 - Compatibility with Goestools (task 086, report in
   [goes-hrit-compatibility.md](../../../docs/protocols/goes-hrit-compatibility.md)): the 912 EMWIN products of
   `goes19-hrit-emwin-long` against goesproc's list `expected/emwin-products.sha256`:

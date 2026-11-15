@@ -157,6 +157,11 @@ a partition that sums to 100 %. The mapping of the virtual channel to the APID r
 the standard (next section) and **does not** reproduce this list; the S3 list is the operational
 assignment, the standard's `VCID = APID / 32` is the transport rule. Both are used (O4).
 
+The broadcast's own administrative message, received on 2026-11-14 (task 210; its name dates it 2025-04-07),
+lists for GOES-19: 0 (administrative text), 1, 2, 7, 8, 9, 13, 14, 15, 17, 20, 21, 22, 24, 25, **30 (DCS
+administration)** and 32; it does not list 16 or 60. Channel 30 is not in S3's table; like any channel, it is
+stored when it appears.
+
 ## Packets
 
 M_PDU and source packets (S1 §7 and §8.2).

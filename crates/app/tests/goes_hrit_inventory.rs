@@ -481,3 +481,18 @@ fn ext_every_channel_of_the_long_capture_ends_as_a_stored_product() {
     print_table(&channels, &inventory);
     assert_every_channel_stored(&channels, &inventory);
 }
+
+#[test]
+#[ignore = "external-data: goes19-hrit-text-admin"]
+fn ext_every_channel_of_the_text_capture_ends_as_a_stored_product() {
+    // Task 210: 39 minutes watched, 10 minutes of VCDUs kept around the administrative message.
+    let raw = std::fs::read(external_input("goes19-hrit-text-admin", "vcdu-capture.raw")).unwrap();
+    let channels = channels_in(&raw);
+    let inventory = inventory(&store_all(&raw));
+    print_table(&channels, &inventory);
+    assert_every_channel_stored(&channels, &inventory);
+    assert_eq!(
+        inventory[&0].keys().collect::<Vec<_>>(),
+        ["text-admin", "text-rendition"]
+    );
+}
