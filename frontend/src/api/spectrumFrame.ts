@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Decoder of the binary spectrum frame (`docs/modules/swr-api.md#spectrum-frames`, format version 1):
+ * Decoder of the binary spectrum frame (`docs/modules/swr-api.md#spectrum-frames`, format versions 1 and 2):
  * the 20-byte header of every binary frame (`docs/architecture/api-conventions.md#binary-frames`)
- * followed by the 52-byte spectrum header and one byte of quantized power per bin.
+ * followed by the spectrum header (52 bytes in version 1, 56 in version 2, which adds the noise floor
+ * estimate) and one byte of quantized power per bin.
  */
 
-/** Version of the binary format this decoder reads. */
-export const FRAME_VERSION = 1;
+/** Newest version of the binary format; the decoder also reads version 1 (no noise floor). */
+export const FRAME_VERSION = 2;
+const FIRST_VERSION = 1;
 /** Payload kind of a spectrum frame. */
 export const KIND_SPECTRUM = 1;
 /** Bytes of the header of every binary frame. */
 export const FRAME_HEADER_BYTES = 20;
-/** Bytes before the first bin. */
-export const SPECTRUM_HEADER_BYTES = 72;
+/** Bytes before the first bin of a version 2 frame (version 1: 72). */
+export const SPECTRUM_HEADER_BYTES = 76;
+const SPECTRUM_HEADER_BYTES_V1 = 72;
 
 /** Bit 0 of the flags: samples were lost, the device was retuned or the FFT reconfigured. */
 const FLAG_DISCONTINUITY = 1;
@@ -41,6 +44,8 @@ export interface SpectrumFrame {
   readonly stepDb: number;
   /** Samples were lost, the device retuned or the FFT reconfigured just before this frame. */
   readonly discontinuity: boolean;
+  /** Noise floor estimate of the full-resolution spectrum, dBFS; `null` in a version 1 frame. */
+  readonly noiseFloorDb: number | null;
   /** One byte per bin, ascending frequency: `dBFS = floorDb + value * stepDb`. A view, not a copy. */
   readonly bins: Uint8Array;
 }
@@ -52,15 +57,18 @@ export function peekBinaryId(buffer: ArrayBuffer): number | null {
 }
 
 /**
- * Decodes one message. Returns `null` for a message that is not a spectrum frame of version 1 or
+ * Decodes one message. Returns `null` for a message that is not a spectrum frame of version 1 or 2 or
  * whose length does not match its bin count: a damaged frame is dropped, never drawn.
  */
 export function decodeSpectrumFrame(buffer: ArrayBuffer): SpectrumFrame | null {
-  if (buffer.byteLength < SPECTRUM_HEADER_BYTES) return null;
+  if (buffer.byteLength < SPECTRUM_HEADER_BYTES_V1) return null;
   const view = new DataView(buffer);
-  if (view.getUint8(0) !== FRAME_VERSION || view.getUint8(1) !== KIND_SPECTRUM) return null;
+  const version = view.getUint8(0);
+  if (version < FIRST_VERSION || version > FRAME_VERSION || view.getUint8(1) !== KIND_SPECTRUM) return null;
+  const headerBytes = version === FRAME_VERSION ? SPECTRUM_HEADER_BYTES : SPECTRUM_HEADER_BYTES_V1;
   const bins = view.getUint32(52, true);
-  if (bins === 0 || buffer.byteLength !== SPECTRUM_HEADER_BYTES + bins) return null;
+  if (bins === 0 || buffer.byteLength !== headerBytes + bins) return null;
+  const noiseFloor = version === FRAME_VERSION ? view.getFloat32(72, true) : Number.NaN;
   const centerHz = view.getFloat64(20, true);
   const spanHz = view.getFloat64(28, true);
   const stepDb = view.getFloat32(64, true);
@@ -77,7 +85,8 @@ export function decodeSpectrumFrame(buffer: ArrayBuffer): SpectrumFrame | null {
     floorDb: view.getFloat32(60, true),
     stepDb,
     discontinuity: (view.getUint8(68) & FLAG_DISCONTINUITY) !== 0,
-    bins: new Uint8Array(buffer, SPECTRUM_HEADER_BYTES, bins),
+    noiseFloorDb: Number.isFinite(noiseFloor) ? noiseFloor : null,
+    bins: new Uint8Array(buffer, headerBytes, bins),
   };
 }
 

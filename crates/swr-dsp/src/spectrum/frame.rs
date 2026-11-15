@@ -87,6 +87,9 @@ pub struct SpectrumFrame {
     /// Samples were lost or the device was retuned just before this frame: the first frame after
     /// such a break.
     pub discontinuity: bool,
+    /// Noise floor estimate in dBFS: the median of the bins of the (averaged) spectrum at full
+    /// FFT resolution, before quantization and reduction.
+    pub noise_floor_db: f32,
     /// Quantized levels (see [`dequantize_db`]), ascending frequency, DC-centered: bin `i` of `N`
     /// is at `center + (i − N/2)·span/N`.
     pub bins: Box<[u8]>,

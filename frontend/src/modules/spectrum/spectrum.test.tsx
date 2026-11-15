@@ -58,17 +58,29 @@ function status(frequencyHz: number | null, lifecycle = 'connected'): SdrDeviceS
 
 const SPECTRUM: SpectrumInfo = {
   device: DEVICE_ID,
-  config: { fftSize: 2048, window: 'hann', framesPerSecond: 15 },
+  config: {
+    fftSize: 2048,
+    window: 'hann',
+    framesPerSecond: 15,
+    averageMode: 'off',
+    averageCount: 8,
+    averageTimeConstantMs: 1000,
+  },
   limits: {
     fftSizeMin: 16,
     fftSizeMax: 8192,
     maxFramesPerSecond: 30,
     windows: ['hann', 'hamming'],
+    averageModes: ['off', 'block', 'exponential'],
+    averageCountMin: 2,
+    averageCountMax: 256,
+    averageTimeConstantMinMs: 10,
+    averageTimeConstantMaxMs: 60_000,
     widthMin: 16,
     widthMax: 8192,
     widthDefault: 1024,
   },
-  format: { version: 1, floorDb: -120, stepDb: 0.5 },
+  format: { version: 2, floorDb: -120, stepDb: 0.5 },
   status: { running: true },
 };
 
@@ -85,6 +97,7 @@ interface Harness {
 
 function harness(options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spectrum?: SpectrumInfo } = {}): Harness {
   const current = { status: options.status ?? status(137_500_000) };
+  let config = (options.spectrum ?? SPECTRUM).config;
   const api = {
     getSdrDevices: vi.fn(() => Promise.resolve(options.list ?? listOf(device()))),
     rescanSdrDevices: vi.fn(),
@@ -98,9 +111,11 @@ function harness(options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spec
       return Promise.resolve(next);
     }),
     getSpectrum: vi.fn(() => Promise.resolve(options.spectrum ?? SPECTRUM)),
-    changeSpectrum: vi.fn((_id: string, change: Partial<SpectrumInfo['config']>) =>
-      Promise.resolve({ ...SPECTRUM, config: { ...SPECTRUM.config, ...change } }),
-    ),
+    changeSpectrum: vi.fn((_id: string, change: Partial<SpectrumInfo['config']>) => {
+      // The receiver keeps what was changed: the next change builds on it.
+      config = { ...config, ...change };
+      return Promise.resolve({ ...SPECTRUM, config });
+    }),
   } as unknown as Harness['api'];
   const spectrum: Harness['spectrum'] = [];
   const channels = new Map<string, SocketSubscriber<never>>();
@@ -562,6 +577,68 @@ describe('languages and accessibility', () => {
       unmount();
     }
     delete document.documentElement.dataset.theme;
+  });
+});
+
+describe('the averaging', () => {
+  async function rendered(spectrum?: SpectrumInfo) {
+    const h = harness(spectrum === undefined ? {} : { spectrum });
+    renderPage(h);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    return h;
+  }
+
+  it('offers the mode and shows the parameter of the mode in force', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    const mode = await screen.findByLabelText('Averaging');
+    expect(mode).toHaveValue('off');
+    expect(screen.queryByLabelText('Spectra per block')).not.toBeInTheDocument();
+    await user.selectOptions(mode, 'block');
+    await waitFor(() => {
+      expect(h.api.changeSpectrum).toHaveBeenCalledWith(DEVICE_ID, { averageMode: 'block' });
+    });
+    const count = await screen.findByLabelText('Spectra per block');
+    expect(count).toHaveValue('8');
+    await user.selectOptions(count, '32');
+    await waitFor(() => {
+      expect(h.api.changeSpectrum).toHaveBeenCalledWith(DEVICE_ID, { averageCount: 32 });
+    });
+    expect(await screen.findByText('Average of 32 spectra')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Averaging'), 'exponential');
+    expect(await screen.findByLabelText('Time constant')).toHaveValue('1000');
+  });
+
+  it('shows the noise floor the receiver estimated with the frame', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const h = await rendered();
+    expect(screen.getByText('Noise floor estimate: waiting for a frame')).toBeInTheDocument();
+    sendFrame(h, { bins: toneBins(100, 40, -30), noiseFloorDb: -81.25 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(screen.getByText(/Noise floor estimate: -81\.3 dBFS|Noise floor estimate: -81\.2 dBFS/)).toBeInTheDocument();
+  });
+
+  it('shows the refusal of a value and keeps the controls', async () => {
+    const user = userEvent.setup();
+    const h = harness();
+    h.api.changeSpectrum.mockRejectedValueOnce(
+      new ApiClientError({
+        kind: 'api',
+        code: 'dsp.invalid_parameter',
+        message: 'out of range',
+        status: 400,
+        errorClass: 'invalid_input',
+        requestId: 'r2',
+      }),
+    );
+    renderPage(h);
+    await user.selectOptions(await screen.findByLabelText('Averaging'), 'block');
+    expect(await screen.findByText('Averaging was not changed')).toBeInTheDocument();
+    expect(screen.getByLabelText('Averaging')).toHaveValue('off');
   });
 });
 

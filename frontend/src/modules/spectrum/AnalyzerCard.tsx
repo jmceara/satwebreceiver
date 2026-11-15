@@ -29,6 +29,7 @@ import {
 import { useI18n } from '../../i18n/useI18n';
 import { acceptsFrequency } from './firstConfig';
 import { PeakHold } from './peakHold';
+import { AverageCard } from './AverageCard';
 import { PeakHoldCard } from './PeakHoldCard';
 import type { SpectrumServices } from './services';
 import { useCommand } from './useCommand';
@@ -53,6 +54,13 @@ function fftSizes(min: number, max: number): number[] {
 /** Options of a select, always including the value in force even if it is not a usual choice. */
 function withCurrent(choices: readonly number[], current: number): number[] {
   return choices.includes(current) ? [...choices] : [...choices, current].sort((a, b) => a - b);
+}
+
+/** Frames per second the receiver publishes: a block average publishes one frame per block. */
+function publishedRate(spectrum: SpectrumInfo | null): number | null {
+  if (spectrum === null) return null;
+  const { framesPerSecond, averageMode, averageCount } = spectrum.config;
+  return averageMode === 'block' ? framesPerSecond / averageCount : framesPerSecond;
 }
 
 const STATE_KEYS = {
@@ -153,6 +161,12 @@ export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCar
                 {t('spectrum.clipping.badge')}
               </Badge>
             )}
+            {spectrum?.config.averageMode === 'block' && (
+              <Badge>{t('spectrum.average.badgeBlock', { count: formatNumber(spectrum.config.averageCount) })}</Badge>
+            )}
+            {spectrum?.config.averageMode === 'exponential' && (
+              <Badge>{t('spectrum.average.badgeExponential', { value: formatNumber(spectrum.config.averageTimeConstantMs) })}</Badge>
+            )}
             {paused && <Badge>{t('spectrum.stream.paused')}</Badge>}
           </div>
           <div className="spectrum-plot-wrap">
@@ -211,10 +225,18 @@ export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCar
 
       <WaterfallCard
         history={history}
-        spectrumRate={spectrum?.config.framesPerSecond ?? null}
+        spectrumRate={publishedRate(spectrum)}
         paused={paused}
         fallbackWindow={fallbackWindow}
         deviceName={device.model ?? device.id}
+      />
+
+      <AverageCard
+        services={services}
+        deviceId={device.id}
+        spectrum={spectrum}
+        onChanged={setChanged}
+        noiseFloorDb={readout.noiseFloorDb}
       />
 
       <PeakHoldCard

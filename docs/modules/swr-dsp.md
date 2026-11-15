@@ -117,7 +117,7 @@ the Raspberry Pi 3 profile limits the engine to 4 096 bins at 10 spectra per sec
 
 ## Spectrum service
 
-Task 048. `src/spectrum/` (`mod.rs` service, `tap.rs` tap thread, `frame.rs` frame and reduction), public
+Task 048. `src/spectrum/` (`mod.rs` service, `tap.rs` tap thread, `frame.rs` frame and reduction, `average.rs` averaging and noise floor), public
 module `swr_dsp::spectrum`. A tap on the acquisition stream of a device that runs the [FFT engine](#fft-engine)
 and publishes compact quantized frames, **one computation shared by every consumer**. The service knows no
 device and no transport: the composition root injects how to open a subscription
@@ -129,10 +129,10 @@ device and no transport: the composition root injects how to open a subscription
 | `Spectrum::new(source, FftLimits, ThreadManager)` | The service. `SpectrumSource` opens a `spectrum` subscription to a device (class `spectrum`, `DropOldest`, 4 blocks) and starts its stream when it is not running; tap threads are created by the `ThreadManager` (role `low_priority`, `swr-spec-<n>`). Cloning shares it |
 | `acquire(device) -> SpectrumLease` | Takes a lease on the tap of a device, starting the tap with the first one (it may wait for the device's worker: call it from a thread that may block). The tap runs while a lease exists; dropping the last one asks the thread to stop (it never waits) and the thread releases its subscription within 50 ms |
 | `subscribe(capacity)` | The frames of every device, on a bounded lossy event bus: a consumer that falls behind loses frames of its own queue (`dropped_total`), never the tap's time |
-| `config(device)` / `configure(device, SpectrumConfig)` | `SpectrumConfig { fft_size, window, frames_per_second }`, validated by the FFT engine's rules against `FftLimits::from_profile` (`dsp.fft_size_not_allowed`, `dsp.fft_rate_not_allowed`). Default 2 048 bins, Hann, 15 frames per second, reduced to the limits of a low profile. A running tap applies the change at its next block (history cleared, so the first frame follows one FFT of samples later, flagged as a break). Memory only: not persisted. At most 64 devices hold a configuration |
+| `config(device)` / `configure(device, SpectrumConfig)` | `SpectrumConfig { fft_size, window, frames_per_second, average }`, validated by the FFT engine's rules against `FftLimits::from_profile` (`dsp.fft_size_not_allowed`, `dsp.fft_rate_not_allowed`) and the averaging against its limits (`dsp.invalid_parameter`, [below](#averaging-and-the-noise-floor)). Default 2 048 bins, Hann, 15 frames per second, reduced to the limits of a low profile. A running tap applies the change at its next block (history cleared, so the first frame follows one FFT of samples later, flagged as a break). Memory only: not persisted. At most 64 devices hold a configuration |
 | `status(device) -> SpectrumStatus` | `running`, `consumers`, `sample_rate_hz`, `center_frequency_hz`, `frames_published`, `blocks_lost` (its own queue), `discontinuities` (reported by acquisition) |
 | `stop_all()` | Stops and joins every tap (application shutdown) |
-| `SpectrumFrame` | `device`, `sequence`, `time`, `instant`, `center_frequency_hz`, `span_hz` (the sample rate), `discontinuity`, `bins` (quantized, ascending frequency, DC-centered) |
+| `SpectrumFrame` | `device`, `sequence`, `time`, `instant`, `center_frequency_hz`, `span_hz` (the sample rate), `discontinuity`, `noise_floor_db` (task 052), `bins` (quantized, ascending frequency, DC-centered) |
 | `quantize_db`, `dequantize_db`, `reduce_max` | The quantization and the resolution reduction |
 
 - **The tap never disturbs acquisition.** It reads its own `spectrum` subscription, converts each block to `cf32`
@@ -154,6 +154,22 @@ device and no transport: the composition root injects how to open a subscription
 - **Reduction.** `reduce_max(source, out)` gives output bin `j` the maximum of the source bins
   `⌊j·N/W⌋ … ⌊(j+1)·N/W⌋`: every source bin belongs to exactly one output bin, so a narrow carrier survives any
   width (property tested at every position). The reduction is done per width in `swr-api`, not here.
+- **Averaging and the noise floor (task 052).** `AverageConfig { mode, count, time_constant_ms }` is part of the
+  configuration; the tap owns one `Averager` whose buffers are sized when the FFT size is known and reused (a frame
+  allocates only its quantized bins). Averaging is on the **linear power** of each bin (`Spectrum::power`) at the
+  full FFT resolution, and the result is converted to dBFS once; averaging dB values would bias the noise low.
+  The modes: `off` (every spectrum published); `block` (the mean of `count` spectra, 2 to 256, published once per
+  block, so the frame rate falls by `count` and the variance of a noise bin by the same factor); `exponential`
+  (`avg += a * (power - avg)`, `a = 1 - exp(-dt / tau)`, `tau` 10 ms to 60 s, `dt` the hop of the engine, so it
+  follows the signal time and not the wall clock; one frame per spectrum; the first spectrum after a reset starts the
+  average). The averaging restarts, like the engine, at every break (lost blocks, retune, sample rate) and at every
+  change of the configuration, and the frame after it is flagged. The **noise floor** is the median of the bins
+  of the published (averaged) spectrum, found with a selection on a reused scratch buffer: a minority of carriers
+  does not move it (tested with tones and with a signal over 40 % of the bins). For noise alone the median of one
+  spectrum is about 1.6 dB under the mean power (the power of a bin is exponentially distributed); with 8
+  averaged spectra the difference is about 0.2 dB and under 0.1 dB from 16; the tests hold the estimate within 0.2 dB
+  of the theory unaveraged and 0.15 dB with 32 spectra, and the averaged variance of noise within 15 % of `1/N`.
+  The tap sets the field `noise_floor_db` in each frame; reading it needs no work in the consumers.
 - **Lifecycle.** The tap ends by itself when its subscription closes (the device was released) and is replaced by
   a new tap at the next `acquire`; a lease of an ended tap reports `is_live() == false`. At most four taps run
   at once (`dsp.spectrum_limit`).
@@ -486,6 +502,8 @@ signal for four offsets and three rate errors; one symbol per period; chain symb
 theory at 4 and 6 dB; theory helpers against reference values; soft-symbol scale, clipping and sign;
 refusals; property test of block-split independence); `tests/allocation.rs` (the demodulation blocks
 allocate nothing, resets included); `tests/protocol_independence.rs`.
+
+Averaging (task 052): `src/spectrum/average.rs` (off passes the power through in dBFS; the block mean is linear and published once per block; the variance of exponential noise falls by `1/N` for N = 4 and 16 within 15 %; the exponential step response covers `1 - 1/e` after one time constant; start and reset; the noise floor ignores tones and a wide signal over 40 % of the bins; its bias on noise unaveraged and averaged; limits and parameter names) and `src/spectrum/tests.rs` (a tap with block and exponential averaging keeping a steady tone at 0 dBFS, a noise floor in every frame, a change applied to a running tap and flagged).
 
 Spectrum service (task 048): `src/spectrum/frame.rs` (quantization linear, clamped and invertible within half a
 step; reduction keeping the maximum of each group, a copy at the same width, nothing written for a wider output,

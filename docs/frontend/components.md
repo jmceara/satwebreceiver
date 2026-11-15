@@ -255,6 +255,15 @@ number formatter come from the caller.
   Frames are folded in only while the switch is on. The table gives the same information as the line (not color
   alone).
 
+### Average (task 052)
+
+`AverageCard` (mode select, spectra per block or time constant of the mode in force, the noise floor estimate)
+changes the receiver's averaging through `PUT .../spectrum` (its own command, its own refusal alert) and hands the
+answer to the screen, which shows a badge of the averaging in force and lowers the waterfall's row rate to the
+published rate of a block average. The averaged trace is the trace itself: the server averages. The binary decoder
+reads format versions 1 and 2 (`noiseFloorDb` is `null` in version 1) and the readout carries the noise floor of the
+last frame, refreshed twice a second.
+
 ### Waterfall (task 050)
 
 `WaterfallCanvas` (`src/components/WaterfallCanvas.tsx`; history, color maps and painting in `waterfallPlot.ts`) shows

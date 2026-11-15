@@ -64,6 +64,7 @@ fn frame(device: &str, sequence: u64, at: Instant, bins: Vec<u8>) -> SpectrumFra
         center_frequency_hz: 137_100_000.0,
         span_hz: 250_000.0,
         discontinuity: false,
+        noise_floor_db: -87.25,
         bins: bins.into_boxed_slice(),
     }
 }
@@ -191,7 +192,7 @@ fn a_frame_survives_the_round_trip_with_every_field() {
     assert_eq!(
         header,
         BinaryHeader {
-            version: 1,
+            version: BINARY_FORMAT_VERSION,
             kind: 1,
             binary_id: 3,
             seq: 9,
@@ -207,10 +208,32 @@ fn a_frame_survives_the_round_trip_with_every_field() {
     assert!((decoded.floor_db - -120.0).abs() < f32::EPSILON);
     assert!((decoded.step_db - 0.5).abs() < f32::EPSILON);
     assert!(decoded.discontinuity);
+    assert_eq!(decoded.noise_floor_db, Some(-87.25));
     assert_eq!(decoded.bins, bins);
     assert_eq!(decoded.dbfs(240), Some(0.0));
     assert_eq!(decoded.dbfs(0), Some(-120.0));
     assert_eq!(decoded.dbfs(512), None);
+}
+
+#[test]
+fn a_frame_of_format_version_1_is_still_read_without_a_noise_floor() {
+    let bins: Vec<u8> = (0..32).collect();
+    let source = frame(DEVICE, 5, Instant::now(), bins.clone());
+    let mut payload = Vec::new();
+    encode_payload(&source, 32, false, &mut payload);
+    // Version 1 had no noise floor: its spectrum header ended after the reserved bytes.
+    let mut old = payload[..SPECTRUM_HEADER_LEN_1].to_vec();
+    old.extend_from_slice(&payload[SPECTRUM_HEADER_LEN..]);
+    let mut bytes = message(&old, 3, 9, 0);
+    bytes[0] = BINARY_FORMAT_VERSION_1;
+    let (header, decoded) = decode_message(&bytes).unwrap();
+    assert_eq!(header.version, 1);
+    assert_eq!(decoded.noise_floor_db, None);
+    assert_eq!(decoded.frame_sequence, 5);
+    assert_eq!(decoded.bins, bins);
+    // A version 2 header cut to the old length is a damaged frame, not a version 1 one.
+    bytes[0] = BINARY_FORMAT_VERSION;
+    assert_eq!(decode_message(&bytes), Err(FrameError::Length));
 }
 
 #[test]
@@ -260,8 +283,8 @@ fn damaged_messages_are_refused_without_panicking() {
         Err(FrameError::Length)
     );
     let mut wrong_version = good.clone();
-    wrong_version[0] = 2;
-    assert_eq!(decode_message(&wrong_version), Err(FrameError::Version(2)));
+    wrong_version[0] = 3;
+    assert_eq!(decode_message(&wrong_version), Err(FrameError::Version(3)));
     let mut wrong_kind = good.clone();
     wrong_kind[1] = 9;
     assert_eq!(decode_message(&wrong_kind), Err(FrameError::Kind(9)));

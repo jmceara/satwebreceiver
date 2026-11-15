@@ -1029,11 +1029,19 @@ export function isSpectrumInfo(value: unknown): value is SpectrumInfo {
     isCount(config['fftSize']) &&
     isText(config['window']) &&
     isCount(config['framesPerSecond']) &&
+    isText(config['averageMode']) &&
+    isCount(config['averageCount']) &&
+    isCount(config['averageTimeConstantMs']) &&
     isObject(limits) &&
     isCount(limits['fftSizeMin']) &&
     isCount(limits['fftSizeMax']) &&
     isCount(limits['maxFramesPerSecond']) &&
     isTextList(limits['windows']) &&
+    isTextList(limits['averageModes']) &&
+    isCount(limits['averageCountMin']) &&
+    isCount(limits['averageCountMax']) &&
+    isCount(limits['averageTimeConstantMinMs']) &&
+    isCount(limits['averageTimeConstantMaxMs']) &&
     isCount(limits['widthMin']) &&
     isCount(limits['widthMax']) &&
     isCount(limits['widthDefault']) &&

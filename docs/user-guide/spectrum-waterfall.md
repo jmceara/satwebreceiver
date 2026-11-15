@@ -58,6 +58,20 @@ strongest peaks of the held line with frequency and level; a peak must stand at 
 (estimated as the median of the spectrum) and be at least 2 % of the span from a stronger one. The levels are
 relative to full scale (dBFS) and the list is computed in the browser from the frames it receives.
 
+## Averaging
+
+The **Averaging** card makes the receiver average the power of successive spectra before the trace is drawn, which
+smooths the noise so weak signals and the noise floor stand out. **Block of spectra** publishes the mean of 2 to 256
+spectra as one frame (the update rate falls by the same factor); **Exponential** follows the signal continuously and
+the **Time constant** says how long it takes to follow a change (about 63 % of a step after one time constant).
+Averaging works on power, not on decibels, and at the full FFT resolution, and it restarts when the FFT, the
+center frequency or the span changes. The trace and the waterfall show the averaged spectrum and a badge says which
+averaging is in force.
+
+The card also shows the **noise floor estimate** the receiver publishes with each frame: the median level of all
+the bins, so a few signals do not raise it. It is an estimate in dBFS: for noise alone and no averaging it reads
+about 1.6 dB under the mean noise power, and the difference fades as more spectra are averaged.
+
 ## Possible overload
 
 When the strongest point of the spectrum reaches **-3 dBFS** or more, the screen shows **Close to full scale** and

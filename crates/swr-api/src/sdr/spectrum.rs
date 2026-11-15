@@ -11,7 +11,10 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use swr_dsp::fft::{MIN_SIZE, Window};
-use swr_dsp::spectrum::{FLOOR_DB, STEP_DB, Spectrum, SpectrumConfig, SpectrumStatus};
+use swr_dsp::spectrum::{
+    AverageConfig, AverageMode, FLOOR_DB, MAX_BLOCK, MAX_TIME_CONSTANT_MS, MIN_BLOCK,
+    MIN_TIME_CONSTANT_MS, STEP_DB, Spectrum, SpectrumConfig, SpectrumStatus,
+};
 
 use super::{device_id, failure, internal, known, services};
 use crate::error::ApiError;
@@ -41,12 +44,22 @@ struct SpectrumBody {
     status: StatusBody,
 }
 
+/// Averaging modes in the order the interface lists them.
+const AVERAGE_MODES: [AverageMode; 3] = [
+    AverageMode::Off,
+    AverageMode::Block,
+    AverageMode::Exponential,
+];
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ConfigBody {
     fft_size: usize,
     window: &'static str,
     frames_per_second: u32,
+    average_mode: &'static str,
+    average_count: u32,
+    average_time_constant_ms: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -56,6 +69,11 @@ struct LimitsBody {
     fft_size_max: usize,
     max_frames_per_second: u32,
     windows: Vec<&'static str>,
+    average_modes: Vec<&'static str>,
+    average_count_min: u32,
+    average_count_max: u32,
+    average_time_constant_min_ms: u32,
+    average_time_constant_max_ms: u32,
     width_min: usize,
     width_max: usize,
     width_default: usize,
@@ -105,12 +123,20 @@ fn body(spectrum: &Spectrum, device: &str) -> SpectrumBody {
             fft_size: config.fft_size,
             window: config.window.as_str(),
             frames_per_second: config.frames_per_second,
+            average_mode: config.average.mode.name(),
+            average_count: config.average.count,
+            average_time_constant_ms: config.average.time_constant_ms,
         },
         limits: LimitsBody {
             fft_size_min: MIN_SIZE,
             fft_size_max: limits.max_size,
             max_frames_per_second: limits.max_frames_per_second,
             windows: Window::ALL.iter().map(|w| w.as_str()).collect(),
+            average_modes: AVERAGE_MODES.iter().map(|m| m.name()).collect(),
+            average_count_min: MIN_BLOCK,
+            average_count_max: MAX_BLOCK,
+            average_time_constant_min_ms: MIN_TIME_CONSTANT_MS,
+            average_time_constant_max_ms: MAX_TIME_CONSTANT_MS,
             width_min: MIN_WIDTH,
             width_max: MAX_WIDTH,
             width_default: DEFAULT_WIDTH,
@@ -155,6 +181,9 @@ pub(crate) struct ChangeRequest {
     fft_size: Option<usize>,
     window: Option<String>,
     frames_per_second: Option<u32>,
+    average_mode: Option<String>,
+    average_count: Option<u32>,
+    average_time_constant_ms: Option<u32>,
 }
 
 /// `PUT /api/v1/sdr/devices/{id}/spectrum` with `{"fftSize"?, "window"?, "framesPerSecond"?}`: the
@@ -175,6 +204,13 @@ pub(crate) async fn put(
         .as_deref()
         .map(|name| Window::parse(name).ok_or_else(|| ApiFailure::api(ApiError::MalformedBody)))
         .transpose()?;
+    let mode = request
+        .average_mode
+        .as_deref()
+        .map(|name| {
+            AverageMode::parse(name).ok_or_else(|| ApiFailure::api(ApiError::MalformedBody))
+        })
+        .transpose()?;
     let answer = tokio::task::spawn_blocking(move || {
         if !known(&context, &services, &id) {
             return Err(failure(ConnectionError::NotListed));
@@ -186,6 +222,13 @@ pub(crate) async fn put(
             frames_per_second: request
                 .frames_per_second
                 .unwrap_or(current.frames_per_second),
+            average: AverageConfig {
+                mode: mode.unwrap_or(current.average.mode),
+                count: request.average_count.unwrap_or(current.average.count),
+                time_constant_ms: request
+                    .average_time_constant_ms
+                    .unwrap_or(current.average.time_constant_ms),
+            },
         };
         spectrum
             .configure(id.as_str(), changed)

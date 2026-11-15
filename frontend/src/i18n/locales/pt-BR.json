@@ -1090,7 +1090,8 @@
       "fps": "{value} /s",
       "dbfs": "{value} dBFS",
       "db": "{value} dB",
-      "dbPerSecond": "{value} dB/s"
+      "dbPerSecond": "{value} dB/s",
+      "ms": "{value} ms"
     },
     "clipping": {
       "badge": "Perto do fundo de escala",
@@ -1131,6 +1132,25 @@
       "rank": "#",
       "frequency": "Frequência",
       "level": "Nível"
+    },
+    "average": {
+      "title": "Média",
+      "help": "O receptor calcula a média da potência de espectros sucessivos antes de desenhar o traço, na resolução total da FFT. Isso suaviza o ruído e destaca sinais fracos e o piso de ruído. A média reinicia quando a FFT, a frequência central ou a largura muda.",
+      "mode": "Média",
+      "modes": {
+        "off": "Desligada",
+        "block": "Bloco de espectros",
+        "exponential": "Exponencial"
+      },
+      "count": "Espectros por bloco",
+      "countHelp": "Um quadro médio é publicado a cada bloco; por isso a taxa de atualização cai no mesmo fator.",
+      "timeConstant": "Constante de tempo",
+      "timeConstantHelp": "Quanto o traço demora para acompanhar uma mudança: cerca de 63 % de um degrau após uma constante de tempo.",
+      "badgeBlock": "Média de {count} espectros",
+      "badgeExponential": "Média exponencial, {value} ms",
+      "noiseFloor": "Estimativa do piso de ruído: {value} dBFS (mediana dos bins; cerca de 1,6 dB abaixo da potência média do ruído sem média)",
+      "noiseFloorNone": "Estimativa do piso de ruído: aguardando um quadro",
+      "refused": "A média não foi alterada"
     },
     "waterfall": {
       "title": "Cascata",

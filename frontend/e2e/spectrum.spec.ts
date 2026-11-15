@@ -18,6 +18,9 @@ interface Measured {
   /** Frequency of the strongest bin of the frame, hertz. */
   readonly toneHz: number;
   readonly bins: number;
+  /** Format version of the frame and the noise floor estimate it carries, dBFS. */
+  readonly version: number;
+  readonly noiseFloorDb: number;
 }
 
 /**
@@ -50,13 +53,20 @@ async function measureFrame(page: Page): Promise<Measured> {
           const span = view.getFloat64(28, true);
           const count = view.getUint32(52, true);
           const fft = view.getUint32(56, true);
-          const bins = new Uint8Array(event.data as ArrayBuffer, 72, count);
+          const bins = new Uint8Array(event.data as ArrayBuffer, 76, count);
           let best = 0;
           for (let i = 1; i < count; i += 1) if ((bins[i] ?? 0) > (bins[best] ?? 0)) best = i;
           const toneHz = center + ((best + 0.5) / count - 0.5) * span - (0.5 * span) / Math.max(fft, count);
           clearTimeout(timer);
           socket.close();
-          resolve({ centerHz: center, spanHz: span, toneHz, bins: count });
+          resolve({
+            centerHz: center,
+            spanHz: span,
+            toneHz,
+            bins: count,
+            version: view.getUint8(0),
+            noiseFloorDb: view.getFloat32(72, true),
+          });
         };
       }),
     DEVICE,
@@ -137,6 +147,27 @@ test.describe('Spectrum Analyzer on the simulated receiver', () => {
     expect(brightest.colored).toBeGreaterThan(50);
     const expected = ((frame.toneHz - (frame.centerHz - frame.spanHz / 2)) / frame.spanHz) * brightest.width;
     expect(Math.abs(brightest.column - expected)).toBeLessThan(brightest.width * 0.03);
+  });
+
+  test('averages the spectrum on the receiver and shows the noise floor it estimates', async ({ page }) => {
+    await page.goto('/spectrum-analyzer');
+    await expect(page.getByRole('img', { name: /Spectrum of Simulated SDR/ })).toBeVisible();
+    const plain = await measureFrame(page);
+    expect(plain.version).toBe(2);
+    expect(plain.noiseFloorDb).toBeLessThan(-40);
+    await expect(page.getByText(/Noise floor estimate: -\d+\.\d dBFS/)).toBeVisible();
+
+    await page.getByLabel('Averaging', { exact: true }).selectOption('block');
+    await page.getByLabel('Spectra per block').selectOption('4');
+    await expect(page.getByText('Average of 4 spectra')).toBeVisible();
+    // The tone still stands where it was, and the estimate is a level, not a trace of the tone.
+    const averaged = await measureFrame(page);
+    expect(Math.abs(averaged.toneHz - plain.toneHz)).toBeLessThan(averaged.spanHz / averaged.bins);
+    expect(averaged.noiseFloorDb).toBeLessThan(-40);
+    expect(Math.abs(averaged.noiseFloorDb - plain.noiseFloorDb)).toBeLessThan(6);
+
+    await page.getByLabel('Averaging', { exact: true }).selectOption('off');
+    await expect(page.getByText('Average of 4 spectra')).toBeHidden();
   });
 
   test('pauses and resumes', async ({ page }) => {

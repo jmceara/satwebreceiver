@@ -103,6 +103,7 @@ fn config(size: usize, fps: u32) -> SpectrumConfig {
         fft_size: size,
         window: Window::Hann,
         frames_per_second: fps,
+        average: AverageConfig::default(),
     }
 }
 
@@ -222,7 +223,8 @@ fn configuration_is_validated_against_the_profile_and_applied_to_a_running_tap()
         SpectrumConfig {
             fft_size: 2048,
             window: Window::Hann,
-            frames_per_second: 15
+            frames_per_second: 15,
+            average: AverageConfig::default()
         }
     );
     for (bad, code) in [
@@ -403,5 +405,102 @@ fn error_codes_are_listed_and_valid() {
         );
         let core: swr_core::Error = error.into();
         assert!(swr_core::is_valid_code("dsp", core.code()));
+    }
+}
+
+fn averaged(mode: AverageMode) -> SpectrumConfig {
+    SpectrumConfig {
+        average: AverageConfig {
+            mode,
+            count: 3,
+            time_constant_ms: 200,
+        },
+        ..config(1024, 20)
+    }
+}
+
+#[test]
+fn averaging_is_validated_and_every_frame_carries_the_noise_floor() {
+    let bench = bench();
+    let error = bench
+        .service
+        .configure(
+            "dev",
+            SpectrumConfig {
+                average: AverageConfig {
+                    count: 1,
+                    ..AverageConfig::default()
+                },
+                ..config(1024, 20)
+            },
+        )
+        .unwrap_err();
+    assert_eq!(swr_core::Error::from(error).code(), "dsp.invalid_parameter");
+    assert_eq!(
+        bench.service.config("dev").average,
+        AverageConfig::default()
+    );
+
+    bench.service.configure("dev", config(1024, 20)).unwrap();
+    let subscription = bench.service.subscribe(64);
+    let _lease = bench.service.acquire("dev").unwrap();
+    let frames = feed_until(&bench, 0, &subscription, 1024, 256, 2);
+    for frame in &frames {
+        // One tone in 1024 bins: the median is the side-lobe floor, far under the tone.
+        assert!(frame.noise_floor_db.is_finite());
+        assert!(frame.noise_floor_db < -60.0, "{}", frame.noise_floor_db);
+    }
+}
+
+#[test]
+fn the_averaged_trace_keeps_a_steady_tone_and_a_block_publishes_once_per_block() {
+    let bench = bench();
+    bench
+        .service
+        .configure("dev", averaged(AverageMode::Block))
+        .unwrap();
+    let subscription = bench.service.subscribe(64);
+    let _lease = bench.service.acquire("dev").unwrap();
+    let frames = feed_until(&bench, 0, &subscription, 1024, 256, 3);
+    for frame in &frames {
+        // The mean of equal tone powers is the tone: 0 dBFS in its bin.
+        assert_eq!(frame.bins[768], 240);
+        assert!(frame.noise_floor_db < -60.0);
+    }
+    // The tap published one frame per three spectra it computed (sequence numbers count
+    // published frames only).
+    assert!(
+        frames
+            .windows(2)
+            .all(|w| w[1].sequence == w[0].sequence + 1)
+    );
+}
+
+#[test]
+fn a_change_of_averaging_reaches_a_running_tap_and_exponential_publishes_every_spectrum() {
+    let bench = bench();
+    bench.service.configure("dev", config(1024, 20)).unwrap();
+    let subscription = bench.service.subscribe(256);
+    let _lease = bench.service.acquire("dev").unwrap();
+    let _ = feed_until(&bench, 0, &subscription, 1024, 256, 1);
+    bench
+        .service
+        .configure("dev", averaged(AverageMode::Exponential))
+        .unwrap();
+    // Frames computed before the tap saw the change may still be queued: read until the flagged
+    // frame of the reconfiguration and two more arrive.
+    let mut frames = Vec::new();
+    let flagged = loop {
+        frames.extend(feed_until(&bench, 0, &subscription, 1024, 256, 1));
+        if let Some(at) = frames.iter().position(|f| f.discontinuity) {
+            if frames.len() >= at + 3 {
+                break at;
+            }
+        }
+        assert!(frames.len() < 200, "the reconfiguration was never flagged");
+    };
+    let after = &frames[flagged..];
+    for frame in after {
+        assert_eq!(frame.bins[768], 240);
     }
 }

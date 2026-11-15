@@ -63,7 +63,7 @@ describe('decodeSpectrumFrame', () => {
   it('drops what is not a frame it can read: another version, another kind, a damaged length', () => {
     const good = encodeFrame({ bins: [1, 2, 3] });
     const version = new Uint8Array(good.slice(0));
-    version[0] = 2;
+    version[0] = 3;
     expect(decodeSpectrumFrame(version.buffer)).toBeNull();
     const kind = new Uint8Array(good.slice(0));
     kind[1] = 9;
@@ -72,6 +72,32 @@ describe('decodeSpectrumFrame', () => {
     expect(decodeSpectrumFrame(new ArrayBuffer(10))).toBeNull();
     expect(decodeSpectrumFrame(encodeFrame({ bins: [] }))).toBeNull();
     expect(decodeSpectrumFrame(encodeFrame({ bins: [1], spanHz: 0 }))).toBeNull();
+  });
+
+  it('reads the noise floor of a version 2 frame and the bins that follow it', () => {
+    const frame = decodeSpectrumFrame(encodeFrame({ bins: [10, 20, 30], noiseFloorDb: -87.5 }));
+    expect(frame?.noiseFloorDb).toBe(-87.5);
+    expect(Array.from(frame?.bins ?? [])).toEqual([10, 20, 30]);
+  });
+
+  it('still reads a version 1 frame, which has no noise floor', () => {
+    const frame = decodeSpectrumFrame(encodeFrame({ version: 1, bins: [10, 20, 30], seq: 5 }));
+    expect(frame).not.toBeNull();
+    expect(frame?.noiseFloorDb).toBeNull();
+    expect(frame?.seq).toBe(5);
+    expect(Array.from(frame?.bins ?? [])).toEqual([10, 20, 30]);
+  });
+
+  it('refuses a version it does not know, and a version 2 header cut to the version 1 length', () => {
+    const unknown = encodeFrame({ bins: [1, 2] });
+    new DataView(unknown).setUint8(0, 3);
+    expect(decodeSpectrumFrame(unknown)).toBeNull();
+    const v1 = encodeFrame({ version: 1, bins: [1, 2] });
+    new DataView(v1).setUint8(0, 2);
+    expect(decodeSpectrumFrame(v1)).toBeNull();
+    const zero = encodeFrame({ bins: [1] });
+    new DataView(zero).setUint8(0, 0);
+    expect(decodeSpectrumFrame(zero)).toBeNull();
   });
 
   it('reads the binary id without decoding the rest', () => {

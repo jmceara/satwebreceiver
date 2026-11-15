@@ -30,13 +30,18 @@ use crate::ws::protocol::{FieldProblem, WsError};
 use crate::ws::queue::{BinaryEvent, ClientQueue};
 
 /// Version of the binary frame header and of the spectrum payload.
-pub const BINARY_FORMAT_VERSION: u8 = 1;
+pub const BINARY_FORMAT_VERSION: u8 = 2;
+/// Version 1 of the format (task 048): no noise floor, a 52-byte spectrum header. The server no
+/// longer sends it; the reference reader still reads it.
+pub const BINARY_FORMAT_VERSION_1: u8 = 1;
 /// Payload kind of a spectrum frame in the binary frame header.
 pub const SPECTRUM_FRAME_KIND: u8 = 1;
 /// Length of the binary frame header.
 pub const BINARY_HEADER_LEN: usize = 20;
 /// Length of the spectrum header that starts the payload; the bins follow.
-pub const SPECTRUM_HEADER_LEN: usize = 52;
+pub const SPECTRUM_HEADER_LEN: usize = 56;
+/// Length of the spectrum header of format version 1.
+pub const SPECTRUM_HEADER_LEN_1: usize = 52;
 /// Fewest bins a client can ask for.
 pub const MIN_WIDTH: usize = 16;
 /// Most bins a client can ask for.
@@ -149,6 +154,7 @@ pub fn encode_payload(frame: &SpectrumFrame, width: usize, broken: bool, out: &m
     out.extend_from_slice(&STEP_DB.to_le_bytes());
     out.push(u8::from(frame.discontinuity || broken) * FLAG_DISCONTINUITY);
     out.extend_from_slice(&[0, 0, 0]);
+    out.extend_from_slice(&frame.noise_floor_db.to_le_bytes());
     debug_assert_eq!(out.len(), SPECTRUM_HEADER_LEN);
     out.resize(SPECTRUM_HEADER_LEN + width, 0);
     reduce_max(&frame.bins, &mut out[SPECTRUM_HEADER_LEN..]);
@@ -215,6 +221,8 @@ pub struct DecodedSpectrum {
     pub step_db: f32,
     /// Samples were lost or the device retuned just before the frame.
     pub discontinuity: bool,
+    /// Noise floor estimate, dBFS; `None` in a frame of format version 1.
+    pub noise_floor_db: Option<f32>,
     /// Quantized levels, ascending frequency.
     pub bins: Vec<u8>,
 }
@@ -260,7 +268,7 @@ fn le<const N: usize>(bytes: &[u8], at: usize) -> Result<[u8; N], FrameError> {
 ///
 /// See [`FrameError`].
 pub fn decode_message(bytes: &[u8]) -> Result<(BinaryHeader, DecodedSpectrum), FrameError> {
-    if bytes.len() < BINARY_HEADER_LEN + SPECTRUM_HEADER_LEN {
+    if bytes.len() < BINARY_HEADER_LEN + SPECTRUM_HEADER_LEN_1 {
         return Err(FrameError::Truncated);
     }
     let header = BinaryHeader {
@@ -271,17 +279,24 @@ pub fn decode_message(bytes: &[u8]) -> Result<(BinaryHeader, DecodedSpectrum), F
         time_ms: u64::from_le_bytes(le(bytes, 8)?),
         dropped: u32::from_le_bytes(le(bytes, 16)?),
     };
-    if header.version != BINARY_FORMAT_VERSION {
-        return Err(FrameError::Version(header.version));
-    }
+    let header_len = match header.version {
+        BINARY_FORMAT_VERSION => SPECTRUM_HEADER_LEN,
+        BINARY_FORMAT_VERSION_1 => SPECTRUM_HEADER_LEN_1,
+        other => return Err(FrameError::Version(other)),
+    };
     if header.kind != SPECTRUM_FRAME_KIND {
         return Err(FrameError::Kind(header.kind));
     }
     let payload = &bytes[BINARY_HEADER_LEN..];
     let count = u32::from_le_bytes(le(payload, 32)?) as usize;
-    if payload.len() != SPECTRUM_HEADER_LEN + count {
+    if payload.len() != header_len + count {
         return Err(FrameError::Length);
     }
+    let noise_floor_db = if header.version == BINARY_FORMAT_VERSION {
+        Some(f32::from_le_bytes(le(payload, 52)?))
+    } else {
+        None
+    };
     let spectrum = DecodedSpectrum {
         center_frequency_hz: f64::from_le_bytes(le(payload, 0)?),
         span_hz: f64::from_le_bytes(le(payload, 8)?),
@@ -291,7 +306,8 @@ pub fn decode_message(bytes: &[u8]) -> Result<(BinaryHeader, DecodedSpectrum), F
         floor_db: f32::from_le_bytes(le(payload, 40)?),
         step_db: f32::from_le_bytes(le(payload, 44)?),
         discontinuity: payload[48] & FLAG_DISCONTINUITY != 0,
-        bins: payload[SPECTRUM_HEADER_LEN..].to_vec(),
+        noise_floor_db,
+        bins: payload[header_len..].to_vec(),
     };
     Ok((header, spectrum))
 }

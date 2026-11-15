@@ -1090,7 +1090,8 @@
       "fps": "{value} /s",
       "dbfs": "{value} dBFS",
       "db": "{value} dB",
-      "dbPerSecond": "{value} dB/s"
+      "dbPerSecond": "{value} dB/s",
+      "ms": "{value} ms"
     },
     "clipping": {
       "badge": "Close to full scale",
@@ -1131,6 +1132,25 @@
       "rank": "#",
       "frequency": "Frequency",
       "level": "Level"
+    },
+    "average": {
+      "title": "Averaging",
+      "help": "The receiver averages the power of successive spectra before the trace is drawn, at the full FFT resolution. This smooths the noise so weak signals and the noise floor stand out. The average restarts when the FFT, the center frequency or the span changes.",
+      "mode": "Averaging",
+      "modes": {
+        "off": "Off",
+        "block": "Block of spectra",
+        "exponential": "Exponential"
+      },
+      "count": "Spectra per block",
+      "countHelp": "One averaged frame is published for each block, so the update rate falls by the same factor.",
+      "timeConstant": "Time constant",
+      "timeConstantHelp": "How long the trace takes to follow a change: about 63 % of a step after one time constant.",
+      "badgeBlock": "Average of {count} spectra",
+      "badgeExponential": "Exponential average, {value} ms",
+      "noiseFloor": "Noise floor estimate: {value} dBFS (median of the bins; about 1.6 dB under the mean noise power without averaging)",
+      "noiseFloorNone": "Noise floor estimate: waiting for a frame",
+      "refused": "Averaging was not changed"
     },
     "waterfall": {
       "title": "Waterfall",

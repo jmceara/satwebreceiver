@@ -26,6 +26,8 @@ export interface SpectrumReadout {
   readonly framesPerSecond: number | null;
   /** Level of the loudest bin of the last frame, dBFS. */
   readonly peakDb: number | null;
+  /** Noise floor the server estimated for the last frame, dBFS (null before one, or from an older server). */
+  readonly noiseFloorDb: number | null;
   /** Frames the server replaced before they reached this client, since the subscription. */
   readonly dropped: number;
   /** The last frame followed a retune, a reconfiguration or lost samples. */
@@ -39,6 +41,7 @@ const IDLE: SpectrumReadout = {
   spanHz: null,
   framesPerSecond: null,
   peakDb: null,
+  noiseFloorDb: null,
   dropped: 0,
   discontinuity: false,
 };
@@ -111,6 +114,7 @@ export function useSpectrumStream(
         spanHz: frame?.spanHz ?? null,
         framesPerSecond: state === 'live' ? rate : null,
         peakDb: frame === null ? null : frameMaxLevel(frame),
+        noiseFloorDb: frame?.noiseFloorDb ?? null,
         dropped,
         discontinuity: frame?.discontinuity ?? false,
       });

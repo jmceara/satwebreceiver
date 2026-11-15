@@ -10,7 +10,7 @@ visualization.
 
 Delivered by task 049: real-time spectrum, configurable FFT (size, window, update rate), center frequency,
 frequency adjustment, bandwidth (span) and a clipping estimate. Task 051 adds Peak Hold (client-side maximum per bin with optional decay) and a list of the
-strongest peaks (frequency and level). Pending: Average (052), markers
+strongest peaks (frequency and level). Task 052 adds Average on the receiver (block of N spectra or exponential, in linear power at full FFT resolution) and the noise floor estimate of every frame (frame format version 2). Pending: markers
 (053), gain adjustment (054), SNR and peak identification (055), and a clipping indication from the receiver
 itself (needs a field the device status does not have yet).
 

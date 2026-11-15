@@ -836,6 +836,12 @@ export interface SpectrumConfig {
   fftSize: number;
   window: string;
   framesPerSecond: number;
+  /** Averaging of the spectra on the server (task 052): `off`, `block` or `exponential`. */
+  averageMode: string;
+  /** Spectra of a block average. */
+  averageCount: number;
+  /** Time constant of the exponential average, milliseconds. */
+  averageTimeConstantMs: number;
 }
 
 /** What the spectrum of a device accepts and its tap's counters. */
@@ -847,6 +853,11 @@ export interface SpectrumInfo {
     fftSizeMax: number;
     maxFramesPerSecond: number;
     windows: string[];
+    averageModes: string[];
+    averageCountMin: number;
+    averageCountMax: number;
+    averageTimeConstantMinMs: number;
+    averageTimeConstantMaxMs: number;
     widthMin: number;
     widthMax: number;
     widthDefault: number;

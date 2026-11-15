@@ -13,17 +13,29 @@ const STATUS = {
 
 const SPECTRUM = {
   device: 'simulated:sn:demo',
-  config: { fftSize: 2048, window: 'hann', framesPerSecond: 15 },
+  config: {
+    fftSize: 2048,
+    window: 'hann',
+    framesPerSecond: 15,
+    averageMode: 'off',
+    averageCount: 8,
+    averageTimeConstantMs: 1000,
+  },
   limits: {
     fftSizeMin: 16,
     fftSizeMax: 8192,
     maxFramesPerSecond: 30,
     windows: ['hann', 'hamming', 'blackman'],
+    averageModes: ['off', 'block', 'exponential'],
+    averageCountMin: 2,
+    averageCountMax: 256,
+    averageTimeConstantMinMs: 10,
+    averageTimeConstantMaxMs: 60000,
     widthMin: 16,
     widthMax: 8192,
     widthDefault: 1024,
   },
-  format: { version: 1, floorDb: -120, stepDb: 0.5 },
+  format: { version: 2, floorDb: -120, stepDb: 0.5 },
   status: { running: true, consumers: 1 },
 };
 

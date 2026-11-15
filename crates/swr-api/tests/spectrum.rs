@@ -253,6 +253,7 @@ async fn without_the_service_the_resources_and_the_channel_answer_not_implemente
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[allow(clippy::too_many_lines)] // one scenario: read, change, refuse, keep
 async fn the_configuration_is_read_changed_and_validated_against_the_profile() {
     let rig = rig();
     let app = router(rig.context.clone());
@@ -264,7 +265,7 @@ async fn the_configuration_is_read_changed_and_validated_against_the_profile() {
     assert_eq!(body["device"], id.as_str());
     assert_eq!(
         body["config"],
-        json!({"fftSize": 2048, "window": "hann", "framesPerSecond": 15})
+        json!({"fftSize": 2048, "window": "hann", "framesPerSecond": 15, "averageMode": "off", "averageCount": 8, "averageTimeConstantMs": 1000})
     );
     assert_eq!(body["limits"]["fftSizeMin"], 16);
     assert_eq!(body["limits"]["fftSizeMax"], 65_536);
@@ -276,7 +277,7 @@ async fn the_configuration_is_read_changed_and_validated_against_the_profile() {
     assert_eq!(body["limits"]["widthMax"], 8192);
     assert_eq!(
         body["format"],
-        json!({"version": 1, "floorDb": -120.0, "stepDb": 0.5})
+        json!({"version": 2, "floorDb": -120.0, "stepDb": 0.5})
     );
     assert_eq!(body["status"]["running"], false);
     assert_eq!(body["status"]["consumers"], 0);
@@ -293,7 +294,7 @@ async fn the_configuration_is_read_changed_and_validated_against_the_profile() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body["config"],
-        json!({"fftSize": 4096, "window": "blackman_harris", "framesPerSecond": 15})
+        json!({"fftSize": 4096, "window": "blackman_harris", "framesPerSecond": 15, "averageMode": "off", "averageCount": 8, "averageTimeConstantMs": 1000})
     );
     let (_, body) = call(&app, Method::GET, &path(&id), None).await;
     assert_eq!(body["config"]["fftSize"], 4096);
@@ -322,6 +323,14 @@ async fn the_configuration_is_read_changed_and_validated_against_the_profile() {
         (json!({"fftSize": -1}), "api.malformed_body", 400),
         (json!({"fftSize": "big"}), "api.malformed_body", 400),
         (json!({"unknown": 1}), "api.malformed_body", 400),
+        (json!({"averageMode": "median"}), "api.malformed_body", 400),
+        (json!({"averageCount": 1}), "dsp.invalid_parameter", 400),
+        (json!({"averageCount": 257}), "dsp.invalid_parameter", 400),
+        (
+            json!({"averageTimeConstantMs": 5}),
+            "dsp.invalid_parameter",
+            400,
+        ),
     ] {
         let (got, body) = call(&app, Method::PUT, &path(&id), Some(change.clone())).await;
         assert_eq!(got.as_u16(), status, "{change}");
@@ -331,8 +340,41 @@ async fn the_configuration_is_read_changed_and_validated_against_the_profile() {
     let (_, body) = call(&app, Method::GET, &path(&id), None).await;
     assert_eq!(
         body["config"],
-        json!({"fftSize": 4096, "window": "blackman_harris", "framesPerSecond": 15})
+        json!({"fftSize": 4096, "window": "blackman_harris", "framesPerSecond": 15, "averageMode": "off", "averageCount": 8, "averageTimeConstantMs": 1000})
     );
+
+    // The averaging is changed field by field and both parameters are kept across modes.
+    let (status, body) = call(
+        &app,
+        Method::PUT,
+        &path(&id),
+        Some(json!({"averageMode": "exponential", "averageTimeConstantMs": 250})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["config"]["averageMode"], "exponential");
+    assert_eq!(body["config"]["averageTimeConstantMs"], 250);
+    assert_eq!(body["config"]["averageCount"], 8);
+    assert_eq!(
+        body["limits"]["averageModes"],
+        json!(["off", "block", "exponential"])
+    );
+    assert_eq!(body["limits"]["averageCountMax"], 256);
+    let (_, body) = call(
+        &app,
+        Method::PUT,
+        &path(&id),
+        Some(json!({"averageMode": "block", "averageCount": 4})),
+    )
+    .await;
+    assert_eq!(body["config"]["averageTimeConstantMs"], 250);
+    call(
+        &app,
+        Method::PUT,
+        &path(&id),
+        Some(json!({"averageMode": "off"})),
+    )
+    .await;
 
     // A device that is neither detected nor configured has no spectrum.
     for method in [Method::GET, Method::PUT] {
@@ -479,8 +521,11 @@ async fn a_client_receives_frames_of_the_device_at_the_configured_rate_and_width
     for (header, frame) in &frames {
         assert_eq!(
             (header.version, header.kind, header.binary_id),
-            (1, 1, binary_id)
+            (2, 1, binary_id)
         );
+        // The noise floor of the simulated receiver is far under the tone.
+        let floor = frame.noise_floor_db.expect("format version 2 carries it");
+        assert!(floor.is_finite() && floor < -40.0, "{floor}");
         assert_eq!(frame.bins.len(), 256, "reduced to the width asked for");
         assert_eq!(frame.source_bins, 1024);
         assert!((frame.span_hz - 250_000.0).abs() < 1.0);

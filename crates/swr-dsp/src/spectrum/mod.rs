@@ -14,6 +14,7 @@
 //! frames of its own subscription, never the tap's time, and nothing here ever waits for a
 //! consumer or reaches back into the acquisition stage.
 
+mod average;
 mod frame;
 mod tap;
 
@@ -30,6 +31,9 @@ use swr_core::{
 use crate::error::DspError;
 use crate::fft::{FftConfig, FftLimits, Window};
 
+pub use average::{
+    AverageConfig, AverageMode, MAX_BLOCK, MAX_TIME_CONSTANT_MS, MIN_BLOCK, MIN_TIME_CONSTANT_MS,
+};
 pub use frame::{
     FLOOR_DB, STEP_DB, SpectrumFrame, dequantize_db, quantize_db, quantize_into, reduce_max,
 };
@@ -61,6 +65,8 @@ pub struct SpectrumConfig {
     pub window: Window,
     /// Frames computed per second, within the limits of the performance profile.
     pub frames_per_second: u32,
+    /// Averaging of the spectra (off by default).
+    pub average: AverageConfig,
 }
 
 impl SpectrumConfig {
@@ -72,6 +78,7 @@ impl SpectrumConfig {
             fft_size: DEFAULT_FFT_SIZE.min(limits.max_size),
             window: Window::Hann,
             frames_per_second: DEFAULT_FRAMES_PER_SECOND.min(limits.max_frames_per_second),
+            average: AverageConfig::default(),
         }
     }
 
@@ -79,8 +86,9 @@ impl SpectrumConfig {
     ///
     /// # Errors
     ///
-    /// `FftSizeNotAllowed` or `FftRateNotAllowed`.
+    /// `FftSizeNotAllowed`, `FftRateNotAllowed` or `InvalidParameter` (the averaging).
     pub fn validate(&self, limits: &FftLimits) -> Result<(), DspError> {
+        self.average.validate()?;
         FftConfig {
             size: self.fft_size,
             window: self.window,
