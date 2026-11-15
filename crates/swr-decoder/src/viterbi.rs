@@ -512,6 +512,12 @@ impl ViterbiDecoder {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::similar_names
+)] // test generators: small values, paired names
 mod tests {
     use super::*;
 

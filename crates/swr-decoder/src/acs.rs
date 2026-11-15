@@ -355,6 +355,7 @@ pub(crate) fn block64(
 }
 
 #[cfg(test)]
+#[allow(clippy::cast_possible_wrap)] // test symbols built from small octets
 mod tests {
     use super::*;
 

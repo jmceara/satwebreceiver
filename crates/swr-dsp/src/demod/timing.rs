@@ -117,7 +117,11 @@ impl SymbolSync {
         )?;
         let lock = LockDetector::new(config.lock_on, config.lock_off)?;
         // An unfinished group keeps the samples from its first symbol to the window of its last.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            clippy::cast_precision_loss
+        )]
         let hold = (GROUP as f64 * sps * (1.0 + config.max_deviation)).ceil() as usize
             + interpolator.taps()
             + 2;

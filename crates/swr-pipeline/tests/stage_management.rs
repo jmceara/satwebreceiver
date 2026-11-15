@@ -543,6 +543,63 @@ fn every_catalog_stage_passes_the_conformance_kit() {
 }
 
 #[test]
+fn the_converter_writes_an_iq_block_as_cache_sized_units() {
+    const LEN: usize = 10_000;
+    let pool = BlockPool::<Cs16>::new(2, 16_384).unwrap();
+    let mut block = pool.try_acquire().unwrap();
+    let mut source = vec![Cs16::default(); LEN];
+    {
+        let mut writer = block.write();
+        for (i, (s, kept)) in writer.buffer_mut().iter_mut().zip(&mut source).enumerate() {
+            *s = Cs16 {
+                i: (i % 30_000) as i16,
+                q: -((i % 7_000) as i16),
+            };
+            *kept = *s;
+        }
+        writer.set_len(LEN).unwrap();
+        *writer.metadata_mut() = BlockMetadata {
+            sample_rate_hz: RATE,
+            center_frequency_hz: 1_694_100_000,
+            discontinuity: true,
+            ..BlockMetadata::default()
+        };
+    }
+    let inputs = [Unit::Iq(IqBlock::from(block.freeze()))];
+    let mut stage = built(Catalog::Convert, &[]);
+    let run = drive(stage.as_mut(), &inputs, false);
+    // Pieces of 4096 samples, in order, the same samples as one conversion of the block.
+    let lengths: Vec<usize> = run.outputs.iter().map(|p| p.unit.len()).collect();
+    assert_eq!(lengths, [4096, 4096, LEN - 8192]);
+    let mut expected = vec![Cf32::default(); LEN];
+    swr_dsp::cs16_to_cf32(&source, &mut expected).unwrap();
+    assert_eq!(samples(&run), expected);
+    // One input unit; the marker of the block on its first piece only; consecutive sequences.
+    assert_eq!(run.undeclared_full, 0);
+    let counters = stage.counters();
+    assert_eq!((counters.units_in, counters.units_out), (1, 3));
+    let marks: Vec<bool> = run
+        .outputs
+        .iter()
+        .map(|p| p.unit.header().discontinuity)
+        .collect();
+    assert_eq!(marks, [true, false, false]);
+    let sequences: Vec<u64> = run
+        .outputs
+        .iter()
+        .map(|p| p.unit.header().sequence)
+        .collect();
+    assert_eq!(sequences, [0, 1, 2]);
+    for produced in &run.outputs {
+        let Unit::Complex(unit) = &produced.unit else {
+            panic!()
+        };
+        assert!((unit.rate - RATE).abs() < 1e-9);
+        assert_eq!(unit.center_frequency_hz, Some(1_694_100_000));
+    }
+}
+
+#[test]
 fn catalog_stages_give_exactly_what_their_block_gives() {
     let inputs = complex_blocks(3, 1000);
     let all: Vec<Cf32> = inputs

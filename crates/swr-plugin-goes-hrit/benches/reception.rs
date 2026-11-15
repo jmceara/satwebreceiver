@@ -49,6 +49,8 @@ fn variable<T: std::str::FromStr>(name: &str) -> Option<T> {
     std::env::var(name).ok().and_then(|v| v.parse().ok())
 }
 
+// One linear measurement script: splitting it would only move the report lines around.
+#[allow(clippy::too_many_lines)]
 fn main() {
     let Ok(path) = std::env::var("SWR_IQ_FILE") else {
         println!("reception: not executed (SWR_IQ_FILE is not set)");

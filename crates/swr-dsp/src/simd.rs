@@ -154,6 +154,7 @@ pub fn scalar_fir_real_split(taps: &[f32], re: &[f32], im: &[f32], out: &mut [Cf
 /// kernels), a multiplication and an addition elsewhere (as the SSE2 kernels; a fused operation
 /// without the instruction would be a library call). Loops over small arrays written with it
 /// become vector multiply-adds.
+#[allow(clippy::inline_always)] // folds into the kernels; a call would cost more than the body
 #[inline(always)]
 #[must_use]
 pub fn fused(a: f32, b: f32, c: f32) -> f32 {
@@ -591,6 +592,7 @@ mod neon {
     }
 
     /// The interleaved floats of a slice of samples.
+    #[allow(clippy::inline_always)] // a pointer cast inside the kernels
     #[inline(always)]
     fn floats(x: &[Cf32]) -> *const f32 {
         // `Cf32` is `#[repr(C)] { re: f32, im: f32 }`: `n` samples are `2n` contiguous `f32`.
@@ -598,7 +600,7 @@ mod neon {
     }
 
     /// The four values of a vector.
-    #[allow(unsafe_code)]
+    #[allow(unsafe_code, clippy::inline_always)] // one store inside the kernels
     #[inline(always)]
     fn lanes(v: float32x4_t) -> [f32; 4] {
         let mut out = [0.0f32; 4];
@@ -728,12 +730,12 @@ mod neon {
         unsafe {
             let (high, low) = (vdupq_n_f32(127.0), vdupq_n_f32(-127.0));
             let mut narrow = [vqmovn_s32(vdupq_n_s32(0)); 2];
-            for half in 0..2 {
+            for (half, slot) in narrow.iter_mut().enumerate() {
                 let re = vuzp1q_f32(vld1q_f32(yp.add(8 * half)), vld1q_f32(yp.add(8 * half + 4)));
                 vst1q_f32(magnitudes.as_mut_ptr().add(4 * half), vabsq_f32(re));
                 let rounded = vrndaq_f32(vmulq_n_f32(re, scale));
                 let clipped = vminq_f32(vmaxq_f32(rounded, low), high);
-                narrow[half] = vqmovn_s32(vcvtq_s32_f32(clipped));
+                *slot = vqmovn_s32(vcvtq_s32_f32(clipped));
             }
             vst1_s8(
                 out.as_mut_ptr(),
@@ -946,7 +948,11 @@ mod sse {
 }
 
 #[cfg(test)]
-#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)] // small test indices
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::many_single_char_names
+)] // small test indices, the names of the formulas
 mod tests {
     use super::*;
 
