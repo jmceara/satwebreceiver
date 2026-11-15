@@ -26,3 +26,8 @@
 .waterfall-image { position: absolute; display: block; image-rendering: pixelated; }
 .waterfall-controls { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-3); }
 .waterfall-pan { width: 100%; }
+
+.spectrum-peaks { border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: var(--space-2); }
+.spectrum-peaks caption { color: var(--text-muted); font-size: 13px; text-align: left; padding-bottom: var(--space-2); }
+.spectrum-peaks th, .spectrum-peaks td { padding: var(--space-1) var(--space-3); text-align: left; }
+.spectrum-peaks th { color: var(--text-muted); font-weight: 600; }

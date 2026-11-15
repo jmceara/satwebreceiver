@@ -1089,7 +1089,8 @@
       "mhz": "{value} MHz",
       "fps": "{value} /s",
       "dbfs": "{value} dBFS",
-      "db": "{value} dB"
+      "db": "{value} dB",
+      "dbPerSecond": "{value} dB/s"
     },
     "clipping": {
       "badge": "Perto do fundo de escala",
@@ -1116,6 +1117,20 @@
       "referenceHelp": "O nível no topo do gráfico.",
       "range": "Faixa",
       "sharedNote": "O tamanho da FFT, a janela e a taxa de atualização pertencem ao receptor e valem para toda tela que mostra o seu espectro; são mantidos até a estação reiniciar. Pausar e a escala de exibição afetam só esta tela."
+    },
+    "peak": {
+      "title": "Retenção de picos",
+      "toggle": "Mostrar retenção de picos",
+      "toggleHelp": "Desenha o maior nível atingido em cada frequência desde o último reinício. Reinicia quando a frequência central ou a largura muda.",
+      "reset": "Reiniciar",
+      "decay": "Decaimento",
+      "decayHelp": "Quão rápido os picos retidos caem. Nenhum os mantém até reiniciar.",
+      "decayNone": "Nenhum (reter)",
+      "none": "Nenhum pico se destaca do ruído ainda.",
+      "listTitle": "Picos mais fortes do traço retido (ao menos {threshold} dB acima da estimativa do piso de ruído de {floor} dBFS)",
+      "rank": "#",
+      "frequency": "Frequência",
+      "level": "Nível"
     },
     "waterfall": {
       "title": "Cascata",

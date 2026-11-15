@@ -244,6 +244,17 @@ number formatter come from the caller.
 - **Signal states are never color alone**: the possible-overload warning is a badge and an alert with text, and the
   peak level is also written in the readout.
 
+### Peak hold (task 051)
+
+- `modules/spectrum/peakHold.ts`: `PeakHold` keeps the maximum level per bin (dBFS) of the received bins; it resets
+  itself when the center, span or bin count of a frame differs, and on `reset()`. Decay (0, 1, 3 or 10 dB/s) lowers
+  the held level by the rate times the capture time elapsed between frames. `findPeaks` returns the strongest local
+  maxima at least 10 dB above the noise floor estimate (median level), at least 2 % of the bins apart.
+- `PeakHoldCard` (switch, decay, reset, table of five peaks refreshed twice a second) and the `peak` prop of
+  `SpectrumCanvas`, drawn by `drawPeakTrace` on the trace layer and redrawn when the trace `version` changes.
+  Frames are folded in only while the switch is on. The table gives the same information as the line (not color
+  alone).
+
 ### Waterfall (task 050)
 
 `WaterfallCanvas` (`src/components/WaterfallCanvas.tsx`; history, color maps and painting in `waterfallPlot.ts`) shows

@@ -1089,7 +1089,8 @@
       "mhz": "{value} MHz",
       "fps": "{value} /s",
       "dbfs": "{value} dBFS",
-      "db": "{value} dB"
+      "db": "{value} dB",
+      "dbPerSecond": "{value} dB/s"
     },
     "clipping": {
       "badge": "Close to full scale",
@@ -1116,6 +1117,20 @@
       "referenceHelp": "The level at the top of the plot.",
       "range": "Range",
       "sharedNote": "The FFT size, window and update rate belong to the receiver and apply to every screen that shows its spectrum; they are kept until the station restarts. Pausing and the display scale affect only this screen."
+    },
+    "peak": {
+      "title": "Peak hold",
+      "toggle": "Show peak hold",
+      "toggleHelp": "Draws the highest level reached at each frequency since the last reset. It restarts when the center frequency or the span changes.",
+      "reset": "Reset",
+      "decay": "Decay",
+      "decayHelp": "How fast held peaks fall. None holds them until reset.",
+      "decayNone": "None (hold)",
+      "none": "No peak stands out from the noise yet.",
+      "listTitle": "Strongest peaks of the held trace (at least {threshold} dB above the noise floor estimate of {floor} dBFS)",
+      "rank": "#",
+      "frequency": "Frequency",
+      "level": "Level"
     },
     "waterfall": {
       "title": "Waterfall",

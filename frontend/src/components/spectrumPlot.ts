@@ -32,6 +32,7 @@ export interface PlotColors {
   readonly label: string;
   readonly background: string;
   readonly marker: string;
+  readonly peak: string;
 }
 
 /** Pixel margins around the plot area, where the axis labels go. */
@@ -277,5 +278,44 @@ export function drawTrace(ctx: CanvasRenderingContext2D, frame: SpectrumFrame | 
   ctx.closePath();
   ctx.fillStyle = colors.fill;
   ctx.fill();
+  ctx.restore();
+}
+
+/** A held-peak trace: one level, dBFS, per bin, over the same span as the frames it came from. */
+export interface PeakTrace {
+  readonly levels: ArrayLike<number>;
+  readonly centerHz: number;
+  readonly spanHz: number;
+  readonly fftBins: number;
+  readonly version: number;
+}
+
+/** Draws the held-peak line over the trace layer (call after `drawTrace`, which clears it). */
+export function drawPeakTrace(ctx: CanvasRenderingContext2D, peak: PeakTrace | null, options: DrawOptions): void {
+  if (peak === null || peak.levels.length === 0) return;
+  const { width, height, scale, colors } = options;
+  const area = plotArea(width, height);
+  const startHz = peak.centerHz - peak.spanHz / 2;
+  const hertzToPixel = area.width / peak.spanHz;
+  const count = peak.levels.length;
+  const fft = Math.max(peak.fftBins, count);
+  const binHertz = peak.spanHz / count;
+  const firstHz = peak.centerHz + (0.5 / count - 0.5) * peak.spanHz - (0.5 * peak.spanHz) / fft;
+  const pixelsPerDb = area.height / scale.rangeDb;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(area.x, area.y, area.width, area.height);
+  ctx.clip();
+  ctx.beginPath();
+  for (let i = 0; i < count; i += 1) {
+    const x = area.x + (firstHz + i * binHertz - startHz) * hertzToPixel;
+    const y = area.y + (scale.referenceDb - (peak.levels[i] ?? Number.NEGATIVE_INFINITY)) * pixelsPerDb;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = colors.peak;
+  ctx.lineWidth = 1;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
   ctx.restore();
 }

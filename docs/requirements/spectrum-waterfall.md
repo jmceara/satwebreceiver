@@ -9,7 +9,8 @@ frequency; gain adjustment; frequency adjustment; SNR measurement; peak identifi
 visualization.
 
 Delivered by task 049: real-time spectrum, configurable FFT (size, window, update rate), center frequency,
-frequency adjustment, bandwidth (span) and a clipping estimate. Pending: Peak Hold (051), Average (052), markers
+frequency adjustment, bandwidth (span) and a clipping estimate. Task 051 adds Peak Hold (client-side maximum per bin with optional decay) and a list of the
+strongest peaks (frequency and level). Pending: Average (052), markers
 (053), gain adjustment (054), SNR and peak identification (055), and a clipping indication from the receiver
 itself (needs a field the device status does not have yet).
 

@@ -5,10 +5,12 @@ import { useEffect, useRef, type RefObject } from 'react';
 import type { SpectrumFrame } from '../api/spectrumFrame';
 import {
   drawAxes,
+  drawPeakTrace,
   drawTrace,
   frequencyWindow,
   type DrawOptions,
   type FrequencyWindow,
+  type PeakTrace,
   type PlotColors,
   type PowerScale,
 } from './spectrumPlot';
@@ -17,6 +19,8 @@ interface SpectrumCanvasProps {
   /** The latest frame; read at each animation frame, so only the newest is ever drawn. */
   readonly frameRef: RefObject<SpectrumFrame | null>;
   readonly scale: PowerScale;
+  /** The held-peak trace to draw over the live one, or none; redrawn when its `version` changes. */
+  readonly peak?: PeakTrace | null;
   /** The window to show before any frame arrives: the center and span the device reports. */
   readonly fallbackWindow: FrequencyWindow | null;
   /** Accessible description of the plot (translated). */
@@ -40,6 +44,7 @@ export function readPlotColors(element: Element): PlotColors {
     label: read('--spectrum-label', 'currentColor'),
     background: read('--spectrum-background', 'transparent'),
     marker: read('--spectrum-marker', 'currentColor'),
+    peak: read('--spectrum-peak', 'currentColor'),
   };
 }
 
@@ -66,6 +71,7 @@ function fit(canvas: HTMLCanvasElement, context: CanvasRenderingContext2D): { wi
 export function SpectrumCanvas({
   frameRef,
   scale,
+  peak = null,
   fallbackWindow,
   label,
   frequencyUnit,
@@ -75,9 +81,9 @@ export function SpectrumCanvas({
   const axesRef = useRef<HTMLCanvasElement | null>(null);
   const traceRef = useRef<HTMLCanvasElement | null>(null);
   // What the loop reads: the latest props, so the loop is created once per component.
-  const inputs = useRef({ scale, fallbackWindow, formatNumber, unitFrequency: frequencyUnit, unitPower: powerUnit });
+  const inputs = useRef({ scale, peak, fallbackWindow, formatNumber, unitFrequency: frequencyUnit, unitPower: powerUnit });
   useEffect(() => {
-    inputs.current = { scale, fallbackWindow, formatNumber, unitFrequency: frequencyUnit, unitPower: powerUnit };
+    inputs.current = { scale, peak, fallbackWindow, formatNumber, unitFrequency: frequencyUnit, unitPower: powerUnit };
   });
 
   useEffect(() => {
@@ -94,6 +100,8 @@ export function SpectrumCanvas({
     // What the layers show now; the next tick compares against it with no allocation.
     const drawn = {
       frame: undefined as SpectrumFrame | null | undefined,
+      peak: undefined as PeakTrace | null | undefined,
+      peakVersion: -1,
       width: 0,
       height: 0,
       ratio: 0,
@@ -138,7 +146,8 @@ export function SpectrumCanvas({
         current.unitFrequency !== drawn.unitFrequency ||
         current.unitPower !== drawn.unitPower ||
         current.formatNumber !== drawn.format;
-      if (!axesStale && frame === drawn.frame) return;
+      const peakVersion = current.peak?.version ?? -1;
+      if (!axesStale && frame === drawn.frame && current.peak === drawn.peak && peakVersion === drawn.peakVersion) return;
 
       const size = fit(axes, axesContext);
       fit(trace, traceContext);
@@ -167,7 +176,10 @@ export function SpectrumCanvas({
       }
       // Resizing a canvas clears it, and the scale moves the trace: draw it with the axes too.
       drawTrace(traceContext, frame, options);
+      drawPeakTrace(traceContext, current.peak ?? null, options);
       drawn.frame = frame;
+      drawn.peak = current.peak;
+      drawn.peakVersion = peakVersion;
     };
     handle = requestAnimationFrame(tick);
     return () => {

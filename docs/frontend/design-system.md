@@ -111,8 +111,9 @@ themes follow without a second declaration (the canvas reads the resolved value)
 | `--spectrum-label` | `--text-muted` | Axis labels and units |
 | `--spectrum-marker` | `--acc-attention` | Center of the device (a dashed line) |
 | `--signal-clip` | `--acc-error` | Text of a level close to full scale |
+| `--spectrum-peak` | `--acc-attention` | The held-peak line (task 051), drawn thinner than the live trace |
 
-The peak, average and marker traces of tasks 051–053 add their own tokens here.
+The average and marker traces of tasks 052–053 add their own tokens here.
 
 ### Waterfall color maps
 

@@ -28,6 +28,8 @@ import {
 } from '../../components/spectrumPlot';
 import { useI18n } from '../../i18n/useI18n';
 import { acceptsFrequency } from './firstConfig';
+import { PeakHold } from './peakHold';
+import { PeakHoldCard } from './PeakHoldCard';
 import type { SpectrumServices } from './services';
 import { useCommand } from './useCommand';
 import { useSpectrumStream, type StreamState } from './useSpectrumStream';
@@ -79,8 +81,11 @@ export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCar
   const [scale, setScale] = useState<PowerScale>(DEFAULT_SCALE);
   // The one subscription of the connection feeds the spectrum (latest frame) and the waterfall (every frame).
   const [history] = useState(() => new WaterfallHistory());
+  const [hold] = useState(() => new PeakHold());
+  const [holdEnabled, setHoldEnabled] = useState(false);
   const { frameRef, readout } = useSpectrumStream(socket, device.id, !paused, undefined, (frame) => {
     history.push(frame);
+    if (hold.collecting) hold.update(frame);
   });
 
   const loadInfo = useCallback((signal: AbortSignal) => api.getSpectrum(device.id, { signal }), [api, device.id]);
@@ -154,6 +159,7 @@ export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCar
             <SpectrumCanvas
               frameRef={frameRef}
               scale={scale}
+              peak={holdEnabled ? hold : null}
               fallbackWindow={fallbackWindow}
               label={t('spectrum.plot.label', { device: device.model ?? device.id })}
               frequencyUnit={t('spectrum.axis.frequencyUnit')}
@@ -209,6 +215,15 @@ export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCar
         paused={paused}
         fallbackWindow={fallbackWindow}
         deviceName={device.model ?? device.id}
+      />
+
+      <PeakHoldCard
+        hold={hold}
+        enabled={holdEnabled}
+        onEnabledChange={(enabled) => {
+          hold.start(enabled);
+          setHoldEnabled(enabled);
+        }}
       />
 
       <Card>

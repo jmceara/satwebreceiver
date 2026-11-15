@@ -73,6 +73,7 @@
   --spectrum-axis: var(--text-faint);
   --spectrum-label: var(--text-muted);
   --spectrum-marker: var(--acc-attention);
+  --spectrum-peak: var(--acc-attention);
   --signal-clip: var(--acc-error);
 }
 

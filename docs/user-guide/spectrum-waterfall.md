@@ -48,6 +48,16 @@ change for everything that uses the receiver. Pausing and the reference level an
 
 A hidden browser tab stops receiving frames by itself and starts again when you come back to it.
 
+## Peak hold
+
+Turn on **Show peak hold** under the spectrum to draw a thin line at the highest level each frequency has reached.
+It reveals signals that come and go (a satellite passing, bursts) and helps pointing an antenna: move it and watch
+the line rise. **Reset** clears it, and it restarts by itself when the center frequency or the span changes. With a
+**Decay** of a few dB per second the line falls back, so it follows slower changes. The table lists the five
+strongest peaks of the held line with frequency and level; a peak must stand at least 10 dB above the noise floor
+(estimated as the median of the spectrum) and be at least 2 % of the span from a stronger one. The levels are
+relative to full scale (dBFS) and the list is computed in the browser from the frames it receives.
+
 ## Possible overload
 
 When the strongest point of the spectrum reaches **-3 dBFS** or more, the screen shows **Close to full scale** and

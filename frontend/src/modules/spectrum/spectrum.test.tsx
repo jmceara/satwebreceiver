@@ -564,3 +564,37 @@ describe('languages and accessibility', () => {
     delete document.documentElement.dataset.theme;
   });
 });
+
+describe('the peak hold', () => {
+  async function rendered() {
+    const h = harness();
+    renderPage(h);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    return h;
+  }
+
+  it('is off until switched on, then lists the peaks of the frames and resets on request', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    const toggle = await screen.findByRole('switch', { name: /Show peak hold/ });
+    expect(toggle).not.toBeChecked();
+    sendFrame(h, { bins: toneBins(100, 40, -30) });
+    await user.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(screen.getByText('No peak stands out from the noise yet.')).toBeInTheDocument();
+    sendFrame(h, { bins: toneBins(100, 40, -30), captureMicros: 1_700_000_000_100_000 });
+    sendFrame(h, { bins: toneBins(100, 70, -45), captureMicros: 1_700_000_000_200_000 });
+    const table = await screen.findByRole('table', { name: /Strongest peaks/ });
+    const rows = within(table).getAllByRole('row');
+    expect(rows).toHaveLength(3);
+    expect(within(rows[1] as HTMLElement).getByText('-30.0 dBFS')).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).getByText('-45.0 dBFS')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(screen.queryByRole('table', { name: /Strongest peaks/ })).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByText('No peak stands out from the noise yet.')).not.toBeInTheDocument();
+  });
+});

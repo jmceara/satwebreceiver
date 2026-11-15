@@ -38,6 +38,7 @@ const COLORS: PlotColors = {
   label: 'label',
   background: 'background',
   marker: 'marker',
+  peak: 'peak',
 };
 
 /** A canvas context that records what is drawn: the path points and the texts. */
