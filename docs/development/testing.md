@@ -81,6 +81,12 @@ and security.
   (the explicit `--target` keeps build scripts uninstrumented; AddressSanitizer provides the coverage section
   symbols on MSVC), then run `target/libfuzzer-asan/x86_64-pc-windows-msvc/release/<target>.exe <corpus folder>
   -max_total_time=300` with the folder of the MSVC tools (`clang_rt.asan_dynamic-x86_64.dll`) on `PATH`.
+- **Run of task 086** (2026-11-15, Windows x86_64, the procedure above, 300 s each, empty corpus): `frame_sync`,
+  `error_correction`, `frame_decoding`, `packet_extraction`, `lrit_file`, `emwin`, `image` and `text` ran clean, so
+  the targets above marked "not run under libFuzzer" have now been run; `frame_sync` first stopped on its frame
+  bound, a defect fixed by that task (executions and memory per target in
+  [goes-hrit-compatibility.md](../protocols/goes-hrit-compatibility.md#fuzzing)). `config_document` and
+  `ws_client_message` were not run.
 - **Performance tests** measure on the target platforms and are recorded, not asserted in CI
   (milestone M9).
 

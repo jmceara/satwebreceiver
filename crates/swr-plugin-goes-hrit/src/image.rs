@@ -44,14 +44,15 @@ use crate::text::{PRODUCT_NWS, time_stamp_rfc3339};
 /// [LRIT-IMG-01] number of the first segment of a segmented image: 0. Observed on the 190 ABI
 /// files of the capture of task 200 (open item O10, resolved).
 pub const FIRST_SEGMENT: u16 = 0;
-/// [LRIT-IMG-07] NOAA `product_id` of the ABI imagery of GOES-16: 16; 17, 18 and 19 follow for
-/// GOES-17 to GOES-19 (LRIT-CLS-02). Confirmed for 18 and 19 on the capture of task 200.
+/// [LRIT-IMG-07] NOAA `product_id` of the ABI imagery of the first GOES-R satellite (number 16): the
+/// product id is the satellite number, up to 19 (LRIT-CLS-02). Confirmed for 18 and 19 on the capture of
+/// task 200.
 pub const PRODUCT_GOES_FIRST: u16 = 16;
-/// [LRIT-IMG-07] NOAA `product_id` of the ABI imagery of GOES-19, the last satellite named.
+/// [LRIT-IMG-07] NOAA `product_id` of the ABI imagery of the last GOES-R satellite numbered (19).
 pub const PRODUCT_GOES_LAST: u16 = 19;
-/// [LRIT-IMG-09] largest number of columns of an image of the broadcast: 5 424 (GOES-19 full disk).
+/// [LRIT-IMG-09] largest number of columns of an image of the broadcast: 5 424 (a full disk at 2 km).
 pub const MAX_COLUMNS: usize = 5_424;
-/// [LRIT-IMG-09] largest number of lines of an image of the broadcast: 5 424 (GOES-19 full disk).
+/// [LRIT-IMG-09] largest number of lines of an image of the broadcast: 5 424 (a full disk at 2 km).
 pub const MAX_LINES: usize = 5_424;
 /// [LRIT-IMG-03] separator of the `key = value` pairs of the ancillary text.
 pub const ANCILLARY_SEPARATOR: char = ';';
@@ -155,7 +156,7 @@ impl ImageFamily {
 /// raw header values are always in the record.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Description {
-    /// `GOES-19` for product 19 ([LRIT-IMG-07]).
+    /// `GOES-` and the satellite number, from product 16 to 19 ([LRIT-IMG-07]).
     pub satellite: Option<String>,
     /// Product name from the file name (`CMIP`, [LRIT-IMG-06]); `NWS` for an NWS chart.
     pub product: Option<String>,
@@ -197,7 +198,7 @@ impl Description {
     }
 
     /// The image name without extension when every part is known and validated:
-    /// `GOES19_FD_CH13_20261114T170020Z`.
+    /// `GOES<number>_FD_CH13_20261114T170020Z` (satellite number, region, channel, time).
     #[must_use]
     pub fn name(&self) -> Option<String> {
         let satellite = self.satellite.as_ref()?.replace('-', "");
@@ -906,6 +907,11 @@ impl ImageHandler {
         }
         record.set("image.closed", Closed::Complete.name());
         record.set("image.sources", &file.name);
+        record.set("source.channel", &file.channel.to_string());
+        record.set("source.apid", &file.apid.to_string());
+        if let Some(t) = file.last_time {
+            record.set("received.stream_s", &format!("{:.3}", t.as_secs_f64()));
+        }
         record.extend(header_record(headers, None));
         let product = Product::build(
             format!("{}.gif", stem(file)),

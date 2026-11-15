@@ -101,8 +101,8 @@ pub fn encode_gray(
     let row_octets = (width * usize::from(depth)).div_ceil(8);
     let filter_step = usize::from(depth).div_ceil(8);
 
-    // Sized once for a compression to half the samples (imagery compresses better: the GOES-19
-    // full disk takes 29 %), so the buffer is not grown and copied while the image is held.
+    // Sized once for a compression to half the samples (imagery compresses better: the
+    // channel 13 full disk of task 200 takes 29 %), so the buffer is not grown and copied while the image is held.
     let mut out = Vec::with_capacity((samples.len() / 2 + OUTPUT_STEP).min(max_octets));
     out.extend_from_slice(&SIGNATURE);
     let mut ihdr = [0u8; 13];

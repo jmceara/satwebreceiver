@@ -994,6 +994,9 @@ fn an_nws_gif_image_is_delivered_as_received() {
     assert_eq!(found[0].0.content(), gif.as_slice());
     assert_eq!(found[0].1["image.format"], "gif");
     assert_eq!(found[0].1["image.product"], "NWS");
+    // Its transport identifiers, like a PNG image's (task 086: the virtual channel inventory).
+    assert_eq!(found[0].1["source.channel"], "1");
+    assert_eq!(found[0].1["source.apid"], "400");
     // A compressed file of another coding: forwarded only.
     let mut other = file;
     other.bytes = Spec {

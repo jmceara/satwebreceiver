@@ -409,6 +409,45 @@ fn configurations_out_of_range_are_refused() {
     assert!(SyncPattern::new(&[0; 65], 0).is_err());
 }
 
+/// Regression (task 086, found by the `frame_sync` fuzz target): a marker that slips earlier at every
+/// frame brings consecutive frames as close as `frame_symbols - slip_window`, so
+/// one push can deliver more than `symbols / frame_symbols` frames; `max_frames` must still bound
+/// it.
+#[test]
+fn frames_brought_closer_by_slips_stay_within_max_frames() {
+    let (frame, window) = (20usize, 9usize);
+    let config = FrameSyncConfig {
+        pattern: SyncPattern::new(&[1; 8], 0).unwrap(),
+        frame_symbols: frame,
+        resolve_inversion: false,
+        search_threshold: 0,
+        track_threshold: 0,
+        confirm: 1,
+        tolerate: 0,
+        slip_window: window,
+    };
+    // Markers (8 negative symbols) every 14 symbols, positive symbols between: the nearest marker
+    // to the expected position is always 6 symbols early (the next one is 8 late).
+    let spacing = 14;
+    let stream: Vec<i8> = (0..2_000)
+        .map(|i| if i % spacing < 8 { -100 } else { 100 })
+        .collect();
+    let (sync, run) = sync_all(&stream, &config);
+    let starts: Vec<u64> = run.frames.iter().map(|(info, _)| info.start).collect();
+    assert!(
+        starts.len() > stream.len() / frame + 6,
+        "{} frames",
+        starts.len()
+    );
+    assert!(starts.windows(2).all(|w| w[1] - w[0] == spacing as u64));
+    assert!(
+        starts.len() <= sync.max_frames(stream.len()),
+        "{} frames, bound {}",
+        starts.len(),
+        sync.max_frames(stream.len())
+    );
+}
+
 #[test]
 fn hostile_input_never_panics() {
     // Deterministic fuzzing (same properties as the libFuzzer target `frame_sync`): random

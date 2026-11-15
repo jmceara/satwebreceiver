@@ -330,10 +330,12 @@ impl FrameSync {
         self.last_distance
     }
 
-    /// Most frames that `symbols` more input can deliver.
+    /// Most frames that `symbols` more input can deliver. Consecutive frames start at least
+    /// `frame_symbols - slip_window` symbols apart (a marker found early in the window), which the
+    /// configuration keeps above `frame_symbols / 2`.
     #[must_use]
     pub fn max_frames(&self, symbols: usize) -> usize {
-        symbols / self.config.frame_symbols + QUEUE
+        symbols / (self.config.frame_symbols - self.config.slip_window) + QUEUE
     }
 
     /// Back to a new synchronizer (no event).

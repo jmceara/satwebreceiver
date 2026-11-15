@@ -16,6 +16,7 @@
   "redistribution": "CC-BY-4.0",
   "tasks": [
     "084",
+    "086",
     "200",
     "210"
   ],
@@ -33,6 +34,13 @@
       "kind": "exact",
       "size": 17428480,
       "sha256": "893c69383c4bbfa8e76a98ada6661a1bafc75d4a6acb8b57bce20119ced00754"
+    },
+    {
+      "path": "expected/emwin-products.sha256",
+      "kind": "exact",
+      "size": 117648,
+      "sha256": "478056e71b07d543a2054829a490bf5cddb75508d2b77caa9a62b4b854dc9103",
+      "note": "name and SHA-256 of each product goesproc wrote (sha256sum format, sorted by name); compared by crates/swr-plugin-goes-hrit/tests/emwin_long.rs (task 086)"
     },
     {
       "metric": "emwin_lrit_files",

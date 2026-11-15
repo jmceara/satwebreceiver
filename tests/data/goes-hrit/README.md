@@ -29,7 +29,7 @@ stay under `<set>/external/` (ignored by Git) or `$SWR_REFERENCE_DATA/<set>/exte
 | [goes19-hrit-image-fulldisk](goes19-hrit-image-fulldisk/manifest.json) | Reconstructed images: GOES-19 full disk channel 13 (16 segments) | nominal | 8 KB | 29 503 968 B | 085, 200, 202 |
 | [goes18-hrit-image-fulldisk](goes18-hrit-image-fulldisk/manifest.json) | Reconstructed images: GOES-18 full disk channel 13 (16 segments, relayed in the GOES-19 stream) | nominal | 8 KB | 7 439 152 B | 085, 200, 202 |
 | [goes19-hrit-image-incomplete](goes19-hrit-image-incomplete/manifest.json) | Incomplete image (derived): 14 of 16 segments | incomplete | 8 KB | 25 815 972 B | 085, 200 |
-| [goes19-hrit-emwin-long](goes19-hrit-emwin-long/manifest.json) | EMWIN: 912 LRIT files and the 912 products (847 TXT) goesproc writes | nominal | 4 KB | 11 520 000 B | 084, 200, 210 |
+| [goes19-hrit-emwin-long](goes19-hrit-emwin-long/manifest.json) | EMWIN: 912 LRIT files and the 912 products (847 TXT) goesproc writes (name and SHA-256 of each in Git) | nominal | 122 KB | 11 520 000 B | 084, 086, 200, 210 |
 
 Classes required by [goes-hrit.md](../../../docs/requirements/goes-hrit.md#validation): IQ files,
 known packets, LRIT/HRIT files, reconstructed images, error cases and incomplete transmissions
@@ -166,3 +166,9 @@ gaps.
   40-minute capture through the frame, packet and file stages with the handler:
   `cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored --nocapture ext_long_capture_gives`.
   The JPEG files of the sets carry goesproc's map overlay and are not compared pixel for pixel.
+- Compatibility with Goestools (task 086, report in
+  [goes-hrit-compatibility.md](../../../docs/protocols/goes-hrit-compatibility.md)): the 912 EMWIN products of
+  `goes19-hrit-emwin-long` against goesproc's list `expected/emwin-products.sha256`:
+  `cargo test -p swr-plugin-goes-hrit --release --test emwin_long -- --ignored`; the virtual channel inventory
+  (known VCDUs and a synthetic unknown channel in every run; the 40-minute capture with `--include-ignored`):
+  `cargo test -p satwebreceiver --release --test goes_hrit_inventory -- --include-ignored --nocapture`.

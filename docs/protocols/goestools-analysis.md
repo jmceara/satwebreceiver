@@ -311,7 +311,8 @@ it is used as a source of ideas only.
 ## Feature parity list
 
 Base of the compatibility matrix of task 086. Status: **planned** (task), **deferred** (reason), or
-**not applicable** (reason).
+**not applicable** (reason). The result of the comparison of each feature with Goestools is in
+[goes-hrit-compatibility.md](goes-hrit-compatibility.md#compatibility-matrix).
 
 | Feature (program) | Status |
 |---|---|

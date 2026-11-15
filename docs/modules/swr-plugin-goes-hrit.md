@@ -775,7 +775,7 @@ they are stored ([app.md](app.md#product-output)). A compressed file that is nei
 (`status`, `reason`); then `image.columns`, `image.lines`, `image.bits_per_pixel`, `image.png_bit_depth`,
 `image.fill_value`, `image.closed`, `image.segments`, `image.segments_received`, the missing and filled parts,
 `image.recovered_files`, `image.sources` (the originating files in segment order), `source.channel`,
-`source.apid`, `received.stream_s`, `lrit.headers_from_segment`, and the headers of the lowest segment received,
+`source.apid`, `received.stream_s` (also in the record of a GIF chart, since task 086), `lrit.headers_from_segment`, and the headers of the lowest segment received,
 **verbatim**: `lrit.file_type`, `lrit.compression_flag`, `noaa.*`, `annotation`, `transmitted` (time stamp record),
 `lrit.segment.*`, `lrit.navigation.projection`, `.column_scaling`, `.line_scaling`, `.column_offset`, `.line_offset`
 (signed, D6; of that segment: the line offset of the full image is it plus `lrit.segment.start_line`),
@@ -1027,6 +1027,10 @@ the image types declared).
 Text and message processing (task 169): `tests/text.rs` (results in
 [Message and text processing](#message-and-text-processing)); `tests/protocol_rows.rs` (the constants of
 `src/text.rs` cite rows of lrit.md).
+Compatibility with Goestools (task 086): the results per validation class, the matrix and the classified
+differences are in [goes-hrit-compatibility.md](../protocols/goes-hrit-compatibility.md); `tests/emwin_long.rs`
+(external) compares the 912 EMWIN products of the 40-minute capture with goesproc's by name and SHA-256, and
+`crates/app/tests/goes_hrit_inventory.rs` checks that every virtual channel ends as a stored product.
 Plugin (task 168): `tests/plugin.rs` (the 13 metadata items declared and valid, registration, the hardware
 requirements from the parameter set, the pipeline one chain from source to sink with a factory for every kind
 it names); the registration with the engine's validator, the wiring and the end-to-end runs are in `crates/app`
