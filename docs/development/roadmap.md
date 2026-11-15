@@ -175,7 +175,8 @@ L116 Linux ARM64 · L117 Raspberry Pi 3 · L118 Raspberry Pi 4 · L119 Raspberry
 x86_64 · L121 Windows x86_64 · L122 CPU optimization · L123 Memory optimization · L124 Performance
 tests · L125 Compatibility adjustments.
 **Additional batches:** L218 Raspberry Pi 4 live reception sample loss (M2) · L219 GOES HRIT demodulator
-CPU parity with Goestools (M3, priority of the project owner; added 2026-11-15).
+CPU parity with Goestools (M3, priority of the project owner; added 2026-11-15) · L220 GOES HRIT remaining
+CPU leads (M9, optional; added 2026-11-15).
 **Outcome:** application validated on the supported platforms.
 
 ### Phase 14 — Packaging and distribution · A · high
