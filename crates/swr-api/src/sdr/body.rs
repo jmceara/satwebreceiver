@@ -43,6 +43,15 @@ pub(crate) struct ReasonBody {
     message: String,
 }
 
+impl ReasonBody {
+    pub(crate) fn new(code: &str, message: &str) -> Self {
+        Self {
+            code: code.to_owned(),
+            message: message.to_owned(),
+        }
+    }
+}
+
 /// Who may use a device now.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,7 +73,7 @@ pub(crate) struct AvailabilityBody {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OwnerBody {
-    pipeline: String,
+    pub(crate) pipeline: String,
 }
 
 /// One device of the list.
@@ -121,7 +130,7 @@ pub(crate) struct ListSources<'a> {
     pub(crate) pipelines: &'a [InstanceView],
 }
 
-fn reason_body(state: &DeviceState) -> Option<ReasonBody> {
+pub(crate) fn reason_body(state: &DeviceState) -> Option<ReasonBody> {
     state.reason.as_ref().map(|reason| ReasonBody {
         code: reason.code().to_owned(),
         message: reason.message().to_owned(),
@@ -129,7 +138,7 @@ fn reason_body(state: &DeviceState) -> Option<ReasonBody> {
 }
 
 /// The pipeline instance that is starting or running on this device.
-fn owner_of(id: &str, pipelines: &[InstanceView]) -> Option<OwnerBody> {
+pub(crate) fn owner_of(id: &str, pipelines: &[InstanceView]) -> Option<OwnerBody> {
     pipelines
         .iter()
         .find(|view| {
@@ -250,6 +259,23 @@ fn status_of(state: &swr_core::StandardState) -> (&'static str, Option<ReasonBod
             message: reason.message().to_owned(),
         }),
     )
+}
+
+/// One device as the list shows it: detected, or configured and not detected; `None` for a device
+/// that is neither.
+pub(crate) fn device_body(
+    list: &DeviceList,
+    sources: &ListSources<'_>,
+    id: &DeviceId,
+) -> Option<DeviceBody> {
+    if let Some(entry) = list.device(id) {
+        return Some(detected(sources, entry));
+    }
+    sources
+        .configured
+        .contains_key(id.as_str())
+        .then(|| disconnected(sources, id.as_str(), id))
+        .flatten()
 }
 
 /// The list: the detected devices in the order of the device manager, then the configured devices

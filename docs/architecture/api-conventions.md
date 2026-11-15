@@ -212,6 +212,9 @@ parameters `device`, `width` and `maxFps`; layout and delivery in [swr-api.md](.
 `sdr.devices` (task 204): the SDR device list after each change, with the `devicesChanged` event and the identifiers
 that were detected and removed; `Latest`, snapshot on subscription; data in [swr-api.md](../modules/swr-api.md#sdr-devices).
 
+`sdr.status` (task 159): the status of every owned SDR device (`statusChanged`), at most once per interface update
+interval; `Latest`, snapshot on subscription; data in [swr-api.md](../modules/swr-api.md#sdr-device-control).
+
 #### `system.status`
 
 `system.status` (task 025): system state and uptime from the same source as

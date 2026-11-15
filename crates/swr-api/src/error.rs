@@ -27,6 +27,8 @@ pub const ERROR_CODES: &[&str] = &[
     "api.ws_connection_limit",
     "api.rescan_in_progress",
     "api.rescan_rate_limited",
+    "api.device_owned_by_pipeline",
+    "api.field_required",
     // The messages of the WebSocket protocol (`ws::WS_ERROR_CODES`).
     "api.ws_malformed_message",
     "api.ws_unknown_type",
@@ -92,6 +94,12 @@ pub enum ApiError {
     /// A rescan of the SDR devices was asked too soon after the last one.
     #[error("a device rescan was made too recently")]
     RescanRateLimited,
+    /// A command on an SDR device that a running pipeline instance reads (task 159).
+    #[error("the SDR device is used by a running pipeline")]
+    DeviceOwnedByPipeline,
+    /// A request without a field the operation needs (task 159); `fields` names them.
+    #[error("a required field is missing")]
+    FieldRequired,
     /// Unexpected failure while serving the request.
     #[error("internal error while serving the request")]
     Internal,
@@ -125,6 +133,8 @@ impl ApiError {
             Self::WebSocketConnectionLimit => "api.ws_connection_limit",
             Self::RescanInProgress => "api.rescan_in_progress",
             Self::RescanRateLimited => "api.rescan_rate_limited",
+            Self::DeviceOwnedByPipeline => "api.device_owned_by_pipeline",
+            Self::FieldRequired => "api.field_required",
             Self::Internal => "api.internal_error",
             Self::ListenAddressRefused { .. } => "api.listen_address_refused",
         }
@@ -143,8 +153,9 @@ impl ApiError {
             Self::BodyTooLarge | Self::HeadersTooLarge | Self::RescanRateLimited => {
                 ErrorClass::ResourceLimitExceeded
             }
-            Self::RescanInProgress => ErrorClass::Conflict,
-            Self::MethodNotAllowed
+            Self::RescanInProgress | Self::DeviceOwnedByPipeline => ErrorClass::Conflict,
+            Self::FieldRequired
+            | Self::MethodNotAllowed
             | Self::UnsupportedMediaType
             | Self::MalformedBody
             | Self::PreconditionRequired
@@ -169,6 +180,7 @@ impl ApiError {
             Self::HostNotAllowed => StatusCode::MISDIRECTED_REQUEST,
             Self::HeadersTooLarge => StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
             Self::MalformedBody
+            | Self::FieldRequired
             | Self::WebSocketHandshakeInvalid
             | Self::ListenAddressRefused { .. } => StatusCode::BAD_REQUEST,
             Self::WebSocketConnectionLimit => StatusCode::SERVICE_UNAVAILABLE,
@@ -178,6 +190,7 @@ impl ApiError {
             | Self::RestartUnsupported
             | Self::RescanInProgress
             | Self::RescanRateLimited
+            | Self::DeviceOwnedByPipeline
             | Self::Internal => status_for_class(self.class()),
         }
     }
@@ -208,6 +221,10 @@ impl ApiError {
             Self::RescanRateLimited => {
                 "A device rescan was made a moment ago; wait before scanning again."
             }
+            Self::DeviceOwnedByPipeline => {
+                "The SDR device is used by a running pipeline; stop the pipeline before changing the device."
+            }
+            Self::FieldRequired => "The request lacks a field this operation needs.",
             Self::Internal => crate::response::INTERNAL_MESSAGE,
             Self::ListenAddressRefused { .. } => {
                 "The listen address is not a loopback address and remote access without \
@@ -263,6 +280,8 @@ mod tests {
             ApiError::WebSocketConnectionLimit,
             ApiError::RescanInProgress,
             ApiError::RescanRateLimited,
+            ApiError::DeviceOwnedByPipeline,
+            ApiError::FieldRequired,
             ApiError::Internal,
             ApiError::ListenAddressRefused {
                 address: "0.0.0.0".parse().unwrap(),
@@ -317,6 +336,8 @@ mod tests {
             (ApiError::WebSocketConnectionLimit, 503),
             (ApiError::RescanInProgress, 409),
             (ApiError::RescanRateLimited, 429),
+            (ApiError::DeviceOwnedByPipeline, 409),
+            (ApiError::FieldRequired, 400),
             (ApiError::Internal, 500),
             (ApiError::NotImplemented, 501),
         ];

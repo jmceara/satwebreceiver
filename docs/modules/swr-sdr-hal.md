@@ -249,7 +249,7 @@ these rules for every driver before a command reaches it ([capability detection]
 | `SampleBuffer` | `Cu8`, `Cs16` or `Cf32` mutable slice; `From` each slice type. A buffer of another format than the stream is `StreamError::FormatMismatch` |
 | `StreamError` | `Timeout` (retry), `FormatMismatch`, `EmptyBuffer` (caller errors, nothing read), `Stopped`, `Disconnected`, `Fault` (the reader is finished). `Copy`, allocation-free; converts into `SdrHalError` outside the acquisition context |
 
-Contract types carry no HTTP or JSON concern; the API maps them to its own messages (task 159).
+Contract types carry no HTTP or JSON concern; the API maps them to its own messages (task 159, [swr-api.md](swr-api.md#sdr-device-control)).
 
 ### Sample formats
 
@@ -415,7 +415,7 @@ reading, not part of the contract.
 
 Every descriptor has `simulated: true`, manufacturer `SatWebReceiver (simulated)`, model
 `Simulated SDR, <profile> profile`, serial `SIM-<id>` and path `simulated:<id>`. It imitates no real
-model; the flag reaches the API and the interface through tasks 159 and 160.
+model; the flag reaches the API (tasks 204 and 159) and the interface through task 160.
 
 ### Profiles
 

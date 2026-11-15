@@ -72,6 +72,11 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(sdr::SDR_RESCAN_PATH, post(sdr::rescan))
         .route(sdr::SDR_CAPABILITIES_PATH, get(sdr::capabilities))
         .route(sdr::SDR_PROBE_PATH, post(sdr::probe))
+        .route(sdr::SDR_DEVICE_PATH, get(sdr::detail))
+        .route(sdr::SDR_STATUS_PATH, get(sdr::status_get))
+        .route(sdr::SDR_CONNECT_PATH, post(sdr::connect))
+        .route(sdr::SDR_DISCONNECT_PATH, post(sdr::disconnect))
+        .route(sdr::SDR_SETTINGS_PATH, put(sdr::settings))
         .route(
             sdr::SDR_SPECTRUM_PATH,
             get(sdr::spectrum_get).put(sdr::spectrum_put),

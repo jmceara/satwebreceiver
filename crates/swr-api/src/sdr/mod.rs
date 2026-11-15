@@ -2,17 +2,19 @@
 
 //! The SDR device resources (task 204): the detected devices and their capabilities, the
 //! operator's rescan and the `sdr.devices` channel. Read-only apart from the rescan and the
-//! capability probe, which open nothing that is in use; connecting and commanding a device is
-//! task 159.
+//! capability probe, which open nothing that is in use; the detail, the status and the commands
+//! of a device (connect, disconnect, settings) are task 159 (`control`, `status`).
 //!
 //! Everything that can wait for a driver or a device runs in the blocking pool, never on a
 //! runtime worker, and never on an acquisition thread: the answers come from the snapshot the
 //! device manager keeps and from its worker queues.
 
 mod body;
+mod control;
 mod publish;
 mod rescan;
 mod spectrum;
+mod status;
 
 use std::time::{Duration, SystemTime};
 
@@ -27,11 +29,16 @@ use crate::response::{ApiFailure, json_response};
 use crate::system::ApiContext;
 
 use body::{CapabilitiesAnswer, ListBody, ListSources, Source, list_body};
+pub use control::{
+    SDR_CONNECT_PATH, SDR_DEVICE_PATH, SDR_DISCONNECT_PATH, SDR_SETTINGS_PATH, SDR_STATUS_PATH,
+};
+pub(crate) use control::{connect, detail, disconnect, settings, status as status_get};
 pub(crate) use publish::publish;
 pub use rescan::DEFAULT_MIN_RESCAN_INTERVAL;
 use rescan::RescanGuard;
 pub use spectrum::SDR_SPECTRUM_PATH;
 pub(crate) use spectrum::{get as spectrum_get, put as spectrum_put};
+pub(crate) use status::publish as publish_status;
 
 /// Path of the device list.
 pub const SDR_DEVICES_PATH: &str = "/api/v1/sdr/devices";

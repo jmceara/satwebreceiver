@@ -131,6 +131,10 @@ impl Service for ApiServer {
             shutdown.clone(),
         )));
         background.push(runtime.spawn(crate::sdr::publish(self.context.clone(), shutdown.clone())));
+        background.push(runtime.spawn(crate::sdr::publish_status(
+            self.context.clone(),
+            shutdown.clone(),
+        )));
         swr_logging::network!(
             info,
             address = %local_addr,

@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the spectrum resources and the binary `spectrum.frames` channel (task 048). Not delivered: authentication (116–118, 120), REST security
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048). Not delivered: authentication (116–118, 120), REST security
 hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
 
 ## Server
@@ -234,8 +234,8 @@ given to the context with `ApiContext::with_sdr(SdrServices::new(connections))`;
 `501 api.not_implemented`. The JSON is built in `src/sdr/` (`swr-device` and `swr-sdr-hal` know no JSON). The
 resources read the list the device manager keeps as a snapshot and its worker queues; anything that can wait for a
 driver or a device runs in the blocking pool, and nothing here runs on an acquisition thread or opens a device that
-is in use ([data-flow.md](../architecture/data-flow.md)). The commands (connect, disconnect, configure) are task 159,
-which builds on these resources. Contract version: `/api/v1`; this task only adds resources and a channel.
+is in use ([data-flow.md](../architecture/data-flow.md)). The commands (connect, disconnect, settings) and the status
+are task 159, [below](#sdr-device-control). Contract version: `/api/v1`; both tasks only add resources and channels.
 
 | Resource | Answer |
 |---|---|
@@ -284,13 +284,94 @@ message on subscription; published after each change of the device list, of the 
 that owns one, at most once per interface update interval. The whole list is authoritative: a client that missed a
 message still has the right list.
 
+### SDR device control
+
+Task 159. The detail, the status and the commands of one device, on the services of [SDR devices](#sdr-devices)
+(`src/sdr/control.rs` and `status.rs`). The API never touches a driver: every command goes through the
+`ConnectionManager` of [swr-device.md](swr-device.md), whose worker serializes the commands of a device and bounds each
+by the command timeout (the open timeout for connect). The handler waits in the blocking pool, so a device that does not
+answer costs a request `503 device.not_responding` after that timeout, never an open-ended request and never a runtime
+worker. Contract version: `/api/v1`, additive. Identifiers, `404 device.not_listed` and the masking of serials are those
+of the resources above.
+
+| Resource | Answer |
+|---|---|
+| `GET /api/v1/sdr/devices/{id}` | The detail: `device` (the entry of the list) and `status` (below) |
+| `GET /api/v1/sdr/devices/{id}/status` | The status alone. Read from the last snapshot of the open device (refreshed every status interval, 1 s by default): it never waits for the device |
+| `POST /api/v1/sdr/devices/{id}/connect` | Opens a detected device and owns it; the settings stored for it are applied, with the Bias-T off. The detail after the command |
+| `POST /api/v1/sdr/devices/{id}/disconnect` | Stops the stream, releases the device and cancels a reconnection; succeeds for a device nobody owns. The detail after the command |
+| `PUT /api/v1/sdr/devices/{id}/settings` | Changes settings of the open device (below). The detail after the change |
+
+**Status.** `device`; `state` (`lifecycle` of the device manager, `standardState`, `reason`; all `null` for a configured
+device that is not detected); `settings` (the settings the driver reports as applied, `null` while the device is not open
+or was never configured): `frequencyHz`, `sampleRateSps`, `bandwidthHz` (the bandwidth the driver chose when none was
+asked; `null` without a bandwidth setting), `gain` (one of `{"overallDb"}`, `{"stages": [{"stage", "db", "index"}]}` with
+`db` or `index` set, or `{"preset", "index"}`), `agc` (`{"mode"}`, a `null` mode is off), `biasTee`, `format` and
+`deviceSettings`; `stream` (counters of the acquisition stage since the connection: `blocks`, `samples`, `samplesLost`,
+`discontinuities`, `interruptions`, `retunes`, `exhaustedBlocks`, `exhaustedSamples`, `timingGaps`, `timingLostSamples`
+(an estimate), `readTimeouts`, `throughputSps`; `null` while not owned); `sampleLoss` (the counters of the driver, one
+per origin `reportedByLibrary`, `detectedByDriver` or `notObservable`, with `events` and `samples`, `null` when the unit
+cannot count; the whole field is `null` until the driver's status was read); `temperature` (`supported`: whether the unit
+has a sensor, `null` while its capabilities were never read; `valueC`: the last reading in degrees Celsius, `null`
+without a reading); `biasTee` (`support`: `supported`, `unsupported` or `unknown` (the device is not open); `enabled`;
+`provenance`: `read_back`, or `commanded` when the unit cannot report it and the last command is shown; `storedChoice`);
+`reconnectAttempts`; `lastError` (the last error of a device operation since it was opened; a device that was just
+connected may show the refusal of the Bias-T switch-off the manager sends before the first configuration). A value that
+is not known is `null`, never a guess; `unsupported` is the standard `Unsupported` state of a feature the unit does not
+have.
+
+**Settings request.** Fields to change; the others keep their value; at least one; unknown fields are refused.
+`frequencyHz` and `sampleRateSps` (whole numbers), `bandwidthHz` (a whole number, or `null` to let the driver choose),
+`gain` (exactly one of `{"overallDb"}`, `{"stages": [{"stage", "db"} or {"stage", "index"}]}` (1 to 16 stages) and
+`{"preset", "index"}`), `agc` (`{"mode": "<mode of the capabilities>"}`, or `{"mode": null}` for off) and `biasTee`
+(the operator's explicit decision: it is stored and applied again on connect and reconnect, the
+[Bias-T policy](swr-device.md#bias-t-policy)). The setters of a device need a configured device, so one that was never
+configured (`status.settings` is `null`) needs `frequencyHz`, `sampleRateSps` and `gain` in the first request, which
+applies them as one `Configure` (the others take their neutral value: the driver's bandwidth, AGC off, Bias-T off, the
+first format of the capabilities); a request without them is `400 api.field_required` with one entry of `fields` for each
+missing one. On a configured device the request is validated as a whole against the capabilities the open device reports
+now and the state of its stream, with the rules of the HAL ([swr-sdr-hal.md](swr-sdr-hal.md#capability-detection)),
+before anything is applied; then it is applied in the order sample rate, frequency, bandwidth, gain, AGC, Bias-T. A step
+the device then fails stops the change: the steps before it stay applied and the failure names the field (read the detail
+for the state). Settings are persisted as the device manager persists them.
+
+**Refusals.** Each field the device refuses is an entry of `fields` (`field`: `frequencyHz`, `sampleRateSps`,
+`bandwidthHz`, `gain`, `agc` or `biasTee`; `code` of the device; `message` with what was asked and what the device
+accepts, at most 8 values listed); the first one is the error itself.
+
+| Error | Status | When |
+|---|---|---|
+| `sdr.unsupported` | 422 | The unit lacks the feature (bandwidth, AGC, Bias-T, an overall gain or a preset it does not have) |
+| `sdr.out_of_range` | 400 | A value outside what the unit accepts; the message lists what it accepts |
+| `sdr.invalid_state` | 409 | A setting that cannot change while the stream runs (the unit's `streamingChanges`) |
+| `api.device_owned_by_pipeline` | 409 | A running pipeline instance reads the device: disconnect and every settings change are refused, and the message names the pipeline. No stage of the plugin contract declares a device parameter adjustable at run time yet, so there is no exception; stopping the pipeline lifts the refusal. Reading is never refused |
+| `api.field_required` | 400 | A device that was never configured lacks `frequencyHz`, `sampleRateSps` or `gain` |
+| `device.not_connected` | 409 | The device is not open (also a settings change on a detected device) |
+| `device.already_connected`, `device.limit_reached` | 409 | Connect of an open device; no place left among `sdr.maxConnectedDevices` |
+| `device.reconnecting`, `device.queue_full` | 503 | The device is being reconnected; it has too many pending commands |
+| `device.not_responding` | 503 | The device did not answer within the timeout; for connect, the device becomes connected when the open finishes |
+| `sdr.device_busy`, `sdr.permission_denied`, … | the class of each | The driver's own refusals of connect |
+
+`api.malformed_body` (400) answers a body that is not the one above (a gain with two forms, a negative number, a name
+over 64 characters). Commands are `POST` and `PUT`, so they need the `Origin` of the interface like every other change.
+
+**Channel `sdr.status`.** Data: `{"event": "statusChanged", "devices": [<status>]}`: the status (as above) of every device
+the manager owns, none when it owns none. Drop policy `Latest` with a message on subscription. Published after each
+periodic snapshot of an owned device and each change of a device (state, settings, capabilities), at most once per
+`interfaceUpdateIntervalMs`, whatever the number of devices. The device list and the state changes stay on `sdr.devices`.
+
+**With the spectrum.** The control and the spectrum meet at the device: connect it here (a pipeline connects its own
+source), tune it, then subscribe to `spectrum.frames`; the tap follows a retune made through these resources (its first
+frame after it is flagged as a break) and ends when the device is disconnected. A client that subscribes to a device that
+is not connected still gets `device.not_connected`: the spectrum starts a stream but never opens a device.
+
 ### Spectrum
 
 Task 048. The spectrum of a device: its configuration over REST and its frames over the binary channel
 `spectrum.frames`. Source: the spectrum service of [swr-dsp.md](swr-dsp.md#spectrum-service), given to the
 context with `ApiContext::with_spectrum(spectrum)`; without it the resources answer `501 api.not_implemented`
 and a subscription to the channel is refused with the same error. The device must be **connected** (by a
-reception pipeline or, later, the device control of task 159): subscribing to the channel of a device that is
+reception pipeline or the device control of task 159, [below](#sdr-device-control)): subscribing to the channel of a device that is
 not connected is refused with `device.not_connected`; the spectrum starts the device's stream when nobody has
 (the same way as the IQ recorder) and never stops it.
 
@@ -498,6 +579,7 @@ refused (`api.ws_unknown_channel`). Channel names are a stable contract.
 | `monitor.snapshot` | The monitoring snapshot ([Monitoring](#monitoring)) | After each sample of the monitor, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `pipelines.state` | The pipeline instances ([Pipelines](#pipelines)) | After each change of an instance and each state transition, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `sdr.devices` | `{"event": "devicesChanged", "detected", "removed", ...}` and the device list ([SDR devices](#sdr-devices)) | After each change of the list, of a device state or of the owning pipeline, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
+| `sdr.status` | `{"event": "statusChanged", "devices": [...]}`: the status of every owned device ([SDR device control](#sdr-device-control)) | After each snapshot of an owned device and each change of a device, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `spectrum.frames` | Binary spectrum frames of one device, at the width and rate the client asked for ([Spectrum](#spectrum)) | At most the rate of the device's spectrum (`fftMaxFramesPerSecond` or less), lowered by `maxFps` and by degradation | `Latest` (latest frame wins), no snapshot, binary |
 | `system.status` | `{"state": {"state", "reason", "since"}, "uptimeSeconds"}`: the standard state of the system (the same object as `state` of `GET /api/v1/system/info`) and the uptime, from the same source | On every change of the state (at most one per `interfaceUpdateIntervalMs` of the profile, 250 ms or more, so at most 4 per second) and every 5 s otherwise (`status_interval`) | `Latest`, snapshot on subscription |
 
@@ -622,6 +704,8 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `api.headers_too_large` | `resource_limit_exceeded` | 431 | Request target and headers over the limit |
 | `api.rescan_in_progress` | `conflict` | 409 | A device rescan was asked while another one runs |
 | `api.rescan_rate_limited` | `resource_limit_exceeded` | 429 | A device rescan was asked within the shortest interval after the last one (`Retry-After`) |
+| `api.device_owned_by_pipeline` | `conflict` | 409 | A command on an SDR device that a running pipeline instance reads (the message names the pipeline) |
+| `api.field_required` | `invalid_input` | 400 | A request without a field the operation needs (`fields` names them) |
 | `api.internal_error` | `internal` | 500 | Unexpected failure while serving a request |
 | `api.listen_address_refused` | `invalid_input` | — | Startup: non-loopback address without the opt-in (exit code 3) |
 | `api.ws_handshake_invalid` | `invalid_input` | 400 | The request to `/api/v1/ws` is not a valid WebSocket upgrade |
@@ -639,7 +723,7 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `dsp.fft_size_not_allowed`, `dsp.fft_rate_not_allowed`, `dsp.spectrum_limit`, `dsp.spectrum_unavailable` | `resource_limit_exceeded` (the first three), `temporarily_unavailable` | 429, 503 | Codes of the spectrum resources and channel, owned by `swr-dsp`; the first two also answer a subscription with `maxFps` above the profile |
 | `satellite.unknown_profile`, `satellite.invalid_identifier` | `not_found`, `invalid_input` | 404, 400 | Codes of the satellite resources, owned by `swr-satellite` |
 | `plugin.unknown_plugin`, `plugin.invalid_identifier` | `not_found`, `invalid_input` | 404, 400 | Codes of the plugin resources, owned by `swr-plugin` |
-| `device.not_listed`, `device.limit_reached`, `device.not_responding` and the `sdr.*` codes of the drivers | `not_found`, `conflict` and the class of each | 404, 409 and the class table | Codes of the SDR resources, owned by `swr-device` and `swr-sdr-hal` |
+| `device.*` and the `sdr.*` codes of the drivers | the class of each | 404, 409, 422, 400, 503 by class | Codes of the SDR resources and commands, owned by `swr-device` and `swr-sdr-hal` (`device.not_listed`, `device.limit_reached`, `device.not_responding`, `device.not_connected`, `device.already_connected`, `device.reconnecting`, `sdr.unsupported`, `sdr.out_of_range`, `sdr.invalid_state`, ...) |
 
 Codes without a status are sent in `error` messages of the WebSocket, not in HTTP responses.
 
@@ -686,6 +770,7 @@ Codes without a status are sent in `error` messages of the WebSocket, not in HTT
   restart (the file is opened again); not implemented without a manager; secret masking; the restart
   unsupported, needing the confirmation and asking the platform.
 - **SDR devices** (`tests/sdr.rs`, simulated driver, no hardware): `501` without the services; a detected device free with the serial masked; a configured device that is not detected as `disconnected`; an owned device and a failed open with the driver's reason; capabilities `unknown` until read and never opening the device; the probe for the `Full` and `Minimal` profiles (different capabilities, Bias-T supported or not) releasing the device and then served as `lastKnown`; an open device answering `live` and never probed; `404` for an unknown or malformed identifier; the last known capabilities of an absent device; a probe with no place free refused; a rescan that finds a plugged device and forgets a removed one; the rate limit with `Retry-After`; concurrent rescans one at a time; ten rescans during a stream with no sample lost and no discontinuity; the `sdr.devices` channel on plug, removal and state changes over a real WebSocket. Units in `src/sdr/` (serial masking, owner, rescan guard).
+- **SDR device control** (`tests/sdr_control.rs`, simulated driver, no hardware): `501` without the services; the detail and status of a free device (everything not known is `null`) and of a configured device that is not detected; `404` for an unknown or malformed identifier on every resource; connect and disconnect through the states (`device.already_connected`, disconnect of a free device), the refusals of connect (`sdr.device_busy`, `device.limit_reached`) and a connect that does not finish in time (`503 device.not_responding` well before the open ends, the device connected when it does); a change of a device that is not connected; the first configuration of a device never configured (`api.field_required`, then applied and read back) and refused whole; a partial change keeping the other settings; refusals with what the device accepts (out of range, each unsupported feature with its own field) and a change with several refusals applying nothing; malformed bodies; every setting of the `Full` profile commanded and read back (bandwidth and the driver's choice, the three forms of the gain, AGC, Bias-T with its provenance and stored choice, several settings at once); while streaming (the retune counted, the sample rate refused with `sdr.invalid_state`, the temperature, the counters and the sample loss of the driver in the status); a unit without a sensor; every command refused on a device a running pipeline reads, naming it, and accepted again after it stops; the `sdr.status` channel over a real WebSocket (snapshot, the device joining and leaving, the counters, the rate bounded by the interface update interval). Units in `src/sdr/control.rs` (the request parser, the refusal texts). `tests/spectrum.rs` also connects, tunes, retunes and disconnects a device through these resources while a client watches its spectrum.
 - **Spectrum** (`tests/spectrum.rs`, simulated driver with a tone, real WebSocket; `src/ws/spectrum/tests.rs`, frames injected into the service): `501` without the service; the configuration read, changed partially and refused outside the profile (size, rate, window, types, unknown fields) with nothing kept, per device, `404` for an unknown device; a client receiving frames of the connected simulated device at the configured 20 per second for two seconds, reduced to its 256 bins, with the tone at its bin 40 dB over the floor, header fields and consecutive `seq`; a second client with another width and `maxFps` served from the same tap; the FFT changed over REST reaching the running tap with a flagged frame; unsubscribing and closing releasing the tap; a client that does not read leaving the acquisition at full rate with no sample lost and the reading client at its rate; `device.not_connected`, the parameter refusals and a second subscription refused with the connection kept. Units: parameters (defaults, bounds, every field named); the frame format round trip, damaged and truncated messages, the sequence wrapping and the loss saturating; peaks kept at every width; one payload shared per width and device filtering; the per-client rate gate, the stride of each treatment (80, 40, 20 of 80) and the forwarder following a controller from `normal` to `elevated` to `high`; a stalled client holding one frame with the newest winning and the loss reported; a break carried to the next frame sent; the subscription rules and the release of the tap on unsubscribe and on drop.
 - **Parser fuzzing** (`tests/parser_fuzz.rs`): 60 000 random and mutated inputs and hostile structures
   from a fixed seed in the normal test run, plus the libFuzzer target

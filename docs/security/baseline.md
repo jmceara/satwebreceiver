@@ -83,6 +83,7 @@ that milestone touching the area implements it, and later tasks may not regress 
 |---|---|---|
 | HW-1 | Bias-T: off on every connect and for every new device; on only by an explicit operator decision (or the choice it stored), checked against the capability the driver declares for the unit; the reported state never claims a measurement that did not happen; switched off on release and shutdown; every change and refusal logged with its origin ([policy](../modules/swr-device.md#bias-t-policy)) | M1 |
 | HW-2 | A serial number is shown masked (at most its last four characters) by the API and the interface. The device identifier carries the whole serial because it is the key of the device's configuration entry: it is not shown as a label, and the API stays under the network rules above ([swr-api.md](../modules/swr-api.md#sdr-devices)) | M1 |
+| HW-3 | The commands on a device (connect, disconnect, settings) pass the `Origin` check like every change, go only through the device manager (the API never calls a driver), are validated against the capabilities before they reach the unit, never wait longer than the command timeout, and are refused while a running pipeline reads the device; the Bias-T keeps the policy of HW-1 and its changes are logged with the origin `operator` ([swr-api.md](../modules/swr-api.md#sdr-device-control)) | M2 |
 
 ## Dependencies
 

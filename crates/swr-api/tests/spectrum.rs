@@ -696,6 +696,80 @@ async fn a_device_that_is_not_connected_is_refused_and_starts_nothing() {
     rig.connections.shutdown(Duration::from_secs(10));
 }
 
+/// Task 159: the device is connected and tuned through the SDR control resources, with no
+/// pipeline, and the spectrum shows what the operator commanded, including a retune made
+/// while the frames flow.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_connected_and_tuned_through_the_control_api_is_watched_and_follows_retunes() {
+    let rig = rig();
+    let (_unit, id) = unit("spec-control");
+    let app = router(rig.context.clone());
+    let connections = rig.connections.clone();
+    tokio::task::spawn_blocking(move || connections.devices().scan_now())
+        .await
+        .unwrap();
+    let device = format!("/api/v1/sdr/devices/{id}");
+    let (status, body) = call(&app, Method::POST, &format!("{device}/connect"), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = call(
+        &app,
+        Method::PUT,
+        &format!("{device}/settings"),
+        Some(json!({
+            "frequencyHz": CENTER_HZ,
+            "sampleRateSps": RATE,
+            "gain": {"stages": [{"stage": "tuner", "db": 20.0}]},
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (server, shutdown, addr) = serve(rig.context.clone());
+    let mut ws = connect(addr).await;
+    let subscribed = subscribe(&mut ws, json!({"device": id.as_str(), "width": 256})).await;
+    assert_eq!(subscribed["type"], "subscribed", "{subscribed}");
+    let (_, first) = decode_message(&next_binary(&mut ws).await).unwrap();
+    assert!((first.center_frequency_hz - 137_100_000.0).abs() < 1.0);
+    assert!((first.span_hz - 250_000.0).abs() < 1.0);
+
+    // The operator retunes through the control API while the tap runs: the frames follow.
+    let retuned = 137_620_000_u64;
+    let (status, body) = call(
+        &app,
+        Method::PUT,
+        &format!("{device}/settings"),
+        Some(json!({"frequencyHz": retuned})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        let (_, frame) = decode_message(&next_binary(&mut ws).await).unwrap();
+        if (frame.center_frequency_hz - 137_620_000.0).abs() < 1.0 {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the frames never followed the retune"
+        );
+    }
+
+    // Disconnecting through the control API ends the tap: the device is released, not held by
+    // the spectrum.
+    drop(ws);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while rig.spectrum.status(id.as_str()).running {
+        assert!(Instant::now() < deadline, "the tap did not stop");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let (status, body) = call(&app, Method::POST, &format!("{device}/disconnect"), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"]["state"]["lifecycle"], "detected");
+    stop(server, shutdown).await;
+    rig.spectrum.stop_all();
+    rig.connections.shutdown(Duration::from_secs(10));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_second_subscription_to_the_channel_is_refused_and_the_first_keeps_working() {
     let rig = rig();

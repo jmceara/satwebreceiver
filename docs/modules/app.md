@@ -29,8 +29,8 @@ events of the application's `ThreadManager` — a refused priority once, a panic
 the changes of the degradation level to the `System` log), the monitoring (`MonitorService`, task 031; `build_monitor`
 registers the general, CPU, memory, temperature and storage sources and is the place where later tasks
 register their measurement sources and their data directories), the device discovery (`DiscoveryService`,
-task 037: a `DeviceManager` over every registry driver with the startup `sdr` settings; its events have no
-subscriber until task 159), the connection management (`ConnectionService`, task 038; created with the
+task 037: a `DeviceManager` over every registry driver with the startup `sdr` settings; its events are followed by the `sdr.devices` channel of
+task 204 and the commands of task 159 act on its connections), the connection management (`ConnectionService`, task 038; created with the
 application's `ThreadManager`, the acquisition sized by the profile, and bound to the monitor's processing
 load input and degradation state, task 059), the IQ recording (`RecordingService`, task 064:
 `crates/app/src/recording.rs` gives the recorder its directory `<data>/recordings`, a `recording`

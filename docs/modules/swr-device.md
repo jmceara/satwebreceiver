@@ -18,8 +18,9 @@ subscribe ([below](#acquisition)).
 State `Not Implemented`: devices are discovered, connected, configured and streamed, and their samples
 reach every subscriber, but no consumer subscribes yet (the pipeline, task 067 onward). The Web API exposes
 the list, the availability, the capabilities, the probe and the rescan read-only (task 204,
-[swr-api.md](swr-api.md#sdr-devices)); the commands and the status stay for task 159, and the sample losses
-reach the log only.
+[swr-api.md](swr-api.md#sdr-devices)); the detail, the status and the commands (connect, disconnect, settings) go through
+[the same facade](swr-api.md#sdr-device-control) (task 159, which added nothing to this crate: the API calls
+`ConnectionManager` and its status snapshots), and the sample losses are in that status as well as in the log.
 
 ## Layer and allowed dependencies
 
