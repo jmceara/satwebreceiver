@@ -19,6 +19,9 @@ bulletin triage; the first is 216 because 211 was already used, [ADR-019](../arc
 by decision of the project owner.
 Batches `L198`–`L209` were added by the image management plan revision (task 217, owner decision of
 2026-11-14) and are listed under "Additional batches". Batch `L210` (task 229) records a limit found by task 085.
+Batches `L212`–`L214` (tasks 232–234, simple reception setup,
+[ADR-023](../architecture/decisions/ADR-023-simple-and-advanced-configuration.md)) were added by decision of the
+project owner and run first in M2.
 
 Model categories: **E** economy, **I** intermediate, **A** advanced; each task names the Claude model
 and effort ([ADR-011](../architecture/decisions/ADR-011-claude-model-recommendation.md)).
@@ -111,7 +114,8 @@ playback · L056 Processing metrics.
 L057 Pipeline architecture · L058 Processing contracts · L059 Stage management · L060 Execution
 control · L061 Pipeline states · L062 Error management · L063 Metrics · L064 Management interface.
 **Additional batches:** L154 Plugin Manager · L155 Satellite Manager and profiles · L156 Dashboard processing
-block · L190 Pipeline instance editor (M1).
+block · L190 Pipeline instance editor (M1) · L212 Pipeline instances applied without restart · L213 Products
+directory option · L214 Simple reception setup (M2, ADR-023).
 **Outcome:** protocol-independent pipeline engine.
 
 ### Phase 8 — GOES-R HRIT · A · very high
