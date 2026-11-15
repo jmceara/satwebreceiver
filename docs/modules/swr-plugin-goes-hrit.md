@@ -95,6 +95,34 @@ profile's `blockSizeSamples` plus `BLOCK_MARGIN` (64); a longer unit is a data e
 a whole number of samples per symbol (it refuses to build otherwise). Output rates: the working rate after
 `goes-hrit.rate`, the symbol rate after `goes-hrit.timing`.
 
+**Cost and quality on a recorded reception (task 239).** `cargo bench -p swr-plugin-goes-hrit --features
+test-support --bench reception` with `SWR_IQ_FILE` naming a `cf32_le` recording at 3 MS/s (optional
+`SWR_IQ_SECONDS`, `SWR_IQ_BLOCK`, `SWR_SOFT_OUT`) runs the demodulator, frame synchronization and error
+correction over it and prints the cost per stage and the quality. Raspberry Pi 4 (Cortex-A72 at 1.8 GHz,
+Rust 1.100.0, 2026-11-15), 150 s of GOES-19 received on the owner's station (Airspy Mini, 450 002 944
+samples, not in the repository), ns per input sample and share of one core in real time:
+
+| Stage | After session 1 of task 239, units of 32 768 | Final, units of 4 096 |
+|---|---|---|
+| `goes-hrit.rate` | 26.1 | 22.5 |
+| `goes-hrit.agc` | 15.9 | 4.6 |
+| `goes-hrit.carrier` | 17.8 | 8.6 |
+| `goes-hrit.matched_filter` | 12.4 | 10.9 |
+| `goes-hrit.timing` | 24.6 | 13.3 |
+| `goes-hrit.soft_symbols` | 3.6 | 1.2 |
+| Demodulator | 105.3 (31.6 %) | 62.6 (18.8 %) |
+| Error correction | 64.2 (19.3 %) | 12.3 (3.7 %) |
+| Frames, valid | 8 486, 8 486 | 8 486, 8 486 |
+| Viterbi channel error rate | 1.8007 % | 1.8012 % |
+| Reed-Solomon symbols corrected | 24 | 25 |
+
+The gains: one loop update per group of samples in the gain control, the carrier loop, the timing loop
+and the soft quantizer ([swr-dsp](swr-dsp.md#demodulation)); units that fit the processor's cache
+([engine catalog](swr-pipeline.md#engine-catalog)); the vector Viterbi decoder
+([swr-decoder](swr-decoder.md#error-correction)). The quality is unchanged: the same frames, the error
+rate within 0.0005 percentage point. The live comparison with Goestools on the same station is in task
+239.
+
 **Loop defaults, chosen on the recordings.** With the timing loop at 0.005 rad/symbol and the carrier loop at
 0.008 rad/sample, the nominal recording showed 99 symbol slips in 60 s and the marginal one 273 in 20 s;
 0.002/0.008 removed every slip; 0.001/0.004 (Goestools' timing bandwidth) gave the highest agreement with
@@ -133,9 +161,9 @@ The contract consumed by tasks 079 and 080 (link kind `soft_symbols`, unit `Soft
 | Element | `i8`, one per channel symbol (a coded bit of the rate-1/2 code), in time order |
 | Value | `clip(round(Re y · 44 / L), −127, 127)`, `L` the mean `|Re y|` over about 4 096 symbols: mean magnitude 44 (goesrecv's own scale on the nominal recording: 44.4), −128 never produced |
 | Sign | the sign of the in-phase component. The 0°/180° ambiguity is not resolved here: which sign means bit 1 is decided by frame synchronization (task 079, HRIT-SYNC-03) |
-| Unit size | as produced from one input unit: at most `blockSizeSamples + 64` symbols, usually about half of an input unit at 2 samples per symbol; no frame alignment |
+| Unit size | gathered from the short units of the signal unit ([engine catalog](swr-pipeline.md#engine-catalog)) until another input of the same size would pass `blockSizeSamples + 64` symbols (the bound); written earlier at a discontinuity and at the end of the stream; no frame alignment |
 | Rate | `SampleUnit::rate` = 927 000 (nominal symbol rate) |
-| Header | `sequence` per stage from 0, `time` of the input unit, `discontinuity` carried from the input |
+| Header | `sequence` per stage from 0, `time` of the first input unit gathered, `discontinuity` carried from the input: on the unit that starts at the gap and, as the stage contract asks for the next output, on the unit gathered before it (a marker one unit early makes frame synchronization re-acquire once more) |
 
 ### Estimates
 

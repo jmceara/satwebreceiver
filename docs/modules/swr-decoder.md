@@ -85,7 +85,7 @@ reimplementation from the published algorithms, no third-party code and no new d
 
 | Item | Meaning |
 |---|---|
-| `viterbi::ViterbiDecoder::new(&code, max_bits)` | Soft-decision Viterbi decoder of a rate-`1/n` code, constraint length 2–10 (`MAX_CONSTRAINT`), blocks up to `max_bits` (≤ 2²⁰) input bits; all memory allocated here (one decision bit per state and bit) |
+| `viterbi::ViterbiDecoder::new(&code, max_bits)` | Soft-decision Viterbi decoder of a rate-`1/n` code, constraint length 2–10 (`MAX_CONSTRAINT`), blocks up to `max_bits` (≤ 2²⁰) input bits; all memory allocated here (one decision bit per state and bit). `ViterbiDecoder::reference` gives the plain `i32` form (the reference of the tests) |
 | `decode(symbols, start, end, out)` | Soft symbols (`i8`, a coded 1 is negative, 0 is an erasure) to packed bits, most significant first. `Boundary::Known(state)` or `Unknown` at each end; maximum likelihood over the whole block (one traceback from the end, no truncation depth). `ViterbiResult`: `bits`, `corrected_symbols` (hard decisions that differ from the re-encoded path: an **estimate** of the channel errors), `end_state` |
 | `randomizer::PnSequence::new(polynomial, initial, len)` | Pseudo-random sequence of `h(x)` (bit `e` = coefficient of `x^e`, degree 2–32, constant term required) from a non-zero register, `len` octets, most significant bit first; `apply(data)` XORs it from the first octet |
 | `reed_solomon::GaloisField::new(polynomial)` | GF(2^m), `m` 2–8, from a primitive polynomial (refused otherwise): `power`, `mul`, `div`, `trace` |
@@ -101,6 +101,17 @@ decoding → de-randomization → Reed-Solomon; the marker is not decoded. The f
 marker is known (the marker, NRZ-M encoded from state 0 for a differential link) and the decoder starts in that
 state; the end of the block is decoded with an unknown end state (no look-ahead into the next frame).
 
+**Vector form of the Viterbi decoder (task 239).** `src/acs.rs`. A rate-1/2 code whose two polynomials
+tap the newest and the oldest bit of the register (the CCSDS K = 7 code among them) has branch metrics
+`+m, −m, −m, +m` in every butterfly: the add-compare-select step is then the same operation on every
+state, on `i16` metrics, eight or sixteen states per vector. For 64 states one kernel runs the whole block
+with the metrics in registers (NEON on ARM64, SSE2 on `x86_64`, a portable version on other targets and as
+the reference of the tests); the metrics are renormalized every 16 steps, the decisions are packed one bit
+per state (one `u64` per step), the traceback has no branch and the correction count re-encodes the path
+64 bits at a time. Other codes use the `i32` form. The decisions are bit-identical to the `i32` form (tests
+on six codes, every boundary combination, worst-case metrics). `unsafe` only in the NEON and SSE2 kernels,
+each with its `SAFETY` comment. The SSE2 kernel was compiled for `x86_64` but not yet run on one.
+
 **Reed-Solomon decoding**: syndromes, Berlekamp-Massey, Chien search, Forney (with the first root `f`). A
 codeword is **uncorrectable** when the locator degree exceeds `(n − k)/2`, the roots are not that many distinct
 positions inside the codeword, an error value or the locator derivative is 0, or the corrected word does not have
@@ -115,9 +126,10 @@ bounded by construction; nothing panics (deterministic fuzzing in the tests and 
 Rust 1.99.1, 2026-11-13; rate 1/2 K = 7, RS(255,223)×4 dual basis, 16 384-symbol frames at 2.8 % channel
 symbol errors): Viterbi 964 µs per frame (58.8 ns per symbol, 18.3× real time at 927 000 symbols/s, 5.5 % of
 one core); the whole chain 1 045 µs per frame (16.9× real time, 5.9 % of one core). The butterfly form of the
-add-compare-select loop halved the first version's 1 841 µs. Not measured on ARM64: Raspberry Pi real time is
-verified in Phase 13 (tasks 127–129) and optimized in task 132, where the fallback of the component decision
-(libcorrect through a native library) is weighed if the Raspberry Pi 3 misses its budget.
+add-compare-select loop halved the first version's 1 841 µs. Raspberry Pi 4 (Cortex-A72 at 1.8 GHz,
+Rust 1.100.0, 2026-11-15, the same benchmark): Viterbi 2 879 µs per frame with the `i32` form (16.3 % of one
+core), **431 µs with the vector form (2.4 %)**; the whole chain 3 082 → 630 µs per frame. The Raspberry Pi 3
+is measured in Phase 13 (tasks 127–129).
 
 ## Transfer frames and virtual channels
 

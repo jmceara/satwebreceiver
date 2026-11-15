@@ -444,11 +444,11 @@ reimplemented from the published algorithms, no code ported.
 |---|---|
 | `LoopGains::new(bandwidth, damping)` | Second-order loop: proportional `4ζω/d`, integral `4ω²/d`, `d = 1 + 2ζω + ω²`, `ω` in radians per update |
 | `LockDetector::new(on, off)` | Decision with hysteresis over an indicator measured per window: `update(metric)`, `locked()`, `metric()`, `reset()` |
-| `Agc::new(fs, &AgcConfig)` | Level `L += a·(|x| − L)`, `a` from the attack or decay time constant by direction; gain `target/L` bounded to `[min_gain, max_gain]` (defaults: target 1.0, 10 ms and 10 ms, ±60 dB). `process`, `process_into`, `level()` (estimate), `gain()`, `reset()` |
-| `CostasLoop::new(fs, &CostasConfig)` | BPSK: `y = x·e^{−jφ}`, error `clip(Re y·Im y, ±1)`, `f ← clip(f + K_i·e, ±f_max)`, `φ ← φ + f + K_p·e`; while locked, updated once per group of 4 samples (below). `frequency_hz()`, `mean_frequency_hz()` (window mean), `phase()` (at the start of the current group), `lock_metric()` = `(ΣRe² − ΣIm²)/(ΣRe² + ΣIm²)` per window, `locked()`, `reset()` |
+| `Agc::new(fs, &AgcConfig)` | Level `L += a·(m − L)` once per group of 8 samples, `m` the mean magnitude of the group, `a` from the attack or decay time constant by direction; gain `target/L` bounded to `[min_gain, max_gain]`, the same for the 8 samples of the next group (defaults: target 1.0, 10 ms and 10 ms, ±60 dB). `process`, `process_into`, `level()` (estimate), `gain()`, `reset()` |
+| `CostasLoop::new(fs, &CostasConfig)` | BPSK: `y = x·e^{−jφ}`, error `clip(Re y·Im y, ±1)`, `f ← clip(f + K_i·e, ±f_max)`, `φ ← φ + f + K_p·e`; while locked, updated once per group of 8 samples (below). `frequency_hz()`, `mean_frequency_hz()` (window mean), `phase()` (at the start of the current group), `lock_metric()` = `(ΣRe² − ΣIm²)/(ΣRe² + ΣIm²)` per window, `locked()`, `reset()` |
 | `MmseInterpolator::new(taps, phases, band)` | Fractional delay: per phase `μ = p/phases`, the taps minimizing `∫_{−B}^{B}|H(f) − e^{−j2πf(d+μ)}|² df` (normal equations with `R(t) = 2B·sinc(2Bt)`, solved in double precision at construction); `d = taps/2 − 1`; `interpolate(window, μ)`, `phase_taps(μ)` |
-| `SymbolSync::new(&SymbolSyncConfig, max_block)` | Mueller & Müller on complex symbols, decisions `sgn Re + j·sgn Im`: `e = clip(Re[(y_k − y_{k−2})c*_{k−1} − (c_k − c_{k−2})y*_{k−1}], ±1)`; `ω` bounded to `ω₀(1 ± δ)`; position advanced by `ω + K_p·e`. `process(&in, &mut out) -> count`, `max_outputs(n)`, `samples_per_symbol()`, `rate_deviation()`, `lock_metric()` = `(mean|y|)²/mean|y|²` per window, `locked()`, `reset_history(full)`, `reset()` |
-| `SoftQuantizer::new(&SoftConfig)` | `s = clip(round(Re y · target / L), −127, 127)`, `L` the mean `|Re y|` (time constant in symbols); `process(&symbols, &mut i8)`, `level()` |
+| `SymbolSync::new(&SymbolSyncConfig, max_block)` | Mueller & Müller on complex symbols, decisions `sgn Re + j·sgn Im`: `e = clip(Re[(y_k − y_{k−2})c*_{k−1} − (c_k − c_{k−2})y*_{k−1}], ±1)`; `ω` bounded to `ω₀(1 ± δ)`; position advanced by `ω + K_p·e`; updated once per group of 4 symbols (below). `process(&in, &mut out) -> count`, `max_outputs(n)`, `samples_per_symbol()`, `rate_deviation()`, `lock_metric()` = `(mean|y|)²/mean|y|²` per window, `locked()`, `reset_history(full)`, `reset()` |
+| `SoftQuantizer::new(&SoftConfig)` | `s = clip(round(Re y · target / L), −127, 127)`, `L` the mean `|Re y|` (time constant in symbols), updated once per group of 8 symbols; `process(&symbols, &mut i8)`, `level()` |
 | `testing` (feature `test-support`) | Synthetic signals for tests only: seeded generator, continuous RRC pulse, BPSK with carrier, phase, timing and rate offsets at a stated `Es/N0`, `bpsk_ser` (theory), `compare_symbols` (alignment, ambiguity and error count) |
 
 Conventions:
@@ -459,11 +459,12 @@ Conventions:
   (counting allocator test).
 - **Carrier loop update in groups (task 239).** Per sample, the loop waits for the sine and cosine
   of the previous update: a chain of dependent operations that bounds it on any processor. While the
-  lock indicator reports lock, the loop is updated once per **group of 4 samples**: the samples of a
-  group are rotated by the phase predicted from the group start (`φ + k·f`, independent of each
-  other), then `f ← clip(f + K_i·Σe_k, ±f_max)` and `φ ← φ + 4f + K_p·Σe_k + K_i·Σ(4 − k)·e_k`, the
-  phase and frequency the per-sample loop reaches after the same errors; a correction acts up to 3
-  samples later. Until lock the group has one sample: with groups of 4 the pull-in at large offsets
+  lock indicator reports lock, the loop is updated once per **group of 8 samples** (`G = 8`): the
+  samples of a group are rotated by the phase predicted from the group start (`φ + k·f`, independent
+  of each other, one vector sine and cosine), then `f ← clip(f + K_i·Σe_k, ±f_max)` and
+  `φ ← φ + G·f + K_p·Σe_k + K_i·Σ(G − k)·e_k`, the phase and frequency the per-sample loop reaches
+  after the same errors; a correction acts up to 7 samples later. Until lock the group has one
+  sample: with groups of 4 the pull-in at large offsets
   failed (−100 kHz at 1.854 MS/s settled on a false frequency, −25.6 kHz), the per-sample loop
   acquires it. The group size is decided at the group start and the group position is kept across
   calls (bit-identical for any split). **Credit:** updating the Costas loop once per four samples is
@@ -471,6 +472,17 @@ Conventions:
   BSD-2-Clause, studied, no code copied); the error weighting that keeps the per-sample loop's
   update and the per-sample loop before lock are this project's. The sine and cosine come from
   `simd::sin_cos` (polynomial, error below 10⁻⁶, no branch).
+- **Group updates of the other loops (task 239).** The gain control (8 samples), the symbol timing
+  loop (4 symbols: the symbols of a group are interpolated at the positions predicted from the group
+  start, `μ + k·ω`, then `ω ← clip(ω + K_i·Σe_k, ω₀(1 ± δ))` and the position advances by
+  `G·ω + K_p·Σe_k + K_i·Σ(G − k)·e_k`) and the soft quantizer (8 symbols) follow the same rule: the
+  division, the square root and the loop update happen once per group, the samples of a group are
+  independent and computed with vector instructions ([SIMD kernels](#simd-kernels)). The time
+  constants are thousands of samples, so a correction that acts a few samples later changes nothing
+  measurable (figures on a recorded reception: [swr-plugin-goes-hrit](swr-plugin-goes-hrit.md#demodulator)).
+  Groups are counted from the stream start and a partial group waits for the next call: the output
+  is bit-identical for any split. The timing loop holds back at most 3 symbols at the end of a
+  stream.
 - **Acquisition of the carrier loop** (synthetic BPSK at 2 samples per symbol, 1.854 MS/s, Es/N0 10 dB,
   bandwidth 0.004 rad/sample, damping 0.707): within 1 % + 500 Hz of the offset after at most 10 000 samples
   for 0 and 2 kHz, 40 000 for 20 kHz, 250 000 (0.13 s) for 50 kHz, 1 000 000 (0.54 s) for 100 kHz; the time
@@ -513,7 +525,14 @@ portable scalar version (the reference of the tests and the fallback on other ta
 | `fir_real_split(taps, re, im, out)` | FIR with real taps over a block: eight consecutive outputs at a time, taps four at a time with lane-indexed multiply-adds (NEON); the outputs outside a block of eight in the same order of additions |
 | `dot_real_complex(taps, window)` | One output from interleaved samples (`Cf32`): the 8-tap interpolator of the symbol timing loop |
 | `sin_cos(x)` | Polynomial sine and cosine (reduction to ±π/4, degree 7 and 8, sign and swap by bit operations): the carrier loop |
+| `gain_group(x, gain, y)` | Eight samples multiplied by one gain, their magnitudes returned: the gain control |
+| `rotate_group(…)`, `rotation_sums(…)` | Eight samples rotated by eight predicted phases (vector `sin_cos`), the loop errors and the lock sums: the carrier loop while locked |
+| `dot_paired(paired, window)`, `timing_errors(y)` | The interpolator on interleaved samples with the taps stored twice (no shuffle), the four timing errors of a group: the symbol timing loop |
+| `soft_group(y, scale, out)` | Eight symbols scaled, rounded and saturated to `i8`: the soft quantizer |
 
+- **Group kernels:** NEON on ARM64; the other targets run the scalar versions, which give the same
+  bits (`fused` is a fused multiply-add on both, the sums are taken in the same order; tests
+  `the_*_bit_for_bit`). SSE2 versions are left to task 132.
 - **Targets:** NEON on ARM64 and SSE2 on `x86_64` are part of the base architectures (every
   Raspberry Pi 3/4/5 with a 64-bit system, every 64-bit Windows or Linux computer): used without
   run-time detection. Other targets use the scalar version. AVX2/FMA with run-time detection on
@@ -547,8 +566,10 @@ per input sample:
 
 The gain of the resampler comes from the design (`transition_aliasing`: 31 instead of 61 taps per
 branch; rational 309/500: one branch per output instead of two) and from the loop and bank order;
-the matched filter from the eight-output kernel; the carrier loop from the groups. The symbol timing
-loop and the gain control are bound by their recursions (left to task 132).
+the matched filter from the eight-output kernel; the carrier loop from the groups. The table is the
+state after the first session of task 239; the group updates of the gain control, the timing loop and
+the soft quantizer came after it and are measured on a recorded reception, with units that fit the
+cache: [swr-plugin-goes-hrit](swr-plugin-goes-hrit.md#demodulator).
 
 ## IQ recording
 

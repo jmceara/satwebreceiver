@@ -93,6 +93,14 @@ without signal processing of their own; all buffers sized from `blockSizeSamples
 | `engine.lowpass` | `lowpass` design + `Fir` (task 062) | `complex` → `complex` | `passband_hz` (default 400 kHz), `transition_hz` (default 100 kHz), `attenuation_db` 21 to 150 (default 60) |
 | `engine.resample` | `RationalResampler` (task 063) | `complex` → `complex` | `interpolation`, `decimation` 1 to 256 (default 1), `attenuation_db` (default 60); output rate × L/M |
 
+**Pieces (task 239).** `engine.convert` writes an IQ block as units of 4 096 samples (longer when a
+block would give more than 256 of them): it answers `OutputFull` after each one, the engine passes the
+unit through the following stages and calls again with the same block. The buffers of every stage of
+the execution unit then stay in the processor's cache (Raspberry Pi 4: about 15 ns per input sample less
+than with 32 768-sample units). The block counts as one input unit; its discontinuity marker goes on the
+first piece; every piece carries the time of the block. A stage that needs large units on a link gathers
+them (the soft-symbols stage of [swr-plugin-goes-hrit](swr-plugin-goes-hrit.md#soft-symbol-units)).
+
 A discontinuity resets the filter and resampler history and is passed to the DC blocker; the stage then
 marks its next output. A unit the block cannot take (too long, wrong kind) is a data error.
 
