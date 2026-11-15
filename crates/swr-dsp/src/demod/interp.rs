@@ -30,6 +30,9 @@ pub struct MmseInterpolator {
     taps: usize,
     phases: usize,
     table: Vec<f32>,
+    /// The table with every tap twice (`h0 h0 h1 h1 …`): the layout of interleaved complex
+    /// samples (`re0 im0 re1 im1 …`), so that a window and its taps multiply element by element.
+    paired: Vec<f32>,
 }
 
 fn sinc(x: f64) -> f64 {
@@ -114,10 +117,12 @@ impl MmseInterpolator {
             #[allow(clippy::cast_possible_truncation)]
             table.extend(b.iter().map(|&h| h as f32));
         }
+        let paired = table.iter().flat_map(|&h| [h, h]).collect();
         Ok(Self {
             taps,
             phases,
             table,
+            paired,
         })
     }
 
@@ -152,9 +157,17 @@ impl MmseInterpolator {
     }
 
     /// The signal at `delay() + mu` estimated from `window` (exactly [`MmseInterpolator::taps`]
-    /// samples; a shorter window uses only its first samples).
+    /// samples; a shorter window uses only its first whole pairs of samples).
+    #[inline]
     #[must_use]
     pub fn interpolate(&self, window: &[Cf32], mu: f64) -> Cf32 {
-        crate::simd::dot_real_complex(self.phase_taps(mu), window)
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            clippy::cast_precision_loss
+        )]
+        let p = (mu.clamp(0.0, 1.0) * self.phases as f64).round() as usize;
+        let taps = &self.paired[2 * p * self.taps..2 * (p + 1) * self.taps];
+        crate::simd::dot_paired(taps, window)
     }
 }

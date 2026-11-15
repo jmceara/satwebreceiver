@@ -42,5 +42,10 @@ name = "demodulator"
 harness = false
 required-features = ["test-support"]
 
+[[bench]]
+name = "reception"
+harness = false
+required-features = ["test-support"]
+
 [lints]
 workspace = true

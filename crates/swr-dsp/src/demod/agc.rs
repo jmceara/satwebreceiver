@@ -2,12 +2,21 @@
 
 //! Automatic gain control: the output mean magnitude follows a target.
 //!
-//! A level estimate `L` tracks the input magnitude `|x|` with a first-order recursion whose rate
-//! depends on the direction: `L += a·(|x| − L)` with `a` the attack coefficient when `|x| > L` and
-//! the decay coefficient otherwise (`a = 1 − e^{−1/(τ·fs)}`). The gain is `target / L`, bounded to
-//! `[min_gain, max_gain]`, and is applied to the sample that updated it. With equal attack and decay
-//! the estimate is the mean magnitude; the bounds on the two time constants are the bounds on how
-//! fast the gain may change.
+//! The samples are taken in groups of [`GROUP`], counted from the start of the stream. A level
+//! estimate `L` tracks the mean magnitude `m` of each group with a first-order recursion whose rate
+//! depends on the direction: `L += a·(m − L)` with `a` the attack coefficient when `m > L` and the
+//! decay coefficient otherwise (`a = 1 − e^{−G/(τ·fs)}` for groups of `G` samples). The gain is
+//! `target / L`, bounded to `[min_gain, max_gain]`; the gain of a group is the one the groups
+//! before it gave (the first sample of a stream seeds the level). With equal attack and decay the
+//! estimate is the mean magnitude; the bounds on the two time constants are the bounds on how fast
+//! the gain may change.
+//!
+//! One gain per group (task 239) instead of one per sample: a group is eight independent
+//! multiplications and magnitudes, computed with vector instructions ([`crate::simd`]), and the
+//! division happens once per group. With time constants of thousands of samples the gain is the
+//! same to within its own ripple. The position in the group is kept across calls and the
+//! magnitudes of a group are always summed in the same order: the output does not depend on how
+//! the stream is split into blocks.
 
 use swr_core::Cf32;
 
@@ -42,6 +51,9 @@ impl Default for AgcConfig {
     }
 }
 
+/// Samples per gain update.
+pub const GROUP: usize = crate::simd::GROUP;
+
 /// Automatic gain control on complex samples.
 #[derive(Clone, Debug)]
 pub struct Agc {
@@ -50,15 +62,27 @@ pub struct Agc {
     decay: f32,
     level: f32,
     primed: bool,
+    /// Gain of the current group.
+    gain: f32,
+    /// Position in the current group.
+    index: usize,
+    /// Magnitudes of the samples of the current group so far.
+    magnitudes: [f32; GROUP],
 }
 
+/// Coefficient of the level recursion for one group of [`GROUP`] samples.
 fn coefficient(sample_rate: f64, time_constant_s: f64) -> Option<f32> {
     let samples = time_constant_s * sample_rate;
     if !(time_constant_s.is_finite() && samples >= 1.0 && samples.is_finite()) {
         return None;
     }
-    #[allow(clippy::cast_possible_truncation)]
-    Some((1.0 - (-1.0 / samples).exp()) as f32)
+    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+    Some((1.0 - (-(GROUP as f64) / samples).exp()) as f32)
+}
+
+#[inline]
+fn magnitude(x: Cf32) -> f32 {
+    (x.re * x.re + x.im * x.im).sqrt()
 }
 
 impl Agc {
@@ -90,38 +114,89 @@ impl Agc {
             decay,
             level: 0.0,
             primed: false,
+            gain: config.max_gain,
+            index: 0,
+            magnitudes: [0.0; GROUP],
         })
+    }
+
+    /// The gain for the level as it stands.
+    #[inline]
+    fn gain_of(&self, level: f32) -> f32 {
+        if level > 0.0 {
+            (self.config.target / level).clamp(self.config.min_gain, self.config.max_gain)
+        } else {
+            self.config.max_gain
+        }
+    }
+
+    /// The first sample of a stream seeds the level.
+    #[inline]
+    fn prime(&mut self, first: Cf32) {
+        if !self.primed {
+            self.level = magnitude(first);
+            self.gain = self.gain_of(self.level);
+            self.primed = true;
+        }
+    }
+
+    /// Ends a group: the level follows its mean magnitude, and the gain of the next group
+    /// follows the level. The magnitudes are summed in a fixed order.
+    #[inline]
+    fn update(&mut self, m: &[f32; GROUP]) {
+        #[allow(clippy::cast_precision_loss)]
+        let mean = crate::simd::group_sum(m) * (1.0 / GROUP as f32);
+        let rate = if mean > self.level {
+            self.attack
+        } else {
+            self.decay
+        };
+        self.level += rate * (mean - self.level);
+        self.gain = self.gain_of(self.level);
+    }
+
+    /// One sample of a group taken in pieces.
+    #[inline]
+    fn one(&mut self, x: Cf32) -> Cf32 {
+        self.prime(x);
+        self.magnitudes[self.index] = magnitude(x);
+        let y = Cf32::new(x.re * self.gain, x.im * self.gain);
+        self.index += 1;
+        if self.index == GROUP {
+            let magnitudes = self.magnitudes;
+            self.update(&magnitudes);
+            self.index = 0;
+        }
+        y
+    }
+
+    /// A whole group: eight independent samples ([`crate::simd::gain_group`]), then one update.
+    #[inline]
+    fn group(&mut self, x: &[Cf32; GROUP], y: &mut [Cf32; GROUP]) {
+        self.prime(x[0]);
+        let magnitudes = crate::simd::gain_group(x, self.gain, y);
+        self.update(&magnitudes);
     }
 
     /// Applies the gain in place.
     pub fn process(&mut self, samples: &mut [Cf32]) {
-        let AgcConfig {
-            target,
-            min_gain,
-            max_gain,
-            ..
-        } = self.config;
-        let (attack, decay) = (self.attack, self.decay);
-        let mut level = self.level;
-        if !self.primed
-            && let Some(first) = samples.first()
-        {
-            level = (first.re * first.re + first.im * first.im).sqrt();
-            self.primed = true;
+        let head = if self.index == 0 {
+            0
+        } else {
+            (GROUP - self.index).min(samples.len())
+        };
+        let (head, rest) = samples.split_at_mut(head);
+        for x in head {
+            *x = self.one(*x);
         }
-        for x in samples.iter_mut() {
-            let magnitude = (x.re * x.re + x.im * x.im).sqrt();
-            let rate = if magnitude > level { attack } else { decay };
-            level += rate * (magnitude - level);
-            let gain = if level > 0.0 {
-                (target / level).clamp(min_gain, max_gain)
-            } else {
-                max_gain
-            };
-            x.re *= gain;
-            x.im *= gain;
+        let (groups, tail) = rest.as_chunks_mut::<GROUP>();
+        for group in groups {
+            let x = *group;
+            self.group(&x, group);
         }
-        self.level = level;
+        for x in tail {
+            *x = self.one(*x);
+        }
     }
 
     /// Applies the gain from `input` into `output`, which must be at least as long.
@@ -136,9 +211,24 @@ impl Agc {
                 available: output.len(),
             });
         }
-        let out = &mut output[..input.len()];
-        out.copy_from_slice(input);
-        self.process(out);
+        let head = if self.index == 0 {
+            0
+        } else {
+            (GROUP - self.index).min(input.len())
+        };
+        let (input_head, input_rest) = input.split_at(head);
+        let (output_head, output_rest) = output[..input.len()].split_at_mut(head);
+        for (x, y) in input_head.iter().zip(output_head) {
+            *y = self.one(*x);
+        }
+        let (groups, tail) = input_rest.as_chunks::<GROUP>();
+        let (output_groups, output_tail) = output_rest.as_chunks_mut::<GROUP>();
+        for (x, y) in groups.iter().zip(output_groups) {
+            self.group(x, y);
+        }
+        for (x, y) in tail.iter().zip(output_tail) {
+            *y = self.one(*x);
+        }
         Ok(())
     }
 
@@ -149,19 +239,22 @@ impl Agc {
         self.level
     }
 
-    /// The gain applied to the last sample (linear).
+    /// The gain of the current group (linear).
     #[must_use]
     pub fn gain(&self) -> f32 {
-        if self.level > 0.0 {
-            (self.config.target / self.level).clamp(self.config.min_gain, self.config.max_gain)
+        if self.primed {
+            self.gain
         } else {
             self.config.max_gain
         }
     }
 
-    /// Forgets the level; the next sample seeds it.
+    /// Forgets the level; the next sample seeds it and starts a group.
     pub fn reset(&mut self) {
         self.level = 0.0;
         self.primed = false;
+        self.gain = self.config.max_gain;
+        self.index = 0;
+        self.magnitudes = [0.0; GROUP];
     }
 }

@@ -3,20 +3,26 @@
 //! Symbol timing recovery: Mueller & Müller timing error detector on complex symbols with a
 //! fractional interpolator ([`MmseInterpolator`]) and a second-order loop.
 //!
-//! The loop keeps the position of the next symbol as an integer sample index and a fraction `μ`;
-//! each iteration interpolates the symbol `y_k` there, then computes the error from the last three
-//! symbols and their decisions `c = sgn(Re) + j·sgn(Im)`:
-//! `e = clip(Re[(y_k − y_{k−2})·c*_{k−1} − (c_k − c_{k−2})·y*_{k−1}], −1, 1)`. The samples per
-//! symbol `ω` is updated `ω ← clip(ω + K_i·e, ω₀(1 ± δ))` and the position advances by
-//! `ω + K_p·e`, with `e` the error of the **previous** symbol (task 239: one symbol of loop delay,
-//! negligible at the loop bandwidths used, lets the interpolation of a symbol overlap the error of
-//! the one before instead of waiting for it) (M. Mueller, H. Müller, *Timing Recovery in Digital Synchronous Data Receivers*,
-//! IEEE Trans. Commun. 24(5), 1976; the complex form with decisions on both axes is insensitive to
-//! a residual carrier phase).
+//! The loop keeps the position of the next symbol as an integer sample index and a fraction `μ`,
+//! and the samples per symbol `ω`. The symbols are taken in groups of [`GROUP`] (task 239): the
+//! symbols of a group are interpolated at the positions predicted from the group start,
+//! `μ + k·ω`, so they do not wait for each other; the error of each is computed from the last
+//! three symbols and their decisions `c = sgn(Re) + j·sgn(Im)`:
+//! `e = clip(Re[(y_k − y_{k−2})·c*_{k−1} − (c_k − c_{k−2})·y*_{k−1}], −1, 1)`; after the group,
+//! `ω ← clip(ω + K_i·Σe_k, ω₀(1 ± δ))` and the position advances by
+//! `G·ω + K_p·Σe_k + K_i·Σ(G − k)·e_k`, where the per-symbol loop arrives after the same errors.
+//! A correction acts up to `G − 1` symbols later, negligible at the loop bandwidths used (a time
+//! constant of hundreds of symbols) (M. Mueller, H. Müller, *Timing Recovery in Digital
+//! Synchronous Data Receivers*, IEEE Trans. Commun. 24(5), 1976; the complex form with decisions
+//! on both axes is insensitive to a residual carrier phase).
 //!
-//! Lock indicator over windows of `lock_window` symbols: `(mean |y|)² / mean |y|²`: 1 for symbols
-//! of constant magnitude, `π/4 ≈ 0.785` for complex Gaussian noise; it does not depend on the
-//! carrier phase.
+//! A group is processed only when the samples of its last symbol are there; the samples of an
+//! unfinished group wait for the next call, so the output does not depend on how the stream is
+//! split into blocks (at most `GROUP − 1` symbols are held back at the end of a stream).
+//!
+//! Lock indicator over windows of at least `lock_window` symbols (a window ends with the group
+//! that completes it): `(mean |y|)² / mean |y|²`: 1 for symbols of constant magnitude,
+//! `π/4 ≈ 0.785` for complex Gaussian noise; it does not depend on the carrier phase.
 
 use swr_core::Cf32;
 
@@ -48,6 +54,9 @@ pub struct SymbolSyncConfig {
     pub lock_off: f32,
 }
 
+/// Symbols per loop update.
+pub const GROUP: usize = 4;
+
 /// Mueller & Müller symbol synchronizer.
 #[derive(Clone, Debug)]
 pub struct SymbolSync {
@@ -56,27 +65,20 @@ pub struct SymbolSync {
     pending: usize,
     skip: usize,
     max_block: usize,
+    /// Most samples kept from one piece to the next (an unfinished group).
+    hold: usize,
     gains: (f64, f64),
     omega_nominal: f64,
     omega_limit: f64,
     omega: f64,
     mu: f64,
-    /// Error of the last symbol, applied at the next one (one symbol of loop delay).
-    delayed_error: f64,
-    symbols: [Cf32; 3],
-    decisions: [Cf32; 3],
+    /// The last two symbols of the previous group, newest first.
+    symbols: [Cf32; 2],
     lock_window: usize,
     window_count: usize,
     window_abs: f64,
     window_power: f64,
     lock: LockDetector,
-}
-
-fn decision(y: Cf32) -> Cf32 {
-    Cf32::new(
-        if y.re >= 0.0 { 1.0 } else { -1.0 },
-        if y.im >= 0.0 { 1.0 } else { -1.0 },
-    )
 }
 
 impl SymbolSync {
@@ -114,20 +116,24 @@ impl SymbolSync {
             config.interpolator_bandwidth,
         )?;
         let lock = LockDetector::new(config.lock_on, config.lock_off)?;
+        // An unfinished group keeps the samples from its first symbol to the window of its last.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let hold = (GROUP as f64 * sps * (1.0 + config.max_deviation)).ceil() as usize
+            + interpolator.taps()
+            + 2;
         Ok(Self {
-            buffer: vec![Cf32::default(); max_block + interpolator.taps()],
+            buffer: vec![Cf32::default(); max_block + hold],
             interpolator,
             pending: 0,
             skip: 0,
             max_block,
+            hold,
             gains: (gains.proportional, gains.integral),
             omega_nominal: sps,
             omega_limit: sps * config.max_deviation,
             omega: sps,
             mu: 0.0,
-            delayed_error: 0.0,
-            symbols: [Cf32::default(); 3],
-            decisions: [Cf32::default(); 3],
+            symbols: [Cf32::default(); 2],
             lock_window: config.lock_window,
             window_count: 0,
             window_abs: 0.0,
@@ -140,15 +146,16 @@ impl SymbolSync {
     #[must_use]
     pub fn max_outputs(&self, input_len: usize) -> usize {
         let pieces = input_len.div_ceil(self.max_block).max(1);
-        let smallest_step = (self.omega_nominal - self.omega_limit - self.gains.0).max(1.0);
+        let (kp, ki) = self.gains;
+        // The smallest advance per symbol: every error at its bound.
+        let smallest_step = (self.omega_nominal - self.omega_limit - kp - 3.0 * ki).max(1.0);
         #[allow(
             clippy::cast_precision_loss,
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss
         )]
-        let per_samples = ((input_len + pieces * self.interpolator.taps()) as f64 / smallest_step)
-            .ceil() as usize;
-        per_samples + pieces
+        let per_samples = ((input_len + pieces * self.hold) as f64 / smallest_step).ceil() as usize;
+        per_samples + pieces * GROUP
     }
 
     /// Recovers the symbols of `input` into `output`; returns how many were written. Allocates
@@ -187,48 +194,69 @@ impl SymbolSync {
         let low = self.omega_nominal - self.omega_limit;
         let high = self.omega_nominal + self.omega_limit;
         // The loop state in locals for the duration of the piece (kept in registers).
-        let (mut omega, mut mu, mut delayed) = (self.omega, self.mu, self.delayed_error);
-        let (mut symbols, mut decisions) = (self.symbols, self.decisions);
+        let (mut omega, mut mu) = (self.omega, self.mu);
+        let [mut previous, mut before] = self.symbols;
         let (mut window_abs, mut window_power, mut window_count) =
             (self.window_abs, self.window_power, self.window_count);
         let (interpolator, buffer, lock_window) =
             (&self.interpolator, &self.buffer, self.lock_window);
         let mut index = 0usize;
         let mut written = 0usize;
-        while index + taps <= total {
-            let symbol = interpolator.interpolate(&buffer[index..index + taps], mu);
-            let [previous, before, _] = symbols;
-            let [previous_decision, before_decision, _] = decisions;
-            let current_decision = decision(symbol);
-            // Re[(y_k − y_{k−2})·conj(c_{k−1})] − Re[(c_k − c_{k−2})·conj(y_{k−1})]
-            let symbols_term = (symbol.re - before.re) * previous_decision.re
-                + (symbol.im - before.im) * previous_decision.im;
-            let decisions_term = (current_decision.re - before_decision.re) * previous.re
-                + (current_decision.im - before_decision.im) * previous.im;
-            let error = f64::from(symbols_term - decisions_term).clamp(-1.0, 1.0);
-            symbols = [symbol, previous, before];
-            decisions = [current_decision, previous_decision, before_decision];
-            // The error of the previous symbol moves the loop (one symbol of loop delay): the
-            // position of the next symbol does not wait for this symbol's error, so the
-            // interpolation of one symbol and the error of the other overlap.
-            omega = (omega + ki * delayed).clamp(low, high);
-            mu += omega + kp * delayed;
-            delayed = error;
-            let step = mu.floor().max(0.0);
+        loop {
+            // The positions of the symbols of the group, predicted from its start.
+            let mut offsets = [0usize; GROUP];
+            let mut fractions = [0.0f64; GROUP];
+            for k in 0..GROUP {
+                #[allow(clippy::cast_precision_loss)]
+                let position = mu + k as f64 * omega;
+                let whole = position.floor();
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                {
+                    offsets[k] = whole as usize;
+                }
+                fractions[k] = position - whole;
+            }
+            if index + offsets[GROUP - 1] + taps > total {
+                break;
+            }
+            // y[0], y[1]: the last two symbols of the group before; y[2..]: this group.
+            let mut y = [
+                before,
+                previous,
+                Cf32::default(),
+                Cf32::default(),
+                Cf32::default(),
+                Cf32::default(),
+            ];
+            debug_assert_eq!(y.len(), GROUP + 2);
+            for k in 0..GROUP {
+                let start = index + offsets[k];
+                y[k + 2] = interpolator.interpolate(&buffer[start..start + taps], fractions[k]);
+            }
+            let (errors, magnitudes, powers) = crate::simd::timing_errors(&y);
+            output[written..written + GROUP].copy_from_slice(&y[2..]);
+            written += GROUP;
+            (before, previous) = (y[GROUP], y[GROUP + 1]);
+            // The loop after the group: where the per-symbol loop arrives after the same errors.
+            let sum = f64::from((errors[0] + errors[1]) + (errors[2] + errors[3]));
+            let weighted =
+                f64::from((4.0 * errors[0] + 3.0 * errors[1]) + (2.0 * errors[2] + errors[3]));
+            #[allow(clippy::cast_precision_loss)]
+            let advance = (GROUP as f64 * omega + kp * sum + ki * weighted).max(1.0);
+            omega = (omega + ki * sum).clamp(low, high);
+            mu += advance;
+            let step = mu.floor();
             mu -= step;
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             {
                 index += step as usize;
             }
-            output[written] = symbol;
-            written += 1;
-            let magnitude = f64::from((symbol.re * symbol.re + symbol.im * symbol.im).sqrt());
-            window_abs += magnitude;
-            window_power += magnitude * magnitude;
-            window_count += 1;
-            if window_count == lock_window {
+            window_abs += f64::from(magnitudes);
+            window_power += f64::from(powers);
+            window_count += GROUP;
+            if window_count >= lock_window {
                 #[allow(clippy::cast_precision_loss)]
-                let n = lock_window as f64;
+                let n = window_count as f64;
                 let metric = if window_power > 0.0 {
                     (window_abs / n).powi(2) / (window_power / n)
                 } else {
@@ -241,12 +269,12 @@ impl SymbolSync {
                 window_power = 0.0;
             }
         }
-        (self.omega, self.mu, self.delayed_error) = (omega, mu, delayed);
-        (self.symbols, self.decisions) = (symbols, decisions);
+        (self.omega, self.mu) = (omega, mu);
+        self.symbols = [previous, before];
         (self.window_abs, self.window_power, self.window_count) =
             (window_abs, window_power, window_count);
-        // The samples not yet consumed (fewer than `taps`) stay for the next piece; when the last
-        // step went past the end, the samples it jumped over are dropped from the next piece.
+        // The samples from the start of the unfinished group stay for the next piece; when the
+        // last step went past the end, the samples it jumped over are dropped from the next piece.
         let keep_from = index.min(total);
         self.buffer.copy_within(keep_from..total, 0);
         self.pending = total - keep_from;
@@ -284,9 +312,7 @@ impl SymbolSync {
         self.pending = 0;
         self.skip = 0;
         self.mu = 0.0;
-        self.delayed_error = 0.0;
-        self.symbols = [Cf32::default(); 3];
-        self.decisions = [Cf32::default(); 3];
+        self.symbols = [Cf32::default(); 2];
         self.window_count = 0;
         self.window_abs = 0.0;
         self.window_power = 0.0;

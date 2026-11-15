@@ -10,19 +10,22 @@
 //! offset; `f_max` bounds the acquisition range.
 //!
 //! **Update in groups of [`GROUP`] samples while locked** (an idea of an existing open-source
-//! receiver, credited in `docs/modules/swr-dsp.md#demodulation`; own formulation): the samples of a group are rotated by the phase predicted from the group start,
-//! `φ_k = φ + k·f`, so their sine and cosine do not wait for each other (the per-sample loop is
-//! bound by that latency); after the group, `f ← clip(f + K_i·Σe_k, ±f_max)` and
+//! receiver, credited in `docs/modules/swr-dsp.md#demodulation`; own formulation): the samples of a
+//! group are rotated by the phase predicted from the group start, `φ_k = φ + k·f`, so their sines
+//! and cosines do not wait for each other and are computed together ([`crate::simd`]); after
+//! the group, `f ← clip(f + K_i·Σe_k, ±f_max)` and
 //! `φ ← φ + G·f + K_p·Σe_k + K_i·Σ(G − k)·e_k`, the phase and frequency the per-sample loop reaches
-//! after the same errors. A correction acts up to `G − 1` samples later: negligible while tracking,
-//! but during acquisition at large offsets (a beat of a few samples per cycle) it weakens the
-//! pull-in, so the group has one sample (the per-sample loop) until the lock indicator reports
-//! lock. The size of each group is decided at its start and the position in it is kept across
-//! calls: the output does not depend on how the stream is split into blocks.
+//! after the same errors. A correction acts up to `G − 1` samples later: negligible while tracking
+//! (the loop's time constant is hundreds of samples), but during acquisition at large offsets (a
+//! beat of a few samples per cycle) it weakens the pull-in, so the group has one sample (the
+//! per-sample loop) until the lock indicator reports lock. The size of each group is decided at
+//! its start and the position in it is kept across calls; the sums of a group are taken in a fixed
+//! order: the output does not depend on how the stream is split into blocks.
 //!
 //! The loop frequency is also averaged over each window ([`CostasLoop::mean_frequency_hz`]).
 //!
-//! Lock indicator, measured over windows of `lock_window` samples:
+//! Lock indicator, measured over windows of at least `lock_window` samples (a window ends with
+//! the group that completes it):
 //! `(Σ Re² − Σ Im²) / (Σ Re² + Σ Im²)`: near 1 when the energy lies on the real axis (locked,
 //! high signal-to-noise ratio), near 0 for noise or a carrier that still rotates.
 
@@ -34,34 +37,7 @@ use super::{LockDetector, LoopGains, invalid};
 use crate::error::DspError;
 
 /// Samples per loop update while locked.
-pub const GROUP: usize = 4;
-
-/// The loop state inside [`CostasLoop::process`].
-struct GroupState {
-    /// Phase at the start of the group.
-    phase: f32,
-    /// Frequency during the group.
-    frequency: f32,
-    /// Position in the group.
-    index: usize,
-    /// Size of the group (1 or [`GROUP`]).
-    size: usize,
-    /// Phase errors of the group so far.
-    errors: [f32; GROUP],
-}
-
-impl GroupState {
-    /// Rotates `x` (position `k` in the group) by the predicted phase `φ + k·f` and records its
-    /// phase error.
-    #[inline]
-    fn rotate(&mut self, x: Cf32, k: usize) -> Cf32 {
-        #[allow(clippy::cast_precision_loss)]
-        let (sin, cos) = crate::simd::sin_cos(self.phase + k as f32 * self.frequency);
-        let y = Cf32::new(x.re * cos + x.im * sin, x.im * cos - x.re * sin);
-        self.errors[k] = (y.re * y.im).clamp(-1.0, 1.0);
-        y
-    }
-}
+pub const GROUP: usize = crate::simd::GROUP;
 
 /// Configuration of a [`CostasLoop`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -96,6 +72,9 @@ pub struct CostasLoop {
     group_size: usize,
     /// Phase errors of the current group so far (zero beyond its position).
     group_errors: [f32; GROUP],
+    /// Squares of the in-phase and quadrature components of the current group so far.
+    group_i: [f32; GROUP],
+    group_q: [f32; GROUP],
     lock_window: usize,
     window_count: usize,
     window_i: f32,
@@ -139,6 +118,8 @@ impl CostasLoop {
             group_index: 0,
             group_size: 1,
             group_errors: [0.0; GROUP],
+            group_i: [0.0; GROUP],
+            group_q: [0.0; GROUP],
             lock_window: config.lock_window,
             window_count: 0,
             window_i: 0.0,
@@ -149,113 +130,103 @@ impl CostasLoop {
         })
     }
 
-    /// Removes the carrier in place.
-    pub fn process(&mut self, samples: &mut [Cf32]) {
-        let mut state = GroupState {
-            phase: self.phase,
-            frequency: self.frequency,
-            index: self.group_index,
-            size: self.group_size,
-            errors: self.group_errors,
-        };
-        let mut locked = self.lock.locked();
-        let n = samples.len();
-        let mut i = 0;
-        while i < n {
-            if state.index == 0 && locked && n - i >= GROUP {
-                // A whole group: four independent rotations, then one update.
-                state.size = GROUP;
-                let before = state.frequency;
-                let mut group = [Cf32::default(); GROUP];
-                for (k, (x, y)) in samples[i..i + GROUP].iter().zip(&mut group).enumerate() {
-                    *y = state.rotate(*x, k);
-                }
-                self.update(&mut state);
-                for (k, (x, y)) in samples[i..i + GROUP].iter_mut().zip(group).enumerate() {
-                    *x = y;
-                    // The per-sample bookkeeping sees the group's frequency until its last sample.
-                    let frequency = if k + 1 == GROUP {
-                        state.frequency
-                    } else {
-                        before
-                    };
-                    if self.account(y, frequency) {
-                        locked = self.lock.locked();
-                    }
-                }
-                i += GROUP;
-                continue;
-            }
-            if state.index == 0 {
-                state.size = if locked { GROUP } else { 1 };
-            }
-            let y = state.rotate(samples[i], state.index);
-            state.index += 1;
-            if state.index == state.size {
-                self.update(&mut state);
-            }
-            samples[i] = y;
-            if self.account(y, state.frequency) {
-                locked = self.lock.locked();
-            }
-            i += 1;
-        }
-        self.phase = state.phase;
-        self.frequency = state.frequency;
-        self.group_index = state.index;
-        self.group_size = state.size;
-        self.group_errors = state.errors;
-    }
-
-    /// Ends a group: the loop update from its errors (summed in a fixed order whatever the size).
+    /// The loop update after a group of `size` samples with phase errors `sum` (their sum) and
+    /// `weighted` (`Σ (size − k)·e_k`), then the lock and frequency bookkeeping of the group
+    /// (`energy_i`, `energy_q`: the sums of the squared components).
     #[inline]
-    fn update(&self, state: &mut GroupState) {
+    fn close(&mut self, size: usize, sums: (f32, f32), energy: (f32, f32)) {
         let (kp, ki) = self.gains;
         let max = self.max_frequency;
-        let e = state.errors;
+        let (errors, weighted) = sums;
+        let before = self.frequency;
         #[allow(clippy::cast_precision_loss)]
-        let w = |k: usize| state.size.saturating_sub(k) as f32;
-        let sum = (e[0] + e[1]) + (e[2] + e[3]);
-        let weighted = (w(0) * e[0] + w(1) * e[1]) + (w(2) * e[2] + w(3) * e[3]);
-        #[allow(clippy::cast_precision_loss)]
-        let size = state.size as f32;
-        let mut phase = state.phase + size * state.frequency + kp * sum + ki * weighted;
+        let count = size as f32;
+        let mut phase = self.phase + count * before + kp * errors + ki * weighted;
         if phase > PI {
             phase -= 2.0 * PI;
         } else if phase < -PI {
             phase += 2.0 * PI;
         }
-        state.phase = phase;
-        state.frequency = (state.frequency + ki * sum).clamp(-max, max);
-        state.index = 0;
-        state.errors = [0.0; GROUP];
+        self.phase = phase;
+        self.frequency = (before + ki * errors).clamp(-max, max);
+        self.group_index = 0;
+        self.window_i += energy.0;
+        self.window_q += energy.1;
+        self.window_frequency += f64::from(before) * f64::from(count);
+        self.window_count += size;
+        if self.window_count >= self.lock_window {
+            #[allow(clippy::cast_precision_loss)]
+            let mean = self.window_frequency / self.window_count as f64;
+            self.mean_frequency = Some(mean);
+            self.window_frequency = 0.0;
+            let total = self.window_i + self.window_q;
+            let metric = if total > 0.0 {
+                (self.window_i - self.window_q) / total
+            } else {
+                0.0
+            };
+            self.lock.update(metric);
+            self.window_count = 0;
+            self.window_i = 0.0;
+            self.window_q = 0.0;
+        }
     }
 
-    /// Per-sample lock and frequency bookkeeping; `true` when a window completed.
+    /// A whole group of [`GROUP`] samples: eight independent rotations
+    /// ([`crate::simd::rotate_group`]), then one update.
     #[inline]
-    fn account(&mut self, y: Cf32, frequency: f32) -> bool {
-        self.window_i += y.re * y.re;
-        self.window_q += y.im * y.im;
-        self.window_frequency += f64::from(frequency);
-        self.window_count += 1;
-        if self.window_count < self.lock_window {
+    fn group(&mut self, x: &[Cf32; GROUP], y: &mut [Cf32; GROUP]) {
+        let [errors, weighted, i2, q2] =
+            crate::simd::rotate_group(x, self.phase, self.frequency, y);
+        self.close(GROUP, (errors, weighted), (i2, q2));
+    }
+
+    /// One sample of the current group (a group of one sample, or a group taken in pieces).
+    #[inline]
+    fn one(&mut self, x: Cf32) -> Cf32 {
+        let k = self.group_index;
+        #[allow(clippy::cast_precision_loss)]
+        let (y, e, i2, q2) = crate::simd::rotate(x, self.phase + k as f32 * self.frequency);
+        if self.group_size == 1 {
+            self.close(1, (e, e), (i2, q2));
+            return y;
+        }
+        (self.group_errors[k], self.group_i[k], self.group_q[k]) = (e, i2, q2);
+        self.group_index += 1;
+        if self.group_index == GROUP {
+            let [errors, weighted, i2, q2] =
+                crate::simd::rotation_sums(&self.group_errors, &self.group_i, &self.group_q);
+            self.close(GROUP, (errors, weighted), (i2, q2));
+        }
+        y
+    }
+
+    /// Whether a whole group starts here; decides the size of the group that starts.
+    #[inline]
+    fn whole_group_starts(&mut self, remaining: usize) -> bool {
+        if self.group_index != 0 {
             return false;
         }
-        #[allow(clippy::cast_precision_loss)]
-        let mean = self.window_frequency / self.lock_window as f64;
-        self.mean_frequency = Some(mean);
-        self.window_frequency = 0.0;
-        let total = self.window_i + self.window_q;
-        let metric = if total > 0.0 {
-            (self.window_i - self.window_q) / total
-        } else {
-            0.0
-        };
-        self.lock.update(metric);
-        self.window_count = 0;
-        self.window_i = 0.0;
-        self.window_q = 0.0;
-        true
+        self.group_size = if self.lock.locked() { GROUP } else { 1 };
+        self.group_size == GROUP && remaining >= GROUP
+    }
+
+    /// Removes the carrier in place.
+    pub fn process(&mut self, samples: &mut [Cf32]) {
+        let n = samples.len();
+        let mut i = 0;
+        while i < n {
+            if self.whole_group_starts(n - i)
+                && let Some(group) = samples[i..].first_chunk_mut::<GROUP>()
+            {
+                let x = *group;
+                self.group(&x, group);
+                i += GROUP;
+            } else {
+                samples[i] = self.one(samples[i]);
+                i += 1;
+            }
+        }
     }
 
     /// Removes the carrier from `input` into `output`, which must be at least as long.
@@ -270,9 +241,22 @@ impl CostasLoop {
                 available: output.len(),
             });
         }
-        let out = &mut output[..input.len()];
-        out.copy_from_slice(input);
-        self.process(out);
+        let n = input.len();
+        let mut i = 0;
+        while i < n {
+            if self.whole_group_starts(n - i)
+                && let (Some(x), Some(y)) = (
+                    input[i..].first_chunk::<GROUP>(),
+                    output[i..].first_chunk_mut::<GROUP>(),
+                )
+            {
+                self.group(x, y);
+                i += GROUP;
+            } else {
+                output[i] = self.one(input[i]);
+                i += 1;
+            }
+        }
         Ok(())
     }
 
@@ -315,6 +299,8 @@ impl CostasLoop {
         self.group_index = 0;
         self.group_size = 1;
         self.group_errors = [0.0; GROUP];
+        self.group_i = [0.0; GROUP];
+        self.group_q = [0.0; GROUP];
         self.window_count = 0;
         self.window_i = 0.0;
         self.window_q = 0.0;
