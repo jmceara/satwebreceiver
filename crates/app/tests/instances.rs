@@ -263,7 +263,7 @@ fn an_autostart_instance_runs_from_the_configuration_and_a_failing_one_leaves_th
 
     // The service starts both; the failure does not stop the other or the service.
     let shutdown = ShutdownSignal::new();
-    let mut service = instances::AutostartService::new(manager.clone());
+    let mut service = instances::AutostartService::new(manager.clone(), &configuration);
     service.start(shutdown.clone()).unwrap();
     let deadline = Instant::now() + PATIENCE;
     let controller = loop {
@@ -329,4 +329,209 @@ fn an_autostart_instance_runs_from_the_configuration_and_a_failing_one_leaves_th
     service.stop();
     let _ = registry.shutdown_all(Duration::from_secs(10));
     connections.shutdown(Duration::from_secs(10));
+}
+
+/// Saves `change` applied to the current `pipelines.instances` through the configuration manager,
+/// as the Configuration page does.
+fn save(
+    configuration: &ConfigManager,
+    change: impl FnOnce(&mut BTreeMap<String, PipelineInstance>),
+) {
+    let snapshot = configuration.snapshot();
+    let mut document = snapshot.settings().clone();
+    change(&mut document.pipelines.instances);
+    configuration
+        .apply(snapshot.revision(), document)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+}
+
+fn wait(what: &str, mut condition: impl FnMut() -> bool) {
+    let deadline = Instant::now() + PATIENCE;
+    while !condition() {
+        assert!(Instant::now() < deadline, "{what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn passband_of(manager: &swr_pipeline::InstanceManager, name: &str) -> swr_plugin::ParameterValue {
+    let view = manager.view(name).unwrap();
+    let filter = view.stages.iter().find(|s| s.id == "filter").unwrap();
+    filter
+        .parameters
+        .iter()
+        .find(|p| p.descriptor.key == "passband_hz")
+        .unwrap()
+        .value
+        .clone()
+}
+
+/// Task 232 (ADR-023): a reception saved in the configuration is registered without a restart and
+/// can be started; a save never interrupts a running reception, which is marked "restart needed"
+/// and takes the saved definition when it restarts; a reception saved with `autostart` starts on
+/// its own, here against the simulated driver.
+#[test]
+fn a_saved_instance_is_applied_without_a_restart_and_a_running_one_is_never_interrupted() {
+    use swr_sdr_hal::simulated::{self, Pacing, Profile, SimulatedUnit};
+
+    let installed = simulated::install(SimulatedUnit {
+        pacing: Pacing::RealTime,
+        ..SimulatedUnit::new("app-instances-saved", Profile::Minimal)
+    })
+    .unwrap();
+    let sim = "simulated:sn:SIM-app-instances-saved";
+    let id = DeviceId::parse(sim).unwrap();
+    let devices = DeviceManager::new(
+        DriverSource::registry(),
+        DiscoverySettings {
+            simulated_devices_enabled: true,
+            ..DiscoverySettings::default()
+        },
+        EventBus::new(),
+    );
+    devices.scan_now();
+    let connections = ConnectionManager::new(devices, ConnectionSettings::default(), None);
+    connections.connect(&id).unwrap();
+    connections
+        .configure(
+            &id,
+            &DeviceSettings {
+                frequency: Hertz(1_694_100_000),
+                sample_rate: SamplesPerSecond(u64::from(RATE)),
+                bandwidth: None,
+                gain: GainMode::Stages(Vec::new()),
+                agc: AgcSetting::Off,
+                bias_tee: false,
+                format: SampleFormat::Cu8,
+                device_settings: Vec::new(),
+            },
+        )
+        .unwrap();
+
+    // No instance at startup.
+    let configuration = Arc::new(ConfigManager::with_validator(
+        Settings::default(),
+        EventBus::new(),
+        Validator::default(),
+    ));
+    let mut builder = RegistryBuilder::new(
+        Box::new(|d| validate(d).map(|_| ()).map_err(|_| "invalid".to_owned())),
+        PlatformTarget::current(),
+    );
+    let plugin = TestPlugin::new("headless").with(|m| {
+        m.available_pipelines = Some(vec![definition()]);
+        if let Some(hardware) = &mut m.hardware_requirements {
+            hardware.min_sample_rate = f64::from(RATE);
+            hardware.min_bandwidth_hz = f64::from(RATE) / 2.0;
+        }
+    });
+    builder
+        .register(&plugin)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let plugins = Arc::new(builder.build(Arc::new(NoActivity)));
+    let platform = Platform::from_description(
+        PlatformDescription::from_identification(PlatformInfo::detect(), OsFamily::Linux),
+        &ProfileOverrides::new(),
+    );
+    let threads = ThreadManager::new();
+    let registry = pipelines(&connections, threads.clone());
+    let manager = instances::manager(
+        plugins,
+        platform.profile(),
+        registry.clone(),
+        &connections,
+        &configuration,
+        instances::Reception {
+            stages: swr_pipeline::StageRegistry::with_catalog(),
+            sinks: None,
+            prepare: None,
+        },
+    );
+    assert_eq!(manager.names(), Vec::<String>::new());
+    let shutdown = ShutdownSignal::new();
+    let mut service = instances::AutostartService::new(manager.clone(), &configuration);
+    service.start(shutdown.clone()).unwrap();
+
+    // A reception saved without autostart is listed, idle, and starts on request.
+    save(&configuration, |instances| {
+        instances.insert("manual".to_owned(), instance("headless", sim, false));
+    });
+    wait("the saved instance is registered", || {
+        manager.names() == ["manual"]
+    });
+    let view = manager.view("manual").unwrap();
+    assert_eq!(view.state.kind(), StateKind::Available);
+    assert!(!view.restart_needed);
+    assert!(
+        registry.controller(sim).is_none(),
+        "nothing starts by itself"
+    );
+    manager.start("manual").unwrap();
+    let controller = registry.controller(sim).unwrap();
+    wait("the reception receives blocks", || {
+        controller.status().source.is_some_and(|s| s.delivered > 0)
+    });
+
+    // Saved again with another value while it runs: it keeps running, marked.
+    save(&configuration, |instances| {
+        let manual = instances.get_mut("manual").unwrap();
+        manual.parameters.get_mut("filter").unwrap().insert(
+            "passband_hz".to_owned(),
+            PipelineParameter::Float(Real(40_000.0)),
+        );
+    });
+    wait("the running instance is marked", || {
+        manager.view("manual").unwrap().restart_needed
+    });
+    let before = controller.status().source.map_or(0, |s| s.delivered);
+    wait("the reception keeps receiving", || {
+        controller
+            .status()
+            .source
+            .is_some_and(|s| s.delivered > before)
+    });
+    assert!(
+        controller.status().running,
+        "a save never stops a reception"
+    );
+    assert_eq!(
+        passband_of(&manager, "manual"),
+        swr_plugin::ParameterValue::Float(50_000.0)
+    );
+    // The restart from the Pipeline Manager takes the saved definition.
+    manager.restart("manual").unwrap();
+    let view = manager.view("manual").unwrap();
+    assert!(!view.restart_needed);
+    assert_eq!(
+        passband_of(&manager, "manual"),
+        swr_plugin::ParameterValue::Float(40_000.0)
+    );
+    manager.stop("manual").unwrap();
+
+    // Removed while stopped and replaced by a reception with autostart: it starts on its own.
+    save(&configuration, |instances| {
+        instances.remove("manual");
+        instances.insert("auto".to_owned(), instance("headless", sim, true));
+    });
+    wait("the saved list is applied", || manager.names() == ["auto"]);
+    wait("the autostart instance runs", || {
+        registry
+            .controller(sim)
+            .is_some_and(|c| c.status().source.is_some_and(|s| s.delivered > 0))
+    });
+    let view = manager.view("auto").unwrap();
+    assert!(view.last_error.is_none());
+    assert!(
+        matches!(
+            view.state.kind(),
+            StateKind::Initializing | StateKind::Running | StateKind::Warning
+        ),
+        "{:?}",
+        view.state
+    );
+
+    shutdown.trigger();
+    service.stop();
+    let _ = registry.shutdown_all(Duration::from_secs(10));
+    connections.shutdown(Duration::from_secs(10));
+    simulated::uninstall(installed.descriptor());
 }

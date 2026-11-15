@@ -348,6 +348,24 @@ describe('the pipeline instances editor', () => {
     expect(within(rows[2] as HTMLElement).getByText('goes.raw (file)')).toBeInTheDocument();
   });
 
+  it('marks a running reception whose saved configuration waits for a restart (task 232)', async () => {
+    await open({
+      stored: STORED,
+      instances: [{ ...running('main', 'Running'), restartNeeded: true }, { ...running('replay', 'Stopped'), restartNeeded: false }],
+    });
+    const rows = within(screen.getByRole('table', { name: 'Declared pipeline instances' })).getAllByRole('row');
+    expect(within(rows[1] as HTMLElement).getByText('Restart needed')).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).queryByText('Restart needed')).toBeNull();
+  });
+
+  it('says that a saved reception applies at once, not after a restart of the station (task 232)', async () => {
+    await open();
+    await press('Add a reception');
+    expect(screen.getByText(/A saved reception applies at once, without restarting the station/)).toBeInTheDocument();
+    expect(screen.queryByText(/after the next restart/)).toBeNull();
+    expect(screen.queryByText(/read when the station starts/i)).toBeNull();
+  });
+
   it('says so when no reception is declared, and offers no text input for code', async () => {
     await open();
     expect(screen.getByText('No reception is declared.')).toBeInTheDocument();
@@ -508,6 +526,7 @@ describe('the pipeline instances editor', () => {
     await press('Remove the reception replay');
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/The reception replay is no longer declared/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/disappears from the Pipeline Manager when you save/)).toBeInTheDocument();
     await press('Cancel');
     expect(screen.getByText('replay')).toBeInTheDocument();
     await press('Remove the reception replay');

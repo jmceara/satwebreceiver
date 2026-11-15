@@ -34,6 +34,7 @@ use swr_satellite::{Catalog, SatelliteManager};
 use crate::args::{self, Command, Options, USAGE};
 use crate::datadir::{self, Paths};
 use crate::exit::ExitStatus;
+use crate::instances::AutostartService;
 use crate::lifecycle::{Lifecycle, StopOutcome};
 use crate::modules;
 use crate::recording::RecordingService;
@@ -640,7 +641,7 @@ fn services(
         Box::new(crate::pipelines::PipelineService::new(pipelines)) as Box<dyn Service>,
         Box::new(ConnectionService::new(connections.clone())),
         Box::new(recording_service),
-        Box::new(crate::instances::AutostartService::new(instances.clone())),
+        Box::new(AutostartService::new(instances.clone(), configuration)),
         api_server(
             plan,
             platform,

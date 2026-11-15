@@ -51,7 +51,8 @@ Add it to the `pipelines` section, in **Configuration** (the `instances` option,
 | `satellite` | The profile identifier chosen in step 1 (`goes-16`, `goes-18`, `goes-19`). It decides the frequency and the folder of the products |
 | `autostart` | `true` starts the reception by itself when the application starts and the receiver is connected |
 
-The instances are read when the application starts: restart it after adding one. Reference:
+A saved instance applies at once, without restarting the application: it appears in the Pipeline Manager
+and, with `autostart`, starts as soon as the receiver is connected. Reference:
 [configuration](../operations/configuration.md#pipeline-instances).
 
 ## 3. Start and follow the reception

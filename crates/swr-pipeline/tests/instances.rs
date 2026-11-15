@@ -172,7 +172,7 @@ fn the_parameters_a_stage_accepts_are_known_before_any_instance_exists() {
     let fixture = fixture();
     // The descriptors of a registered factory are the ones an instance of it is checked against.
     let lowpass = fixture.manager.stage_parameters("engine.lowpass").unwrap();
-    assert!(!lowpass.is_empty());
+    assert_ne!(lowpass.len(), 0);
     assert!(lowpass.iter().all(|p| !p.key.is_empty()));
     // A stage that takes no parameter has an empty list, a kind nobody registered has none at all.
     assert_eq!(
@@ -524,4 +524,172 @@ fn the_source_preparer_runs_before_the_build_and_its_refusal_is_recorded() {
         ]
     );
     f.manager.stop("one").unwrap();
+}
+
+fn with_passband(mut spec: InstanceSpec, hertz: f64) -> InstanceSpec {
+    spec.parameters
+        .entry("filter".to_owned())
+        .or_default()
+        .insert("passband_hz".to_owned(), ParameterValue::Float(hertz));
+    spec
+}
+
+fn passband(fixture: &Fixture, name: &str) -> ParameterValue {
+    let view = fixture.manager.view(name).unwrap();
+    let filter = view.stages.iter().find(|s| s.id == "filter").unwrap();
+    filter
+        .parameters
+        .iter()
+        .find(|p| p.descriptor.key == "passband_hz")
+        .unwrap()
+        .value
+        .clone()
+}
+
+fn opened(fixture: &Fixture, feed: usize) -> u64 {
+    fixture.feeds[feed]
+        .opened
+        .load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn is_active(fixture: &Fixture, name: &str) -> bool {
+    matches!(
+        kind(fixture, name),
+        StateKind::Initializing | StateKind::Running | StateKind::Warning
+    )
+}
+
+/// Task 232 (ADR-023): a saved list is applied without a restart. Idle instances are registered,
+/// replaced and removed; a running one is never touched, only marked, and the saved definition
+/// applies when it restarts or stops.
+#[test]
+fn a_saved_list_applies_to_idle_instances_and_marks_a_running_one() {
+    let f = fixture();
+    let changes = f.manager.changes().subscribe(64);
+    f.manager.add(spec("idle", DEVICE)).unwrap();
+    f.manager.add(spec("gone", DEVICE)).unwrap();
+    f.manager.add(spec("running", OTHER_DEVICE)).unwrap();
+    f.manager.start("running").unwrap();
+    wait_for("the run opens its source", || opened(&f, 1) == 1);
+    while changes.try_recv().is_some() {}
+
+    // Saved: `idle` changed, `running` changed, `gone` removed, `fresh` added with autostart.
+    let mut fresh = spec("fresh", DEVICE);
+    fresh.autostart = true;
+    let report = f.manager.reconcile(vec![
+        with_passband(spec("idle", DEVICE), 40_000.0),
+        with_passband(spec("running", OTHER_DEVICE), 40_000.0),
+        fresh,
+    ]);
+    assert_eq!(report.diff.added, ["fresh"]);
+    assert_eq!(report.diff.changed, ["idle", "running"]);
+    assert_eq!(report.diff.removed, ["gone"]);
+    assert_eq!(report.diff.unchanged, Vec::<String>::new());
+    assert_eq!(report.deferred, ["running"]);
+    assert_eq!(report.autostart, ["fresh"]);
+    assert_eq!(report.refused.len(), 0);
+    assert_eq!(f.manager.names(), ["fresh", "idle", "running"]);
+    // Nothing was started by the save.
+    assert_eq!(kind(&f, "fresh"), StateKind::Available);
+    assert_eq!(opened(&f, 0), 0);
+    // The idle instance took the saved definition at once.
+    assert_eq!(passband(&f, "idle"), ParameterValue::Float(40_000.0));
+    assert!(!f.manager.view("idle").unwrap().restart_needed);
+    // The running one keeps running with the definition in effect and is marked.
+    let running = f.manager.view("running").unwrap();
+    assert!(running.restart_needed);
+    assert!(running.spec.parameters.is_empty());
+    assert!(is_active(&f, "running"), "{:?}", running.state);
+    assert_eq!(opened(&f, 1), 1, "the running instance was never stopped");
+    let mut published = Vec::new();
+    while let Some(delivery) = changes.try_recv() {
+        published.push(delivery.event.name);
+    }
+    published.sort();
+    assert_eq!(published, ["fresh", "gone", "idle", "running"]);
+
+    // The same list again changes nothing; saving the definition in effect clears the mark.
+    let again = f.manager.reconcile(vec![
+        with_passband(spec("idle", DEVICE), 40_000.0),
+        with_passband(spec("running", OTHER_DEVICE), 40_000.0),
+        spec("fresh", DEVICE),
+    ]);
+    assert_eq!(again.diff.changed, ["fresh", "running"]);
+    assert_eq!(again.deferred, ["running"]);
+    let reverted = f.manager.reconcile(vec![
+        with_passband(spec("idle", DEVICE), 40_000.0),
+        spec("running", OTHER_DEVICE),
+        spec("fresh", DEVICE),
+    ]);
+    assert_eq!(reverted.diff.unchanged, ["fresh", "idle", "running"]);
+    assert!(!f.manager.view("running").unwrap().restart_needed);
+    assert_eq!(opened(&f, 1), 1);
+
+    // Saved again with a change, the restart from the manager uses it.
+    let _ = f.manager.reconcile(vec![
+        with_passband(spec("idle", DEVICE), 40_000.0),
+        with_passband(spec("running", OTHER_DEVICE), 30_000.0),
+        spec("fresh", DEVICE),
+    ]);
+    assert!(f.manager.view("running").unwrap().restart_needed);
+    f.manager.restart("running").unwrap();
+    wait_for("the restart opens the source again", || opened(&f, 1) == 2);
+    let restarted = f.manager.view("running").unwrap();
+    assert!(!restarted.restart_needed);
+    assert_eq!(passband(&f, "running"), ParameterValue::Float(30_000.0));
+    assert!(restarted.stages.iter().all(|s| s.version.is_some()));
+
+    // Removed while running: it stays until it stops, then it is unregistered.
+    let removal = f.manager.reconcile(vec![
+        with_passband(spec("idle", DEVICE), 40_000.0),
+        spec("fresh", DEVICE),
+    ]);
+    assert_eq!(removal.diff.removed, ["running"]);
+    assert_eq!(removal.deferred, ["running"]);
+    assert!(f.manager.view("running").unwrap().restart_needed);
+    assert!(is_active(&f, "running"));
+    f.manager.stop("running").unwrap();
+    assert_eq!(f.manager.names(), ["fresh", "idle"]);
+    assert_eq!(
+        f.manager.view("running").unwrap_err().code,
+        "pipeline.unknown_instance"
+    );
+}
+
+/// Task 232: a renamed instance is a removal and an addition. While the old name runs, the new
+/// one is registered and cannot take the source; the old one goes when it stops.
+#[test]
+fn a_running_instance_renamed_keeps_its_source_until_it_stops() {
+    let f = fixture();
+    f.manager.add(spec("old-name", DEVICE)).unwrap();
+    f.manager.start("old-name").unwrap();
+    let report = f.manager.reconcile(vec![spec("new-name", DEVICE)]);
+    assert_eq!(report.diff.removed, ["old-name"]);
+    assert_eq!(report.diff.added, ["new-name"]);
+    assert_eq!(report.deferred, ["old-name"]);
+    assert_eq!(f.manager.names(), ["new-name", "old-name"]);
+    assert!(is_active(&f, "old-name"));
+    let error = f.manager.start("new-name").unwrap_err();
+    assert_eq!(error.code, "pipeline.source_in_use");
+    assert!(error.message.contains("`old-name`"), "{}", error.message);
+
+    f.manager.stop("old-name").unwrap();
+    assert_eq!(f.manager.names(), ["new-name"]);
+    f.manager.start("new-name").unwrap();
+    assert!(f.manager.view("new-name").unwrap().last_error.is_none());
+    f.manager.stop("new-name").unwrap();
+}
+
+/// Task 232: a saved list beyond the limit registers what fits and reports the rest.
+#[test]
+fn a_saved_list_beyond_the_limit_reports_what_was_not_registered() {
+    let f = fixture();
+    let saved: Vec<InstanceSpec> = (0..=swr_pipeline::MAX_INSTANCES)
+        .map(|n| spec(&format!("i{n:02}"), DEVICE))
+        .collect();
+    let report = f.manager.reconcile(saved);
+    assert_eq!(report.diff.added.len(), swr_pipeline::MAX_INSTANCES + 1);
+    assert_eq!(report.refused.len(), 1);
+    assert_eq!(report.refused[0].1.code, "pipeline.too_many_instances");
+    assert_eq!(f.manager.names().len(), swr_pipeline::MAX_INSTANCES);
 }

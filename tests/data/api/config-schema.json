@@ -339,7 +339,7 @@
       "maxLength": 64,
       "maximum": null,
       "minimum": null,
-      "restartRequired": true,
+      "restartRequired": false,
       "secret": false,
       "unit": null
     },

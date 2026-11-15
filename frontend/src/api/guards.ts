@@ -730,7 +730,8 @@ function isPipelineSummary(value: unknown): value is PipelineSummary {
     isTextOrNull(value['satellite']) &&
     typeof value['autostart'] === 'boolean' &&
     isPipelineState(value['state']) &&
-    (value['lastError'] === null || isPipelineLastError(value['lastError']))
+    (value['lastError'] === null || isPipelineLastError(value['lastError'])) &&
+    (value['restartNeeded'] === undefined || typeof value['restartNeeded'] === 'boolean')
   );
 }
 

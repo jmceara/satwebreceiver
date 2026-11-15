@@ -175,6 +175,12 @@ describe('the pipeline samples', () => {
     expect(isPipelineList({ instances: [{ ...first, state: { name: 'Busy', reason: null, since: 'x' } }] })).toBe(false);
     expect(isPipelineList({ instances: [{ ...first, autostart: 'yes' }] })).toBe(false);
     expect(isPipelineList({ instances: [{ ...first, lastError: { code: 1 } }] })).toBe(false);
+    // `restartNeeded` (task 232) is a boolean, absent from an older server.
+    expect(LIST.instances.every((instance) => instance.restartNeeded === false)).toBe(true);
+    expect(isPipelineList({ instances: [{ ...first, restartNeeded: 'yes' }] })).toBe(false);
+    const older: Record<string, unknown> = { ...first };
+    delete older['restartNeeded'];
+    expect(isPipelineList({ instances: [older] })).toBe(true);
     expect(isPipelineDetail({ ...DETAIL, history: 'none' })).toBe(false);
     expect(isPipelineDetail({ ...DETAIL, stages: [{ id: 'a' }] })).toBe(false);
     expect(isPipelineDetail({ ...DETAIL, history: [{ sequence: 1, stage: null, previous: 'Available', next: 'Nope', reason: null, time: 't' }] })).toBe(false);
@@ -329,6 +335,17 @@ describe('the detail of an instance', () => {
     expect(items[0]).toHaveTextContent('Recovering stage tune (attempt 2).');
     expect(items[1]).toHaveTextContent('pipeline');
     expect(items[1]).toHaveTextContent('Available → Initializing');
+  });
+
+  it('marks an instance whose saved configuration waits for a restart, in the list and the detail (task 232)', async () => {
+    const marked: PipelineSummary = { ...summary('main', 'Running'), restartNeeded: true };
+    await open(harness({ instances: [marked, summary('other')] }, (name) => ({ ...richDetail('Running'), name, restartNeeded: name === 'main' })));
+    expect(rowOf('main')).toHaveTextContent('Restart needed');
+    expect(rowOf('other')).not.toHaveTextContent('Restart needed');
+    const alert = screen.getByText('Restart needed', { selector: '.alert-title' }).closest('.alert');
+    expect(alert).toHaveTextContent('restart it to apply the saved configuration');
+    await openInstance('other');
+    expect(screen.queryByText('Restart needed', { selector: '.alert-title' })).toBeNull();
   });
 
   it('keeps the last error of the instance visible', async () => {

@@ -132,6 +132,9 @@ pub(crate) struct Summary {
     autostart: bool,
     state: StateBody,
     last_error: Option<FailureBody>,
+    /// Task 232, additive to v1: the saved definition differs from the one in effect (or the
+    /// instance is no longer saved) and applies when the instance stops or restarts.
+    restart_needed: bool,
 }
 
 fn summary(view: &InstanceView) -> Summary {
@@ -144,6 +147,7 @@ fn summary(view: &InstanceView) -> Summary {
         autostart: view.spec.autostart,
         state: state_body(&view.state, view.since),
         last_error: view.last_error.as_ref().map(FailureBody::from),
+        restart_needed: view.restart_needed,
     }
 }
 

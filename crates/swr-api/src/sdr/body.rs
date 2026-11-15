@@ -641,6 +641,7 @@ mod tests {
             stages: Vec::new(),
             last_error: None,
             history: Vec::new(),
+            restart_needed: false,
         }
     }
 

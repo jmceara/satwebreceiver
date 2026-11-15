@@ -357,13 +357,13 @@
       "duplicateInstance": "Duplicate the reception {name}",
       "removeInstance": "Remove the reception {name}",
       "removeTitle": "Remove this reception?",
-      "removeText": "The reception {name} is no longer declared. It disappears from the Pipeline Manager after the station restarts. Products already received are not deleted.",
+      "removeText": "The reception {name} is no longer declared. It disappears from the Pipeline Manager when you save. Products already received are not deleted.",
       "removeRefusedTitle": "The reception is running",
       "removeRefused": "The reception {name} is running or starting. Stop it in the Pipeline Manager, then remove it.",
       "newTitle": "New reception",
       "formTitle": "Reception {name}",
       "done": "Done",
-      "appliesAfterRestart": "Receptions are read when the station starts: a saved change applies after the next restart.",
+      "appliesWhenSaved": "A saved reception applies at once, without restarting the station: a new one appears in the Pipeline Manager, and one that is running keeps running until you restart it there.",
       "nameHelp": "Lowercase letters, digits and hyphens, up to {maximum} characters. It identifies the reception in the Pipeline Manager.",
       "plugin": "Plugin",
       "pluginHelp": "The protocol decoder that processes the signal.",
@@ -461,7 +461,7 @@
       "frequencyOverrides": "Replaces the verified frequency of one transmission of a profile. Shown as an override, never as verified data."
     },
     "pipelines": {
-      "instances": "Receptions of the station: each one names a plugin and pipeline, what feeds it (a receiver or a raw IQ file), the satellite, the stage parameters and whether it starts with the application. Read at startup."
+      "instances": "Receptions of the station: each one names a plugin and pipeline, what feeds it (a receiver or a raw IQ file), the satellite, the stage parameters and whether it starts with the application. Applied when saved; a running reception keeps running until it is restarted."
     },
     "plugins": {
       "goesHritStoreLritFiles": "Stores, as received, the original LRIT files of the images (the images themselves are always stored, as PNG) and the files no handler decodes (DCS and other files). Off, they are counted and not written. Applies when a pipeline instance starts."
@@ -649,6 +649,8 @@
     "noReason": "No reason reported",
     "liveOff": "Live updates are not connected. The list refreshes after each action.",
     "lastErrorTitle": "Last error",
+    "restartNeeded": "Restart needed",
+    "restartNeededText": "The saved configuration of this reception differs from the one it runs with. It keeps running unchanged; restart it to apply the saved configuration.",
     "lastErrorAt": "at {time}",
     "sourceInUse": "The source is already used by another instance: {message}",
     "detailTitle": "Instance {name}",

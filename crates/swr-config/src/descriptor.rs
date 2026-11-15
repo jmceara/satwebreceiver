@@ -486,8 +486,11 @@ const SPECS: &[Spec] = &[
         ..Spec::new("sdr.devices", FieldKind::SdrDevices, "config.sdr.devices")
     },
     Spec {
-        // Read when the application starts; the instance manager writes the parameter values
-        // changed from the interface.
+        // Applied when saved (task 232, ADR-023): the instance manager registers the added
+        // instances and those that changed or were removed while not running; a running one is
+        // marked "restart needed". The instance manager writes the parameter values changed from
+        // the interface.
+        restart_required: false,
         max_items: Some(crate::MAX_PIPELINE_INSTANCES),
         max_length: Some(crate::MAX_IDENTIFIER_BYTES),
         items: Some(map(identifier(None), ENTRY)),
@@ -755,6 +758,8 @@ mod tests {
         assert!(files.restart_required);
         assert_eq!(files.max_items, Some(crate::MAX_PLAYBACK_FILES));
         assert!(files.kind.is_map());
+        // Applied when saved, without a restart (task 232).
+        assert!(!field("pipelines.instances").unwrap().restart_required);
         assert!(field("nonexistent.key").is_none());
     }
 

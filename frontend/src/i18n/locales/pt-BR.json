@@ -357,13 +357,13 @@
       "duplicateInstance": "Duplicar a recepção {name}",
       "removeInstance": "Remover a recepção {name}",
       "removeTitle": "Remover esta recepção?",
-      "removeText": "A recepção {name} deixa de ser declarada. Ela some do Gerenciador de Pipelines depois que a estação reiniciar. Os produtos já recebidos não são apagados.",
+      "removeText": "A recepção {name} deixa de ser declarada. Ela some do Gerenciador de Pipelines ao salvar. Os produtos já recebidos não são apagados.",
       "removeRefusedTitle": "A recepção está em execução",
       "removeRefused": "A recepção {name} está em execução ou iniciando. Pare-a no Gerenciador de Pipelines e depois remova.",
       "newTitle": "Nova recepção",
       "formTitle": "Recepção {name}",
       "done": "Concluído",
-      "appliesAfterRestart": "As recepções são lidas quando a estação inicia: uma alteração salva vale após a próxima reinicialização.",
+      "appliesWhenSaved": "Uma recepção salva vale na hora, sem reiniciar a estação: uma nova aparece no Gerenciador de Pipelines, e uma que está em execução continua assim até você reiniciá-la lá.",
       "nameHelp": "Letras minúsculas, dígitos e hífens, até {maximum} caracteres. Identifica a recepção no Gerenciador de Pipelines.",
       "plugin": "Plugin",
       "pluginHelp": "O decodificador de protocolo que processa o sinal.",
@@ -461,7 +461,7 @@
       "frequencyOverrides": "Substitui a frequência verificada de uma transmissão de um perfil. Mostrada como substituição, nunca como dado verificado."
     },
     "pipelines": {
-      "instances": "Recepções da estação: cada uma indica um plugin e um pipeline, o que a alimenta (um receptor ou um arquivo IQ bruto), o satélite, os parâmetros dos estágios e se inicia com o aplicativo. Lidas na inicialização."
+      "instances": "Recepções da estação: cada uma indica um plugin e um pipeline, o que a alimenta (um receptor ou um arquivo IQ bruto), o satélite, os parâmetros dos estágios e se inicia com o aplicativo. Aplicadas ao salvar; uma recepção em execução continua até ser reiniciada."
     },
     "plugins": {
       "goesHritStoreLritFiles": "Armazena, como recebidos, os arquivos LRIT originais das imagens (as imagens em si são sempre armazenadas, em PNG) e os arquivos que nenhum tratador decodifica (DCS e outros arquivos). Desligado, eles são contados e não são gravados. Vale quando uma instância de pipeline é iniciada."
@@ -649,6 +649,8 @@
     "noReason": "Nenhum motivo informado",
     "liveOff": "As atualizações ao vivo não estão conectadas. A lista é atualizada após cada ação.",
     "lastErrorTitle": "Último erro",
+    "restartNeeded": "Reinício necessário",
+    "restartNeededText": "A configuração salva desta recepção é diferente daquela com que ela está rodando. Ela continua rodando sem mudança; reinicie-a para aplicar a configuração salva.",
     "lastErrorAt": "em {time}",
     "sourceInUse": "A fonte já é usada por outra instância: {message}",
     "detailTitle": "Instância {name}",

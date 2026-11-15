@@ -14,7 +14,9 @@ To operate instances without the interface, see
 
 - **Instances.** One card per instance: its name, the plugin and pipeline, the source, the satellite (or
   *none*), whether it starts automatically, its state and, when there is one, the reason for the state and
-  the last error. The list follows the application live. If the live connection is down, a note says so and
+  the last error. **Restart needed** means the reception was saved with a different configuration while it
+  was running (or was removed from the configuration): it keeps running as it was, and a restart (or a stop
+  and a start) applies what was saved. The list follows the application live. If the live connection is down, a note says so and
   the list is refreshed after each action you take.
 - **Details.** Choose an instance to see:
   - the **commands** *Start*, *Stop* and *Restart*;

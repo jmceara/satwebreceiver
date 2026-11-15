@@ -140,7 +140,7 @@ export function PipelineInstanceForm({
         </h3>
         <Button onClick={onClose}>{t('configuration.instances.done')}</Button>
       </div>
-      <p className="field-help">{t('configuration.instances.appliesAfterRestart')}</p>
+      <p className="field-help">{t('configuration.instances.appliesWhenSaved')}</p>
       <FormGrid>
         <Field
           label={t('configuration.instances.name')}

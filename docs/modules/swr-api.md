@@ -209,7 +209,7 @@ in the blocking pool. Public at this stage like every endpoint.
 
 | Resource | Answer |
 |---|---|
-| `GET /api/v1/pipelines` | `instances`, sorted by name: `name`, `plugin`, `pipeline`, `source`, `satellite`, `autostart`, `state` (`name`, `reason` `{code, key, stage, attempt}` or `null`, `since`) and `lastError` (`code`, `message`, `time`, or `null`). Empty when none is configured |
+| `GET /api/v1/pipelines` | `instances`, sorted by name: `name`, `plugin`, `pipeline`, `source`, `satellite`, `autostart`, `state` (`name`, `reason` `{code, key, stage, attempt}` or `null`, `since`), `lastError` (`code`, `message`, `time`, or `null`) and `restartNeeded` (task 232, additive to `v1`: `true` when the saved definition differs from the one in effect, or the instance is no longer saved, and applies when it stops or restarts; [swr-pipeline.md](swr-pipeline.md#applying-a-saved-list)). Empty when none is configured. The list follows each save of `pipelines.instances` without a restart |
 | `GET /api/v1/pipelines/{name}` | The summary and `stages` (`id`, `kind`, `name`, `version` (`null` until the instance was built), `state`, `parameters` with `key`, `kind`, `unit`, `default`, `descriptionKey`, `live` and the current `value`) and `history` (the state transitions of the run, oldest first: `sequence`, `stage`, `previous`, `next`, `reason`, `time`) |
 | `POST /api/v1/pipelines/{name}/start`, `/stop`, `/restart` | The detail after the command. Start of a running instance and stop of a stopped one are successes |
 | `PUT /api/v1/pipelines/{name}/parameters` | Body `{"changes": [{"stage", "key", "value"}]}` (1 to 64): the detail after the change. A whole number is accepted for a real parameter |

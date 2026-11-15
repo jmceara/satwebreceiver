@@ -358,7 +358,7 @@ declared file outside the allowed directories once. Shape for the operator:
 [configuration.md](../operations/configuration.md#raw-playback-files).
 
 Task 074 gives the `pipelines` section its first option, `pipelines.instances`
-(`BTreeMap<String, PipelineInstance>`, at most `MAX_PIPELINE_INSTANCES` = 32, `restartRequired`,
+(`BTreeMap<String, PipelineInstance>`, at most `MAX_PIPELINE_INSTANCES` = 32, not `restartRequired` since task 232: the composition root applies each save to the instance manager,
 `affectsReception`; descriptor kind `pipelineInstances`, a map kind): `PipelineInstance { plugin, pipeline,
 source: PipelineSource, satellite: Option<String>, parameters, autostart }`, `PipelineSource::Device(id)` or
 `File(name)` (written as `{"device": ...}` or `{"file": ...}`; `device_id()` gives the device identifier, `file:sn:<name>`

@@ -378,6 +378,16 @@ default; unknown stage parameters; running instance refused removal; duplicate; 
 state; accessibility in both themes) over mocked endpoints and the shared sample `config-schema.json`. Verified in a browser
 against the real station on a scratch configuration (see the execution log of task 207).
 
+**Applied when saved (task 232).** The station applies a saved `pipelines.instances` without a restart
+([swr-pipeline.md](swr-pipeline.md#applying-a-saved-list)): the form's hint (`configuration.instances.appliesWhenSaved`)
+and the remove confirmation say so, and a row whose instance reports `restartNeeded` shows the *Restart needed* badge
+beside its state. The Pipeline Manager shows the same badge in the list and an attention alert
+(`pipelines.restartNeeded`, `pipelines.restartNeededText`) in the detail; the detail is read again when the flag changes.
+`restartNeeded` is optional in `PipelineSummary` (absent from an older server) and checked as a boolean by
+`isPipelineList`. Tests: `pipelineInstances.test.tsx` (the badge on the marked row only; the hint says a save applies at
+once and no longer mentions a restart; the remove text) and `pipelineManager.test.tsx` (the guard; the badge and the
+alert on the marked instance only).
+
 ## Satellite Manager module
 
 Task 165. `SatelliteManagerPage` (`src/modules/satellite-manager/`) reads `GET /api/v1/satellites` and shows the

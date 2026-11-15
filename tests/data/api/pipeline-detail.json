@@ -5,6 +5,7 @@
   "name": "main",
   "pipeline": "catalog-chain",
   "plugin": "catalog",
+  "restartNeeded": false,
   "satellite": "test-satellite",
   "source": "file:sn:one",
   "stages": [

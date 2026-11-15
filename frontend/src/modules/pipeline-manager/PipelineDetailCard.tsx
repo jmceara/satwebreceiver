@@ -116,7 +116,7 @@ export function PipelineDetailCard({ services, summary, onChanged }: PipelineDet
   const timeText = useTimeText();
   const { api } = services;
   const { name } = summary;
-  const stateMark = JSON.stringify([summary.state, summary.lastError]);
+  const stateMark = JSON.stringify([summary.state, summary.lastError, summary.restartNeeded]);
   const load = useCallback(
     (signal: AbortSignal) => api.getPipeline(name, { signal }),
     // The mark makes the detail load again when the state of the instance changes.
@@ -147,6 +147,7 @@ export function PipelineDetailCard({ services, summary, onChanged }: PipelineDet
 
   const state = applied === null ? summary.state : applied.state;
   const lastError = applied === null ? summary.lastError : applied.lastError;
+  const restartNeeded = (applied === null ? summary.restartNeeded : applied.restartNeeded) === true;
   const active = isActive(state.name);
   const busy = pending !== null;
   const { changes, problems } = pendingChanges(detail.stages, drafts, state.name);
@@ -235,6 +236,11 @@ export function PipelineDetailCard({ services, summary, onChanged }: PipelineDet
           </Alert>
         )}
         {request.status === 'error' && <ErrorBlock error={request.error} onRetry={request.reload} />}
+        {restartNeeded && (
+          <Alert tone="attention" title={t('pipelines.restartNeeded')}>
+            {t('pipelines.restartNeededText')}
+          </Alert>
+        )}
         {lastError !== null && (
           <Alert tone="attention" title={t('pipelines.lastErrorTitle')}>
             <p>

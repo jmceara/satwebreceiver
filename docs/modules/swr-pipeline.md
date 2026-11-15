@@ -189,6 +189,12 @@ settings applied to the connected device, `persistence` writes changed values to
 `pipelines.instances.<name>.parameters` through `ConfigManager::apply` (retried on a stale revision), and
 `AutostartService` starts the instances marked `autostart` once their source is connected (up to two minutes), logging
 the reason of a failure and leaving the instance in `Error`. The satellite pipelines of task 168 are instances too.
+Since task 232 the same service follows the configuration: it subscribes to the `ConfigurationChanged` bus when it is
+created (so no save is missed before it starts) and, on its thread `swr-pipeline-start`, checks the subscription every
+250 ms; after a change of the `pipelines` section (or a lost event) it calls `instances::reconcile`, which hands the
+saved list (`saved_specs` of the current snapshot) to `InstanceManager::reconcile`, logs what changed, and queues the
+added instances marked `autostart` for the same start-when-ready wait as at startup. The thread also reconciles once
+when it starts and ends with the shutdown signal. Nothing of this runs on the acquisition or the data path.
 
 ### Instances
 
@@ -233,11 +239,45 @@ injects the sample rate of a source (`RateProbe`) and the persistence of changed
 - **Stage parameters (task 207).** `stage_parameters(kind)` gives the descriptors of the stage factory of `kind`
   (`None` when none is registered) without an instance, so a form can be drawn before one is created; the API
   publishes them with each stage of a plugin's pipelines.
-- **Views.** `InstanceView`: the definition, the state with its reason and `since`, the state of each stage, the
-  stages with their descriptors and current values (`InstanceStage`: `name`, `version` are `None` until the
-  instance was built once; nothing is invented), the last error and the state history. `changes()` publishes an
+- **Views.** `InstanceView`: the definition in effect, the state with its reason and `since`, the state of each
+  stage, the stages with their descriptors and current values (`InstanceStage`: `name`, `version` are `None` until
+  the instance was built once; nothing is invented), the last error, the state history and `restart_needed`
+  ([below](#applying-a-saved-list)). `changes()` publishes an
   `InstanceChange` after every command and `transitions()` is the bus of the pipelines' state transitions; the
   API publishes `pipelines.state` from both.
+
+#### Applying a saved list
+
+Task 232, [ADR-023](../architecture/decisions/ADR-023-simple-and-advanced-configuration.md): a saved
+`pipelines.instances` takes effect without a restart. `src/instances/diff.rs` and `InstanceManager::reconcile`.
+
+| Item | Meaning |
+|---|---|
+| `diff_instances(registered, saved) -> InstanceDiff` | Pure: `added`, `changed` (any field of the definition differs), `removed`, `unchanged`, by name, each sorted. A rename is a removal plus an addition: the name is the identity. `is_empty()` when nothing is added, changed or removed |
+| `InstanceManager::reconcile(saved) -> Reconciliation` | The saved specs (coerced like `add`) against the registered ones, then: removals first (room for the additions), an idle instance unregistered; a changed idle instance registered again with the saved definition (fresh state: `Available`, or `Error` with `pipeline.instance_invalid`); an unchanged instance loses any pending change; an added instance registered (`pipeline.too_many_instances` beyond `MAX_INSTANCES`, reported in `refused`). Publishes one `InstanceChange` per instance touched. Starts nothing |
+| `Reconciliation` | `diff`, `deferred` (changed or removed instances left as they are), `autostart` (added instances marked `autostart`: the caller starts them), `refused` |
+| `InstanceView::restart_needed` | A saved definition (or a removal) waits for the instance to stop |
+
+**An instance under a supervisor is never touched.** An instance with a controller (running, recovering, or whose
+run ended by a failure) keeps its definition and its run; the saved definition is kept as pending and the instance is
+`restart_needed`. The pending definition applies when the supervisor is removed: `stop` (and so `restart`), or a
+`start` of an instance whose run is no longer running (the ended supervisor is removed first, so the start uses the
+saved definition); a pending removal unregisters the instance at its stop. Saving the definition in effect again
+clears the mark, and so does a stored parameter change that makes the definitions equal. The reconciliation only
+takes the instance lock (no command, no wait for a supervisor), so acquisition and running pipelines never wait on
+it. A save during a start's build is handled when the start registers its supervisor: a changed definition becomes
+the pending one (the built one is in effect), and for a removed instance the new pipeline is removed at once and the
+start answers `pipeline.unknown_instance`.
+
+Tests: unit tests of the diff in `src/instances/diff.rs` (empty, added, removed, every field a change, a rename,
+all cases sorted); `tests/instances.rs`: a saved list registers, replaces and removes idle instances, marks a
+running one without stopping it (its source opened once), clears the mark when the definition in effect is saved
+again, applies the saved definition on restart and unregisters a removed running instance at its stop, and
+publishes a change per instance touched; a renamed running instance keeps its source until it stops (the new name
+is refused with the owner named, then starts); a list beyond the limit reports what was not registered. In
+`crates/app`, `tests/instances.rs`: with the simulated driver and the configuration manager, a saved instance is
+registered without a restart and started on request, a save never stops the running reception (blocks keep
+arriving) and marks it, its restart takes the saved value, and a saved instance with `autostart` starts on its own.
 
 Errors added to `ERROR_CODES`: `pipeline.unknown_instance`, `pipeline.instance_invalid`,
 `pipeline.instance_exists`, `pipeline.too_many_instances`, `pipeline.source_not_ready`,

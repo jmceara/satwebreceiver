@@ -6,6 +6,7 @@ import type { ApiClient } from '../../api/client';
 import type { PipelineSummary } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
+import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorBlock } from '../../components/ErrorBlock';
@@ -152,7 +153,10 @@ export function PipelineInstancesEditor({
                       {summary === undefined ? (
                         t('configuration.instances.notApplied')
                       ) : (
-                        <PipelineStateBadge state={summary.state} />
+                        <>
+                          <PipelineStateBadge state={summary.state} />
+                          {summary.restartNeeded === true && <Badge tone="attention">{t('pipelines.restartNeeded')}</Badge>}
+                        </>
                       )}
                     </td>
                     <td>

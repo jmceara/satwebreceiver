@@ -6,7 +6,8 @@
 //! configuration manager, and the instances marked `autostart` are started once their source is
 //! connected, so that reception runs unattended from `satwebreceiver.json` alone. A failure to
 //! start is logged with its reason and leaves the instance in `Error`; it never stops the
-//! application.
+//! application. A saved `pipelines.instances` is applied without a restart (task 232): the same
+//! service follows the configuration changes and reconciles the manager with the saved list.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -14,7 +15,9 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use swr_config::{ConfigError, ConfigManager, PipelineInstance, PipelineParameter, Real};
-use swr_core::{PerformanceProfile, Service, ServiceError, ShutdownSignal};
+use swr_core::{
+    ConfigurationChanged, PerformanceProfile, Service, ServiceError, ShutdownSignal, Subscription,
+};
 use swr_device::{ConnectionManager, DeviceId, Lifecycle};
 use swr_pipeline::{
     InstanceManager, InstanceSpec, Pipelines, RateProbe, SinkFactory, SourcePreparer,
@@ -28,6 +31,9 @@ const STARTUP_WAIT: Duration = Duration::from_secs(120);
 const STARTUP_POLL: Duration = Duration::from_millis(250);
 /// Attempts to store changed values when the configuration keeps changing.
 const SAVE_ATTEMPTS: usize = 5;
+/// Configuration changes waiting to be read; only "something changed" matters, the document is
+/// read from the current snapshot.
+const CHANGE_QUEUE: usize = 8;
 
 fn value_of(parameter: &PipelineParameter) -> ParameterValue {
     match parameter {
@@ -198,36 +204,142 @@ pub fn manager(
     manager
 }
 
-/// Starts the instances marked `autostart` once their source is connected.
+/// The saved instances of a configuration document, as the manager takes them.
+#[must_use]
+pub fn saved_specs(settings: &swr_config::Settings) -> Vec<InstanceSpec> {
+    settings
+        .pipelines
+        .instances
+        .iter()
+        .map(|(name, instance)| spec_of(name, instance))
+        .collect()
+}
+
+/// Applies the saved `pipelines.instances` to the manager (task 232, ADR-023) and logs what
+/// changed. Returns the added instances to start (`autostart`).
+pub fn reconcile(manager: &InstanceManager, configuration: &ConfigManager) -> Vec<String> {
+    let snapshot = configuration.snapshot();
+    let report = manager.reconcile(saved_specs(snapshot.settings()));
+    let diff = &report.diff;
+    if !diff.is_empty() {
+        swr_logging::pipeline!(
+            info,
+            "saved pipeline instances applied: added {:?}, changed {:?}, removed {:?}; \
+             restart needed {:?}",
+            diff.added,
+            diff.changed,
+            diff.removed,
+            report.deferred
+        );
+    }
+    for (name, error) in &report.refused {
+        swr_logging::pipeline!(
+            warn,
+            instance = name.as_str(),
+            code = error.code,
+            "the saved pipeline instance is not registered: {error}"
+        );
+    }
+    for name in &diff.added {
+        if let Ok(view) = manager.view(name)
+            && let Some(failure) = &view.last_error
+        {
+            swr_logging::pipeline!(
+                warn,
+                instance = name.as_str(),
+                code = failure.code.as_str(),
+                "the saved pipeline instance cannot be used: {}",
+                failure.message
+            );
+        }
+    }
+    report.autostart
+}
+
+/// Starts the instances marked `autostart` once their source is connected, and applies each
+/// saved `pipelines.instances` without a restart (task 232): an added instance marked
+/// `autostart` is started once its source is connected, as at startup.
 pub struct AutostartService {
     manager: InstanceManager,
+    configuration: Arc<ConfigManager>,
+    /// Taken when the service is created, so that no save is missed before it starts.
+    changes: Option<Subscription<ConfigurationChanged>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl AutostartService {
-    /// A service over `manager`.
+    /// A service over `manager` following the saves of `configuration`.
     #[must_use]
-    pub fn new(manager: InstanceManager) -> Self {
+    pub fn new(manager: InstanceManager, configuration: &Arc<ConfigManager>) -> Self {
         Self {
             manager,
+            configuration: Arc::clone(configuration),
+            changes: Some(configuration.events().subscribe(CHANGE_QUEUE)),
             thread: None,
         }
     }
 }
 
-fn start_instance(manager: &InstanceManager, name: &str) {
+fn start_instance(manager: &InstanceManager, name: &str, when: &str) {
     match manager.start(name) {
-        Ok(()) => swr_logging::pipeline!(
-            info,
-            instance = name,
-            "pipeline instance started at startup"
-        ),
+        Ok(()) => swr_logging::pipeline!(info, instance = name, "pipeline instance started {when}"),
         Err(error) => swr_logging::pipeline!(
             warn,
             instance = name,
             code = error.code,
-            "the pipeline instance did not start at startup: {error}"
+            "the pipeline instance did not start {when}: {error}"
         ),
+    }
+}
+
+/// An instance waiting for its source before its automatic start.
+struct Waiting {
+    name: String,
+    deadline: Instant,
+    when: &'static str,
+}
+
+fn run_autostart(
+    manager: &InstanceManager,
+    configuration: &ConfigManager,
+    changes: &Subscription<ConfigurationChanged>,
+    mut waiting: Vec<Waiting>,
+    shutdown: &ShutdownSignal,
+) {
+    // A save between the startup document and this thread is applied too.
+    let mut saved = true;
+    while !shutdown.is_triggered() {
+        while let Some(delivery) = changes.try_recv() {
+            // A lost event still means that something changed.
+            saved |= delivery.event.touches("pipelines") || delivery.dropped > 0;
+        }
+        if saved {
+            saved = false;
+            let deadline = Instant::now() + STARTUP_WAIT;
+            for name in reconcile(manager, configuration) {
+                waiting.retain(|w| w.name != name);
+                waiting.push(Waiting {
+                    name,
+                    deadline,
+                    when: "after the configuration was saved",
+                });
+            }
+        }
+        let now = Instant::now();
+        waiting.retain(|w| {
+            if shutdown.is_triggered() {
+                return true;
+            }
+            // Past the deadline the start records why the instance cannot run: the source is
+            // not ready.
+            if manager.source_ready(&w.name) || now >= w.deadline {
+                start_instance(manager, &w.name, w.when);
+                false
+            } else {
+                true
+            }
+        });
+        thread::sleep(STARTUP_POLL);
     }
 }
 
@@ -237,34 +349,25 @@ impl Service for AutostartService {
     }
 
     fn start(&mut self, shutdown: ShutdownSignal) -> Result<(), ServiceError> {
-        let mut pending = self.manager.autostart();
-        if pending.is_empty() {
+        let deadline = Instant::now() + STARTUP_WAIT;
+        let waiting: Vec<Waiting> = self
+            .manager
+            .autostart()
+            .into_iter()
+            .map(|name| Waiting {
+                name,
+                deadline,
+                when: "at startup",
+            })
+            .collect();
+        let Some(changes) = self.changes.take() else {
             return Ok(());
-        }
+        };
         let manager = self.manager.clone();
+        let configuration = Arc::clone(&self.configuration);
         let handle = thread::Builder::new()
             .name("swr-pipeline-start".to_owned())
-            .spawn(move || {
-                let deadline = Instant::now() + STARTUP_WAIT;
-                while !pending.is_empty() && !shutdown.is_triggered() {
-                    pending.retain(|name| {
-                        if manager.source_ready(name) {
-                            start_instance(&manager, name);
-                            false
-                        } else {
-                            true
-                        }
-                    });
-                    if Instant::now() >= deadline {
-                        // The start records why the instance cannot run: the source is not ready.
-                        for name in &pending {
-                            start_instance(&manager, name);
-                        }
-                        break;
-                    }
-                    thread::sleep(STARTUP_POLL);
-                }
-            })
+            .spawn(move || run_autostart(&manager, &configuration, &changes, waiting, &shutdown))
             .map_err(|e| ServiceError::new(format!("pipeline startup thread: {e}")))?;
         self.thread = Some(handle);
         Ok(())

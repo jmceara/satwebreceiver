@@ -38,6 +38,7 @@ function ItemContent({ instance }: { readonly instance: PipelineSummary }) {
       </span>
       <Badge dot={false}>{instance.autostart ? t('pipelines.autostart') : t('pipelines.manualStart')}</Badge>
       <PipelineStateBadge state={instance.state} />
+      {instance.restartNeeded === true && <Badge tone="attention">{t('pipelines.restartNeeded')}</Badge>}
       {instance.lastError !== null && (
         <span className="pipeline-item-error">
           {t('pipelines.lastErrorTitle')}: {lastErrorSummary(instance.lastError, i18n)}

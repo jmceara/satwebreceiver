@@ -37,9 +37,9 @@ you replaced.
 
 ## After saving
 
-Receptions are read when the station starts, so a saved reception **applies after the next restart** (the
-Configuration page tells you when one is pending). After the restart it appears in the
-[Pipeline Manager](pipeline-manager.md), where you start it.
+A saved reception **applies at once**: you do not restart the station. It appears in the
+[Pipeline Manager](pipeline-manager.md) within a second, where you start it. With **Start with the
+application** on, it starts by itself as soon as its source is connected and configured.
 
 A reception can only start when its source is connected and configured: connect and configure the receiver (or
 the playback file) in the SDR page first. Otherwise the Pipeline Manager shows the instance in the *Error*
@@ -47,10 +47,14 @@ state with the reason *source is not connected and configured*. A receiver can f
 
 ## Edit, duplicate and remove
 
-- **Edit** opens the same form. Saving applies after the next restart.
+- **Edit** opens the same form. Saving applies at once to a reception that is not running. A reception that
+  is running is never interrupted by a save: it keeps running as it was and is marked **Restart needed** here
+  and in the Pipeline Manager. Restart it there (or stop it and start it again) to use what you saved. Renaming
+  a reception counts as removing it and adding a new one.
 - **Duplicate** makes a copy under a free name (`name-copy`) that does not start with the application, since
   it shares the source of the original. Choose another source before using both.
 - **Remove** asks for confirmation. A reception that is running or starting cannot be removed: stop it in the
-  Pipeline Manager first. Products already received are not deleted.
+  Pipeline Manager first. A removed reception disappears from the Pipeline Manager when you save. Products
+  already received are not deleted.
 
 If an option is marked, correct it: the page puts each problem the station finds on the control that caused it.

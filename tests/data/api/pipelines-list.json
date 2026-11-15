@@ -10,6 +10,7 @@
       "name": "broken",
       "pipeline": "catalog-chain",
       "plugin": "absent",
+      "restartNeeded": false,
       "satellite": "test-satellite",
       "source": "file:sn:two",
       "state": {
@@ -29,6 +30,7 @@
       "name": "main",
       "pipeline": "catalog-chain",
       "plugin": "catalog",
+      "restartNeeded": false,
       "satellite": "test-satellite",
       "source": "file:sn:one",
       "state": {
@@ -43,6 +45,7 @@
       "name": "offline",
       "pipeline": "catalog-chain",
       "plugin": "catalog",
+      "restartNeeded": false,
       "satellite": "test-satellite",
       "source": "file:sn:offline",
       "state": {
@@ -57,6 +60,7 @@
       "name": "rival",
       "pipeline": "catalog-chain",
       "plugin": "catalog",
+      "restartNeeded": false,
       "satellite": "test-satellite",
       "source": "file:sn:one",
       "state": {

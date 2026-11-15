@@ -7,6 +7,13 @@
 //! that the device is free for another instance. The API and the autostart both go through this
 //! manager. It knows no JSON, no configuration file and no device: the composition root injects
 //! the sample rate of a source and the persistence of changed values.
+//!
+//! A saved list of instances is applied without a restart (task 232, ADR-023): see
+//! [`InstanceManager::reconcile`]. An instance under a supervisor is never touched by it.
+
+mod diff;
+
+pub use diff::{InstanceDiff, diff_instances};
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -181,6 +188,33 @@ pub struct InstanceView {
     pub last_error: Option<InstanceFailure>,
     /// The state history of the current or the last run, oldest first.
     pub history: Vec<Transition>,
+    /// The saved definition differs from the one in effect (or the instance is no longer saved)
+    /// and the instance is under a supervisor: the saved one applies when it stops (task 232).
+    /// `spec` is the definition in effect.
+    pub restart_needed: bool,
+}
+
+/// What a reconciliation did ([`InstanceManager::reconcile`]); every list is sorted by name.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Reconciliation {
+    /// The difference between the registered and the saved instances.
+    pub diff: InstanceDiff,
+    /// Changed or removed instances under a supervisor, left as they are and marked
+    /// `restart_needed`.
+    pub deferred: Vec<String>,
+    /// Added instances with `autostart`: the caller starts them once their source is ready.
+    pub autostart: Vec<String>,
+    /// Added instances the manager refused (`pipeline.too_many_instances`).
+    pub refused: Vec<(String, InstanceError)>,
+}
+
+/// A saved definition that waits for its instance to stop.
+#[derive(Clone, Debug, PartialEq)]
+enum Pending {
+    /// The instance was saved with this definition.
+    Change(InstanceSpec),
+    /// The instance is no longer saved.
+    Removal,
 }
 
 struct Entry {
@@ -191,6 +225,17 @@ struct Entry {
     inventory: Vec<InstanceStage>,
     history: Vec<Transition>,
     last_error: Option<InstanceFailure>,
+    /// What applies when the supervisor is removed (task 232).
+    pending: Option<Pending>,
+}
+
+impl Entry {
+    /// Forgets a pending change that equals the definition in effect.
+    fn settle(&mut self) {
+        if matches!(&self.pending, Some(Pending::Change(spec)) if *spec == self.spec) {
+            self.pending = None;
+        }
+    }
 }
 
 struct Shared {
@@ -220,6 +265,14 @@ impl std::fmt::Debug for InstanceManager {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn too_many() -> InstanceError {
+    InstanceError::new(
+        "pipeline.too_many_instances",
+        ErrorClass::ResourceLimitExceeded,
+        "The number of pipeline instances is at its limit.",
+    )
 }
 
 fn failure(code: &str, message: &str) -> InstanceFailure {
@@ -325,12 +378,16 @@ impl InstanceManager {
             ));
         }
         if entries.len() >= MAX_INSTANCES {
-            return Err(InstanceError::new(
-                "pipeline.too_many_instances",
-                ErrorClass::ResourceLimitExceeded,
-                "The number of pipeline instances is at its limit.",
-            ));
+            return Err(too_many());
         }
+        let entry = self.entry_of(spec);
+        entries.insert(entry.spec.name.clone(), entry);
+        Ok(())
+    }
+
+    /// A registered, idle entry for `spec` (already coerced): `Available`, or `Error` with the
+    /// reason when the definition cannot be built.
+    fn entry_of(&self, spec: InstanceSpec) -> Entry {
         let (idle, last_error, inventory) = match self.check(&spec) {
             Ok(inventory) => ((State::Available, SystemTime::now()), None, inventory),
             Err(error) => (
@@ -342,18 +399,93 @@ impl InstanceManager {
                 Vec::new(),
             ),
         };
-        entries.insert(
-            spec.name.clone(),
-            Entry {
-                spec,
-                controller: None,
-                idle,
-                inventory,
-                history: Vec::new(),
-                last_error,
-            },
-        );
-        Ok(())
+        Entry {
+            spec,
+            controller: None,
+            idle,
+            inventory,
+            history: Vec::new(),
+            last_error,
+            pending: None,
+        }
+    }
+
+    /// Applies a saved list of instances without a restart (task 232, ADR-023). Added instances
+    /// are registered; changed instances without a supervisor are registered again with the
+    /// saved definition; removed instances without a supervisor are unregistered. An instance
+    /// under a supervisor (running, recovering, or ended by a failure) is never stopped or
+    /// changed: it keeps its definition and is marked `restart_needed`, and the saved one applies
+    /// when it stops (a stop, a restart, or a start after a failure). Saving the definition in
+    /// effect again clears the mark. Nothing is started here: the caller starts the added
+    /// instances listed in `autostart`. A change is published for every instance touched.
+    #[must_use]
+    pub fn reconcile(&self, saved: Vec<InstanceSpec>) -> Reconciliation {
+        let saved: BTreeMap<String, InstanceSpec> = saved
+            .into_iter()
+            .map(|mut spec| {
+                self.coerce(&mut spec);
+                (spec.name.clone(), spec)
+            })
+            .collect();
+        let mut report = Reconciliation::default();
+        let mut touched = Vec::new();
+        {
+            let mut entries = lock(&self.shared.entries);
+            let registered: Vec<InstanceSpec> = entries.values().map(|e| e.spec.clone()).collect();
+            let listed: Vec<InstanceSpec> = saved.values().cloned().collect();
+            report.diff = diff_instances(&registered, &listed);
+            // Removals first, so that their room is free for the additions.
+            for name in &report.diff.removed {
+                let Some(entry) = entries.get_mut(name) else {
+                    continue;
+                };
+                if entry.controller.is_some() {
+                    entry.pending = Some(Pending::Removal);
+                    report.deferred.push(name.clone());
+                } else {
+                    entries.remove(name);
+                }
+                touched.push(name.clone());
+            }
+            for name in &report.diff.changed {
+                let (Some(entry), Some(spec)) = (entries.get_mut(name), saved.get(name)) else {
+                    continue;
+                };
+                if entry.controller.is_some() {
+                    entry.pending = Some(Pending::Change(spec.clone()));
+                    report.deferred.push(name.clone());
+                } else {
+                    *entry = self.entry_of(spec.clone());
+                }
+                touched.push(name.clone());
+            }
+            for name in &report.diff.unchanged {
+                if let Some(entry) = entries.get_mut(name)
+                    && entry.pending.take().is_some()
+                {
+                    touched.push(name.clone());
+                }
+            }
+            for name in &report.diff.added {
+                let Some(spec) = saved.get(name) else {
+                    continue;
+                };
+                if entries.len() >= MAX_INSTANCES {
+                    report.refused.push((name.clone(), too_many()));
+                    continue;
+                }
+                if spec.autostart {
+                    report.autostart.push(name.clone());
+                }
+                entries.insert(name.clone(), self.entry_of(spec.clone()));
+                touched.push(name.clone());
+            }
+        }
+        report.deferred.sort();
+        for name in &touched {
+            self.publish(name);
+        }
+        report
     }
 
     /// A whole number given for a real parameter (`31` for `31.0`, as a person writes it in a
@@ -580,13 +712,29 @@ impl InstanceManager {
     }
 
     fn start_inner(&self, name: &str) -> Result<(), InstanceError> {
-        let (spec, existing) = {
+        let (mut spec, mut existing, pending) = {
             let entries = lock(&self.shared.entries);
             let entry = entries
                 .get(name)
                 .ok_or_else(|| InstanceError::unknown(name))?;
-            (entry.spec.clone(), entry.controller.clone())
+            (
+                entry.spec.clone(),
+                entry.controller.clone(),
+                entry.pending.is_some(),
+            )
         };
+        // A supervisor that no longer runs (its run ended by a failure) while a saved definition
+        // waits: it is removed first, so that the start uses the saved definition (task 232). A
+        // running instance is left as it is.
+        if pending && existing.as_ref().is_some_and(|c| !c.status().running) {
+            self.stop_inner(name)?;
+            let entries = lock(&self.shared.entries);
+            let entry = entries
+                .get(name)
+                .ok_or_else(|| InstanceError::unknown(name))?;
+            spec.clone_from(&entry.spec);
+            existing.clone_from(&entry.controller);
+        }
         let controller = match existing {
             Some(controller) => controller,
             None => self.create(&spec)?,
@@ -685,10 +833,31 @@ impl InstanceManager {
             .pipelines
             .create(&spec.source, instance, plan, sink, None)
             .map_err(|error| self.setup_error(spec, &error))?;
-        if let Some(entry) = lock(&self.shared.entries).get_mut(&spec.name) {
-            entry.controller = Some(controller.clone());
-            entry.inventory = inventory;
-            entry.history = Vec::new();
+        let registered = {
+            let mut entries = lock(&self.shared.entries);
+            match entries.get_mut(&spec.name) {
+                Some(entry) => {
+                    // A save during the build replaced the definition (task 232): the built one
+                    // is in effect and the saved one waits for the stop.
+                    if entry.spec != *spec {
+                        entry.pending = Some(Pending::Change(entry.spec.clone()));
+                        entry.spec = spec.clone();
+                    }
+                    entry.controller = Some(controller.clone());
+                    entry.inventory = inventory;
+                    entry.history = Vec::new();
+                    true
+                }
+                None => false,
+            }
+        };
+        if !registered {
+            // A save during the build removed the instance: the pipeline never runs.
+            let _ = self
+                .shared
+                .pipelines
+                .remove(&spec.source, DEFAULT_STOP_DEADLINE);
+            return Err(InstanceError::unknown(&spec.name));
         }
         Ok(controller)
     }
@@ -743,6 +912,22 @@ impl InstanceManager {
         if let Some(entry) = entries.get_mut(name) {
             entry.history = history;
             entry.idle = (State::Stopped, SystemTime::now());
+            // The saved definition waiting for this stop applies now (task 232).
+            match entry.pending.take() {
+                Some(Pending::Change(spec)) => {
+                    let fresh = self.entry_of(spec);
+                    entry.spec = fresh.spec;
+                    entry.inventory = fresh.inventory;
+                    if fresh.last_error.is_some() {
+                        entry.idle = fresh.idle;
+                        entry.last_error = fresh.last_error;
+                    }
+                }
+                Some(Pending::Removal) => {
+                    entries.remove(name);
+                }
+                None => {}
+            }
         }
         match outcome {
             Some(Err(error)) => Err(InstanceError::new(
@@ -868,6 +1053,8 @@ impl InstanceManager {
                 }
             }
             entry.spec.parameters = values;
+            // The stored values may have reached a reconciliation first.
+            entry.settle();
         }
         self.publish(name);
         Ok(())
@@ -900,5 +1087,6 @@ fn view_of(entry: &Entry) -> InstanceView {
         stages: entry.inventory.clone(),
         last_error: entry.last_error.clone(),
         history,
+        restart_needed: entry.pending.is_some(),
     }
 }

@@ -22,8 +22,8 @@ creates, connects, starts and stops them ([modules.md](../architecture/modules.m
 9. Wait for a termination signal.
 
 Nine services exist. The product store (`ProductService`, task 168) is placed before the pipelines, so that it
-stops after them; the pipelines (`PipelineService`) and the autostart of the instances (`AutostartService`) are
-described in [swr-pipeline.md](swr-pipeline.md). The other seven, in this start order: the storage log (`StorageLog`, task 033: writes the low-space
+stops after them; the pipelines (`PipelineService`) and the autostart of the instances (`AutostartService`, which
+also applies each saved `pipelines.instances` without a restart, task 232) are described in [swr-pipeline.md](swr-pipeline.md). The other seven, in this start order: the storage log (`StorageLog`, task 033: writes the low-space
 notifications of the monitoring to the log), the thread log (`ThreadLog`, tasks 056 and 059: writes the
 events of the application's `ThreadManager` — a refused priority once, a panic, a failure, a restart — and
 the changes of the degradation level to the `System` log), the monitoring (`MonitorService`, task 031; `build_monitor`

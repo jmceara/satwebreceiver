@@ -739,6 +739,11 @@ export interface PipelineSummary {
   autostart: boolean;
   state: PipelineState;
   lastError: PipelineLastError | null;
+  /**
+   * The saved definition differs from the one the running instance uses (or the instance is no
+   * longer saved); it applies when the instance restarts (task 232, additive to v1).
+   */
+  restartNeeded?: boolean;
 }
 
 /** Body of `GET /api/v1/pipelines` and data of the `pipelines.state` channel. */
