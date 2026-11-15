@@ -52,6 +52,13 @@ it requires an ADR.
 | `dev` | `opt-level 0`, `debug = "line-tables-only"`, debug assertions and overflow checks on | Fast compilation; backtraces with line numbers |
 | `release` | `opt-level 3`, `lto = "thin"`, `codegen-units = 1`, `strip = "symbols"`, no debug info, `incremental = false` | Speed of the DSP paths; smaller binary; deterministic output. Thin LTO keeps link time acceptable on a Raspberry Pi |
 
+**Live reception needs the `release` profile.** On a Raspberry Pi 4 (task 238, 2026-11-15) the GOES
+HRIT demodulator runs at 1.6× real time at 3 MS/s in `release` (212 ns per input sample, 64 % of one
+core, `cargo bench -p swr-plugin-goes-hrit --features test-support --bench demodulator`); a `dev`
+build of the application lost samples one second after the reception started (processing queues at
+100 %). A `dev` build logs a `Warning` at startup (*development build without optimizations*), and
+`./run.sh run` / `.\run.ps1 run` without `--release` / `-Release` print the same note.
+
 Measured on Windows x86_64, Rust 1.99.1, 2026-11-11 (skeleton of 8 crates, no dependencies; these
 numbers say nothing about the final application and must be re-measured when real code exists):
 clean release build about 4 s, binary 126,976 bytes; dev binary 141,824 bytes. Alternatives

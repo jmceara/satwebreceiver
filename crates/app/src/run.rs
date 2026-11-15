@@ -506,6 +506,9 @@ fn banner(paths: &Paths) {
         data_dir = %paths.data_dir.display(),
         "starting"
     );
+    if let Some(warning) = unoptimized_build_warning(OPTIMIZED_BUILD) {
+        swr_logging::system!(warn, profile = "dev", "{warning}");
+    }
     for module in modules::descriptors() {
         swr_logging::system!(
             info,
@@ -515,6 +518,20 @@ fn banner(paths: &Paths) {
             "module"
         );
     }
+}
+
+/// Whether this binary was built with the release profile (the `dev` profile keeps debug
+/// assertions on and optimizations off, `docs/development/build.md#profiles`).
+const OPTIMIZED_BUILD: bool = !cfg!(debug_assertions);
+
+/// The startup warning of a build without optimizations: its demodulator runs several times
+/// slower than real time on a Raspberry Pi, so a live reception loses samples
+/// (`docs/development/build.md#profiles`).
+fn unoptimized_build_warning(optimized: bool) -> Option<&'static str> {
+    (!optimized).then_some(
+        "this is a development build without optimizations: live reception can lose samples; \
+         build with the release profile (./run.sh run --release) to receive",
+    )
 }
 
 /// Worker threads and blocking pool limit of the runtime, from the profile
@@ -1011,6 +1028,14 @@ mod tests {
         let detected = Platform::detect(std::path::Path::new("."), &ProfileOverrides::new());
         let (workers, blocking) = runtime_threads(&detected);
         assert!((1..=64).contains(&workers) && (4..=512).contains(&blocking));
+    }
+
+    #[test]
+    fn only_a_build_without_optimizations_warns_at_startup() {
+        assert_eq!(unoptimized_build_warning(true), None);
+        let warning = unoptimized_build_warning(false).unwrap();
+        assert!(warning.contains("lose samples") && warning.contains("--release"));
+        assert_eq!(OPTIMIZED_BUILD, !cfg!(debug_assertions));
     }
 
     #[test]

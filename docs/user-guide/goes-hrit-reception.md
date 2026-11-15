@@ -92,10 +92,21 @@ Details of the screen: [Pipeline Manager](pipeline-manager.md).
 | `Running` | The signal is locked and frames are decoded | Nothing |
 | `Warning`, lock lost | The pipeline runs but has no carrier, timing or frame lock | Check the antenna pointing, the amplifier power, the gain and the frequency. Right after the start this lasts a few seconds |
 | `Warning`, data errors | Some frames cannot be corrected: the signal is weak | Improve the signal; reception continues with losses |
-| `Warning`, input drops | The computer does not keep up with the sample rate | Lower the sample rate (not below 1.854 MS/s) or close other programs |
+| `Warning`, input drops | The computer does not keep up with the sample rate | Run a release build (`./run.sh run --release`; a development build logs a warning at startup and cannot keep up on a Raspberry Pi). If the drops come back each time an image is delivered, raise `decodeQueueCapacity` in `processing.profileOverrides` (see below). Otherwise lower the sample rate (not below 1.854 MS/s) or close other programs |
 | `Warning`, product sink refused | The disk is slow, full or failing: products wait, and reception pauses rather than lose them | Free space or fix the disk; the log (`Storage`) says what failed. Writing resumes by itself |
 | `Unsupported` | The receiver cannot do it: sample rate below 1.854 MS/s, bandwidth below 1.2 MHz, or it cannot tune to the frequency | The reason is shown with the numbers. Change the receiver settings, then press **Start** again |
 | `Error` | The start failed: receiver not connected, unknown satellite, device in use by another instance | Read the reason, fix it, press **Start** |
+
+**Raspberry Pi 4.** Run a release build. Add the following to `processing` in the configuration file so
+that the encoding of a large image does not hold the demodulator (about 11 s of buffer, a few MiB):
+
+```json
+"profileOverrides": { "decodeQueueCapacity": 1024 }
+```
+
+The board needs a power supply that keeps it out of under-voltage with the receiver and its amplifier
+on the USB port (`vcgencmd get_throttled` shows `0x...5` while it lacks power): when the board lowers
+its clock, the reception loses samples.
 
 The **Dashboard** shows the satellite, the pipeline, the state and the counters: packets received and lost,
 decoding errors, files reconstructed, last reception, and the estimates of the demodulator (marked as

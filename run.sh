@@ -510,6 +510,8 @@ main() {
             ensure_dependencies
             build
             print_version
+            # The dev profile is unoptimized: its demodulator cannot keep up with a live receiver.
+            [ $RELEASE -eq 1 ] || info "Note: development build; live reception can lose samples. Use --release to receive."
             exec "$(binary_path)" "${APP_ARGS[@]}"
             ;;
     esac

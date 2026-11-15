@@ -519,6 +519,10 @@ switch ($Command) {
         Confirm-Dependencies
         Build-Native
         Show-Version
+        # The dev profile is unoptimized: its demodulator cannot keep up with a live receiver.
+        if (-not $Release) {
+            Write-Info 'Note: development build; live reception can lose samples. Use -Release to receive.'
+        }
         & (Get-BinaryPath) @AppArgs
         exit $LASTEXITCODE
     }
