@@ -862,6 +862,22 @@ async fn the_messages_match_the_samples_the_frontend_tests_read() {
     // The state is the one of a running system since a fixed moment.
     let since = UNIX_EPOCH + Duration::from_millis(1_794_319_387_120);
     harness.context.status().set(StandardState::Running, since);
+    // The publisher republishes a moment after the change; a snapshot taken before that still holds
+    // the state it started with. Wait, on a connection of its own, until the channel shows the
+    // state set above, so the connection of the samples starts from it.
+    let mut probe = harness.connect().await;
+    send_json(
+        &mut probe,
+        serde_json::json!({"type":"subscribe","id":"probe","channel":"system.status"}),
+    )
+    .await;
+    loop {
+        let message = expect_json(&mut probe).await;
+        if message["type"] == "event" && message["data"]["state"]["since"] == SAMPLE_TIME {
+            break;
+        }
+    }
+    drop(probe);
     let mut ws = harness.connect().await;
 
     // Client -> server: the samples are what a client sends, and the server accepts them.
