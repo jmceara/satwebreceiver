@@ -25,6 +25,8 @@ const CODES: Readonly<Record<string, TranslationKey>> = {
   'config.duplicate_entry': 'configIssue.duplicateEntry',
   'config.unknown_reference': 'configIssue.unknownReference',
   'config.not_power_of_two': 'configIssue.notPowerOfTwo',
+  'config.not_implemented': 'configIssue.notImplemented',
+  'config.required': 'configIssue.required',
 };
 
 /** Whether the interface can translate the code. */

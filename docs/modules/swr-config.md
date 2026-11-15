@@ -7,7 +7,7 @@ Operator reference: [configuration.md](../operations/configuration.md).
 
 Owns `satwebreceiver.json`: the only crate that reads and writes it; no other crate opens or parses
 the file. State `Available` for what is delivered: the complete versioned schema (task 027:
-`schemaVersion` and the 13 sections, a default for every option), loading with overrides and origins
+`schemaVersion` and the 14 sections, a default for every option), loading with overrides and origins
 (task 017; network keys of task 024), the migration chain, the field descriptors, the validation gate
 (task 028), the manager of the current document (snapshots, revision, change event, pending restart)
 and the persistence (task 029: atomic write, previous good copy, external change detection,
@@ -148,7 +148,7 @@ loading:
 ## Field descriptors
 
 `fields()` (and `field(key)`) return a `FieldDescriptor` per option, in schema order: `key`, `kind`
-(`boolean`, `integer`, `path`, `enumeration` with its values, `ipAddress`, `networkList`,
+(`boolean`, `integer`, `path`, `text` (free text up to `maxLength`, metadata version 4, task 154), `enumeration` with its values, `ipAddress`, `networkList`,
 `hostNameList`, `satelliteSelection` (object of pipeline identifier to profile identifier), `satelliteFrequencyOverrides` (object of `<profile>/<transmission>` to hertz), `sdrPlaybackFiles` (object of file name to raw-file entry, task 198), `pipelineInstances` (object of instance name to instance entry, task 074), `sdrDevices` (object of device identifier to device entry; `FieldKind::is_map` tells the kinds that are objects edited as a whole), `profileOverrides`: an object of profile parameters whose keys, units and limits are
 those of `swr_core::Parameter`, reported with the profile by `GET /api/v1/system/platform`), `default` (taken from `Settings::default()`), `minimum`, `maximum`, `maxLength`,
 `maxItems`, `unit`, `items`, `restartRequired`, `affectsReception`, `environment` and `descriptionKey`
@@ -160,7 +160,7 @@ and threads of the reception path).
 
 ### Item metadata (task 203)
 
-`METADATA_VERSION` = 3 (task 206 added `choice`, `integer`, `values` and `options`; version 2 is task 203). For a list or map kind (`FieldKind::is_list`, `is_map`) `items` is an
+`METADATA_VERSION` = 4 (task 154 added the `text` kind; task 206 added `choice`, `integer`, `values` and `options`; version 2 is task 203). For a list or map kind (`FieldKind::is_list`, `is_map`) `items` is an
 `ItemsDescriptor { key, value }` (`key` is `None` for a list); for every other kind it is `None`. Each is an
 `ItemDescriptor { kind, choices, minimum, maximum, maxLength, unit }` — `kind` (`ItemKind`): `text`,
 `identifier`, `cidr`, `hostName`, `frequency`, `integer` (a whole number between `minimum` and `maximum`), `choice` (one of `values`), `parameterValue` (kind, unit and limits of the parameter
@@ -264,6 +264,8 @@ renumber or reuse. Each issue is `{ path, code, params, severity }`; `path` is `
 | `config.duplicate_entry` | `firstIndex` | An identifier is repeated in a list |
 | `config.unknown_reference` | none | A reference names an entry that does not exist |
 | `config.not_power_of_two` | none | A number must be a power of two (profile overrides `blockSizeSamples` and `fftMaxSize`) |
+| `config.not_implemented` | none | The value names something this version does not have (a database server backend before tasks 235 and 236) |
+| `config.required` | `when` (`server_backend`) | The option must have a value in this combination (the host, name and user of a database server) |
 
 ## Errors
 

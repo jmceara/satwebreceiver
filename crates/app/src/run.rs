@@ -585,6 +585,15 @@ fn services(
     // The dedicated threads (acquisition first, task 056) are created through one manager whose
     // events reach the log; the acquisition blocks and pool are sized by the profile.
     let threads = ThreadManager::new();
+    // The database (task 154): opened before the services that will record in it; a store that
+    // cannot be used is reported with its state and never stops reception.
+    let (database, database_events) =
+        crate::database::open(configuration, &paths.data_dir, platform.profile(), &threads);
+    if let Err(error) = monitor.register(Box::new(crate::database::DatabaseSource::new(
+        database.clone(),
+    ))) {
+        swr_logging::system!(warn, "the database is not monitored: {error}");
+    }
     let recording_threads = threads.clone();
     let spectrum_threads = threads.clone();
     let pipeline_threads = threads.clone();
@@ -643,7 +652,7 @@ fn services(
     }
     let satellites = satellite_manager();
     // Plugins, product storage and the pipeline instances (tasks 164, 168 and 074).
-    let (plugins, products, instances) = reception(
+    let (plugins, products, instances, constellation) = reception(
         paths,
         &platform,
         &pipelines,
@@ -659,6 +668,11 @@ fn services(
         crate::recording::devices_at_startup(&configuration.startup().sdr),
     );
     let mut services: Vec<Box<dyn Service>> = vec![
+        // First, so that it stops last, after every service that may record in it.
+        Box::new(crate::database::DatabaseService::new(
+            database,
+            database_events,
+        )),
         Box::new(storage_log),
         Box::new(thread_log),
         Box::new(MonitorService::new(monitor.clone())),
@@ -689,6 +703,7 @@ fn services(
                 instances,
                 satellites,
                 devices: connections,
+                constellation,
             },
         ),
     ]);
@@ -698,7 +713,8 @@ fn services(
 /// The reception side of the composition root: the internal plugins (task 164: registered
 /// explicitly, validated at startup), the GOES HRIT stage factories beside the engine catalog
 /// with their measurements (task 168), the product store, and the pipeline instances of the
-/// configuration (task 074), through which the API and the autostart both go.
+/// configuration (task 074), through which the API and the autostart both go, and the
+/// constellation of the demodulator with its MER measurement (task 228).
 #[allow(clippy::too_many_arguments)] // the composition root connects the modules here
 fn reception(
     paths: &Paths,
@@ -713,11 +729,13 @@ fn reception(
     Arc<swr_plugin::PluginRegistry>,
     Option<swr_storage::ProductStore>,
     swr_pipeline::InstanceManager,
+    Arc<crate::constellation::Constellation>,
 ) {
     let plugins = crate::plugins::registry(pipelines);
     let reports = crate::goes_hrit::reports(platform.profile());
     let mut stages = swr_pipeline::StageRegistry::with_catalog();
     crate::goes_hrit::register_stages(&mut stages, &reports);
+    let telemetry = Arc::clone(&reports.telemetry);
     if let Err(error) = monitor.register(Box::new(crate::goes_hrit::GoesHritSource::new(
         reports,
         pipelines.clone(),
@@ -743,7 +761,22 @@ fn reception(
             )),
         },
     );
-    (plugins, products.map(|(store, _)| store), instances)
+    let constellation = Arc::new(crate::constellation::Constellation::new(
+        telemetry,
+        pipelines.clone(),
+        instances.clone(),
+    ));
+    if let Err(error) = monitor.register(Box::new(crate::constellation::MerSource::new(
+        Arc::clone(&constellation),
+    ))) {
+        swr_logging::system!(warn, "the modulation error ratio is not monitored: {error}");
+    }
+    (
+        plugins,
+        products.map(|(store, _)| store),
+        instances,
+        constellation,
+    )
 }
 
 /// The product store and the sink factory of the pipelines, with the store's measurements
@@ -802,6 +835,8 @@ struct ApiResources {
     satellites: Arc<SatelliteManager>,
     /// The device manager the SDR resources read (task 204).
     devices: ConnectionManager,
+    /// The constellation of the running demodulator (task 228).
+    constellation: Arc<crate::constellation::Constellation>,
 }
 
 /// Thread events waiting for the log; they are rare (a refused priority, a failure), and the
@@ -936,7 +971,8 @@ fn api_server(
     .with_satellites(resources.satellites)
     .with_plugins(resources.plugins)
     .with_pipelines(resources.instances)
-    .with_sdr(swr_api::SdrServices::new(resources.devices));
+    .with_sdr(swr_api::SdrServices::new(resources.devices))
+    .with_constellation(resources.constellation);
     Box::new(ApiServer::new(plan, context))
 }
 

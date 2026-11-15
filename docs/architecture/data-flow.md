@@ -24,7 +24,7 @@ DECODING (synchronization, error correction, packets)
  v
 DATA RECONSTRUCTION (LRIT/HRIT files, images, messages)
  v
-STORAGE (files + SQLite index)
+STORAGE (files + database index)
  v
 WEB INTERFACE (REST for queries, WebSocket for real time)
 ```

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,8 +9,11 @@ import { ApiClientError } from '../../api/errors';
 import type { SocketSubscriber, SpectrumSubscriber, SpectrumSubscription } from '../../api/socket';
 import { decodeSpectrumFrame } from '../../api/spectrumFrame';
 import type {
+  QualityBandRequest,
   SdrCapabilitiesAnswer,
+  SignalQualityInfo,
   SdrDevice,
+  SatelliteList,
   SdrDeviceList,
   SdrDeviceStatus,
   SpectrumInfo,
@@ -21,6 +24,7 @@ import { TestProviders } from '../../test/providers';
 import { encodeFrame, toneBins } from '../../test/spectrumFixtures';
 import { SpectrumPage } from './SpectrumPage';
 import { firstConfiguration, firstGain, nearestValue } from './firstConfig';
+import type { NamedMarker } from './markers';
 import type { SpectrumServices } from './services';
 
 const DEVICE_ID = 'simulated:sn:demo';
@@ -58,19 +62,50 @@ function status(frequencyHz: number | null, lifecycle = 'connected'): SdrDeviceS
 
 const SPECTRUM: SpectrumInfo = {
   device: DEVICE_ID,
-  config: { fftSize: 2048, window: 'hann', framesPerSecond: 15 },
+  config: {
+    fftSize: 2048,
+    window: 'hann',
+    framesPerSecond: 15,
+    averageMode: 'off',
+    averageCount: 8,
+    averageTimeConstantMs: 1000,
+  },
   limits: {
     fftSizeMin: 16,
     fftSizeMax: 8192,
     maxFramesPerSecond: 30,
     windows: ['hann', 'hamming'],
+    averageModes: ['off', 'block', 'exponential'],
+    averageCountMin: 2,
+    averageCountMax: 256,
+    averageTimeConstantMinMs: 10,
+    averageTimeConstantMaxMs: 60_000,
     widthMin: 16,
     widthMax: 8192,
     widthDefault: 1024,
   },
-  format: { version: 1, floorDb: -120, stepDb: 0.5 },
+  format: { version: 2, floorDb: -120, stepDb: 0.5 },
   status: { running: true },
 };
+
+function qualityInfo(band: QualityBandRequest | null): SignalQualityInfo {
+  return {
+    device: DEVICE_ID,
+    provenance: 'calculated',
+    method: 'spectrum-band-snr',
+    thresholds: {
+      weakSnrDb: 3,
+      usableSnrDb: 8,
+      goodSnrDb: 15,
+      occupiedMinSnrDb: 3,
+      occupiedFraction: 0.99,
+      noiseCutDb: 10,
+      minBandBins: 3,
+    },
+    band,
+    measurement: null,
+  };
+}
 
 interface Harness {
   readonly services: SpectrumServices;
@@ -83,9 +118,14 @@ interface Harness {
   readonly channels: Map<string, SocketSubscriber<never>>;
 }
 
-function harness(options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spectrum?: SpectrumInfo } = {}): Harness {
+const EMPTY_SATELLITES: SatelliteList = { revision: 'r', profiles: [], skipped: [], ignoredOverrides: [], selections: [], suggestion: null };
+
+function harness(options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spectrum?: SpectrumInfo; satellites?: SatelliteList } = {}): Harness {
   const current = { status: options.status ?? status(137_500_000) };
+  let config = (options.spectrum ?? SPECTRUM).config;
+  let band: QualityBandRequest | null = null;
   const api = {
+    getSatellites: vi.fn(() => Promise.resolve(options.satellites ?? EMPTY_SATELLITES)),
     getSdrDevices: vi.fn(() => Promise.resolve(options.list ?? listOf(device()))),
     rescanSdrDevices: vi.fn(),
     getSdrCapabilities: vi.fn(() => Promise.resolve(CAPABILITIES)),
@@ -97,10 +137,21 @@ function harness(options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spec
       current.status = next;
       return Promise.resolve(next);
     }),
+    getSignalQuality: vi.fn(() => Promise.resolve(qualityInfo(band))),
+    setQualityBand: vi.fn((_id: string, next: QualityBandRequest) => {
+      band = next;
+      return Promise.resolve(qualityInfo(next));
+    }),
+    clearQualityBand: vi.fn(() => {
+      band = null;
+      return Promise.resolve(qualityInfo(null));
+    }),
     getSpectrum: vi.fn(() => Promise.resolve(options.spectrum ?? SPECTRUM)),
-    changeSpectrum: vi.fn((_id: string, change: Partial<SpectrumInfo['config']>) =>
-      Promise.resolve({ ...SPECTRUM, config: { ...SPECTRUM.config, ...change } }),
-    ),
+    changeSpectrum: vi.fn((_id: string, change: Partial<SpectrumInfo['config']>) => {
+      // The receiver keeps what was changed: the next change builds on it.
+      config = { ...config, ...change };
+      return Promise.resolve({ ...SPECTRUM, config });
+    }),
   } as unknown as Harness['api'];
   const spectrum: Harness['spectrum'] = [];
   const channels = new Map<string, SocketSubscriber<never>>();
@@ -123,10 +174,10 @@ function harness(options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spec
   return { services, api, spectrum, channels };
 }
 
-function renderPage(h: Harness, language?: 'en' | 'pt-BR') {
+function renderPage(h: Harness, language?: 'en' | 'pt-BR', profileMarkers?: readonly NamedMarker[]) {
   return render(
     <TestProviders language={language}>
-      <SpectrumPage services={h.services} />
+      <SpectrumPage services={h.services} {...(profileMarkers === undefined ? {} : { profileMarkers })} />
     </TestProviders>,
   );
 }
@@ -565,6 +616,218 @@ describe('languages and accessibility', () => {
   });
 });
 
+describe('the averaging', () => {
+  async function rendered(spectrum?: SpectrumInfo) {
+    const h = harness(spectrum === undefined ? {} : { spectrum });
+    renderPage(h);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    return h;
+  }
+
+  it('offers the mode and shows the parameter of the mode in force', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    const mode = await screen.findByLabelText('Averaging');
+    expect(mode).toHaveValue('off');
+    expect(screen.queryByLabelText('Spectra per block')).not.toBeInTheDocument();
+    await user.selectOptions(mode, 'block');
+    await waitFor(() => {
+      expect(h.api.changeSpectrum).toHaveBeenCalledWith(DEVICE_ID, { averageMode: 'block' });
+    });
+    const count = await screen.findByLabelText('Spectra per block');
+    expect(count).toHaveValue('8');
+    await user.selectOptions(count, '32');
+    await waitFor(() => {
+      expect(h.api.changeSpectrum).toHaveBeenCalledWith(DEVICE_ID, { averageCount: 32 });
+    });
+    expect(await screen.findByText('Average of 32 spectra')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Averaging'), 'exponential');
+    expect(await screen.findByLabelText('Time constant')).toHaveValue('1000');
+  });
+
+  it('shows the noise floor the receiver estimated with the frame', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const h = await rendered();
+    expect(screen.getByText('Noise floor estimate: waiting for a frame')).toBeInTheDocument();
+    sendFrame(h, { bins: toneBins(100, 40, -30), noiseFloorDb: -81.25 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(screen.getByText(/Noise floor estimate: -81\.3 dBFS|Noise floor estimate: -81\.2 dBFS/)).toBeInTheDocument();
+  });
+
+  it('shows the refusal of a value and keeps the controls', async () => {
+    const user = userEvent.setup();
+    const h = harness();
+    h.api.changeSpectrum.mockRejectedValueOnce(
+      new ApiClientError({
+        kind: 'api',
+        code: 'dsp.invalid_parameter',
+        message: 'out of range',
+        status: 400,
+        errorClass: 'invalid_input',
+        requestId: 'r2',
+      }),
+    );
+    renderPage(h);
+    await user.selectOptions(await screen.findByLabelText('Averaging'), 'block');
+    expect(await screen.findByText('Averaging was not changed')).toBeInTheDocument();
+    expect(screen.getByLabelText('Averaging')).toHaveValue('off');
+  });
+});
+
+describe('the signal quality', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  const PROFILE: readonly NamedMarker[] = [{ name: 'Example downlink', frequencyHz: 137_912_500 }];
+  const MEASURED = {
+    version: 3,
+    bins: toneBins(100, 50, -30),
+    quality: {
+      level: 3,
+      bandCenterHz: 137_912_500,
+      bandwidthHz: 100_097.7,
+      channelPowerDbfs: -30.25,
+      noisePowerDbfs: -52.75,
+      noiseDensityDbfsHz: -102.5,
+      snrDb: 22.5,
+      occupiedBandwidthHz: 83_000,
+    },
+  } as const;
+
+  async function rendered(language?: 'en' | 'pt-BR') {
+    const h = harness();
+    renderPage(h, language, PROFILE);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    await screen.findByRole('button', { name: language === 'pt-BR' ? 'Medir esta faixa' : 'Measure this band' });
+    return h;
+  }
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+
+  it('says what it is and what it is not, lists the thresholds and asks for markers before it measures', async () => {
+    const h = await rendered();
+    expect(screen.getByText('Calculated estimate')).toBeInTheDocument();
+    expect(screen.getByText(/they do not say whether a decoder will lock/)).toBeInTheDocument();
+    expect(screen.getByText('Place markers A and B on the spectrum to measure the band between them.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Measure this band' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Stop measuring' })).toBeDisabled();
+    expect(await screen.findByText(/weak from 3 dB, usable from 8 dB and good from 15 dB of SNR/)).toBeInTheDocument();
+    expect(h.api.setQualityBand).not.toHaveBeenCalled();
+  });
+
+  it('selects the band around the profile downlink with the width chosen, then shows the measurement the frames carry', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    await user.selectOptions(screen.getByLabelText('Band'), 'profile:0');
+    expect(screen.getByLabelText('Width (kHz)')).toHaveValue('100');
+    await user.click(screen.getByRole('button', { name: 'Measure this band' }));
+    await waitFor(() => {
+      expect(h.api.setQualityBand).toHaveBeenCalledWith(DEVICE_ID, { centerHz: 137_912_500, bandwidthHz: 100_000 });
+    });
+    expect(await screen.findByText('Measuring 137.9125 MHz, 100.0 kHz wide.')).toBeInTheDocument();
+    sendFrame(h, MEASURED);
+    await settle();
+    const values = screen.getByLabelText('Signal quality of the band');
+    expect(within(values).getByText('Good')).toBeInTheDocument();
+    expect(within(values).getByText('22.5 dB')).toBeInTheDocument();
+    expect(within(values).getByText('-30.3 dBFS')).toBeInTheDocument();
+    expect(within(values).getByText('-52.8 dBFS')).toBeInTheDocument();
+    expect(within(values).getByText('-102.5 dBFS/Hz')).toBeInTheDocument();
+    expect(within(values).getByText('83.0 kHz')).toBeInTheDocument();
+    expect(screen.getByText(/Measured band: 137\.9125 MHz, 100\.1 kHz wide/)).toBeInTheDocument();
+  });
+
+  it('takes the band between the two markers once they are apart', async () => {
+    window.localStorage.setItem(
+      'swr.spectrum.markers',
+      JSON.stringify([
+        { id: 'A', frequencyHz: 137_480_000 },
+        { id: 'B', frequencyHz: 137_520_000 },
+      ]),
+    );
+    const user = userEvent.setup();
+    const h = await rendered();
+    expect(screen.queryByText('Place markers A and B on the spectrum to measure the band between them.')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Measure this band' }));
+    await waitFor(() => {
+      expect(h.api.setQualityBand).toHaveBeenCalledWith(DEVICE_ID, { centerHz: 137_500_000, bandwidthHz: 40_000 });
+    });
+  });
+
+  it('refuses a width outside the limits and reads a center typed with a comma', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    await user.selectOptions(screen.getByLabelText('Band'), 'custom');
+    expect(screen.getByRole('button', { name: 'Measure this band' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Center frequency (MHz)'), '137,5');
+    expect(screen.getByRole('button', { name: 'Measure this band' })).toBeEnabled();
+    const width = screen.getByLabelText('Width (kHz)');
+    await user.clear(width);
+    await user.type(width, '0.5');
+    expect(await screen.findByText('Enter a width from 1 to 20000 kHz.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Measure this band' })).toBeDisabled();
+    await user.clear(width);
+    await user.type(width, '25');
+    await user.click(screen.getByRole('button', { name: 'Measure this band' }));
+    await waitFor(() => {
+      expect(h.api.setQualityBand).toHaveBeenCalledWith(DEVICE_ID, { centerHz: 137_500_000, bandwidthHz: 25_000 });
+    });
+  });
+
+  it('says so when the band cannot be measured, and stops measuring on request', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    await user.selectOptions(screen.getByLabelText('Band'), 'profile:0');
+    await user.click(screen.getByRole('button', { name: 'Measure this band' }));
+    await screen.findByText(/Measuring 137\.9125 MHz/);
+    sendFrame(h, { version: 3, bins: toneBins(100, 50, -30) });
+    await settle();
+    expect(screen.getByText(/cannot be measured: it lies outside the span/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Stop measuring' }));
+    await waitFor(() => {
+      expect(h.api.clearQualityBand).toHaveBeenCalledWith(DEVICE_ID);
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(/Measuring 137/)).not.toBeInTheDocument();
+    });
+  });
+
+  it('shows the refusal of the band and keeps the form', async () => {
+    const user = userEvent.setup();
+    const h = harness();
+    h.api.setQualityBand.mockRejectedValueOnce(
+      new ApiClientError({
+        kind: 'api',
+        code: 'dsp.invalid_parameter',
+        message: 'bad band',
+        status: 400,
+        errorClass: 'invalid_input',
+        requestId: 'r3',
+      }),
+    );
+    renderPage(h, undefined, PROFILE);
+    await user.selectOptions(await screen.findByLabelText('Band'), 'profile:0');
+    await user.click(screen.getByRole('button', { name: 'Measure this band' }));
+    expect(await screen.findByText('The band was not changed')).toBeInTheDocument();
+    expect(screen.getByLabelText('Band')).toHaveValue('profile:0');
+  });
+
+  it('is shown in Brazilian Portuguese', async () => {
+    await rendered('pt-BR');
+    expect(screen.getByText('Estimativa calculada')).toBeInTheDocument();
+    expect(screen.getByText('Qualidade do sinal')).toBeInTheDocument();
+  });
+});
+
 describe('the peak hold', () => {
   async function rendered() {
     const h = harness();
@@ -596,5 +859,294 @@ describe('the peak hold', () => {
     await user.click(toggle);
     expect(toggle).not.toBeChecked();
     expect(screen.queryByText('No peak stands out from the noise yet.')).not.toBeInTheDocument();
+  });
+});
+
+describe('the markers', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  async function rendered(language?: 'en' | 'pt-BR', profile?: readonly NamedMarker[]) {
+    const h = harness();
+    renderPage(h, language, profile);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    await screen.findByRole('button', { name: language === 'pt-BR' ? 'Colocar marcador no centro' : 'Place marker at center' });
+    return h;
+  }
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+  it('reads frequency and level at the markers and the delta between them', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    expect(screen.getByText('No markers placed.')).toBeInTheDocument();
+    sendFrame(h, { bins: toneBins(100, 50, -30) });
+    await user.click(screen.getByRole('button', { name: 'Place marker at center' }));
+    const table = await screen.findByRole('table', { name: 'Markers' });
+    expect(within(table).getByText('137.500000 MHz')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(table).getByText('-30.0 dBFS')).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: 'Strongest peak for marker A' }));
+    await user.click(screen.getByRole('button', { name: 'Place marker at center' }));
+    await user.click(screen.getByRole('button', { name: 'Strongest peak for marker B' }));
+    // A single tone: both markers sit on it, so the delta is zero.
+    await waitFor(() => {
+      expect(within(table).getByText('Delta (B minus A)')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Place marker at center' })).toBeDisabled();
+  });
+
+  it('moves a marker to the strongest, next and previous peak, and says when none stands out', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    const bins = toneBins(100, 50, -30);
+    bins[70] = bins[50] ?? 0;
+    bins[20] = (bins[50] ?? 0) - 20;
+    sendFrame(h, { bins });
+    await user.click(screen.getByRole('button', { name: 'Place marker at center' }));
+    await user.click(screen.getByRole('button', { name: 'Next peak of marker A' }));
+    expect(await screen.findByText('137.980000 MHz')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next peak of marker A' }));
+    expect(screen.getByText('No peak stands out from the noise in that direction.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Previous peak of marker A' }));
+    expect(within(screen.getByRole('table', { name: 'Markers' })).getByText('137.500000 MHz')).toBeInTheDocument();
+  });
+
+  it('places a marker with a click on either view, moves it with the keys and removes it', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    sendFrame(h, { bins: toneBins(100, 50, -30) });
+    await settle();
+    const areas = screen.getAllByTestId('marker-area');
+    expect(areas).toHaveLength(2);
+    for (const area of areas) {
+      vi.spyOn(area, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 1000, right: 1000, top: 0, bottom: 100, height: 100, x: 0, y: 0, toJSON: () => ({}) });
+    }
+    fireEvent.click(areas[1] as HTMLElement, { clientX: 500 });
+    const table = await screen.findByRole('table', { name: 'Markers' });
+    expect(within(table).getByText('137.500000 MHz')).toBeInTheDocument();
+    const handles = await screen.findAllByRole('button', { name: /^Marker A at 137\.500000 MHz/ });
+    expect(handles).toHaveLength(2);
+    (handles[0] as HTMLElement).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(await screen.findByText('137.524000 MHz')).toBeInTheDocument();
+    await user.keyboard('{Delete}');
+    expect(screen.getByText('No markers placed.')).toBeInTheDocument();
+  });
+
+  it('keeps the markers in this browser', async () => {
+    const user = userEvent.setup();
+    const h = await rendered();
+    sendFrame(h, { bins: toneBins(100, 50, -30) });
+    await user.click(screen.getByRole('button', { name: 'Place marker at center' }));
+    await screen.findByRole('table', { name: 'Markers' });
+    expect(window.localStorage.getItem('swr.spectrum.markers')).toContain('137500000');
+  });
+
+  it('shows a profile marker only when a profile gives one', async () => {
+    const without = await rendered();
+    sendFrame(without, { bins: toneBins(100, 50, -30) });
+    expect(screen.queryByText('Profile markers', { exact: false })).not.toBeInTheDocument();
+  });
+
+  it('lists a named profile marker with its frequency and level', async () => {
+    const h = await rendered('en', [{ name: 'NOAA 19', frequencyHz: 137_500_000 }]);
+    sendFrame(h, { bins: toneBins(100, 50, -30) });
+    const table = await screen.findByRole('table', { name: /Profile markers/ });
+    expect(within(table).getByText('NOAA 19')).toBeInTheDocument();
+    expect(within(table).getByText('137.500000 MHz')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(table).getByText('-30.0 dBFS')).toBeInTheDocument();
+    });
+  });
+
+  it('takes the profile markers from the profile selected in the Satellite Manager', async () => {
+    const view = {
+      profile: { id: 'demo', name: 'Demo Sat' },
+      effectiveTransmissions: [{ id: 'main', frequencyHz: 137_500_000, profileFrequencyHz: 137_500_000, overridden: false }],
+      suggested: false,
+      selectedBy: ['default'],
+    };
+    const satellites = {
+      ...EMPTY_SATELLITES,
+      profiles: [view],
+      selections: [{ pipelineId: 'default', profileId: 'demo', source: 'configured', status: 'active', staleProfileId: null }],
+    } as unknown as SatelliteList;
+    const h = harness({ satellites });
+    renderPage(h);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    sendFrame(h, { bins: toneBins(100, 50, -30) });
+    const table = await screen.findByRole('table', { name: /Profile markers/ });
+    expect(within(table).getByText('Demo Sat')).toBeInTheDocument();
+  });
+
+  it('is available in Brazilian Portuguese', async () => {
+    const user = userEvent.setup();
+    const h = await rendered('pt-BR');
+    sendFrame(h, { bins: toneBins(100, 50, -30) });
+    await user.click(screen.getByRole('button', { name: 'Colocar marcador no centro' }));
+    expect(await screen.findByRole('table', { name: 'Marcadores' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Próximo pico do marcador A' })).toBeInTheDocument();
+  });
+});
+
+describe('the gain panel', () => {
+  const OVERALL = { overallDb: 20 };
+
+  function gainStatus(gain: NonNullable<NonNullable<SdrDeviceStatus['settings']>['gain']> = OVERALL, agc: string | null = null): SdrDeviceStatus {
+    const base = status(137_500_000);
+    return { ...base, settings: { ...(base.settings ?? { frequencyHz: 0, sampleRateSps: 0, bandwidthHz: null }), gain, agc: { mode: agc } } };
+  }
+
+  /** A harness whose capabilities are the sample with `change` applied. */
+  function withCapabilities(
+    change: (caps: NonNullable<SdrCapabilitiesAnswer['capabilities']>) => void,
+    options: Parameters<typeof harness>[0] = {},
+  ): Harness {
+    const h = harness({ status: gainStatus(), ...options });
+    const caps = structuredClone(CAPABILITIES);
+    if (caps.capabilities !== null) change(caps.capabilities);
+    h.api.getSdrCapabilities.mockResolvedValue(caps);
+    return h;
+  }
+
+  it('generates the controls from the capabilities and shows the values the device reports', async () => {
+    const h = harness({ status: gainStatus({ overallDb: 20 }, 'auto') });
+    renderPage(h);
+    expect(await screen.findByText('Gain')).toBeInTheDocument();
+    expect(await screen.findByRole('slider', { name: 'Overall gain' })).toHaveValue('20');
+    expect(screen.getByLabelText('Gain control')).toHaveValue('overall');
+    expect(screen.getByRole('switch', { name: 'Automatic gain control' })).toBeChecked();
+    expect(screen.getByText(/The AGC is on/)).toBeInTheDocument();
+  });
+
+  it('offers the stages and the presets of the device', async () => {
+    const h = harness({
+      status: gainStatus({ stages: [{ stage: 'lna', db: 10, index: null }, { stage: 'vga', db: null, index: 5 }] }),
+    });
+    renderPage(h);
+    expect(await screen.findByRole('slider', { name: 'Gain of stage lna' })).toHaveValue('10');
+    expect(screen.getByRole('slider', { name: 'Gain of stage vga' })).toHaveValue('5');
+    const preset = harness({ status: gainStatus({ preset: 'linearity', index: 4 }) });
+    renderPage(preset);
+    expect(await screen.findAllByLabelText('Gain preset')).not.toHaveLength(0);
+  });
+
+  it('sends one command after the control rests and reads the value back from the answer', async () => {
+    const h = harness({ status: gainStatus() });
+    h.api.changeSdrSettings.mockImplementation((_id, change) => Promise.resolve(gainStatus(change.gain as { overallDb: number })));
+    renderPage(h);
+    const slider = await screen.findByRole('slider', { name: 'Overall gain' });
+    fireEvent.change(slider, { target: { value: '25' } });
+    fireEvent.change(slider, { target: { value: '30' } });
+    expect(h.api.changeSdrSettings).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(h.api.changeSdrSettings).toHaveBeenCalledTimes(1);
+    });
+    expect(h.api.changeSdrSettings).toHaveBeenCalledWith(DEVICE_ID, { gain: { overallDb: 30 } });
+    await waitFor(() => {
+      expect(screen.getByRole('slider', { name: 'Overall gain' })).toHaveValue('30');
+    });
+  });
+
+  it('sends the AGC mode of the capabilities and null to turn it off', async () => {
+    const user = userEvent.setup();
+    const h = harness({ status: gainStatus() });
+    h.api.changeSdrSettings.mockImplementation((_id, change) => Promise.resolve(gainStatus(OVERALL, change.agc?.mode ?? null)));
+    renderPage(h);
+    const agc = await screen.findByRole('switch', { name: 'Automatic gain control' });
+    await user.click(agc);
+    await waitFor(() => {
+      expect(h.api.changeSdrSettings).toHaveBeenLastCalledWith(DEVICE_ID, { agc: { mode: 'auto' } });
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: 'Automatic gain control' })).toBeChecked();
+    });
+    await user.click(screen.getByRole('switch', { name: 'Automatic gain control' }));
+    await waitFor(() => {
+      expect(h.api.changeSdrSettings).toHaveBeenLastCalledWith(DEVICE_ID, { agc: { mode: null } });
+    });
+  });
+
+  it('shows the refusal of a device a running pipeline owns and keeps the value in force', async () => {
+    const h = harness({ status: gainStatus() });
+    h.api.changeSdrSettings.mockRejectedValue(
+      new ApiClientError({
+        kind: 'api',
+        code: 'api.device_owned_by_pipeline',
+        message: 'owned',
+        status: 409,
+        errorClass: 'conflict',
+        requestId: 'r9',
+      }),
+    );
+    renderPage(h);
+    fireEvent.change(await screen.findByRole('slider', { name: 'Overall gain' }), { target: { value: '35' } });
+    expect(await screen.findByText('The gain was not changed')).toBeInTheDocument();
+    expect(screen.getByText(/A running pipeline is using this receiver/)).toBeInTheDocument();
+  });
+
+  it('disables the controls of a receiver a pipeline owns and says why', async () => {
+    const owned = device({
+      availability: {
+        state: 'owned',
+        lifecycle: 'streaming',
+        standardState: 'Running',
+        reason: null,
+        owner: { pipeline: 'goes-hrit', instance: 'goes-hrit' },
+      } as unknown as SdrDevice['availability'],
+    });
+    const h = harness({ list: listOf(owned), status: gainStatus() });
+    renderPage(h);
+    expect(await screen.findByText(/The pipeline goes-hrit is using this receiver, so its gain/)).toBeInTheDocument();
+    expect(await screen.findByRole('slider', { name: 'Overall gain' })).toBeDisabled();
+  });
+
+  it('disables the controls of a receiver that takes no gain change while streaming', async () => {
+    const h = withCapabilities((caps) => {
+      caps.streamingChanges.gain = false;
+      caps.streamingChanges.agc = false;
+    });
+    renderPage(h);
+    expect(await screen.findByText(/does not accept gain changes while it is streaming/)).toBeInTheDocument();
+    expect(await screen.findByRole('slider', { name: 'Overall gain' })).toBeDisabled();
+  });
+
+  it('says so when the receiver has no gain control and no AGC', async () => {
+    const h = withCapabilities((caps) => {
+      caps.gain = { stages: [], overall: null, presets: [] };
+      caps.agcModes = [];
+    });
+    renderPage(h);
+    expect(await screen.findByText('This receiver has no gain control.')).toBeInTheDocument();
+  });
+
+  it('suggests lowering the gain next to the controls when the spectrum is close to full scale', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    const h = harness({ status: gainStatus() });
+    renderPage(h);
+    await vi.waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    expect(screen.queryByText('Lower the gain')).not.toBeInTheDocument();
+    sendFrame(h, { bins: toneBins(64, 20, -1), seq: 1 });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(screen.getByText('Lower the gain')).toBeInTheDocument();
+  });
+
+  it('is available in Brazilian Portuguese', async () => {
+    renderPage(harness({ status: gainStatus() }), 'pt-BR');
+    expect(await screen.findByText('Ganho')).toBeInTheDocument();
+    expect(await screen.findByRole('slider', { name: 'Ganho geral' })).toBeInTheDocument();
   });
 });

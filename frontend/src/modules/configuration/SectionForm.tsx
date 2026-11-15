@@ -358,6 +358,7 @@ export function SectionForm({
         return null;
       case 'boolean':
       case 'path':
+      case 'text':
       case 'ipAddress':
         return <Input {...extra} id={id} type="text" value={text} onChange={(event) => { onText(event.target.value); }} />;
     }

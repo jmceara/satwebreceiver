@@ -254,6 +254,7 @@
       "pipelines": "Pipelines",
       "processing": "Processamento",
       "storage": "Armazenamento",
+      "database": "Banco de dados",
       "images": "Imagens",
       "monitoring": "Monitoramento",
       "plugins": "Plugins"
@@ -554,6 +555,17 @@
     "storage": {
       "productsDir": "Pasta dos produtos"
     },
+    "database": {
+      "backend": "Mecanismo de banco de dados",
+      "sqliteFile": "Arquivo SQLite",
+      "host": "Servidor",
+      "port": "Porta do servidor",
+      "name": "Nome do banco",
+      "user": "Usuário",
+      "tlsMode": "Segurança da conexão (TLS)",
+      "caFile": "Arquivo de certificados da AC",
+      "connectTimeoutSeconds": "Tempo limite de conexão"
+    },
     "plugins": {
       "goesHritStoreLritFiles": "GOES HRIT: armazenar arquivos LRIT não processados"
     }
@@ -593,6 +605,17 @@
     "storage": {
       "productsDir": "Onde os produtos recebidos são gravados: um caminho completo ou o nome de uma pasta dentro do diretório de dados. Vale quando uma recepção começa e nenhuma outra está em andamento; os produtos já gravados ficam na pasta anterior."
     },
+    "database": {
+      "backend": "Onde ficam os metadados, históricos e índices. O SQLite, um arquivo no diretório de dados, não precisa de preparação. Os servidores PostgreSQL e MariaDB chegam numa versão futura. Vale após reiniciar e nunca move dados.",
+      "sqliteFile": "O arquivo SQLite: um caminho completo ou o nome de um arquivo dentro do diretório de dados. Vale após reiniciar; o arquivo anterior fica onde está.",
+      "host": "Nome ou endereço do servidor de banco de dados. Só para um mecanismo servidor.",
+      "port": "Porta do servidor de banco de dados; 0 usa a porta habitual do mecanismo. Só para um mecanismo servidor.",
+      "name": "Nome do banco no servidor: letras, dígitos e sublinhados. O banco das credenciais usa o mesmo nome seguido de _auth. Só para um mecanismo servidor.",
+      "user": "Usuário com que a estação se conecta: letras, dígitos e sublinhados. A senha não fica na configuração. Só para um mecanismo servidor.",
+      "tlsMode": "Como a conexão com o servidor é protegida: disable (desativada), require (cifrada, certificado não verificado), verifyCa (certificado verificado) ou verifyFull (certificado e nome do servidor verificados). Só para um mecanismo servidor.",
+      "caFile": "Arquivo com as autoridades certificadoras que assinam o certificado do servidor (PEM); vazio usa as do sistema. Só para um mecanismo servidor.",
+      "connectTimeoutSeconds": "Quanto tempo uma tentativa de alcançar o servidor pode levar, em segundos. Só para um mecanismo servidor."
+    },
     "plugins": {
       "goesHritStoreLritFiles": "Armazena, como recebidos, os arquivos LRIT originais das imagens (as imagens em si são sempre armazenadas, em PNG) e os arquivos que nenhum tratador decodifica (DCS e outros arquivos). Desligado, eles são contados e não são gravados. Vale quando uma instância de pipeline é iniciada."
     }
@@ -618,7 +641,9 @@
     "thresholdOrder": "O limite de aviso deve ser atingido antes do crítico.",
     "duplicateEntry": "Este identificador é usado mais de uma vez.",
     "unknownReference": "Isto se refere a uma entrada que não existe.",
-    "notPowerOfTwo": "O número deve ser uma potência de dois."
+    "notPowerOfTwo": "O número deve ser uma potência de dois.",
+    "notImplemented": "Esta opção não está disponível nesta versão.",
+    "required": "Este campo é obrigatório para esta escolha."
   },
   "satellites": {
     "intro": "Um perfil de satélite descreve um satélite à parte do protocolo que o decodifica. Cada valor verificado mostra sua fonte e a data da verificação.",
@@ -1034,6 +1059,18 @@
       "capabilitiesRevision": "Revisão das capacidades {revision}."
     }
   },
+  "constellation": {
+    "title": "Constelação",
+    "locked": "Travado",
+    "unlocked": "Não travado",
+    "emptyTitle": "Nenhum pipeline em execução",
+    "emptyText": "A constelação mostra os símbolos demodulados de um pipeline GOES HRIT em execução. Inicie um em Pipelines; nada é desenhado sem ele.",
+    "paused": "Pausado enquanto a página está oculta.",
+    "plotLabel": "Constelação de {instance}: {count} símbolos",
+    "mer": "MER (calculado)",
+    "instance": "Pipeline",
+    "help": "Cada ponto é um símbolo demodulado; os círculos marcam os pontos ideais em ±1. Dois aglomerados compactos indicam um sinal limpo; um anel indica a portadora não travada; uma única nuvem redonda indica ruído. A razão de erro de modulação (MER) é calculada de cada quadro enquanto os laços estão travados."
+  },
   "spectrum": {
     "intro": "O espectro em tempo real de um receptor, desenhado a partir do sinal que ele recebe. Sintonize, altere a FFT e a escala e pause para olhar de perto.",
     "emptyTitle": "Nenhum receptor detectado",
@@ -1090,7 +1127,10 @@
       "fps": "{value} /s",
       "dbfs": "{value} dBFS",
       "db": "{value} dB",
-      "dbPerSecond": "{value} dB/s"
+      "dbPerSecond": "{value} dB/s",
+      "ms": "{value} ms",
+      "khz": "{value} kHz",
+      "dbfsHz": "{value} dBFS/Hz"
     },
     "clipping": {
       "badge": "Perto do fundo de escala",
@@ -1132,6 +1172,62 @@
       "frequency": "Frequência",
       "level": "Nível"
     },
+    "average": {
+      "title": "Média",
+      "help": "O receptor calcula a média da potência de espectros sucessivos antes de desenhar o traço, na resolução total da FFT. Isso suaviza o ruído e destaca sinais fracos e o piso de ruído. A média reinicia quando a FFT, a frequência central ou a largura muda.",
+      "mode": "Média",
+      "modes": {
+        "off": "Desligada",
+        "block": "Bloco de espectros",
+        "exponential": "Exponencial"
+      },
+      "count": "Espectros por bloco",
+      "countHelp": "Um quadro médio é publicado a cada bloco; por isso a taxa de atualização cai no mesmo fator.",
+      "timeConstant": "Constante de tempo",
+      "timeConstantHelp": "Quanto o traço demora para acompanhar uma mudança: cerca de 63 % de um degrau após uma constante de tempo.",
+      "badgeBlock": "Média de {count} espectros",
+      "badgeExponential": "Média exponencial, {value} ms",
+      "noiseFloor": "Estimativa do piso de ruído: {value} dBFS (mediana dos bins; cerca de 1,6 dB abaixo da potência média do ruído sem média)",
+      "noiseFloorNone": "Estimativa do piso de ruído: aguardando um quadro",
+      "refused": "A média não foi alterada"
+    },
+    "quality": {
+      "title": "Qualidade do sinal",
+      "estimate": "Estimativa calculada",
+      "help": "Mede uma faixa do espectro com média: a relação sinal-ruído, a potência na faixa, a densidade de ruído e a largura que contém 99 % do sinal. Esses valores são calculados a partir do espectro no receptor. São estimativas, não medições do hardware, e não dizem se um decodificador vai travar. Fazer a média do espectro os deixa mais estáveis.",
+      "source": "Faixa",
+      "sourceMarkers": "Entre os marcadores A e B",
+      "sourceProfile": "Em torno de {name} ({frequency} MHz)",
+      "sourceCustom": "Em torno de uma frequência que eu digitar",
+      "center": "Frequência central (MHz)",
+      "width": "Largura (kHz)",
+      "widthHelp": "A largura da faixa a medir, de 1 kHz a 20 000 kHz.",
+      "widthProfileHelp": "O perfil informa a frequência do downlink, não a largura do sinal: escolha a largura a medir.",
+      "widthInvalid": "Informe uma largura de 1 a 20000 kHz.",
+      "needMarkers": "Coloque os marcadores A e B no espectro para medir a faixa entre eles.",
+      "apply": "Medir esta faixa",
+      "clear": "Parar de medir",
+      "refused": "A faixa não foi alterada",
+      "selected": "Medindo {center}, com {width} de largura.",
+      "waiting": "Aguardando quadros para medir a faixa.",
+      "unmeasurable": "A faixa não pode ser medida: está fora da largura do espectro ou é mais estreita que três bins da FFT.",
+      "readoutLabel": "Qualidade do sinal da faixa",
+      "indicator": "Indicador",
+      "levels": {
+        "none": "Sem sinal",
+        "weak": "Fraco",
+        "usable": "Utilizável",
+        "good": "Bom"
+      },
+      "snr": "SNR",
+      "channelPower": "Potência do canal",
+      "noisePower": "Ruído na faixa",
+      "noiseDensity": "Densidade de ruído",
+      "occupied": "Largura ocupada",
+      "occupiedNone": "Fraco demais para determinar",
+      "measured": "Faixa medida: {center}, com {width} de largura (ajustada à largura do espectro e a bins inteiros da FFT).",
+      "thresholds": "O indicador é uma estimativa apenas do espectro: fraco a partir de {weak} dB, utilizável a partir de {usable} dB e bom a partir de {good} dB de SNR."
+    },
     "waterfall": {
       "title": "Cascata",
       "live": "Cada linha é um quadro do espectro, o mais recente no topo. As cores mostram o nível entre os dois limites escolhidos abaixo.",
@@ -1161,6 +1257,41 @@
       "rowRateHelp": "Nunca mais que a taxa de atualização do espectro.",
       "history": "Histórico mantido",
       "historyHelp": "As linhas mais antigas são descartadas além deste limite."
+    },
+    "markers": {
+      "title": "Marcadores",
+      "help": "Clique no espectro ou na cascata para colocar o marcador A e depois o B; com os dois colocados, um clique move o mais próximo. Arraste um marcador, ou foque nele e use as setas (Shift para dez bins) e Delete. Os marcadores se ajustam aos bins do último quadro e são lembrados apenas neste navegador.",
+      "areaLabel": "Clique para colocar ou mover um marcador",
+      "markerLabel": "Marcador {id} em {frequency} MHz. As setas o movem, Delete o remove.",
+      "addCenter": "Colocar marcador no centro",
+      "clear": "Remover todos os marcadores",
+      "none": "Nenhum marcador colocado.",
+      "marker": "Marcador",
+      "frequency": "Frequência",
+      "level": "Nível",
+      "outside": "Fora da faixa",
+      "remove": "Remover marcador {id}",
+      "previousPeak": "Pico anterior do marcador {id}",
+      "strongestPeak": "Pico mais forte para o marcador {id}",
+      "nextPeak": "Próximo pico do marcador {id}",
+      "noPeak": "Nenhum pico se destaca do ruído nessa direção.",
+      "delta": "Delta (B menos A)",
+      "deltaFrequency": "Delta de frequência",
+      "deltaLevel": "Delta de nível",
+      "profileTitle": "Marcadores de perfil",
+      "profileHelp": "Downlink esperado do perfil de satélite selecionado."
+    },
+    "gain": {
+      "title": "Ganho",
+      "help": "Os controles vêm do que este receptor suporta. Uma alteração é enviada um instante depois que você para de mexer no controle, e o espectro mostra o efeito.",
+      "agcOnNote": "O AGC está ligado: o receptor ajusta o ganho por conta própria, então o ganho manual pode não ter efeito.",
+      "ownedHelp": "O pipeline {pipeline} está usando este receptor, então o ganho não pode ser alterado aqui.",
+      "noRuntime": "Este receptor não aceita alterações de ganho durante a recepção.",
+      "unsupported": "Este receptor não tem controle de ganho.",
+      "refused": "O ganho não foi alterado",
+      "applied": "Aplicando a alteração...",
+      "clipTitle": "Reduza o ganho",
+      "clipText": "O espectro está próximo do fundo de escala, então o receptor pode estar sobrecarregado. Reduza o ganho até que o sinal mais forte fique abaixo de {threshold} dBFS."
     }
   }
 }

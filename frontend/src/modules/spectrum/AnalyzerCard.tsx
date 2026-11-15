@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Pause, Play } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { WaterfallHistory } from '../../components/waterfallPlot';
 
@@ -21,6 +21,7 @@ import { Select } from '../../components/Select';
 import { SpectrumCanvas } from '../../components/SpectrumCanvas';
 import {
   DEFAULT_SCALE,
+  frequencyWindow,
   NEAR_FULL_SCALE_DB,
   RANGE_LIMITS,
   REFERENCE_LIMITS,
@@ -28,7 +29,13 @@ import {
 } from '../../components/spectrumPlot';
 import { useI18n } from '../../i18n/useI18n';
 import { acceptsFrequency } from './firstConfig';
+import { GainCard } from './GainCard';
+import { MarkerOverlay } from './MarkerOverlay';
+import { MarkersCard, useMarkers } from './MarkersCard';
+import { profileMarkersOf, type NamedMarker } from './markers';
 import { PeakHold } from './peakHold';
+import { AverageCard } from './AverageCard';
+import { QualityCard } from './QualityCard';
 import { PeakHoldCard } from './PeakHoldCard';
 import type { SpectrumServices } from './services';
 import { useCommand } from './useCommand';
@@ -55,6 +62,13 @@ function withCurrent(choices: readonly number[], current: number): number[] {
   return choices.includes(current) ? [...choices] : [...choices, current].sort((a, b) => a - b);
 }
 
+/** Frames per second the receiver publishes: a block average publishes one frame per block. */
+function publishedRate(spectrum: SpectrumInfo | null): number | null {
+  if (spectrum === null) return null;
+  const { framesPerSecond, averageMode, averageCount } = spectrum.config;
+  return averageMode === 'block' ? framesPerSecond / averageCount : framesPerSecond;
+}
+
 const STATE_KEYS = {
   idle: 'spectrum.stream.idle',
   waiting: 'spectrum.stream.waiting',
@@ -68,10 +82,12 @@ interface AnalyzerCardProps {
   readonly device: SdrDevice;
   readonly status: SdrDeviceStatus;
   readonly onStatus: (status: SdrDeviceStatus) => void;
+  /** Overrides the markers of the selected satellite profile (tests); by default they come from the Satellite Manager selection. */
+  readonly profileMarkers?: readonly NamedMarker[];
 }
 
 /** The live spectrum of a connected, configured device with its controls. */
-export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCardProps) {
+export function AnalyzerCard({ services, device, status, onStatus, profileMarkers }: AnalyzerCardProps) {
   const i18n = useI18n();
   const { t, formatNumber } = i18n;
   const { api, socket } = services;
@@ -87,6 +103,12 @@ export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCar
     history.push(frame);
     if (hold.collecting) hold.update(frame);
   });
+
+  const markers = useMarkers(frameRef);
+  // The downlink of the profile selected in the Satellite Manager; a failed request just shows no profile markers.
+  const loadSatellites = useCallback((signal: AbortSignal) => api.getSatellites({ signal }), [api]);
+  const satellites = useRequest(loadSatellites).data;
+  const selected = useMemo(() => profileMarkers ?? profileMarkersOf(satellites), [profileMarkers, satellites]);
 
   const loadInfo = useCallback((signal: AbortSignal) => api.getSpectrum(device.id, { signal }), [api, device.id]);
   const info = useRequest(loadInfo);
@@ -116,11 +138,23 @@ export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCar
   const owner = device.availability.owner;
   const accepted = frequency !== null && (capabilities === null || acceptsFrequency(capabilities.frequencies, frequency));
   const nearFullScale = readout.peakDb !== null && readout.peakDb >= NEAR_FULL_SCALE_DB && !paused;
-  const fallbackWindow =
-    settings === null
-      ? null
-      : { startHz: settings.frequencyHz - settings.sampleRateSps / 2, endHz: settings.frequencyHz + settings.sampleRateSps / 2 };
+  const settingsFrequency = settings?.frequencyHz ?? null;
+  const settingsRate = settings?.sampleRateSps ?? null;
+  const fallbackWindow = useMemo(
+    () =>
+      settingsFrequency === null || settingsRate === null
+        ? null
+        : { startHz: settingsFrequency - settingsRate / 2, endHz: settingsFrequency + settingsRate / 2 },
+    [settingsFrequency, settingsRate],
+  );
 
+  const spectrumWindow = useCallback(() => {
+    const frame = frameRef.current;
+    return frame === null ? fallbackWindow : frequencyWindow(frame.centerHz, frame.spanHz);
+  }, [frameRef, fallbackWindow]);
+  const markerLabel = (id: 'A' | 'B', hertz: number) =>
+    t('spectrum.markers.markerLabel', { id, frequency: format(hertz / 1e6, 6) });
+  const formatMarkerFrequency = (hertz: number) => t('spectrum.units.mhz', { value: format(hertz / 1e6, 4) });
   const stateText = paused ? t('spectrum.stream.paused') : t(STATE_KEYS[readout.state]);
   const refusal = readout.error === null ? null : i18n.has(`errors.${readout.error.code}`) ? t(`errors.${readout.error.code}` as never) : readout.error.message;
   const applyConfig = (change: Partial<SpectrumConfig>) => {
@@ -153,6 +187,12 @@ export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCar
                 {t('spectrum.clipping.badge')}
               </Badge>
             )}
+            {spectrum?.config.averageMode === 'block' && (
+              <Badge>{t('spectrum.average.badgeBlock', { count: formatNumber(spectrum.config.averageCount) })}</Badge>
+            )}
+            {spectrum?.config.averageMode === 'exponential' && (
+              <Badge>{t('spectrum.average.badgeExponential', { value: formatNumber(spectrum.config.averageTimeConstantMs) })}</Badge>
+            )}
             {paused && <Badge>{t('spectrum.stream.paused')}</Badge>}
           </div>
           <div className="spectrum-plot-wrap">
@@ -165,6 +205,19 @@ export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCar
               frequencyUnit={t('spectrum.axis.frequencyUnit')}
               powerUnit={t('spectrum.axis.powerUnit')}
               formatNumber={format}
+            />
+            <MarkerOverlay
+              markers={markers.markers}
+              named={selected}
+              getWindow={spectrumWindow}
+              snap={markers.snap}
+              onPlace={markers.place}
+              onMove={markers.move}
+              onStep={markers.step}
+              onRemove={markers.remove}
+              areaLabel={t('spectrum.markers.areaLabel')}
+              markerLabel={markerLabel}
+              formatFrequency={formatMarkerFrequency}
             />
           </div>
           <dl className="spectrum-readout">
@@ -211,10 +264,49 @@ export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCar
 
       <WaterfallCard
         history={history}
-        spectrumRate={spectrum?.config.framesPerSecond ?? null}
+        spectrumRate={publishedRate(spectrum)}
         paused={paused}
         fallbackWindow={fallbackWindow}
         deviceName={device.model ?? device.id}
+        overlay={(getWindow) => (
+          <MarkerOverlay
+            markers={markers.markers}
+            named={selected}
+            getWindow={getWindow}
+            snap={markers.snap}
+            onPlace={markers.place}
+            onMove={markers.move}
+            onStep={markers.step}
+            onRemove={markers.remove}
+            areaLabel={t('spectrum.markers.areaLabel')}
+            markerLabel={markerLabel}
+            formatFrequency={formatMarkerFrequency}
+          />
+        )}
+      />
+
+      <MarkersCard
+        controls={markers}
+        frameRef={frameRef}
+        named={selected}
+        centerHz={readout.centerHz ?? settings?.frequencyHz ?? null}
+      />
+
+      <AverageCard
+        services={services}
+        deviceId={device.id}
+        spectrum={spectrum}
+        onChanged={setChanged}
+        noiseFloorDb={readout.noiseFloorDb}
+      />
+
+      <QualityCard
+        services={services}
+        deviceId={device.id}
+        markers={markers.markers}
+        profile={selected}
+        quality={readout.quality}
+        live={readout.state === 'live' && !paused}
       />
 
       <PeakHoldCard
@@ -224,6 +316,15 @@ export function AnalyzerCard({ services, device, status, onStatus }: AnalyzerCar
           hold.start(enabled);
           setHoldEnabled(enabled);
         }}
+      />
+
+      <GainCard
+        services={services}
+        device={device}
+        status={status}
+        onStatus={onStatus}
+        capabilities={capabilities}
+        nearFullScale={nearFullScale}
       />
 
       <Card>

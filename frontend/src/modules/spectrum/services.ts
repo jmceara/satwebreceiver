@@ -8,6 +8,7 @@ export interface SpectrumServices {
   readonly api: Pick<
     ApiClient,
     | 'getSdrDevices'
+    | 'getSatellites'
     | 'rescanSdrDevices'
     | 'getSdrCapabilities'
     | 'probeSdrDevice'
@@ -16,6 +17,9 @@ export interface SpectrumServices {
     | 'changeSdrSettings'
     | 'getSpectrum'
     | 'changeSpectrum'
+    | 'getSignalQuality'
+    | 'setQualityBand'
+    | 'clearQualityBand'
   >;
   readonly socket: Pick<SocketClient, 'subscribe' | 'subscribeSpectrum'>;
 }

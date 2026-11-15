@@ -254,6 +254,7 @@
       "pipelines": "Pipelines",
       "processing": "Processing",
       "storage": "Storage",
+      "database": "Database",
       "images": "Images",
       "monitoring": "Monitoring",
       "plugins": "Plugins"
@@ -554,6 +555,17 @@
     "storage": {
       "productsDir": "Products directory"
     },
+    "database": {
+      "backend": "Database engine",
+      "sqliteFile": "SQLite file",
+      "host": "Server host",
+      "port": "Server port",
+      "name": "Database name",
+      "user": "User",
+      "tlsMode": "Connection security (TLS)",
+      "caFile": "CA certificates file",
+      "connectTimeoutSeconds": "Connection time limit"
+    },
     "plugins": {
       "goesHritStoreLritFiles": "GOES HRIT: store unprocessed LRIT files"
     }
@@ -593,6 +605,17 @@
     "storage": {
       "productsDir": "Where the received products are written: a full path, or a folder name inside the data directory. Applies when a reception starts and no other is running; products already written stay in the previous folder."
     },
+    "database": {
+      "backend": "Where the metadata, histories and indexes are kept. SQLite, a file in the data directory, needs no setup. PostgreSQL and MariaDB servers come in a later version. Takes effect after a restart and never moves data.",
+      "sqliteFile": "The SQLite file: a full path, or a file name inside the data directory. Takes effect after a restart; the previous file stays where it is.",
+      "host": "Name or address of the database server. Only for a server engine.",
+      "port": "Port of the database server; 0 uses the engine's usual port. Only for a server engine.",
+      "name": "Name of the database on the server: letters, digits and underscores. The credentials database uses the same name followed by _auth. Only for a server engine.",
+      "user": "User the station connects as: letters, digits and underscores. The password is not kept in the configuration. Only for a server engine.",
+      "tlsMode": "How the connection to the server is protected: disable, require (encrypted, certificate not checked), verifyCa (certificate checked) or verifyFull (certificate and host name checked). Only for a server engine.",
+      "caFile": "File with the certificate authorities that sign the server's certificate (PEM); empty uses the system's. Only for a server engine.",
+      "connectTimeoutSeconds": "How long one attempt to reach the server may take, in seconds. Only for a server engine."
+    },
     "plugins": {
       "goesHritStoreLritFiles": "Stores, as received, the original LRIT files of the images (the images themselves are always stored, as PNG) and the files no handler decodes (DCS and other files). Off, they are counted and not written. Applies when a pipeline instance starts."
     }
@@ -618,7 +641,9 @@
     "thresholdOrder": "The warning threshold must be reached before the critical one.",
     "duplicateEntry": "This identifier is used more than once.",
     "unknownReference": "This refers to an entry that does not exist.",
-    "notPowerOfTwo": "The number must be a power of two."
+    "notPowerOfTwo": "The number must be a power of two.",
+    "notImplemented": "This choice is not available in this version.",
+    "required": "This field is required for this choice."
   },
   "satellites": {
     "intro": "A satellite profile describes one satellite apart from the protocol that decodes it. Every verified value shows its source and the date it was checked.",
@@ -1034,6 +1059,18 @@
       "capabilitiesRevision": "Capabilities revision {revision}."
     }
   },
+  "constellation": {
+    "title": "Constellation",
+    "locked": "Locked",
+    "unlocked": "Not locked",
+    "emptyTitle": "No pipeline running",
+    "emptyText": "The constellation shows the demodulated symbols of a running GOES HRIT pipeline. Start one in Pipelines; nothing is drawn without it.",
+    "paused": "Paused while the page is hidden.",
+    "plotLabel": "Constellation of {instance}: {count} symbols",
+    "mer": "MER (calculated)",
+    "instance": "Pipeline",
+    "help": "Each dot is a demodulated symbol; the circles mark the ideal points at ±1. Two tight clusters mean a clean signal; a ring means the carrier is not locked; a single round cloud means noise. The modulation error ratio (MER) is calculated from each frame while the loops are locked."
+  },
   "spectrum": {
     "intro": "The real-time spectrum of a receiver, drawn from the signal it is receiving. Tune it, change the FFT and scale, and pause to look closely.",
     "emptyTitle": "No receiver detected",
@@ -1090,7 +1127,10 @@
       "fps": "{value} /s",
       "dbfs": "{value} dBFS",
       "db": "{value} dB",
-      "dbPerSecond": "{value} dB/s"
+      "dbPerSecond": "{value} dB/s",
+      "ms": "{value} ms",
+      "khz": "{value} kHz",
+      "dbfsHz": "{value} dBFS/Hz"
     },
     "clipping": {
       "badge": "Close to full scale",
@@ -1132,6 +1172,62 @@
       "frequency": "Frequency",
       "level": "Level"
     },
+    "average": {
+      "title": "Averaging",
+      "help": "The receiver averages the power of successive spectra before the trace is drawn, at the full FFT resolution. This smooths the noise so weak signals and the noise floor stand out. The average restarts when the FFT, the center frequency or the span changes.",
+      "mode": "Averaging",
+      "modes": {
+        "off": "Off",
+        "block": "Block of spectra",
+        "exponential": "Exponential"
+      },
+      "count": "Spectra per block",
+      "countHelp": "One averaged frame is published for each block, so the update rate falls by the same factor.",
+      "timeConstant": "Time constant",
+      "timeConstantHelp": "How long the trace takes to follow a change: about 63 % of a step after one time constant.",
+      "badgeBlock": "Average of {count} spectra",
+      "badgeExponential": "Exponential average, {value} ms",
+      "noiseFloor": "Noise floor estimate: {value} dBFS (median of the bins; about 1.6 dB under the mean noise power without averaging)",
+      "noiseFloorNone": "Noise floor estimate: waiting for a frame",
+      "refused": "Averaging was not changed"
+    },
+    "quality": {
+      "title": "Signal quality",
+      "estimate": "Calculated estimate",
+      "help": "Measures a band of the averaged spectrum: the signal-to-noise ratio, the power in the band, the noise density and the width that holds 99 % of the signal. These values are calculated from the spectrum on the receiver. They are estimates, not hardware measurements, and they do not say whether a decoder will lock. Averaging the spectrum makes them steadier.",
+      "source": "Band",
+      "sourceMarkers": "Between markers A and B",
+      "sourceProfile": "Around {name} ({frequency} MHz)",
+      "sourceCustom": "Around a frequency I type",
+      "center": "Center frequency (MHz)",
+      "width": "Width (kHz)",
+      "widthHelp": "The width of the band to measure, from 1 kHz to 20 000 kHz.",
+      "widthProfileHelp": "The profile gives the downlink frequency, not the width of the signal: choose the width to measure.",
+      "widthInvalid": "Enter a width from 1 to 20000 kHz.",
+      "needMarkers": "Place markers A and B on the spectrum to measure the band between them.",
+      "apply": "Measure this band",
+      "clear": "Stop measuring",
+      "refused": "The band was not changed",
+      "selected": "Measuring {center}, {width} wide.",
+      "waiting": "Waiting for frames to measure the band.",
+      "unmeasurable": "The band cannot be measured: it lies outside the span or is narrower than three FFT bins.",
+      "readoutLabel": "Signal quality of the band",
+      "indicator": "Indicator",
+      "levels": {
+        "none": "No signal",
+        "weak": "Weak",
+        "usable": "Usable",
+        "good": "Good"
+      },
+      "snr": "SNR",
+      "channelPower": "Channel power",
+      "noisePower": "Noise in the band",
+      "noiseDensity": "Noise density",
+      "occupied": "Occupied bandwidth",
+      "occupiedNone": "Too weak to tell",
+      "measured": "Measured band: {center}, {width} wide (cut to the span and to whole FFT bins).",
+      "thresholds": "The indicator is an estimate from the spectrum only: weak from {weak} dB, usable from {usable} dB and good from {good} dB of SNR."
+    },
     "waterfall": {
       "title": "Waterfall",
       "live": "Each row is one spectrum frame, newest at the top. Colors show the level between the two limits chosen below.",
@@ -1161,6 +1257,41 @@
       "rowRateHelp": "Never more than the spectrum update rate.",
       "history": "History kept",
       "historyHelp": "The oldest rows are discarded beyond this."
+    },
+    "markers": {
+      "title": "Markers",
+      "help": "Click the spectrum or the waterfall to place marker A, then B; with both placed a click moves the nearer one. Drag a marker, or focus it and use the arrow keys (Shift for ten bins) and Delete. Markers snap to the bins of the latest frame and are remembered in this browser only.",
+      "areaLabel": "Click to place or move a marker",
+      "markerLabel": "Marker {id} at {frequency} MHz. Arrow keys move it, Delete removes it.",
+      "addCenter": "Place marker at center",
+      "clear": "Remove all markers",
+      "none": "No markers placed.",
+      "marker": "Marker",
+      "frequency": "Frequency",
+      "level": "Level",
+      "outside": "Outside the span",
+      "remove": "Remove marker {id}",
+      "previousPeak": "Previous peak of marker {id}",
+      "strongestPeak": "Strongest peak for marker {id}",
+      "nextPeak": "Next peak of marker {id}",
+      "noPeak": "No peak stands out from the noise in that direction.",
+      "delta": "Delta (B minus A)",
+      "deltaFrequency": "Delta frequency",
+      "deltaLevel": "Delta level",
+      "profileTitle": "Profile markers",
+      "profileHelp": "Expected downlink of the selected satellite profile."
+    },
+    "gain": {
+      "title": "Gain",
+      "help": "The controls come from what this receiver supports. A change is sent a moment after you stop moving the control, and the spectrum shows its effect.",
+      "agcOnNote": "The AGC is on: the receiver adjusts the gain itself, so the manual gain may have no effect.",
+      "ownedHelp": "The pipeline {pipeline} is using this receiver, so its gain cannot be changed here.",
+      "noRuntime": "This receiver does not accept gain changes while it is streaming.",
+      "unsupported": "This receiver has no gain control.",
+      "refused": "The gain was not changed",
+      "applied": "Applying the change...",
+      "clipTitle": "Lower the gain",
+      "clipText": "The spectrum is close to full scale, so the receiver may be overloaded. Lower the gain until the strongest signal stays below {threshold} dBFS."
     }
   }
 }

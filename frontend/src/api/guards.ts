@@ -53,6 +53,7 @@ import type {
   SdrRescan,
   SdrDeviceStatus,
   SdrStatusChanged,
+  SignalQualityInfo,
   SpectrumInfo,
   SdrValueSet,
   Verified,
@@ -263,6 +264,7 @@ const CONFIG_KIND_TYPES = [
   'boolean',
   'integer',
   'path',
+  'text',
   'enumeration',
   'ipAddress',
   'networkList',
@@ -1008,6 +1010,11 @@ export function isSdrDeviceStatus(value: unknown): value is SdrDeviceStatus {
   return isTextOrNull(state['lifecycle']) && isTextOrNull(state['standardState']) && settingsOk;
 }
 
+/** Whether a parsed body is the detail a command on an SDR device answers with: the device and its status. */
+export function isSdrDeviceDetail(value: unknown): value is { device: unknown; status: SdrDeviceStatus } {
+  return isObject(value) && isObject(value['device']) && isSdrDeviceStatus(value['status']);
+}
+
 /** Whether a parsed value is the data of the `sdr.status` channel. */
 export function isSdrStatusChanged(value: unknown): value is SdrStatusChanged {
   return (
@@ -1015,6 +1022,42 @@ export function isSdrStatusChanged(value: unknown): value is SdrStatusChanged {
     value['event'] === 'statusChanged' &&
     Array.isArray(value['devices']) &&
     value['devices'].every(isSdrDeviceStatus)
+  );
+}
+
+/** Whether a parsed body has the shape of the signal quality resource of a device (task 055). */
+export function isSignalQualityInfo(value: unknown): value is SignalQualityInfo {
+  if (!isObject(value) || !isText(value['device']) || !isText(value['provenance']) || !isText(value['method'])) {
+    return false;
+  }
+  const { thresholds, band, measurement } = value;
+  const bandOk = band === null || (isObject(band) && isFiniteNumber(band['centerHz']) && isFiniteNumber(band['bandwidthHz']));
+  const measurementOk =
+    measurement === null ||
+    (isObject(measurement) &&
+      isText(measurement['time']) &&
+      isCount(measurement['frameSequence']) &&
+      isObject(measurement['band']) &&
+      isFiniteNumber(measurement['band']['centerHz']) &&
+      isFiniteNumber(measurement['band']['bandwidthHz']) &&
+      isCount(measurement['band']['bins']) &&
+      isFiniteNumber(measurement['channelPowerDbfs']) &&
+      isFiniteNumber(measurement['noisePowerDbfs']) &&
+      isFiniteNumber(measurement['noiseDensityDbfsHz']) &&
+      isFiniteNumber(measurement['snrDb']) &&
+      (measurement['occupiedBandwidthHz'] === null || isFiniteNumber(measurement['occupiedBandwidthHz'])) &&
+      ['none', 'weak', 'usable', 'good'].includes(measurement['level'] as string));
+  return (
+    isObject(thresholds) &&
+    isFiniteNumber(thresholds['weakSnrDb']) &&
+    isFiniteNumber(thresholds['usableSnrDb']) &&
+    isFiniteNumber(thresholds['goodSnrDb']) &&
+    isFiniteNumber(thresholds['occupiedMinSnrDb']) &&
+    isFiniteNumber(thresholds['occupiedFraction']) &&
+    isFiniteNumber(thresholds['noiseCutDb']) &&
+    isCount(thresholds['minBandBins']) &&
+    bandOk &&
+    measurementOk
   );
 }
 
@@ -1029,11 +1072,19 @@ export function isSpectrumInfo(value: unknown): value is SpectrumInfo {
     isCount(config['fftSize']) &&
     isText(config['window']) &&
     isCount(config['framesPerSecond']) &&
+    isText(config['averageMode']) &&
+    isCount(config['averageCount']) &&
+    isCount(config['averageTimeConstantMs']) &&
     isObject(limits) &&
     isCount(limits['fftSizeMin']) &&
     isCount(limits['fftSizeMax']) &&
     isCount(limits['maxFramesPerSecond']) &&
     isTextList(limits['windows']) &&
+    isTextList(limits['averageModes']) &&
+    isCount(limits['averageCountMin']) &&
+    isCount(limits['averageCountMax']) &&
+    isCount(limits['averageTimeConstantMinMs']) &&
+    isCount(limits['averageTimeConstantMaxMs']) &&
     isCount(limits['widthMin']) &&
     isCount(limits['widthMax']) &&
     isCount(limits['widthDefault']) &&

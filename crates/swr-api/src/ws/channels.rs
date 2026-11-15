@@ -18,6 +18,9 @@ pub const SDR_STATUS_CHANNEL: &str = "sdr.status";
 /// Name of the spectrum channel: binary spectrum frames of one device (task 048). A binary
 /// channel with parameters; it is fed by the spectrum service, not by the event bus.
 pub const SPECTRUM_CHANNEL: &str = "spectrum.frames";
+/// Name of the constellation channel: the demodulated symbols of the running pipeline (task 228),
+/// published only while a client is subscribed.
+pub const CONSTELLATION_CHANNEL: &str = "pipelines.constellation";
 
 /// Longest channel name, in characters.
 const MAX_CHANNEL_CHARS: usize = 64;
@@ -116,7 +119,7 @@ pub struct ChannelRegistry {
 
 impl ChannelRegistry {
     /// The channels of this version: `system.status`, `monitor.snapshot`, `pipelines.state`,
-    /// `sdr.devices`, `sdr.status` and `spectrum.frames`.
+    /// `sdr.devices`, `sdr.status`, `spectrum.frames` and `pipelines.constellation`.
     #[must_use]
     pub fn standard() -> Self {
         Self {
@@ -127,6 +130,7 @@ impl ChannelRegistry {
                 ChannelSpec::new(SDR_DEVICES_CHANNEL, DropPolicy::Latest),
                 ChannelSpec::new(SDR_STATUS_CHANNEL, DropPolicy::Latest),
                 ChannelSpec::binary(SPECTRUM_CHANNEL, DropPolicy::Latest),
+                ChannelSpec::new(CONSTELLATION_CHANNEL, DropPolicy::Latest),
             ],
         }
     }
@@ -206,8 +210,12 @@ mod tests {
     fn the_standard_registry_offers_the_system_status_monitor_pipeline_device_and_spectrum_channels()
      {
         let registry = ChannelRegistry::standard();
-        assert_eq!(registry.channels().len(), 6);
+        assert_eq!(registry.channels().len(), 7);
         assert!(registry.get(SDR_STATUS_CHANNEL).is_some());
+        assert_eq!(
+            registry.get(CONSTELLATION_CHANNEL).unwrap().policy(),
+            DropPolicy::Latest
+        );
         let spectrum = registry.get(SPECTRUM_CHANNEL).unwrap();
         assert!(spectrum.is_binary());
         assert_eq!(spectrum.policy(), DropPolicy::Latest);
@@ -233,7 +241,7 @@ mod tests {
             .with_channel("test.log", DropPolicy::DropOldest)
             .with_channel("test.log", DropPolicy::Latest)
             .with_channel("Bad Name", DropPolicy::Latest);
-        assert_eq!(registry.channels().len(), 7);
+        assert_eq!(registry.channels().len(), 8);
         assert_eq!(
             registry.get("test.log").unwrap().policy(),
             DropPolicy::DropOldest

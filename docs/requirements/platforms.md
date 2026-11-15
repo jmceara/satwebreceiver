@@ -87,6 +87,8 @@ count (2 when unknown).
 | `degradationElevatedPercent` | percent | 40–74 | 60 | 65 | 70 | 70 | Load from which secondary visuals are reduced; smaller boards react earlier |
 | `degradationHighPercent` | percent | 75–89 | 75 | 80 | 80 | 80 | Load from which operational information is reduced |
 | `degradationCriticalPercent` | percent | 90–99 | 90 | 92 | 95 | 95 | Load from which storage and processing defer optional work |
+| `databaseReadConnections` | connections | 1–16 | 1 | 2 | 2 | *L*/2, 1–4 | Read connections of the database, one thread each, beside the single writer ([../modules/swr-storage.md](../modules/swr-storage.md#database)); readers wait on the disk, not the CPU, so a few are enough |
+| `databaseQueueCapacity` | requests | 1–1024 | 16 | 32 | 32 | 64 | Each request queue of the database (reads, writes); a full queue refuses with the busy error, never grows (task 154) |
 
 The hard limits of the three degradation thresholds are disjoint, so any combination of overrides
 keeps them ordered. The warning and error thresholds of the dashboard (tasks 032 and 033) overlap in their hard

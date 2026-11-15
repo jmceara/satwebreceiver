@@ -20,6 +20,8 @@ node_modules/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+# Fixtures of the released database schema versions (task 154) are committed.
+!/crates/swr-storage/tests/data/db/sqlite/v*.sqlite
 
 # Gravações IQ (grandes; conjuntos de referência seguem a política de docs/development/testing.md)
 *.iq

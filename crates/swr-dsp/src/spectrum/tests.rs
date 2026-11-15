@@ -103,6 +103,7 @@ fn config(size: usize, fps: u32) -> SpectrumConfig {
         fft_size: size,
         window: Window::Hann,
         frames_per_second: fps,
+        average: AverageConfig::default(),
     }
 }
 
@@ -222,7 +223,8 @@ fn configuration_is_validated_against_the_profile_and_applied_to_a_running_tap()
         SpectrumConfig {
             fft_size: 2048,
             window: Window::Hann,
-            frames_per_second: 15
+            frames_per_second: 15,
+            average: AverageConfig::default()
         }
     );
     for (bad, code) in [
@@ -404,4 +406,220 @@ fn error_codes_are_listed_and_valid() {
         let core: swr_core::Error = error.into();
         assert!(swr_core::is_valid_code("dsp", core.code()));
     }
+}
+
+fn averaged(mode: AverageMode) -> SpectrumConfig {
+    SpectrumConfig {
+        average: AverageConfig {
+            mode,
+            count: 3,
+            time_constant_ms: 200,
+        },
+        ..config(1024, 20)
+    }
+}
+
+#[test]
+fn averaging_is_validated_and_every_frame_carries_the_noise_floor() {
+    let bench = bench();
+    let error = bench
+        .service
+        .configure(
+            "dev",
+            SpectrumConfig {
+                average: AverageConfig {
+                    count: 1,
+                    ..AverageConfig::default()
+                },
+                ..config(1024, 20)
+            },
+        )
+        .unwrap_err();
+    assert_eq!(swr_core::Error::from(error).code(), "dsp.invalid_parameter");
+    assert_eq!(
+        bench.service.config("dev").average,
+        AverageConfig::default()
+    );
+
+    bench.service.configure("dev", config(1024, 20)).unwrap();
+    let subscription = bench.service.subscribe(64);
+    let _lease = bench.service.acquire("dev").unwrap();
+    let frames = feed_until(&bench, 0, &subscription, 1024, 256, 2);
+    for frame in &frames {
+        // One tone in 1024 bins: the median is the side-lobe floor, far under the tone.
+        assert!(frame.noise_floor_db.is_finite());
+        assert!(frame.noise_floor_db < -60.0, "{}", frame.noise_floor_db);
+    }
+}
+
+#[test]
+fn the_averaged_trace_keeps_a_steady_tone_and_a_block_publishes_once_per_block() {
+    let bench = bench();
+    bench
+        .service
+        .configure("dev", averaged(AverageMode::Block))
+        .unwrap();
+    let subscription = bench.service.subscribe(64);
+    let _lease = bench.service.acquire("dev").unwrap();
+    let frames = feed_until(&bench, 0, &subscription, 1024, 256, 3);
+    for frame in &frames {
+        // The mean of equal tone powers is the tone: 0 dBFS in its bin.
+        assert_eq!(frame.bins[768], 240);
+        assert!(frame.noise_floor_db < -60.0);
+    }
+    // The tap published one frame per three spectra it computed (sequence numbers count
+    // published frames only).
+    assert!(
+        frames
+            .windows(2)
+            .all(|w| w[1].sequence == w[0].sequence + 1)
+    );
+}
+
+#[test]
+fn a_change_of_averaging_reaches_a_running_tap_and_exponential_publishes_every_spectrum() {
+    let bench = bench();
+    bench.service.configure("dev", config(1024, 20)).unwrap();
+    let subscription = bench.service.subscribe(256);
+    let _lease = bench.service.acquire("dev").unwrap();
+    let _ = feed_until(&bench, 0, &subscription, 1024, 256, 1);
+    bench
+        .service
+        .configure("dev", averaged(AverageMode::Exponential))
+        .unwrap();
+    // Frames computed before the tap saw the change may still be queued: read until the flagged
+    // frame of the reconfiguration and two more arrive.
+    let mut frames = Vec::new();
+    let flagged = loop {
+        frames.extend(feed_until(&bench, 0, &subscription, 1024, 256, 1));
+        if let Some(at) = frames.iter().position(|f| f.discontinuity)
+            && frames.len() >= at + 3
+        {
+            break at;
+        }
+        assert!(frames.len() < 200, "the reconfiguration was never flagged");
+    };
+    let after = &frames[flagged..];
+    for frame in after {
+        assert_eq!(frame.bins[768], 240);
+    }
+}
+
+fn band_around_the_tone() -> QualityBand {
+    // The tone is 256 bins of 1 024 above the center: a quarter of the sample rate.
+    QualityBand {
+        center_hz: 137_100_000.0 + RATE / 4.0,
+        bandwidth_hz: 2_000.0,
+    }
+}
+
+#[test]
+fn the_quality_band_is_measured_on_every_frame_and_follows_changes_of_a_running_tap() {
+    let bench = bench();
+    bench.service.configure("dev", config(1024, 20)).unwrap();
+    assert_eq!(bench.service.quality_band("dev"), None);
+    let subscription = bench.service.subscribe(256);
+    let _lease = bench.service.acquire("dev").unwrap();
+    // No band: no measurement.
+    let frames = feed_until(&bench, 0, &subscription, 1024, 256, 1);
+    assert!(frames.iter().all(|f| f.quality.is_none()));
+    assert_eq!(bench.service.quality("dev"), None);
+
+    // The band is applied without restarting the FFT (no break is flagged by it).
+    bench
+        .service
+        .set_quality_band("dev", Some(band_around_the_tone()))
+        .unwrap();
+    assert_eq!(
+        bench.service.quality_band("dev"),
+        Some(band_around_the_tone())
+    );
+    let mut measured = Vec::new();
+    while measured.len() < 2 {
+        measured.extend(
+            feed_until(&bench, 0, &subscription, 1024, 256, 1)
+                .into_iter()
+                .filter(|f| f.quality.is_some()),
+        );
+        assert!(measured.len() < 200 && !measured.iter().any(|f| f.discontinuity));
+    }
+    for frame in &measured {
+        let quality = frame.quality.unwrap();
+        // A full-scale complex tone is 0 dBFS in the channel, whatever the window.
+        assert!(
+            quality.channel_power_dbfs.abs() < 0.3,
+            "{}",
+            quality.channel_power_dbfs
+        );
+        assert_eq!(quality.level, QualityLevel::Good);
+        assert!(quality.band.bandwidth_hz > 1_900.0 && quality.band.bandwidth_hz < 2_100.0);
+        assert!((quality.band.center_hz - band_around_the_tone().center_hz).abs() < 100.0);
+    }
+    let reading = bench.service.quality("dev").expect("a measurement");
+    assert!(reading.quality.channel_power_dbfs.abs() < 0.3);
+
+    // A band in the span but away from the tone holds almost no power.
+    bench
+        .service
+        .set_quality_band(
+            "dev",
+            Some(QualityBand {
+                center_hz: 137_100_000.0 - RATE / 4.0,
+                bandwidth_hz: 2_000.0,
+            }),
+        )
+        .unwrap();
+    let mut away = Vec::new();
+    for _ in 0..200 {
+        away = feed_until(&bench, 0, &subscription, 1024, 256, 1)
+            .into_iter()
+            .filter_map(|f| f.quality)
+            .filter(|q| q.channel_power_dbfs < -30.0)
+            .collect();
+        if !away.is_empty() {
+            break;
+        }
+    }
+    assert!(!away.is_empty(), "the new band was never measured");
+
+    // Cleared: frames carry nothing and the resource is empty.
+    bench.service.set_quality_band("dev", None).unwrap();
+    assert_eq!(bench.service.quality_band("dev"), None);
+    assert_eq!(bench.service.quality("dev"), None);
+}
+
+#[test]
+fn a_quality_band_is_validated_and_a_new_tap_starts_with_the_band_of_its_device() {
+    let bench = bench();
+    for bad in [
+        QualityBand {
+            center_hz: 0.0,
+            bandwidth_hz: 1_000.0,
+        },
+        QualityBand {
+            center_hz: 137_100_000.0,
+            bandwidth_hz: f64::NAN,
+        },
+    ] {
+        let error = bench
+            .service
+            .set_quality_band("dev", Some(bad))
+            .unwrap_err();
+        assert_eq!(swr_core::Error::from(error).code(), "dsp.invalid_parameter");
+    }
+    assert_eq!(bench.service.quality_band("dev"), None);
+    bench
+        .service
+        .set_quality_band("dev", Some(band_around_the_tone()))
+        .unwrap();
+    bench.service.configure("dev", config(1024, 20)).unwrap();
+    // The band is not part of the FFT configuration: changing one keeps the other.
+    assert_eq!(
+        bench.service.quality_band("dev"),
+        Some(band_around_the_tone())
+    );
+    let subscription = bench.service.subscribe(64);
+    let _lease = bench.service.acquire("dev").unwrap();
+    let frames = feed_until(&bench, 0, &subscription, 1024, 256, 1);
+    assert!(frames.iter().all(|f| f.quality.is_some()));
 }

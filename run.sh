@@ -17,7 +17,8 @@ NODE_MIN="24.15"                       # engines.node of the frontend
 RUST_MIN="$(sed -n 's/^rust-version *= *"\([0-9.]*\)".*/\1/p' Cargo.toml | head -n 1)"
 RUST_MIN="${RUST_MIN:-1.95}"
 APT_BUILD_PACKAGES="build-essential pkg-config git curl"   # C toolchain, pkg-config
-APT_NODE_PACKAGES="nodejs npm"
+NVM_VERSION="v0.40.3"                  # nvm release used to install Node.js
+AUTO_INSTALL=0                         # 1 after the user chose to install everything automatically
 # SDR libraries, needed only when the matching driver feature is enabled (--features).
 # feature|pkg-config module|apt package
 SDR_LIBS=(
@@ -203,7 +204,7 @@ check_dependencies() {
         fi
     else
         missing_required "rust toolchain (rustup, rustc, cargo)"
-        need_apt curl
+        command -v curl >/dev/null 2>&1 || need_apt curl
         INSTALL_LABELS+=("Install the Rust toolchain with the official rustup installer")
         INSTALL_COMMANDS+=("curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal")
     fi
@@ -227,22 +228,44 @@ check_dependencies() {
     check_cross_toolchain
 }
 
+# Loads nvm into this shell when it is installed (a non-interactive shell does not read ~/.bashrc).
+load_nvm() {
+    local dir="${NVM_DIR:-$HOME/.nvm}"
+    [ -s "$dir/nvm.sh" ] || return 0
+    export NVM_DIR="$dir"
+    set +u
+    # shellcheck disable=SC1091
+    . "$NVM_DIR/nvm.sh"
+    # Prefer an installed Node 24 over an older system Node.
+    nvm use 24 >/dev/null 2>&1 || true
+    set -u
+}
+
+# Node.js comes from nvm: the distribution package is older than NODE_MIN (Debian 13 ships 20).
+queue_node_install() {
+    command -v curl >/dev/null 2>&1 || need_apt curl
+    INSTALL_LABELS+=("Install Node.js 24 for the current user with nvm $NVM_VERSION")
+    INSTALL_COMMANDS+=("export NVM_DIR=\"\$HOME/.nvm\"; [ -s \"\$NVM_DIR/nvm.sh\" ] || curl -fsSo- https://raw.githubusercontent.com/nvm-sh/nvm/$NVM_VERSION/install.sh | bash; . \"\$NVM_DIR/nvm.sh\"; nvm install 24; nvm alias default 24")
+}
+
 check_node() {
     local node_version required="optional"
     # Node.js is needed only to build the frontend, once the frontend project exists.
     frontend_present && required="required"
+    load_nvm
     if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
         node_version="$(node --version | sed 's/^v//')"
         if version_ge "$node_version" "$NODE_MIN"; then
             ok "node $node_version, npm $(npm --version) (>= $NODE_MIN)"
         elif [ "$required" = "required" ]; then
-            missing_required "node $node_version is older than $NODE_MIN (install Node.js 24 LTS from https://nodejs.org or a version manager)"
+            missing_required "node $node_version is older than $NODE_MIN (Node.js 24 LTS is needed)"
+            queue_node_install
         else
             missing_optional "node $node_version is older than $NODE_MIN (needed once the frontend exists)"
         fi
     elif [ "$required" = "required" ]; then
         missing_required "node >= $NODE_MIN and npm (frontend build)"
-        need_apt $APT_NODE_PACKAGES
+        queue_node_install
     else
         missing_optional "node >= $NODE_MIN and npm (needed once the frontend exists)"
     fi
@@ -330,6 +353,7 @@ check_cross_toolchain() {
 # --- Installation with confirmation --------------------------------------------------------------
 confirm() { # confirm <question>; returns 0 only on an explicit yes
     local answer
+    [ "$AUTO_INSTALL" -eq 1 ] && return 0
     read -r -p "$1 [y/N] " answer || return 1
     case "$answer" in
         y | Y | yes | YES | Yes) return 0 ;;
@@ -361,6 +385,9 @@ offer_installation() {
     fi
 
     local index
+    if confirm "Install everything above automatically, without asking again? (n = confirm each step)"; then
+        AUTO_INSTALL=1
+    fi
     if [ $has_apt -eq 1 ] && command -v apt-get >/dev/null 2>&1; then
         info ""
         info "Install system packages (needs administrator rights):"
@@ -483,6 +510,12 @@ main() {
         return 0
     fi
     check_platform
+    # rustup installs into ~/.cargo/bin, which a shell that started before the installation (or
+    # one that never read the profile) does not have on its path.
+    if [ -f "$HOME/.cargo/env" ]; then
+        # shellcheck disable=SC1091
+        . "$HOME/.cargo/env"
+    fi
     case "$COMMAND" in
         check)
             check_dependencies

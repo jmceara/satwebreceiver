@@ -4,7 +4,7 @@
 //!
 //! Exclusive resource: the `satwebreceiver.json` file (the only reader and writer).
 //!
-//! Delivered so far: the complete versioned schema (13 sections, a default for every option),
+//! Delivered so far: the complete versioned schema (14 sections, a default for every option),
 //! loading with environment and command-line overrides and origin tracking, the schema migration
 //! chain, the field descriptors, the validation gate, the manager of the current document
 //! (immutable snapshots, revision token, change notification, pending restart) and the
@@ -50,6 +50,11 @@ pub use schema::{
     SAMPLE_FORMATS, SCHEMA_VERSION, SCHEMA_VERSION_KEY, Satellites, Sdr, SdrDevice,
     SdrDeviceSettings, SdrGain, SdrPlaybackFile, SdrReconnect, SdrSettingValue, SdrStageGain,
     Section, Security, Settings, Storage, is_identifier, override_key, split_override_key,
+};
+pub use schema::{
+    DEFAULT_CONNECT_TIMEOUT_SECONDS, DEFAULT_DATABASE_NAME, DEFAULT_SQLITE_FILE, Database,
+    DatabaseBackend, MAX_CONNECT_TIMEOUT_SECONDS, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES,
+    MIN_CONNECT_TIMEOUT_SECONDS, TlsMode, is_database_identifier,
 };
 pub use settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
 pub use validation::{

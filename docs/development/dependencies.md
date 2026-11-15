@@ -36,7 +36,7 @@ Rows marked "later phase" are pinned now and added by the task named.
 | `tracing-subscriber` | 0.3.23 | MIT | Log formatting and filtering | `env-filter`, `fmt`, `json`, `time` |
 | `tracing-appender` | 0.2.5 | MIT | Log writer thread with bounded lossy queue; file rotation | — |
 | `thiserror` | 2.0.21 | MIT OR Apache-2.0 | Typed error enums | — |
-| `rusqlite` | 0.41.1 | MIT | SQLite access ([ADR-006](../architecture/decisions/ADR-006-persistence.md)) | `bundled` (SQLite 3.54.1 through `libsqlite3-sys` 0.39.1) |
+| `rusqlite` | 0.41.1 | MIT | SQLite backend of the database store in `swr-storage` (task 154, [ADR-024](../architecture/decisions/ADR-024-database-backends.md)); the only crate that links it ([database_boundary test](../modules/app.md#tests)) | `bundled` (SQLite 3.54.1 through `libsqlite3-sys` 0.39.1), default features |
 | `sysinfo` | 0.40.1 | MIT | Platform identification in `swr-core` (task 024: OS name and version, hardware model on Windows and macOS); CPU, memory, disk and temperature in the monitor (tasks 031–033) | `system` only (default features off). Task 032 uses CPU, memory and process figures from it (no new feature); task 033 adds the `disk` feature for the volume statistics (it adds no crate to the graph on the checked platforms: Cargo.lock is unchanged, `cargo tree` identical before and after, checked 2026-11-11); temperatures are read from `/sys` directly and are `unavailable` on Windows |
 | `rust-embed` | 8.13.0 | MIT | Frontend files embedded in the binary (task 024) | `mime-guess` (content types), `debug-embed` (same behavior in `dev` and `release`). The `interpolate-folder-path` feature is **not** used: it pulls `shellexpand`, `dirs` and `option-ext` (MPL-2.0, not in the accepted list); `swr-api/build.rs` instead writes the embedding declaration with the absolute folder path |
 | `async-channel` | 2.5.0 | Apache-2.0 OR MIT | Runtime-agnostic bounded queues and event bus base ([ADR-013](../architecture/decisions/ADR-013-runtime-agnostic-core.md)); also a direct dependency of `swr-pipeline` for the answer of a pipeline command, awaited on the Tokio runtime or waited for on a thread (task 070; same version, no new crate) | default |
@@ -74,6 +74,29 @@ verification build has 160 crates, all under permissive licenses compatible with
   (`hash_password(password)`).
 - Not adopted for Phases 1–3: `anyhow` (typed errors are enough), `clap` and `uuid` (no need identified
   in the module contracts; added by the task that needs them, after evaluation).
+
+Task 154 notes (database store, evaluation of `standards.md#dependencies`, read on crates.io 2026-11-15):
+`rusqlite` 0.41.1 enters `swr-storage` at the version pinned above (0.43.0 exists; an update is a dedicated
+task). It adds `libsqlite3-sys` 0.39.1 (MIT, the bundled C SQLite built with `cc` 1.11.2), `hashlink` 0.12.2 and
+`hashbrown` 0.17.1 (MIT OR Apache-2.0, the statement cache), `foldhash` 0.2.0 (Zlib), `fallible-iterator` 0.3.0
+and `fallible-streaming-iterator` 0.1.9 (MIT/Apache-2.0), and build-time `pkg-config` 0.3.34, `vcpkg` 0.2.15,
+`shlex` 2.0.1 and `find-msvc-tools` 0.1.15 (MIT OR Apache-2.0); `sqlite-wasm-rs` 0.6.3 and `rsqlite-vfs` 0.2.0
+(MIT) are listed in `Cargo.lock` for the wasm target only and are never built here. Every license is in the
+accepted list; `cargo deny` is not installed on the verification host, so the check runs in CI. `swr-storage`
+also uses `async-channel`, `sha2` (migration checksums) and `serde_json` (export format), already in the graph;
+`tokio` (`rt`) is a dev-dependency of its tests. Bundled SQLite verified on Windows x86_64; the Linux targets
+build it in CI (the cross C compiler is still missing on the verification host).
+
+Server drivers, evaluated for tasks 235 and 236 and **not added** here ([ADR-024](../architecture/decisions/ADR-024-database-backends.md)):
+`postgres` 0.19.14 (MIT OR Apache-2.0, sfackler, released 2026-06-12, synchronous wrapper over
+`tokio-postgres` 0.7.18 with a private current-thread runtime) with `tokio-postgres-rustls` 0.14.0 (MIT,
+2026-05-21; `postgres_rustls` 0.1.6 needs Rust 1.97, above the MSRV), and `mysql` 28.0.4 (MIT/Apache-2.0,
+blackbeam, 2026-10-16, pure Rust with `minimal-rust` and `rustls-tls-ring`; MariaDB speaks its protocol), all
+three with rustls and the `ring` provider. Measured on Windows x86_64 with the release profile of the workspace
+(a scratch binary that opens each engine, 2026-11-15): `rusqlite` alone 1.83 MB, 10 crates, 34 s clean build;
+with both server drivers 6.34 MB, 194 crates (`mysql` 122, `postgres` 69, `tokio-postgres-rustls` 90, much of it
+shared, Tokio included), 87 s. Rejected: `sqlx` (asynchronous queries on the runtime, compile-time checks need a
+database), `diesel` (MySQL needs the C client library), `sea-orm` (built on `sqlx`, an ORM).
 
 Task 084 notes (evaluation of `standards.md#dependencies`, read on crates.io and in the crate source
 2026-11-13): `miniz_oxide` 0.9.1 — MIT OR Zlib OR Apache-2.0; released 2026-03-13; maintained since 2017

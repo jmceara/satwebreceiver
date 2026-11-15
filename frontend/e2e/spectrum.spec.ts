@@ -18,6 +18,11 @@ interface Measured {
   /** Frequency of the strongest bin of the frame, hertz. */
   readonly toneHz: number;
   readonly bins: number;
+  /** Format version of the frame and the noise floor estimate it carries, dBFS. */
+  readonly version: number;
+  readonly noiseFloorDb: number;
+  /** Level code of the strongest bin (the format's 0..255 steps above its floor). */
+  readonly peakCode: number;
 }
 
 /**
@@ -50,13 +55,21 @@ async function measureFrame(page: Page): Promise<Measured> {
           const span = view.getFloat64(28, true);
           const count = view.getUint32(52, true);
           const fft = view.getUint32(56, true);
-          const bins = new Uint8Array(event.data as ArrayBuffer, 72, count);
+          const bins = new Uint8Array(event.data as ArrayBuffer, 108, count);
           let best = 0;
           for (let i = 1; i < count; i += 1) if ((bins[i] ?? 0) > (bins[best] ?? 0)) best = i;
           const toneHz = center + ((best + 0.5) / count - 0.5) * span - (0.5 * span) / Math.max(fft, count);
           clearTimeout(timer);
           socket.close();
-          resolve({ centerHz: center, spanHz: span, toneHz, bins: count });
+          resolve({
+            centerHz: center,
+            spanHz: span,
+            toneHz,
+            bins: count,
+            version: view.getUint8(0),
+            noiseFloorDb: view.getFloat32(72, true),
+            peakCode: bins[best] ?? 0,
+          });
         };
       }),
     DEVICE,
@@ -137,6 +150,103 @@ test.describe('Spectrum Analyzer on the simulated receiver', () => {
     expect(brightest.colored).toBeGreaterThan(50);
     const expected = ((frame.toneHz - (frame.centerHz - frame.spanHz / 2)) / frame.spanHz) * brightest.width;
     expect(Math.abs(brightest.column - expected)).toBeLessThan(brightest.width * 0.03);
+  });
+
+  test('averages the spectrum on the receiver and shows the noise floor it estimates', async ({ page }) => {
+    await page.goto('/spectrum-analyzer');
+    await expect(page.getByRole('img', { name: /Spectrum of Simulated SDR/ })).toBeVisible();
+    const plain = await measureFrame(page);
+    expect(plain.version).toBe(3);
+    expect(plain.noiseFloorDb).toBeLessThan(-40);
+    await expect(page.getByText(/Noise floor estimate: -\d+\.\d dBFS/)).toBeVisible();
+
+    await page.getByLabel('Averaging', { exact: true }).selectOption('block');
+    await page.getByLabel('Spectra per block').selectOption('4');
+    await expect(page.getByText('Average of 4 spectra')).toBeVisible();
+    // The tone still stands where it was, and the estimate is a level, not a trace of the tone.
+    const averaged = await measureFrame(page);
+    expect(Math.abs(averaged.toneHz - plain.toneHz)).toBeLessThan(averaged.spanHz / averaged.bins);
+    expect(averaged.noiseFloorDb).toBeLessThan(-40);
+    expect(Math.abs(averaged.noiseFloorDb - plain.noiseFloorDb)).toBeLessThan(6);
+
+    await page.getByLabel('Averaging', { exact: true }).selectOption('off');
+    await expect(page.getByText('Average of 4 spectra')).toBeHidden();
+  });
+
+  test('measures the signal quality of a band around the tone and labels it a calculated estimate', async ({ page }) => {
+    await page.goto('/spectrum-analyzer');
+    await expect(page.getByRole('img', { name: /Spectrum of Simulated SDR/ })).toBeVisible();
+    await expect(page.getByText('Calculated estimate')).toBeVisible();
+    await page.getByLabel('Band', { exact: true }).selectOption('custom');
+    await page.getByLabel('Center frequency (MHz)').fill('137.125');
+    await page.getByLabel('Width (kHz)').fill('20');
+    await page.getByRole('button', { name: 'Measure this band' }).click();
+    await expect(page.getByText(/Measuring 137\.1250 MHz/)).toBeVisible();
+    const values = page.getByLabel('Signal quality of the band');
+    await expect(values).toBeVisible();
+    // The simulated tone is far above its noise: the indicator is good and the SNR is large.
+    await expect(values).toContainText('Good');
+    const snr = await values.locator('div', { hasText: 'SNR' }).first().locator('dd').innerText();
+    expect(Number.parseFloat(snr)).toBeGreaterThan(15);
+    await page.getByRole('button', { name: 'Stop measuring' }).click();
+    await expect(values).toBeHidden();
+  });
+
+  test('shows the constellation panel empty while no pipeline runs, and the server offers its channel', async ({ page }) => {
+    await page.goto('/spectrum-analyzer');
+    await expect(page.getByRole('heading', { name: 'Constellation' })).toBeVisible();
+    await expect(page.getByText('No pipeline running')).toBeVisible();
+    // The channel exists and accepts a subscription; with no pipeline nothing is sent.
+    const answer = await page.evaluate(
+      () =>
+        new Promise<unknown>((resolve, reject) => {
+          const ws = new WebSocket(`ws://${location.host}/api/v1/ws`);
+          ws.onopen = () => {
+            ws.send(JSON.stringify({ type: 'subscribe', id: 'c', channel: 'pipelines.constellation' }));
+          };
+          ws.onmessage = (event) => {
+            ws.close();
+            resolve(JSON.parse(String(event.data)));
+          };
+          ws.onerror = () => {
+            reject(new Error('websocket error'));
+          };
+        }),
+    );
+    expect(answer).toEqual({ type: 'subscribed', id: 'c', channel: 'pipelines.constellation' });
+  });
+
+  test('places markers by click, jumps to the tone, and reads the frequency and level', async ({ page }) => {
+    await page.goto('/spectrum-analyzer');
+    await expect(page.getByRole('img', { name: /Spectrum of Simulated SDR/ })).toBeVisible();
+    await expect(page.locator('.spectrum-readout')).toContainText('Live');
+    // A click on the spectrum places marker A; the strongest peak of the frame is the tone.
+    await page.locator('.marker-area').first().click({ position: { x: 20, y: 20 } });
+    const table = page.getByRole('table', { name: 'Markers' });
+    await expect(table).toBeVisible();
+    await page.getByRole('button', { name: 'Strongest peak for marker A' }).click();
+    const frequency = await table.getByRole('row').nth(1).getByRole('cell').first().innerText();
+    expect(Math.abs(Number.parseFloat(frequency) * 1e6 - TONE_HZ)).toBeLessThan(25_000);
+    await expect(table.getByRole('row').nth(1)).toContainText(/-\d+\.\d dBFS/);
+    // The waterfall shows the same marker.
+    await expect(page.getByRole('button', { name: /^Marker A at/ })).toHaveCount(2);
+  });
+
+  test('changes the gain from the spectrum screen and the level of the spectrum follows', async ({ page }) => {
+    await page.goto('/spectrum-analyzer');
+    const slider = page.getByRole('slider', { name: 'Overall gain' });
+    await expect(slider).toBeVisible();
+    const before = await measureFrame(page);
+    const start = Number(await slider.inputValue());
+    const max = Number(await slider.getAttribute('max'));
+    const target = start + 10 <= max ? start + 10 : start - 10;
+    await slider.fill(String(target));
+    // The command is sent once the control rests; the value is read back from the device.
+    await expect.poll(async () => (await measureFrame(page)).peakCode, { timeout: 15_000 }).not.toBe(before.peakCode);
+    const after = await measureFrame(page);
+    expect(target > start ? after.peakCode > before.peakCode : after.peakCode < before.peakCode).toBe(true);
+    await expect(slider).toHaveValue(String(target));
+    await expect(page.locator('.alert').filter({ hasText: 'The gain was not changed' })).toHaveCount(0);
   });
 
   test('pauses and resumes', async ({ page }) => {

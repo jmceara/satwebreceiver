@@ -9,6 +9,7 @@
 
 mod channels;
 mod connection;
+mod constellation;
 mod hub;
 mod monitor;
 mod protocol;
@@ -28,9 +29,14 @@ use crate::response::{ApiFailure, RequestId};
 use crate::system::ApiContext;
 
 pub use channels::{
-    ChannelRegistry, ChannelSpec, DropPolicy, MONITOR_CHANNEL, PIPELINES_CHANNEL,
-    SDR_DEVICES_CHANNEL, SDR_STATUS_CHANNEL, SPECTRUM_CHANNEL, SYSTEM_STATUS_CHANNEL,
-    is_valid_channel_name,
+    CONSTELLATION_CHANNEL, ChannelRegistry, ChannelSpec, DropPolicy, MONITOR_CHANNEL,
+    PIPELINES_CHANNEL, SDR_DEVICES_CHANNEL, SDR_STATUS_CHANNEL, SPECTRUM_CHANNEL,
+    SYSTEM_STATUS_CHANNEL, is_valid_channel_name,
+};
+pub(crate) use constellation::publish_constellation;
+pub use constellation::{
+    CONSTELLATION_FULL_SCALE, CONSTELLATION_INTERVAL, CONSTELLATION_MAX_MESSAGE_BYTES,
+    CONSTELLATION_MAX_POINTS, ConstellationFrame, ConstellationSource, encode_constellation,
 };
 pub use hub::Hub;
 pub(crate) use monitor::publish_monitor;
@@ -39,9 +45,11 @@ pub use protocol::{
     parse_client_message,
 };
 pub use spectrum::{
-    BINARY_FORMAT_VERSION, BINARY_HEADER_LEN, BinaryHeader, DEFAULT_WIDTH, DecodedSpectrum,
-    FLAG_DISCONTINUITY, FrameError, MAX_WIDTH, MIN_WIDTH, SPECTRUM_FRAME_KIND, SPECTRUM_HEADER_LEN,
-    SpectrumParams, SpectrumStats, decode_message, encode_payload, parse_params, stride_for,
+    BINARY_FORMAT_VERSION, BINARY_FORMAT_VERSION_1, BINARY_FORMAT_VERSION_2, BINARY_HEADER_LEN,
+    BinaryHeader, DEFAULT_WIDTH, DecodedSpectrum, FLAG_DISCONTINUITY, FLAG_QUALITY, FrameError,
+    MAX_WIDTH, MIN_WIDTH, SPECTRUM_FRAME_KIND, SPECTRUM_HEADER_LEN, SPECTRUM_HEADER_LEN_1,
+    SPECTRUM_HEADER_LEN_2, SpectrumParams, SpectrumStats, decode_message, encode_payload,
+    parse_params, stride_for,
 };
 pub use stats::WsStats;
 pub(crate) use status::publish_system_status;

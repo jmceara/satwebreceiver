@@ -80,7 +80,7 @@ pub enum Category {
     Logs,
     /// Configuration backups.
     Backups,
-    /// The SQLite database.
+    /// The metadata database.
     Database,
     /// IQ recordings.
     Recordings,

@@ -16,6 +16,9 @@
 //! ```text
 //! cargo test -p satwebreceiver --release --test goes_hrit_demodulation -- --ignored --nocapture
 //! ```
+//!
+//! The constellation view (task 228) on the nominal recording: frames copied on request, two
+//! clusters, a MER while locked, and soft symbols bit-exact with those of a chain nobody watches.
 
 #![allow(
     clippy::unwrap_used,
@@ -28,6 +31,9 @@
 )]
 
 mod common;
+#[path = "../src/constellation.rs"]
+#[allow(dead_code)]
+mod constellation;
 
 use common::reference_sets::{self, external_input, metric, root};
 use swr_core::{Cf32, PerformanceProfile, ProfileId, SelectionReason};
@@ -354,4 +360,99 @@ fn ext_goes19_hrit_roll_off_comparison() {
         report(id, &d, &a);
         assert!(a.at_least(0.98) >= 0.999, "roll-off {roll_off}: {a:?}");
     }
+}
+
+#[test]
+#[ignore = "external-data: goes19-hrit-iq-nominal"]
+fn ext_the_constellation_of_the_nominal_recording_changes_no_symbol_and_gives_a_mer() {
+    let id = "goes19-hrit-iq-nominal";
+    let m = reference_sets::manifest(&root().join(id));
+    let rate = m["signal"]["sample_rate"].as_f64().unwrap();
+    let profile =
+        PerformanceProfile::catalog(ProfileId::RaspberryPi4, SelectionReason::Board, None);
+    let mut plain = StageChain::new(rate, &profile, &[]).unwrap();
+    let mut watched = StageChain::new(rate, &profile, &[]).unwrap();
+    let telemetry = std::sync::Arc::clone(watched.telemetry());
+    let mut work = vec![Cf32::default(); 1 << 16];
+    let (mut ours, mut seen) = (Vec::new(), Vec::new());
+    let (mut compared, mut samples) = (0usize, 0u64);
+    let (mut plain_time, mut watched_time) = (0f64, 0f64);
+    let mut raw = Vec::new();
+    let mut mers = Vec::new();
+    let mut frames = 0usize;
+    // Histogram of the normalized in-phase components of the locked frames, 0.1 wide from −2.
+    let mut histogram = [0u64; 40];
+    // Soft symbols kept for the independent Es/N0 estimate (moments method).
+    let mut kept = Vec::new();
+    reference_sets::stream_recording(id, &mut |block, discontinuity| {
+        let work = &mut work[..block.len()];
+        swr_dsp::cs16_to_cf32(block, work).unwrap();
+        let gap = discontinuity && samples > 0;
+        let started = std::time::Instant::now();
+        plain.push(work, gap, &mut |s| ours.extend_from_slice(s));
+        plain_time += started.elapsed().as_secs_f64();
+        let started = std::time::Instant::now();
+        watched.push(work, gap, &mut |s| seen.extend_from_slice(s));
+        watched_time += started.elapsed().as_secs_f64();
+        samples += block.len() as u64;
+        // The reader: as the monitoring and the channel do, take the frame, then ask again.
+        if telemetry.constellation().take(&mut raw) {
+            frames += 1;
+            let view = constellation::frame(
+                String::new(),
+                std::time::SystemTime::now(),
+                constellation::locked(&telemetry.snapshot()),
+                &raw,
+            );
+            if let Some(mer) = view.mer_db {
+                mers.push(mer);
+                for p in &view.points {
+                    let bin = ((p.re + 2.0) * 10.0).floor();
+                    if (0.0..40.0).contains(&bin) {
+                        histogram[bin as usize] += 1;
+                    }
+                }
+            }
+        }
+        telemetry.constellation().request();
+        // Bit-exact so far; the compared prefix is dropped to bound the memory.
+        let n = ours.len().min(seen.len());
+        assert_eq!(ours[..n], seen[..n], "soft symbols differ after {compared}");
+        if compared >= 10_000_000 && kept.len() < 5_000_000 {
+            kept.extend_from_slice(&seen[..n]);
+        }
+        compared += n;
+        ours.drain(..n);
+        seen.drain(..n);
+    });
+    assert_eq!(ours, seen);
+    mers.sort_by(f64::total_cmp);
+    let median = mers.get(mers.len() / 2).copied().unwrap();
+    let es_n0 = es_n0_db(&kept);
+    // Two clusters: the in-phase density peaks near ±1 and dips at 0.
+    let peak = histogram[29] + histogram[30] + histogram[9] + histogram[10];
+    let middle = histogram[19] + histogram[20];
+    println!(
+        "{id}: {compared} soft symbols bit-exact, {frames} constellation frames, {} with a MER \
+         (median {median:.2} dB, min {:?}, max {:?}; Es/N0 from the soft symbols {es_n0:.2} dB); \
+         in-phase density near ±1 {}, near 0 {}; processing {plain_time:.1} s without the view, \
+         {watched_time:.1} s with it",
+        mers.len(),
+        mers.first(),
+        mers.last(),
+        peak / 2,
+        middle
+    );
+    assert!(compared > 50_000_000, "{compared}");
+    assert!(frames >= 20, "{frames}");
+    assert!(mers.len() * 10 >= frames * 9, "{} of {frames}", mers.len());
+    // The MER agrees with the independent estimate of the soft symbols (both ~3 dB: the
+    // recording is a low-SNR one, docs/modules/swr-plugin-goes-hrit.md).
+    assert!((median - es_n0).abs() < 1.0, "{median} vs {es_n0}");
+    assert!(peak / 2 > middle * 3 / 2, "{histogram:?}");
+    // Timing: the view adds no measurable cost (within the run-to-run spread).
+    assert!(
+        watched_time < plain_time * 1.15 + 0.5,
+        "{watched_time} vs {plain_time}"
+    );
 }

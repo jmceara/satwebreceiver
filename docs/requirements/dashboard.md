@@ -11,7 +11,7 @@ hardware model; software version.
 ## SDR information
 
 Connected device; manufacturer; model; frequency; sample rate; gain; AGC; Bias-T; reception state;
-SNR; RSSI (when available or calculated); signal quality; sample loss.
+SNR; RSSI (when available or calculated); signal quality; sample loss. The spectrum-based SNR, channel power and quality indicator of a selected band are served by `GET /api/v1/sdr/devices/{id}/signal-quality` (task 055; calculated estimates, never a hardware measurement).
 
 ## Processing information
 

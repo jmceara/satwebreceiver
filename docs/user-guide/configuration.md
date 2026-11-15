@@ -7,8 +7,14 @@ configuration stays.
 ## Sections
 
 One entry per section on the left: General, Network, Interface, Security, Reception, Satellites, Antenna,
-Processing, Storage, Images, Monitoring and Plugins. A section whose options do not exist yet
+Processing, Storage, Database, Images, Monitoring and Plugins. A section whose options do not exist yet
 says `Not Implemented`.
+
+**Database** chooses where the station keeps its records (metadata, histories, indexes; never the
+settings). The default, *sqlite*, is a file in the data directory and needs nothing else. The server
+engines *postgresql* and *mariadb* are listed for a later version: choosing one is refused with *This choice is
+not available in this version*. The server fields (host, port, name, user, TLS, CA file, time limit) apply to
+those engines only. A change takes effect after a restart and never moves the records already kept.
 
 **Reception** is where you set up a reception: choose the receiver, the satellite and the folder of the
 products, and the station does the rest ([goes-hrit-reception.md](goes-hrit-reception.md#2-set-up-the-reception)).
@@ -67,7 +73,9 @@ nothing is overwritten. Press **Load the current configuration** and make your c
 
 ## Passwords and secrets
 
-Secrets are never shown by the application. No option holds a secret in this version; when one does
-(authentication), the page will only tell whether it is set.
+Secrets are never shown by the application and never written to the settings file. The password of a
+database server will be typed in its own field of the Database section (with the server engines, task 237): the
+station keeps it in a separate file that only its own user can read, and the page will only tell whether it is
+set.
 
 Details of every option: [configuration reference](../operations/configuration.md).

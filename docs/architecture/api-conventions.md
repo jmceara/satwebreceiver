@@ -176,7 +176,7 @@ Little-endian header followed by the payload:
 
 | Offset | Size | Field |
 |---|---|---|
-| 0 | 1 | Format version (`1`) |
+| 0 | 1 | Format version (`3`; a reader also accepts `1` and `2`, see [swr-api.md](../modules/swr-api.md#spectrum-frames)) |
 | 1 | 1 | Payload kind (assigned per channel family in the endpoint reference): `1` spectrum frame |
 | 2 | 2 | `binaryId` from `subscribed` |
 | 4 | 4 | `seq` |

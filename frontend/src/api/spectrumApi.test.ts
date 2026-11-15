@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createApiClient } from './client';
-import { isSdrDeviceStatus, isSdrStatusChanged, isServerMessage, isSpectrumInfo } from './guards';
+import { isSdrDeviceStatus, isSdrStatusChanged, isServerMessage, isSignalQualityInfo, isSpectrumInfo } from './guards';
 
 const STATUS = {
   device: 'simulated:sn:demo',
@@ -13,18 +13,57 @@ const STATUS = {
 
 const SPECTRUM = {
   device: 'simulated:sn:demo',
-  config: { fftSize: 2048, window: 'hann', framesPerSecond: 15 },
+  config: {
+    fftSize: 2048,
+    window: 'hann',
+    framesPerSecond: 15,
+    averageMode: 'off',
+    averageCount: 8,
+    averageTimeConstantMs: 1000,
+  },
   limits: {
     fftSizeMin: 16,
     fftSizeMax: 8192,
     maxFramesPerSecond: 30,
     windows: ['hann', 'hamming', 'blackman'],
+    averageModes: ['off', 'block', 'exponential'],
+    averageCountMin: 2,
+    averageCountMax: 256,
+    averageTimeConstantMinMs: 10,
+    averageTimeConstantMaxMs: 60000,
     widthMin: 16,
     widthMax: 8192,
     widthDefault: 1024,
   },
-  format: { version: 1, floorDb: -120, stepDb: 0.5 },
+  format: { version: 2, floorDb: -120, stepDb: 0.5 },
   status: { running: true, consumers: 1 },
+};
+
+const QUALITY = {
+  device: 'simulated:sn:demo',
+  provenance: 'calculated',
+  method: 'spectrum-band-snr',
+  thresholds: {
+    weakSnrDb: 3,
+    usableSnrDb: 8,
+    goodSnrDb: 15,
+    occupiedMinSnrDb: 3,
+    occupiedFraction: 0.99,
+    noiseCutDb: 10,
+    minBandBins: 3,
+  },
+  band: { centerHz: 137_162_500, bandwidthHz: 10_000 },
+  measurement: {
+    time: '2026-11-15T12:00:00.000Z',
+    frameSequence: 12,
+    band: { centerHz: 137_162_500, bandwidthHz: 9_765.6, bins: 10 },
+    channelPowerDbfs: -12.5,
+    noisePowerDbfs: -50.25,
+    noiseDensityDbfsHz: -92,
+    snrDb: 37.5,
+    occupiedBandwidthHz: 8_000,
+    level: 'good',
+  },
 };
 
 function clientAnswering(body: unknown) {
@@ -69,9 +108,10 @@ describe('the SDR control and spectrum requests', () => {
   });
 
   it('connects with POST and changes settings with PUT and a JSON body', async () => {
-    const { client, fetchMock } = clientAnswering(STATUS);
-    await client.connectSdrDevice('d');
-    await client.changeSdrSettings('d', { frequencyHz: 137_912_500 });
+    // A command answers with the detail of the device: the device and its status.
+    const { client, fetchMock } = clientAnswering({ device: { id: 'd' }, status: STATUS });
+    await expect(client.connectSdrDevice('d')).resolves.toEqual(STATUS);
+    await expect(client.changeSdrSettings('d', { frequencyHz: 137_912_500 })).resolves.toEqual(STATUS);
     const [connect, change] = fetchMock.mock.calls;
     expect(connect?.[0]).toBe('/api/v1/sdr/devices/d/connect');
     expect(connect?.[1]?.method).toBe('POST');
@@ -88,5 +128,28 @@ describe('the SDR control and spectrum requests', () => {
     expect(read?.[0]).toBe('/api/v1/sdr/devices/d/spectrum');
     expect(change?.[1]?.method).toBe('PUT');
     expect(change?.[1]?.body).toBe('{"fftSize":4096}');
+  });
+
+  it('reads, selects and clears the band of the signal quality', async () => {
+    const { client, fetchMock } = clientAnswering(QUALITY);
+    await expect(client.getSignalQuality('d')).resolves.toEqual(QUALITY);
+    await client.setQualityBand('d', { centerHz: 137_162_500, bandwidthHz: 10_000 });
+    await client.clearQualityBand('d');
+    const [read, set, clear] = fetchMock.mock.calls;
+    expect(read?.[0]).toBe('/api/v1/sdr/devices/d/signal-quality');
+    expect(set?.[1]?.method).toBe('PUT');
+    expect(set?.[1]?.body).toBe('{"centerHz":137162500,"bandwidthHz":10000}');
+    expect(clear?.[1]?.method).toBe('DELETE');
+  });
+
+  it('accepts the quality resource with or without a band and a measurement, and refuses a damaged one', () => {
+    expect(isSignalQualityInfo(QUALITY)).toBe(true);
+    expect(isSignalQualityInfo({ ...QUALITY, band: null, measurement: null })).toBe(true);
+    expect(isSignalQualityInfo({ ...QUALITY, measurement: { ...QUALITY.measurement, occupiedBandwidthHz: null } })).toBe(true);
+    expect(isSignalQualityInfo({ ...QUALITY, measurement: { ...QUALITY.measurement, level: 'perfect' } })).toBe(false);
+    expect(isSignalQualityInfo({ ...QUALITY, measurement: { ...QUALITY.measurement, snrDb: 'high' } })).toBe(false);
+    expect(isSignalQualityInfo({ ...QUALITY, thresholds: null })).toBe(false);
+    expect(isSignalQualityInfo({ device: 'd' })).toBe(false);
+    expect(isSignalQualityInfo(null)).toBe(false);
   });
 });

@@ -31,7 +31,7 @@ beforeEach(() => {
   window.localStorage.setItem(MODE_STORAGE_KEY, 'advanced');
 });
 
-const SECTIONS = ['general', 'network', 'interface', 'security', 'sdr', 'satellites', 'antenna', 'pipelines', 'processing', 'storage', 'images', 'monitoring', 'plugins'];
+const SECTIONS = ['general', 'network', 'interface', 'security', 'sdr', 'satellites', 'antenna', 'pipelines', 'processing', 'storage', 'database', 'images', 'monitoring', 'plugins'];
 
 function field(key: string, kind: ConfigField['kind'], extra: Partial<ConfigField> = {}): ConfigField {
   return {
@@ -73,6 +73,8 @@ const FIELDS: ConfigField[] = [
     items: { key: null, value: item('cidr') },
   }),
   field('storage.productsDir', { type: 'path' }, { default: 'products', restartRequired: false }),
+  field('database.backend', { type: 'enumeration', values: ['sqlite', 'postgresql', 'mariadb'] }, { default: 'sqlite' }),
+  field('database.host', { type: 'text' }, { default: '', maxLength: 253 }),
   field('processing.profileOverrides', { type: 'profileOverrides' }, {
     default: {},
     affectsReception: true,
@@ -95,6 +97,7 @@ function document(language = 'en'): ConfigDocument {
       network: { listenAddress: '127.0.0.1', port: 8790, allowUnauthenticatedRemote: false, allowedClientNetworks: ['127.0.0.0/8', '::1/128'] },
       processing: { profileOverrides: { fftMaxSize: 4096 } },
       storage: { productsDir: 'products' },
+      database: { backend: 'sqlite', host: '' },
     },
   };
 }
@@ -282,10 +285,10 @@ describe('the response guards', () => {
 });
 
 describe('the Configuration page', () => {
-  it('lists the thirteen sections and shows Not Implemented for those without options', async () => {
+  it('lists the fourteen sections and shows Not Implemented for those without options', async () => {
     await open(harness());
     const nav = screen.getByRole('navigation', { name: 'Configuration sections' });
-    expect(within(nav).getAllByRole('button')).toHaveLength(13);
+    expect(within(nav).getAllByRole('button')).toHaveLength(14);
     await go('SDR');
     expect(screen.getByText('Not Implemented')).toBeInTheDocument();
     expect(screen.getByText('This section has no editable option in this version.')).toBeInTheDocument();
@@ -329,6 +332,22 @@ describe('the Configuration page', () => {
     const [section, values] = h.save.mock.calls[0] ?? [];
     expect(section).toBe('storage');
     expect(values).toEqual({ productsDir: '/srv/weather/products' });
+  });
+
+  it('shows the database engine and a free text field for the server host, and saves them', async () => {
+    const h = harness();
+    await open(h);
+    await go('Database');
+    const engine = screen.getByRole('combobox', { name: /Database engine/ });
+    expect(engine).toHaveValue('sqlite');
+    const host = screen.getByRole('textbox', { name: /Server host/ });
+    expect(host).toHaveValue('');
+    expect(screen.getAllByText('Needs a restart').length).toBeGreaterThan(0);
+    fireEvent.change(host, { target: { value: 'db.example.org' } });
+    await press('Save');
+    const [section, values] = h.save.mock.calls[0] ?? [];
+    expect(section).toBe('database');
+    expect(values).toEqual({ backend: 'sqlite', host: 'db.example.org' });
   });
 
   it('restores the default of a field', async () => {

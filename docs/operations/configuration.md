@@ -18,7 +18,7 @@ must be UTF-8 JSON (a byte order mark is accepted).
 
 ## Document
 
-A top-level `schemaVersion` (integer, current version **1**) and 13 sections, one object each, with
+A top-level `schemaVersion` (integer, current version **1**) and 14 sections, one object each, with
 `camelCase` keys. Every option has a default: a missing file, a missing section or a missing key
 yields it. The complete default document, as the application writes it:
 
@@ -61,6 +61,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `pipelines` | Reception pipeline instances | `instances` |
 | `processing` | Decoding and image processing; performance profile overrides | `profileOverrides` |
 | `storage` | Where products are written; retention and storage limits | `productsDir` |
+| `database` | Database engine of the metadata and histories, and how to reach it ([ADR-024](../architecture/decisions/ADR-024-database-backends.md)) | `backend`, `sqliteFile`, `host`, `port`, `name`, `user`, `tlsMode`, `caFile`, `connectTimeoutSeconds` |
 | `images` | Image products | none yet |
 | `monitoring` | System monitor | none yet |
 | `plugins` | Plugin settings | `goesHritStoreLritFiles` |
@@ -90,6 +91,15 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `sdr.maxConnectedDevices` | `1` | none (only the file, or the Configuration page) | Integer 1 to 8: how many receivers the device manager may have connected at the same time; a further Connect is refused | yes | no |
 | `pipelines.instances` | `{}` (no instance) | none (the file, or the reception editor of the Configuration page: no JSON typed, [guide](../user-guide/creating-a-reception.md)) | Object `{ "<name>": { "plugin", "pipeline", "source", "satellite", "parameters", "autostart" } }`, at most 32: see [Pipeline instances](#pipeline-instances). Applied when saved (task 232); a running instance is marked *restart needed* | no | yes |
 | `storage.productsDir` | `products` | none (only the file, or the Configuration page) | Path of at most 4096 bytes, no `..` or `.` component: **absolute**, or **relative to the data directory** (a relative value stays inside it). Refused: the file system root, the directory of the executable, a system directory (`/bin`, `/boot`, `/dev`, `/etc`, `/lib`, `/proc`, `/sbin`, `/sys`, `/usr`, `C:\Windows`, `C:\Program Files`) and, on Windows, a rooted or drive-relative path such as `\x` or `C:x`. Where received products are written (`<dir>/<plugin>/<satellite>/<date>/<type>/`). Read when a pipeline instance starts and applied when no other reception is running: saved while receptions run, it applies when they have all stopped and the next one starts. Products already written are **not moved**: they stay in the previous folder. The storage monitor follows the folder in force at startup | no | no |
+| `database.backend` | `sqlite` | none (only the file, or the Configuration page) | `sqlite`, `postgresql` or `mariadb` (any case). In this version only `sqlite` is accepted: the server engines are refused with `config.not_implemented` until tasks 235 and 236. A change applies at the next start and **never moves data** (transfer: task 237); there is no fallback from a server to SQLite | yes | no |
+| `database.sqliteFile` | `metadata.sqlite` | none (only the file, or the Configuration page) | Path of at most 4096 bytes, no `..` or `.` component: absolute, or relative to the data directory. Not `auth.sqlite` (the credential database, ADR-015). The previous file stays where it was | yes | no |
+| `database.host` | empty | none (only the file, or the Configuration page) | Host name or address of the server, at most 253 bytes. Required for a server engine | yes | no |
+| `database.port` | `0` | none (only the file, or the Configuration page) | Integer 0 to 65535; `0` is the engine's usual port | yes | no |
+| `database.name` | `satwebreceiver` | none (only the file, or the Configuration page) | Database name: ASCII letters, digits and `_`, starting with a letter or `_`, at most 58 bytes (the credential database is `<name>_auth`). Required for a server engine | yes | no |
+| `database.user` | empty | none (only the file, or the Configuration page) | User name, same characters, at most 63 bytes. Required for a server engine. **No password option exists**: the password is typed in the interface and kept in the owner-only file `<dataDir>/secrets/database-password`, never in this file ([ADR-024](../architecture/decisions/ADR-024-database-backends.md)) | yes | no |
+| `database.tlsMode` | `verifyFull` | none (only the file, or the Configuration page) | `disable`, `require`, `verifyCa` or `verifyFull` | yes | no |
+| `database.caFile` | empty (the system's certificate authorities) | none (only the file, or the Configuration page) | Path of a PEM file of certificate authorities, at most 4096 bytes, no `..` component | yes | no |
+| `database.connectTimeoutSeconds` | `10` | none (only the file, or the Configuration page) | Integer 1 to 120: time limit of one connection attempt | yes | no |
 | `plugins.goesHritStoreLritFiles` | `true` | none (only the file, or the Configuration page) | `true` or `false`. GOES HRIT: stores, as received, the original image files (`lrit-image`; the images decoded from them, `image-abi` and `image-nws`, are always stored) and the files that no handler decodes: DCS and other files whose content format is not documented (`unhandled-dcs`, `unhandled-other`, with a record of their header metadata), under `products/goes-hrit/<satellite>/<date>/<type>/`. Off, they are counted and not written. EMWIN products and text messages are always stored. Read when a pipeline instance starts | no | no |
 | `sdr.playbackFiles` | `{}` (none) | none (the file, or the playback files editor of the Configuration page: no JSON typed) | Object `{ "<name>": { "path", "format", "sampleRate", "frequencyHz" } }`, at most 64: see [Raw playback files](#raw-playback-files). Read at startup | yes | no |
 | `sdr.devices` | `{}` (no entry) | none (the file, or the device editor of the Configuration page: no JSON typed) | Object `{ "<device identifier>": { … } }`, one entry per receiver, at most 64: see [SDR device entries](#sdr-device-entries). Written by the device manager as settings are applied; read when a device connects | no | yes |

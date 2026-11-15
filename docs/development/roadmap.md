@@ -81,7 +81,9 @@ restore · L021 System monitoring · L022 CPU and memory information · L023 Sto
 Configuration through the interface.
 **Additional batches:** L143 Platform detection and performance profiles · L144 SQLite metadata store and migrations ·
 L146 Logs module · L147 System Monitor screen · L148 Recovery after unexpected shutdown · L186
-Structured configuration editors (M1).
+Structured configuration editors (M1) · L215 PostgreSQL storage backend · L216 MariaDB storage backend ·
+L217 Database selection and data transfer (M3; L144 is now the backend-neutral metadata store with SQLite
+as the default engine; added 2026-11-15 by decision of the project owner).
 **Outcome:** system configurable and monitorable through the web interface.
 
 ### Phase 4 — SDR Hardware Abstraction Layer · A · high/very high
@@ -172,6 +174,8 @@ Network hardening · L115 Security tests.
 L116 Linux ARM64 · L117 Raspberry Pi 3 · L118 Raspberry Pi 4 · L119 Raspberry Pi 5 · L120 Linux
 x86_64 · L121 Windows x86_64 · L122 CPU optimization · L123 Memory optimization · L124 Performance
 tests · L125 Compatibility adjustments.
+**Additional batches:** L218 Raspberry Pi 4 live reception sample loss (M2) · L219 GOES HRIT demodulator
+CPU parity with Goestools (M3, priority of the project owner; added 2026-11-15).
 **Outcome:** application validated on the supported platforms.
 
 ### Phase 14 — Packaging and distribution · A · high

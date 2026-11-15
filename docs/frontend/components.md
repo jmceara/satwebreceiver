@@ -90,6 +90,11 @@ of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from t
   dialog. Every option the receiver does not have shows an `Unsupported` badge. A value the receiver does not accept
   is held as unreadable and blocks the save (`incompleteDevice`); the problems of the server are placed on the control
   by their path (`<id>.settings.gain`, `<id>.reconnect.maxIntervalMs`).
+- **`GainControls` and `AgcControl`** (exported by `SdrDeviceForm`, reused by the `GainCard` of the Spectrum Analyzer,
+  task 054) — the capability-driven gain and AGC controls. The card keeps a draft of the applied gain, sends it
+  after 300 ms without change (`SdrSettingsRequest.gain` / `agc`), takes the answer's status as the new value, shows
+  the refusal of the command, disables the controls while a pipeline owns the device or the receiver does not accept
+  gain changes while streaming, and adds the clipping suggestion.
 - **`PipelineInstancesEditor` and `PipelineInstanceForm`** (task 207) — the `pipelines.instances` option as a table
   (name, plugin / pipeline, source, satellite, autostart, state) with *Add a reception*, *Edit*, *Duplicate* and
   *Remove* (confirmed; refused with the reason while the instance runs or starts), and the guided form of the
@@ -254,6 +259,45 @@ number formatter come from the caller.
   `SpectrumCanvas`, drawn by `drawPeakTrace` on the trace layer and redrawn when the trace `version` changes.
   Frames are folded in only while the switch is on. The table gives the same information as the line (not color
   alone).
+
+### Markers (task 053)
+
+- `modules/spectrum/markers.ts`: pure functions: `snapFrequency` / `nearestBin` (to the center of a bin of the
+  latest frame), `moveByBins`, `levelAt`, `markerDelta` (B minus A), `placeMarker` (A, then B, then the nearer one
+  moves), `peakForMarker` (strongest, next or previous peak by frequency, on `findPeaks` with the Peak Hold
+  parameters) and `parseStoredMarkers`.
+- `MarkerOverlay`: DOM layer in the plot area (same margins as the plots) over the spectrum and over the waterfall,
+  both fed by the one marker state (`useMarkers`, persisted in `localStorage` as a convenience only). A click places
+  or moves a marker, a handle can be dragged, and a focused handle takes the arrow keys (Shift: ten bins) and Delete.
+  The window it positions by is read five times a second from the plot (frame or fallback window; the
+  waterfall's includes its zoom).
+- `MarkersCard`: table of frequency and level per marker, the delta row, marker to peak buttons, "place at center"
+  (keyboard path) and the profile markers table. Level is read from the latest frame, so it follows the live
+  trace; it is "Outside the span" when the marker is off the received span.
+- Profile markers: `SpectrumPage` / `AnalyzerCard` show the profile selected in the Satellite Manager (`GET /api/v1/satellites`, first configured selection): one dotted,
+  named marker per transmission at its effective frequency; the `profileMarkers` prop overrides it. With no
+  selection the section stays hidden.
+
+### Signal quality (task 055)
+
+`QualityCard` selects the band to measure (between markers A and B, around a downlink of the selected satellite
+profile, or around a frequency the operator types; the profile gives the frequency, so the width is the
+operator's choice) and shows what the frames carry: the indicator (a badge whose text says none, weak, usable
+or good), SNR, channel power, noise power and density and the occupied bandwidth, with the band measured. The
+band is sent with `PUT .../signal-quality` and cleared with `DELETE`; the values come from the frame decoder
+(`FrameQuality`, format version 3), not from polling. The card always carries the badge "Calculated estimate" and
+says that the values are estimates from the spectrum, not hardware measurements and not a sign that a decoder
+will lock. `quality.ts` holds the band rules (pure, tested). A band that cannot be measured (outside the span,
+narrower than three bins) says so instead of showing numbers.
+
+### Average (task 052)
+
+`AverageCard` (mode select, spectra per block or time constant of the mode in force, the noise floor estimate)
+changes the receiver's averaging through `PUT .../spectrum` (its own command, its own refusal alert) and hands the
+answer to the screen, which shows a badge of the averaging in force and lowers the waterfall's row rate to the
+published rate of a block average. The averaged trace is the trace itself: the server averages. The binary decoder
+reads format versions 1 to 3 (`noiseFloorDb` is `null` in version 1, `quality` in versions 1 and 2) and the readout carries the noise floor of the
+last frame, refreshed twice a second.
 
 ### Waterfall (task 050)
 

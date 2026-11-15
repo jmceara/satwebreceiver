@@ -250,6 +250,49 @@ fn the_chain_turns_a_synthetic_signal_into_soft_symbols_within_one_decibel_of_th
 }
 
 #[test]
+fn the_constellation_snapshot_changes_no_symbol_and_shows_two_clusters() {
+    // Task 228: the same synthetic signal through two chains, the second with a constellation
+    // frame requested before every piece; the soft symbols are bit-exact and the frames hold the
+    // soft-symbol stage's input, two clusters on the real axis once the loops are locked.
+    let mut rng = Rng::new(41);
+    let sent = rng.bpsk_symbols(200_000);
+    let signal = bpsk_signal(&impaired(Some(12.0)), &sent, &mut rng);
+    let mut plain = StageChain::new(DEVICE_RATE, &profile(), &[]).unwrap();
+    let mut watched = StageChain::new(DEVICE_RATE, &profile(), &[]).unwrap();
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    let mut frames = 0usize;
+    let mut frame = Vec::new();
+    let snapshot = Arc::clone(watched.telemetry());
+    let pieces: Vec<&[Cf32]> = signal.chunks(100_000).collect();
+    let mut last = false;
+    for (n, piece) in pieces.iter().enumerate() {
+        plain.push(piece, false, &mut |s| a.extend_from_slice(s));
+        if n + 1 == pieces.len() {
+            // The last frame is copied without waiting for the interval: written by locked loops.
+            snapshot.constellation().clear();
+        }
+        snapshot.constellation().request();
+        watched.push(piece, false, &mut |s| b.extend_from_slice(s));
+        last = snapshot.constellation().take(&mut frame);
+        frames += usize::from(last);
+    }
+    assert_eq!(
+        a, b,
+        "the soft symbols are bit-exact with and without the view"
+    );
+    assert!(frames >= 2, "{frames}");
+    // Two clusters at ±A on the real axis.
+    assert!(last);
+    assert!(frame.len() > 500, "{}", frame.len());
+    let amplitude = frame.iter().map(|p| p.re.abs()).sum::<f32>() / frame.len() as f32;
+    let near = frame
+        .iter()
+        .filter(|p| (p.re.abs() / amplitude - 1.0).abs() < 0.5 && (p.im / amplitude).abs() < 0.5)
+        .count();
+    assert!(near * 10 > frame.len() * 9, "{near} of {}", frame.len());
+}
+
+#[test]
 fn noise_alone_is_reported_as_lock_lost_and_processing_goes_on() {
     let mut rng = Rng::new(8);
     let noise: Vec<Cf32> = (0..3_000_000)

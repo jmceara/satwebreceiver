@@ -11,8 +11,8 @@
 //! sees its one slot replaced by the newest frame and the server's memory does not grow.
 //!
 //! Layout of the binary message (`docs/modules/swr-api.md#spectrum-frames`), little-endian: the
-//! 20-byte header of `api-conventions.md#binary-frames` (version 1, kind 1, `binaryId`, `seq`,
-//! time, `dropped`) and a 52-byte spectrum header followed by one byte per bin.
+//! 20-byte header of `api-conventions.md#binary-frames` (version 3, kind 1, `binaryId`, `seq`,
+//! time, `dropped`) and an 88-byte spectrum header followed by one byte per bin.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -22,7 +22,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{Map, Value};
 use swr_core::Treatment;
 use swr_dsp::spectrum::{
-    FLOOR_DB, STEP_DB, Spectrum, SpectrumError, SpectrumFrame, SpectrumLease, reduce_max,
+    FLOOR_DB, QualityBand, QualityLevel, STEP_DB, SignalQuality, Spectrum, SpectrumError,
+    SpectrumFrame, SpectrumLease, reduce_max,
 };
 
 use crate::ws::channels::DropPolicy;
@@ -30,13 +31,23 @@ use crate::ws::protocol::{FieldProblem, WsError};
 use crate::ws::queue::{BinaryEvent, ClientQueue};
 
 /// Version of the binary frame header and of the spectrum payload.
-pub const BINARY_FORMAT_VERSION: u8 = 1;
+pub const BINARY_FORMAT_VERSION: u8 = 3;
+/// Version 2 of the format (task 052): the noise floor, a 56-byte spectrum header. The server no
+/// longer sends it; the reference reader still reads it.
+pub const BINARY_FORMAT_VERSION_2: u8 = 2;
+/// Version 1 of the format (task 048): no noise floor, a 52-byte spectrum header. The server no
+/// longer sends it; the reference reader still reads it.
+pub const BINARY_FORMAT_VERSION_1: u8 = 1;
 /// Payload kind of a spectrum frame in the binary frame header.
 pub const SPECTRUM_FRAME_KIND: u8 = 1;
 /// Length of the binary frame header.
 pub const BINARY_HEADER_LEN: usize = 20;
 /// Length of the spectrum header that starts the payload; the bins follow.
-pub const SPECTRUM_HEADER_LEN: usize = 52;
+pub const SPECTRUM_HEADER_LEN: usize = 88;
+/// Length of the spectrum header of format version 2.
+pub const SPECTRUM_HEADER_LEN_2: usize = 56;
+/// Length of the spectrum header of format version 1.
+pub const SPECTRUM_HEADER_LEN_1: usize = 52;
 /// Fewest bins a client can ask for.
 pub const MIN_WIDTH: usize = 16;
 /// Most bins a client can ask for.
@@ -50,6 +61,8 @@ const MAX_DEVICE_ID: usize = 256;
 
 /// Flag of the spectrum header: samples were lost or the device retuned just before the frame.
 pub const FLAG_DISCONTINUITY: u8 = 1;
+/// Flag of the spectrum header (task 055): the quality block of the header holds a measurement.
+pub const FLAG_QUALITY: u8 = 2;
 
 /// What a client asks for when it subscribes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,8 +160,26 @@ pub fn encode_payload(frame: &SpectrumFrame, width: usize, broken: bool, out: &m
     out.extend_from_slice(&u32::try_from(source).unwrap_or(u32::MAX).to_le_bytes());
     out.extend_from_slice(&FLOOR_DB.to_le_bytes());
     out.extend_from_slice(&STEP_DB.to_le_bytes());
-    out.push(u8::from(frame.discontinuity || broken) * FLAG_DISCONTINUITY);
-    out.extend_from_slice(&[0, 0, 0]);
+    let flags = (u8::from(frame.discontinuity || broken) * FLAG_DISCONTINUITY)
+        | (u8::from(frame.quality.is_some()) * FLAG_QUALITY);
+    out.push(flags);
+    out.push(frame.quality.map_or(0, |q| q.level.code()));
+    out.extend_from_slice(&[0, 0]);
+    out.extend_from_slice(&frame.noise_floor_db.to_le_bytes());
+    // The quality block (zeros without a measurement; the flag says whether it counts).
+    match frame.quality {
+        Some(q) => {
+            out.extend_from_slice(&q.band.center_hz.to_le_bytes());
+            #[allow(clippy::cast_possible_truncation)] // a width in hertz, stored as `f32`
+            out.extend_from_slice(&(q.band.bandwidth_hz as f32).to_le_bytes());
+            out.extend_from_slice(&q.channel_power_dbfs.to_le_bytes());
+            out.extend_from_slice(&q.noise_power_dbfs.to_le_bytes());
+            out.extend_from_slice(&q.noise_density_dbfs_hz.to_le_bytes());
+            out.extend_from_slice(&q.snr_db.to_le_bytes());
+            out.extend_from_slice(&q.occupied_bandwidth_hz.unwrap_or(f32::NAN).to_le_bytes());
+        }
+        None => out.extend_from_slice(&[0; SPECTRUM_HEADER_LEN - SPECTRUM_HEADER_LEN_2]),
+    }
     debug_assert_eq!(out.len(), SPECTRUM_HEADER_LEN);
     out.resize(SPECTRUM_HEADER_LEN + width, 0);
     reduce_max(&frame.bins, &mut out[SPECTRUM_HEADER_LEN..]);
@@ -215,6 +246,11 @@ pub struct DecodedSpectrum {
     pub step_db: f32,
     /// Samples were lost or the device retuned just before the frame.
     pub discontinuity: bool,
+    /// Noise floor estimate, dBFS; `None` in a frame of format version 1.
+    pub noise_floor_db: Option<f32>,
+    /// Measurement of the quality band; `None` in a frame of format version 1 or 2 and in a frame
+    /// of version 3 sent while no band is selected.
+    pub quality: Option<SignalQuality>,
     /// Quantized levels, ascending frequency.
     pub bins: Vec<u8>,
 }
@@ -260,7 +296,7 @@ fn le<const N: usize>(bytes: &[u8], at: usize) -> Result<[u8; N], FrameError> {
 ///
 /// See [`FrameError`].
 pub fn decode_message(bytes: &[u8]) -> Result<(BinaryHeader, DecodedSpectrum), FrameError> {
-    if bytes.len() < BINARY_HEADER_LEN + SPECTRUM_HEADER_LEN {
+    if bytes.len() < BINARY_HEADER_LEN + SPECTRUM_HEADER_LEN_1 {
         return Err(FrameError::Truncated);
     }
     let header = BinaryHeader {
@@ -271,29 +307,78 @@ pub fn decode_message(bytes: &[u8]) -> Result<(BinaryHeader, DecodedSpectrum), F
         time_ms: u64::from_le_bytes(le(bytes, 8)?),
         dropped: u32::from_le_bytes(le(bytes, 16)?),
     };
-    if header.version != BINARY_FORMAT_VERSION {
-        return Err(FrameError::Version(header.version));
-    }
+    let header_len = match header.version {
+        BINARY_FORMAT_VERSION => SPECTRUM_HEADER_LEN,
+        BINARY_FORMAT_VERSION_2 => SPECTRUM_HEADER_LEN_2,
+        BINARY_FORMAT_VERSION_1 => SPECTRUM_HEADER_LEN_1,
+        other => return Err(FrameError::Version(other)),
+    };
     if header.kind != SPECTRUM_FRAME_KIND {
         return Err(FrameError::Kind(header.kind));
     }
     let payload = &bytes[BINARY_HEADER_LEN..];
     let count = u32::from_le_bytes(le(payload, 32)?) as usize;
-    if payload.len() != SPECTRUM_HEADER_LEN + count {
+    if payload.len() != header_len + count {
         return Err(FrameError::Length);
     }
+    let noise_floor_db = if header.version >= BINARY_FORMAT_VERSION_2 {
+        Some(f32::from_le_bytes(le(payload, 52)?))
+    } else {
+        None
+    };
+    let source_bins = u32::from_le_bytes(le(payload, 36)?);
+    let quality = if header.version == BINARY_FORMAT_VERSION && payload[48] & FLAG_QUALITY != 0 {
+        read_quality(payload, source_bins)?
+    } else {
+        None
+    };
     let spectrum = DecodedSpectrum {
         center_frequency_hz: f64::from_le_bytes(le(payload, 0)?),
         span_hz: f64::from_le_bytes(le(payload, 8)?),
         captured_us: u64::from_le_bytes(le(payload, 16)?),
         frame_sequence: u64::from_le_bytes(le(payload, 24)?),
-        source_bins: u32::from_le_bytes(le(payload, 36)?),
+        source_bins,
         floor_db: f32::from_le_bytes(le(payload, 40)?),
         step_db: f32::from_le_bytes(le(payload, 44)?),
         discontinuity: payload[48] & FLAG_DISCONTINUITY != 0,
-        bins: payload[SPECTRUM_HEADER_LEN..].to_vec(),
+        noise_floor_db,
+        quality,
+        bins: payload[header_len..].to_vec(),
     };
     Ok((header, spectrum))
+}
+
+/// Reads the quality block of a version 3 payload; `None` for a level code this reader does not
+/// know.
+fn read_quality(payload: &[u8], source_bins: u32) -> Result<Option<SignalQuality>, FrameError> {
+    let span_hz = f64::from_le_bytes(le(payload, 8)?);
+    let width = f64::from(f32::from_le_bytes(le(payload, 64)?));
+    let bin_hz = span_hz / f64::from(source_bins.max(1));
+    let occupied = f32::from_le_bytes(le(payload, 84)?);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a bin count
+    let bins = (width / bin_hz).round().max(0.0) as u32;
+    let band = QualityBand {
+        center_hz: f64::from_le_bytes(le(payload, 56)?),
+        bandwidth_hz: width,
+    };
+    let (channel, noise, density, snr) = (
+        f32::from_le_bytes(le(payload, 68)?),
+        f32::from_le_bytes(le(payload, 72)?),
+        f32::from_le_bytes(le(payload, 76)?),
+        f32::from_le_bytes(le(payload, 80)?),
+    );
+    Ok(
+        QualityLevel::from_code(payload[49]).map(|level| SignalQuality {
+            band,
+            bins,
+            channel_power_dbfs: channel,
+            noise_power_dbfs: noise,
+            noise_density_dbfs_hz: density,
+            snr_db: snr,
+            occupied_bandwidth_hz: occupied.is_finite().then_some(occupied),
+            level,
+        }),
+    )
 }
 
 /// Counters of the spectrum channel, for monitoring.

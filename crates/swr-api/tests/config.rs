@@ -123,11 +123,19 @@ async fn the_configuration_is_read_with_its_revision_etag_and_pending_restart() 
 }
 
 #[tokio::test]
-async fn the_schema_lists_the_thirteen_sections_and_every_field_with_its_metadata() {
+async fn the_schema_lists_the_fourteen_sections_and_every_field_with_its_metadata() {
     let app = app(&manager(), None);
     let reply = get(&app, "/api/v1/config/schema").await;
     assert_eq!(reply.status, StatusCode::OK);
-    assert_eq!(reply.body["sections"].as_array().unwrap().len(), 13);
+    assert_eq!(reply.body["sections"].as_array().unwrap().len(), 14);
+    let host = reply.body["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["key"] == "database.host")
+        .unwrap();
+    assert_eq!(host["kind"]["type"], "text");
+    assert_eq!(host["maxLength"], 253);
     let fields = reply.body["fields"].as_array().unwrap();
     let port = fields.iter().find(|f| f["key"] == "network.port").unwrap();
     assert_eq!(port["kind"]["type"], "integer");
@@ -146,7 +154,7 @@ async fn the_schema_lists_the_thirteen_sections_and_every_field_with_its_metadat
 async fn the_schema_describes_the_items_of_every_list_and_map_option() {
     let app = app(&manager(), None);
     let reply = get(&app, "/api/v1/config/schema").await;
-    assert_eq!(reply.body["metadataVersion"], 3);
+    assert_eq!(reply.body["metadataVersion"], 4);
     let fields = reply.body["fields"].as_array().unwrap();
     let by_key = |key: &str| fields.iter().find(|f| f["key"] == key).unwrap();
     for field in fields {

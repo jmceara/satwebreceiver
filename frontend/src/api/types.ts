@@ -171,6 +171,7 @@ export type ConfigFieldKind =
         | 'boolean'
         | 'integer'
         | 'path'
+        | 'text'
         | 'ipAddress'
         | 'networkList'
         | 'hostNameList'
@@ -801,7 +802,17 @@ export interface SdrAppliedSettings {
   frequencyHz: number;
   sampleRateSps: number;
   bandwidthHz: number | null;
+  /** The gain as the driver reports it applied, in the shape of the request. Absent from an older server. */
+  gain?: SdrAppliedGain;
+  /** The AGC as applied; `mode` is `null` while it is off. */
+  agc?: { mode: string | null };
 }
+
+/** The applied gain: exactly one of the three forms, as the status of a device reports it. */
+export type SdrAppliedGain =
+  | { overallDb: number }
+  | { stages: { stage: string; db: number | null; index: number | null }[] }
+  | { preset: string; index: number };
 
 /** Status of one device (`GET /api/v1/sdr/devices/{id}/status`; the part the spectrum screen reads). */
 export interface SdrDeviceStatus {
@@ -829,6 +840,8 @@ export interface SdrSettingsRequest {
   sampleRateSps?: number;
   bandwidthHz?: number | null;
   gain?: SdrGainRequest;
+  /** The AGC mode of the capabilities, or `null` for off. */
+  agc?: { mode: string | null };
 }
 
 /** FFT configuration of a device's spectrum (task 048). */
@@ -836,6 +849,12 @@ export interface SpectrumConfig {
   fftSize: number;
   window: string;
   framesPerSecond: number;
+  /** Averaging of the spectra on the server (task 052): `off`, `block` or `exponential`. */
+  averageMode: string;
+  /** Spectra of a block average. */
+  averageCount: number;
+  /** Time constant of the exponential average, milliseconds. */
+  averageTimeConstantMs: number;
 }
 
 /** What the spectrum of a device accepts and its tap's counters. */
@@ -847,12 +866,59 @@ export interface SpectrumInfo {
     fftSizeMax: number;
     maxFramesPerSecond: number;
     windows: string[];
+    averageModes: string[];
+    averageCountMin: number;
+    averageCountMax: number;
+    averageTimeConstantMinMs: number;
+    averageTimeConstantMaxMs: number;
     widthMin: number;
     widthMax: number;
     widthDefault: number;
   };
   format: { version: number; floorDb: number; stepDb: number };
   status: { running: boolean };
+}
+
+/** The band whose signal quality is measured (task 055); absolute frequencies. */
+export interface QualityBandRequest {
+  centerHz: number;
+  bandwidthHz: number;
+}
+
+/** A measurement of the quality band on one frame: every value is calculated from the spectrum. */
+export interface SignalQualityMeasurement {
+  /** RFC 3339 time of the frame. */
+  time: string;
+  frameSequence: number;
+  /** The band measured: the one selected, cut to the span and to whole FFT bins. */
+  band: { centerHz: number; bandwidthHz: number; bins: number };
+  channelPowerDbfs: number;
+  noisePowerDbfs: number;
+  noiseDensityDbfsHz: number;
+  snrDb: number;
+  /** `null` when the SNR is too low to tell. */
+  occupiedBandwidthHz: number | null;
+  level: 'none' | 'weak' | 'usable' | 'good';
+}
+
+/** The signal quality resource of a device (task 055). */
+export interface SignalQualityInfo {
+  device: string;
+  /** Always `calculated`: the values come from the spectrum, not from the hardware. */
+  provenance: string;
+  method: string;
+  thresholds: {
+    weakSnrDb: number;
+    usableSnrDb: number;
+    goodSnrDb: number;
+    occupiedMinSnrDb: number;
+    occupiedFraction: number;
+    noiseCutDb: number;
+    minBandBins: number;
+  };
+  band: QualityBandRequest | null;
+  /** `null` while no band is selected, nobody watches the device or no frame was measured yet. */
+  measurement: SignalQualityMeasurement | null;
 }
 
 /** Name of the binary channel that carries the spectrum frames (task 048). */

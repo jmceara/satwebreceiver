@@ -20,7 +20,7 @@ Crate names are confirmed. Each module crate lives in `crates/<crate>`; the bina
 | 8 | Decoder Engine | `swr-decoder` | 3 | Frame synchronization, error correction, packets, LRIT/HRIT reconstruction | core, dsp |
 | 9 | Image Processing Engine | `swr-image-proc` | 3 | Enhancement and composition operations; always produces derived versions | core |
 | 10 | Image Manager | `swr-image` | 3 | Index, organization and querying of images and products | core, storage, image-proc |
-| 11 | Storage Manager | `swr-storage` | 1 | File layout, SQLite, retention, safe writing | core, config |
+| 11 | Storage Manager | `swr-storage` | 1 | File layout, database (SQLite by default, ADR-024), retention, safe writing | core, config |
 | 12 | Configuration Manager | `swr-config` | 1 | `satwebreceiver.json`: schema, validation, migration, atomic write, backup | core |
 | 13 | Web API | `swr-api` | 4 | REST and WebSocket; serves the frontend | layers 0–3, auth |
 | 14 | Monitoring | `swr-monitor` | 1 | CPU, memory, temperature, disk, processing metrics | core |
@@ -39,7 +39,7 @@ modules and connects them at startup.
   primitives (events, metrics, queues, product descriptor) or through interfaces injected by the
   composition root ([ADR-013](decisions/ADR-013-runtime-agnostic-core.md)).
 - Only `swr-sdr-hal` contains SDR driver FFI. Only `swr-device` opens devices.
-- Only `swr-storage` opens the SQLite database and decides file locations. Only `swr-config` reads
+- Only `swr-storage` opens the database (and links a database driver, holds SQL or names an engine, besides the `database` section of `swr-config`; checked by `crates/app/tests/database_boundary.rs`) and decides file locations. Only `swr-config` reads
   and writes the configuration JSON.
 - Only `swr-api` knows HTTP and WebSocket.
 - Modules emit log records through the `tracing` facade (a library, not a module dependency);
@@ -62,8 +62,8 @@ defined here, so that `swr-config` depends on no other module. Receives: file pa
 composition root; section changes from `swr-api`. Events: configuration changed (section).
 
 **`swr-storage`** — Provides: data directory layout and path allocation (confined to the data
-directories), safe file writing (temporary + rename) through the storage writer thread, the SQLite
-database (migrations, single write connection, read connections), retention execution, free-space
+directories), safe file writing (temporary + rename) through the storage writer thread, the
+database (backend-neutral store contract, migrations, one writer thread, reader threads), retention execution, free-space
 information. Receives: data directory from the composition root, retention section from
 `swr-config`, product descriptors through the product queue. Events: product stored, retention
 applied, storage warning.
@@ -145,5 +145,5 @@ thread map; their tasks refine them in `docs/modules/`.
 ## Stable contracts
 
 The following are contracts and follow versioning and consumer assessment before changing: public
-traits of the crates, REST/WebSocket API, `satwebreceiver.json` schema, SQLite schema, plugin
+traits of the crates, REST/WebSocket API, `satwebreceiver.json` schema, database schema, plugin
 metadata and the format of the reference data sets.

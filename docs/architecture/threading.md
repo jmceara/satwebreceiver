@@ -18,11 +18,13 @@ profile ([../requirements/platforms.md](../requirements/platforms.md#profile-cat
 | **IQ recorder** | 1 per active recording | `swr-dsp` | Write received blocks to the recording file | Delay acquisition (it is a lossy subscriber with its own counter) |
 | **Device discovery** | 1, plus 1 enumeration worker per enumerable driver | `swr-device` | Periodic and requested scans; each driver's Discovery on its worker, bounded by the scan time limit | Open a device, enumerate a driver whose unit streams when the driver does not declare it safe, run on the acquisition thread or a runtime worker |
 | **Device worker** | 1 per connected device | `swr-device` | Every control call of its device in command order (bounded queue), status probe and snapshots, reconnection attempts, the bounded-rate log of the acquisition losses | Read the stream (the acquisition thread holds the lease), wait for another device, log or allocate per block |
-| **Storage writer** | 1 | `swr-storage` | Product files (temporary + rename), SQLite writes (single write connection) | Run code of other modules |
+| **Storage writer** | 1 | `swr-storage` | Product files (temporary + rename) | Run code of other modules |
+| **Database writer** | 1 | `swr-storage` ([database](../modules/swr-storage.md#database), task 154) | Every write of the database on its single write connection (migrations, repository writes, integrity checks), one request at a time from a bounded queue | Run on a runtime worker or a reception thread; let its queue grow (a full queue answers *busy*) |
+| **Database readers** | profile value (`databaseReadConnections`) | `swr-storage` | Queries, exports and snapshots, one read connection each, from a shared bounded queue | Write |
 | **Image workers** | profile value (≥ 1) | `swr-image-proc` / `swr-image` | Thumbnails, enhancement, composition jobs from a bounded job queue | Modify originals |
 | **Log writer** | 1 | `swr-logging` | Format and write log records, rotation | Block a producer (full queue = counted drop) |
 | **Tokio runtime** | profile value | `crates/app` (created), all async modules | HTTP, WebSocket, configuration I/O, monitoring sampling, timers, event fan-out to clients | CPU-heavy work, blocking calls outside `spawn_blocking` |
-| **Tokio blocking pool** | bounded, profile value | Tokio | Short blocking calls: SQLite reads (read connections), file reads, OS queries, SDR control commands | Long-running loops (those get a dedicated thread) |
+| **Tokio blocking pool** | bounded, profile value | Tokio | Short blocking calls: file reads, OS queries, SDR control commands (database calls never: they go to the database threads) | Long-running loops (those get a dedicated thread) |
 
 When a driver library owns the streaming thread and delivers samples by callback (libairspy,
 librtlsdr asynchronous mode), that callback **is** the acquisition context and follows the same
@@ -71,6 +73,7 @@ coordinated shutdown waits a bounded time and names the threads that did not sto
 | Decode segment → storage writer | Bounded product queue | Decode segment waits (backpressure); acquisition keeps dropping only if the backlog reaches the processing queue |
 | Any context → Tokio | `swr-core` event bus (publish never blocks) | Oldest event dropped per subscriber and counted |
 | Tokio → dedicated thread | Bounded command queue owned by the thread; reply through a one-shot channel (pipeline commands: `async-channel`, awaited without blocking a runtime thread) | Command refused with the `temporarily unavailable` error class |
+| Any context → database threads | Bounded `async-channel` request queues (one for the writer, one shared by the readers; `databaseQueueCapacity`), reply awaited asynchronously | Refused at once with `storage.database_busy` |
 | Any context → Monitoring | `swr-core` metrics registry (atomic counters and gauges) | Not applicable (no queue) |
 
 Rules:
@@ -85,7 +88,7 @@ Rules:
 - Every thread is named (`swr-acq-<n>`, `swr-sig-<pipeline>`, `swr-dec-<pipeline>`, `swr-plc-<pipeline>`
   (supervisor), `swr-u<n>-<pipeline>` (one unit per stage, diagnostics),
   `swr-fft-<device>`, `swr-rec-<device>`, `swr-discovery`, `swr-disc-<driver>`, `swr-dev-<n>`,
-  `swr-dev-startup`, `swr-storage`,
+  `swr-dev-startup`, `swr-storage`, `swr-db-write`, `swr-db-read-<n>`, `swr-db-connect` (retries an unreachable server),
   `swr-img-<n>`, `swr-log`, `swr-tokio-<n>`) so that monitoring and diagnostics can attribute CPU time.
 
 ## Tokio runtime
@@ -105,7 +108,8 @@ table above (`processingQueueCapacity`, `tapQueueCapacity`, `decodeQueueCapacity
 count (`dspWorkerCount`); FFT size limit and frame rate (`fftMaxSize`, `fftMaxFramesPerSecond`); image
 worker count (`imageWorkerCount`); Tokio worker threads and blocking pool limit
 (`runtimeWorkerThreads`, `runtimeBlockingThreads`); per-client WebSocket queue capacity
-(`wsClientQueueCapacity`); monitoring and interface update intervals (`monitoringIntervalMs`,
+(`wsClientQueueCapacity`); database read connections and request queue capacity
+(`databaseReadConnections`, `databaseQueueCapacity`); monitoring and interface update intervals (`monitoringIntervalMs`,
 `interfaceUpdateIntervalMs`); degradation thresholds. Values, units and justifications:
 [../requirements/platforms.md](../requirements/platforms.md#profile-catalog). The owner of each context
 reads its values from `PerformanceProfile`, never from a constant of its own.
@@ -115,5 +119,6 @@ reads its values from `PerformanceProfile`, never from a constant of its own.
 Reverse of the data flow, within the timeout of task 014: stop accepting API requests → close
 WebSocket clients → stop acquisition (drivers stop streaming) → drain and stop the pipeline segments
 (the pipeline service of the composition root, each pipeline within its stop deadline, task 070) → flush
-and stop the storage writer → stop image workers → stop the Tokio runtime → flush the log
+and stop the storage writer → stop image workers → serve the queued database requests, mark the
+store closed and join the database threads → stop the Tokio runtime → flush the log
 writer last.

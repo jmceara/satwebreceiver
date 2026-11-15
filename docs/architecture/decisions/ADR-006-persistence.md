@@ -1,7 +1,9 @@
 # ADR-006 — Persistence: JSON, SQLite and files
 
 - **Status:** Accepted — amended by [ADR-021](ADR-021-image-storage-tiers-and-reduced-fidelity-archival.md)
-  (lossless compaction and opt-in reduced-fidelity archival of originals)
+  (lossless compaction and opt-in reduced-fidelity archival of originals) and by
+  [ADR-024](ADR-024-database-backends.md) (the database engine is SQLite by default, PostgreSQL or
+  MariaDB by choice of the operator)
 - **Date:** 2026-11-10
 
 ## Context

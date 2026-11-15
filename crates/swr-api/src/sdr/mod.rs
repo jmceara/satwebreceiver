@@ -12,6 +12,7 @@
 mod body;
 mod control;
 mod publish;
+mod quality;
 mod rescan;
 mod spectrum;
 mod status;
@@ -34,6 +35,8 @@ pub use control::{
 };
 pub(crate) use control::{connect, detail, disconnect, settings, status as status_get};
 pub(crate) use publish::publish;
+pub use quality::SDR_SIGNAL_QUALITY_PATH;
+pub(crate) use quality::{delete as quality_delete, get as quality_get, put as quality_put};
 pub use rescan::DEFAULT_MIN_RESCAN_INTERVAL;
 use rescan::RescanGuard;
 pub use spectrum::SDR_SPECTRUM_PATH;

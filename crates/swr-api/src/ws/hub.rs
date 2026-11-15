@@ -144,6 +144,17 @@ impl Hub {
         self.inner.spectrum.get().map_or(0, SpectrumRoutes::len)
     }
 
+    /// Clients subscribed to `channel` now.
+    #[must_use]
+    pub fn subscribers(&self, channel: &str) -> usize {
+        self.inner
+            .lock()
+            .clients
+            .values()
+            .filter(|entry| entry.subscriptions.contains(channel))
+            .count()
+    }
+
     /// Starts forwarding events on `runtime` until `shutdown` is triggered. Clients also close
     /// when it triggers. Returns `None` when the hub was started already.
     #[must_use]

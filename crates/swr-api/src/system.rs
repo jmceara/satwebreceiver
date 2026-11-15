@@ -147,6 +147,7 @@ struct Inner {
     spectrum: Option<swr_dsp::spectrum::Spectrum>,
     pipelines: Option<swr_pipeline::InstanceManager>,
     sdr: Option<SdrServices>,
+    constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
 }
 
 impl ApiContext {
@@ -190,6 +191,7 @@ impl ApiContext {
                 spectrum: None,
                 pipelines: None,
                 sdr: None,
+                constellation: None,
             }),
         }
     }
@@ -321,6 +323,17 @@ impl ApiContext {
 
     pub(crate) fn pipelines(&self) -> Option<&swr_pipeline::InstanceManager> {
         self.inner.pipelines.as_ref()
+    }
+
+    /// The same with the constellation of the running pipeline (task 228): the
+    /// `pipelines.constellation` channel. Without it the channel never sends a message.
+    #[must_use]
+    pub fn with_constellation(self, source: Arc<dyn crate::ws::ConstellationSource>) -> Self {
+        self.rebuild(|inner| inner.constellation = Some(source))
+    }
+
+    pub(crate) fn constellation(&self) -> Option<&Arc<dyn crate::ws::ConstellationSource>> {
+        self.inner.constellation.as_ref()
     }
 
     /// The same with the SDR device resources (task 204): without them they answer

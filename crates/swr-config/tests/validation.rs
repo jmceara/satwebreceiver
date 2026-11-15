@@ -1317,3 +1317,97 @@ fn the_products_directory_refuses_traversal_unnormalized_and_forbidden_paths() {
         issue_code::INVALID_TYPE
     );
 }
+
+/// Task 154: the `database` section defaults to SQLite and needs nothing.
+#[test]
+fn the_database_section_defaults_to_sqlite_in_the_data_directory() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    let database = &defaults.settings.database;
+    assert_eq!(database.backend, swr_config::DatabaseBackend::Sqlite);
+    assert_eq!(database.sqlite_file, PathBuf::from("metadata.sqlite"));
+    assert_eq!(
+        defaults.settings.to_value().unwrap()["database"]["backend"],
+        "sqlite"
+    );
+    let custom = validator()
+        .validate(&json!({ "database": { "sqliteFile": "db/station.sqlite", "connectTimeoutSeconds": 30 } }))
+        .unwrap();
+    assert_eq!(
+        custom.settings.database.sqlite_file,
+        PathBuf::from("db/station.sqlite")
+    );
+    assert_eq!(custom.settings.database.connect_timeout_seconds, 30);
+}
+
+#[test]
+fn the_database_section_rejects_an_unknown_backend_and_a_password_option() {
+    let report = report_of(&json!({ "database": { "backend": "mysql" } }));
+    assert_eq!(
+        code_at(&report, "database.backend"),
+        issue_code::NOT_ALLOWED_VALUE
+    );
+    for key in ["password", "passwordEnv", "passwordFile"] {
+        let report = report_of(&json!({ "database": { key: "s3cret-value" } }));
+        let issue = report
+            .issues()
+            .iter()
+            .find(|i| i.code == issue_code::UNKNOWN_KEY)
+            .unwrap_or_else(|| panic!("`{key}` must be refused: {report:?}"));
+        // The refused value is never echoed back.
+        assert!(!format!("{issue:?}").contains("s3cret-value"));
+    }
+    let report = report_of(&json!({ "database": { "sqliteFile": "AUTH.sqlite" } }));
+    assert_eq!(
+        code_at(&report, "database.sqliteFile"),
+        issue_code::PATH_FORBIDDEN
+    );
+    let report = report_of(
+        &json!({ "database": { "tlsMode": "maybe", "port": 70000, "connectTimeoutSeconds": 0 } }),
+    );
+    assert_eq!(
+        code_at(&report, "database.tlsMode"),
+        issue_code::NOT_ALLOWED_VALUE
+    );
+    assert_eq!(code_at(&report, "database.port"), issue_code::OUT_OF_RANGE);
+    assert_eq!(
+        code_at(&report, "database.connectTimeoutSeconds"),
+        issue_code::OUT_OF_RANGE
+    );
+}
+
+/// A server backend does not exist before tasks 235 and 236: it is refused, and its connection
+/// options are checked so the operator sees every problem at once.
+#[test]
+fn a_server_backend_is_not_implemented_and_needs_its_connection_options() {
+    for backend in ["postgresql", "mariadb"] {
+        let report = report_of(&json!({ "database": { "backend": backend } }));
+        assert_eq!(
+            code_at(&report, "database.backend"),
+            issue_code::NOT_IMPLEMENTED
+        );
+        for key in ["database.host", "database.user"] {
+            let issue = report.at(key).unwrap();
+            assert_eq!(issue.code, issue_code::REQUIRED);
+            assert_eq!(issue.params["when"], "server_backend");
+        }
+        let report = report_of(&json!({ "database": {
+            "backend": backend, "host": "db .example", "name": "1-bad", "user": "swr; drop"
+        } }));
+        assert_eq!(
+            code_at(&report, "database.host"),
+            issue_code::INVALID_FORMAT
+        );
+        assert_eq!(
+            code_at(&report, "database.name"),
+            issue_code::INVALID_FORMAT
+        );
+        assert_eq!(
+            code_at(&report, "database.user"),
+            issue_code::INVALID_FORMAT
+        );
+        let report = report_of(&json!({ "database": {
+            "backend": backend, "host": "db.example.org", "user": "swr"
+        } }));
+        assert_eq!(report.issues().len(), 1, "{report:?}");
+    }
+}

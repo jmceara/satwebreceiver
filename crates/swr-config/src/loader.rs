@@ -323,6 +323,11 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         },
     ));
 
+    settings.database = load_database(
+        section(input.path, document.as_ref(), "database", &mut notes)?,
+        &mut origins,
+    );
+
     let (value, origin) = pick(
         "processing.profileOverrides",
         None,
@@ -403,6 +408,52 @@ fn load_pipelines(
     Pipelines {
         instances: instances.unwrap_or_default(),
     }
+}
+
+/// The `database` section (task 154). Its options come only from the file; their type and limits
+/// were checked with the whole document. There is no password option (ADR-024).
+fn load_database(
+    section: Option<&Map<String, Value>>,
+    origins: &mut Vec<(&'static str, Origin)>,
+) -> crate::schema::Database {
+    let mut database = crate::schema::Database::default();
+    let get = |key: &str| section.and_then(|s| s.get(key));
+    let text = |key: &str| get(key).and_then(Value::as_str).map(str::to_owned);
+    let mut mark = |key: &'static str, found: bool| {
+        origins.push((key, if found { Origin::File } else { Origin::Default }));
+    };
+    let backend = text("backend").and_then(|t| crate::schema::DatabaseBackend::parse(&t));
+    mark("database.backend", backend.is_some());
+    database.backend = backend.unwrap_or(database.backend);
+    let file = text("sqliteFile");
+    mark("database.sqliteFile", file.is_some());
+    if let Some(file) = file {
+        database.sqlite_file = PathBuf::from(file);
+    }
+    let host = text("host");
+    mark("database.host", host.is_some());
+    database.host = host.unwrap_or(database.host);
+    let port = get("port")
+        .and_then(Value::as_u64)
+        .and_then(|p| u16::try_from(p).ok());
+    mark("database.port", port.is_some());
+    database.port = port.unwrap_or(database.port);
+    let name = text("name");
+    mark("database.name", name.is_some());
+    database.name = name.unwrap_or(database.name);
+    let user = text("user");
+    mark("database.user", user.is_some());
+    database.user = user.unwrap_or(database.user);
+    let tls = text("tlsMode").and_then(|t| crate::schema::TlsMode::parse(&t));
+    mark("database.tlsMode", tls.is_some());
+    database.tls_mode = tls.unwrap_or(database.tls_mode);
+    let ca = text("caFile");
+    mark("database.caFile", ca.is_some());
+    database.ca_file = ca.unwrap_or(database.ca_file);
+    let timeout = get("connectTimeoutSeconds").and_then(Value::as_u64);
+    mark("database.connectTimeoutSeconds", timeout.is_some());
+    database.connect_timeout_seconds = timeout.unwrap_or(database.connect_timeout_seconds);
+    database
 }
 
 /// The `sdr` section. Its options come only from the file (no environment variable or argument);
@@ -618,8 +669,8 @@ fn reserved_sections(
     let Some(document) = document else {
         return Ok(());
     };
-    // `general`, `network`, `interface`, `sdr`, `satellites`, `pipelines`, `processing` and
-    // `plugins` are read by `load` with their options.
+    // `general`, `network`, `interface`, `sdr`, `satellites`, `pipelines`, `processing`,
+    // `plugins`, `storage` and `database` are read by `load` with their options.
     for reserved in Section::ALL.into_iter().filter(|s| {
         !matches!(
             s,
@@ -632,6 +683,7 @@ fn reserved_sections(
                 | Section::Pipelines
                 | Section::Plugins
                 | Section::Storage
+                | Section::Database
         )
     }) {
         if document.contains_key(reserved.key()) {
