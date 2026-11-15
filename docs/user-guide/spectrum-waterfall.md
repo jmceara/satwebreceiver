@@ -16,7 +16,7 @@ receiver is for trying the station without hardware; its signals are not real.
    or stop the station.
 3. A receiver that was never configured asks for a **first configuration**: choose the center frequency and press
    **Start**. The station picks the sample rate closest to 2.4 MS/s that the receiver supports and a modest gain.
-   Raising the gain is done in the gain controls, which come with a later version.
+   Change the gain afterwards in the **Gain** card (see below).
 4. The plot appears and moves. **State** says *Live* while frames arrive.
 
 A receiver that a **pipeline** is using (for example a running reception) shows its spectrum too, but its
@@ -85,6 +85,21 @@ The **Markers** card gives each marker's frequency and level (the level of the l
 **previous peak**, **peak** (the strongest) and **next peak** jump to a peak at least 10 dB above the noise floor
 estimate, the same rule as the peak table. When a satellite profile is selected, its expected downlink frequency
 appears as a fixed, named dotted marker; without a profile there is none.
+
+## Gain
+
+The **Gain** card sets the gain of the receiver while you watch the spectrum. Its controls come from what the
+receiver reports it supports: one overall gain, one control per stage (in decibels or as a position), or a preset,
+and an **Automatic gain control** switch. A control the receiver does not have is not shown, and a receiver without
+gain control says so. A change is sent a moment after you stop moving the control, so dragging a slider is one
+command; the values shown are the ones the receiver reports as applied, and the spectrum shows the effect at once.
+Turning the AGC on makes the receiver adjust the gain itself, so the manual gain may have no effect. Choosing
+another way of setting the gain applies the lowest values of that way.
+
+The controls are disabled, with the reason shown, while a pipeline is using the receiver (stop the pipeline to
+change the gain) and on a receiver that does not accept gain changes while it streams. When the receiver or the
+station refuses a change, the card says so and keeps the values in force. When the spectrum is close to full scale
+the card also suggests lowering the gain.
 
 ## Possible overload
 

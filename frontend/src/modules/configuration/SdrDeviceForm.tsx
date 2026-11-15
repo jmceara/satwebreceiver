@@ -557,7 +557,8 @@ interface GainControlsProps {
   readonly db: (value: number) => string;
 }
 
-function GainControls({ gain, value, onChange, problem, db }: GainControlsProps) {
+/** The gain controls of a device, generated from its gain model; shared with the Spectrum Analyzer. */
+export function GainControls({ gain, value, onChange, problem, db }: GainControlsProps) {
   const { t, formatNumber } = useI18n();
   const modes = gainModes(gain);
   if (modes.length === 0) {
@@ -732,7 +733,8 @@ function StageControl({
   );
 }
 
-function AgcControl({
+/** The AGC control of a device, generated from its AGC modes; shared with the Spectrum Analyzer. */
+export function AgcControl({
   modes,
   value,
   error,

@@ -1008,6 +1008,11 @@ export function isSdrDeviceStatus(value: unknown): value is SdrDeviceStatus {
   return isTextOrNull(state['lifecycle']) && isTextOrNull(state['standardState']) && settingsOk;
 }
 
+/** Whether a parsed body is the detail a command on an SDR device answers with: the device and its status. */
+export function isSdrDeviceDetail(value: unknown): value is { device: unknown; status: SdrDeviceStatus } {
+  return isObject(value) && isObject(value['device']) && isSdrDeviceStatus(value['status']);
+}
+
 /** Whether a parsed value is the data of the `sdr.status` channel. */
 export function isSdrStatusChanged(value: unknown): value is SdrStatusChanged {
   return (

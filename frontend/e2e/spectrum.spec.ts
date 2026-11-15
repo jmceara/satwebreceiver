@@ -21,6 +21,8 @@ interface Measured {
   /** Format version of the frame and the noise floor estimate it carries, dBFS. */
   readonly version: number;
   readonly noiseFloorDb: number;
+  /** Level code of the strongest bin (the format's 0..255 steps above its floor). */
+  readonly peakCode: number;
 }
 
 /**
@@ -66,6 +68,7 @@ async function measureFrame(page: Page): Promise<Measured> {
             bins: count,
             version: view.getUint8(0),
             noiseFloorDb: view.getFloat32(72, true),
+            peakCode: bins[best] ?? 0,
           });
         };
       }),
@@ -184,6 +187,23 @@ test.describe('Spectrum Analyzer on the simulated receiver', () => {
     await expect(table.getByRole('row').nth(1)).toContainText(/-\d+\.\d dBFS/);
     // The waterfall shows the same marker.
     await expect(page.getByRole('button', { name: /^Marker A at/ })).toHaveCount(2);
+  });
+
+  test('changes the gain from the spectrum screen and the level of the spectrum follows', async ({ page }) => {
+    await page.goto('/spectrum-analyzer');
+    const slider = page.getByRole('slider', { name: 'Overall gain' });
+    await expect(slider).toBeVisible();
+    const before = await measureFrame(page);
+    const start = Number(await slider.inputValue());
+    const max = Number(await slider.getAttribute('max'));
+    const target = start + 10 <= max ? start + 10 : start - 10;
+    await slider.fill(String(target));
+    // The command is sent once the control rests; the value is read back from the device.
+    await expect.poll(async () => (await measureFrame(page)).peakCode, { timeout: 15_000 }).not.toBe(before.peakCode);
+    const after = await measureFrame(page);
+    expect(target > start ? after.peakCode > before.peakCode : after.peakCode < before.peakCode).toBe(true);
+    await expect(slider).toHaveValue(String(target));
+    await expect(page.locator('.alert').filter({ hasText: 'The gain was not changed' })).toHaveCount(0);
   });
 
   test('pauses and resumes', async ({ page }) => {

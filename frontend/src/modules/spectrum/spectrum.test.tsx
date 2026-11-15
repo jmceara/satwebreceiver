@@ -816,3 +816,156 @@ describe('the markers', () => {
     expect(screen.getByRole('button', { name: 'Próximo pico do marcador A' })).toBeInTheDocument();
   });
 });
+
+describe('the gain panel', () => {
+  const OVERALL = { overallDb: 20 };
+
+  function gainStatus(gain: NonNullable<NonNullable<SdrDeviceStatus['settings']>['gain']> = OVERALL, agc: string | null = null): SdrDeviceStatus {
+    const base = status(137_500_000);
+    return { ...base, settings: { ...(base.settings ?? { frequencyHz: 0, sampleRateSps: 0, bandwidthHz: null }), gain, agc: { mode: agc } } };
+  }
+
+  /** A harness whose capabilities are the sample with `change` applied. */
+  function withCapabilities(
+    change: (caps: NonNullable<SdrCapabilitiesAnswer['capabilities']>) => void,
+    options: Parameters<typeof harness>[0] = {},
+  ): Harness {
+    const h = harness({ status: gainStatus(), ...options });
+    const caps = structuredClone(CAPABILITIES);
+    if (caps.capabilities !== null) change(caps.capabilities);
+    h.api.getSdrCapabilities.mockResolvedValue(caps);
+    return h;
+  }
+
+  it('generates the controls from the capabilities and shows the values the device reports', async () => {
+    const h = harness({ status: gainStatus({ overallDb: 20 }, 'auto') });
+    renderPage(h);
+    expect(await screen.findByText('Gain')).toBeInTheDocument();
+    expect(await screen.findByRole('slider', { name: 'Overall gain' })).toHaveValue('20');
+    expect(screen.getByLabelText('Gain control')).toHaveValue('overall');
+    expect(screen.getByRole('switch', { name: 'Automatic gain control' })).toBeChecked();
+    expect(screen.getByText(/The AGC is on/)).toBeInTheDocument();
+  });
+
+  it('offers the stages and the presets of the device', async () => {
+    const h = harness({
+      status: gainStatus({ stages: [{ stage: 'lna', db: 10, index: null }, { stage: 'vga', db: null, index: 5 }] }),
+    });
+    renderPage(h);
+    expect(await screen.findByRole('slider', { name: 'Gain of stage lna' })).toHaveValue('10');
+    expect(screen.getByRole('slider', { name: 'Gain of stage vga' })).toHaveValue('5');
+    const preset = harness({ status: gainStatus({ preset: 'linearity', index: 4 }) });
+    renderPage(preset);
+    expect(await screen.findAllByLabelText('Gain preset')).not.toHaveLength(0);
+  });
+
+  it('sends one command after the control rests and reads the value back from the answer', async () => {
+    const h = harness({ status: gainStatus() });
+    h.api.changeSdrSettings.mockImplementation((_id, change) => Promise.resolve(gainStatus(change.gain as { overallDb: number })));
+    renderPage(h);
+    const slider = await screen.findByRole('slider', { name: 'Overall gain' });
+    fireEvent.change(slider, { target: { value: '25' } });
+    fireEvent.change(slider, { target: { value: '30' } });
+    expect(h.api.changeSdrSettings).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(h.api.changeSdrSettings).toHaveBeenCalledTimes(1);
+    });
+    expect(h.api.changeSdrSettings).toHaveBeenCalledWith(DEVICE_ID, { gain: { overallDb: 30 } });
+    await waitFor(() => {
+      expect(screen.getByRole('slider', { name: 'Overall gain' })).toHaveValue('30');
+    });
+  });
+
+  it('sends the AGC mode of the capabilities and null to turn it off', async () => {
+    const user = userEvent.setup();
+    const h = harness({ status: gainStatus() });
+    h.api.changeSdrSettings.mockImplementation((_id, change) => Promise.resolve(gainStatus(OVERALL, change.agc?.mode ?? null)));
+    renderPage(h);
+    const agc = await screen.findByRole('switch', { name: 'Automatic gain control' });
+    await user.click(agc);
+    await waitFor(() => {
+      expect(h.api.changeSdrSettings).toHaveBeenLastCalledWith(DEVICE_ID, { agc: { mode: 'auto' } });
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: 'Automatic gain control' })).toBeChecked();
+    });
+    await user.click(screen.getByRole('switch', { name: 'Automatic gain control' }));
+    await waitFor(() => {
+      expect(h.api.changeSdrSettings).toHaveBeenLastCalledWith(DEVICE_ID, { agc: { mode: null } });
+    });
+  });
+
+  it('shows the refusal of a device a running pipeline owns and keeps the value in force', async () => {
+    const h = harness({ status: gainStatus() });
+    h.api.changeSdrSettings.mockRejectedValue(
+      new ApiClientError({
+        kind: 'api',
+        code: 'api.device_owned_by_pipeline',
+        message: 'owned',
+        status: 409,
+        errorClass: 'conflict',
+        requestId: 'r9',
+      }),
+    );
+    renderPage(h);
+    fireEvent.change(await screen.findByRole('slider', { name: 'Overall gain' }), { target: { value: '35' } });
+    expect(await screen.findByText('The gain was not changed')).toBeInTheDocument();
+    expect(screen.getByText(/A running pipeline is using this receiver/)).toBeInTheDocument();
+  });
+
+  it('disables the controls of a receiver a pipeline owns and says why', async () => {
+    const owned = device({
+      availability: {
+        state: 'owned',
+        lifecycle: 'streaming',
+        standardState: 'Running',
+        reason: null,
+        owner: { pipeline: 'goes-hrit', instance: 'goes-hrit' },
+      } as unknown as SdrDevice['availability'],
+    });
+    const h = harness({ list: listOf(owned), status: gainStatus() });
+    renderPage(h);
+    expect(await screen.findByText(/The pipeline goes-hrit is using this receiver, so its gain/)).toBeInTheDocument();
+    expect(await screen.findByRole('slider', { name: 'Overall gain' })).toBeDisabled();
+  });
+
+  it('disables the controls of a receiver that takes no gain change while streaming', async () => {
+    const h = withCapabilities((caps) => {
+      caps.streamingChanges.gain = false;
+      caps.streamingChanges.agc = false;
+    });
+    renderPage(h);
+    expect(await screen.findByText(/does not accept gain changes while it is streaming/)).toBeInTheDocument();
+    expect(await screen.findByRole('slider', { name: 'Overall gain' })).toBeDisabled();
+  });
+
+  it('says so when the receiver has no gain control and no AGC', async () => {
+    const h = withCapabilities((caps) => {
+      caps.gain = { stages: [], overall: null, presets: [] };
+      caps.agcModes = [];
+    });
+    renderPage(h);
+    expect(await screen.findByText('This receiver has no gain control.')).toBeInTheDocument();
+  });
+
+  it('suggests lowering the gain next to the controls when the spectrum is close to full scale', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    const h = harness({ status: gainStatus() });
+    renderPage(h);
+    await vi.waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    expect(screen.queryByText('Lower the gain')).not.toBeInTheDocument();
+    sendFrame(h, { bins: toneBins(64, 20, -1), seq: 1 });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(screen.getByText('Lower the gain')).toBeInTheDocument();
+  });
+
+  it('is available in Brazilian Portuguese', async () => {
+    renderPage(harness({ status: gainStatus() }), 'pt-BR');
+    expect(await screen.findByText('Ganho')).toBeInTheDocument();
+    expect(await screen.findByRole('slider', { name: 'Ganho geral' })).toBeInTheDocument();
+  });
+});

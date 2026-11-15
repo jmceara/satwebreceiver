@@ -29,6 +29,7 @@ import {
 } from '../../components/spectrumPlot';
 import { useI18n } from '../../i18n/useI18n';
 import { acceptsFrequency } from './firstConfig';
+import { GainCard } from './GainCard';
 import { MarkerOverlay } from './MarkerOverlay';
 import { MarkersCard, useMarkers } from './MarkersCard';
 import { profileMarkersOf, type NamedMarker } from './markers';
@@ -305,6 +306,15 @@ export function AnalyzerCard({ services, device, status, onStatus, profileMarker
           hold.start(enabled);
           setHoldEnabled(enabled);
         }}
+      />
+
+      <GainCard
+        services={services}
+        device={device}
+        status={status}
+        onStatus={onStatus}
+        capabilities={capabilities}
+        nearFullScale={nearFullScale}
       />
 
       <Card>

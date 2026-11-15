@@ -81,9 +81,10 @@ describe('the SDR control and spectrum requests', () => {
   });
 
   it('connects with POST and changes settings with PUT and a JSON body', async () => {
-    const { client, fetchMock } = clientAnswering(STATUS);
-    await client.connectSdrDevice('d');
-    await client.changeSdrSettings('d', { frequencyHz: 137_912_500 });
+    // A command answers with the detail of the device: the device and its status.
+    const { client, fetchMock } = clientAnswering({ device: { id: 'd' }, status: STATUS });
+    await expect(client.connectSdrDevice('d')).resolves.toEqual(STATUS);
+    await expect(client.changeSdrSettings('d', { frequencyHz: 137_912_500 })).resolves.toEqual(STATUS);
     const [connect, change] = fetchMock.mock.calls;
     expect(connect?.[0]).toBe('/api/v1/sdr/devices/d/connect');
     expect(connect?.[1]?.method).toBe('POST');

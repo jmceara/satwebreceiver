@@ -10,7 +10,7 @@ visualization.
 
 Delivered by task 049: real-time spectrum, configurable FFT (size, window, update rate), center frequency,
 frequency adjustment, bandwidth (span) and a clipping estimate. Task 051 adds Peak Hold (client-side maximum per bin with optional decay) and a list of the
-strongest peaks (frequency and level). Task 052 adds Average on the receiver (block of N spectra or exponential, in linear power at full FFT resolution) and the noise floor estimate of every frame (frame format version 2). Task 053 adds frequency markers on the spectrum and the waterfall (two markers, readout, delta, marker to peak, named profile markers when a profile source exists). Pending: gain adjustment (054), SNR and peak identification (055), and a clipping indication from the receiver
+strongest peaks (frequency and level). Task 052 adds Average on the receiver (block of N spectra or exponential, in linear power at full FFT resolution) and the noise floor estimate of every frame (frame format version 2). Task 053 adds frequency markers on the spectrum and the waterfall (two markers, readout, delta, marker to peak, named profile markers when a profile source exists). Task 054 adds the Gain card (controls generated from the capabilities, debounced commands, read-back, refusal display and a clipping suggestion). Pending: SNR and peak identification (055), and a clipping indication from the receiver
 itself (needs a field the device status does not have yet).
 
 ## Waterfall

@@ -12,6 +12,7 @@ import {
   isPipelineDetail,
   isPipelineList,
   isSdrCapabilitiesAnswer,
+  isSdrDeviceDetail,
   isSdrDeviceStatus,
   isSpectrumInfo,
   isSdrDeviceList,
@@ -311,16 +312,16 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     getSdrDeviceStatus: (id, requestOptions) =>
       request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/status`, isSdrDeviceStatus, requestOptions),
     connectSdrDevice: (id, requestOptions) =>
-      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/connect`, isSdrDeviceStatus, {
+      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/connect`, isSdrDeviceDetail, {
         ...requestOptions,
         method: 'POST',
-      }),
+      }).then((detail) => detail.status),
     changeSdrSettings: (id, changes, requestOptions) =>
-      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/settings`, isSdrDeviceStatus, {
+      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/settings`, isSdrDeviceDetail, {
         ...requestOptions,
         method: 'PUT',
         body: changes,
-      }),
+      }).then((detail) => detail.status),
     getSpectrum: (id, requestOptions) =>
       request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/spectrum`, isSpectrumInfo, requestOptions),
     changeSpectrum: (id, changes, requestOptions) =>

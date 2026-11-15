@@ -1205,6 +1205,18 @@
       "deltaLevel": "Delta de nível",
       "profileTitle": "Marcadores de perfil",
       "profileHelp": "Downlink esperado do perfil de satélite selecionado."
+    },
+    "gain": {
+      "title": "Ganho",
+      "help": "Os controles vêm do que este receptor suporta. Uma alteração é enviada um instante depois que você para de mexer no controle, e o espectro mostra o efeito.",
+      "agcOnNote": "O AGC está ligado: o receptor ajusta o ganho por conta própria, então o ganho manual pode não ter efeito.",
+      "ownedHelp": "O pipeline {pipeline} está usando este receptor, então o ganho não pode ser alterado aqui.",
+      "noRuntime": "Este receptor não aceita alterações de ganho durante a recepção.",
+      "unsupported": "Este receptor não tem controle de ganho.",
+      "refused": "O ganho não foi alterado",
+      "applied": "Aplicando a alteração...",
+      "clipTitle": "Reduza o ganho",
+      "clipText": "O espectro está próximo do fundo de escala, então o receptor pode estar sobrecarregado. Reduza o ganho até que o sinal mais forte fique abaixo de {threshold} dBFS."
     }
   }
 }

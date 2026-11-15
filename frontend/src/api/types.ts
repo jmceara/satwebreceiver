@@ -801,7 +801,17 @@ export interface SdrAppliedSettings {
   frequencyHz: number;
   sampleRateSps: number;
   bandwidthHz: number | null;
+  /** The gain as the driver reports it applied, in the shape of the request. Absent from an older server. */
+  gain?: SdrAppliedGain;
+  /** The AGC as applied; `mode` is `null` while it is off. */
+  agc?: { mode: string | null };
 }
+
+/** The applied gain: exactly one of the three forms, as the status of a device reports it. */
+export type SdrAppliedGain =
+  | { overallDb: number }
+  | { stages: { stage: string; db: number | null; index: number | null }[] }
+  | { preset: string; index: number };
 
 /** Status of one device (`GET /api/v1/sdr/devices/{id}/status`; the part the spectrum screen reads). */
 export interface SdrDeviceStatus {
@@ -829,6 +839,8 @@ export interface SdrSettingsRequest {
   sampleRateSps?: number;
   bandwidthHz?: number | null;
   gain?: SdrGainRequest;
+  /** The AGC mode of the capabilities, or `null` for off. */
+  agc?: { mode: string | null };
 }
 
 /** FFT configuration of a device's spectrum (task 048). */

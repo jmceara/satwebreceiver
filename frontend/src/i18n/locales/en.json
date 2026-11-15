@@ -1205,6 +1205,18 @@
       "deltaLevel": "Delta level",
       "profileTitle": "Profile markers",
       "profileHelp": "Expected downlink of the selected satellite profile."
+    },
+    "gain": {
+      "title": "Gain",
+      "help": "The controls come from what this receiver supports. A change is sent a moment after you stop moving the control, and the spectrum shows its effect.",
+      "agcOnNote": "The AGC is on: the receiver adjusts the gain itself, so the manual gain may have no effect.",
+      "ownedHelp": "The pipeline {pipeline} is using this receiver, so its gain cannot be changed here.",
+      "noRuntime": "This receiver does not accept gain changes while it is streaming.",
+      "unsupported": "This receiver has no gain control.",
+      "refused": "The gain was not changed",
+      "applied": "Applying the change...",
+      "clipTitle": "Lower the gain",
+      "clipText": "The spectrum is close to full scale, so the receiver may be overloaded. Lower the gain until the strongest signal stays below {threshold} dBFS."
     }
   }
 }

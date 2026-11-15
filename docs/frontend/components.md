@@ -90,6 +90,11 @@ of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from t
   dialog. Every option the receiver does not have shows an `Unsupported` badge. A value the receiver does not accept
   is held as unreadable and blocks the save (`incompleteDevice`); the problems of the server are placed on the control
   by their path (`<id>.settings.gain`, `<id>.reconnect.maxIntervalMs`).
+- **`GainControls` and `AgcControl`** (exported by `SdrDeviceForm`, reused by the `GainCard` of the Spectrum Analyzer,
+  task 054) — the capability-driven gain and AGC controls. The card keeps a draft of the applied gain, sends it
+  after 300 ms without change (`SdrSettingsRequest.gain` / `agc`), takes the answer's status as the new value, shows
+  the refusal of the command, disables the controls while a pipeline owns the device or the receiver does not accept
+  gain changes while streaming, and adds the clipping suggestion.
 - **`PipelineInstancesEditor` and `PipelineInstanceForm`** (task 207) — the `pipelines.instances` option as a table
   (name, plugin / pipeline, source, satellite, autostart, state) with *Add a reception*, *Edit*, *Duplicate* and
   *Remove* (confirmed; refused with the reason while the instance runs or starts), and the guided form of the
