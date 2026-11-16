@@ -12,7 +12,7 @@ the index is rebuilt from them (ADR-006).
 
 Layer 3. May depend on: `swr-core`, `swr-storage` (and `swr-config` in tests only, to open a store
 with the default `database` section). External crates: `miniz_oxide` (the zlib stream of PNG), `jpeg-encoder` (the
-JPEG of the renditions) and `serde_json` (the tile manifest), all recorded in
+JPEG of the renditions), `serde` (the catalog types, task 218) and `serde_json` (the tile manifest and the catalog), all recorded in
 [dependencies.md](../development/dependencies.md). Enforced by `crates/app/tests/dependency_direction.rs`. The
 crate never opens the database: the table and the queries are the repository
 `swr_storage::index` ([swr-storage.md](swr-storage.md#product-index)).
@@ -259,6 +259,28 @@ the largest reference image at hand, a GOES-19 full disk of channel 2 received o
 61.7 MiB** (the highest of three runs, the whole sequence, test harness included). Not measured: a 16-bit original of
 that size (its decompressed data is twice as large, so the peak is higher), a Raspberry Pi, an SD card.
 
+## Product catalog
+
+Task 218. `src/catalog.rs` holds the **generic** contract of the product catalog; the data is the plugin's. A plugin describes the
+product kinds and channels it produces in a JSON file of format `swr-product-catalog/1` and exports it as a constant
+(`swr_plugin_goes_hrit::PRODUCT_CATALOG`, [swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#product-catalog)); the composition root
+(`crates/app/src/plugins.rs`, `catalogs()`) parses it into the `CatalogSet`, keyed by plugin id, that the Web API serves
+([swr-api.md](swr-api.md#product-catalog)). No satellite, instrument or band value is written in this crate.
+
+`Catalog::parse(text) -> Result<Catalog, Vec<String>>` reads at most 256 KiB, refuses unknown fields (`deny_unknown_fields`) and
+reports every reason: `format` other than `swr-product-catalog/1`, `schemaVersion` other than 1, a duplicate `id` among the kinds or among
+the channels, an empty English or Brazilian Portuguese text, an empty `source`, a `verifiedOn` that is not `YYYY-MM-DD`, a wavelength
+outside 0.1 to 20 micrometers. A **product kind** has `id` (exactly the product type of the index), `name`, `description` (each `{ "en", "pt-BR" }`),
+`virtualChannels`, `nominalRepeatMinutes` (`null` for a continuous or variable product; tasks 220 and 221 use it to flag stale products), `source`,
+`verifiedOn`. A **channel** has `id` (exactly the `channel` value of the image records), `instrument`, `number`, `wavelengthMicrometers`,
+`category`, `shortName`, `shows`, `uses`, `transmissions` (the ids of the satellite transmissions that carry it), `source`, `verifiedOn`. A value
+that could not be verified is left out of the file, never guessed.
+
+**Counts.** `swr_storage::index::counts(&Database)` (the query module of the index, [swr-storage.md](swr-storage.md#product-index)) returns, per
+satellite, product type and channel, the number of indexed products and the latest product time, in one `GROUP BY` over `product_index`
+(at most 5 000 rows, in a fixed order). The REST layer joins it to the catalog; a value present in the index and absent from every catalog is
+returned `described: false` with its raw id. A catalog is never required: without one the screens show what the index holds.
+
 ## Errors
 
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes
@@ -272,7 +294,7 @@ that size (its decompressed data is twice as large, so the peak is higher), a Ra
 combined, ranges, sorts and paging; status transition; removal; re-indexing: rebuild from the files after the
 references and rows are forgotten, second run changes nothing, unreadable record and missing file reported, an
 unreadable directory never empties the index, cancellation; originals compared by checksum before and after),
-`crates/swr-api/tests/products.rs` (the REST contract). Task 092: a criterion with several values, the time-of-day range, the facets (counts under the other filters, the bounds, an empty index, the limit of 200 values), the grouped order, its paging across a group boundary, the group counts and the neighbors of a grouped listing (`crates/swr-image`), and the repeated filters, the groups of the list, the facets resource and the validation of every new parameter (`crates/swr-api/tests/products.rs`). Renditions: the unit tests of `src/rendition/` (the display mapping of 10-bit, 12-bit
+`crates/swr-api/tests/products.rs` (the REST contract). Task 218: `src/catalog.rs` (a valid file; an unknown field, a duplicate id, a missing or empty `pt-BR` text, a wavelength out of range, a wrong `schemaVersion`, a bad date and a file over the limit are each refused with a reason) and the counts query on a fixture index (satellites, product types and channels with known counts and latest times). Task 092: a criterion with several values, the time-of-day range, the facets (counts under the other filters, the bounds, an empty index, the limit of 200 values), the grouped order, its paging across a group boundary, the group counts and the neighbors of a grouped listing (`crates/swr-image`), and the repeated filters, the groups of the list, the facets resource and the validation of every new parameter (`crates/swr-api/tests/products.rs`). Renditions: the unit tests of `src/rendition/` (the display mapping of 10-bit, 12-bit
 and 8-bit values; the box filter on known 4 x 4 and odd-sized inputs and the area average of a gradient; the JPEG frame;
 the level and tile counts and the edge tile sizes of a 5424 x 5424 pyramid, built in full; the manifest written last and
 a build interrupted before it treated as absent; identical files after a rebuild; the access times and their bound) and

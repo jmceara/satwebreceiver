@@ -65,11 +65,14 @@ export function GroupedGrid({
   groups,
   link,
   busy,
+  channelName,
 }: {
   readonly items: readonly ProductItem[];
   readonly groups: ProductGroups;
   readonly link: (product: ProductItem) => To;
   readonly busy: boolean;
+  /** The short name of the channel of a product from the catalog, when it has one. */
+  readonly channelName?: ((product: ProductItem) => string | null) | undefined;
 }) {
   const prefix = useId();
   const runs = runsOf(items, groups.by);
@@ -83,7 +86,7 @@ export function GroupedGrid({
             <Heading id={id} by={groups.by} value={run.value} count={count} />
             <ul className="thumb-grid" aria-labelledby={id}>
               {run.items.map((product) => (
-                <ThumbnailCard key={product.id} product={product} to={link(product)} />
+                <ThumbnailCard key={product.id} product={product} to={link(product)} channelName={channelName?.(product) ?? null} />
               ))}
             </ul>
           </section>

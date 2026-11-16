@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { api, socket } from '../../api';
+import type { ProductItem } from '../../api/types';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -16,6 +17,8 @@ import { Select } from '../../components/Select';
 import { ThumbnailCard } from '../../components/ThumbnailCard';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
+import { localized } from '../product-catalog/catalogSearch';
+import { useChannelLookup } from '../product-catalog/useCatalog';
 import { FilterBar } from './FilterBar';
 import {
   activeFilterCount,
@@ -71,7 +74,13 @@ function Skeleton() {
  * says that instead; it never shows a sample image.
  */
 export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly services?: GalleryServices }) {
-  const { t, formatNumber } = useI18n();
+  const { t, formatNumber, language } = useI18n();
+  const describe = useChannelLookup(services.api);
+  // The short name of a channel from the product catalog; none while it loads or when it does not describe it.
+  const channelName = (product: ProductItem): string | null => {
+    const channel = describe(product.satellite, product.channel);
+    return channel === null ? null : localized(channel.shortName, language);
+  };
   const [params, setParams] = useSearchParams();
   const [remembered, setRemembered] = useState(readOrganization);
   const view = useMemo(() => parseView(params, remembered), [params, remembered]);
@@ -218,13 +227,13 @@ export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly
                   {list.groups === undefined ? (
                     <ul className="thumb-grid" aria-label={t('gallery.listLabel')} aria-busy={gallery.refreshing}>
                       {list.items.map((product) => (
-                        <ThumbnailCard key={product.id} product={product} to={link(product)} />
+                        <ThumbnailCard key={product.id} product={product} to={link(product)} channelName={channelName(product)} />
                       ))}
                     </ul>
                   ) : (
                     <>
                       {list.groups.truncated && <p className="field-help">{t('gallery.group.more')}</p>}
-                      <GroupedGrid items={list.items} groups={list.groups} link={link} busy={gallery.refreshing} />
+                      <GroupedGrid items={list.items} groups={list.groups} link={link} busy={gallery.refreshing} channelName={channelName} />
                     </>
                   )}
                   <Pager page={Math.min(page, pageCount)} pageCount={pageCount} onPage={go} />

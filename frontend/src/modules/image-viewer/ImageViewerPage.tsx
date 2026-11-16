@@ -25,6 +25,7 @@ import { PageHeader } from '../../layout/PageHeader';
 import { ListingNavigation, type NavigationFocus, type NeighborsState } from './ListingNavigation';
 import { galleryParams } from '../image-gallery/galleryView';
 import { listingParams, viewerSearch } from './listing';
+import { type ChannelLookup, useChannelLookup } from '../product-catalog/useCatalog';
 import { ProductInfoPanel } from './ProductInfoPanel';
 
 /** Where the gallery is. */
@@ -32,7 +33,7 @@ export const GALLERY_PATH = '/image-gallery';
 
 /** What the viewer needs from the application. */
 export interface ViewerServices {
-  readonly api: Pick<ApiClient, 'getProduct' | 'getProductNeighbors' | 'getTilesManifest'>;
+  readonly api: Pick<ApiClient, 'getProduct' | 'getProductNeighbors' | 'getTilesManifest'> & Partial<Pick<ApiClient, 'getCatalog'>>;
   /** Replaces `fetch` for the image (tests). */
   readonly fetcher?: typeof fetch | undefined;
   /** Replaces the wait before a rendition that is not ready is asked for again (tests). */
@@ -110,9 +111,11 @@ interface ProductProps {
   readonly go: (which: 'previous' | 'next') => void;
   readonly focus: NavigationFocus;
   readonly onFocused: () => void;
+  /** The description of a channel from the product catalog, when it has one. */
+  readonly channelOf: ChannelLookup;
 }
 
-function Product({ id, back, services, view, neighbors, go, focus, onFocused }: ProductProps) {
+function Product({ id, back, services, view, neighbors, go, focus, onFocused, channelOf }: ProductProps) {
   const { t, formatDateTime } = useI18n();
   const load = useCallback((signal: AbortSignal) => services.api.getProduct(id, { signal }), [services.api, id]);
   const request = useRequest(load);
@@ -203,7 +206,7 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused }: 
         )}
       </div>
       <aside className="viewer-side" aria-label={t('viewer.info.title')}>
-        <ProductInfoPanel product={product} shown={loaded} />
+        <ProductInfoPanel product={product} shown={loaded} channel={channelOf(product.satellite, product.channel)} />
       </aside>
     </div>
   );
@@ -226,6 +229,7 @@ export function ImageViewerPage({ services = APPLICATION_SERVICES }: { readonly 
   const view = useViewTransform();
   const listing = useMemo(() => listingParams(params).toString(), [params]);
   const neighbors = useNeighbors(services, valid ? id : null, listing);
+  const channelOf = useChannelLookup(services.api);
   // The button used to move, and the product it was used on: the focus goes to it in the next product's viewer.
   const [focus, setFocus] = useState<{ readonly which: 'previous' | 'next'; readonly from: string } | null>(null);
   const onFocused = useCallback(() => {
@@ -254,7 +258,7 @@ export function ImageViewerPage({ services = APPLICATION_SERVICES }: { readonly 
     <>
       {header}
       {valid ? (
-        <Product key={id} id={id} back={back} services={services} view={view} neighbors={neighbors} go={go} focus={focus !== null && focus.from !== id ? focus.which : null} onFocused={onFocused} />
+        <Product key={id} id={id} back={back} services={services} view={view} neighbors={neighbors} go={go} focus={focus !== null && focus.from !== id ? focus.which : null} onFocused={onFocused} channelOf={channelOf} />
       ) : (
         <NotFound back={back} />
       )}

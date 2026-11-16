@@ -149,6 +149,7 @@ struct Inner {
     sdr: Option<SdrServices>,
     storage: Option<crate::storage::StorageServices>,
     images: Option<crate::products::ImageServices>,
+    catalogs: Arc<swr_image::CatalogSet>,
     constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
 }
 
@@ -195,6 +196,7 @@ impl ApiContext {
                 sdr: None,
                 storage: None,
                 images: None,
+                catalogs: Arc::new(swr_image::CatalogSet::new()),
                 constellation: None,
             }),
         }
@@ -364,6 +366,17 @@ impl ApiContext {
         self.rebuild(|inner| {
             inner.images = Some(crate::products::ImageServices { index, database });
         })
+    }
+
+    /// The same with the product catalogs of the plugins (task 218). Without them the catalog
+    /// resource lists every value undescribed.
+    #[must_use]
+    pub fn with_catalogs(self, catalogs: Arc<swr_image::CatalogSet>) -> Self {
+        self.rebuild(|inner| inner.catalogs = catalogs)
+    }
+
+    pub(crate) fn catalogs(&self) -> &swr_image::CatalogSet {
+        &self.inner.catalogs
     }
 
     pub(crate) fn images(&self) -> Option<&crate::products::ImageServices> {

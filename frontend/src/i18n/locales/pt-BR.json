@@ -51,6 +51,7 @@
     "pipelineManager": "Pipeline Manager",
     "imageGallery": "Image Gallery",
     "imageViewer": "Image Viewer",
+    "productCatalog": "Product Catalog",
     "imageEnhancement": "Image Enhancement",
     "systemMonitor": "System Monitor",
     "logs": "Logs",
@@ -1494,6 +1495,47 @@
       "applied": "Aplicando a alteração...",
       "clipTitle": "Reduza o ganho",
       "clipText": "O espectro está próximo do fundo de escala, então o receptor pode estar sobrecarregado. Reduza o ganho até que o sinal mais forte fique abaixo de {threshold} dBFS."
+    }
+  },
+  "productCatalog": {
+    "intro": "O que é cada produto e cada canal que a estação pode receber, por satélite. As descrições vêm do plugin de recepção, com fonte e data; as contagens e horários vêm das imagens armazenadas.",
+    "satellite": "Satélite",
+    "search": "Buscar",
+    "searchHint": "Nome, número ou palavra-chave, por exemplo 13, fogo, vapor",
+    "kinds": "Tipos de produto",
+    "channels": "Canais",
+    "count": "Imagens armazenadas",
+    "latest": "Última imagem (UTC)",
+    "openInGallery": "Abrir na galeria",
+    "details": "Todos os detalhes",
+    "notInTransmission": "Fora desta transmissão",
+    "notDescribed": "Sem descrição: o índice tem este valor, mas nenhum catálogo o descreve.",
+    "channelRaw": "Canal {id}",
+    "kindRaw": "Tipo de produto {id}",
+    "repeat": "Repetição nominal",
+    "repeatMinutes": "{minutes} min",
+    "repeatVariable": "contínuo ou variável",
+    "virtualChannels": "Canais virtuais",
+    "noneReceived": "Nenhum produto deste satélite foi recebido ainda; as contagens são zero.",
+    "noResultsTitle": "Nada encontrado",
+    "noResultsText": "Nenhum canal ou tipo de produto corresponde a \"{query}\".",
+    "noSatellitesTitle": "Nenhum satélite",
+    "noSatellitesText": "A estação não tem perfil de satélite carregado, então não há o que descrever.",
+    "aboutChannel": "Sobre este canal",
+    "category": {
+      "visible": "Visível",
+      "nearInfrared": "Infravermelho próximo",
+      "infrared": "Infravermelho",
+      "waterVapor": "Vapor d'água"
+    },
+    "info": {
+      "name": "Canal",
+      "wavelength": "Comprimento de onda",
+      "shows": "O que mostra",
+      "uses": "Para que serve",
+      "transmissions": "Transmitido por",
+      "source": "Fonte",
+      "verified": "Verificado em"
     }
   }
 }

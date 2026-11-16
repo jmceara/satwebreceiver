@@ -932,6 +932,37 @@ fn the_time_of_day_range_is_in_utc_and_inclusive_of_its_last_minute() {
 }
 
 #[test]
+fn the_counts_group_by_satellite_product_type_and_channel_with_the_latest_time() {
+    let station = station();
+    populate(&station);
+    let found = runtime().block_on(index::counts(&station.database)).unwrap();
+    let at = |minute: u64| Some(UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60));
+    let rows = found
+        .iter()
+        .map(|c| {
+            (
+                c.satellite.clone().unwrap(),
+                c.product_type.clone().unwrap(),
+                c.channel.clone().unwrap(),
+                c.count,
+                c.latest,
+            )
+        })
+        .collect::<Vec<_>>();
+    let row = |s: &str, t: &str, c: &str, n: u64, m: u64| (s.to_owned(), t.to_owned(), c.to_owned(), n, at(m));
+    assert_eq!(
+        rows,
+        vec![
+            row("goes-18", "image-abi", "C02", 1, 0),
+            row("goes-19", "image-abi", "C02", 1, 10),
+            row("goes-19", "image-abi", "C13", 2, 40),
+            row("goes-19", "image-other", "C13", 1, 30),
+        ]
+    );
+    station.stop();
+}
+
+#[test]
 fn the_facets_count_each_value_under_the_other_filters() {
     let station = station();
     populate(&station);

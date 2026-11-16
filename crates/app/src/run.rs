@@ -486,7 +486,20 @@ fn start(
             return ExitStatus::Startup;
         }
     };
-    let services = services(paths, plan, platform, configuration);
+    // The product catalogs of the plugins (task 218): a shipped file that does not parse is a
+    // defect of the build, so the application does not start.
+    let catalogs = match crate::plugins::catalogs() {
+        Ok(catalogs) => Arc::new(catalogs),
+        Err(reasons) => {
+            swr_logging::system!(
+                error,
+                reasons = reasons.join("; ").as_str(),
+                "a product catalog is not valid"
+            );
+            return ExitStatus::Startup;
+        }
+    };
+    let services = services(paths, plan, platform, configuration, catalogs);
     let status = runtime.block_on(supervise(services));
     runtime.shutdown_timeout(RUNTIME_GRACE);
     status
@@ -562,6 +575,7 @@ fn services(
     plan: ListenPlan,
     platform: Platform,
     configuration: &Arc<ConfigManager>,
+    catalogs: Arc<swr_image::CatalogSet>,
 ) -> Vec<Box<dyn Service>> {
     let now = SystemTime::now();
     let status = SystemStatus::new(plan.initial_state(), now);
@@ -727,6 +741,7 @@ fn services(
                 constellation,
                 storage,
                 images: image_resources,
+                catalogs,
             },
         ),
     ]);
@@ -855,6 +870,8 @@ fn product_store(
 
 /// The services of the reception side the Web API reads.
 struct ApiResources {
+    /// The product catalogs of the plugins (task 218).
+    catalogs: Arc<swr_image::CatalogSet>,
     /// The image index and the database its queries read (task 088).
     images: Option<(swr_image::ImageIndex, swr_storage::db::Database)>,
     /// The IQ recordings (task 064).
@@ -1005,6 +1022,7 @@ fn api_server(
     // the restart resource answers `unsupported` and the interface says so.
     .with_config(ConfigServices::new(Arc::clone(configuration), None))
     .with_satellites(resources.satellites)
+    .with_catalogs(resources.catalogs)
     .with_plugins(resources.plugins)
     .with_pipelines(resources.instances)
     .with_sdr(swr_api::SdrServices::new(resources.devices))

@@ -1019,3 +1019,63 @@ async fn the_neighbors_follow_the_filters_the_time_of_day_and_the_grouping() {
     }
     station.stop();
 }
+
+#[tokio::test]
+async fn the_catalog_describes_what_it_knows_counts_what_the_index_holds_and_lists_the_rest_raw() {
+    use swr_satellite::{Catalog, SatelliteManager};
+    let station = station();
+    // Channels `13` and `2` are described by the catalog of the plugin; `C13` and `C99` are not.
+    station.offer(image("a.png", 0, "goes-19", "13", "Full Disk", "complete"));
+    station.offer(image("b.png", 50, "goes-19", "13", "Full Disk", "complete"));
+    station.offer(image("c.png", 5, "goes-19", "2", "Full Disk", "complete"));
+    station.offer(image("d.png", 9, "goes-19", "C99", "Full Disk", "complete"));
+    station.offer(image("e.png", 7, "mystery-1", "13", "Full Disk", "complete"));
+    wait("indexed", || station.index.status().indexed == 5);
+    let mut catalogs = swr_image::CatalogSet::new();
+    catalogs
+        .add(
+            "goes-hrit",
+            include_str!("../../swr-plugin-goes-hrit/catalog/goes-r-hrit.json"),
+        )
+        .unwrap();
+    let app = router(
+        context()
+            .with_images(station.index.clone(), station.database.clone())
+            .with_satellites(Arc::new(SatelliteManager::new(Catalog::builtin())))
+            .with_catalogs(Arc::new(catalogs)),
+    );
+    let (status, body) = get(&app, "/api/v1/catalog").await;
+    assert_eq!(status, StatusCode::OK);
+    let satellites = body["satellites"].as_array().unwrap();
+    let find = |id: &str| satellites.iter().find(|s| s["id"] == id).unwrap();
+    let goes19 = find("goes-19");
+    assert_eq!(goes19["activeTransmission"], "hrit");
+    let channels = goes19["channels"].as_array().unwrap();
+    let channel = |id: &str| channels.iter().find(|c| c["id"] == id).unwrap();
+    let c13 = channel("13");
+    assert_eq!((c13["described"].as_bool(), c13["count"].as_u64()), (Some(true), Some(2)));
+    assert_eq!(c13["latest"], "2023-11-14T23:03:20.000Z");
+    assert_eq!(c13["carriedByActiveTransmission"], true);
+    assert_eq!(c13["wavelengthMicrometers"], 10.35);
+    assert_eq!(c13["shortName"]["pt-BR"], "Janela do infravermelho limpa");
+    // A described channel with no product is listed with zero and no time.
+    let c7 = channel("7");
+    assert_eq!((c7["count"].as_u64(), &c7["latest"]), (Some(0), &Value::Null));
+    // A described channel the transmission does not carry says so.
+    assert_eq!(channel("1")["carriedByActiveTransmission"], false);
+    // A value of the index absent from the catalog: raw id, not described.
+    let raw = channel("C99");
+    assert_eq!((raw["described"].as_bool(), raw["count"].as_u64()), (Some(false), Some(1)));
+    assert!(raw.get("shortName").is_none());
+    let kind = goes19["productKinds"].as_array().unwrap().iter().find(|k| k["id"] == "image-abi").unwrap();
+    assert_eq!((kind["described"].as_bool(), kind["count"].as_u64()), (Some(true), Some(4)));
+    assert_eq!(kind["nominalRepeatMinutes"], 30);
+    // A satellite with no profile: its products are listed, none described.
+    let mystery = find("mystery-1");
+    assert_eq!(mystery["channels"][0]["described"], false);
+    assert_eq!(mystery["productKinds"][0]["count"], 1);
+    // Without the satellite manager the resource is not implemented.
+    let bare = router(context().with_images(station.index.clone(), station.database.clone()));
+    assert_eq!(get(&bare, "/api/v1/catalog").await.0, StatusCode::NOT_IMPLEMENTED);
+    station.stop();
+}

@@ -21,6 +21,7 @@ import {
   isPlatformReport,
   isPluginDetail,
   isPluginList,
+  isProductCatalog,
   isProductDetail,
   isProductFacets,
   isProductList,
@@ -57,6 +58,7 @@ import type {
   PluginDetail,
   PluginList,
   ProductDetail,
+  ProductCatalog,
   ProductFacets,
   ProductFilters,
   ProductList,
@@ -182,6 +184,11 @@ export interface ApiClient {
     filters: ProductFilters & { readonly media?: 'image' | 'other' },
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<ProductFacets>;
+  /**
+   * `GET /api/v1/catalog`: per satellite, the product kinds and channels with their descriptions, the
+   * number of indexed products and the latest product time (task 218).
+   */
+  getCatalog: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<ProductCatalog>;
   /** `GET /api/v1/products/{id}`: one product, or `image.product_not_found` (404). */
   getProduct: (
     id: string,
@@ -394,6 +401,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const query = productQueryParams(filters).toString();
       return request(`/api/v1/products/facets${query === '' ? '' : `?${query}`}`, isProductFacets, requestOptions);
     },
+    getCatalog: (requestOptions) => request('/api/v1/catalog', isProductCatalog, requestOptions),
     getProduct: (id, requestOptions) =>
       request(`/api/v1/products/${encodeURIComponent(id)}`, isProductDetail, requestOptions),
     getProductNeighbors: (id, listing, requestOptions) => {

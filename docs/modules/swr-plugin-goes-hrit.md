@@ -939,6 +939,28 @@ cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored -
 **Not verified:** a Raspberry Pi (time and memory), live reception, GOES-16, a CONUS region, real images of a bit
 depth other than 8 (none on the broadcast; synthetic only), a channel value that is not a number on real data.
 
+## Product catalog
+
+Task 218. `catalog/goes-r-hrit.json` (format `swr-product-catalog/1`, the contract is in [swr-image.md](swr-image.md#product-catalog)) describes what
+this plugin produces; `pub const PRODUCT_CATALOG` exports it (`include_str!`; this crate does not depend on `swr-image`) and the composition root
+registers it. It is data, not code: each entry carries its `source` and `verifiedOn`.
+
+**Product kinds**: one per product type of the output formats (`emwin-text`, `emwin-graphic`, `emwin-unknown`, `text-nws`, `text-gts`,
+`text-admin`, `text-rendition`, `image-abi`, `image-nws`, `image-other`, `unhandled-dcs`, `unhandled-other`, `lrit-image`; the sidecar `product-record` is
+not a product). Virtual channels and the nominal repeat come from the virtual channel table of [goes-hrit.md](../protocols/goes-hrit.md): `image-abi`
+VC 1, 2, 7, 8, 9, 13, 14, 15, 16 and 17 with 30 minutes (the full-disk bands; the mesoscale scenes repeat every 15), `text-admin` VC 0 with 60,
+`emwin-text` VC 20 and 22, `emwin-graphic` VC 21, `image-nws` VC 24, `image-other` VC 25 and 60, `unhandled-dcs` VC 32; the others are left empty
+because the table does not assign them, and a continuous or variable product has `null`.
+
+**Channels**: the 16 ABI bands, `id` the band number as the image records carry it (`image.channel`, `"13"`). Wavelengths and nicknames were checked on
+2026-11-16 against the ABI band table (reproduced on en.wikipedia.org/wiki/Advanced_Baseline_Imager; the NOAA NESDIS ABI page gives the
+visible, near-infrared and infrared groups). Two starting values of the task differed and were corrected to the table: band 3 is 0.865 µm (not 0.86),
+band 11 is 8.5 µm (not 8.4); the others were written with their table precision (1.378, 1.61, 2.25, 3.90, 6.19, 6.95, 7.34, 9.61, 10.35). The
+bands in the HRIT broadcast (`transmissions` contains `hrit`) are 2, 7, 8, 9, 13, 14 and 15 (virtual channel table); every band is in `grb`. The
+texts in English and Brazilian Portuguese are the project's summaries of what each band shows and is used for; the primary NOAA CIRA quick
+guides could not be fetched in this session, so the `shows` and `uses` texts rest on the band table and the NESDIS page and should be re-read
+against the quick guides at the next review.
+
 ## Plugin and pipeline
 
 Task 168. `src/plugin.rs`: the plugin value `GoesHritPlugin` (registered in `crates/app/src/plugins.rs`), its

@@ -783,6 +783,73 @@ export interface Facet {
   readonly truncated: boolean;
 }
 
+/** A text in both languages of the interface (`swr-product-catalog/1`, task 218). */
+export interface LocalizedText {
+  readonly en: string;
+  readonly 'pt-BR': string;
+}
+
+/** A product kind of `GET /api/v1/catalog`; `described` is false when only the index knows the value. */
+export type CatalogKind =
+  | {
+      readonly described: true;
+      readonly id: string;
+      readonly name: LocalizedText;
+      readonly description: LocalizedText;
+      readonly virtualChannels: readonly number[];
+      readonly nominalRepeatMinutes: number | null;
+      readonly source: string;
+      readonly verifiedOn: string;
+      readonly count: number;
+      readonly latest: string | null;
+    }
+  | { readonly described: false; readonly id: string; readonly count: number; readonly latest: string | null };
+
+/** The description of one channel of an instrument, as the plugin documents it. */
+export interface ChannelDescription {
+  readonly instrument: string;
+  readonly number: number;
+  readonly wavelengthMicrometers: number;
+  readonly category: string;
+  readonly shortName: LocalizedText;
+  readonly shows: LocalizedText;
+  readonly uses: LocalizedText;
+  readonly transmissions: readonly string[];
+  readonly source: string;
+  readonly verifiedOn: string;
+}
+
+/** A channel of `GET /api/v1/catalog` with its counts. */
+export type CatalogChannel =
+  | ({
+      readonly described: true;
+      readonly id: string;
+      readonly count: number;
+      readonly latest: string | null;
+      readonly carriedByActiveTransmission: boolean;
+    } & ChannelDescription)
+  | {
+      readonly described: false;
+      readonly id: string;
+      readonly count: number;
+      readonly latest: string | null;
+      readonly carriedByActiveTransmission: false;
+    };
+
+/** One satellite of the catalog. */
+export interface CatalogSatellite {
+  readonly id: string;
+  readonly name: string;
+  readonly activeTransmission: string | null;
+  readonly productKinds: readonly CatalogKind[];
+  readonly channels: readonly CatalogChannel[];
+}
+
+/** `GET /api/v1/catalog` (task 218). */
+export interface ProductCatalog {
+  readonly satellites: readonly CatalogSatellite[];
+}
+
 /** `GET /api/v1/products/facets`: the values present in the index under the other filters (task 092). */
 export interface ProductFacets {
   readonly satellite: Facet;

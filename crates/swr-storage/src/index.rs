@@ -919,6 +919,59 @@ pub async fn facets(database: &Database, q: &IndexQuery) -> Result<Facets, DbErr
         .await
 }
 
+/// The number of indexed products of one satellite, product type and channel, and the latest
+/// product time among them (task 218). A `None` value is unknown.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProductCount {
+    /// The satellite.
+    pub satellite: Option<String>,
+    /// The product type.
+    pub product_type: Option<String>,
+    /// The channel.
+    pub channel: Option<String>,
+    /// How many products.
+    pub count: u64,
+    /// The latest product time.
+    pub latest: Option<SystemTime>,
+}
+
+/// Most rows [`counts`] returns.
+pub const MAX_COUNT_ROWS: usize = 5_000;
+
+/// The products per satellite, product type and channel with the latest product time, in one
+/// `GROUP BY` over the index (the index of the satellite and of the product type serve it), in a
+/// fixed order.
+///
+/// # Errors
+///
+/// The database error.
+pub async fn counts(database: &Database) -> Result<Vec<ProductCount>, DbError> {
+    database
+        .read(move |session| {
+            let rows = query(
+                session,
+                &format!(
+                    "SELECT i.satellite, i.product_type, i.channel, count(*), max(i.product_time)                      FROM product_index i GROUP BY i.satellite, i.product_type, i.channel                      ORDER BY i.satellite, i.product_type, i.channel{PAGE}"
+                ),
+                &page_params(u32::try_from(MAX_COUNT_ROWS).unwrap_or(u32::MAX), 0),
+            )?;
+            Ok(rows
+                .rows
+                .iter()
+                .filter_map(|row| {
+                    Some(ProductCount {
+                        satellite: row.first()?.as_str().map(str::to_owned),
+                        product_type: row.get(1)?.as_str().map(str::to_owned),
+                        channel: row.get(2)?.as_str().map(str::to_owned),
+                        count: count_of(row.get(3))?,
+                        latest: row.get(4).and_then(DbValue::as_i64).map(time_from_micros),
+                    })
+                })
+                .collect())
+        })
+        .await
+}
+
 /// A group of a grouped listing and how many products it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Group {

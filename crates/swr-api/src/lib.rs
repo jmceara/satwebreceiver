@@ -11,6 +11,7 @@
 
 mod access;
 mod assets;
+mod catalog;
 mod config;
 mod error;
 mod json;
@@ -33,6 +34,7 @@ mod ws;
 
 pub use access::{AccessPolicy, ListenPlan, UNAUTHENTICATED_REMOTE_REASON, client_allowed, plan};
 pub use assets::{Asset, AssetSource, EmbeddedAssets};
+pub use catalog::CATALOG_PATH;
 pub use config::{
     CONFIG_PATH, CONFIG_SCHEMA_PATH, CONFIG_SECTION_PATH, CONFIG_VALIDATE_PATH, ConfigServices,
     RestartControl, SYSTEM_RESTART_PATH, mask_secrets,

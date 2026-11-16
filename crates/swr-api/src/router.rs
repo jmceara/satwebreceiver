@@ -11,6 +11,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 
 use crate::assets;
+use crate::catalog;
 use crate::config;
 use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
@@ -97,6 +98,7 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         )
         .route(recordings::RECORDING_STOP_PATH, post(recordings::stop))
         .route(storage::STORAGE_STATUS_PATH, get(storage::status))
+        .route(catalog::CATALOG_PATH, get(catalog::list))
         .route(products::PRODUCTS_PATH, get(products::list))
         .route(products::PRODUCTS_STATUS_PATH, get(products::status))
         .route(products::PRODUCTS_FACETS_PATH, get(products::facets))

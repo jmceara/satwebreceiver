@@ -7,6 +7,7 @@
 //! arrival and removal, the cancellable re-indexing from the files ([`reindex`]) and the service
 //! that runs them ([`ImageIndex`]). The queries are [`swr_storage::index`].
 
+pub mod catalog;
 pub mod content;
 pub mod extract;
 mod manager;
@@ -47,6 +48,7 @@ pub const ERROR_CODES: &[&str] = &[
     "image.products_directory_incomplete",
 ];
 
+pub use catalog::{Catalog, CatalogSet};
 pub use content::{Content, ContentPlan, DISPLAY_SIDES, Variant};
 pub use manager::{Directories, ImageIndex, IndexEvent, IndexStatus, ReindexRefused};
 pub use rendition::{

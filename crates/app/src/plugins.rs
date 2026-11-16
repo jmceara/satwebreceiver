@@ -40,6 +40,27 @@ pub fn register_all(builder: &mut RegistryBuilder) {
     )));
 }
 
+/// The product catalogs of the registered plugins (task 218), keyed by plugin id. Adding a plugin
+/// with a catalog is one `add` here.
+///
+/// # Errors
+///
+/// Every reason a shipped catalog file is not valid.
+pub fn catalogs() -> Result<swr_image::CatalogSet, Vec<String>> {
+    let mut set = swr_image::CatalogSet::new();
+    set.add(
+        swr_plugin_goes_hrit::PLUGIN_ID,
+        swr_plugin_goes_hrit::PRODUCT_CATALOG,
+    )
+    .map_err(|reasons| {
+        reasons
+            .into_iter()
+            .map(|reason| format!("{}: {reason}", swr_plugin_goes_hrit::PLUGIN_ID))
+            .collect::<Vec<_>>()
+    })?;
+    Ok(set)
+}
+
 /// The satellites a protocol plugin serves: the built-in profiles that declare a transmission for
 /// `protocol`. The join between plugins and profiles is made here, by identifier; no plugin
 /// names a satellite.
@@ -154,6 +175,48 @@ mod tests {
         let issues = builder.register(&broken).expect_err("refused");
         assert_eq!(issues[0].code(), "plugin.invalid_pipeline");
         assert_ne!(issues[0].to_string(), "");
+    }
+
+    /// Every product type the plugin documents (`docs/modules/swr-plugin-goes-hrit.md`, output
+    /// formats), except the sidecar `product-record`.
+    const PRODUCT_TYPES: [&str; 13] = [
+        "emwin-text",
+        "emwin-graphic",
+        "emwin-unknown",
+        "text-nws",
+        "text-gts",
+        "text-admin",
+        "text-rendition",
+        "image-abi",
+        "image-nws",
+        "image-other",
+        "unhandled-dcs",
+        "unhandled-other",
+        "lrit-image",
+    ];
+
+    #[test]
+    fn the_shipped_catalog_parses_and_describes_every_product_type_and_band() {
+        let set = catalogs().expect("the shipped catalog is valid");
+        let catalog = set.get(swr_plugin_goes_hrit::PLUGIN_ID).expect("listed");
+        for id in PRODUCT_TYPES {
+            assert!(catalog.kind(id).is_some(), "product type {id}");
+        }
+        assert_eq!(catalog.product_kinds.len(), PRODUCT_TYPES.len());
+        // The 16 ABI bands, the image records carry the number as the channel.
+        for number in 1..=16 {
+            let channel = catalog.channel(&number.to_string()).expect("band");
+            assert_eq!(channel.number, number);
+        }
+        assert_eq!(catalog.channels.len(), 16);
+        // The bands the HRIT broadcast carries (docs/protocols/goes-hrit.md).
+        let hrit: Vec<u32> = catalog
+            .channels
+            .iter()
+            .filter(|c| c.transmissions.iter().any(|t| t == "hrit"))
+            .map(|c| c.number)
+            .collect();
+        assert_eq!(hrit, vec![2, 7, 8, 9, 13, 14, 15]);
     }
 
     #[test]

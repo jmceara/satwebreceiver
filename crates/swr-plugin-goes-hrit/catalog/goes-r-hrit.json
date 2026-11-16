@@ -1,0 +1,623 @@
+{
+  "format": "swr-product-catalog/1",
+  "schemaVersion": 1,
+  "productKinds": [
+    {
+      "id": "image-abi",
+      "name": {
+        "en": "ABI imagery",
+        "pt-BR": "Imagens do ABI"
+      },
+      "description": {
+        "en": "Images from the ABI instrument of a GOES-R satellite: full disk and mesoscale scenes, one image per channel and time. The repeat shown is the full-disk bands; the mesoscale scenes repeat every 15 minutes.",
+        "pt-BR": "Imagens do instrumento ABI de um satélite GOES-R: disco completo e cenas de mesoescala, uma imagem por canal e horário. A repetição indicada é a dos canais de disco completo; as cenas de mesoescala se repetem a cada 15 minutos."
+      },
+      "virtualChannels": [
+        1,
+        2,
+        7,
+        8,
+        9,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "nominalRepeatMinutes": 30,
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "image-nws",
+      "name": {
+        "en": "NWS charts and graphics",
+        "pt-BR": "Cartas e gráficos do NWS"
+      },
+      "description": {
+        "en": "Weather charts and graphics of the US National Weather Service, including the NHC maritime graphics, delivered as received (GIF).",
+        "pt-BR": "Cartas e gráficos meteorológicos do Serviço Meteorológico dos EUA, incluindo os gráficos marítimos do NHC, entregues como recebidos (GIF)."
+      },
+      "virtualChannels": [
+        24
+      ],
+      "nominalRepeatMinutes": null,
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "image-other",
+      "name": {
+        "en": "Other images (relays, Level 2+)",
+        "pt-BR": "Outras imagens (retransmissões, nível 2+)"
+      },
+      "description": {
+        "en": "Images of other origin carried by the broadcast, such as the Himawari relay and the Level 2+ products.",
+        "pt-BR": "Imagens de outra origem transmitidas pela difusão, como a retransmissão do Himawari e os produtos de nível 2+."
+      },
+      "virtualChannels": [
+        25,
+        60
+      ],
+      "nominalRepeatMinutes": null,
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "lrit-image",
+      "name": {
+        "en": "Image files as transmitted",
+        "pt-BR": "Arquivos de imagem como transmitidos"
+      },
+      "description": {
+        "en": "The LRIT image files forwarded unchanged, before decoding into pictures.",
+        "pt-BR": "Os arquivos de imagem LRIT repassados sem alteração, antes da decodificação em imagens."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": null,
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "emwin-text",
+      "name": {
+        "en": "EMWIN text",
+        "pt-BR": "Texto EMWIN"
+      },
+      "description": {
+        "en": "Text products of the Emergency Managers Weather Information Network: warnings, forecasts and observations.",
+        "pt-BR": "Produtos de texto da rede EMWIN: alertas, previsões e observações."
+      },
+      "virtualChannels": [
+        20,
+        22
+      ],
+      "nominalRepeatMinutes": null,
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "emwin-graphic",
+      "name": {
+        "en": "EMWIN graphics",
+        "pt-BR": "Gráficos EMWIN"
+      },
+      "description": {
+        "en": "Graphic products of EMWIN (GIF, PNG or JPEG).",
+        "pt-BR": "Produtos gráficos do EMWIN (GIF, PNG ou JPEG)."
+      },
+      "virtualChannels": [
+        21
+      ],
+      "nominalRepeatMinutes": null,
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "emwin-unknown",
+      "name": {
+        "en": "EMWIN, other content",
+        "pt-BR": "EMWIN, outro conteúdo"
+      },
+      "description": {
+        "en": "EMWIN entries whose content is neither text nor a known graphic, kept as received.",
+        "pt-BR": "Entradas do EMWIN cujo conteúdo não é texto nem gráfico conhecido, guardadas como recebidas."
+      },
+      "virtualChannels": [
+        20,
+        21,
+        22
+      ],
+      "nominalRepeatMinutes": null,
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "text-nws",
+      "name": {
+        "en": "NWS text",
+        "pt-BR": "Texto do NWS"
+      },
+      "description": {
+        "en": "Text products of the National Weather Service.",
+        "pt-BR": "Produtos de texto do Serviço Meteorológico dos EUA."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": null,
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "text-gts",
+      "name": {
+        "en": "GTS messages",
+        "pt-BR": "Mensagens do GTS"
+      },
+      "description": {
+        "en": "Messages of the Global Telecommunication System of the World Meteorological Organization.",
+        "pt-BR": "Mensagens do Sistema Global de Telecomunicações da Organização Meteorológica Mundial."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": null,
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "text-admin",
+      "name": {
+        "en": "Administrative messages",
+        "pt-BR": "Mensagens administrativas"
+      },
+      "description": {
+        "en": "Messages of the broadcast operator about the service itself.",
+        "pt-BR": "Mensagens do operador da difusão sobre o próprio serviço."
+      },
+      "virtualChannels": [
+        0
+      ],
+      "nominalRepeatMinutes": 60,
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "text-rendition",
+      "name": {
+        "en": "Text, readable copy",
+        "pt-BR": "Texto, cópia legível"
+      },
+      "description": {
+        "en": "The plain-text copy of a received message, made for reading in the browser.",
+        "pt-BR": "A cópia em texto simples de uma mensagem recebida, feita para leitura no navegador."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": null,
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "unhandled-dcs",
+      "name": {
+        "en": "Data Collection System",
+        "pt-BR": "Sistema de Coleta de Dados"
+      },
+      "description": {
+        "en": "Data Collection System (DCS) files, stored as received and not decoded.",
+        "pt-BR": "Arquivos do Sistema de Coleta de Dados (DCS), guardados como recebidos e sem decodificação."
+      },
+      "virtualChannels": [
+        32
+      ],
+      "nominalRepeatMinutes": null,
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "unhandled-other",
+      "name": {
+        "en": "Other files, not decoded",
+        "pt-BR": "Outros arquivos, sem decodificação"
+      },
+      "description": {
+        "en": "Files of a kind the station does not decode yet, stored as received.",
+        "pt-BR": "Arquivos de um tipo que a estação ainda não decodifica, guardados como recebidos."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": null,
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    }
+  ],
+  "channels": [
+    {
+      "id": "1",
+      "instrument": "abi",
+      "number": 1,
+      "wavelengthMicrometers": 0.47,
+      "category": "visible",
+      "shortName": {
+        "en": "Blue",
+        "pt-BR": "Azul"
+      },
+      "shows": {
+        "en": "Aerosols, smoke and haze in daylight",
+        "pt-BR": "Aerossóis, fumaça e névoa seca de dia"
+      },
+      "uses": {
+        "en": "Detection of aerosols and smoke over land and water; daytime only.",
+        "pt-BR": "Detecção de aerossóis e fumaça sobre terra e água; somente de dia."
+      },
+      "transmissions": [
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "2",
+      "instrument": "abi",
+      "number": 2,
+      "wavelengthMicrometers": 0.64,
+      "category": "visible",
+      "shortName": {
+        "en": "Red",
+        "pt-BR": "Vermelho"
+      },
+      "shows": {
+        "en": "Clouds in daylight at the highest resolution: fog, storms",
+        "pt-BR": "Nuvens de dia na maior resolução: nevoeiro, tempestades"
+      },
+      "uses": {
+        "en": "Cloud observation, fog and storm structure; the sharpest channel; daytime only.",
+        "pt-BR": "Observação de nuvens, nevoeiro e estrutura de tempestades; o canal mais nítido; somente de dia."
+      },
+      "transmissions": [
+        "hrit",
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "3",
+      "instrument": "abi",
+      "number": 3,
+      "wavelengthMicrometers": 0.865,
+      "category": "near-infrared",
+      "shortName": {
+        "en": "Veggie",
+        "pt-BR": "Vegetação"
+      },
+      "shows": {
+        "en": "Vegetation, burn scars, land and water contrast",
+        "pt-BR": "Vegetação, cicatrizes de queimadas, contraste entre terra e água"
+      },
+      "uses": {
+        "en": "Vegetation monitoring and burn-scar detection; daytime only.",
+        "pt-BR": "Monitoramento da vegetação e detecção de áreas queimadas; somente de dia."
+      },
+      "transmissions": [
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "4",
+      "instrument": "abi",
+      "number": 4,
+      "wavelengthMicrometers": 1.378,
+      "category": "near-infrared",
+      "shortName": {
+        "en": "Cirrus",
+        "pt-BR": "Cirros"
+      },
+      "shows": {
+        "en": "Thin cirrus clouds",
+        "pt-BR": "Nuvens cirros finas"
+      },
+      "uses": {
+        "en": "Detection of thin cirrus that other channels miss; daytime only.",
+        "pt-BR": "Detecção de cirros finos que outros canais não mostram; somente de dia."
+      },
+      "transmissions": [
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "5",
+      "instrument": "abi",
+      "number": 5,
+      "wavelengthMicrometers": 1.61,
+      "category": "near-infrared",
+      "shortName": {
+        "en": "Snow/Ice",
+        "pt-BR": "Neve/Gelo"
+      },
+      "shows": {
+        "en": "Snow and ice against cloud, cloud phase",
+        "pt-BR": "Neve e gelo em contraste com nuvens, fase da nuvem"
+      },
+      "uses": {
+        "en": "Discrimination of snow and ice from cloud, and of cloud phase; daytime only.",
+        "pt-BR": "Distinção entre neve, gelo e nuvem e da fase da nuvem; somente de dia."
+      },
+      "transmissions": [
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "6",
+      "instrument": "abi",
+      "number": 6,
+      "wavelengthMicrometers": 2.25,
+      "category": "near-infrared",
+      "shortName": {
+        "en": "Cloud Particle Size",
+        "pt-BR": "Tamanho de partículas de nuvem"
+      },
+      "shows": {
+        "en": "Cloud particle size, snow and cloud phase",
+        "pt-BR": "Tamanho das partículas das nuvens, neve e fase da nuvem"
+      },
+      "uses": {
+        "en": "Estimation of cloud particle size and phase; daytime only.",
+        "pt-BR": "Estimativa do tamanho das partículas e da fase das nuvens; somente de dia."
+      },
+      "transmissions": [
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "7",
+      "instrument": "abi",
+      "number": 7,
+      "wavelengthMicrometers": 3.9,
+      "category": "infrared",
+      "shortName": {
+        "en": "Shortwave Window",
+        "pt-BR": "Janela de onda curta"
+      },
+      "shows": {
+        "en": "Fires and hot spots; fog and low cloud at night",
+        "pt-BR": "Incêndios e pontos quentes; nevoeiro e nuvens baixas à noite"
+      },
+      "uses": {
+        "en": "Fire and volcanic hot-spot detection, fog and stratus at night.",
+        "pt-BR": "Detecção de incêndios (fogo) e pontos quentes vulcânicos, nevoeiro e estratos à noite."
+      },
+      "transmissions": [
+        "hrit",
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "8",
+      "instrument": "abi",
+      "number": 8,
+      "wavelengthMicrometers": 6.19,
+      "category": "water-vapor",
+      "shortName": {
+        "en": "Upper-Level Water Vapor",
+        "pt-BR": "Vapor d'água em altos níveis"
+      },
+      "shows": {
+        "en": "Water vapor in the upper troposphere: jet streams",
+        "pt-BR": "Vapor d'água na alta troposfera: correntes de jato"
+      },
+      "uses": {
+        "en": "Upper-level moisture, jet streams and upper-air features, day and night.",
+        "pt-BR": "Umidade em altos níveis, correntes de jato e feições da alta atmosfera, de dia e de noite."
+      },
+      "transmissions": [
+        "hrit",
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "9",
+      "instrument": "abi",
+      "number": 9,
+      "wavelengthMicrometers": 6.95,
+      "category": "water-vapor",
+      "shortName": {
+        "en": "Mid-Level Water Vapor",
+        "pt-BR": "Vapor d'água em médios níveis"
+      },
+      "shows": {
+        "en": "Water vapor in the middle troposphere",
+        "pt-BR": "Vapor d'água na média troposfera"
+      },
+      "uses": {
+        "en": "Mid-level moisture and its motion, day and night.",
+        "pt-BR": "Umidade em médios níveis e seu movimento, de dia e de noite."
+      },
+      "transmissions": [
+        "hrit",
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "10",
+      "instrument": "abi",
+      "number": 10,
+      "wavelengthMicrometers": 7.34,
+      "category": "water-vapor",
+      "shortName": {
+        "en": "Lower-Level Water Vapor",
+        "pt-BR": "Vapor d'água em baixos níveis"
+      },
+      "shows": {
+        "en": "Water vapor in the lower troposphere",
+        "pt-BR": "Vapor d'água na baixa troposfera"
+      },
+      "uses": {
+        "en": "Lower-level moisture, day and night.",
+        "pt-BR": "Umidade em baixos níveis, de dia e de noite."
+      },
+      "transmissions": [
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "11",
+      "instrument": "abi",
+      "number": 11,
+      "wavelengthMicrometers": 8.5,
+      "category": "infrared",
+      "shortName": {
+        "en": "Cloud-Top Phase",
+        "pt-BR": "Fase do topo das nuvens"
+      },
+      "shows": {
+        "en": "Cloud-top phase: ice or water",
+        "pt-BR": "Fase do topo das nuvens: gelo ou água"
+      },
+      "uses": {
+        "en": "Distinguishing ice from water at cloud tops, day and night.",
+        "pt-BR": "Distinção entre gelo e água no topo das nuvens, de dia e de noite."
+      },
+      "transmissions": [
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "12",
+      "instrument": "abi",
+      "number": 12,
+      "wavelengthMicrometers": 9.61,
+      "category": "infrared",
+      "shortName": {
+        "en": "Ozone",
+        "pt-BR": "Ozônio"
+      },
+      "shows": {
+        "en": "Total column ozone",
+        "pt-BR": "Ozônio total na coluna atmosférica"
+      },
+      "uses": {
+        "en": "Total ozone and upper-level dynamics, day and night.",
+        "pt-BR": "Ozônio total e dinâmica em altos níveis, de dia e de noite."
+      },
+      "transmissions": [
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "13",
+      "instrument": "abi",
+      "number": 13,
+      "wavelengthMicrometers": 10.35,
+      "category": "infrared",
+      "shortName": {
+        "en": "Clean Longwave IR Window",
+        "pt-BR": "Janela do infravermelho limpa"
+      },
+      "shows": {
+        "en": "Clouds day and night, cloud-top temperature, storms",
+        "pt-BR": "Nuvens de dia e de noite, temperatura do topo das nuvens, tempestades"
+      },
+      "uses": {
+        "en": "The reference infrared channel for clouds and storms: cloud-top temperature, day and night.",
+        "pt-BR": "O canal infravermelho de referência para nuvens e tempestades: temperatura do topo das nuvens, de dia e de noite."
+      },
+      "transmissions": [
+        "hrit",
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "14",
+      "instrument": "abi",
+      "number": 14,
+      "wavelengthMicrometers": 11.2,
+      "category": "infrared",
+      "shortName": {
+        "en": "Longwave IR Window",
+        "pt-BR": "Janela do infravermelho de onda longa"
+      },
+      "shows": {
+        "en": "Clouds day and night, surface temperature",
+        "pt-BR": "Nuvens de dia e de noite, temperatura da superfície"
+      },
+      "uses": {
+        "en": "Cloud observation and surface temperature, day and night.",
+        "pt-BR": "Observação de nuvens e temperatura da superfície, de dia e de noite."
+      },
+      "transmissions": [
+        "hrit",
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "15",
+      "instrument": "abi",
+      "number": 15,
+      "wavelengthMicrometers": 12.3,
+      "category": "infrared",
+      "shortName": {
+        "en": "Dirty Longwave IR Window",
+        "pt-BR": "Janela do infravermelho suja"
+      },
+      "shows": {
+        "en": "Low-level moisture, volcanic ash, dust",
+        "pt-BR": "Umidade em baixos níveis, cinzas vulcânicas, poeira"
+      },
+      "uses": {
+        "en": "Low-level moisture, volcanic ash and dust, day and night.",
+        "pt-BR": "Umidade em baixos níveis, cinzas vulcânicas e poeira, de dia e de noite."
+      },
+      "transmissions": [
+        "hrit",
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    },
+    {
+      "id": "16",
+      "instrument": "abi",
+      "number": 16,
+      "wavelengthMicrometers": 13.3,
+      "category": "infrared",
+      "shortName": {
+        "en": "CO2 Longwave IR",
+        "pt-BR": "Infravermelho de CO2"
+      },
+      "shows": {
+        "en": "Cloud-top height, air-mass temperature",
+        "pt-BR": "Altura do topo das nuvens, temperatura das massas de ar"
+      },
+      "uses": {
+        "en": "Cloud-top height and air temperature, day and night.",
+        "pt-BR": "Altura do topo das nuvens e temperatura do ar, de dia e de noite."
+      },
+      "transmissions": [
+        "grb"
+      ],
+      "source": "ABI band table (central wavelengths, nicknames) cross-checked on en.wikipedia.org/wiki/Advanced_Baseline_Imager, which reproduces the NOAA/NASA ABI band table; band groups (visible, near-infrared, infrared) from NOAA NESDIS, ABI page (nesdis.noaa.gov, advanced-baseline-imager-abi); HRIT carriage from docs/protocols/goes-hrit.md, virtual channel table (S3, updated 03/11/2026)",
+      "verifiedOn": "2026-11-16"
+    }
+  ]
+}

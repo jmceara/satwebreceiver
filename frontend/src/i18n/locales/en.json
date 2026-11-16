@@ -51,6 +51,7 @@
     "pipelineManager": "Pipeline Manager",
     "imageGallery": "Image Gallery",
     "imageViewer": "Image Viewer",
+    "productCatalog": "Product Catalog",
     "imageEnhancement": "Image Enhancement",
     "systemMonitor": "System Monitor",
     "logs": "Logs",
@@ -1494,6 +1495,47 @@
       "applied": "Applying the change...",
       "clipTitle": "Lower the gain",
       "clipText": "The spectrum is close to full scale, so the receiver may be overloaded. Lower the gain until the strongest signal stays below {threshold} dBFS."
+    }
+  },
+  "productCatalog": {
+    "intro": "What each product and channel the station can receive is, per satellite. Descriptions come from the receiving plugin, with their source and date; the counts and times come from the stored images.",
+    "satellite": "Satellite",
+    "search": "Search",
+    "searchHint": "Name, number or keyword, for example 13, fire, vapor",
+    "kinds": "Product kinds",
+    "channels": "Channels",
+    "count": "Images stored",
+    "latest": "Latest image (UTC)",
+    "openInGallery": "Open in gallery",
+    "details": "All details",
+    "notInTransmission": "Not in this transmission",
+    "notDescribed": "Not described: the index holds this value but no catalog describes it.",
+    "channelRaw": "Channel {id}",
+    "kindRaw": "Product type {id}",
+    "repeat": "Nominal repeat",
+    "repeatMinutes": "{minutes} min",
+    "repeatVariable": "continuous or variable",
+    "virtualChannels": "Virtual channels",
+    "noneReceived": "No product of this satellite has been received yet; the counts are zero.",
+    "noResultsTitle": "Nothing matches",
+    "noResultsText": "No channel or product kind matches \"{query}\".",
+    "noSatellitesTitle": "No satellites",
+    "noSatellitesText": "The station has no satellite profile loaded, so there is nothing to describe.",
+    "aboutChannel": "About this channel",
+    "category": {
+      "visible": "Visible",
+      "nearInfrared": "Near infrared",
+      "infrared": "Infrared",
+      "waterVapor": "Water vapor"
+    },
+    "info": {
+      "name": "Channel",
+      "wavelength": "Wavelength",
+      "shows": "What it shows",
+      "uses": "What it is used for",
+      "transmissions": "Carried by",
+      "source": "Source",
+      "verified": "Verified on"
     }
   }
 }

@@ -87,13 +87,15 @@ interface ThumbnailCardProps {
   readonly product: ProductItem;
   /** Where activating the card goes: the viewer, with the product identifier. */
   readonly to: To;
+  /** The short name of the channel from the product catalog (task 218), when it describes it. */
+  readonly channelName?: string | null | undefined;
 }
 
 /**
  * A product of the gallery: its thumbnail, satellite, channel, date and time in UTC (the zone is
  * written next to the time), product type and reception status. The whole card is one link.
  */
-export function ThumbnailCard({ product, to }: ThumbnailCardProps) {
+export function ThumbnailCard({ product, to, channelName = null }: ThumbnailCardProps) {
   const { t, formatDateTime } = useI18n();
   const unknown = t('gallery.unknown');
   const when = formatDateTime(new Date(product.time), 'utc');
@@ -106,6 +108,7 @@ export function ThumbnailCard({ product, to }: ThumbnailCardProps) {
             {product.satellite ?? unknown}
             <span className="thumb-sep"> · </span>
             {product.channel === null ? unknown : t('gallery.channel', { channel: product.channel })}
+            {channelName !== null && <span className="thumb-channel"> {channelName}</span>}
           </span>
           {product.region !== null && <span className="thumb-region">{product.region}</span>}
           <time className="thumb-time" dateTime={product.time}>

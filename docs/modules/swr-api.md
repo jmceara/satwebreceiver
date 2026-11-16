@@ -503,6 +503,19 @@ query parameters are refused with `400 image.invalid_query` and one `fields` ent
 | `POST /api/v1/products/reindex` | Starts a re-indexing from the files: `202` with the report; `409 image.reindex_running` |
 | `POST /api/v1/products/reindex/cancel` | `200` with the report; `409 image.reindex_not_running` |
 
+### Product catalog
+
+`GET /api/v1/catalog` (task 218; `501 api.not_implemented` without the satellite manager or the image index). Per satellite of the loaded profiles, what
+the plugins of its transmissions describe, joined to the counts of the index (`swr_storage::index::counts`):
+`{ satellites: [{ id, name, activeTransmission, productKinds: [...], channels: [...] }] }`. The **active transmission** is the first transmission of the
+profile. A **product kind** is `{ id, described, name, description, virtualChannels, nominalRepeatMinutes, source, verifiedOn, count, latest }`; a **channel** is
+`{ id, described, instrument, number, wavelengthMicrometers, category, shortName, shows, uses, transmissions, source, verifiedOn, count, latest,
+carriedByActiveTransmission }`. The texts are `{ "en", "pt-BR" }`; the interface picks the language. `count` is the number of indexed products and `latest` the UTC time of the latest
+(`null` for none). `carriedByActiveTransmission` is true when the channel's `transmissions` contains the active transmission id. A value present in the index and
+absent from the catalogs follows the described ones as `{ id, described: false, count, latest }` (a channel also `carriedByActiveTransmission: false`); a satellite
+present in the index with no profile is listed with every value undescribed. Without a catalog in the context every value is undescribed. Read-only, computed at each request;
+contract test `crates/swr-api/tests/products.rs`.
+
 ### `GET /api/v1/system/platform`
 
 Task 153. The platform detected at startup, the selected performance profile with the overrides in

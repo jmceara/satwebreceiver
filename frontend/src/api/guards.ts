@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type {
+  CatalogChannel,
+  CatalogKind,
+  LocalizedText,
+  ProductCatalog,
   ProductItem,
   ProductDetail,
   Facet,
@@ -661,6 +665,63 @@ function isFacet(value: unknown): value is Facet {
     typeof value['truncated'] === 'boolean' &&
     Array.isArray(value['values']) &&
     value['values'].every((entry) => isObject(entry) && isText(entry['value']) && isCount(entry['count']))
+  );
+}
+
+function isLocalized(value: unknown): value is LocalizedText {
+  return isObject(value) && isText(value['en']) && isText(value['pt-BR']);
+}
+
+function isCatalogKind(value: unknown): value is CatalogKind {
+  if (!isObject(value) || !isText(value['id']) || !isCount(value['count']) || !isTextOrNull(value['latest'])) return false;
+  if (value['described'] === false) return true;
+  return (
+    value['described'] === true &&
+    isLocalized(value['name']) &&
+    isLocalized(value['description']) &&
+    Array.isArray(value['virtualChannels']) &&
+    value['virtualChannels'].every(isCount) &&
+    (value['nominalRepeatMinutes'] === null || isCount(value['nominalRepeatMinutes'])) &&
+    isText(value['source']) &&
+    isText(value['verifiedOn'])
+  );
+}
+
+function isCatalogChannel(value: unknown): value is CatalogChannel {
+  if (!isObject(value) || !isText(value['id']) || !isCount(value['count']) || !isTextOrNull(value['latest'])) return false;
+  if (typeof value['carriedByActiveTransmission'] !== 'boolean') return false;
+  if (value['described'] === false) return true;
+  return (
+    value['described'] === true &&
+    isText(value['instrument']) &&
+    isCount(value['number']) &&
+    typeof value['wavelengthMicrometers'] === 'number' &&
+    isText(value['category']) &&
+    isLocalized(value['shortName']) &&
+    isLocalized(value['shows']) &&
+    isLocalized(value['uses']) &&
+    isTextList(value['transmissions']) &&
+    isText(value['source']) &&
+    isText(value['verifiedOn'])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/catalog`. */
+export function isProductCatalog(value: unknown): value is ProductCatalog {
+  return (
+    isObject(value) &&
+    Array.isArray(value['satellites']) &&
+    value['satellites'].every(
+      (s) =>
+        isObject(s) &&
+        isText(s['id']) &&
+        isText(s['name']) &&
+        isTextOrNull(s['activeTransmission']) &&
+        Array.isArray(s['productKinds']) &&
+        s['productKinds'].every(isCatalogKind) &&
+        Array.isArray(s['channels']) &&
+        s['channels'].every(isCatalogChannel),
+    )
   );
 }
 

@@ -30,7 +30,7 @@ Rows marked "later phase" are pinned now and added by the task named.
 | `libfuzzer-sys` | 0.4.13 | MIT OR Apache-2.0 OR NCSA | libFuzzer wrapper of the fuzz targets in `fuzz/` (task 025). Only in the `fuzz/` project, which is outside the workspace and built by `cargo fuzz` on the nightly toolchain; it never reaches a released binary | default |
 | `tower` | 0.5.3 | MIT | `ServiceExt::oneshot` to drive the router in the `swr-api` contract tests (dev-dependency only) | `util` |
 | `tower-http` | 0.7.1 | MIT | **Not adopted by task 024**: the request identifier, duration limit, header checks and security headers are 200 lines of middleware in `swr-api` and the body limit is axum's `DefaultBodyLimit`; the crate stays recorded for a later need (for example compression) | — |
-| `serde` | 1.0.229 | MIT OR Apache-2.0 | Serialization of the API bodies (`swr-api`) and of the configuration document (`swr-config`) | `derive` |
+| `serde` | 1.0.229 | MIT OR Apache-2.0 | Serialization of the API bodies (`swr-api`), of the configuration document (`swr-config`) and of the product catalog (`swr-image`, task 218) | `derive` |
 | `serde_json` | 1.0.154 | MIT OR Apache-2.0 | JSON configuration and API | — |
 | `tracing` | 0.1.44 | MIT | Structured logs and diagnostics | — |
 | `tracing-subscriber` | 0.3.23 | MIT | Log formatting and filtering | `env-filter`, `fmt`, `json`, `time` |

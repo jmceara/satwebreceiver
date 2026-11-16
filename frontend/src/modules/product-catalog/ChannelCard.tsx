@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { Link } from 'react-router';
+
+import type { CatalogChannel, CatalogKind } from '../../api/types';
+import { Badge } from '../../components/Badge';
+import { Card } from '../../components/Card';
+import { CardBody } from '../../components/CardBody';
+import { CardHeader } from '../../components/CardHeader';
+import { Value } from '../../components/Value';
+import { useI18n } from '../../i18n/useI18n';
+import { localized } from './catalogSearch';
+import { ChannelInfo, useCategoryLabel } from './ChannelInfo';
+
+const GALLERY_PATH = '/image-gallery';
+
+/** The gallery address for a satellite and a channel or a product type (the parameters of the gallery, task 092). */
+export function galleryLink(
+  satellite: string,
+  filter: { readonly channel: string } | { readonly type: string },
+): string {
+  const params = new URLSearchParams({ satellite, ...filter });
+  return `${GALLERY_PATH}?${params.toString()}`;
+}
+
+function Latest({ latest }: { readonly latest: string | null }) {
+  const { t, formatDateTime } = useI18n();
+  return (
+    <div className="catalog-fact">
+      <dt>{t('productCatalog.latest')}</dt>
+      <dd>
+        {latest === null ? (
+          <Value value={null} />
+        ) : (
+          <time className="value" dateTime={latest}>
+            {formatDateTime(new Date(latest), 'utc')}
+          </time>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function Count({ count }: { readonly count: number }) {
+  const { t, formatNumber } = useI18n();
+  return (
+    <div className="catalog-fact">
+      <dt>{t('productCatalog.count')}</dt>
+      <dd className="value">{formatNumber(count)}</dd>
+    </div>
+  );
+}
+
+/** One channel of a satellite: what it shows, how many images exist, when the last one arrived. */
+export function ChannelCard({ satellite, channel }: { readonly satellite: string; readonly channel: CatalogChannel }) {
+  const { t, language, formatNumber } = useI18n();
+  const category = useCategoryLabel();
+  const link = channel.count > 0 && (
+    <Link className="catalog-link" to={galleryLink(satellite, { channel: channel.id })}>
+      {t('productCatalog.openInGallery')}
+    </Link>
+  );
+  if (!channel.described) {
+    return (
+      <li className="catalog-item">
+        <Card>
+          <CardHeader
+            title={<span className="value">{t('productCatalog.channelRaw', { id: channel.id })}</span>}
+            subtitle={t('productCatalog.notDescribed')}
+            level={3}
+          />
+          <CardBody>
+            <dl className="catalog-facts">
+              <Count count={channel.count} />
+              <Latest latest={channel.latest} />
+            </dl>
+            {link}
+          </CardBody>
+        </Card>
+      </li>
+    );
+  }
+  return (
+    <li className="catalog-item">
+      <Card>
+        <CardHeader
+          title={`${String(channel.number)} · ${localized(channel.shortName, language)}`}
+          subtitle={
+            <>
+              <Value
+                value={formatNumber(channel.wavelengthMicrometers, {
+                  maximumFractionDigits: 3,
+                })}
+                unit="µm"
+              />{' '}
+              <Badge dot={false}>{category(channel.category)}</Badge>
+            </>
+          }
+          level={3}
+        />
+        <CardBody>
+          <p className="catalog-shows">{localized(channel.shows, language)}</p>
+          {!channel.carriedByActiveTransmission && (
+            <Badge tone="attention">{t('productCatalog.notInTransmission')}</Badge>
+          )}
+          <dl className="catalog-facts">
+            <Count count={channel.count} />
+            <Latest latest={channel.latest} />
+          </dl>
+          {link}
+          <details className="catalog-details">
+            <summary>{t('productCatalog.details')}</summary>
+            <ChannelInfo channel={channel} />
+          </details>
+        </CardBody>
+      </Card>
+    </li>
+  );
+}
+
+/** One product kind of a satellite. */
+export function KindCard({ satellite, kind }: { readonly satellite: string; readonly kind: CatalogKind }) {
+  const { t, language, formatNumber } = useI18n();
+  const link = kind.count > 0 && (
+    <Link className="catalog-link" to={galleryLink(satellite, { type: kind.id })}>
+      {t('productCatalog.openInGallery')}
+    </Link>
+  );
+  return (
+    <li className="catalog-item">
+      <Card>
+        <CardHeader
+          title={kind.described ? localized(kind.name, language) : t('productCatalog.kindRaw', { id: kind.id })}
+          subtitle={kind.described ? <span className="value">{kind.id}</span> : t('productCatalog.notDescribed')}
+          level={3}
+        />
+        <CardBody>
+          {kind.described && <p className="catalog-shows">{localized(kind.description, language)}</p>}
+          <dl className="catalog-facts">
+            <Count count={kind.count} />
+            <Latest latest={kind.latest} />
+            {kind.described && (
+              <div className="catalog-fact">
+                <dt>{t('productCatalog.repeat')}</dt>
+                <dd className="value">
+                  {kind.nominalRepeatMinutes === null
+                    ? t('productCatalog.repeatVariable')
+                    : t('productCatalog.repeatMinutes', {
+                        minutes: formatNumber(kind.nominalRepeatMinutes),
+                      })}
+                </dd>
+              </div>
+            )}
+            {kind.described && kind.virtualChannels.length > 0 && (
+              <div className="catalog-fact">
+                <dt>{t('productCatalog.virtualChannels')}</dt>
+                <dd className="value">{kind.virtualChannels.join(', ')}</dd>
+              </div>
+            )}
+          </dl>
+          {link}
+        </CardBody>
+      </Card>
+    </li>
+  );
+}

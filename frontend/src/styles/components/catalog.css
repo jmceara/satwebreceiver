@@ -1,0 +1,26 @@
+/* Product Catalog (task 218). Design tokens only. */
+.catalog-controls { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-bottom: var(--space-5); }
+.catalog-control { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.catalog-control.grow { flex: 1 1 16rem; }
+.catalog-control label { font-size: 13px; color: var(--text-muted); }
+.catalog-note { color: var(--text-muted); margin: 0 0 var(--space-4); }
+
+.catalog-section { margin-bottom: var(--space-6); }
+.catalog-section > h2 { margin: 0 0 var(--space-3); }
+.catalog-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
+@media (max-width: 880px) { .catalog-grid { grid-template-columns: minmax(0, 1fr); } }
+.catalog-item { min-width: 0; }
+.catalog-item > * { height: 100%; }
+
+.catalog-shows { margin: 0 0 var(--space-3); }
+.catalog-facts { display: grid; gap: var(--space-2); margin: var(--space-3) 0; }
+.catalog-fact { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.catalog-fact dt { color: var(--text-muted); }
+.catalog-fact dd { margin: 0; }
+.catalog-link { display: inline-block; margin-top: var(--space-2); }
+.catalog-details { margin-top: var(--space-3); }
+.catalog-details summary { cursor: pointer; }
+
+.channel-info { display: grid; gap: var(--space-3); margin: 0; }
+.channel-info dt { color: var(--text-muted); font-size: 13px; }
+.channel-info dd { margin: 0; overflow-wrap: anywhere; }

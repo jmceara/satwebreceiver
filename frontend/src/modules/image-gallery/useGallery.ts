@@ -11,7 +11,8 @@ import { apiFilters, apiOrganization, type GalleryFilters, type GalleryView } fr
 
 /** What the gallery needs from the application. */
 export interface GalleryServices {
-  readonly api: Pick<ApiClient, 'getProducts' | 'getProductFacets'>;
+  /** `getCatalog` is optional: without it the gallery shows only what the index holds. */
+  readonly api: Pick<ApiClient, 'getProducts' | 'getProductFacets'> & Partial<Pick<ApiClient, 'getCatalog'>>;
   readonly socket: Pick<SocketClient, 'subscribe'>;
 }
 

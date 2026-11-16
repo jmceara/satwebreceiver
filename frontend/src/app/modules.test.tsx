@@ -15,8 +15,8 @@ beforeEach(() => {
 });
 
 describe('module registry', () => {
-  it('has exactly sixteen modules with route, icon, label, group and order', () => {
-    expect(MODULES).toHaveLength(16);
+  it('has exactly seventeen modules with route, icon, label, group and order', () => {
+    expect(MODULES).toHaveLength(17);
     for (const module of MODULES) {
       expect(module.path.startsWith('/')).toBe(true);
       expect(module.icon, module.id).toBeDefined();
@@ -27,9 +27,9 @@ describe('module registry', () => {
   });
 
   it('has unique ids, routes and icons, and lowercase hyphenated paths', () => {
-    expect(new Set(MODULES.map((m) => m.id)).size).toBe(16);
-    expect(new Set(MODULES.map((m) => m.path)).size).toBe(16);
-    expect(new Set(MODULES.map((m) => m.icon)).size).toBe(16);
+    expect(new Set(MODULES.map((m) => m.id)).size).toBe(17);
+    expect(new Set(MODULES.map((m) => m.path)).size).toBe(17);
+    expect(new Set(MODULES.map((m) => m.icon)).size).toBe(17);
     for (const module of MODULES) expect(module.path).toMatch(/^\/([a-z]+(-[a-z]+)*)?$/);
   });
 
@@ -45,12 +45,12 @@ describe('module registry', () => {
       ['top', 'info', ['dashboard']],
       ['reception', 'success', ['sdr-manager', 'spectrum-analyzer', 'waterfall', 'antenna-alignment', 'reception-history']],
       ['processing', 'attention', ['satellite-manager', 'plugin-manager', 'pipeline-manager']],
-      ['images', 'info', ['image-gallery', 'image-viewer', 'image-enhancement']],
+      ['images', 'info', ['image-gallery', 'image-viewer', 'product-catalog', 'image-enhancement']],
       ['system', 'identity', ['system-monitor', 'logs', 'configuration', 'administration']],
     ]);
   });
 
-  it('gives every module the Not Implemented state except the delivered ones: dashboard, spectrum analyzer, waterfall, satellite manager, plugin manager, pipeline manager, image gallery, image viewer and configuration', () => {
+  it('gives every module the Not Implemented state except the delivered ones: dashboard, spectrum analyzer, waterfall, satellite manager, plugin manager, pipeline manager, image gallery, image viewer, product catalog and configuration', () => {
     expect(MODULES.filter((m) => m.state !== 'notImplemented').map((m) => [m.id, m.state])).toEqual([
       ['dashboard', 'available'],
       ['spectrum-analyzer', 'available'],
@@ -60,6 +60,7 @@ describe('module registry', () => {
       ['pipeline-manager', 'available'],
       ['image-gallery', 'available'],
       ['image-viewer', 'available'],
+      ['product-catalog', 'available'],
       ['configuration', 'available'],
     ]);
   });
@@ -88,7 +89,7 @@ describe('permission filtering', () => {
 
   it('leaves out entries without a menu item', () => {
     // The image viewer is reached from the gallery and has no menu item (task 090).
-    expect(visibleModules(MODULES, new Set())).toHaveLength(15);
+    expect(visibleModules(MODULES, new Set())).toHaveLength(16);
     expect(visibleModules(MODULES, new Set()).map((m) => m.id)).not.toContain('image-viewer');
     expect(visibleModules([hidden], new Set())).toEqual([]);
   });

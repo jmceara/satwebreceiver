@@ -35,5 +35,9 @@ pub use plugin::{GoesHritPlugin, PIPELINE_ID, Reports, stage_factories};
 /// Plugin identifier, also the prefix of its stage kinds (`goes-hrit.<stage>`).
 pub const PLUGIN_ID: &str = "goes-hrit";
 
+/// The product catalog of this plugin (task 218): the product kinds and the ABI channels it produces, in
+/// the format `swr-product-catalog/1` parsed by `swr-image` (this crate does not depend on it).
+pub const PRODUCT_CATALOG: &str = include_str!("../catalog/goes-r-hrit.json");
+
 /// Error codes of this crate, namespaced and never reused.
 pub const ERROR_CODES: &[&str] = &["goes_hrit.stage_build_failed"];
