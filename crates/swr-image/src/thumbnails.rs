@@ -305,6 +305,7 @@ fn make_one(shared: &Shared, id: &str) {
         return;
     }
     shared.thumbnails.made.fetch_add(1, Ordering::Relaxed);
+    shared.note(id, "rendition_created", &serde_json::json!({ "kind": "thumbnail" }));
 }
 
 #[cfg(test)]

@@ -18,7 +18,7 @@ use swr_storage::files::{self, FileReference};
 use swr_storage::index::{self, Upsert};
 use swr_storage::layout::{self, LAYOUT_VERSION, NO_SATELLITE, PARTIAL_SUFFIX, RECORD_SUFFIX};
 
-use crate::manager::{IndexEvent, Shared, load_record, read_entry};
+use crate::manager::{IndexEvent, Shared, load_record, read_entry, write_entry};
 
 /// Findings the report lists by name; the counters go on counting past it.
 const MAX_LISTED: usize = 100;
@@ -308,8 +308,9 @@ fn relative_path(root: &Path, path: &Path) -> Option<String> {
 fn scan_file(job: &Job, path: &Path, relative: &str) {
     job.report().files_seen += 1;
     let shared = &job.shared;
-    let reference = match files::find_blocking(&shared.database, Area::Products, relative) {
-        Ok(Some(reference)) => reference,
+    let (reference, rebuilt) = match files::find_blocking(&shared.database, Area::Products, relative)
+    {
+        Ok(Some(reference)) => (reference, false),
         Ok(None) => {
             let Some(reference) = rebuild_reference(path, relative) else {
                 note_unparsable(job, relative);
@@ -322,21 +323,44 @@ fn scan_file(job: &Job, path: &Path, relative: &str) {
             if added {
                 job.report().references_added += 1;
             }
-            reference
+            (reference, true)
         }
         Err(_) => {
             job.report().errors += 1;
             return;
         }
     };
-    let (entry, problem) = read_entry(shared, &reference, SystemTime::now());
+    let (entry, problem, fields) = read_entry(shared, &reference, SystemTime::now());
     if problem.is_some() {
         note_unparsable(job, relative);
     }
-    match index::upsert_blocking(&shared.database, &entry) {
-        Ok(Upsert::Inserted) => job.report().indexed += 1,
-        Ok(Upsert::Updated) => job.report().updated += 1,
-        Ok(Upsert::Unchanged) => job.report().unchanged += 1,
+    match write_entry(shared, &entry, &fields) {
+        Ok(written) => {
+            match written.upsert {
+                Upsert::Inserted => job.report().indexed += 1,
+                Upsert::Updated => job.report().updated += 1,
+                Upsert::Unchanged => job.report().unchanged += 1,
+            }
+            // The history is kept; a run that changed something adds one entry (a run that
+            // changed nothing adds none, so repeating it never grows the history).
+            if let Some(previous) = written.previous.as_ref()
+                && previous.status != written.status
+            {
+                shared.status_changed(&entry.id, previous.status, written.status);
+            }
+            let change = if rebuilt || written.upsert == Upsert::Inserted {
+                Some("rebuilt")
+            } else if written.upsert == Upsert::Updated {
+                Some("updated")
+            } else if written.metadata_changed {
+                Some("headers")
+            } else {
+                None
+            };
+            if let Some(change) = change {
+                shared.note(&entry.id, "reindexed", &serde_json::json!({ "change": change }));
+            }
+        }
         Err(_) => job.report().errors += 1,
     }
 }

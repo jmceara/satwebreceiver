@@ -109,7 +109,24 @@ If the identifier in the address is unknown (for example the image was removed) 
 An image whose status is *Incomplete* or *In progress* opens with its status shown, and a note says that the
 missing areas are not marked yet. It is shown as it is stored.
 
+## Metadata and history
+
+The **Metadata and history** button under the product information opens a panel (a sheet at the bottom of the screen on a narrow screen). Press
+`Escape` or the close button to close it; the focus returns to the button.
+
+- **Metadata** lists everything recorded about the image in five sections: *Product* (satellite, channel, region, type, time, size in pixels,
+  depth, status), *File* (format, size, checksum and its algorithm, the path inside the data root, when it was stored), *Reception* (the reception that
+  received it, when known, its status and the decoder plugin), *Source headers* (the header fields delivered with the file, with their original
+  names, in the order they came) and *Derived versions* (the files made from this image, such as its preview). The search box filters the keys and
+  the values of every section; the copy button next to a value copies it.
+- A value that is not known is shown as **—**. **time of reception** next to the date means the file carried no time of its own and the time it was
+  received is shown instead. **cut to the limit** and **characters replaced** mark a header value that was shortened or contained characters that
+  cannot be shown; header values are always shown as plain text.
+- **History** lists what happened to the image since it was received, newest first: received, stored, indexed, a change of status, re-indexing and
+  the creation of its thumbnail, preview, display image or zoom tiles. Older events are loaded with *Show older events*. A history that was lost
+  together with the database is not recreated: the list starts from what is still recorded.
+
 ## Not available yet
 
-The full metadata, the marking of missing areas, comparing two images, downloads and touch gestures such as swipe
+The marking of missing areas, comparing two images, downloads and touch gestures such as swipe
 and double tap are added by later versions.

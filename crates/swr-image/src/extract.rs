@@ -52,6 +52,12 @@ impl Record {
         Some(Self { fields })
     }
 
+    /// Every field, in the order the record has them (the name and the unescaped value).
+    #[must_use]
+    pub fn fields(&self) -> &[(String, String)] {
+        &self.fields
+    }
+
     /// The value of the first field named `key`.
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&str> {

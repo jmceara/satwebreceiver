@@ -1079,3 +1079,92 @@ async fn the_catalog_describes_what_it_knows_counts_what_the_index_holds_and_lis
     assert_eq!(get(&bare, "/api/v1/catalog").await.0, StatusCode::NOT_IMPLEMENTED);
     station.stop();
 }
+
+#[tokio::test]
+async fn the_metadata_has_its_sections_the_headers_as_text_and_no_absolute_path() {
+    let station = station();
+    let mut product = image("m.png", 0, "goes-19", "C13", "Full Disk", "complete");
+    product
+        .record
+        .push_str("note=<script>alert(1)</script>\nodd=bad\x00ctl\n");
+    station.offer(product);
+    wait("indexed", || station.index.status().indexed == 1);
+    let (_, list) = get(&station.app, PRODUCTS_PATH).await;
+    let id = list["items"][0]["id"].as_str().unwrap().to_owned();
+    let (status, body, text) = send(&station.app, Method::GET, &format!("{PRODUCTS_PATH}/{id}/metadata")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["id"], id.as_str());
+    assert_eq!(body["product"]["satellite"], "goes-19");
+    assert_eq!(body["product"]["channel"], "C13");
+    assert_eq!(body["product"]["status"], "complete");
+    assert_eq!(body["product"]["timeFromReception"], false);
+    assert_eq!(body["file"]["checksumAlgorithm"], "sha256");
+    assert_eq!(body["file"]["checksum"].as_str().unwrap().len(), 64);
+    assert!(body["file"]["path"].as_str().unwrap().starts_with("products/"));
+    assert_eq!(body["reception"]["reception"], "reception-1");
+    let headers = body["sourceHeaders"].as_array().unwrap();
+    let header = |name: &str| headers.iter().find(|h| h["name"] == name).unwrap();
+    assert_eq!(header("image.channel")["value"], "C13");
+    // Hostile values stay text exactly as received; a control character is replaced and flagged.
+    assert_eq!(header("note")["value"], "<script>alert(1)</script>");
+    assert_eq!(header("odd")["replaced"], true);
+    assert!(!text.contains(":\\") && !text.contains(":/"), "an absolute path leaked: {text}");
+    assert!(body["derivedVersions"].is_array());
+    // Refusals.
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{id}/metadata?x=1")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["fields"][0]["code"], "image.unknown_parameter");
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/not-an-id/metadata")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "image.invalid_identifier");
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{}/metadata", "0".repeat(32))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "image.product_not_found");
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_history_is_paged_newest_first_validated_and_has_the_real_events() {
+    let station = station();
+    station.offer(image("h.png", 0, "goes-19", "C13", "Full Disk", "complete"));
+    wait("indexed", || station.index.status().indexed == 1);
+    let (_, list) = get(&station.app, PRODUCTS_PATH).await;
+    let id = list["items"][0]["id"].as_str().unwrap().to_owned();
+    let path = format!("{PRODUCTS_PATH}/{id}/history");
+    wait("the history is written", || {
+        station.index.status().indexed == 1 && history_len(&station, &path) >= 3
+    });
+    let (status, body) = get(&station.app, &path).await;
+    assert_eq!(status, StatusCode::OK);
+    let items = body["items"].as_array().unwrap();
+    assert_eq!(usize::try_from(body["total"].as_u64().unwrap()).unwrap(), items.len());
+    let kinds: Vec<&str> = items.iter().map(|i| i["type"].as_str().unwrap()).collect();
+    for kind in ["received", "stored", "indexed"] {
+        assert!(kinds.contains(&kind), "{kind} missing in {kinds:?}");
+    }
+    // Newest first: the sequence numbers fall.
+    let seqs: Vec<u64> = items.iter().map(|i| i["seq"].as_u64().unwrap()).collect();
+    assert!(seqs.windows(2).all(|w| w[0] > w[1]), "{seqs:?}");
+    assert!(items[0]["detail"].is_object());
+    // Paging.
+    let (_, page) = get(&station.app, &format!("{path}?limit=1&offset=1")).await;
+    assert_eq!(page["items"].as_array().unwrap().len(), 1);
+    assert_eq!(page["items"][0]["seq"].as_u64().unwrap(), seqs[1]);
+    assert_eq!((page["limit"].as_u64(), page["offset"].as_u64()), (Some(1), Some(1)));
+    for query in ["limit=0", "limit=201", "limit=x", "offset=-1", "foo=1"] {
+        let (status, body) = get(&station.app, &format!("{path}?{query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+        assert!(!body["error"]["fields"].as_array().unwrap().is_empty(), "{query}");
+    }
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{}/history", "0".repeat(32))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "image.product_not_found");
+    station.stop();
+}
+
+/// The total of the history, read through the database (a blocking helper for `wait`).
+fn history_len(station: &Station, path: &str) -> u64 {
+    let id = path.split('/').nth_back(1).unwrap().to_owned();
+    swr_storage::history::list_blocking(&station.database, &id, 200)
+        .map_or(0, |entries| u64::try_from(entries.len()).unwrap())
+}

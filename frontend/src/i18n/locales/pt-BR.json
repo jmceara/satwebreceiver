@@ -346,6 +346,60 @@
       "fullScreen": "Tela cheia",
       "mouse": "A roda ou o gesto de pinça muda o zoom em torno do ponteiro; arrastar move a imagem.",
       "fields": "Os atalhos ficam desligados enquanto um campo de formulário tem o foco."
+    },
+    "metadata": {
+      "show": "Metadados e histórico",
+      "hide": "Ocultar metadados e histórico",
+      "close": "Fechar o painel de metadados",
+      "title": "Metadados e histórico",
+      "tabs": "Visões dos metadados",
+      "tab": {
+        "metadata": "Metadados",
+        "history": "Histórico"
+      },
+      "filter": "Filtrar chaves e valores",
+      "copy": "Copiar o valor de {name}",
+      "copied": "Valor copiado para a área de transferência.",
+      "copyFailed": "Não foi possível copiar o valor. Selecione-o e copie manualmente.",
+      "noMatch": "Nenhum valor corresponde",
+      "noMatchText": "Nada registrado para este produto contém o texto do filtro.",
+      "section": {
+        "product": "Produto",
+        "file": "Arquivo",
+        "reception": "Recepção",
+        "headers": "Cabeçalhos de origem",
+        "derived": "Versões derivadas"
+      },
+      "noHeaders": "Nenhum cabeçalho foi registrado com este produto.",
+      "noDerived": "Nenhum arquivo derivado faz referência a este produto.",
+      "checksum": "Soma de verificação",
+      "checksumAlgorithm": "Algoritmo da soma de verificação",
+      "path": "Caminho dentro da raiz de dados",
+      "storedAt": "Armazenado em",
+      "receptionId": "Recepção",
+      "plugin": "Plugin decodificador",
+      "mark": {
+        "fallback": "hora da recepção",
+        "truncated": "cortado no limite",
+        "replaced": "caracteres substituídos"
+      },
+      "history": {
+        "list": "Eventos do produto, do mais recente ao mais antigo",
+        "count_one": "{shown} de {count} evento",
+        "count_other": "{shown} de {count} eventos",
+        "more": "Mostrar eventos mais antigos",
+        "emptyTitle": "Nenhum evento registrado",
+        "emptyText": "O histórico perdido junto com o banco de dados não é recriado; os eventos aparecem aqui a partir de agora.",
+        "type": {
+          "received": "Recebido",
+          "stored": "Armazenado",
+          "indexed": "Indexado",
+          "status_changed": "Situação alterada",
+          "reindexed": "Reindexado",
+          "rendition_created": "Versão de exibição criada",
+          "exported": "Exportado"
+        }
+      }
     }
   },
   "boundary": {

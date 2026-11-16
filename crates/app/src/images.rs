@@ -118,6 +118,10 @@ pub fn describe(event: &IndexEvent) -> Option<(bool, String)> {
                 "{count} product notices were not received by the index; re-indexing will find them"
             ),
         )),
+        IndexEvent::HistoryDropped { count } => Some((
+            true,
+            format!("{count} product history entries were lost because the history queue was full"),
+        )),
         IndexEvent::ReindexStarted => Some((false, "re-indexing started".to_owned())),
         IndexEvent::ReindexFinished { cancelled } => Some((
             false,

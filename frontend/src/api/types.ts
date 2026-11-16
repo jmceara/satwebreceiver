@@ -893,6 +893,76 @@ export interface ProductNeighbors {
   readonly total: number;
 }
 
+/** One header of the file as it was delivered with the product (task 093); the value is text, never markup. */
+export interface SourceHeader {
+  /** The name as stored. */
+  readonly name: string;
+  readonly value: string;
+  /** The value was cut to its limit. */
+  readonly truncated: boolean;
+  /** Characters of the value were replaced (invalid encoding or control characters). */
+  readonly replaced: boolean;
+}
+
+/** `GET /api/v1/products/{id}/metadata`: everything recorded about a product, in sections (task 093). */
+export interface ProductMetadata {
+  readonly id: string;
+  readonly product: {
+    readonly satellite: string | null;
+    readonly channel: string | null;
+    readonly region: string | null;
+    readonly productType: string;
+    readonly format: string | null;
+    readonly status: ProductStatus;
+    readonly time: string;
+    /** The time is the time of reception because the product carries none: a fallback. */
+    readonly timeFromReception: boolean;
+    readonly widthPx: number | null;
+    readonly heightPx: number | null;
+    readonly bitDepth: number | null;
+  };
+  readonly file: {
+    readonly format: string | null;
+    readonly sizeBytes: number;
+    readonly checksum: string;
+    readonly checksumAlgorithm: string;
+    /** Inside the data root; `null` when it cannot be shown. Never an absolute path. */
+    readonly path: string | null;
+    readonly storedAt: string;
+  };
+  readonly reception: {
+    readonly reception: string | null;
+    readonly status: ProductStatus;
+    readonly plugin: string;
+  };
+  readonly sourceHeaders: readonly SourceHeader[];
+  readonly derivedVersions: readonly {
+    readonly id: string;
+    readonly kind: string;
+    readonly sizeBytes: number;
+    readonly createdAt: string;
+  }[];
+}
+
+/** One event in the history of a product (task 093). The set of types is open. */
+export interface HistoryEntry {
+  /** The position in the history of the product, from 1. */
+  readonly seq: number;
+  /** UTC. */
+  readonly time: string;
+  /** A stable identifier: `received`, `stored`, `indexed`, `status_changed`, `reindexed`, `rendition_created`, `exported`, or a later one. */
+  readonly type: string;
+  readonly detail: Readonly<Record<string, unknown>>;
+}
+
+/** `GET /api/v1/products/{id}/history`: a page of the history, newest first. */
+export interface ProductHistory {
+  readonly items: readonly HistoryEntry[];
+  readonly total: number;
+  readonly offset: number;
+  readonly limit: number;
+}
+
 /** A notice of the `products.indexed` channel. */
 export interface ProductsChanged {
   readonly event: 'indexed' | 'updated' | 'removed' | 'reindexed';

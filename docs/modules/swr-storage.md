@@ -156,6 +156,19 @@ report a missing directory as nothing to do. These are the only deletions of the
 `last_access_blocking`, `older_than_blocking` (oldest first, at most 500) and `forget_blocking`; portable data model only, `*_blocking` for a
 dedicated thread. Losing the table only delays the removal of unused tiles.
 
+## Product metadata and history
+
+Migration 5, `0005_product_metadata_history.sql` (task 093; PostgreSQL and MariaDB scripts come with tasks 235 and 236 and must pass the same
+repository tests). `src/metadata.rs`, table `product_metadata` (`file_id` -> `stored_files.id` `ON DELETE CASCADE`, `position` from 0, `name`,
+`value`, `flags`: bit 0 cut to the limit, bit 1 characters replaced): the source headers of a product, a copy that re-indexing replaces from the
+file (`replace_blocking`, in the transaction of the index row); limits `MAX_FIELDS` 256, `MAX_NAME_CHARS` 64, `MAX_VALUE_CHARS` 1 024; reads `list`
+and `list_blocking`. `src/history.rs`, table `product_history` (`file_id`, `seq` from 1 per product, `at` UTC microseconds, `kind`, `detail` JSON
+object of at most 1 024 octets): **append-only**, the module has no update or delete operation (rows go only with their product); `append_blocking`
+(a batch in one transaction, `seq` assigned per product in the order of the batch), `list` (newest first, at most `MAX_PAGE` 200, with the total) and
+`list_blocking`. The kinds delivered are the `KIND_*` constants; the set is open. The history **cannot be rebuilt from the files**, so it is
+operational data of the metadata backup: the logical export of the database (the backup of task 030) covers every table, and a test exports and
+restores it. See [swr-image.md](swr-image.md#metadata-and-history).
+
 ## Product index
 
 `src/index.rs`, table `product_index` (migration 3, `0003_product_index.sql`; PostgreSQL and MariaDB scripts come with tasks 235 and 236 and

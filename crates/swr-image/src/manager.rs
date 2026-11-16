@@ -18,9 +18,11 @@ use swr_core::{
 };
 use swr_storage::db::{Database, DbError};
 use swr_storage::files::{self, FileReference};
-use swr_storage::index::{self, IndexEntry, Media, Upsert};
+use swr_storage::index::{self, IndexEntry, Media, ReceptionStatus, Upsert};
+use swr_storage::metadata::{self, MetadataField};
 use swr_storage::{Area, ProductRemoved, ProductStored};
 
+use crate::history::{HistoryRefused, History, QUEUE_CAPACITY};
 use crate::extract::{HEAD_BYTES, MAX_RECORD_BYTES, Record, extract};
 use crate::reindex::{Reindex, ReindexReport};
 use crate::rendition::{Renditions, WorkerOptions};
@@ -81,6 +83,11 @@ pub enum IndexEvent {
         /// Why (a stable text).
         reason: &'static str,
     },
+    /// History entries lost because their queue was full (counted; the products are intact).
+    HistoryDropped {
+        /// How many since the last notice.
+        count: u64,
+    },
     /// Re-indexing began.
     ReindexStarted,
     /// Re-indexing ended (or was cancelled).
@@ -103,6 +110,12 @@ pub struct IndexStatus {
     pub failed: u64,
     /// Events lost to a full queue.
     pub dropped: u64,
+    /// History entries written to the database.
+    pub history_written: u64,
+    /// History entries lost to a full queue.
+    pub history_dropped: u64,
+    /// History entries the database refused (their product has no reference).
+    pub history_failed: u64,
     /// Whether the worker has something to do or is doing it.
     pub busy: bool,
 }
@@ -138,6 +151,7 @@ pub(crate) struct Shared {
     thumbnail_workers: Mutex<Vec<ThreadHandle>>,
     pub(crate) thumbnails: Thumbnails,
     pub(crate) renditions: Renditions,
+    pub(crate) history: History,
     pub(crate) reindex: Mutex<Option<Reindex>>,
     stopped: AtomicBool,
 }
@@ -192,6 +206,7 @@ impl ImageIndex {
                 thumbnail_workers: Mutex::new(Vec::new()),
                 thumbnails: Thumbnails::new(options.thumbnail_size),
                 renditions: Renditions::new(options.renditions, workers),
+                history: History::new(QUEUE_CAPACITY),
                 reindex: Mutex::new(None),
                 stopped: AtomicBool::new(false),
             }),
@@ -244,6 +259,9 @@ impl ImageIndex {
             removed: c.removed.load(Ordering::Relaxed),
             failed: c.failed.load(Ordering::Relaxed),
             dropped: c.dropped.load(Ordering::Relaxed),
+            history_written: self.shared.history.written.load(Ordering::Relaxed),
+            history_dropped: self.shared.history.dropped.load(Ordering::Relaxed),
+            history_failed: self.shared.history.failed.load(Ordering::Relaxed),
             busy: c.busy.load(Ordering::Relaxed),
         }
     }
@@ -341,7 +359,92 @@ impl ImageIndex {
         ended
     }
 
+    /// Appends an entry to the history of a product (task 093): checked, queued and returned at
+    /// once; the thread of the index writes it to the database in a batch, so the caller (a
+    /// worker, a request, the reception chain) never waits for the database. `at` is when it
+    /// happened (UTC) and `detail` a small JSON object (at most 1 024 octets). The table is
+    /// append-only. An entry that does not fit in a full queue is counted
+    /// ([`IndexStatus::history_dropped`]) and reported ([`IndexEvent::HistoryDropped`]).
+    ///
+    /// # Errors
+    ///
+    /// [`HistoryRefused`].
+    pub fn append_history(
+        &self,
+        id: &str,
+        at: SystemTime,
+        kind: &str,
+        detail: &serde_json::Value,
+    ) -> Result<(), HistoryRefused> {
+        if self.shared.stopped.load(Ordering::Acquire) {
+            return Err(HistoryRefused::Stopped);
+        }
+        self.shared.history.append(id, at, kind, detail)
+    }
+
+    /// Changes the reception status of an indexed product and records the change in its history.
+    /// Returns whether the product exists.
+    ///
+    /// # Errors
+    ///
+    /// The database error.
+    pub fn change_status(&self, id: &str, status: ReceptionStatus) -> Result<bool, DbError> {
+        let Some(previous) = index::get_blocking(&self.shared.database, id)? else {
+            return Ok(false);
+        };
+        if !index::set_status_blocking(&self.shared.database, id, status)? {
+            return Ok(false);
+        }
+        if previous.entry.status != status {
+            self.shared
+                .status_changed(id, previous.entry.status, status);
+        }
+        Ok(true)
+    }
+
+    /// Writes the queued history entries, in batches. Entries of products that have no reference
+    /// are refused by the database one by one and counted.
+    fn flush_history(&self) {
+        let history = &self.shared.history;
+        loop {
+            let batch = history.drain();
+            if batch.is_empty() {
+                break;
+            }
+            if write_batch(&self.shared.database, &batch).is_ok() {
+                history
+                    .written
+                    .fetch_add(batch.len() as u64, Ordering::Relaxed);
+                continue;
+            }
+            for entry in batch {
+                if write_batch(&self.shared.database, std::slice::from_ref(&entry)).is_ok() {
+                    history.written.fetch_add(1, Ordering::Relaxed);
+                } else {
+                    history.failed.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
+        let lost = history.take_unreported();
+        if lost > 0 {
+            self.shared
+                .events
+                .publish(IndexEvent::HistoryDropped { count: lost });
+        }
+    }
+
     fn run(
+        &self,
+        stored: &Subscription<ProductStored>,
+        removed: &Subscription<ProductRemoved>,
+        stop: &StopToken,
+    ) {
+        self.run_events(stored, removed, stop);
+        // What was queued before the stop is written if the database still serves.
+        self.flush_history();
+    }
+
+    fn run_events(
         &self,
         stored: &Subscription<ProductStored>,
         removed: &Subscription<ProductRemoved>,
@@ -365,6 +468,7 @@ impl ImageIndex {
                 self.note_dropped(delivery.dropped);
                 self.on_removed(&delivery.event);
             }
+            self.flush_history();
             if !worked {
                 counters.busy.store(false, Ordering::Relaxed);
                 if stop.wait_timeout(POLL_INTERVAL) {
@@ -385,13 +489,43 @@ impl ImageIndex {
     }
 
     fn on_stored(&self, event: &ProductStored) {
+        let shared = &self.shared;
+        let mut received = serde_json::json!({ "plugin": event.file.plugin });
+        if let (Some(reception), Some(map)) = (&event.file.reception, received.as_object_mut()) {
+            map.insert("reception".to_owned(), serde_json::json!(reception));
+        }
+        let _ = shared
+            .history
+            .append(&event.id, event.received, "received", &received);
+        let _ = shared.history.append(
+            &event.id,
+            event.file.stored_at,
+            "stored",
+            &serde_json::json!({ "sizeBytes": event.file.size }),
+        );
         let outcome = self.index_reference(&event.file, !event.referenced);
         if let Ok((_, Media::Image)) = outcome {
             // The thumbnail first, then the preview (task 219); the tiles wait for a request.
             self.shared.thumbnails.enqueue(&event.id, Kind::Thumbnail);
             self.shared.thumbnails.enqueue(&event.id, Kind::Preview);
         }
-        match outcome.map(|(upsert, _)| upsert) {
+        if let Ok((written, _)) = &outcome {
+            match (written.upsert, written.previous.as_ref()) {
+                (Upsert::Inserted, _) => {
+                    let _ = shared.history.append(
+                        &event.id,
+                        SystemTime::now(),
+                        "indexed",
+                        &serde_json::json!({ "status": written.status.name() }),
+                    );
+                }
+                (Upsert::Updated, Some(previous)) if previous.status != written.status => {
+                    shared.status_changed(&event.id, previous.status, written.status);
+                }
+                _ => {}
+            }
+        }
+        match outcome.map(|(written, _)| written.upsert) {
             Ok(Upsert::Inserted) => {
                 self.shared.counters.indexed.fetch_add(1, Ordering::Relaxed);
                 self.succeeded();
@@ -447,9 +581,74 @@ impl ImageIndex {
         &self,
         reference: &FileReference,
         record: bool,
-    ) -> Result<(Upsert, Media), &'static str> {
+    ) -> Result<(Written, Media), &'static str> {
         index_reference(&self.shared, reference, record, SystemTime::now()).map_err(|e| e.code())
     }
+}
+
+/// Writes a batch of history entries, trying again while the database is busy.
+fn write_batch(
+    database: &Database,
+    batch: &[swr_storage::history::NewEntry],
+) -> Result<(), DbError> {
+    let mut attempts = 0;
+    loop {
+        match swr_storage::history::append_blocking(database, batch) {
+            Err(DbError::Busy) if attempts < 3 => {
+                attempts += 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            other => return other,
+        }
+    }
+}
+
+impl Shared {
+    /// Queues a history entry of the product `id`, timed now. A refusal is already counted by the
+    /// queue and nothing here can do more: the history never stops a worker.
+    pub(crate) fn note(&self, id: &str, kind: &str, detail: &serde_json::Value) {
+        if !self.stopped.load(Ordering::Acquire) {
+            let _ = self.history.append(id, SystemTime::now(), kind, detail);
+        }
+    }
+
+    /// Queues the entry of a change of reception status.
+    pub(crate) fn status_changed(&self, id: &str, from: ReceptionStatus, to: ReceptionStatus) {
+        self.note(
+            id,
+            "status_changed",
+            &serde_json::json!({ "from": from.name(), "to": to.name() }),
+        );
+    }
+}
+
+/// What writing the row and the headers of a product did.
+#[derive(Clone, Debug)]
+pub(crate) struct Written {
+    /// What happened to the row.
+    pub(crate) upsert: Upsert,
+    /// The row the write replaced.
+    pub(crate) previous: Option<IndexEntry>,
+    /// The status of the row now.
+    pub(crate) status: ReceptionStatus,
+    /// Whether the stored source headers changed.
+    pub(crate) metadata_changed: bool,
+}
+
+/// Writes the row and the source headers of a product.
+pub(crate) fn write_entry(
+    shared: &Shared,
+    entry: &IndexEntry,
+    fields: &[MetadataField],
+) -> Result<Written, DbError> {
+    let (upsert, previous) = index::upsert_detailed_blocking(&shared.database, entry)?;
+    let metadata_changed = metadata::replace_blocking(&shared.database, &entry.id, fields)?;
+    Ok(Written {
+        upsert,
+        previous,
+        status: entry.status,
+        metadata_changed,
+    })
 }
 
 /// See [`ImageIndex::index_reference`]; also used by the re-indexing thread.
@@ -458,12 +657,12 @@ pub(crate) fn index_reference(
     reference: &FileReference,
     record_reference: bool,
     now: SystemTime,
-) -> Result<(Upsert, Media), DbError> {
+) -> Result<(Written, Media), DbError> {
     if record_reference {
         files::record_blocking(&shared.database, reference)?;
     }
-    let (entry, _) = read_entry(shared, reference, now);
-    index::upsert_blocking(&shared.database, &entry).map(|upsert| (upsert, entry.media))
+    let (entry, _, fields) = read_entry(shared, reference, now);
+    write_entry(shared, &entry, &fields).map(|written| (written, entry.media))
 }
 
 /// What reading the files of a product found wrong, for the report of the re-indexing.
@@ -475,13 +674,14 @@ pub(crate) enum Problem {
     RecordUnparsable,
 }
 
-/// The index row of `reference` from its files, and the problem found reading them. A product
-/// whose record is missing or unreadable is still indexed, with the attributes it can give.
+/// The index row of `reference` from its files, the problem found reading them and its source
+/// headers. A product whose record is missing or unreadable is still indexed, with the attributes
+/// it can give.
 pub(crate) fn read_entry(
     shared: &Shared,
     reference: &FileReference,
     now: SystemTime,
-) -> (IndexEntry, Option<Problem>) {
+) -> (IndexEntry, Option<Problem>, Vec<MetadataField>) {
     let directory = (shared.directories)(reference.area);
     let file = directory.join(&reference.path);
     let mut problem = None;
@@ -498,7 +698,12 @@ pub(crate) fn read_entry(
     if unparsable {
         problem.get_or_insert(Problem::RecordUnparsable);
     }
-    (extract(reference, record.as_ref(), &head, now), problem)
+    let fields = crate::metadata::capture(record.as_ref());
+    (
+        extract(reference, record.as_ref(), &head, now),
+        problem,
+        fields,
+    )
 }
 
 /// The metadata record beside `file` (`<name>.record`): the record, and whether one exists that

@@ -24,7 +24,7 @@ The product index (`product_index`).
 ## Current state
 
 `Available` (task 088): the index, its extraction, indexing on arrival, removal handling, re-indexing and
-the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); filters, sorting and grouping are task 092 ([Query contract](#query-contract)); the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
+the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); the source headers and the history of a product are task 093 ([Metadata and history](#metadata-and-history)); filters, sorting and grouping are task 092 ([Query contract](#query-contract)); the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
 re-indexing runs, `Available` when idle, `Warning` (`image.indexing_failing`) while the last product failed
 to index, `Error` (`image.database_unavailable`) while the database does not serve, `Stopped` after shutdown.
 
@@ -120,7 +120,7 @@ information, which the viewer shows beside the picture. `RenditionStatus::displa
 ## Events
 
 `ImageIndex::events()` is an `EventBus<IndexEvent>`: `Indexed`, `Updated`, `Removed`, `Failed`, `Dropped`,
-`ThumbnailFailed`, `RenditionFailed` (`kind` is `preview` or `tiles`), `ReindexStarted`, `ReindexFinished`. Never a path. The Web API turns the first three and the end of a
+`ThumbnailFailed`, `RenditionFailed` (`kind` is `preview` or `tiles`), `HistoryDropped` (history entries lost to a full queue, task 093), `ReindexStarted`, `ReindexFinished`. Never a path. The Web API turns the first three and the end of a
 re-indexing into the `products.indexed` channel ([swr-api.md](swr-api.md#products)).
 
 ## Query contract
@@ -177,6 +177,28 @@ functions `LAG`, `LEAD`, `ROW_NUMBER` and `COUNT` over the **same `ORDER BY` as 
 construction, including the tie-break by identifier. It returns identifiers only. `None` when the product is not part of the listing (it does
 not exist, was removed, or the criteria leave it out); the REST layer tells the two apart ([swr-api.md](swr-api.md#products)). The statement
 reads the rows of the listing (a window over the filtered index); it is meant for the one call a viewer makes per image, not for a loop.
+
+## Metadata and history
+
+Task 093, `src/metadata.rs` and `src/history.rs`; storage in [swr-storage.md](swr-storage.md#product-metadata-and-history).
+
+**Source headers.** Every `key=value` field of the product record (`.record` file, [Extraction](#extraction)) is kept as received, in the
+order the producer wrote it, with its original name (`metadata::capture`). Header values come from the air and are untrusted: at most 256
+fields per product, 64 characters per name and 1 024 per value (a longer text is cut and flagged `truncated`); a control character or an
+invalid encoding is replaced by U+FFFD and flagged `replaced`; markup is stored unchanged and is only ever shown as text. They are written in
+the same transaction as the index row, on arrival and in every re-indexing run (the headers are read from the file again). A product with no
+record has none; nothing is invented.
+
+**History.** `ImageIndex::append_history(id, at, kind, &detail)` is the append contract for later tasks (processing, export): `kind` is 1 to 32
+lowercase letters, digits or `_` (an open set: a new kind needs no schema change), `detail` is a JSON object of at most 1 024 octets. The entry
+is checked and put in a **bounded queue** (4 096 entries; `HistoryRefused::{InvalidKind, InvalidDetail, QueueFull, Stopped}`) and returns at
+once; the index thread writes the queue in batches of up to 256, one transaction each. A full queue drops the entry, counts it
+(`IndexStatus::history_dropped`) and publishes `IndexEvent::HistoryDropped`; it never blocks the store or the reception. The table is append-only.
+Entries recorded by this crate: `received` (time of reception; plugin, reception) and `stored` (size) on arrival, `indexed` (status) when the row
+is first written, `status_changed` (`from`, `to`) through `ImageIndex::change_status` and re-indexing, `reindexed` (`change`: `rebuilt`, `updated`
+or `headers`) when a re-indexing run changed something about the product (a run that changes nothing adds nothing), `rendition_created` (`kind`
+`thumbnail`, `preview`, `display` or `tiles`) by the rendition workers. `exported` is reserved for task 095. A history lost with the database is
+**not recreated**: re-indexing keeps what exists and only adds its own entry.
 
 ## Thumbnails
 
@@ -286,11 +308,11 @@ returned `described: false` with its raw id. A catalog is never required: withou
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes
 `image.invalid_filter`, `image.invalid_time`, `image.invalid_sort` (also the grouping), `image.invalid_page`, `image.unknown_parameter`,
 `image.repeated_parameter`, `image.malformed_query`), `image.invalid_identifier`, `image.product_not_found`, `image.not_in_listing`,
-`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, and the state reasons above.
+`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, and the state reasons above (`image.invalid_page` and `image.unknown_parameter` also answer the history page).
 
 ## Tests
 
-`crates/swr-image` (extraction; arrival through the real product store; the query: each criterion alone and
+Task 093: `src/metadata.rs` and `src/history.rs` unit tests (every field stored in order, hostile and over-long values, the queue bound and its counters, invalid kinds and details) and `src/tests/metadata_history.rs` through the real store and database (one entry per event in order, re-indexing keeps the history and adds one entry, a second run adds none, headers re-read from the file), plus the contract tests in `crates/swr-api/tests/products.rs`. `crates/swr-image` (extraction; arrival through the real product store; the query: each criterion alone and
 combined, ranges, sorts and paging; status transition; removal; re-indexing: rebuild from the files after the
 references and rows are forgotten, second run changes nothing, unreadable record and missing file reported, an
 unreadable directory never empties the index, cancellation; originals compared by checksum before and after),

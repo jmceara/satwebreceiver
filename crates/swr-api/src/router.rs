@@ -112,6 +112,8 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         )
         .route(products::PRODUCT_PATH, get(products::detail))
         .route(products::PRODUCT_NEIGHBORS_PATH, get(products::neighbors))
+        .route(products::PRODUCT_METADATA_PATH, get(products::metadata))
+        .route(products::PRODUCT_HISTORY_PATH, get(products::history))
         .route(products::PRODUCT_IMAGE_PATH, get(products::content))
         .route(products::PRODUCT_THUMBNAIL_PATH, get(products::thumbnail))
         .route(products::PRODUCT_PREVIEW_PATH, get(products::preview))

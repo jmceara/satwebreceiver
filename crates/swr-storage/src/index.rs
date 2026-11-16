@@ -465,6 +465,19 @@ impl IndexedProduct {
 ///
 /// The database error; a constraint error when the file has no reference.
 pub fn upsert_blocking(database: &Database, entry: &IndexEntry) -> Result<Upsert, DbError> {
+    upsert_detailed_blocking(database, entry).map(|(upsert, _)| upsert)
+}
+
+/// [`upsert_blocking`], and the row the write replaced (`None` for a new row), so that the caller
+/// can tell what changed (task 093: the history records a change of status).
+///
+/// # Errors
+///
+/// The database error; a constraint error when the file has no reference.
+pub fn upsert_detailed_blocking(
+    database: &Database,
+    entry: &IndexEntry,
+) -> Result<(Upsert, Option<IndexEntry>), DbError> {
     let mut attempts = 0;
     loop {
         let entry = entry.clone();
@@ -480,7 +493,7 @@ pub fn upsert_blocking(database: &Database, entry: &IndexEntry) -> Result<Upsert
                 )?;
                 let previous = existing.rows.first().and_then(|row| IndexEntry::from_row(row));
                 if previous.as_ref().is_some_and(|p| entry.same_attributes(p)) {
-                    return Ok(Upsert::Unchanged);
+                    return Ok((Upsert::Unchanged, previous));
                 }
                 upsert(
                     session,
@@ -489,11 +502,12 @@ pub fn upsert_blocking(database: &Database, entry: &IndexEntry) -> Result<Upsert
                     &["id"],
                     &[entry.values()],
                 )?;
-                Ok(if previous.is_some() {
+                let upsert = if previous.is_some() {
                     Upsert::Updated
                 } else {
                     Upsert::Inserted
-                })
+                };
+                Ok((upsert, previous))
             })
         }) {
             Err(DbError::Busy) if attempts < 3 => {

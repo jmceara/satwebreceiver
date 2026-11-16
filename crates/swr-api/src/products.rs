@@ -52,6 +52,10 @@ pub const PRODUCT_TILES_PATH: &str = "/api/v1/products/{id}/tiles";
 pub const PRODUCT_TILE_PATH: &str = "/api/v1/products/{id}/tiles/{z}/{x}/{y}";
 /// Path of the neighbors of a product in a listing (task 091).
 pub const PRODUCT_NEIGHBORS_PATH: &str = "/api/v1/products/{id}/neighbors";
+/// Path of the metadata of a product (task 093).
+pub const PRODUCT_METADATA_PATH: &str = "/api/v1/products/{id}/metadata";
+/// Path of the history of a product (task 093).
+pub const PRODUCT_HISTORY_PATH: &str = "/api/v1/products/{id}/history";
 /// Path of the state of the index.
 pub const PRODUCTS_STATUS_PATH: &str = "/api/v1/products/status";
 /// Path of the re-indexing: `POST` starts it, `GET` reports its progress.
@@ -697,6 +701,258 @@ pub(crate) async fn neighbors(
         ErrorClass::NotFound,
         "The product is not part of this listing.",
     )))
+}
+
+// ---- the metadata and the history (task 093) ---------------------------------------------------
+
+/// Most entries a page of the history can have.
+const MAX_HISTORY_PAGE: u32 = 200;
+/// Entries of a page of the history when the request names no limit.
+const DEFAULT_HISTORY_PAGE: u32 = 50;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MetadataProductBody {
+    satellite: Option<String>,
+    channel: Option<String>,
+    region: Option<String>,
+    product_type: String,
+    format: Option<String>,
+    status: &'static str,
+    /// UTC; the time of the product, or of its reception when it carries none.
+    time: String,
+    /// The time is the reception time because the product carries none: a fallback.
+    time_from_reception: bool,
+    width_px: Option<u32>,
+    height_px: Option<u32>,
+    bit_depth: Option<u32>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MetadataFileBody {
+    format: Option<String>,
+    size_bytes: u64,
+    checksum: String,
+    checksum_algorithm: &'static str,
+    /// Inside the data root: the area and the path of the file. `null` when the stored path is
+    /// not a plain relative path (never an absolute path of the server).
+    path: Option<String>,
+    stored_at: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MetadataReceptionBody {
+    /// The pipeline instance that received the product, when known.
+    reception: Option<String>,
+    status: &'static str,
+    plugin: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeaderBody {
+    name: String,
+    value: String,
+    /// The value was cut to its limit.
+    truncated: bool,
+    /// Characters of the value were replaced (invalid encoding or control characters).
+    replaced: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DerivedBody {
+    id: String,
+    kind: String,
+    size_bytes: u64,
+    created_at: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MetadataBody {
+    id: String,
+    product: MetadataProductBody,
+    file: MetadataFileBody,
+    reception: MetadataReceptionBody,
+    source_headers: Vec<HeaderBody>,
+    derived_versions: Vec<DerivedBody>,
+}
+
+/// The path of a stored file inside the data root, or `None` when it is not a plain relative path.
+fn data_root_path(area: swr_storage::Area, path: &str) -> Option<String> {
+    let plain = !path.is_empty()
+        && !path.starts_with('/')
+        && !path.contains('\\')
+        && !path.contains(':')
+        && path.split('/').all(|part| !part.is_empty() && part != "." && part != "..");
+    plain.then(|| format!("{}/{path}", area.name()))
+}
+
+/// `GET /api/v1/products/{id}/metadata`: everything recorded about a product, in sections: the
+/// product (the organization attributes, dimensions, depth), the file (format, size, checksum, path
+/// inside the data root, stored-at time), the reception, the source headers as delivered (names as
+/// stored, values as text) and the derived versions that reference it. No parameter is accepted.
+/// Read-only; no file is opened and no absolute path of the server is sent.
+pub(crate) async fn metadata(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, ApiFailure> {
+    if !parameters(raw.as_deref())?.is_empty() {
+        return Err(invalid(vec![(
+            "query",
+            "image.unknown_parameter",
+            "The metadata take no parameter.",
+        )]));
+    }
+    let product = find(&context, &id).await?;
+    let services = services(&context)?;
+    let fields = swr_storage::metadata::list(&services.database, &id)
+        .await
+        .map_err(database_failure)?;
+    let derived = swr_storage::files::derived_of(&services.database, &id)
+        .await
+        .map_err(database_failure)?;
+    let reference = swr_storage::files::find(&services.database, product.area, &product.path)
+        .await
+        .map_err(database_failure)?;
+    let e: &IndexEntry = &product.entry;
+    Ok(json_response(
+        StatusCode::OK,
+        &MetadataBody {
+            id: e.id.clone(),
+            product: MetadataProductBody {
+                satellite: e.satellite.clone(),
+                channel: e.channel.clone(),
+                region: e.region.clone(),
+                product_type: e.product_type.clone(),
+                format: e.format.clone(),
+                status: e.status.name(),
+                time: format_time(e.product_time),
+                time_from_reception: e.time_from_reception,
+                width_px: e.width,
+                height_px: e.height,
+                bit_depth: e.bit_depth,
+            },
+            file: MetadataFileBody {
+                format: e.format.clone(),
+                size_bytes: product.size,
+                checksum: product.checksum.clone(),
+                checksum_algorithm: swr_storage::files::CHECKSUM_ALGORITHM,
+                path: data_root_path(product.area, &product.path),
+                stored_at: format_time(reference.map_or(e.indexed_at, |r| r.stored_at)),
+            },
+            reception: MetadataReceptionBody {
+                reception: e.reception.clone(),
+                status: e.status.name(),
+                plugin: product.plugin.clone(),
+            },
+            source_headers: fields
+                .into_iter()
+                .map(|f| HeaderBody {
+                    truncated: f.flags & swr_storage::metadata::FLAG_TRUNCATED != 0,
+                    replaced: f.flags & swr_storage::metadata::FLAG_REPLACED != 0,
+                    name: f.name,
+                    value: f.value,
+                })
+                .collect(),
+            derived_versions: derived
+                .into_iter()
+                .map(|(id, reference)| DerivedBody {
+                    id,
+                    kind: reference.product_type,
+                    size_bytes: reference.size,
+                    created_at: format_time(reference.stored_at),
+                })
+                .collect(),
+        },
+    ))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryEntryBody {
+    /// The position in the history of the product, from 1.
+    seq: u64,
+    /// UTC.
+    time: String,
+    /// The kind, a stable identifier (an open set: a later task adds kinds).
+    #[serde(rename = "type")]
+    kind: String,
+    /// A small object; `{}` when there is nothing to say.
+    detail: serde_json::Value,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryBody {
+    items: Vec<HistoryEntryBody>,
+    total: u64,
+    offset: u64,
+    limit: u32,
+}
+
+/// `GET /api/v1/products/{id}/history`: a page of what happened to the product, newest first.
+/// Query: `limit` (1 to 200, default 50) and `offset`; nothing else is accepted. A product that
+/// does not exist is `404 image.product_not_found`, a malformed identifier `400
+/// image.invalid_identifier`.
+pub(crate) async fn history(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, ApiFailure> {
+    let mut limit = DEFAULT_HISTORY_PAGE;
+    let mut offset = 0;
+    let mut problems = Vec::new();
+    for (name, value) in parameters(raw.as_deref())? {
+        match name.as_str() {
+            "limit" => match value.parse::<u32>() {
+                Ok(n) if (1..=MAX_HISTORY_PAGE).contains(&n) => limit = n,
+                _ => problems.push(("limit", "image.invalid_page", "Use a number from 1 to 200.")),
+            },
+            "offset" => match value.parse::<u64>() {
+                Ok(n) if n <= MAX_OFFSET => offset = n,
+                _ => problems.push(("offset", "image.invalid_page", "Use a whole number.")),
+            },
+            _ => problems.push((
+                "query",
+                "image.unknown_parameter",
+                "A parameter of the query is not known.",
+            )),
+        }
+    }
+    if !problems.is_empty() {
+        return Err(invalid(problems));
+    }
+    find(&context, &id).await?;
+    let services = services(&context)?;
+    let (entries, total) = swr_storage::history::list(&services.database, &id, limit, offset)
+        .await
+        .map_err(database_failure)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &HistoryBody {
+            items: entries
+                .into_iter()
+                .map(|entry| HistoryEntryBody {
+                    seq: entry.seq,
+                    time: format_time(entry.at),
+                    kind: entry.kind,
+                    // A detail that is not an object (a damaged row) is shown as empty.
+                    detail: serde_json::from_str(&entry.detail)
+                        .ok()
+                        .filter(serde_json::Value::is_object)
+                        .unwrap_or_else(|| serde_json::json!({})),
+                })
+                .collect(),
+            total,
+            offset,
+            limit,
+        },
+    ))
 }
 
 // ---- the thumbnail and the renditions ----------------------------------------------------------

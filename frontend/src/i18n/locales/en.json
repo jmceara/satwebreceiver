@@ -346,6 +346,60 @@
       "fullScreen": "Full screen",
       "mouse": "Wheel or pinch zooms about the pointer; drag moves the image.",
       "fields": "Shortcuts are off while a form field has focus."
+    },
+    "metadata": {
+      "show": "Metadata and history",
+      "hide": "Hide metadata and history",
+      "close": "Close the metadata panel",
+      "title": "Metadata and history",
+      "tabs": "Metadata views",
+      "tab": {
+        "metadata": "Metadata",
+        "history": "History"
+      },
+      "filter": "Filter keys and values",
+      "copy": "Copy the value of {name}",
+      "copied": "Value copied to the clipboard.",
+      "copyFailed": "The value could not be copied. Select it and copy it by hand.",
+      "noMatch": "No value matches",
+      "noMatchText": "Nothing recorded for this product contains the text of the filter.",
+      "section": {
+        "product": "Product",
+        "file": "File",
+        "reception": "Reception",
+        "headers": "Source headers",
+        "derived": "Derived versions"
+      },
+      "noHeaders": "No headers were recorded with this product.",
+      "noDerived": "No derived file references this product.",
+      "checksum": "Checksum",
+      "checksumAlgorithm": "Checksum algorithm",
+      "path": "Path inside the data root",
+      "storedAt": "Stored at",
+      "receptionId": "Reception",
+      "plugin": "Decoder plugin",
+      "mark": {
+        "fallback": "time of reception",
+        "truncated": "cut to the limit",
+        "replaced": "characters replaced"
+      },
+      "history": {
+        "list": "Events of the product, newest first",
+        "count_one": "{shown} of {count} event",
+        "count_other": "{shown} of {count} events",
+        "more": "Show older events",
+        "emptyTitle": "No events recorded",
+        "emptyText": "History that was lost with the database is not recreated; events appear here from now on.",
+        "type": {
+          "received": "Received",
+          "stored": "Stored",
+          "indexed": "Indexed",
+          "status_changed": "Status changed",
+          "reindexed": "Re-indexed",
+          "rendition_created": "Rendition created",
+          "exported": "Exported"
+        }
+      }
     }
   },
   "boundary": {

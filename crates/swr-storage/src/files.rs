@@ -257,6 +257,49 @@ pub fn find_blocking(
     })
 }
 
+/// Most derived versions [`derived_of`] returns.
+pub const MAX_DERIVED: u32 = 100;
+
+/// The derived files whose parent is the file `id` (task 093), oldest first, at most
+/// [`MAX_DERIVED`], with their identifiers.
+///
+/// # Errors
+///
+/// The database error.
+pub async fn derived_of(
+    database: &Database,
+    id: &str,
+) -> Result<Vec<(String, FileReference)>, DbError> {
+    let id = id.to_owned();
+    database
+        .read(move |session| {
+            let rows = query(
+                session,
+                &format!(
+                    "SELECT {} FROM stored_files WHERE parent_id = ? ORDER BY stored_at, id{}",
+                    COLUMNS.join(", "),
+                    crate::db::contract::PAGE
+                ),
+                &[
+                    DbValue::text(id),
+                    DbValue::Integer(i64::from(MAX_DERIVED)),
+                    DbValue::Integer(0),
+                ],
+            )?;
+            Ok(rows
+                .rows
+                .iter()
+                .filter_map(|row| {
+                    Some((
+                        row.first()?.as_str()?.to_owned(),
+                        FileReference::from_row(row)?,
+                    ))
+                })
+                .collect())
+        })
+        .await
+}
+
 /// A product the retention removed (task 171): the image index deletes its row. Published by the
 /// retention when it exists; nothing in this version removes a product.
 #[derive(Clone, Debug, PartialEq, Eq)]

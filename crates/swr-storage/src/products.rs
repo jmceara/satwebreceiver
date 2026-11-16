@@ -165,6 +165,8 @@ pub struct ProductStored {
     pub id: String,
     /// Whether the database holds the reference (otherwise re-indexing will find the file).
     pub referenced: bool,
+    /// When the product reached the store (its reception time).
+    pub received: SystemTime,
 }
 
 /// Counters of the store, readable at any time.
@@ -883,6 +885,7 @@ impl Writer {
                 id: reference.id(),
                 file: reference,
                 referenced,
+                received: product.received,
             });
         }
     }

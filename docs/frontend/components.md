@@ -444,6 +444,21 @@ Spectrum chart and waterfall (delivered, above), signal meter, image viewer with
 pointing indicator. They are designed in the corresponding batches, with tokens only, and recorded
 on this page.
 
+## Metadata panel and history (task 093)
+
+`modules/image-viewer/MetadataPanel.tsx` (classes `metadata-*` in `viewer.css`) is composed of catalog components only (`Card`, `Tabs`, `TabPanel`,
+`Badge`, `Input`, `IconButton`, `Button`, `EmptyState`, `ErrorBlock`); `metadataModel.ts` holds the pure parts (the filter over keys and values, the
+text of a history detail). A button under the product information opens the panel (`aria-expanded`, `aria-controls`); it is a side card on a wide
+screen and a **bottom sheet** (fixed, at most 65 % of the height) below 880 px. Nothing is requested until it is opened; each tab requests its own
+resource when selected. Opening moves the focus to the panel title; `Escape` or the close button closes it and gives the focus back to the button.
+*Metadata* tab: a search box (keys and values, case-insensitive), one `section` with an `h3` and a definition list per section (Product, File,
+Reception, Source headers, Derived versions), values in the mono font, a copy icon button per value (named `Copy the value of <name>`, with a polite
+status line for the result). An unavailable value is `—` (never zero, no copy button); a value that is a fallback (the product time that is the time
+of reception) or was cut or had characters replaced carries a visible `value-mark`. Header names are shown as stored, never translated; every value is
+rendered as React text, never as markup. *History* tab: an ordered list newest first with the time (UTC, `<time>`), the translated type (an unknown
+type is shown as stored) and the detail as name and value pairs (a status in the words of the interface), with *Show older events* for further pages.
+The viewer offers the panel only when its services can answer both resources.
+
 ## Icons
 
 The reference uses stroke SVG icons drawn on a 24×24 grid. For the React frontend, use

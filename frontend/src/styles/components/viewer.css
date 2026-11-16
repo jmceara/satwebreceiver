@@ -55,3 +55,31 @@
 .viewer-help-row dt { color: var(--text); }
 .viewer-help-row dd { margin: 0; }
 .viewer-help kbd { font-family: var(--font-mono); padding: 0 var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+
+/* Metadata and history (task 093): a panel under the product information, a bottom sheet on a narrow screen. Tokens only. */
+.viewer-side { display: flex; flex-direction: column; gap: var(--space-4); align-items: stretch; }
+.metadata-panel { display: block; }
+.metadata-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+.metadata-head .card-title:focus-visible { outline: 2px solid var(--acc-info); outline-offset: 2px; }
+.metadata-body { display: flex; flex-direction: column; gap: var(--space-4); }
+.metadata-filter { width: 100%; }
+.metadata-section { display: flex; flex-direction: column; gap: var(--space-2); }
+.metadata-heading { margin: 0; display: flex; align-items: center; gap: var(--space-2); font: 700 14px var(--font-display); color: var(--text); }
+.metadata-empty, .metadata-count { margin: 0; font-size: 13px; color: var(--text-muted); }
+.metadata-list { margin: 0; display: grid; gap: var(--space-2); }
+.metadata-row { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.metadata-row dt { font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+.metadata-row dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.metadata-value { font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; min-width: 0; }
+.metadata-copy { margin-left: auto; }
+.metadata-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); border-left: 2px solid var(--border); }
+.metadata-entry { display: flex; flex-direction: column; gap: var(--space-1); padding-left: var(--space-3); min-width: 0; }
+.metadata-entry time { font-size: 12px; color: var(--text-muted); }
+.metadata-entry-type { font-weight: 700; font-size: 14px; color: var(--text); }
+.metadata-entry-detail { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.metadata-entry-field { display: flex; gap: var(--space-2); font-size: 12px; min-width: 0; }
+.metadata-entry-field dt { color: var(--text-muted); font-family: var(--font-mono); }
+.metadata-entry-field dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 880px) {
+  .metadata-panel { position: fixed; z-index: 90; left: 0; right: 0; bottom: 0; max-height: 65vh; overflow-y: auto; box-shadow: var(--shadow-lg); }
+}

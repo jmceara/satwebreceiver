@@ -15,8 +15,10 @@ pub mod db;
 mod error;
 pub mod files;
 pub mod guard;
+pub mod history;
 pub mod index;
 pub mod layout;
+pub mod metadata;
 pub mod products;
 pub mod renditions;
 

@@ -10,7 +10,9 @@
 pub mod catalog;
 pub mod content;
 pub mod extract;
+pub mod history;
 mod manager;
+pub mod metadata;
 pub mod reindex;
 pub mod rendition;
 pub mod thumbnail;
@@ -49,6 +51,7 @@ pub const ERROR_CODES: &[&str] = &[
 ];
 
 pub use catalog::{Catalog, CatalogSet};
+pub use history::HistoryRefused;
 pub use content::{Content, ContentPlan, DISPLAY_SIDES, Variant};
 pub use manager::{Directories, ImageIndex, IndexEvent, IndexStatus, ReindexRefused};
 pub use rendition::{

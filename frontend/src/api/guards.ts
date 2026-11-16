@@ -6,7 +6,12 @@ import type {
   LocalizedText,
   ProductCatalog,
   ProductItem,
+  HistoryEntry,
   ProductDetail,
+  ProductHistory,
+  ProductMetadata,
+  ProductStatus,
+  SourceHeader,
   Facet,
   ProductFacets,
   ProductGroups,
@@ -762,6 +767,83 @@ export function isProductNeighbors(value: unknown): value is ProductNeighbors {
     (value['next'] === null || isText(value['next'])) &&
     isPositiveCount(value['position']) &&
     isPositiveCount(value['total'])
+  );
+}
+
+function isProductStatusName(value: unknown): value is ProductStatus {
+  return value === 'complete' || value === 'incomplete' || value === 'in_progress' || value === 'unknown';
+}
+
+function isCountOrNull(value: unknown): value is number | null {
+  return value === null || isCount(value);
+}
+
+function isSourceHeader(value: unknown): value is SourceHeader {
+  return (
+    isObject(value) &&
+    isText(value['name']) &&
+    isText(value['value']) &&
+    typeof value['truncated'] === 'boolean' &&
+    typeof value['replaced'] === 'boolean'
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/products/{id}/metadata`. */
+export function isProductMetadata(value: unknown): value is ProductMetadata {
+  if (!isObject(value)) return false;
+  const product = value['product'];
+  const file = value['file'];
+  const reception = value['reception'];
+  return (
+    isText(value['id']) &&
+    isObject(product) &&
+    isTextOrNull(product['satellite']) &&
+    isTextOrNull(product['channel']) &&
+    isTextOrNull(product['region']) &&
+    isText(product['productType']) &&
+    isTextOrNull(product['format']) &&
+    isProductStatusName(product['status']) &&
+    isText(product['time']) &&
+    typeof product['timeFromReception'] === 'boolean' &&
+    isCountOrNull(product['widthPx']) &&
+    isCountOrNull(product['heightPx']) &&
+    isCountOrNull(product['bitDepth']) &&
+    isObject(file) &&
+    isTextOrNull(file['format']) &&
+    isCount(file['sizeBytes']) &&
+    isText(file['checksum']) &&
+    isText(file['checksumAlgorithm']) &&
+    isTextOrNull(file['path']) &&
+    isText(file['storedAt']) &&
+    isObject(reception) &&
+    isTextOrNull(reception['reception']) &&
+    isProductStatusName(reception['status']) &&
+    isText(reception['plugin']) &&
+    Array.isArray(value['sourceHeaders']) &&
+    value['sourceHeaders'].every(isSourceHeader) &&
+    Array.isArray(value['derivedVersions']) &&
+    value['derivedVersions'].every(
+      (item: unknown) =>
+        isObject(item) && isText(item['id']) && isText(item['kind']) && isCount(item['sizeBytes']) && isText(item['createdAt']),
+    )
+  );
+}
+
+function isHistoryEntry(value: unknown): value is HistoryEntry {
+  return (
+    isObject(value) && isPositiveCount(value['seq']) && isText(value['time']) && isText(value['type']) && isObject(value['detail'])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/products/{id}/history`. */
+export function isProductHistory(value: unknown): value is ProductHistory {
+  return (
+    isObject(value) &&
+    Array.isArray(value['items']) &&
+    value['items'].every(isHistoryEntry) &&
+    isCount(value['total']) &&
+    isCount(value['offset']) &&
+    isPositiveCount(value['limit'])
   );
 }
 

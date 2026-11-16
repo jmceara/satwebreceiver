@@ -344,6 +344,31 @@ fn every_image_gets_a_preview_after_it_is_indexed_and_the_original_is_only_read(
     // The longest side is the setting and the proportion is kept: 120 * 64 / 200 = 38.4.
     assert_eq!(frame_of(&on_disk), (64, 38, 1));
     assert_eq!(station.preview(&large), on_disk);
+    // The history of the product records the thumbnail and the preview (task 093), once each, after
+    // what came before (the two workers run in either order).
+    let history = || {
+        swr_storage::history::list_blocking(&station.database, &large.entry.id, 100).unwrap()
+    };
+    wait("the renditions are in the history", || {
+        history().iter().filter(|e| e.kind == "rendition_created").count() == 2
+    });
+    let entries = history();
+    let kinds: Vec<&str> = entries.iter().map(|e| e.kind.as_str()).collect();
+    // The reception comes first; a worker can finish before the entry of the index row is queued.
+    assert_eq!(kinds[..2], ["received", "stored"]);
+    let mut sorted = kinds.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, ["indexed", "received", "rendition_created", "rendition_created", "stored"]);
+    let mut made: Vec<String> = entries
+        .iter()
+        .filter(|e| e.kind == "rendition_created")
+        .map(|e| {
+            let detail: serde_json::Value = serde_json::from_str(&e.detail).unwrap();
+            detail["kind"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    made.sort();
+    assert_eq!(made, ["preview", "thumbnail"]);
     // An image that is not larger than the setting has a preview of its own size.
     assert_eq!(frame_of(&station.preview(&small)), (40, 30, 1));
     // The preview is what the pixel pipeline gives for the original: decoded to 8 bits, reduced

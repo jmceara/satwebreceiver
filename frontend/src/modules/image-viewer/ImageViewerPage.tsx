@@ -26,6 +26,7 @@ import { ListingNavigation, type NavigationFocus, type NeighborsState } from './
 import { galleryParams } from '../image-gallery/galleryView';
 import { listingParams, viewerSearch } from './listing';
 import { type ChannelLookup, useChannelLookup } from '../product-catalog/useCatalog';
+import { MetadataPanel, type MetadataApi } from './MetadataPanel';
 import { ProductInfoPanel } from './ProductInfoPanel';
 
 /** Where the gallery is. */
@@ -33,7 +34,7 @@ export const GALLERY_PATH = '/image-gallery';
 
 /** What the viewer needs from the application. */
 export interface ViewerServices {
-  readonly api: Pick<ApiClient, 'getProduct' | 'getProductNeighbors' | 'getTilesManifest'> & Partial<Pick<ApiClient, 'getCatalog'>>;
+  readonly api: Pick<ApiClient, 'getProduct' | 'getProductNeighbors' | 'getTilesManifest'> & Partial<Pick<ApiClient, 'getCatalog' | 'getProductMetadata' | 'getProductHistory'>>;
   /** Replaces `fetch` for the image (tests). */
   readonly fetcher?: typeof fetch | undefined;
   /** Replaces the wait before a rendition that is not ready is asked for again (tests). */
@@ -120,6 +121,12 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
   const load = useCallback((signal: AbortSignal) => services.api.getProduct(id, { signal }), [services.api, id]);
   const request = useRequest(load);
   const [shown, setShown] = useState<{ readonly id: string; readonly image: LoadedImage } | null>(null);
+  const { getProductMetadata, getProductHistory } = services.api;
+  // The panel is offered only when the services can answer it; the object is stable so its requests are not repeated.
+  const metadataApi = useMemo<MetadataApi | null>(
+    () => (getProductMetadata === undefined || getProductHistory === undefined ? null : { getProductMetadata, getProductHistory }),
+    [getProductMetadata, getProductHistory],
+  );
   const { setImage } = view;
   const loadedProduct = request.data;
   // The size the zoom refers to is the original's, as the index holds it.
@@ -207,6 +214,7 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
       </div>
       <aside className="viewer-side" aria-label={t('viewer.info.title')}>
         <ProductInfoPanel product={product} shown={loaded} channel={channelOf(product.satellite, product.channel)} />
+        {metadataApi !== null && <MetadataPanel id={product.id} api={metadataApi} />}
       </aside>
     </div>
   );

@@ -489,6 +489,11 @@ pub(crate) fn make_preview(shared: &Shared, id: &str) {
         return fail_once(shared, id, Kind::Preview, "the cache cannot be written");
     }
     shared.renditions.previews.fetch_add(1, Ordering::Relaxed);
+    shared.note(
+        id,
+        "rendition_created",
+        &serde_json::json!({ "kind": "preview", "maxSide": settings.preview_max_side }),
+    );
 }
 
 /// Makes the display rendition of product `id` (task 090): the pixels of the original mapped to 8
@@ -529,6 +534,11 @@ pub(crate) fn make_display(shared: &Shared, id: &str, max_side: u32) {
         return fail_once(shared, id, kind, "the cache cannot be written");
     }
     shared.renditions.displays.fetch_add(1, Ordering::Relaxed);
+    shared.note(
+        id,
+        "rendition_created",
+        &serde_json::json!({ "kind": "display", "maxSide": max_side }),
+    );
 }
 
 /// Builds the tile pyramid of product `id`, unless a current one exists or the image is not larger
@@ -564,6 +574,7 @@ pub(crate) fn make_tiles(shared: &Shared, id: &str, stop: &StopToken) {
             shared.renditions.pyramids.fetch_add(1, Ordering::Relaxed);
             // The pyramid exists from now: the sweep must know it even if nobody asks again.
             shared.renditions.access.touch(id, SystemTime::now());
+            shared.note(id, "rendition_created", &serde_json::json!({ "kind": "tiles" }));
         }
         Err(BuildError::Rendition(error)) => fail(shared, id, Kind::Tiles, error.reason()),
         Err(BuildError::Write(_)) => {

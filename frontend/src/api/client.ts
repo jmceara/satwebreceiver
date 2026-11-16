@@ -23,6 +23,8 @@ import {
   isPluginList,
   isProductCatalog,
   isProductDetail,
+  isProductHistory,
+  isProductMetadata,
   isProductFacets,
   isProductList,
   isProductNeighbors,
@@ -58,6 +60,8 @@ import type {
   PluginDetail,
   PluginList,
   ProductDetail,
+  ProductHistory,
+  ProductMetadata,
   ProductCatalog,
   ProductFacets,
   ProductFilters,
@@ -204,6 +208,17 @@ export interface ApiClient {
     listing: URLSearchParams,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<ProductNeighbors>;
+  /** `GET /api/v1/products/{id}/metadata`: everything recorded about a product (task 093). */
+  getProductMetadata: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ProductMetadata>;
+  /** `GET /api/v1/products/{id}/history`: a page of what happened to a product, newest first (task 093). */
+  getProductHistory: (
+    id: string,
+    page?: { readonly limit?: number; readonly offset?: number },
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ProductHistory>;
   /** `GET /api/v1/products/{id}/tiles`: the manifest of the tile pyramid of an image. */
   getTilesManifest: (
     id: string,
@@ -409,6 +424,19 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return request(
         `/api/v1/products/${encodeURIComponent(id)}/neighbors${query === '' ? '' : `?${query}`}`,
         isProductNeighbors,
+        requestOptions,
+      );
+    },
+    getProductMetadata: (id, requestOptions) =>
+      request(`/api/v1/products/${encodeURIComponent(id)}/metadata`, isProductMetadata, requestOptions),
+    getProductHistory: (id, page, requestOptions) => {
+      const params = new URLSearchParams();
+      if (page?.limit !== undefined) params.set('limit', String(page.limit));
+      if (page?.offset !== undefined) params.set('offset', String(page.offset));
+      const query = params.toString();
+      return request(
+        `/api/v1/products/${encodeURIComponent(id)}/history${query === '' ? '' : `?${query}`}`,
+        isProductHistory,
         requestOptions,
       );
     },
