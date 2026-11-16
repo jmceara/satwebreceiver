@@ -51,7 +51,7 @@ test.describe('Image Viewer served by the real binary', () => {
     await cards.first().getByRole('link').click();
     await expect(page).toHaveURL(/\/image-viewer\?product=[0-9a-f]{32}&page=2&size=24$/);
 
-    // The picture is the real stored image (a 16-bit original: a display rendition, 8 bits).
+    // The picture is the preview of the real stored image (task 219), at its own size for an image this small.
     const image = page.locator('.viewer-image');
     await expect(image).toBeVisible({ timeout: 20_000 });
     await expect
@@ -66,8 +66,7 @@ test.describe('Image Viewer served by the real binary', () => {
     await expect(page.locator('.viewer-fact', { hasText: 'Date and time' }).locator('dd')).toContainText('UTC');
     await expect(page.locator('.viewer-fact', { hasText: 'Dimensions' }).locator('dd')).toContainText('96 × 64 px');
     await expect(page.locator('.viewer-fact', { hasText: 'Bit depth' }).locator('dd')).toContainText('16 bit');
-    await expect(page.locator('.viewer-fact', { hasText: 'Shown as' }).locator('dd')).toContainText('Display rendition');
-    await expect(page.locator('.viewer-fact', { hasText: 'Shown as' }).locator('dd')).toContainText('Original: 96 × 64 px, 16-bit');
+    await expect(page.locator('.viewer-fact', { hasText: 'Shown as' }).locator('dd')).toContainText('Preview, a reduced copy (JPEG)');
 
     // Fit to the area: inside the stage, nothing cropped, the proportion of the image kept.
     const stage = await page.locator('.viewer-stage').boundingBox();

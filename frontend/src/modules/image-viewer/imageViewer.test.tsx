@@ -43,29 +43,66 @@ function product(changes: Partial<ProductDetail> = {}): ProductDetail {
   };
 }
 
+/** The address a `fetch` call asked for. */
+const urlOf = (input: RequestInfo | URL): string => (typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+
 const IMAGE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
 
 function imageResponse(variant: string): Promise<Response> {
-  return Promise.resolve(
-    new Response(IMAGE, { headers: { 'Content-Type': 'image/png', 'Content-Length': String(IMAGE.byteLength), 'X-Image-Variant': variant } }),
-  );
+  const headers: Record<string, string> = { 'Content-Type': 'image/png', 'Content-Length': String(IMAGE.byteLength) };
+  if (variant !== '') headers['X-Image-Variant'] = variant;
+  return Promise.resolve(new Response(IMAGE, { headers }));
 }
 
 interface Harness {
   readonly services: ViewerServices;
   readonly getProduct: ReturnType<typeof vi.fn<ViewerServices['api']['getProduct']>>;
+  readonly getProductNeighbors: ReturnType<typeof vi.fn<ViewerServices['api']['getProductNeighbors']>>;
+  readonly getTilesManifest: ReturnType<typeof vi.fn<ViewerServices['api']['getTilesManifest']>>;
   readonly fetcher: ReturnType<typeof vi.fn<typeof fetch>>;
 }
 
+/** The answer of a preview the server cannot make: the viewer falls back to the image content. */
+function previewUnavailable(): Promise<Response> {
+  return Promise.resolve(
+    new Response(JSON.stringify({ error: { code: 'image.rendition_unavailable', class: 'x', message: 'm', requestId: 'r' } }), {
+      status: 422,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  );
+}
+
+/**
+ * `variant` is what the image content is served as; the preview of the product is unavailable unless
+ * `preview` is set (then it is served without a variant, as the server does).
+ */
 function harness(
   found: ProductDetail | Error,
   variant: string | (() => Promise<Response>) = 'original',
+  options: { readonly preview?: boolean } = {},
 ): Harness {
   const getProduct = vi.fn<ViewerServices['api']['getProduct']>(() =>
     found instanceof Error ? Promise.reject(found) : Promise.resolve(found),
   );
-  const fetcher = vi.fn<typeof fetch>(() => (typeof variant === 'string' ? imageResponse(variant) : variant()));
-  return { services: { api: { getProduct }, fetcher, retryDelayMs: 0 }, getProduct, fetcher };
+  const getProductNeighbors = vi.fn<ViewerServices['api']['getProductNeighbors']>(() =>
+    Promise.resolve({ previous: null, next: null, position: 1, total: 1 }),
+  );
+  const getTilesManifest = vi.fn<ViewerServices['api']['getTilesManifest']>(() =>
+    Promise.reject(new ApiClientError({ kind: 'api', code: 'image.rendition_unavailable', message: 'm', status: 422 })),
+  );
+  const fetcher = vi.fn<typeof fetch>((input) => {
+    if (urlOf(input).endsWith('/preview')) {
+      return options.preview === true ? imageResponse('') : previewUnavailable();
+    }
+    return typeof variant === 'string' ? imageResponse(variant) : variant();
+  });
+  return {
+    services: { api: { getProduct, getProductNeighbors, getTilesManifest }, fetcher, retryDelayMs: 0 },
+    getProduct,
+    getProductNeighbors,
+    getTilesManifest,
+    fetcher,
+  };
 }
 
 const settle = () =>
@@ -180,7 +217,7 @@ describe('the Image Viewer screen', () => {
 
   it('identifies a display rendition as one, with the dimensions and depth of the original', async () => {
     const h = harness(product());
-    h.fetcher.mockImplementation(() => imageResponse('display-rendition'));
+    h.fetcher.mockImplementation((input) => (urlOf(input).endsWith('/preview') ? previewUnavailable() : imageResponse('display-rendition')));
     await open(h, `/image-viewer?product=${ID}`);
     const image = screen.getByRole('img', { name: /goes-19/ });
     Object.defineProperty(image, 'naturalWidth', { value: 5424 });

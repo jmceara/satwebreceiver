@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { ArrowLeft, ImageOff } from 'lucide-react';
-import { useCallback, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../api';
-import { imageUrl } from '../../api/products';
+import { imageUrl, previewUrl } from '../../api/products';
 import { isApiClientError } from '../../api/errors';
 import type { ApiClient } from '../../api/client';
 import type { ProductDetail } from '../../api/types';
@@ -18,8 +18,12 @@ import { ErrorBlock } from '../../components/ErrorBlock';
 import { Icon } from '../../components/Icon';
 import { ImageViewer, type LoadedImage } from '../../components/ImageViewer';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
+import { useViewTransform, type ViewController } from '../../components/useViewTransform';
+import { ZoomControls } from '../../components/ZoomControls';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
+import { ListingNavigation, type NavigationFocus, type NeighborsState } from './ListingNavigation';
+import { listingParams, viewerSearch } from './listing';
 import { ProductInfoPanel } from './ProductInfoPanel';
 
 /** Where the gallery is. */
@@ -27,7 +31,7 @@ export const GALLERY_PATH = '/image-gallery';
 
 /** What the viewer needs from the application. */
 export interface ViewerServices {
-  readonly api: Pick<ApiClient, 'getProduct'>;
+  readonly api: Pick<ApiClient, 'getProduct' | 'getProductNeighbors' | 'getTilesManifest'>;
   /** Replaces `fetch` for the image (tests). */
   readonly fetcher?: typeof fetch | undefined;
   /** Replaces the wait before a rendition that is not ready is asked for again (tests). */
@@ -88,11 +92,53 @@ function describe(product: ProductDetail, t: ReturnType<typeof useI18n>['t'], wh
   return parts.join(', ');
 }
 
-function Product({ id, back, services }: { readonly id: string; readonly back: string; readonly services: ViewerServices }) {
+/** Where the product stands in its listing; the answer of another product is never taken for this one's. */
+function useNeighbors(services: ViewerServices, id: string | null, listing: string): NeighborsState {
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      id === null
+        ? Promise.reject(new Error('no product'))
+        : services.api.getProductNeighbors(id, new URLSearchParams(listing), { signal }),
+    [services.api, id, listing],
+  );
+  const request = useRequest(load);
+  if (id === null) return { status: 'none' };
+  if (request.status === 'success') return { status: 'ready', neighbors: request.data };
+  if (request.status === 'error') {
+    return isApiClientError(request.error) && request.error.code === 'image.not_in_listing'
+      ? { status: 'none' }
+      : { status: 'error' };
+  }
+  return { status: 'loading' };
+}
+
+interface ProductProps {
+  readonly id: string;
+  readonly back: string;
+  readonly services: ViewerServices;
+  readonly view: ViewController;
+  readonly neighbors: NeighborsState;
+  readonly go: (which: 'previous' | 'next') => void;
+  readonly focus: NavigationFocus;
+  readonly onFocused: () => void;
+}
+
+function Product({ id, back, services, view, neighbors, go, focus, onFocused }: ProductProps) {
   const { t, formatDateTime } = useI18n();
   const load = useCallback((signal: AbortSignal) => services.api.getProduct(id, { signal }), [services.api, id]);
   const request = useRequest(load);
   const [shown, setShown] = useState<{ readonly id: string; readonly image: LoadedImage } | null>(null);
+  const { setImage } = view;
+  const loadedProduct = request.data;
+  // The size the zoom refers to is the original's, as the index holds it.
+  useEffect(() => {
+    if (loadedProduct === null) return;
+    const known =
+      loadedProduct.widthPx !== null && loadedProduct.heightPx !== null
+        ? { width: loadedProduct.widthPx, height: loadedProduct.heightPx }
+        : null;
+    setImage(known);
+  }, [loadedProduct, setImage]);
 
   if (request.data === null) {
     if (request.status === 'error') {
@@ -113,12 +159,40 @@ function Product({ id, back, services }: { readonly id: string; readonly back: s
           <CardBody>
             {product.media === 'image' ? (
               <ImageViewer
-                src={imageUrl(product.id)}
+                src={previewUrl(product.id)}
+                preview
+                fallbackSrc={imageUrl(product.id)}
                 alt={describe(product, t, when)}
                 fetcher={services.fetcher}
                 retryDelayMs={services.retryDelayMs}
+                view={view}
+                tiles={{ id: product.id, api: services.api }}
+                navigation={{
+                  previous: neighbors.status === 'ready' && neighbors.neighbors.previous !== null ? () => { go('previous'); } : null,
+                  next: neighbors.status === 'ready' && neighbors.neighbors.next !== null ? () => { go('next'); } : null,
+                }}
+                toolbar={
+                  <>
+                    <ZoomControls view={view} />
+                    <ListingNavigation
+                      state={neighbors}
+                      focus={focus}
+                      onFocused={onFocused}
+                      onPrevious={() => {
+                        go('previous');
+                      }}
+                      onNext={() => {
+                        go('next');
+                      }}
+                    />
+                  </>
+                }
                 onLoaded={(image) => {
                   setShown({ id: product.id, image });
+                  // No size in the index: the full content, once it is shown, is the original's size.
+                  if (product.widthPx === null && image.variant !== 'preview') {
+                    setImage({ width: image.width, height: image.height });
+                  }
                 }}
               />
             ) : (
@@ -156,8 +230,25 @@ function Product({ id, back, services }: { readonly id: string; readonly back: s
 export function ImageViewerPage({ services = APPLICATION_SERVICES }: { readonly services?: ViewerServices }) {
   const { t } = useI18n();
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const id = params.get('product');
   const back = galleryLink(params);
+  const valid = id !== null && IDENTIFIER.test(id);
+  const view = useViewTransform();
+  const listing = useMemo(() => listingParams(params).toString(), [params]);
+  const neighbors = useNeighbors(services, valid ? id : null, listing);
+  // The button used to move, and the product it was used on: the focus goes to it in the next product's viewer.
+  const [focus, setFocus] = useState<{ readonly which: 'previous' | 'next'; readonly from: string } | null>(null);
+  const onFocused = useCallback(() => {
+    setFocus(null);
+  }, []);
+  const go = (which: 'previous' | 'next') => {
+    if (id === null || neighbors.status !== 'ready') return;
+    const target = which === 'previous' ? neighbors.neighbors.previous : neighbors.neighbors.next;
+    if (target === null) return;
+    setFocus({ which, from: id });
+    void navigate({ search: viewerSearch(params, target, neighbors.neighbors.position + (which === 'previous' ? -1 : 1)) });
+  };
   const header = (
     <PageHeader
       title={t('modules.imageViewer')}
@@ -173,7 +264,11 @@ export function ImageViewerPage({ services = APPLICATION_SERVICES }: { readonly 
   return (
     <>
       {header}
-      {id !== null && IDENTIFIER.test(id) ? <Product key={id} id={id} back={back} services={services} /> : <NotFound back={back} />}
+      {valid ? (
+        <Product key={id} id={id} back={back} services={services} view={view} neighbors={neighbors} go={go} focus={focus !== null && focus.from !== id ? focus.which : null} onFocused={onFocused} />
+      ) : (
+        <NotFound back={back} />
+      )}
     </>
   );
 }

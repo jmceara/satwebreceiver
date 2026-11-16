@@ -233,7 +233,45 @@
       "renditionDetail": "{shown} px at 8 bits. Original: {original}, stored unchanged.",
       "originalUnknown": "size and depth unknown",
       "bits": "{count}-bit",
-      "depthUnknown": "depth unknown"
+      "depthUnknown": "depth unknown",
+      "shownPreview": "Preview, a reduced copy (JPEG)"
+    },
+    "zoom": {
+      "group": "Zoom and pan",
+      "in": "Zoom in",
+      "out": "Zoom out",
+      "fit": "Fit to window",
+      "actual": "Actual size (100 %)",
+      "level": "Zoom: {percent} % of the original pixels",
+      "smoothing": "Smooth pixels",
+      "keepView": "Keep the view for an image of the same size",
+      "atFit": "fit",
+      "tilesWaiting": "Full-resolution detail is being prepared. The preview is shown meanwhile.",
+      "previewNote": "Zoomed past the preview: detail is drawn from zoom tiles (JPEG renditions of the original).",
+      "percent": "{percent} %"
+    },
+    "nav": {
+      "group": "Images of the listing",
+      "previous": "Previous image",
+      "next": "Next image",
+      "position": "Image {position} of {total}",
+      "notInListing": "This image is not part of the listing the viewer was opened from, so there is no previous or next image."
+    },
+    "help": {
+      "button": "Keyboard shortcuts",
+      "title": "Keyboard shortcuts",
+      "close": "Close the shortcuts",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit to window",
+      "actual": "Actual size (100 %)",
+      "pan": "Move the image when zoomed (arrow keys)",
+      "previous": "Previous image",
+      "next": "Next image",
+      "smoothing": "Smooth or sharp pixels",
+      "fullScreen": "Full screen",
+      "mouse": "Wheel or pinch zooms about the pointer; drag moves the image.",
+      "fields": "Shortcuts are off while a form field has focus."
     }
   },
   "boundary": {

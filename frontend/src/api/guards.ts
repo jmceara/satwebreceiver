@@ -4,6 +4,7 @@ import type {
   ProductItem,
   ProductDetail,
   ProductList,
+  ProductNeighbors,
   ProductsChanged,
   TilesManifest,
   ApiErrorBody,
@@ -655,6 +656,17 @@ export function isTilesManifest(value: unknown): value is TilesManifest {
     value['encoding'] === 'jpeg' &&
     isCount(value['quality']) &&
     isText(value['sourceChecksum'])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/products/{id}/neighbors`. */
+export function isProductNeighbors(value: unknown): value is ProductNeighbors {
+  return (
+    isObject(value) &&
+    (value['previous'] === null || isText(value['previous'])) &&
+    (value['next'] === null || isText(value['next'])) &&
+    isPositiveCount(value['position']) &&
+    isPositiveCount(value['total'])
   );
 }
 

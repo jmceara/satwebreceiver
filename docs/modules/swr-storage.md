@@ -162,7 +162,7 @@ dedicated thread. Losing the table only delays the removal of unused tiles.
 must pass the same repository tests). The schema is documented in [swr-image.md](swr-image.md#index-schema-stable-contract). Operations
 (portable data model only): `upsert_blocking` (insert or update; the same attributes write nothing), `set_status_blocking`, `remove_blocking`
 (the row), `forget_blocking` (row and reference, for a file that no longer exists), `references_after_blocking` (the walk of re-indexing), and the
-reads `get`, `count` and `list(IndexQuery)` with a total order, at most `MAX_PAGE` (200) rows. `ProductRemoved` (`files.rs`) is the event the
+reads `get`, `count`, `list(IndexQuery)` with a total order, at most `MAX_PAGE` (200) rows, and `neighbors(IndexQuery, id)` (previous, next, position and total in the same order, task 091). `ProductRemoved` (`files.rs`) is the event the
 retention of task 171 will publish. The `*_blocking` operations are for dedicated threads, never a runtime worker.
 
 ## Database

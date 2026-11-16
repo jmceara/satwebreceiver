@@ -92,3 +92,34 @@ export function writeEightBitProduct(dataDir: string): string {
   );
   return file;
 }
+
+/** The width and height of the large product: larger than the preview, so deep zoom has tiles. */
+export const LARGE = { width: 3000, height: 2000 } as const;
+
+/**
+ * Writes one 8-bit product larger than the preview (it has a tile pyramid), older than every other
+ * fixture so it is the last of the listing, and returns the path of its file.
+ */
+export function writeLargeProduct(dataDir: string): string {
+  const directory = join(dataDir, 'products', 'goes-19', '2026', '11', '14', 'image-abi');
+  mkdirSync(directory, { recursive: true });
+  const name = 'large.png';
+  const file = join(directory, name);
+  writeFileSync(file, grayscalePng(LARGE.width, LARGE.height, 5, 8));
+  writeFileSync(
+    join(directory, `${name}.record`),
+    [
+      'format=swr-product-record/1',
+      `product=${name}`,
+      'type=image-abi',
+      'status=complete',
+      'image.satellite=GOES-19',
+      'image.channel=C07',
+      'image.region=Full Disk',
+      'image.time_utc=2026-11-14T10:00:00Z',
+      'image.format=png',
+      '',
+    ].join('\n'),
+  );
+  return file;
+}

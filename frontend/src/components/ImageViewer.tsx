@@ -18,22 +18,18 @@ import { Button } from './Button';
 import { cx } from './cx';
 import { Icon } from './Icon';
 import { useImageContent, type ImageVariant } from './useImageContent';
+import type { ViewController } from './useViewTransform';
+import { useViewGestures } from './useViewGestures';
+import { exceedsResolution, layerTransform } from './viewTransform';
+import { TileCanvas, useTiles, type TileSource } from './zoomTiles';
 
-/**
- * How the image is placed in its area, for the zoom and pan of task 091: the picture is scaled by
- * `scale` around the centre of the area and then moved by `x` and `y` CSS pixels. The default is the
- * image fitted to the area, which is what this task shows.
- */
-export interface ViewTransform {
-  readonly scale: number;
-  readonly x: number;
-  readonly y: number;
-}
+/** Whether the picture on screen is the stored original, a display rendition or the preview. */
+export type ShownVariant = ImageVariant | 'preview';
 
 /** What the viewer says about the image it has loaded. */
 export interface LoadedImage {
-  /** Whether the file is the stored original or a display rendition; `null` when the server did not say. */
-  readonly variant: ImageVariant | null;
+  /** Whether the file is the stored original, a display rendition or the preview; `null` when not said. */
+  readonly variant: ShownVariant | null;
   /** The size of the picture the browser shows, in pixels. */
   readonly width: number;
   readonly height: number;
@@ -47,10 +43,23 @@ export interface ImageViewerProps {
   /** Called once the picture is shown, with what it is. */
   readonly onLoaded?: ((image: LoadedImage) => void) | undefined;
   /**
-   * Extension point of tasks 091: a view transform applied to the picture (and to the layers that
-   * follow it). Absent, the image is fitted to the area.
+   * The view transform (task 091): zoom and pan of the picture and of the layers that follow it, driven
+   * by mouse, touch and keyboard. Absent, the image is fitted to the area and not zoomable. The
+   * controller (`useViewTransform`) is owned by the caller, so one controller can drive two viewers.
+   * Zoom needs the size of the original in the controller (`view.image`).
    */
-  readonly transform?: ViewTransform | undefined;
+  readonly view?: ViewController | undefined;
+  /**
+   * Where the zoom tiles come from. With `view`, the viewer asks for the tile pyramid once the zoom
+   * exceeds the picture it has, and draws the visible tiles over it.
+   */
+  readonly tiles?: TileSource | undefined;
+  /** `src` is the preview (task 219): it is labelled so, and tiles take over when the zoom exceeds it. */
+  readonly preview?: boolean | undefined;
+  /** Shown instead of `src` when it cannot be made (the image has no preview): the full image content. */
+  readonly fallbackSrc?: string | undefined;
+  /** Previous and next image of the listing; `null` is "none": the shortcut does nothing. */
+  readonly navigation?: { readonly previous: (() => void) | null; readonly next: (() => void) | null } | undefined;
   /** Extension point of tasks 094: a layer drawn over the picture and moved with it (the missing areas). */
   readonly overlay?: ReactNode;
   /** Extension point of tasks 172: a second picture drawn over the first (comparison). */
@@ -64,11 +73,40 @@ export interface ImageViewerProps {
 }
 
 const SHORTCUT = 'f';
+/** Keys of the viewer (documented in the user guide and in the help of the viewer). */
+export const VIEWER_KEYS = {
+  zoomIn: ['+', '='],
+  zoomOut: ['-', '_'],
+  fit: ['0'],
+  actual: ['1'],
+  previous: ['p'],
+  next: ['n'],
+  smoothing: ['s'],
+} as const;
+const ARROWS: Readonly<Record<string, readonly [-1 | 0 | 1, -1 | 0 | 1]>> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-function layerStyle(transform: ViewTransform | undefined): CSSProperties | undefined {
-  if (transform === undefined) return undefined;
-  return { transform: `translate(${String(transform.x)}px, ${String(transform.y)}px) scale(${String(transform.scale)})` };
+/** The layer drawn at the original size of the image, centred in the area, then moved and scaled. */
+function zoomLayerStyle(view: ViewController): CSSProperties | undefined {
+  if (view.image === null) return undefined;
+  return {
+    width: view.image.width,
+    height: view.image.height,
+    left: '50%',
+    top: '50%',
+    marginLeft: -view.image.width / 2,
+    marginTop: -view.image.height / 2,
+    transform: layerTransform(view.view),
+  };
+}
+
+function isTyping(target: EventTarget): boolean {
+  return target instanceof HTMLElement && (/^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable);
 }
 
 /**
@@ -151,7 +189,11 @@ export function ImageViewer({
   src,
   alt,
   onLoaded,
-  transform,
+  view,
+  tiles,
+  preview,
+  fallbackSrc,
+  navigation,
   overlay,
   secondImage,
   toolbar,
@@ -159,19 +201,90 @@ export function ImageViewer({
   retryDelayMs,
 }: ImageViewerProps) {
   const { t, formatNumber } = useI18n();
-  const content = useImageContent(src, { fetcher, retryDelayMs });
+  const [fellBack, setFellBack] = useState(false);
+  const shownSrc = fellBack && fallbackSrc !== undefined ? fallbackSrc : src;
+  const content = useImageContent(shownSrc, { fetcher, retryDelayMs });
+  const usingPreview = preview === true && !(fellBack && fallbackSrc !== undefined);
+  // An image that has no preview is shown from its full content instead.
+  if (
+    !fellBack &&
+    fallbackSrc !== undefined &&
+    content.status === 'error' &&
+    (content.code === 'image.rendition_unavailable' || content.notReady)
+  ) {
+    setFellBack(true);
+  }
+  const [natural, setNatural] = useState<number | null>(null);
+  const zoomable = view !== undefined && view.image !== null;
+  const stage = useRef<HTMLDivElement | null>(null);
+  const setArea = view?.setArea;
+  useEffect(() => {
+    const element = stage.current;
+    if (element === null || setArea === undefined) return undefined;
+    const measure = () => {
+      setArea({ width: element.clientWidth, height: element.clientHeight });
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [setArea]);
+  useViewGestures(stage, view, zoomable && content.status === 'ready');
+  const density = typeof window === 'undefined' || !(window.devicePixelRatio > 0) ? 1 : window.devicePixelRatio;
+  const wantsTiles =
+    view !== undefined &&
+    view.image !== null &&
+    natural !== null &&
+    content.status === 'ready' &&
+    exceedsResolution(view.view.scale, density, natural, view.image.width);
+  const pyramid = useTiles(tiles, wantsTiles, view?.image ?? null, retryDelayMs);
   const container = useRef<HTMLDivElement | null>(null);
   const button = useRef<HTMLButtonElement | null>(null);
   const fullScreen = useFullScreen(container, button);
   const statusId = useId();
 
+  /** Zoom, pan, smoothing and navigation keys; true when the key was one of them and did something. */
+  const onViewKey = (event: KeyboardEvent<HTMLDivElement>): boolean => {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const keys = (list: readonly string[]) => list.includes(key);
+    if (keys(VIEWER_KEYS.previous) && navigation !== undefined) {
+      navigation.previous?.();
+      return navigation.previous !== null;
+    }
+    if (keys(VIEWER_KEYS.next) && navigation !== undefined) {
+      navigation.next?.();
+      return navigation.next !== null;
+    }
+    if (view === undefined || !zoomable || content.status !== 'ready') return false;
+    if (keys(VIEWER_KEYS.zoomIn)) view.zoomIn();
+    else if (keys(VIEWER_KEYS.zoomOut)) view.zoomOut();
+    else if (keys(VIEWER_KEYS.fit)) view.fit();
+    else if (keys(VIEWER_KEYS.actual)) view.actualSize();
+    else if (keys(VIEWER_KEYS.smoothing)) view.setSmoothing(!view.smoothing);
+    else if (key in ARROWS && !view.atFit) {
+      // Arrows move the view over the image only while it is larger than the area, and only from the
+      // area itself: the buttons of the toolbar keep their own keys.
+      if (event.target !== stage.current && event.target !== container.current) return false;
+      const [dx, dy] = ARROWS[key] ?? [0, 0];
+      view.panStep(dx, dy);
+    } else return false;
+    return true;
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
     const target = event.target;
-    const typing = target instanceof HTMLElement && /^(input|textarea|select)$/i.test(target.tagName);
+    const typing = isTyping(target);
     if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === SHORTCUT) {
       event.preventDefault();
       fullScreen.toggle();
+      return;
+    }
+    if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey && onViewKey(event)) {
+      event.preventDefault();
       return;
     }
     if (fullScreen.expanded && event.key === 'Escape') {
@@ -228,18 +341,33 @@ export function ImageViewer({
         </Button>
         {toolbar}
       </div>
-      <div className="viewer-stage" aria-busy={content.status === 'loading'} aria-describedby={content.status === 'ready' ? undefined : statusId}>
+      <div
+        ref={stage}
+        className={cx('viewer-stage', zoomable && 'viewer-stage-zoom')}
+        aria-busy={content.status === 'loading'}
+        aria-describedby={content.status === 'ready' ? undefined : statusId}
+        tabIndex={zoomable && content.status === 'ready' ? 0 : undefined}
+        role={zoomable && content.status === 'ready' ? 'group' : undefined}
+        aria-label={zoomable && content.status === 'ready' ? t('viewer.zoom.group') : undefined}
+      >
         {content.status === 'ready' && (
-          <div className="viewer-layer" style={layerStyle(transform)}>
+          <div
+            className={cx('viewer-layer', zoomable && 'viewer-layer-zoom')}
+            style={view !== undefined && zoomable ? zoomLayerStyle(view) : undefined}
+          >
             <img
-              className="viewer-image"
+              className={cx('viewer-image', zoomable && 'viewer-image-zoom')}
               src={content.objectUrl}
               alt={alt}
               decoding="async"
               draggable={false}
+              data-crisp={
+                view !== undefined && !view.smoothing && view.view.scale * density >= 1 ? 'true' : undefined
+              }
               onLoad={(event) => {
+                setNatural(event.currentTarget.naturalWidth);
                 onLoaded?.({
-                  variant: content.variant,
+                  variant: usingPreview ? 'preview' : content.variant,
                   width: event.currentTarget.naturalWidth,
                   height: event.currentTarget.naturalHeight,
                 });
@@ -248,6 +376,14 @@ export function ImageViewer({
             {secondImage !== undefined && <div className="viewer-second">{secondImage}</div>}
             {overlay !== undefined && <div className="viewer-overlay">{overlay}</div>}
           </div>
+        )}
+        {content.status === 'ready' && view !== undefined && tiles !== undefined && pyramid.status === 'ready' && (
+          <TileCanvas source={tiles} manifest={pyramid.manifest} view={view.view} area={view.area} smoothing={view.smoothing} />
+        )}
+        {content.status === 'ready' && pyramid.status === 'waiting' && (
+          <p className="viewer-note" role="status">
+            {t('viewer.zoom.tilesWaiting')}
+          </p>
         )}
         {content.status === 'loading' && (
           <div className="viewer-state" role="status">

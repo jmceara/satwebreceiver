@@ -131,6 +131,15 @@ satellite, channel, region, type, format, status; default newest first); `limit`
 over every page. The order is total (the sort, then the time, then the identifier) and a nullable column sorts
 `NULL` last, so paging never repeats or skips a row.
 
+### Neighbors (task 091)
+
+`swr_storage::index::neighbors(&Database, &IndexQuery, id)` returns the `previous` and `next` identifiers, the `position` (from 1) and the
+`total` of the listing that `IndexQuery` describes (its page and offset are ignored). It runs on the index in one statement with the window
+functions `LAG`, `LEAD`, `ROW_NUMBER` and `COUNT` over the **same `ORDER BY` as `list`** (one function builds both), so the order is identical by
+construction, including the tie-break by identifier. It returns identifiers only. `None` when the product is not part of the listing (it does
+not exist, was removed, or the criteria leave it out); the REST layer tells the two apart ([swr-api.md](swr-api.md#products)). The statement
+reads the rows of the listing (a window over the filtered index); it is meant for the one call a viewer makes per image, not for a loop.
+
 ## Thumbnails
 
 Task 089. `thumbnail::make(png, size)` decodes a non-interlaced grayscale PNG (1, 2, 4, 8 or 16 bits, with or without alpha) and reduces it with a
@@ -216,7 +225,7 @@ that size (its decompressed data is twice as large, so the peak is higher), a Ra
 
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes
 `image.invalid_filter`, `image.invalid_time`, `image.invalid_sort`, `image.invalid_page`, `image.unknown_parameter`,
-`image.repeated_parameter`, `image.malformed_query`), `image.invalid_identifier`, `image.product_not_found`,
+`image.repeated_parameter`, `image.malformed_query`), `image.invalid_identifier`, `image.product_not_found`, `image.not_in_listing`,
 `image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, and the state reasons above.
 
 ## Tests

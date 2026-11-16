@@ -246,15 +246,13 @@ describe('the viewer component: loading and states', () => {
     expect(viewerCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/);
   });
 
-  it('has the extension points of the later tasks: transform, overlay, second image and toolbar', async () => {
+  it('has the extension points of the later tasks: overlay, second image and toolbar', async () => {
     view(fakeFetch([{}]), {
-      transform: { scale: 2, x: 10, y: -5 },
       overlay: <p>overlay layer</p>,
       secondImage: <p>second image</p>,
       toolbar: <button type="button">zoom in</button>,
     });
     await settle();
-    expect(screen.getByRole('img').closest('.viewer-layer')).toHaveStyle({ transform: 'translate(10px, -5px) scale(2)' });
     expect(screen.getByText('overlay layer').parentElement).toHaveClass('viewer-overlay');
     expect(screen.getByText('second image').parentElement).toHaveClass('viewer-second');
     expect(screen.getByRole('button', { name: 'zoom in' }).parentElement).toHaveClass('viewer-toolbar');

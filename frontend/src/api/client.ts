@@ -23,6 +23,7 @@ import {
   isPluginList,
   isProductDetail,
   isProductList,
+  isProductNeighbors,
   isTilesManifest,
   isRestartAccepted,
   isRestartCapability,
@@ -57,6 +58,7 @@ import type {
   ProductDetail,
   ProductList,
   ProductQuery,
+  ProductNeighbors,
   TilesManifest,
   RestartCapability,
   SatelliteList,
@@ -160,6 +162,16 @@ export interface ApiClient {
     id: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<ProductDetail>;
+  /**
+   * `GET /api/v1/products/{id}/neighbors`: the products before and after this one in the listing the
+   * `listing` parameters (filters and sort of the product list, no paging) describe.
+   * `image.not_in_listing` (404) when the product is not part of it.
+   */
+  getProductNeighbors: (
+    id: string,
+    listing: URLSearchParams,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ProductNeighbors>;
   /** `GET /api/v1/products/{id}/tiles`: the manifest of the tile pyramid of an image. */
   getTilesManifest: (
     id: string,
@@ -353,6 +365,14 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     getProduct: (id, requestOptions) =>
       request(`/api/v1/products/${encodeURIComponent(id)}`, isProductDetail, requestOptions),
+    getProductNeighbors: (id, listing, requestOptions) => {
+      const query = listing.toString();
+      return request(
+        `/api/v1/products/${encodeURIComponent(id)}/neighbors${query === '' ? '' : `?${query}`}`,
+        isProductNeighbors,
+        requestOptions,
+      );
+    },
     getTilesManifest: (id, requestOptions) =>
       request(`/api/v1/products/${encodeURIComponent(id)}/tiles`, isTilesManifest, requestOptions),
     getPlugins: (requestOptions) => request('/api/v1/plugins', isPluginList, requestOptions),

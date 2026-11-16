@@ -33,3 +33,25 @@
 .viewer-fact dt { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
 .viewer-fact dd { margin: 0; display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; overflow-wrap: anywhere; font-size: 14px; }
 .viewer-fact dd .value, .viewer-fact dd time { font-family: var(--font-mono); }
+
+/* Zoom and navigation (task 091): the zoomed layer is drawn at the original size of the image and scaled by the view transform. */
+.viewer-stage-zoom { touch-action: none; cursor: grab; }
+.viewer-stage-zoom[data-dragging] { cursor: grabbing; }
+.viewer-stage-zoom:focus-visible { outline: 2px solid var(--acc-info); outline-offset: -2px; box-shadow: none; }
+.viewer-layer-zoom { inset: auto; display: block; transform-origin: 50% 50%; will-change: transform; }
+.viewer-image-zoom { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: fill; pointer-events: none; }
+.viewer-image[data-crisp] { image-rendering: pixelated; }
+.viewer-tiles { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.viewer-note { position: absolute; left: var(--space-2); bottom: var(--space-2); margin: 0; padding: var(--space-1) var(--space-2); font-size: 12px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); pointer-events: none; }
+
+.viewer-zoom, .viewer-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.viewer-zoom-level, .viewer-nav-position { min-width: 4ch; text-align: center; font-family: var(--font-mono); font-size: 13px; color: var(--text); }
+.viewer-nav-note { font-size: 12px; color: var(--text-muted); max-width: 42ch; }
+.viewer-help { position: relative; }
+.viewer-help-panel { position: absolute; z-index: 10; top: calc(100% + var(--space-1)); right: 0; width: min(340px, 80vw); padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); font-size: 13px; }
+.viewer-help-panel p { margin: var(--space-2) 0 0; color: var(--text-muted); }
+.viewer-help-list { margin: 0; display: grid; gap: var(--space-1); }
+.viewer-help-row { display: flex; justify-content: space-between; gap: var(--space-3); }
+.viewer-help-row dt { color: var(--text); }
+.viewer-help-row dd { margin: 0; }
+.viewer-help kbd { font-family: var(--font-mono); padding: 0 var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }

@@ -6,7 +6,8 @@ shows comes from the stored product; nothing is an example.
 
 ## What you see
 
-- **The image**, fitted to the available area with its proportions kept: it is never cropped and never stretched.
+- **The image**, fitted to the available area with its proportions kept: it is never cropped and never stretched
+  (an image smaller than the area is shown at its own size, never enlarged on its own).
   The area around it is a neutral gray, so the edges of the image can be seen in the light and in the dark theme.
   While the image loads, a progress bar and the percentage are shown. If it cannot be shown, the viewer says why
   and offers *Try again*.
@@ -14,7 +15,11 @@ shows comes from the stored product; nothing is an example.
   region, product type, format, dimensions in pixels, bit depth, file size and the reception status. The time is
   in **UTC** and the zone is written next to it; when the image does not carry its own time, the time of reception
   is shown and the panel says so. A value the image does not have is shown as **—**, never as zero.
-- **Shown as.** This line says what is on screen: *The original, as stored*, or *Display rendition*.
+- **Shown as.** This line says what is on screen: *Preview, a reduced copy (JPEG)*, *The original, as stored*, or
+  *Display rendition*.
+- **Zoom and navigation controls** above the image: zoom out and in, fit to window, actual size, the zoom level,
+  the *Smooth pixels* and *Keep the view* switches, the keyboard shortcuts, and previous and next image with the
+  place of the image in its listing (*Image 24 of 310*).
 
 ## Display rendition
 
@@ -33,6 +38,62 @@ press **F** or **Esc**. Focus stays inside the viewer while it is in full screen
 you leave, so the keyboard alone is enough. If your browser does not offer full screen, the viewer expands over
 the page instead and works the same way.
 
+## Zoom and pan
+
+The zoom is shown as a percentage of the **original pixels**, whichever copy is on screen: at **100 %** one pixel of
+the image is one pixel of your screen, at 200 % it is two. The smallest zoom is *fit* (the whole image in the
+area); the largest is **800 %**. Zoom with the wheel or the pinch gesture (about the pointer or the fingers), the
+**Zoom in** and **Zoom out** buttons, or the keys. Move the zoomed image by dragging it with the mouse or a finger,
+or with the arrow keys; the image can never be moved so that it leaves the area. **Fit to window** shows the whole
+image again, **Actual size (100 %)** goes to 100 % about the centre of the area.
+
+At 100 % and above, pixels are drawn sharp so you can inspect them; the **Smooth pixels** switch (or **S**) smooths
+them instead.
+
+### Detail while you zoom
+
+The viewer starts with the **preview**, a reduced JPEG copy made by the station (task 219). When you zoom in past
+what the preview has, the viewer asks the station for the **zoom tiles** (JPEG pieces of the image at several
+resolutions), draws only the pieces that are in view and keeps the preview underneath until they arrive. If the
+tiles are not ready yet the preview stays and the viewer says so; it asks again every two seconds. An image that is
+not larger than its preview has no tiles, and the preview is all there is (it is JPEG, so it is not the stored
+file; the original is downloaded by the export of a later version). Tiles are JPEG renditions of the original: the
+original is never changed. An image the station cannot make a preview of is shown from the stored image itself.
+
+## Previous and next image
+
+The **Previous image** and **Next image** buttons (or **P** and **N**) move through the **listing the viewer was
+opened from**, in the order and with the filters of the gallery, across its pages. The first image of the listing
+has *Previous* disabled and the last has *Next* disabled. The place in the listing and the way back to the
+gallery follow you: *Back to the gallery* leads to the gallery page that holds the image you are on.
+
+The listing is in the address of the viewer (`product`, `page`, `size` and the filters and sort), so reloading the
+page, or using the browser's back and forward buttons, shows the same image with the same neighbors. An image that
+is not part of the listing (for example it was removed meanwhile) has both buttons disabled and says so.
+
+**Keep the view for an image of the same size.** With this switch on, moving to an image with the same dimensions
+keeps the zoom and the position, which makes it easy to compare the same area over time. Otherwise (and for an image
+of other dimensions) the next image opens fitted.
+
+## Keyboard shortcuts
+
+They work while the focus is in the viewer (the image area or its buttons) and are off while a form field has the
+focus. The **Keyboard shortcuts** button of the viewer lists them.
+
+| Key | Action |
+|---|---|
+| **+** (or **=**) | Zoom in |
+| **-** | Zoom out |
+| **0** | Fit to window |
+| **1** | Actual size (100 %) |
+| **Arrow keys** | Move the zoomed image (only when zoomed, with the focus on the image area) |
+| **P** / **N** | Previous / next image |
+| **S** | Smooth or sharp pixels |
+| **F** | Full screen (**Esc** leaves) |
+
+Every function is also a button, so the pointer is never required. Touch: drag with one finger, pinch with two.
+(Swipe to change image and double tap to zoom are added by a later version.)
+
 ## Back to the gallery
 
 *Back to the gallery* (and the *Image Gallery* step of the breadcrumb) returns to the page of the gallery you came
@@ -50,5 +111,5 @@ missing areas are not marked yet. It is shown as it is stored.
 
 ## Not available yet
 
-Zoom and previous/next navigation, the full metadata, the marking of missing areas, comparing two images and
-downloads are added by later versions.
+The full metadata, the marking of missing areas, comparing two images, downloads and touch gestures such as swipe
+and double tap are added by later versions.

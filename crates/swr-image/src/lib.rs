@@ -20,6 +20,7 @@ pub const ERROR_CODES: &[&str] = &[
     "image.invalid_query",
     "image.invalid_identifier",
     "image.product_not_found",
+    "image.not_in_listing",
     "image.reindex_running",
     "image.reindex_not_running",
     "image.index_unavailable",

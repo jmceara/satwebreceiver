@@ -48,6 +48,8 @@ pub const PRODUCT_PREVIEW_PATH: &str = "/api/v1/products/{id}/preview";
 pub const PRODUCT_TILES_PATH: &str = "/api/v1/products/{id}/tiles";
 /// Path of one tile of the pyramid of a product: level, column and row.
 pub const PRODUCT_TILE_PATH: &str = "/api/v1/products/{id}/tiles/{z}/{x}/{y}";
+/// Path of the neighbors of a product in a listing (task 091).
+pub const PRODUCT_NEIGHBORS_PATH: &str = "/api/v1/products/{id}/neighbors";
 /// Path of the state of the index.
 pub const PRODUCTS_STATUS_PATH: &str = "/api/v1/products/status";
 /// Path of the re-indexing: `POST` starts it, `GET` reports its progress.
@@ -421,6 +423,75 @@ pub(crate) async fn detail(
             plugin: product.plugin.clone(),
         },
     ))
+}
+
+// ---- the neighbors -----------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NeighborsBody {
+    previous: Option<String>,
+    next: Option<String>,
+    position: u64,
+    total: u64,
+}
+
+/// `GET /api/v1/products/{id}/neighbors`: the products before and after this one in the listing the
+/// filters and the sort describe (the parameters of the list, except the paging ones), in the very
+/// order of the list. A product that does not exist is `image.product_not_found`; one that exists
+/// but is not part of the listing is `image.not_in_listing`.
+pub(crate) async fn neighbors(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, ApiFailure> {
+    let services = services(&context)?;
+    if !is_valid_id(&id) {
+        return Err(ApiFailure::from(swr_core::Error::new(
+            "image",
+            "image.invalid_identifier",
+            ErrorClass::InvalidInput,
+            "The product identifier is not valid.",
+        )));
+    }
+    let query = parse_query(raw.as_deref())?;
+    if let Some((name, _)) = parameters(raw.as_deref())?
+        .into_iter()
+        .find(|(name, _)| matches!(name.as_str(), "limit" | "offset" | "cursor"))
+    {
+        let field = match name.as_str() {
+            "limit" => "limit",
+            "offset" => "offset",
+            _ => "cursor",
+        };
+        return Err(invalid(vec![(
+            field,
+            "image.unknown_parameter",
+            "The neighbors take the filters and the sort, not a page.",
+        )]));
+    }
+    let found = index::neighbors(&services.database, &query, &id)
+        .await
+        .map_err(database_failure)?;
+    if let Some(n) = found {
+        return Ok(json_response(
+            StatusCode::OK,
+            &NeighborsBody {
+                previous: n.previous,
+                next: n.next,
+                position: n.position,
+                total: n.total,
+            },
+        ));
+    }
+    // Why it is not there: the product is gone, or the listing leaves it out.
+    find(&context, &id).await?;
+    Err(ApiFailure::from(swr_core::Error::new(
+        "image",
+        "image.not_in_listing",
+        ErrorClass::NotFound,
+        "The product is not part of this listing.",
+    )))
 }
 
 // ---- the thumbnail and the renditions ----------------------------------------------------------

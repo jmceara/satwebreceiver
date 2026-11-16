@@ -96,6 +96,8 @@ export function ProductInfoPanel({
               <Value value={null} />
             ) : shown.variant === 'original' ? (
               <span>{t('viewer.info.shownOriginal')}</span>
+            ) : shown.variant === 'preview' ? (
+              <span>{t('viewer.info.shownPreview')}</span>
             ) : (
               <>
                 <span>{t('viewer.info.shownRendition')}</span>

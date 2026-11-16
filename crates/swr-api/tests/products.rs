@@ -348,6 +348,81 @@ async fn invalid_parameters_are_refused_in_the_standard_error_format() {
 }
 
 #[tokio::test]
+async fn the_neighbors_follow_the_order_and_the_filters_of_the_list() {
+    let station = station();
+    station.fill();
+    let app = &station.app;
+    // For every listing, the neighbors of every row are the rows around it in the list itself, so
+    // the first and the last have no previous and no next.
+    for query in [
+        "",
+        "order=asc",
+        "channel=C13",
+        "region=Full%20Disk&order=asc",
+        "sort=channel&order=asc",
+        "sort=satellite",
+        "status=complete&sort=region",
+        "from=2023-11-14T22:23:20Z&to=2023-11-14T22:43:20Z",
+        "channel=C02&order=asc",
+    ] {
+        let (_, list) = get(app, &format!("{PRODUCTS_PATH}?{query}")).await;
+        let ids: Vec<String> = list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap().to_owned())
+            .collect();
+        assert!(!ids.is_empty(), "{query}");
+        for (at, id) in ids.iter().enumerate() {
+            let (status, body) = get(app, &format!("{PRODUCTS_PATH}/{id}/neighbors?{query}")).await;
+            assert_eq!(status, StatusCode::OK, "{query}: {body}");
+            let expect = |index: Option<usize>| index.map_or(Value::Null, |i| Value::from(ids[i].clone()));
+            assert_eq!(body["previous"], expect(at.checked_sub(1)), "{query} #{at}");
+            assert_eq!(body["next"], expect((at + 1 < ids.len()).then_some(at + 1)), "{query} #{at}");
+            assert_eq!(body["position"].as_u64(), Some(at as u64 + 1), "{query} #{at}");
+            assert_eq!(body["total"].as_u64(), Some(ids.len() as u64), "{query}");
+        }
+    }
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_neighbors_refuse_what_they_cannot_answer() {
+    let station = station();
+    station.fill();
+    let app = &station.app;
+    let (_, list) = get(app, PRODUCTS_PATH).await;
+    let id = list["items"][0]["id"].as_str().unwrap().to_owned(); // d: channel C13
+    // Not part of the listing: it exists, the filter leaves it out.
+    let (status, body) = get(app, &format!("{PRODUCTS_PATH}/{id}/neighbors?channel=C02")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "image.not_in_listing");
+    // Unknown product, malformed identifier.
+    let (status, body) = get(app, &format!("{PRODUCTS_PATH}/{}/neighbors", "0".repeat(32))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "image.product_not_found");
+    let (status, body) = get(app, &format!("{PRODUCTS_PATH}/nope/neighbors")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "image.invalid_identifier");
+    // Invalid parameters are refused as for the list; the paging ones are not accepted.
+    for (query, field, code) in [
+        ("sort=path", "sort", "image.invalid_sort"),
+        ("status=done", "status", "image.invalid_filter"),
+        ("limit=1", "limit", "image.unknown_parameter"),
+        ("offset=1", "offset", "image.unknown_parameter"),
+        ("cursor=o1", "cursor", "image.unknown_parameter"),
+        ("path=/etc", "query", "image.unknown_parameter"),
+    ] {
+        let (status, body) = get(app, &format!("{PRODUCTS_PATH}/{id}/neighbors?{query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+        assert_eq!(body["error"]["code"], "image.invalid_query", "{query}");
+        assert_eq!(body["error"]["fields"][0]["field"], field, "{query}");
+        assert_eq!(body["error"]["fields"][0]["code"], code, "{query}");
+    }
+    station.stop();
+}
+
+#[tokio::test]
 async fn a_product_is_read_by_its_identifier_and_no_answer_shows_a_path() {
     let station = station();
     station.fill();

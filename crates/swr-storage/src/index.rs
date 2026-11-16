@@ -625,6 +625,75 @@ fn conditions(q: &IndexQuery) -> (String, Vec<DbValue>) {
     }
 }
 
+/// The `ORDER BY` of `q`: total (the sort, then the time, then the identifier).
+fn order_clause(q: &IndexQuery) -> String {
+    let direction = if q.descending { "DESC" } else { "ASC" };
+    if q.sort == SortKey::Time {
+        format!(" ORDER BY i.product_time {direction}, i.id")
+    } else {
+        format!(
+            " ORDER BY (i.{n} IS NULL), {col} {direction}, i.product_time DESC, i.id",
+            n = q.sort.column().trim_start_matches("i."),
+            col = q.sort.column()
+        )
+    }
+}
+
+/// Where a product stands in a listing: the products before and after it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Neighbors {
+    /// The product before it in the order of the listing.
+    pub previous: Option<String>,
+    /// The product after it in the order of the listing.
+    pub next: Option<String>,
+    /// Its place in the listing, starting at 1.
+    pub position: u64,
+    /// How many products the listing holds.
+    pub total: u64,
+}
+
+/// The neighbors of product `id` in the listing `q` describes (the page and offset of `q` are
+/// ignored), in the very order of [`list`]. `None` when the product is not part of the listing
+/// (it does not exist or does not match the criteria).
+///
+/// # Errors
+///
+/// The database error.
+pub async fn neighbors(
+    database: &Database,
+    q: &IndexQuery,
+    id: &str,
+) -> Result<Option<Neighbors>, DbError> {
+    let (clause, mut params) = conditions(q);
+    let order = order_clause(q);
+    params.push(DbValue::text(id.to_owned()));
+    database
+        .read(move |session| {
+            let rows = query(
+                session,
+                &format!(
+                    "SELECT n.id, n.previous_id, n.next_id, n.position, n.total FROM (                     SELECT i.id AS id, LAG(i.id) OVER ({order}) AS previous_id,                      LEAD(i.id) OVER ({order}) AS next_id,                      ROW_NUMBER() OVER ({order}) AS position,                      COUNT(*) OVER () AS total FROM product_index i{clause}) n WHERE n.id = ?"
+                ),
+                &params,
+            )?;
+            Ok(rows.rows.first().and_then(|row| {
+                let text = |i: usize| row.get(i).and_then(DbValue::as_str).map(str::to_owned);
+                let number = |i: usize| {
+                    row.get(i)
+                        .and_then(DbValue::as_i64)
+                        .and_then(|n| u64::try_from(n).ok())
+                };
+                Some(Neighbors {
+                    previous: text(1),
+                    next: text(2),
+                    position: number(3)?,
+                    total: number(4)?,
+                })
+            }))
+        })
+        .await
+}
+
 /// One page of the products that match `q`, with the total over every page. The order is total
 /// (the sort, then the time, then the identifier), so paging never repeats or skips a row.
 ///
@@ -633,16 +702,7 @@ fn conditions(q: &IndexQuery) -> (String, Vec<DbValue>) {
 /// The database error.
 pub async fn list(database: &Database, q: &IndexQuery) -> Result<IndexPage, DbError> {
     let (clause, params) = conditions(q);
-    let direction = if q.descending { "DESC" } else { "ASC" };
-    let order = if q.sort == SortKey::Time {
-        format!(" ORDER BY i.product_time {direction}, i.id")
-    } else {
-        format!(
-            " ORDER BY (i.{n} IS NULL), {col} {direction}, i.product_time DESC, i.id",
-            n = q.sort.column().trim_start_matches("i."),
-            col = q.sort.column()
-        )
-    };
+    let order = order_clause(q);
     let limit = q.limit.clamp(1, MAX_PAGE);
     let offset = q.offset;
     database

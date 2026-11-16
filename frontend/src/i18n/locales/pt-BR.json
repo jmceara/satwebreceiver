@@ -233,7 +233,45 @@
       "renditionDetail": "{shown} px em 8 bits. Original: {original}, armazenado sem alteração.",
       "originalUnknown": "tamanho e profundidade desconhecidos",
       "bits": "{count} bits",
-      "depthUnknown": "profundidade desconhecida"
+      "depthUnknown": "profundidade desconhecida",
+      "shownPreview": "Prévia, uma cópia reduzida (JPEG)"
+    },
+    "zoom": {
+      "group": "Zoom e deslocamento",
+      "in": "Aumentar o zoom",
+      "out": "Diminuir o zoom",
+      "fit": "Ajustar à janela",
+      "actual": "Tamanho real (100 %)",
+      "level": "Zoom: {percent} % dos pixels originais",
+      "smoothing": "Suavizar os pixels",
+      "keepView": "Manter a vista em uma imagem do mesmo tamanho",
+      "atFit": "ajustado",
+      "tilesWaiting": "O detalhe em resolução total está sendo preparado. A prévia é mostrada enquanto isso.",
+      "previewNote": "Zoom além da prévia: o detalhe é desenhado a partir de blocos de zoom (renderizações JPEG do original).",
+      "percent": "{percent} %"
+    },
+    "nav": {
+      "group": "Imagens da listagem",
+      "previous": "Imagem anterior",
+      "next": "Próxima imagem",
+      "position": "Imagem {position} de {total}",
+      "notInListing": "Esta imagem não faz parte da listagem de onde o visualizador foi aberto; por isso não há imagem anterior nem próxima."
+    },
+    "help": {
+      "button": "Atalhos de teclado",
+      "title": "Atalhos de teclado",
+      "close": "Fechar os atalhos",
+      "zoomIn": "Aumentar o zoom",
+      "zoomOut": "Diminuir o zoom",
+      "fit": "Ajustar à janela",
+      "actual": "Tamanho real (100 %)",
+      "pan": "Mover a imagem com zoom (setas)",
+      "previous": "Imagem anterior",
+      "next": "Próxima imagem",
+      "smoothing": "Pixels suavizados ou nítidos",
+      "fullScreen": "Tela cheia",
+      "mouse": "A roda ou o gesto de pinça muda o zoom em torno do ponteiro; arrastar move a imagem.",
+      "fields": "Os atalhos ficam desligados enquanto um campo de formulário tem o foco."
     }
   },
   "boundary": {

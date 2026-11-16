@@ -358,10 +358,10 @@ the history of the spectrum frames: one row per frame, newest at the top.
   refuses, **expands the viewer over the layout** (`viewer-expanded`, `role="dialog"`, `aria-modal`, the page behind does not scroll, `Tab` stays
   inside). Focus moves to the button on entering and goes back to where it was on leaving; `F`, the button, `Escape` (expanded form) and the
   browser's own key (native form) leave, so leaving never needs a pointer.
-- **Extension points** (props, nothing is drawn by this task): `transform` (`ViewTransform` `{scale, x, y}`, a CSS transform of the picture and its
-  layers; absent = fitted) for the zoom of task 091; `overlay` (a layer over the picture that moves with it) for the missing areas of task 094;
+- **Extension points**: `view` (a `ViewController`, below: zoom and pan of the picture and its layers; absent = fitted, not zoomable), `tiles`,
+  `preview`, `fallbackSrc` and `navigation` (task 091, below); `overlay` (a layer over the picture that moves with it) for the missing areas of task 094;
   `secondImage` (a second picture over the first, `viewer-second`) for the comparison of task 172; `toolbar` (controls beside the full-screen
-  button) for zoom and navigation. The export of task 095 reads the stored product, not the viewer.
+  button). The export of task 095 reads the stored product, not the viewer.
 - **`ProductInfoPanel`** (`modules/image-viewer/ProductInfoPanel.tsx`, classes `viewer-fact*`): the product information beside the picture, read from
   `GET /api/v1/products/{id}` (`ProductDetail`): satellite, channel, date and time (UTC with the zone, `time of reception` when the product has none),
   region, product type, format, dimensions (`px`), bit depth (`bit`), file size, the status badge and **Shown as**: *The original, as stored*, or
@@ -371,6 +371,44 @@ the history of the spectrum frames: one row per frame, newest at the top.
   `&page=`/`&size=` only to lead back to the gallery page (`galleryLink`). *Image not found* (an `EmptyState` with a link to the gallery) is shown for
   a `404` or `image.invalid_identifier`; another failure is an `ErrorBlock` with a retry. A product that is not an image shows its information and
   says so. An incomplete or in-progress product opens with its badge and a note that the missing areas are not marked yet.
+
+## Zoom and navigation components (task 091)
+
+- **View transform** (`components/viewTransform.ts`, pure functions, no element, no React): a `View` is `{scale, x, y}` where `scale` is **screen pixels
+  per original pixel** (1 = 100 %) and `x`, `y` the offset of the image centre from the area centre in CSS pixels. `fitScale` is
+  `min(1, area / image)` (an image is never enlarged on its own); the scale is clamped between fit and `MAX_ZOOM` (8, 800 %); an axis on which the image
+  is larger than the area cannot leave a gap, one that fits stays centred, so the image never leaves the area. `zoomAt(view, factor, point)` keeps the
+  image point under `point` fixed; `panBy`, `fitView`, `actualView`, `sameDimensions` (the keep-view rule), `wheelFactor` (smooth for a trackpad,
+  bounded), `layerTransform`. The tile helpers `levelFor` (the smallest level with at least one of its pixels per device pixel), `exceedsResolution`,
+  `visibleTiles` (the tiles that meet the area and the rectangle of each, rounded outward so neighbors leave no seam) and `LruCache`.
+- **`useViewTransform()`** (`components/useViewTransform.ts`): the controller (`ViewController`): view, area, the size of the original (`setImage`),
+  `percent`, `atFit`, `atMax`, `zoomIn`/`zoomOut` (step 1.25), `zoomBy(factor, point)`, `panBy`, `panStep` (64 px), `fit`, `actualSize`, and the
+  `keepView` and `smoothing` choices. It knows no element, so task 172 can hand **one controller to two viewers**. The owner of the controller
+  (the Image Viewer screen, not the viewer) keeps it across images, which is what makes *keep the view* work: `setImage` keeps the view only when
+  the switch is on, the view is not "fit" and the dimensions are equal.
+- **Gestures** (`useViewGestures`): the wheel (native listener, not passive), pointer events for mouse drag, one-finger touch drag and two-finger pinch
+  (zoom about the middle, pan with it). The movement is gathered and applied **once per display frame** (`requestAnimationFrame`); the stage has
+  `touch-action: none`. Presses on a button or link inside the stage are ignored.
+- **`ImageViewer` with `view`**: the layer is drawn at the original size (`view.image`) centred in the area and moved and scaled by the transform
+  (so the percentage always refers to original pixels, whichever copy is shown), `image-rendering: pixelated` from 100 % up unless smoothing is on. The area
+  is measured with a `ResizeObserver` (also in full screen). The area is a focusable group (`aria-label`) that takes the arrow keys.
+  Keys (`VIEWER_KEYS`, while focus is inside the viewer and not in a field): `+`/`=`, `-`, `0` fit, `1` 100 %, arrows pan (only when zoomed and from the area itself),
+  `S` smoothing, `P`/`N` through `navigation` (a `null` callback is "none": nothing happens), `F` full screen.
+- **Resolution on demand** (`components/zoomTiles.tsx`): `src` is the preview (`previewUrl`, prop `preview`; `fallbackSrc` = the full image content, used when
+  the preview is `image.rendition_unavailable` or never ready). When the zoom exceeds the picture on screen (`exceedsResolution`, with the device pixel ratio)
+  `useTiles` asks for the manifest once; `image.rendition_not_ready` is asked again every 2 s (`TILES_RETRY_MS`) with a status note while the preview
+  stays; any other refusal (an image without tiles: `image.rendition_unavailable`) or a manifest that is not the original size ends in "preview only".
+  `TileCanvas` draws the visible tiles of the matching level on a canvas layer (own code, no viewer library, no dependency) at most once per frame, at most
+  `TILE_CACHE_SIZE` (64) tiles in memory (LRU), nearest the centre first; tiles come from `tileUrl(id, z, x, y)` through an `Image` (`TileSource.loadTile`
+  replaces it in tests); a tile that fails stays blank so the preview shows through. The canvas is decorative (`aria-hidden`).
+- **`ZoomControls`** (`components/ZoomControls.tsx`, classes `viewer-zoom*`, `viewer-help*`): icon buttons with `aria-label`, `title` and `aria-keyshortcuts`
+  (zoom out, zoom in, fit, 100 %), the zoom as text in an `output` (`aria-live="polite"`), two `Switch` (smooth pixels, keep the view) and the shortcut help (a
+  disclosure button with `aria-expanded`; `Escape` closes it and returns the focus). Zoom controls are disabled while the original size is unknown.
+- **Screen** (`modules/image-viewer`): `ListingNavigation` (previous/next `IconButton`, the place `Image n of m`, the note for an image outside the listing; after a
+  move the focus returns to the button used) and `listing.ts` (`listingParams`: the filters and sort of the product list found in the address, plus
+  `media=image`; `viewerSearch`: the address of another product of the listing with `page` set to the gallery page that holds it). The neighbors come from
+  `GET /api/v1/products/{id}/neighbors` (an answer is used only for the product it was asked for). Moving pushes a history entry, so back and forward
+  walk the images; reload keeps the image and its listing. The controller lives in the page, above the per-product component, so the view survives a move.
 
 ## New components (no equivalent in the reference)
 

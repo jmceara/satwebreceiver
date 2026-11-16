@@ -764,6 +764,18 @@ export interface TilesManifest {
   readonly sourceChecksum: string;
 }
 
+/** `GET /api/v1/products/{id}/neighbors`: where a product stands in a listing (task 091). */
+export interface ProductNeighbors {
+  /** The product before it in the listing, or `null` for the first. */
+  readonly previous: string | null;
+  /** The product after it in the listing, or `null` for the last. */
+  readonly next: string | null;
+  /** Its place in the listing, starting at 1. */
+  readonly position: number;
+  /** How many products the listing holds. */
+  readonly total: number;
+}
+
 /** A notice of the `products.indexed` channel. */
 export interface ProductsChanged {
   readonly event: 'indexed' | 'updated' | 'removed' | 'reindexed';
