@@ -1,0 +1,10 @@
+{
+  "encoding": "jpeg",
+  "format": "swr-tiles/1",
+  "height": 48,
+  "levels": 3,
+  "quality": 85,
+  "sourceChecksum": "c5854d71924a9ca81a938b0f47a0735a7d9e371bac41cdc255df706ab72a679b",
+  "tileSize": 16,
+  "width": 64
+}

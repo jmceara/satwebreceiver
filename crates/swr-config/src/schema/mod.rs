@@ -37,7 +37,10 @@ pub use pipelines::{
 };
 pub use plugins::Plugins;
 pub use processing::Processing;
-pub use images::{Images, MAX_THUMBNAIL_SIZE, MIN_THUMBNAIL_SIZE};
+pub use images::{
+    Images, MAX_JPEG_QUALITY, MAX_PREVIEW_MAX_SIDE, MAX_THUMBNAIL_SIZE, MAX_TILES_KEEP_DAYS,
+    MIN_JPEG_QUALITY, MIN_PREVIEW_MAX_SIDE, MIN_THUMBNAIL_SIZE, MIN_TILES_KEEP_DAYS, TILE_SIZES,
+};
 pub use reserved::{Antenna, Monitoring, Security};
 pub use satellites::{
     MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ, Satellites,
@@ -301,7 +304,7 @@ mod tests {
             } else if *section == Section::Plugins {
                 serde_json::json!({ "goesHritStoreLritFiles": true })
             } else if *section == Section::Images {
-                serde_json::json!({ "thumbnailSize": 256 })
+                serde_json::to_value(Images::default()).unwrap()
             } else if *section == Section::Sdr {
                 serde_json::json!({
                     "scanIntervalSeconds": 3,

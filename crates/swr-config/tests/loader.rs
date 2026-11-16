@@ -717,3 +717,49 @@ fn the_products_directory_defaults_to_products_and_comes_from_the_file_only() {
         assert!(from_file(text).is_err(), "{text}");
     }
 }
+
+/// Task 219: the rendition options are read from the `images` section of the file, each with its
+/// default when the file does not name it.
+#[test]
+fn the_rendition_options_come_from_the_file_or_their_defaults() {
+    let defaults = from_file(r#"{ "images": {} }"#).unwrap();
+    let images = &defaults.settings.images;
+    assert_eq!(
+        (images.preview_max_side, images.tile_size, images.jpeg_quality, images.tiles_keep_days),
+        (2048, 512, 85, 7)
+    );
+    for key in [
+        "images.previewMaxSide",
+        "images.tileSize",
+        "images.jpegQuality",
+        "images.tilesKeepDays",
+    ] {
+        assert!(defaults.origins.contains(&(key, Origin::Default)), "{key}");
+    }
+    let loaded = from_file(
+        r#"{ "images": { "previewMaxSide": 1024, "tileSize": 256, "jpegQuality": 70, "tilesKeepDays": 30 } }"#,
+    )
+    .unwrap();
+    let images = &loaded.settings.images;
+    assert_eq!(
+        (images.preview_max_side, images.tile_size, images.jpeg_quality, images.tiles_keep_days),
+        (1024, 256, 70, 30)
+    );
+    assert_eq!(images.thumbnail_size, 256);
+    for key in [
+        "images.previewMaxSide",
+        "images.tileSize",
+        "images.jpegQuality",
+        "images.tilesKeepDays",
+    ] {
+        assert!(loaded.origins.contains(&(key, Origin::File)), "{key}");
+    }
+    for text in [
+        r#"{ "images": { "previewMaxSide": 100 } }"#,
+        r#"{ "images": { "tileSize": 384 } }"#,
+        r#"{ "images": { "jpegQuality": 100 } }"#,
+        r#"{ "images": { "tilesKeepDays": 0 } }"#,
+    ] {
+        assert!(from_file(text).is_err(), "{text}");
+    }
+}

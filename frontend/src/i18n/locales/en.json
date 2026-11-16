@@ -584,6 +584,13 @@
       "productsDir": "Products directory",
       "minFreeMib": "Minimum free space"
     },
+    "images": {
+      "thumbnailSize": "Thumbnail size",
+      "previewMaxSide": "Preview size",
+      "tileSize": "Zoom tile size",
+      "jpegQuality": "JPEG quality of previews and tiles",
+      "tilesKeepDays": "Days zoom tiles are kept"
+    },
     "database": {
       "backend": "Database engine",
       "sqliteFile": "SQLite file",
@@ -634,6 +641,13 @@
     "storage": {
       "productsDir": "Where the received products are written: a full path, or a folder name inside the data directory. Applies when a reception starts and no other is running; products already written stay in the previous folder.",
       "minFreeMib": "Free space the volume of the products must keep, in MiB. Below it new products are not stored (reception goes on, nothing is deleted). Applies when a reception starts; 0 turns the guard off."
+    },
+    "images": {
+      "thumbnailSize": "Longer side of a gallery thumbnail, in pixels. Applies to the thumbnails made from now on.",
+      "previewMaxSide": "Longest side of the preview made from every image, in pixels. A phone or an animation loads the preview instead of the full image. An image that is not larger has no zoom tiles.",
+      "tileSize": "Side of the square tiles the deep zoom loads, in pixels: 256 or 512. Tiles are made the first time an image is zoomed.",
+      "jpegQuality": "JPEG quality of previews and zoom tiles, from 50 to 95. Higher is sharper and uses more disk. The originals are never changed.",
+      "tilesKeepDays": "The zoom tiles of an image are deleted when nobody opened them for this many days, and made again on the next zoom. Previews and thumbnails are kept."
     },
     "database": {
       "backend": "Where the metadata, histories and indexes are kept. SQLite, a file in the data directory, needs no setup. PostgreSQL and MariaDB servers come in a later version. Takes effect after a restart and never moves data.",

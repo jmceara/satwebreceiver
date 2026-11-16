@@ -5,6 +5,11 @@
 //! `swr_storage::cache`. The original is only read. Thumbnails yield first under load: the queue
 //! drops what it cannot hold (a dropped one is made when it is first asked for), and nothing in
 //! reception, storage or indexing waits for it.
+//!
+//! The same worker and the same queue make the renditions of task 219 (the preview and the zoom
+//! tiles, [`crate::rendition`]): a queued job is a product and a kind. On a machine with more than
+//! 1 GiB of memory a second worker thread takes jobs from the same queue; each worker has one
+//! original decoded at a time, and a job a worker is doing is not queued again.
 
 use std::collections::VecDeque;
 use std::fs::File;
@@ -22,8 +27,32 @@ use crate::IndexEvent;
 use crate::manager::Shared;
 use crate::thumbnail;
 
-/// Thumbnails waiting to be made, at most.
+/// Thumbnails and renditions waiting to be made, at most.
 pub const QUEUE_CAPACITY: usize = 256;
+
+/// What a queued job makes for its product.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// The gallery thumbnail (task 089).
+    Thumbnail,
+    /// The preview (task 219).
+    Preview,
+    /// The tile pyramid (task 219).
+    Tiles,
+}
+
+impl Kind {
+    /// Stable name, for events and the log.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Thumbnail => "thumbnail",
+            Self::Preview => "preview",
+            Self::Tiles => "tiles",
+        }
+    }
+}
+
+type Job = (String, Kind);
 /// Products remembered as not thumbnailable, at most (the oldest is forgotten first).
 const FAILED_CAPACITY: usize = 1_024;
 /// Largest original the worker reads, in octets.
@@ -65,8 +94,10 @@ pub struct ThumbnailStatus {
 }
 
 pub(crate) struct Thumbnails {
-    queue: Mutex<VecDeque<String>>,
-    failed: Mutex<VecDeque<(String, &'static str)>>,
+    queue: Mutex<VecDeque<Job>>,
+    /// The jobs the workers are doing now.
+    active: Mutex<Vec<Job>>,
+    failed: Mutex<VecDeque<(String, Kind, &'static str)>>,
     size: ThumbnailSize,
     made: AtomicU64,
     failures: AtomicU64,
@@ -81,6 +112,7 @@ impl Thumbnails {
     pub(crate) fn new(size: ThumbnailSize) -> Self {
         Self {
             queue: Mutex::new(VecDeque::new()),
+            active: Mutex::new(Vec::new()),
             failed: Mutex::new(VecDeque::new()),
             size,
             made: AtomicU64::new(0),
@@ -102,39 +134,51 @@ impl Thumbnails {
         }
     }
 
-    /// Queues the thumbnail of `id`; a full queue drops it (counted) and a queued one is not
-    /// queued twice.
-    pub(crate) fn enqueue(&self, id: &str) {
+    /// Queues the job `kind` of `id`; a full queue drops it (counted), and a job that is queued or
+    /// being done is not queued twice.
+    pub(crate) fn enqueue(&self, id: &str, kind: Kind) {
+        let same = |job: &Job| job.0 == id && job.1 == kind;
         let mut queue = lock(&self.queue);
-        if queue.iter().any(|queued| queued == id) {
+        if queue.iter().any(same) || lock(&self.active).iter().any(same) {
             return;
         }
         if queue.len() >= QUEUE_CAPACITY {
             self.dropped.fetch_add(1, Ordering::Relaxed);
             return;
         }
-        queue.push_back(id.to_owned());
+        queue.push_back((id.to_owned(), kind));
     }
 
-    fn next(&self) -> Option<String> {
-        lock(&self.queue).pop_front()
+    /// The next job, marked as being done until [`Thumbnails::finish`].
+    fn next(&self) -> Option<Job> {
+        let mut queue = lock(&self.queue);
+        let job = queue.pop_front()?;
+        lock(&self.active).push(job.clone());
+        Some(job)
     }
 
-    fn failure_of(&self, id: &str) -> Option<&'static str> {
+    fn finish(&self, job: &Job) {
+        lock(&self.active).retain(|active| active != job);
+    }
+
+    pub(crate) fn failure_of(&self, id: &str, kind: Kind) -> Option<&'static str> {
         lock(&self.failed)
             .iter()
-            .find(|(failed, _)| failed == id)
-            .map(|(_, reason)| *reason)
+            .find(|(failed, of, _)| failed == id && *of == kind)
+            .map(|(_, _, reason)| *reason)
     }
 
-    fn remember_failure(&self, id: &str, reason: &'static str) {
-        self.failures.fetch_add(1, Ordering::Relaxed);
+    /// Remembers that the job `kind` of `id` cannot be done, so it is not tried at every request.
+    pub(crate) fn remember_failure(&self, id: &str, kind: Kind, reason: &'static str) {
+        if kind == Kind::Thumbnail {
+            self.failures.fetch_add(1, Ordering::Relaxed);
+        }
         let mut failed = lock(&self.failed);
-        failed.retain(|(known, _)| known != id);
+        failed.retain(|(known, of, _)| !(known == id && *of == kind));
         if failed.len() >= FAILED_CAPACITY {
             failed.pop_front();
         }
-        failed.push_back((id.to_owned(), reason));
+        failed.push_back((id.to_owned(), kind, reason));
     }
 }
 
@@ -154,10 +198,10 @@ impl crate::ImageIndex {
         {
             return ThumbnailLookup::Ready { png, size };
         }
-        if let Some(reason) = thumbnails.failure_of(&product.entry.id) {
+        if let Some(reason) = thumbnails.failure_of(&product.entry.id, Kind::Thumbnail) {
             return ThumbnailLookup::Unavailable(reason);
         }
-        thumbnails.enqueue(&product.entry.id);
+        thumbnails.enqueue(&product.entry.id, Kind::Thumbnail);
         ThumbnailLookup::Pending
     }
 
@@ -174,11 +218,20 @@ impl crate::ImageIndex {
     }
 }
 
-/// The thumbnail worker: one product at a time until `stop`.
-pub(crate) fn run(shared: &Shared, stop: &StopToken) {
+/// A thumbnail and rendition worker: one job at a time until `stop`. The `housekeeper` (the first
+/// worker) also writes the tile access times and runs the daily tile sweep between two jobs.
+pub(crate) fn run(shared: &Shared, stop: &StopToken, housekeeper: bool) {
     loop {
-        if let Some(id) = shared.thumbnails.next() {
-            make_one(shared, &id);
+        if housekeeper {
+            crate::rendition::housekeeping(shared);
+        }
+        if let Some(job) = shared.thumbnails.next() {
+            match job.1 {
+                Kind::Thumbnail => make_one(shared, &job.0),
+                Kind::Preview => crate::rendition::make_preview(shared, &job.0),
+                Kind::Tiles => crate::rendition::make_tiles(shared, &job.0, stop),
+            }
+            shared.thumbnails.finish(&job);
         } else if stop.wait_timeout(POLL_INTERVAL) {
             return;
         }
@@ -189,7 +242,7 @@ pub(crate) fn run(shared: &Shared, stop: &StopToken) {
 }
 
 fn fail(shared: &Shared, id: &str, reason: &'static str) {
-    shared.thumbnails.remember_failure(id, reason);
+    shared.thumbnails.remember_failure(id, Kind::Thumbnail, reason);
     shared.events.publish(IndexEvent::ThumbnailFailed {
         id: id.to_owned(),
         reason,
@@ -257,26 +310,57 @@ mod tests {
     fn the_queue_is_bounded_never_holds_an_identifier_twice_and_counts_what_it_drops() {
         let thumbnails = Thumbnails::new(Arc::new(|| 256));
         for n in 0..QUEUE_CAPACITY + 44 {
-            thumbnails.enqueue(&format!("{n:032x}"));
+            thumbnails.enqueue(&format!("{n:032x}"), Kind::Thumbnail);
         }
-        thumbnails.enqueue(&format!("{:032x}", 0));
+        thumbnails.enqueue(&format!("{:032x}", 0), Kind::Thumbnail);
         let status = thumbnails.status();
         assert_eq!((status.queued, status.dropped), (QUEUE_CAPACITY, 44));
         // The oldest comes out first, and the room it leaves takes a dropped one again.
-        assert_eq!(thumbnails.next().as_deref(), Some(format!("{:032x}", 0).as_str()));
-        thumbnails.enqueue(&format!("{:032x}", QUEUE_CAPACITY + 1));
+        let first = thumbnails.next().unwrap();
+        assert_eq!(first, (format!("{:032x}", 0), Kind::Thumbnail));
+        thumbnails.enqueue(&format!("{:032x}", QUEUE_CAPACITY + 1), Kind::Thumbnail);
         assert_eq!(thumbnails.status().queued, QUEUE_CAPACITY);
+    }
+
+    #[test]
+    fn a_product_is_queued_once_per_kind_and_not_again_while_a_worker_does_it() {
+        let thumbnails = Thumbnails::new(Arc::new(|| 256));
+        let id = format!("{:032x}", 7);
+        for kind in [Kind::Thumbnail, Kind::Preview, Kind::Tiles, Kind::Preview, Kind::Tiles] {
+            thumbnails.enqueue(&id, kind);
+        }
+        assert_eq!(thumbnails.status().queued, 3);
+        // The thumbnail comes first, then the preview: the order they were asked in.
+        let thumbnail = thumbnails.next().unwrap();
+        assert_eq!(thumbnail.1, Kind::Thumbnail);
+        let preview = thumbnails.next().unwrap();
+        assert_eq!(preview.1, Kind::Preview);
+        // While a worker makes the preview a second request for it queues nothing.
+        thumbnails.enqueue(&id, Kind::Preview);
+        assert_eq!(thumbnails.status().queued, 1);
+        thumbnails.finish(&preview);
+        thumbnails.enqueue(&id, Kind::Preview);
+        assert_eq!(thumbnails.status().queued, 2);
+        // A failure is remembered for its kind only.
+        thumbnails.remember_failure(&id, Kind::Tiles, "no tiles");
+        assert_eq!(thumbnails.failure_of(&id, Kind::Tiles), Some("no tiles"));
+        assert_eq!(thumbnails.failure_of(&id, Kind::Preview), None);
+        assert_eq!(thumbnails.status().failed, 0, "the thumbnail counter counts thumbnails");
     }
 
     #[test]
     fn failures_are_remembered_within_a_bound() {
         let thumbnails = Thumbnails::new(Arc::new(|| 256));
         for n in 0..FAILED_CAPACITY + 5 {
-            thumbnails.remember_failure(&format!("{n:032x}"), "bad");
+            thumbnails.remember_failure(&format!("{n:032x}"), Kind::Thumbnail, "bad");
         }
-        assert_eq!(thumbnails.failure_of(&format!("{:032x}", 0)), None, "the oldest was forgotten");
         assert_eq!(
-            thumbnails.failure_of(&format!("{:032x}", FAILED_CAPACITY + 4)),
+            thumbnails.failure_of(&format!("{:032x}", 0), Kind::Thumbnail),
+            None,
+            "the oldest was forgotten"
+        );
+        assert_eq!(
+            thumbnails.failure_of(&format!("{:032x}", FAILED_CAPACITY + 4), Kind::Thumbnail),
             Some("bad")
         );
     }

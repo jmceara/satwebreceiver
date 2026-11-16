@@ -397,6 +397,14 @@ sink factory gives it to the store when a reception starts ([app.md](app.md#prod
 layout is the existing `general.dataDir` (restart required; a change never moves files), not a second key. Additive;
 the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`, the schema sample of the API.
 
+Rendition options of `images` (task 219), all `FieldKind::Integer`, read from the file only, `restart_required: false` (read each time a
+rendition is made or asked for, [swr-image.md](swr-image.md#renditions)): `images.previewMaxSide` (`u32`, default 2048, 512 to 4096, `px`),
+`images.tileSize` (`u32`, default 512; the field rule bounds it to 256–512 and the cross-field rule `check_tile_size` refuses anything but 256 or
+512 with `config.not_allowed_value`; the loader refuses it in a file), `images.jpegQuality` (`u8`, default 85, 50 to 95) and
+`images.tilesKeepDays` (`u32`, default 7, 1 to 365, `days`). The task named them `Images.renditions.*`; they are options of the section because
+an option key is `section.option` and the configuration has no nested option. Additive; the schema version stays 1. Tests: `tests/loader.rs`,
+`tests/validation.rs`, the schema sample of the API.
+
 `images.thumbnailSize` (`u32`, default `DEFAULT_THUMBNAIL_SIZE` = 256, task 089): the length of the longer side of a gallery thumbnail,
 in pixels; `FieldKind::Integer`, 64 to 1024, unit `px`. The `images` section is no longer reserved: `Images` (`src/schema/images.rs`) holds it;
 read from the file only; `restart_required: false`: the thumbnail worker reads it each time it makes a thumbnail

@@ -138,10 +138,23 @@ files, and they have no reference (the operator can move them).
 
 ## Cache
 
-`src/cache.rs` (task 089): the regenerable files of `<data>/cache/`, the thumbnails. `thumbnail_path(cache, id, size)` builds
+`src/cache.rs` (tasks 089 and 219): the regenerable files of `<data>/cache/`, the thumbnails and the renditions. `thumbnail_path(cache, id, size)` builds
 `thumbnails/<id[0..2]>/<id>-<size>.png` from a product identifier (32 lowercase hexadecimal characters; anything else gives `None`), never from text of a
 product, so the path cannot leave the directory. `write` is a safe write (hidden partial file, synchronized, renamed; an existing file is replaced);
 `read` reads a regular file of at most 16 MiB. Cache files have no database reference: they are not received files.
+
+The renditions of an image (task 219, [swr-image.md](swr-image.md#renditions)) live in one directory per product, built from the identifier only:
+`rendition_directory` (`renditions/<id[0..2]>/<id>/`), `preview_path` (`preview-<max side>-q<quality>.jpg`), `tiles_directory` (`tiles/`),
+`tiles_manifest_path` (`tiles/manifest.json`) and `tile_path` (`tiles/<z>/<x>_<y>.jpg`). `remove_tiles` deletes the tile pyramid of a product (the
+daily sweep) and `remove_renditions` its whole directory (a removed product); both remove only that directory, never follow a symbolic link, and
+report a missing directory as nothing to do. These are the only deletions of the crate, and they touch regenerable cache files only.
+
+## Rendition access
+
+`src/renditions.rs`, table `rendition_access` (migration 4, `0004_rendition_access.sql`; task 219): `file_id` (the product, `stored_files.id`,
+`ON DELETE CASCADE`) and `last_access` (UTC microseconds), with an index on the time. `touch_blocking` (upsert of several products),
+`last_access_blocking`, `older_than_blocking` (oldest first, at most 500) and `forget_blocking`; portable data model only, `*_blocking` for a
+dedicated thread. Losing the table only delays the removal of unused tiles.
 
 ## Product index
 
@@ -198,9 +211,9 @@ another; a test also compares the files on disk with the registry. Each migratio
 with its row in `schema_migrations` (version, name, SHA-256 of the script with `\r\n` read as `\n`, time,
 application version). Forward only; a released migration is never edited (`storage.database_migration_altered`).
 Migration 1 (`baseline`) creates `schema_migrations` and `store_info` (creation and last opening time and
-version, and `in_use`, set while a process has the store open). Migration 3 (`product_index`, task 088) creates the product index. Migration 2 (`stored_files`, task 087) creates the
+version, and `in_use`, set while a process has the store open). Migration 3 (`product_index`, task 088) creates the product index. Migration 4 (`rendition_access`, task 219) creates the access times of the zoom tiles ([Rendition access](#rendition-access)). Migration 2 (`stored_files`, task 087) creates the
 table of file references ([Database reference](#database-reference-and-the-product-stored-event)). Every other table comes with its
-consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001`, `v0002`, `v0003`)
+consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001` to `v0004`)
 (written once by the ignored test `write_the_fixture_of_the_current_version`).
 
 ### Opening

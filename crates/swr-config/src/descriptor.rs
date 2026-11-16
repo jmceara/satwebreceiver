@@ -545,6 +545,55 @@ const SPECS: &[Spec] = &[
             "config.images.thumbnailSize",
         )
     },
+    // The rendition options (task 219) are read each time a preview or a tile pyramid is made or
+    // asked for: a change applies to the next one, and files made with other settings are not
+    // served any more (the preview carries its settings in its name, the pyramid in its manifest).
+    Spec {
+        restart_required: false,
+        minimum: Some(crate::schema::MIN_PREVIEW_MAX_SIDE.cast_signed() as i64),
+        maximum: Some(crate::schema::MAX_PREVIEW_MAX_SIDE.cast_signed() as i64),
+        unit: Some("px"),
+        ..Spec::new(
+            "images.previewMaxSide",
+            FieldKind::Integer,
+            "config.images.previewMaxSide",
+        )
+    },
+    Spec {
+        // One of `TILE_SIZES`; the range is the smallest and the largest of them and the
+        // cross-field rule refuses what lies between.
+        restart_required: false,
+        minimum: Some(crate::schema::TILE_SIZES[0].cast_signed() as i64),
+        maximum: Some(crate::schema::TILE_SIZES[1].cast_signed() as i64),
+        unit: Some("px"),
+        ..Spec::new(
+            "images.tileSize",
+            FieldKind::Integer,
+            "config.images.tileSize",
+        )
+    },
+    Spec {
+        restart_required: false,
+        minimum: Some(crate::schema::MIN_JPEG_QUALITY as i64),
+        maximum: Some(crate::schema::MAX_JPEG_QUALITY as i64),
+        ..Spec::new(
+            "images.jpegQuality",
+            FieldKind::Integer,
+            "config.images.jpegQuality",
+        )
+    },
+    Spec {
+        // Read by the daily tile sweep.
+        restart_required: false,
+        minimum: Some(crate::schema::MIN_TILES_KEEP_DAYS.cast_signed() as i64),
+        maximum: Some(crate::schema::MAX_TILES_KEEP_DAYS.cast_signed() as i64),
+        unit: Some("days"),
+        ..Spec::new(
+            "images.tilesKeepDays",
+            FieldKind::Integer,
+            "config.images.tilesKeepDays",
+        )
+    },
     // The database options (task 154, ADR-024) are read once, when the store opens at startup: a
     // change applies at the next start and never moves data.
     Spec::new(

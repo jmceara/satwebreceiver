@@ -2,7 +2,8 @@
 
 //! The product resources (task 088): the list of the indexed products with filters, sort and
 //! paging, one product, the state of the index, and the re-indexing command with its progress;
-//! and the `products.indexed` channel the gallery listens to.
+//! and the `products.indexed` channel the gallery listens to. Task 089 adds the thumbnail of an
+//! image and task 219 its renditions: the preview and the tiles of the zoom pyramid.
 //!
 //! Products are addressed by their identifier only: no request carries a path and no answer
 //! shows one. Every query parameter has an explicit type and limit; an unknown or repeated
@@ -16,7 +17,7 @@ use axum::response::Response;
 use serde::Serialize;
 use swr_core::{ChannelEvent, ErrorClass, FieldError, ShutdownSignal};
 use swr_image::reindex::ReindexReport;
-use swr_image::{ImageIndex, IndexEvent, ReindexRefused, ThumbnailLookup};
+use swr_image::{ImageIndex, IndexEvent, ReindexRefused, RenditionLookup, ThumbnailLookup};
 use swr_storage::StorageError;
 use swr_storage::db::{Database, DbError};
 use swr_storage::index::{
@@ -36,6 +37,12 @@ pub const PRODUCTS_PATH: &str = "/api/v1/products";
 pub const PRODUCT_PATH: &str = "/api/v1/products/{id}";
 /// Path of the thumbnail of a product.
 pub const PRODUCT_THUMBNAIL_PATH: &str = "/api/v1/products/{id}/thumbnail";
+/// Path of the preview of a product.
+pub const PRODUCT_PREVIEW_PATH: &str = "/api/v1/products/{id}/preview";
+/// Path of the manifest of the tile pyramid of a product.
+pub const PRODUCT_TILES_PATH: &str = "/api/v1/products/{id}/tiles";
+/// Path of one tile of the pyramid of a product: level, column and row.
+pub const PRODUCT_TILE_PATH: &str = "/api/v1/products/{id}/tiles/{z}/{x}/{y}";
 /// Path of the state of the index.
 pub const PRODUCTS_STATUS_PATH: &str = "/api/v1/products/status";
 /// Path of the re-indexing: `POST` starts it, `GET` reports its progress.
@@ -411,7 +418,53 @@ pub(crate) async fn detail(
     ))
 }
 
-// ---- the thumbnail -----------------------------------------------------------------------------
+// ---- the thumbnail and the renditions ----------------------------------------------------------
+
+/// The part of an `ETag` that names the original: the start of its checksum.
+fn checksum_tag(product: &IndexedProduct) -> &str {
+    product.checksum.get(..16).unwrap_or(&product.checksum)
+}
+
+/// The answer of a cached file with its validators: the body with `ETag` and `Cache-Control`, or
+/// `304` without a body when `If-None-Match` names the same `ETag`.
+fn validated(
+    headers: &HeaderMap,
+    etag: &str,
+    max_age: u32,
+    content_type: &'static str,
+    body: Vec<u8>,
+) -> Response {
+    let cache_control = format!("private, max-age={max_age}");
+    let matches = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            value.trim() == "*"
+                || value
+                    .split(',')
+                    .any(|candidate| candidate.trim().trim_start_matches("W/") == etag)
+        });
+    let mut response = if matches {
+        let mut response = Response::new(axum::body::Body::empty());
+        *response.status_mut() = StatusCode::NOT_MODIFIED;
+        response
+    } else {
+        let mut response = Response::new(axum::body::Body::from(body));
+        response
+            .headers_mut()
+            .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+        response
+    };
+    if let (Ok(etag), Ok(cache_control)) =
+        (HeaderValue::from_str(etag), HeaderValue::from_str(&cache_control))
+    {
+        response.headers_mut().insert(header::ETAG, etag);
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, cache_control);
+    }
+    response
+}
 
 /// How long a client may keep a thumbnail without asking again, in seconds.
 const THUMBNAIL_MAX_AGE: u32 = 300;
@@ -432,40 +485,8 @@ pub(crate) async fn thumbnail(
     let services = services(&context)?;
     match services.index.thumbnail(&product) {
         ThumbnailLookup::Ready { png, size } => {
-            let etag = format!(
-                "\"{}-{size}\"",
-                product.checksum.get(..16).unwrap_or(&product.checksum)
-            );
-            let cache_control = format!("private, max-age={THUMBNAIL_MAX_AGE}");
-            let matches = headers
-                .get(header::IF_NONE_MATCH)
-                .and_then(|value| value.to_str().ok())
-                .is_some_and(|value| {
-                    value.trim() == "*"
-                        || value
-                            .split(',')
-                            .any(|candidate| candidate.trim().trim_start_matches("W/") == etag)
-                });
-            let mut response = if matches {
-                let mut response = Response::new(axum::body::Body::empty());
-                *response.status_mut() = StatusCode::NOT_MODIFIED;
-                response
-            } else {
-                let mut response = Response::new(axum::body::Body::from(png));
-                response
-                    .headers_mut()
-                    .insert(header::CONTENT_TYPE, HeaderValue::from_static("image/png"));
-                response
-            };
-            if let (Ok(etag), Ok(cache_control)) =
-                (HeaderValue::from_str(&etag), HeaderValue::from_str(&cache_control))
-            {
-                response.headers_mut().insert(header::ETAG, etag);
-                response
-                    .headers_mut()
-                    .insert(header::CACHE_CONTROL, cache_control);
-            }
-            Ok(response)
+            let etag = format!("\"{}-{size}\"", checksum_tag(&product));
+            Ok(validated(&headers, &etag, THUMBNAIL_MAX_AGE, "image/png", png))
         }
         ThumbnailLookup::Pending => Err(ApiFailure::from(
             swr_core::Error::new(
@@ -483,6 +504,126 @@ pub(crate) async fn thumbnail(
             "This product has no thumbnail.",
         ))),
     }
+}
+
+/// How long a client may keep a rendition without asking again, in seconds: a rendition only
+/// changes with its original or the settings, and both are in its `ETag`.
+const RENDITION_MAX_AGE: u32 = 86_400;
+/// What a client that finds a rendition not ready is told to wait, in seconds.
+const RENDITION_RETRY_SECONDS: u32 = 2;
+
+/// The failure of a rendition request that found no rendition: `503 image.rendition_not_ready` with
+/// `Retry-After` while it is queued, `404 image.not_an_image`, `422 image.rendition_unavailable`
+/// for an image that will have none, `400 image.invalid_tile` for a tile outside the pyramid.
+fn no_rendition<T>(lookup: RenditionLookup<T>) -> Result<T, ApiFailure> {
+    let error = match lookup {
+        RenditionLookup::Ready(found) => return Ok(found),
+        RenditionLookup::Pending => swr_core::Error::new(
+            "image",
+            "image.rendition_not_ready",
+            ErrorClass::TemporarilyUnavailable,
+            "The rendition is not ready yet.",
+        )
+        .with_retry_after_seconds(RENDITION_RETRY_SECONDS),
+        RenditionLookup::NotAnImage => swr_core::Error::new(
+            "image",
+            "image.not_an_image",
+            ErrorClass::NotFound,
+            "This product is not an image.",
+        ),
+        RenditionLookup::Unavailable(_) => swr_core::Error::new(
+            "image",
+            "image.rendition_unavailable",
+            ErrorClass::Unsupported,
+            "This product has no such rendition.",
+        ),
+        RenditionLookup::OutOfRange => invalid_tile(),
+    };
+    Err(ApiFailure::from(error))
+}
+
+fn invalid_tile() -> swr_core::Error {
+    swr_core::Error::new(
+        "image",
+        "image.invalid_tile",
+        ErrorClass::InvalidInput,
+        "The tile level, column or row is not valid.",
+    )
+}
+
+/// A tile number of a path: decimal digits only, within `u32`.
+fn tile_number(text: &str) -> Option<u32> {
+    (!text.is_empty() && text.len() <= 10 && text.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| text.parse().ok())
+        .flatten()
+}
+
+/// `GET /api/v1/products/{id}/preview`: the JPEG preview of an image product, sized for a screen
+/// (`images.previewMaxSide`). It carries an `ETag` (the checksum of the original, the kind and the
+/// settings) and answers `304` to a matching `If-None-Match`. No image is ever invented.
+pub(crate) async fn preview(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let product = find(&context, &id).await?;
+    let services = services(&context)?;
+    let preview = no_rendition(services.index.preview(&product))?;
+    let etag = format!(
+        "\"{}-preview-{}-q{}\"",
+        checksum_tag(&product),
+        preview.max_side,
+        preview.quality
+    );
+    Ok(validated(&headers, &etag, RENDITION_MAX_AGE, "image/jpeg", preview.jpeg))
+}
+
+/// `GET /api/v1/products/{id}/tiles`: the manifest of the tile pyramid of an image product
+/// (`swr-tiles/1`). The pyramid is built on the first request: until it is, the answer is
+/// `503 image.rendition_not_ready`.
+pub(crate) async fn tiles(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let product = find(&context, &id).await?;
+    let services = services(&context)?;
+    let manifest = no_rendition(services.index.tiles_manifest(&product))?;
+    let etag = format!(
+        "\"{}-tiles-{}-q{}\"",
+        checksum_tag(&product),
+        manifest.tile_size,
+        manifest.quality
+    );
+    Ok(validated(
+        &headers,
+        &etag,
+        RENDITION_MAX_AGE,
+        "application/json",
+        manifest.to_json().into_bytes(),
+    ))
+}
+
+/// `GET /api/v1/products/{id}/tiles/{z}/{x}/{y}`: one JPEG tile. The numbers are integers inside
+/// the range of the manifest, else `400 image.invalid_tile`.
+pub(crate) async fn tile(
+    State(context): State<ApiContext>,
+    Path((id, z, x, y)): Path<(String, String, String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let (Some(z), Some(x), Some(y)) = (tile_number(&z), tile_number(&x), tile_number(&y)) else {
+        return Err(ApiFailure::from(invalid_tile()));
+    };
+    let product = find(&context, &id).await?;
+    let services = services(&context)?;
+    let tile = no_rendition(services.index.tile(&product, z, x, y))?;
+    let etag = format!(
+        "\"{}-tile-{}-q{}-{z}-{x}-{y}\"",
+        checksum_tag(&product),
+        tile.manifest.tile_size,
+        tile.manifest.quality
+    );
+    Ok(validated(&headers, &etag, RENDITION_MAX_AGE, "image/jpeg", tile.jpeg))
 }
 
 // ---- the state of the index and the re-indexing ------------------------------------------------
@@ -775,7 +916,7 @@ mod tests {
             &EventBus::new(),
             &EventBus::<ProductRemoved>::new(),
             8,
-            Arc::new(|| 16),
+            swr_image::WorkerOptions::fixed(16),
             &threads,
         )
         .unwrap();

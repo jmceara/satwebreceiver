@@ -42,7 +42,7 @@ including its transitive dependencies; CI checks crate licenses automatically (`
 
 | Kind | Licenses | Where enforced |
 |---|---|---|
-| Crates and code (permissive) | MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unlicense, BSL-1.0, Unicode-3.0 | `deny.toml` |
+| Crates and code (permissive) | MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unlicense, BSL-1.0, Unicode-3.0, IJG (task 219: `jpeg-encoder`; its acknowledgement is in `THIRD-PARTY-NOTICES.md`) | `deny.toml` |
 | Fonts | OFL-1.1 | `deny.toml`, review |
 | Copyleft compatible with GPL-3.0-or-later | GPL-3.0-or-later, GPL-2.0-or-later, LGPL-2.1-or-later, LGPL-3.0-or-later | Native libraries only, each recorded in [third-party.md](third-party.md); crates under them need an explicit `deny.toml` exception with the reason |
 | Not accepted | GPL-2.0-only, proprietary, non-commercial, no license | — |
@@ -58,7 +58,7 @@ Licenses of references, native libraries and assets, verified in primary sources
 | Goestools | BSD-2-Clause | Main GOES HRIT reference; candidate for porting |
 | SatDump | GPL-3.0 | Reference for algorithms and pipelines; derived code fits the project license |
 | SDR libraries | libairspy BSD-3-Clause, librtlsdr GPL-2.0-or-later, libiio LGPL-2.1-or-later, SoapySDR BSL-1.0 | Linked in Phase 4 |
-| Rust crates (160 in the verification build) | MIT, Apache-2.0, Unlicense, Zlib, BSD-2-Clause, BSD-3-Clause, BSL-1.0, Unicode-3.0 | All compatible |
+| Rust crates (160 in the verification build, plus `jpeg-encoder` since task 219) | MIT, Apache-2.0, Unlicense, Zlib, BSD-2-Clause, BSD-3-Clause, BSL-1.0, Unicode-3.0, IJG | All compatible |
 | SQLite (bundled by `rusqlite`) | Public domain | Compiled into the binary |
 | Frontend runtime packages | MIT, ISC | Bundled into the embedded frontend |
 | Fonts (Sora, Manrope, JetBrains Mono) | OFL-1.1 | License text shipped with the binary |

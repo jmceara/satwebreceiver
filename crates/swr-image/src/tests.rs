@@ -89,7 +89,10 @@ fn station() -> Station {
         &store.stored_events(),
         &removed,
         64,
-        Arc::new(move || index_size.load(Ordering::Relaxed)),
+        crate::WorkerOptions {
+            thumbnail_size: Arc::new(move || index_size.load(Ordering::Relaxed)),
+            ..crate::WorkerOptions::fixed(THUMBNAIL_SIZE)
+        },
         &threads,
     )
     .unwrap();
@@ -562,7 +565,7 @@ fn a_directory_that_cannot_be_read_never_empties_the_index() {
         &EventBus::new(),
         &EventBus::new(),
         8,
-        Arc::new(|| THUMBNAIL_SIZE),
+        crate::WorkerOptions::fixed(THUMBNAIL_SIZE),
         &station.threads,
     )
     .unwrap();
@@ -686,6 +689,8 @@ fn an_image_gets_its_thumbnail_in_the_cache_and_the_original_is_not_touched() {
     assert_eq!(files_of(&cached).len(), 1);
     assert_eq!(files_of(&station.root), originals);
     assert!(station.index.thumbnail_status().made >= 1);
+    // The preview follows the thumbnail (task 219): the worker is idle once it is written.
+    wait("the preview is made", || station.index.rendition_status().previews >= 1);
     // The cache is regenerable: deleting it loses nothing, the next request makes it again.
     std::fs::remove_dir_all(station.dir.path().join("cache")).unwrap();
     assert_eq!(station.index.thumbnail(&product), ThumbnailLookup::Pending);

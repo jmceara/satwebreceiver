@@ -351,6 +351,18 @@ fn images_from_document(document: &Map<String, Value>) -> Option<Images> {
     if let Some(value) = lookup(document, "images.thumbnailSize") {
         images.thumbnail_size = u32::try_from(value.as_u64()?).ok()?;
     }
+    if let Some(value) = lookup(document, "images.previewMaxSide") {
+        images.preview_max_side = u32::try_from(value.as_u64()?).ok()?;
+    }
+    if let Some(value) = lookup(document, "images.tileSize") {
+        images.tile_size = u32::try_from(value.as_u64()?).ok()?;
+    }
+    if let Some(value) = lookup(document, "images.jpegQuality") {
+        images.jpeg_quality = u8::try_from(value.as_u64()?).ok()?;
+    }
+    if let Some(value) = lookup(document, "images.tilesKeepDays") {
+        images.tiles_keep_days = u32::try_from(value.as_u64()?).ok()?;
+    }
     Some(images)
 }
 

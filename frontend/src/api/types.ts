@@ -737,6 +737,24 @@ export interface ProductList {
   readonly nextCursor: string | null;
 }
 
+/**
+ * `GET /api/v1/products/{id}/tiles`: the manifest of the tile pyramid of an image (format
+ * `swr-tiles/1`). Level `levels - 1` is the image at full size; each level below is half the one
+ * above, rounded up; level 0 fits in one tile. Edge tiles are smaller than `tileSize`.
+ */
+export interface TilesManifest {
+  readonly format: 'swr-tiles/1';
+  readonly width: number;
+  readonly height: number;
+  readonly tileSize: number;
+  readonly levels: number;
+  readonly encoding: 'jpeg';
+  /** JPEG quality the tiles were encoded with. */
+  readonly quality: number;
+  /** SHA-256 of the original the pyramid was made from. */
+  readonly sourceChecksum: string;
+}
+
 /** A notice of the `products.indexed` channel. */
 export interface ProductsChanged {
   readonly event: 'indexed' | 'updated' | 'removed' | 'reindexed';

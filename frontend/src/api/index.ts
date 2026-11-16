@@ -95,6 +95,7 @@ export type {
   ProductItem,
   ProductList,
   ProductQuery,
+  TilesManifest,
   ProductsChanged,
   ProductStatus,
   SatelliteStatus,

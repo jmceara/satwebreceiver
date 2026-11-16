@@ -11,7 +11,9 @@ the index is rebuilt from them (ADR-006).
 ## Layer and allowed dependencies
 
 Layer 3. May depend on: `swr-core`, `swr-storage` (and `swr-config` in tests only, to open a store
-with the default `database` section). Enforced by `crates/app/tests/dependency_direction.rs`. The
+with the default `database` section). External crates: `miniz_oxide` (the zlib stream of PNG), `jpeg-encoder` (the
+JPEG of the renditions) and `serde_json` (the tile manifest), all recorded in
+[dependencies.md](../development/dependencies.md). Enforced by `crates/app/tests/dependency_direction.rs`. The
 crate never opens the database: the table and the queries are the repository
 `swr_storage::index` ([swr-storage.md](swr-storage.md#product-index)).
 
@@ -22,7 +24,7 @@ The product index (`product_index`).
 ## Current state
 
 `Available` (task 088): the index, its extraction, indexing on arrival, removal handling, re-indexing and
-the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the viewer, filters and the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
+the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the viewer, filters and the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
 re-indexing runs, `Available` when idle, `Warning` (`image.indexing_failing`) while the last product failed
 to index, `Error` (`image.database_unavailable`) while the database does not serve, `Stopped` after shutdown.
 
@@ -67,7 +69,9 @@ A product is indexed outside the reception path: if the store could not write th
 alone. A failure publishes `IndexEvent::Failed` (logged in the `Image` category by the composition root) and
 leaves the file intact. Events lost to a full queue are counted (`IndexStatus::dropped`) and published as
 `IndexEvent::Dropped`; re-indexing finds those products. `product removed` (`ProductRemoved`, published by the
-retention of task 171, which does not exist yet) deletes the row only. A product whose status changes
+retention of task 171, which does not exist yet) deletes the row and the renditions of the product (its directory in the
+cache, [Renditions](#renditions)); the thumbnail files of the product stay until the cache is cleared (task 171 lists them
+with the other cache dependants). A product whose status changes
 (`in_progress` to `complete` or `incomplete`) changes through `index::set_status_blocking`, an update of the row;
 the reception chain of this version delivers images only when they are closed, so nothing publishes
 `in_progress` yet.
@@ -93,7 +97,7 @@ file: those differences from the original row are the only ones.
 ## Events
 
 `ImageIndex::events()` is an `EventBus<IndexEvent>`: `Indexed`, `Updated`, `Removed`, `Failed`, `Dropped`,
-`ReindexStarted`, `ReindexFinished`. Never a path. The Web API turns the first three and the end of a
+`ThumbnailFailed`, `RenditionFailed` (`kind` is `preview` or `tiles`), `ReindexStarted`, `ReindexFinished`. Never a path. The Web API turns the first three and the end of a
 re-indexing into the `products.indexed` channel ([swr-api.md](swr-api.md#products)).
 
 ## Query contract
@@ -121,14 +125,76 @@ read and the cache is regenerable (deleting `cache/` loses nothing; nothing in i
 `images.thumbnailSize` each time one is made, so a changed setting takes effect on the next thumbnail and old files stay until the cache is
 cleared. `ImageIndex::thumbnail(&product)` answers `Ready { png, size }`, `Pending` (queued) or `Unavailable` (not an image, or a failure remembered for
 up to 1 024 products). A failure publishes `IndexEvent::ThumbnailFailed` (logged in the `Image` category). Re-indexing does not queue
-thumbnails: they are made when first asked for.
+thumbnails or previews: they are made when first asked for.
+
+## Renditions
+
+Task 219, `src/rendition/`. Besides its thumbnail, every image product has a **preview** sized for a screen and, on
+demand, a **tile pyramid** for deep zoom, so that a phone, a Raspberry Pi or an animation never moves the full original.
+Both are JPEG files in the regenerable cache, made from the original, which is only read; deleting `cache/` loses
+nothing. A rendition that does not exist yet is never answered with an invented picture: the lookup says `Pending`
+(queued), `Unavailable` (with a stable reason) or `NotAnImage`.
+
+| Kind | When | File (under `<data>/cache/renditions/<2 characters of the id>/<id>/`) |
+|---|---|---|
+| Preview | Queued right after the thumbnail, for every image product | `preview-<previewMaxSide>-q<jpegQuality>.jpg` |
+| Tiles | On the first request of the manifest or of any tile; only for an image whose longest side is larger than `images.previewMaxSide` | `tiles/<z>/<x>_<y>.jpg`, then `tiles/manifest.json` |
+
+**Pixel pipeline.** `decode` reads the original with the PNG reader of the thumbnails (non-interlaced grayscale, 1 to 16
+bits; a colour, palette or interlaced PNG and the GIF and JPEG graphics of EMWIN are `Unsupported`, so those products
+have no rendition) and bounds the dimensions before allocating (the bounds of [Thumbnails](#thumbnails)). `display` maps
+each sample to 8 bits: with `b` significant bits (`sBIT`, else the bit depth) above 8, `value >> (b - 8)`; 8 bits
+unchanged; fewer than 8 spread over the range; a value over the significant bits shows white. There is no contrast
+stretch (enhancement is a later phase). `downscale` is integer arithmetic: a factor-2 box filter (`halve`, the edge of an
+odd size averages the pixels that exist) and an area average to an arbitrary smaller size (`resize`); nothing is enlarged.
+`encode` writes a one-component baseline JPEG with the standard Huffman tables; only the quality is a setting, so the
+same original and settings give the same octets (a deleted rendition is rebuilt identically).
+
+**Pyramid** (`pyramid`). Level `levels - 1` is the image at full resolution; each level below is half the one above,
+rounded up; level 0 is the first that fits in one tile (5424 x 5424 with tiles of 512: 5 levels of 121, 36, 9, 4 and 1
+tiles). A level is cut in square tiles of `images.tileSize`; the tiles of the right and bottom edges are smaller, never
+padded. The build writes the tiles of a level, then halves it into the next (the original is decoded once and two levels
+are in memory at most), each tile through `swr_storage::cache::write`, and the manifest **last**: a manifest on disk means
+the pyramid is complete, and tiles without one are removed by the next build. Manifest (`swr-tiles/1`):
+`{format, width, height, tileSize, levels, encoding: "jpeg", quality, sourceChecksum}`; a pyramid whose manifest names
+another tile size, quality or original checksum than the current ones is built again. A tile the manifest promises but
+the cache lost removes the manifest and queues the build.
+
+**Worker.** The thumbnail worker makes the renditions: the same bounded queue (256 jobs; a job is a product and a kind;
+a job that is queued or being done is not queued twice; what does not fit is dropped and counted, and asked again by the
+next request), the same low priority, never the reception path. The number of worker threads is 1 when the machine has
+1 GiB of memory or less (or the memory is unknown), otherwise 2 (`worker_count`, from the platform description); each
+worker has one original decoded at a time. A failure that will not change (not a readable image) is remembered and
+answered `Unavailable`; a cache that cannot be written is tried again at the next request. Both publish
+`IndexEvent::RenditionFailed`.
+
+**Settings** (`RenditionSettings`, read each time from `images.previewMaxSide`, `images.tileSize`, `images.jpegQuality`
+and `images.tilesKeepDays`, [swr-config.md](swr-config.md)): a change applies to the next rendition; the preview carries
+its settings in its name and the pyramid in its manifest, so nothing made with other settings is served.
+
+**Tile sweep** (`sweep`). The time of the last request of the tiles of a product is kept in memory (at most 4 096
+products) and written to the table `rendition_access` at most once per hour per product, by the first worker between two
+jobs: a request never touches the database. Once a day (the first time soon after the start) the same worker deletes the
+`tiles` directory of every product whose last request is older than `images.tilesKeepDays`; previews and thumbnails are
+never swept, and a deleted pyramid is rebuilt on the next request. `ImageIndex::sweep_tiles(now)` runs it on demand.
+
+**Lookups.** `ImageIndex::preview(&product)`, `tiles_manifest(&product)` and `tile(&product, z, x, y)` answer
+`RenditionLookup::{Ready, Pending, NotAnImage, Unavailable(reason), OutOfRange}`; `rendition_status()` gives the counters
+(previews, pyramids, failures, pyramids swept, workers).
+
+**Measured** on the development host (Windows x86_64, Intel Core i7-7700K, release build, one thread, 2026-11-15) with
+the largest reference image at hand, a GOES-19 full disk of channel 2 received on 2026-11-14 (5424 x 5424, 8 bits,
+14 927 327 octets of PNG): decoding 0.26 s; preview (2048 x 2048, quality 85, 770 784 octets) 0.11 s; pyramid (5 levels,
+171 tiles of 512, 7 285 802 octets, each tile written and synchronized) 0.63 to 0.75 s; **peak memory of the process
+61.7 MiB** (the highest of three runs, the whole sequence, test harness included). Not measured: a 16-bit original of
+that size (its decompressed data is twice as large, so the peak is higher), a Raspberry Pi, an SD card.
 
 ## Errors
 
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes
 `image.invalid_filter`, `image.invalid_time`, `image.invalid_sort`, `image.invalid_page`, `image.unknown_parameter`,
 `image.repeated_parameter`, `image.malformed_query`), `image.invalid_identifier`, `image.product_not_found`,
-`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, and the state reasons above.
+`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, and the state reasons above.
 
 ## Tests
 
@@ -136,6 +202,13 @@ thumbnails: they are made when first asked for.
 combined, ranges, sorts and paging; status transition; removal; re-indexing: rebuild from the files after the
 references and rows are forgotten, second run changes nothing, unreadable record and missing file reported, an
 unreadable directory never empties the index, cancellation; originals compared by checksum before and after),
-`crates/swr-api/tests/products.rs` (the REST contract). No real hardware is needed. Verified on Windows x86_64
+`crates/swr-api/tests/products.rs` (the REST contract). Renditions: the unit tests of `src/rendition/` (the display mapping of 10-bit, 12-bit
+and 8-bit values; the box filter on known 4 x 4 and odd-sized inputs and the area average of a gradient; the JPEG frame;
+the level and tile counts and the edge tile sizes of a 5424 x 5424 pyramid, built in full; the manifest written last and
+a build interrupted before it treated as absent; identical files after a rebuild; the access times and their bound) and
+`tests/renditions.rs` through the real store, database and workers (the preview made after indexing; a tile request
+before the build answered `Pending` and queuing it; reuse; rebuild after the cache is deleted; settings; the sweep
+deleting only the tiles nobody asked for; the renditions of a removed product removed with it; originals compared before
+and after). The ignored test `measure_the_renditions_of_a_real_image` gives the figures above. No real hardware is needed. Verified on Windows x86_64
 only, with synthetic products (PNG headers, not decodable images) written by the real store; not run against a live
 reception and not on Linux.

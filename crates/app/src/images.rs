@@ -30,12 +30,29 @@ pub fn start(
     store: &ProductStore,
     data_dir: PathBuf,
     configuration: &Arc<ConfigManager>,
+    total_memory_bytes: Option<u64>,
     threads: &ThreadManager,
 ) -> Option<ImageService> {
-    // The thumbnail size is read from the configuration each time a thumbnail is made.
-    let configuration = Arc::clone(configuration);
-    let thumbnail_size: swr_image::ThumbnailSize =
-        Arc::new(move || configuration.snapshot().settings().images.thumbnail_size);
+    // The thumbnail size and the rendition settings are read from the configuration each time a
+    // thumbnail or a rendition is made; one worker up to 1 GiB of memory, otherwise two (task 219).
+    let thumbnail_configuration = Arc::clone(configuration);
+    let rendition_configuration = Arc::clone(configuration);
+    let options = swr_image::WorkerOptions {
+        thumbnail_size: Arc::new(move || {
+            thumbnail_configuration.snapshot().settings().images.thumbnail_size
+        }),
+        renditions: Arc::new(move || {
+            let snapshot = rendition_configuration.snapshot();
+            let images = &snapshot.settings().images;
+            swr_image::RenditionSettings {
+                preview_max_side: images.preview_max_side,
+                tile_size: images.tile_size,
+                jpeg_quality: images.jpeg_quality,
+                tiles_keep_days: images.tiles_keep_days,
+            }
+        }),
+        workers: swr_image::worker_count(total_memory_bytes),
+    };
     let directory_store = store.clone();
     let directories: swr_image::Directories = Arc::new(move |area| match area {
         Area::Products => directory_store.directory(),
@@ -50,7 +67,7 @@ pub fn start(
         &store.stored_events(),
         &removed,
         QUEUE_CAPACITY,
-        thumbnail_size,
+        options,
         threads,
     ) {
         Ok(index) => {
@@ -113,6 +130,10 @@ pub fn describe(event: &IndexEvent) -> Option<(bool, String)> {
         IndexEvent::ThumbnailFailed { reason, .. } => Some((
             true,
             format!("a thumbnail could not be made ({reason}); the gallery shows a placeholder"),
+        )),
+        IndexEvent::RenditionFailed { kind, reason, .. } => Some((
+            true,
+            format!("the {kind} of an image could not be made ({reason})"),
         )),
         IndexEvent::Indexed { .. } | IndexEvent::Updated { .. } | IndexEvent::Removed { .. } => {
             None

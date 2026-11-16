@@ -59,12 +59,12 @@ impl ThumbnailError {
     }
 }
 
-struct Header {
-    width: u32,
-    height: u32,
-    depth: u8,
+pub(crate) struct Header {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) depth: u8,
     /// Channels per pixel: 1 (gray) or 2 (gray and alpha).
-    channels: usize,
+    pub(crate) channels: usize,
 }
 
 fn crc32_table() -> [u32; 256] {
@@ -90,11 +90,11 @@ fn crc32(table: &[u32; 256], parts: &[&[u8]]) -> u32 {
 }
 
 /// A chunk of a PNG: its type and its data.
-type Chunk<'a> = ([u8; 4], &'a [u8]);
+pub(crate) type Chunk<'a> = ([u8; 4], &'a [u8]);
 
 /// The chunks of a PNG: type and data, in order. The checksums are not verified: a damaged data
 /// chunk shows as a decompression failure, and the thumbnail of a damaged image is refused whole.
-fn chunks(png: &[u8]) -> Result<Vec<Chunk<'_>>, ThumbnailError> {
+pub(crate) fn chunks(png: &[u8]) -> Result<Vec<Chunk<'_>>, ThumbnailError> {
     if png.len() < 8 || png[..8] != SIGNATURE {
         return Err(ThumbnailError::Corrupt);
     }
@@ -116,7 +116,7 @@ fn chunks(png: &[u8]) -> Result<Vec<Chunk<'_>>, ThumbnailError> {
     Err(ThumbnailError::Corrupt)
 }
 
-fn header(data: &[u8]) -> Result<Header, ThumbnailError> {
+pub(crate) fn header(data: &[u8]) -> Result<Header, ThumbnailError> {
     if data.len() != 13 {
         return Err(ThumbnailError::Corrupt);
     }
@@ -162,7 +162,7 @@ fn paeth(a: u8, b: u8, c: u8) -> u8 {
 
 /// Undoes the filter of one row in place; `previous` is the unfiltered row above (zeros for the
 /// first). `bpp` is the number of octets per complete pixel, at least 1.
-fn unfilter(filter: u8, row: &mut [u8], previous: &[u8], bpp: usize) -> Result<(), ThumbnailError> {
+pub(crate) fn unfilter(filter: u8, row: &mut [u8], previous: &[u8], bpp: usize) -> Result<(), ThumbnailError> {
     match filter {
         0 => {}
         1 => {
@@ -195,7 +195,7 @@ fn unfilter(filter: u8, row: &mut [u8], previous: &[u8], bpp: usize) -> Result<(
 }
 
 /// The sample `x` of an unfiltered row, as a number of the image's own scale.
-fn sample(row: &[u8], x: usize, depth: u8, channels: usize) -> u32 {
+pub(crate) fn sample(row: &[u8], x: usize, depth: u8, channels: usize) -> u32 {
     match depth {
         16 => {
             let at = x * channels * 2;
@@ -212,7 +212,7 @@ fn sample(row: &[u8], x: usize, depth: u8, channels: usize) -> u32 {
 }
 
 /// The number of significant bits the `sBIT` chunk gives for a grayscale image, within the depth.
-fn significant_bits(chunks: &[Chunk<'_>], depth: u8) -> u8 {
+pub(crate) fn significant_bits(chunks: &[Chunk<'_>], depth: u8) -> u8 {
     chunks
         .iter()
         .find(|(kind, _)| kind == b"sBIT")

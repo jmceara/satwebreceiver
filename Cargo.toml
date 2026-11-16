@@ -55,6 +55,8 @@ rustfft = { version = "=6.4.1", default-features = false, features = ["avx", "ss
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 # Raw DEFLATE of the EMWIN ZIP members (swr-plugin-goes-hrit, task 084); `with-alloc` is the default set, listed explicitly.
 miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-alloc"] }
+# JPEG of the image renditions (swr-image, task 219): baseline, no `simd` feature, so no `unsafe` code.
+jpeg-encoder = { version = "=0.7.1", default-features = false, features = ["std"] }
 # Metadata database (swr-storage, task 154, ADR-024): bundled SQLite 3.54.1, one version on every platform.
 rusqlite = { version = "=0.41.1", features = ["bundled"] }
 rust-embed = { version = "=8.13.0", features = ["debug-embed", "mime-guess"] }

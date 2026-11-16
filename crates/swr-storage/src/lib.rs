@@ -8,7 +8,7 @@
 //! ([`layout`]), the disk-space guard ([`guard`]) and the database reference of every stored file
 //! ([`files`]); and the database store ([`db`], task 154): the backend-neutral contract, the SQLite
 //! backend, versioned migrations, integrity check, snapshots and the database threads. The image
-//! index repository ([`index`], task 088) holds the product index table; the retention is not implemented yet (task 171).
+//! index repository ([`index`], task 088) holds the product index table and [`renditions`] (task 219) the access times of the zoom tiles; the retention is not implemented yet (task 171).
 
 pub mod cache;
 pub mod db;
@@ -18,6 +18,7 @@ pub mod guard;
 pub mod index;
 pub mod layout;
 pub mod products;
+pub mod renditions;
 
 pub use error::{ERROR_CODES, StorageError};
 pub use files::ProductRemoved;

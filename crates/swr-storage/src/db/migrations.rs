@@ -86,6 +86,14 @@ pub const MIGRATIONS: &[Migration] = &[
             include_str!("migrations/sqlite/0003_product_index.sql"),
         )],
     },
+    Migration {
+        number: 4,
+        name: "rendition_access",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("migrations/sqlite/0004_rendition_access.sql"),
+        )],
+    },
 ];
 
 /// Newest schema version this application knows.
@@ -254,7 +262,7 @@ mod tests {
     #[test]
     fn the_migrations_of_this_version_are_complete_for_every_implemented_backend() {
         assert_eq!(check_sets(MIGRATIONS, IMPLEMENTED), Ok(()));
-        assert_eq!(latest(), 3);
+        assert_eq!(latest(), 4);
     }
 
     /// A registered second backend without its script fails the check.

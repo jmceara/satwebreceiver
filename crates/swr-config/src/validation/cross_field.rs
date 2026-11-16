@@ -12,6 +12,7 @@ use super::errors::{ValidationIssue, ValidationReport, code};
 use crate::loader::valid_host;
 use crate::schema::{
     DEFAULT_DATA_DIR, Database, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES, Settings,
+    TILE_SIZES,
     is_database_identifier,
 };
 
@@ -24,7 +25,18 @@ pub(crate) fn check(
     check_data_dir(&settings.general.data_dir, context, report);
     check_products_dir(&settings.storage.products_dir, context, report);
     check_database(&settings.database, report);
+    check_tile_size(settings.images.tile_size, report);
     check_remote_access(settings, report);
+}
+
+/// The tile size is one of the accepted sizes (the field rule only bounds it).
+fn check_tile_size(tile_size: u32, report: &mut ValidationReport) {
+    if !TILE_SIZES.contains(&tile_size) {
+        report.push(
+            ValidationIssue::error("images.tileSize", code::NOT_ALLOWED_VALUE)
+                .with("allowed", TILE_SIZES.as_slice()),
+        );
+    }
 }
 
 /// The data directory is absolute (the built-in relative default is resolved by the

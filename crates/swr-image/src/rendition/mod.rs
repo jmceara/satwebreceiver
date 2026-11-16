@@ -1,0 +1,568 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Image renditions (task 219): besides its thumbnail, every image product has a **preview** sized
+//! for a screen, made after the thumbnail, and on demand a **tile pyramid** for deep zoom. Both are
+//! JPEG files in the regenerable cache (`swr_storage::cache`), made from the original by the
+//! thumbnail worker, at its low priority and behind its bounded queue: never on the reception path.
+//! The original is only read. Nothing is ever answered with an invented picture: a rendition that
+//! is not made yet is `Pending`, one that cannot be made is `Unavailable` with its reason.
+//!
+//! Pixel pipeline: [`decode`] (the original into 8 bits, through [`display`]), [`downscale`] (the
+//! preview size and the levels of the pyramid), [`encode`] (JPEG), [`pyramid`] (the levels, the
+//! tiles and the manifest). [`sweep`] deletes the pyramids nobody looks at.
+
+pub mod decode;
+pub mod display;
+pub mod downscale;
+pub mod encode;
+pub mod pyramid;
+pub mod sweep;
+
+use std::fs::File;
+use std::io::Read;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
+
+use swr_core::StopToken;
+use swr_storage::Area;
+use swr_storage::cache;
+use swr_storage::index::{self, IndexedProduct, Media};
+
+use crate::IndexEvent;
+use crate::manager::Shared;
+use crate::thumbnail::thumbnail_size;
+use crate::thumbnails::{Kind, MAX_ORIGINAL_BYTES, ThumbnailSize};
+use pyramid::{BuildError, Manifest};
+use sweep::{Access, SweepReport};
+
+/// Installed memory up to which one rendition worker runs; above it, two.
+pub const SINGLE_WORKER_MEMORY_BYTES: u64 = 1 << 30;
+/// Time between two writes of the due access times to the database.
+const FLUSH_INTERVAL: Duration = Duration::from_mins(1);
+/// The reason an image that fits in its preview has no tiles.
+pub const NOT_LARGER_THAN_PREVIEW: &str = "the image is not larger than its preview";
+
+/// An 8-bit grayscale image in memory, row by row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Image {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// `width * height` samples.
+    pub pixels: Vec<u8>,
+}
+
+/// Why a rendition was not made from an original.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RenditionError {
+    /// The original is not a PNG, or it is damaged.
+    Corrupt,
+    /// A valid image this version does not read (colour, palette, interlaced).
+    Unsupported,
+    /// Over the dimension or memory bound.
+    TooLarge,
+    /// The JPEG encoder refused the image.
+    Encode,
+}
+
+impl RenditionError {
+    /// Stable reason text.
+    #[must_use]
+    pub fn reason(self) -> &'static str {
+        match self {
+            Self::Corrupt => "the PNG is corrupt",
+            Self::Unsupported => "the PNG is not a non-interlaced grayscale image",
+            Self::TooLarge => "the image is over the rendition limits",
+            Self::Encode => "the image could not be encoded",
+        }
+    }
+}
+
+/// The settings renditions are made with (`images` section of the configuration).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RenditionSettings {
+    /// Longest side of a preview, in pixels.
+    pub preview_max_side: u32,
+    /// Side of a zoom tile, in pixels.
+    pub tile_size: u32,
+    /// JPEG quality of previews and tiles.
+    pub jpeg_quality: u8,
+    /// Days the tiles of a product are kept after their last request.
+    pub tiles_keep_days: u32,
+}
+
+impl Default for RenditionSettings {
+    fn default() -> Self {
+        Self {
+            preview_max_side: 2048,
+            tile_size: 512,
+            jpeg_quality: 85,
+            tiles_keep_days: 7,
+        }
+    }
+}
+
+/// The rendition settings, read each time a rendition is made or asked for (the configuration can
+/// change them without a restart).
+pub type RenditionSettingsSource = Arc<dyn Fn() -> RenditionSettings + Send + Sync>;
+
+/// What the thumbnail and rendition workers of an [`crate::ImageIndex`] are started with.
+#[derive(Clone)]
+pub struct WorkerOptions {
+    /// The thumbnail size setting.
+    pub thumbnail_size: ThumbnailSize,
+    /// The rendition settings.
+    pub renditions: RenditionSettingsSource,
+    /// Worker threads (at least 1): each decodes one original at a time. See [`worker_count`].
+    pub workers: usize,
+}
+
+impl WorkerOptions {
+    /// One worker with a fixed thumbnail size and the default rendition settings.
+    #[must_use]
+    pub fn fixed(thumbnail_size: u32) -> Self {
+        Self {
+            thumbnail_size: Arc::new(move || thumbnail_size),
+            renditions: Arc::new(RenditionSettings::default),
+            workers: 1,
+        }
+    }
+}
+
+/// The number of rendition workers for a machine with this installed memory: one up to 1 GiB (a
+/// Raspberry Pi 3, or when the memory is unknown), otherwise two.
+#[must_use]
+pub fn worker_count(total_memory_bytes: Option<u64>) -> usize {
+    match total_memory_bytes {
+        Some(bytes) if bytes > SINGLE_WORKER_MEMORY_BYTES => 2,
+        _ => 1,
+    }
+}
+
+/// What a request for a rendition finds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lookup<T> {
+    /// The rendition.
+    Ready(T),
+    /// Not made yet: it is queued and the request can be repeated.
+    Pending,
+    /// The product is not an image.
+    NotAnImage,
+    /// There will be none: the reason (a stable text).
+    Unavailable(&'static str),
+    /// The tile is outside the pyramid.
+    OutOfRange,
+}
+
+/// The preview of an image.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Preview {
+    /// The JPEG file.
+    pub jpeg: Vec<u8>,
+    /// The longest-side setting it was made for.
+    pub max_side: u32,
+    /// The JPEG quality it was made with.
+    pub quality: u8,
+}
+
+/// One tile of a pyramid.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tile {
+    /// The JPEG file.
+    pub jpeg: Vec<u8>,
+    /// The manifest of its pyramid.
+    pub manifest: Manifest,
+}
+
+/// What the rendition workers counted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RenditionStatus {
+    /// Previews written.
+    pub previews: u64,
+    /// Tile pyramids built.
+    pub pyramids: u64,
+    /// Renditions that could not be made.
+    pub failed: u64,
+    /// Tile pyramids deleted by the sweep.
+    pub swept: u64,
+    /// Worker threads.
+    pub workers: usize,
+}
+
+pub(crate) struct Renditions {
+    settings: RenditionSettingsSource,
+    pub(crate) access: Access,
+    previews: AtomicU64,
+    pyramids: AtomicU64,
+    failures: AtomicU64,
+    swept: AtomicU64,
+    pub(crate) workers: usize,
+    next_flush: Mutex<Instant>,
+    last_sweep: Mutex<Option<Instant>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Renditions {
+    pub(crate) fn new(settings: RenditionSettingsSource, workers: usize) -> Self {
+        Self {
+            settings,
+            access: Access::default(),
+            previews: AtomicU64::new(0),
+            pyramids: AtomicU64::new(0),
+            failures: AtomicU64::new(0),
+            swept: AtomicU64::new(0),
+            workers,
+            next_flush: Mutex::new(Instant::now()),
+            last_sweep: Mutex::new(None),
+        }
+    }
+
+    /// The settings, kept inside what the pipeline can do whatever the source answers.
+    pub(crate) fn settings(&self) -> RenditionSettings {
+        let settings = (self.settings)();
+        RenditionSettings {
+            preview_max_side: settings.preview_max_side.clamp(1, encode::MAX_SIDE),
+            tile_size: settings.tile_size.clamp(16, encode::MAX_SIDE),
+            jpeg_quality: settings.jpeg_quality.clamp(1, 100),
+            tiles_keep_days: settings.tiles_keep_days.max(1),
+        }
+    }
+}
+
+/// Whether `manifest` describes the pyramid the current settings and original would give.
+fn is_current(manifest: &Manifest, settings: RenditionSettings, checksum: &str) -> bool {
+    manifest.tile_size == settings.tile_size
+        && manifest.quality == settings.jpeg_quality
+        && manifest.source_checksum == checksum
+}
+
+impl crate::ImageIndex {
+    /// The preview of `product`, or the reason there is none yet. A preview that is not in the
+    /// cache is queued (it is made after the renditions already waiting).
+    #[must_use]
+    pub fn preview(&self, product: &IndexedProduct) -> Lookup<Preview> {
+        if product.entry.media != Media::Image {
+            return Lookup::NotAnImage;
+        }
+        let id = &product.entry.id;
+        let settings = self.shared.renditions.settings();
+        let directory = (self.shared.directories)(Area::Cache);
+        let (max_side, quality) = (settings.preview_max_side, settings.jpeg_quality);
+        if let Some(jpeg) = cache::preview_path(&directory, id, max_side, quality)
+            .and_then(|path| cache::read(&path))
+        {
+            return Lookup::Ready(Preview {
+                jpeg,
+                max_side,
+                quality,
+            });
+        }
+        if let Some(reason) = self.shared.thumbnails.failure_of(id, Kind::Preview) {
+            return Lookup::Unavailable(reason);
+        }
+        self.shared.thumbnails.enqueue(id, Kind::Preview);
+        Lookup::Pending
+    }
+
+    /// The manifest of the tile pyramid of `product`, or the reason there is none yet. A pyramid
+    /// that is not in the cache (or was made with other settings) is queued. An image that is not
+    /// larger than its preview has no tiles.
+    #[must_use]
+    pub fn tiles_manifest(&self, product: &IndexedProduct) -> Lookup<Manifest> {
+        if product.entry.media != Media::Image {
+            return Lookup::NotAnImage;
+        }
+        let id = &product.entry.id;
+        let renditions = &self.shared.renditions;
+        let settings = renditions.settings();
+        if let (Some(width), Some(height)) = (product.entry.width, product.entry.height)
+            && width.max(height) <= settings.preview_max_side
+        {
+            return Lookup::Unavailable(NOT_LARGER_THAN_PREVIEW);
+        }
+        renditions.access.touch(id, SystemTime::now());
+        let directory = (self.shared.directories)(Area::Cache);
+        if let Some(manifest) = pyramid::manifest(&directory, id)
+            && is_current(&manifest, settings, &product.checksum)
+        {
+            return Lookup::Ready(manifest);
+        }
+        if let Some(reason) = self.shared.thumbnails.failure_of(id, Kind::Tiles) {
+            return Lookup::Unavailable(reason);
+        }
+        self.shared.thumbnails.enqueue(id, Kind::Tiles);
+        Lookup::Pending
+    }
+
+    /// The tile `x`, `y` of level `z` of `product`. Before the pyramid is built the answer is
+    /// `Pending` whatever the numbers are (and the build is queued); once it is, a tile outside it
+    /// is `OutOfRange`.
+    #[must_use]
+    pub fn tile(&self, product: &IndexedProduct, z: u32, x: u32, y: u32) -> Lookup<Tile> {
+        let manifest = match self.tiles_manifest(product) {
+            Lookup::Ready(manifest) => manifest,
+            Lookup::Pending => return Lookup::Pending,
+            Lookup::NotAnImage => return Lookup::NotAnImage,
+            Lookup::Unavailable(reason) => return Lookup::Unavailable(reason),
+            Lookup::OutOfRange => return Lookup::OutOfRange,
+        };
+        if manifest.geometry().tile_size_at(z, x, y).is_none() {
+            return Lookup::OutOfRange;
+        }
+        let id = &product.entry.id;
+        let directory = (self.shared.directories)(Area::Cache);
+        if let Some(jpeg) =
+            cache::tile_path(&directory, id, z, x, y).and_then(|path| cache::read(&path))
+        {
+            return Lookup::Ready(Tile { jpeg, manifest });
+        }
+        // The manifest promises a tile the cache lost: the pyramid is not complete any more, so
+        // its manifest goes and the build is queued again.
+        if let Some(path) = cache::tiles_manifest_path(&directory, id) {
+            let _ = std::fs::remove_file(path);
+        }
+        self.shared.thumbnails.enqueue(id, Kind::Tiles);
+        Lookup::Pending
+    }
+
+    /// The settings renditions are made with now.
+    #[must_use]
+    pub fn rendition_settings(&self) -> RenditionSettings {
+        self.shared.renditions.settings()
+    }
+
+    /// What the rendition workers counted.
+    #[must_use]
+    pub fn rendition_status(&self) -> RenditionStatus {
+        let renditions = &self.shared.renditions;
+        RenditionStatus {
+            previews: renditions.previews.load(Ordering::Relaxed),
+            pyramids: renditions.pyramids.load(Ordering::Relaxed),
+            failed: renditions.failures.load(Ordering::Relaxed),
+            swept: renditions.swept.load(Ordering::Relaxed),
+            workers: renditions.workers,
+        }
+    }
+
+    /// Runs the tile sweep now, as if the time were `now`: the worker runs it once a day. It waits
+    /// for the database: for a dedicated thread, never a runtime worker.
+    ///
+    /// # Errors
+    ///
+    /// The code of the database error.
+    pub fn sweep_tiles(&self, now: SystemTime) -> Result<SweepReport, &'static str> {
+        run_sweep(&self.shared, now)
+    }
+}
+
+fn run_sweep(shared: &Shared, now: SystemTime) -> Result<SweepReport, &'static str> {
+    let renditions = &shared.renditions;
+    let report = sweep::sweep(
+        &shared.database,
+        &(shared.directories)(Area::Cache),
+        &renditions.access,
+        renditions.settings().tiles_keep_days,
+        now,
+    )
+    .map_err(|error| error.code())?;
+    renditions
+        .swept
+        .fetch_add(report.deleted, Ordering::Relaxed);
+    Ok(report)
+}
+
+/// The periodic work of the first rendition worker, between two renditions: the due access times
+/// are written every minute and the tile sweep runs once a day (the first one soon after start, so
+/// a station restarted every day still sweeps). A database that does not answer is tried again at
+/// the next turn.
+pub(crate) fn housekeeping(shared: &Shared) {
+    let renditions = &shared.renditions;
+    let now = Instant::now();
+    {
+        let mut next = lock(&renditions.next_flush);
+        if now < *next {
+            return;
+        }
+        *next = now + FLUSH_INTERVAL;
+    }
+    let _ = renditions.access.flush(&shared.database, false);
+    let due = lock(&renditions.last_sweep)
+        .is_none_or(|last| now.duration_since(last) >= sweep::SWEEP_INTERVAL);
+    if due && run_sweep(shared, SystemTime::now()).is_ok() {
+        *lock(&renditions.last_sweep) = Some(now);
+    }
+}
+
+fn fail(shared: &Shared, id: &str, kind: Kind, reason: &'static str) {
+    shared.renditions.failures.fetch_add(1, Ordering::Relaxed);
+    shared.thumbnails.remember_failure(id, kind, reason);
+    shared.events.publish(IndexEvent::RenditionFailed {
+        id: id.to_owned(),
+        kind: kind.name(),
+        reason,
+    });
+}
+
+/// A failure that is not remembered: the next request tries again.
+fn fail_once(shared: &Shared, id: &str, kind: Kind, reason: &'static str) {
+    shared.renditions.failures.fetch_add(1, Ordering::Relaxed);
+    shared.events.publish(IndexEvent::RenditionFailed {
+        id: id.to_owned(),
+        kind: kind.name(),
+        reason,
+    });
+}
+
+/// Reads and decodes the original of `product`: one original in memory per worker.
+fn load(shared: &Shared, product: &IndexedProduct) -> Result<Image, &'static str> {
+    const UNREADABLE: &str = "the original cannot be read";
+    let original = (shared.directories)(product.area).join(&product.path);
+    let file = File::open(&original).map_err(|_| UNREADABLE)?;
+    let mut bytes = Vec::new();
+    file.take(MAX_ORIGINAL_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| UNREADABLE)?;
+    if bytes.len() as u64 > MAX_ORIGINAL_BYTES {
+        return Err(RenditionError::TooLarge.reason());
+    }
+    decode::decode(bytes).map_err(RenditionError::reason)
+}
+
+/// The image product `id`, when it is one.
+fn image_product(shared: &Shared, id: &str) -> Option<IndexedProduct> {
+    index::get_blocking(&shared.database, id)
+        .ok()
+        .flatten()
+        .filter(|product| product.entry.media == Media::Image)
+}
+
+/// Makes the preview of product `id`: the image reduced so that its longest side is the setting
+/// (never enlarged), as a JPEG.
+pub(crate) fn make_preview(shared: &Shared, id: &str) {
+    let Some(product) = image_product(shared, id) else {
+        return;
+    };
+    let settings = shared.renditions.settings();
+    let cache_dir = (shared.directories)(Area::Cache);
+    let Some(target) = cache::preview_path(
+        &cache_dir,
+        id,
+        settings.preview_max_side,
+        settings.jpeg_quality,
+    ) else {
+        return;
+    };
+    if cache::read(&target).is_some() {
+        return;
+    }
+    let image = match load(shared, &product) {
+        Ok(image) => image,
+        Err(reason) => return fail(shared, id, Kind::Preview, reason),
+    };
+    let (width, height) = thumbnail_size(image.width, image.height, settings.preview_max_side);
+    let image = if (width, height) == (image.width, image.height) {
+        image
+    } else {
+        downscale::resize(&image, width, height)
+    };
+    let jpeg = match encode::jpeg(
+        &image.pixels,
+        image.width,
+        image.height,
+        settings.jpeg_quality,
+    ) {
+        Ok(jpeg) => jpeg,
+        Err(error) => return fail(shared, id, Kind::Preview, error.reason()),
+    };
+    drop(image);
+    if cache::write(&target, &jpeg).is_err() {
+        return fail_once(shared, id, Kind::Preview, "the cache cannot be written");
+    }
+    shared.renditions.previews.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Builds the tile pyramid of product `id`, unless a current one exists or the image is not larger
+/// than its preview.
+pub(crate) fn make_tiles(shared: &Shared, id: &str, stop: &StopToken) {
+    let Some(product) = image_product(shared, id) else {
+        return;
+    };
+    let settings = shared.renditions.settings();
+    let cache_dir = (shared.directories)(Area::Cache);
+    if pyramid::manifest(&cache_dir, id)
+        .is_some_and(|manifest| is_current(&manifest, settings, &product.checksum))
+    {
+        return;
+    }
+    let image = match load(shared, &product) {
+        Ok(image) => image,
+        Err(reason) => return fail(shared, id, Kind::Tiles, reason),
+    };
+    if image.width.max(image.height) <= settings.preview_max_side {
+        return fail(shared, id, Kind::Tiles, NOT_LARGER_THAN_PREVIEW);
+    }
+    match pyramid::write(
+        &cache_dir,
+        id,
+        image,
+        settings.tile_size,
+        settings.jpeg_quality,
+        &product.checksum,
+        &|| stop.is_stopped(),
+    ) {
+        Ok(_) => {
+            shared.renditions.pyramids.fetch_add(1, Ordering::Relaxed);
+            // The pyramid exists from now: the sweep must know it even if nobody asks again.
+            shared.renditions.access.touch(id, SystemTime::now());
+        }
+        Err(BuildError::Rendition(error)) => fail(shared, id, Kind::Tiles, error.reason()),
+        Err(BuildError::Write(_)) => {
+            fail_once(shared, id, Kind::Tiles, "the cache cannot be written");
+        }
+        Err(BuildError::Cancelled) => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_worker_up_to_one_gibibyte_of_memory_and_two_above() {
+        assert_eq!(worker_count(None), 1);
+        assert_eq!(worker_count(Some(906 << 20)), 1, "a Raspberry Pi 3");
+        assert_eq!(worker_count(Some(1 << 30)), 1);
+        assert_eq!(worker_count(Some((1 << 30) + 1)), 2);
+        assert_eq!(worker_count(Some(8 << 30)), 2);
+    }
+
+    #[test]
+    fn a_manifest_of_other_settings_or_another_original_is_not_current() {
+        let settings = RenditionSettings::default();
+        let manifest = Manifest {
+            width: 5424,
+            height: 5424,
+            tile_size: 512,
+            levels: 5,
+            quality: 85,
+            source_checksum: "aa".to_owned(),
+        };
+        assert!(is_current(&manifest, settings, "aa"));
+        assert!(!is_current(&manifest, settings, "bb"));
+        let other = RenditionSettings {
+            tile_size: 256,
+            ..settings
+        };
+        assert!(!is_current(&manifest, other, "aa"));
+        let other = RenditionSettings {
+            jpeg_quality: 90,
+            ..settings
+        };
+        assert!(!is_current(&manifest, other, "aa"));
+    }
+}

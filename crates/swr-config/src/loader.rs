@@ -351,6 +351,35 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
             Origin::Default
         },
     ));
+    // The rendition options (task 219). The field rules bounded them above; a tile size between
+    // the accepted ones is refused here, as the cross-field rule refuses it in a candidate.
+    let image_number = |name: &str| {
+        images
+            .and_then(|s| s.get(name))
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
+    };
+    let origin = |found: bool| if found { Origin::File } else { Origin::Default };
+    let preview = image_number("previewMaxSide");
+    settings.images.preview_max_side = preview.unwrap_or(defaults.images.preview_max_side);
+    origins.push(("images.previewMaxSide", origin(preview.is_some())));
+    let tile = image_number("tileSize");
+    if let Some(size) = tile.filter(|size| !crate::schema::TILE_SIZES.contains(size)) {
+        return Err(invalid(
+            "images.tileSize",
+            "configuration file".to_owned(),
+            &size.to_string(),
+            "256 or 512",
+        ));
+    }
+    settings.images.tile_size = tile.unwrap_or(defaults.images.tile_size);
+    origins.push(("images.tileSize", origin(tile.is_some())));
+    let quality = image_number("jpegQuality").and_then(|n| u8::try_from(n).ok());
+    settings.images.jpeg_quality = quality.unwrap_or(defaults.images.jpeg_quality);
+    origins.push(("images.jpegQuality", origin(quality.is_some())));
+    let keep = image_number("tilesKeepDays");
+    settings.images.tiles_keep_days = keep.unwrap_or(defaults.images.tiles_keep_days);
+    origins.push(("images.tilesKeepDays", origin(keep.is_some())));
 
     settings.database = load_database(
         section(input.path, document.as_ref(), "database", &mut notes)?,

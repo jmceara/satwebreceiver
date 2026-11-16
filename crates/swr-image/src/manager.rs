@@ -23,7 +23,8 @@ use swr_storage::{Area, ProductRemoved, ProductStored};
 
 use crate::extract::{HEAD_BYTES, MAX_RECORD_BYTES, Record, extract};
 use crate::reindex::{Reindex, ReindexReport};
-use crate::thumbnails::{ThumbnailSize, Thumbnails};
+use crate::rendition::{Renditions, WorkerOptions};
+use crate::thumbnails::{Kind, Thumbnails};
 
 /// Directory of an area, read each time a file is opened (the products directory can change).
 pub type Directories = Arc<dyn Fn(Area) -> PathBuf + Send + Sync>;
@@ -68,6 +69,15 @@ pub enum IndexEvent {
     ThumbnailFailed {
         /// The product identifier.
         id: String,
+        /// Why (a stable text).
+        reason: &'static str,
+    },
+    /// A preview or a tile pyramid could not be made; the product has no such rendition.
+    RenditionFailed {
+        /// The product identifier.
+        id: String,
+        /// Which rendition: `preview` or `tiles`.
+        kind: &'static str,
         /// Why (a stable text).
         reason: &'static str,
     },
@@ -125,8 +135,9 @@ pub(crate) struct Shared {
     counters: Counters,
     pub(crate) threads: ThreadManager,
     worker: Mutex<Option<ThreadHandle>>,
-    thumbnail_worker: Mutex<Option<ThreadHandle>>,
+    thumbnail_workers: Mutex<Vec<ThreadHandle>>,
     pub(crate) thumbnails: Thumbnails,
+    pub(crate) renditions: Renditions,
     pub(crate) reindex: Mutex<Option<Reindex>>,
     stopped: AtomicBool,
 }
@@ -150,8 +161,9 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl ImageIndex {
-    /// Starts the index and the thumbnail worker: subscribes to `product stored` and `product removed` (with queues of
-    /// `queue_capacity` events) and starts the worker thread. A started index never fails the
+    /// Starts the index and the thumbnail and rendition workers: subscribes to `product stored` and `product removed` (with queues of
+    /// `queue_capacity` events) and starts the worker threads (`options.workers` of them make the
+    /// thumbnails and renditions). A started index never fails the
     /// caller: a store that is down is reported by [`ImageIndex::state`].
     ///
     /// # Errors
@@ -163,11 +175,12 @@ impl ImageIndex {
         stored: &EventBus<ProductStored>,
         removed: &EventBus<ProductRemoved>,
         queue_capacity: usize,
-        thumbnail_size: ThumbnailSize,
+        options: WorkerOptions,
         threads: &ThreadManager,
     ) -> Result<Self, String> {
         let stored = stored.subscribe(queue_capacity);
         let removed = removed.subscribe(queue_capacity);
+        let workers = options.workers.max(1);
         let index = Self {
             shared: Arc::new(Shared {
                 database,
@@ -176,8 +189,9 @@ impl ImageIndex {
                 counters: Counters::default(),
                 threads: threads.clone(),
                 worker: Mutex::new(None),
-                thumbnail_worker: Mutex::new(None),
-                thumbnails: Thumbnails::new(thumbnail_size),
+                thumbnail_workers: Mutex::new(Vec::new()),
+                thumbnails: Thumbnails::new(options.thumbnail_size),
+                renditions: Renditions::new(options.renditions, workers),
                 reindex: Mutex::new(None),
                 stopped: AtomicBool::new(false),
             }),
@@ -196,17 +210,21 @@ impl ImageIndex {
             )
             .map_err(|e| e.to_string())?;
         *lock(&index.shared.worker) = Some(handle);
-        let shared = Arc::clone(&index.shared);
-        let handle = threads
-            .spawn(
-                ThreadSpec::new("swr-image-thumbs", ThreadRole::LowPriority),
-                move |stop| {
-                    crate::thumbnails::run(&shared, stop);
+        for worker in 0..workers {
+            let shared = Arc::clone(&index.shared);
+            let name = if worker == 0 {
+                "swr-image-thumbs".to_owned()
+            } else {
+                format!("swr-image-thumbs-{}", worker + 1)
+            };
+            let handle = threads
+                .spawn(ThreadSpec::new(name, ThreadRole::LowPriority), move |stop| {
+                    crate::thumbnails::run(&shared, stop, worker == 0);
                     Ok(())
-                },
-            )
-            .map_err(|e| e.to_string())?;
-        *lock(&index.shared.thumbnail_worker) = Some(handle);
+                })
+                .map_err(|e| e.to_string())?;
+            lock(&index.shared.thumbnail_workers).push(handle);
+        }
         Ok(index)
     }
 
@@ -311,11 +329,14 @@ impl ImageIndex {
         if let Some(job) = lock(&self.shared.reindex).as_ref() {
             ended &= job.stop(JOIN_DEADLINE);
         }
-        for slot in [&self.shared.worker, &self.shared.thumbnail_worker] {
-            if let Some(handle) = lock(slot).take() {
-                handle.stop();
-                ended &= handle.join_timeout(JOIN_DEADLINE).is_some();
-            }
+        let mut handles: Vec<ThreadHandle> = lock(&self.shared.worker).take().into_iter().collect();
+        handles.append(&mut lock(&self.shared.thumbnail_workers));
+        // Every thread is asked to stop before any is waited for.
+        for handle in &handles {
+            handle.stop();
+        }
+        for handle in handles {
+            ended &= handle.join_timeout(JOIN_DEADLINE).is_some();
         }
         ended
     }
@@ -366,7 +387,9 @@ impl ImageIndex {
     fn on_stored(&self, event: &ProductStored) {
         let outcome = self.index_reference(&event.file, !event.referenced);
         if let Ok((_, Media::Image)) = outcome {
-            self.shared.thumbnails.enqueue(&event.id);
+            // The thumbnail first, then the preview (task 219); the tiles wait for a request.
+            self.shared.thumbnails.enqueue(&event.id, Kind::Thumbnail);
+            self.shared.thumbnails.enqueue(&event.id, Kind::Preview);
         }
         match outcome.map(|(upsert, _)| upsert) {
             Ok(Upsert::Inserted) => {
@@ -389,6 +412,11 @@ impl ImageIndex {
     }
 
     fn on_removed(&self, event: &ProductRemoved) {
+        // The renditions of a removed product go with it (task 219): they are cache files of an
+        // original that no longer exists. A failure leaves files the operator can clear.
+        let cache = (self.shared.directories)(Area::Cache);
+        let _ = swr_storage::cache::remove_renditions(&cache, &event.id);
+        self.shared.renditions.access.forget(&event.id);
         match index::remove_blocking(&self.shared.database, &event.id) {
             Ok(existed) => {
                 self.succeeded();

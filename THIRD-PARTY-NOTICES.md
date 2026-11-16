@@ -14,6 +14,11 @@ The web interface (`frontend/`) bundles the following. Other npm packages are bu
 that are not distributed; the full list for binaries is produced by the packaging task
 ([docs/compliance/third-party.md](docs/compliance/third-party.md#open-items-for-the-project-owner)).
 
+### JPEG encoder (`jpeg-encoder`)
+
+The image previews and zoom tiles are encoded with the `jpeg-encoder` crate, (MIT OR Apache-2.0) AND IJG. This software
+is based in part on the work of the Independent JPEG Group.
+
 ### Visual theme (`fearp/laravel-fearp-theme`)
 
 Design tokens and component styles in `frontend/src/styles/` are derived from the theme package of

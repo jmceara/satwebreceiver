@@ -584,6 +584,13 @@
       "productsDir": "Pasta dos produtos",
       "minFreeMib": "Espaço livre mínimo"
     },
+    "images": {
+      "thumbnailSize": "Tamanho da miniatura",
+      "previewMaxSide": "Tamanho da prévia",
+      "tileSize": "Tamanho do bloco de zoom",
+      "jpegQuality": "Qualidade JPEG das prévias e dos blocos",
+      "tilesKeepDays": "Dias que os blocos de zoom são mantidos"
+    },
     "database": {
       "backend": "Mecanismo de banco de dados",
       "sqliteFile": "Arquivo SQLite",
@@ -634,6 +641,13 @@
     "storage": {
       "productsDir": "Onde os produtos recebidos são gravados: um caminho completo ou o nome de uma pasta dentro do diretório de dados. Vale quando uma recepção começa e nenhuma outra está em andamento; os produtos já gravados ficam na pasta anterior.",
       "minFreeMib": "Espaço livre que o volume dos produtos deve manter, em MiB. Abaixo dele os novos produtos não são gravados (a recepção continua e nada é apagado). Vale quando uma recepção começa; 0 desliga a proteção."
+    },
+    "images": {
+      "thumbnailSize": "Lado maior da miniatura da galeria, em pixels. Vale para as miniaturas feitas a partir de agora.",
+      "previewMaxSide": "Lado maior da prévia feita de cada imagem, em pixels. Um celular ou uma animação carrega a prévia em vez da imagem inteira. Uma imagem que não é maior não tem blocos de zoom.",
+      "tileSize": "Lado dos blocos quadrados que o zoom profundo carrega, em pixels: 256 ou 512. Os blocos são feitos na primeira vez que uma imagem é ampliada.",
+      "jpegQuality": "Qualidade JPEG das prévias e dos blocos de zoom, de 50 a 95. Mais alta é mais nítida e ocupa mais disco. Os originais nunca são alterados.",
+      "tilesKeepDays": "Os blocos de zoom de uma imagem são apagados quando ninguém os abre por este número de dias, e refeitos no próximo zoom. As prévias e as miniaturas são mantidas."
     },
     "database": {
       "backend": "Onde ficam os metadados, históricos e índices. O SQLite, um arquivo no diretório de dados, não precisa de preparação. Os servidores PostgreSQL e MariaDB chegam numa versão futura. Vale após reiniciar e nunca move dados.",

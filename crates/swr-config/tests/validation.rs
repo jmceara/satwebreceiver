@@ -1429,3 +1429,60 @@ fn a_server_backend_is_not_implemented_and_needs_its_connection_options() {
         assert_eq!(report.issues().len(), 1, "{report:?}");
     }
 }
+
+/// Task 219: the rendition options of `images` have their defaults, ranges and types, and the tile
+/// size is one of the accepted sizes.
+#[test]
+fn the_rendition_options_have_defaults_ranges_and_types() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    assert_eq!(
+        defaults.settings.to_value().unwrap()["images"],
+        json!({
+            "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85,
+            "tilesKeepDays": 7
+        })
+    );
+    let valid = validator()
+        .validate(&json!({ "images": {
+            "previewMaxSide": 512, "tileSize": 256, "jpegQuality": 95, "tilesKeepDays": 365
+        } }))
+        .unwrap();
+    let images = &valid.settings.images;
+    assert_eq!(
+        (images.preview_max_side, images.tile_size, images.jpeg_quality, images.tiles_keep_days),
+        (512, 256, 95, 365)
+    );
+    assert_eq!(images.thumbnail_size, 256, "the other options keep their defaults");
+    for (key, good) in [
+        ("previewMaxSide", vec![512, 2048, 4096]),
+        ("tileSize", vec![256, 512]),
+        ("jpegQuality", vec![50, 85, 95]),
+        ("tilesKeepDays", vec![1, 7, 365]),
+    ] {
+        for value in good {
+            assert!(
+                validator().validate(&json!({ "images": { key: value } })).is_ok(),
+                "{key} = {value}"
+            );
+        }
+    }
+    for (key, bad) in [
+        ("previewMaxSide", vec![json!(511), json!(4097), json!(-1), json!(1024.5), json!("2048")]),
+        ("tileSize", vec![json!(255), json!(513), json!(0), json!("512"), json!(256.0001)]),
+        ("jpegQuality", vec![json!(49), json!(96), json!(100), json!(true)]),
+        ("tilesKeepDays", vec![json!(0), json!(366), json!(-7), json!(null)]),
+    ] {
+        for value in bad {
+            let report = report_of(&json!({ "images": { key: value } }));
+            assert!(report.at(&format!("images.{key}")).is_some(), "{key} = {value}");
+        }
+    }
+    // A tile size between the two accepted ones passes the range and is refused by its own rule.
+    let report = report_of(&json!({ "images": { "tileSize": 384 } }));
+    let issue = report.at("images.tileSize").unwrap();
+    assert_eq!(issue.code, "config.not_allowed_value");
+    assert_eq!(issue.params["allowed"], json!([256, 512]));
+    // An unknown option of the section is still refused (the old nested form included).
+    let report = report_of(&json!({ "images": { "renditions": { "tileSize": 512 } } }));
+    assert!(report.at("images.renditions").is_some());
+}

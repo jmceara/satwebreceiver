@@ -7,6 +7,10 @@
 //!
 //! A cache file is named from a **product identifier** (32 lowercase hexadecimal characters) and a
 //! variant number, never from any text of a product, so the path cannot leave the directory.
+//!
+//! The renditions of task 219 (the preview and the zoom tiles of an image) live in one directory per
+//! product, `renditions/<first two characters>/<id>/`, which is deleted when the product is removed;
+//! the tile pyramid inside it is deleted by the daily sweep when nobody asked for it.
 
 use std::fs;
 use std::io::{self, Write};
@@ -39,6 +43,91 @@ pub fn thumbnail_path(cache: &Path, id: &str, size: u32) -> Option<PathBuf> {
             .join(&id[..2])
             .join(format!("{id}-{size}.png"))
     })
+}
+
+/// Directory of the renditions (previews and zoom tiles, task 219) inside the cache.
+pub const RENDITIONS_DIR: &str = "renditions";
+/// Directory of the tile pyramid inside the rendition directory of a product.
+pub const TILES_DIR: &str = "tiles";
+/// Name of the manifest of a tile pyramid; it is written last, so its presence means the pyramid
+/// is complete.
+pub const TILES_MANIFEST: &str = "manifest.json";
+
+/// The directory of the renditions of product `id` under the cache directory `cache`
+/// (`<cache>/renditions/<first two characters>/<id>`); `None` for an identifier that is not one.
+#[must_use]
+pub fn rendition_directory(cache: &Path, id: &str) -> Option<PathBuf> {
+    is_product_id(id).then(|| cache.join(RENDITIONS_DIR).join(&id[..2]).join(id))
+}
+
+/// The path of the preview of product `id` made with the longest side `max_side` at JPEG quality
+/// `quality` (`<rendition directory>/preview-<max_side>-q<quality>.jpg`): the settings are in the
+/// name, so a changed setting never serves a file made with the previous one.
+#[must_use]
+pub fn preview_path(cache: &Path, id: &str, max_side: u32, quality: u8) -> Option<PathBuf> {
+    rendition_directory(cache, id)
+        .map(|directory| directory.join(format!("preview-{max_side}-q{quality}.jpg")))
+}
+
+/// The directory of the tile pyramid of product `id` (`<rendition directory>/tiles`).
+#[must_use]
+pub fn tiles_directory(cache: &Path, id: &str) -> Option<PathBuf> {
+    rendition_directory(cache, id).map(|directory| directory.join(TILES_DIR))
+}
+
+/// The path of the manifest of the tile pyramid of product `id`.
+#[must_use]
+pub fn tiles_manifest_path(cache: &Path, id: &str) -> Option<PathBuf> {
+    tiles_directory(cache, id).map(|directory| directory.join(TILES_MANIFEST))
+}
+
+/// The path of the tile `x`, `y` of level `z` of product `id` (`<tiles>/<z>/<x>_<y>.jpg`). The
+/// numbers are the caller's to validate against the manifest; whatever they are, the path stays
+/// inside the tile directory.
+#[must_use]
+pub fn tile_path(cache: &Path, id: &str, z: u32, x: u32, y: u32) -> Option<PathBuf> {
+    tiles_directory(cache, id)
+        .map(|directory| directory.join(z.to_string()).join(format!("{x}_{y}.jpg")))
+}
+
+/// Removes a directory of the cache and everything in it; a directory that does not exist is not
+/// an error, and a symbolic link in its place is removed, never followed.
+fn remove_tree(path: &Path) -> io::Result<bool> {
+    let Ok(metadata) = fs::symlink_metadata(path) else {
+        return Ok(false);
+    };
+    if metadata.is_dir() {
+        fs::remove_dir_all(path)?;
+    } else {
+        fs::remove_file(path)?;
+    }
+    Ok(true)
+}
+
+/// Deletes the tile pyramid of product `id` (regenerable: it is rebuilt on the next request); the
+/// preview and the thumbnail stay. Returns whether there was one.
+///
+/// # Errors
+///
+/// The I/O error.
+pub fn remove_tiles(cache: &Path, id: &str) -> io::Result<bool> {
+    match tiles_directory(cache, id) {
+        Some(directory) => remove_tree(&directory),
+        None => Ok(false),
+    }
+}
+
+/// Deletes every rendition of product `id` (preview and tiles), for a product that was removed.
+/// Returns whether there was any.
+///
+/// # Errors
+///
+/// The I/O error.
+pub fn remove_renditions(cache: &Path, id: &str) -> io::Result<bool> {
+    match rendition_directory(cache, id) {
+        Some(directory) => remove_tree(&directory),
+        None => Ok(false),
+    }
 }
 
 /// The cache directory under a data root.
@@ -101,6 +190,45 @@ mod tests {
         for bad in ["", "../../x", &"AB".repeat(16), &"a".repeat(31), &"a".repeat(33)] {
             assert_eq!(thumbnail_path(cache, bad, 256), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn rendition_paths_stay_under_the_directory_of_the_product_and_are_removed_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path();
+        let id = "c4".repeat(16);
+        let base = cache.join("renditions").join("c4").join(&id);
+        assert_eq!(rendition_directory(cache, &id).unwrap(), base);
+        assert_eq!(
+            preview_path(cache, &id, 2048, 85).unwrap(),
+            base.join("preview-2048-q85.jpg")
+        );
+        assert_eq!(
+            tiles_manifest_path(cache, &id).unwrap(),
+            base.join("tiles").join("manifest.json")
+        );
+        assert_eq!(
+            tile_path(cache, &id, 3, 10, 7).unwrap(),
+            base.join("tiles").join("3").join("10_7.jpg")
+        );
+        for bad in ["", "../../x", &"C4".repeat(16), &"a".repeat(31)] {
+            assert_eq!(rendition_directory(cache, bad), None, "{bad}");
+            assert_eq!(tile_path(cache, bad, 0, 0, 0), None, "{bad}");
+            assert!(!remove_renditions(cache, bad).unwrap());
+        }
+        // Nothing to remove is not an error.
+        assert!(!remove_tiles(cache, &id).unwrap());
+        let preview = preview_path(cache, &id, 2048, 85).unwrap();
+        write(&preview, b"preview").unwrap();
+        write(&tile_path(cache, &id, 0, 0, 0).unwrap(), b"tile").unwrap();
+        write(&tiles_manifest_path(cache, &id).unwrap(), b"{}").unwrap();
+        // The tiles go and the preview stays; then everything of the product goes.
+        assert!(remove_tiles(cache, &id).unwrap());
+        assert!(!base.join("tiles").exists());
+        assert_eq!(read(&preview).as_deref(), Some(&b"preview"[..]));
+        assert!(remove_renditions(cache, &id).unwrap());
+        assert!(!base.exists());
+        assert!(cache.join("renditions").join("c4").exists(), "only the product's own directory");
     }
 
     #[test]

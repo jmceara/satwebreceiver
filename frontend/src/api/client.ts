@@ -22,6 +22,7 @@ import {
   isPluginDetail,
   isPluginList,
   isProductList,
+  isTilesManifest,
   isRestartAccepted,
   isRestartCapability,
   isSatelliteList,
@@ -54,6 +55,7 @@ import type {
   PluginList,
   ProductList,
   ProductQuery,
+  TilesManifest,
   RestartCapability,
   SatelliteList,
   SatelliteProfileView,
@@ -151,6 +153,11 @@ export interface ApiClient {
     query: ProductQuery,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<ProductList>;
+  /** `GET /api/v1/products/{id}/tiles`: the manifest of the tile pyramid of an image. */
+  getTilesManifest: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<TilesManifest>;
   /** `GET /api/v1/plugins`. */
   getPlugins: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PluginList>;
   /** `GET /api/v1/plugins/{id}`. */
@@ -337,6 +344,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       params.set('offset', String(query.offset));
       return request(`/api/v1/products?${params.toString()}`, isProductList, requestOptions);
     },
+    getTilesManifest: (id, requestOptions) =>
+      request(`/api/v1/products/${encodeURIComponent(id)}/tiles`, isTilesManifest, requestOptions),
     getPlugins: (requestOptions) => request('/api/v1/plugins', isPluginList, requestOptions),
     getPlugin: (id, requestOptions) =>
       request(`/api/v1/plugins/${encodeURIComponent(id)}`, isPluginDetail, requestOptions),

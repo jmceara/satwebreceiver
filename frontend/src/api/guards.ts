@@ -4,6 +4,7 @@ import type {
   ProductItem,
   ProductList,
   ProductsChanged,
+  TilesManifest,
   ApiErrorBody,
   ConfigDocument,
   ConfigChoiceSource,
@@ -624,6 +625,25 @@ export function isProductList(value: unknown): value is ProductList {
     isFiniteNumber(value['offset']) &&
     isFiniteNumber(value['limit']) &&
     isTextOrNull(value['nextCursor'])
+  );
+}
+
+function isPositiveCount(value: unknown): value is number {
+  return isCount(value) && value > 0;
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/products/{id}/tiles`. */
+export function isTilesManifest(value: unknown): value is TilesManifest {
+  return (
+    isObject(value) &&
+    value['format'] === 'swr-tiles/1' &&
+    isPositiveCount(value['width']) &&
+    isPositiveCount(value['height']) &&
+    isPositiveCount(value['tileSize']) &&
+    isPositiveCount(value['levels']) &&
+    value['encoding'] === 'jpeg' &&
+    isCount(value['quality']) &&
+    isText(value['sourceChecksum'])
   );
 }
 

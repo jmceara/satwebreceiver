@@ -399,6 +399,78 @@
     },
     {
       "affectsReception": false,
+      "default": 2048,
+      "descriptionKey": "config.images.previewMaxSide",
+      "environment": null,
+      "items": null,
+      "key": "images.previewMaxSide",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 4096,
+      "minimum": 512,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "px"
+    },
+    {
+      "affectsReception": false,
+      "default": 512,
+      "descriptionKey": "config.images.tileSize",
+      "environment": null,
+      "items": null,
+      "key": "images.tileSize",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 512,
+      "minimum": 256,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "px"
+    },
+    {
+      "affectsReception": false,
+      "default": 85,
+      "descriptionKey": "config.images.jpegQuality",
+      "environment": null,
+      "items": null,
+      "key": "images.jpegQuality",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 95,
+      "minimum": 50,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 7,
+      "descriptionKey": "config.images.tilesKeepDays",
+      "environment": null,
+      "items": null,
+      "key": "images.tilesKeepDays",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 365,
+      "minimum": 1,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "days"
+    },
+    {
+      "affectsReception": false,
       "default": "sqlite",
       "descriptionKey": "config.database.backend",
       "environment": null,

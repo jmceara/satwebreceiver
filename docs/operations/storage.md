@@ -16,6 +16,10 @@ change of the shape never confuses what is already stored.
     <satellite>/<YYYY>/<MM>/<DD>/<product type>/<name>.record
   derived/    derived versions of an original (renditions, thumbnails: later tasks)
   cache/      files that can be regenerated
+    thumbnails/<2 characters of the id>/<id>-<size>.png
+    renditions/<2 characters of the id>/<id>/preview-<side>-q<quality>.jpg
+    renditions/<2 characters of the id>/<id>/tiles/manifest.json
+    renditions/<2 characters of the id>/<id>/tiles/<level>/<column>_<row>.jpg
   tmp/        writes in flight
 ```
 
@@ -26,12 +30,30 @@ change of the shape never confuses what is already stored.
   (`product_time_from_reception`); nothing is guessed from a time that cannot be read.
 - Each product has a `.record` file beside it (a text of `key=value` lines: type, size, completeness, originating
   file, reception time, satellite). It lets the image index rebuild what was received if the database is lost.
-- `derived/` and `cache/` are created by the tasks that fill them; nothing writes there yet.
+- `derived/` is created by the tasks that fill it; nothing writes there yet. `cache/` holds the thumbnails and the
+  renditions ([Cache and renditions](#cache-and-renditions)).
 
 `storage.productsDir` places `products/` on another disk or folder (absolute path, or a folder name inside the data
 root). The other areas stay in the data root. Products already written are not moved when it changes: they stay in
 the folder where they were, and you can move them yourself while no reception is running. The database stores
 paths **relative to the area**, so a moved folder only needs the option updated.
+
+## Cache and renditions
+
+Everything in `cache/` is made from the originals and can be deleted at any time, with the application running or
+stopped: it is made again when it is asked for, and no original is touched. Per image:
+
+| File | Made | Size measured on a full disk (5424 x 5424, channel 2, the most detailed) |
+|---|---|---|
+| Thumbnail (PNG, `images.thumbnailSize`) | After the image is indexed | Not measured |
+| Preview (JPEG, `images.previewMaxSide`, `images.jpegQuality`) | After the thumbnail | 0.77 MB at 2048 pixels, quality 85 |
+| Zoom tiles (JPEG, `images.tileSize`) | The first time the image is zoomed | 7.3 MB in 171 tiles of 512 pixels, quality 85 |
+
+One image measured, on 2026-11-15; other channels and smaller images take less. The zoom tiles are the large part, so
+they are the only ones deleted automatically: once a day the tiles of the images nobody zoomed for
+`images.tilesKeepDays` days (7 by default) are removed. Previews and thumbnails stay until you clear the cache or, when
+retention exists (task 171), until their image is removed. The free-space guard counts the cache like any other file of
+the volume; it never deletes anything.
 
 ## File names
 

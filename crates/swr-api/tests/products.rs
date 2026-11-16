@@ -22,7 +22,7 @@ use swr_core::{
     BuildInfo, BuildKind, EventBus, OsFamily, Platform, PlatformDescription, PlatformInfo,
     ProfileOverrides, StandardState, ThreadManager,
 };
-use swr_image::ImageIndex;
+use swr_image::{ImageIndex, RenditionSettings, WorkerOptions};
 use swr_storage::db::{Database, DatabaseOptions};
 use swr_storage::{ProductRemoved, ProductStore, StoreOptions, StoredProduct};
 use tower::ServiceExt;
@@ -160,7 +160,14 @@ fn station() -> Station {
         &store.stored_events(),
         &removed,
         64,
-        Arc::new(|| 16),
+        WorkerOptions {
+            renditions: Arc::new(|| RenditionSettings {
+                preview_max_side: 32,
+                tile_size: 16,
+                ..RenditionSettings::default()
+            }),
+            ..WorkerOptions::fixed(16)
+        },
         &threads,
     )
     .unwrap();
@@ -512,5 +519,171 @@ status=complete
     let (_, status) = get(&station.app, PRODUCTS_STATUS_PATH).await;
     assert_eq!(status["thumbnails"]["sizePx"], 16);
     assert!(status["thumbnails"]["made"].as_u64().unwrap() >= 1);
+    station.stop();
+}
+
+/// Asks for `path` until the answer is no longer "not ready"; every "not ready" answer is the
+/// documented one (503, `Retry-After`, `image.rendition_not_ready`). Returns the answer and how
+/// many times it was not ready.
+async fn when_ready(app: &Router, path: &str) -> (axum::response::Response, u32) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut waited = 0;
+    loop {
+        let response = raw_get(app, path, None).await;
+        if response.status() != StatusCode::SERVICE_UNAVAILABLE {
+            return (response, waited);
+        }
+        waited += 1;
+        assert!(response.headers().contains_key(header::RETRY_AFTER));
+        let body = axum::body::to_bytes(response.into_body(), 1 << 16).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["error"]["code"], "image.rendition_not_ready");
+        assert!(Instant::now() < deadline, "{path} never came");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// The width and height a JPEG declares.
+fn jpeg_size(jpeg: &[u8]) -> (u32, u32) {
+    assert_eq!(&jpeg[..2], &[0xFF, 0xD8]);
+    let mut at = 2;
+    loop {
+        let length = usize::from(u16::from_be_bytes([jpeg[at + 2], jpeg[at + 3]]));
+        if jpeg[at + 1] == 0xC0 {
+            return (
+                u32::from(u16::from_be_bytes([jpeg[at + 7], jpeg[at + 8]])),
+                u32::from(u16::from_be_bytes([jpeg[at + 5], jpeg[at + 6]])),
+            );
+        }
+        at += 2 + length;
+    }
+}
+
+/// The validators of a rendition: the tag, a day of private caching, and `304` for the same tag.
+async fn check_validators(app: &Router, path: &str, response: &axum::response::Response, kind: &str) {
+    let etag = response.headers()[header::ETAG].to_str().unwrap().to_owned();
+    assert!(etag.starts_with('"') && etag.contains(kind) && etag.contains("-q85"), "{etag}");
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "private, max-age=86400");
+    let same = raw_get(app, path, Some(&etag)).await;
+    assert_eq!(same.status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(same.headers()[header::ETAG], etag.as_str());
+    let body = axum::body::to_bytes(same.into_body(), 1 << 16).await.unwrap();
+    assert!(body.is_empty(), "a 304 has no body");
+    let stale = raw_get(app, path, Some("\"another-tag\"")).await;
+    assert_eq!(stale.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_preview_and_the_tiles_are_jpeg_with_validators_and_never_an_invented_image() {
+    // The station makes previews of 32 pixels and tiles of 16.
+    let station = station();
+    let mut real = image("real.png", 0, "goes-19", "C13", "Full Disk", "complete");
+    real.bytes = GRADIENT.to_vec();
+    station.offer(real);
+    let mut bad = image("bad.png", 10, "goes-19", "C13", "Full Disk", "complete");
+    bad.bytes = b"not a png".to_vec();
+    station.offer(bad);
+    station.offer(StoredProduct {
+        kind: "emwin-text".to_owned(),
+        bytes: b"TEXT".to_vec(),
+        record: "format=swr-product-record/1\nstatus=complete\n".to_owned(),
+        ..image("w.txt", 20, "goes-19", "C13", "Full Disk", "complete")
+    });
+    wait("indexed", || station.index.status().indexed == 3);
+    let (_, list) = get(&station.app, PRODUCTS_PATH).await;
+    let ids: Vec<String> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect();
+    // Newest first: the text, the corrupt image, the real image.
+    let (text_id, bad_id, real_id) = (&ids[0], &ids[1], &ids[2]);
+    let (_, detail) = get(&station.app, &format!("{PRODUCTS_PATH}/{real_id}")).await;
+    let checksum = detail["checksum"].as_str().unwrap().to_owned();
+
+    // The preview: made after indexing, a JPEG of 32 x 24 (the 64 x 48 image at the setting).
+    let path = format!("{PRODUCTS_PATH}/{real_id}/preview");
+    let (response, _) = when_ready(&station.app, &path).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/jpeg");
+    check_validators(&station.app, &path, &response, "-preview-32").await;
+    let jpeg = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(jpeg_size(&jpeg), (32, 24));
+
+    // A tile asked for before the pyramid exists: not ready, and the build is queued by it.
+    let tile_path = format!("{PRODUCTS_PATH}/{real_id}/tiles/2/0/0");
+    assert_eq!(station.index.rendition_status().pyramids, 0);
+    let (response, waited) = when_ready(&station.app, &tile_path).await;
+    assert!(waited >= 1, "the first request cannot find a pyramid nobody asked for");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/jpeg");
+    check_validators(&station.app, &tile_path, &response, "-tile-16").await;
+    let jpeg = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(jpeg_size(&jpeg), (16, 16));
+    assert_eq!(station.index.rendition_status().pyramids, 1);
+
+    // The manifest: 64 x 48 in tiles of 16 is three levels (64, 32, 16).
+    let manifest_path = format!("{PRODUCTS_PATH}/{real_id}/tiles");
+    let response = raw_get(&station.app, &manifest_path, None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+    check_validators(&station.app, &manifest_path, &response, "-tiles-16").await;
+    let body = axum::body::to_bytes(response.into_body(), 1 << 16).await.unwrap();
+    let manifest: Value = serde_json::from_slice(&body).unwrap();
+    // The sample the frontend tests its guard with (tests/data/api/tiles-manifest.json).
+    let sample: Value =
+        serde_json::from_str(include_str!("../../../tests/data/api/tiles-manifest.json")).unwrap();
+    assert_eq!(manifest, sample);
+    assert_eq!(manifest["sourceChecksum"], checksum.as_str());
+    // Every tile the manifest promises is served; the smallest level is the whole image.
+    for (z, columns, rows) in [(0, 1, 1), (1, 2, 2), (2, 4, 3)] {
+        for y in 0..rows {
+            for x in 0..columns {
+                let path = format!("{PRODUCTS_PATH}/{real_id}/tiles/{z}/{x}/{y}");
+                let response = raw_get(&station.app, &path, None).await;
+                assert_eq!(response.status(), StatusCode::OK, "{path}");
+            }
+        }
+    }
+    let smallest = raw_get(&station.app, &format!("{PRODUCTS_PATH}/{real_id}/tiles/0/0/0"), None).await;
+    let jpeg = axum::body::to_bytes(smallest.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(jpeg_size(&jpeg), (16, 12));
+    assert_eq!(station.index.rendition_status().pyramids, 1, "the pyramid is reused");
+
+    // Tile numbers outside the manifest, or that are not integers: 400 in the standard format.
+    for numbers in [
+        "3/0/0", "2/4/0", "2/0/3", "0/1/0", "0/0/1", "-1/0/0", "2/x/0", "2/0/1.5", "2/0/+1",
+        "99999999999/0/0", "2/0/%20", "4294967296/0/0",
+    ] {
+        let path = format!("{PRODUCTS_PATH}/{real_id}/tiles/{numbers}");
+        let (status, body) = get(&station.app, &path).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{numbers}");
+        assert_eq!(body["error"]["code"], "image.invalid_tile", "{numbers}");
+    }
+
+    // A product that is not an image: 404 image.not_an_image on the three resources.
+    for resource in ["preview", "tiles", "tiles/0/0/0"] {
+        let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{text_id}/{resource}")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{resource}");
+        assert_eq!(body["error"]["code"], "image.not_an_image", "{resource}");
+    }
+    // An image that cannot be read has no rendition: 422, not a picture.
+    for resource in ["preview", "tiles"] {
+        let path = format!("{PRODUCTS_PATH}/{bad_id}/{resource}");
+        let (response, _) = when_ready(&station.app, &path).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "{resource}");
+        let body = axum::body::to_bytes(response.into_body(), 1 << 16).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["error"]["code"], "image.rendition_unavailable");
+        assert!(!String::from_utf8_lossy(&body).contains("products"), "no path in the answer");
+    }
+    // Identifier validation and unknown products behave as for the detail.
+    for resource in ["preview", "tiles", "tiles/0/0/0"] {
+        let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/not-an-id/{resource}")).await;
+        assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::BAD_REQUEST, Some("image.invalid_identifier")));
+        let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{}/{resource}", "0".repeat(32))).await;
+        assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::NOT_FOUND, Some("image.product_not_found")));
+    }
     station.stop();
 }

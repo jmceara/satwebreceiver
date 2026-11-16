@@ -693,6 +693,7 @@ fn services(
             &store,
             paths.data_dir.clone(),
             configuration,
+            platform.description().total_memory_bytes(),
             &product_threads,
         );
         services.push(Box::new(crate::products::ProductService::new(store)));
