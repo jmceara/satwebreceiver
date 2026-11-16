@@ -687,3 +687,111 @@ async fn the_preview_and_the_tiles_are_jpeg_with_validators_and_never_an_invente
     }
     station.stop();
 }
+
+#[tokio::test]
+async fn the_image_is_the_stored_file_or_a_labelled_rendition_with_validators_and_a_fixed_size_set() {
+    let station = station();
+    // A PNG whose header says 8 bits is sent as stored (the bytes are not decoded for that); the
+    // 16-bit gradient needs a display rendition.
+    let mut shallow = GRADIENT.to_vec();
+    shallow[24] = 8;
+    let mut eight = image("eight.png", 0, "goes-19", "C13", "Full Disk", "complete");
+    eight.bytes = shallow.clone();
+    station.offer(eight);
+    let mut deep = image("deep.png", 10, "goes-19", "C13", "Full Disk", "complete");
+    deep.bytes = GRADIENT.to_vec();
+    station.offer(deep);
+    station.offer(StoredProduct {
+        kind: "emwin-text".to_owned(),
+        bytes: b"TEXT".to_vec(),
+        record: "format=swr-product-record/1\nstatus=complete\n".to_owned(),
+        ..image("w.txt", 20, "goes-19", "C13", "Full Disk", "complete")
+    });
+    wait("indexed", || station.index.status().indexed == 3);
+    let (_, list) = get(&station.app, PRODUCTS_PATH).await;
+    let ids: Vec<String> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect();
+    let (text_id, deep_id, eight_id) = (&ids[0], &ids[1], &ids[2]);
+
+    // As stored: the same octets (and so the same checksum), with the type fixed by the server.
+    let (_, detail) = get(&station.app, &format!("{PRODUCTS_PATH}/{eight_id}")).await;
+    let path = format!("{PRODUCTS_PATH}/{eight_id}/image");
+    let response = raw_get(&station.app, &path, None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
+    assert_eq!(response.headers()["x-image-variant"], "original");
+    assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "private, max-age=86400");
+    let etag = response.headers()[header::ETAG].to_str().unwrap().to_owned();
+    assert!(etag.ends_with("-original\""), "{etag}");
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(body.as_ref(), shallow.as_slice());
+    let digest = swr_storage::files::checksum_of(&body);
+    assert_eq!(detail["checksum"], digest.as_str(), "the checksum of the stored file");
+    // Conditional request: 304 without a body; another tag gets the file.
+    let same = raw_get(&station.app, &path, Some(&etag)).await;
+    assert_eq!(same.status(), StatusCode::NOT_MODIFIED);
+    assert!(axum::body::to_bytes(same.into_body(), 1 << 10).await.unwrap().is_empty());
+    assert_eq!(raw_get(&station.app, &path, Some("\"other\"")).await.status(), StatusCode::OK);
+
+    // A size at least as large as the image leaves it as stored.
+    let large = raw_get(&station.app, &format!("{path}?maxSide=1024"), None).await;
+    assert_eq!(large.headers()["x-image-variant"], "original");
+
+    // The 16-bit one: first not ready (queued), then a PNG of 8 bits labelled as a rendition.
+    let path = format!("{PRODUCTS_PATH}/{deep_id}/image");
+    let (response, waited) = when_ready(&station.app, &path).await;
+    assert!(waited >= 1, "the first request cannot find a rendition nobody asked for");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
+    assert_eq!(response.headers()["x-image-variant"], "display-rendition");
+    let etag = response.headers()[header::ETAG].to_str().unwrap().to_owned();
+    assert!(etag.ends_with("-display-full\""), "{etag}");
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(&body[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+    assert_eq!((body[16..20].to_vec(), body[20..24].to_vec(), body[24]), (64_u32.to_be_bytes().to_vec(), 48_u32.to_be_bytes().to_vec(), 8));
+    let same = raw_get(&station.app, &path, Some(&etag)).await;
+    assert_eq!(same.status(), StatusCode::NOT_MODIFIED);
+    // The detail still says what the original is, so the interface can say it.
+    let (_, detail) = get(&station.app, &format!("{PRODUCTS_PATH}/{deep_id}")).await;
+    assert_eq!((detail["bitDepth"].as_u64(), detail["widthPx"].as_u64()), (Some(16), Some(64)));
+
+    // The size parameter accepts only the documented values and nothing else is a parameter.
+    for query in ["maxSide=0", "maxSide=1000", "maxSide=-1", "maxSide=abc", "maxSide=", "maxSide=1e3", "maxSide=999999999999"] {
+        let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{deep_id}/image?{query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+        assert_eq!(body["error"]["fields"][0]["code"], "image.invalid_size", "{query}");
+    }
+    for query in ["path=../x", "format=jpeg", "maxSide=1024&maxSide=2048", "maxSide=1024&x=1"] {
+        let (status, _) = get(&station.app, &format!("{PRODUCTS_PATH}/{deep_id}/image?{query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+    }
+    // A product that is not an image, an unknown one and a malformed identifier.
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{text_id}/image")).await;
+    assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::NOT_FOUND, Some("image.not_an_image")));
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{}/image", "0".repeat(32))).await;
+    assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::NOT_FOUND, Some("image.product_not_found")));
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/..%2f..%2fetc/image")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_ne!(body["error"]["code"], Value::Null);
+    station.stop();
+}
+
+#[tokio::test]
+async fn an_image_that_cannot_be_decoded_has_no_rendition_and_is_never_replaced_by_a_picture() {
+    let station = station();
+    let mut bad = image("bad.png", 0, "goes-19", "C13", "Full Disk", "complete");
+    bad.bytes = b"not a png".to_vec();
+    station.offer(bad);
+    wait("indexed", || station.index.status().indexed == 1);
+    let (_, list) = get(&station.app, PRODUCTS_PATH).await;
+    let id = list["items"][0]["id"].as_str().unwrap().to_owned();
+    let (response, _) = when_ready(&station.app, &format!("{PRODUCTS_PATH}/{id}/image")).await;
+    // The row says 16 bits (the indexed header), the bytes are no PNG: nothing is invented.
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    station.stop();
+}

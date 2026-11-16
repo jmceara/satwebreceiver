@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import type { ReactNode } from 'react';
+
+import type { ProductDetail, ProductStatus } from '../../api/types';
+import { Badge, type Tone } from '../../components/Badge';
+import { Card } from '../../components/Card';
+import { CardBody } from '../../components/CardBody';
+import { CardHeader } from '../../components/CardHeader';
+import { formatBytes } from '../../components/bytes';
+import type { LoadedImage } from '../../components/ImageViewer';
+import { Value } from '../../components/Value';
+import { useI18n } from '../../i18n/useI18n';
+
+const STATUS_TONE: Readonly<Record<ProductStatus, Tone | undefined>> = {
+  complete: 'success',
+  incomplete: 'attention',
+  in_progress: 'info',
+  unknown: undefined,
+};
+
+function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div className="viewer-fact">
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * The product information beside the image: what the index holds about the product, as the server
+ * answered it. Nothing is computed here except formatting; a value the product does not carry is
+ * "—", never zero. When the picture shown is a display rendition it says so, with the dimensions and
+ * the depth of the original, so a rendition is never taken for the original.
+ */
+export function ProductInfoPanel({
+  product,
+  shown,
+}: {
+  readonly product: ProductDetail;
+  /** What the viewer has on screen, once it is loaded. */
+  readonly shown: LoadedImage | null;
+}) {
+  const { t, formatNumber, formatDateTime } = useI18n();
+  const dimensions = (width: number | null, height: number | null) =>
+    width !== null && height !== null ? `${formatNumber(width)} × ${formatNumber(height)}` : null;
+  const originalSize = dimensions(product.widthPx, product.heightPx);
+  const original =
+    originalSize === null
+      ? null
+      : `${originalSize} px, ${
+          product.bitDepth === null ? t('viewer.info.depthUnknown') : t('viewer.info.bits', { count: formatNumber(product.bitDepth) })
+        }`;
+
+  return (
+    <Card>
+      <CardHeader title={t('viewer.info.title')} level={2} />
+      <CardBody>
+        <dl className="viewer-facts">
+          <Fact label={t('viewer.info.satellite')}>
+            <Value value={product.satellite} />
+          </Fact>
+          <Fact label={t('viewer.info.channel')}>
+            <Value value={product.channel} />
+          </Fact>
+          <Fact label={t('viewer.info.dateTime')}>
+            <time dateTime={product.time} className="value">
+              {formatDateTime(new Date(product.time), 'utc')}
+            </time>
+            {product.timeFromReception && <span className="value-mark">{t('viewer.info.timeFromReception')}</span>}
+          </Fact>
+          <Fact label={t('viewer.info.region')}>
+            <Value value={product.region} />
+          </Fact>
+          <Fact label={t('viewer.info.productType')}>
+            <Value value={product.productType} />
+          </Fact>
+          <Fact label={t('viewer.info.format')}>
+            <Value value={product.format === null ? null : product.format.toUpperCase()} />
+          </Fact>
+          <Fact label={t('viewer.info.dimensions')}>
+            <Value value={dimensions(product.widthPx, product.heightPx)} unit="px" />
+          </Fact>
+          <Fact label={t('viewer.info.bitDepth')}>
+            <Value value={product.bitDepth} unit="bit" />
+          </Fact>
+          <Fact label={t('viewer.info.size')}>
+            <Value value={formatBytes(product.sizeBytes, formatNumber)} />
+          </Fact>
+          <Fact label={t('viewer.info.status')}>
+            <Badge tone={STATUS_TONE[product.status]}>{t(`gallery.status.${product.status}`)}</Badge>
+          </Fact>
+          <Fact label={t('viewer.info.shown')}>
+            {shown === null || shown.variant === null ? (
+              <Value value={null} />
+            ) : shown.variant === 'original' ? (
+              <span>{t('viewer.info.shownOriginal')}</span>
+            ) : (
+              <>
+                <span>{t('viewer.info.shownRendition')}</span>
+                <span className="value">
+                  {t('viewer.info.renditionDetail', {
+                    shown: dimensions(shown.width, shown.height) ?? '',
+                    original: original ?? t('viewer.info.originalUnknown'),
+                  })}
+                </span>
+              </>
+            )}
+          </Fact>
+        </dl>
+      </CardBody>
+    </Card>
+  );
+}

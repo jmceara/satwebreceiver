@@ -50,7 +50,7 @@ describe('module registry', () => {
     ]);
   });
 
-  it('gives every module the Not Implemented state except the delivered ones: dashboard, spectrum analyzer, waterfall, satellite manager, plugin manager, pipeline manager, image gallery and configuration', () => {
+  it('gives every module the Not Implemented state except the delivered ones: dashboard, spectrum analyzer, waterfall, satellite manager, plugin manager, pipeline manager, image gallery, image viewer and configuration', () => {
     expect(MODULES.filter((m) => m.state !== 'notImplemented').map((m) => [m.id, m.state])).toEqual([
       ['dashboard', 'available'],
       ['spectrum-analyzer', 'available'],
@@ -59,6 +59,7 @@ describe('module registry', () => {
       ['plugin-manager', 'available'],
       ['pipeline-manager', 'available'],
       ['image-gallery', 'available'],
+      ['image-viewer', 'available'],
       ['configuration', 'available'],
     ]);
   });
@@ -86,7 +87,9 @@ describe('permission filtering', () => {
   });
 
   it('leaves out entries without a menu item', () => {
-    expect(visibleModules(MODULES, new Set())).toHaveLength(16);
+    // The image viewer is reached from the gallery and has no menu item (task 090).
+    expect(visibleModules(MODULES, new Set())).toHaveLength(15);
+    expect(visibleModules(MODULES, new Set()).map((m) => m.id)).not.toContain('image-viewer');
     expect(visibleModules([hidden], new Set())).toEqual([]);
   });
 

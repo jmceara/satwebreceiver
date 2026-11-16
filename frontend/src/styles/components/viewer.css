@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Image Viewer (task 090): the viewer component, its full-screen forms and the product information. Tokens only. */
+.viewer-layout { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); align-items: start; }
+@media (max-width: 900px) { .viewer-layout { grid-template-columns: minmax(0, 1fr); } }
+.viewer-main { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.viewer-side { min-width: 0; }
+
+.viewer { display: flex; flex-direction: column; gap: var(--space-3); background: var(--surface); outline: none; }
+.viewer-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* The area keeps its size from the first moment; its background is neutral so the edges of an image show in both themes. */
+.viewer-stage { position: relative; height: clamp(280px, 70vh, 900px); background: var(--surface-3); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.viewer-layer { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transform-origin: 50% 50%; }
+.viewer-image { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; user-select: none; }
+.viewer-second, .viewer-overlay { position: absolute; inset: 0; pointer-events: none; }
+
+.viewer-state { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-5); text-align: center; color: var(--text-muted); max-width: 420px; }
+.viewer-state .icon { width: 32px; height: 32px; color: var(--text-faint); }
+.viewer-error-title { margin: 0; font-weight: 700; color: var(--text); font-family: var(--font-display); }
+.viewer-state p { margin: 0; }
+.viewer-progress { width: min(260px, 70%); height: 8px; accent-color: var(--acc-info); }
+
+/* Full screen: the browser capability fills the screen with the viewer; the fallback expands it over the layout. */
+.viewer-active { padding: var(--space-3); }
+.viewer-active .viewer-stage { flex: 1; height: auto; min-height: 0; border-radius: var(--radius-sm); }
+.viewer:fullscreen { width: 100vw; height: 100vh; background: var(--bg); }
+.viewer-expanded { position: fixed; inset: 0; z-index: 100; background: var(--bg); }
+.viewer-expanded-page { overflow: hidden; }
+
+.viewer-facts { margin: 0; display: grid; gap: var(--space-3); }
+.viewer-fact { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.viewer-fact dt { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.viewer-fact dd { margin: 0; display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; overflow-wrap: anywhere; font-size: 14px; }
+.viewer-fact dd .value, .viewer-fact dd time { font-family: var(--font-mono); }

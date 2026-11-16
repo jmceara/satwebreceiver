@@ -21,6 +21,7 @@ import {
   isPlatformReport,
   isPluginDetail,
   isPluginList,
+  isProductDetail,
   isProductList,
   isTilesManifest,
   isRestartAccepted,
@@ -53,6 +54,7 @@ import type {
   PlatformReport,
   PluginDetail,
   PluginList,
+  ProductDetail,
   ProductList,
   ProductQuery,
   TilesManifest,
@@ -153,6 +155,11 @@ export interface ApiClient {
     query: ProductQuery,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<ProductList>;
+  /** `GET /api/v1/products/{id}`: one product, or `image.product_not_found` (404). */
+  getProduct: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ProductDetail>;
   /** `GET /api/v1/products/{id}/tiles`: the manifest of the tile pyramid of an image. */
   getTilesManifest: (
     id: string,
@@ -344,6 +351,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       params.set('offset', String(query.offset));
       return request(`/api/v1/products?${params.toString()}`, isProductList, requestOptions);
     },
+    getProduct: (id, requestOptions) =>
+      request(`/api/v1/products/${encodeURIComponent(id)}`, isProductDetail, requestOptions),
     getTilesManifest: (id, requestOptions) =>
       request(`/api/v1/products/${encodeURIComponent(id)}/tiles`, isTilesManifest, requestOptions),
     getPlugins: (requestOptions) => request('/api/v1/plugins', isPluginList, requestOptions),

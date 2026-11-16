@@ -342,6 +342,36 @@ the history of the spectrum frames: one row per frame, newest at the top.
   the grid is replaced only when the person reloads or changes the page. `?page=` and `?size=` (24, 48 or 96) are in the address; a page past
   the end goes to the last one. The place of the filter bar (task 092) is between the header and the grid.
 
+## Image Viewer components (task 090)
+
+- **`ImageViewer`** (`components/ImageViewer.tsx`, classes `viewer-*`, `viewer.css`): the single viewer component later tasks reuse. It loads
+  `src` (`imageUrl(id)` of `api/products`, `GET /api/v1/products/{id}/image`) with `useImageContent`: a `fetch` with its progress (a
+  `progress` element and the percentage, or an indeterminate one), the picture kept in memory (`blob:` address released when the address
+  changes or the view is left), an explicit *preparing* state while the server makes a display rendition (`503 image.rendition_not_ready`,
+  asked again after `Retry-After`, `PREPARING_RETRIES` times) and an **error state** with a *Try again* button that names the cause
+  (rendition unavailable, not an image, not ready, other). `X-Image-Variant` says whether the file is the original or a display rendition;
+  `onLoaded({ variant, width, height })` tells the screen what is on display. The picture is fitted to the area with its proportion kept
+  (`max-width`/`max-height: 100%`, `object-fit: contain`, never cropped); the area behind it is the neutral token `--surface-3`, so the edges
+  of an image show in both themes; the text alternative (`alt`) is built by the screen from the product information.
+- **Full screen.** The button (`aria-pressed`, `aria-keyshortcuts="F"`) and the `F` key (while focus is inside the viewer, not in a field,
+  not with a modifier) enter and leave. It uses the browser capability (`requestFullscreen` on the viewer) and, when the browser has none or
+  refuses, **expands the viewer over the layout** (`viewer-expanded`, `role="dialog"`, `aria-modal`, the page behind does not scroll, `Tab` stays
+  inside). Focus moves to the button on entering and goes back to where it was on leaving; `F`, the button, `Escape` (expanded form) and the
+  browser's own key (native form) leave, so leaving never needs a pointer.
+- **Extension points** (props, nothing is drawn by this task): `transform` (`ViewTransform` `{scale, x, y}`, a CSS transform of the picture and its
+  layers; absent = fitted) for the zoom of task 091; `overlay` (a layer over the picture that moves with it) for the missing areas of task 094;
+  `secondImage` (a second picture over the first, `viewer-second`) for the comparison of task 172; `toolbar` (controls beside the full-screen
+  button) for zoom and navigation. The export of task 095 reads the stored product, not the viewer.
+- **`ProductInfoPanel`** (`modules/image-viewer/ProductInfoPanel.tsx`, classes `viewer-fact*`): the product information beside the picture, read from
+  `GET /api/v1/products/{id}` (`ProductDetail`): satellite, channel, date and time (UTC with the zone, `time of reception` when the product has none),
+  region, product type, format, dimensions (`px`), bit depth (`bit`), file size, the status badge and **Shown as**: *The original, as stored*, or
+  *Display rendition* with the size on display and the dimensions and depth of the original. A value the product does not carry is `Value`'s "—",
+  never zero. Numbers are in the mono font with their unit.
+- **Screen** (`modules/image-viewer`): `?product=<id>` (32 hexadecimal characters; anything else is *Image not found* without asking the server),
+  `&page=`/`&size=` only to lead back to the gallery page (`galleryLink`). *Image not found* (an `EmptyState` with a link to the gallery) is shown for
+  a `404` or `image.invalid_identifier`; another failure is an `ErrorBlock` with a retry. A product that is not an image shows its information and
+  says so. An incomplete or in-progress product opens with its badge and a note that the missing areas are not marked yet.
+
 ## New components (no equivalent in the reference)
 
 Spectrum chart and waterfall (delivered, above), signal meter, image viewer with zoom and pan, image comparator, and

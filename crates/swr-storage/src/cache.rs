@@ -23,6 +23,8 @@ use crate::layout::{CACHE_DIR, PARTIAL_SUFFIX};
 pub const THUMBNAILS_DIR: &str = "thumbnails";
 /// Largest cache file read back, in octets.
 pub const MAX_READ_BYTES: u64 = 16 * 1024 * 1024;
+/// Largest display rendition read back by [`read_display`], in octets.
+pub const MAX_DISPLAY_READ_BYTES: u64 = 128 * 1024 * 1024;
 
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -67,6 +69,20 @@ pub fn rendition_directory(cache: &Path, id: &str) -> Option<PathBuf> {
 pub fn preview_path(cache: &Path, id: &str, max_side: u32, quality: u8) -> Option<PathBuf> {
     rendition_directory(cache, id)
         .map(|directory| directory.join(format!("preview-{max_side}-q{quality}.jpg")))
+}
+
+/// The path of the display rendition of product `id` (task 090): the full-size image when
+/// `max_side` is `0`, else reduced to at most `max_side` pixels on the longer side
+/// (`<rendition directory>/display-full.png` or `display-<max_side>.png`).
+#[must_use]
+pub fn display_path(cache: &Path, id: &str, max_side: u32) -> Option<PathBuf> {
+    rendition_directory(cache, id).map(|directory| {
+        if max_side == 0 {
+            directory.join("display-full.png")
+        } else {
+            directory.join(format!("display-{max_side}.png"))
+        }
+    })
 }
 
 /// The directory of the tile pyramid of product `id` (`<rendition directory>/tiles`).
@@ -168,8 +184,19 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// Reads a cache file; `None` when it does not exist, is not a file or is over [`MAX_READ_BYTES`].
 #[must_use]
 pub fn read(path: &Path) -> Option<Vec<u8>> {
+    read_bounded(path, MAX_READ_BYTES)
+}
+
+/// Reads a display rendition (a full-size image can be larger than any other cache file); `None`
+/// when it does not exist, is not a file or is over [`MAX_DISPLAY_READ_BYTES`].
+#[must_use]
+pub fn read_display(path: &Path) -> Option<Vec<u8>> {
+    read_bounded(path, MAX_DISPLAY_READ_BYTES)
+}
+
+fn read_bounded(path: &Path, limit: u64) -> Option<Vec<u8>> {
     let metadata = fs::symlink_metadata(path).ok()?;
-    if !metadata.is_file() || metadata.len() > MAX_READ_BYTES {
+    if !metadata.is_file() || metadata.len() > limit {
         return None;
     }
     fs::read(path).ok()
@@ -203,6 +230,9 @@ mod tests {
             preview_path(cache, &id, 2048, 85).unwrap(),
             base.join("preview-2048-q85.jpg")
         );
+        assert_eq!(display_path(cache, &id, 0).unwrap(), base.join("display-full.png"));
+        assert_eq!(display_path(cache, &id, 2048).unwrap(), base.join("display-2048.png"));
+        assert_eq!(display_path(cache, "../x", 0), None);
         assert_eq!(
             tiles_manifest_path(cache, &id).unwrap(),
             base.join("tiles").join("manifest.json")

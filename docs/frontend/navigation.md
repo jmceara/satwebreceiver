@@ -39,8 +39,8 @@ and is updated by the task that delivers the module.
 | Processing | attention | Satellite Manager | `/satellite-manager` | 7–8 | Available (task 165): lists the loaded profiles with their sources and dates and selects the active satellite; with no verified profile it says so |
 | Processing | attention | Plugin Manager | `/plugin-manager` | 7 | Available (task 164): lists exactly the registered plugins with their state and reasons, and the 13 fields of each; with no plugin it says so |
 | Processing | attention | Pipeline Manager | `/pipeline-manager` | 7 | Available (task 074): lists the configured pipeline instances with their state, shows the stages, parameters and state history of each, and starts, stops and restarts them; with no instance it says where they are declared; *New reception* opens the Configuration page on `/configuration?section=pipelines&new=reception`: the simple *Reception* setup, or the form of a new instance in the *Pipelines* section when the browser is in the advanced mode |
-| Images | info | Image Gallery | `/image-gallery` | 9 | Available (task 089): the images the index lists, newest first, as a server-paged grid of real thumbnails (page and size in the address); with no image it says so and shows nothing as an example; a card opens `/image-viewer?product=<id>`, which shows `Not Implemented` until task 090 |
-| Images | info | Image Viewer | `/image-viewer` | 9 | Not Implemented |
+| Images | info | Image Gallery | `/image-gallery` | 9 | Available (task 089): the images the index lists, newest first, as a server-paged grid of real thumbnails (page and size in the address); with no image it says so and shows nothing as an example; a card opens `/image-viewer?product=<id>&page=<n>&size=<n>` (the viewer, task 090) |
+| Images | info | Image Viewer | `/image-viewer` | 9 | Available (task 090), no menu item of its own (`inMenu: false`): one stored image fitted to the window or in full screen (button and `F`; `Escape` leaves the expanded form) with its product information; the address is `?product=<id>` and, from the gallery, `&page=<n>&size=<n>`, which the *Back to the gallery* link and the breadcrumb keep (`Crumb.carry`); an unknown, removed or malformed identifier shows an explicit *Image not found* state with a link to the gallery, an `Incomplete` or `In progress` product opens with its status badge and a note (zoom: task 091; marking of the missing areas: task 094) |
 | Images | info | Image Enhancement | `/image-enhancement` | 10 | Not Implemented |
 | System | identity | System Monitor | `/system-monitor` | 3 | Not Implemented |
 | System | identity | Logs | `/logs` | 3 | Not Implemented |
@@ -49,9 +49,10 @@ and is updated by the task that delivers the module.
 
 Routes are generated from the module registry (`frontend/src/app/modules.ts`); paths are lowercase English,
 hyphen-separated and stable once published here. Any other path shows the "Page not found" screen inside
-the shell. Every module shows the `Not Implemented` screen until its task delivers it. Image Viewer and
-Image Enhancement are reached from the gallery; they may not have their own menu item (registry field
-`inMenu`, decided by the tasks that deliver them). Sign out uses the error color, in the footer.
+the shell. Every module shows the `Not Implemented` screen until its task delivers it. Image Viewer (task 090,
+`inMenu: false`) and Image Enhancement are reached from the gallery; they may not have their own menu item (registry field
+`inMenu`, decided by the tasks that deliver them). A module without a menu item names its parent in the route table
+(`PARENTS` of `app/routes.tsx`), so its breadcrumb goes back to the parent keeping the page of its list. Sign out uses the error color, in the footer.
 
 ## Progressive availability
 

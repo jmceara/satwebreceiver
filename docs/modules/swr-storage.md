@@ -145,7 +145,7 @@ product, so the path cannot leave the directory. `write` is a safe write (hidden
 
 The renditions of an image (task 219, [swr-image.md](swr-image.md#renditions)) live in one directory per product, built from the identifier only:
 `rendition_directory` (`renditions/<id[0..2]>/<id>/`), `preview_path` (`preview-<max side>-q<quality>.jpg`), `tiles_directory` (`tiles/`),
-`tiles_manifest_path` (`tiles/manifest.json`) and `tile_path` (`tiles/<z>/<x>_<y>.jpg`). `remove_tiles` deletes the tile pyramid of a product (the
+`tiles_manifest_path` (`tiles/manifest.json`), `tile_path` (`tiles/<z>/<x>_<y>.jpg`) and, for the viewer (task 090), `display_path` (`display-full.png`, or `display-<max side>.png`; read back by `read_display`, up to 128 MiB, because a full-size rendition can be larger than any other cache file). `remove_tiles` deletes the tile pyramid of a product (the
 daily sweep) and `remove_renditions` its whole directory (a removed product); both remove only that directory, never follow a symbolic link, and
 report a missing directory as nothing to do. These are the only deletions of the crate, and they touch regenerable cache files only.
 

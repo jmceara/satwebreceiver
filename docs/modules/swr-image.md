@@ -24,7 +24,7 @@ The product index (`product_index`).
 ## Current state
 
 `Available` (task 088): the index, its extraction, indexing on arrival, removal handling, re-indexing and
-the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the viewer, filters and the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
+the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); filters and the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
 re-indexing runs, `Available` when idle, `Warning` (`image.indexing_failing`) while the last product failed
 to index, `Error` (`image.database_unavailable`) while the database does not serve, `Stopped` after shutdown.
 
@@ -93,6 +93,29 @@ ends it at the next file with the index consistent (each file is one transaction
 its record could not be read completely; the product is still indexed with what could be read) and `missing`.
 A rebuilt row does not know the plugin or the reception, and a product with no time of its own gets the time of its
 file: those differences from the original row are the only ones.
+
+## Image content
+
+Task 090, `src/content.rs`. The viewer is given the image in a form a browser shows, decided from the index row alone
+(`ContentPlan::of(&entry, max_side)`; `None` when the product is not an image).
+
+| Plan | When | What is sent |
+|---|---|---|
+| `Original` | the format is PNG, GIF or JPEG and the bit depth is at most 8 (or unknown), and no reduction applies | the file **as stored**, byte for byte; the media type is fixed from the first octets of the content (`image/png`, `image/gif`, `image/jpeg`), never from a name; a file whose content is none of the three is `Unavailable` |
+| `Display { max_side }` | a PNG deeper than 8 bits (a browser shows 10-bit samples in a 16-bit PNG nearly black), a format a browser does not show, or the caller asked for a size smaller than the image | a **display rendition**, an 8-bit grayscale PNG of the same pixels, `max_side` `0` meaning the full size |
+
+`max_side` is one of `DISPLAY_SIDES` (1024, 2048, 4096); the caller validates it, so the cache cannot grow with arbitrary
+requests. An image that is not larger than the asked side is sent as it is. The rendition is made by the worker of the
+thumbnails (kind `Display(side)`, the same bounded queue, `LowPriority`, one original decoded at a time, so reception, storage and
+indexing never wait for it) through the pixel pipeline of the renditions: `decode` and `display` (`value >> (b - 8)` above 8
+significant bits, no contrast stretch), `downscale` when a side is asked, and `encode::png` (the PNG writer of the thumbnails). It
+is written to `<data>/cache/renditions/<id[0..2]>/<id>/display-full.png` or `display-<side>.png` (`swr_storage::cache::display_path`,
+read back by `read_display` up to 128 MiB) and is regenerable; the original is only read. `ImageIndex::content(&product, plan)`
+answers `Ready(Content { bytes, content_type, variant })`, `Pending` (queued), `NotAnImage` or `Unavailable(reason)`. A colour,
+palette or interlaced PNG cannot be decoded: when the whole image is asked for and its format is one a browser shows, the original is
+sent and labelled `Original`; a reduction of it is `Unavailable`. `Variant::name()` is `original` or `display-rendition`: the API
+sends it in `X-Image-Variant`, so a rendition is always identified as one. The original dimensions and depth stay in the product
+information, which the viewer shows beside the picture. `RenditionStatus::displays` counts the renditions made.
 
 ## Events
 
@@ -194,7 +217,7 @@ that size (its decompressed data is twice as large, so the peak is higher), a Ra
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes
 `image.invalid_filter`, `image.invalid_time`, `image.invalid_sort`, `image.invalid_page`, `image.unknown_parameter`,
 `image.repeated_parameter`, `image.malformed_query`), `image.invalid_identifier`, `image.product_not_found`,
-`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, and the state reasons above.
+`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, and the state reasons above.
 
 ## Tests
 

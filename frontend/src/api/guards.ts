@@ -2,6 +2,7 @@
 
 import type {
   ProductItem,
+  ProductDetail,
   ProductList,
   ProductsChanged,
   TilesManifest,
@@ -612,6 +613,16 @@ function isProductItem(value: unknown): value is ProductItem {
     isTextOrNull(value['reception']) &&
     isFiniteNumber(value['sizeBytes']) &&
     isText(value['indexedAt'])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/products/{id}`. */
+export function isProductDetail(value: unknown): value is ProductDetail {
+  return (
+    isProductItem(value) &&
+    isText((value as unknown as Record<string, unknown>)['checksum']) &&
+    isText((value as unknown as Record<string, unknown>)['checksumAlgorithm']) &&
+    isText((value as unknown as Record<string, unknown>)['plugin'])
   );
 }
 

@@ -728,6 +728,15 @@ export interface ProductItem {
   readonly indexedAt: string;
 }
 
+/** `GET /api/v1/products/{id}`: one product with what the list leaves out. */
+export interface ProductDetail extends ProductItem {
+  /** Checksum of the stored file, in the algorithm named next to it. */
+  readonly checksum: string;
+  readonly checksumAlgorithm: string;
+  /** The plugin that produced the product. */
+  readonly plugin: string;
+}
+
 /** `GET /api/v1/products`: one page and the total over every page. */
 export interface ProductList {
   readonly items: readonly ProductItem[];

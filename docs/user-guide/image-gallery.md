@@ -30,8 +30,8 @@ under your pointer: choose **Show newest** to load it again. The notice is shown
 
 ## Opening an image
 
-Choosing a card opens the Image Viewer with that image. The viewer is not available in this version: the
-page says *Not Implemented*.
+Choosing a card opens the [Image Viewer](image-viewer.md) with that image; *Back to the gallery* returns to the
+same page.
 
 ## Where the previews are kept
 

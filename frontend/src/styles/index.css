@@ -19,6 +19,7 @@
 @import './components/satellites.css';
 @import './components/plugins.css';
 @import './components/gallery.css';
+@import './components/viewer.css';
 @import './components/pipelines.css';
 @import './components/sdr.css';
 @import './components/spectrum.css';

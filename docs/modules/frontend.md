@@ -8,7 +8,7 @@ only the Web API and never reads files of the backend. Visual identity, componen
 ## Current state
 
 Tool chain (task 019), design system (task 020), translation infrastructure (task 155), main layout
-(task 021), navigation (task 022), the interface state and error patterns (task 026), the Dashboard (task 023), the Satellite Manager (task 165), the Plugin Manager (task 164) the Pipeline Manager (task 074), the Image Gallery (task 089) and the Spectrum Analyzer (task 049). The interface has the shell, the menu built from the module
+(task 021), navigation (task 022), the interface state and error patterns (task 026), the Dashboard (task 023), the Satellite Manager (task 165), the Plugin Manager (task 164) the Pipeline Manager (task 074), the Image Gallery (task 089), the Image Viewer (task 090) and the Spectrum Analyzer (task 049). The interface has the shell, the menu built from the module
 registry, and one `Not Implemented` screen per module; no module has real content yet. The REST client
 (task 024) and the WebSocket client (task 025) are in `src/api/`; the first content is added by the
 module tasks (the dashboard, task 023, is the first).

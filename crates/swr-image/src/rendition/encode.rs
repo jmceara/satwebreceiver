@@ -49,6 +49,25 @@ pub fn jpeg(
     Ok(out)
 }
 
+/// The 8-bit grayscale PNG of `pixels` (`width` by `height`, row by row), for a display rendition
+/// that keeps every pixel of the image it was made from.
+///
+/// # Errors
+///
+/// [`RenditionError::Encode`] when the pixels do not match the size.
+pub fn png(pixels: &[u8], width: u32, height: u32) -> Result<Vec<u8>, RenditionError> {
+    let (w, h) = (width as usize, height as usize);
+    if w == 0 || h == 0 || pixels.len() != w * h {
+        return Err(RenditionError::Encode);
+    }
+    let mut scanlines = Vec::with_capacity(h * (w + 1));
+    for row in pixels.chunks_exact(w) {
+        scanlines.push(0);
+        scanlines.extend_from_slice(row);
+    }
+    Ok(crate::thumbnail::encode(width, height, &scanlines))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;

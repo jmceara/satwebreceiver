@@ -330,7 +330,7 @@ pub fn make(png: &[u8], size: u32) -> Result<Thumbnail, ThumbnailError> {
 }
 
 /// An 8-bit grayscale PNG from `scanlines` (a filter octet `0` and the samples, per row).
-fn encode(width: u32, height: u32, scanlines: &[u8]) -> Vec<u8> {
+pub(crate) fn encode(width: u32, height: u32, scanlines: &[u8]) -> Vec<u8> {
     let table = crc32_table();
     let mut png = SIGNATURE.to_vec();
     let mut chunk = |kind: &[u8; 4], data: &[u8]| {

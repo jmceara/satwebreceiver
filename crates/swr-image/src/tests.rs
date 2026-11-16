@@ -746,3 +746,132 @@ fn a_corrupt_or_unreadable_image_has_no_thumbnail_and_the_failure_is_reported() 
     );
     station.stop();
 }
+
+// ---- the image content of the viewer (task 090) ----------------------------------------------------
+
+fn wait_for_content(
+    station: &Station,
+    product: &IndexedProduct,
+    plan: crate::ContentPlan,
+) -> crate::Content {
+    let mut found = None;
+    wait("the content is ready", || {
+        if let crate::RenditionLookup::Ready(content) = station.index.content(product, plan) {
+            found = Some(content);
+        }
+        found.is_some()
+    });
+    found.unwrap()
+}
+
+fn stored_bytes(station: &Station, product: &IndexedProduct) -> Vec<u8> {
+    std::fs::read(station.root.join(&product.path)).unwrap()
+}
+
+#[test]
+fn a_displayable_original_is_served_as_stored_and_a_deeper_one_gets_a_display_rendition() {
+    let station = station();
+    let eight = crate::thumbnail::tests::encode_test_png(
+        40,
+        30,
+        8,
+        0,
+        0,
+        |x, y| u32::try_from(x * 5 + y).unwrap(),
+        |_| 0,
+    );
+    station.offer(StoredProduct {
+        bytes: eight.clone(),
+        ..image("eight.png", 0, "C02", "Full Disk", "complete")
+    });
+    station.offer(real_image("sixteen.png", 1));
+    wait("both are indexed", || station.all().len() == 2);
+    let originals = files_of(&station.root);
+    let products = station.all();
+    let by_depth = |depth| {
+        products
+            .iter()
+            .find(|p| p.entry.bit_depth == Some(depth))
+            .unwrap()
+            .clone()
+    };
+    // 8 bits: sent as stored, byte for byte, with the type fixed from the content.
+    let product = by_depth(8);
+    let plan = crate::ContentPlan::of(&product.entry, None).unwrap();
+    assert_eq!(plan, crate::ContentPlan::Original);
+    let content = wait_for_content(&station, &product, plan);
+    assert_eq!(content.variant, crate::Variant::Original);
+    assert_eq!(content.content_type, "image/png");
+    assert_eq!(content.bytes, stored_bytes(&station, &product));
+    assert_eq!(content.bytes, eight);
+    // 16 bits: a display rendition, queued first, then an 8-bit PNG of the same size.
+    let product = by_depth(16);
+    let plan = crate::ContentPlan::of(&product.entry, None).unwrap();
+    assert_eq!(plan, crate::ContentPlan::Display { max_side: 0 });
+    let content = wait_for_content(&station, &product, plan);
+    assert_eq!(content.variant, crate::Variant::Display);
+    assert_eq!(content.content_type, "image/png");
+    assert_eq!(thumbnail_size_of(&content.bytes), (64, 48));
+    assert_eq!(content.bytes[24], 8, "the rendition is 8 bits");
+    let decoded = crate::rendition::decode::decode(content.bytes.clone()).unwrap();
+    let source = crate::rendition::decode::decode(stored_bytes(&station, &product)).unwrap();
+    assert_eq!(decoded, source, "the display rendition keeps every pixel of the display mapping");
+    assert!(station.index.rendition_status().displays >= 1);
+    // The cache is regenerable and the originals were never touched.
+    assert_eq!(files_of(&station.root), originals);
+    std::fs::remove_dir_all(station.dir.path().join("cache")).unwrap();
+    assert!(matches!(
+        station.index.content(&product, plan),
+        crate::RenditionLookup::Pending
+    ));
+    assert_eq!(wait_for_content(&station, &product, plan), content);
+    assert_eq!(files_of(&station.root), originals);
+    station.stop();
+}
+
+#[test]
+fn a_reduced_size_is_made_once_from_a_larger_original_and_a_text_product_has_no_content() {
+    let station = station();
+    let wide = crate::thumbnail::tests::encode_test_png(
+        1100,
+        20,
+        8,
+        0,
+        0,
+        |x, _| u32::try_from(x % 256).unwrap(),
+        |_| 0,
+    );
+    station.offer(StoredProduct {
+        bytes: wide,
+        ..image("wide.png", 0, "C02", "Full Disk", "complete")
+    });
+    station.offer(text("w.txt", 5));
+    wait("both are indexed", || station.all().len() == 2);
+    let originals = files_of(&station.root);
+    let product = station
+        .all()
+        .into_iter()
+        .find(|p| p.entry.media == Media::Image)
+        .unwrap();
+    let plan = crate::ContentPlan::of(&product.entry, Some(1024)).unwrap();
+    assert_eq!(plan, crate::ContentPlan::Display { max_side: 1024 });
+    let content = wait_for_content(&station, &product, plan);
+    assert_eq!(thumbnail_size_of(&content.bytes), (1024, 19));
+    // Not larger than the asked side: the original.
+    assert_eq!(
+        crate::ContentPlan::of(&product.entry, Some(2048)),
+        Some(crate::ContentPlan::Original)
+    );
+    assert_eq!(files_of(&station.root), originals);
+    let text_row = station
+        .all()
+        .into_iter()
+        .find(|p| p.entry.media == Media::Other)
+        .unwrap();
+    assert_eq!(crate::ContentPlan::of(&text_row.entry, None), None);
+    assert!(matches!(
+        station.index.content(&text_row, crate::ContentPlan::Original),
+        crate::RenditionLookup::NotAnImage
+    ));
+    station.stop();
+}

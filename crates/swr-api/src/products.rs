@@ -17,7 +17,10 @@ use axum::response::Response;
 use serde::Serialize;
 use swr_core::{ChannelEvent, ErrorClass, FieldError, ShutdownSignal};
 use swr_image::reindex::ReindexReport;
-use swr_image::{ImageIndex, IndexEvent, ReindexRefused, RenditionLookup, ThumbnailLookup};
+use swr_image::{
+    ContentPlan, DISPLAY_SIDES, ImageIndex, IndexEvent, ReindexRefused, RenditionLookup,
+    ThumbnailLookup,
+};
 use swr_storage::StorageError;
 use swr_storage::db::{Database, DbError};
 use swr_storage::index::{
@@ -35,6 +38,8 @@ use crate::ws::PRODUCTS_CHANNEL;
 pub const PRODUCTS_PATH: &str = "/api/v1/products";
 /// Path of one product, with its identifier.
 pub const PRODUCT_PATH: &str = "/api/v1/products/{id}";
+/// Path of the image content of a product (task 090).
+pub const PRODUCT_IMAGE_PATH: &str = "/api/v1/products/{id}/image";
 /// Path of the thumbnail of a product.
 pub const PRODUCT_THUMBNAIL_PATH: &str = "/api/v1/products/{id}/thumbnail";
 /// Path of the preview of a product.
@@ -425,6 +430,19 @@ fn checksum_tag(product: &IndexedProduct) -> &str {
     product.checksum.get(..16).unwrap_or(&product.checksum)
 }
 
+/// Whether `If-None-Match` names `etag`.
+fn etag_matches(headers: &HeaderMap, etag: &str) -> bool {
+    headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            value.trim() == "*"
+                || value
+                    .split(',')
+                    .any(|candidate| candidate.trim().trim_start_matches("W/") == etag)
+        })
+}
+
 /// The answer of a cached file with its validators: the body with `ETag` and `Cache-Control`, or
 /// `304` without a body when `If-None-Match` names the same `ETag`.
 fn validated(
@@ -435,16 +453,7 @@ fn validated(
     body: Vec<u8>,
 ) -> Response {
     let cache_control = format!("private, max-age={max_age}");
-    let matches = headers
-        .get(header::IF_NONE_MATCH)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| {
-            value.trim() == "*"
-                || value
-                    .split(',')
-                    .any(|candidate| candidate.trim().trim_start_matches("W/") == etag)
-        });
-    let mut response = if matches {
+    let mut response = if etag_matches(headers, etag) {
         let mut response = Response::new(axum::body::Body::empty());
         *response.status_mut() = StatusCode::NOT_MODIFIED;
         response
@@ -576,6 +585,80 @@ pub(crate) async fn preview(
         preview.quality
     );
     Ok(validated(&headers, &etag, RENDITION_MAX_AGE, "image/jpeg", preview.jpeg))
+}
+
+/// The `maxSide` of an image content request: absent, or one of [`DISPLAY_SIDES`]. Nothing else is a
+/// parameter of the resource.
+fn max_side_of(raw: Option<&str>) -> Result<Option<u32>, ApiFailure> {
+    let mut side = None;
+    for (name, value) in parameters(raw)? {
+        if name != "maxSide" {
+            return Err(invalid(vec![(
+                "query",
+                "image.unknown_parameter",
+                "A parameter of the query is not known.",
+            )]));
+        }
+        match value.parse::<u32>().ok().filter(|v| DISPLAY_SIDES.contains(v)) {
+            Some(value) => side = Some(value),
+            None => {
+                return Err(invalid(vec![(
+                    "maxSide",
+                    "image.invalid_size",
+                    "Use 1024, 2048 or 4096.",
+                )]));
+            }
+        }
+    }
+    Ok(side)
+}
+
+/// `GET /api/v1/products/{id}/image[?maxSide=1024|2048|4096]`: the image of a product in a form a
+/// browser shows (task 090). A stored PNG of at most 8 bits, GIF or JPEG is sent **as stored**
+/// (`X-Image-Variant: original`, the bytes of the file); otherwise a display rendition, an 8-bit
+/// grayscale PNG made once into the cache (`X-Image-Variant: display-rendition`). The type is fixed
+/// by the server from the content. The `ETag` names the original and the variant, so a matching
+/// `If-None-Match` is answered `304` without reading the file. A rendition not made yet answers
+/// `503 image.rendition_not_ready` with `Retry-After`; not an image `404 image.not_an_image`; one
+/// that cannot be shown `422 image.rendition_unavailable`.
+pub(crate) async fn content(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    RawQuery(query): RawQuery,
+    headers: HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let side = max_side_of(query.as_deref())?;
+    let product = find(&context, &id).await?;
+    let services = services(&context)?;
+    let Some(plan) = ContentPlan::of(&product.entry, side) else {
+        return Err(ApiFailure::from(swr_core::Error::new(
+            "image",
+            "image.not_an_image",
+            ErrorClass::NotFound,
+            "This product is not an image.",
+        )));
+    };
+    let planned = format!("\"{}-{}\"", checksum_tag(&product), plan.tag());
+    if etag_matches(&headers, &planned) {
+        return Ok(validated(&headers, &planned, RENDITION_MAX_AGE, "image/png", Vec::new()));
+    }
+    let index = services.index.clone();
+    let for_index = product.clone();
+    let lookup = tokio::task::spawn_blocking(move || index.content(&for_index, plan))
+        .await
+        .map_err(|_| ApiFailure::api(ApiError::Internal))?;
+    let found = no_rendition(lookup)?;
+    let variant = found.variant;
+    let etag = format!("\"{}-{}\"", checksum_tag(&product), match variant {
+        swr_image::Variant::Original => "original".to_owned(),
+        swr_image::Variant::Display => plan.tag(),
+    });
+    let mut response = validated(&headers, &etag, RENDITION_MAX_AGE, found.content_type, found.bytes);
+    response.headers_mut().insert(
+        axum::http::HeaderName::from_static("x-image-variant"),
+        HeaderValue::from_static(variant.name()),
+    );
+    Ok(response)
 }
 
 /// `GET /api/v1/products/{id}/tiles`: the manifest of the tile pyramid of an image product

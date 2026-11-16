@@ -9,6 +9,7 @@ import { ModulePage } from './ModulePage';
 import { ConfigurationPage } from '../modules/configuration/ConfigurationPage';
 import { DashboardPage } from '../modules/dashboard/DashboardPage';
 import { ImageGalleryPage } from '../modules/image-gallery/ImageGalleryPage';
+import { ImageViewerPage } from '../modules/image-viewer/ImageViewerPage';
 import { PipelineManagerPage } from '../modules/pipeline-manager/PipelineManagerPage';
 import { PluginManagerPage } from '../modules/plugin-manager/PluginManagerPage';
 import { SatelliteManagerPage } from '../modules/satellite-manager/SatelliteManagerPage';
@@ -16,13 +17,25 @@ import { SpectrumPage } from '../modules/spectrum/SpectrumPage';
 import { MODULES, type ModuleEntry } from './modules';
 import { NotFoundPage } from './NotFoundPage';
 
+/** The module a module without a menu item is reached from, by registry id. */
+const PARENTS: Readonly<Record<string, string>> = { 'image-viewer': 'image-gallery' };
+/** The parameters of the address that the link to the parent keeps (the gallery page and its size). */
+const PARENT_PARAMETERS: readonly string[] = ['page', 'size'];
+
 /** Page metadata of a module, derived from its registry entry: title and breadcrumb. */
 export function moduleHandle(module: ModuleEntry): RouteHandle {
   const home = MODULES.find((m) => m.path === '/');
+  const parent = MODULES.find((m) => m.id === PARENTS[module.id]);
   const crumbs =
     home === undefined || home.id === module.id
       ? [{ labelKey: module.labelKey }]
-      : [{ labelKey: home.labelKey, to: home.path }, { labelKey: module.labelKey }];
+      : [
+          { labelKey: home.labelKey, to: home.path },
+          // A module without a menu item is reached from another one: the trail goes back to it,
+          // keeping the page of its list.
+          ...(parent === undefined ? [] : [{ labelKey: parent.labelKey, to: parent.path, carry: PARENT_PARAMETERS }]),
+          { labelKey: module.labelKey },
+        ];
   return { page: { titleKey: module.labelKey, crumbs } };
 }
 
@@ -50,6 +63,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'plugin-manager': () => <PluginManagerPage />,
   'pipeline-manager': () => <PipelineManagerPage />,
   'image-gallery': () => <ImageGalleryPage />,
+  'image-viewer': () => <ImageViewerPage />,
   'spectrum-analyzer': () => <SpectrumPage />,
   // The waterfall is fed by the same single subscription: it shares the screen of the analyzer.
   waterfall: () => <SpectrumPage title={WATERFALL_VIEW} />,

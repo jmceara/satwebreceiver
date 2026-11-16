@@ -160,7 +160,7 @@ describe('the Image Gallery', () => {
     expect(time.tagName).toBe('TIME');
     expect(time).toHaveAttribute('datetime', '2026-11-14T12:05:00.000Z');
     const link = first.getByRole('link');
-    expect(link).toHaveAttribute('href', `/image-viewer?product=${'5'.padStart(32, '0')}`);
+    expect(link).toHaveAttribute('href', `/image-viewer?product=${'5'.padStart(32, '0')}&page=1&size=24`);
     // The thumbnail is the one of the server, lazy, with a text alternative.
     const image = (cards[0] as HTMLElement).querySelector('img');
     expect(image).toHaveAttribute('src', thumbnailUrl('5'.padStart(32, '0')));
@@ -334,6 +334,6 @@ describe('a thumbnail that is not ready', () => {
     expect(within(card).getByText('image-other', { selector: '.thumb-placeholder-text' })).toBeInTheDocument();
     expect(within(card).getByText('No preview available')).toBeInTheDocument();
     // The card is still a link to the viewer.
-    expect(within(card).getByRole('link')).toHaveAttribute('href', `/image-viewer?product=${id}`);
+    expect(within(card).getByRole('link')).toHaveAttribute('href', `/image-viewer?product=${id}&page=1&size=24`);
   });
 });

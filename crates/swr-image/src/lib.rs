@@ -7,6 +7,7 @@
 //! arrival and removal, the cancellable re-indexing from the files ([`reindex`]) and the service
 //! that runs them ([`ImageIndex`]). The queries are [`swr_storage::index`].
 
+pub mod content;
 pub mod extract;
 mod manager;
 pub mod reindex;
@@ -28,6 +29,7 @@ pub const ERROR_CODES: &[&str] = &[
     "image.rendition_unavailable",
     "image.not_an_image",
     "image.invalid_tile",
+    "image.invalid_size",
     // Codes of the fields of an invalid query (`image.invalid_query`).
     "image.invalid_filter",
     "image.invalid_time",
@@ -44,6 +46,7 @@ pub const ERROR_CODES: &[&str] = &[
     "image.products_directory_incomplete",
 ];
 
+pub use content::{Content, ContentPlan, DISPLAY_SIDES, Variant};
 pub use manager::{Directories, ImageIndex, IndexEvent, IndexStatus, ReindexRefused};
 pub use rendition::{
     Lookup as RenditionLookup, Preview, RenditionSettings, RenditionSettingsSource,

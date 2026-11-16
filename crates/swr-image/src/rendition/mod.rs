@@ -183,6 +183,8 @@ pub struct RenditionStatus {
     pub previews: u64,
     /// Tile pyramids built.
     pub pyramids: u64,
+    /// Display renditions made for the viewer.
+    pub displays: u64,
     /// Renditions that could not be made.
     pub failed: u64,
     /// Tile pyramids deleted by the sweep.
@@ -196,6 +198,7 @@ pub(crate) struct Renditions {
     pub(crate) access: Access,
     previews: AtomicU64,
     pyramids: AtomicU64,
+    pub(crate) displays: AtomicU64,
     failures: AtomicU64,
     swept: AtomicU64,
     pub(crate) workers: usize,
@@ -214,6 +217,7 @@ impl Renditions {
             access: Access::default(),
             previews: AtomicU64::new(0),
             pyramids: AtomicU64::new(0),
+            displays: AtomicU64::new(0),
             failures: AtomicU64::new(0),
             swept: AtomicU64::new(0),
             workers,
@@ -343,6 +347,7 @@ impl crate::ImageIndex {
         RenditionStatus {
             previews: renditions.previews.load(Ordering::Relaxed),
             pyramids: renditions.pyramids.load(Ordering::Relaxed),
+            displays: renditions.displays.load(Ordering::Relaxed),
             failed: renditions.failures.load(Ordering::Relaxed),
             swept: renditions.swept.load(Ordering::Relaxed),
             workers: renditions.workers,
@@ -484,6 +489,46 @@ pub(crate) fn make_preview(shared: &Shared, id: &str) {
         return fail_once(shared, id, Kind::Preview, "the cache cannot be written");
     }
     shared.renditions.previews.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Makes the display rendition of product `id` (task 090): the pixels of the original mapped to 8
+/// bits, reduced to `max_side` on the longer side (`0`: not reduced), as a PNG. Nothing is
+/// enhanced: it is the original as a browser can show it.
+pub(crate) fn make_display(shared: &Shared, id: &str, max_side: u32) {
+    let Some(product) = image_product(shared, id) else {
+        return;
+    };
+    let kind = Kind::Display(max_side);
+    let cache_dir = (shared.directories)(Area::Cache);
+    let Some(target) = cache::display_path(&cache_dir, id, max_side) else {
+        return;
+    };
+    if cache::read_display(&target).is_some() {
+        return;
+    }
+    let image = match load(shared, &product) {
+        Ok(image) => image,
+        Err(reason) => return fail(shared, id, kind, reason),
+    };
+    let image = if max_side == 0 {
+        image
+    } else {
+        let (width, height) = thumbnail_size(image.width, image.height, max_side);
+        if (width, height) == (image.width, image.height) {
+            image
+        } else {
+            downscale::resize(&image, width, height)
+        }
+    };
+    let png = match encode::png(&image.pixels, image.width, image.height) {
+        Ok(png) => png,
+        Err(error) => return fail(shared, id, kind, error.reason()),
+    };
+    drop(image);
+    if cache::write(&target, &png).is_err() {
+        return fail_once(shared, id, kind, "the cache cannot be written");
+    }
+    shared.renditions.displays.fetch_add(1, Ordering::Relaxed);
 }
 
 /// Builds the tile pyramid of product `id`, unless a current one exists or the image is not larger

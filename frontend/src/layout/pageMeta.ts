@@ -8,6 +8,8 @@ import type { TranslationKey } from '../i18n/catalog';
 export interface Crumb {
   readonly labelKey: TranslationKey;
   readonly to?: string | undefined;
+  /** Names of the parameters of the current address that the link keeps (the page of the list it came from). */
+  readonly carry?: readonly string[] | undefined;
 }
 
 /** What a page tells the layout: its title and its breadcrumb trail, both as catalog keys. */

@@ -19,6 +19,7 @@ Available:
 | [creating-a-reception.md](creating-a-reception.md) | The advanced mode: creating, editing, duplicating and removing a reception (a pipeline instance) from lists, without typing JSON; Brazilian Portuguese: [creating-a-reception.pt-BR.md](creating-a-reception.pt-BR.md) |
 | [spectrum-waterfall.md](spectrum-waterfall.md) | The Spectrum Analyzer: connecting a receiver, reading the live spectrum, tuning, the FFT and display controls, the waterfall, pause and the overload warning (the waterfall follows with task 050) |
 | [image-gallery.md](image-gallery.md) | The Image Gallery: the received images as thumbnails, the pages, the status and time of each, new-image notice and where the previews are kept |
+| [image-viewer.md](image-viewer.md) | The Image Viewer: opening an image from the gallery, fit to the window, full screen and its keys, the product information and what *display rendition* means |
 | [sdr-configuration.md](sdr-configuration.md) | Finding the receivers (Refresh), configuring each one from its capabilities without typing JSON, and the Bias-T safety rules (live control follows with task 160) |
 
 Planned:

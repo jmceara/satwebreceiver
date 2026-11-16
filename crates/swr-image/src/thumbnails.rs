@@ -39,6 +39,9 @@ pub(crate) enum Kind {
     Preview,
     /// The tile pyramid (task 219).
     Tiles,
+    /// The display rendition of the image viewer (task 090), at this longest side in pixels (`0`:
+    /// the full size).
+    Display(u32),
 }
 
 impl Kind {
@@ -48,6 +51,7 @@ impl Kind {
             Self::Thumbnail => "thumbnail",
             Self::Preview => "preview",
             Self::Tiles => "tiles",
+            Self::Display(_) => "display",
         }
     }
 }
@@ -230,6 +234,7 @@ pub(crate) fn run(shared: &Shared, stop: &StopToken, housekeeper: bool) {
                 Kind::Thumbnail => make_one(shared, &job.0),
                 Kind::Preview => crate::rendition::make_preview(shared, &job.0),
                 Kind::Tiles => crate::rendition::make_tiles(shared, &job.0, stop),
+                Kind::Display(side) => crate::rendition::make_display(shared, &job.0, side),
             }
             shared.thumbnails.finish(&job);
         } else if stop.wait_timeout(POLL_INTERVAL) {

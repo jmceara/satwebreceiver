@@ -20,7 +20,7 @@ import { type GalleryServices, useGallery } from './useGallery';
 
 /** Page sizes the person can choose; the first is the default. */
 export const PAGE_SIZES: readonly number[] = [24, 48, 96];
-/** Where the viewer is, until its task delivers it (the registry says `Not Implemented`). */
+/** Where the viewer is (task 090); the link carries the page and size, so the viewer leads back to them. */
 export const VIEWER_PATH = '/image-viewer';
 const RECEPTION_PATH = '/pipeline-manager';
 const SKELETON_CARDS = 8;
@@ -157,7 +157,7 @@ export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly
                   <ThumbnailCard
                     key={product.id}
                     product={product}
-                    to={{ pathname: VIEWER_PATH, search: `?product=${product.id}` }}
+                    to={{ pathname: VIEWER_PATH, search: `?product=${product.id}&page=${String(page)}&size=${String(size)}` }}
                   />
                 ))}
               </ul>

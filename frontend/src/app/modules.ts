@@ -116,7 +116,8 @@ export const MODULES: readonly ModuleEntry[] = [
   },
   // Delivered (task 089): the images the index lists, with their thumbnails; with none it says so.
   { ...entry('image-gallery', '/image-gallery', 'modules.imageGallery', Images, 'images', 1), state: 'available' },
-  entry('image-viewer', '/image-viewer', 'modules.imageViewer', Image, 'images', 2),
+  // Delivered (task 090): reached from the gallery, so it has no menu item of its own.
+  { ...entry('image-viewer', '/image-viewer', 'modules.imageViewer', Image, 'images', 2), state: 'available', inMenu: false },
   entry('image-enhancement', '/image-enhancement', 'modules.imageEnhancement', Sparkles, 'images', 3),
   entry('system-monitor', '/system-monitor', 'modules.systemMonitor', Activity, 'system', 1),
   entry('logs', '/logs', 'modules.logs', ScrollText, 'system', 2),

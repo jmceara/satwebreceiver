@@ -92,6 +92,7 @@ export type {
   SdrStreamingChanges,
   SdrValueRange,
   SdrValueSet,
+  ProductDetail,
   ProductItem,
   ProductList,
   ProductQuery,

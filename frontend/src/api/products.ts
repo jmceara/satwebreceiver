@@ -12,6 +12,20 @@ function productPath(id: string): string {
   return `/api/v1/products/${encodeURIComponent(id)}`;
 }
 
+/** The longest sides, in pixels, that the image content can be asked for (the server accepts no other). */
+export const IMAGE_SIDES: readonly number[] = [1024, 2048, 4096];
+
+/**
+ * Address of the image of a product in a form a browser shows (task 090): the stored file when a
+ * browser shows it faithfully, else its display rendition (the `X-Image-Variant` header of the answer
+ * says which). `maxSide` asks for a reduced one and must be one of `IMAGE_SIDES`.
+ */
+export function imageUrl(id: string, maxSide?: number): string {
+  if (maxSide === undefined) return `${productPath(id)}/image`;
+  if (!IMAGE_SIDES.includes(maxSide)) throw new RangeError('The size is not one the server accepts.');
+  return `${productPath(id)}/image?maxSide=${String(maxSide)}`;
+}
+
 /** Address of the preview of an image product: a JPEG sized for a screen. */
 export function previewUrl(id: string): string {
   return `${productPath(id)}/preview`;
