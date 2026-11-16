@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '../../api/errors';
 import { isProductList, isProductsChanged } from '../../api/guards';
 import type { SocketClient } from '../../api/socket';
-import { PRODUCTS_CHANNEL, type ProductItem, type ProductList, type ProductsChanged } from '../../api/types';
+import { PRODUCTS_CHANNEL, type ProductFacets, type ProductItem, type ProductList, type ProductsChanged } from '../../api/types';
 import { THUMBNAIL_RETRIES, THUMBNAIL_RETRY_DELAY_MS, thumbnailUrl } from '../../components/ThumbnailCard';
 import { pagerItems } from '../../components/Pager';
 import { CATALOGS } from '../../i18n/catalog';
@@ -41,6 +41,17 @@ function item(n: number, changes: Partial<ProductItem> = {}): ProductItem {
   };
 }
 
+const NO_FACETS: ProductFacets = {
+  satellite: { values: [], truncated: false },
+  channel: { values: [], truncated: false },
+  region: { values: [], truncated: false },
+  type: { values: [], truncated: false },
+  format: { values: [], truncated: false },
+  status: { values: [], truncated: false },
+  earliest: null,
+  latest: null,
+};
+
 function listOf(total: number, offset: number, limit: number): ProductList {
   const items = Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, index) =>
     item(total - offset - index),
@@ -52,6 +63,7 @@ function listOf(total: number, offset: number, limit: number): ProductList {
 interface Harness {
   readonly services: GalleryServices;
   readonly load: ReturnType<typeof vi.fn<GalleryServices['api']['getProducts']>>;
+  readonly facets: ReturnType<typeof vi.fn<GalleryServices['api']['getProductFacets']>>;
   /** Delivers a notice of the `products.indexed` channel. */
   readonly notify: (data: ProductsChanged) => void;
   readonly unsubscribed: () => boolean;
@@ -62,6 +74,7 @@ function harness(total: number | Error): Harness {
   const load = vi.fn<GalleryServices['api']['getProducts']>((query) =>
     total instanceof Error ? Promise.reject(total) : Promise.resolve(listOf(total, query.offset, query.limit)),
   );
+  const facetsOf = vi.fn<GalleryServices['api']['getProductFacets']>(() => Promise.resolve(NO_FACETS));
   let listener: ((data: ProductsChanged) => void) | null = null;
   let active = false;
   const base = fakeSocketClient();
@@ -79,8 +92,9 @@ function harness(total: number | Error): Harness {
     }) as SocketClient['subscribe'],
   };
   return {
-    services: { api: { getProducts: load }, socket },
+    services: { api: { getProducts: load, getProductFacets: facetsOf }, socket },
     load,
+    facets: facetsOf,
     notify: (data) => {
       act(() => {
         listener?.(data);
@@ -180,8 +194,9 @@ describe('the Image Gallery', () => {
       items: [item(1, { status: 'incomplete', timeFromReception: true, satellite: null, channel: null, region: null })],
     });
     await open(h);
-    expect(screen.getByText('Incomplete')).toBeInTheDocument();
-    expect(screen.getByText('time of reception')).toBeInTheDocument();
+    const grid = within(screen.getByRole('list', { name: 'Received images' }));
+    expect(grid.getByText('Incomplete')).toBeInTheDocument();
+    expect(grid.getByText('time of reception')).toBeInTheDocument();
     expect(screen.getAllByText(/unknown/).length).toBeGreaterThan(0);
   });
 

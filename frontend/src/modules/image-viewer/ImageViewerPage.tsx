@@ -23,6 +23,7 @@ import { ZoomControls } from '../../components/ZoomControls';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { ListingNavigation, type NavigationFocus, type NeighborsState } from './ListingNavigation';
+import { galleryParams } from '../image-gallery/galleryView';
 import { listingParams, viewerSearch } from './listing';
 import { ProductInfoPanel } from './ProductInfoPanel';
 
@@ -41,21 +42,9 @@ export interface ViewerServices {
 const APPLICATION_SERVICES: ViewerServices = { api };
 const IDENTIFIER = /^[0-9a-f]{32}$/;
 
-/** A positive whole number from the address, or `null`. */
-function numberParam(value: string | null): number | null {
-  if (value === null || !/^\d{1,7}$/.test(value)) return null;
-  const n = Number(value);
-  return n >= 1 ? n : null;
-}
-
-/** The gallery address that keeps the page and the page size the viewer was reached from. */
+/** The gallery address that keeps the page, its size, the filters and the organization the viewer was reached from. */
 export function galleryLink(params: URLSearchParams): string {
-  const page = numberParam(params.get('page'));
-  const size = numberParam(params.get('size'));
-  const kept = new URLSearchParams();
-  if (page !== null) kept.set('page', String(page));
-  if (size !== null) kept.set('size', String(size));
-  const search = kept.toString();
+  const search = galleryParams(params).toString();
   return search === '' ? GALLERY_PATH : `${GALLERY_PATH}?${search}`;
 }
 

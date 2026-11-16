@@ -56,7 +56,7 @@ pub use platform::PlatformBody;
 pub use plugins::{PLUGIN_PATH, PLUGINS_PATH};
 pub use products::{
     PRODUCT_PATH, PRODUCT_THUMBNAIL_PATH, PRODUCTS_PATH, PRODUCTS_REINDEX_CANCEL_PATH, PRODUCTS_REINDEX_PATH,
-    PRODUCTS_STATUS_PATH,
+    PRODUCTS_FACETS_PATH, PRODUCTS_STATUS_PATH,
 };
 pub use recordings::{RECORDING_STOP_PATH, RECORDINGS_PATH};
 pub use response::{ApiFailure, RequestId};

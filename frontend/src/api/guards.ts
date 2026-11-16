@@ -3,6 +3,9 @@
 import type {
   ProductItem,
   ProductDetail,
+  Facet,
+  ProductFacets,
+  ProductGroups,
   ProductList,
   ProductNeighbors,
   ProductsChanged,
@@ -73,7 +76,7 @@ import type {
   SystemInfo,
   SystemStatusData,
 } from './types';
-import { PROVENANCES, STANDARD_STATE_NAMES } from './types';
+import { GROUP_KEYS, PROVENANCES, STANDARD_STATE_NAMES } from './types';
 
 type Json = Record<string, unknown>;
 
@@ -636,7 +639,38 @@ export function isProductList(value: unknown): value is ProductList {
     isFiniteNumber(value['total']) &&
     isFiniteNumber(value['offset']) &&
     isFiniteNumber(value['limit']) &&
-    isTextOrNull(value['nextCursor'])
+    isTextOrNull(value['nextCursor']) &&
+    (value['groups'] === undefined || isProductGroups(value['groups']))
+  );
+}
+
+function isProductGroups(value: unknown): value is ProductGroups {
+  return (
+    isObject(value) &&
+    typeof value['by'] === 'string' &&
+    (GROUP_KEYS as readonly string[]).includes(value['by']) &&
+    typeof value['truncated'] === 'boolean' &&
+    Array.isArray(value['items']) &&
+    value['items'].every((group) => isObject(group) && isTextOrNull(group['value']) && isCount(group['count']))
+  );
+}
+
+function isFacet(value: unknown): value is Facet {
+  return (
+    isObject(value) &&
+    typeof value['truncated'] === 'boolean' &&
+    Array.isArray(value['values']) &&
+    value['values'].every((entry) => isObject(entry) && isText(entry['value']) && isCount(entry['count']))
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/products/facets`. */
+export function isProductFacets(value: unknown): value is ProductFacets {
+  return (
+    isObject(value) &&
+    ['satellite', 'channel', 'region', 'type', 'format', 'status'].every((key) => isFacet(value[key])) &&
+    isTextOrNull(value['earliest']) &&
+    isTextOrNull(value['latest'])
   );
 }
 

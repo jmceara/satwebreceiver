@@ -24,7 +24,7 @@ The product index (`product_index`).
 ## Current state
 
 `Available` (task 088): the index, its extraction, indexing on arrival, removal handling, re-indexing and
-the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); filters and the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
+the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); filters, sorting and grouping are task 092 ([Query contract](#query-contract)); the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
 re-indexing runs, `Available` when idle, `Warning` (`image.indexing_failing`) while the last product failed
 to index, `Error` (`image.database_unavailable`) while the database does not serve, `Stopped` after shutdown.
 
@@ -126,10 +126,48 @@ re-indexing into the `products.indexed` channel ([swr-api.md](swr-api.md#product
 ## Query contract
 
 `swr_storage::index::list(&Database, &IndexQuery)`: any combination of satellite, channel, region, product type,
-format and status (equality), media, and a time range (`from` inclusive, `to` exclusive); one sort (time,
-satellite, channel, region, type, format, status; default newest first); `limit` 1 to 200 and `offset`; the total
-over every page. The order is total (the sort, then the time, then the identifier) and a nullable column sorts
-`NULL` last, so paging never repeats or skips a row.
+format and status (each a **list of values**, a product matches any of them; the criteria all apply), media, a
+time range (`from` inclusive, `to` exclusive), a UTC time-of-day range (`time_of_day_from` from the start of a minute,
+`time_of_day_to` up to the end of a minute, as minutes from 00:00) and one grouping; one sort (time, satellite, channel,
+region, type, format, status; default newest first); `limit` 1 to 200 and `offset`; the total over every page. The order
+is total (the group, the sort, then the time, then the identifier) and a nullable column sorts `NULL` last, so paging never
+repeats or skips a row. The time of day is `product_time % 86 400 000 000` and the day is `product_time` minus that remainder,
+integer arithmetic only, so the same statement runs on every backend of ADR-024. Values are bound; the `IN (...)` list is built
+from fixed fragments with one placeholder per value; the REST layer allows at most `MAX_FILTER_VALUES` (20) per criterion.
+
+### Facets and groups (task 092)
+
+`index::facets(&Database, &IndexQuery)` returns, for each of satellite, channel, region, product type, format and reception
+status, the distinct non-empty values present in the index with their counts (`GROUP BY` in the database, at most
+`MAX_FACET_VALUES` = 200 per criterion, the most frequent first, `truncated` when there are more), each computed **under every
+other filter** (a criterion's own filter is left out); and the earliest and latest product time under the criteria and the media
+(not under the date range or the time of day). A product with no value for a criterion (unknown) is in no facet: it can be seen
+unfiltered, grouped (as the group *unknown*) or sorted (last), but not selected as a value. `index::groups(&Database, &IndexQuery)`
+returns, for a listing with `group` set, every group in the order of the listing with its count over every page (at most 200;
+`truncated`), the date as the start of the UTC day in microseconds. Neither is cached: the database answers at each request, and the
+`neighbors` of a grouped listing use the same `ORDER BY` as `list`, so previous and next follow the groups.
+
+**Measured** (2026-11-16, Windows x86_64, Intel Core i7-7700K, release build, SQLite, the ignored test
+`measure_the_filter_queries_on_a_large_index`, 30 000 image rows with 16 channels, 7 regions, 2 statuses, one product every 10
+minutes, an average of five runs): list, newest first, 48 rows 1.7 ms; list with two channels, one status and a time-of-day range
+0.2 ms; facets with no filter (six aggregations) 71 ms; facets with filters 7 ms; groups by channel 12 ms and by date 7 ms; a grouped
+list by channel at offset 24 000 (the deepest page) 119 ms. No database index was added: the list and the facets use the indexes of
+task 088. Not measured: PostgreSQL and MariaDB (tasks 235 and 236), a Raspberry Pi, an index of hundreds of thousands of rows (the
+facets with no filter read every row of the table once per criterion, so they grow linearly: at 300 000 rows expect about 0.7 s on this
+machine; if that proves too slow a covering index per criterion is a recorded contract change).
+
+### Gallery address (stable contract)
+
+The Image Gallery keeps its whole view in the address, and the viewer, and the product catalog of task 218, read the same names:
+`page` and `size` (24, 48 or 96); `satellite`, `channel`, `region`, `type`, `format` and `status`, each repeated once per value
+(`channel=C02&channel=C13`, at most 20); `from` and `to`, UTC days as `YYYY-MM-DD` (both included; the gallery turns them into the
+instants `from` and `to` of the API); `timeFrom` and `timeTo`, a UTC time of day as `HH:MM` (both included to the end of the minute);
+`sort` (`time`, `satellite`, `channel`, `region`, `type`, `format`, `status`), `order` (`asc`, `desc`) and `group` (`none`,
+`date`, `satellite`, `channel`, `region`, `type`, `format`, `status`). A value that is not valid is ignored and a reversed range keeps
+its start only; an address with none of `sort`, `order` and `group` uses the sort and grouping the browser remembers
+(`swr.gallery.organization` in the local storage), the filters are never remembered. Opening a viewer carries all of it
+(`/image-viewer?product=<id>&page=<n>&size=<n>&<filters>&<organization>`), so the neighbors follow the listing and the way back leads to the
+same view. A link from another screen, such as the catalog, is `/image-gallery?channel=C13&satellite=goes-19`.
 
 ### Neighbors (task 091)
 
@@ -224,7 +262,7 @@ that size (its decompressed data is twice as large, so the peak is higher), a Ra
 ## Errors
 
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes
-`image.invalid_filter`, `image.invalid_time`, `image.invalid_sort`, `image.invalid_page`, `image.unknown_parameter`,
+`image.invalid_filter`, `image.invalid_time`, `image.invalid_sort` (also the grouping), `image.invalid_page`, `image.unknown_parameter`,
 `image.repeated_parameter`, `image.malformed_query`), `image.invalid_identifier`, `image.product_not_found`, `image.not_in_listing`,
 `image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, and the state reasons above.
 
@@ -234,7 +272,7 @@ that size (its decompressed data is twice as large, so the peak is higher), a Ra
 combined, ranges, sorts and paging; status transition; removal; re-indexing: rebuild from the files after the
 references and rows are forgotten, second run changes nothing, unreadable record and missing file reported, an
 unreadable directory never empties the index, cancellation; originals compared by checksum before and after),
-`crates/swr-api/tests/products.rs` (the REST contract). Renditions: the unit tests of `src/rendition/` (the display mapping of 10-bit, 12-bit
+`crates/swr-api/tests/products.rs` (the REST contract). Task 092: a criterion with several values, the time-of-day range, the facets (counts under the other filters, the bounds, an empty index, the limit of 200 values), the grouped order, its paging across a group boundary, the group counts and the neighbors of a grouped listing (`crates/swr-image`), and the repeated filters, the groups of the list, the facets resource and the validation of every new parameter (`crates/swr-api/tests/products.rs`). Renditions: the unit tests of `src/rendition/` (the display mapping of 10-bit, 12-bit
 and 8-bit values; the box filter on known 4 x 4 and odd-sized inputs and the area average of a gradient; the JPEG frame;
 the level and tile counts and the edge tile sizes of a 5424 x 5424 pyramid, built in full; the manifest written last and
 a build interrupted before it treated as absent; identical files after a rebuild; the access times and their bound) and

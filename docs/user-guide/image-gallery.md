@@ -1,6 +1,6 @@
 # Image Gallery
 
-The **Image Gallery** (menu *Images*) shows the images your station has received, newest first, as a grid
+The **Image Gallery** (menu *Images*) shows the images your station has received, newest first unless you choose otherwise, as a grid
 of small previews (thumbnails). Every preview is made from an image stored on the station: nothing in the
 gallery is an example, and with no images it says so.
 
@@ -18,6 +18,45 @@ gallery is an example, and with no images it says so.
   be previewed (for example it is damaged, or is not a grayscale image) the card keeps a neutral placeholder
   with the product type. The card still opens.
 
+## Filters
+
+The bar above the grid narrows the images by **satellite**, **channel**, **region**, **product type**, **format** and
+**reception status**, by a **date range** and by a **time of day**. Open a criterion (for example *Channel*) and tick one or
+more values: an image is shown when it has **any** of the ticked values of a criterion, and it must satisfy **every**
+criterion you use. Next to each value is the number of images that have it **under your other filters**, so you can see what
+a choice would leave before making it. The values are the ones your images actually have; nothing is listed that was not
+received, and an image that does not know a value (shown as *unknown*) cannot be selected by it.
+
+- **Date range** and **time of day** are both in **UTC**, and the zone is written in the labels. The last day of the range is
+  included, and the last minute of the time-of-day range is included. The time of day applies to every day of the range, so
+  06:00 to 10:00 means *the morning passes*, not a single morning.
+- Each active filter appears as a **chip** below the bar; the *x* of a chip removes that filter and **Clear all** removes
+  every one. Changing a filter always goes back to the first page.
+- The line above the grid says how many images match (*6 images match the filters*).
+- On a narrow screen (under 880 pixels) the criteria are in a panel opened by the **Filters (n)** button, where *n* is the
+  number of active filters; the chips stay visible.
+- When no image matches, the gallery says **No images match the filters** and offers **Clear all filters**. This is not the
+  same as **No images received yet**, shown when the station has stored nothing.
+
+## Sorting and grouping
+
+- **Sort by** the date and time (newest or oldest first), or by satellite, channel, region, product type, format or reception
+  status; images that are equal by the chosen criterion keep the newest first.
+- **Group by** one criterion (date in UTC, satellite, channel, region, product type, format or reception status): the grid is
+  split into groups, each with a heading that shows its value and **how many images the group holds in the whole listing**,
+  not only on this page. Groups follow one another in the order of their value (the newest day first for the date); the sort
+  applies inside each group. A group that continues onto the next page shows its heading again. Images with an unknown value
+  are in the group *Unknown*, last.
+- Sorting and grouping are done by the station, so they work together with the pages.
+- Your last sort and grouping are **remembered by the browser**; the filters are not, so the gallery always opens unfiltered.
+
+## The address keeps the view
+
+The filters, the sort, the grouping, the page and its size are all in the address of the browser, for example
+`/image-gallery?page=1&size=24&satellite=goes-19&channel=C02&channel=C13&from=2026-11-13&sort=time&order=desc&group=date`. A
+reload, the *Back* button and a copied or bookmarked address open the same view. The parameters are described in
+[swr-image.md](../modules/swr-image.md#gallery-address-stable-contract).
+
 ## Pages
 
 The gallery shows 24, 48 or 96 images per page (*Images per page*). The page is part of the address of the
@@ -30,8 +69,8 @@ under your pointer: choose **Show newest** to load it again. The notice is shown
 
 ## Opening an image
 
-Choosing a card opens the [Image Viewer](image-viewer.md) with that image; *Back to the gallery* returns to the
-same page.
+Choosing a card opens the [Image Viewer](image-viewer.md) with that image. **Previous** and **next** image there follow
+the gallery as you filtered, sorted and grouped it, and *Back to the gallery* returns to the same view.
 
 ## Where the previews are kept
 

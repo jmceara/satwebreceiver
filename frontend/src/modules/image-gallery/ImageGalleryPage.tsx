@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Images, RefreshCw } from 'lucide-react';
-import { useEffect } from 'react';
+import { Images, RefreshCw, SearchX } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { api, socket } from '../../api';
@@ -16,23 +16,32 @@ import { Select } from '../../components/Select';
 import { ThumbnailCard } from '../../components/ThumbnailCard';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
-import { type GalleryServices, useGallery } from './useGallery';
+import { FilterBar } from './FilterBar';
+import {
+  activeFilterCount,
+  type GalleryFilters,
+  type GalleryView,
+  hasOrganization,
+  listingSearch,
+  NO_FILTERS,
+  type Organization,
+  PAGE_SIZES,
+  parseView,
+  readOrganization,
+  saveOrganization,
+  viewParams,
+} from './galleryView';
+import { GroupedGrid } from './GroupedGrid';
+import { OrganizeControls } from './OrganizeControls';
+import { type GalleryServices, useFacets, useGallery } from './useGallery';
 
-/** Page sizes the person can choose; the first is the default. */
-export const PAGE_SIZES: readonly number[] = [24, 48, 96];
-/** Where the viewer is (task 090); the link carries the page and size, so the viewer leads back to them. */
+export { PAGE_SIZES };
+/** Where the viewer is (task 090); the link carries the page, the size, the filters and the organization, so the viewer leads back to them. */
 export const VIEWER_PATH = '/image-viewer';
 const RECEPTION_PATH = '/pipeline-manager';
 const SKELETON_CARDS = 8;
 
 const APPLICATION_SERVICES: GalleryServices = { api, socket };
-
-/** A positive whole number from the address, or `fallback`. */
-function numberParam(value: string | null, fallback: number): number {
-  if (value === null || !/^\d{1,7}$/.test(value)) return fallback;
-  const n = Number(value);
-  return n >= 1 ? n : fallback;
-}
 
 function Skeleton() {
   const { t } = useI18n();
@@ -53,35 +62,62 @@ function Skeleton() {
 }
 
 /**
- * The Image Gallery: the images received, newest first, as a paged grid of real thumbnails. The
- * page and its size are in the address (`?page=2&size=48`), so back, forward and reload keep the
- * position. A notice says when new products arrived; the grid changes only when it is asked to.
- * With nothing received it says so and shows no sample image.
+ * The Image Gallery: the images received as a paged grid of real thumbnails, filtered, sorted and
+ * optionally grouped on the server (task 092). The whole view, the filters, the sort, the grouping,
+ * the page and its size, is in the address (`?page=2&size=48&channel=C13&sort=satellite`), so back,
+ * forward and reload keep it and a copied address opens the same view; only the last sort and
+ * grouping are remembered in the browser. A notice says when new products arrived; the grid changes
+ * only when it is asked to. With nothing received it says so, and with filters that match nothing it
+ * says that instead; it never shows a sample image.
  */
 export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly services?: GalleryServices }) {
   const { t, formatNumber } = useI18n();
   const [params, setParams] = useSearchParams();
-  const sizeParam = numberParam(params.get('size'), PAGE_SIZES[0] ?? 24);
-  const size = PAGE_SIZES.includes(sizeParam) ? sizeParam : (PAGE_SIZES[0] ?? 24);
-  const page = numberParam(params.get('page'), 1);
-  const gallery = useGallery(services, page, size);
+  const [remembered, setRemembered] = useState(readOrganization);
+  const view = useMemo(() => parseView(params, remembered), [params, remembered]);
+  const { page, size, filters } = view;
+  const [reloads, setReloads] = useState(0);
+  const gallery = useGallery(services, view);
+  const facets = useFacets(services, filters, reloads);
+  const filtered = activeFilterCount(filters) > 0;
+  // The organization was written in the address: it stays there while the filters and the page change.
+  const explicit = hasOrganization(params);
+
+  const navigate = useCallback(
+    (next: GalleryView, explicitOrganization: boolean, replace = false) => {
+      setParams(viewParams(next, explicitOrganization), { replace });
+    },
+    [setParams],
+  );
 
   const total = gallery.status === 'ready' ? gallery.list.total : 0;
   const pageCount = Math.max(1, Math.ceil(total / size));
   // A page past the end (images were removed, or the address was edited) goes to the last one.
   const pastTheEnd = gallery.status === 'ready' && total > 0 && page > pageCount;
   useEffect(() => {
-    if (pastTheEnd) {
-      setParams({ page: String(pageCount), size: String(size) }, { replace: true });
-    }
-  }, [pastTheEnd, pageCount, size, setParams]);
+    if (pastTheEnd) navigate({ ...view, page: pageCount }, explicit, true);
+  }, [pastTheEnd, pageCount, navigate, view, explicit]);
 
   const go = (nextPage: number, nextSize: number = size) => {
-    setParams({ page: String(nextPage), size: String(nextSize) });
+    navigate({ ...view, page: nextPage, size: nextSize }, explicit);
+  };
+  // A change of the filters starts again from the first page.
+  const filter = (next: GalleryFilters) => {
+    navigate({ ...view, filters: next, page: 1 }, explicit);
+  };
+  const organize = (next: Organization) => {
+    saveOrganization(next);
+    setRemembered(next);
+    navigate({ ...view, ...next, page: 1 }, true);
+  };
+  const reload = () => {
+    if (gallery.status !== 'loading') {
+      setReloads((n) => n + 1);
+      gallery.reload();
+    }
   };
 
   const header = <PageHeader title={t('modules.imageGallery')} subtitle={t('gallery.intro')} />;
-  // The place of the filter bar (task 092): between the header and the grid.
   if (gallery.status === 'loading') {
     return (
       <>
@@ -105,12 +141,19 @@ export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly
 
   const { list } = gallery;
   const showNotice = gallery.changes > 0 && page === 1;
+  const listing = listingSearch(view).toString();
+  const link = (product: { readonly id: string }) => ({
+    pathname: VIEWER_PATH,
+    search: `?product=${product.id}&page=${String(page)}&size=${String(size)}${listing === '' ? '' : `&${listing}`}`,
+  });
+  // Nothing received at all: no bar, nothing to filter.
+  const nothingReceived = list.total === 0 && !filtered;
   return (
     <>
       {header}
       {showNotice && (
         <Alert tone="info" title={t('gallery.newImages')}>
-          <Button size="small" onClick={gallery.reload}>
+          <Button size="small" onClick={reload}>
             <RefreshCw aria-hidden="true" />
             {t('gallery.reload')}
           </Button>
@@ -118,7 +161,7 @@ export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly
       )}
       <Card>
         <CardBody>
-          {list.total === 0 ? (
+          {nothingReceived ? (
             <EmptyState
               icon={Images}
               title={t('gallery.emptyTitle')}
@@ -132,10 +175,12 @@ export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly
             </EmptyState>
           ) : (
             <>
+              <FilterBar filters={filters} facets={facets} onChange={filter} />
               <div className="gallery-toolbar">
                 <span className="gallery-total" role="status">
-                  {t('gallery.total', { count: formatNumber(list.total) })}
+                  {t(filtered ? 'gallery.matching' : 'gallery.total', { count: formatNumber(list.total) })}
                 </span>
+                <OrganizeControls organization={{ sort: view.sort, order: view.order, group: view.group }} onChange={organize} />
                 <label className="gallery-size">
                   <span>{t('gallery.pageSize')}</span>
                   <Select
@@ -152,16 +197,39 @@ export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly
                   </Select>
                 </label>
               </div>
-              <ul className="thumb-grid" aria-label={t('gallery.listLabel')} aria-busy={gallery.refreshing}>
-                {list.items.map((product) => (
-                  <ThumbnailCard
-                    key={product.id}
-                    product={product}
-                    to={{ pathname: VIEWER_PATH, search: `?product=${product.id}&page=${String(page)}&size=${String(size)}` }}
-                  />
-                ))}
-              </ul>
-              <Pager page={Math.min(page, pageCount)} pageCount={pageCount} onPage={go} />
+              {list.total === 0 ? (
+                <EmptyState
+                  icon={SearchX}
+                  title={t('gallery.emptyFilteredTitle')}
+                  action={
+                    <Button
+                      onClick={() => {
+                        filter(NO_FILTERS);
+                      }}
+                    >
+                      {t('gallery.emptyFilteredAction')}
+                    </Button>
+                  }
+                >
+                  {t('gallery.emptyFilteredText')}
+                </EmptyState>
+              ) : (
+                <>
+                  {list.groups === undefined ? (
+                    <ul className="thumb-grid" aria-label={t('gallery.listLabel')} aria-busy={gallery.refreshing}>
+                      {list.items.map((product) => (
+                        <ThumbnailCard key={product.id} product={product} to={link(product)} />
+                      ))}
+                    </ul>
+                  ) : (
+                    <>
+                      {list.groups.truncated && <p className="field-help">{t('gallery.group.more')}</p>}
+                      <GroupedGrid items={list.items} groups={list.groups} link={link} busy={gallery.refreshing} />
+                    </>
+                  )}
+                  <Pager page={Math.min(page, pageCount)} pageCount={pageCount} onPage={go} />
+                </>
+              )}
             </>
           )}
         </CardBody>

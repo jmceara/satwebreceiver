@@ -20,6 +20,12 @@ use crate::layout::Area;
 pub const MAX_PAGE: u32 = 200;
 /// Longest value of a text filter, in bytes.
 pub const MAX_FILTER_BYTES: usize = 128;
+/// Most values one criterion can hold in a query (task 092).
+pub const MAX_FILTER_VALUES: usize = 20;
+/// Most distinct values one facet or one grouping returns; more is reported as truncated.
+pub const MAX_FACET_VALUES: usize = 200;
+/// Microseconds in a minute.
+const MINUTE_MICROS: i64 = 60_000_000;
 
 /// Reception status of a product. The set is open: a later protocol adds values without a schema
 /// break (the column holds the stable name).
@@ -216,27 +222,100 @@ impl SortKey {
     }
 }
 
-/// A query of the index: any combination of the criteria, one sort, one page.
+/// The criterion a listing is grouped by (task 092): the products of a group are together, the groups
+/// follow one another in the order of their value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupKey {
+    /// The UTC day of the product time.
+    Date,
+    /// Satellite.
+    Satellite,
+    /// Channel.
+    Channel,
+    /// Region.
+    Region,
+    /// Product type.
+    ProductType,
+    /// Format.
+    Format,
+    /// Reception status.
+    Status,
+}
+
+impl GroupKey {
+    /// Stable name used by the API.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Date => "date",
+            Self::Satellite => "satellite",
+            Self::Channel => "channel",
+            Self::Region => "region",
+            Self::ProductType => "type",
+            Self::Format => "format",
+            Self::Status => "status",
+        }
+    }
+
+    /// The key with this stable name.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        [
+            Self::Date,
+            Self::Satellite,
+            Self::Channel,
+            Self::Region,
+            Self::ProductType,
+            Self::Format,
+            Self::Status,
+        ]
+        .into_iter()
+        .find(|key| key.name() == name)
+    }
+
+    /// The expression of the group of a row: the column, or the start of the UTC day in
+    /// microseconds (integer arithmetic only, the same on every backend).
+    fn expression(self) -> &'static str {
+        match self {
+            Self::Date => "(i.product_time - (i.product_time % 86400000000))",
+            Self::Satellite => "i.satellite",
+            Self::Channel => "i.channel",
+            Self::Region => "i.region",
+            Self::ProductType => "i.product_type",
+            Self::Format => "i.format",
+            Self::Status => "i.reception_status",
+        }
+    }
+}
+
+/// A query of the index: any combination of the criteria, one sort, one page. A criterion with
+/// several values matches a product that has any of them; different criteria all apply.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IndexQuery {
-    /// Satellite equals.
-    pub satellite: Option<String>,
-    /// Channel equals.
-    pub channel: Option<String>,
-    /// Region equals.
-    pub region: Option<String>,
-    /// Product type equals.
-    pub product_type: Option<String>,
-    /// Format equals.
-    pub format: Option<String>,
-    /// Reception status equals.
-    pub status: Option<ReceptionStatus>,
+    /// Satellite is one of (empty: any).
+    pub satellite: Vec<String>,
+    /// Channel is one of.
+    pub channel: Vec<String>,
+    /// Region is one of.
+    pub region: Vec<String>,
+    /// Product type is one of.
+    pub product_type: Vec<String>,
+    /// Format is one of.
+    pub format: Vec<String>,
+    /// Reception status is one of.
+    pub status: Vec<ReceptionStatus>,
     /// Media equals.
     pub media: Option<Media>,
     /// Product time at or after.
     pub from: Option<SystemTime>,
     /// Product time before.
     pub to: Option<SystemTime>,
+    /// The time of day (UTC) at or after, in minutes from 00:00 (0 to 1 439).
+    pub time_of_day_from: Option<u32>,
+    /// The time of day (UTC) up to the end of this minute (0 to 1 439).
+    pub time_of_day_to: Option<u32>,
+    /// Group by: the groups come first, in the order of their value.
+    pub group: Option<GroupKey>,
     /// Order by.
     pub sort: SortKey,
     /// Descending order (newest first for the time).
@@ -250,15 +329,18 @@ pub struct IndexQuery {
 impl Default for IndexQuery {
     fn default() -> Self {
         Self {
-            satellite: None,
-            channel: None,
-            region: None,
-            product_type: None,
-            format: None,
-            status: None,
+            satellite: Vec::new(),
+            channel: Vec::new(),
+            region: Vec::new(),
+            product_type: Vec::new(),
+            format: Vec::new(),
+            status: Vec::new(),
             media: None,
             from: None,
             to: None,
+            time_of_day_from: None,
+            time_of_day_to: None,
+            group: None,
             sort: SortKey::Time,
             descending: true,
             limit: 50,
@@ -587,36 +669,90 @@ pub async fn count(database: &Database) -> Result<u64, DbError> {
         .await
 }
 
-/// The `WHERE` clause and the values of `q`; the clause is made of fixed fragments only.
-fn conditions(q: &IndexQuery) -> (String, Vec<DbValue>) {
-    let mut clauses: Vec<&'static str> = Vec::new();
-    let mut params = Vec::new();
-    let mut text = |clause: &'static str, value: &Option<String>| {
-        if let Some(value) = value {
-            clauses.push(clause);
-            params.push(DbValue::text(value.clone()));
+/// One of the criteria a facet counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Criterion {
+    /// Satellite.
+    Satellite,
+    /// Channel.
+    Channel,
+    /// Region.
+    Region,
+    /// Product type.
+    ProductType,
+    /// Format.
+    Format,
+    /// Reception status.
+    Status,
+}
+
+impl Criterion {
+    fn column(self) -> &'static str {
+        match self {
+            Self::Satellite => "i.satellite",
+            Self::Channel => "i.channel",
+            Self::Region => "i.region",
+            Self::ProductType => "i.product_type",
+            Self::Format => "i.format",
+            Self::Status => "i.reception_status",
         }
-    };
-    text("i.satellite = ?", &q.satellite);
-    text("i.channel = ?", &q.channel);
-    text("i.region = ?", &q.region);
-    text("i.product_type = ?", &q.product_type);
-    text("i.format = ?", &q.format);
-    if let Some(status) = q.status {
-        clauses.push("i.reception_status = ?");
-        params.push(DbValue::text(status.name()));
+    }
+}
+
+/// `column IN (?, ?, ...)` with one placeholder per value (fixed fragments only).
+fn any_of(column: &str, values: Vec<DbValue>, clauses: &mut Vec<String>, params: &mut Vec<DbValue>) {
+    if values.is_empty() {
+        return;
+    }
+    clauses.push(format!("{column} IN ({})", vec!["?"; values.len()].join(", ")));
+    params.extend(values);
+}
+
+/// The `WHERE` clause and the values of `q`, leaving out the criterion `skip` (a facet counts the
+/// values of a criterion under every other filter); the clause is made of fixed fragments only.
+fn conditions_without(q: &IndexQuery, skip: Option<Criterion>) -> (String, Vec<DbValue>) {
+    let mut clauses: Vec<String> = Vec::new();
+    let mut params = Vec::new();
+    let texts = |values: &[String]| values.iter().cloned().map(DbValue::Text).collect::<Vec<_>>();
+    let wanted = |criterion| skip != Some(criterion);
+    if wanted(Criterion::Satellite) {
+        any_of("i.satellite", texts(&q.satellite), &mut clauses, &mut params);
+    }
+    if wanted(Criterion::Channel) {
+        any_of("i.channel", texts(&q.channel), &mut clauses, &mut params);
+    }
+    if wanted(Criterion::Region) {
+        any_of("i.region", texts(&q.region), &mut clauses, &mut params);
+    }
+    if wanted(Criterion::ProductType) {
+        any_of("i.product_type", texts(&q.product_type), &mut clauses, &mut params);
+    }
+    if wanted(Criterion::Format) {
+        any_of("i.format", texts(&q.format), &mut clauses, &mut params);
+    }
+    if wanted(Criterion::Status) {
+        let statuses = q.status.iter().map(|s| DbValue::text(s.name())).collect();
+        any_of("i.reception_status", statuses, &mut clauses, &mut params);
     }
     if let Some(media) = q.media {
-        clauses.push("i.media = ?");
+        clauses.push("i.media = ?".to_owned());
         params.push(DbValue::text(media.name()));
     }
     if let Some(from) = q.from {
-        clauses.push("i.product_time >= ?");
+        clauses.push("i.product_time >= ?".to_owned());
         params.push(DbValue::from_time(from));
     }
     if let Some(to) = q.to {
-        clauses.push("i.product_time < ?");
+        clauses.push("i.product_time < ?".to_owned());
         params.push(DbValue::from_time(to));
+    }
+    if let Some(minute) = q.time_of_day_from {
+        clauses.push("(i.product_time % 86400000000) >= ?".to_owned());
+        params.push(DbValue::Integer(i64::from(minute) * MINUTE_MICROS));
+    }
+    if let Some(minute) = q.time_of_day_to {
+        clauses.push("(i.product_time % 86400000000) < ?".to_owned());
+        params.push(DbValue::Integer((i64::from(minute) + 1) * MINUTE_MICROS));
     }
     if clauses.is_empty() {
         (String::new(), params)
@@ -625,18 +761,233 @@ fn conditions(q: &IndexQuery) -> (String, Vec<DbValue>) {
     }
 }
 
-/// The `ORDER BY` of `q`: total (the sort, then the time, then the identifier).
+/// The `WHERE` clause and the values of `q`.
+fn conditions(q: &IndexQuery) -> (String, Vec<DbValue>) {
+    conditions_without(q, None)
+}
+
+/// Whether the date groups of `q` come newest first: unless the listing is oldest first.
+fn newest_group_first(q: &IndexQuery) -> bool {
+    q.sort != SortKey::Time || q.descending
+}
+
+/// The `ORDER BY` of `q`: total (the group, the sort, then the time, then the identifier). A
+/// nullable column sorts `NULL` last.
 fn order_clause(q: &IndexQuery) -> String {
     let direction = if q.descending { "DESC" } else { "ASC" };
-    if q.sort == SortKey::Time {
-        format!(" ORDER BY i.product_time {direction}, i.id")
-    } else {
-        format!(
-            " ORDER BY (i.{n} IS NULL), {col} {direction}, i.product_time DESC, i.id",
-            n = q.sort.column().trim_start_matches("i."),
-            col = q.sort.column()
-        )
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(group) = q.group {
+        let expression = group.expression();
+        let group_direction = if group == GroupKey::Date && newest_group_first(q) {
+            "DESC"
+        } else {
+            "ASC"
+        };
+        parts.push(format!("({expression} IS NULL)"));
+        parts.push(format!("{expression} {group_direction}"));
     }
+    if q.sort == SortKey::Time {
+        parts.push(format!("i.product_time {direction}"));
+    } else {
+        let column = q.sort.column();
+        parts.push(format!("({column} IS NULL)"));
+        parts.push(format!("{column} {direction}"));
+        parts.push("i.product_time DESC".to_owned());
+    }
+    parts.push("i.id".to_owned());
+    format!(" ORDER BY {}", parts.join(", "))
+}
+
+/// A value of a criterion and how many products have it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FacetValue {
+    /// The value as the index holds it.
+    pub value: String,
+    /// How many products have it, under the other filters.
+    pub count: u64,
+}
+
+/// The values one criterion takes under the other filters.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Facet {
+    /// At most [`MAX_FACET_VALUES`] values, the most frequent first.
+    pub values: Vec<FacetValue>,
+    /// Whether there are more values than the list holds.
+    pub truncated: bool,
+}
+
+/// The facets of a query (task 092): the values of each enumerated criterion with their counts,
+/// each computed under the other criteria, and the earliest and latest product times.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Facets {
+    /// Satellites.
+    pub satellite: Facet,
+    /// Channels.
+    pub channel: Facet,
+    /// Regions.
+    pub region: Facet,
+    /// Product types.
+    pub product_type: Facet,
+    /// Formats.
+    pub format: Facet,
+    /// Reception statuses.
+    pub status: Facet,
+    /// The earliest product time under the criteria and the media; `None` with no product.
+    pub earliest: Option<SystemTime>,
+    /// The latest product time.
+    pub latest: Option<SystemTime>,
+}
+
+fn count_of(value: Option<&DbValue>) -> Option<u64> {
+    u64::try_from(value?.as_i64()?).ok()
+}
+
+/// The facets of `q`. Each criterion is counted under every filter but its own; the earliest and
+/// latest times are those of the products that match the criteria and the media, whatever the date
+/// range and the time of day say. Counts are of non-empty values: a product without a value
+/// (unknown) is in no facet. Paging, sort and grouping are ignored.
+///
+/// # Errors
+///
+/// The database error.
+pub async fn facets(database: &Database, q: &IndexQuery) -> Result<Facets, DbError> {
+    let q = q.clone();
+    database
+        .read(move |session| {
+            let mut result = Facets::default();
+            let slots: [(Criterion, &mut Facet); 6] = [
+                (Criterion::Satellite, &mut result.satellite),
+                (Criterion::Channel, &mut result.channel),
+                (Criterion::Region, &mut result.region),
+                (Criterion::ProductType, &mut result.product_type),
+                (Criterion::Format, &mut result.format),
+                (Criterion::Status, &mut result.status),
+            ];
+            for (criterion, facet) in slots {
+                let (clause, mut params) = conditions_without(&q, Some(criterion));
+                let column = criterion.column();
+                let guard = if clause.is_empty() {
+                    format!(" WHERE {column} IS NOT NULL")
+                } else {
+                    format!("{clause} AND {column} IS NOT NULL")
+                };
+                params.extend(page_params(
+                    u32::try_from(MAX_FACET_VALUES + 1).unwrap_or(u32::MAX),
+                    0,
+                ));
+                let rows = query(
+                    session,
+                    &format!(
+                        "SELECT {column}, count(*) FROM product_index i{guard} GROUP BY {column} \
+                         ORDER BY count(*) DESC, {column}{PAGE}"
+                    ),
+                    &params,
+                )?;
+                facet.truncated = rows.rows.len() > MAX_FACET_VALUES;
+                facet.values = rows
+                    .rows
+                    .iter()
+                    .take(MAX_FACET_VALUES)
+                    .filter_map(|row| {
+                        Some(FacetValue {
+                            value: row.first()?.as_str()?.to_owned(),
+                            count: count_of(row.get(1))?,
+                        })
+                    })
+                    .collect();
+            }
+            // The bounds ignore the date range and the time of day.
+            let bounds = IndexQuery {
+                from: None,
+                to: None,
+                time_of_day_from: None,
+                time_of_day_to: None,
+                ..q
+            };
+            let (clause, params) = conditions(&bounds);
+            let rows = query(
+                session,
+                &format!("SELECT min(i.product_time), max(i.product_time) FROM product_index i{clause}"),
+                &params,
+            )?;
+            if let Some(row) = rows.rows.first() {
+                result.earliest = row.first().and_then(DbValue::as_i64).map(time_from_micros);
+                result.latest = row.get(1).and_then(DbValue::as_i64).map(time_from_micros);
+            }
+            Ok(result)
+        })
+        .await
+}
+
+/// A group of a grouped listing and how many products it holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Group {
+    /// The value of the criterion; `None` for products where it is unknown. For the date, the
+    /// start of the UTC day in microseconds since 1970, as a decimal number.
+    pub value: Option<String>,
+    /// How many products of the listing are in the group.
+    pub count: u64,
+}
+
+/// The groups of the listing `q` describes, in the order of the listing, at most
+/// [`MAX_FACET_VALUES`] (the second item says there are more); `None` when `q` has no grouping.
+///
+/// # Errors
+///
+/// The database error.
+pub async fn groups(
+    database: &Database,
+    q: &IndexQuery,
+) -> Result<Option<(Vec<Group>, bool)>, DbError> {
+    let Some(key) = q.group else {
+        return Ok(None);
+    };
+    let (clause, mut params) = conditions(q);
+    let expression = key.expression();
+    let direction = if key == GroupKey::Date && newest_group_first(q) {
+        "DESC"
+    } else {
+        "ASC"
+    };
+    params.extend(page_params(
+        u32::try_from(MAX_FACET_VALUES + 1).unwrap_or(u32::MAX),
+        0,
+    ));
+    database
+        .read(move |session| {
+            let rows = query(
+                session,
+                &format!(
+                    "SELECT {expression}, count(*) FROM product_index i{clause} GROUP BY {expression} \
+                     ORDER BY ({expression} IS NULL), {expression} {direction}{PAGE}"
+                ),
+                &params,
+            )?;
+            let truncated = rows.rows.len() > MAX_FACET_VALUES;
+            let groups = rows
+                .rows
+                .iter()
+                .take(MAX_FACET_VALUES)
+                .filter_map(|row| {
+                    let value = row.first()?;
+                    let value = match value {
+                        DbValue::Null => None,
+                        other => Some(
+                            other
+                                .as_str()
+                                .map(str::to_owned)
+                                .or_else(|| other.as_i64().map(|n| n.to_string()))?,
+                        ),
+                    };
+                    Some(Group {
+                        value,
+                        count: count_of(row.get(1))?,
+                    })
+                })
+                .collect();
+            Ok(Some((groups, truncated)))
+        })
+        .await
 }
 
 /// Where a product stands in a listing: the products before and after it.

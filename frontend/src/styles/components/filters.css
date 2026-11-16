@@ -1,0 +1,34 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Filter bar, organization controls and group headers of the Image Gallery (task 092). Tokens only. */
+.filter-bar { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-4); }
+.filter-panel { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.filter-panel[hidden] { display: none; }
+.filter-groups { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); align-items: start; }
+
+.filter-group { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); min-width: 0; }
+.filter-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); cursor: pointer; font-weight: 600; }
+.filter-summary:focus-visible { outline: 2px solid var(--acc-info); outline-offset: 2px; border-radius: var(--radius-md); }
+.filter-options { border: 0; margin: 0; padding: var(--space-1) var(--space-3) var(--space-3); display: flex; flex-direction: column; gap: var(--space-1); max-height: 240px; overflow-y: auto; min-width: 0; }
+.filter-option { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) 0; cursor: pointer; font-size: 14px; }
+.filter-option input { flex: none; width: 16px; height: 16px; accent-color: var(--acc-info); }
+.filter-option input:focus-visible { outline: 2px solid var(--acc-info); outline-offset: 2px; }
+.filter-option-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.filter-count { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
+
+.filter-ranges { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.filter-range { display: grid; gap: var(--space-3); grid-template-columns: 1fr 1fr; align-content: start; }
+.filter-range .field-help { grid-column: 1 / -1; margin: 0; }
+
+.filter-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+.gallery-organize { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+
+.group-sections { display: flex; flex-direction: column; gap: var(--space-5); }
+.group-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); margin: 0 0 var(--space-3); font-family: var(--font-display); font-size: 18px; }
+.group-count { font-family: var(--font-body); font-size: 14px; font-weight: 400; color: var(--text-muted); }
+
+@media (max-width: 880px) {
+  .filter-panel { padding: var(--space-3); }
+  .filter-range { grid-template-columns: 1fr; }
+}

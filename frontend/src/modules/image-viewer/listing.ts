@@ -1,34 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * The listing the viewer was opened from, carried in its address (task 091): the filters and the sort
- * of the product list, with `page` and `size` to lead back to the gallery. Reloading the viewer, or
+ * The listing the viewer was opened from, carried in its address (tasks 091 and 092): the filters, the
+ * sort and the grouping of the gallery, with `page` and `size` to lead back to it. Reloading the viewer, or
  * going back and forward, restores the same image with the same neighbors.
  */
+import { apiListingParams } from '../image-gallery/galleryView';
 
-/** The parameters of the product list that make up the listing (the same names, validated by the server). */
-export const LISTING_KEYS: readonly string[] = [
-  'satellite',
-  'channel',
-  'region',
-  'type',
-  'format',
-  'status',
-  'from',
-  'to',
-  'sort',
-  'order',
-];
-
-/** The parameters of the neighbor query: the gallery lists images, plus the filters and sort in the address. */
+/**
+ * The parameters of the neighbor query: the gallery lists images, plus the filters and the
+ * organization in the address (the names of the gallery address, see `galleryView.ts`; the days of
+ * the date range become UTC instants for the API).
+ */
 export function listingParams(params: URLSearchParams): URLSearchParams {
-  const listing = new URLSearchParams();
-  listing.set('media', 'image');
-  for (const key of LISTING_KEYS) {
-    const value = params.get(key);
-    if (value !== null && value !== '') listing.set(key, value);
-  }
-  return listing;
+  return apiListingParams(params);
 }
 
 /** A positive whole number, or `null`. */

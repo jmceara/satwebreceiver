@@ -340,7 +340,35 @@ the history of the spectrum frames: one row per frame, newest at the top.
   error block with a retry and the *new images* alert are the `EmptyState`, `ErrorBlock` and `Alert` of the catalog.
 - **Screen** (`modules/image-gallery`): `useGallery` reads `GET /api/v1/products?media=image` and counts the notices of `products.indexed`;
   the grid is replaced only when the person reloads or changes the page. `?page=` and `?size=` (24, 48 or 96) are in the address; a page past
-  the end goes to the last one. The place of the filter bar (task 092) is between the header and the grid.
+  the end goes to the last one. The filters, the sort and the grouping are task 092 ([Filter bar components](#filter-bar-components-task-092)).
+
+## Filter bar components (task 092)
+
+The filter bar pattern of the Image Gallery (`modules/image-gallery`), a table-toolbar for a listing filtered on the server; later listings
+(the reception history, task 170) follow it.
+
+- **`FilterBar`** (`FilterBar.tsx`, classes `filter-*`, `filters.css`, tokens only): a `section` named *Filters* with a panel and the chips.
+  Each enumerated criterion (satellite, channel, region, product type, format, reception status) is a native `details` disclosure whose
+  summary shows the name and a *n selected* badge, with a `fieldset` of checkboxes inside: label, value and the count from
+  `GET /api/v1/products/facets` (the values are those of the index, never a list in the interface; the status vocabulary goes through the
+  catalog). A chosen value the index no longer offers stays listed with a count of 0; at most 20 values per criterion, the rest of the boxes
+  are disabled. The date range and the time-of-day range are `Field`s with native date and time inputs, labelled *(UTC)* and with the
+  zone repeated in the help text; the date inputs take `min` and `max` from the facet bounds. If the facets cannot be read the bar says so and
+  the chosen filters still apply.
+- **Chips**: one `Chip` per value and per bound, in a list named *Active filters*; the remove button is named *Remove filter <text>*; *Clear
+  all* removes every filter and returns to the first page. The chips stay visible when the panel is collapsed.
+- **Collapse**: below 880 px (`DRAWER_QUERY`, `useMediaQuery`) the panel is `hidden` and a button *Filters (n)* with `aria-expanded` and
+  `aria-controls` opens it; at 880 px and above the panel is always shown and there is no button.
+- **`OrganizeControls`**: *Sort by* (date and time, satellite, channel, region, product type, format, reception status), *Order* (*Newest first*
+  and *Oldest first* for the date, *Ascending* and *Descending* for the rest) and *Group by* (none or one of date, satellite, channel, region,
+  product type, format, reception status), three selects in a `role="group"`. **`GroupedGrid`**: one `section` per run of the page with
+  the same group value, an `h2` header with the value and the count of the group over the whole listing (from `groups` of the list), and its grid
+  named by the header; a group that continues over a page boundary shows its header again.
+- **State and requests** (`galleryView.ts`, `useGallery.ts`): the view is parsed from the address and written back ([address contract](../modules/swr-image.md#gallery-address-stable-contract)); a change of the
+  filters goes to page 1 and waits `FILTER_DEBOUNCE_MS` (250 ms) for the next change before the list and the facets are asked again, a page or
+  a sort is asked at once, and a new request cancels the one still running (`AbortSignal`). The last sort and grouping are kept in the browser
+  (`swr.gallery.organization`); the filters are not. A result with no image says either *No images match the filters* (with *Clear all
+  filters*; the bar stays) or *No images received yet* (no bar); the result count is a `role="status"` text.
 
 ## Image Viewer components (task 090)
 

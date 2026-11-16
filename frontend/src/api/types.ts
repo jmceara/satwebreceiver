@@ -737,6 +737,29 @@ export interface ProductDetail extends ProductItem {
   readonly plugin: string;
 }
 
+/** The criteria a list can be sorted by (task 092): the first is the date and time. */
+export const SORT_KEYS = ['time', 'satellite', 'channel', 'region', 'type', 'format', 'status'] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
+
+/** The criteria a list can be grouped by (task 092). */
+export const GROUP_KEYS = ['date', 'satellite', 'channel', 'region', 'type', 'format', 'status'] as const;
+export type GroupKey = (typeof GROUP_KEYS)[number];
+
+/** One group of a grouped list: its value (`null` where the criterion is unknown) and how many products it holds. */
+export interface ProductGroup {
+  /** For the date, the UTC day as `YYYY-MM-DD`; for the rest, as the index holds it. */
+  readonly value: string | null;
+  readonly count: number;
+}
+
+/** The groups of a grouped list, in the order of the list. */
+export interface ProductGroups {
+  readonly by: GroupKey;
+  readonly items: readonly ProductGroup[];
+  /** There are more groups than `items` holds. */
+  readonly truncated: boolean;
+}
+
 /** `GET /api/v1/products`: one page and the total over every page. */
 export interface ProductList {
   readonly items: readonly ProductItem[];
@@ -744,6 +767,33 @@ export interface ProductList {
   readonly offset: number;
   readonly limit: number;
   readonly nextCursor: string | null;
+  /** Present when the list was grouped (`group`): every group with its count over every page. */
+  readonly groups?: ProductGroups;
+}
+
+/** A value of a criterion and how many products have it under the other filters. */
+export interface FacetValue {
+  readonly value: string;
+  readonly count: number;
+}
+
+export interface Facet {
+  readonly values: readonly FacetValue[];
+  /** There are more values than the list holds. */
+  readonly truncated: boolean;
+}
+
+/** `GET /api/v1/products/facets`: the values present in the index under the other filters (task 092). */
+export interface ProductFacets {
+  readonly satellite: Facet;
+  readonly channel: Facet;
+  readonly region: Facet;
+  readonly type: Facet;
+  readonly format: Facet;
+  readonly status: Facet;
+  /** UTC; `null` when no product matches. */
+  readonly earliest: string | null;
+  readonly latest: string | null;
 }
 
 /**
@@ -782,11 +832,34 @@ export interface ProductsChanged {
   readonly id: string | null;
 }
 
-/** What a list of products can be asked for (the gallery asks for the images, newest first). */
-export interface ProductQuery {
+/**
+ * The filters of a list of products, in the words of the API (task 092). A criterion with several
+ * values matches a product that has any of them; the time of day is UTC, as `HH:MM`; `from` and `to`
+ * are RFC 3339 instants in UTC (`to` exclusive).
+ */
+export interface ProductFilters {
+  readonly satellite?: readonly string[];
+  readonly channel?: readonly string[];
+  readonly region?: readonly string[];
+  readonly type?: readonly string[];
+  readonly format?: readonly string[];
+  readonly status?: readonly ProductStatus[];
+  readonly from?: string;
+  readonly to?: string;
+  readonly timeFrom?: string;
+  readonly timeTo?: string;
+}
+
+/** What a list of products can be asked for (the gallery asks for the images, newest first by default). */
+export interface ProductQuery extends ProductFilters {
   readonly media?: 'image' | 'other';
   readonly limit: number;
   readonly offset: number;
+  /** Default `time`. */
+  readonly sort?: SortKey;
+  /** Default `desc` for the time, `asc` for the rest. */
+  readonly order?: 'asc' | 'desc';
+  readonly group?: GroupKey;
 }
 
 /** Name of the channel that carries the state of every pipeline instance. */

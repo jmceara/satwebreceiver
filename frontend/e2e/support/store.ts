@@ -123,3 +123,54 @@ export function writeLargeProduct(dataDir: string): string {
   );
   return file;
 }
+
+/** One product of the organized store: where it is stored and what its record says. */
+interface OrganizedProduct {
+  readonly satellite: string;
+  readonly channel: string;
+  readonly region: string;
+  readonly status: 'complete' | 'incomplete';
+  readonly time: string;
+}
+
+/** The products of `writeOrganizedStore`: two satellites, two channels, two regions, two days, one incomplete image. */
+export const ORGANIZED: readonly OrganizedProduct[] = [
+  { satellite: 'goes-19', channel: 'C13', region: 'Full Disk', status: 'complete', time: '2026-11-14T12:00:00Z' },
+  { satellite: 'goes-19', channel: 'C13', region: 'Full Disk', status: 'complete', time: '2026-11-14T12:10:00Z' },
+  { satellite: 'goes-19', channel: 'C13', region: 'Full Disk', status: 'complete', time: '2026-11-14T12:20:00Z' },
+  { satellite: 'goes-19', channel: 'C13', region: 'Full Disk', status: 'complete', time: '2026-11-14T12:30:00Z' },
+  { satellite: 'goes-19', channel: 'C02', region: 'Full Disk', status: 'incomplete', time: '2026-11-14T14:00:00Z' },
+  { satellite: 'goes-19', channel: 'C02', region: 'Mesoscale 1', status: 'complete', time: '2026-11-14T15:00:00Z' },
+  { satellite: 'goes-18', channel: 'C13', region: 'Full Disk', status: 'complete', time: '2026-11-13T09:00:00Z' },
+  { satellite: 'goes-18', channel: 'C13', region: 'Full Disk', status: 'complete', time: '2026-11-13T09:10:00Z' },
+  { satellite: 'goes-18', channel: 'C02', region: 'Full Disk', status: 'complete', time: '2026-11-13T20:00:00Z' },
+];
+
+/**
+ * Writes the products of `ORGANIZED` (a PNG and its record each) in the layout of the store, so that
+ * every criterion of the gallery has more than one value.
+ */
+export function writeOrganizedStore(dataDir: string): void {
+  ORGANIZED.forEach((product, n) => {
+    const [year = '', month = '', day = ''] = product.time.slice(0, 10).split('-');
+    const directory = join(dataDir, 'products', product.satellite, year, month, day, 'image-abi');
+    mkdirSync(directory, { recursive: true });
+    const name = `organized-${String(n).padStart(2, '0')}.png`;
+    writeFileSync(join(directory, name), grayscalePng(96, 64, n));
+    writeFileSync(
+      join(directory, `${name}.record`),
+      [
+        'format=swr-product-record/1',
+        `product=${name}`,
+        'type=image-abi',
+        `status=${product.status}`,
+        `image.satellite=${product.satellite.toUpperCase()}`,
+        `image.channel=${product.channel}`,
+        `image.region=${product.region}`,
+        `image.time_utc=${product.time}`,
+        'image.format=png',
+        '',
+      ].join('\n'),
+    );
+  });
+}

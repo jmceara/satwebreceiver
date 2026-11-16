@@ -24,7 +24,7 @@ use swr_image::{
 use swr_storage::StorageError;
 use swr_storage::db::{Database, DbError};
 use swr_storage::index::{
-    self, IndexEntry, IndexQuery, IndexedProduct, MAX_FILTER_BYTES, MAX_PAGE, Media,
+    self, GroupKey, IndexEntry, IndexQuery, IndexedProduct, MAX_FILTER_BYTES, MAX_FILTER_VALUES, MAX_PAGE, Media,
     ReceptionStatus, SortKey,
 };
 use swr_storage::layout::parse_utc_timestamp;
@@ -34,6 +34,8 @@ use crate::response::{ApiFailure, json_response};
 use crate::system::{ApiContext, format_time};
 use crate::ws::PRODUCTS_CHANNEL;
 
+/// Path of the facets of the product list (task 092).
+pub const PRODUCTS_FACETS_PATH: &str = "/api/v1/products/facets";
 /// Path of the product list.
 pub const PRODUCTS_PATH: &str = "/api/v1/products";
 /// Path of one product, with its identifier.
@@ -64,7 +66,9 @@ const MAX_OFFSET: u64 = 10_000_000;
 /// Length of a product identifier: the first 32 hexadecimal characters of a SHA-256.
 const ID_LENGTH: usize = 32;
 /// Most parameters a query string can have (the known ones are fewer).
-const MAX_PARAMETERS: usize = 32;
+const MAX_PARAMETERS: usize = 160;
+/// The parameters that may be repeated, once per value (a multi-select filter, task 092).
+const MULTI_VALUED: [&str; 6] = ["satellite", "channel", "region", "type", "format", "status"];
 
 /// The image index and its database, for the product resources.
 #[derive(Clone)]
@@ -140,7 +144,8 @@ fn parameters(raw: Option<&str>) -> Result<Vec<(String, String)>, ApiFailure> {
                 "The query string is not valid.",
             )]));
         };
-        if found.len() >= MAX_PARAMETERS || found.iter().any(|(n, _)| *n == name) {
+        let repeats = found.iter().any(|(n, _)| *n == name) && !MULTI_VALUED.contains(&name.as_str());
+        if found.len() >= MAX_PARAMETERS || repeats {
             return Err(invalid(vec![(
                 "query",
                 "image.repeated_parameter",
@@ -163,6 +168,17 @@ fn time_of(value: &str) -> Option<SystemTime> {
     parse_utc_timestamp(value)
 }
 
+/// A time of day `HH:MM` as minutes from 00:00.
+fn minute_of_day(value: &str) -> Option<u32> {
+    let (hours, minutes) = value.split_once(':')?;
+    let digits = |part: &str| part.len() == 2 && part.bytes().all(|b| b.is_ascii_digit());
+    if !digits(hours) || !digits(minutes) {
+        return None;
+    }
+    let (hours, minutes) = (hours.parse::<u32>().ok()?, minutes.parse::<u32>().ok()?);
+    (hours < 24 && minutes < 60).then_some(hours * 60 + minutes)
+}
+
 /// The query a request describes.
 #[allow(clippy::too_many_lines, reason = "one arm per documented parameter")]
 pub(crate) fn parse_query(raw: Option<&str>) -> Result<IndexQuery, ApiFailure> {
@@ -178,30 +194,38 @@ pub(crate) fn parse_query(raw: Option<&str>) -> Result<IndexQuery, ApiFailure> {
         let value = value.as_str();
         match name.as_str() {
             "satellite" | "channel" | "region" | "type" | "format" => {
+                let field = match name.as_str() {
+                    "satellite" => "satellite",
+                    "channel" => "channel",
+                    "region" => "region",
+                    "type" => "type",
+                    _ => "format",
+                };
                 let Some(filter) = text(value) else {
                     problems.push((
-                        match name.as_str() {
-                            "satellite" => "satellite",
-                            "channel" => "channel",
-                            "region" => "region",
-                            "type" => "type",
-                            _ => "format",
-                        },
+                        field,
                         "image.invalid_filter",
                         "A filter is plain text of 1 to 128 bytes.",
                     ));
                     continue;
                 };
-                match name.as_str() {
-                    "satellite" => query.satellite = Some(filter),
-                    "channel" => query.channel = Some(filter),
-                    "region" => query.region = Some(filter),
-                    "type" => query.product_type = Some(filter),
-                    _ => query.format = Some(filter),
+                let values = match field {
+                    "satellite" => &mut query.satellite,
+                    "channel" => &mut query.channel,
+                    "region" => &mut query.region,
+                    "type" => &mut query.product_type,
+                    _ => &mut query.format,
+                };
+                if !values.contains(&filter) {
+                    values.push(filter);
                 }
             }
             "status" => match ReceptionStatus::from_name(value) {
-                Some(status) => query.status = Some(status),
+                Some(status) => {
+                    if !query.status.contains(&status) {
+                        query.status.push(status);
+                    }
+                }
                 None => problems.push((
                     "status",
                     "image.invalid_filter",
@@ -226,6 +250,23 @@ pub(crate) fn parse_query(raw: Option<&str>) -> Result<IndexQuery, ApiFailure> {
                     "to",
                     "image.invalid_time",
                     "Use an RFC 3339 time in UTC, such as 2026-11-14T12:00:00Z.",
+                )),
+            },
+            "timeFrom" | "timeTo" => match minute_of_day(value) {
+                Some(minute) if name == "timeFrom" => query.time_of_day_from = Some(minute),
+                Some(minute) => query.time_of_day_to = Some(minute),
+                None => problems.push((
+                    if name == "timeFrom" { "timeFrom" } else { "timeTo" },
+                    "image.invalid_time",
+                    "Use a time of day in UTC as HH:MM, from 00:00 to 23:59.",
+                )),
+            },
+            "group" => match GroupKey::from_name(value) {
+                Some(key) => query.group = Some(key),
+                None => problems.push((
+                    "group",
+                    "image.invalid_sort",
+                    "Use date, satellite, channel, region, type, format or status.",
                 )),
             },
             "sort" => match SortKey::from_name(value) {
@@ -275,6 +316,23 @@ pub(crate) fn parse_query(raw: Option<&str>) -> Result<IndexQuery, ApiFailure> {
         && from >= to
     {
         problems.push(("to", "image.invalid_time", "to must be after from."));
+    }
+    if let (Some(from), Some(to)) = (query.time_of_day_from, query.time_of_day_to)
+        && from > to
+    {
+        problems.push(("timeTo", "image.invalid_time", "timeTo must not be before timeFrom."));
+    }
+    for (field, count) in [
+        ("satellite", query.satellite.len()),
+        ("channel", query.channel.len()),
+        ("region", query.region.len()),
+        ("type", query.product_type.len()),
+        ("format", query.format.len()),
+        ("status", query.status.len()),
+    ] {
+        if count > MAX_FILTER_VALUES {
+            problems.push((field, "image.invalid_filter", "A filter takes at most 20 values."));
+        }
     }
     if !problems.is_empty() {
         return Err(invalid(problems));
@@ -351,6 +409,161 @@ struct ListBody {
     offset: u64,
     limit: u32,
     next_cursor: Option<String>,
+    /// With `group`: every group of the listing, in order, with its count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    groups: Option<GroupsBody>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GroupsBody {
+    /// The criterion, by its stable name.
+    by: &'static str,
+    items: Vec<GroupBody>,
+    /// More groups than `items` holds.
+    truncated: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GroupBody {
+    /// The value; `null` for the products where it is unknown. A date is `YYYY-MM-DD` (UTC).
+    value: Option<String>,
+    count: u64,
+}
+
+/// The value of a group as the API sends it: a date is the UTC day, the rest as the index holds it.
+fn group_value(key: GroupKey, value: Option<String>) -> Option<String> {
+    let value = value?;
+    if key != GroupKey::Date {
+        return Some(value);
+    }
+    let micros: i64 = value.parse().ok()?;
+    let time = swr_storage::db::value::time_from_micros(micros);
+    format_time(time).get(..10).map(str::to_owned)
+}
+
+async fn groups_of(
+    services: &ImageServices,
+    query: &IndexQuery,
+) -> Result<Option<GroupsBody>, ApiFailure> {
+    let Some(key) = query.group else {
+        return Ok(None);
+    };
+    let found = index::groups(&services.database, query)
+        .await
+        .map_err(database_failure)?;
+    Ok(found.map(|(groups, truncated)| GroupsBody {
+        by: key.name(),
+        items: groups
+            .into_iter()
+            .map(|g| GroupBody {
+                value: group_value(key, g.value),
+                count: g.count,
+            })
+            .collect(),
+        truncated,
+    }))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FacetValueBody {
+    value: String,
+    count: u64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FacetBody {
+    values: Vec<FacetValueBody>,
+    truncated: bool,
+}
+
+impl From<index::Facet> for FacetBody {
+    fn from(facet: index::Facet) -> Self {
+        Self {
+            values: facet
+                .values
+                .into_iter()
+                .map(|v| FacetValueBody {
+                    value: v.value,
+                    count: v.count,
+                })
+                .collect(),
+            truncated: facet.truncated,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FacetsBody {
+    satellite: FacetBody,
+    channel: FacetBody,
+    region: FacetBody,
+    #[serde(rename = "type")]
+    product_type: FacetBody,
+    format: FacetBody,
+    status: FacetBody,
+    /// UTC; `null` with no product.
+    earliest: Option<String>,
+    latest: Option<String>,
+}
+
+/// Refuses the parameters of `names` (a page, a sort or a grouping) where the resource takes none.
+fn refuse_listing_parameters(
+    raw: Option<&str>,
+    names: &[&str],
+    message: &'static str,
+) -> Result<(), ApiFailure> {
+    if let Some((name, _)) = parameters(raw)?
+        .into_iter()
+        .find(|(name, _)| names.contains(&name.as_str()))
+    {
+        let field = match name.as_str() {
+            "limit" => "limit",
+            "offset" => "offset",
+            "cursor" => "cursor",
+            "sort" => "sort",
+            "order" => "order",
+            _ => "group",
+        };
+        return Err(invalid(vec![(field, "image.unknown_parameter", message)]));
+    }
+    Ok(())
+}
+
+/// `GET /api/v1/products/facets`: for each of satellite, channel, region, type, format and status,
+/// the values present in the index with their counts under the other filters, and the earliest and
+/// latest times. Takes the filters of the list (not the paging, the sort or the grouping).
+pub(crate) async fn facets(
+    State(context): State<ApiContext>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, ApiFailure> {
+    let services = services(&context)?;
+    refuse_listing_parameters(
+        raw.as_deref(),
+        &["limit", "offset", "cursor", "sort", "order", "group"],
+        "The facets take the filters, not a page, a sort or a grouping.",
+    )?;
+    let query = parse_query(raw.as_deref())?;
+    let found = index::facets(&services.database, &query)
+        .await
+        .map_err(database_failure)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &FacetsBody {
+            satellite: found.satellite.into(),
+            channel: found.channel.into(),
+            region: found.region.into(),
+            product_type: found.product_type.into(),
+            format: found.format.into(),
+            status: found.status.into(),
+            earliest: found.earliest.map(format_time),
+            latest: found.latest.map(format_time),
+        },
+    ))
 }
 
 /// `GET /api/v1/products`.
@@ -364,6 +577,7 @@ pub(crate) async fn list(
         .await
         .map_err(database_failure)?;
     let next = query.offset + u64::try_from(page.items.len()).unwrap_or(0);
+    let groups = groups_of(services, &query).await?;
     Ok(json_response(
         StatusCode::OK,
         &ListBody {
@@ -372,6 +586,7 @@ pub(crate) async fn list(
             offset: query.offset,
             limit: query.limit,
             next_cursor: (next < page.total && !page.items.is_empty()).then(|| format!("o{next}")),
+            groups,
         },
     ))
 }
@@ -455,21 +670,11 @@ pub(crate) async fn neighbors(
         )));
     }
     let query = parse_query(raw.as_deref())?;
-    if let Some((name, _)) = parameters(raw.as_deref())?
-        .into_iter()
-        .find(|(name, _)| matches!(name.as_str(), "limit" | "offset" | "cursor"))
-    {
-        let field = match name.as_str() {
-            "limit" => "limit",
-            "offset" => "offset",
-            _ => "cursor",
-        };
-        return Err(invalid(vec![(
-            field,
-            "image.unknown_parameter",
-            "The neighbors take the filters and the sort, not a page.",
-        )]));
-    }
+    refuse_listing_parameters(
+        raw.as_deref(),
+        &["limit", "offset", "cursor"],
+        "The neighbors take the filters and the sort, not a page.",
+    )?;
     let found = index::neighbors(&services.database, &query, &id)
         .await
         .map_err(database_failure)?;

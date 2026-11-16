@@ -168,7 +168,7 @@
     "page": "Page {page}"
   },
   "gallery": {
-    "intro": "The images received by the station, newest first. Every thumbnail is made from a stored image; nothing here is a sample.",
+    "intro": "The images received by the station, newest first unless you sort or group them otherwise. Every thumbnail is made from a stored image; nothing here is a sample.",
     "loading": "Loading images",
     "listLabel": "Received images",
     "total": "{count} images",
@@ -187,6 +187,79 @@
       "incomplete": "Incomplete",
       "in_progress": "In progress",
       "unknown": "Status unknown"
+    },
+    "matching": "{count} images match the filters",
+    "emptyFilteredTitle": "No images match the filters",
+    "emptyFilteredText": "No received image has all the chosen values. Remove a filter or clear them all to see the images again.",
+    "emptyFilteredAction": "Clear all filters",
+    "criteria": {
+      "satellite": "Satellite",
+      "channel": "Channel",
+      "region": "Region",
+      "type": "Product type",
+      "format": "Format",
+      "status": "Reception status",
+      "date": "Date",
+      "time": "Time of day"
+    },
+    "filters": {
+      "label": "Filters",
+      "show": "Filters ({count})",
+      "hide": "Hide filters",
+      "options": "{criterion}",
+      "selected": "{count} selected",
+      "noValues": "No values yet",
+      "moreValues": "Only the {count} most frequent values are listed.",
+      "unavailable": "The values to filter by could not be loaded. The chosen filters still apply.",
+      "dateFrom": "From date (UTC)",
+      "dateTo": "To date (UTC)",
+      "dateHelp": "Days are in UTC. The last day is included.",
+      "timeFrom": "From time of day (UTC)",
+      "timeTo": "To time of day (UTC)",
+      "timeHelp": "The time of day is in UTC. The last minute is included.",
+      "active": "Active filters",
+      "chip": "{criterion}: {value}",
+      "chipDateFrom": "From {value} UTC",
+      "chipDateTo": "Until {value} UTC",
+      "chipTimeFrom": "From {value} UTC each day",
+      "chipTimeTo": "Until {value} UTC each day",
+      "remove": "Remove filter {label}",
+      "clear": "Clear all"
+    },
+    "organize": {
+      "label": "Organize the images",
+      "sortBy": "Sort by",
+      "order": "Order",
+      "groupBy": "Group by",
+      "noGroup": "No grouping",
+      "newest": "Newest first",
+      "oldest": "Oldest first",
+      "ascending": "Ascending",
+      "descending": "Descending",
+      "sort": {
+        "time": "Date and time",
+        "satellite": "Satellite",
+        "channel": "Channel",
+        "region": "Region",
+        "type": "Product type",
+        "format": "Format",
+        "status": "Reception status"
+      },
+      "group": {
+        "date": "Date (UTC)",
+        "satellite": "Satellite",
+        "channel": "Channel",
+        "region": "Region",
+        "type": "Product type",
+        "format": "Format",
+        "status": "Reception status"
+      }
+    },
+    "group": {
+      "heading": "{value}",
+      "count": "{count} images",
+      "unknown": "Unknown",
+      "more": "More groups exist than are listed; the headers shown are those of this page."
     }
   },
   "viewer": {

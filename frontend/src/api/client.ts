@@ -22,6 +22,7 @@ import {
   isPluginDetail,
   isPluginList,
   isProductDetail,
+  isProductFacets,
   isProductList,
   isProductNeighbors,
   isTilesManifest,
@@ -56,6 +57,8 @@ import type {
   PluginDetail,
   PluginList,
   ProductDetail,
+  ProductFacets,
+  ProductFilters,
   ProductList,
   ProductQuery,
   ProductNeighbors,
@@ -66,6 +69,20 @@ import type {
   SatelliteSelected,
   SystemInfo,
 } from './types';
+
+/** The filters of a product query as query parameters: a criterion with several values repeats its name. */
+export function productQueryParams(query: ProductFilters & { readonly media?: 'image' | 'other' }): URLSearchParams {
+  const params = new URLSearchParams();
+  if (query.media !== undefined) params.set('media', query.media);
+  for (const key of ['satellite', 'channel', 'region', 'type', 'format', 'status'] as const) {
+    for (const value of query[key] ?? []) params.append(key, value);
+  }
+  for (const key of ['from', 'to', 'timeFrom', 'timeTo'] as const) {
+    const value = query[key];
+    if (value !== undefined) params.set(key, value);
+  }
+  return params;
+}
 
 /** Every API path starts with this prefix (`docs/architecture/api-conventions.md#paths-and-versioning`). */
 export const API_PREFIX = '/api/v1';
@@ -157,6 +174,14 @@ export interface ApiClient {
     query: ProductQuery,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<ProductList>;
+  /**
+   * `GET /api/v1/products/facets`: the values of each criterion present in the index, with their counts
+   * under the other filters, and the earliest and latest times (task 092).
+   */
+  getProductFacets: (
+    filters: ProductFilters & { readonly media?: 'image' | 'other' },
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ProductFacets>;
   /** `GET /api/v1/products/{id}`: one product, or `image.product_not_found` (404). */
   getProduct: (
     id: string,
@@ -357,11 +382,17 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         headers: { 'If-Match': `"${revision}"` },
       }),
     getProducts: (query, requestOptions) => {
-      const params = new URLSearchParams();
-      if (query.media !== undefined) params.set('media', query.media);
+      const params = productQueryParams(query);
       params.set('limit', String(query.limit));
       params.set('offset', String(query.offset));
+      if (query.sort !== undefined) params.set('sort', query.sort);
+      if (query.order !== undefined) params.set('order', query.order);
+      if (query.group !== undefined) params.set('group', query.group);
       return request(`/api/v1/products?${params.toString()}`, isProductList, requestOptions);
+    },
+    getProductFacets: (filters, requestOptions) => {
+      const query = productQueryParams(filters).toString();
+      return request(`/api/v1/products/facets${query === '' ? '' : `?${query}`}`, isProductFacets, requestOptions);
     },
     getProduct: (id, requestOptions) =>
       request(`/api/v1/products/${encodeURIComponent(id)}`, isProductDetail, requestOptions),

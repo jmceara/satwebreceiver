@@ -16,7 +16,7 @@ use axum::http::{Method, Request, StatusCode, header};
 use serde_json::Value;
 use swr_api::{
     AccessPolicy, ApiContext, Asset, AssetSource, PRODUCTS_PATH, PRODUCTS_REINDEX_CANCEL_PATH,
-    PRODUCTS_REINDEX_PATH, PRODUCTS_STATUS_PATH, SystemStatus, router,
+    PRODUCTS_FACETS_PATH, PRODUCTS_REINDEX_PATH, PRODUCTS_STATUS_PATH, SystemStatus, router,
 };
 use swr_core::{
     BuildInfo, BuildKind, EventBus, OsFamily, Platform, PlatformDescription, PlatformInfo,
@@ -868,5 +868,154 @@ async fn an_image_that_cannot_be_decoded_has_no_rendition_and_is_never_replaced_
     let (response, _) = when_ready(&station.app, &format!("{PRODUCTS_PATH}/{id}/image")).await;
     // The row says 16 bits (the indexed header), the bytes are no PNG: nothing is invented.
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    station.stop();
+}
+
+// ---- filters and organization (task 092) -------------------------------------------------------
+
+#[tokio::test]
+async fn a_filter_repeated_in_the_query_matches_any_of_its_values() {
+    let station = station();
+    station.fill();
+    let app = &station.app;
+    for (query, expected) in [
+        ("satellite=goes-18&satellite=goes-19", "dcba"),
+        ("channel=C02&channel=C13", "dcba"),
+        ("status=incomplete&status=complete", "dcba"),
+        ("region=Mesoscale%201&region=Full%20Disk&channel=C02", "ba"),
+        ("channel=C13&channel=C13", "dc"),
+        ("timeFrom=22:30&timeTo=22:43", "dc"),
+        ("timeFrom=22:23&timeTo=22:23", "b"),
+        ("timeFrom=22:44", ""),
+        ("group=channel", "badc"),
+        ("group=satellite&order=asc", "abcd"),
+        ("group=date", "dcba"),
+        ("group=status&sort=channel", "adcb"),
+    ] {
+        let (status, body) = get(app, &format!("{PRODUCTS_PATH}?{query}")).await;
+        assert_eq!(status, StatusCode::OK, "{query}: {body}");
+        assert_eq!(names(&body), expected, "{query}");
+    }
+    station.stop();
+}
+
+#[tokio::test]
+async fn a_grouped_list_carries_the_groups_with_their_counts_over_every_page() {
+    let station = station();
+    station.fill();
+    let app = &station.app;
+    let (_, body) = get(app, &format!("{PRODUCTS_PATH}?group=channel&limit=1&offset=1")).await;
+    assert_eq!(names(&body), "a");
+    assert_eq!(body["groups"]["by"], "channel");
+    assert_eq!(body["groups"]["truncated"], false);
+    assert_eq!(
+        body["groups"]["items"],
+        serde_json::json!([{"value": "C02", "count": 2}, {"value": "C13", "count": 2}])
+    );
+    let (_, by_day) = get(app, &format!("{PRODUCTS_PATH}?group=date")).await;
+    assert_eq!(by_day["groups"]["items"], serde_json::json!([{"value": "2023-11-14", "count": 4}]));
+    let (_, plain) = get(app, PRODUCTS_PATH).await;
+    assert!(plain.get("groups").is_none(), "no grouping, no groups");
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_facets_resource_answers_values_counts_and_date_bounds() {
+    let station = station();
+    station.fill();
+    let app = &station.app;
+    let (status, body) = get(app, PRODUCTS_FACETS_PATH).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["satellite"],
+        serde_json::json!({"values": [{"value": "goes-19", "count": 3}, {"value": "goes-18", "count": 1}], "truncated": false})
+    );
+    assert_eq!(body["channel"]["values"][0], serde_json::json!({"value": "C02", "count": 2}));
+    assert_eq!(body["type"]["values"][0], serde_json::json!({"value": "image-abi", "count": 4}));
+    assert_eq!(body["format"]["values"][0], serde_json::json!({"value": "png", "count": 4}));
+    assert_eq!(body["status"]["values"][0], serde_json::json!({"value": "complete", "count": 3}));
+    assert_eq!(body["earliest"], "2023-11-14T22:13:20.000Z");
+    assert_eq!(body["latest"], "2023-11-14T22:43:20.000Z");
+    // Under the other filters, the criterion's own left out.
+    let (_, narrowed) = get(app, &format!("{PRODUCTS_FACETS_PATH}?channel=C13&media=image")).await;
+    assert_eq!(narrowed["channel"]["values"].as_array().unwrap().len(), 2);
+    assert_eq!(narrowed["satellite"]["values"], serde_json::json!([{"value": "goes-19", "count": 2}]));
+    // An empty selection has no bounds.
+    let (_, none) = get(app, &format!("{PRODUCTS_FACETS_PATH}?channel=C99")).await;
+    assert_eq!((&none["earliest"], &none["latest"]), (&Value::Null, &Value::Null));
+    // A page, a sort or a grouping is not a facet parameter.
+    for query in ["limit=5", "offset=1", "cursor=o1", "sort=time", "order=asc", "group=channel"] {
+        let (status, body) = get(app, &format!("{PRODUCTS_FACETS_PATH}?{query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+        assert_eq!(body["error"]["fields"][0]["code"], "image.unknown_parameter", "{query}");
+    }
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_new_parameters_are_validated_with_explicit_types_and_limits() {
+    let station = station();
+    station.fill();
+    let many = (0..21).map(|n| format!("channel=C{n:02}")).collect::<Vec<_>>().join("&");
+    let enough = (0..20).map(|n| format!("channel=C{n:02}")).collect::<Vec<_>>().join("&");
+    let cases: Vec<(String, &str, &str)> = vec![
+        ("group=path".into(), "group", "image.invalid_sort"),
+        ("group=".into(), "group", "image.invalid_sort"),
+        ("group=channel&group=region".into(), "query", "image.repeated_parameter"),
+        ("timeFrom=7:00".into(), "timeFrom", "image.invalid_time"),
+        ("timeFrom=24:00".into(), "timeFrom", "image.invalid_time"),
+        ("timeTo=12:60".into(), "timeTo", "image.invalid_time"),
+        ("timeTo=noon".into(), "timeTo", "image.invalid_time"),
+        ("timeFrom=18:00&timeTo=06:00".into(), "timeTo", "image.invalid_time"),
+        ("timeFrom=08:00&timeFrom=09:00".into(), "query", "image.repeated_parameter"),
+        ("status=complete&status=done".into(), "status", "image.invalid_filter"),
+        (many, "channel", "image.invalid_filter"),
+        ("satellite=ok&satellite=a%00b".into(), "satellite", "image.invalid_filter"),
+    ];
+    for (query, field, code) in cases {
+        for path in [PRODUCTS_PATH, PRODUCTS_FACETS_PATH] {
+            let (status, body) = get(&station.app, &format!("{path}?{query}")).await;
+            if path == PRODUCTS_FACETS_PATH && field == "group" {
+                continue;
+            }
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{path}?{query}");
+            assert_eq!(body["error"]["code"], "image.invalid_query", "{path}?{query}");
+            assert_eq!(body["error"]["fields"][0]["field"], field, "{path}?{query}");
+            assert_eq!(body["error"]["fields"][0]["code"], code, "{path}?{query}");
+        }
+    }
+    let (status, _) = get(&station.app, &format!("{PRODUCTS_PATH}?{enough}")).await;
+    assert_eq!(status, StatusCode::OK, "twenty values are accepted");
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_neighbors_follow_the_filters_the_time_of_day_and_the_grouping() {
+    let station = station();
+    station.fill();
+    let app = &station.app;
+    for query in [
+        "channel=C02&channel=C13&group=channel",
+        "timeFrom=22:20&timeTo=22:50",
+        "group=satellite&sort=channel&order=asc",
+        "group=date&order=asc",
+    ] {
+        let (_, list) = get(app, &format!("{PRODUCTS_PATH}?{query}")).await;
+        let ids: Vec<String> = list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap().to_owned())
+            .collect();
+        for (n, id) in ids.iter().enumerate() {
+            let (status, body) = get(app, &format!("/api/v1/products/{id}/neighbors?{query}")).await;
+            assert_eq!(status, StatusCode::OK, "{query}");
+            assert_eq!(body["position"], n + 1, "{query}");
+            assert_eq!(body["total"], ids.len(), "{query}");
+            let neighbor = |at: Option<usize>| at.and_then(|i| ids.get(i)).map_or(Value::Null, |v| Value::String(v.clone()));
+            assert_eq!(body["previous"], neighbor(n.checked_sub(1)), "{query}");
+            assert_eq!(body["next"], neighbor(Some(n + 1)), "{query}");
+        }
+    }
     station.stop();
 }

@@ -168,7 +168,7 @@
     "page": "Página {page}"
   },
   "gallery": {
-    "intro": "As imagens recebidas pela estação, das mais novas para as mais antigas. Cada miniatura é feita a partir de uma imagem armazenada; nada aqui é exemplo.",
+    "intro": "As imagens recebidas pela estação, das mais novas para as mais antigas, a menos que você as ordene ou agrupe de outra forma. Cada miniatura é feita a partir de uma imagem armazenada; nada aqui é exemplo.",
     "loading": "Carregando imagens",
     "listLabel": "Imagens recebidas",
     "total": "{count} imagens",
@@ -187,6 +187,79 @@
       "incomplete": "Incompleta",
       "in_progress": "Em andamento",
       "unknown": "Estado desconhecido"
+    },
+    "matching": "{count} imagens correspondem aos filtros",
+    "emptyFilteredTitle": "Nenhuma imagem corresponde aos filtros",
+    "emptyFilteredText": "Nenhuma imagem recebida tem todos os valores escolhidos. Remova um filtro ou limpe todos para ver as imagens novamente.",
+    "emptyFilteredAction": "Limpar todos os filtros",
+    "criteria": {
+      "satellite": "Satélite",
+      "channel": "Canal",
+      "region": "Região",
+      "type": "Tipo de produto",
+      "format": "Formato",
+      "status": "Estado da recepção",
+      "date": "Data",
+      "time": "Hora do dia"
+    },
+    "filters": {
+      "label": "Filtros",
+      "show": "Filtros ({count})",
+      "hide": "Ocultar filtros",
+      "options": "{criterion}",
+      "selected": "{count} selecionados",
+      "noValues": "Ainda sem valores",
+      "moreValues": "Somente os {count} valores mais frequentes estão listados.",
+      "unavailable": "Os valores para filtrar não puderam ser carregados. Os filtros escolhidos continuam valendo.",
+      "dateFrom": "Da data (UTC)",
+      "dateTo": "Até a data (UTC)",
+      "dateHelp": "Os dias são em UTC. O último dia é incluído.",
+      "timeFrom": "Da hora do dia (UTC)",
+      "timeTo": "Até a hora do dia (UTC)",
+      "timeHelp": "A hora do dia é em UTC. O último minuto é incluído.",
+      "active": "Filtros ativos",
+      "chip": "{criterion}: {value}",
+      "chipDateFrom": "A partir de {value} UTC",
+      "chipDateTo": "Até {value} UTC",
+      "chipTimeFrom": "A partir de {value} UTC em cada dia",
+      "chipTimeTo": "Até {value} UTC em cada dia",
+      "remove": "Remover o filtro {label}",
+      "clear": "Limpar todos"
+    },
+    "organize": {
+      "label": "Organizar as imagens",
+      "sortBy": "Ordenar por",
+      "order": "Ordem",
+      "groupBy": "Agrupar por",
+      "noGroup": "Sem agrupamento",
+      "newest": "Mais novas primeiro",
+      "oldest": "Mais antigas primeiro",
+      "ascending": "Crescente",
+      "descending": "Decrescente",
+      "sort": {
+        "time": "Data e hora",
+        "satellite": "Satélite",
+        "channel": "Canal",
+        "region": "Região",
+        "type": "Tipo de produto",
+        "format": "Formato",
+        "status": "Estado da recepção"
+      },
+      "group": {
+        "date": "Data (UTC)",
+        "satellite": "Satélite",
+        "channel": "Canal",
+        "region": "Região",
+        "type": "Tipo de produto",
+        "format": "Formato",
+        "status": "Estado da recepção"
+      }
+    },
+    "group": {
+      "heading": "{value}",
+      "count": "{count} imagens",
+      "unknown": "Desconhecido",
+      "more": "Existem mais grupos do que os listados; os cabeçalhos mostrados são os desta página."
     }
   },
   "viewer": {
