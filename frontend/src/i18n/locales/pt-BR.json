@@ -180,6 +180,7 @@
     "reload": "Mostrar as mais novas",
     "noPreview": "Sem pré-visualização",
     "unknown": "desconhecido",
+    "channel": "Canal {channel}",
     "timeFromReception": "hora da recepção",
     "status": {
       "complete": "Completa",

@@ -105,7 +105,7 @@ export function ThumbnailCard({ product, to }: ThumbnailCardProps) {
           <span className="thumb-title">
             {product.satellite ?? unknown}
             <span className="thumb-sep"> · </span>
-            {product.channel ?? unknown}
+            {product.channel === null ? unknown : t('gallery.channel', { channel: product.channel })}
           </span>
           {product.region !== null && <span className="thumb-region">{product.region}</span>}
           <time className="thumb-time" dateTime={product.time}>

@@ -151,7 +151,7 @@ describe('the Image Gallery', () => {
     const cards = within(grid).getAllByRole('listitem');
     expect(cards).toHaveLength(5);
     const first = within(cards[0] as HTMLElement);
-    expect(first.getByText(/goes-19/, { selector: '.thumb-title' })).toHaveTextContent('goes-19 · C05');
+    expect(first.getByText(/goes-19/, { selector: '.thumb-title' })).toHaveTextContent('goes-19 · Channel C05');
     expect(first.getByText('Full Disk')).toBeInTheDocument();
     expect(first.getByText('image-abi')).toBeInTheDocument();
     expect(first.getByText('Complete')).toBeInTheDocument();
@@ -167,7 +167,7 @@ describe('the Image Gallery', () => {
     expect(image).toHaveAttribute('loading', 'lazy');
     // The link is named by its visible text; the image is decorative next to it.
     expect(image).toHaveAttribute('alt', '');
-    expect(link).toHaveAccessibleName(/goes-19.*C05.*Full Disk.*UTC.*image-abi.*Complete/);
+    expect(link).toHaveAccessibleName(/goes-19.*Channel C05.*Full Disk.*UTC.*image-abi.*Complete/);
     expect(screen.getByText('5 images')).toBeInTheDocument();
     // One page: no pager.
     expect(screen.queryByRole('navigation', { name: 'Pagination' })).not.toBeInTheDocument();
