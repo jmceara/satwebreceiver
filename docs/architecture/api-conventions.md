@@ -215,6 +215,9 @@ that were detected and removed; `Latest`, snapshot on subscription; data in [swr
 `sdr.status` (task 159): the status of every owned SDR device (`statusChanged`), at most once per interface update
 interval; `Latest`, snapshot on subscription; data in [swr-api.md](../modules/swr-api.md#sdr-device-control).
 
+`products.indexed` (task 088): `indexed`, `updated`, `removed` and `reindexed` notices of the image index; `DropOldest`, bounded
+per client, no snapshot; data in [swr-api.md](../modules/swr-api.md#products).
+
 #### `system.status`
 
 `system.status` (task 025): system state and uptime from the same source as

@@ -22,6 +22,7 @@ use crate::recordings;
 use crate::response::ApiFailure;
 use crate::satellites;
 use crate::sdr;
+use crate::products;
 use crate::storage;
 use crate::system::{self, ApiContext};
 use crate::ws;
@@ -96,6 +97,17 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         )
         .route(recordings::RECORDING_STOP_PATH, post(recordings::stop))
         .route(storage::STORAGE_STATUS_PATH, get(storage::status))
+        .route(products::PRODUCTS_PATH, get(products::list))
+        .route(products::PRODUCTS_STATUS_PATH, get(products::status))
+        .route(
+            products::PRODUCTS_REINDEX_PATH,
+            get(products::reindex_progress).post(products::reindex_start),
+        )
+        .route(
+            products::PRODUCTS_REINDEX_CANCEL_PATH,
+            post(products::reindex_cancel),
+        )
+        .route(products::PRODUCT_PATH, get(products::detail))
         .route(ws::WS_PATH, get(ws::upgrade))
         .merge(extra)
         .fallback(fallback)

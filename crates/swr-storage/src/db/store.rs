@@ -658,6 +658,18 @@ impl Database {
         answer.recv_blocking().map_err(|_| DbError::Unavailable)?
     }
 
+    /// Runs `work` on a reader thread and waits for its result, for a dedicated thread (the image
+    /// index, task 088). Never call it from a runtime worker.
+    pub(crate) fn read_blocking<T, F>(&self, work: F) -> Result<T, DbError>
+    where
+        F: FnOnce(&mut dyn Session) -> Result<T, DbError> + Send + 'static,
+        T: Send + 'static,
+    {
+        let (job, answer) = Self::job(work);
+        self.submit(false, job)?;
+        answer.recv_blocking().map_err(|_| DbError::Unavailable)?
+    }
+
     /// Runs `work` on a reader thread (see [`Database::write`]).
     pub(crate) async fn read<T, F>(&self, work: F) -> Result<T, DbError>
     where

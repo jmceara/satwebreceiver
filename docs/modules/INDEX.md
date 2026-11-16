@@ -10,7 +10,8 @@ The document of a module is created by the task that implements it and listed he
 | [app.md](app.md) | Composition root: startup and shutdown sequence, arguments, signals, exit codes | Changing how the process starts or stops |
 | [swr-core.md](swr-core.md) | Layer 0 crate: shared types, errors, event bus, platform and profile, sample blocks and block pool | Adding anything shared by several crates |
 | [swr-config.md](swr-config.md) | Configuration Manager: schema of the 14 sections, loading, precedence, migration, snapshots and change event, field descriptors, errors | Reading or extending the configuration |
-| [swr-storage.md](swr-storage.md) | Storage Manager: the minimal product store (directory layout, atomic writes, no overwrite, failure and shutdown rules); database, index and retention not implemented | Storing products or working on this crate |
+| [swr-storage.md](swr-storage.md) | Storage Manager: the minimal product store (directory layout, atomic writes, no overwrite, failure and shutdown rules); database store; the product index repository; retention not implemented | Storing products or working on this crate |
+| [swr-image.md](swr-image.md) | Image Manager: the product index (schema, extraction, indexing on arrival and removal, re-indexing, query contract, events) | Working on the image index or anything that lists products |
 | [swr-logging.md](swr-logging.md) | Logging: categories, levels, outputs, rotation, recent-entries buffer, what may be logged | Logging from any module; working on the Logs module |
 | [swr-monitor.md](swr-monitor.md) | Monitoring: source contract and provenance, sampling service, history, registration point, general information source | Working on or depending on this crate |
 | [swr-satellite.md](swr-satellite.md) | Satellite Manager: profile contract and its data files, built-in loading, overrides, selection rules, first use | Working on satellite profiles or their selection |

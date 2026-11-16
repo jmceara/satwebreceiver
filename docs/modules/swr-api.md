@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048). Not delivered: authentication (116–118, 120), REST security
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088). Not delivered: authentication (116–118, 120), REST security
 hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
 
 ## Server
@@ -480,6 +480,22 @@ The state of the product store (task 087, [swr-storage](swr-storage.md#product-s
 |---|---|
 | `GET /api/v1/storage/status` | `{state, reason, layoutVersion, dataRoot, productsDirectory, space: {freeBytes, minFreeBytes, level}, counters: {stored, storedBytes, duplicates, renamed, notStored, rejected, abandoned, referenced, unreferenced, failedAttempts, orphansRemoved}, queue: {queued, capacity, queuedBytes, maxQueuedBytes, refused}, lastStored}`. `state` is the standard state name (`Running`, `Warning`, `Error`, `Stopped`) with `reason: {code, message}` (`storage.insufficient_space`, `storage.low_space`, `storage.write_failing`, `storage.reference_failing`) or `null`; `space.level` is `unknown`, `ok`, `low` or `exhausted`; `freeBytes` is `null` when the volume cannot be measured; `lastStored` is a UTC time or `null` |
 
+### Products
+
+The index of the stored products (task 088, [swr-image.md](swr-image.md)); `501 api.not_implemented` until the
+composition root injects the index (`ApiContext::with_images`). Products are addressed by their **identifier**
+(32 lowercase hexadecimal characters) only: no request carries a path and no answer shows one. Unknown or repeated
+query parameters are refused with `400 image.invalid_query` and one `fields` entry per problem.
+
+| Endpoint | Meaning |
+|---|---|
+| `GET /api/v1/products` | `{items, total, offset, limit, nextCursor}`. Query: `satellite`, `channel`, `region`, `type`, `format` (plain text, 1 to 128 bytes, equality), `status` (`complete`, `incomplete`, `in_progress`, `unknown`), `media` (`image`, `other`), `from` (inclusive) and `to` (exclusive), RFC 3339 UTC with `Z`; `sort` (`time` default, `satellite`, `channel`, `region`, `type`, `format`, `status`) and `order` (`asc`, `desc`; the time defaults to `desc`, the others to `asc`); `limit` (1 to 200, default 50); `offset` (0 to 10 000 000) or `cursor` (the `nextCursor` of an answer, `o<offset>`), not both. This collection also returns `total` and `offset` because the gallery pages by number. An item: `{id, satellite, channel, region, productType, format, status, media, time, timeFromReception, widthPx, heightPx, bitDepth, reception, sizeBytes, indexedAt}`; a value the product does not carry is `null` |
+| `GET /api/v1/products/{id}` | The item with `checksum`, `checksumAlgorithm` (`sha256`) and `plugin`. `400 image.invalid_identifier`, `404 image.product_not_found` |
+| `GET /api/v1/products/status` | `{state, reason, products, indexed, updated, removed, failed, dropped}`: the standard state of the index and its counters since the start; `products` is the number of rows |
+| `GET /api/v1/products/reindex` | The progress or result of the last re-indexing: `{state, phase, failure, filesSeen, indexed, updated, unchanged, referencesAdded, unparsable, unparsableCount, missing, missingCount, errors, startedAt, finishedAt}`; `state` is `idle` before the first, then `running`, `cancelling`, `finished`, `cancelled`, `failed` |
+| `POST /api/v1/products/reindex` | Starts a re-indexing from the files: `202` with the report; `409 image.reindex_running` |
+| `POST /api/v1/products/reindex/cancel` | `200` with the report; `409 image.reindex_not_running` |
+
 ### `GET /api/v1/system/platform`
 
 Task 153. The platform detected at startup, the selected performance profile with the overrides in
@@ -603,6 +619,7 @@ refused (`api.ws_unknown_channel`). Channel names are a stable contract.
 | `pipelines.state` | The pipeline instances ([Pipelines](#pipelines)) | After each change of an instance and each state transition, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `sdr.devices` | `{"event": "devicesChanged", "detected", "removed", ...}` and the device list ([SDR devices](#sdr-devices)) | After each change of the list, of a device state or of the owning pipeline, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `sdr.status` | `{"event": "statusChanged", "devices": [...]}`: the status of every owned device ([SDR device control](#sdr-device-control)) | After each snapshot of an owned device and each change of a device, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
+| `products.indexed` | `{"event": "indexed" \| "updated" \| "removed" \| "reindexed", "id": "<product id>" \| null}`: a notice that the index changed (task 088); the client reloads what it shows | One per change; a re-indexing sends one `reindexed` at its end | `DropOldest`, bounded per client, no snapshot |
 | `spectrum.frames` | Binary spectrum frames of one device, at the width and rate the client asked for ([Spectrum](#spectrum)) | At most the rate of the device's spectrum (`fftMaxFramesPerSecond` or less), lowered by `maxFps` and by degradation | `Latest` (latest frame wins), no snapshot, binary |
 | `system.status` | `{"state": {"state", "reason", "since"}, "uptimeSeconds"}`: the standard state of the system (the same object as `state` of `GET /api/v1/system/info`) and the uptime, from the same source | On every change of the state (at most one per `interfaceUpdateIntervalMs` of the profile, 250 ms or more, so at most 4 per second) and every 5 s otherwise (`status_interval`) | `Latest`, snapshot on subscription |
 
@@ -730,6 +747,7 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `api.rescan_rate_limited` | `resource_limit_exceeded` | 429 | A device rescan was asked within the shortest interval after the last one (`Retry-After`) |
 | `api.device_owned_by_pipeline` | `conflict` | 409 | A command on an SDR device that a running pipeline instance reads (the message names the pipeline) |
 | `api.field_required` | `invalid_input` | 400 | A request without a field the operation needs (`fields` names them) |
+| `image.*` | various | various | The product resources: [swr-image.md](swr-image.md#errors) |
 | `api.internal_error` | `internal` | 500 | Unexpected failure while serving a request |
 | `api.listen_address_refused` | `invalid_input` | — | Startup: non-loopback address without the opt-in (exit code 3) |
 | `api.ws_handshake_invalid` | `invalid_input` | 400 | The request to `/api/v1/ws` is not a valid WebSocket upgrade |

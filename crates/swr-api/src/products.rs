@@ -1,0 +1,730 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The product resources (task 088): the list of the indexed products with filters, sort and
+//! paging, one product, the state of the index, and the re-indexing command with its progress;
+//! and the `products.indexed` channel the gallery listens to.
+//!
+//! Products are addressed by their identifier only: no request carries a path and no answer
+//! shows one. Every query parameter has an explicit type and limit; an unknown or repeated
+//! parameter is refused.
+
+use std::time::SystemTime;
+
+use axum::extract::{Path, RawQuery, State};
+use axum::http::StatusCode;
+use axum::response::Response;
+use serde::Serialize;
+use swr_core::{ChannelEvent, ErrorClass, FieldError, ShutdownSignal};
+use swr_image::reindex::ReindexReport;
+use swr_image::{ImageIndex, IndexEvent, ReindexRefused};
+use swr_storage::StorageError;
+use swr_storage::db::{Database, DbError};
+use swr_storage::index::{
+    self, IndexEntry, IndexQuery, IndexedProduct, MAX_FILTER_BYTES, MAX_PAGE, Media,
+    ReceptionStatus, SortKey,
+};
+use swr_storage::layout::parse_utc_timestamp;
+
+use crate::error::ApiError;
+use crate::response::{ApiFailure, json_response};
+use crate::system::{ApiContext, format_time};
+use crate::ws::PRODUCTS_CHANNEL;
+
+/// Path of the product list.
+pub const PRODUCTS_PATH: &str = "/api/v1/products";
+/// Path of one product, with its identifier.
+pub const PRODUCT_PATH: &str = "/api/v1/products/{id}";
+/// Path of the state of the index.
+pub const PRODUCTS_STATUS_PATH: &str = "/api/v1/products/status";
+/// Path of the re-indexing: `POST` starts it, `GET` reports its progress.
+pub const PRODUCTS_REINDEX_PATH: &str = "/api/v1/products/reindex";
+/// Path of the cancel of a running re-indexing.
+pub const PRODUCTS_REINDEX_CANCEL_PATH: &str = "/api/v1/products/reindex/cancel";
+
+/// Page size when the request names none.
+const DEFAULT_LIMIT: u32 = 50;
+/// Largest offset a request can ask for.
+const MAX_OFFSET: u64 = 10_000_000;
+/// Length of a product identifier: the first 32 hexadecimal characters of a SHA-256.
+const ID_LENGTH: usize = 32;
+/// Most parameters a query string can have (the known ones are fewer).
+const MAX_PARAMETERS: usize = 32;
+
+/// The image index and its database, for the product resources.
+#[derive(Clone)]
+pub(crate) struct ImageServices {
+    pub(crate) index: ImageIndex,
+    pub(crate) database: Database,
+}
+
+fn services(context: &ApiContext) -> Result<&ImageServices, ApiFailure> {
+    context
+        .images()
+        .ok_or_else(|| ApiFailure::api(ApiError::NotImplemented))
+}
+
+fn invalid(problems: Vec<(&str, &'static str, &str)>) -> ApiFailure {
+    let mut error = swr_core::Error::new(
+        "image",
+        "image.invalid_query",
+        ErrorClass::InvalidInput,
+        "The query is not valid.",
+    );
+    for (field, code, message) in problems {
+        error = error.with_field(FieldError {
+            field: field.to_owned(),
+            code,
+            message: message.to_owned(),
+        });
+    }
+    ApiFailure::from(error)
+}
+
+fn database_failure(error: DbError) -> ApiFailure {
+    ApiFailure::from(swr_core::Error::from(StorageError::Database(error)))
+}
+
+// ---- the query ---------------------------------------------------------------------------------
+
+/// The text of one percent-encoded query component, or `None` when it is not valid UTF-8 or the
+/// escapes are broken.
+fn decode(component: &str) -> Option<String> {
+    let bytes = component.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' => {
+                let hex = component.get(i + 1..i + 3)?;
+                out.push(u8::from_str_radix(hex, 16).ok()?);
+                i += 3;
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            byte => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// The parameters of a query string, each name once.
+fn parameters(raw: Option<&str>) -> Result<Vec<(String, String)>, ApiFailure> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    for pair in raw.unwrap_or_default().split('&').filter(|p| !p.is_empty()) {
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let (Some(name), Some(value)) = (decode(name), decode(value)) else {
+            return Err(invalid(vec![(
+                "query",
+                "image.malformed_query",
+                "The query string is not valid.",
+            )]));
+        };
+        if found.len() >= MAX_PARAMETERS || found.iter().any(|(n, _)| *n == name) {
+            return Err(invalid(vec![(
+                "query",
+                "image.repeated_parameter",
+                "A parameter is repeated or there are too many.",
+            )]));
+        }
+        found.push((name, value));
+    }
+    Ok(found)
+}
+
+/// A text filter: not empty, plain, bounded.
+fn text(value: &str) -> Option<String> {
+    (!value.is_empty() && value.len() <= MAX_FILTER_BYTES && !value.chars().any(char::is_control))
+        .then(|| value.to_owned())
+}
+
+fn time_of(value: &str) -> Option<SystemTime> {
+    // RFC 3339 in UTC, with `Z`, to the second or with a fraction of a second.
+    parse_utc_timestamp(value)
+}
+
+/// The query a request describes.
+#[allow(clippy::too_many_lines, reason = "one arm per documented parameter")]
+pub(crate) fn parse_query(raw: Option<&str>) -> Result<IndexQuery, ApiFailure> {
+    let mut query = IndexQuery {
+        limit: DEFAULT_LIMIT,
+        ..IndexQuery::default()
+    };
+    let mut problems: Vec<(&str, &'static str, &str)> = Vec::new();
+    let mut order = None;
+    let mut offset = None;
+    let mut cursor = None;
+    for (name, value) in parameters(raw)? {
+        let value = value.as_str();
+        match name.as_str() {
+            "satellite" | "channel" | "region" | "type" | "format" => {
+                let Some(filter) = text(value) else {
+                    problems.push((
+                        match name.as_str() {
+                            "satellite" => "satellite",
+                            "channel" => "channel",
+                            "region" => "region",
+                            "type" => "type",
+                            _ => "format",
+                        },
+                        "image.invalid_filter",
+                        "A filter is plain text of 1 to 128 bytes.",
+                    ));
+                    continue;
+                };
+                match name.as_str() {
+                    "satellite" => query.satellite = Some(filter),
+                    "channel" => query.channel = Some(filter),
+                    "region" => query.region = Some(filter),
+                    "type" => query.product_type = Some(filter),
+                    _ => query.format = Some(filter),
+                }
+            }
+            "status" => match ReceptionStatus::from_name(value) {
+                Some(status) => query.status = Some(status),
+                None => problems.push((
+                    "status",
+                    "image.invalid_filter",
+                    "Use complete, incomplete, in_progress or unknown.",
+                )),
+            },
+            "media" => match Media::from_name(value) {
+                Some(media) => query.media = Some(media),
+                None => problems.push(("media", "image.invalid_filter", "Use image or other.")),
+            },
+            "from" => match time_of(value) {
+                Some(time) => query.from = Some(time),
+                None => problems.push((
+                    "from",
+                    "image.invalid_time",
+                    "Use an RFC 3339 time in UTC, such as 2026-11-14T12:00:00Z.",
+                )),
+            },
+            "to" => match time_of(value) {
+                Some(time) => query.to = Some(time),
+                None => problems.push((
+                    "to",
+                    "image.invalid_time",
+                    "Use an RFC 3339 time in UTC, such as 2026-11-14T12:00:00Z.",
+                )),
+            },
+            "sort" => match SortKey::from_name(value) {
+                Some(key) => query.sort = key,
+                None => problems.push((
+                    "sort",
+                    "image.invalid_sort",
+                    "Use time, satellite, channel, region, type, format or status.",
+                )),
+            },
+            "order" => match value {
+                "asc" => order = Some(false),
+                "desc" => order = Some(true),
+                _ => problems.push(("order", "image.invalid_sort", "Use asc or desc.")),
+            },
+            "limit" => match value.parse::<u32>() {
+                Ok(limit) if (1..=MAX_PAGE).contains(&limit) => query.limit = limit,
+                _ => problems.push(("limit", "image.invalid_page", "Use a number from 1 to 200.")),
+            },
+            "offset" => match value.parse::<u64>() {
+                Ok(n) if n <= MAX_OFFSET => offset = Some(n),
+                _ => problems.push(("offset", "image.invalid_page", "Use a whole number.")),
+            },
+            "cursor" => match value
+                .strip_prefix('o')
+                .and_then(|n| n.parse::<u64>().ok())
+                .filter(|n| *n <= MAX_OFFSET)
+            {
+                Some(n) => cursor = Some(n),
+                None => problems.push((
+                    "cursor",
+                    "image.invalid_page",
+                    "Use the nextCursor of a previous answer.",
+                )),
+            },
+            _ => problems.push((
+                "query",
+                "image.unknown_parameter",
+                "A parameter of the query is not known.",
+            )),
+        }
+    }
+    if offset.is_some() && cursor.is_some() {
+        problems.push(("cursor", "image.invalid_page", "Use offset or cursor, not both."));
+    }
+    if let (Some(from), Some(to)) = (query.from, query.to)
+        && from >= to
+    {
+        problems.push(("to", "image.invalid_time", "to must be after from."));
+    }
+    if !problems.is_empty() {
+        return Err(invalid(problems));
+    }
+    query.offset = offset.or(cursor).unwrap_or(0);
+    // The newest first for the time; the other criteria in their natural order.
+    query.descending = order.unwrap_or(query.sort == SortKey::Time);
+    Ok(query)
+}
+
+// ---- the bodies --------------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProductBody {
+    id: String,
+    satellite: Option<String>,
+    channel: Option<String>,
+    region: Option<String>,
+    product_type: String,
+    format: Option<String>,
+    status: &'static str,
+    media: &'static str,
+    /// UTC; the time of the product, or of its reception when it carries none.
+    time: String,
+    time_from_reception: bool,
+    width_px: Option<u32>,
+    height_px: Option<u32>,
+    bit_depth: Option<u32>,
+    reception: Option<String>,
+    size_bytes: u64,
+    indexed_at: String,
+}
+
+impl From<&IndexedProduct> for ProductBody {
+    fn from(product: &IndexedProduct) -> Self {
+        let e: &IndexEntry = &product.entry;
+        Self {
+            id: e.id.clone(),
+            satellite: e.satellite.clone(),
+            channel: e.channel.clone(),
+            region: e.region.clone(),
+            product_type: e.product_type.clone(),
+            format: e.format.clone(),
+            status: e.status.name(),
+            media: e.media.name(),
+            time: format_time(e.product_time),
+            time_from_reception: e.time_from_reception,
+            width_px: e.width,
+            height_px: e.height,
+            bit_depth: e.bit_depth,
+            reception: e.reception.clone(),
+            size_bytes: product.size,
+            indexed_at: format_time(e.indexed_at),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DetailBody {
+    #[serde(flatten)]
+    product: ProductBody,
+    checksum: String,
+    checksum_algorithm: &'static str,
+    plugin: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ListBody {
+    items: Vec<ProductBody>,
+    total: u64,
+    offset: u64,
+    limit: u32,
+    next_cursor: Option<String>,
+}
+
+/// `GET /api/v1/products`.
+pub(crate) async fn list(
+    State(context): State<ApiContext>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, ApiFailure> {
+    let services = services(&context)?;
+    let query = parse_query(raw.as_deref())?;
+    let page = index::list(&services.database, &query)
+        .await
+        .map_err(database_failure)?;
+    let next = query.offset + u64::try_from(page.items.len()).unwrap_or(0);
+    Ok(json_response(
+        StatusCode::OK,
+        &ListBody {
+            items: page.items.iter().map(ProductBody::from).collect(),
+            total: page.total,
+            offset: query.offset,
+            limit: query.limit,
+            next_cursor: (next < page.total && !page.items.is_empty()).then(|| format!("o{next}")),
+        },
+    ))
+}
+
+/// Whether `id` has the shape of a product identifier.
+pub(crate) fn is_valid_id(id: &str) -> bool {
+    id.len() == ID_LENGTH && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// The product with this identifier, for a handler.
+pub(crate) async fn find(
+    context: &ApiContext,
+    id: &str,
+) -> Result<IndexedProduct, ApiFailure> {
+    let services = services(context)?;
+    if !is_valid_id(id) {
+        return Err(ApiFailure::from(swr_core::Error::new(
+            "image",
+            "image.invalid_identifier",
+            ErrorClass::InvalidInput,
+            "The product identifier is not valid.",
+        )));
+    }
+    index::get(&services.database, id)
+        .await
+        .map_err(database_failure)?
+        .ok_or_else(|| {
+            ApiFailure::from(swr_core::Error::new(
+                "image",
+                "image.product_not_found",
+                ErrorClass::NotFound,
+                "There is no product with this identifier.",
+            ))
+        })
+}
+
+/// `GET /api/v1/products/{id}`.
+pub(crate) async fn detail(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiFailure> {
+    let product = find(&context, &id).await?;
+    Ok(json_response(
+        StatusCode::OK,
+        &DetailBody {
+            product: ProductBody::from(&product),
+            checksum: product.checksum.clone(),
+            checksum_algorithm: swr_storage::files::CHECKSUM_ALGORITHM,
+            plugin: product.plugin.clone(),
+        },
+    ))
+}
+
+// ---- the state of the index and the re-indexing ------------------------------------------------
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReasonBody {
+    code: String,
+    message: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StatusBody {
+    state: &'static str,
+    reason: Option<ReasonBody>,
+    products: Option<u64>,
+    indexed: u64,
+    updated: u64,
+    removed: u64,
+    failed: u64,
+    dropped: u64,
+}
+
+/// `GET /api/v1/products/status`.
+pub(crate) async fn status(State(context): State<ApiContext>) -> Result<Response, ApiFailure> {
+    let services = services(&context)?;
+    let state = services.index.state();
+    let counted = services.index.status();
+    let products = index::count(&services.database).await.ok();
+    Ok(json_response(
+        StatusCode::OK,
+        &StatusBody {
+            state: state.name(),
+            reason: state.reason().map(|r| ReasonBody {
+                code: r.code().to_owned(),
+                message: r.message().to_owned(),
+            }),
+            products,
+            indexed: counted.indexed,
+            updated: counted.updated,
+            removed: counted.removed,
+            failed: counted.failed,
+            dropped: counted.dropped,
+        },
+    ))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReindexBody {
+    state: &'static str,
+    phase: &'static str,
+    failure: Option<&'static str>,
+    files_seen: u64,
+    indexed: u64,
+    updated: u64,
+    unchanged: u64,
+    references_added: u64,
+    unparsable: Vec<String>,
+    unparsable_count: u64,
+    missing: Vec<String>,
+    missing_count: u64,
+    errors: u64,
+    started_at: Option<String>,
+    finished_at: Option<String>,
+}
+
+impl ReindexBody {
+    fn idle() -> Self {
+        Self {
+            state: "idle",
+            phase: "done",
+            failure: None,
+            files_seen: 0,
+            indexed: 0,
+            updated: 0,
+            unchanged: 0,
+            references_added: 0,
+            unparsable: Vec::new(),
+            unparsable_count: 0,
+            missing: Vec::new(),
+            missing_count: 0,
+            errors: 0,
+            started_at: None,
+            finished_at: None,
+        }
+    }
+}
+
+impl From<ReindexReport> for ReindexBody {
+    fn from(report: ReindexReport) -> Self {
+        Self {
+            state: report.state.name(),
+            phase: report.phase.name(),
+            failure: report.failure,
+            files_seen: report.files_seen,
+            indexed: report.indexed,
+            updated: report.updated,
+            unchanged: report.unchanged,
+            references_added: report.references_added,
+            unparsable: report.unparsable,
+            unparsable_count: report.unparsable_count,
+            missing: report.missing,
+            missing_count: report.missing_count,
+            errors: report.errors,
+            started_at: Some(format_time(report.started_at)),
+            finished_at: report.finished_at.map(format_time),
+        }
+    }
+}
+
+fn reindex_body(index: &ImageIndex) -> ReindexBody {
+    index
+        .reindex_report()
+        .map_or_else(ReindexBody::idle, ReindexBody::from)
+}
+
+/// `GET /api/v1/products/reindex`: the progress or the result of the last re-indexing.
+pub(crate) async fn reindex_progress(
+    State(context): State<ApiContext>,
+) -> Result<Response, ApiFailure> {
+    let services = services(&context)?;
+    Ok(json_response(StatusCode::OK, &reindex_body(&services.index)))
+}
+
+/// `POST /api/v1/products/reindex`: starts a re-indexing from the files; `202` while it runs.
+pub(crate) async fn reindex_start(
+    State(context): State<ApiContext>,
+) -> Result<Response, ApiFailure> {
+    let services = services(&context)?;
+    match services.index.reindex() {
+        Ok(()) => Ok(json_response(
+            StatusCode::ACCEPTED,
+            &reindex_body(&services.index),
+        )),
+        Err(ReindexRefused::Running) => Err(ApiFailure::from(swr_core::Error::new(
+            "image",
+            "image.reindex_running",
+            ErrorClass::Conflict,
+            "A re-indexing is already running.",
+        ))),
+        Err(ReindexRefused::Unavailable) => Err(ApiFailure::from(swr_core::Error::new(
+            "image",
+            "image.index_unavailable",
+            ErrorClass::TemporarilyUnavailable,
+            "The image index is not available.",
+        ))),
+    }
+}
+
+/// `POST /api/v1/products/reindex/cancel`.
+pub(crate) async fn reindex_cancel(
+    State(context): State<ApiContext>,
+) -> Result<Response, ApiFailure> {
+    let services = services(&context)?;
+    if services.index.cancel_reindex() {
+        Ok(json_response(StatusCode::OK, &reindex_body(&services.index)))
+    } else {
+        Err(ApiFailure::from(swr_core::Error::new(
+            "image",
+            "image.reindex_not_running",
+            ErrorClass::Conflict,
+            "No re-indexing is running.",
+        )))
+    }
+}
+
+// ---- the channel -------------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EventBody<'a> {
+    event: &'static str,
+    id: Option<&'a str>,
+}
+
+/// Publishes `products.indexed` until `shutdown` triggers: `indexed`, `updated` and `removed` with
+/// the product identifier, and `reindexed` when a re-indexing ends. The channel is lossy and
+/// bounded per client (`DropOldest`): the gallery only needs to know that something changed.
+pub(crate) async fn publish(context: ApiContext, shutdown: ShutdownSignal) {
+    let Some(services) = context.images().cloned() else {
+        return;
+    };
+    let events = services.index.events().subscribe(64);
+    loop {
+        tokio::select! {
+            biased;
+            () = shutdown.wait() => return,
+            delivery = events.recv() => {
+                let Some(delivery) = delivery else { return };
+                let body = match &delivery.event {
+                    IndexEvent::Indexed { id } => EventBody { event: "indexed", id: Some(id) },
+                    IndexEvent::Updated { id } => EventBody { event: "updated", id: Some(id) },
+                    IndexEvent::Removed { id } => EventBody { event: "removed", id: Some(id) },
+                    IndexEvent::ReindexFinished { .. } => EventBody { event: "reindexed", id: None },
+                    _ => continue,
+                };
+                if let Ok(data) = serde_json::to_string(&body) {
+                    context.event_bus().publish(ChannelEvent::new(
+                        PRODUCTS_CHANNEL,
+                        SystemTime::now(),
+                        data,
+                    ));
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use swr_core::{
+        BuildInfo, BuildKind, EventBus, OsFamily, Platform, PlatformDescription, PlatformInfo,
+        ProfileOverrides, ShutdownSignal, StandardState, ThreadManager,
+    };
+    use swr_storage::ProductRemoved;
+    use swr_storage::db::DatabaseOptions;
+
+    use super::*;
+    use crate::access::AccessPolicy;
+    use crate::assets::{Asset, AssetSource};
+    use crate::system::SystemStatus;
+
+    struct NoAssets;
+
+    impl AssetSource for NoAssets {
+        fn get(&self, _name: &str) -> Option<Asset> {
+            None
+        }
+    }
+
+    #[test]
+    fn a_query_without_parameters_is_the_newest_first_page_of_fifty() {
+        let query = parse_query(None).unwrap_or_else(|_| panic!("valid"));
+        assert_eq!(query, IndexQuery { limit: 50, ..IndexQuery::default() });
+        assert!(query.descending && query.sort == SortKey::Time);
+        let by_channel = parse_query(Some("sort=channel")).unwrap_or_else(|_| panic!("valid"));
+        assert!(!by_channel.descending, "the other criteria start from the smallest");
+    }
+
+    #[test]
+    fn identifiers_are_32_lowercase_hexadecimal_characters() {
+        assert!(is_valid_id(&"0a".repeat(16)));
+        assert!(!is_valid_id(&"0A".repeat(16)));
+        assert!(!is_valid_id(&"0".repeat(31)));
+        assert!(!is_valid_id("../../etc/passwd"));
+    }
+
+    /// The channel carries a notice for each change of the index, and none for the failures.
+    #[tokio::test]
+    async fn the_channel_publishes_a_notice_for_each_change_of_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let threads = ThreadManager::new();
+        let database = Database::open_config(
+            &swr_config::Database::default(),
+            dir.path(),
+            DatabaseOptions::default(),
+            &threads,
+            EventBus::new(),
+        );
+        let root = dir.path().to_path_buf();
+        let index = ImageIndex::start(
+            database.clone(),
+            Arc::new(move |_| root.clone()),
+            &EventBus::new(),
+            &EventBus::<ProductRemoved>::new(),
+            8,
+            &threads,
+        )
+        .unwrap();
+        let bus = EventBus::new();
+        let context = ApiContext::new(
+            BuildInfo::new("0.1.0", 1, "abc1234", BuildKind::Local, None),
+            Platform::from_description(
+                PlatformDescription::from_identification(
+                    PlatformInfo::new(None, None, "x86_64", None),
+                    OsFamily::Linux,
+                ),
+                &ProfileOverrides::new(),
+            ),
+            SystemStatus::new(StandardState::Running, UNIX_EPOCH),
+            UNIX_EPOCH,
+            Arc::new(NoAssets),
+            AccessPolicy::loopback(),
+            bus.clone(),
+        )
+        .with_images(index.clone(), database.clone());
+        let notices = bus.subscribe(16);
+        let shutdown = ShutdownSignal::new();
+        let task = tokio::spawn(publish(context, shutdown.clone()));
+        let events = index.events();
+        // The task subscribes when it first runs.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let id = "ab".repeat(16);
+        events.publish(IndexEvent::Indexed { id: id.clone() });
+        events.publish(IndexEvent::Failed { id: None, code: "storage.database_busy" });
+        events.publish(IndexEvent::Removed { id: id.clone() });
+        events.publish(IndexEvent::ReindexFinished { cancelled: false });
+        let mut seen = Vec::new();
+        while seen.len() < 3 {
+            let delivery = tokio::time::timeout(Duration::from_secs(5), notices.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(delivery.event.channel(), PRODUCTS_CHANNEL);
+            seen.push(delivery.event.data().to_owned());
+        }
+        assert_eq!(seen[0], format!(r#"{{"event":"indexed","id":"{id}"}}"#));
+        assert_eq!(seen[1], format!(r#"{{"event":"removed","id":"{id}"}}"#));
+        assert_eq!(seen[2], r#"{"event":"reindexed","id":null}"#);
+        shutdown.trigger();
+        task.await.unwrap();
+        assert!(index.shutdown());
+        let _ = database.shutdown(Duration::from_secs(5));
+        let _ = threads.shutdown(Duration::from_secs(5));
+    }
+}

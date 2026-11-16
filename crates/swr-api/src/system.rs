@@ -148,6 +148,7 @@ struct Inner {
     pipelines: Option<swr_pipeline::InstanceManager>,
     sdr: Option<SdrServices>,
     storage: Option<crate::storage::StorageServices>,
+    images: Option<crate::products::ImageServices>,
     constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
 }
 
@@ -193,6 +194,7 @@ impl ApiContext {
                 pipelines: None,
                 sdr: None,
                 storage: None,
+                images: None,
                 constellation: None,
             }),
         }
@@ -349,6 +351,23 @@ impl ApiContext {
         self.rebuild(|inner| {
             inner.storage = Some(crate::storage::StorageServices { store, data_dir });
         })
+    }
+
+    /// The same with the image index (task 088): the product resources and the `products.indexed`
+    /// channel. Without it they answer `api.not_implemented`. `database` serves the queries.
+    #[must_use]
+    pub fn with_images(
+        self,
+        index: swr_image::ImageIndex,
+        database: swr_storage::db::Database,
+    ) -> Self {
+        self.rebuild(|inner| {
+            inner.images = Some(crate::products::ImageServices { index, database });
+        })
+    }
+
+    pub(crate) fn images(&self) -> Option<&crate::products::ImageServices> {
+        self.inner.images.as_ref()
     }
 
     pub(crate) fn storage(&self) -> Option<&crate::storage::StorageServices> {

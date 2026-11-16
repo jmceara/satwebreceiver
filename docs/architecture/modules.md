@@ -19,7 +19,7 @@ Crate names are confirmed. Each module crate lives in `crates/<crate>`; the bina
 | 7 | Pipeline Engine | `swr-pipeline` | 3 | Assembly, execution, states and metrics of pipelines, independent of protocol | core, dsp, plugin |
 | 8 | Decoder Engine | `swr-decoder` | 3 | Frame synchronization, error correction, packets, LRIT/HRIT reconstruction | core, dsp |
 | 9 | Image Processing Engine | `swr-image-proc` | 3 | Enhancement and composition operations; always produces derived versions | core |
-| 10 | Image Manager | `swr-image` | 3 | Index, organization and querying of images and products | core, storage, image-proc |
+| 10 | Image Manager | `swr-image` | 3 | Index, organization and querying of images and products | core, storage, image-proc (not yet implemented: `swr-config` in tests only) |
 | 11 | Storage Manager | `swr-storage` | 1 | File layout, database (SQLite by default, ADR-024), retention, safe writing | core, config |
 | 12 | Configuration Manager | `swr-config` | 1 | `satwebreceiver.json`: schema, validation, migration, atomic write, backup | core |
 | 13 | Web API | `swr-api` | 4 | REST and WebSocket; serves the frontend | layers 0–3, auth |

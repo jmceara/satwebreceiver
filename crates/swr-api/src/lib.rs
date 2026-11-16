@@ -20,6 +20,7 @@ mod monitor;
 mod pipelines;
 mod platform;
 mod plugins;
+mod products;
 mod recordings;
 mod response;
 mod router;
@@ -53,6 +54,10 @@ pub use pipelines::{
 };
 pub use platform::PlatformBody;
 pub use plugins::{PLUGIN_PATH, PLUGINS_PATH};
+pub use products::{
+    PRODUCT_PATH, PRODUCTS_PATH, PRODUCTS_REINDEX_CANCEL_PATH, PRODUCTS_REINDEX_PATH,
+    PRODUCTS_STATUS_PATH,
+};
 pub use recordings::{RECORDING_STOP_PATH, RECORDINGS_PATH};
 pub use response::{ApiFailure, RequestId};
 pub use router::{
@@ -75,7 +80,7 @@ pub use ws::{
     CONSTELLATION_MAX_MESSAGE_BYTES, CONSTELLATION_MAX_POINTS, ChannelRegistry, ChannelSpec,
     ClientMessage, ConstellationFrame, ConstellationSource, DEFAULT_WIDTH, DecodedSpectrum,
     DropPolicy, FLAG_DISCONTINUITY, FLAG_QUALITY, FieldProblem, FrameError, Hub, MAX_ID_CHARS,
-    MAX_WIDTH, MIN_WIDTH, MONITOR_CHANNEL, PIPELINES_CHANNEL, Rejected, SDR_DEVICES_CHANNEL,
+    MAX_WIDTH, MIN_WIDTH, MONITOR_CHANNEL, PIPELINES_CHANNEL, PRODUCTS_CHANNEL, Rejected, SDR_DEVICES_CHANNEL,
     SDR_STATUS_CHANNEL, SPECTRUM_CHANNEL, SPECTRUM_FRAME_KIND, SPECTRUM_HEADER_LEN,
     SPECTRUM_HEADER_LEN_1, SPECTRUM_HEADER_LEN_2, SYSTEM_STATUS_CHANNEL, SpectrumParams,
     SpectrumStats, WS_ERROR_CODES, WS_PATH, WsError, WsStats, decode_message, encode_constellation,

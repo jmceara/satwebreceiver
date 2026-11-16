@@ -229,6 +229,42 @@ pub async fn find(
         .await
 }
 
+/// The reference of the file at `path` in `area`, for a dedicated thread (the image index, task
+/// 088). Never call it from a runtime worker.
+///
+/// # Errors
+///
+/// The database error.
+pub fn find_blocking(
+    database: &Database,
+    area: Area,
+    path: &str,
+) -> Result<Option<FileReference>, DbError> {
+    let path = path.to_owned();
+    database.read_blocking(move |session| {
+        let rows = query(
+            session,
+            &format!(
+                "SELECT {} FROM stored_files WHERE area = ? AND path = ?",
+                COLUMNS.join(", ")
+            ),
+            &[DbValue::text(area.name()), DbValue::text(path)],
+        )?;
+        Ok(rows
+            .rows
+            .first()
+            .and_then(|row| FileReference::from_row(row)))
+    })
+}
+
+/// A product the retention removed (task 171): the image index deletes its row. Published by the
+/// retention when it exists; nothing in this version removes a product.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProductRemoved {
+    /// The identifier of the reference of the removed file.
+    pub id: String,
+}
+
 /// How many files the database references.
 ///
 /// # Errors

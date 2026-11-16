@@ -671,7 +671,7 @@ fn services(
     let mut services: Vec<Box<dyn Service>> = vec![
         // First, so that it stops last, after every service that may record in it.
         Box::new(crate::database::DatabaseService::new(
-            database,
+            database.clone(),
             database_events,
         )),
         Box::new(storage_log),
@@ -684,8 +684,18 @@ fn services(
     let storage = products
         .clone()
         .map(|store| (store, paths.data_dir.clone()));
+    // The image index (task 088) reads the database and the files of the store: it stops before
+    // the store and the database do.
+    let mut images = None;
     if let Some(store) = products {
+        images = crate::images::start(&database, &store, paths.data_dir.clone(), &product_threads);
         services.push(Box::new(crate::products::ProductService::new(store)));
+    }
+    let image_resources = images
+        .as_ref()
+        .map(|service| (service.index(), database.clone()));
+    if let Some(service) = images {
+        services.push(Box::new(service));
     }
     services.extend([
         Box::new(crate::pipelines::PipelineService::new(pipelines)) as Box<dyn Service>,
@@ -709,6 +719,7 @@ fn services(
                 devices: connections,
                 constellation,
                 storage,
+                images: image_resources,
             },
         ),
     ]);
@@ -837,6 +848,8 @@ fn product_store(
 
 /// The services of the reception side the Web API reads.
 struct ApiResources {
+    /// The image index and the database its queries read (task 088).
+    images: Option<(swr_image::ImageIndex, swr_storage::db::Database)>,
     /// The IQ recordings (task 064).
     recordings: swr_dsp::recording::Recordings,
     /// The spectrum service (task 048).
@@ -991,6 +1004,10 @@ fn api_server(
     .with_constellation(resources.constellation);
     let context = match resources.storage {
         Some((store, data_dir)) => context.with_storage(store, data_dir),
+        None => context,
+    };
+    let context = match resources.images {
+        Some((index, database)) => context.with_images(index, database),
         None => context,
     };
     Box::new(ApiServer::new(plan, context))

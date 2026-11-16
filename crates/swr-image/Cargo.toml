@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "swr-image"
+description = "SatWebReceiver Image Manager (layer 3)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+swr-core.workspace = true
+swr-storage.workspace = true
+
+[dev-dependencies]
+swr-config.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+
+[lints]
+workspace = true

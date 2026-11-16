@@ -25,6 +25,7 @@ swr-monitor.workspace = true
 swr-satellite.workspace = true
 swr-sdr-hal.workspace = true
 swr-storage.workspace = true
+swr-image.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 

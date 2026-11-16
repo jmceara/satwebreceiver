@@ -21,6 +21,7 @@ tokio.workspace = true
 swr-core.workspace = true
 swr-config.workspace = true
 swr-storage.workspace = true
+swr-image.workspace = true
 swr-logging.workspace = true
 swr-monitor.workspace = true
 swr-satellite.workspace = true

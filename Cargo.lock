@@ -891,6 +891,7 @@ dependencies = [
  "swr-decoder",
  "swr-device",
  "swr-dsp",
+ "swr-image",
  "swr-logging",
  "swr-monitor",
  "swr-pipeline",
@@ -1047,6 +1048,7 @@ dependencies = [
  "swr-core",
  "swr-device",
  "swr-dsp",
+ "swr-image",
  "swr-logging",
  "swr-monitor",
  "swr-pipeline",
@@ -1127,6 +1129,17 @@ dependencies = [
  "swr-core",
  "thiserror",
  "time",
+]
+
+[[package]]
+name = "swr-image"
+version = "0.1.0"
+dependencies = [
+ "swr-config",
+ "swr-core",
+ "swr-storage",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

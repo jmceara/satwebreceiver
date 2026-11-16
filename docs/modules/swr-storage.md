@@ -21,8 +21,8 @@ The database (whatever its engine) and the file layout on disk.
 products and their metadata records into the versioned file layout, behind a disk-space guard and with one database
 reference per file; the **database store** (task 154, [ADR-024](../architecture/decisions/ADR-024-database-backends.md)):
 contract, SQLite backend, migrations, integrity, snapshots and the database threads; and the **stored-file table**
-(migration 2, task 087). The image index, retention and storage limits beyond the free-space guard are not
-implemented (tasks 088, 171): nothing here deletes or indexes. Operator view: [storage.md](../operations/storage.md).
+(migration 2, task 087). The product index repository is delivered (task 088, [Product index](#product-index)); retention and storage limits beyond the free-space guard are not
+implemented (task 171): nothing here deletes a file. Operator view: [storage.md](../operations/storage.md).
 
 ## Layout
 
@@ -108,7 +108,7 @@ transaction on the database writer thread, waiting for the answer from the dedic
 tried again three times); `find` and `count` read. **The row is written after the file is complete and renamed**; a
 failure of the database never stops the store: the file stays, `unreferenced` counts it, `StoreEvent::ReferenceFailing`
 is published once and the state is `Warning` `storage.reference_failing` until a reference succeeds again
-(`ReferenceRecovered`). Re-indexing (task 088) adds the rows of files that have none.
+(`ReferenceRecovered`). Re-indexing (task 088, [swr-image.md](swr-image.md#re-indexing)) adds the rows of files that have none.
 
 `ProductStore::stored_events()` is an `EventBus<ProductStored>` (`swr-core` bus): one event per product stored
 (`file: FileReference`, `id`, `referenced`), never for a duplicate. The image index and the reception history (tasks 088
@@ -135,6 +135,15 @@ fields (`product_time`, `reception`) and the rejection `UnsafeName` / code `stor
 (names are sanitized instead of refused); the layout of task 168 (`<plugin>/<satellite>/<date>/<type>`) is replaced by
 the one above. Files already written under the previous layout stay where they are: nothing in this module moves
 files, and they have no reference (the operator can move them).
+
+## Product index
+
+`src/index.rs`, table `product_index` (migration 3, `0003_product_index.sql`; PostgreSQL and MariaDB scripts come with tasks 235 and 236 and
+must pass the same repository tests). The schema is documented in [swr-image.md](swr-image.md#index-schema-stable-contract). Operations
+(portable data model only): `upsert_blocking` (insert or update; the same attributes write nothing), `set_status_blocking`, `remove_blocking`
+(the row), `forget_blocking` (row and reference, for a file that no longer exists), `references_after_blocking` (the walk of re-indexing), and the
+reads `get`, `count` and `list(IndexQuery)` with a total order, at most `MAX_PAGE` (200) rows. `ProductRemoved` (`files.rs`) is the event the
+retention of task 171 will publish. The `*_blocking` operations are for dedicated threads, never a runtime worker.
 
 ## Database
 
@@ -182,9 +191,9 @@ another; a test also compares the files on disk with the registry. Each migratio
 with its row in `schema_migrations` (version, name, SHA-256 of the script with `\r\n` read as `\n`, time,
 application version). Forward only; a released migration is never edited (`storage.database_migration_altered`).
 Migration 1 (`baseline`) creates `schema_migrations` and `store_info` (creation and last opening time and
-version, and `in_use`, set while a process has the store open). Migration 2 (`stored_files`, task 087) creates the
+version, and `in_use`, set while a process has the store open). Migration 3 (`product_index`, task 088) creates the product index. Migration 2 (`stored_files`, task 087) creates the
 table of file references ([Database reference](#database-reference-and-the-product-stored-event)). Every other table comes with its
-consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001`, `v0002`)
+consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001`, `v0002`, `v0003`)
 (written once by the ignored test `write_the_fixture_of_the_current_version`).
 
 ### Opening

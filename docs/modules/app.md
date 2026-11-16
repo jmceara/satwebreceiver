@@ -80,6 +80,14 @@ Task 168. What the composition root injects into the pipeline instances
   service calls it at each poll while an instance waits for its source, so a reception saved from the interface
   starts without a restart.
 
+### Image index
+
+`crates/app/src/images.rs` (task 088): `start` runs the `swr-image` index over the database and the product store, after the store and
+before its service in the list, so it stops before the store and the database it reads. The products directory is read from the store each
+time (it can change); the derived and cache areas are under the data root. Its events are logged in the `Image` category (failures,
+dropped notices and the start and end of a re-indexing; one line per product is not written). The Web API gets the index and the database
+(`with_images`). Without a product store there is no index and the product resources answer `not implemented`.
+
 ### Product output
 
 `crates/app/src/products.rs`. The product sink of an instance (`StoreSink`, one per build, from

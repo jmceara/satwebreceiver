@@ -8,6 +8,7 @@ mod database;
 mod datadir;
 mod exit;
 mod goes_hrit;
+mod images;
 mod instances;
 mod lifecycle;
 mod modules;

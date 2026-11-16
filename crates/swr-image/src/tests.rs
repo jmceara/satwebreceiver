@@ -1,0 +1,615 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The image index (task 088): indexing on arrival from the real product store, the query
+//! contract, removal, status transitions and the re-indexing from the files (rebuild, unparsable
+//! and missing files, idempotence, cancellation, originals untouched).
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant, UNIX_EPOCH};
+
+use swr_core::{EventBus, StandardState, Subscription, ThreadManager};
+use swr_storage::db::{Database, DatabaseOptions};
+use swr_storage::files::{self, FileReference};
+use swr_storage::index::{
+    self, IndexEntry, IndexQuery, IndexedProduct, Media, ReceptionStatus, SortKey, Upsert,
+};
+use swr_storage::{Area, ProductRemoved, ProductStore, StoreOptions, StoredProduct};
+
+use crate::reindex::ReindexState;
+use crate::{ImageIndex, IndexEvent};
+
+/// 2023-11-14T22:13:20Z.
+const BASE_TIME: u64 = 1_700_000_000;
+const PATIENCE: Duration = Duration::from_secs(30);
+
+struct Station {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+    threads: ThreadManager,
+    database: Database,
+    store: ProductStore,
+    removed: EventBus<ProductRemoved>,
+    index: ImageIndex,
+    events: Subscription<IndexEvent>,
+}
+
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+}
+
+fn wait(what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + PATIENCE;
+    while !done() {
+        assert!(Instant::now() < deadline, "timed out: {what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn station() -> Station {
+    let dir = tempfile::tempdir().unwrap();
+    let threads = ThreadManager::new();
+    let database = Database::open_config(
+        &swr_config::Database::default(),
+        dir.path(),
+        DatabaseOptions::default(),
+        &threads,
+        EventBus::new(),
+    );
+    assert_eq!(database.state(), StandardState::Running);
+    let root = dir.path().join("products");
+    let options = StoreOptions {
+        database: Some(database.clone()),
+        ..StoreOptions::new(64)
+    };
+    let store = ProductStore::start_at(root.clone(), options, &threads).unwrap();
+    let removed = EventBus::new();
+    let directory = root.clone();
+    let index = ImageIndex::start(
+        database.clone(),
+        Arc::new(move |_| directory.clone()),
+        &store.stored_events(),
+        &removed,
+        64,
+        &threads,
+    )
+    .unwrap();
+    let events = index.events().subscribe(1_024);
+    Station {
+        _dir: dir,
+        root,
+        threads,
+        database,
+        store,
+        removed,
+        index,
+        events,
+    }
+}
+
+impl Station {
+    fn offer(&self, product: StoredProduct) {
+        let mut product = Some(product);
+        wait("the store takes the product", || {
+            match self.store.offer(product.take().unwrap()) {
+                Ok(()) => true,
+                Err(back) => {
+                    product = Some(back);
+                    false
+                }
+            }
+        });
+    }
+
+    fn expect(&self, what: &str, mut accept: impl FnMut(&IndexEvent) -> bool) {
+        wait(what, || {
+            while let Some(delivery) = self.events.try_recv() {
+                if accept(&delivery.event) {
+                    return true;
+                }
+            }
+            false
+        });
+    }
+
+    fn all(&self) -> Vec<IndexedProduct> {
+        let query = IndexQuery {
+            limit: 200,
+            ..IndexQuery::default()
+        };
+        runtime()
+            .block_on(index::list(&self.database, &query))
+            .unwrap()
+            .items
+    }
+
+    fn reindex_and_wait(&self) -> crate::reindex::ReindexReport {
+        self.index.reindex().unwrap();
+        wait("the re-indexing ends", || {
+            self.index
+                .reindex_report()
+                .is_some_and(|r| !matches!(r.state, ReindexState::Running | ReindexState::Cancelling))
+        });
+        self.index.reindex_report().unwrap()
+    }
+
+    fn stop(self) {
+        assert!(self.index.shutdown());
+        let _ = self.store.shutdown(Duration::from_secs(5));
+        let _ = self.database.shutdown(Duration::from_secs(5));
+        let _ = self.threads.shutdown(Duration::from_secs(5));
+    }
+}
+
+fn png(width: u32, height: u32, depth: u8) -> Vec<u8> {
+    let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+    bytes.extend_from_slice(b"IHDR");
+    bytes.extend_from_slice(&width.to_be_bytes());
+    bytes.extend_from_slice(&height.to_be_bytes());
+    bytes.push(depth);
+    bytes.extend_from_slice(&[0; 40]);
+    bytes
+}
+
+fn image_record(channel: &str, region: &str, status: &str, time: &str) -> String {
+    format!(
+        "format=swr-product-record/1\nproduct=x.png\ntype=image-abi\nstatus={status}\n\
+         image.satellite=GOES-19\nimage.channel={channel}\nimage.region={region}\n\
+         image.time_utc={time}\nimage.format=png\nimage.columns=8\nimage.lines=8\n"
+    )
+}
+
+fn image(name: &str, minute: u64, channel: &str, region: &str, status: &str) -> StoredProduct {
+    let time = BASE_TIME + minute * 60;
+    let stamp = swr_storage::layout::utc_timestamp(UNIX_EPOCH + Duration::from_secs(time));
+    StoredProduct {
+        plugin: "goes-hrit".to_owned(),
+        satellite: Some("goes-19".to_owned()),
+        kind: "image-abi".to_owned(),
+        name: name.to_owned(),
+        bytes: png(8, 8, 8),
+        record: image_record(channel, region, status, &stamp),
+        received: UNIX_EPOCH + Duration::from_secs(time + 30),
+        product_time: Some(UNIX_EPOCH + Duration::from_secs(time)),
+        reception: Some("goes19-hrit".to_owned()),
+    }
+}
+
+fn text(name: &str, minute: u64) -> StoredProduct {
+    StoredProduct {
+        plugin: "goes-hrit".to_owned(),
+        satellite: Some("goes-19".to_owned()),
+        kind: "emwin-text".to_owned(),
+        name: name.to_owned(),
+        bytes: b"WEATHER".to_vec(),
+        record: format!("format=swr-product-record/1\nproduct={name}\nstatus=complete\n"),
+        received: UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60),
+        product_time: None,
+        reception: None,
+    }
+}
+
+fn files_of(root: &Path) -> BTreeMap<String, String> {
+    fn walk(dir: &Path, root: &Path, out: &mut BTreeMap<String, String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, root, out);
+            } else {
+                let relative = path.strip_prefix(root).unwrap();
+                out.insert(
+                    relative.to_string_lossy().replace('\\', "/"),
+                    files::checksum_of_file(&path).unwrap(),
+                );
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(root, root, &mut out);
+    out
+}
+
+/// A row without the time it was written, to compare two indexes.
+fn comparable(rows: &[IndexedProduct]) -> Vec<(IndexEntry, String)> {
+    let mut rows: Vec<_> = rows
+        .iter()
+        .map(|p| {
+            let mut entry = p.entry.clone();
+            entry.indexed_at = UNIX_EPOCH;
+            (entry, p.path.clone())
+        })
+        .collect();
+    rows.sort_by(|a, b| a.1.cmp(&b.1));
+    rows
+}
+
+#[test]
+fn a_stored_product_is_indexed_once_with_its_attributes_and_an_event() {
+    let station = station();
+    station.offer(image("a.png", 0, "C13", "Full Disk", "complete"));
+    station.expect("the product is indexed", |e| {
+        matches!(e, IndexEvent::Indexed { .. })
+    });
+    let rows = station.all();
+    assert_eq!(rows.len(), 1);
+    let row = &rows[0];
+    assert_eq!(row.entry.satellite.as_deref(), Some("goes-19"));
+    assert_eq!(row.entry.channel.as_deref(), Some("C13"));
+    assert_eq!(row.entry.region.as_deref(), Some("Full Disk"));
+    assert_eq!(row.entry.product_type, "image-abi");
+    assert_eq!(row.entry.format.as_deref(), Some("png"));
+    assert_eq!(row.entry.status, ReceptionStatus::Complete);
+    assert_eq!(row.entry.media, Media::Image);
+    assert_eq!(row.entry.product_time, UNIX_EPOCH + Duration::from_secs(BASE_TIME));
+    assert!(!row.entry.time_from_reception);
+    assert_eq!((row.entry.width, row.entry.height, row.entry.bit_depth), (Some(8), Some(8), Some(8)));
+    assert_eq!(row.entry.reception.as_deref(), Some("goes19-hrit"));
+    // The same product again is a duplicate of the store: no second event, no second row.
+    station.offer(image("a.png", 0, "C13", "Full Disk", "complete"));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(station.all().len(), 1);
+    assert_eq!(station.index.status().indexed, 1);
+    // A product with nothing but its type: the rest is unknown, never guessed.
+    station.offer(text("w.txt", 1));
+    station.expect("the text is indexed", |e| matches!(e, IndexEvent::Indexed { .. }));
+    let text_row = station
+        .all()
+        .into_iter()
+        .find(|p| p.entry.media == Media::Other)
+        .unwrap();
+    assert_eq!(text_row.entry.channel, None);
+    assert_eq!(text_row.entry.region, None);
+    assert_eq!(text_row.entry.format.as_deref(), Some("txt"));
+    assert!(text_row.entry.time_from_reception);
+    assert_eq!(station.index.state(), StandardState::Available);
+    station.stop();
+}
+
+/// Rows with known attributes, written straight into the index.
+fn populate(station: &Station) {
+    let rows = [
+        ("a", "goes-18", "C02", "Full Disk", "png", "image-abi", ReceptionStatus::Complete, 0),
+        ("b", "goes-19", "C02", "Mesoscale 1", "png", "image-abi", ReceptionStatus::Incomplete, 10),
+        ("c", "goes-19", "C13", "Full Disk", "png", "image-abi", ReceptionStatus::Complete, 20),
+        ("d", "goes-19", "C13", "Full Disk", "jpg", "image-other", ReceptionStatus::Complete, 30),
+        ("e", "goes-19", "C13", "Mesoscale 2", "png", "image-abi", ReceptionStatus::InProgress, 40),
+    ];
+    for (name, satellite, channel, region, format, kind, status, minute) in rows {
+        let time = UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60);
+        let reference = FileReference {
+            area: Area::Products,
+            path: format!("{satellite}/2023/11/14/{kind}/{name}.{format}"),
+            size: 1,
+            checksum: "00".repeat(32),
+            layout_version: 1,
+            satellite: Some(satellite.to_owned()),
+            plugin: "p".to_owned(),
+            product_type: kind.to_owned(),
+            product_time: time,
+            time_from_reception: false,
+            stored_at: time,
+            reception: None,
+            parent_id: None,
+        };
+        files::record_blocking(&station.database, &reference).unwrap();
+        let entry = IndexEntry {
+            id: reference.id(),
+            satellite: Some(satellite.to_owned()),
+            channel: Some(channel.to_owned()),
+            region: Some(region.to_owned()),
+            product_type: kind.to_owned(),
+            format: Some(format.to_owned()),
+            status,
+            media: Media::Image,
+            product_time: time,
+            time_from_reception: false,
+            width: None,
+            height: None,
+            bit_depth: None,
+            reception: None,
+            indexed_at: time,
+        };
+        assert_eq!(index::upsert_blocking(&station.database, &entry).unwrap(), Upsert::Inserted);
+    }
+}
+
+fn names(page: &swr_storage::index::IndexPage) -> String {
+    page.items
+        .iter()
+        .map(|p| p.path.rsplit('/').next().unwrap().split('.').next().unwrap().to_owned())
+        .collect::<String>()
+}
+
+#[test]
+fn the_query_filters_by_each_criterion_alone_and_combined_sorts_and_pages() {
+    let station = station();
+    populate(&station);
+    let rt = runtime();
+    let run = |q: IndexQuery| rt.block_on(index::list(&station.database, &q)).unwrap();
+    let base = IndexQuery::default();
+    // Newest first by default.
+    assert_eq!(names(&run(base.clone())), "edcba");
+    assert_eq!(run(base.clone()).total, 5);
+    let at = |minute: u64| UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60);
+    let cases: Vec<(&str, IndexQuery, &str)> = vec![
+        ("satellite", IndexQuery { satellite: Some("goes-18".into()), ..base.clone() }, "a"),
+        ("channel", IndexQuery { channel: Some("C13".into()), ..base.clone() }, "edc"),
+        ("region", IndexQuery { region: Some("Full Disk".into()), ..base.clone() }, "dca"),
+        ("type", IndexQuery { product_type: Some("image-other".into()), ..base.clone() }, "d"),
+        ("format", IndexQuery { format: Some("jpg".into()), ..base.clone() }, "d"),
+        ("status", IndexQuery { status: Some(ReceptionStatus::Incomplete), ..base.clone() }, "b"),
+        ("from", IndexQuery { from: Some(at(20)), ..base.clone() }, "edc"),
+        ("to (exclusive)", IndexQuery { to: Some(at(20)), ..base.clone() }, "ba"),
+        ("range", IndexQuery { from: Some(at(10)), to: Some(at(40)), ..base.clone() }, "dcb"),
+        (
+            "combined",
+            IndexQuery {
+                satellite: Some("goes-19".into()),
+                channel: Some("C13".into()),
+                status: Some(ReceptionStatus::Complete),
+                ..base.clone()
+            },
+            "dc",
+        ),
+        ("nothing", IndexQuery { channel: Some("C99".into()), ..base.clone() }, ""),
+        ("media", IndexQuery { media: Some(Media::Other), ..base.clone() }, ""),
+    ];
+    for (what, query, expected) in cases {
+        assert_eq!(names(&run(query)), expected, "{what}");
+    }
+    // Sorting: ascending time, and the other criteria (nulls last, then newest first).
+    assert_eq!(
+        names(&run(IndexQuery { descending: false, ..base.clone() })),
+        "abcde"
+    );
+    for (key, descending, expected) in [
+        (SortKey::Channel, false, "baedc"),
+        (SortKey::Satellite, false, "aedcb"),
+        (SortKey::Status, false, "dcaeb"),
+        (SortKey::Format, true, "ecbad"),
+    ] {
+        assert_eq!(
+            names(&run(IndexQuery { sort: key, descending, ..base.clone() })),
+            expected,
+            "{}",
+            key.name()
+        );
+    }
+    // Paging: bounded size, an offset past the end, the total over every page.
+    let first = run(IndexQuery { limit: 2, ..base.clone() });
+    let second = run(IndexQuery { limit: 2, offset: 2, ..base.clone() });
+    let third = run(IndexQuery { limit: 2, offset: 4, ..base.clone() });
+    assert_eq!((names(&first), names(&second), names(&third)), ("ed".into(), "cb".into(), "a".into()));
+    assert!([first.total, second.total, third.total].iter().all(|t| *t == 5));
+    assert_eq!(run(IndexQuery { offset: 99, ..base.clone() }).items.len(), 0);
+    assert_eq!(run(IndexQuery { limit: 100_000, ..base.clone() }).items.len(), 5);
+    assert_eq!(run(IndexQuery { limit: 0, ..base }).items.len(), 1, "a page has at least one row");
+    station.stop();
+}
+
+#[test]
+fn a_status_change_updates_the_row_and_never_the_file() {
+    let station = station();
+    station.offer(image("a.png", 0, "C13", "Full Disk", "in-progress"));
+    station.expect("indexed", |e| matches!(e, IndexEvent::Indexed { .. }));
+    let before = files_of(&station.root);
+    let id = station.all()[0].entry.id.clone();
+    assert_eq!(station.all()[0].entry.status, ReceptionStatus::InProgress);
+    assert!(index::set_status_blocking(&station.database, &id, ReceptionStatus::Complete).unwrap());
+    assert_eq!(station.all()[0].entry.status, ReceptionStatus::Complete);
+    assert!(index::set_status_blocking(&station.database, &id, ReceptionStatus::Incomplete).unwrap());
+    assert_eq!(station.all()[0].entry.status, ReceptionStatus::Incomplete);
+    assert!(!index::set_status_blocking(&station.database, "0".repeat(32).as_str(), ReceptionStatus::Complete).unwrap());
+    assert_eq!(files_of(&station.root), before);
+    station.stop();
+}
+
+#[test]
+fn a_removed_product_loses_its_row_and_nothing_else() {
+    let station = station();
+    station.offer(image("a.png", 0, "C13", "Full Disk", "complete"));
+    station.expect("indexed", |e| matches!(e, IndexEvent::Indexed { .. }));
+    let before = files_of(&station.root);
+    let id = station.all()[0].entry.id.clone();
+    station.removed.publish(ProductRemoved { id: id.clone() });
+    station.expect("removed", |e| matches!(e, IndexEvent::Removed { id: r } if *r == id));
+    assert_eq!(station.all().len(), 0);
+    assert_eq!(files_of(&station.root), before, "no file is touched");
+    station.stop();
+}
+
+/// A store of images, texts and a lone file, and the checksums of what is on disk.
+fn fixture(station: &Station) -> BTreeMap<String, String> {
+    for n in 0..4 {
+        station.offer(image(&format!("i{n}.png"), n, "C13", "Full Disk", "complete"));
+    }
+    station.offer(image("late.png", 9, "C02", "Mesoscale 1", "incomplete"));
+    station.offer(text("w1.txt", 2));
+    station.offer(text("w2.txt", 3));
+    wait("everything is indexed", || station.index.status().indexed == 7);
+    // A file the layout holds that the store never referenced (an older layout): no record.
+    let lone = station.root.join("goes-19/2023/11/14/lrit-other");
+    std::fs::create_dir_all(&lone).unwrap();
+    std::fs::write(lone.join("lone.bin"), b"abc").unwrap();
+    files_of(&station.root)
+}
+
+/// Forgets every index row and file reference, as a database that was lost.
+fn lose_the_database_rows(station: &Station) {
+    for row in station.all() {
+        assert!(files::find_blocking(&station.database, row.area, &row.path).unwrap().is_some());
+        assert!(index::forget_blocking(&station.database, &row.entry.id).unwrap());
+    }
+    assert_eq!(station.all().len(), 0);
+}
+
+#[test]
+fn re_indexing_restores_the_rows_from_the_files_and_a_second_run_changes_nothing() {
+    let station = station();
+    let on_disk = fixture(&station);
+    let original = comparable(&station.all());
+    assert_eq!(original.len(), 7);
+    lose_the_database_rows(&station);
+
+    let report = station.reindex_and_wait();
+    assert_eq!(report.state, ReindexState::Finished, "{report:?}");
+    // Seven products and the lone file.
+    assert_eq!(report.files_seen, 8);
+    assert_eq!((report.indexed, report.references_added), (8, 8));
+    assert_eq!((report.missing_count, report.errors), (0, 0));
+    // What the files carry comes back; the original rows are the same, plus the lone file.
+    let restored = comparable(&station.all());
+    assert_eq!(restored.len(), 8);
+    for (entry, path) in &original {
+        let (back, _) = restored.iter().find(|(_, p)| p == path).unwrap();
+        // The plugin and the reception are not in the files (unknown after a rebuild); every
+        // attribute the index organizes by is. A product that carries no time gets the time of
+        // its file, flagged, so only a time the product carries is compared.
+        assert_eq!(
+            (&back.satellite, &back.channel, &back.region, &back.product_type, &back.format, back.status, back.media, (!back.time_from_reception).then_some(back.product_time), (back.width, back.height, back.bit_depth)),
+            (&entry.satellite, &entry.channel, &entry.region, &entry.product_type, &entry.format, entry.status, entry.media, (!back.time_from_reception).then_some(entry.product_time), (entry.width, entry.height, entry.bit_depth)),
+            "{path}"
+        );
+    }
+    let lone = restored.iter().find(|(_, p)| p.ends_with("lone.bin")).unwrap();
+    assert_eq!(lone.0.product_type, "lrit-other");
+    assert!(lone.0.time_from_reception);
+    assert_eq!(lone.0.status, ReceptionStatus::Unknown);
+    // The checksums of the files are the ones recorded.
+    for row in station.all() {
+        assert_eq!(row.checksum, on_disk[&row.path], "{}", row.path);
+    }
+    // A second run changes nothing.
+    let again = station.reindex_and_wait();
+    assert_eq!(
+        (again.indexed, again.updated, again.references_added, again.missing_count, again.errors),
+        (0, 0, 0, 0, 0)
+    );
+    assert_eq!(again.unchanged, 8);
+    assert_eq!(comparable(&station.all()), restored);
+    assert_eq!(files_of(&station.root), on_disk, "no file was touched");
+    station.stop();
+}
+
+#[test]
+fn files_that_cannot_be_read_are_listed_and_kept_and_missing_files_leave_the_index_only() {
+    let station = station();
+    let mut on_disk = fixture(&station);
+    // A record this version cannot read: the product is still indexed and the file is listed.
+    let broken = "goes-19/2023/11/14/image-abi/i1.png.record";
+    let path = station.root.join(broken);
+    let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    std::fs::set_permissions(&path, permissions).unwrap();
+    std::fs::write(&path, b"this is not a record").unwrap();
+    on_disk.insert(broken.to_owned(), files::checksum_of_file(&path).unwrap());
+    // A product whose file was deleted outside the application.
+    let gone = "goes-19/2023/11/14/emwin-text/w1.txt";
+    let victim = station.root.join(gone);
+    let mut permissions = std::fs::metadata(&victim).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    std::fs::set_permissions(&victim, permissions).unwrap();
+    std::fs::remove_file(&victim).unwrap();
+    on_disk.remove(gone);
+
+    let report = station.reindex_and_wait();
+    assert_eq!(report.state, ReindexState::Finished, "{report:?}");
+    assert_eq!(report.unparsable, ["goes-19/2023/11/14/image-abi/i1.png"]);
+    assert_eq!(report.missing, [gone]);
+    assert_eq!(report.missing_count, 1);
+    let rows = station.all();
+    assert_eq!(rows.len(), 6 + 1, "the lone file is indexed, the missing product is gone");
+    assert!(rows.iter().all(|r| r.path != gone));
+    let unreadable = rows.iter().find(|r| r.path.ends_with("i1.png")).unwrap();
+    assert_eq!(unreadable.entry.status, ReceptionStatus::Unknown, "what the record said is not guessed");
+    assert_eq!(unreadable.entry.width, Some(8), "the PNG header still gives the size");
+    assert_eq!(files_of(&station.root), on_disk, "nothing was deleted or changed");
+    station.stop();
+}
+
+#[test]
+fn a_directory_that_cannot_be_read_never_empties_the_index() {
+    let station = station();
+    fixture(&station);
+    let before = comparable(&station.all());
+    let missing_volume = station.root.join("not-there");
+    let directory = missing_volume.clone();
+    let index = ImageIndex::start(
+        station.database.clone(),
+        Arc::new(move |_| directory.clone()),
+        &EventBus::new(),
+        &EventBus::new(),
+        8,
+        &station.threads,
+    )
+    .unwrap();
+    index.reindex().unwrap();
+    wait("the run ends", || {
+        index.reindex_report().is_some_and(|r| r.state == ReindexState::Failed)
+    });
+    assert_eq!(
+        index.reindex_report().unwrap().failure,
+        Some("image.products_directory_unreadable")
+    );
+    assert_eq!(comparable(&station.all()), before);
+    assert!(index.shutdown());
+    station.stop();
+}
+
+#[test]
+fn a_cancelled_re_indexing_leaves_a_consistent_index_and_the_next_run_completes_it() {
+    let station = station();
+    // Many small files, so the run is still going when the cancel arrives.
+    let directory = station.root.join("goes-19/2023/11/14/bulk");
+    std::fs::create_dir_all(&directory).unwrap();
+    for n in 0..400 {
+        std::fs::write(directory.join(format!("f{n:03}.bin")), format!("file {n}")).unwrap();
+    }
+    let on_disk = files_of(&station.root);
+    station.index.reindex().unwrap();
+    assert_eq!(station.index.reindex().unwrap_err(), crate::ReindexRefused::Running);
+    assert!(station.index.cancel_reindex());
+    wait("the run ends", || {
+        station
+            .index
+            .reindex_report()
+            .is_some_and(|r| !matches!(r.state, ReindexState::Running | ReindexState::Cancelling))
+    });
+    let report = station.index.reindex_report().unwrap();
+    assert!(matches!(report.state, ReindexState::Cancelled | ReindexState::Finished), "{report:?}");
+    // Whatever was done is whole: every row has its reference and its file.
+    for row in station.all() {
+        assert!(station.root.join(&row.path).is_file());
+        assert_eq!(row.checksum, on_disk[&row.path]);
+    }
+    let next = station.reindex_and_wait();
+    assert_eq!(next.state, ReindexState::Finished);
+    assert_eq!(runtime().block_on(index::count(&station.database)).unwrap(), 400);
+    assert_eq!(files_of(&station.root), on_disk);
+    station.stop();
+}
+
+#[test]
+fn indexing_never_fails_the_store_and_a_stopped_index_reports_it() {
+    let station = station();
+    station.offer(image("a.png", 0, "C13", "Full Disk", "complete"));
+    station.expect("indexed", |e| matches!(e, IndexEvent::Indexed { .. }));
+    assert!(station.index.shutdown());
+    assert_eq!(station.index.state(), StandardState::Stopped);
+    assert_eq!(
+        station.index.reindex().unwrap_err(),
+        crate::ReindexRefused::Unavailable
+    );
+    // The store goes on writing and its event has no subscriber that blocks it.
+    station.offer(image("b.png", 1, "C13", "Full Disk", "complete"));
+    wait("the store wrote it", || station.store.status().written == 2);
+    assert_eq!(station.all().len(), 1, "nothing indexes it until a re-indexing");
+    station.stop();
+}
