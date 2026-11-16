@@ -15,7 +15,7 @@ use crate::loader::valid_host;
 use crate::schema::{Database, DatabaseBackend, TlsMode};
 use crate::schema::{
     General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
-    Pipelines, Plugins, Processing, Satellites, Sdr, Settings, Storage, is_identifier,
+    Images, Pipelines, Plugins, Processing, Satellites, Sdr, Settings, Storage, is_identifier,
     split_override_key,
 };
 
@@ -345,6 +345,15 @@ fn storage_from_document(document: &Map<String, Value>) -> Option<Storage> {
     Some(storage)
 }
 
+/// The `images` section of a document that passed the field rules.
+fn images_from_document(document: &Map<String, Value>) -> Option<Images> {
+    let mut images = Images::default();
+    if let Some(value) = lookup(document, "images.thumbnailSize") {
+        images.thumbnail_size = u32::try_from(value.as_u64()?).ok()?;
+    }
+    Some(images)
+}
+
 /// The `database` section of a document that passed the field rules.
 fn database_from_document(document: &Map<String, Value>) -> Option<Database> {
     let mut database = Database::default();
@@ -478,6 +487,7 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
         pipelines,
         processing,
         storage: storage_from_document(document)?,
+        images: images_from_document(document)?,
         database: database_from_document(document)?,
         plugins,
         ..defaults

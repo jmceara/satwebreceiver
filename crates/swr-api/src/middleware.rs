@@ -126,7 +126,8 @@ fn security_headers(headers: &mut HeaderMap, api: bool) {
             HeaderValue::from_static(value),
         );
     }
-    if api {
+    // A handler that serves a validated, private resource (the thumbnails, task 089) sets its own.
+    if api && !headers.contains_key(header::CACHE_CONTROL) {
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
 }

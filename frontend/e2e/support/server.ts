@@ -17,6 +17,8 @@ import { join, resolve } from 'node:path';
 export interface RunningServer {
   /** Origin of the interface, for example `http://127.0.0.1:49152`. */
   readonly url: string;
+  /** The temporary data directory of the server (the products are written under it). */
+  readonly dataDir: string;
   stop: () => Promise<void>;
 }
 
@@ -107,5 +109,5 @@ export async function startServer(config?: Record<string, unknown>): Promise<Run
     await stop();
     throw error;
   }
-  return { url, stop };
+  return { url, dataDir, stop };
 }

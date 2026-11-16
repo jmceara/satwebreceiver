@@ -532,6 +532,19 @@ const SPECS: &[Spec] = &[
             "config.storage.minFreeMib",
         )
     },
+    Spec {
+        // Read when a thumbnail is made (task 089); thumbnails already made keep their size until
+        // they are regenerated.
+        restart_required: false,
+        minimum: Some(crate::schema::MIN_THUMBNAIL_SIZE.cast_signed() as i64),
+        maximum: Some(crate::schema::MAX_THUMBNAIL_SIZE.cast_signed() as i64),
+        unit: Some("px"),
+        ..Spec::new(
+            "images.thumbnailSize",
+            FieldKind::Integer,
+            "config.images.thumbnailSize",
+        )
+    },
     // The database options (task 154, ADR-024) are read once, when the store opens at startup: a
     // change applies at the next start and never moves data.
     Spec::new(
@@ -797,6 +810,7 @@ mod tests {
                     || field.key.starts_with("sdr.")
                     || field.key.starts_with("pipelines.")
                     || field.key.starts_with("plugins.")
+                    || field.key.starts_with("images.")
                     || field.key.starts_with("storage.")
                     || field.key.starts_with("database.")
             );

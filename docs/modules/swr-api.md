@@ -75,7 +75,7 @@ Every request, in this order (`src/middleware.rs`, `src/router.rs`):
    api.not_found` and never falls through to the interface. A known path with another method answers
    `405 api.method_not_allowed` with `Allow`. Paths outside `/api` belong to the interface.
 8. **Completion.** Errors get the JSON error body; every response gets the security headers
-   (`Cache-Control: no-store` on `/api/` responses) and `X-Request-Id`; the request is logged.
+   (`Cache-Control: no-store` on `/api/` responses, except the thumbnails, which set their own validated private caching) and `X-Request-Id`; the request is logged.
 
 Limits are defined in one place, `ApiLimits` (`src/limits.rs`), and apply to every endpoint.
 Endpoints that will accept other media types (uploads) declare their own limit when they are added.
@@ -491,7 +491,8 @@ query parameters are refused with `400 image.invalid_query` and one `fields` ent
 |---|---|
 | `GET /api/v1/products` | `{items, total, offset, limit, nextCursor}`. Query: `satellite`, `channel`, `region`, `type`, `format` (plain text, 1 to 128 bytes, equality), `status` (`complete`, `incomplete`, `in_progress`, `unknown`), `media` (`image`, `other`), `from` (inclusive) and `to` (exclusive), RFC 3339 UTC with `Z`; `sort` (`time` default, `satellite`, `channel`, `region`, `type`, `format`, `status`) and `order` (`asc`, `desc`; the time defaults to `desc`, the others to `asc`); `limit` (1 to 200, default 50); `offset` (0 to 10 000 000) or `cursor` (the `nextCursor` of an answer, `o<offset>`), not both. This collection also returns `total` and `offset` because the gallery pages by number. An item: `{id, satellite, channel, region, productType, format, status, media, time, timeFromReception, widthPx, heightPx, bitDepth, reception, sizeBytes, indexedAt}`; a value the product does not carry is `null` |
 | `GET /api/v1/products/{id}` | The item with `checksum`, `checksumAlgorithm` (`sha256`) and `plugin`. `400 image.invalid_identifier`, `404 image.product_not_found` |
-| `GET /api/v1/products/status` | `{state, reason, products, indexed, updated, removed, failed, dropped}`: the standard state of the index and its counters since the start; `products` is the number of rows |
+| `GET /api/v1/products/{id}/thumbnail` | The thumbnail of an image product: `image/png`, `ETag` (`"<first 16 characters of the checksum>-<size>"`) and `Cache-Control: private, max-age=300`; `304` for a matching `If-None-Match`. Not made yet: `503 image.thumbnail_not_ready` with `Retry-After: 2` (it is queued; ask again). A product that will have none (not an image, damaged, unsupported): `422 image.thumbnail_unavailable`. `400 image.invalid_identifier`, `404 image.product_not_found`. No image is ever invented |
+| `GET /api/v1/products/status` | `{state, reason, products, indexed, updated, removed, failed, dropped, thumbnails: {sizePx, made, failed, dropped, queued}}`: the standard state of the index and its counters since the start; `products` is the number of rows |
 | `GET /api/v1/products/reindex` | The progress or result of the last re-indexing: `{state, phase, failure, filesSeen, indexed, updated, unchanged, referencesAdded, unparsable, unparsableCount, missing, missingCount, errors, startedAt, finishedAt}`; `state` is `idle` before the first, then `running`, `cancelling`, `finished`, `cancelled`, `failed` |
 | `POST /api/v1/products/reindex` | Starts a re-indexing from the files: `202` with the report; `409 image.reindex_running` |
 | `POST /api/v1/products/reindex/cancel` | `200` with the report; `409 image.reindex_not_running` |

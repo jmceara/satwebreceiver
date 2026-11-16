@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type {
+  ProductItem,
+  ProductList,
+  ProductsChanged,
   ApiErrorBody,
   ConfigDocument,
   ConfigChoiceSource,
@@ -583,6 +586,56 @@ function isPluginSummary(value: unknown): value is PluginSummary {
     PLUGIN_STATES.includes(value['state']) &&
     Array.isArray(value['reasons']) &&
     value['reasons'].every(isPluginReason)
+  );
+}
+
+const PRODUCT_STATUSES: readonly string[] = ['complete', 'incomplete', 'in_progress', 'unknown'];
+
+function isProductItem(value: unknown): value is ProductItem {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isTextOrNull(value['satellite']) &&
+    isTextOrNull(value['channel']) &&
+    isTextOrNull(value['region']) &&
+    isText(value['productType']) &&
+    isTextOrNull(value['format']) &&
+    typeof value['status'] === 'string' &&
+    PRODUCT_STATUSES.includes(value['status']) &&
+    (value['media'] === 'image' || value['media'] === 'other') &&
+    isText(value['time']) &&
+    typeof value['timeFromReception'] === 'boolean' &&
+    isNumberOrNull(value['widthPx']) &&
+    isNumberOrNull(value['heightPx']) &&
+    isNumberOrNull(value['bitDepth']) &&
+    isTextOrNull(value['reception']) &&
+    isFiniteNumber(value['sizeBytes']) &&
+    isText(value['indexedAt'])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/products`. */
+export function isProductList(value: unknown): value is ProductList {
+  return (
+    isObject(value) &&
+    Array.isArray(value['items']) &&
+    value['items'].every(isProductItem) &&
+    isFiniteNumber(value['total']) &&
+    isFiniteNumber(value['offset']) &&
+    isFiniteNumber(value['limit']) &&
+    isTextOrNull(value['nextCursor'])
+  );
+}
+
+/** Whether a message of `products.indexed` has the documented shape. */
+export function isProductsChanged(value: unknown): value is ProductsChanged {
+  return (
+    isObject(value) &&
+    (value['event'] === 'indexed' ||
+      value['event'] === 'updated' ||
+      value['event'] === 'removed' ||
+      value['event'] === 'reindexed') &&
+    isTextOrNull(value['id'])
   );
 }
 

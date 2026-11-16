@@ -325,6 +325,23 @@ the history of the spectrum frames: one row per frame, newest at the top.
   ([design-system.md](design-system.md#waterfall-color-maps)).
 - **Honesty.** The row rate and history are display settings of this screen; nothing here simulates data.
 
+## Image Gallery components (task 089)
+
+- **`Pager`** (`components/Pager.tsx`, class `pager`): the pager of a server-side listing, previous, numbered pages and next. `pagerItems(page, count)`
+  gives at most seven steps (first, last, current and neighbors) with a gap where pages are left out, and never a gap
+  that hides a single page. The current page has `aria-current="page"`; the buttons have translated names.
+  Nothing is shown for fewer than two pages. The page is held by the screen (the gallery keeps it in the address).
+- **`ThumbnailCard`** (`components/ThumbnailCard.tsx`, classes `thumb-*`, `gallery.css`): one product of the gallery, a single link
+  whose accessible name is its visible text (satellite, channel, region, time in UTC with the zone, product type and status badge with
+  text). `ThumbnailImage` shows the thumbnail of `GET /api/v1/products/{id}/thumbnail` in a box of fixed proportion (no layout shift),
+  lazy, decorative (`alt=""`, the text of the card says what it is). While the server answers "not ready" it asks again up to
+  `THUMBNAIL_RETRIES` times every `THUMBNAIL_RETRY_DELAY_MS`, then keeps a neutral placeholder with the product type text; no image is
+  ever drawn in its place. A loading skeleton (`thumb-skeleton`, no animation under `prefers-reduced-motion`), the empty state, the
+  error block with a retry and the *new images* alert are the `EmptyState`, `ErrorBlock` and `Alert` of the catalog.
+- **Screen** (`modules/image-gallery`): `useGallery` reads `GET /api/v1/products?media=image` and counts the notices of `products.indexed`;
+  the grid is replaced only when the person reloads or changes the page. `?page=` and `?size=` (24, 48 or 96) are in the address; a page past
+  the end goes to the last one. The place of the filter bar (task 092) is between the header and the grid.
+
 ## New components (no equivalent in the reference)
 
 Spectrum chart and waterfall (delivered, above), signal meter, image viewer with zoom and pan, image comparator, and

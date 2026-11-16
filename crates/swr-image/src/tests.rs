@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use swr_core::{EventBus, StandardState, Subscription, ThreadManager};
@@ -20,14 +21,16 @@ use swr_storage::index::{
 use swr_storage::{Area, ProductRemoved, ProductStore, StoreOptions, StoredProduct};
 
 use crate::reindex::ReindexState;
-use crate::{ImageIndex, IndexEvent};
+use crate::{ImageIndex, IndexEvent, ThumbnailLookup};
 
 /// 2023-11-14T22:13:20Z.
 const BASE_TIME: u64 = 1_700_000_000;
 const PATIENCE: Duration = Duration::from_secs(30);
+/// The thumbnail size of the tests.
+const THUMBNAIL_SIZE: u32 = 16;
 
 struct Station {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     root: PathBuf,
     threads: ThreadManager,
     database: Database,
@@ -35,6 +38,7 @@ struct Station {
     removed: EventBus<ProductRemoved>,
     index: ImageIndex,
     events: Subscription<IndexEvent>,
+    size: Arc<AtomicU32>,
 }
 
 fn runtime() -> tokio::runtime::Runtime {
@@ -70,18 +74,28 @@ fn station() -> Station {
     let store = ProductStore::start_at(root.clone(), options, &threads).unwrap();
     let removed = EventBus::new();
     let directory = root.clone();
+    let cache = dir.path().join("cache");
+    let size = Arc::new(AtomicU32::new(THUMBNAIL_SIZE));
+    let index_size = Arc::clone(&size);
     let index = ImageIndex::start(
         database.clone(),
-        Arc::new(move |_| directory.clone()),
+        Arc::new(move |area| {
+            if area == Area::Cache {
+                cache.clone()
+            } else {
+                directory.clone()
+            }
+        }),
         &store.stored_events(),
         &removed,
         64,
+        Arc::new(move || index_size.load(Ordering::Relaxed)),
         &threads,
     )
     .unwrap();
     let events = index.events().subscribe(1_024);
     Station {
-        _dir: dir,
+        dir,
         root,
         threads,
         database,
@@ -89,6 +103,7 @@ fn station() -> Station {
         removed,
         index,
         events,
+        size,
     }
 }
 
@@ -547,6 +562,7 @@ fn a_directory_that_cannot_be_read_never_empties_the_index() {
         &EventBus::new(),
         &EventBus::new(),
         8,
+        Arc::new(|| THUMBNAIL_SIZE),
         &station.threads,
     )
     .unwrap();
@@ -611,5 +627,117 @@ fn indexing_never_fails_the_store_and_a_stopped_index_reports_it() {
     station.offer(image("b.png", 1, "C13", "Full Disk", "complete"));
     wait("the store wrote it", || station.store.status().written == 2);
     assert_eq!(station.all().len(), 1, "nothing indexes it until a re-indexing");
+    station.stop();
+}
+
+// ---- thumbnails (task 089) -----------------------------------------------------------------------
+
+/// A readable 16-bit grayscale PNG of 64 x 48 pixels.
+fn gradient_png() -> Vec<u8> {
+    crate::thumbnail::tests::encode_test_png(
+        64,
+        48,
+        16,
+        0,
+        0,
+        |x, y| u32::try_from((x * 900 + y * 300) % 65_536).unwrap(),
+        |_| 0,
+    )
+}
+
+fn real_image(name: &str, minute: u64) -> StoredProduct {
+    StoredProduct {
+        bytes: gradient_png(),
+        ..image(name, minute, "C13", "Full Disk", "complete")
+    }
+}
+
+fn thumbnail_size_of(png: &[u8]) -> (u32, u32) {
+    assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+    (
+        u32::from_be_bytes(png[16..20].try_into().unwrap()),
+        u32::from_be_bytes(png[20..24].try_into().unwrap()),
+    )
+}
+
+fn wait_for_thumbnail(station: &Station, product: &IndexedProduct) -> (Vec<u8>, u32) {
+    let mut found = None;
+    wait("the thumbnail is made", || {
+        if let ThumbnailLookup::Ready { png, size } = station.index.thumbnail(product) {
+            found = Some((png, size));
+        }
+        found.is_some()
+    });
+    found.unwrap()
+}
+
+#[test]
+fn an_image_gets_its_thumbnail_in_the_cache_and_the_original_is_not_touched() {
+    let station = station();
+    station.offer(real_image("a.png", 0));
+    station.expect("indexed", |e| matches!(e, IndexEvent::Indexed { .. }));
+    let originals = files_of(&station.root);
+    let product = station.all().remove(0);
+    let (png, size) = wait_for_thumbnail(&station, &product);
+    assert_eq!(size, THUMBNAIL_SIZE);
+    assert_eq!(thumbnail_size_of(&png), (16, 12));
+    // It is in the cache area, named from the identifier; the originals are as they were.
+    let cached = station.dir.path().join("cache/thumbnails");
+    assert_eq!(files_of(&cached).len(), 1);
+    assert_eq!(files_of(&station.root), originals);
+    assert!(station.index.thumbnail_status().made >= 1);
+    // The cache is regenerable: deleting it loses nothing, the next request makes it again.
+    std::fs::remove_dir_all(station.dir.path().join("cache")).unwrap();
+    assert_eq!(station.index.thumbnail(&product), ThumbnailLookup::Pending);
+    let (again, _) = wait_for_thumbnail(&station, &product);
+    assert_eq!(again, png);
+    assert_eq!(files_of(&station.root), originals);
+    station.stop();
+}
+
+#[test]
+fn a_new_size_setting_makes_thumbnails_at_the_new_size_on_request() {
+    let station = station();
+    station.offer(real_image("a.png", 0));
+    station.expect("indexed", |e| matches!(e, IndexEvent::Indexed { .. }));
+    let product = station.all().remove(0);
+    wait_for_thumbnail(&station, &product);
+    station.size.store(32, Ordering::Relaxed);
+    assert_eq!(station.index.thumbnail_size(), 32);
+    assert_eq!(station.index.thumbnail(&product), ThumbnailLookup::Pending);
+    let (png, size) = wait_for_thumbnail(&station, &product);
+    assert_eq!((size, thumbnail_size_of(&png)), (32, (32, 24)));
+    station.stop();
+}
+
+#[test]
+fn a_corrupt_or_unreadable_image_has_no_thumbnail_and_the_failure_is_reported() {
+    let station = station();
+    // The record says it is an image; the bytes are not a PNG.
+    station.offer(StoredProduct {
+        bytes: b"not a png at all".to_vec(),
+        ..image("bad.png", 0, "C13", "Full Disk", "complete")
+    });
+    station.expect("a thumbnail failure", |e| {
+        matches!(e, IndexEvent::ThumbnailFailed { .. })
+    });
+    let bad = station.all().remove(0);
+    assert!(matches!(
+        station.index.thumbnail(&bad),
+        ThumbnailLookup::Unavailable(_)
+    ));
+    assert_eq!(station.index.thumbnail_status().failed, 1);
+    // A product that is not an image never gets one.
+    station.offer(text("w.txt", 5));
+    wait("the text is indexed", || station.all().len() == 2);
+    let text_row = station
+        .all()
+        .into_iter()
+        .find(|p| p.entry.media == Media::Other)
+        .unwrap();
+    assert_eq!(
+        station.index.thumbnail(&text_row),
+        ThumbnailLookup::Unavailable("not an image")
+    );
     station.stop();
 }

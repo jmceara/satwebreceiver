@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The thumbnail worker (task 089): makes one thumbnail per image product after it is indexed, on a
+//! low-priority thread behind a bounded queue, and writes it to the regenerable cache through
+//! `swr_storage::cache`. The original is only read. Thumbnails yield first under load: the queue
+//! drops what it cannot hold (a dropped one is made when it is first asked for), and nothing in
+//! reception, storage or indexing waits for it.
+
+use std::collections::VecDeque;
+use std::fs::File;
+use std::io::Read;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use swr_core::StopToken;
+use swr_storage::Area;
+use swr_storage::cache;
+use swr_storage::index::{self, IndexedProduct, Media};
+
+use crate::IndexEvent;
+use crate::manager::Shared;
+use crate::thumbnail;
+
+/// Thumbnails waiting to be made, at most.
+pub const QUEUE_CAPACITY: usize = 256;
+/// Products remembered as not thumbnailable, at most (the oldest is forgotten first).
+const FAILED_CAPACITY: usize = 1_024;
+/// Largest original the worker reads, in octets.
+pub const MAX_ORIGINAL_BYTES: u64 = 96 * 1024 * 1024;
+/// How long the worker sleeps when the queue is empty.
+const POLL_INTERVAL: Duration = Duration::from_millis(25);
+
+/// The length of the longer side of a thumbnail, read each time one is made (the configuration can
+/// change it without a restart).
+pub type ThumbnailSize = Arc<dyn Fn() -> u32 + Send + Sync>;
+
+/// What a request for the thumbnail of a product finds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ThumbnailLookup {
+    /// The thumbnail, a PNG, at this size.
+    Ready {
+        /// The PNG file.
+        png: Vec<u8>,
+        /// The size setting it was made for.
+        size: u32,
+    },
+    /// Not made yet: it is queued and the request can be repeated.
+    Pending,
+    /// There will be none: the reason (a stable text).
+    Unavailable(&'static str),
+}
+
+/// What the worker counted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ThumbnailStatus {
+    /// Thumbnails written.
+    pub made: u64,
+    /// Products that could not be thumbnailed.
+    pub failed: u64,
+    /// Requests the full queue did not take.
+    pub dropped: u64,
+    /// Thumbnails waiting.
+    pub queued: usize,
+}
+
+pub(crate) struct Thumbnails {
+    queue: Mutex<VecDeque<String>>,
+    failed: Mutex<VecDeque<(String, &'static str)>>,
+    size: ThumbnailSize,
+    made: AtomicU64,
+    failures: AtomicU64,
+    dropped: AtomicU64,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Thumbnails {
+    pub(crate) fn new(size: ThumbnailSize) -> Self {
+        Self {
+            queue: Mutex::new(VecDeque::new()),
+            failed: Mutex::new(VecDeque::new()),
+            size,
+            made: AtomicU64::new(0),
+            failures: AtomicU64::new(0),
+            dropped: AtomicU64::new(0),
+        }
+    }
+
+    pub(crate) fn size(&self) -> u32 {
+        (self.size)().max(1)
+    }
+
+    pub(crate) fn status(&self) -> ThumbnailStatus {
+        ThumbnailStatus {
+            made: self.made.load(Ordering::Relaxed),
+            failed: self.failures.load(Ordering::Relaxed),
+            dropped: self.dropped.load(Ordering::Relaxed),
+            queued: lock(&self.queue).len(),
+        }
+    }
+
+    /// Queues the thumbnail of `id`; a full queue drops it (counted) and a queued one is not
+    /// queued twice.
+    pub(crate) fn enqueue(&self, id: &str) {
+        let mut queue = lock(&self.queue);
+        if queue.iter().any(|queued| queued == id) {
+            return;
+        }
+        if queue.len() >= QUEUE_CAPACITY {
+            self.dropped.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        queue.push_back(id.to_owned());
+    }
+
+    fn next(&self) -> Option<String> {
+        lock(&self.queue).pop_front()
+    }
+
+    fn failure_of(&self, id: &str) -> Option<&'static str> {
+        lock(&self.failed)
+            .iter()
+            .find(|(failed, _)| failed == id)
+            .map(|(_, reason)| *reason)
+    }
+
+    fn remember_failure(&self, id: &str, reason: &'static str) {
+        self.failures.fetch_add(1, Ordering::Relaxed);
+        let mut failed = lock(&self.failed);
+        failed.retain(|(known, _)| known != id);
+        if failed.len() >= FAILED_CAPACITY {
+            failed.pop_front();
+        }
+        failed.push_back((id.to_owned(), reason));
+    }
+}
+
+impl crate::ImageIndex {
+    /// The thumbnail of `product`, or the reason there is none yet. A product whose thumbnail is
+    /// not in the cache is queued (it is made after the ones already waiting).
+    #[must_use]
+    pub fn thumbnail(&self, product: &IndexedProduct) -> ThumbnailLookup {
+        if product.entry.media != Media::Image {
+            return ThumbnailLookup::Unavailable("not an image");
+        }
+        let thumbnails = &self.shared.thumbnails;
+        let size = thumbnails.size();
+        let directory = (self.shared.directories)(Area::Cache);
+        if let Some(png) = cache::thumbnail_path(&directory, &product.entry.id, size)
+            .and_then(|path| cache::read(&path))
+        {
+            return ThumbnailLookup::Ready { png, size };
+        }
+        if let Some(reason) = thumbnails.failure_of(&product.entry.id) {
+            return ThumbnailLookup::Unavailable(reason);
+        }
+        thumbnails.enqueue(&product.entry.id);
+        ThumbnailLookup::Pending
+    }
+
+    /// The size setting thumbnails are made at now.
+    #[must_use]
+    pub fn thumbnail_size(&self) -> u32 {
+        self.shared.thumbnails.size()
+    }
+
+    /// What the thumbnail worker counted.
+    #[must_use]
+    pub fn thumbnail_status(&self) -> ThumbnailStatus {
+        self.shared.thumbnails.status()
+    }
+}
+
+/// The thumbnail worker: one product at a time until `stop`.
+pub(crate) fn run(shared: &Shared, stop: &StopToken) {
+    loop {
+        if let Some(id) = shared.thumbnails.next() {
+            make_one(shared, &id);
+        } else if stop.wait_timeout(POLL_INTERVAL) {
+            return;
+        }
+        if stop.is_stopped() {
+            return;
+        }
+    }
+}
+
+fn fail(shared: &Shared, id: &str, reason: &'static str) {
+    shared.thumbnails.remember_failure(id, reason);
+    shared.events.publish(IndexEvent::ThumbnailFailed {
+        id: id.to_owned(),
+        reason,
+    });
+}
+
+fn make_one(shared: &Shared, id: &str) {
+    let Ok(Some(product)) = index::get_blocking(&shared.database, id) else {
+        return;
+    };
+    if product.entry.media != Media::Image {
+        return;
+    }
+    let size = shared.thumbnails.size();
+    let cache_dir = (shared.directories)(Area::Cache);
+    let Some(target) = cache::thumbnail_path(&cache_dir, id, size) else {
+        return;
+    };
+    if cache::read(&target).is_some() {
+        return;
+    }
+    let original = (shared.directories)(product.area).join(&product.path);
+    let Ok(file) = File::open(&original) else {
+        fail(shared, id, "the original cannot be read");
+        return;
+    };
+    let mut bytes = Vec::new();
+    if file
+        .take(MAX_ORIGINAL_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .is_err()
+    {
+        fail(shared, id, "the original cannot be read");
+        return;
+    }
+    if bytes.len() as u64 > MAX_ORIGINAL_BYTES {
+        fail(shared, id, thumbnail::ThumbnailError::TooLarge.reason());
+        return;
+    }
+    let made = match thumbnail::make(&bytes, size) {
+        Ok(made) => made,
+        Err(error) => {
+            fail(shared, id, error.reason());
+            return;
+        }
+    };
+    drop(bytes);
+    if cache::write(&target, &made.png).is_err() {
+        // The cache cannot be written: a later request tries again.
+        shared.thumbnails.failures.fetch_add(1, Ordering::Relaxed);
+        shared.events.publish(IndexEvent::ThumbnailFailed {
+            id: id.to_owned(),
+            reason: "the cache cannot be written",
+        });
+        return;
+    }
+    shared.thumbnails.made.fetch_add(1, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_queue_is_bounded_never_holds_an_identifier_twice_and_counts_what_it_drops() {
+        let thumbnails = Thumbnails::new(Arc::new(|| 256));
+        for n in 0..QUEUE_CAPACITY + 44 {
+            thumbnails.enqueue(&format!("{n:032x}"));
+        }
+        thumbnails.enqueue(&format!("{:032x}", 0));
+        let status = thumbnails.status();
+        assert_eq!((status.queued, status.dropped), (QUEUE_CAPACITY, 44));
+        // The oldest comes out first, and the room it leaves takes a dropped one again.
+        assert_eq!(thumbnails.next().as_deref(), Some(format!("{:032x}", 0).as_str()));
+        thumbnails.enqueue(&format!("{:032x}", QUEUE_CAPACITY + 1));
+        assert_eq!(thumbnails.status().queued, QUEUE_CAPACITY);
+    }
+
+    #[test]
+    fn failures_are_remembered_within_a_bound() {
+        let thumbnails = Thumbnails::new(Arc::new(|| 256));
+        for n in 0..FAILED_CAPACITY + 5 {
+            thumbnails.remember_failure(&format!("{n:032x}"), "bad");
+        }
+        assert_eq!(thumbnails.failure_of(&format!("{:032x}", 0)), None, "the oldest was forgotten");
+        assert_eq!(
+            thumbnails.failure_of(&format!("{:032x}", FAILED_CAPACITY + 4)),
+            Some("bad")
+        );
+    }
+}

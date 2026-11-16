@@ -8,6 +8,7 @@ import { AppLayout } from './AppLayout';
 import { ModulePage } from './ModulePage';
 import { ConfigurationPage } from '../modules/configuration/ConfigurationPage';
 import { DashboardPage } from '../modules/dashboard/DashboardPage';
+import { ImageGalleryPage } from '../modules/image-gallery/ImageGalleryPage';
 import { PipelineManagerPage } from '../modules/pipeline-manager/PipelineManagerPage';
 import { PluginManagerPage } from '../modules/plugin-manager/PluginManagerPage';
 import { SatelliteManagerPage } from '../modules/satellite-manager/SatelliteManagerPage';
@@ -48,6 +49,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'satellite-manager': () => <SatelliteManagerPage />,
   'plugin-manager': () => <PluginManagerPage />,
   'pipeline-manager': () => <PipelineManagerPage />,
+  'image-gallery': () => <ImageGalleryPage />,
   'spectrum-analyzer': () => <SpectrumPage />,
   // The waterfall is fed by the same single subscription: it shares the screen of the analyzer.
   waterfall: () => <SpectrumPage title={WATERFALL_VIEW} />,

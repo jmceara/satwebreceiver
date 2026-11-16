@@ -1,0 +1,543 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Thumbnails (task 089): a grayscale PNG is decoded, reduced with a box filter to a thumbnail of
+//! at most `size` pixels on its longer side, and encoded as an 8-bit grayscale PNG. Written from the
+//! PNG specification (W3C, PNG Third Edition) over the DEFLATE of `miniz_oxide`, already a
+//! dependency of the workspace (task 084); no image library is added.
+//!
+//! Supported: non-interlaced grayscale PNGs (colour type 0 or 4) of 1, 2, 4, 8 or 16 bits — what the
+//! image handler writes (task 085). A colour, palette or interlaced PNG is `Unsupported`: the gallery
+//! shows its placeholder, never a wrong picture. The values are scaled by the bit depth of the data
+//! (`sBIT` when the PNG has it: an image of 10 significant bits in a 16-bit PNG fills the range with
+//! 1023, not 65535); the thumbnail is a reduction, so the contrast is the original's.
+//!
+//! The image is reduced row by row while it is unfiltered, so the memory is the decompressed image
+//! (bounded by [`MAX_RAW_BYTES`]) plus a few rows.
+
+use miniz_oxide::deflate::compress_to_vec_zlib;
+use miniz_oxide::inflate::decompress_to_vec_zlib_with_limit;
+
+const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+/// Largest decompressed image the thumbnailer takes, in octets (a 8 000 x 8 000 16-bit image).
+pub const MAX_RAW_BYTES: usize = 128 * 1024 * 1024;
+/// Largest side of an image it accepts, in pixels.
+pub const MAX_SIDE: u32 = 1 << 16;
+/// DEFLATE level of the thumbnail (0 to 10).
+const LEVEL: u8 = 6;
+
+/// A thumbnail: an 8-bit grayscale PNG.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Thumbnail {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// The PNG file.
+    pub png: Vec<u8>,
+}
+
+/// Why a thumbnail was not made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThumbnailError {
+    /// Not a PNG, or its chunks are broken or its data is shorter than its header says.
+    Corrupt,
+    /// A valid PNG this thumbnailer does not read (colour, palette, interlaced).
+    Unsupported,
+    /// Over the dimension or memory bound.
+    TooLarge,
+}
+
+impl ThumbnailError {
+    /// Stable reason text.
+    #[must_use]
+    pub fn reason(self) -> &'static str {
+        match self {
+            Self::Corrupt => "the PNG is corrupt",
+            Self::Unsupported => "the PNG is not a non-interlaced grayscale image",
+            Self::TooLarge => "the image is over the thumbnail limits",
+        }
+    }
+}
+
+struct Header {
+    width: u32,
+    height: u32,
+    depth: u8,
+    /// Channels per pixel: 1 (gray) or 2 (gray and alpha).
+    channels: usize,
+}
+
+fn crc32_table() -> [u32; 256] {
+    let mut table = [0_u32; 256];
+    for (n, slot) in table.iter_mut().enumerate() {
+        let mut c = u32::try_from(n).unwrap_or(0);
+        for _ in 0..8 {
+            c = if c & 1 == 1 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+        }
+        *slot = c;
+    }
+    table
+}
+
+fn crc32(table: &[u32; 256], parts: &[&[u8]]) -> u32 {
+    let mut c = 0xFFFF_FFFF_u32;
+    for part in parts {
+        for &byte in *part {
+            c = table[usize::from((c ^ u32::from(byte)).to_le_bytes()[0])] ^ (c >> 8);
+        }
+    }
+    c ^ 0xFFFF_FFFF
+}
+
+/// A chunk of a PNG: its type and its data.
+type Chunk<'a> = ([u8; 4], &'a [u8]);
+
+/// The chunks of a PNG: type and data, in order. The checksums are not verified: a damaged data
+/// chunk shows as a decompression failure, and the thumbnail of a damaged image is refused whole.
+fn chunks(png: &[u8]) -> Result<Vec<Chunk<'_>>, ThumbnailError> {
+    if png.len() < 8 || png[..8] != SIGNATURE {
+        return Err(ThumbnailError::Corrupt);
+    }
+    let mut found = Vec::new();
+    let mut at = 8;
+    while at + 12 <= png.len() {
+        let length = u32::from_be_bytes([png[at], png[at + 1], png[at + 2], png[at + 3]]) as usize;
+        let kind = [png[at + 4], png[at + 5], png[at + 6], png[at + 7]];
+        let end = at
+            .checked_add(8 + length)
+            .filter(|end| end + 4 <= png.len())
+            .ok_or(ThumbnailError::Corrupt)?;
+        found.push((kind, &png[at + 8..end]));
+        at = end + 4;
+        if kind == *b"IEND" {
+            return Ok(found);
+        }
+    }
+    Err(ThumbnailError::Corrupt)
+}
+
+fn header(data: &[u8]) -> Result<Header, ThumbnailError> {
+    if data.len() != 13 {
+        return Err(ThumbnailError::Corrupt);
+    }
+    let width = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
+    let height = u32::from_be_bytes([data[4], data[5], data[6], data[7]]);
+    let (depth, colour, interlace) = (data[8], data[9], data[12]);
+    if width == 0 || height == 0 || data[10] != 0 || data[11] != 0 || interlace > 1 {
+        return Err(ThumbnailError::Corrupt);
+    }
+    if width > MAX_SIDE || height > MAX_SIDE {
+        return Err(ThumbnailError::TooLarge);
+    }
+    let channels = match (colour, depth) {
+        (0, 1 | 2 | 4 | 8 | 16) => 1,
+        (4, 8 | 16) => 2,
+        (2 | 3 | 6, _) => return Err(ThumbnailError::Unsupported),
+        _ => return Err(ThumbnailError::Corrupt),
+    };
+    if interlace == 1 {
+        return Err(ThumbnailError::Unsupported);
+    }
+    Ok(Header {
+        width,
+        height,
+        depth,
+        channels,
+    })
+}
+
+/// The Paeth predictor of the PNG specification.
+fn paeth(a: u8, b: u8, c: u8) -> u8 {
+    let (ia, ib, ic) = (i32::from(a), i32::from(b), i32::from(c));
+    let p = ia + ib - ic;
+    let (pa, pb, pc) = ((p - ia).abs(), (p - ib).abs(), (p - ic).abs());
+    if pa <= pb && pa <= pc {
+        a
+    } else if pb <= pc {
+        b
+    } else {
+        c
+    }
+}
+
+/// Undoes the filter of one row in place; `previous` is the unfiltered row above (zeros for the
+/// first). `bpp` is the number of octets per complete pixel, at least 1.
+fn unfilter(filter: u8, row: &mut [u8], previous: &[u8], bpp: usize) -> Result<(), ThumbnailError> {
+    match filter {
+        0 => {}
+        1 => {
+            for i in bpp..row.len() {
+                row[i] = row[i].wrapping_add(row[i - bpp]);
+            }
+        }
+        2 => {
+            for (cell, up) in row.iter_mut().zip(previous) {
+                *cell = cell.wrapping_add(*up);
+            }
+        }
+        3 => {
+            for i in 0..row.len() {
+                let left = if i >= bpp { u16::from(row[i - bpp]) } else { 0 };
+                let average = u8::try_from(left.midpoint(u16::from(previous[i]))).unwrap_or(u8::MAX);
+                row[i] = row[i].wrapping_add(average);
+            }
+        }
+        4 => {
+            for i in 0..row.len() {
+                let left = if i >= bpp { row[i - bpp] } else { 0 };
+                let corner = if i >= bpp { previous[i - bpp] } else { 0 };
+                row[i] = row[i].wrapping_add(paeth(left, previous[i], corner));
+            }
+        }
+        _ => return Err(ThumbnailError::Corrupt),
+    }
+    Ok(())
+}
+
+/// The sample `x` of an unfiltered row, as a number of the image's own scale.
+fn sample(row: &[u8], x: usize, depth: u8, channels: usize) -> u32 {
+    match depth {
+        16 => {
+            let at = x * channels * 2;
+            u32::from(u16::from_be_bytes([row[at], row[at + 1]]))
+        }
+        8 => u32::from(row[x * channels]),
+        _ => {
+            let per_byte = 8 / usize::from(depth);
+            let byte = row[x / per_byte];
+            let shift = 8 - usize::from(depth) * (x % per_byte + 1);
+            u32::from(byte >> shift) & ((1 << depth) - 1)
+        }
+    }
+}
+
+/// The number of significant bits the `sBIT` chunk gives for a grayscale image, within the depth.
+fn significant_bits(chunks: &[Chunk<'_>], depth: u8) -> u8 {
+    chunks
+        .iter()
+        .find(|(kind, _)| kind == b"sBIT")
+        .and_then(|(_, data)| data.first().copied())
+        .filter(|bits| (1..=depth).contains(bits))
+        .unwrap_or(depth)
+}
+
+/// The size of the thumbnail of a `width` by `height` image: the longer side is `size` (never more
+/// than the image has), the other keeps the proportion.
+#[must_use]
+pub fn thumbnail_size(width: u32, height: u32, size: u32) -> (u32, u32) {
+    let size = size.max(1);
+    let scaled = |short: u32, long: u32, out_long: u32| -> u32 {
+        let value = (u64::from(short) * u64::from(out_long) + u64::from(long) / 2) / u64::from(long);
+        u32::try_from(value).unwrap_or(1).max(1)
+    };
+    if width >= height {
+        let out_w = width.min(size);
+        (out_w, scaled(height, width, out_w))
+    } else {
+        let out_h = height.min(size);
+        (scaled(width, height, out_h), out_h)
+    }
+}
+
+/// Makes the thumbnail of `png` with the longer side of at most `size` pixels.
+///
+/// # Errors
+///
+/// [`ThumbnailError`]: the PNG is corrupt, is not a grayscale image this reads, or is too large.
+pub fn make(png: &[u8], size: u32) -> Result<Thumbnail, ThumbnailError> {
+    let parts = chunks(png)?;
+    let ihdr = parts
+        .iter()
+        .find(|(kind, _)| kind == b"IHDR")
+        .ok_or(ThumbnailError::Corrupt)?;
+    let head = header(ihdr.1)?;
+    let (width, height) = (head.width as usize, head.height as usize);
+    let row_bits = width * head.channels * usize::from(head.depth);
+    let row_bytes = row_bits.div_ceil(8);
+    let raw_len = height
+        .checked_mul(row_bytes + 1)
+        .filter(|len| *len <= MAX_RAW_BYTES)
+        .ok_or(ThumbnailError::TooLarge)?;
+    let mut compressed = Vec::new();
+    for (kind, data) in &parts {
+        if kind == b"IDAT" {
+            compressed.extend_from_slice(data);
+        }
+    }
+    let mut raw = decompress_to_vec_zlib_with_limit(&compressed, raw_len)
+        .map_err(|_| ThumbnailError::Corrupt)?;
+    drop(compressed);
+    if raw.len() != raw_len {
+        return Err(ThumbnailError::Corrupt);
+    }
+
+    let (out_w, out_h) = thumbnail_size(head.width, head.height, size);
+    let (columns_out, rows_out) = (out_w as usize, out_h as usize);
+    let bpp = (usize::from(head.depth) * head.channels).div_ceil(8).max(1);
+    let full_scale = (1_u64 << significant_bits(&parts, head.depth)) - 1;
+    // How many source columns fall in each output column, and the sum of a row of them.
+    let column_of = |x: usize| x * columns_out / width;
+    let mut column_count = vec![0_u64; columns_out];
+    for x in 0..width {
+        column_count[column_of(x)] += 1;
+    }
+    let mut accumulator = vec![0_u64; columns_out];
+    let mut rows_in_output = 0_u64;
+    let mut current = 0_usize;
+    let mut output = Vec::with_capacity(rows_out * (columns_out + 1));
+    let zeros = vec![0_u8; row_bytes];
+    let flush = |accumulator: &mut Vec<u64>, rows: u64, output: &mut Vec<u8>| {
+        output.push(0);
+        for (sum, columns) in accumulator.iter_mut().zip(&column_count) {
+            let count = (rows * columns).max(1);
+            // Mean over the box, as a fraction of the full scale, in 0..=255.
+            let value = (*sum * 255 + count * full_scale / 2) / (count * full_scale);
+            output.push(u8::try_from(value.min(255)).unwrap_or(255));
+            *sum = 0;
+        }
+    };
+    // Rows are unfiltered in place, each against the one above it, which is the row before it in
+    // the same buffer: split the buffer so both can be borrowed.
+    for y in 0..height {
+        let (before, rest) = raw.split_at_mut(y * (row_bytes + 1));
+        let line = &mut rest[..=row_bytes];
+        let (filter, row) = line.split_first_mut().ok_or(ThumbnailError::Corrupt)?;
+        let previous: &[u8] = if y == 0 {
+            &zeros
+        } else {
+            &before[before.len() - row_bytes..]
+        };
+        unfilter(*filter, row, previous, bpp)?;
+        let target = y * rows_out / height;
+        if target != current {
+            flush(&mut accumulator, rows_in_output, &mut output);
+            rows_in_output = 0;
+            current = target;
+        }
+        rows_in_output += 1;
+        for x in 0..width {
+            accumulator[column_of(x)] += u64::from(sample(row, x, head.depth, head.channels));
+        }
+    }
+    flush(&mut accumulator, rows_in_output, &mut output);
+    drop(raw);
+
+    Ok(Thumbnail {
+        width: out_w,
+        height: out_h,
+        png: encode(out_w, out_h, &output),
+    })
+}
+
+/// An 8-bit grayscale PNG from `scanlines` (a filter octet `0` and the samples, per row).
+fn encode(width: u32, height: u32, scanlines: &[u8]) -> Vec<u8> {
+    let table = crc32_table();
+    let mut png = SIGNATURE.to_vec();
+    let mut chunk = |kind: &[u8; 4], data: &[u8]| {
+        png.extend_from_slice(&u32::try_from(data.len()).unwrap_or(0).to_be_bytes());
+        png.extend_from_slice(kind);
+        png.extend_from_slice(data);
+        png.extend_from_slice(&crc32(&table, &[kind, data]).to_be_bytes());
+    };
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&width.to_be_bytes());
+    ihdr.extend_from_slice(&height.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 0, 0, 0, 0]);
+    chunk(b"IHDR", &ihdr);
+    chunk(b"IDAT", &compress_to_vec_zlib(scanlines, LEVEL));
+    chunk(b"IEND", &[]);
+    png
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// A PNG of the given colour type and depth, rows filtered with `filter_of(row)`.
+    pub(crate) fn encode_test_png(
+        width: u32,
+        height: u32,
+        depth: u8,
+        colour: u8,
+        interlace: u8,
+        samples: impl Fn(usize, usize) -> u32,
+        filter_of: impl Fn(usize) -> u8,
+    ) -> Vec<u8> {
+        let channels = if colour == 4 { 2 } else { 1 };
+        let row_bytes = (width as usize * channels * usize::from(depth)).div_ceil(8);
+        let mut raw = Vec::new();
+        let mut previous = vec![0_u8; row_bytes];
+        for y in 0..height as usize {
+            let mut row = vec![0_u8; row_bytes];
+            for x in 0..width as usize {
+                let v = samples(x, y);
+                match depth {
+                    16 => row[x * channels * 2..x * channels * 2 + 2]
+                        .copy_from_slice(&u16::try_from(v).unwrap().to_be_bytes()),
+                    8 => row[x * channels] = u8::try_from(v).unwrap(),
+                    d => {
+                        let per_byte = 8 / usize::from(d);
+                        row[x / per_byte] |= u8::try_from(v).unwrap()
+                            << (8 - usize::from(d) * (x % per_byte + 1));
+                    }
+                }
+            }
+            // Filter the row.
+            let filter = filter_of(y);
+            let bpp = (usize::from(depth) * channels).div_ceil(8).max(1);
+            let mut out = vec![filter];
+            for i in 0..row_bytes {
+                let left = if i >= bpp { row[i - bpp] } else { 0 };
+                let corner = if i >= bpp { previous[i - bpp] } else { 0 };
+                let predicted = match filter {
+                    0 => 0,
+                    1 => left,
+                    2 => previous[i],
+                    3 => u8::try_from(u16::from(left).midpoint(u16::from(previous[i]))).unwrap(),
+                    _ => paeth(left, previous[i], corner),
+                };
+                out.push(row[i].wrapping_sub(predicted));
+            }
+            raw.extend(out);
+            previous = row;
+        }
+        let table = crc32_table();
+        let mut png = SIGNATURE.to_vec();
+        let mut chunk = |kind: &[u8; 4], data: &[u8]| {
+            png.extend_from_slice(&u32::try_from(data.len()).unwrap().to_be_bytes());
+            png.extend_from_slice(kind);
+            png.extend_from_slice(data);
+            png.extend_from_slice(&crc32(&table, &[kind, data]).to_be_bytes());
+        };
+        let mut ihdr = Vec::new();
+        ihdr.extend_from_slice(&width.to_be_bytes());
+        ihdr.extend_from_slice(&height.to_be_bytes());
+        ihdr.extend_from_slice(&[depth, colour, 0, 0, interlace]);
+        chunk(b"IHDR", &ihdr);
+        chunk(b"IDAT", &compress_to_vec_zlib(&raw, 6));
+        chunk(b"IEND", &[]);
+        png
+    }
+
+    /// Decodes the thumbnail's own PNG (8-bit gray, filter 0) back into rows.
+    fn rows_of(thumbnail: &Thumbnail) -> Vec<Vec<u8>> {
+        let parts = chunks(&thumbnail.png).unwrap();
+        let head = header(parts[0].1).unwrap();
+        assert_eq!((head.width, head.height, head.depth), (thumbnail.width, thumbnail.height, 8));
+        let idat: Vec<u8> = parts
+            .iter()
+            .filter(|(k, _)| k == b"IDAT")
+            .flat_map(|(_, d)| d.iter().copied())
+            .collect();
+        let raw = decompress_to_vec_zlib_with_limit(&idat, MAX_RAW_BYTES).unwrap();
+        raw.chunks(head.width as usize + 1)
+            .map(|line| {
+                assert_eq!(line[0], 0);
+                line[1..].to_vec()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_crc_is_the_one_of_png_chunks() {
+        // The CRC of the IEND chunk of every PNG.
+        assert_eq!(crc32(&crc32_table(), &[b"IEND"]), 0xAE42_6082);
+    }
+
+    #[test]
+    fn the_size_keeps_the_proportion_and_never_enlarges() {
+        assert_eq!(thumbnail_size(5424, 5424, 256), (256, 256));
+        assert_eq!(thumbnail_size(1000, 500, 100), (100, 50));
+        assert_eq!(thumbnail_size(500, 1000, 100), (50, 100));
+        assert_eq!(thumbnail_size(40, 30, 256), (40, 30));
+        assert_eq!(thumbnail_size(10_000, 3, 64), (64, 1));
+    }
+
+    #[test]
+    fn every_filter_and_depth_gives_the_same_thumbnail_as_the_plain_image() {
+        // A gradient that every depth can hold (values 0..=3 for 2 bits, and so on).
+        for depth in [1_u8, 2, 4, 8, 16] {
+            let max = (1_u32 << depth) - 1;
+            let value = |x: usize, y: usize| (u32::try_from(x + 3 * y).unwrap()) % (max + 1);
+            let plain = encode_test_png(24, 16, depth, 0, 0, value, |_| 0);
+            let reference = make(&plain, 8).unwrap();
+            assert_eq!((reference.width, reference.height), (8, 5));
+            for filter in 1..=4_u8 {
+                let filtered = encode_test_png(24, 16, depth, 0, 0, value, |_| filter);
+                assert_eq!(make(&filtered, 8).unwrap(), reference, "depth {depth} filter {filter}");
+            }
+            let mixed = encode_test_png(24, 16, depth, 0, 0, value, |y| u8::try_from(y % 5).unwrap());
+            assert_eq!(make(&mixed, 8).unwrap(), reference, "depth {depth} mixed");
+        }
+    }
+
+    #[test]
+    fn the_thumbnail_is_the_mean_of_the_boxes_scaled_to_eight_bits() {
+        // 4 x 4, 16 bits: the left half black, the right half full scale.
+        let png = encode_test_png(4, 4, 16, 0, 0, |x, _| if x < 2 { 0 } else { 65_535 }, |_| 0);
+        let thumbnail = make(&png, 2).unwrap();
+        assert_eq!(rows_of(&thumbnail), [[0, 255], [0, 255]]);
+        // 8 bits: a box of 0 and 100 averages to 50 of 255.
+        let png = encode_test_png(2, 1, 8, 0, 0, |x, _| if x == 0 { 0 } else { 100 }, |_| 0);
+        assert_eq!(rows_of(&make(&png, 1).unwrap()), [[50]]);
+    }
+
+    #[test]
+    fn the_significant_bits_set_the_full_scale() {
+        // A 10-bit image in a 16-bit PNG with an sBIT chunk: 1023 is white.
+        let mut png = encode_test_png(2, 2, 16, 0, 0, |_, _| 1023, |_| 0);
+        let table = crc32_table();
+        let mut sbit = Vec::new();
+        sbit.extend_from_slice(&1_u32.to_be_bytes());
+        sbit.extend_from_slice(b"sBIT");
+        sbit.push(10);
+        sbit.extend_from_slice(&crc32(&table, &[b"sBIT", &[10]]).to_be_bytes());
+        // Chunks go before IDAT: after the signature (8) and IHDR (25).
+        png.splice(33..33, sbit);
+        assert_eq!(rows_of(&make(&png, 2).unwrap()), [[255, 255], [255, 255]]);
+        // Without it the same data is nearly black.
+        let plain = encode_test_png(2, 2, 16, 0, 0, |_, _| 1023, |_| 0);
+        assert_eq!(rows_of(&make(&plain, 2).unwrap())[0][0], 4);
+    }
+
+    #[test]
+    fn gray_with_alpha_uses_the_gray_channel() {
+        let png = encode_test_png(2, 2, 8, 4, 0, |_, _| 200, |_| 0);
+        // The alpha bytes of the test encoder are 0; the thumbnail ignores them.
+        let thumbnail = make(&png, 2).unwrap();
+        assert_eq!(rows_of(&thumbnail)[0][0], 200);
+    }
+
+    #[test]
+    fn what_is_not_a_readable_grayscale_png_is_refused_with_its_reason() {
+        let good = encode_test_png(8, 8, 8, 0, 0, |x, y| u32::try_from(x * y).unwrap(), |_| 0);
+        assert!(make(&good, 4).is_ok());
+        assert_eq!(make(b"", 4), Err(ThumbnailError::Corrupt));
+        assert_eq!(make(b"GIF89a not a png at all", 4), Err(ThumbnailError::Corrupt));
+        // Truncated anywhere: never a panic, never a picture.
+        for cut in [9, 20, 33, 45, good.len() - 13, good.len() - 1] {
+            assert_eq!(make(&good[..cut], 4), Err(ThumbnailError::Corrupt), "cut {cut}");
+        }
+        // Damaged compressed data.
+        let mut damaged = good.clone();
+        let at = damaged.len() - 20;
+        damaged[at] ^= 0xFF;
+        damaged[at + 1] ^= 0xFF;
+        assert!(make(&damaged, 4).is_err());
+        // Colour, palette and interlaced PNGs are valid but not read.
+        for (colour, interlace) in [(2_u8, 0_u8), (3, 0), (6, 0), (0, 1)] {
+            let mut png = encode_test_png(8, 8, 8, 0, 0, |_, _| 1, |_| 0);
+            png[25] = colour;
+            png[28] = interlace;
+            assert_eq!(make(&png, 4), Err(ThumbnailError::Unsupported), "{colour} {interlace}");
+        }
+        // An absurd header is bounded before anything is allocated.
+        let mut huge = good;
+        huge[16..20].copy_from_slice(&u32::MAX.to_be_bytes());
+        assert_eq!(make(&huge, 4), Err(ThumbnailError::TooLarge));
+        let mut wide = encode_test_png(8, 8, 16, 0, 0, |_, _| 1, |_| 0);
+        wide[16..20].copy_from_slice(&60_000_u32.to_be_bytes());
+        wide[20..24].copy_from_slice(&60_000_u32.to_be_bytes());
+        assert_eq!(make(&wide, 4), Err(ThumbnailError::TooLarge));
+    }
+}

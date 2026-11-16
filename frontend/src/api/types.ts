@@ -701,6 +701,55 @@ export interface SdrCapabilitiesAnswer {
   capabilities: SdrCapabilities | null;
 }
 
+/** Name of the channel that tells the gallery the product index changed (task 088). */
+export const PRODUCTS_CHANNEL = 'products.indexed';
+
+/** Reception status of a product, as the index stores it. */
+export type ProductStatus = 'complete' | 'incomplete' | 'in_progress' | 'unknown';
+
+/** One indexed product (`GET /api/v1/products`). A value the product does not carry is `null`. */
+export interface ProductItem {
+  readonly id: string;
+  readonly satellite: string | null;
+  readonly channel: string | null;
+  readonly region: string | null;
+  readonly productType: string;
+  readonly format: string | null;
+  readonly status: ProductStatus;
+  readonly media: 'image' | 'other';
+  /** UTC time of the product, or of its reception when `timeFromReception`. */
+  readonly time: string;
+  readonly timeFromReception: boolean;
+  readonly widthPx: number | null;
+  readonly heightPx: number | null;
+  readonly bitDepth: number | null;
+  readonly reception: string | null;
+  readonly sizeBytes: number;
+  readonly indexedAt: string;
+}
+
+/** `GET /api/v1/products`: one page and the total over every page. */
+export interface ProductList {
+  readonly items: readonly ProductItem[];
+  readonly total: number;
+  readonly offset: number;
+  readonly limit: number;
+  readonly nextCursor: string | null;
+}
+
+/** A notice of the `products.indexed` channel. */
+export interface ProductsChanged {
+  readonly event: 'indexed' | 'updated' | 'removed' | 'reindexed';
+  readonly id: string | null;
+}
+
+/** What a list of products can be asked for (the gallery asks for the images, newest first). */
+export interface ProductQuery {
+  readonly media?: 'image' | 'other';
+  readonly limit: number;
+  readonly offset: number;
+}
+
 /** Name of the channel that carries the state of every pipeline instance. */
 export const PIPELINES_CHANNEL = 'pipelines.state';
 

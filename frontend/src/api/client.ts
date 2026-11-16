@@ -21,6 +21,7 @@ import {
   isPlatformReport,
   isPluginDetail,
   isPluginList,
+  isProductList,
   isRestartAccepted,
   isRestartCapability,
   isSatelliteList,
@@ -51,6 +52,8 @@ import type {
   PlatformReport,
   PluginDetail,
   PluginList,
+  ProductList,
+  ProductQuery,
   RestartCapability,
   SatelliteList,
   SatelliteProfileView,
@@ -143,6 +146,11 @@ export interface ApiClient {
     revision: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<SatelliteSelected>;
+  /** `GET /api/v1/products`: one page of the indexed products, newest first. */
+  getProducts: (
+    query: ProductQuery,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ProductList>;
   /** `GET /api/v1/plugins`. */
   getPlugins: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PluginList>;
   /** `GET /api/v1/plugins/{id}`. */
@@ -322,6 +330,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         body: { profileId },
         headers: { 'If-Match': `"${revision}"` },
       }),
+    getProducts: (query, requestOptions) => {
+      const params = new URLSearchParams();
+      if (query.media !== undefined) params.set('media', query.media);
+      params.set('limit', String(query.limit));
+      params.set('offset', String(query.offset));
+      return request(`/api/v1/products?${params.toString()}`, isProductList, requestOptions);
+    },
     getPlugins: (requestOptions) => request('/api/v1/plugins', isPluginList, requestOptions),
     getPlugin: (id, requestOptions) =>
       request(`/api/v1/plugins/${encodeURIComponent(id)}`, isPluginDetail, requestOptions),

@@ -336,6 +336,22 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         },
     ));
 
+    // The `images` section: only from the file.
+    let images = section(input.path, document.as_ref(), "images", &mut notes)?;
+    let thumbnail = images
+        .and_then(|s| s.get("thumbnailSize"))
+        .and_then(Value::as_u64)
+        .and_then(|n| u32::try_from(n).ok());
+    settings.images.thumbnail_size = thumbnail.unwrap_or(defaults.images.thumbnail_size);
+    origins.push((
+        "images.thumbnailSize",
+        if thumbnail.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+
     settings.database = load_database(
         section(input.path, document.as_ref(), "database", &mut notes)?,
         &mut origins,

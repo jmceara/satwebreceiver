@@ -11,12 +11,12 @@
 use std::time::SystemTime;
 
 use axum::extract::{Path, RawQuery, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
 use serde::Serialize;
 use swr_core::{ChannelEvent, ErrorClass, FieldError, ShutdownSignal};
 use swr_image::reindex::ReindexReport;
-use swr_image::{ImageIndex, IndexEvent, ReindexRefused};
+use swr_image::{ImageIndex, IndexEvent, ReindexRefused, ThumbnailLookup};
 use swr_storage::StorageError;
 use swr_storage::db::{Database, DbError};
 use swr_storage::index::{
@@ -34,6 +34,8 @@ use crate::ws::PRODUCTS_CHANNEL;
 pub const PRODUCTS_PATH: &str = "/api/v1/products";
 /// Path of one product, with its identifier.
 pub const PRODUCT_PATH: &str = "/api/v1/products/{id}";
+/// Path of the thumbnail of a product.
+pub const PRODUCT_THUMBNAIL_PATH: &str = "/api/v1/products/{id}/thumbnail";
 /// Path of the state of the index.
 pub const PRODUCTS_STATUS_PATH: &str = "/api/v1/products/status";
 /// Path of the re-indexing: `POST` starts it, `GET` reports its progress.
@@ -409,6 +411,80 @@ pub(crate) async fn detail(
     ))
 }
 
+// ---- the thumbnail -----------------------------------------------------------------------------
+
+/// How long a client may keep a thumbnail without asking again, in seconds.
+const THUMBNAIL_MAX_AGE: u32 = 300;
+/// What a client that finds the thumbnail not ready is told to wait, in seconds.
+const THUMBNAIL_RETRY_SECONDS: u32 = 2;
+
+/// `GET /api/v1/products/{id}/thumbnail`: the PNG thumbnail of an image product. It carries an
+/// `ETag` (the checksum of the original and the size setting) and answers `304` to a matching
+/// `If-None-Match`. A thumbnail not made yet answers `503 image.thumbnail_not_ready` with
+/// `Retry-After` (it is queued); a product that will have none, `422 image.thumbnail_unavailable`.
+/// No image is ever invented.
+pub(crate) async fn thumbnail(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let product = find(&context, &id).await?;
+    let services = services(&context)?;
+    match services.index.thumbnail(&product) {
+        ThumbnailLookup::Ready { png, size } => {
+            let etag = format!(
+                "\"{}-{size}\"",
+                product.checksum.get(..16).unwrap_or(&product.checksum)
+            );
+            let cache_control = format!("private, max-age={THUMBNAIL_MAX_AGE}");
+            let matches = headers
+                .get(header::IF_NONE_MATCH)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|value| {
+                    value.trim() == "*"
+                        || value
+                            .split(',')
+                            .any(|candidate| candidate.trim().trim_start_matches("W/") == etag)
+                });
+            let mut response = if matches {
+                let mut response = Response::new(axum::body::Body::empty());
+                *response.status_mut() = StatusCode::NOT_MODIFIED;
+                response
+            } else {
+                let mut response = Response::new(axum::body::Body::from(png));
+                response
+                    .headers_mut()
+                    .insert(header::CONTENT_TYPE, HeaderValue::from_static("image/png"));
+                response
+            };
+            if let (Ok(etag), Ok(cache_control)) =
+                (HeaderValue::from_str(&etag), HeaderValue::from_str(&cache_control))
+            {
+                response.headers_mut().insert(header::ETAG, etag);
+                response
+                    .headers_mut()
+                    .insert(header::CACHE_CONTROL, cache_control);
+            }
+            Ok(response)
+        }
+        ThumbnailLookup::Pending => Err(ApiFailure::from(
+            swr_core::Error::new(
+                "image",
+                "image.thumbnail_not_ready",
+                ErrorClass::TemporarilyUnavailable,
+                "The thumbnail is not ready yet.",
+            )
+            .with_retry_after_seconds(THUMBNAIL_RETRY_SECONDS),
+        )),
+        ThumbnailLookup::Unavailable(_) => Err(ApiFailure::from(swr_core::Error::new(
+            "image",
+            "image.thumbnail_unavailable",
+            ErrorClass::Unsupported,
+            "This product has no thumbnail.",
+        ))),
+    }
+}
+
 // ---- the state of the index and the re-indexing ------------------------------------------------
 
 #[derive(Debug, Serialize)]
@@ -429,6 +505,17 @@ struct StatusBody {
     removed: u64,
     failed: u64,
     dropped: u64,
+    thumbnails: ThumbnailsBody,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ThumbnailsBody {
+    size_px: u32,
+    made: u64,
+    failed: u64,
+    dropped: u64,
+    queued: usize,
 }
 
 /// `GET /api/v1/products/status`.
@@ -451,6 +538,16 @@ pub(crate) async fn status(State(context): State<ApiContext>) -> Result<Response
             removed: counted.removed,
             failed: counted.failed,
             dropped: counted.dropped,
+            thumbnails: {
+                let made = services.index.thumbnail_status();
+                ThumbnailsBody {
+                    size_px: services.index.thumbnail_size(),
+                    made: made.made,
+                    failed: made.failed,
+                    dropped: made.dropped,
+                    queued: made.queued,
+                }
+            },
         },
     ))
 }
@@ -678,6 +775,7 @@ mod tests {
             &EventBus::new(),
             &EventBus::<ProductRemoved>::new(),
             8,
+            Arc::new(|| 16),
             &threads,
         )
         .unwrap();

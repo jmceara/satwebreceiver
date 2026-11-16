@@ -22,8 +22,7 @@ The product index (`product_index`).
 ## Current state
 
 `Available` (task 088): the index, its extraction, indexing on arrival, removal handling, re-indexing and
-the product resources of the Web API. Thumbnails, the gallery and everything built on them come with
-tasks 089 onward. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
+the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the viewer, filters and the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
 re-indexing runs, `Available` when idle, `Warning` (`image.indexing_failing`) while the last product failed
 to index, `Error` (`image.database_unavailable`) while the database does not serve, `Stopped` after shutdown.
 
@@ -105,12 +104,31 @@ satellite, channel, region, type, format, status; default newest first); `limit`
 over every page. The order is total (the sort, then the time, then the identifier) and a nullable column sorts
 `NULL` last, so paging never repeats or skips a row.
 
+## Thumbnails
+
+Task 089. `thumbnail::make(png, size)` decodes a non-interlaced grayscale PNG (1, 2, 4, 8 or 16 bits, with or without alpha) and reduces it with a
+box filter to at most `size` pixels on the longer side, never enlarging; the result is an 8-bit grayscale PNG. It is written from the PNG
+specification over the `miniz_oxide` DEFLATE the workspace already uses (task 084): no image library was added. The values are scaled by the
+significant bits (`sBIT`, else the bit depth), so a 10-bit image in a 16-bit PNG fills the range. A colour, palette or interlaced PNG is
+`Unsupported`, a damaged one `Corrupt`, one over 128 MiB decompressed (or 65 536 pixels on a side) `TooLarge`: never a wrong picture. Rows are
+unfiltered and reduced one at a time; the memory is the decompressed image plus a few rows (a 5424 x 5424 16-bit image takes about 59 MiB
+for the time it is processed, on the one worker thread).
+
+The worker (`swr-image-thumbs`, `LowPriority`) takes ids from a bounded queue (256; a queued id is not queued twice; what does not fit is dropped and
+counted) fed after each product is indexed and by requests. It reads the original (at most 96 MiB), makes the thumbnail and writes it with
+`swr_storage::cache` to `<data>/cache/thumbnails/<2 characters of the id>/<id>-<size>.png` (hidden partial file, then rename); the original is only
+read and the cache is regenerable (deleting `cache/` loses nothing; nothing in it is referenced in the database). The size is read from
+`images.thumbnailSize` each time one is made, so a changed setting takes effect on the next thumbnail and old files stay until the cache is
+cleared. `ImageIndex::thumbnail(&product)` answers `Ready { png, size }`, `Pending` (queued) or `Unavailable` (not an image, or a failure remembered for
+up to 1 024 products). A failure publishes `IndexEvent::ThumbnailFailed` (logged in the `Image` category). Re-indexing does not queue
+thumbnails: they are made when first asked for.
+
 ## Errors
 
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes
 `image.invalid_filter`, `image.invalid_time`, `image.invalid_sort`, `image.invalid_page`, `image.unknown_parameter`,
 `image.repeated_parameter`, `image.malformed_query`), `image.invalid_identifier`, `image.product_not_found`,
-`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, and the state reasons above.
+`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, and the state reasons above.
 
 ## Tests
 

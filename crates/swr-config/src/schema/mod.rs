@@ -6,6 +6,7 @@
 
 mod database;
 mod general;
+mod images;
 mod interface;
 mod network;
 mod pipelines;
@@ -36,7 +37,8 @@ pub use pipelines::{
 };
 pub use plugins::Plugins;
 pub use processing::Processing;
-pub use reserved::{Antenna, Images, Monitoring, Security};
+pub use images::{Images, MAX_THUMBNAIL_SIZE, MIN_THUMBNAIL_SIZE};
+pub use reserved::{Antenna, Monitoring, Security};
 pub use satellites::{
     MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ, Satellites,
     is_identifier, override_key, split_override_key,
@@ -298,6 +300,8 @@ mod tests {
                 serde_json::to_value(Database::default()).unwrap()
             } else if *section == Section::Plugins {
                 serde_json::json!({ "goesHritStoreLritFiles": true })
+            } else if *section == Section::Images {
+                serde_json::json!({ "thumbnailSize": 256 })
             } else if *section == Section::Sdr {
                 serde_json::json!({
                     "scanIntervalSeconds": 3,

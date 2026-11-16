@@ -136,6 +136,13 @@ fields (`product_time`, `reception`) and the rejection `UnsafeName` / code `stor
 the one above. Files already written under the previous layout stay where they are: nothing in this module moves
 files, and they have no reference (the operator can move them).
 
+## Cache
+
+`src/cache.rs` (task 089): the regenerable files of `<data>/cache/`, the thumbnails. `thumbnail_path(cache, id, size)` builds
+`thumbnails/<id[0..2]>/<id>-<size>.png` from a product identifier (32 lowercase hexadecimal characters; anything else gives `None`), never from text of a
+product, so the path cannot leave the directory. `write` is a safe write (hidden partial file, synchronized, renamed; an existing file is replaced);
+`read` reads a regular file of at most 16 MiB. Cache files have no database reference: they are not received files.
+
 ## Product index
 
 `src/index.rs`, table `product_index` (migration 3, `0003_product_index.sql`; PostgreSQL and MariaDB scripts come with tasks 235 and 236 and

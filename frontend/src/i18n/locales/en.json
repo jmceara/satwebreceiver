@@ -161,6 +161,33 @@
     "retry": "Try again",
     "requestId": "Request ID: {id}"
   },
+  "pager": {
+    "label": "Pagination",
+    "previous": "Previous page",
+    "next": "Next page",
+    "page": "Page {page}"
+  },
+  "gallery": {
+    "intro": "The images received by the station, newest first. Every thumbnail is made from a stored image; nothing here is a sample.",
+    "loading": "Loading images",
+    "listLabel": "Received images",
+    "total": "{count} images",
+    "pageSize": "Images per page",
+    "emptyTitle": "No images received yet",
+    "emptyText": "Images appear here after a reception stores them. Start a reception to receive some; nothing is shown as an example.",
+    "emptyAction": "Go to the receptions",
+    "newImages": "New images may be available.",
+    "reload": "Show newest",
+    "noPreview": "No preview available",
+    "unknown": "unknown",
+    "timeFromReception": "time of reception",
+    "status": {
+      "complete": "Complete",
+      "incomplete": "Incomplete",
+      "in_progress": "In progress",
+      "unknown": "Status unknown"
+    }
+  },
   "boundary": {
     "title": "This screen stopped working",
     "text": "The menu and the rest of the application are still available.",

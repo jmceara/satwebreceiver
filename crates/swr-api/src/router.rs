@@ -108,6 +108,7 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
             post(products::reindex_cancel),
         )
         .route(products::PRODUCT_PATH, get(products::detail))
+        .route(products::PRODUCT_THUMBNAIL_PATH, get(products::thumbnail))
         .route(ws::WS_PATH, get(ws::upgrade))
         .merge(extra)
         .fallback(fallback)

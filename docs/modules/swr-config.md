@@ -397,6 +397,12 @@ sink factory gives it to the store when a reception starts ([app.md](app.md#prod
 layout is the existing `general.dataDir` (restart required; a change never moves files), not a second key. Additive;
 the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`, the schema sample of the API.
 
+`images.thumbnailSize` (`u32`, default `DEFAULT_THUMBNAIL_SIZE` = 256, task 089): the length of the longer side of a gallery thumbnail,
+in pixels; `FieldKind::Integer`, 64 to 1024, unit `px`. The `images` section is no longer reserved: `Images` (`src/schema/images.rs`) holds it;
+read from the file only; `restart_required: false`: the thumbnail worker reads it each time it makes a thumbnail
+([swr-image.md](swr-image.md#thumbnails)). Additive; the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`, the
+schema sample of the API.
+
 ## Plugin options (task 168)
 
 `plugins.goesHritStoreLritFiles` (`bool`, default `true`; the files that are not decoded: images, DCS and other kinds), in `Plugins` (`src/schema/plugins.rs`; the section is

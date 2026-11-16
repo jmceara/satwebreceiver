@@ -10,6 +10,7 @@
 //! backend, versioned migrations, integrity check, snapshots and the database threads. The image
 //! index repository ([`index`], task 088) holds the product index table; the retention is not implemented yet (task 171).
 
+pub mod cache;
 pub mod db;
 mod error;
 pub mod files;

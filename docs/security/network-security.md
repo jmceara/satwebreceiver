@@ -48,7 +48,7 @@ On every response, from M1:
 | `Cross-Origin-Opener-Policy` | `same-origin` |
 | `Cross-Origin-Resource-Policy` | `same-origin` |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), usb=()` |
-| `Cache-Control` | `no-store` on `/api/`; hashed static assets are cacheable |
+| `Cache-Control` | `no-store` on `/api/`, except a handler that serves a validated private resource and sets its own (the product thumbnails, `private, max-age=300` with an `ETag`); hashed static assets are cacheable |
 | `Strict-Transport-Security` | `max-age=31536000` only when served over HTTPS (native or declared by a trusted proxy) |
 
 The frontend therefore loads nothing from external hosts (fonts and icons are bundled,

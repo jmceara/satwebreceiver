@@ -8,6 +8,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use swr_config::ConfigManager;
 use swr_core::{EventBus, Service, ServiceError, ShutdownSignal, Subscription, ThreadManager};
 use swr_image::{ImageIndex, IndexEvent};
 use swr_storage::db::Database;
@@ -28,8 +29,13 @@ pub fn start(
     database: &Database,
     store: &ProductStore,
     data_dir: PathBuf,
+    configuration: &Arc<ConfigManager>,
     threads: &ThreadManager,
 ) -> Option<ImageService> {
+    // The thumbnail size is read from the configuration each time a thumbnail is made.
+    let configuration = Arc::clone(configuration);
+    let thumbnail_size: swr_image::ThumbnailSize =
+        Arc::new(move || configuration.snapshot().settings().images.thumbnail_size);
     let directory_store = store.clone();
     let directories: swr_image::Directories = Arc::new(move |area| match area {
         Area::Products => directory_store.directory(),
@@ -44,6 +50,7 @@ pub fn start(
         &store.stored_events(),
         &removed,
         QUEUE_CAPACITY,
+        thumbnail_size,
         threads,
     ) {
         Ok(index) => {
@@ -102,6 +109,10 @@ pub fn describe(event: &IndexEvent) -> Option<(bool, String)> {
             } else {
                 "re-indexing finished".to_owned()
             },
+        )),
+        IndexEvent::ThumbnailFailed { reason, .. } => Some((
+            true,
+            format!("a thumbnail could not be made ({reason}); the gallery shows a placeholder"),
         )),
         IndexEvent::Indexed { .. } | IndexEvent::Updated { .. } | IndexEvent::Removed { .. } => {
             None

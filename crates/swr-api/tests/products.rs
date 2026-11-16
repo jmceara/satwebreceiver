@@ -147,12 +147,20 @@ fn station() -> Station {
     )
     .unwrap();
     let removed = EventBus::new();
+    let cache = dir.path().join("cache");
     let index = ImageIndex::start(
         database.clone(),
-        Arc::new(move |_| root.clone()),
+        Arc::new(move |area| {
+            if area == swr_storage::Area::Cache {
+                cache.clone()
+            } else {
+                root.clone()
+            }
+        }),
         &store.stored_events(),
         &removed,
         64,
+        Arc::new(|| 16),
         &threads,
     )
     .unwrap();
@@ -400,5 +408,109 @@ async fn the_status_and_the_re_indexing_command_report_their_state() {
     // The list is the same after it.
     let (_, after) = get(&station.app, PRODUCTS_PATH).await;
     assert_eq!(names(&after), "dcba");
+    station.stop();
+}
+
+/// A readable 16-bit grayscale PNG of 64 x 48 pixels.
+const GRADIENT: &[u8] = include_bytes!("../../../tests/data/api/gradient-64x48-16bit.png");
+
+async fn raw_get(app: &Router, path: &str, if_none_match: Option<&str>) -> axum::response::Response {
+    let mut request = Request::builder()
+        .uri(path)
+        .header(header::HOST, "localhost:8787");
+    if let Some(tag) = if_none_match {
+        request = request.header(header::IF_NONE_MATCH, tag);
+    }
+    app.clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_thumbnail_is_a_png_with_validators_and_never_an_invented_image() {
+    let station = station();
+    let mut real = image("real.png", 0, "goes-19", "C13", "Full Disk", "complete");
+    real.bytes = GRADIENT.to_vec();
+    station.offer(real);
+    let mut bad = image("bad.png", 10, "goes-19", "C13", "Full Disk", "complete");
+    bad.bytes = b"not a png".to_vec();
+    station.offer(bad);
+    station.offer(StoredProduct {
+        kind: "emwin-text".to_owned(),
+        bytes: b"TEXT".to_vec(),
+        record: "format=swr-product-record/1
+status=complete
+".to_owned(),
+        ..image("w.txt", 20, "goes-19", "C13", "Full Disk", "complete")
+    });
+    wait("indexed", || station.index.status().indexed == 3);
+    let (_, list) = get(&station.app, PRODUCTS_PATH).await;
+    let ids: Vec<(String, String)> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| (item["media"].as_str().unwrap().to_owned(), item["id"].as_str().unwrap().to_owned()))
+        .collect();
+    // Newest first: the text, the corrupt image, the real image.
+    let (text_id, bad_id, real_id) = (&ids[0].1, &ids[1].1, &ids[2].1);
+    assert_eq!(ids[0].0, "other");
+
+    // The real one: first not ready or ready (it was queued on arrival), then a PNG.
+    let path = format!("{PRODUCTS_PATH}/{real_id}/thumbnail");
+    let mut response = raw_get(&station.app, &path, None).await;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while response.status() == StatusCode::SERVICE_UNAVAILABLE {
+        assert!(response.headers().contains_key(header::RETRY_AFTER));
+        let body = axum::body::to_bytes(response.into_body(), 1 << 16).await.unwrap();
+        let value: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["error"]["code"], "image.thumbnail_not_ready");
+        assert!(Instant::now() < deadline, "the thumbnail never came");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        response = raw_get(&station.app, &path, None).await;
+    }
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
+    let etag = response.headers()[header::ETAG].to_str().unwrap().to_owned();
+    assert!(etag.starts_with('"') && etag.ends_with("-16\""), "{etag}");
+    assert!(response.headers()[header::CACHE_CONTROL].to_str().unwrap().contains("max-age"));
+    let png = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(&png[1..4], b"PNG");
+    assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()), 16);
+    assert_eq!(u32::from_be_bytes(png[20..24].try_into().unwrap()), 12);
+
+    // Conditional requests: a matching tag, a list of tags, a weak tag and a stale one.
+    for (tag, status) in [
+        (etag.as_str(), StatusCode::NOT_MODIFIED),
+        ("\"other\", ".to_owned().as_str(), StatusCode::OK),
+        ("*", StatusCode::NOT_MODIFIED),
+        ("\"stale-16\"", StatusCode::OK),
+    ] {
+        let tag = if tag.starts_with("\"other") { format!("\"other\", {etag}") } else { tag.to_owned() };
+        let expected = if tag.contains(&etag) || tag == "*" { StatusCode::NOT_MODIFIED } else { StatusCode::OK };
+        let _ = status;
+        let response = raw_get(&station.app, &path, Some(&tag)).await;
+        assert_eq!(response.status(), expected, "{tag}");
+        assert_eq!(response.headers()[header::ETAG], etag.as_str());
+    }
+    let weak = raw_get(&station.app, &path, Some(&format!("W/{etag}"))).await;
+    assert_eq!(weak.status(), StatusCode::NOT_MODIFIED);
+
+    // A corrupt image and a text product have no thumbnail: 422, not a picture.
+    wait("the corrupt image is rejected", || station.index.thumbnail_status().failed >= 1);
+    for id in [bad_id, text_id] {
+        let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{id}/thumbnail")).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{id}");
+        assert_eq!(body["error"]["code"], "image.thumbnail_unavailable");
+    }
+    // Identifier validation and unknown products behave as for the detail.
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/not-an-id/thumbnail")).await;
+    assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::BAD_REQUEST, Some("image.invalid_identifier")));
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{}/thumbnail", "0".repeat(32))).await;
+    assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::NOT_FOUND, Some("image.product_not_found")));
+    // The status shows the thumbnail work.
+    let (_, status) = get(&station.app, PRODUCTS_STATUS_PATH).await;
+    assert_eq!(status["thumbnails"]["sizePx"], 16);
+    assert!(status["thumbnails"]["made"].as_u64().unwrap() >= 1);
     station.stop();
 }

@@ -688,7 +688,13 @@ fn services(
     // the store and the database do.
     let mut images = None;
     if let Some(store) = products {
-        images = crate::images::start(&database, &store, paths.data_dir.clone(), &product_threads);
+        images = crate::images::start(
+            &database,
+            &store,
+            paths.data_dir.clone(),
+            configuration,
+            &product_threads,
+        );
         services.push(Box::new(crate::products::ProductService::new(store)));
     }
     let image_resources = images

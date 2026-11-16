@@ -10,6 +10,8 @@
 pub mod extract;
 mod manager;
 pub mod reindex;
+pub mod thumbnail;
+mod thumbnails;
 
 /// Error codes of the image index and its resources, namespaced `image.` and never reused.
 pub const ERROR_CODES: &[&str] = &[
@@ -19,6 +21,8 @@ pub const ERROR_CODES: &[&str] = &[
     "image.reindex_running",
     "image.reindex_not_running",
     "image.index_unavailable",
+    "image.thumbnail_not_ready",
+    "image.thumbnail_unavailable",
     // Codes of the fields of an invalid query (`image.invalid_query`).
     "image.invalid_filter",
     "image.invalid_time",
@@ -36,6 +40,7 @@ pub const ERROR_CODES: &[&str] = &[
 ];
 
 pub use manager::{Directories, ImageIndex, IndexEvent, IndexStatus, ReindexRefused};
+pub use thumbnails::{ThumbnailLookup, ThumbnailSize, ThumbnailStatus};
 
 use swr_core::{ModuleDescriptor, StandardState};
 

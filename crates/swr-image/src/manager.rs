@@ -18,11 +18,12 @@ use swr_core::{
 };
 use swr_storage::db::{Database, DbError};
 use swr_storage::files::{self, FileReference};
-use swr_storage::index::{self, IndexEntry, Upsert};
+use swr_storage::index::{self, IndexEntry, Media, Upsert};
 use swr_storage::{Area, ProductRemoved, ProductStored};
 
 use crate::extract::{HEAD_BYTES, MAX_RECORD_BYTES, Record, extract};
 use crate::reindex::{Reindex, ReindexReport};
+use crate::thumbnails::{ThumbnailSize, Thumbnails};
 
 /// Directory of an area, read each time a file is opened (the products directory can change).
 pub type Directories = Arc<dyn Fn(Area) -> PathBuf + Send + Sync>;
@@ -62,6 +63,13 @@ pub enum IndexEvent {
     Dropped {
         /// How many.
         count: u64,
+    },
+    /// A thumbnail could not be made; the product is listed with a placeholder.
+    ThumbnailFailed {
+        /// The product identifier.
+        id: String,
+        /// Why (a stable text).
+        reason: &'static str,
     },
     /// Re-indexing began.
     ReindexStarted,
@@ -117,6 +125,8 @@ pub(crate) struct Shared {
     counters: Counters,
     pub(crate) threads: ThreadManager,
     worker: Mutex<Option<ThreadHandle>>,
+    thumbnail_worker: Mutex<Option<ThreadHandle>>,
+    pub(crate) thumbnails: Thumbnails,
     pub(crate) reindex: Mutex<Option<Reindex>>,
     stopped: AtomicBool,
 }
@@ -140,7 +150,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl ImageIndex {
-    /// Starts the index: subscribes to `product stored` and `product removed` (with queues of
+    /// Starts the index and the thumbnail worker: subscribes to `product stored` and `product removed` (with queues of
     /// `queue_capacity` events) and starts the worker thread. A started index never fails the
     /// caller: a store that is down is reported by [`ImageIndex::state`].
     ///
@@ -153,6 +163,7 @@ impl ImageIndex {
         stored: &EventBus<ProductStored>,
         removed: &EventBus<ProductRemoved>,
         queue_capacity: usize,
+        thumbnail_size: ThumbnailSize,
         threads: &ThreadManager,
     ) -> Result<Self, String> {
         let stored = stored.subscribe(queue_capacity);
@@ -165,6 +176,8 @@ impl ImageIndex {
                 counters: Counters::default(),
                 threads: threads.clone(),
                 worker: Mutex::new(None),
+                thumbnail_worker: Mutex::new(None),
+                thumbnails: Thumbnails::new(thumbnail_size),
                 reindex: Mutex::new(None),
                 stopped: AtomicBool::new(false),
             }),
@@ -183,6 +196,17 @@ impl ImageIndex {
             )
             .map_err(|e| e.to_string())?;
         *lock(&index.shared.worker) = Some(handle);
+        let shared = Arc::clone(&index.shared);
+        let handle = threads
+            .spawn(
+                ThreadSpec::new("swr-image-thumbs", ThreadRole::LowPriority),
+                move |stop| {
+                    crate::thumbnails::run(&shared, stop);
+                    Ok(())
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        *lock(&index.shared.thumbnail_worker) = Some(handle);
         Ok(index)
     }
 
@@ -287,9 +311,11 @@ impl ImageIndex {
         if let Some(job) = lock(&self.shared.reindex).as_ref() {
             ended &= job.stop(JOIN_DEADLINE);
         }
-        if let Some(handle) = lock(&self.shared.worker).take() {
-            handle.stop();
-            ended &= handle.join_timeout(JOIN_DEADLINE).is_some();
+        for slot in [&self.shared.worker, &self.shared.thumbnail_worker] {
+            if let Some(handle) = lock(slot).take() {
+                handle.stop();
+                ended &= handle.join_timeout(JOIN_DEADLINE).is_some();
+            }
         }
         ended
     }
@@ -338,7 +364,11 @@ impl ImageIndex {
     }
 
     fn on_stored(&self, event: &ProductStored) {
-        match self.index_reference(&event.file, !event.referenced) {
+        let outcome = self.index_reference(&event.file, !event.referenced);
+        if let Ok((_, Media::Image)) = outcome {
+            self.shared.thumbnails.enqueue(&event.id);
+        }
+        match outcome.map(|(upsert, _)| upsert) {
             Ok(Upsert::Inserted) => {
                 self.shared.counters.indexed.fetch_add(1, Ordering::Relaxed);
                 self.succeeded();
@@ -389,7 +419,7 @@ impl ImageIndex {
         &self,
         reference: &FileReference,
         record: bool,
-    ) -> Result<Upsert, &'static str> {
+    ) -> Result<(Upsert, Media), &'static str> {
         index_reference(&self.shared, reference, record, SystemTime::now()).map_err(|e| e.code())
     }
 }
@@ -400,12 +430,12 @@ pub(crate) fn index_reference(
     reference: &FileReference,
     record_reference: bool,
     now: SystemTime,
-) -> Result<Upsert, DbError> {
+) -> Result<(Upsert, Media), DbError> {
     if record_reference {
         files::record_blocking(&shared.database, reference)?;
     }
     let (entry, _) = read_entry(shared, reference, now);
-    index::upsert_blocking(&shared.database, &entry)
+    index::upsert_blocking(&shared.database, &entry).map(|upsert| (upsert, entry.media))
 }
 
 /// What reading the files of a product found wrong, for the report of the re-indexing.

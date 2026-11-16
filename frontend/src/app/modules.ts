@@ -114,7 +114,8 @@ export const MODULES: readonly ModuleEntry[] = [
     ...entry('pipeline-manager', '/pipeline-manager', 'modules.pipelineManager', Workflow, 'processing', 3),
     state: 'available',
   },
-  entry('image-gallery', '/image-gallery', 'modules.imageGallery', Images, 'images', 1),
+  // Delivered (task 089): the images the index lists, with their thumbnails; with none it says so.
+  { ...entry('image-gallery', '/image-gallery', 'modules.imageGallery', Images, 'images', 1), state: 'available' },
   entry('image-viewer', '/image-viewer', 'modules.imageViewer', Image, 'images', 2),
   entry('image-enhancement', '/image-enhancement', 'modules.imageEnhancement', Sparkles, 'images', 3),
   entry('system-monitor', '/system-monitor', 'modules.systemMonitor', Activity, 'system', 1),

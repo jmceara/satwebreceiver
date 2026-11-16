@@ -161,6 +161,33 @@
     "retry": "Tentar novamente",
     "requestId": "ID da requisição: {id}"
   },
+  "pager": {
+    "label": "Paginação",
+    "previous": "Página anterior",
+    "next": "Próxima página",
+    "page": "Página {page}"
+  },
+  "gallery": {
+    "intro": "As imagens recebidas pela estação, das mais novas para as mais antigas. Cada miniatura é feita a partir de uma imagem armazenada; nada aqui é exemplo.",
+    "loading": "Carregando imagens",
+    "listLabel": "Imagens recebidas",
+    "total": "{count} imagens",
+    "pageSize": "Imagens por página",
+    "emptyTitle": "Nenhuma imagem recebida ainda",
+    "emptyText": "As imagens aparecem aqui depois que uma recepção as armazena. Inicie uma recepção para receber algumas; nada é mostrado como exemplo.",
+    "emptyAction": "Ir para as recepções",
+    "newImages": "Pode haver imagens novas.",
+    "reload": "Mostrar as mais novas",
+    "noPreview": "Sem pré-visualização",
+    "unknown": "desconhecido",
+    "timeFromReception": "hora da recepção",
+    "status": {
+      "complete": "Completa",
+      "incomplete": "Incompleta",
+      "in_progress": "Em andamento",
+      "unknown": "Estado desconhecido"
+    }
+  },
   "boundary": {
     "title": "Esta tela parou de funcionar",
     "text": "O menu e o restante da aplicação continuam disponíveis.",

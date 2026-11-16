@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Image Gallery (task 089): the grid of thumbnail cards, the pager and the loading skeleton. Tokens only. */
+.gallery-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+.gallery-total { color: var(--text-muted); font-size: 14px; }
+.gallery-size { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 14px; color: var(--text-muted); }
+.gallery-size .input { width: auto; }
+
+.thumb-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+@media (max-width: 480px) { .thumb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); } }
+
+.thumb-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; min-width: 0; }
+.thumb-link { display: flex; flex-direction: column; height: 100%; color: inherit; text-decoration: none; }
+.thumb-link:hover { background: var(--surface-2); }
+.thumb-link:focus-visible { outline: 2px solid var(--acc-info); outline-offset: -2px; }
+
+/* The box has its proportion from the first moment: nothing moves when the image arrives. */
+.thumb-box { aspect-ratio: 1 / 1; background: var(--surface-3); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.thumb-image { width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .15s ease; }
+.thumb-box[data-loaded="true"] .thumb-image { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .thumb-image { transition: none; } }
+.thumb-placeholder { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-3); color: var(--text-muted); text-align: center; }
+.thumb-placeholder .icon { width: 28px; height: 28px; color: var(--text-faint); }
+.thumb-placeholder-text { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+
+.thumb-body { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); min-width: 0; }
+.thumb-title { font-weight: 700; font-family: var(--font-display); overflow-wrap: anywhere; }
+.thumb-sep { color: var(--text-faint); font-weight: 400; }
+.thumb-region { color: var(--text-muted); font-size: 13px; }
+.thumb-time { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
+.thumb-note { font-size: 12px; color: var(--text-muted); font-style: italic; }
+.thumb-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-1); }
+.thumb-type { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+
+.thumb-skeleton .thumb-box, .thumb-line { background: linear-gradient(90deg, var(--surface-3), var(--surface-2), var(--surface-3)); background-size: 200% 100%; animation: thumb-shimmer 1.4s linear infinite; }
+.thumb-line { display: block; height: 12px; border-radius: var(--radius-sm); }
+.thumb-line.short { width: 60%; }
+@keyframes thumb-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .thumb-skeleton .thumb-box, .thumb-line { animation: none; } }
+
+.pager { display: flex; align-items: center; justify-content: center; gap: var(--space-2); margin-top: var(--space-5); flex-wrap: wrap; }
+.pager-pages { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
+.pager-gap { color: var(--text-muted); padding: 0 var(--space-1); }

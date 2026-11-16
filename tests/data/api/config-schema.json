@@ -381,6 +381,24 @@
     },
     {
       "affectsReception": false,
+      "default": 256,
+      "descriptionKey": "config.images.thumbnailSize",
+      "environment": null,
+      "items": null,
+      "key": "images.thumbnailSize",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 1024,
+      "minimum": 64,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "px"
+    },
+    {
+      "affectsReception": false,
       "default": "sqlite",
       "descriptionKey": "config.database.backend",
       "environment": null,

@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { ImageOff } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, type To } from 'react-router';
+
+import type { ProductItem, ProductStatus } from '../api/types';
+import { useI18n } from '../i18n/useI18n';
+import { Badge, type Tone } from './Badge';
+import { Icon } from './Icon';
+
+/** Times a thumbnail that is not ready yet is asked for again, before the placeholder stays. */
+export const THUMBNAIL_RETRIES = 5;
+/** Wait between two attempts, in milliseconds. */
+export const THUMBNAIL_RETRY_DELAY_MS = 2_000;
+
+/** Address of the thumbnail of a product. */
+export function thumbnailUrl(id: string): string {
+  return `/api/v1/products/${encodeURIComponent(id)}/thumbnail`;
+}
+
+const STATUS_TONE: Readonly<Record<ProductStatus, Tone | undefined>> = {
+  complete: 'success',
+  incomplete: 'attention',
+  in_progress: 'info',
+  unknown: undefined,
+};
+
+/**
+ * The thumbnail of a product in a box of fixed proportion, so the layout does not move when it
+ * loads. The server answers "not ready" while it makes the thumbnail: the image is asked for again
+ * a few times, then a neutral placeholder with the product type stays. Nothing is drawn in its place.
+ */
+export function ThumbnailImage({ product }: { readonly product: ProductItem }) {
+  const { t } = useI18n();
+  const [attempt, setAttempt] = useState(0);
+  const [waiting, setWaiting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  // After a "not ready" answer the image is asked for again, once the delay has passed.
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = window.setTimeout(() => {
+      setAttempt((n) => n + 1);
+      setWaiting(false);
+    }, THUMBNAIL_RETRY_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [waiting]);
+
+  const retry = () => {
+    if (attempt >= THUMBNAIL_RETRIES) setFailed(true);
+    else setWaiting(true);
+  };
+
+  return (
+    <div className="thumb-box" data-loaded={loaded && !failed}>
+      {failed ? (
+        <div className="thumb-placeholder">
+          <Icon icon={ImageOff} />
+          <span className="thumb-placeholder-text">{product.productType}</span>
+          <span className="visually-hidden">{t('gallery.noPreview')}</span>
+        </div>
+      ) : (
+        <img
+          key={attempt}
+          className="thumb-image"
+          src={attempt === 0 ? thumbnailUrl(product.id) : `${thumbnailUrl(product.id)}?retry=${String(attempt)}`}
+          // The text of the card next to it says what the image is: an empty alternative avoids
+          // reading it twice (the name of the link is its visible text).
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onLoad={() => {
+            setLoaded(true);
+          }}
+          onError={retry}
+        />
+      )}
+    </div>
+  );
+}
+
+interface ThumbnailCardProps {
+  readonly product: ProductItem;
+  /** Where activating the card goes: the viewer, with the product identifier. */
+  readonly to: To;
+}
+
+/**
+ * A product of the gallery: its thumbnail, satellite, channel, date and time in UTC (the zone is
+ * written next to the time), product type and reception status. The whole card is one link.
+ */
+export function ThumbnailCard({ product, to }: ThumbnailCardProps) {
+  const { t, formatDateTime } = useI18n();
+  const unknown = t('gallery.unknown');
+  const when = formatDateTime(new Date(product.time), 'utc');
+  return (
+    <li className="thumb-card">
+      <Link className="thumb-link" to={to}>
+        <ThumbnailImage product={product} />
+        <span className="thumb-body">
+          <span className="thumb-title">
+            {product.satellite ?? unknown}
+            <span className="thumb-sep"> · </span>
+            {product.channel ?? unknown}
+          </span>
+          {product.region !== null && <span className="thumb-region">{product.region}</span>}
+          <time className="thumb-time" dateTime={product.time}>
+            {when}
+          </time>
+          {product.timeFromReception && <span className="thumb-note">{t('gallery.timeFromReception')}</span>}
+          <span className="thumb-meta">
+            <span className="thumb-type">{product.productType}</span>
+            <Badge tone={STATUS_TONE[product.status]}>{t(`gallery.status.${product.status}`)}</Badge>
+          </span>
+        </span>
+      </Link>
+    </li>
+  );
+}

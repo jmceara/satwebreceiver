@@ -18,6 +18,7 @@ Available:
 | [iq-recording.md](iq-recording.md) | Recording the samples of a receiver to disk: start, stop, limits, the files and what they contain |
 | [creating-a-reception.md](creating-a-reception.md) | The advanced mode: creating, editing, duplicating and removing a reception (a pipeline instance) from lists, without typing JSON; Brazilian Portuguese: [creating-a-reception.pt-BR.md](creating-a-reception.pt-BR.md) |
 | [spectrum-waterfall.md](spectrum-waterfall.md) | The Spectrum Analyzer: connecting a receiver, reading the live spectrum, tuning, the FFT and display controls, the waterfall, pause and the overload warning (the waterfall follows with task 050) |
+| [image-gallery.md](image-gallery.md) | The Image Gallery: the received images as thumbnails, the pages, the status and time of each, new-image notice and where the previews are kept |
 | [sdr-configuration.md](sdr-configuration.md) | Finding the receivers (Refresh), configuring each one from its capabilities without typing JSON, and the Bias-T safety rules (live control follows with task 160) |
 
 Planned:
@@ -28,7 +29,7 @@ Planned:
 | `dashboard.md` (resources, SDR and processing blocks) | The blocks that are `Not Implemented` today | Phases 3, 4 and 7 |
 | `sdr-configuration.md` (live connection, frequency and gain parts) | Live control of a running receiver in the SDR Manager; detection, the device form and the Bias-T safety note exist already | Phase 4 |
 | `antenna-alignment.md` | Antenna pointing | Phase 11 |
-| `image-management.md` | Reception, viewing and processing of images | Phases 9–10 |
+| `image-management.md` | Viewing and processing of images (the gallery is in `image-gallery.md`) | Phases 9–10 |
 | `administration.md` | Administration and troubleshooting | Phase 12 |
 
 Subjects to cover: [../development/documentation.md](../development/documentation.md#user-documentation).

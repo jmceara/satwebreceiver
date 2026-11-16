@@ -551,6 +551,23 @@ pub async fn get(database: &Database, id: &str) -> Result<Option<IndexedProduct>
         .await
 }
 
+/// The product with this identifier, for a dedicated thread. Never call it from a runtime worker.
+///
+/// # Errors
+///
+/// The database error.
+pub fn get_blocking(database: &Database, id: &str) -> Result<Option<IndexedProduct>, DbError> {
+    let id = id.to_owned();
+    database.read_blocking(move |session| {
+        let rows = query(
+            session,
+            &format!("{SELECT} WHERE i.id = ?"),
+            &[DbValue::text(id)],
+        )?;
+        Ok(rows.rows.first().and_then(|row| IndexedProduct::from_row(row)))
+    })
+}
+
 /// How many rows the index holds.
 ///
 /// # Errors
