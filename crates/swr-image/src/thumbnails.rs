@@ -42,6 +42,9 @@ pub(crate) enum Kind {
     /// The display rendition of the image viewer (task 090), at this longest side in pixels (`0`:
     /// the full size).
     Display(u32),
+    /// The display rendition of an image some of whose lines were not received (task 094): grayscale
+    /// with alpha, transparent where nothing was received, at this longest side (`0`: full size).
+    PartialDisplay(u32),
 }
 
 impl Kind {
@@ -51,7 +54,7 @@ impl Kind {
             Self::Thumbnail => "thumbnail",
             Self::Preview => "preview",
             Self::Tiles => "tiles",
-            Self::Display(_) => "display",
+            Self::Display(_) | Self::PartialDisplay(_) => "display",
         }
     }
 }
@@ -172,6 +175,11 @@ impl Thumbnails {
             .map(|(_, _, reason)| *reason)
     }
 
+    /// Forgets the failures remembered for `id` (its row changed, so a job may now succeed).
+    pub(crate) fn forget_failures(&self, id: &str) {
+        lock(&self.failed).retain(|(known, _, _)| known != id);
+    }
+
     /// Remembers that the job `kind` of `id` cannot be done, so it is not tried at every request.
     pub(crate) fn remember_failure(&self, id: &str, kind: Kind, reason: &'static str) {
         if kind == Kind::Thumbnail {
@@ -235,6 +243,9 @@ pub(crate) fn run(shared: &Shared, stop: &StopToken, housekeeper: bool) {
                 Kind::Preview => crate::rendition::make_preview(shared, &job.0),
                 Kind::Tiles => crate::rendition::make_tiles(shared, &job.0, stop),
                 Kind::Display(side) => crate::rendition::make_display(shared, &job.0, side),
+                Kind::PartialDisplay(side) => {
+                    crate::rendition::make_display_partial(shared, &job.0, side);
+                }
             }
             shared.thumbnails.finish(&job);
         } else if stop.wait_timeout(POLL_INTERVAL) {
@@ -287,7 +298,9 @@ fn make_one(shared: &Shared, id: &str) {
         fail(shared, id, thumbnail::ThumbnailError::TooLarge.reason());
         return;
     }
-    let made = match thumbnail::make(&bytes, size) {
+    // Lines that were never received add nothing to the thumbnail and are transparent in it.
+    let mask = crate::rendition::row_mask_of(shared, &product);
+    let made = match thumbnail::make_masked(&bytes, size, &mask) {
         Ok(made) => made,
         Err(error) => {
             fail(shared, id, error.reason());

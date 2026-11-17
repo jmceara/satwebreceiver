@@ -726,6 +726,45 @@ export interface ProductItem {
   readonly reception: string | null;
   readonly sizeBytes: number;
   readonly indexedAt: string;
+  /** What was received of a product that is incomplete or in progress (task 094); absent for the others. */
+  readonly completeness?: ProductCompleteness | undefined;
+}
+
+/** The counts of segments of an incomplete image: the real ones, `null` where the product does not say. */
+export interface ProductCompleteness {
+  readonly segmentsReceived: number | null;
+  readonly segmentsExpected: number | null;
+}
+
+/** One part of an image that holds no received data, in pixels from the top left (task 094). */
+export interface CoverageRegion {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  /** `missing`: never received; `recovered-fill`: fill the receiver put where packets were lost. */
+  readonly kind: 'missing' | 'recovered-fill';
+}
+
+/** `GET /api/v1/products/{id}/coverage`: which parts of an image were received (task 094). */
+export interface ProductCoverage {
+  readonly id: string;
+  readonly status: ProductStatus;
+  /** Whether the product says which parts are missing; `false` is unknown, never complete. */
+  readonly known: boolean;
+  readonly segmentsExpected: number | null;
+  readonly segmentsReceived: number | null;
+  readonly missingSegments: readonly number[];
+  readonly missingRegions: readonly CoverageRegion[];
+  /** `false` when the producer summarized part of the list: not every missing region is listed. */
+  readonly regionsComplete: boolean;
+  readonly missingLines: number | null;
+  readonly filledLines: number | null;
+  readonly widthPx: number | null;
+  readonly heightPx: number | null;
+  /** How reception of the image ended, as the producer named it, or `null`. */
+  readonly closedBy: string | null;
+  readonly reason: string | null;
 }
 
 /** `GET /api/v1/products/{id}`: one product with what the list leaves out. */

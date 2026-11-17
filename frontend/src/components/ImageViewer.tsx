@@ -60,8 +60,14 @@ export interface ImageViewerProps {
   readonly fallbackSrc?: string | undefined;
   /** Previous and next image of the listing; `null` is "none": the shortcut does nothing. */
   readonly navigation?: { readonly previous: (() => void) | null; readonly next: (() => void) | null } | undefined;
-  /** Extension point of tasks 094: a layer drawn over the picture and moved with it (the missing areas). */
+  /**
+   * A layer drawn over the picture and the zoom tiles and moved with them, in the pixels of the
+   * original (task 094: the areas that were not received). With a zoomable view it is drawn above the
+   * tiles, so nothing of the picture shows through it; without one it sits over the picture.
+   */
   readonly overlay?: ReactNode;
+  /** Changes when the image may have changed on the server: it is loaded again, keeping the view (task 094). */
+  readonly revision?: number | undefined;
   /** Extension point of tasks 172: a second picture drawn over the first (comparison). */
   readonly secondImage?: ReactNode;
   /** Controls of later tasks (zoom, navigation), placed beside the full-screen button. */
@@ -195,6 +201,7 @@ export function ImageViewer({
   fallbackSrc,
   navigation,
   overlay,
+  revision,
   secondImage,
   toolbar,
   fetcher,
@@ -203,7 +210,7 @@ export function ImageViewer({
   const { t, formatNumber } = useI18n();
   const [fellBack, setFellBack] = useState(false);
   const shownSrc = fellBack && fallbackSrc !== undefined ? fallbackSrc : src;
-  const content = useImageContent(shownSrc, { fetcher, retryDelayMs });
+  const content = useImageContent(shownSrc, { fetcher, retryDelayMs, revision });
   const usingPreview = preview === true && !(fellBack && fallbackSrc !== undefined);
   // An image that has no preview is shown from its full content instead.
   if (
@@ -374,11 +381,16 @@ export function ImageViewer({
               }}
             />
             {secondImage !== undefined && <div className="viewer-second">{secondImage}</div>}
-            {overlay !== undefined && <div className="viewer-overlay">{overlay}</div>}
+            {overlay !== undefined && !zoomable && <div className="viewer-overlay">{overlay}</div>}
           </div>
         )}
         {content.status === 'ready' && view !== undefined && tiles !== undefined && pyramid.status === 'ready' && (
           <TileCanvas source={tiles} manifest={pyramid.manifest} view={view.view} area={view.area} smoothing={view.smoothing} />
+        )}
+        {content.status === 'ready' && overlay !== undefined && zoomable && (
+          <div className="viewer-layer viewer-layer-zoom viewer-overlay-layer" style={zoomLayerStyle(view)}>
+            <div className="viewer-overlay">{overlay}</div>
+          </div>
         )}
         {content.status === 'ready' && pyramid.status === 'waiting' && (
           <p className="viewer-note" role="status">

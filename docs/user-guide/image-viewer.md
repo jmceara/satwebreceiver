@@ -106,8 +106,17 @@ If the identifier in the address is unknown (for example the image was removed) 
 
 ## Incomplete images
 
-An image whose status is *Incomplete* or *In progress* opens with its status shown, and a note says that the
-missing areas are not marked yet. It is shown as it is stored.
+An image whose status is *Incomplete* or *In progress* opens with its status, and the parts that were **not received** are marked over the
+picture with a hatched pattern; the legend under the viewer says **Not received**, how many areas and lines they are, and the **Completeness** line
+of the product information gives the real count, such as *14 of 16 segments*. When the number of segments is not known, only the count received (or
+*Segment count not available*) is shown: no percentage is ever calculated. The marks follow zoom and pan. **Hide pattern** removes the hatch; the
+areas stay empty. Nothing is drawn, filled or estimated for a part that was not received. The note under the viewer says why the image is incomplete
+when the product states it (for example *Segments were not received*, or that reception ended because no segment arrived for 15 minutes). If the
+product does not say which parts are missing, the viewer says so and shows the file as stored, with nothing marked.
+
+An image that is *In progress* is refreshed while it is received (at most every two seconds) and keeps your zoom and position; when reception ends
+its status becomes *Complete* or *Incomplete*. The gallery card of an incomplete image shows the same status and counts, and its thumbnail shows only
+the received data.
 
 ## Metadata and history
 

@@ -853,6 +853,8 @@ they are stored ([app.md](app.md#product-output)). A compressed file that is nei
 `lrit.ancillary`, `lrit.data_function` (the calibration table, escaped). Calibration and navigation are stored,
 never applied.
 
+**Consumers of the missing-part keys.** The Image Manager reads `image.columns`, `image.lines`, `image.segments`, `image.segments_received`, `image.missing_segments`, `image.missing_lines`, `image.missing_line_count`, `image.filled_lines`, `image.filled_line_count`, `image.closed` and `reason` from the stored record to mark what was not received (task 094, [swr-image.md](swr-image.md#incomplete-images)); the keys and their value formats (`a-b,c,+N-more-ranges`, comma-separated segment numbers) are a contract with that consumer: a change is versioned and documented. No key was added by task 094.
+
 **Not applied (deferred to Phase 10, tasks 096–105).** goesproc's fixed mapping of every GOES-R image (runs of 255
 at both ends of each line set to 0, LRIT-IMG-10); its optional `remap`, `lut`, `gradient`, false color, crop and map
 overlays. The reference comparison applies the fixed mapping to SatWebReceiver's pixels only to compare them with

@@ -9,6 +9,7 @@
 
 pub mod catalog;
 pub mod content;
+pub mod coverage;
 pub mod extract;
 pub mod history;
 mod manager;
@@ -53,6 +54,7 @@ pub const ERROR_CODES: &[&str] = &[
 pub use catalog::{Catalog, CatalogSet};
 pub use history::HistoryRefused;
 pub use content::{Content, ContentPlan, DISPLAY_SIDES, Variant};
+pub use coverage::{Coverage, Region, RegionKind, RowMask};
 pub use manager::{Directories, ImageIndex, IndexEvent, IndexStatus, ReindexRefused};
 pub use rendition::{
     Lookup as RenditionLookup, Preview, RenditionSettings, RenditionSettingsSource,

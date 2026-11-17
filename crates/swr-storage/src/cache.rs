@@ -85,6 +85,43 @@ pub fn display_path(cache: &Path, id: &str, max_side: u32) -> Option<PathBuf> {
     })
 }
 
+/// The path of the partial display rendition of product `id` (task 094): the image with its
+/// missing lines transparent, named after the coverage it was made from (`token`), so a changed
+/// coverage never serves a rendition made from the previous one
+/// (`<rendition directory>/display-partial-<full|max_side>-<token>.png`).
+#[must_use]
+pub fn partial_display_path(cache: &Path, id: &str, max_side: u32, token: &str) -> Option<PathBuf> {
+    if token.is_empty() || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    rendition_directory(cache, id).map(|directory| {
+        let side = if max_side == 0 { "full".to_owned() } else { max_side.to_string() };
+        directory.join(format!("display-partial-{side}-{token}.png"))
+    })
+}
+
+/// Deletes the partial display renditions of product `id` except the one named `keep`.
+///
+/// # Errors
+///
+/// The I/O error.
+pub fn remove_stale_partial_displays(cache: &Path, id: &str, keep: &str) -> io::Result<()> {
+    let Some(directory) = rendition_directory(cache, id) else {
+        return Ok(());
+    };
+    let Ok(entries) = std::fs::read_dir(&directory) else {
+        return Ok(());
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("display-partial-") && !name.ends_with(&format!("-{keep}.png")) {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 /// The directory of the tile pyramid of product `id` (`<rendition directory>/tiles`).
 #[must_use]
 pub fn tiles_directory(cache: &Path, id: &str) -> Option<PathBuf> {
@@ -217,6 +254,31 @@ mod tests {
         for bad in ["", "../../x", &"AB".repeat(16), &"a".repeat(31), &"a".repeat(33)] {
             assert_eq!(thumbnail_path(cache, bad, 256), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_partial_display_is_named_after_its_coverage_and_the_stale_ones_are_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path();
+        let id = "d5".repeat(16);
+        let old = partial_display_path(cache, &id, 2048, "0000000a").unwrap();
+        let new = partial_display_path(cache, &id, 2048, "0000000b").unwrap();
+        let full = partial_display_path(cache, &id, 0, "0000000b").unwrap();
+        assert!(old.starts_with(rendition_directory(cache, &id).unwrap()));
+        assert_ne!(old, new);
+        assert!(full.ends_with("display-partial-full-0000000b.png"));
+        for path in [&old, &new, &full] {
+            write(path, b"x").unwrap();
+        }
+        let plain = display_path(cache, &id, 2048).unwrap();
+        write(&plain, b"y").unwrap();
+        remove_stale_partial_displays(cache, &id, "0000000b").unwrap();
+        assert!(!old.exists() && new.exists() && full.exists(), "only the named coverage stays");
+        assert!(plain.exists(), "the plain display rendition is not a partial one");
+        // A token that is not hexadecimal, and an identifier that is not one, name nothing.
+        assert_eq!(partial_display_path(cache, &id, 0, "../x"), None);
+        assert_eq!(partial_display_path(cache, &id, 0, ""), None);
+        assert_eq!(partial_display_path(cache, "nope", 0, "0a"), None);
     }
 
     #[test]

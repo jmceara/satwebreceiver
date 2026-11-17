@@ -112,6 +112,8 @@ themes follow without a second declaration (the canvas reads the resolved value)
 | `--spectrum-marker` | `--acc-attention` | Center of the device (a dashed line) |
 | `--signal-clip` | `--acc-error` | Text of a level close to full scale |
 | `--spectrum-peak` | `--acc-attention` | The held-peak line (task 051), drawn thinner than the live trace |
+| `--missing-fill` | light `#CBD2DE`, dark `#2C3548` | Fill of the areas of an image that were not received (task 094) |
+| `--missing-line` | light `#5B6472`, dark `#8B93A8` | Line of the hatch over those areas; at least 3:1 against the fill and the viewer background, in both themes (checked by `tokens.test.ts`) |
 
 The average and marker traces of tasks 052–053 add their own tokens here.
 

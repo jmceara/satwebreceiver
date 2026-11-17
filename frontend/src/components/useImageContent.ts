@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-/** How the server says it served the image (`X-Image-Variant`): the stored file or a display rendition. */
-export type ImageVariant = 'original' | 'display-rendition';
+/** How the server says it served the image (`X-Image-Variant`): the stored file, a display rendition, or one with the areas not received transparent (task 094). */
+export type ImageVariant = 'original' | 'display-rendition' | 'partial-rendition';
 
 /** Times a display rendition that is not ready yet is asked for again, before the failure is shown. */
 export const PREPARING_RETRIES = 30;
@@ -40,6 +40,11 @@ interface Options {
   readonly fetcher?: typeof fetch | undefined;
   /** Replaces the wait between attempts, in milliseconds (tests). */
   readonly retryDelayMs?: number | undefined;
+  /**
+   * Changes when the image may have changed on the server (an image in reception, task 094): the
+   * image is loaded again, bypassing the browser cache. The first value (0) uses the cache as usual.
+   */
+  readonly revision?: number | undefined;
 }
 
 type Settled = ImageContentState & { readonly key: string };
@@ -47,7 +52,7 @@ type Settled = ImageContentState & { readonly key: string };
 const LOADING: ImageContentState = { status: 'loading', loaded: 0, total: null, preparing: false };
 
 function variantOf(value: string | null): ImageVariant | null {
-  return value === 'original' || value === 'display-rendition' ? value : null;
+  return value === 'original' || value === 'display-rendition' || value === 'partial-rendition' ? value : null;
 }
 
 /** The `error.code` of an error body, or `null`. */
@@ -90,11 +95,11 @@ function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
  */
 export function useImageContent(
   src: string,
-  { fetcher, retryDelayMs }: Options = {},
+  { fetcher, retryDelayMs, revision = 0 }: Options = {},
 ): ImageContentState & { readonly reload: () => void } {
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState<Settled | null>(null);
-  const key = `${src}#${String(attempt)}`;
+  const key = `${src}#${String(attempt)}#${String(revision)}`;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -108,7 +113,11 @@ export function useImageContent(
       for (let tries = 0; ; tries += 1) {
         let response: Response;
         try {
-          response = await get(src, { signal, headers: { Accept: 'image/*' } });
+          response = await get(src, {
+            signal,
+            headers: { Accept: 'image/*' },
+            ...(revision > 0 ? { cache: 'reload' as const } : {}),
+          });
         } catch {
           publish({ status: 'error', code: null, httpStatus: null, notReady: false });
           return;
@@ -163,7 +172,7 @@ export function useImageContent(
       controller.abort();
       if (created !== null) URL.revokeObjectURL(created);
     };
-  }, [src, attempt, key, fetcher, retryDelayMs]);
+  }, [src, attempt, key, fetcher, retryDelayMs, revision]);
 
   const reload = useCallback(() => {
     setAttempt((value) => value + 1);

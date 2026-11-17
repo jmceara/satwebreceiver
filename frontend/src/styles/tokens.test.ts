@@ -42,6 +42,8 @@ const THEMED = [
   '--overlay',
   '--shadow',
   '--shadow-lg',
+  '--missing-fill',
+  '--missing-line',
 ];
 
 /** Tokens that are the same in both themes: the light rule defines them. */
@@ -98,6 +100,8 @@ describe('tokens', () => {
         '--acc-success-solid': '#0F6B43',
         '--acc-attention-solid': '#7F5406',
         '--on-accent': '#FFFFFF',
+        '--missing-fill': '#CBD2DE',
+        '--missing-line': '#5B6472',
       },
       dark: {
         '--bg': '#0B0E14',
@@ -123,6 +127,8 @@ describe('tokens', () => {
         '--acc-success-solid': '#3ECF8E',
         '--acc-attention-solid': '#F0B22C',
         '--on-accent': '#0A0D12',
+        '--missing-fill': '#2C3548',
+        '--missing-line': '#8B93A8',
       },
     };
     for (const theme of THEMES) {
@@ -192,6 +198,13 @@ describe('contrast (WCAG AA, 4.5:1 for text)', () => {
           atLeast(`text on ${surface}`, c('--text'), c(surface));
           atLeast(`text-muted on ${surface}`, c('--text-muted'), c(surface));
         }
+      });
+
+      it('the hatch of the areas not received is visible on their fill, and the fill apart from the viewer background (3:1 for graphics)', () => {
+        atLeast('missing-line on missing-fill', c('--missing-line'), c('--missing-fill'), 3);
+        // The fill is told apart from the stage it lies on by the hatch, and by the text of the legend.
+        atLeast('missing-line on the stage', c('--missing-line'), c('--surface-3'), 3);
+        atLeast('text on the legend surface', c('--text'), c('--surface-2'));
       });
 
       it('subtle text on the surfaces it is used on', () => {

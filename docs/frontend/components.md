@@ -444,6 +444,30 @@ Spectrum chart and waterfall (delivered, above), signal meter, image viewer with
 pointing indicator. They are designed in the corresponding batches, with tokens only, and recorded
 on this page.
 
+## Incomplete image viewing (task 094)
+
+- **`MissingAreasOverlay`** (`components/MissingAreas.tsx`, classes `missing-areas*`, `viewer.css`): an SVG in the pixels of the image (`viewBox` the size
+  of the original) that draws every region the coverage lists as an **opaque** rectangle, with a hatch pattern (`--missing-fill`, `--missing-line`; the
+  hatch keeps a constant size on the screen: its step in image pixels is `12 / scale`) or, with the pattern off, the plain fill. It is decoration
+  (`aria-hidden`): the state is said by the legend, the completeness text and the product information. `ImageViewer` draws the `overlay` prop in a layer
+  **above the zoom tiles** with the same transform as the picture (class `viewer-overlay-layer`), so nothing of the file underneath shows through at any
+  zoom or pan; without a view it sits over the picture.
+- **`MissingAreasLegend`**: a swatch, **Not received**, how many areas and lines (counted from the list), a note when the list is not complete and a
+  button *Hide pattern* / *Show pattern* (the areas stay visibly empty with the pattern hidden).
+- **Completeness** (`components/completeness.ts`): `completenessText` gives "N of M segments" with the real counts, "N segments received" when the
+  expected count is unknown, "Segment count not available" when neither is, nothing for a complete product; **never a percentage**. It is shown in the
+  product information (*Completeness*), in the alert of the viewer and on the gallery card (`.thumb-completeness`) beside the status badge.
+  `reasonKeys` lists why the image is incomplete only from what the coverage states (segments or lines missing, lines lost in transmission, how
+  reception ended); with none, "The reason is not known."
+- **`ImageViewerPage`**: for an `incomplete` or `in_progress` product it requests the coverage and waits for it before showing the picture (a failed
+  request shows the image as stored and says the missing parts are not known); with whole missing lines it asks the partial rendition
+  (`imageUrl(id, 2048)`) instead of the preview, falling back to the preview. An image in reception is refreshed on the `products.indexed` notice of its
+  own product: at most once per `LIVE_REFRESH_MS` (2 s), the product, the coverage and the picture are loaded again (`ImageViewer` `revision`, the
+  request bypasses the browser cache) while the zoom and position are kept (the controller is owned by the page and the size is set again only when the
+  product or its size changes). The refresh is lossy (a burst of notices makes one request) and ends when the viewer is left.
+- Thumbnails of incomplete images come from the server with an alpha channel, so a gap shows the card background; the placeholder stays for an image with
+  nothing to show yet.
+
 ## Metadata panel and history (task 093)
 
 `modules/image-viewer/MetadataPanel.tsx` (classes `metadata-*` in `viewer.css`) is composed of catalog components only (`Card`, `Tabs`, `TabPanel`,

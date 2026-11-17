@@ -1168,3 +1168,112 @@ fn history_len(station: &Station, path: &str) -> u64 {
     swr_storage::history::list_blocking(&station.database, &id, 200)
         .map_or(0, |entries| u64::try_from(entries.len()).unwrap())
 }
+
+// ---- the coverage and the partial image (task 094) --------------------------------------------
+
+/// An incomplete 10 by 20 image whose lines 5 to 9 were never received (fill 0 in the file).
+fn gapped(name: &str, minute: u64, status: &str, coverage: &str) -> StoredProduct {
+    let pixels: Vec<u8> = (0..20_usize)
+        .flat_map(|y| std::iter::repeat_n(if (5..10).contains(&y) { 0_u8 } else { 200 }, 10))
+        .collect();
+    let mut product = image(name, minute, "goes-19", "C13", "Full Disk", status);
+    product.bytes = swr_image::rendition::encode::png(&pixels, 10, 20).unwrap();
+    product.record.push_str("image.columns=10\nimage.lines=20\n");
+    product.record.push_str(coverage);
+    product
+}
+
+const FOUR_SEGMENTS: &str = "image.segments=4\nimage.segments_received=3\nimage.missing_segments=2\n\
+    image.missing_lines=5-9\nimage.missing_line_count=5\nimage.closed=timeout\n\
+    reason=segments missing; filled\n";
+
+#[tokio::test]
+async fn the_coverage_lists_the_missing_regions_with_the_real_counts_and_says_when_it_does_not_know() {
+    let station = station();
+    station.offer(gapped("known.png", 0, "incomplete", FOUR_SEGMENTS));
+    station.offer(gapped("unknown.png", 10, "incomplete", ""));
+    station.offer(gapped("whole.png", 20, "complete", "image.segments=4\nimage.segments_received=4\n"));
+    wait("indexed", || station.index.status().indexed == 3);
+    let (_, list) = get(&station.app, PRODUCTS_PATH).await;
+    let item = |minute: &str| {
+        list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["time"].as_str().unwrap()[14..16] == *minute)
+            .unwrap()
+            .clone()
+    };
+    let (whole, unknown, known) = (item("33"), item("23"), item("13"));
+    // The counts are the real ones; a complete product carries none; unknown stays null.
+    assert_eq!(known["completeness"], serde_json::json!({ "segmentsReceived": 3, "segmentsExpected": 4 }));
+    assert_eq!(unknown["completeness"], serde_json::json!({ "segmentsReceived": null, "segmentsExpected": null }));
+    assert!(whole.get("completeness").is_none());
+
+    let path = |item: &Value| format!("{PRODUCTS_PATH}/{}/coverage", item["id"].as_str().unwrap());
+    let (status, body) = get(&station.app, &path(&known)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["known"], true);
+    assert_eq!((body["segmentsReceived"].as_u64(), body["segmentsExpected"].as_u64()), (Some(3), Some(4)));
+    assert_eq!(body["missingSegments"], serde_json::json!([2]));
+    assert_eq!(
+        body["missingRegions"],
+        serde_json::json!([{ "x": 0, "y": 5, "width": 10, "height": 5, "kind": "missing" }])
+    );
+    assert_eq!((body["missingLines"].as_u64(), body["regionsComplete"].as_bool()), (Some(5), Some(true)));
+    assert_eq!((body["widthPx"].as_u64(), body["heightPx"].as_u64()), (Some(10), Some(20)));
+    assert_eq!((body["closedBy"].as_str(), body["status"].as_str()), (Some("timeout"), Some("incomplete")));
+
+    let (_, body) = get(&station.app, &path(&unknown)).await;
+    assert_eq!(body["known"], false, "nothing is estimated");
+    assert_eq!(body["segmentsExpected"], Value::Null);
+    assert_eq!(body["missingRegions"], serde_json::json!([]));
+
+    let (_, body) = get(&station.app, &path(&whole)).await;
+    assert_eq!((body["known"].as_bool(), body["missingRegions"].clone()), (Some(true), serde_json::json!([])));
+    assert_eq!(body["segmentsReceived"], 4);
+
+    // Refusals.
+    let (status, body) = get(&station.app, &format!("{}?x=1", path(&known))).await;
+    assert_eq!((status, body["error"]["fields"][0]["code"].as_str()), (StatusCode::BAD_REQUEST, Some("image.unknown_parameter")));
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/not-an-id/coverage")).await;
+    assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::BAD_REQUEST, Some("image.invalid_identifier")));
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{}/coverage", "0".repeat(32))).await;
+    assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::NOT_FOUND, Some("image.product_not_found")));
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_image_of_an_incomplete_product_is_a_labelled_partial_rendition_without_the_fill() {
+    let station = station();
+    station.offer(gapped("known.png", 0, "incomplete", FOUR_SEGMENTS));
+    station.offer(gapped("unknown.png", 10, "incomplete", ""));
+    wait("indexed", || station.index.status().indexed == 2);
+    let (_, list) = get(&station.app, PRODUCTS_PATH).await;
+    let id_at = |minute: &str| {
+        list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["time"].as_str().unwrap()[14..16] == *minute)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (known, unknown) = (id_at("13"), id_at("23"));
+    let path = format!("{PRODUCTS_PATH}/{known}/image");
+    let (response, _) = when_ready(&station.app, &path).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["x-image-variant"], "partial-rendition");
+    let etag = response.headers()[header::ETAG].to_str().unwrap().to_owned();
+    assert!(etag.contains("-partial-full-"), "{etag}");
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(body[25], 4, "grayscale with alpha: the missing lines carry no data");
+    assert_eq!(raw_get(&station.app, &path, Some(&etag)).await.status(), StatusCode::NOT_MODIFIED);
+
+    // A product whose coverage is unknown is sent as stored: nothing is hidden or invented.
+    let (response, _) = when_ready(&station.app, &format!("{PRODUCTS_PATH}/{unknown}/image")).await;
+    assert_eq!(response.headers()["x-image-variant"], "original");
+    station.stop();
+}

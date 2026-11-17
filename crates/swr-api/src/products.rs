@@ -16,6 +16,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
 use serde::Serialize;
 use swr_core::{ChannelEvent, ErrorClass, FieldError, ShutdownSignal};
+use swr_image::Coverage;
 use swr_image::reindex::ReindexReport;
 use swr_image::{
     ContentPlan, DISPLAY_SIDES, ImageIndex, IndexEvent, ReindexRefused, RenditionLookup,
@@ -56,6 +57,8 @@ pub const PRODUCT_NEIGHBORS_PATH: &str = "/api/v1/products/{id}/neighbors";
 pub const PRODUCT_METADATA_PATH: &str = "/api/v1/products/{id}/metadata";
 /// Path of the history of a product (task 093).
 pub const PRODUCT_HISTORY_PATH: &str = "/api/v1/products/{id}/history";
+/// Path of the coverage of a product: which parts of the image were received (task 094).
+pub const PRODUCT_COVERAGE_PATH: &str = "/api/v1/products/{id}/coverage";
 /// Path of the state of the index.
 pub const PRODUCTS_STATUS_PATH: &str = "/api/v1/products/status";
 /// Path of the re-indexing: `POST` starts it, `GET` reports its progress.
@@ -369,6 +372,41 @@ struct ProductBody {
     reception: Option<String>,
     size_bytes: u64,
     indexed_at: String,
+    /// What was received of a product that is not complete (task 094); absent for the others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    completeness: Option<CompletenessBody>,
+}
+
+/// The counts of an incomplete or in-progress image: the real ones, `null` when unknown.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CompletenessBody {
+    segments_received: Option<u32>,
+    segments_expected: Option<u32>,
+}
+
+impl From<&Coverage> for CompletenessBody {
+    fn from(coverage: &Coverage) -> Self {
+        Self {
+            segments_received: coverage.segments_received,
+            segments_expected: coverage.segments_expected,
+        }
+    }
+}
+
+/// The completeness of `product` when it is not complete: read from the fields stored with it. A
+/// database failure leaves it out (the listing does not fail for a badge).
+async fn completeness_of(services: &ImageServices, product: &IndexedProduct) -> Option<CompletenessBody> {
+    if !matches!(
+        product.entry.status,
+        ReceptionStatus::Incomplete | ReceptionStatus::InProgress
+    ) {
+        return None;
+    }
+    let fields = swr_storage::metadata::list(&services.database, &product.entry.id)
+        .await
+        .ok()?;
+    Some(CompletenessBody::from(&Coverage::of(&product.entry, &fields)))
 }
 
 impl From<&IndexedProduct> for ProductBody {
@@ -391,6 +429,7 @@ impl From<&IndexedProduct> for ProductBody {
             reception: e.reception.clone(),
             size_bytes: product.size,
             indexed_at: format_time(e.indexed_at),
+            completeness: None,
         }
     }
 }
@@ -582,10 +621,14 @@ pub(crate) async fn list(
         .map_err(database_failure)?;
     let next = query.offset + u64::try_from(page.items.len()).unwrap_or(0);
     let groups = groups_of(services, &query).await?;
+    let mut items: Vec<ProductBody> = page.items.iter().map(ProductBody::from).collect();
+    for (item, product) in items.iter_mut().zip(&page.items) {
+        item.completeness = completeness_of(services, product).await;
+    }
     Ok(json_response(
         StatusCode::OK,
         &ListBody {
-            items: page.items.iter().map(ProductBody::from).collect(),
+            items,
             total: page.total,
             offset: query.offset,
             limit: query.limit,
@@ -633,10 +676,12 @@ pub(crate) async fn detail(
     Path(id): Path<String>,
 ) -> Result<Response, ApiFailure> {
     let product = find(&context, &id).await?;
+    let mut body = ProductBody::from(&product);
+    body.completeness = completeness_of(services(&context)?, &product).await;
     Ok(json_response(
         StatusCode::OK,
         &DetailBody {
-            product: ProductBody::from(&product),
+            product: body,
             checksum: product.checksum.clone(),
             checksum_algorithm: swr_storage::files::CHECKSUM_ALGORITHM,
             plugin: product.plugin.clone(),
@@ -955,6 +1000,104 @@ pub(crate) async fn history(
     ))
 }
 
+// ---- the coverage (task 094) -------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RegionBody {
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+    /// `missing` (never received) or `recovered-fill` (fill put where packets were lost).
+    kind: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CoverageBody {
+    id: String,
+    status: &'static str,
+    /// Whether the product says which parts are missing; `false` is unknown, never complete.
+    known: bool,
+    segments_expected: Option<u32>,
+    segments_received: Option<u32>,
+    missing_segments: Vec<u32>,
+    /// In image coordinates (pixels from the top left).
+    missing_regions: Vec<RegionBody>,
+    /// `false` when the producer summarized part of the list: not every region is listed.
+    regions_complete: bool,
+    missing_lines: Option<u64>,
+    filled_lines: Option<u64>,
+    width_px: Option<u32>,
+    height_px: Option<u32>,
+    /// How reception of the image ended (a closing rule of the producer), when it said.
+    closed_by: Option<String>,
+    /// Why the image is not complete, as the producer wrote it, when it said.
+    reason: Option<String>,
+}
+
+/// `GET /api/v1/products/{id}/coverage`: which parts of an image were received: the real counts of
+/// segments, the missing segments and the missing regions in image coordinates. What the product
+/// does not say is `null` (counts) or `known: false`; nothing is estimated. A complete product has
+/// no missing region. No parameter is accepted. Read-only; no file is opened.
+pub(crate) async fn coverage(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, ApiFailure> {
+    if !parameters(raw.as_deref())?.is_empty() {
+        return Err(invalid(vec![(
+            "query",
+            "image.unknown_parameter",
+            "The coverage takes no parameter.",
+        )]));
+    }
+    let product = find(&context, &id).await?;
+    if product.entry.media != Media::Image {
+        return Err(ApiFailure::from(swr_core::Error::new(
+            "image",
+            "image.not_an_image",
+            ErrorClass::NotFound,
+            "This product is not an image.",
+        )));
+    }
+    let services = services(&context)?;
+    let fields = swr_storage::metadata::list(&services.database, &id)
+        .await
+        .map_err(database_failure)?;
+    let found = Coverage::of(&product.entry, &fields);
+    Ok(json_response(
+        StatusCode::OK,
+        &CoverageBody {
+            id,
+            status: product.entry.status.name(),
+            known: found.known,
+            segments_expected: found.segments_expected,
+            segments_received: found.segments_received,
+            missing_regions: found
+                .regions
+                .iter()
+                .map(|r| RegionBody {
+                    x: r.x,
+                    y: r.y,
+                    width: r.width,
+                    height: r.height,
+                    kind: r.kind.name(),
+                })
+                .collect(),
+            missing_segments: found.missing_segments,
+            regions_complete: found.regions_complete,
+            missing_lines: found.missing_lines,
+            filled_lines: found.filled_lines,
+            width_px: found.width,
+            height_px: found.height,
+            closed_by: found.closed_by,
+            reason: found.reason,
+        },
+    ))
+}
+
 // ---- the thumbnail and the renditions ----------------------------------------------------------
 
 /// The part of an `ETag` that names the original: the start of its checksum.
@@ -1162,7 +1305,11 @@ pub(crate) async fn content(
     let side = max_side_of(query.as_deref())?;
     let product = find(&context, &id).await?;
     let services = services(&context)?;
-    let Some(plan) = ContentPlan::of(&product.entry, side) else {
+    let fields = swr_storage::metadata::list(&services.database, &id)
+        .await
+        .map_err(database_failure)?;
+    let found = Coverage::of(&product.entry, &fields);
+    let Some(plan) = ContentPlan::of_covered(&product.entry, side, &found) else {
         return Err(ApiFailure::from(swr_core::Error::new(
             "image",
             "image.not_an_image",
@@ -1183,7 +1330,7 @@ pub(crate) async fn content(
     let variant = found.variant;
     let etag = format!("\"{}-{}\"", checksum_tag(&product), match variant {
         swr_image::Variant::Original => "original".to_owned(),
-        swr_image::Variant::Display => plan.tag(),
+        swr_image::Variant::Display | swr_image::Variant::Partial => plan.tag(),
     });
     let mut response = validated(&headers, &etag, RENDITION_MAX_AGE, found.content_type, found.bytes);
     response.headers_mut().insert(

@@ -13,6 +13,7 @@
 use std::fs::File;
 use std::io::Read;
 
+use crate::coverage::Coverage;
 use swr_storage::Area;
 use swr_storage::cache;
 use swr_storage::index::{IndexEntry, IndexedProduct, Media};
@@ -31,6 +32,8 @@ pub enum Variant {
     Original,
     /// A display rendition made from the original.
     Display,
+    /// A display rendition with the lines that were never received transparent (task 094).
+    Partial,
 }
 
 impl Variant {
@@ -40,6 +43,7 @@ impl Variant {
         match self {
             Self::Original => "original",
             Self::Display => "display-rendition",
+            Self::Partial => "partial-rendition",
         }
     }
 }
@@ -53,6 +57,15 @@ pub enum ContentPlan {
     Display {
         /// Longest side in pixels, `0` for the full size.
         max_side: u32,
+    },
+    /// The display rendition of an image some of whose lines were never received (task 094):
+    /// grayscale with alpha, transparent where nothing was received, made from the coverage
+    /// `token` names ([`Coverage::token_value`]).
+    Partial {
+        /// Longest side in pixels, `0` for the full size.
+        max_side: u32,
+        /// The coverage the rendition is made from.
+        token: u32,
     },
 }
 
@@ -79,6 +92,25 @@ impl ContentPlan {
         })
     }
 
+    /// The plan for `entry` knowing its `coverage`: an image whose coverage is known and has
+    /// missing lines is shown as a partial rendition (the fill the producer put in the missing
+    /// lines is never sent as image data), any other as [`ContentPlan::of`] decides.
+    #[must_use]
+    pub fn of_covered(entry: &IndexEntry, max_side: Option<u32>, coverage: &Coverage) -> Option<Self> {
+        let plan = Self::of(entry, max_side)?;
+        if !coverage.is_partial() || coverage.height != entry.height {
+            return Some(plan);
+        }
+        let max_side = match plan {
+            Self::Display { max_side } | Self::Partial { max_side, .. } => max_side,
+            Self::Original => 0,
+        };
+        Some(Self::Partial {
+            max_side,
+            token: coverage.token_value(),
+        })
+    }
+
     /// The part of an `ETag` that names the variant.
     #[must_use]
     pub fn tag(self) -> String {
@@ -86,6 +118,8 @@ impl ContentPlan {
             Self::Original => "original".to_owned(),
             Self::Display { max_side: 0 } => "display-full".to_owned(),
             Self::Display { max_side } => format!("display-{max_side}"),
+            Self::Partial { max_side: 0, token } => format!("partial-full-{token:08x}"),
+            Self::Partial { max_side, token } => format!("partial-{max_side}-{token:08x}"),
         }
     }
 }
@@ -129,6 +163,26 @@ impl crate::ImageIndex {
         }
         match plan {
             ContentPlan::Original => self.original(product),
+            ContentPlan::Partial { max_side, token } => {
+                let id = &product.entry.id;
+                let directory = (self.shared.directories)(Area::Cache);
+                if let Some(bytes) =
+                    cache::partial_display_path(&directory, id, max_side, &format!("{token:08x}"))
+                        .and_then(|path| cache::read_display(&path))
+                {
+                    return Lookup::Ready(Content {
+                        bytes,
+                        content_type: "image/png",
+                        variant: Variant::Partial,
+                    });
+                }
+                let kind = Kind::PartialDisplay(max_side);
+                if let Some(reason) = self.shared.thumbnails.failure_of(id, kind) {
+                    return Lookup::Unavailable(reason);
+                }
+                self.shared.thumbnails.enqueue(id, kind);
+                Lookup::Pending
+            }
             ContentPlan::Display { max_side } => {
                 let id = &product.entry.id;
                 let directory = (self.shared.directories)(Area::Cache);

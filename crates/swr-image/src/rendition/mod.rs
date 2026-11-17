@@ -15,6 +15,7 @@ pub mod decode;
 pub mod display;
 pub mod downscale;
 pub mod encode;
+pub mod partial;
 pub mod pyramid;
 pub mod sweep;
 
@@ -30,6 +31,7 @@ use swr_storage::cache;
 use swr_storage::index::{self, IndexedProduct, Media};
 
 use crate::IndexEvent;
+use crate::coverage::{Coverage, RowMask};
 use crate::manager::Shared;
 use crate::thumbnail::thumbnail_size;
 use crate::thumbnails::{Kind, MAX_ORIGINAL_BYTES, ThumbnailSize};
@@ -438,6 +440,22 @@ fn load(shared: &Shared, product: &IndexedProduct) -> Result<Image, &'static str
     decode::decode(bytes).map_err(RenditionError::reason)
 }
 
+/// The coverage of `product` from the fields stored with its index row.
+pub(crate) fn coverage_of(shared: &Shared, product: &IndexedProduct) -> Coverage {
+    let fields =
+        swr_storage::metadata::list_blocking(&shared.database, &product.entry.id).unwrap_or_default();
+    Coverage::of(&product.entry, &fields)
+}
+
+/// The lines of `product` that hold no received data, none when its coverage is not known.
+pub(crate) fn row_mask_of(shared: &Shared, product: &IndexedProduct) -> RowMask {
+    let coverage = coverage_of(shared, product);
+    match (coverage.known, coverage.height) {
+        (true, Some(height)) => RowMask::new(height, &coverage.missing_rows()),
+        _ => RowMask::none(),
+    }
+}
+
 /// The image product `id`, when it is one.
 fn image_product(shared: &Shared, id: &str) -> Option<IndexedProduct> {
     index::get_blocking(&shared.database, id)
@@ -582,6 +600,53 @@ pub(crate) fn make_tiles(shared: &Shared, id: &str, stop: &StopToken) {
         }
         Err(BuildError::Cancelled) => {}
     }
+}
+
+/// Makes the partial display rendition of product `id` (task 094): the received data of the image
+/// as grayscale with alpha, transparent where nothing was received, reduced to `max_side` (`0`:
+/// full size). It is named after the coverage it was made from; older ones are deleted.
+pub(crate) fn make_display_partial(shared: &Shared, id: &str, max_side: u32) {
+    let Some(product) = image_product(shared, id) else {
+        return;
+    };
+    let kind = Kind::PartialDisplay(max_side);
+    let coverage = coverage_of(shared, &product);
+    let cache_dir = (shared.directories)(Area::Cache);
+    let token = coverage.token();
+    let Some(target) = cache::partial_display_path(&cache_dir, id, max_side, &token) else {
+        return;
+    };
+    if cache::read_display(&target).is_some() {
+        return;
+    }
+    let image = match load(shared, &product) {
+        Ok(image) => image,
+        Err(reason) => return fail(shared, id, kind, reason),
+    };
+    if coverage.height != Some(image.height) || !coverage.is_partial() {
+        return fail(shared, id, kind, "the coverage does not describe this image");
+    }
+    let mask = RowMask::new(image.height, &coverage.missing_rows());
+    let (width, height) = if max_side == 0 {
+        (image.width, image.height)
+    } else {
+        thumbnail_size(image.width, image.height, max_side)
+    };
+    let png = match partial::png(&image, &mask, width, height) {
+        Ok(png) => png,
+        Err(error) => return fail(shared, id, kind, error.reason()),
+    };
+    drop(image);
+    if cache::write(&target, &png).is_err() {
+        return fail_once(shared, id, kind, "the cache cannot be written");
+    }
+    let _ = cache::remove_stale_partial_displays(&cache_dir, id, &token);
+    shared.renditions.displays.fetch_add(1, Ordering::Relaxed);
+    shared.note(
+        id,
+        "rendition_created",
+        &serde_json::json!({ "kind": "display", "maxSide": max_side, "partial": true }),
+    );
 }
 
 #[cfg(test)]

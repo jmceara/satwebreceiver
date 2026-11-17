@@ -7,6 +7,7 @@ import { Link, type To } from 'react-router';
 import type { ProductItem, ProductStatus } from '../api/types';
 import { useI18n } from '../i18n/useI18n';
 import { Badge, type Tone } from './Badge';
+import { completenessText } from './completeness';
 import { Icon } from './Icon';
 
 /** Times a thumbnail that is not ready yet is asked for again, before the placeholder stays. */
@@ -96,8 +97,9 @@ interface ThumbnailCardProps {
  * written next to the time), product type and reception status. The whole card is one link.
  */
 export function ThumbnailCard({ product, to, channelName = null }: ThumbnailCardProps) {
-  const { t, formatDateTime } = useI18n();
+  const { t, formatDateTime, formatNumber } = useI18n();
   const unknown = t('gallery.unknown');
+  const received = completenessText(t, formatNumber, product.status, product.completeness);
   const when = formatDateTime(new Date(product.time), 'utc');
   return (
     <li className="thumb-card">
@@ -119,6 +121,7 @@ export function ThumbnailCard({ product, to, channelName = null }: ThumbnailCard
             <span className="thumb-type">{product.productType}</span>
             <Badge tone={STATUS_TONE[product.status]}>{t(`gallery.status.${product.status}`)}</Badge>
           </span>
+          {received !== null && <span className="thumb-completeness">{received}</span>}
         </span>
       </Link>
     </li>

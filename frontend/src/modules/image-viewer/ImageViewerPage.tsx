@@ -4,20 +4,24 @@ import { ArrowLeft, ImageOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
-import { api } from '../../api';
+import { api, socket } from '../../api';
+import { isProductsChanged } from '../../api/guards';
+import type { SocketClient } from '../../api/socket';
 import { imageUrl, previewUrl } from '../../api/products';
 import { isApiClientError } from '../../api/errors';
 import type { ApiClient } from '../../api/client';
-import type { ProductDetail } from '../../api/types';
+import { PRODUCTS_CHANNEL, type ProductCoverage, type ProductDetail } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
 import { Card } from '../../components/Card';
 import { CardBody } from '../../components/CardBody';
+import { completenessText, reasonKeys } from '../../components/completeness';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorBlock } from '../../components/ErrorBlock';
 import { Icon } from '../../components/Icon';
 import { ImageViewer, type LoadedImage } from '../../components/ImageViewer';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
+import { MissingAreasLegend, MissingAreasOverlay } from '../../components/MissingAreas';
 import { useViewTransform, type ViewController } from '../../components/useViewTransform';
 import { ZoomControls } from '../../components/ZoomControls';
 import { useI18n } from '../../i18n/useI18n';
@@ -34,14 +38,22 @@ export const GALLERY_PATH = '/image-gallery';
 
 /** What the viewer needs from the application. */
 export interface ViewerServices {
-  readonly api: Pick<ApiClient, 'getProduct' | 'getProductNeighbors' | 'getTilesManifest'> & Partial<Pick<ApiClient, 'getCatalog' | 'getProductMetadata' | 'getProductHistory'>>;
+  readonly api: Pick<ApiClient, 'getProduct' | 'getProductNeighbors' | 'getTilesManifest'> &
+    Partial<Pick<ApiClient, 'getCatalog' | 'getProductMetadata' | 'getProductHistory' | 'getProductCoverage'>>;
+  /** The channel of the index changes: an image in reception is refreshed when its notice arrives (task 094). */
+  readonly socket?: Pick<SocketClient, 'subscribe'> | undefined;
   /** Replaces `fetch` for the image (tests). */
   readonly fetcher?: typeof fetch | undefined;
   /** Replaces the wait before a rendition that is not ready is asked for again (tests). */
   readonly retryDelayMs?: number | undefined;
 }
 
-const APPLICATION_SERVICES: ViewerServices = { api };
+const APPLICATION_SERVICES: ViewerServices = { api, socket };
+
+/** The least time between two refreshes of an image in reception, in milliseconds: a secondary update that never runs faster. */
+export const LIVE_REFRESH_MS = 2_000;
+/** The size the viewer asks the partial rendition at: one of the sizes the server offers. */
+const PARTIAL_SIDE = 2048;
 const IDENTIFIER = /^[0-9a-f]{32}$/;
 
 /** The gallery address that keeps the page, its size, the filters and the organization the viewer was reached from. */
@@ -117,7 +129,7 @@ interface ProductProps {
 }
 
 function Product({ id, back, services, view, neighbors, go, focus, onFocused, channelOf }: ProductProps) {
-  const { t, formatDateTime } = useI18n();
+  const { t, formatDateTime, formatNumber } = useI18n();
   const load = useCallback((signal: AbortSignal) => services.api.getProduct(id, { signal }), [services.api, id]);
   const request = useRequest(load);
   const [shown, setShown] = useState<{ readonly id: string; readonly image: LoadedImage } | null>(null);
@@ -129,15 +141,57 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
   );
   const { setImage } = view;
   const loadedProduct = request.data;
-  // The size the zoom refers to is the original's, as the index holds it.
+  const [revision, setRevision] = useState(0);
+  const [pattern, setPattern] = useState(true);
+  // What was received, for an image that is not complete: the missing areas, the counts and the reasons.
+  const getCoverage = services.api.getProductCoverage;
+  const wantsCoverage =
+    getCoverage !== undefined && (loadedProduct?.status === 'incomplete' || loadedProduct?.status === 'in_progress');
+  const loadCoverage = useCallback(
+    (signal: AbortSignal): Promise<ProductCoverage | null> =>
+      wantsCoverage ? getCoverage(id, { signal }) : Promise.resolve(null),
+    [wantsCoverage, getCoverage, id],
+  );
+  const coverageRequest = useRequest(loadCoverage);
+  const coverage = wantsCoverage ? coverageRequest.data : null;
+  const { reload: reloadProduct } = request;
+  const { reload: reloadCoverage } = coverageRequest;
+  const liveSocket = services.socket;
+  // An image in reception: on a notice of the index about this product, the product, its coverage and
+  // the picture are loaded again, at most once per LIVE_REFRESH_MS; the zoom and position are kept.
   useEffect(() => {
-    if (loadedProduct === null) return;
-    const known =
-      loadedProduct.widthPx !== null && loadedProduct.heightPx !== null
-        ? { width: loadedProduct.widthPx, height: loadedProduct.heightPx }
-        : null;
-    setImage(known);
-  }, [loadedProduct, setImage]);
+    if (liveSocket === undefined) return undefined;
+    let last = 0;
+    let timer: number | undefined;
+    const refresh = () => {
+      last = Date.now();
+      timer = undefined;
+      reloadProduct();
+      reloadCoverage();
+      setRevision((value) => value + 1);
+    };
+    const unsubscribe = liveSocket.subscribe(PRODUCTS_CHANNEL, isProductsChanged, {
+      onEvent: (event) => {
+        if (event.data.id !== id || timer !== undefined) return;
+        const wait = LIVE_REFRESH_MS - (Date.now() - last);
+        if (wait <= 0) refresh();
+        else timer = window.setTimeout(refresh, wait);
+      },
+    });
+    return () => {
+      unsubscribe();
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [liveSocket, id, reloadProduct, reloadCoverage]);
+  // The size the zoom refers to is the original's, as the index holds it. Only a change of the product or of
+  // its size sets it again: a refresh of an image in reception keeps the zoom and the position (task 094).
+  const loadedId = loadedProduct?.id ?? null;
+  const loadedWidth = loadedProduct?.widthPx ?? null;
+  const loadedHeight = loadedProduct?.heightPx ?? null;
+  useEffect(() => {
+    if (loadedId === null) return;
+    setImage(loadedWidth !== null && loadedHeight !== null ? { width: loadedWidth, height: loadedHeight } : null);
+  }, [loadedId, loadedWidth, loadedHeight, setImage]);
 
   if (request.data === null) {
     if (request.status === 'error') {
@@ -151,16 +205,38 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
   const product = request.data;
   const when = formatDateTime(new Date(product.time), 'utc');
   const loaded = shown !== null && shown.id === product.id ? shown.image : null;
+  const awaitingCoverage = wantsCoverage && coverageRequest.status === 'loading' && coverageRequest.data === null;
+  const gaps =
+    coverage !== null && coverage.known && coverage.widthPx !== null && coverage.heightPx !== null
+      ? coverage.missingRegions
+      : [];
+  // The server sends a rendition with the areas not received transparent when whole lines are missing.
+  const partial = coverage !== null && coverage.known && gaps.some((region) => region.x === 0 && region.width === coverage.widthPx);
+  const received = completenessText(t, formatNumber, product.status, product.completeness);
   return (
     <div className="viewer-layout">
       <div className="viewer-main">
         <Card>
           <CardBody>
-            {product.media === 'image' ? (
+            {product.media === 'image' && awaitingCoverage ? (
+              <LoadingIndicator />
+            ) : product.media === 'image' ? (
               <ImageViewer
-                src={previewUrl(product.id)}
-                preview
-                fallbackSrc={imageUrl(product.id)}
+                src={partial ? imageUrl(product.id, PARTIAL_SIDE) : previewUrl(product.id)}
+                preview={!partial}
+                fallbackSrc={partial ? previewUrl(product.id) : imageUrl(product.id)}
+                revision={revision}
+                overlay={
+                  coverage !== null && gaps.length > 0 && coverage.widthPx !== null && coverage.heightPx !== null ? (
+                    <MissingAreasOverlay
+                      regions={gaps}
+                      width={coverage.widthPx}
+                      height={coverage.heightPx}
+                      scale={view.view.scale}
+                      pattern={pattern}
+                    />
+                  ) : undefined
+                }
                 alt={describe(product, t, when)}
                 fetcher={services.fetcher}
                 retryDelayMs={services.retryDelayMs}
@@ -189,7 +265,7 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
                 onLoaded={(image) => {
                   setShown({ id: product.id, image });
                   // No size in the index: the full content, once it is shown, is the original's size.
-                  if (product.widthPx === null && image.variant !== 'preview') {
+                  if (product.widthPx === null && image.variant !== 'preview' && view.image === null) {
                     setImage({ width: image.width, height: image.height });
                   }
                 }}
@@ -201,14 +277,41 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
             )}
           </CardBody>
         </Card>
+        {coverage !== null && gaps.length > 0 && (
+          <MissingAreasLegend
+            regions={gaps}
+            complete={coverage.regionsComplete}
+            pattern={pattern}
+            onTogglePattern={() => {
+              setPattern((value) => !value);
+            }}
+          />
+        )}
         {product.status === 'incomplete' && (
           <Alert tone="attention" title={t('viewer.incompleteTitle')}>
-            {t('viewer.incompleteText')}
+            <p>{coverage !== null && coverage.known ? t('viewer.incompleteText') : t('viewer.incompleteUnknownText')}</p>
+            {received !== null && <p>{received}</p>}
+            {coverage !== null && coverage.known && (
+              <>
+                <p className="viewer-why-title">{t('viewer.why.title')}</p>
+                <ul className="viewer-why">
+                  {(reasonKeys(coverage).length > 0 ? reasonKeys(coverage) : (['viewer.why.unknown'] as const)).map((key) => (
+                    <li key={key}>{t(key)}</li>
+                  ))}
+                </ul>
+              </>
+            )}
           </Alert>
         )}
         {product.status === 'in_progress' && (
           <Alert tone="info" title={t('viewer.inProgressTitle')}>
-            {t('viewer.inProgressText')}
+            <p>{t('viewer.inProgressText')}</p>
+            {received !== null && <p>{received}</p>}
+            {services.socket !== undefined && (
+              <p className="viewer-live">
+                {t('viewer.missing.live')}
+              </p>
+            )}
           </Alert>
         )}
       </div>
@@ -225,7 +328,8 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
  * information. It is reached from the gallery (`/image-viewer?product=<id>&page=<n>&size=<n>`; the
  * last two only bring the person back to the page they came from) and has no menu item. An unknown
  * or removed product says so and links to the gallery; an incomplete or in-progress one is shown with
- * its status (the marking of what is missing is a later task).
+ * its status, the counts of what was received and the areas that were not received marked over the picture
+ * (task 094); an image in reception is refreshed while it is received.
  */
 export function ImageViewerPage({ services = APPLICATION_SERVICES }: { readonly services?: ViewerServices }) {
   const { t } = useI18n();

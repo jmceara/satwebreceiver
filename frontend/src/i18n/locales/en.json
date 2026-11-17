@@ -285,9 +285,9 @@
     "notAnImageTitle": "This product is not an image",
     "notAnImageText": "It is stored with the other products; only its information is shown.",
     "incompleteTitle": "Incomplete image",
-    "incompleteText": "This image was not received completely. It is shown as stored; the missing areas are not marked yet.",
+    "incompleteText": "This image was not received completely. The received data is shown as stored; the areas that were not received are marked and no data was invented for them.",
     "inProgressTitle": "Image being received",
-    "inProgressText": "This image is still being received. It is shown as it is stored now.",
+    "inProgressText": "This image is still being received. It is shown as it is stored now and refreshes while it is received.",
     "info": {
       "title": "Product information",
       "satellite": "Satellite",
@@ -308,7 +308,9 @@
       "originalUnknown": "size and depth unknown",
       "bits": "{count}-bit",
       "depthUnknown": "depth unknown",
-      "shownPreview": "Preview, a reduced copy (JPEG)"
+      "shownPreview": "Preview, a reduced copy (JPEG)",
+      "completeness": "Completeness",
+      "shownPartial": "A rendition of the received data; areas not received are transparent"
     },
     "zoom": {
       "group": "Zoom and pan",
@@ -400,6 +402,40 @@
           "exported": "Exported"
         }
       }
+    },
+    "incompleteUnknownText": "This image was not received completely, but the product does not say which parts are missing. It is shown as stored, with nothing marked.",
+    "missing": {
+      "group": "Areas not received",
+      "legend": "Not received",
+      "hide": "Hide pattern",
+      "show": "Show pattern",
+      "hideHint": "Hide the hatched pattern; the areas stay empty",
+      "showHint": "Show the hatched pattern on the areas that were not received",
+      "regions_one": "{count} area not received",
+      "regions_other": "{count} areas not received",
+      "lines_one": "{count} line",
+      "lines_other": "{count} lines",
+      "summary": "{regions} ({lines})",
+      "notListed": "The list of missing areas is not complete: some missing parts are not marked.",
+      "unknown": "Which parts are missing is not known.",
+      "none": "No area is missing.",
+      "live": "Updating while the image is received."
+    },
+    "completeness": {
+      "segments": "{received} of {expected} segments",
+      "received": "{received} segments received",
+      "unknown": "Segment count not available"
+    },
+    "why": {
+      "title": "Why it is incomplete",
+      "segmentsMissing": "Segments were not received.",
+      "linesMissing": "Lines were not received.",
+      "linesLost": "Lines were lost in transmission and filled by the receiver.",
+      "superseded": "Reception of this image ended when a newer image of the same product started.",
+      "timeout": "Reception of this image ended because no segment arrived for 15 minutes.",
+      "evicted": "Reception of this image ended to make room for another image.",
+      "end-of-stream": "Reception of this image ended when the stream ended.",
+      "unknown": "The reason is not known."
     }
   },
   "boundary": {

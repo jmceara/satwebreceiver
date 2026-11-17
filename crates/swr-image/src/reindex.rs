@@ -348,6 +348,9 @@ fn scan_file(job: &Job, path: &Path, relative: &str) {
             {
                 shared.status_changed(&entry.id, previous.status, written.status);
             }
+            if written.upsert == Upsert::Updated || written.metadata_changed {
+                shared.invalidate_derived(&entry.id);
+            }
             let change = if rebuilt || written.upsert == Upsert::Inserted {
                 Some("rebuilt")
             } else if written.upsert == Upsert::Updated {

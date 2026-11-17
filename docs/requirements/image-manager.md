@@ -27,7 +27,7 @@ status (tasks 088, 092).
 ## Viewer
 
 Full screen; zoom; pan; image comparison; navigation between images; product information; metadata;
-history; viewing of incomplete images (tasks 090–094, 172).
+history; viewing of incomplete images (tasks 090–094, 172; the missing areas, the real counts and the live refresh of an image in reception: task 094).
 
 ## Desktop and phone
 

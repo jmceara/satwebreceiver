@@ -285,9 +285,9 @@
     "notAnImageTitle": "Este produto não é uma imagem",
     "notAnImageText": "Ele está armazenado com os demais produtos; só as suas informações são mostradas.",
     "incompleteTitle": "Imagem incompleta",
-    "incompleteText": "Esta imagem não foi recebida por completo. Ela é mostrada como está armazenada; as áreas que faltam ainda não são marcadas.",
+    "incompleteText": "Esta imagem não foi recebida por completo. Os dados recebidos são mostrados como foram armazenados; as áreas não recebidas estão marcadas e nenhum dado foi inventado para elas.",
     "inProgressTitle": "Imagem em recepção",
-    "inProgressText": "Esta imagem ainda está sendo recebida. Ela é mostrada como está armazenada agora.",
+    "inProgressText": "Esta imagem ainda está sendo recebida. Ela é mostrada como está armazenada agora e é atualizada enquanto é recebida.",
     "info": {
       "title": "Informações do produto",
       "satellite": "Satélite",
@@ -308,7 +308,9 @@
       "originalUnknown": "tamanho e profundidade desconhecidos",
       "bits": "{count} bits",
       "depthUnknown": "profundidade desconhecida",
-      "shownPreview": "Prévia, uma cópia reduzida (JPEG)"
+      "shownPreview": "Prévia, uma cópia reduzida (JPEG)",
+      "completeness": "Completude",
+      "shownPartial": "Uma versão dos dados recebidos; as áreas não recebidas ficam transparentes"
     },
     "zoom": {
       "group": "Zoom e deslocamento",
@@ -400,6 +402,40 @@
           "exported": "Exportado"
         }
       }
+    },
+    "incompleteUnknownText": "Esta imagem não foi recebida por completo, mas o produto não informa quais partes faltam. Ela é mostrada como foi armazenada, sem marcações.",
+    "missing": {
+      "group": "Áreas não recebidas",
+      "legend": "Não recebido",
+      "hide": "Ocultar padrão",
+      "show": "Mostrar padrão",
+      "hideHint": "Ocultar o padrão hachurado; as áreas continuam vazias",
+      "showHint": "Mostrar o padrão hachurado nas áreas que não foram recebidas",
+      "regions_one": "{count} área não recebida",
+      "regions_other": "{count} áreas não recebidas",
+      "lines_one": "{count} linha",
+      "lines_other": "{count} linhas",
+      "summary": "{regions} ({lines})",
+      "notListed": "A lista de áreas ausentes não está completa: algumas partes ausentes não estão marcadas.",
+      "unknown": "Não se sabe quais partes faltam.",
+      "none": "Nenhuma área está ausente.",
+      "live": "Atualizando enquanto a imagem é recebida."
+    },
+    "completeness": {
+      "segments": "{received} de {expected} segmentos",
+      "received": "{received} segmentos recebidos",
+      "unknown": "Contagem de segmentos indisponível"
+    },
+    "why": {
+      "title": "Por que está incompleta",
+      "segmentsMissing": "Segmentos não foram recebidos.",
+      "linesMissing": "Linhas não foram recebidas.",
+      "linesLost": "Linhas foram perdidas na transmissão e preenchidas pelo receptor.",
+      "superseded": "A recepção desta imagem terminou quando começou uma imagem mais nova do mesmo produto.",
+      "timeout": "A recepção desta imagem terminou porque nenhum segmento chegou por 15 minutos.",
+      "evicted": "A recepção desta imagem terminou para dar lugar a outra imagem.",
+      "end-of-stream": "A recepção desta imagem terminou quando o fluxo terminou.",
+      "unknown": "O motivo não é conhecido."
     }
   },
   "boundary": {

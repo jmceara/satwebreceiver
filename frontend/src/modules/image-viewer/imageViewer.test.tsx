@@ -240,7 +240,7 @@ describe('the Image Viewer screen', () => {
     await open(harness(product({ status: 'incomplete' })), `/image-viewer?product=${ID}`);
     expect(within(fact('Reception status')).getByText('Incomplete')).toHaveClass('attention');
     expect(screen.getByText('Incomplete image')).toBeInTheDocument();
-    expect(screen.getByText(/missing areas are not marked yet/)).toBeInTheDocument();
+    expect(screen.getByText(/does not say which parts are missing/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Incomplete$/ })).toBeInTheDocument();
   });
 

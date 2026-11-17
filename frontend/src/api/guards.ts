@@ -7,6 +7,8 @@ import type {
   ProductCatalog,
   ProductItem,
   HistoryEntry,
+  CoverageRegion,
+  ProductCoverage,
   ProductDetail,
   ProductHistory,
   ProductMetadata,
@@ -625,7 +627,47 @@ function isProductItem(value: unknown): value is ProductItem {
     isNumberOrNull(value['bitDepth']) &&
     isTextOrNull(value['reception']) &&
     isFiniteNumber(value['sizeBytes']) &&
-    isText(value['indexedAt'])
+    isText(value['indexedAt']) &&
+    (value['completeness'] === undefined || isCompleteness(value['completeness']))
+  );
+}
+
+function isCompleteness(value: unknown): boolean {
+  return isObject(value) && isCountOrNull(value['segmentsReceived']) && isCountOrNull(value['segmentsExpected']);
+}
+
+function isCoverageRegion(value: unknown): value is CoverageRegion {
+  return (
+    isObject(value) &&
+    isCount(value['x']) &&
+    isCount(value['y']) &&
+    isCount(value['width']) &&
+    isCount(value['height']) &&
+    (value['kind'] === 'missing' || value['kind'] === 'recovered-fill')
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/products/{id}/coverage`. */
+export function isProductCoverage(value: unknown): value is ProductCoverage {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    typeof value['status'] === 'string' &&
+    PRODUCT_STATUSES.includes(value['status']) &&
+    typeof value['known'] === 'boolean' &&
+    isCountOrNull(value['segmentsExpected']) &&
+    isCountOrNull(value['segmentsReceived']) &&
+    Array.isArray(value['missingSegments']) &&
+    value['missingSegments'].every(isCount) &&
+    Array.isArray(value['missingRegions']) &&
+    value['missingRegions'].every(isCoverageRegion) &&
+    typeof value['regionsComplete'] === 'boolean' &&
+    isCountOrNull(value['missingLines']) &&
+    isCountOrNull(value['filledLines']) &&
+    isCountOrNull(value['widthPx']) &&
+    isCountOrNull(value['heightPx']) &&
+    isTextOrNull(value['closedBy']) &&
+    isTextOrNull(value['reason'])
   );
 }
 

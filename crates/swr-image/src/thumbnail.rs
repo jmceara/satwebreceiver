@@ -14,6 +14,7 @@
 //! The image is reduced row by row while it is unfiltered, so the memory is the decompressed image
 //! (bounded by [`MAX_RAW_BYTES`]) plus a few rows.
 
+use crate::coverage::RowMask;
 use miniz_oxide::deflate::compress_to_vec_zlib;
 use miniz_oxide::inflate::decompress_to_vec_zlib_with_limit;
 
@@ -245,6 +246,17 @@ pub fn thumbnail_size(width: u32, height: u32, size: u32) -> (u32, u32) {
 ///
 /// [`ThumbnailError`]: the PNG is corrupt, is not a grayscale image this reads, or is too large.
 pub fn make(png: &[u8], size: u32) -> Result<Thumbnail, ThumbnailError> {
+    make_masked(png, size, &RowMask::none())
+}
+
+/// Like [`make`], for an image some of whose lines were never received (task 094): those lines add
+/// nothing to the mean, and an output line made only of them is transparent. The thumbnail then has
+/// an alpha channel (grayscale with alpha); with no missing line it is the plain grayscale one.
+///
+/// # Errors
+///
+/// As [`make`].
+pub fn make_masked(png: &[u8], size: u32, mask: &RowMask) -> Result<Thumbnail, ThumbnailError> {
     let parts = chunks(png)?;
     let ihdr = parts
         .iter()
@@ -284,15 +296,24 @@ pub fn make(png: &[u8], size: u32) -> Result<Thumbnail, ThumbnailError> {
     let mut accumulator = vec![0_u64; columns_out];
     let mut rows_in_output = 0_u64;
     let mut current = 0_usize;
-    let mut output = Vec::with_capacity(rows_out * (columns_out + 1));
+    let mut output = Vec::with_capacity(rows_out * (columns_out * (1 + usize::from(mask.any())) + 1));
     let zeros = vec![0_u8; row_bytes];
+    let masked = mask.any();
     let flush = |accumulator: &mut Vec<u64>, rows: u64, output: &mut Vec<u8>| {
         output.push(0);
         for (sum, columns) in accumulator.iter_mut().zip(&column_count) {
+            if masked && rows == 0 {
+                // Every line of this box was missing: no data, transparent.
+                output.extend_from_slice(&[0, 0]);
+                continue;
+            }
             let count = (rows * columns).max(1);
             // Mean over the box, as a fraction of the full scale, in 0..=255.
             let value = (*sum * 255 + count * full_scale / 2) / (count * full_scale);
             output.push(u8::try_from(value.min(255)).unwrap_or(255));
+            if masked {
+                output.push(255);
+            }
             *sum = 0;
         }
     };
@@ -314,6 +335,9 @@ pub fn make(png: &[u8], size: u32) -> Result<Thumbnail, ThumbnailError> {
             rows_in_output = 0;
             current = target;
         }
+        if mask.is_missing(y) {
+            continue;
+        }
         rows_in_output += 1;
         for x in 0..width {
             accumulator[column_of(x)] += u64::from(sample(row, x, head.depth, head.channels));
@@ -325,12 +349,18 @@ pub fn make(png: &[u8], size: u32) -> Result<Thumbnail, ThumbnailError> {
     Ok(Thumbnail {
         width: out_w,
         height: out_h,
-        png: encode(out_w, out_h, &output),
+        png: encode_channels(out_w, out_h, &output, mask.any()),
     })
 }
 
 /// An 8-bit grayscale PNG from `scanlines` (a filter octet `0` and the samples, per row).
 pub(crate) fn encode(width: u32, height: u32, scanlines: &[u8]) -> Vec<u8> {
+    encode_channels(width, height, scanlines, false)
+}
+
+/// An 8-bit PNG, grayscale or (`alpha`) grayscale with alpha, from `scanlines` (a filter octet `0`
+/// and the samples, per row).
+pub(crate) fn encode_channels(width: u32, height: u32, scanlines: &[u8], alpha: bool) -> Vec<u8> {
     let table = crc32_table();
     let mut png = SIGNATURE.to_vec();
     let mut chunk = |kind: &[u8; 4], data: &[u8]| {
@@ -342,7 +372,7 @@ pub(crate) fn encode(width: u32, height: u32, scanlines: &[u8]) -> Vec<u8> {
     let mut ihdr = Vec::with_capacity(13);
     ihdr.extend_from_slice(&width.to_be_bytes());
     ihdr.extend_from_slice(&height.to_be_bytes());
-    ihdr.extend_from_slice(&[8, 0, 0, 0, 0]);
+    ihdr.extend_from_slice(&[8, if alpha { 4 } else { 0 }, 0, 0, 0]);
     chunk(b"IHDR", &ihdr);
     chunk(b"IDAT", &compress_to_vec_zlib(scanlines, LEVEL));
     chunk(b"IEND", &[]);

@@ -8,6 +8,7 @@ import { Card } from '../../components/Card';
 import { CardBody } from '../../components/CardBody';
 import { CardHeader } from '../../components/CardHeader';
 import { formatBytes } from '../../components/bytes';
+import { completenessText } from '../../components/completeness';
 import type { LoadedImage } from '../../components/ImageViewer';
 import { Value } from '../../components/Value';
 import { useI18n } from '../../i18n/useI18n';
@@ -50,6 +51,7 @@ export function ProductInfoPanel({
   const { t, formatNumber, formatDateTime } = useI18n();
   const dimensions = (width: number | null, height: number | null) =>
     width !== null && height !== null ? `${formatNumber(width)} × ${formatNumber(height)}` : null;
+  const received = completenessText(t, formatNumber, product.status, product.completeness);
   const originalSize = dimensions(product.widthPx, product.heightPx);
   const original =
     originalSize === null
@@ -99,6 +101,11 @@ export function ProductInfoPanel({
             <Fact label={t('viewer.info.status')}>
               <Badge tone={STATUS_TONE[product.status]}>{t(`gallery.status.${product.status}`)}</Badge>
             </Fact>
+            {received !== null && (
+              <Fact label={t('viewer.info.completeness')}>
+                <span>{received}</span>
+              </Fact>
+            )}
             <Fact label={t('viewer.info.shown')}>
               {shown === null || shown.variant === null ? (
                 <Value value={null} />
@@ -106,6 +113,8 @@ export function ProductInfoPanel({
                 <span>{t('viewer.info.shownOriginal')}</span>
               ) : shown.variant === 'preview' ? (
                 <span>{t('viewer.info.shownPreview')}</span>
+              ) : shown.variant === 'partial-rendition' ? (
+                <span>{t('viewer.info.shownPartial')}</span>
               ) : (
                 <>
                   <span>{t('viewer.info.shownRendition')}</span>

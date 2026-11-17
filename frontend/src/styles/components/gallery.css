@@ -30,6 +30,7 @@
 .thumb-region { color: var(--text-muted); font-size: 13px; }
 .thumb-time { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
 .thumb-note { font-size: 12px; color: var(--text-muted); font-style: italic; }
+.thumb-completeness { font-size: 12px; color: var(--text-muted); }
 .thumb-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-1); }
 .thumb-type { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
 

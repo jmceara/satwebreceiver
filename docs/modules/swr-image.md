@@ -24,7 +24,7 @@ The product index (`product_index`).
 ## Current state
 
 `Available` (task 088): the index, its extraction, indexing on arrival, removal handling, re-indexing and
-the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); the source headers and the history of a product are task 093 ([Metadata and history](#metadata-and-history)); filters, sorting and grouping are task 092 ([Query contract](#query-contract)); the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
+the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); the source headers and the history of a product are task 093 ([Metadata and history](#metadata-and-history)); the coverage, the partial renditions and the status flow of incomplete images are task 094 ([Incomplete images](#incomplete-images)); filters, sorting and grouping are task 092 ([Query contract](#query-contract)); the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
 re-indexing runs, `Available` when idle, `Warning` (`image.indexing_failing`) while the last product failed
 to index, `Error` (`image.database_unavailable`) while the database does not serve, `Stopped` after shutdown.
 
@@ -200,6 +200,44 @@ or `headers`) when a re-indexing run changed something about the product (a run 
 `thumbnail`, `preview`, `display` or `tiles`) by the rendition workers. `exported` is reserved for task 095. A history lost with the database is
 **not recreated**: re-indexing keeps what exists and only adds its own entry.
 
+## Incomplete images
+
+Task 094, `src/coverage.rs`, `src/rendition/partial.rs`; the viewer is in [components.md](../frontend/components.md#incomplete-image-viewing-task-094).
+
+**Coverage.** `Coverage::of(&IndexEntry, &[MetadataField])` reads which parts of an image were received from the record fields stored with the
+index row (task 093); no table was added and no contract of Phase 8 was extended: the keys are the ones the HRIT image handler already writes
+([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#image-processing)), and they are now **consumed** by this crate, so changing them is a change of
+this contract. Keys read: `image.columns`, `image.lines`, `image.segments`, `image.segments_received`, `image.missing_segments`, `image.missing_lines`,
+`image.missing_line_count`, `image.filled_lines`, `image.filled_line_count`, `image.closed`, `reason`. No segment size or count is known here: a region
+is a full-width block of lines taken from the line ranges the plugin wrote (`a-b,c,+N-more-ranges`), in the coordinates of the image. Rules, all of them
+"unknown stays unknown": a count that is not in the record is `None`; coverage is `known` for a complete product and for an incomplete one whose record
+carries the lists, and is **not** known (`known` false, no region) for an incomplete product whose record says nothing, or whose ranges are malformed or
+lie outside the image; a summarized list (`+N-more-ranges`, or a value cut at 1 024 characters) is `regions_complete` false; lines a recovered file carries
+as fill are regions of kind `recovered-fill`, never-received lines of kind `missing`. `Coverage::token()` is a short hash of the regions and the received
+count, used to name renditions made from it.
+
+**Partial renditions.** For an image whose coverage is known and has missing lines, `ContentPlan::of_covered(entry, max_side, &coverage)` is
+`ContentPlan::Partial { max_side, token }` instead of the original or the display rendition. The worker (job `Kind::PartialDisplay`) decodes the
+original (only read) and writes `<cache>/renditions/<id[0..2]>/<id>/display-partial-<full|side>-<token>.png`: an 8-bit **grayscale PNG with alpha**
+(`rendition::partial`), where each output pixel is the rounded mean of the **received** pixels it covers and an output line that covers no received
+line is `(0, 0)`: transparent, no data. The fill the producer wrote into the missing lines never reaches a pixel of the rendition, nothing is
+interpolated, and a reduction never darkens a box with the fill. `Variant::Partial` (`X-Image-Variant: partial-rendition`) labels it; its `ETag` carries
+the token, so a changed coverage never serves the previous rendition; older partial files of the product are deleted after a new one is written. The
+**thumbnail** of such an image is made the same way (`thumbnail::make_masked`): grayscale with alpha, transparent where its box holds only missing
+lines; an image with no missing line keeps the plain grayscale thumbnail. The **preview and the zoom tiles are JPEG** (no alpha) and are made from the
+stored file as before, so they carry its fill: the viewer covers those areas with the opaque missing-area layer, and asks for the partial rendition
+(`maxSide=2048`) as its picture whenever the coverage says whole lines are missing.
+
+**Status flow and regeneration.** An image in reception has status `in_progress` (the record value `in-progress`); it ends `complete` or `incomplete`
+through `ImageIndex::change_status`, which now also publishes `IndexEvent::Updated` (the Web API turns it into `products.indexed` `updated`), or through
+a re-indexing or a new record. Whenever a row is updated (status, attributes) or its headers change, `Shared::invalidate_derived` deletes the thumbnail
+and the renditions of the product (cache files, regenerable), forgets their remembered failures and queues the thumbnail and the preview again, so
+nothing made from an older state is served. Nothing in this version produces `in_progress` yet: the reception chain delivers images when they are
+closed ([Indexing on arrival and removal](#indexing-on-arrival-and-removal)); the refresh path is exercised with the contract above and in tests.
+
+**Resources.** `GET /api/v1/products/{id}/coverage`, and `completeness` (`segmentsReceived`, `segmentsExpected`, each `null` when unknown) on the
+items of the product list and on the detail of a product that is `incomplete` or `in_progress` ([swr-api.md](swr-api.md#products)).
+
 ## Thumbnails
 
 Task 089. `thumbnail::make(png, size)` decodes a non-interlaced grayscale PNG (1, 2, 4, 8 or 16 bits, with or without alpha) and reduces it with a
@@ -311,6 +349,16 @@ returned `described: false` with its raw id. A catalog is never required: withou
 `image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, and the state reasons above (`image.invalid_page` and `image.unknown_parameter` also answer the history page).
 
 ## Tests
+
+Task 094: `src/coverage.rs` unit tests (missing segments become full-width regions with the real counts; a product the record says nothing about is
+unknown; ranges outside the image or malformed make the coverage unknown; a summarized list is not complete; recovered fill is its own kind and the token
+follows the regions; the row mask), `src/rendition/partial.rs` (missing lines transparent and received ones unchanged at full size; a reduction averages
+only received lines; the PNG has an alpha channel), `swr_storage::cache` (partial rendition names and stale files) and `tests/incomplete.rs` through the
+real store, database and workers (coverage of an incomplete reference; the partial rendition has the received lines of the original and nothing else, its
+thumbnail too, and the original file is byte for byte unchanged; a complete image has a plain thumbnail; `in_progress` to `complete` and to `incomplete`
+with an `Updated` event and a stale cached thumbnail regenerated), plus the contract tests in `crates/swr-api/tests/products.rs` (coverage known, unknown
+and complete; completeness in the list; the labelled partial rendition with validators; unknown coverage sent as stored). The reference products are
+synthetic (a PNG whose lines 8 to 15 hold fill and a record that lists them); no incomplete reception from the air was used.
 
 Task 093: `src/metadata.rs` and `src/history.rs` unit tests (every field stored in order, hostile and over-long values, the queue bound and its counters, invalid kinds and details) and `src/tests/metadata_history.rs` through the real store and database (one entry per event in order, re-indexing keeps the history and adds one entry, a second run adds none, headers re-read from the file), plus the contract tests in `crates/swr-api/tests/products.rs`. `crates/swr-image` (extraction; arrival through the real product store; the query: each criterion alone and
 combined, ranges, sorts and paging; status transition; removal; re-indexing: rebuild from the files after the

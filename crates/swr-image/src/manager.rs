@@ -398,6 +398,10 @@ impl ImageIndex {
         if previous.entry.status != status {
             self.shared
                 .status_changed(id, previous.entry.status, status);
+            // The viewers of an image in reception learn that it ended (task 094).
+            self.shared
+                .events
+                .publish(IndexEvent::Updated { id: id.to_owned() });
         }
         Ok(true)
     }
@@ -534,6 +538,7 @@ impl ImageIndex {
                 });
             }
             Ok(Upsert::Updated) => {
+                self.shared.invalidate_derived(&event.id);
                 self.shared.counters.updated.fetch_add(1, Ordering::Relaxed);
                 self.succeeded();
                 self.shared.events.publish(IndexEvent::Updated {
@@ -612,8 +617,24 @@ impl Shared {
         }
     }
 
+    /// Deletes the thumbnail and the renditions of a product whose row or coverage changed (task
+    /// 094: an image in reception grows, a status becomes final) and queues them again, so they
+    /// are made from what the product holds now. They are cache files: nothing is lost.
+    pub(crate) fn invalidate_derived(&self, id: &str) {
+        let cache = (self.directories)(Area::Cache);
+        let size = self.thumbnails.size();
+        if let Some(path) = swr_storage::cache::thumbnail_path(&cache, id, size) {
+            let _ = std::fs::remove_file(path);
+        }
+        let _ = swr_storage::cache::remove_renditions(&cache, id);
+        self.thumbnails.forget_failures(id);
+        self.thumbnails.enqueue(id, Kind::Thumbnail);
+        self.thumbnails.enqueue(id, Kind::Preview);
+    }
+
     /// Queues the entry of a change of reception status.
     pub(crate) fn status_changed(&self, id: &str, from: ReceptionStatus, to: ReceptionStatus) {
+        self.invalidate_derived(id);
         self.note(
             id,
             "status_changed",
