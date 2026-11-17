@@ -228,6 +228,8 @@ pub(crate) async fn put_section(
 ) -> Result<Response, ApiFailure> {
     let manager = manager(&context)?;
     let expected = if_match(&headers)?;
+    // A retention policy is created disabled and enabled only by its command (task 171).
+    crate::retention::check_section_save(manager, &section, &values)?;
     let document = candidate(manager, &section, values)?;
     let applied = manager
         .apply_document(expected, &document)

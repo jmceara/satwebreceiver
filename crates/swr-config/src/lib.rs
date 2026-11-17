@@ -56,10 +56,18 @@ pub use schema::{
     DatabaseBackend, MAX_CONNECT_TIMEOUT_SECONDS, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES,
     MIN_CONNECT_TIMEOUT_SECONDS, TlsMode, is_database_identifier,
 };
+pub use schema::{
+    CRITERION_KEYS, DEFAULT_RETENTION_INTERVAL_MINUTES, MAX_POLICY_NAME_BYTES,
+    MAX_PRODUCT_TYPE_BYTES, MAX_RETENTION_AGE_DAYS, MAX_RETENTION_FILES,
+    MAX_RETENTION_INTERVAL_MINUTES, MAX_RETENTION_POLICIES, MAX_RETENTION_TOTAL_MIB,
+    MIN_RETENTION_INTERVAL_MINUTES, RetentionAction, RetentionArea, RetentionCriterion,
+    RetentionPolicy, is_product_type,
+};
 pub use settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
 pub use validation::{
     ISSUE_CODES, IssueSeverity, MAX_ISSUES, SectionValidator, Validated, ValidationContext,
-    ValidationIssue, ValidationReport, Validator, code as issue_code, rules,
+    ValidationIssue, ValidationReport, Validator, code as issue_code, retention_enabling_issues,
+    rules,
 };
 
 use swr_core::{ModuleDescriptor, StandardState};

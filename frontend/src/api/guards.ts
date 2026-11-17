@@ -306,6 +306,7 @@ const CONFIG_KIND_TYPES = [
   'sdrDevices',
   'sdrPlaybackFiles',
   'pipelineInstances',
+  'retentionPolicies',
 ];
 
 function isNumberOrNull(value: unknown): value is number | null {

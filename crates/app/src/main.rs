@@ -20,6 +20,7 @@ mod products;
 mod reception_history;
 mod reception_metrics;
 mod recording;
+mod retention;
 mod run;
 mod signals;
 mod spectrum;

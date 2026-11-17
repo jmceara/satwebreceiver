@@ -38,7 +38,15 @@ export type Draft =
  * (task 207). `unavailable` is a field the server did not describe well enough to edit: it is
  * said so and its stored value is kept as it is; no text is ever accepted in its place.
  */
-export type Editor = 'scalar' | 'list' | 'map' | 'sdrDevices' | 'playbackFiles' | 'pipelineInstances' | 'unavailable';
+export type Editor =
+  | 'scalar'
+  | 'list'
+  | 'map'
+  | 'sdrDevices'
+  | 'playbackFiles'
+  | 'pipelineInstances'
+  | 'retention'
+  | 'unavailable';
 
 /** Why a draft, or one of its rows, cannot be read. */
 export type ParseReason =
@@ -95,6 +103,7 @@ const MAP_KINDS: readonly string[] = [
   'sdrDevices',
   'sdrPlaybackFiles',
   'pipelineInstances',
+  'retentionPolicies',
 ];
 
 /**
@@ -108,6 +117,8 @@ export function editorOf(field: ConfigField): Editor {
   if (field.kind.type === 'sdrDevices') return 'sdrDevices';
   if (field.kind.type === 'sdrPlaybackFiles') return playbackMetadata(field) === null ? 'unavailable' : 'playbackFiles';
   if (field.kind.type === 'pipelineInstances') return 'pipelineInstances';
+  // Edited by the retention panel through its own commands (task 171); the form keeps it as it is.
+  if (field.kind.type === 'retentionPolicies') return 'retention';
   if (!MAP_KINDS.includes(field.kind.type)) return 'scalar';
   const items = field.items ?? null;
   return items === null || items.key === null || items.value.kind === 'entry' ? 'unavailable' : 'map';
@@ -151,6 +162,7 @@ export function toDraft(field: ConfigField, value: unknown): Draft {
       return rowsFromJson(value);
     case 'pipelineInstances':
       return instancesFromJson(value);
+    case 'retention':
     case 'unavailable':
       // Kept as the document has it, so saving the other options does not change it.
       return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as EntriesJson) : {};
@@ -260,7 +272,7 @@ export function fromDraft(field: ConfigField, draft: Draft): Parsed {
     });
     return problems.length === 0 ? { ok: true, value: instancesToJson(rows) } : { ok: false, problems };
   }
-  if (editor === 'unavailable') return { ok: true, value: draft };
+  if (editor === 'unavailable' || editor === 'retention') return { ok: true, value: draft };
   if (Array.isArray(draft)) {
     if (editor === 'list') return parseList(draft as readonly string[]);
     return parseMap(field, draft as readonly MapRow[]);

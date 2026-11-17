@@ -69,9 +69,10 @@ A product is indexed outside the reception path: if the store could not write th
 alone. A failure publishes `IndexEvent::Failed` (logged in the `Image` category by the composition root) and
 leaves the file intact. Events lost to a full queue are counted (`IndexStatus::dropped`) and published as
 `IndexEvent::Dropped`; re-indexing finds those products. `product removed` (`ProductRemoved`, published by the
-retention of task 171, which does not exist yet) deletes the row and the renditions of the product (its directory in the
-cache, [Renditions](#renditions)); the thumbnail files of the product stay until the cache is cleared (task 171 lists them
-with the other cache dependants). A product whose status changes
+retention of task 171, [swr-storage.md](swr-storage.md#retention)) deletes the row and the renditions of the product (its
+directory in the cache, [Renditions](#renditions)) and always publishes `IndexEvent::Removed` (the retention deletes the
+row with the reference in one transaction, so the row is usually gone already); the retention itself removes the
+thumbnail files. A product whose status changes
 (`in_progress` to `complete` or `incomplete`) changes through `index::set_status_blocking`, an update of the row;
 the reception chain of this version delivers images only when they are closed, so nothing publishes
 `in_progress` yet.

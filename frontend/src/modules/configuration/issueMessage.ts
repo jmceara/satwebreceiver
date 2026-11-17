@@ -27,6 +27,8 @@ const CODES: Readonly<Record<string, TranslationKey>> = {
   'config.not_power_of_two': 'configIssue.notPowerOfTwo',
   'config.not_implemented': 'configIssue.notImplemented',
   'config.required': 'configIssue.required',
+  'config.retention_conflict': 'configIssue.retentionConflict',
+  'config.retention_enable_requires_preview': 'configIssue.retentionEnableRequiresPreview',
 };
 
 /** Whether the interface can translate the code. */

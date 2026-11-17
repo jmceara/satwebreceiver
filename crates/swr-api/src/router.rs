@@ -26,6 +26,7 @@ use crate::sdr;
 use crate::export;
 use crate::products;
 use crate::receptions;
+use crate::retention;
 use crate::storage;
 use crate::system::{self, ApiContext};
 use crate::ws;
@@ -100,6 +101,16 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         )
         .route(recordings::RECORDING_STOP_PATH, post(recordings::stop))
         .route(storage::STORAGE_STATUS_PATH, get(storage::status))
+        .route(retention::RETENTION_PATH, get(retention::status))
+        .route(
+            retention::RETENTION_POLICY_PATH,
+            put(retention::save).delete(retention::remove),
+        )
+        .route(retention::RETENTION_PREVIEW_PATH, get(retention::preview))
+        .route(retention::RETENTION_ENABLE_PATH, post(retention::enable))
+        .route(retention::RETENTION_DISABLE_PATH, post(retention::disable))
+        .route(retention::RETENTION_RUN_PATH, post(retention::run))
+        .route(retention::RETENTION_RUNS_PATH, get(retention::runs))
         .route(catalog::CATALOG_PATH, get(catalog::list))
         .route(receptions::RECEPTIONS_PATH, get(receptions::list))
         .route(receptions::RECEPTIONS_FACETS_PATH, get(receptions::facets))

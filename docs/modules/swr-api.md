@@ -480,6 +480,28 @@ The state of the product store (task 087, [swr-storage](swr-storage.md#product-s
 |---|---|
 | `GET /api/v1/storage/status` | `{state, reason, layoutVersion, dataRoot, productsDirectory, space: {freeBytes, minFreeBytes, level}, counters: {stored, storedBytes, duplicates, renamed, notStored, rejected, abandoned, referenced, unreferenced, failedAttempts, orphansRemoved}, queue: {queued, capacity, queuedBytes, maxQueuedBytes, refused}, lastStored}`. `state` is the standard state name (`Running`, `Warning`, `Error`, `Stopped`) with `reason: {code, message}` (`storage.insufficient_space`, `storage.low_space`, `storage.write_failing`, `storage.reference_failing`) or `null`; `space.level` is `unknown`, `ok`, `low` or `exhausted`; `freeBytes` is `null` when the volume cannot be measured; `lastStored` is a UTC time or `null` |
 
+### Retention
+
+Task 171 ([swr-storage](swr-storage.md#retention), [retention.md](../operations/retention.md)); `501 api.not_implemented`
+until the composition root injects the retention (`ApiContext::with_retention`). Policy changes go through the
+validation gate of the configuration (`ConfigManager::apply_document`): a refused policy is `400 config.validation_failed`
+with one `fields` entry per problem at `storage.retentionPolicies.<id>.<option>`. Contract test
+`crates/swr-api/tests/retention.rs`.
+
+| Endpoint | Meaning |
+|---|---|
+| `GET /api/v1/storage/retention` | `{state, reason, runningPolicy, nextRun, intervalMinutes, policies: [{id, name, enabled, action, area, satellite, productType, <criterion>, digest}]}`; `state` `Stopped`, `Available`, `Running` or `Error` with `reason` `storage.retention_failed` |
+| `PUT /api/v1/storage/retention/policies/{id}` | Saves a policy: body `{name, action?, area, satellite?, productType?, <one criterion>}`; `enabled` is refused (`400 storage.retention_invalid_request`). A new policy is saved disabled; a changed selection disables it; a rename keeps the flag. `200` with the policy |
+| `DELETE /api/v1/storage/retention/policies/{id}` | Removes the policy, never a file: `204`; `404 storage.retention_policy_unknown` |
+| `GET /api/v1/storage/retention/policies/{id}/preview` | What the policy selects now, oldest first, changing nothing: `{policyId, digest, count, totalBytes, items: [{id, area, path, sizeBytes, sizeOnDiskBytes, productTime, satellite, productType, dependants}], nextCursor}`; `path` is relative to the area; `sizeOnDiskBytes` is `null` for a missing file. Query `limit` (1 to 200, default 50) and `cursor` (or `offset`); anything else `400 storage.retention_invalid_request`. Runs on a blocking thread |
+| `POST /api/v1/storage/retention/policies/{id}/enable` | Body `{digest}` of the preview: `200` with the policy enabled; `409 storage.retention_preview_outdated` when the policy changed |
+| `POST /api/v1/storage/retention/policies/{id}/disable` | `200` with the policy disabled; a run of it stops at its next batch |
+| `POST /api/v1/storage/retention/policies/{id}/run` | Body `{digest}`: `202 {requested: true}`; `409 storage.retention_policy_disabled`, `storage.retention_preview_outdated`, `storage.retention_busy`; `503 storage.retention_stopped` |
+| `GET /api/v1/storage/retention/runs` | `{items: [{id, policyId, policyName, action, criterion, trigger, startedAt, endedAt, outcome, outcomeDetail, filesRemoved, bytesReleased, errors}], total, nextCursor}`, newest first; `outcome` `null` while running; query `limit` (1 to 200) and `cursor` |
+
+`PUT /api/v1/config/sections/storage` refuses a document that creates a policy enabled or enables a disabled one
+(`400 config.validation_failed`, field code `config.retention_enable_requires_preview`).
+
 ### Products
 
 The index of the stored products (task 088, [swr-image.md](swr-image.md)); `501 api.not_implemented` until the

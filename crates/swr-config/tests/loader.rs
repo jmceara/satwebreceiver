@@ -703,6 +703,29 @@ fn the_products_directory_defaults_to_products_and_comes_from_the_file_only() {
             .contains(&("storage.minFreeMib", Origin::File))
     );
     assert!(from_file(r#"{ "storage": { "minFreeMib": -1 } }"#).is_err());
+    // Task 171: no retention policy unless the file has one (nothing is ever deleted).
+    assert!(defaults.settings.storage.retention_policies.is_empty());
+    assert!(
+        defaults
+            .origins
+            .contains(&("storage.retentionPolicies", Origin::Default))
+    );
+    let retained = from_file(
+        r#"{ "storage": { "retentionIntervalMinutes": 30, "retentionPolicies": {
+            "old": { "name": "Old", "area": "products", "maxAgeDays": 7 } } } }"#,
+    )
+    .unwrap();
+    assert_eq!(retained.settings.storage.retention_interval_minutes, 30);
+    assert!(!retained.settings.storage.retention_policies["old"].enabled);
+    assert!(
+        retained
+            .origins
+            .contains(&("storage.retentionPolicies", Origin::File))
+    );
+    assert!(
+        from_file(r#"{ "storage": { "retentionPolicies": { "a": { "name": "A", "area": "all", "maxFiles": 0 } } } }"#)
+            .is_err()
+    );
     // An empty section, as files written before the option have it, takes the default.
     let empty = from_file(r#"{ "storage": {} }"#).unwrap();
     assert_eq!(

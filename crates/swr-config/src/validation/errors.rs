@@ -57,6 +57,10 @@ pub mod code {
     pub const NOT_IMPLEMENTED: &str = "config.not_implemented";
     /// The option must have a value in this combination of options.
     pub const REQUIRED: &str = "config.required";
+    /// Two retention policies select the same files with the same kind of criterion.
+    pub const RETENTION_CONFLICT: &str = "config.retention_conflict";
+    /// A retention policy is created disabled and enabled only after its preview.
+    pub const RETENTION_ENABLE_REQUIRES_PREVIEW: &str = "config.retention_enable_requires_preview";
 }
 
 /// Every issue code, in documentation order.
@@ -83,6 +87,8 @@ pub const ISSUE_CODES: &[&str] = &[
     code::NOT_POWER_OF_TWO,
     code::NOT_IMPLEMENTED,
     code::REQUIRED,
+    code::RETENTION_CONFLICT,
+    code::RETENTION_ENABLE_REQUIRES_PREVIEW,
 ];
 
 /// Whether an issue blocks the document.
@@ -181,6 +187,12 @@ impl ValidationIssue {
             code::NOT_POWER_OF_TWO => "The number must be a power of two.",
             code::NOT_IMPLEMENTED => "This choice is not available in this version.",
             code::REQUIRED => "This field is required for this choice.",
+            code::RETENTION_CONFLICT => {
+                "Another retention policy selects the same files with the same kind of limit."
+            }
+            code::RETENTION_ENABLE_REQUIRES_PREVIEW => {
+                "A retention policy is enabled only after its preview is confirmed."
+            }
             _ => "The value is not valid.",
         }
     }

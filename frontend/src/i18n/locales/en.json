@@ -129,6 +129,14 @@
       "fft_rate_not_allowed": "This update rate is not allowed on this computer.",
       "spectrum_limit": "The station is already computing the spectrum of as many receivers as it can.",
       "spectrum_unavailable": "The spectrum of this receiver is not available now."
+    },
+    "storage": {
+      "retention_policy_unknown": "There is no retention policy with this identifier.",
+      "retention_policy_disabled": "The retention policy is disabled.",
+      "retention_preview_outdated": "The policy changed since its preview; review the preview again.",
+      "retention_busy": "A retention run is already in progress.",
+      "retention_stopped": "The retention is stopped.",
+      "retention_invalid_request": "A parameter of the request is not valid."
     }
   },
   "pages": {
@@ -859,7 +867,9 @@
     },
     "storage": {
       "productsDir": "Products directory",
-      "minFreeMib": "Minimum free space"
+      "minFreeMib": "Minimum free space",
+      "retentionPolicies": "Retention policies",
+      "retentionIntervalMinutes": "Retention evaluation interval"
     },
     "images": {
       "thumbnailSize": "Thumbnail size",
@@ -918,7 +928,9 @@
     },
     "storage": {
       "productsDir": "Where the received products are written: a full path, or a folder name inside the data directory. Applies when a reception starts and no other is running; products already written stay in the previous folder.",
-      "minFreeMib": "Free space the volume of the products must keep, in MiB. Below it new products are not stored (reception goes on, nothing is deleted). Applies when a reception starts; 0 turns the guard off."
+      "minFreeMib": "Free space the volume of the products must keep, in MiB. Below it new products are not stored (reception goes on, nothing is deleted). Applies when a reception starts; 0 turns the guard off.",
+      "retentionPolicies": "The retention policies; edited in the Retention policies panel below.",
+      "retentionIntervalMinutes": "How often the enabled retention policies are evaluated, in minutes."
     },
     "images": {
       "thumbnailSize": "Longer side of a gallery thumbnail, in pixels. Applies to the thumbnails made from now on.",
@@ -966,7 +978,9 @@
     "unknownReference": "This refers to an entry that does not exist.",
     "notPowerOfTwo": "The number must be a power of two.",
     "notImplemented": "This choice is not available in this version.",
-    "required": "This field is required for this choice."
+    "required": "This field is required for this choice.",
+    "retentionConflict": "Another retention policy selects the same files with the same kind of limit.",
+    "retentionEnableRequiresPreview": "A retention policy is enabled only after its preview, with the Enable action."
   },
   "satellites": {
     "intro": "A satellite profile describes one satellite apart from the protocol that decodes it. Every verified value shows its source and the date it was checked.",
@@ -1853,5 +1867,115 @@
     "indicator": {
       "mer_db": "modulation error ratio"
     }
+  },
+  "retention": {
+    "title": "Retention policies",
+    "intro": "Without an enabled policy nothing received is ever deleted. A policy is saved disabled and is enabled, or run, only after you review the files it would remove. Removed files cannot be recovered.",
+    "unavailable": "The retention is not available",
+    "none": "No retention policy: every received file is kept.",
+    "caption": "Retention policies",
+    "target": "Applies to",
+    "criterion": "Keeps",
+    "status": "Status",
+    "actions": "Actions",
+    "on": "Enabled",
+    "off": "Disabled",
+    "anySatellite": "any satellite",
+    "anyType": "any product type",
+    "editPolicy": "Edit the policy {name}",
+    "enablePolicy": "Enable the policy {name}",
+    "disablePolicy": "Disable the policy {name}",
+    "runPolicy": "Run the policy {name} now",
+    "removePolicy": "Remove the policy {name}",
+    "enable": "Enable…",
+    "disable": "Disable",
+    "run": "Run now…",
+    "add": "Add policy",
+    "refresh": "Refresh",
+    "nextRun": "Next scheduled evaluation: {time}",
+    "history": "Run history",
+    "historyCaption": "Retention runs, newest first",
+    "noRuns": "No retention run yet.",
+    "started": "Started (UTC)",
+    "policy": "Policy",
+    "trigger": "Started by",
+    "outcome": "Outcome",
+    "files": "Files removed",
+    "released": "Space released",
+    "errors": "Errors",
+    "triggers": {
+      "manual": "Operator",
+      "scheduled": "Schedule"
+    },
+    "outcomes": {
+      "completed": "Completed",
+      "stopped": "Stopped",
+      "error": "Error",
+      "interrupted": "Interrupted"
+    },
+    "area": {
+      "products": "Received products",
+      "derived": "Derived versions",
+      "all": "Products and derived versions"
+    },
+    "criteria": {
+      "maxAgeDays": "Maximum age",
+      "maxTotalMib": "Maximum total size",
+      "maxFiles": "Maximum number of files"
+    },
+    "limits": {
+      "maxAgeDays": "Maximum age (days)",
+      "maxTotalMib": "Maximum total size (MiB)",
+      "maxFiles": "Maximum number of files"
+    },
+    "criterionText": {
+      "maxAgeDays": "the last {limit} days",
+      "maxTotalMib": "at most {limit} MiB",
+      "maxFiles": "at most {limit} files"
+    },
+    "form": {
+      "newTitle": "New retention policy",
+      "editTitle": "Edit retention policy",
+      "savedDisabled": "A new policy, or one whose files or limit change, is saved disabled.",
+      "notSaved": "The policy was not saved",
+      "id": "Identifier",
+      "idHelp": "Lowercase letters, digits and hyphens; it cannot be changed later.",
+      "idInvalid": "Use 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit.",
+      "name": "Name",
+      "nameRequired": "Give the policy a name.",
+      "area": "Files",
+      "satellite": "Satellite",
+      "satelliteHelp": "Satellite profile identifier, for example goes-19. Empty: every satellite.",
+      "productType": "Product type",
+      "productTypeHelp": "As in the folder of the products, for example abi-image. Empty: every type.",
+      "criterion": "Criterion",
+      "limitInvalid": "Enter a whole number of at least 1."
+    },
+    "preview": {
+      "enableTitle": "Enable {name}",
+      "runTitle": "Run {name} now",
+      "irreversible": "These files will be deleted permanently",
+      "summary": "{count} files, {size} (from the stored references), are selected now, oldest first.",
+      "enableNote": "Once enabled, the policy runs at every scheduled evaluation and removes what it selects then.",
+      "confirmEnable": "Enable the policy",
+      "confirmRun": "Delete these files now",
+      "failed": "The preview could not be made",
+      "caption": "Files the policy selects, oldest first",
+      "file": "File",
+      "productTime": "Product time (UTC)",
+      "size": "Size",
+      "onDisk": "On disk",
+      "missing": "Unavailable (missing)",
+      "dependants": "and {count} derived versions",
+      "more": "Showing the {shown} oldest of {count} files."
+    },
+    "removeTitle": "Remove the policy?",
+    "removeText": "The policy {name} is removed; no file is deleted.",
+    "saved": "The policy was saved.",
+    "removed": "The policy was removed.",
+    "enabled": "The policy is enabled.",
+    "disabled": "The policy is disabled.",
+    "runRequested": "The run started; its result appears in the history.",
+    "failed": "The request failed."
   }
 }

@@ -15,6 +15,7 @@ mod errors;
 mod fields;
 mod pipelines;
 mod registry;
+mod retention;
 mod sdr;
 mod structural;
 
@@ -26,6 +27,7 @@ use serde_json::{Map, Value};
 pub use cross_field::rules;
 pub use errors::{ISSUE_CODES, IssueSeverity, MAX_ISSUES, ValidationIssue, ValidationReport, code};
 pub use registry::SectionValidator;
+pub use retention::enabling_issues as retention_enabling_issues;
 
 use crate::descriptor;
 use crate::error::ConfigError;

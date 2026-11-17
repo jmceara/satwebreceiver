@@ -70,6 +70,11 @@ pub enum FieldKind {
     /// are objects (`plugin`, `pipeline`, `source`, `satellite`, `parameters`, `autostart`); shape
     /// and limits in `docs/operations/configuration.md`.
     PipelineInstances,
+    /// Retention policies (task 171): an object whose keys are policy identifiers and whose
+    /// values are objects (`name`, `enabled`, `action`, `area`, `satellite`, `productType` and
+    /// one criterion of `maxAgeDays`, `maxTotalMib`, `maxFiles`); shape and limits in
+    /// `docs/operations/retention.md`. Edited by the retention panel through its own commands.
+    RetentionPolicies,
 }
 
 impl FieldKind {
@@ -90,6 +95,7 @@ impl FieldKind {
                 | Self::SdrDevices
                 | Self::SdrPlaybackFiles
                 | Self::PipelineInstances
+                | Self::RetentionPolicies
         )
     }
 }
@@ -530,6 +536,32 @@ const SPECS: &[Spec] = &[
             "storage.minFreeMib",
             FieldKind::Integer,
             "config.storage.minFreeMib",
+        )
+    },
+    Spec {
+        // Read by the retention at each evaluation (task 171): a change applies to the next run.
+        // Edited through the retention commands, which create a policy disabled and enable it
+        // only after its preview.
+        restart_required: false,
+        max_items: Some(crate::schema::MAX_RETENTION_POLICIES),
+        max_length: Some(crate::MAX_IDENTIFIER_BYTES),
+        items: Some(map(identifier(None), ENTRY)),
+        ..Spec::new(
+            "storage.retentionPolicies",
+            FieldKind::RetentionPolicies,
+            "config.storage.retentionPolicies",
+        )
+    },
+    Spec {
+        // Read by the retention scheduler before each wait (task 171).
+        restart_required: false,
+        minimum: Some(crate::schema::MIN_RETENTION_INTERVAL_MINUTES.cast_signed()),
+        maximum: Some(crate::schema::MAX_RETENTION_INTERVAL_MINUTES.cast_signed()),
+        unit: Some("min"),
+        ..Spec::new(
+            "storage.retentionIntervalMinutes",
+            FieldKind::Integer,
+            "config.storage.retentionIntervalMinutes",
         )
     },
     Spec {
@@ -1002,7 +1034,12 @@ mod tests {
         assert_eq!(items.value.minimum, i64::try_from(MIN_FREQUENCY_HZ).ok());
         assert_eq!(items.value.maximum, i64::try_from(MAX_FREQUENCY_HZ).ok());
 
-        for key in ["sdr.devices", "sdr.playbackFiles", "pipelines.instances"] {
+        for key in [
+            "sdr.devices",
+            "sdr.playbackFiles",
+            "pipelines.instances",
+            "storage.retentionPolicies",
+        ] {
             assert_eq!(
                 super::field(key).unwrap().items.unwrap().value.kind,
                 ItemKind::Entry,

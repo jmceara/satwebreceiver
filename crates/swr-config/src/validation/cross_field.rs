@@ -26,6 +26,7 @@ pub(crate) fn check(
     check_products_dir(&settings.storage.products_dir, context, report);
     check_database(&settings.database, report);
     check_tile_size(settings.images.tile_size, report);
+    super::retention::check_contradictions(&settings.storage.retention_policies, report);
     check_remote_access(settings, report);
 }
 

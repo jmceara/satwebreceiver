@@ -21,8 +21,8 @@ The database (whatever its engine) and the file layout on disk.
 products and their metadata records into the versioned file layout, behind a disk-space guard and with one database
 reference per file; the **database store** (task 154, [ADR-024](../architecture/decisions/ADR-024-database-backends.md)):
 contract, SQLite backend, migrations, integrity, snapshots and the database threads; and the **stored-file table**
-(migration 2, task 087). The product index repository is delivered (task 088, [Product index](#product-index)); retention and storage limits beyond the free-space guard are not
-implemented (task 171): nothing here deletes a file. Operator view: [storage.md](../operations/storage.md).
+(migration 2, task 087). The product index repository is delivered (task 088, [Product index](#product-index)); the retention (task 171,
+[Retention](#retention)) is the only deleter of received files, and only with an enabled policy. Operator view: [storage.md](../operations/storage.md).
 
 ## Layout
 
@@ -63,8 +63,8 @@ sanitized names, the time the date comes from, and whether that is the reception
 
 **Contract surface.** `offer`, `status`, `state`, `events`, `stored_events`, `directory`, `set_directory`,
 `set_min_free_bytes` and `shutdown`: there is **no operation that updates, overwrites, moves or deletes a stored
-file**, and none takes a path. `products/` can only grow; retention (task 171) will be the only deleter, and it
-will be a separate, explicit operation.
+file**, and none takes a path. `products/` grows through the store only; the retention ([Retention](#retention)) is the
+only deleter, a separate operation that needs an enabled policy.
 
 **Rules.**
 
@@ -196,7 +196,53 @@ must pass the same repository tests). The schema is documented in [swr-image.md]
 (portable data model only): `upsert_blocking` (insert or update; the same attributes write nothing), `set_status_blocking`, `remove_blocking`
 (the row), `forget_blocking` (row and reference, for a file that no longer exists), `references_after_blocking` (the walk of re-indexing), and the
 reads `get`, `count`, `list(IndexQuery)` with a total order, at most `MAX_PAGE` (200) rows, `neighbors(IndexQuery, id)` (previous, next, position and total in the same order, task 091), `facets(IndexQuery)` (the values of each criterion with their counts under the other filters, and the time bounds) `groups(IndexQuery)` (the groups of a grouped listing with their counts, task 092; [swr-image.md](swr-image.md#query-contract)) and `counts()` (the products per satellite, product type and channel with the latest product time, one `GROUP BY`, task 218; [swr-image.md](swr-image.md#product-catalog)). `ProductRemoved` (`files.rs`) is the event the
-retention of task 171 will publish. The `*_blocking` operations are for dedicated threads, never a runtime worker.
+retention publishes for every file it removes. The `*_blocking` operations are for dedicated threads, never a runtime worker.
+
+## Retention
+
+`src/retention.rs` (task 171, operator view [retention.md](../operations/retention.md)). The policies are
+`swr_config::RetentionPolicy` (read through a `PolicySource` at each use); without an enabled one nothing is deleted.
+
+- **Evaluation** (`evaluate_blocking(database, policy, now, failed, offset, limit)`), the one function the preview and the
+  run share: a keyset walk (1 000 rows a query, on a reader thread) of the references of the target (area, satellite,
+  product type) oldest first (product time, identifier); `maxAgeDays` selects the files before the cutoff, `maxFiles`
+  and `maxTotalMib` the oldest ones until the excess over the limit (computed over the whole target, protected files
+  included) is covered. Protected, never candidates: stored less than `IN_FLIGHT_GRACE` (10 min) ago, a reception in
+  progress (`receptions.end_reason IS NULL`), `product_index.reception_status = 'in_progress'`, a path that is not
+  plain (`read::is_plain_relative`), the cache area. `failed` (files a run could not remove) are skipped but count as
+  handled. Returns `Evaluation { count, total_bytes, items }` with the derived versions of each item counted;
+  `stat_candidates` fills the size on disk (`None` when missing, never estimated).
+- **Digest** (`policy_digest`): the first 32 hexadecimal characters of SHA-256 of the identifier, action, area,
+  selectors and criterion. The preview returns it; enabling and running need it back (`check_digest`, `request_run`).
+- **Run** (`Retention`, thread `swr-retention`, `LowPriority`): the scheduler runs the enabled policies every
+  `retentionIntervalMinutes` and one requested policy at a time (`request_run`; `Busy` while one runs or waits). A run
+  writes its `retention_runs` row first (no row, no removal), then loops: wait while `busy()` (the store has products
+  queued), stop when the thread stops or the policy is disabled or its digest changed (outcome `stopped`), evaluate the
+  first `BATCH` (50) again, remove them, update the counters; `completed` when nothing is selected, `error` after
+  `MAX_RUN_ERRORS` (100) failures or a database failure. The per-file operation is chosen by `RetentionAction`
+  (`Delete` only; tasks 223 and 224 add theirs to the same match).
+- **Removal contract** (internal, the only delete of received files in the crate): re-read the reference (gone: already
+  removed as a dependant); remove its derived versions first (recursively, at most 8 levels, 1 000 per original; a
+  failed dependant keeps the original); `remove_files` refuses a non-plain path, a symbolic link, a non-file and a file
+  whose canonical parent is outside the canonical area directory (`outside_data_root`), deletes the `.record` then the
+  file (clearing the read-only flag; a missing file is not an error, which makes an interrupted run safe); then one
+  transaction deletes the index row and the reference (metadata, history and tile access cascade) and inserts the
+  `retention_removals` row; then `cache::remove_renditions` and `cache::remove_thumbnails`; then `ProductRemoved` and
+  `RetentionEvent::Removed`. A failure records a `failed` row and publishes `RemovalFailed`; the reference stays.
+- **History** (migration 7, `0007_retention.sql`): `retention_runs` (`id`, policy identifier and name, action,
+  criterion `key=limit`, `run_trigger` `scheduled` | `manual`, `started_at`, `ended_at`, `outcome` `completed` |
+  `stopped` | `error` | `interrupted` (`NULL` while running), `outcome_detail`, `files_removed`, `bytes_released`,
+  `errors`) and `retention_removals` (`run_id`, `seq`, `at`, `file_id`, `area`, `path`, `size_bytes`, `dependant_of`,
+  `outcome` `removed` | `failed`, `error`). Readers `runs` (newest first, paged, at most 200), `runs_blocking`,
+  `removals_blocking`; `recover_interrupted_blocking` closes the runs a crash left open (called by `Retention::start`,
+  event `Recovered`). Part of the logical export, hence of the backup (task 030).
+- **State** (`status()`, memory only): `Stopped` without an enabled policy or after shutdown, `Running` during a run,
+  `Error` (`storage.retention_failed`) after a run that failed, until the next one, else `Available`; `next_run`.
+- **Errors** (`RetentionError`): `storage.retention_policy_unknown` (`not_found`), `retention_policy_disabled`,
+  `retention_preview_outdated`, `retention_busy` (`conflict`), `retention_stopped` (`temporarily_unavailable`),
+  `retention_invalid_request` (`invalid_input`), or the database error.
+
+IQ recordings have no stored-file reference, so the retention never removes them (it never deletes by path).
 
 ## Database
 
@@ -247,7 +293,8 @@ Migration 1 (`baseline`) creates `schema_migrations` and `store_info` (creation 
 version, and `in_use`, set while a process has the store open). Migration 3 (`product_index`, task 088) creates the product index. Migration 4 (`rendition_access`, task 219) creates the access times of the zoom tiles ([Rendition access](#rendition-access)). Migration 2 (`stored_files`, task 087) creates the
 table of file references ([Database reference](#database-reference-and-the-product-stored-event)). Every other table comes with its
 consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001` to `v0004`)
-(written once by the ignored test `write_the_fixture_of_the_current_version`).
+(written once by the ignored test `write_the_fixture_of_the_current_version`; `v0007` adds the retention history,
+task 171).
 
 ### Opening
 
@@ -331,9 +378,8 @@ callers are on threads that may block; the module takes no lock of the store, so
 
 ## Planned
 
-PostgreSQL and MariaDB backends (tasks 235, 236; each adds its script of migration 2 and runs the repository tests of
-`stored_files`), selection and transfer (task 237); the image index, re-indexing of files without a reference and
-retention: M3 tasks (088, 171). The call of `remove_orphans` from the recovery routine: task 158.
+PostgreSQL and MariaDB backends (tasks 235, 236; each adds its scripts of the migrations and runs the repository
+tests), selection and transfer (task 237); lossless compaction and reduction as retention actions (tasks 223, 224). The call of `remove_orphans` from the recovery routine: task 158.
 
 ## Errors
 
@@ -364,6 +410,13 @@ Error type `StorageError` (`src/error.rs`), convertible into `swr_core::Error`.
 | `storage.database_password_unsafe` | `internal` | The password file is readable by others |
 | `storage.database_export_invalid` | `invalid_input` | An export file is not valid for this store |
 | `storage.database_not_empty` | `conflict` | An import needs a store without records |
+| `storage.retention_policy_unknown` | `not_found` | No retention policy has this identifier |
+| `storage.retention_policy_disabled` | `conflict` | The retention policy is disabled: it does not run |
+| `storage.retention_preview_outdated` | `conflict` | The digest sent is not the one of the policy in force |
+| `storage.retention_busy` | `conflict` | A retention run is in progress or already asked for |
+| `storage.retention_stopped` | `temporarily_unavailable` | The retention is stopped |
+| `storage.retention_invalid_request` | `invalid_input` | A parameter of a retention request is not valid |
+| `storage.retention_failed` | state reason | The last retention run ended with an error (`Error`) |
 
 ## Tests
 
@@ -382,6 +435,18 @@ refused without any file; the default configuration opening SQLite; a fake unrea
 bounded back-off, never replaced by SQLite, never slowing a reception loop, connecting when it comes up and
 reconnecting after a loss, with no password in any event, state or error; migration sets (a registered second
 backend without its script fails); value, error, export encoding and password file units.
+
+Task 171: `src/retention.rs` unit tests (the digest; hostile paths, a symbolic link out of the area (Unix), a
+read-only file and its record removed, a missing one not an error, a directory refused) and `tests/retention.rs`: a full
+scheduler cycle with the default configuration and with a disabled policy removes nothing (checksums of every file and
+the references unchanged, no run recorded); each criterion selects exactly the expected files oldest first, the page and
+the on-disk size; selectors by satellite, product type and area; the preview is read-only and equals what the run removes
+(identifiers, `product removed` events in order, history rows with sizes); protected files (stored a moment ago, a
+reception in progress, a path out of the area) are never candidates; derived versions, the record, thumbnails and
+renditions go with their original and no orphan reference remains; a failed removal keeps its reference, is recorded and
+does not make the run remove a newer file; a crash during a run is closed as interrupted at the next start and the next
+run removes the reference of a file already gone; disabling a policy stops the run at the batch boundary and a disabled
+policy or an outdated digest is refused; the history is in the logical export.
 
 Task 095: `src/read.rs` unit tests (only plain relative paths are opened; a window reads exactly its octets in chunks of at most 64 KiB; a missing file, a
 directory and a hostile path are refused; a file that shrinks is an error; checksum and head do not depend on the read position).

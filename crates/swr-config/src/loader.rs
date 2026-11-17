@@ -336,6 +336,34 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         },
     ));
 
+    // The retention policies and their interval (task 171): only from the file; their shape was
+    // checked with the whole document. Without the key nothing is ever deleted.
+    let policies = storage
+        .and_then(|s| s.get("retentionPolicies"))
+        .and_then(crate::schema::policies_from_value);
+    settings.storage.retention_policies = policies.clone().unwrap_or_default();
+    origins.push((
+        "storage.retentionPolicies",
+        if policies.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+    let interval = storage
+        .and_then(|s| s.get("retentionIntervalMinutes"))
+        .and_then(Value::as_u64);
+    settings.storage.retention_interval_minutes =
+        interval.unwrap_or(defaults.storage.retention_interval_minutes);
+    origins.push((
+        "storage.retentionIntervalMinutes",
+        if interval.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+
     // The `images` section: only from the file.
     let images = section(input.path, document.as_ref(), "images", &mut notes)?;
     let thumbnail = images

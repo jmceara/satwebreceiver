@@ -661,7 +661,8 @@ function interpret<T>(
   text: string,
   accept: (body: unknown) => body is T,
 ): T {
-  const parsed = parse(text);
+  // A `204 No Content` (a `DELETE`) has no body: it reads as `null`.
+  const parsed = response.status === 204 && text === '' ? ({ ok: true, value: null } as const) : parse(text);
   if (!response.ok) {
     if (parsed.ok && isApiErrorBody(parsed.value)) {
       const { error } = parsed.value;

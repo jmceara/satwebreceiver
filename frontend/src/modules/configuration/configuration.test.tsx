@@ -17,6 +17,7 @@ import type {
   PlatformReport,
   SatelliteList,
 } from '../../api/types';
+import type { RetentionApi } from '../../api/retention';
 import { TestProviders } from '../../test/providers';
 import { MODE_STORAGE_KEY } from './receptionMode';
 import { expectAccessibleInBothThemes } from '../../test/themes';
@@ -148,12 +149,25 @@ function harness(options: {
 
 const NO_SOCKET = { subscribe: () => () => undefined };
 
+/** The retention panel of the Storage section has its own tests (`retention.test.tsx`). */
+const NO_RETENTION: RetentionApi = {
+  getRetention: () =>
+    Promise.resolve({ state: 'Stopped', reason: null, runningPolicy: null, nextRun: null, intervalMinutes: 60, policies: [] }),
+  getRetentionRuns: () => Promise.resolve({ items: [], total: 0, nextCursor: null }),
+  saveRetentionPolicy: () => Promise.reject(new Error('not used by this test')),
+  removeRetentionPolicy: () => Promise.reject(new Error('not used by this test')),
+  previewRetentionPolicy: () => Promise.reject(new Error('not used by this test')),
+  enableRetentionPolicy: () => Promise.reject(new Error('not used by this test')),
+  disableRetentionPolicy: () => Promise.reject(new Error('not used by this test')),
+  runRetentionPolicy: () => Promise.reject(new Error('not used by this test')),
+};
+
 const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
 async function open(h: Harness, language?: 'pt-BR') {
   render(
     <TestProviders language={language}>
-      <ConfigurationPage api={h.api} socket={NO_SOCKET} />
+      <ConfigurationPage api={h.api} socket={NO_SOCKET} retention={NO_RETENTION} />
     </TestProviders>,
   );
   await settle();
@@ -525,7 +539,7 @@ describe('the Configuration page', () => {
     const h = harness();
     await expectAccessibleInBothThemes(
       <TestProviders>
-        <ConfigurationPage api={h.api} />
+        <ConfigurationPage api={h.api} retention={NO_RETENTION} />
       </TestProviders>,
     );
   });

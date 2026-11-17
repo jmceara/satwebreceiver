@@ -1224,7 +1224,10 @@ fn the_products_directory_defaults_to_products_and_accepts_relative_and_absolute
     );
     assert_eq!(
         defaults.settings.to_value().unwrap()["storage"],
-        json!({ "productsDir": "products", "minFreeMib": 512 })
+        json!({
+            "productsDir": "products", "minFreeMib": 512,
+            "retentionPolicies": {}, "retentionIntervalMinutes": 60
+        })
     );
     let relative = validator()
         .validate(&json!({ "storage": { "productsDir": "received/weather" } }))
@@ -1258,6 +1261,59 @@ fn the_minimum_free_space_has_a_default_a_range_and_a_type() {
     for bad in [json!(-1), json!((1_u64 << 30) + 1), json!(1.5), json!("5")] {
         let report = report_of(&json!({ "storage": { "minFreeMib": bad } }));
         assert!(report.at("storage.minFreeMib").is_some(), "{bad}");
+    }
+}
+
+/// Task 171: without the key there is no policy (nothing is ever deleted); a valid policy reads back
+/// typed and equal; invalid policies, a zero or negative limit, an unknown target, a reserved
+/// action and two contradictory policies are refused before saving; the interval is bounded.
+#[test]
+fn retention_policies_default_to_none_and_are_validated_before_saving() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    assert!(defaults.settings.storage.retention_policies.is_empty());
+    assert_eq!(defaults.settings.storage.retention_interval_minutes, 60);
+
+    let policies = json!({
+        "old": { "name": "Old images", "enabled": false, "action": "delete", "area": "products",
+                 "satellite": "goes-19", "productType": "image", "maxAgeDays": 30 },
+        "cap": { "name": "Cap", "enabled": false, "action": "delete", "area": "all",
+                 "satellite": null, "productType": null, "maxTotalMib": 2048 }
+    });
+    let valid = validator()
+        .validate(&json!({ "storage": { "retentionPolicies": policies, "retentionIntervalMinutes": 5 } }))
+        .unwrap();
+    let typed = &valid.settings.storage.retention_policies;
+    assert_eq!(typed.len(), 2);
+    assert_eq!(
+        typed["old"].criterion,
+        swr_config::RetentionCriterion::MaxAgeDays(30)
+    );
+    assert_eq!(
+        valid.settings.to_value().unwrap()["storage"]["retentionPolicies"],
+        policies
+    );
+
+    for (entry, path) in [
+        (json!({ "name": "A", "area": "all", "maxFiles": 0 }), "storage.retentionPolicies.a.maxFiles"),
+        (json!({ "name": "A", "area": "all", "maxAgeDays": -1 }), "storage.retentionPolicies.a.maxAgeDays"),
+        (json!({ "name": "A", "area": "tmp", "maxFiles": 1 }), "storage.retentionPolicies.a.area"),
+        (json!({ "name": "A", "area": "all" }), "storage.retentionPolicies.a.criterion"),
+        (json!({ "name": "A", "area": "all", "maxFiles": 1, "action": "compactLossless" }), "storage.retentionPolicies.a.action"),
+    ] {
+        let report = report_of(&json!({ "storage": { "retentionPolicies": { "a": entry } } }));
+        assert!(report.at(path).is_some(), "{path}");
+    }
+
+    let report = report_of(&json!({ "storage": { "retentionPolicies": {
+        "a": { "name": "A", "area": "products", "maxFiles": 10 },
+        "b": { "name": "B", "area": "products", "maxFiles": 20 }
+    } } }));
+    let issue = report.at("storage.retentionPolicies.b").unwrap();
+    assert_eq!(issue.code, swr_config::issue_code::RETENTION_CONFLICT);
+
+    for bad in [json!(4), json!(10_081), json!("60")] {
+        let report = report_of(&json!({ "storage": { "retentionIntervalMinutes": bad } }));
+        assert!(report.at("storage.retentionIntervalMinutes").is_some(), "{bad}");
     }
 }
 

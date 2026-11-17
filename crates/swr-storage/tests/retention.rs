@@ -1,0 +1,738 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Retention (task 171): with no policy nothing is removed; each criterion and selector selects
+//! exactly the expected files, oldest first; the preview equals what a run removes and changes
+//! nothing; protected files are never candidates; dependants and cache files go with their
+//! original and the index is told; a failed removal keeps its reference and is recorded; an
+//! interrupted run is closed at the next start and the next run finishes safely; disabling a
+//! policy stops a run at the batch boundary; and the history is carried by the logical export.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
+
+use swr_config::{RetentionAction, RetentionArea, RetentionCriterion, RetentionPolicy};
+use swr_core::{EventBus, StandardState, StopToken, ThreadManager};
+use swr_storage::Area;
+use swr_storage::ProductRemoved;
+use swr_storage::db::{Database, DatabaseOptions};
+use swr_storage::files::{self, FileReference};
+use swr_storage::receptions::{self, NewReception, SourceKind};
+use swr_storage::retention::{
+    self, Outcome, PolicySet, Retention, RetentionEvent, RetentionOptions, Trigger,
+};
+
+const DAY: Duration = Duration::from_secs(86_400);
+
+struct Station {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+    database: Database,
+    threads: ThreadManager,
+    policies: Arc<Mutex<PolicySet>>,
+    removed: EventBus<ProductRemoved>,
+    events: EventBus<RetentionEvent>,
+}
+
+impl Station {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let threads = ThreadManager::new();
+        let database = Database::open_config(
+            &swr_config::Database::default(),
+            &root,
+            DatabaseOptions::default(),
+            &threads,
+            EventBus::new(),
+        );
+        assert_eq!(database.state(), StandardState::Running);
+        Self {
+            _dir: dir,
+            root,
+            database,
+            threads,
+            policies: Arc::new(Mutex::new(PolicySet {
+                policies: BTreeMap::new(),
+                interval: Duration::from_secs(3600),
+            })),
+            removed: EventBus::new(),
+            events: EventBus::new(),
+        }
+    }
+
+    fn directory(&self, area: Area) -> PathBuf {
+        self.root.join(area.name())
+    }
+
+    fn options(&self, busy: retention::Busy) -> RetentionOptions {
+        let root = self.root.clone();
+        let policies = Arc::clone(&self.policies);
+        RetentionOptions {
+            directories: Arc::new(move |area: Area| root.join(area.name())),
+            policies: Arc::new(move || policies.lock().unwrap().clone()),
+            busy,
+            removed: self.removed.clone(),
+            events: self.events.clone(),
+        }
+    }
+
+    fn retention(&self) -> Retention {
+        Retention::new(self.database.clone(), self.options(Arc::new(|| false)))
+    }
+
+    fn set(&self, id: &str, policy: RetentionPolicy) {
+        self.policies
+            .lock()
+            .unwrap()
+            .policies
+            .insert(id.to_owned(), policy);
+    }
+
+    /// A stored file: its content on disk (read-only, with its record for an original) and its
+    /// reference, `age_days` old, stored a day ago.
+    fn put(&self, file: File) -> String {
+        let path = self.directory(file.area).join(&file.path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let bytes = vec![b'x'; usize::try_from(file.size).unwrap()];
+        fs::write(&path, &bytes).unwrap();
+        if file.area == Area::Products {
+            fs::write(format!("{}.record", path.display()), b"record").unwrap();
+        }
+        let mut permissions = fs::metadata(&path).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&path, permissions).unwrap();
+        self.reference(&file)
+    }
+
+    fn reference(&self, file: &File) -> String {
+        let now = SystemTime::now();
+        let reference = FileReference {
+            area: file.area,
+            path: file.path.clone(),
+            size: file.size,
+            checksum: files::checksum_of(file.path.as_bytes()),
+            layout_version: 1,
+            satellite: file.satellite.clone(),
+            plugin: "goes-hrit".to_owned(),
+            product_type: file.kind.clone(),
+            product_time: now - DAY * file.age_days,
+            time_from_reception: false,
+            stored_at: file.stored_at.unwrap_or(now - DAY),
+            reception: file.reception.clone(),
+            parent_id: file.parent.clone(),
+        };
+        assert!(files::record_blocking(&self.database, &reference).unwrap());
+        reference.id()
+    }
+
+    fn references(&self) -> BTreeSet<String> {
+        let mut ids = BTreeSet::new();
+        let mut after = String::new();
+        loop {
+            let page = swr_storage::index::references_after_blocking(&self.database, &after, 1000)
+                .unwrap();
+            if page.is_empty() {
+                return ids;
+            }
+            after = page.last().unwrap().0.clone();
+            ids.extend(page.into_iter().map(|(id, _, _)| id));
+        }
+    }
+
+    /// Every file under the data root with its checksum.
+    fn disk(&self) -> BTreeMap<PathBuf, String> {
+        fn walk(dir: &Path, out: &mut BTreeMap<PathBuf, String>) {
+            for entry in fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, out);
+                } else if !path.to_string_lossy().contains("metadata.sqlite") {
+                    out.insert(path.clone(), files::checksum_of_file(&path).unwrap());
+                }
+            }
+        }
+        let mut out = BTreeMap::new();
+        walk(&self.root, &mut out);
+        out
+    }
+}
+
+impl Drop for Station {
+    fn drop(&mut self) {
+        let _ = self.database.shutdown(Duration::from_secs(5));
+    }
+}
+
+#[derive(Clone)]
+struct File {
+    area: Area,
+    path: String,
+    size: u64,
+    age_days: u32,
+    satellite: Option<String>,
+    kind: String,
+    reception: Option<String>,
+    parent: Option<String>,
+    stored_at: Option<SystemTime>,
+}
+
+fn product(name: &str, age_days: u32, size: u64) -> File {
+    File {
+        area: Area::Products,
+        path: format!("goes-19/2026/11/01/image/{name}"),
+        size,
+        age_days,
+        satellite: Some("goes-19".to_owned()),
+        kind: "image".to_owned(),
+        reception: None,
+        parent: None,
+        stored_at: None,
+    }
+}
+
+fn policy(area: RetentionArea, criterion: RetentionCriterion) -> RetentionPolicy {
+    RetentionPolicy {
+        name: "test".to_owned(),
+        enabled: true,
+        action: RetentionAction::Delete,
+        area,
+        satellite: None,
+        product_type: None,
+        criterion,
+    }
+}
+
+fn preview_ids(retention: &Retention, id: &str) -> Vec<String> {
+    let (_, evaluation) = retention.preview_blocking(id, 0, 200).unwrap();
+    evaluation.items.into_iter().map(|c| c.id).collect()
+}
+
+fn run(retention: &Retention, id: &str) -> retention::RunRecord {
+    retention
+        .run_now_blocking(id, Trigger::Manual, &StopToken::new())
+        .unwrap()
+}
+
+#[test]
+fn with_the_default_configuration_a_full_scheduler_cycle_removes_nothing() {
+    let station = Station::new();
+    for (i, age) in [400_u32, 100, 10, 1].into_iter().enumerate() {
+        station.put(product(&format!("p{i}.png"), age, 100));
+    }
+    // The default document: no policy at all, the shortest interval.
+    *station.policies.lock().unwrap() = PolicySet::from_storage(&swr_config::Storage {
+        retention_interval_minutes: 0,
+        ..swr_config::Storage::default()
+    });
+    assert!(station.policies.lock().unwrap().policies.is_empty());
+    let before = (station.disk(), station.references());
+    let retention = Retention::start(
+        station.database.clone(),
+        station.options(Arc::new(|| false)),
+        &station.threads,
+    )
+    .unwrap();
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(retention.status().state, StandardState::Stopped);
+    assert!(retention.shutdown(Duration::from_secs(5)));
+    assert_eq!((station.disk(), station.references()), before);
+    assert!(
+        retention::runs_blocking(&station.database, 10)
+            .unwrap()
+            .is_empty()
+    );
+
+    // A configured policy that is not enabled is never run by the scheduler either.
+    let mut disabled = policy(RetentionArea::All, RetentionCriterion::MaxFiles(1));
+    disabled.enabled = false;
+    station.set("off", disabled);
+    let retention = Retention::start(
+        station.database.clone(),
+        station.options(Arc::new(|| false)),
+        &station.threads,
+    )
+    .unwrap();
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(retention.status().state, StandardState::Stopped);
+    let digest = {
+        let set = station.policies.lock().unwrap();
+        retention::policy_digest("off", &set.policies["off"])
+    };
+    assert!(matches!(
+        retention.request_run("off", &digest),
+        Err(retention::RetentionError::PolicyDisabled)
+    ));
+    assert!(retention.shutdown(Duration::from_secs(5)));
+    assert_eq!((station.disk(), station.references()), before);
+    assert!(
+        retention::runs_blocking(&station.database, 10)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn each_criterion_selects_exactly_the_expected_files_oldest_first() {
+    let station = Station::new();
+    // Ages 50, 40, 30, 20, 10 days; 100 octets each.
+    let ids: Vec<String> = [50_u32, 40, 30, 20, 10]
+        .iter()
+        .enumerate()
+        .map(|(i, age)| station.put(product(&format!("f{i}.png"), *age, 100)))
+        .collect();
+    let retention = station.retention();
+
+    station.set(
+        "age",
+        policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(25)),
+    );
+    assert_eq!(preview_ids(&retention, "age"), ids[..3]);
+
+    station.policies.lock().unwrap().policies.clear();
+    station.set(
+        "count",
+        policy(RetentionArea::Products, RetentionCriterion::MaxFiles(2)),
+    );
+    assert_eq!(preview_ids(&retention, "count"), ids[..3]);
+    let (_, evaluation) = retention.preview_blocking("count", 1, 1).unwrap();
+    assert_eq!((evaluation.count, evaluation.total_bytes), (3, 300));
+    assert_eq!(evaluation.items.len(), 1);
+    assert_eq!(
+        evaluation.items[0].id, ids[1],
+        "the page starts at its offset"
+    );
+    assert_eq!(evaluation.items[0].on_disk, Some(100));
+
+    // Total size: 5 x 1 MiB against a limit of 2 MiB keeps the two newest.
+    let big = Station::new();
+    let big_ids: Vec<String> = [5_u32, 4, 3, 2, 1]
+        .iter()
+        .enumerate()
+        .map(|(i, age)| big.put(product(&format!("b{i}.png"), *age + 1, 1 << 20)))
+        .collect();
+    big.set(
+        "size",
+        policy(RetentionArea::All, RetentionCriterion::MaxTotalMib(2)),
+    );
+    assert_eq!(preview_ids(&big.retention(), "size"), big_ids[..3]);
+    big.set(
+        "size",
+        policy(RetentionArea::All, RetentionCriterion::MaxTotalMib(5)),
+    );
+    assert!(preview_ids(&big.retention(), "size").is_empty());
+}
+
+#[test]
+fn selectors_by_satellite_product_type_and_area_narrow_the_target() {
+    let station = Station::new();
+    let goes = station.put(product("a.png", 30, 10));
+    let other = station.put(File {
+        satellite: Some("goes-18".to_owned()),
+        path: "goes-18/2026/11/01/image/b.png".to_owned(),
+        ..product("b.png", 30, 10)
+    });
+    let text = station.put(File {
+        kind: "emwin-text".to_owned(),
+        path: "goes-19/2026/11/01/emwin-text/c.txt".to_owned(),
+        ..product("c.txt", 30, 10)
+    });
+    let derived = station.put(File {
+        area: Area::Derived,
+        path: "goes-19/d.png".to_owned(),
+        ..product("d.png", 30, 10)
+    });
+    let retention = station.retention();
+    let mut by_satellite = policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(1));
+    by_satellite.satellite = Some("goes-18".to_owned());
+    station.set("p", by_satellite);
+    assert_eq!(preview_ids(&retention, "p"), [other.clone()]);
+    let mut by_type = policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(1));
+    by_type.product_type = Some("emwin-text".to_owned());
+    station.set("p", by_type);
+    assert_eq!(preview_ids(&retention, "p"), [text.clone()]);
+    station.set(
+        "p",
+        policy(RetentionArea::Derived, RetentionCriterion::MaxAgeDays(1)),
+    );
+    assert_eq!(preview_ids(&retention, "p"), [derived.clone()]);
+    station.set(
+        "p",
+        policy(RetentionArea::All, RetentionCriterion::MaxAgeDays(1)),
+    );
+    let all: BTreeSet<String> = preview_ids(&retention, "p").into_iter().collect();
+    assert_eq!(all, BTreeSet::from([goes, other, text, derived]));
+}
+
+#[test]
+fn the_preview_changes_nothing_and_equals_what_the_run_removes() {
+    let station = Station::new();
+    for i in 0..120_u32 {
+        station.put(product(&format!("f{i:03}.png"), 200 - i, 7));
+    }
+    station.set(
+        "count",
+        policy(RetentionArea::Products, RetentionCriterion::MaxFiles(10)),
+    );
+    let retention = station.retention();
+    let disk = station.disk();
+    let references = station.references();
+    let previewed = preview_ids(&retention, "count");
+    assert_eq!(previewed.len(), 110);
+    // Twice: the preview is read-only.
+    assert_eq!(preview_ids(&retention, "count"), previewed);
+    assert_eq!(station.disk(), disk);
+    assert_eq!(station.references(), references);
+
+    let removed = station.removed.subscribe(1024);
+    let record = run(&retention, "count");
+    assert_eq!(record.outcome, Some(Outcome::Completed));
+    assert_eq!(
+        (record.files_removed, record.bytes_released, record.errors),
+        (110, 770, 0)
+    );
+    let gone: BTreeSet<String> = references
+        .difference(&station.references())
+        .cloned()
+        .collect();
+    assert_eq!(gone, previewed.iter().cloned().collect());
+    let mut notified = Vec::new();
+    while let Some(delivery) = removed.try_recv() {
+        notified.push(delivery.event.id);
+    }
+    assert_eq!(
+        notified, previewed,
+        "one product removed event per file, in order"
+    );
+    // Each removal is in the history with its size, and the run with its totals.
+    let runs = retention::runs_blocking(&station.database, 10).unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].criterion, "maxFiles=10");
+    let removals = retention::removals_blocking(&station.database, &runs[0].id, 1000).unwrap();
+    assert_eq!(removals.len(), 110);
+    assert!(
+        removals
+            .iter()
+            .all(|r| r.outcome == "removed" && r.size == 7)
+    );
+    // Nothing is selected any more.
+    assert!(preview_ids(&retention, "count").is_empty());
+    assert_eq!(station.references().len(), 10);
+}
+
+#[test]
+fn protected_files_are_never_candidates() {
+    let station = Station::new();
+    let old = station.put(product("old.png", 30, 10));
+    // Stored a moment ago: it may still be completed.
+    let fresh = station.put(File {
+        stored_at: Some(SystemTime::now()),
+        ..product("fresh.png", 30, 10)
+    });
+    // A product of the reception in progress.
+    receptions::open_blocking(
+        &station.database,
+        &NewReception {
+            id: "r-live".to_owned(),
+            instance: "main".to_owned(),
+            started: SystemTime::now(),
+            satellite: None,
+            satellite_version: None,
+            plugin: "goes-hrit".to_owned(),
+            plugin_version: None,
+            pipeline: "p".to_owned(),
+            pipeline_version: None,
+            source_kind: SourceKind::Device,
+            source_id: "rtlsdr:sn:1".to_owned(),
+            source_model: None,
+            source_serial: None,
+            frequency_hz: None,
+            sample_rate_hz: None,
+        },
+    )
+    .unwrap();
+    let live = station.put(File {
+        reception: Some("r-live".to_owned()),
+        ..product("live.png", 30, 10)
+    });
+    // A reference whose path would leave the area.
+    let outside = station.root.join("outside.txt");
+    fs::write(&outside, b"keep").unwrap();
+    let hostile = station.reference(&File {
+        path: "../outside.txt".to_owned(),
+        ..product("x", 30, 10)
+    });
+    station.set(
+        "age",
+        policy(RetentionArea::All, RetentionCriterion::MaxAgeDays(1)),
+    );
+    let retention = station.retention();
+    assert_eq!(preview_ids(&retention, "age"), [old.clone()]);
+    let record = run(&retention, "age");
+    assert_eq!(record.files_removed, 1);
+    let left = station.references();
+    for id in [&fresh, &live, &hostile] {
+        assert!(left.contains(id));
+    }
+    assert!(!left.contains(&old));
+    assert!(outside.exists());
+}
+
+#[test]
+fn dependants_and_cache_files_go_with_their_original_and_the_index_is_told() {
+    let station = Station::new();
+    let original = station.put(product("full-disk.png", 30, 100));
+    let derived = station.put(File {
+        area: Area::Derived,
+        path: "goes-19/full-disk-enhanced.png".to_owned(),
+        parent: Some(original.clone()),
+        ..product("e", 30, 40)
+    });
+    let cache = station.directory(Area::Cache);
+    let thumbnail = swr_storage::cache::thumbnail_path(&cache, &original, 256).unwrap();
+    fs::create_dir_all(thumbnail.parent().unwrap()).unwrap();
+    fs::write(&thumbnail, b"t").unwrap();
+    let preview = swr_storage::cache::preview_path(&cache, &original, 2048, 85).unwrap();
+    fs::create_dir_all(preview.parent().unwrap()).unwrap();
+    fs::write(&preview, b"p").unwrap();
+    let keep = station.put(product("recent.png", 1, 5));
+
+    station.set(
+        "age",
+        policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(7)),
+    );
+    let retention = station.retention();
+    let (_, evaluation) = retention.preview_blocking("age", 0, 10).unwrap();
+    assert_eq!(evaluation.items.len(), 1);
+    assert_eq!(evaluation.items[0].dependants, 1);
+    let removed = station.removed.subscribe(16);
+    let record = run(&retention, "age");
+    assert_eq!((record.files_removed, record.bytes_released), (2, 140));
+    assert_eq!(
+        station.references(),
+        BTreeSet::from([keep]),
+        "no orphan reference"
+    );
+    let products = station
+        .directory(Area::Products)
+        .join("goes-19/2026/11/01/image");
+    assert!(!products.join("full-disk.png").exists());
+    assert!(!products.join("full-disk.png.record").exists());
+    assert!(
+        !station
+            .directory(Area::Derived)
+            .join("goes-19/full-disk-enhanced.png")
+            .exists()
+    );
+    assert!(!thumbnail.exists() && !preview.exists());
+    let ids: Vec<String> = std::iter::from_fn(|| removed.try_recv().map(|d| d.event.id)).collect();
+    assert_eq!(ids, [derived.clone(), original.clone()]);
+    let removals = retention::removals_blocking(&station.database, &record.id, 10).unwrap();
+    assert_eq!(removals[0].dependant_of.as_deref(), Some(original.as_str()));
+}
+
+#[test]
+fn a_failed_removal_keeps_its_reference_and_is_recorded() {
+    let station = Station::new();
+    let first = station.put(product("a.png", 30, 10));
+    // Where the file should be there is a directory: it cannot be removed as a file.
+    let blocked = File {
+        path: "goes-19/2026/11/01/image/blocked.png".to_owned(),
+        ..product("blocked.png", 29, 10)
+    };
+    fs::create_dir_all(station.directory(Area::Products).join(&blocked.path)).unwrap();
+    let blocked_id = station.reference(&blocked);
+    let last = station.put(product("c.png", 28, 10));
+    let events = station.events.subscribe(64);
+    // Keep one file: the failure counts as handled, so the newest is not removed instead.
+    station.set(
+        "count",
+        policy(RetentionArea::Products, RetentionCriterion::MaxFiles(1)),
+    );
+    let retention = station.retention();
+    let record = run(&retention, "count");
+    assert_eq!(record.outcome, Some(Outcome::Completed));
+    assert_eq!((record.files_removed, record.errors), (1, 1));
+    let left = station.references();
+    assert!(!left.contains(&first));
+    assert!(left.contains(&blocked_id) && left.contains(&last));
+    let removals = retention::removals_blocking(&station.database, &record.id, 10).unwrap();
+    assert!(removals.iter().any(|r| r.file_id == blocked_id
+        && r.outcome == "failed"
+        && r.error.as_deref() == Some("not_a_file")));
+    let failures = std::iter::from_fn(|| events.try_recv())
+        .filter(|d| matches!(d.event, RetentionEvent::RemovalFailed { .. }))
+        .count();
+    assert_eq!(failures, 1);
+}
+
+#[test]
+fn an_interrupted_run_is_closed_at_start_and_the_next_run_finishes_safely() {
+    let station = Station::new();
+    let gone = station.put(product("gone.png", 30, 10));
+    let other = station.put(product("other.png", 30, 10));
+    station.set(
+        "age",
+        policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(1)),
+    );
+    // The process ends during a run: the run record is written, the thread dies before its first
+    // batch is recorded (a panic stands for the crash) ...
+    let crashing = Retention::new(
+        station.database.clone(),
+        station.options(Arc::new(|| panic!("the process ends here"))),
+    );
+    let crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        crashing.run_now_blocking("age", Trigger::Scheduled, &StopToken::new())
+    }));
+    assert!(crashed.is_err());
+    let open = retention::runs_blocking(&station.database, 10).unwrap();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0].outcome, None, "the run record is left open");
+    // ... after one file was removed and before its reference was.
+    let path = station
+        .directory(Area::Products)
+        .join("goes-19/2026/11/01/image/gone.png");
+    let mut permissions = fs::metadata(&path).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    fs::set_permissions(&path, permissions).unwrap();
+    fs::remove_file(&path).unwrap();
+    let (_, evaluation) = station.retention().preview_blocking("age", 0, 10).unwrap();
+    let missing = evaluation.items.iter().find(|c| c.id == gone).unwrap();
+    assert_eq!(
+        missing.on_disk, None,
+        "a missing file is shown as unavailable"
+    );
+    assert_eq!(
+        missing.size, 10,
+        "the size from the reference is still real"
+    );
+
+    // The next start closes the run as interrupted, and the next run finishes the work.
+    let events = station.events.subscribe(64);
+    let started = Retention::start(
+        station.database.clone(),
+        station.options(Arc::new(|| false)),
+        &station.threads,
+    )
+    .unwrap();
+    assert!(
+        std::iter::from_fn(|| events.try_recv())
+            .any(|d| d.event == RetentionEvent::Recovered { runs: 1 })
+    );
+    let history = retention::runs_blocking(&station.database, 10).unwrap();
+    assert_eq!(history[0].outcome, Some(Outcome::Interrupted));
+    let record = run(&started, "age");
+    assert_eq!((record.files_removed, record.errors), (2, 0));
+    let left = station.references();
+    assert!(!left.contains(&gone) && !left.contains(&other));
+    assert!(started.shutdown(Duration::from_secs(5)));
+}
+
+#[test]
+fn a_stopped_run_removes_nothing_more_and_is_recorded() {
+    let station = Station::new();
+    station.put(product("a.png", 30, 10));
+    station.set(
+        "age",
+        policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(1)),
+    );
+    let events = station.events.subscribe(8);
+    let stopper = StopToken::new();
+    stopper.stop();
+    let record = station
+        .retention()
+        .run_now_blocking("age", Trigger::Manual, &stopper)
+        .unwrap();
+    assert_eq!(record.outcome, Some(Outcome::Stopped));
+    assert_eq!(record.files_removed, 0);
+    assert_eq!(station.references().len(), 1);
+    assert!(
+        std::iter::from_fn(|| events.try_recv())
+            .any(|d| matches!(d.event, RetentionEvent::RunFinished { .. }))
+    );
+}
+
+#[test]
+fn disabling_a_policy_stops_the_run_at_the_batch_boundary_and_a_disabled_policy_never_runs() {
+    let station = Station::new();
+    for i in 0..(retention::BATCH * 3) {
+        station.put(product(&format!("f{i:03}.png"), 100, 1));
+    }
+    station.set(
+        "age",
+        policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(1)),
+    );
+    let policies = Arc::clone(&station.policies);
+    let calls = Arc::new(Mutex::new(0_u32));
+    let counter = Arc::clone(&calls);
+    // The busy check runs before each batch: disable the policy before the second one.
+    let retention = Retention::new(
+        station.database.clone(),
+        station.options(Arc::new(move || {
+            let mut calls = counter.lock().unwrap();
+            *calls += 1;
+            if *calls == 2 {
+                policies
+                    .lock()
+                    .unwrap()
+                    .policies
+                    .get_mut("age")
+                    .unwrap()
+                    .enabled = false;
+            }
+            false
+        })),
+    );
+    let record = retention
+        .run_now_blocking("age", Trigger::Manual, &StopToken::new())
+        .unwrap();
+    assert_eq!(record.outcome, Some(Outcome::Stopped));
+    assert_eq!(record.files_removed, u64::from(retention::BATCH));
+    let before = station.references();
+    assert!(matches!(
+        retention.run_now_blocking("age", Trigger::Manual, &StopToken::new()),
+        Err(retention::RetentionError::PolicyDisabled)
+    ));
+    assert_eq!(station.references(), before);
+    // A request with an outdated preview or for a disabled policy is refused.
+    let (digest, _) = retention.preview_blocking("age", 0, 1).unwrap();
+    assert!(matches!(
+        retention.check_digest("age", "0000"),
+        Err(retention::RetentionError::PreviewOutdated)
+    ));
+    assert!(retention.check_digest("age", &digest).is_ok());
+}
+
+#[test]
+fn the_retention_history_is_part_of_the_logical_export() {
+    let station = Station::new();
+    station.put(product("a.png", 30, 10));
+    station.set(
+        "age",
+        policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(1)),
+    );
+    run(&station.retention(), "age");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let target = station.root.join("export.jsonl");
+    runtime
+        .block_on(
+            station
+                .database
+                .snapshot(swr_storage::db::SnapshotForm::Logical, target.clone()),
+        )
+        .unwrap();
+    let text = fs::read_to_string(target).unwrap();
+    assert!(text.contains("\"retention_runs\""));
+    assert!(text.contains("\"retention_removals\""));
+    let page = runtime
+        .block_on(retention::runs(&station.database, 10, 0))
+        .unwrap();
+    assert_eq!(page.total, 1);
+}

@@ -1,0 +1,369 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The retention resources (task 171): a policy is saved disabled, is enabled only with the
+//! digest of its preview, cannot be enabled by saving the configuration section, runs on demand
+//! only when enabled and with the digest of its preview, is disabled again when what it selects
+//! changes, and its runs are listed; the preview lists exactly what the run removes and changes
+//! nothing.
+
+#![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode, header};
+use serde_json::{Value, json};
+use swr_api::{AccessPolicy, ApiContext, Asset, AssetSource, ConfigServices, SystemStatus, router};
+use swr_config::{ConfigManager, Settings};
+use swr_core::{
+    BuildInfo, BuildKind, EventBus, OsFamily, Platform, PlatformDescription, PlatformInfo,
+    ProfileOverrides, StandardState, ThreadManager,
+};
+use swr_storage::Area;
+use swr_storage::db::{Database, DatabaseOptions};
+use swr_storage::files::{self, FileReference};
+use swr_storage::retention::{PolicySet, Retention, RetentionOptions};
+use tower::ServiceExt;
+
+struct NoAssets;
+
+impl AssetSource for NoAssets {
+    fn get(&self, _name: &str) -> Option<Asset> {
+        None
+    }
+}
+
+struct Station {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+    database: Database,
+    manager: Arc<ConfigManager>,
+    retention: Retention,
+    app: Router,
+    _threads: ThreadManager,
+}
+
+impl Drop for Station {
+    fn drop(&mut self) {
+        let _ = self.retention.shutdown(Duration::from_secs(5));
+        let _ = self.database.shutdown(Duration::from_secs(5));
+    }
+}
+
+fn base() -> ApiContext {
+    let platform = Platform::from_description(
+        PlatformDescription::from_identification(
+            PlatformInfo::new(None, None, "x86_64", None),
+            OsFamily::Linux,
+        ),
+        &ProfileOverrides::new(),
+    );
+    ApiContext::new(
+        BuildInfo::new("0.1.0", 1, "abc1234", BuildKind::Local, None),
+        platform,
+        SystemStatus::new(StandardState::Running, UNIX_EPOCH),
+        UNIX_EPOCH,
+        Arc::new(NoAssets),
+        AccessPolicy::loopback(),
+        EventBus::new(),
+    )
+}
+
+fn station() -> Station {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    let threads = ThreadManager::new();
+    let database = Database::open_config(
+        &swr_config::Database::default(),
+        &root,
+        DatabaseOptions::default(),
+        &threads,
+        EventBus::new(),
+    );
+    let manager = Arc::new(ConfigManager::new(Settings::default(), EventBus::new()));
+    let source = Arc::clone(&manager);
+    let directories_root = root.clone();
+    let retention = Retention::start(
+        database.clone(),
+        RetentionOptions {
+            directories: Arc::new(move |area: Area| directories_root.join(area.name())),
+            policies: Arc::new(move || {
+                PolicySet::from_storage(&source.snapshot().settings().storage)
+            }),
+            busy: Arc::new(|| false),
+            removed: EventBus::new(),
+            events: EventBus::new(),
+        },
+        &threads,
+    )
+    .unwrap();
+    let app = router(
+        base()
+            .with_config(ConfigServices::new(Arc::clone(&manager), None))
+            .with_retention(retention.clone()),
+    );
+    Station {
+        _dir: dir,
+        root,
+        database,
+        manager,
+        retention,
+        app,
+        _threads: threads,
+    }
+}
+
+impl Station {
+    fn put(&self, name: &str, age_days: u64) -> String {
+        let path = format!("goes-19/2026/11/01/image/{name}");
+        let file = self.root.join("products").join(&path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, b"0123456789").unwrap();
+        let now = SystemTime::now();
+        let reference = FileReference {
+            area: Area::Products,
+            path,
+            size: 10,
+            checksum: files::checksum_of(b"0123456789"),
+            layout_version: 1,
+            satellite: Some("goes-19".to_owned()),
+            plugin: "goes-hrit".to_owned(),
+            product_type: "image".to_owned(),
+            product_time: now - Duration::from_secs(86_400 * age_days),
+            time_from_reception: false,
+            stored_at: now - Duration::from_secs(86_400),
+            reception: None,
+            parent_id: None,
+        };
+        files::record_blocking(&self.database, &reference).unwrap();
+        reference.id()
+    }
+
+    fn references(&self) -> BTreeSet<String> {
+        swr_storage::index::references_after_blocking(&self.database, "", 1000)
+            .unwrap()
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .collect()
+    }
+
+    async fn send(&self, method: Method, path: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let mut builder = Request::builder()
+            .method(method.clone())
+            .uri(path)
+            .header(header::HOST, "localhost:8787");
+        if method != Method::GET {
+            builder = builder.header(header::ORIGIN, "http://localhost:8787");
+        }
+        if let Some(tag) = path
+            .starts_with("/api/v1/config/sections")
+            .then(|| format!("\"{}\"", self.manager.snapshot().revision()))
+        {
+            builder = builder.header(header::IF_MATCH, tag);
+        }
+        let request = match body {
+            Some(value) => builder
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(value.to_string()))
+                .unwrap(),
+            None => builder.body(Body::empty()).unwrap(),
+        };
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+}
+
+const POLICY: &str = "/api/v1/storage/retention/policies/old-images";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_policy_is_saved_disabled_previewed_enabled_with_its_digest_and_run() {
+    let station = station();
+    let old: Vec<String> = (0..3)
+        .map(|i| station.put(&format!("old{i}.png"), 40 + i))
+        .collect();
+    let recent = station.put("recent.png", 1);
+
+    let (status, body) = station
+        .send(Method::GET, "/api/v1/storage/retention", None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["state"], "Stopped", "no policy: nothing runs");
+    assert_eq!(body["policies"], json!([]));
+
+    // Saving: always disabled when new; the flag is not part of a save.
+    let definition = json!({ "name": "Old images", "area": "products", "maxAgeDays": 30 });
+    let (status, body) = station
+        .send(Method::PUT, POLICY, Some(definition.clone()))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["enabled"], false);
+    let digest = body["digest"].as_str().unwrap().to_owned();
+    let (status, _) = station
+        .send(
+            Method::PUT,
+            POLICY,
+            Some(json!({ "name": "x", "area": "all", "maxFiles": 1, "enabled": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // An invalid policy is refused at its field.
+    let (status, body) = station
+        .send(
+            Method::PUT,
+            "/api/v1/storage/retention/policies/bad",
+            Some(json!({ "name": "B", "area": "all", "maxFiles": 0 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        body["error"]["fields"][0]["field"],
+        "storage.retentionPolicies.bad.maxFiles"
+    );
+
+    // The preview: oldest first, real sizes, changes nothing.
+    let before = station.references();
+    let (status, preview) = station
+        .send(Method::GET, &format!("{POLICY}/preview?limit=2"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(preview["count"], 3);
+    assert_eq!(preview["totalBytes"], 30);
+    assert_eq!(preview["digest"], digest.as_str());
+    assert_eq!(preview["items"].as_array().unwrap().len(), 2);
+    assert_eq!(preview["items"][0]["id"], old[2].as_str());
+    assert_eq!(preview["items"][0]["sizeOnDiskBytes"], 10);
+    assert_eq!(preview["nextCursor"], "2");
+    assert_eq!(station.references(), before);
+
+    // Not enabled by saving the section, nor without the digest of the preview; not run while
+    // disabled.
+    let mut storage = station.manager.snapshot().settings().storage.clone();
+    storage
+        .retention_policies
+        .get_mut("old-images")
+        .unwrap()
+        .enabled = true;
+    let (status, body) = station
+        .send(
+            Method::PUT,
+            "/api/v1/config/sections/storage",
+            Some(serde_json::to_value(&storage).unwrap()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        body["error"]["fields"][0]["code"],
+        "config.retention_enable_requires_preview"
+    );
+    let (status, body) = station
+        .send(
+            Method::POST,
+            &format!("{POLICY}/run"),
+            Some(json!({ "digest": digest })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"]["code"], "storage.retention_policy_disabled");
+    let (status, body) = station
+        .send(
+            Method::POST,
+            &format!("{POLICY}/enable"),
+            Some(json!({ "digest": "0000" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"]["code"], "storage.retention_preview_outdated");
+    let (status, body) = station
+        .send(
+            Method::POST,
+            &format!("{POLICY}/enable"),
+            Some(json!({ "digest": digest })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["enabled"], true);
+    // Renaming keeps it enabled; changing what it selects disables it again.
+    let renamed = json!({ "name": "Old pictures", "area": "products", "maxAgeDays": 30 });
+    let (_, body) = station.send(Method::PUT, POLICY, Some(renamed)).await;
+    assert_eq!(body["enabled"], true);
+    let (status, body) = station
+        .send(Method::GET, "/api/v1/storage/retention", None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["state"], "Available");
+
+    // Run now: exactly the previewed files go.
+    let (status, _) = station
+        .send(
+            Method::POST,
+            &format!("{POLICY}/run"),
+            Some(json!({ "digest": digest })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let runs = loop {
+        let (_, runs) = station
+            .send(Method::GET, "/api/v1/storage/retention/runs", None)
+            .await;
+        if runs["items"][0]["outcome"].is_string() {
+            break runs;
+        }
+        assert!(Instant::now() < deadline, "the run did not end");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(runs["total"], 1);
+    assert_eq!(runs["items"][0]["outcome"], "completed");
+    assert_eq!(runs["items"][0]["filesRemoved"], 3);
+    assert_eq!(runs["items"][0]["bytesReleased"], 30);
+    assert_eq!(runs["items"][0]["trigger"], "manual");
+    assert_eq!(station.references(), BTreeSet::from([recent]));
+
+    let (_, body) = station
+        .send(
+            Method::PUT,
+            POLICY,
+            Some(json!({ "name": "Old", "area": "products", "maxAgeDays": 60 })),
+        )
+        .await;
+    assert_eq!(
+        body["enabled"], false,
+        "a changed selection needs a new preview"
+    );
+    let (status, _) = station
+        .send(Method::POST, &format!("{POLICY}/disable"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = station.send(Method::DELETE, POLICY, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = station.send(Method::DELETE, POLICY, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "storage.retention_policy_unknown");
+    let (status, _) = station
+        .send(Method::GET, "/api/v1/storage/retention/runs?limit=0", None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn without_the_retention_the_resources_are_not_implemented() {
+    let app = router(base());
+    let request = Request::builder()
+        .uri("/api/v1/storage/retention")
+        .header(header::HOST, "localhost:8787")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED);
+}

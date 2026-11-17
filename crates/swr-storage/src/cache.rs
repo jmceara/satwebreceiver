@@ -183,6 +183,33 @@ pub fn remove_renditions(cache: &Path, id: &str) -> io::Result<bool> {
     }
 }
 
+/// Deletes every thumbnail of product `id` (`thumbnails/<first two characters>/<id>-<size>.png`,
+/// whatever the size), for a product that was removed (task 171). Returns how many were deleted.
+///
+/// # Errors
+///
+/// The I/O error of a deletion.
+pub fn remove_thumbnails(cache: &Path, id: &str) -> io::Result<usize> {
+    if !is_product_id(id) {
+        return Ok(0);
+    }
+    let Ok(entries) = fs::read_dir(cache.join(THUMBNAILS_DIR).join(&id[..2])) else {
+        return Ok(0);
+    };
+    let prefix = format!("{id}-");
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let is_file = entry.file_type().is_ok_and(|kind| kind.is_file());
+        if is_file && name.starts_with(&prefix) && name.ends_with(".png") {
+            fs::remove_file(entry.path())?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
 /// The cache directory under a data root.
 #[must_use]
 pub fn directory(data_root: &Path) -> PathBuf {

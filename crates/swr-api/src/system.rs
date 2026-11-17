@@ -150,6 +150,7 @@ struct Inner {
     storage: Option<crate::storage::StorageServices>,
     images: Option<crate::products::ImageServices>,
     receptions: Option<crate::receptions::ReceptionServices>,
+    retention: Option<swr_storage::retention::Retention>,
     catalogs: Arc<swr_image::CatalogSet>,
     constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
 }
@@ -198,6 +199,7 @@ impl ApiContext {
                 storage: None,
                 images: None,
                 receptions: None,
+                retention: None,
                 catalogs: Arc::new(swr_image::CatalogSet::new()),
                 constellation: None,
             }),
@@ -386,6 +388,17 @@ impl ApiContext {
         self.rebuild(|inner| {
             inner.receptions = Some(crate::receptions::ReceptionServices { database, events });
         })
+    }
+
+    /// The same with the retention (task 171): the retention resources. Without it they answer
+    /// `api.not_implemented`.
+    #[must_use]
+    pub fn with_retention(self, retention: swr_storage::retention::Retention) -> Self {
+        self.rebuild(|inner| inner.retention = Some(retention))
+    }
+
+    pub(crate) fn retention(&self) -> Option<&swr_storage::retention::Retention> {
+        self.inner.retention.as_ref()
     }
 
     pub(crate) fn receptions(&self) -> Option<&crate::receptions::ReceptionServices> {

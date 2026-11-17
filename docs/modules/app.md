@@ -115,7 +115,11 @@ reception name (`InstanceSpec::name`) and the time the product carries, read fro
 the current `storage.minFreeMib` to the store each time an instance is built. The store's `ProductStore::stored_events()`
 bus is the `product stored` event of task 088 (the reception history of task 170 links products by the identifier the
 sink writes, not through this event). `GET /api/v1/storage/status` is served from the same store
-(`ApiContext::with_storage`). **Reception history (task 170).** `ReceptionLinks` (`products.rs`) gives the identifier of the
+(`ApiContext::with_storage`). **Retention (task 171).** `retention.rs` starts `swr_storage::retention::Retention` over the
+database and the store (directories from the store, policies read from the configuration snapshot at each use, `busy` while
+the store has products queued) and gives it the `EventBus<ProductRemoved>` that `images::start` subscribes the image
+index to; `RetentionService` writes every `RetentionEvent` to the `Storage` log and stops the retention before the index,
+the store and the database. The Web API gets it through `ApiContext::with_retention`. **Reception history (task 170).** `ReceptionLinks` (`products.rs`) gives the identifier of the
 reception in progress of each instance; the sink writes it into `stored_files.reception`, and `reception_history.rs` opens the
 record with the same identifier. The recorder (`Recorder`, run by `ReceptionRecorderService` on the thread `swr-receptions`)
 reads the instances through the `Observer` trait (`AppObserver` over the instance manager, the pipelines, the device manager, the

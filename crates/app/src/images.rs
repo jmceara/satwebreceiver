@@ -30,6 +30,7 @@ pub fn start(
     store: &ProductStore,
     data_dir: PathBuf,
     configuration: &Arc<ConfigManager>,
+    removed: &EventBus<ProductRemoved>,
     total_memory_bytes: Option<u64>,
     threads: &ThreadManager,
 ) -> Option<ImageService> {
@@ -59,13 +60,12 @@ pub fn start(
         Area::Derived => data_dir.join(DERIVED_DIR),
         Area::Cache => data_dir.join(CACHE_DIR),
     });
-    // The retention (task 171) publishes here when it exists; nothing removes a product yet.
-    let removed = EventBus::<ProductRemoved>::new();
+    // The retention (task 171) publishes the products it removes on `removed`.
     match ImageIndex::start(
         database.clone(),
         directories,
         &store.stored_events(),
-        &removed,
+        removed,
         QUEUE_CAPACITY,
         options,
         threads,
@@ -75,7 +75,6 @@ pub fn start(
             Some(ImageService {
                 index,
                 events: Some(events),
-                _removed: removed,
                 task: None,
             })
         }
@@ -90,8 +89,6 @@ pub fn start(
 pub struct ImageService {
     index: ImageIndex,
     events: Option<Subscription<IndexEvent>>,
-    /// Kept alive so the index's subscription stays open until the retention publishes on it.
-    _removed: EventBus<ProductRemoved>,
     task: Option<(Handle, JoinHandle<()>)>,
 }
 

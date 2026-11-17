@@ -440,6 +440,9 @@ fn a_removed_product_loses_its_row_and_nothing_else() {
     station.expect("removed", |e| matches!(e, IndexEvent::Removed { id: r } if *r == id));
     assert_eq!(station.all().len(), 0);
     assert_eq!(files_of(&station.root), before, "no file is touched");
+    // Task 171: the retention deletes the row with the reference; the notice still goes out.
+    station.removed.publish(ProductRemoved { id: id.clone() });
+    station.expect("removed again", |e| matches!(e, IndexEvent::Removed { id: r } if *r == id));
     station.stop();
 }
 

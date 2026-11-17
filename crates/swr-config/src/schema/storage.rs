@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `storage` section (tasks 233 and 087): where the received products are written and how much
-//! free space the volume must keep. Retention joins it with the task that implements it.
+//! `storage` section (tasks 233, 087 and 171): where the received products are written, how much
+//! free space the volume must keep, and the retention policies with the interval of their
+//! scheduled evaluation.
 //!
 //! The data root is `general.dataDir` (restart required, and a change never moves files); the
 //! products directory is resolved against it.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+
+use super::retention::{DEFAULT_RETENTION_INTERVAL_MINUTES, RetentionPolicy};
 
 /// Default products directory: relative to the data directory (the location the product store
 /// has always used).
@@ -27,6 +31,10 @@ pub struct Storage {
     pub products_dir: PathBuf,
     /// Minimum free space of the volume of the products, in MiB; `0` turns the guard off.
     pub min_free_mib: u64,
+    /// Retention policies by identifier (task 171); empty: nothing is ever deleted.
+    pub retention_policies: BTreeMap<String, RetentionPolicy>,
+    /// Interval of the scheduled evaluation of the enabled policies, in minutes.
+    pub retention_interval_minutes: u64,
 }
 
 impl Default for Storage {
@@ -34,6 +42,8 @@ impl Default for Storage {
         Self {
             products_dir: PathBuf::from(DEFAULT_PRODUCTS_DIR),
             min_free_mib: DEFAULT_MIN_FREE_MIB,
+            retention_policies: BTreeMap::new(),
+            retention_interval_minutes: DEFAULT_RETENTION_INTERVAL_MINUTES,
         }
     }
 }
@@ -61,7 +71,10 @@ mod tests {
     fn the_default_is_written_with_its_keys_and_stays_in_the_data_directory() {
         assert_eq!(
             serde_json::to_value(Storage::default()).unwrap(),
-            serde_json::json!({ "productsDir": "products", "minFreeMib": 512 })
+            serde_json::json!({
+                "productsDir": "products", "minFreeMib": 512,
+                "retentionPolicies": {}, "retentionIntervalMinutes": 60
+            })
         );
         let data = Path::new("/srv/swr");
         assert_eq!(

@@ -13,6 +13,7 @@ mod pipelines;
 mod plugins;
 mod processing;
 mod reserved;
+mod retention;
 mod satellites;
 mod sdr;
 mod storage;
@@ -57,6 +58,14 @@ pub use sdr::{
     SdrPlaybackFile, SdrReconnect, SdrSettingValue, SdrStageGain,
 };
 pub(crate) use sdr::{devices_from_value, playback_files_from_value};
+pub use retention::{
+    CRITERION_KEYS, DEFAULT_RETENTION_INTERVAL_MINUTES, MAX_POLICY_NAME_BYTES,
+    MAX_PRODUCT_TYPE_BYTES, MAX_RETENTION_AGE_DAYS, MAX_RETENTION_FILES,
+    MAX_RETENTION_INTERVAL_MINUTES, MAX_RETENTION_POLICIES, MAX_RETENTION_TOTAL_MIB,
+    MIN_RETENTION_INTERVAL_MINUTES, RetentionAction, RetentionArea, RetentionCriterion,
+    RetentionPolicy, is_product_type,
+};
+pub(crate) use retention::policies_from_value;
 pub use storage::{MAX_MIN_FREE_MIB, Storage};
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments

@@ -129,6 +129,14 @@
       "fft_rate_not_allowed": "Esta taxa de atualização não é permitida neste computador.",
       "spectrum_limit": "A estação já calcula o espectro do máximo de receptores que consegue.",
       "spectrum_unavailable": "O espectro deste receptor não está disponível agora."
+    },
+    "storage": {
+      "retention_policy_unknown": "Não há política de retenção com este identificador.",
+      "retention_policy_disabled": "A política de retenção está desabilitada.",
+      "retention_preview_outdated": "A política mudou desde a prévia; revise a prévia novamente.",
+      "retention_busy": "Uma execução da retenção já está em andamento.",
+      "retention_stopped": "A retenção está parada.",
+      "retention_invalid_request": "Um parâmetro da solicitação não é válido."
     }
   },
   "pages": {
@@ -859,7 +867,9 @@
     },
     "storage": {
       "productsDir": "Pasta dos produtos",
-      "minFreeMib": "Espaço livre mínimo"
+      "minFreeMib": "Espaço livre mínimo",
+      "retentionPolicies": "Políticas de retenção",
+      "retentionIntervalMinutes": "Intervalo de avaliação da retenção"
     },
     "images": {
       "thumbnailSize": "Tamanho da miniatura",
@@ -918,7 +928,9 @@
     },
     "storage": {
       "productsDir": "Onde os produtos recebidos são gravados: um caminho completo ou o nome de uma pasta dentro do diretório de dados. Vale quando uma recepção começa e nenhuma outra está em andamento; os produtos já gravados ficam na pasta anterior.",
-      "minFreeMib": "Espaço livre que o volume dos produtos deve manter, em MiB. Abaixo dele os novos produtos não são gravados (a recepção continua e nada é apagado). Vale quando uma recepção começa; 0 desliga a proteção."
+      "minFreeMib": "Espaço livre que o volume dos produtos deve manter, em MiB. Abaixo dele os novos produtos não são gravados (a recepção continua e nada é apagado). Vale quando uma recepção começa; 0 desliga a proteção.",
+      "retentionPolicies": "As políticas de retenção; editadas no painel Políticas de retenção abaixo.",
+      "retentionIntervalMinutes": "A cada quantos minutos as políticas de retenção habilitadas são avaliadas."
     },
     "images": {
       "thumbnailSize": "Lado maior da miniatura da galeria, em pixels. Vale para as miniaturas feitas a partir de agora.",
@@ -966,7 +978,9 @@
     "unknownReference": "Isto se refere a uma entrada que não existe.",
     "notPowerOfTwo": "O número deve ser uma potência de dois.",
     "notImplemented": "Esta opção não está disponível nesta versão.",
-    "required": "Este campo é obrigatório para esta escolha."
+    "required": "Este campo é obrigatório para esta escolha.",
+    "retentionConflict": "Outra política de retenção seleciona os mesmos arquivos com o mesmo tipo de limite.",
+    "retentionEnableRequiresPreview": "Uma política de retenção só é habilitada depois da prévia, pela ação Habilitar."
   },
   "satellites": {
     "intro": "Um perfil de satélite descreve um satélite à parte do protocolo que o decodifica. Cada valor verificado mostra sua fonte e a data da verificação.",
@@ -1853,5 +1867,115 @@
     "indicator": {
       "mer_db": "razão de erro de modulação"
     }
+  },
+  "retention": {
+    "title": "Políticas de retenção",
+    "intro": "Sem uma política habilitada nada recebido é apagado. Uma política é salva desabilitada e só é habilitada, ou executada, depois que você revisa os arquivos que ela removeria. Arquivos removidos não podem ser recuperados.",
+    "unavailable": "A retenção não está disponível",
+    "none": "Nenhuma política de retenção: todo arquivo recebido é mantido.",
+    "caption": "Políticas de retenção",
+    "target": "Aplica-se a",
+    "criterion": "Mantém",
+    "status": "Situação",
+    "actions": "Ações",
+    "on": "Habilitada",
+    "off": "Desabilitada",
+    "anySatellite": "qualquer satélite",
+    "anyType": "qualquer tipo de produto",
+    "editPolicy": "Editar a política {name}",
+    "enablePolicy": "Habilitar a política {name}",
+    "disablePolicy": "Desabilitar a política {name}",
+    "runPolicy": "Executar agora a política {name}",
+    "removePolicy": "Remover a política {name}",
+    "enable": "Habilitar…",
+    "disable": "Desabilitar",
+    "run": "Executar agora…",
+    "add": "Adicionar política",
+    "refresh": "Atualizar",
+    "nextRun": "Próxima avaliação agendada: {time}",
+    "history": "Histórico de execuções",
+    "historyCaption": "Execuções da retenção, mais recentes primeiro",
+    "noRuns": "Nenhuma execução da retenção ainda.",
+    "started": "Início (UTC)",
+    "policy": "Política",
+    "trigger": "Iniciada por",
+    "outcome": "Resultado",
+    "files": "Arquivos removidos",
+    "released": "Espaço liberado",
+    "errors": "Erros",
+    "triggers": {
+      "manual": "Operador",
+      "scheduled": "Agendamento"
+    },
+    "outcomes": {
+      "completed": "Concluída",
+      "stopped": "Interrompida",
+      "error": "Erro",
+      "interrupted": "Encerrada pela parada"
+    },
+    "area": {
+      "products": "Produtos recebidos",
+      "derived": "Versões derivadas",
+      "all": "Produtos e versões derivadas"
+    },
+    "criteria": {
+      "maxAgeDays": "Idade máxima",
+      "maxTotalMib": "Tamanho total máximo",
+      "maxFiles": "Número máximo de arquivos"
+    },
+    "limits": {
+      "maxAgeDays": "Idade máxima (dias)",
+      "maxTotalMib": "Tamanho total máximo (MiB)",
+      "maxFiles": "Número máximo de arquivos"
+    },
+    "criterionText": {
+      "maxAgeDays": "os últimos {limit} dias",
+      "maxTotalMib": "no máximo {limit} MiB",
+      "maxFiles": "no máximo {limit} arquivos"
+    },
+    "form": {
+      "newTitle": "Nova política de retenção",
+      "editTitle": "Editar política de retenção",
+      "savedDisabled": "Uma política nova, ou cujos arquivos ou limite mudam, é salva desabilitada.",
+      "notSaved": "A política não foi salva",
+      "id": "Identificador",
+      "idHelp": "Letras minúsculas, dígitos e hífens; não pode ser mudado depois.",
+      "idInvalid": "Use de 1 a 64 letras minúsculas, dígitos e hífens, começando por letra ou dígito.",
+      "name": "Nome",
+      "nameRequired": "Dê um nome à política.",
+      "area": "Arquivos",
+      "satellite": "Satélite",
+      "satelliteHelp": "Identificador do perfil de satélite, por exemplo goes-19. Vazio: todos os satélites.",
+      "productType": "Tipo de produto",
+      "productTypeHelp": "Como na pasta dos produtos, por exemplo abi-image. Vazio: todos os tipos.",
+      "criterion": "Critério",
+      "limitInvalid": "Informe um número inteiro de pelo menos 1."
+    },
+    "preview": {
+      "enableTitle": "Habilitar {name}",
+      "runTitle": "Executar {name} agora",
+      "irreversible": "Estes arquivos serão apagados permanentemente",
+      "summary": "{count} arquivos, {size} (pelas referências armazenadas), estão selecionados agora, mais antigos primeiro.",
+      "enableNote": "Depois de habilitada, a política é executada em cada avaliação agendada e remove o que selecionar então.",
+      "confirmEnable": "Habilitar a política",
+      "confirmRun": "Apagar estes arquivos agora",
+      "failed": "A prévia não pôde ser feita",
+      "caption": "Arquivos que a política seleciona, mais antigos primeiro",
+      "file": "Arquivo",
+      "productTime": "Hora do produto (UTC)",
+      "size": "Tamanho",
+      "onDisk": "No disco",
+      "missing": "Indisponível (ausente)",
+      "dependants": "e {count} versões derivadas",
+      "more": "Mostrando os {shown} mais antigos de {count} arquivos."
+    },
+    "removeTitle": "Remover a política?",
+    "removeText": "A política {name} é removida; nenhum arquivo é apagado.",
+    "saved": "A política foi salva.",
+    "removed": "A política foi removida.",
+    "enabled": "A política está habilitada.",
+    "disabled": "A política está desabilitada.",
+    "runRequested": "A execução começou; o resultado aparece no histórico.",
+    "failed": "A solicitação falhou."
   }
 }

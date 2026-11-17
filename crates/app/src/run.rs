@@ -722,13 +722,25 @@ fn services(
     // The image index (task 088) reads the database and the files of the store: it stops before
     // the store and the database do.
     let mut images = None;
+    let mut retention = None;
     if let Some(store) = products {
+        // The products the retention removes (task 171) reach the image index here.
+        let removed = EventBus::<swr_storage::ProductRemoved>::new();
         images = crate::images::start(
             &database,
             &store,
             paths.data_dir.clone(),
             configuration,
+            &removed,
             platform.description().total_memory_bytes(),
+            &product_threads,
+        );
+        retention = crate::retention::start(
+            &database,
+            &store,
+            paths.data_dir.clone(),
+            configuration,
+            removed,
             &product_threads,
         );
         services.push(Box::new(crate::products::ProductService::new(store)));
@@ -737,6 +749,14 @@ fn services(
         .as_ref()
         .map(|service| (service.index(), database.clone()));
     if let Some(service) = images {
+        services.push(Box::new(service));
+    }
+    // After the images in the list: it stops first, before the index, the store and the database
+    // it uses.
+    let retention_resource = retention
+        .as_ref()
+        .map(crate::retention::RetentionService::retention);
+    if let Some(service) = retention {
         services.push(Box::new(service));
     }
     // After the images and before the pipelines in the list, so that it stops after the pipelines
@@ -765,6 +785,7 @@ fn services(
                 constellation,
                 storage,
                 images: image_resources,
+                retention: retention_resource,
                 catalogs,
                 receptions: (database, reception_events),
             },
@@ -910,6 +931,8 @@ struct ApiResources {
     catalogs: Arc<swr_image::CatalogSet>,
     /// The image index and the database its queries read (task 088).
     images: Option<(swr_image::ImageIndex, swr_storage::db::Database)>,
+    /// The retention (task 171).
+    retention: Option<swr_storage::retention::Retention>,
     /// The IQ recordings (task 064).
     recordings: swr_dsp::recording::Recordings,
     /// The spectrum service (task 048).
@@ -1076,6 +1099,10 @@ fn api_server(
     let context = context.with_receptions(reception_database, reception_events);
     let context = match resources.images {
         Some((index, database)) => context.with_images(index, database),
+        None => context,
+    };
+    let context = match resources.retention {
+        Some(retention) => context.with_retention(retention),
         None => context,
     };
     Box::new(ApiServer::new(plan, context))

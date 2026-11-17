@@ -94,6 +94,7 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
         FieldKind::SdrDevices => super::sdr::check_devices(field, value, report),
         FieldKind::SdrPlaybackFiles => super::sdr::check_playback_files(field, value, report),
         FieldKind::PipelineInstances => super::pipelines::check_instances(field, value, report),
+        FieldKind::RetentionPolicies => super::retention::check_policies(field, value, report),
     }
 }
 
@@ -341,6 +342,12 @@ fn storage_from_document(document: &Map<String, Value>) -> Option<Storage> {
     }
     if let Some(value) = lookup(document, "storage.minFreeMib") {
         storage.min_free_mib = value.as_u64()?;
+    }
+    if let Some(value) = lookup(document, "storage.retentionPolicies") {
+        storage.retention_policies = crate::schema::policies_from_value(value)?;
+    }
+    if let Some(value) = lookup(document, "storage.retentionIntervalMinutes") {
+        storage.retention_interval_minutes = value.as_u64()?;
     }
     Some(storage)
 }

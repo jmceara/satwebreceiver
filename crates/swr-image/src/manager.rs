@@ -557,14 +557,15 @@ impl ImageIndex {
         let _ = swr_storage::cache::remove_renditions(&cache, &event.id);
         self.shared.renditions.access.forget(&event.id);
         match index::remove_blocking(&self.shared.database, &event.id) {
-            Ok(existed) => {
+            Ok(_) => {
+                // The retention (task 171) deletes the row with the reference in one transaction,
+                // so the row is usually gone already: the product is removed either way, and the
+                // interface is told.
                 self.succeeded();
-                if existed {
-                    self.shared.counters.removed.fetch_add(1, Ordering::Relaxed);
-                    self.shared
-                        .events
-                        .publish(IndexEvent::Removed { id: event.id.clone() });
-                }
+                self.shared.counters.removed.fetch_add(1, Ordering::Relaxed);
+                self.shared.events.publish(IndexEvent::Removed {
+                    id: event.id.clone(),
+                });
             }
             Err(error) => self.failed(Some(event.id.clone()), error.code()),
         }

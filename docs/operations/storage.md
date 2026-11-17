@@ -51,8 +51,8 @@ stopped: it is made again when it is asked for, and no original is touched. Per 
 
 One image measured, on 2026-11-15; other channels and smaller images take less. The zoom tiles are the large part, so
 they are the only ones deleted automatically: once a day the tiles of the images nobody zoomed for
-`images.tilesKeepDays` days (7 by default) are removed. Previews and thumbnails stay until you clear the cache or, when
-retention exists (task 171), until their image is removed. The free-space guard counts the cache like any other file of
+`images.tilesKeepDays` days (7 by default) are removed. Previews and thumbnails stay until you clear the cache or until a
+retention policy removes their image ([retention.md](retention.md)). The free-space guard counts the cache like any other file of
 the volume; it never deletes anything.
 
 ## File names
@@ -95,8 +95,8 @@ log line `product store ready` and in the status). The recovery routine of task 
 ## Originals are immutable
 
 The store has no operation that changes or deletes a stored file: it can only add. The `products/` files are read-only on
-disk, the checksum recorded with each lets the integrity be verified, and retention (task 171), the only task that
-will delete, is separate and explicit. Nothing in the guard below deletes either.
+disk, the checksum recorded with each lets the integrity be verified, and retention ([retention.md](retention.md)), the only
+deleter, is separate, explicit and off by default. Nothing in the guard below deletes either.
 
 ## Disk-space guard
 

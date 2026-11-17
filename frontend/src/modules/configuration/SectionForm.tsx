@@ -314,6 +314,9 @@ export function SectionForm({
             startNew={newReception}
           />
         );
+      case 'retention':
+        // Shown by the retention panel of the section, never as a control of this form.
+        return null;
       case 'unavailable':
         // The server did not describe the option well enough for a control: say so, change nothing.
         return (
@@ -354,6 +357,7 @@ export function SectionForm({
       case 'sdrDevices':
       case 'sdrPlaybackFiles':
       case 'pipelineInstances':
+      case 'retentionPolicies':
         // Structured kinds are handled by their editors above; none is ever edited as text.
         return null;
       case 'boolean':
@@ -373,6 +377,8 @@ export function SectionForm({
       )}
       <FormGrid>
         {fields.map((field) => {
+          // The retention policies are edited by their panel; the form keeps them as they are.
+          if (editorOf(field) === 'retention') return null;
           const flag = field.affectsReception
             ? ({ kind: 'reception', text: t('configuration.affectsReception') } as const)
             : field.restartRequired

@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { api as applicationApi, socket as applicationSocket } from '../../api';
 import type { ApiClient } from '../../api/client';
 import type { SocketClient } from '../../api/socket';
+import type { RetentionApi } from '../../api/retention';
 import type { ConfigDocument, ConfigSaved } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
@@ -20,6 +21,7 @@ import { StateBadge } from '../../components/StateBadge';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
+import { RetentionPanel } from './RetentionPanel';
 import { ADVANCED_SECTIONS, RECEPTION_SECTION, readMode, storeMode, type ReceptionMode } from './receptionMode';
 import { SectionForm, type SectionApi } from './SectionForm';
 import { SimpleReceptionSetup, type SimpleSetupApi } from './SimpleReceptionSetup';
@@ -36,10 +38,13 @@ export type ConfigurationApi = SectionApi &
 export function ConfigurationPage({
   api = applicationApi,
   socket = applicationSocket,
+  retention,
   initialSection,
   newReception = false,
 }: {
   readonly api?: ConfigurationApi;
+  /** The retention resources of the Storage section (task 171); the application's by default. */
+  readonly retention?: RetentionApi | undefined;
   readonly socket?: Pick<SocketClient, 'subscribe'>;
   /** The section to open first (the Pipeline Manager sends the operator to `pipelines`). */
   readonly initialSection?: string | undefined;
@@ -250,6 +255,7 @@ export function ConfigurationPage({
                 }}
               />
             )}
+            {current === 'storage' && <RetentionPanel api={retention} onChanged={reload} />}
           </CardBody>
         </Card>
       </div>

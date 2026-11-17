@@ -38,7 +38,7 @@ yields it. The complete default document, as the application writes it:
   "sdr": { "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false,
     "maxConnectedDevices": 1, "devices": {} },
   "satellites": {}, "antenna": {}, "pipelines": {},
-  "processing": {}, "storage": { "productsDir": "products", "minFreeMib": 512 }, "images": { "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85, "tilesKeepDays": 7, "animationMaxFrames": 96 }, "monitoring": {},
+  "processing": {}, "storage": { "productsDir": "products", "minFreeMib": 512, "retentionPolicies": {}, "retentionIntervalMinutes": 60 }, "images": { "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85, "tilesKeepDays": 7, "animationMaxFrames": 96 }, "monitoring": {},
   "plugins": { "goesHritStoreLritFiles": true }
 }
 ```
@@ -60,7 +60,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `antenna` | Station and antenna alignment | none yet |
 | `pipelines` | Reception pipeline instances | `instances` |
 | `processing` | Decoding and image processing; performance profile overrides | `profileOverrides` |
-| `storage` | Where products are written and the free space they must keep; retention comes with its task | `productsDir`, `minFreeMib` |
+| `storage` | Where products are written, the free space they must keep, and the retention policies | `productsDir`, `minFreeMib`, `retentionPolicies`, `retentionIntervalMinutes` |
 | `database` | Database engine of the metadata and histories, and how to reach it ([ADR-024](../architecture/decisions/ADR-024-database-backends.md)) | `backend`, `sqliteFile`, `host`, `port`, `name`, `user`, `tlsMode`, `caFile`, `connectTimeoutSeconds` |
 | `images` | Image products | none yet |
 | `monitoring` | System monitor | none yet |
@@ -91,6 +91,8 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `sdr.maxConnectedDevices` | `1` | none (only the file, or the Configuration page) | Integer 1 to 8: how many receivers the device manager may have connected at the same time; a further Connect is refused | yes | no |
 | `pipelines.instances` | `{}` (no instance) | none (the file, or the reception editor of the Configuration page: no JSON typed, [guide](../user-guide/creating-a-reception.md)) | Object `{ "<name>": { "plugin", "pipeline", "source", "satellite", "parameters", "autostart" } }`, at most 32: see [Pipeline instances](#pipeline-instances). Applied when saved (task 232); a running instance is marked *restart needed* | no | yes |
 | `storage.productsDir` | `products` | none (only the file, or the Configuration page) | Path of at most 4096 bytes, no `..` or `.` component: **absolute**, or **relative to the data directory** (a relative value stays inside it). Refused: the file system root, the directory of the executable, a system directory (`/bin`, `/boot`, `/dev`, `/etc`, `/lib`, `/proc`, `/sbin`, `/sys`, `/usr`, `C:\Windows`, `C:\Program Files`) and, on Windows, a rooted or drive-relative path such as `\x` or `C:x`. Where received products are written (`<dir>/<satellite>/<YYYY>/<MM>/<DD>/<type>/`, [storage.md](storage.md)); the temporary area and the other areas stay in the data directory. Read when a pipeline instance starts and applied when no other reception is running: saved while receptions run, it applies when they have all stopped and the next one starts. Products already written are **not moved**: they stay in the previous folder. The storage monitor follows the folder in force at startup | no | no |
+| `storage.retentionPolicies` | `{}` (no policy: nothing is ever deleted) | none (only the file, or the retention panel of the Configuration page) | Object of at most 32 policies by identifier; shape, rules and the enabling rule in [retention.md](retention.md#policies). Read at each evaluation | no | no |
+| `storage.retentionIntervalMinutes` | `60` | none | Integer 5 to 10080 (minutes): the interval of the scheduled evaluation of the enabled policies. Read before each wait | no | no |
 | `storage.minFreeMib` | `512` | none (only the file, or the Configuration page) | Integer 0 to 1073741824 (MiB, a JSON number): the free space the volume of the products must keep. Below it new products are **not stored** (counted, logged once, reception goes on, nothing is deleted); near it (less than twice) the storage shows a Warning. `0` turns the guard off ([storage.md](storage.md#disk-space-guard)). Read when a pipeline instance starts | no | no |
 | `images.thumbnailSize` | `256` | none (only the file, or the Configuration page) | Integer 64 to 1024 (pixels, a JSON number): the length of the longer side of a gallery thumbnail. Thumbnails already made keep their size until they are made again (they are regenerable cache, [image gallery](../user-guide/image-gallery.md)) | no | no |
 | `images.previewMaxSide` | `2048` | none (only the file, or the Configuration page) | Integer 512 to 4096 (pixels): the longest side of the preview made from every image. An image that is not larger has a preview of its own size and no zoom tiles. A change applies to the previews asked for from then on ([storage](storage.md#cache-and-renditions)) | no | no |

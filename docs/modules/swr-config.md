@@ -265,7 +265,9 @@ renumber or reuse. Each issue is `{ path, code, params, severity }`; `path` is `
 | `config.unknown_reference` | none | A reference names an entry that does not exist |
 | `config.not_power_of_two` | none | A number must be a power of two (profile overrides `blockSizeSamples` and `fftMaxSize`) |
 | `config.not_implemented` | none | The value names something this version does not have (a database server backend before tasks 235 and 236) |
-| `config.required` | `when` (`server_backend`) | The option must have a value in this combination (the host, name and user of a database server) |
+| `config.required` | `when` (`server_backend`, `exactly_one_criterion`) | The option must have a value in this combination (the host, name and user of a database server; exactly one criterion of a retention policy, with `allowed`) |
+| `config.retention_conflict` | `policy` | Two retention policies select the same files (area, satellite, product type) with the same action and the same kind of criterion; reported on the later one, naming the first |
+| `config.retention_enable_requires_preview` | none | A saved document creates a retention policy enabled or enables a disabled one; only the enable command, after the preview, does that |
 
 ## Errors
 
@@ -396,6 +398,26 @@ guard off; `Storage::min_free_bytes()` converts it (saturating). Read from the f
 sink factory gives it to the store when a reception starts ([app.md](app.md#product-output)). The data root of the
 layout is the existing `general.dataDir` (restart required; a change never moves files), not a second key. Additive;
 the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`, the schema sample of the API.
+
+**Retention options (task 171).** `storage.retentionPolicies` (`BTreeMap<String, RetentionPolicy>`, at most
+`MAX_RETENTION_POLICIES` = 32, default `{}`: **no policy, nothing is ever deleted**; descriptor kind `retentionPolicies`, a map
+kind, `restart_required: false`) and `storage.retentionIntervalMinutes` (`u64`, default 60, 5 to 10 080, unit `min`,
+`restart_required: false`). `src/schema/retention.rs`: `RetentionPolicy { name, enabled, action, area, satellite, product_type,
+criterion }`, written flat as `{ "name", "enabled", "action", "area", "satellite", "productType", <criterion> }` (absent
+`enabled` is `false`, absent `action` is `delete`, `satellite` and `productType` `null` when unset); `RetentionAction` has
+`delete` only (`compactLossless` and `reduce` are reserved for tasks 223 and 224 and refused with `config.not_implemented`);
+`RetentionArea` `products`, `derived`, `all`; `RetentionCriterion` exactly one of `maxAgeDays` (1 to 36 500), `maxTotalMib`
+(1 to 2^30) and `maxFiles` (1 to 10^9). Rules (`src/validation/retention.rs`): identifier keys, a name of 1 to 64 bytes
+without control characters, known area and action, a satellite selector that is an identifier and a product type selector
+that is a layout component (`is_product_type`), exactly one criterion (`config.required`, `when: exactly_one_criterion`),
+limits in range (zero and negative refused), unknown keys refused; cross-field: two contradictory policies
+(`RetentionPolicy::contradicts`: same action, area, selectors and kind of criterion) are refused with
+`config.retention_conflict`. `retention_enabling_issues(current, candidate)` is the rule that needs the document in force
+(a pure function, called by the save path of the configuration API): a new policy must be disabled and a disabled policy
+cannot be enabled by saving the document (`config.retention_enable_requires_preview`); the retention commands of the API
+enable it after the preview ([retention.md](../operations/retention.md)). A file edited by hand is the operator's explicit
+configuration and is accepted as it is. Additive; the schema version stays 1. Tests: unit tests of both files,
+`tests/validation.rs`, `tests/loader.rs`, the schema sample of the API.
 
 Rendition options of `images` (task 219), all `FieldKind::Integer`, read from the file only, `restart_required: false` (read each time a
 rendition is made or asked for, [swr-image.md](swr-image.md#renditions)): `images.previewMaxSide` (`u32`, default 2048, 512 to 4096, `px`),

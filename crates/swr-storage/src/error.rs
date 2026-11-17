@@ -31,6 +31,15 @@ pub const ERROR_CODES: &[&str] = &[
     "storage.database_password_unsafe",
     "storage.database_export_invalid",
     "storage.database_not_empty",
+    // The retention (task 171): requests refused (`retention::RetentionError`) and the state
+    // reason of a failed run.
+    "storage.retention_policy_unknown",
+    "storage.retention_policy_disabled",
+    "storage.retention_preview_outdated",
+    "storage.retention_busy",
+    "storage.retention_stopped",
+    "storage.retention_invalid_request",
+    "storage.retention_failed",
 ];
 
 /// Errors of the Storage Manager.
@@ -129,7 +138,21 @@ mod tests {
             assert!(ERROR_CODES.contains(&code));
             assert!(swr_core::is_valid_code("storage", code));
         }
-        assert_eq!(&ERROR_CODES[codes.len()..], crate::db::DB_ERROR_CODES);
+        let database = codes.len() + crate::db::DB_ERROR_CODES.len();
+        assert_eq!(
+            &ERROR_CODES[codes.len()..database],
+            crate::db::DB_ERROR_CODES
+        );
+        let retention = [
+            crate::retention::RetentionError::UnknownPolicy.code(),
+            crate::retention::RetentionError::PolicyDisabled.code(),
+            crate::retention::RetentionError::PreviewOutdated.code(),
+            crate::retention::RetentionError::Busy.code(),
+            crate::retention::RetentionError::Stopped.code(),
+            crate::retention::RetentionError::InvalidRequest.code(),
+            crate::retention::RETENTION_FAILED,
+        ];
+        assert_eq!(&ERROR_CODES[database..], retention);
         assert_eq!(
             StorageError::from(crate::db::DbError::Busy).code(),
             "storage.database_busy"

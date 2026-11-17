@@ -381,6 +381,59 @@
     },
     {
       "affectsReception": false,
+      "default": {},
+      "descriptionKey": "config.storage.retentionPolicies",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": null,
+          "kind": "identifier",
+          "maxLength": 64,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "storage.retentionPolicies",
+      "kind": {
+        "type": "retentionPolicies"
+      },
+      "maxItems": 32,
+      "maxLength": 64,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 60,
+      "descriptionKey": "config.storage.retentionIntervalMinutes",
+      "environment": null,
+      "items": null,
+      "key": "storage.retentionIntervalMinutes",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 10080,
+      "minimum": 5,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "min"
+    },
+    {
+      "affectsReception": false,
       "default": 256,
       "descriptionKey": "config.images.thumbnailSize",
       "environment": null,
