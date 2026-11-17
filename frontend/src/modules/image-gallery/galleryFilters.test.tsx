@@ -373,7 +373,7 @@ describe('the filter bar', () => {
   });
 
   it('collapses into a panel below 880 px, opened by a button that shows the number of active filters', async () => {
-    installMatchMedia(true);
+    installMatchMedia(true, 700);
     const h = harness(some);
     await open(h, '/image-gallery?channel=C13&status=complete');
     const button = screen.getByRole('button', { name: 'Filters (2)' });
@@ -388,6 +388,21 @@ describe('the filter bar', () => {
     setNarrow(false);
     expect(screen.queryByRole('button', { name: /^Filters/ })).not.toBeInTheDocument();
     expect(panel).not.toHaveAttribute('hidden');
+  });
+
+  it('opens the criteria in a modal dialog below 560 px, keeping the chips in sight (task 225)', async () => {
+    installMatchMedia(true, 360);
+    const h = harness(some);
+    await open(h, '/image-gallery?channel=C13&status=complete');
+    const button = screen.getByRole('button', { name: 'Filters (2)' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Channel' })).not.toBeInTheDocument();
+    fireEvent.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'Filters' });
+    expect(within(dialog).getByRole('group', { name: 'Channel' })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[1] as HTMLElement);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Active filters' })).toBeVisible();
   });
 
   it('says so when the values to filter by cannot be loaded, and the chosen filters still apply', async () => {

@@ -109,10 +109,11 @@ const layer = (): HTMLElement => {
   return found;
 };
 
-function pointer(target: HTMLElement, type: string, x: number, y: number, id = 1, kind = 'mouse') {
+function pointer(target: HTMLElement, type: string, x: number, y: number, id = 1, kind = 'mouse', time?: number) {
   const event = new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true });
   Object.defineProperty(event, 'pointerId', { value: id });
   Object.defineProperty(event, 'pointerType', { value: kind });
+  if (time !== undefined) Object.defineProperty(event, 'timeStamp', { value: time });
   act(() => {
     target.dispatchEvent(event);
   });
@@ -231,6 +232,88 @@ describe('zoom and pan with the mouse and touch', () => {
     });
     pointer(stage(), 'pointerup', 250, 300, 1, 'touch');
     pointer(stage(), 'pointerup', 550, 300, 2, 'touch');
+  });
+});
+
+/** One touch from `from` to `to` in `ms` milliseconds, starting at time `t0`. */
+function touch(from: [number, number], to: [number, number], ms: number, t0 = 1000) {
+  pointer(stage(), 'pointerdown', from[0], from[1], 1, 'touch', t0);
+  pointer(stage(), 'pointermove', to[0], to[1], 1, 'touch', t0 + ms / 2);
+  pointer(stage(), 'pointerup', to[0], to[1], 1, 'touch', t0 + ms);
+}
+
+describe('swipe and double tap (task 225)', () => {
+  const navigation = () => ({ previous: vi.fn(), next: vi.fn() });
+
+  it('goes to the next image on a swipe to the left and to the previous on a swipe to the right, at fit', async () => {
+    const nav = navigation();
+    await show(<Harness navigation={nav} />);
+    touch([500, 300], [380, 310], 200);
+    expect(nav.next).toHaveBeenCalledTimes(1);
+    expect(nav.previous).not.toHaveBeenCalled();
+    touch([300, 300], [420, 290], 200, 5000);
+    expect(nav.previous).toHaveBeenCalledTimes(1);
+    expect(nav.next).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a short, a slow, a vertical, a mouse and a two-finger movement', async () => {
+    const nav = navigation();
+    await show(<Harness navigation={nav} />);
+    touch([500, 300], [470, 300], 100);
+    touch([500, 300], [300, 300], 600, 3000);
+    touch([400, 100], [330, 400], 200, 6000);
+    pointer(stage(), 'pointerdown', 500, 300, 1, 'mouse', 9000);
+    pointer(stage(), 'pointermove', 300, 300, 1, 'mouse', 9100);
+    pointer(stage(), 'pointerup', 300, 300, 1, 'mouse', 9200);
+    pointer(stage(), 'pointerdown', 500, 300, 1, 'touch', 12000);
+    pointer(stage(), 'pointerdown', 600, 300, 2, 'touch', 12010);
+    pointer(stage(), 'pointermove', 300, 300, 1, 'touch', 12100);
+    pointer(stage(), 'pointerup', 300, 300, 1, 'touch', 12200);
+    pointer(stage(), 'pointerup', 600, 300, 2, 'touch', 12210);
+    expect(nav.next).not.toHaveBeenCalled();
+    expect(nav.previous).not.toHaveBeenCalled();
+  });
+
+  it('does not swipe to another image while zoomed in: the drag pans', async () => {
+    const nav = navigation();
+    const { user } = await show(<Harness navigation={nav} />);
+    await user.click(screen.getByRole('button', { name: 'Actual size (100 %)' }));
+    touch([500, 300], [380, 300], 200);
+    expect(nav.next).not.toHaveBeenCalled();
+    expect(percent()).toBe('100 %');
+  });
+
+  it('does nothing on a swipe toward an end of the listing', async () => {
+    const nav = { previous: null, next: vi.fn() };
+    await show(<Harness navigation={nav} />);
+    touch([300, 300], [420, 300], 200);
+    expect(nav.next).not.toHaveBeenCalled();
+  });
+
+  it('toggles between fit and 100 % centered on the tap with a double tap', async () => {
+    await show(<Harness />);
+    expect(percent()).toBe('20 %');
+    // A tap 200 px right of the centre (400, 300) in the area of 800 x 600.
+    touch([600, 300], [600, 300], 50, 1000);
+    touch([600, 300], [600, 300], 50, 1200);
+    await waitFor(() => {
+      expect(percent()).toBe('100 %');
+    });
+    // The tapped point (at 20 %: 200 / 0.2 = 1000 px right of the image centre) is now the centre.
+    expect(probe.current?.view.x).toBeCloseTo(-1000, 3);
+    touch([400, 300], [400, 300], 50, 3000);
+    touch([400, 300], [400, 300], 50, 3200);
+    await waitFor(() => {
+      expect(percent()).toBe('20 %');
+    });
+  });
+
+  it('does not take two slow or distant taps for a double tap', async () => {
+    await show(<Harness />);
+    touch([600, 300], [600, 300], 50, 1000);
+    touch([600, 300], [600, 300], 50, 2000);
+    touch([100, 100], [100, 100], 50, 2100);
+    expect(percent()).toBe('20 %');
   });
 });
 

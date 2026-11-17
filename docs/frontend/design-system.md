@@ -81,6 +81,19 @@ Mobile-first. Breakpoints: 1040 px (reduces margins and stat tile grids), 880 px
 drawer), 640 px and 560 px (one column). The page never scrolls horizontally; wide tables and
 charts scroll inside their own card.
 
+### Touch targets (task 225)
+
+On a touch screen (`pointer: coarse`) and on any window up to 560 px wide, a button, link button, icon
+button, switch, text field, filter option and the menu and dialog close buttons are at least
+`--touch-target` (44 px) high and wide. The rule is in `src/styles/components/touch.css`, loaded last;
+a desktop with a mouse and a wide window keeps the compact sizes. The only controls allowed to be smaller
+are links inside a sentence or a table cell (inline text) and visually hidden controls. Below 560 px the
+gallery keeps two thumbnail columns and its filters open in a dialog. The rule is checked on every route
+of the module registry, in both themes, by `e2e/mobile-layout.spec.ts` at 360 x 740 px with touch: no
+horizontal page scroll, targets of 44 px, no `axe-core` violation; a module added to the registry is
+audited with no change to the test. Where a new component needs a larger target on touch, add its class to
+`touch.css`.
+
 ## Accessibility (WCAG 2.1 AA)
 
 - Minimum contrast of 4.5:1 for text in both themes.

@@ -22,3 +22,6 @@ export function useMediaQuery(query: string): boolean {
 
 /** Width below which the menu is a drawer; matches the CSS breakpoint. */
 export const DRAWER_QUERY = '(max-width: 880px)';
+
+/** Width below which one-column screens use dialogs instead of inline panels (a phone); matches the CSS breakpoint. */
+export const PHONE_QUERY = '(max-width: 560px)';

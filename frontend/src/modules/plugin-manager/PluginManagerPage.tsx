@@ -87,7 +87,7 @@ export function PluginManagerPage({ api = applicationApi }: { readonly api?: Plu
                           type="button"
                           className="plugin-item"
                           aria-pressed={plugin.id === shownId}
-                          aria-label={t('plugins.open', { name: plugin.name ?? plugin.id })}
+                          title={t('plugins.open', { name: plugin.name ?? plugin.id })}
                           onClick={() => {
                             setOpenId(plugin.id);
                           }}

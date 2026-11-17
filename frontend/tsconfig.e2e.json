@@ -13,10 +13,11 @@
     "noUnusedParameters": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
     "composite": true,
     "emitDeclarationOnly": true,
     "outDir": "node_modules/.tmp/tsconfig-e2e"
   },
-  "include": ["e2e", "playwright.config.ts"]
+  "include": ["e2e", "scripts", "playwright.config.ts", "src/app/modules.ts", "src/i18n/catalog.ts", "src/i18n/language.ts", "src/i18n/locales/*.json"]
 }

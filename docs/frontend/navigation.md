@@ -57,6 +57,28 @@ the shell. Every module shows the `Not Implemented` screen until its task delive
 `inMenu`, decided by the tasks that deliver them). A module without a menu item names its parent in the route table
 (`PARENTS` of `app/routes.tsx`), so its breadcrumb goes back to the parent keeping the page of its list. Sign out uses the error color, in the footer.
 
+## Installable web app
+
+Task 225. The interface can be installed on the home screen of a phone or on a desktop, so it opens
+in its own window with the icon and name of the application.
+
+- **Manifest** `frontend/public/manifest.webmanifest`, linked from `index.html` (with `theme-color` and
+  `apple-touch-icon`): name `SatWebReceiver`, short name `SatWeb`, `start_url` and `scope` `/`, display
+  `standalone`, theme and background color of the dark theme (`--bg`), and the icons below. The server
+  answers it as `application/manifest+json` (test in `crates/swr-api/src/assets.rs`).
+- **Icons** `frontend/public/icons/`: `icon.svg` (a dish and signal glyph in the dark theme colors, no
+  text) and the PNGs `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon-180.png`,
+  rendered from the SVG by `npm run icons` (`frontend/scripts/render-icons.ts`, Playwright). The PNGs are
+  committed; run the script again only when the SVG changes. The glyph stays inside the central 80 % of
+  the square, so the same artwork is also the maskable icon.
+- **No service worker.** Nothing is cached for offline use: the screens show live station data, which
+  must never be shown stale. The installed application needs the server to be reachable, exactly like the
+  browser tab. Offline mode, push notifications and background sync are not provided.
+- **Where it installs.** Browsers offer installation only from a secure context: `https://` or
+  `http://localhost`. Over plain `http://` on a local network the interface works, but the browser only
+  offers a bookmark. How to reach the interface from another device is in
+  [../user-guide/getting-started.md](../user-guide/getting-started.md#use-on-a-phone).
+
 ## Progressive availability
 
 Each module appears as soon as it has a functional implementation. A module not yet implemented may

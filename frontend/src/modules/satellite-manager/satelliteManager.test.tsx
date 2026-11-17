@@ -81,7 +81,7 @@ describe('the Satellite Manager screen', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Satellite Manager' })).toBeInTheDocument();
     const list = screen.getByRole('list', { name: 'Satellite profiles' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
-    const first = within(list).getByRole('button', { name: 'Show details of Example Geostationary 1 (synthetic)' });
+    const first = within(list).getByRole('button', { name: /^Example Geostationary 1/ });
     expect(first).toHaveTextContent('Transmitting');
     expect(first).toHaveTextContent('Suggested');
     expect(first).toHaveTextContent('Synthetic example, not real data');
@@ -123,9 +123,9 @@ describe('the Satellite Manager screen', () => {
       },
     };
     await open(harness({ ...LIST, profiles: [other, silent] }));
-    fireEvent.click(screen.getByRole('button', { name: 'Show details of Silent One' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Silent One/ }));
     expect(screen.getByRole('heading', { name: 'Details of Silent One' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Show details of Silent One' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^Silent One/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('identifies an operator override next to the verified frequency', async () => {

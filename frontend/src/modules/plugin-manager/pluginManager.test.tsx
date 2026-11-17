@@ -86,7 +86,7 @@ describe('the Plugin Manager screen', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Plugin Manager' })).toBeInTheDocument();
     const list = screen.getByRole('list', { name: 'Registered plugins' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(3);
-    const alpha = within(list).getAllByRole('button', { name: 'Show details of Test plugin' })[0];
+    const alpha = within(list).getAllByRole('button', { name: /^Test plugin/ })[0];
     expect(alpha).toHaveTextContent('test-protocol');
     expect(alpha).toHaveTextContent('0.1.0');
     expect(alpha).toHaveTextContent('Available');

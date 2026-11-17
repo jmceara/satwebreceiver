@@ -375,4 +375,27 @@ mod tests {
             assert_eq!(entry.content_type, "text/html");
         }
     }
+
+    #[test]
+    fn the_embedded_web_app_manifest_has_its_media_type() {
+        // Installability (task 225): the browser reads the manifest only as `application/manifest+json`.
+        let embedded = EmbeddedAssets;
+        if embedded.get("index.html").is_none() {
+            return;
+        }
+        let manifest = embedded
+            .get("manifest.webmanifest")
+            .expect("the manifest is part of the interface");
+        assert_eq!(manifest.content_type, "application/manifest+json");
+        let response = serve(&embedded, &Method::GET, "/manifest.webmanifest");
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            header_of(&response, header::CONTENT_TYPE),
+            "application/manifest+json"
+        );
+        assert_eq!(header_of(&response, header::CACHE_CONTROL), "no-cache");
+        let icon = serve(&embedded, &Method::GET, "/icons/icon-192.png");
+        assert_eq!(icon.status(), StatusCode::OK);
+        assert_eq!(header_of(&icon, header::CONTENT_TYPE), "image/png");
+    }
 }

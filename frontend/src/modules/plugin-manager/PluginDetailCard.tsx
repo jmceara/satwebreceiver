@@ -65,7 +65,7 @@ function Parameters({ parameters }: { readonly parameters: readonly PluginParame
     return typeof parameter.default === 'number' ? formatNumber(parameter.default) : parameter.default;
   };
   return (
-    <div className="plugin-table-wrap">
+    <div className="plugin-table-wrap" tabIndex={0}>
       <table className="plugin-table">
         <thead>
           <tr>

@@ -239,7 +239,7 @@ export function ImageViewer({
       observer.disconnect();
     };
   }, [setArea]);
-  useViewGestures(stage, view, zoomable && content.status === 'ready');
+  useViewGestures(stage, view, zoomable && content.status === 'ready', navigation);
   const density = typeof window === 'undefined' || !(window.devicePixelRatio > 0) ? 1 : window.devicePixelRatio;
   const wantsTiles =
     view !== undefined &&

@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Touch targets (task 225): on a touch screen, and on any window narrower than 560 px, a control is at
+   least --touch-target (44 px) high and wide, so a finger can hit it. Desktop with a mouse is unchanged.
+   Loaded last so it wins over the component sizes; add a selector here when the audit of
+   e2e/mobile-layout.spec.ts finds a control that is too small. */
+@media (pointer: coarse), (max-width: 560px) {
+  .button, .section-nav-item, .menu-button, .modal-close, .chip-remove, .icon-button {
+    min-height: var(--touch-target); min-width: var(--touch-target);
+  }
+  .input { min-height: var(--touch-target); }
+  .filter-option, .switch { min-height: var(--touch-target); }
+  .icon-button { width: var(--touch-target); height: var(--touch-target); }
+  .menu-button { width: var(--touch-target); height: var(--touch-target); }
+  .section-nav-item { display: inline-flex; align-items: center; }
+}

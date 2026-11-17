@@ -97,7 +97,7 @@ export function ProfileDetail({ view, pipelineId, busy, onSelect }: ProfileDetai
           </Fact>
         </dl>
         <h3 className="satellite-subtitle">{t('satellites.transmissions')}</h3>
-        <div className="satellite-table-wrap">
+        <div className="satellite-table-wrap" tabIndex={0}>
           <table className="satellite-table">
             <thead>
               <tr>

@@ -47,6 +47,7 @@ No CSS framework, no component library, no CDN, no remote font, script or analyt
 | `npm run typecheck` | `tsc --build` | Strict type check without output |
 | `npm test` | `vitest run` | Unit and component tests |
 | `npm run e2e` | `playwright test` | End-to-end tests against the real binary (see [End-to-end tests](#end-to-end-tests)) |
+| `npm run icons` | `node scripts/render-icons.ts` | Renders the PNG icons of the installable web app from `public/icons/icon.svg` with Playwright (task 225); run on demand, the PNGs are committed |
 
 ## Design system
 
@@ -543,6 +544,30 @@ Task 023. `src/modules/dashboard/`; the route is the index route (`/`), delivere
 - **Loading and error**: `LoadingIndicator` while the first answer is pending, `ErrorBlock` with retry when it
   fails; the three blocks stay on the screen.
 - **Text**: group `dashboard` in both catalogs.
+
+## Touch and installable web app
+
+Task 225; rules in [../frontend/design-system.md](../frontend/design-system.md#touch-targets-task-225) and
+[../frontend/navigation.md](../frontend/navigation.md#installable-web-app).
+
+- **Viewer gestures** (`src/components/useViewGestures.ts`, the pointer handling of task 091; `ImageViewer`
+  passes its `navigation` prop to it). Touch and pen only: at "fit" a swipe (at least 60 px, under 500 ms,
+  at least twice as far horizontally as vertically, one finger) calls `navigation.next` (left) or
+  `navigation.previous` (right); a swipe at an end of the list does nothing, and never happens while
+  zoomed in (the drag pans). Two taps within 350 ms and 40 px (each under 300 ms and 12 px) toggle fit and
+  100 %; going to 100 % puts the tapped point at the center of the area. Pinch, drag and wheel are
+  unchanged. `touch-action: none` stays on the image surface only (`.viewer-stage-zoom`).
+- **Gallery filters** (`FilterBar`): below 880 px the criteria are in a panel opened by the **Filters**
+  button; up to 560 px (`PHONE_QUERY` in `src/layout/useMediaQuery.ts`) the same button opens them in a
+  `Modal`.
+- **Audit** `e2e/mobile-layout.spec.ts`: every route of `MODULES`, both themes, 360 x 740 with touch;
+  also the manifest, its icons and the page links, and the gallery and the viewer with synthetic products
+  (two columns, filters dialog, swipe, double tap). Component tests of the gestures are in
+  `src/components/imageViewerZoom.test.tsx`, of the dialog in `galleryFilters.test.tsx`
+  (`src/test/matchMedia.ts` can simulate a screen width).
+- **Fixes the audit required**: touch sizes in `touch.css`; the Satellite Manager and Plugin Manager list
+  buttons take their name from their visible content (the longer "Show details of" text is now the
+  `title`), and their scrollable detail tables are keyboard focusable (`tabindex="0"`).
 
 ## End-to-end tests
 

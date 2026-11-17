@@ -10,8 +10,9 @@ import { Chip } from '../../components/Chip';
 import { Field } from '../../components/Field';
 import { Icon } from '../../components/Icon';
 import { Input } from '../../components/Input';
+import { Modal } from '../../components/Modal';
 import { useI18n } from '../../i18n/useI18n';
-import { DRAWER_QUERY, useMediaQuery } from '../../layout/useMediaQuery';
+import { DRAWER_QUERY, PHONE_QUERY, useMediaQuery } from '../../layout/useMediaQuery';
 import type { FacetsState } from './useGallery';
 import {
   activeFilterCount,
@@ -173,17 +174,19 @@ function ActiveChips({ filters, onChange }: { readonly filters: GalleryFilters; 
  * region, product type, format and reception status (the values and counts come from the index), a
  * date range and a time-of-day range in UTC, the active filters as removable chips and "clear all".
  * Below 880 px the criteria are in a panel opened by a button that shows the number of active filters;
- * the chips stay visible.
+ * below 560 px (a phone, task 225) the same button opens them in a modal dialog instead. The chips stay
+ * visible.
  */
 export function FilterBar({ filters, facets, onChange }: FilterBarProps) {
   const { t, formatNumber } = useI18n();
   const narrow = useMediaQuery(DRAWER_QUERY);
+  const phone = useMediaQuery(PHONE_QUERY);
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const count = activeFilterCount(filters);
   const earliest = facets.status === 'ready' ? facets.facets.earliest?.slice(0, 10) : undefined;
   const latest = facets.status === 'ready' ? facets.facets.latest?.slice(0, 10) : undefined;
-  const collapsed = narrow && !open;
+  const collapsed = narrow && !open && !phone;
   const day = (key: 'from' | 'to') => (
     <Field label={t(key === 'from' ? 'gallery.filters.dateFrom' : 'gallery.filters.dateTo')}>
       {(control) => (
@@ -218,21 +221,7 @@ export function FilterBar({ filters, facets, onChange }: FilterBarProps) {
       )}
     </Field>
   );
-  return (
-    <section className="filter-bar" aria-label={t('gallery.filters.label')}>
-      {narrow && (
-        <Button
-          variant="secondary"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => {
-            setOpen((value) => !value);
-          }}
-        >
-          <Icon icon={SlidersHorizontal} />
-          {t('gallery.filters.show', { count: formatNumber(count) })}
-        </Button>
-      )}
+  const panel = (
       <div id={panelId} className="filter-panel" hidden={collapsed} aria-busy={facets.status === 'loading'}>
         {facets.status === 'error' && <p className="field-help">{t('gallery.filters.unavailable')}</p>}
         <div className="filter-groups">
@@ -259,6 +248,45 @@ export function FilterBar({ filters, facets, onChange }: FilterBarProps) {
           </div>
         </div>
       </div>
+  );
+  return (
+    <section className="filter-bar" aria-label={t('gallery.filters.label')}>
+      {narrow && (
+        <Button
+          variant="secondary"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => {
+            setOpen((value) => !value);
+          }}
+        >
+          <Icon icon={SlidersHorizontal} />
+          {t('gallery.filters.show', { count: formatNumber(count) })}
+        </Button>
+      )}
+      {phone ? (
+        <Modal
+          open={open}
+          title={t('gallery.filters.label')}
+          closeLabel={t('common.close')}
+          onClose={() => {
+            setOpen(false);
+          }}
+          footer={
+            <Button
+              onClick={() => {
+                setOpen(false);
+              }}
+            >
+              {t('common.close')}
+            </Button>
+          }
+        >
+          {panel}
+        </Modal>
+      ) : (
+        panel
+      )}
       <ActiveChips filters={filters} onChange={onChange} />
     </section>
   );

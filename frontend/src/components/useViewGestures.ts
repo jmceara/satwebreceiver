@@ -1,12 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 import type { ViewController } from './useViewTransform';
 import { wheelFactor } from './viewTransform';
 
 /** Pointer movement, in CSS pixels, below which a press is still a press and not a drag. */
 const DRAG_THRESHOLD = 2;
+/** A swipe: at least this far (CSS pixels), within this time (ms), and mostly horizontal (task 225). */
+export const SWIPE_DISTANCE = 60;
+export const SWIPE_TIME = 500;
+const SWIPE_RATIO = 2;
+/** A tap is a short press that did not move; two taps close in time and place are a double tap. */
+const TAP_TIME = 300;
+const TAP_SLOP = 12;
+const DOUBLE_TAP_TIME = 350;
+const DOUBLE_TAP_DISTANCE = 40;
+
+/** Previous and next image of a listing; `null` is "none". */
+export interface SwipeNavigation {
+  readonly previous: (() => void) | null;
+  readonly next: (() => void) | null;
+}
+
+interface Press {
+  readonly x: number;
+  readonly y: number;
+  readonly time: number;
+  /** A second pointer joined, so this is a pinch and neither a swipe nor a tap. */
+  multi: boolean;
+}
 
 interface Pending {
   factor: number;
@@ -28,10 +51,24 @@ function fromCentre(element: HTMLElement, clientX: number, clientY: number) {
  * pointer, a drag pans, two touches pinch and pan together. The movement is gathered and applied once
  * per display frame, so a fast pointer on a large image costs one transform per frame. The element
  * must have `touch-action: none` so the browser does not take the gestures for scrolling.
+ *
+ * Touch and pen only (task 225): with the whole image in view, a quick horizontal swipe goes to the
+ * previous or next image (`navigation`), and a double tap toggles between fit and 100 % centered on the
+ * tap. A swipe never happens while zoomed in (the drag pans) and a vertical swipe is ignored.
  */
-export function useViewGestures(stage: RefObject<HTMLElement | null>, view: ViewController | undefined, enabled: boolean): void {
+export function useViewGestures(
+  stage: RefObject<HTMLElement | null>,
+  view: ViewController | undefined,
+  enabled: boolean,
+  navigation?: SwipeNavigation,
+): void {
   const zoomBy = view?.zoomBy;
   const panBy = view?.panBy;
+  // The latest view and navigation, read by the handlers without registering them again at each change.
+  const latest = useRef({ view, navigation });
+  useEffect(() => {
+    latest.current = { view, navigation };
+  });
 
   useEffect(() => {
     const element = stage.current;
@@ -39,6 +76,8 @@ export function useViewGestures(stage: RefObject<HTMLElement | null>, view: View
     const pending: Pending = { factor: 1, x: 0, y: 0, dx: 0, dy: 0, frame: null };
     const pointers = new Map<number, { x: number; y: number }>();
     let dragged = false;
+    let press: Press | null = null;
+    let lastTap: { x: number; y: number; time: number } | null = null;
 
     const flush = () => {
       pending.frame = null;
@@ -78,6 +117,8 @@ export function useViewGestures(stage: RefObject<HTMLElement | null>, view: View
       if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea') !== null) return;
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       dragged = false;
+      if (pointers.size === 1) press = { x: event.clientX, y: event.clientY, time: event.timeStamp, multi: false };
+      else if (press !== null) press.multi = true;
       if (typeof element.setPointerCapture === 'function') {
         try {
           element.setPointerCapture(event.pointerId);
@@ -117,7 +158,51 @@ export function useViewGestures(stage: RefObject<HTMLElement | null>, view: View
       schedule();
     };
 
+    /** Swipe or double tap, from the press that has just ended (touch and pen only). */
+    const recognize = (event: PointerEvent, ended: Press) => {
+      const current = latest.current;
+      const dx = event.clientX - ended.x;
+      const dy = event.clientY - ended.y;
+      const elapsed = event.timeStamp - ended.time;
+      if (
+        Math.abs(dx) >= SWIPE_DISTANCE &&
+        Math.abs(dx) >= SWIPE_RATIO * Math.abs(dy) &&
+        elapsed < SWIPE_TIME &&
+        current.view?.atFit === true
+      ) {
+        lastTap = null;
+        const go = dx < 0 ? current.navigation?.next : current.navigation?.previous;
+        go?.();
+        return;
+      }
+      if (elapsed >= TAP_TIME || Math.hypot(dx, dy) > TAP_SLOP || current.view === undefined) return;
+      const previous = lastTap;
+      if (
+        previous !== null &&
+        event.timeStamp - previous.time < DOUBLE_TAP_TIME &&
+        Math.hypot(event.clientX - previous.x, event.clientY - previous.y) < DOUBLE_TAP_DISTANCE
+      ) {
+        lastTap = null;
+        const target = current.view;
+        if (!target.atFit) {
+          target.fit();
+          return;
+        }
+        // 100 % about the tap, then the tapped point to the centre of the area.
+        const point = fromCentre(element, event.clientX, event.clientY);
+        target.zoomBy(1 / target.view.scale, point);
+        target.panBy(-point.x, -point.y);
+        return;
+      }
+      lastTap = { x: event.clientX, y: event.clientY, time: event.timeStamp };
+    };
+
     const onUp = (event: PointerEvent) => {
+      const ended = press;
+      if (pointers.has(event.pointerId) && pointers.size === 1) press = null;
+      if (event.type === 'pointerup' && ended !== null && !ended.multi && event.pointerType !== 'mouse' && pointers.size === 1) {
+        recognize(event, ended);
+      }
       pointers.delete(event.pointerId);
       if (
         typeof element.releasePointerCapture === 'function' &&

@@ -186,7 +186,7 @@ export function SatelliteManagerPage({ api = applicationApi }: { readonly api?: 
                         type="button"
                         className="satellite-item"
                         aria-pressed={view.profile.id === shownId}
-                        aria-label={t('satellites.open', { name: view.profile.name })}
+                        title={t('satellites.open', { name: view.profile.name })}
                         onClick={() => {
                           setOpenId(view.profile.id);
                         }}

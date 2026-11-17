@@ -45,6 +45,31 @@ web interface comes with the configuration screen.
   button. Both choices are remembered by the browser.
 - The first page is the **Dashboard**: [dashboard.md](dashboard.md).
 
+## Use on a phone
+
+The whole interface works on a phone: the menu opens with the button at the top left, controls are large
+enough for a finger, and the image viewer answers to touch.
+
+- **Reach it.** The application accepts connections from the computer it runs on only (see above), so a
+  phone cannot open it until network access is available. There is no sign-in yet, so do not expose the
+  port outside a network you trust.
+- **Viewer gestures.** With the whole image in view, swipe left or right to go to the next or previous
+  image of the list; double-tap to zoom to 100 % on the spot you touched, and double-tap again to go
+  back; pinch with two fingers to zoom and drag to move a zoomed image. A vertical swipe scrolls the
+  page. The image animation (Image Animation) also answers to swipes.
+- **Gallery filters.** On a narrow phone the filters are behind the **Filters** button, which opens a
+  window; the chosen filters stay visible as chips.
+- **Install to the home screen.** The interface has a web app manifest and icons, so it can open in its
+  own window like an application. Browsers offer this only for `https://` or `http://localhost`; over a
+  plain `http://` address on a local network the page opens normally but can only be bookmarked.
+  - **Android, Chrome:** open the menu (three dots), choose **Install app** (or **Add to Home screen**),
+    and confirm.
+  - **iPhone or iPad, Safari:** tap **Share**, then **Add to Home Screen**, and confirm.
+  - **Desktop, Chrome or Edge:** use the install icon in the address bar, or the browser menu entry
+    **Install SatWebReceiver**.
+- **Online only.** The installed application shows live data and nothing is stored for offline use: it
+  needs the server to be reachable, like the browser tab.
+
 ## Stop the application
 
 Press `Ctrl+C` in the window where it runs. The application stops its parts in order and exits. The
