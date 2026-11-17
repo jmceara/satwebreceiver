@@ -964,6 +964,111 @@ fn the_counts_group_by_satellite_product_type_and_channel_with_the_latest_time()
     station.stop();
 }
 
+/// Indexes one product of a given media at `minute` after the base time.
+#[allow(clippy::too_many_arguments, reason = "a fixture row")]
+fn insert_product(
+    station: &Station,
+    name: &str,
+    satellite: &str,
+    channel: Option<&str>,
+    region: Option<&str>,
+    kind: &str,
+    media: Media,
+    minute: u64,
+) {
+    let time = UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60);
+    let reference = FileReference {
+        area: Area::Products,
+        path: format!("{satellite}/2023/11/14/{kind}/{name}.png"),
+        size: 1,
+        checksum: "00".repeat(32),
+        layout_version: 1,
+        satellite: Some(satellite.to_owned()),
+        plugin: "p".to_owned(),
+        product_type: kind.to_owned(),
+        product_time: time,
+        time_from_reception: false,
+        stored_at: time,
+        reception: None,
+        parent_id: None,
+    };
+    files::record_blocking(&station.database, &reference).unwrap();
+    let entry = IndexEntry {
+        id: reference.id(),
+        satellite: Some(satellite.to_owned()),
+        channel: channel.map(str::to_owned),
+        region: region.map(str::to_owned),
+        product_type: kind.to_owned(),
+        format: Some("png".to_owned()),
+        status: ReceptionStatus::Complete,
+        media,
+        product_time: time,
+        time_from_reception: false,
+        width: Some(64),
+        height: Some(32),
+        bit_depth: None,
+        reception: None,
+        indexed_at: time,
+    };
+    index::upsert_blocking(&station.database, &entry).unwrap();
+}
+
+#[test]
+fn the_latest_per_product_keeps_the_newest_image_of_each_kind_channel_and_region() {
+    let station = station();
+    let add = |name: &str, sat: &str, ch: Option<&str>, region: Option<&str>, kind: &str, media: Media, minute: u64| {
+        insert_product(&station, name, sat, ch, region, kind, media, minute);
+    };
+    add("old", "goes-19", Some("C13"), Some("Full Disk"), "image-abi", Media::Image, 0);
+    add("new", "goes-19", Some("C13"), Some("Full Disk"), "image-abi", Media::Image, 20);
+    add("meso", "goes-19", Some("C13"), Some("Mesoscale 1"), "image-abi", Media::Image, 5);
+    add("vis", "goes-19", Some("C02"), Some("Full Disk"), "image-abi", Media::Image, 3);
+    add("bare", "GOES-19", None, None, "image-other", Media::Image, 7);
+    add("text", "goes-19", Some("C13"), Some("Full Disk"), "text", Media::Other, 50);
+    add("foreign", "goes-18", Some("C13"), Some("Full Disk"), "image-abi", Media::Image, 60);
+    let rows = runtime()
+        .block_on(index::latest_per_product(&station.database, "Goes-19"))
+        .unwrap();
+    let found = rows
+        .iter()
+        .map(|e| {
+            (
+                e.product_type.clone(),
+                e.channel.clone(),
+                e.region.clone(),
+                e.product_time,
+            )
+        })
+        .collect::<Vec<_>>();
+    let at = |minute: u64| UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60);
+    let some = |s: &str| Some(s.to_owned());
+    assert_eq!(
+        found,
+        vec![
+            ("image-abi".to_owned(), some("C02"), some("Full Disk"), at(3)),
+            ("image-abi".to_owned(), some("C13"), some("Full Disk"), at(20)),
+            ("image-abi".to_owned(), some("C13"), some("Mesoscale 1"), at(5)),
+            ("image-other".to_owned(), None, None, at(7)),
+        ],
+        "newest per kind, channel and region; other media and other satellites left out"
+    );
+    station.stop();
+}
+
+#[test]
+fn the_latest_per_product_is_bounded_to_the_limit() {
+    let station = station();
+    for n in 0..(u64::from(index::MAX_LATEST_ROWS) + 15) {
+        let region = format!("R{n:03}");
+        insert_product(&station, &format!("p{n}"), "goes-19", Some("C13"), Some(&region), "image-abi", Media::Image, n);
+    }
+    let rows = runtime()
+        .block_on(index::latest_per_product(&station.database, "goes-19"))
+        .unwrap();
+    assert_eq!(rows.len(), index::MAX_LATEST_ROWS as usize);
+    station.stop();
+}
+
 #[test]
 fn the_facets_count_each_value_under_the_other_filters() {
     let station = station();

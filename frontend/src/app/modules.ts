@@ -9,6 +9,7 @@ import {
   Image,
   Images,
   LayoutDashboard,
+  LayoutGrid,
   type LucideIcon,
   Puzzle,
   Radio,
@@ -115,13 +116,15 @@ export const MODULES: readonly ModuleEntry[] = [
     ...entry('pipeline-manager', '/pipeline-manager', 'modules.pipelineManager', Workflow, 'processing', 3),
     state: 'available',
   },
+  // Delivered (task 220): the newest image of every product of a satellite, before the gallery.
+  { ...entry('latest-images', '/latest-images', 'modules.latestImages', LayoutGrid, 'images', 1), state: 'available' },
   // Delivered (task 089): the images the index lists, with their thumbnails; with none it says so.
-  { ...entry('image-gallery', '/image-gallery', 'modules.imageGallery', Images, 'images', 1), state: 'available' },
+  { ...entry('image-gallery', '/image-gallery', 'modules.imageGallery', Images, 'images', 2), state: 'available' },
   // Delivered (task 090): reached from the gallery, so it has no menu item of its own.
-  { ...entry('image-viewer', '/image-viewer', 'modules.imageViewer', Image, 'images', 2), state: 'available', inMenu: false },
+  { ...entry('image-viewer', '/image-viewer', 'modules.imageViewer', Image, 'images', 3), state: 'available', inMenu: false },
   // Delivered (task 218): what each channel and product kind is, with the counts of the index.
-  { ...entry('product-catalog', '/product-catalog', 'modules.productCatalog', BookOpen, 'images', 3), state: 'available' },
-  entry('image-enhancement', '/image-enhancement', 'modules.imageEnhancement', Sparkles, 'images', 4),
+  { ...entry('product-catalog', '/product-catalog', 'modules.productCatalog', BookOpen, 'images', 4), state: 'available' },
+  entry('image-enhancement', '/image-enhancement', 'modules.imageEnhancement', Sparkles, 'images', 5),
   entry('system-monitor', '/system-monitor', 'modules.systemMonitor', Activity, 'system', 1),
   entry('logs', '/logs', 'modules.logs', ScrollText, 'system', 2),
   // Delivered (task 034): the sections with no editable option say so inside the page.

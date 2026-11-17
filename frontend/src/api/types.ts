@@ -1039,6 +1039,26 @@ export interface ProductExports {
   readonly derived: readonly DerivedExport[];
 }
 
+/** One card of `GET /api/v1/products/latest`: the newest image of a product kind, channel and region (task 220). */
+export interface LatestProduct {
+  readonly id: string;
+  readonly satellite: string | null;
+  readonly productType: string;
+  readonly channel: string | null;
+  readonly region: string | null;
+  /** UTC time of the product, or of its reception when it carries none. */
+  readonly time: string;
+  readonly status: ProductStatus;
+  readonly width: number | null;
+  readonly height: number | null;
+}
+
+/** `GET /api/v1/products/latest?satellite=<id>`: at most 200 rows. */
+export interface LatestProducts {
+  readonly satellite: string;
+  readonly items: readonly LatestProduct[];
+}
+
 /** A notice of the `products.indexed` channel. */
 export interface ProductsChanged {
   readonly event: 'indexed' | 'updated' | 'removed' | 'reindexed';

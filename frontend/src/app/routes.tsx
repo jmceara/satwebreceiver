@@ -9,6 +9,7 @@ import { ModulePage } from './ModulePage';
 import { ConfigurationPage } from '../modules/configuration/ConfigurationPage';
 import { DashboardPage } from '../modules/dashboard/DashboardPage';
 import { ImageGalleryPage } from '../modules/image-gallery/ImageGalleryPage';
+import { LatestImagesPage } from '../modules/latest-images/LatestImagesPage';
 import { ImageViewerPage } from '../modules/image-viewer/ImageViewerPage';
 import { PipelineManagerPage } from '../modules/pipeline-manager/PipelineManagerPage';
 import { PluginManagerPage } from '../modules/plugin-manager/PluginManagerPage';
@@ -63,6 +64,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'satellite-manager': () => <SatelliteManagerPage />,
   'plugin-manager': () => <PluginManagerPage />,
   'pipeline-manager': () => <PipelineManagerPage />,
+  'latest-images': () => <LatestImagesPage />,
   'image-gallery': () => <ImageGalleryPage />,
   'image-viewer': () => <ImageViewerPage />,
   'product-catalog': () => <ProductCatalogPage />,

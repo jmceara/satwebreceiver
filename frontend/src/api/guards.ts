@@ -4,6 +4,8 @@ import type {
   CatalogChannel,
   CatalogKind,
   LocalizedText,
+  LatestProduct,
+  LatestProducts,
   ProductCatalog,
   ProductItem,
   HistoryEntry,
@@ -751,6 +753,31 @@ function isCatalogChannel(value: unknown): value is CatalogChannel {
     isTextList(value['transmissions']) &&
     isText(value['source']) &&
     isText(value['verifiedOn'])
+  );
+}
+
+function isLatestProduct(value: unknown): value is LatestProduct {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isTextOrNull(value['satellite']) &&
+    isText(value['productType']) &&
+    isTextOrNull(value['channel']) &&
+    isTextOrNull(value['region']) &&
+    isText(value['time']) &&
+    isProductStatusName(value['status']) &&
+    isCountOrNull(value['width']) &&
+    isCountOrNull(value['height'])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/products/latest`. */
+export function isLatestProducts(value: unknown): value is LatestProducts {
+  return (
+    isObject(value) &&
+    isText(value['satellite']) &&
+    Array.isArray(value['items']) &&
+    value['items'].every(isLatestProduct)
   );
 }
 

@@ -1081,6 +1081,53 @@ async fn the_catalog_describes_what_it_knows_counts_what_the_index_holds_and_lis
 }
 
 #[tokio::test]
+async fn the_latest_resource_gives_the_newest_image_per_product_and_validates_the_satellite() {
+    use swr_satellite::{Catalog, SatelliteManager};
+    let station = station();
+    station.offer(image("a.png", 0, "goes-19", "13", "Full Disk", "complete"));
+    station.offer(image("b.png", 20, "goes-19", "13", "Full Disk", "incomplete"));
+    station.offer(image("c.png", 5, "goes-19", "2", "Full Disk", "complete"));
+    station.offer(image("d.png", 60, "goes-18", "13", "Full Disk", "complete"));
+    wait("indexed", || station.index.status().indexed == 4);
+    let app = router(
+        context()
+            .with_images(station.index.clone(), station.database.clone())
+            .with_satellites(Arc::new(SatelliteManager::new(Catalog::builtin()))),
+    );
+    let (status, body) = get(&app, "/api/v1/products/latest?satellite=goes-19").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["satellite"], "goes-19");
+    let items = body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "one card per channel, the other satellite left out");
+    let c13 = items.iter().find(|i| i["channel"] == "13").unwrap();
+    assert_eq!(c13["time"], "2023-11-14T22:33:20.000Z");
+    assert_eq!(c13["status"], "incomplete");
+    assert_eq!((c13["width"].as_u64(), c13["height"].as_u64()), (Some(10), Some(20)));
+    assert_eq!(c13["productType"], "image-abi");
+    assert!(c13["id"].as_str().is_some_and(|id| id.len() == 32));
+    assert!(c13.get("path").is_none());
+    // Missing, unknown, malformed and extra parameters use the standard error format.
+    for (path, expected, code) in [
+        ("/api/v1/products/latest", StatusCode::BAD_REQUEST, "image.invalid_query"),
+        ("/api/v1/products/latest?satellite=", StatusCode::BAD_REQUEST, "image.invalid_query"),
+        ("/api/v1/products/latest?satellite=nope-1", StatusCode::NOT_FOUND, "satellite.unknown_profile"),
+        ("/api/v1/products/latest?satellite=goes-19&limit=1", StatusCode::BAD_REQUEST, "image.invalid_query"),
+        ("/api/v1/products/latest?satellite=goes-19&satellite=goes-18", StatusCode::BAD_REQUEST, "image.invalid_query"),
+    ] {
+        let (status, body) = get(&app, path).await;
+        assert_eq!(status, expected, "{path}");
+        assert_eq!(body["error"]["code"], code, "{path}");
+    }
+    // Without the satellite manager the resource is not implemented.
+    let bare = router(context().with_images(station.index.clone(), station.database.clone()));
+    assert_eq!(
+        get(&bare, "/api/v1/products/latest?satellite=goes-19").await.0,
+        StatusCode::NOT_IMPLEMENTED
+    );
+    station.stop();
+}
+
+#[tokio::test]
 async fn the_metadata_has_its_sections_the_headers_as_text_and_no_absolute_path() {
     let station = station();
     let mut product = image("m.png", 0, "goes-19", "C13", "Full Disk", "complete");

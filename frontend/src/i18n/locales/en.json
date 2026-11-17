@@ -49,6 +49,7 @@
     "satelliteManager": "Satellite Manager",
     "pluginManager": "Plugin Manager",
     "pipelineManager": "Pipeline Manager",
+    "latestImages": "Latest Images",
     "imageGallery": "Image Gallery",
     "imageViewer": "Image Viewer",
     "productCatalog": "Product Catalog",
@@ -1653,5 +1654,23 @@
       "source": "Source",
       "verified": "Verified on"
     }
+  },
+  "latestImages": {
+    "intro": "The newest image of every product the station receives for one satellite, updated as images arrive. A product is marked stale when its latest image is older than twice its nominal repeat time.",
+    "satellite": "Satellite",
+    "unknownKind": "Product type {id}",
+    "noSatellitesTitle": "No satellites",
+    "noSatellitesText": "The station has no satellite profile loaded, so there are no images to show.",
+    "emptyTitle": "No images yet",
+    "emptyText": "No image of this satellite has been received and indexed yet. Cards appear here as images arrive.",
+    "stale": "Stale",
+    "staleHint": "Older than twice the nominal repeat time of {minutes} min.",
+    "channel": "Channel {channel}",
+    "noPreview": "The preview is not available.",
+    "open": "Open {name} in the viewer",
+    "age": "Age",
+    "justNow": "just now",
+    "live": "Updated live as images arrive.",
+    "unknown": "unknown"
   }
 }

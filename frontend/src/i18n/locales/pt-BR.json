@@ -49,6 +49,7 @@
     "satelliteManager": "Satellite Manager",
     "pluginManager": "Plugin Manager",
     "pipelineManager": "Pipeline Manager",
+    "latestImages": "Latest Images",
     "imageGallery": "Image Gallery",
     "imageViewer": "Image Viewer",
     "productCatalog": "Product Catalog",
@@ -1653,5 +1654,23 @@
       "source": "Fonte",
       "verified": "Verificado em"
     }
+  },
+  "latestImages": {
+    "intro": "A imagem mais recente de cada produto que a estação recebe de um satélite, atualizada à medida que as imagens chegam. Um produto é marcado como atrasado quando sua imagem mais recente é mais antiga que o dobro do seu tempo nominal de repetição.",
+    "satellite": "Satélite",
+    "unknownKind": "Tipo de produto {id}",
+    "noSatellitesTitle": "Nenhum satélite",
+    "noSatellitesText": "A estação não tem perfil de satélite carregado, então não há imagens para mostrar.",
+    "emptyTitle": "Nenhuma imagem ainda",
+    "emptyText": "Nenhuma imagem deste satélite foi recebida e indexada ainda. Os cartões aparecem aqui conforme as imagens chegam.",
+    "stale": "Atrasada",
+    "staleHint": "Mais antiga que o dobro do tempo nominal de repetição de {minutes} min.",
+    "channel": "Canal {channel}",
+    "noPreview": "A prévia não está disponível.",
+    "open": "Abrir {name} no visualizador",
+    "age": "Idade",
+    "justNow": "agora mesmo",
+    "live": "Atualizada ao vivo conforme as imagens chegam.",
+    "unknown": "desconhecido"
   }
 }

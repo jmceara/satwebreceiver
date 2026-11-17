@@ -363,6 +363,15 @@ satellite, product type and channel, the number of indexed products and the late
 (at most 5 000 rows, in a fixed order). The REST layer joins it to the catalog; a value present in the index and absent from every catalog is
 returned `described: false` with its raw id. A catalog is never required: without one the screens show what the index holds.
 
+### Latest per product (task 220)
+
+`swr_storage::index::latest_per_product(&Database, satellite)` returns, for one satellite (compared without regard to case), the newest
+indexed row with `media = image` of each `(product_type, channel, region)` (an unknown channel or region is one value of its own), chosen
+by `ROW_NUMBER() OVER (PARTITION BY product_type, channel, region ORDER BY product_time DESC, id DESC) = 1`, in the order of those
+three columns and at most `MAX_LATEST_ROWS` (200). Products of other satellites and non-image products are never returned. It is served
+by `GET /api/v1/products/latest` ([swr-api.md](swr-api.md#products)); the Latest Images page compares the age of each row with
+`nominalRepeatMinutes` of the product kind (the catalog above) to flag a stale product.
+
 ## Errors
 
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes

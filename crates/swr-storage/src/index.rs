@@ -986,6 +986,47 @@ pub async fn counts(database: &Database) -> Result<Vec<ProductCount>, DbError> {
         .await
 }
 
+/// Most rows [`latest_per_product`] returns.
+pub const MAX_LATEST_ROWS: u32 = 200;
+
+/// The newest indexed image of every product of one satellite: one row per product type, channel
+/// and region (task 220), newest time first among equals by identifier, at most
+/// [`MAX_LATEST_ROWS`]. The satellite is compared without regard to case; an unknown channel or
+/// region is one value of its own.
+///
+/// # Errors
+///
+/// The database error.
+pub async fn latest_per_product(
+    database: &Database,
+    satellite: &str,
+) -> Result<Vec<IndexEntry>, DbError> {
+    let satellite = satellite.to_ascii_lowercase();
+    database
+        .read(move |session| {
+            let rows = query(
+                session,
+                &format!(
+                    "SELECT n.id, n.satellite, n.channel, n.region, n.product_type, n.format,                      n.reception_status, n.media, n.product_time, n.time_from_reception, n.width,                      n.height, n.bit_depth, n.reception, n.indexed_at FROM (                     SELECT i.*, ROW_NUMBER() OVER (PARTITION BY i.product_type, i.channel, i.region                      ORDER BY i.product_time DESC, i.id DESC) AS rn FROM product_index i                      WHERE lower(i.satellite) = ? AND i.media = ?) n WHERE n.rn = 1                      ORDER BY n.product_type, n.channel, n.region{PAGE}"
+                ),
+                &{
+                    let mut params = vec![
+                        DbValue::text(satellite),
+                        DbValue::text(Media::Image.name()),
+                    ];
+                    params.extend(page_params(MAX_LATEST_ROWS, 0));
+                    params
+                },
+            )?;
+            Ok(rows
+                .rows
+                .iter()
+                .filter_map(|row| IndexEntry::from_row(row))
+                .collect())
+        })
+        .await
+}
+
 /// A group of a grouped listing and how many products it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Group {

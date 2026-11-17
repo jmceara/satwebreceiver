@@ -444,6 +444,19 @@ Spectrum chart and waterfall (delivered, above), signal meter, image viewer with
 pointing indicator. They are designed in the corresponding batches, with tokens only, and recorded
 on this page.
 
+## Latest Images components (task 220)
+
+`modules/latest-images/`. `LatestImagesPage` is the page: a satellite `Select`, then one `section` per product kind (heading from the
+catalog, kinds the catalog does not describe by their raw type) holding a `latest-grid` (`repeat(auto-fill, minmax(14rem, 1fr))`, two
+columns up to 560 px, no horizontal scroll at 360 px). `LatestImageCard` is a `Card` that is one link to the viewer
+(`/image-viewer?product=<id>`): the preview in a box whose `aspect-ratio` and `width`/`height` attributes come from the row (so nothing
+moves when the image loads), the channel and its short name, the region, the UTC time in mono with the zone, the relative age
+(`Intl.RelativeTimeFormat` of the language), a status `Badge` and an attention `Badge` *Stale* when the age is over twice the nominal repeat time.
+A preview that is not ready shows the neutral placeholder of the gallery and is asked for once more after 10 s. `useLatestImages` loads
+the list and applies the `products.indexed` notices (reading the one product named, replacing the card of its kind, channel and region only
+by a newer image; at most 200 cards); `useNow` is the one timer of the page (30 s, paused while the tab is hidden). Reuses `Card`, `Badge`,
+`Select`, `EmptyState`, `LoadingIndicator` and `ErrorBlock`. Styles: `styles/components/latest-images.css`.
+
 ## Export menu (task 095)
 
 - **`ExportMenu`** (`components/ExportMenu.tsx`, classes `export-*` in `viewer.css`): a secondary small button (*Download*, `aria-expanded`,

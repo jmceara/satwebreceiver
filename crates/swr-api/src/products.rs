@@ -37,6 +37,8 @@ use crate::ws::PRODUCTS_CHANNEL;
 
 /// Path of the facets of the product list (task 092).
 pub const PRODUCTS_FACETS_PATH: &str = "/api/v1/products/facets";
+/// Path of the newest image of every product of one satellite (task 220).
+pub const PRODUCTS_LATEST_PATH: &str = "/api/v1/products/latest";
 /// Path of the product list.
 pub const PRODUCTS_PATH: &str = "/api/v1/products";
 /// Path of one product, with its identifier.
@@ -636,6 +638,104 @@ pub(crate) async fn list(
             limit: query.limit,
             next_cursor: (next < page.total && !page.items.is_empty()).then(|| format!("o{next}")),
             groups,
+        },
+    ))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LatestBody {
+    id: String,
+    satellite: Option<String>,
+    product_type: String,
+    channel: Option<String>,
+    region: Option<String>,
+    /// UTC.
+    time: String,
+    status: &'static str,
+    width: Option<u32>,
+    height: Option<u32>,
+}
+
+#[derive(Debug, Serialize)]
+struct LatestListBody {
+    satellite: String,
+    items: Vec<LatestBody>,
+}
+
+/// `GET /api/v1/products/latest?satellite=<id>`: the newest indexed image of every product kind,
+/// channel and region of one satellite, at most 200. `satellite` is required and must be a loaded
+/// profile of the Satellite Manager (`400 image.invalid_query` when missing, `404
+/// satellite.unknown_profile` when unknown); no other parameter is accepted.
+pub(crate) async fn latest(
+    State(context): State<ApiContext>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, ApiFailure> {
+    let services = services(&context)?;
+    let satellites = context
+        .satellites()
+        .ok_or_else(|| ApiFailure::api(ApiError::NotImplemented))?;
+    let mut wanted: Option<String> = None;
+    let mut problems: Vec<(&str, &'static str, &str)> = Vec::new();
+    for (name, value) in parameters(raw.as_deref())? {
+        match name.as_str() {
+            "satellite" if wanted.is_some() => problems.push((
+                "satellite",
+                "image.repeated_parameter",
+                "Name one satellite.",
+            )),
+            "satellite" => match text(&value) {
+                Some(id) => wanted = Some(id),
+                None => problems.push((
+                    "satellite",
+                    "image.invalid_filter",
+                    "A satellite is plain text of 1 to 128 bytes.",
+                )),
+            },
+            _ => problems.push((
+                "query",
+                "image.unknown_parameter",
+                "A parameter of the query is not known.",
+            )),
+        }
+    }
+    if wanted.is_none() && problems.is_empty() {
+        problems.push(("satellite", "image.invalid_filter", "The satellite is required."));
+    }
+    if !problems.is_empty() {
+        return Err(invalid(problems));
+    }
+    let wanted = wanted.unwrap_or_default();
+    let profile = satellites
+        .catalog()
+        .get(&wanted)
+        .ok_or_else(|| {
+            ApiFailure::from(swr_core::Error::from(swr_satellite::SatelliteError::UnknownProfile))
+        })?
+        .id
+        .clone();
+    let rows = index::latest_per_product(&services.database, &profile)
+        .await
+        .map_err(database_failure)?;
+    let items = rows
+        .into_iter()
+        .map(|e| LatestBody {
+            id: e.id,
+            satellite: e.satellite,
+            product_type: e.product_type,
+            channel: e.channel,
+            region: e.region,
+            time: format_time(e.product_time),
+            status: e.status.name(),
+            width: e.width,
+            height: e.height,
+        })
+        .collect();
+    Ok(json_response(
+        StatusCode::OK,
+        &LatestListBody {
+            satellite: profile,
+            items,
         },
     ))
 }

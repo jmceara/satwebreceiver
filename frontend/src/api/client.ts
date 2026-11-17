@@ -21,6 +21,7 @@ import {
   isPlatformReport,
   isPluginDetail,
   isPluginList,
+  isLatestProducts,
   isProductCatalog,
   isProductDetail,
   isProductHistory,
@@ -66,6 +67,7 @@ import type {
   ProductCoverage,
   ProductExports,
   ProductMetadata,
+  LatestProducts,
   ProductCatalog,
   ProductFacets,
   ProductFilters,
@@ -197,6 +199,14 @@ export interface ApiClient {
    * number of indexed products and the latest product time (task 218).
    */
   getCatalog: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<ProductCatalog>;
+  /**
+   * `GET /api/v1/products/latest?satellite=<id>`: the newest image of every product kind, channel and
+   * region of one satellite (task 220); `satellite.unknown_profile` (404) for an unknown satellite.
+   */
+  getLatestProducts: (
+    satellite: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<LatestProducts>;
   /** `GET /api/v1/products/{id}`: one product, or `image.product_not_found` (404). */
   getProduct: (
     id: string,
@@ -431,6 +441,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return request(`/api/v1/products/facets${query === '' ? '' : `?${query}`}`, isProductFacets, requestOptions);
     },
     getCatalog: (requestOptions) => request('/api/v1/catalog', isProductCatalog, requestOptions),
+    getLatestProducts: (satellite, requestOptions) =>
+      request(
+        `/api/v1/products/latest?satellite=${encodeURIComponent(satellite)}`,
+        isLatestProducts,
+        requestOptions,
+      ),
     getProduct: (id, requestOptions) =>
       request(`/api/v1/products/${encodeURIComponent(id)}`, isProductDetail, requestOptions),
     getProductNeighbors: (id, listing, requestOptions) => {
