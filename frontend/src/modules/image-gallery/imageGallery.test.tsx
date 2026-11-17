@@ -8,7 +8,7 @@ import { ApiClientError } from '../../api/errors';
 import { isProductList, isProductsChanged } from '../../api/guards';
 import type { SocketClient } from '../../api/socket';
 import { PRODUCTS_CHANNEL, type ProductFacets, type ProductItem, type ProductList, type ProductsChanged } from '../../api/types';
-import { THUMBNAIL_RETRIES, THUMBNAIL_RETRY_DELAY_MS, thumbnailUrl } from '../../components/ThumbnailCard';
+import { THUMBNAIL_RETRIES, THUMBNAIL_RETRY_DELAY_MS, contentUrl, thumbnailUrl } from '../../components/ThumbnailCard';
 import { pagerItems } from '../../components/Pager';
 import { CATALOGS } from '../../i18n/catalog';
 import { fakeSocketClient, TestProviders } from '../../test/providers';
@@ -340,6 +340,12 @@ describe('a thumbnail that is not ready', () => {
       });
       expect(document.querySelector('.thumb-image') as HTMLElement).toHaveAttribute('src', `${thumbnailUrl(id)}?retry=${String(attempt)}`);
     }
+    // The thumbnail never came: the image itself is tried once before the placeholder stays.
+    fireEvent.error(document.querySelector('.thumb-image') as HTMLElement);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(document.querySelector('.thumb-image') as HTMLElement).toHaveAttribute('src', contentUrl(id));
     fireEvent.error(document.querySelector('.thumb-image') as HTMLElement);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10);

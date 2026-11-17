@@ -21,6 +21,15 @@ export function thumbnailUrl(id: string): string {
   return `/api/v1/products/${encodeURIComponent(id)}/thumbnail`;
 }
 
+/**
+ * Address of the image of a product as the browser can show it: the stored GIF, JPEG or PNG
+ * as it is, or the display rendition. It stands in for a thumbnail the server will never make
+ * (a graphic that is not a grayscale PNG).
+ */
+export function contentUrl(id: string): string {
+  return `/api/v1/products/${encodeURIComponent(id)}/image`;
+}
+
 const STATUS_TONE: Readonly<Record<ProductStatus, Tone | undefined>> = {
   complete: 'success',
   incomplete: 'attention',
@@ -52,8 +61,12 @@ export function ThumbnailImage({ product }: { readonly product: ProductItem }) {
     };
   }, [waiting]);
 
+  // After the thumbnail has not come, the image itself is tried once; the browser scales it down.
+  const [original, setOriginal] = useState(false);
+
   const retry = () => {
-    if (attempt >= THUMBNAIL_RETRIES) setFailed(true);
+    if (original) setFailed(true);
+    else if (attempt >= THUMBNAIL_RETRIES) setOriginal(true);
     else setWaiting(true);
   };
 
@@ -67,9 +80,10 @@ export function ThumbnailImage({ product }: { readonly product: ProductItem }) {
         </div>
       ) : (
         <img
-          key={attempt}
+          key={original ? 'original' : attempt}
           className="thumb-image"
-          src={attempt === 0 ? thumbnailUrl(product.id) : `${thumbnailUrl(product.id)}?retry=${String(attempt)}`}
+          data-source={original ? 'original' : 'thumbnail'}
+          src={original ? contentUrl(product.id) : attempt === 0 ? thumbnailUrl(product.id) : `${thumbnailUrl(product.id)}?retry=${String(attempt)}`}
           // The text of the card next to it says what the image is: an empty alternative avoids
           // reading it twice (the name of the link is its visible text).
           alt=""
