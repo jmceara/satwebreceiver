@@ -9,7 +9,6 @@
 //! backend that implements the store contract.
 
 use std::fmt::Write as _;
-use std::io::Read as _;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -151,11 +150,19 @@ pub fn checksum_of(bytes: &[u8]) -> String {
 ///
 /// The error of opening or reading the file.
 pub fn checksum_of_file(path: &Path) -> std::io::Result<String> {
-    let mut file = std::fs::File::open(path)?;
+    checksum_of_reader(&mut std::fs::File::open(path)?)
+}
+
+/// The checksum of everything `reader` yields, read in blocks.
+///
+/// # Errors
+///
+/// The error of reading.
+pub fn checksum_of_reader(reader: &mut impl std::io::Read) -> std::io::Result<String> {
     let mut hasher = Sha256::new();
     let mut block = vec![0_u8; 64 * 1024];
     loop {
-        let read = file.read(&mut block)?;
+        let read = reader.read(&mut block)?;
         if read == 0 {
             return Ok(hex(&hasher.finalize()));
         }

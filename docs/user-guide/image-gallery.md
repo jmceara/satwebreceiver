@@ -72,6 +72,11 @@ under your pointer: choose **Show newest** to load it again. The notice is shown
 Choosing a card opens the [Image Viewer](image-viewer.md) with that image. **Previous** and **next** image there follow
 the gallery as you filtered, sorted and grouped it, and *Back to the gallery* returns to the same view.
 
+## Downloading from a card
+
+Each card has a **Download** button under its details. It opens the same panel as the viewer ([Downloading](image-viewer.md#downloading)): **Download
+original**, the checksum, and the derived versions, each labelled as derived. The card itself stays one link to the viewer.
+
 ## Where the previews are kept
 
 Previews are stored in the `cache` folder of the data directory and can be deleted at any time: they are made

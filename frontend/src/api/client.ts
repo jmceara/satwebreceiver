@@ -25,6 +25,7 @@ import {
   isProductDetail,
   isProductHistory,
   isProductCoverage,
+  isProductExports,
   isProductMetadata,
   isProductFacets,
   isProductList,
@@ -63,6 +64,7 @@ import type {
   ProductDetail,
   ProductHistory,
   ProductCoverage,
+  ProductExports,
   ProductMetadata,
   ProductCatalog,
   ProductFacets,
@@ -220,6 +222,11 @@ export interface ApiClient {
     id: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<ProductCoverage>;
+  /** `GET /api/v1/products/{id}/exports`: the original and the derived versions that can be downloaded (task 095). */
+  getProductExports: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ProductExports>;
   /** `GET /api/v1/products/{id}/history`: a page of what happened to a product, newest first (task 093). */
   getProductHistory: (
     id: string,
@@ -438,6 +445,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request(`/api/v1/products/${encodeURIComponent(id)}/metadata`, isProductMetadata, requestOptions),
     getProductCoverage: (id, requestOptions) =>
       request(`/api/v1/products/${encodeURIComponent(id)}/coverage`, isProductCoverage, requestOptions),
+    getProductExports: (id, requestOptions) =>
+      request(`/api/v1/products/${encodeURIComponent(id)}/exports`, isProductExports, requestOptions),
     getProductHistory: (id, page, requestOptions) => {
       const params = new URLSearchParams();
       if (page?.limit !== undefined) params.set('limit', String(page.limit));

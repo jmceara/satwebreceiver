@@ -76,6 +76,8 @@ function Skeleton() {
 export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly services?: GalleryServices }) {
   const { t, formatNumber, language } = useI18n();
   const describe = useChannelLookup(services.api);
+  const getExports = services.api.getProductExports;
+  const exportApi = useMemo(() => (getExports === undefined ? undefined : { getProductExports: getExports }), [getExports]);
   // The short name of a channel from the product catalog; none while it loads or when it does not describe it.
   const channelName = (product: ProductItem): string | null => {
     const channel = describe(product.satellite, product.channel);
@@ -227,13 +229,13 @@ export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly
                   {list.groups === undefined ? (
                     <ul className="thumb-grid" aria-label={t('gallery.listLabel')} aria-busy={gallery.refreshing}>
                       {list.items.map((product) => (
-                        <ThumbnailCard key={product.id} product={product} to={link(product)} channelName={channelName(product)} />
+                        <ThumbnailCard key={product.id} product={product} to={link(product)} channelName={channelName(product)} exportApi={exportApi} />
                       ))}
                     </ul>
                   ) : (
                     <>
                       {list.groups.truncated && <p className="field-help">{t('gallery.group.more')}</p>}
-                      <GroupedGrid items={list.items} groups={list.groups} link={link} busy={gallery.refreshing} channelName={channelName} />
+                      <GroupedGrid items={list.items} groups={list.groups} link={link} busy={gallery.refreshing} channelName={channelName} exportApi={exportApi} />
                     </>
                   )}
                   <Pager page={Math.min(page, pageCount)} pageCount={pageCount} onPage={go} />

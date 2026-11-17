@@ -300,6 +300,15 @@ file then renamed), never in the JSON, a log, an API answer or a backup. `read_p
 (`storage.database_password_missing`) or, on Linux, one readable by group or others
 (`storage.database_password_unsafe`); the value is a `Sensitive<String>`.
 
+### Reading a stored file
+
+Task 095, `src/read.rs`: the read contract the export uses. `StoredFile::open(directory, relative)` opens a file **read-only** from the directory of
+its area by the relative path of its reference; a path that is not plain (empty, absolute, a drive, a backslash, a NUL, or with an empty, `.` or `..`
+part) and a directory are `ReadError::Invalid` before anything is opened, a missing file `ReadError::Missing`. `window(start, length)` reads a byte
+range in chunks of at most `CHUNK_BYTES` (64 KiB), one buffer at a time; a file that shrank after it was opened is an I/O error, never a short answer
+taken for a whole one. `checksum()` hashes the file in blocks. Nothing here writes, renames or removes: reading never changes a stored file. The
+callers are on threads that may block; the module takes no lock of the store, so a read never delays a product write.
+
 ## Planned
 
 PostgreSQL and MariaDB backends (tasks 235, 236; each adds its script of migration 2 and runs the repository tests of
@@ -353,3 +362,6 @@ refused without any file; the default configuration opening SQLite; a fake unrea
 bounded back-off, never replaced by SQLite, never slowing a reception loop, connecting when it comes up and
 reconnecting after a loss, with no password in any event, state or error; migration sets (a registered second
 backend without its script fails); value, error, export encoding and password file units.
+
+Task 095: `src/read.rs` unit tests (only plain relative paths are opened; a window reads exactly its octets in chunks of at most 64 KiB; a missing file, a
+directory and a hostile path are refused; a file that shrinks is an error; checksum and head do not depend on the read position).

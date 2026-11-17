@@ -364,7 +364,11 @@ impl ApiContext {
         database: swr_storage::db::Database,
     ) -> Self {
         self.rebuild(|inner| {
-            inner.images = Some(crate::products::ImageServices { index, database });
+            inner.images = Some(crate::products::ImageServices {
+                index,
+                database,
+                downloads: std::sync::Arc::new(tokio::sync::Semaphore::new(crate::export::MAX_DOWNLOADS)),
+            });
         })
     }
 

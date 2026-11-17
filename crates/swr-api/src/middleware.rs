@@ -76,6 +76,10 @@ fn complete(mut response: Response, path: &str, id: &RequestId) -> (Response, Op
     if let Some(allow) = response.headers().get(header::ALLOW) {
         rendered.headers_mut().insert(header::ALLOW, allow.clone());
     }
+    // A `416` states the size of the file in `Content-Range` (task 095); keep it.
+    if let Some(range) = response.headers().get(header::CONTENT_RANGE) {
+        rendered.headers_mut().insert(header::CONTENT_RANGE, range.clone());
+    }
     (rendered, Some(failure))
 }
 

@@ -438,6 +438,32 @@
       "unknown": "The reason is not known."
     }
   },
+  "export": {
+    "button": "Download",
+    "menuFor": "Download options for {name}",
+    "title": "Download",
+    "original": "Original",
+    "originalHint": "The file as it was received and stored, byte for byte. Nothing is converted.",
+    "downloadOriginal": "Download original",
+    "incompleteTitle": "This product is incomplete",
+    "incompleteText": "The download is the file as stored: the parts that were not received are missing from it.",
+    "missingTitle": "The stored file is missing",
+    "missingText": "The index lists this product but its file is not on the disk, and it is not recreated. Re-index the products to bring the index back in line with the disk.",
+    "fileName": "File name",
+    "size": "Size",
+    "checksum": "Checksum ({algorithm})",
+    "verifyHint": "Compute the checksum of the downloaded file and compare it with this value to verify it.",
+    "derived": "Derived versions",
+    "derivedHint": "Files made from the original. They are never the original and carry their kind in the name.",
+    "noDerived": "There are no derived versions yet. The display rendition appears once the image has been viewed.",
+    "derivedLabel": "Derived: {kind}",
+    "downloadDerived": "Download",
+    "downloadDerivedNamed": "Download the derived version {kind}",
+    "versionMissing": "The file of this version is missing and is not recreated.",
+    "kind": {
+      "display-rendition": "display rendition"
+    }
+  },
   "boundary": {
     "title": "This screen stopped working",
     "text": "The menu and the rest of the application are still available.",

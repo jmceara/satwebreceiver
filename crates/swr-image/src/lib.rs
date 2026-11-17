@@ -10,6 +10,7 @@
 pub mod catalog;
 pub mod content;
 pub mod coverage;
+pub mod export;
 pub mod extract;
 pub mod history;
 mod manager;
@@ -35,6 +36,12 @@ pub const ERROR_CODES: &[&str] = &[
     "image.not_an_image",
     "image.invalid_tile",
     "image.invalid_size",
+    // Export (task 095).
+    "image.version_not_found",
+    "image.file_missing",
+    "image.file_unreadable",
+    "image.too_many_downloads",
+    "image.range_not_satisfiable",
     // Codes of the fields of an invalid query (`image.invalid_query`).
     "image.invalid_filter",
     "image.invalid_time",

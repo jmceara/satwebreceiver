@@ -24,7 +24,7 @@ The product index (`product_index`).
 ## Current state
 
 `Available` (task 088): the index, its extraction, indexing on arrival, removal handling, re-indexing and
-the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); the source headers and the history of a product are task 093 ([Metadata and history](#metadata-and-history)); the coverage, the partial renditions and the status flow of incomplete images are task 094 ([Incomplete images](#incomplete-images)); filters, sorting and grouping are task 092 ([Query contract](#query-contract)); the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
+the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); the source headers and the history of a product are task 093 ([Metadata and history](#metadata-and-history)); the coverage, the partial renditions and the status flow of incomplete images are task 094 ([Incomplete images](#incomplete-images)); the download of the original and of its derived versions is task 095 ([Export](#export)); filters, sorting and grouping are task 092 ([Query contract](#query-contract)); the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
 re-indexing runs, `Available` when idle, `Warning` (`image.indexing_failing`) while the last product failed
 to index, `Error` (`image.database_unavailable`) while the database does not serve, `Stopped` after shutdown.
 
@@ -197,7 +197,7 @@ once; the index thread writes the queue in batches of up to 256, one transaction
 Entries recorded by this crate: `received` (time of reception; plugin, reception) and `stored` (size) on arrival, `indexed` (status) when the row
 is first written, `status_changed` (`from`, `to`) through `ImageIndex::change_status` and re-indexing, `reindexed` (`change`: `rebuilt`, `updated`
 or `headers`) when a re-indexing run changed something about the product (a run that changes nothing adds nothing), `rendition_created` (`kind`
-`thumbnail`, `preview`, `display` or `tiles`) by the rendition workers. `exported` is reserved for task 095. A history lost with the database is
+`thumbnail`, `preview`, `display` or `tiles`) by the rendition workers. `exported` (`version`, `sizeBytes`, `fileName`, `status`) is appended by the download resources of task 095 ([Export](#export)). A history lost with the database is
 **not recreated**: re-indexing keeps what exists and only adds its own entry.
 
 ## Incomplete images
@@ -237,6 +237,28 @@ closed ([Indexing on arrival and removal](#indexing-on-arrival-and-removal)); th
 
 **Resources.** `GET /api/v1/products/{id}/coverage`, and `completeness` (`segmentsReceived`, `segmentsExpected`, each `null` when unknown) on the
 items of the product list and on the detail of a product that is `incomplete` or `in_progress` ([swr-api.md](swr-api.md#products)).
+
+## Export
+
+Task 095, `src/export.rs`; reads go through [`swr_storage::read`](swr-storage.md#reading-a-stored-file); resources in [swr-api.md](swr-api.md#products).
+
+**Versions.** A product has one **original** (the stored file, `ImageIndex::open_original`) and derived versions, each addressed by an identifier
+and never by a path: the display rendition of task 090 (identifier `display`, kind `display-rendition`, listed once it is in the cache; listing
+never asks for one to be made, and the partial renditions, thumbnails, previews and tiles are not offered) and the **stored files whose
+`parent_id` is the original** (`swr_storage::files::derived_of`, up to 100): the versions Phase 10 creates appear without a change, with their
+product type as the kind. A derived version is only ever an existing file: nothing is converted here, and a missing original is reported and
+never rebuilt. `DerivedVersion` carries kind, format (the extension of the file), the dimensions when the file is a PNG (read from its header),
+size, creation time, the stored SHA-256 (none for a cache rendition, which is hashed when it is downloaded) and `available` (the file is on disk).
+
+**Names.** `file_name(entry, label, format)` builds `<satellite>_<product type>_<channel>_<UTC time>_<label>.<extension>`, for example
+`goes-19_image-abi_C13_20261114T120500Z_original.png`. Each part comes from the index and keeps only `A-Z a-z 0-9 -`; any other run of characters
+becomes one `_`, the ends are trimmed, a part is at most 48 characters and an empty or unknown part is left out; the extension is the format with
+letters and digits only (at most 8, `bin` when nothing is left). The label is `original` or `derived-<kind>` (sanitized the same way), so a derived
+version never carries the name of the original. The media type is fixed per format (`png`, `jpeg`, `gif`, `text/plain`; everything else
+`application/octet-stream`) and never taken from the file.
+
+**Errors.** `ExportError::{NoSuchVersion, Missing, Unreadable}`; the resources answer `image.version_not_found`, `image.file_missing` and
+`image.file_unreadable`, and `image.too_many_downloads` / `image.range_not_satisfiable` for the limits.
 
 ## Thumbnails
 
@@ -346,7 +368,7 @@ returned `described: false` with its raw id. A catalog is never required: withou
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes
 `image.invalid_filter`, `image.invalid_time`, `image.invalid_sort` (also the grouping), `image.invalid_page`, `image.unknown_parameter`,
 `image.repeated_parameter`, `image.malformed_query`), `image.invalid_identifier`, `image.product_not_found`, `image.not_in_listing`,
-`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, and the state reasons above (`image.invalid_page` and `image.unknown_parameter` also answer the history page).
+`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, the export codes (`image.version_not_found`, `image.file_missing`, `image.file_unreadable`, `image.too_many_downloads`, `image.range_not_satisfiable`), and the state reasons above (`image.invalid_page` and `image.unknown_parameter` also answer the history page).
 
 ## Tests
 
@@ -374,3 +396,7 @@ deleting only the tiles nobody asked for; the renditions of a removed product re
 and after). The ignored test `measure_the_renditions_of_a_real_image` gives the figures above. No real hardware is needed. Verified on Windows x86_64
 only, with synthetic products (PNG headers, not decodable images) written by the real store; not run against a live
 reception and not on Linux.
+
+Task 095: `src/export.rs` unit tests (the file name pattern, hostile attribute values leaving only safe characters, the label separating a derived
+version from the original, the version identifiers, the fixed media types) and the contract tests in `crates/swr-api/tests/products.rs` (see
+[swr-api.md](swr-api.md#tests)). Verified on Windows x86_64 with synthetic products; not on Linux, and no real incomplete reception was exported.

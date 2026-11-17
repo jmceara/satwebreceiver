@@ -438,6 +438,32 @@
       "unknown": "O motivo não é conhecido."
     }
   },
+  "export": {
+    "button": "Baixar",
+    "menuFor": "Opções de download de {name}",
+    "title": "Download",
+    "original": "Original",
+    "originalHint": "O arquivo como foi recebido e armazenado, byte a byte. Nada é convertido.",
+    "downloadOriginal": "Baixar o original",
+    "incompleteTitle": "Este produto está incompleto",
+    "incompleteText": "O download é o arquivo como armazenado: as partes que não foram recebidas não estão nele.",
+    "missingTitle": "O arquivo armazenado não existe",
+    "missingText": "O índice lista este produto, mas seu arquivo não está no disco, e ele não é recriado. Reindexe os produtos para alinhar o índice ao disco.",
+    "fileName": "Nome do arquivo",
+    "size": "Tamanho",
+    "checksum": "Checksum ({algorithm})",
+    "verifyHint": "Calcule o checksum do arquivo baixado e compare com este valor para verificá-lo.",
+    "derived": "Versões derivadas",
+    "derivedHint": "Arquivos feitos a partir do original. Nunca são o original e levam o seu tipo no nome.",
+    "noDerived": "Ainda não há versões derivadas. A versão de exibição aparece depois que a imagem é visualizada.",
+    "derivedLabel": "Derivada: {kind}",
+    "downloadDerived": "Baixar",
+    "downloadDerivedNamed": "Baixar a versão derivada {kind}",
+    "versionMissing": "O arquivo desta versão não existe e não é recriado.",
+    "kind": {
+      "display-rendition": "versão de exibição"
+    }
+  },
   "boundary": {
     "title": "Esta tela parou de funcionar",
     "text": "O menu e o restante da aplicação continuam disponíveis.",

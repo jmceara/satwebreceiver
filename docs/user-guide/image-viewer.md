@@ -135,7 +135,25 @@ The **Metadata and history** button under the product information opens a panel 
   the creation of its thumbnail, preview, display image or zoom tiles. Older events are loaded with *Show older events*. A history that was lost
   together with the database is not recreated: the list starts from what is still recorded.
 
+## Downloading
+
+The **Download** button above the product information opens a panel with what can be downloaded for this image.
+
+- **Download original** is the file exactly as the station received and stored it, byte for byte. Nothing is converted. Its name tells what it is,
+  for example `goes-19_image-abi_C13_20261114T120500Z_original.png`: satellite, product type, channel, UTC time, `original` and the format.
+- The panel shows the file name, the size and the **checksum** with its algorithm (SHA-256). To verify a download, compute the SHA-256 of the file
+  you saved and compare it with the value shown.
+- **Derived versions** are files made from the original, such as the display image the viewer builds for images a browser cannot show as stored.
+  Each is labelled *Derived* with its kind, format and size, and its name carries `derived-` and its kind: it is never offered under the name of the
+  original. The display image appears in the list after the image has been viewed; versions made by image enhancement appear there when that feature
+  is available.
+- An **incomplete** image can be downloaded as stored; the panel says so: the parts that were not received are missing from the file.
+- If the panel says **The stored file is missing**, the index lists the image but its file is no longer on the disk. It is not recreated: re-index the
+  products so the index matches the disk.
+- Every download is recorded in the image history as *Exported*. At most four downloads run at the same time; with more, try again in a moment.
+
+Press `Escape` to close the panel; the focus returns to the button.
+
 ## Not available yet
 
-The marking of missing areas, comparing two images, downloads and touch gestures such as swipe
-and double tap are added by later versions.
+Comparing two images and touch gestures such as swipe and double tap are added by later versions.

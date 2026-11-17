@@ -31,6 +31,16 @@ export function previewUrl(id: string): string {
   return `${productPath(id)}/preview`;
 }
 
+/** Address of the download of the original of a product, byte-identical to the stored file (task 095). */
+export function downloadUrl(id: string): string {
+  return `${productPath(id)}/download`;
+}
+
+/** Address of the download of a derived version of a product (task 095). */
+export function versionDownloadUrl(id: string, version: string): string {
+  return `${productPath(id)}/exports/${encodeURIComponent(version)}/download`;
+}
+
 /** Address of the manifest of the tile pyramid of an image product. */
 export function tilesManifestUrl(id: string): string {
   return `${productPath(id)}/tiles`;

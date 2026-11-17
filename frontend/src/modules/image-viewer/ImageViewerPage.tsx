@@ -18,6 +18,7 @@ import { CardBody } from '../../components/CardBody';
 import { completenessText, reasonKeys } from '../../components/completeness';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorBlock } from '../../components/ErrorBlock';
+import { ExportMenu } from '../../components/ExportMenu';
 import { Icon } from '../../components/Icon';
 import { ImageViewer, type LoadedImage } from '../../components/ImageViewer';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
@@ -39,7 +40,7 @@ export const GALLERY_PATH = '/image-gallery';
 /** What the viewer needs from the application. */
 export interface ViewerServices {
   readonly api: Pick<ApiClient, 'getProduct' | 'getProductNeighbors' | 'getTilesManifest'> &
-    Partial<Pick<ApiClient, 'getCatalog' | 'getProductMetadata' | 'getProductHistory' | 'getProductCoverage'>>;
+    Partial<Pick<ApiClient, 'getCatalog' | 'getProductMetadata' | 'getProductHistory' | 'getProductCoverage' | 'getProductExports'>>;
   /** The channel of the index changes: an image in reception is refreshed when its notice arrives (task 094). */
   readonly socket?: Pick<SocketClient, 'subscribe'> | undefined;
   /** Replaces `fetch` for the image (tests). */
@@ -140,6 +141,8 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
     [getProductMetadata, getProductHistory],
   );
   const { setImage } = view;
+  const getExports = services.api.getProductExports;
+  const exportApi = useMemo(() => (getExports === undefined ? null : { getProductExports: getExports }), [getExports]);
   const loadedProduct = request.data;
   const [revision, setRevision] = useState(0);
   const [pattern, setPattern] = useState(true);
@@ -316,6 +319,7 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
         )}
       </div>
       <aside className="viewer-side" aria-label={t('viewer.info.title')}>
+        {exportApi !== null && <ExportMenu key={`${product.id}-${product.status}`} id={product.id} api={exportApi} />}
         <ProductInfoPanel product={product} shown={loaded} channel={channelOf(product.satellite, product.channel)} />
         {metadataApi !== null && <MetadataPanel id={product.id} api={metadataApi} />}
       </aside>

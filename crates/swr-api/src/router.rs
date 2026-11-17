@@ -23,6 +23,7 @@ use crate::recordings;
 use crate::response::ApiFailure;
 use crate::satellites;
 use crate::sdr;
+use crate::export;
 use crate::products;
 use crate::storage;
 use crate::system::{self, ApiContext};
@@ -114,6 +115,9 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(products::PRODUCT_NEIGHBORS_PATH, get(products::neighbors))
         .route(products::PRODUCT_METADATA_PATH, get(products::metadata))
         .route(products::PRODUCT_COVERAGE_PATH, get(products::coverage))
+        .route(export::PRODUCT_EXPORTS_PATH, get(export::list))
+        .route(export::PRODUCT_DOWNLOAD_PATH, get(export::download_original))
+        .route(export::PRODUCT_VERSION_DOWNLOAD_PATH, get(export::download_version))
         .route(products::PRODUCT_HISTORY_PATH, get(products::history))
         .route(products::PRODUCT_IMAGE_PATH, get(products::content))
         .route(products::PRODUCT_THUMBNAIL_PATH, get(products::thumbnail))

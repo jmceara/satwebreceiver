@@ -82,15 +82,17 @@ const MULTI_VALUED: [&str; 6] = ["satellite", "channel", "region", "type", "form
 pub(crate) struct ImageServices {
     pub(crate) index: ImageIndex,
     pub(crate) database: Database,
+    /// The permits of the downloads that run at once (task 095).
+    pub(crate) downloads: std::sync::Arc<tokio::sync::Semaphore>,
 }
 
-fn services(context: &ApiContext) -> Result<&ImageServices, ApiFailure> {
+pub(crate) fn services(context: &ApiContext) -> Result<&ImageServices, ApiFailure> {
     context
         .images()
         .ok_or_else(|| ApiFailure::api(ApiError::NotImplemented))
 }
 
-fn invalid(problems: Vec<(&str, &'static str, &str)>) -> ApiFailure {
+pub(crate) fn invalid(problems: Vec<(&str, &'static str, &str)>) -> ApiFailure {
     let mut error = swr_core::Error::new(
         "image",
         "image.invalid_query",
@@ -107,7 +109,7 @@ fn invalid(problems: Vec<(&str, &'static str, &str)>) -> ApiFailure {
     ApiFailure::from(error)
 }
 
-fn database_failure(error: DbError) -> ApiFailure {
+pub(crate) fn database_failure(error: DbError) -> ApiFailure {
     ApiFailure::from(swr_core::Error::from(StorageError::Database(error)))
 }
 
@@ -140,7 +142,7 @@ fn decode(component: &str) -> Option<String> {
 }
 
 /// The parameters of a query string, each name once.
-fn parameters(raw: Option<&str>) -> Result<Vec<(String, String)>, ApiFailure> {
+pub(crate) fn parameters(raw: Option<&str>) -> Result<Vec<(String, String)>, ApiFailure> {
     let mut found: Vec<(String, String)> = Vec::new();
     for pair in raw.unwrap_or_default().split('&').filter(|p| !p.is_empty()) {
         let (name, value) = pair.split_once('=').unwrap_or((pair, ""));

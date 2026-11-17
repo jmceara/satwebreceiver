@@ -20,6 +20,7 @@ pub mod index;
 pub mod layout;
 pub mod metadata;
 pub mod products;
+pub mod read;
 pub mod renditions;
 
 pub use error::{ERROR_CODES, StorageError};

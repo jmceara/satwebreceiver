@@ -4,6 +4,7 @@ import { useId } from 'react';
 import type { To } from 'react-router';
 
 import type { GroupKey, ProductGroups, ProductItem, ProductStatus } from '../../api/types';
+import type { ExportApi } from '../../components/ExportMenu';
 import { ThumbnailCard } from '../../components/ThumbnailCard';
 import { useI18n } from '../../i18n/useI18n';
 
@@ -66,6 +67,7 @@ export function GroupedGrid({
   link,
   busy,
   channelName,
+  exportApi,
 }: {
   readonly items: readonly ProductItem[];
   readonly groups: ProductGroups;
@@ -73,6 +75,8 @@ export function GroupedGrid({
   readonly busy: boolean;
   /** The short name of the channel of a product from the catalog, when it has one. */
   readonly channelName?: ((product: ProductItem) => string | null) | undefined;
+  /** The download menu of each card (task 095). */
+  readonly exportApi?: ExportApi | undefined;
 }) {
   const prefix = useId();
   const runs = runsOf(items, groups.by);
@@ -86,7 +90,7 @@ export function GroupedGrid({
             <Heading id={id} by={groups.by} value={run.value} count={count} />
             <ul className="thumb-grid" aria-labelledby={id}>
               {run.items.map((product) => (
-                <ThumbnailCard key={product.id} product={product} to={link(product)} channelName={channelName?.(product) ?? null} />
+                <ThumbnailCard key={product.id} product={product} to={link(product)} channelName={channelName?.(product) ?? null} exportApi={exportApi} />
               ))}
             </ul>
           </section>

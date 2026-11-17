@@ -1002,6 +1002,43 @@ export interface ProductHistory {
   readonly limit: number;
 }
 
+/** One derived version a product can be downloaded as (task 095). */
+export interface DerivedExport {
+  /** `display` for the display rendition, else the identifier of the stored file. */
+  readonly id: string;
+  /** What it is: `display-rendition`, or the product type of a stored file. */
+  readonly kind: string;
+  readonly format: string | null;
+  readonly widthPx: number | null;
+  readonly heightPx: number | null;
+  readonly sizeBytes: number;
+  readonly createdAt: string;
+  /** The name the download is offered under. */
+  readonly fileName: string;
+  /** SHA-256 of the file, when the store holds one. */
+  readonly checksum: string | null;
+  readonly checksumAlgorithm: string | null;
+  /** The file is on disk now. */
+  readonly available: boolean;
+}
+
+/** `GET /api/v1/products/{id}/exports`: the original and the derived versions of a product (task 095). */
+export interface ProductExports {
+  readonly original: {
+    readonly fileName: string;
+    readonly format: string | null;
+    readonly sizeBytes: number;
+    readonly checksum: string;
+    readonly checksumAlgorithm: string;
+    readonly status: ProductStatus;
+    /** The product is not complete: the file is what was received. */
+    readonly incomplete: boolean;
+    /** The file is on disk now; `false` says the index and the disk disagree. */
+    readonly available: boolean;
+  };
+  readonly derived: readonly DerivedExport[];
+}
+
 /** A notice of the `products.indexed` channel. */
 export interface ProductsChanged {
   readonly event: 'indexed' | 'updated' | 'removed' | 'reindexed';

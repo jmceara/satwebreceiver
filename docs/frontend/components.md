@@ -444,6 +444,23 @@ Spectrum chart and waterfall (delivered, above), signal meter, image viewer with
 pointing indicator. They are designed in the corresponding batches, with tokens only, and recorded
 on this page.
 
+## Export menu (task 095)
+
+- **`ExportMenu`** (`components/ExportMenu.tsx`, classes `export-*` in `viewer.css`): a secondary small button (*Download*, `aria-expanded`,
+  `aria-controls`) that opens a **disclosure panel in the flow of the page** (so a card with `overflow: hidden` never clips it) with two sections.
+  *Original*: the primary link **Download original** (`downloadUrl(id)`, the `download` attribute carries the server's name), the file name, size and
+  **checksum with its algorithm** in the mono font (`user-select: all`), a hint on how to verify it, and, for an `incomplete` product, an attention
+  alert that the download is the file as stored. *Derived versions*: one row per version with a *Derived: <kind>* badge, format, dimensions and size
+  (explicit units, mono) and a secondary **Download** link (`versionDownloadUrl`); a kind the interface has no name for is shown as the server states
+  it. A file the server says is not on disk (`available: false`) shows an error alert with the re-index guidance and **no** link (a derived row says
+  its file is missing); a failed request shows `ErrorBlock` with retry. The list is requested when the panel opens (`GET .../exports`), never before.
+- Keyboard: the button opens it with `Enter`/`Space`; `Tab` goes through the links; `Escape` closes it and returns the focus to the button; leaving
+  the menu with `Tab` or pressing outside closes it. The panel is a `role="group"` named *Download*.
+- **Where it is used:** the viewer (`ImageViewerPage`, top of the side column, keyed by product and status so the list is asked again when the
+  product changes) and each gallery card (`ThumbnailCard` `exportApi`, below the link, named after the product: *Download options for <satellite>,
+  <channel>, <time>*). Without `getProductExports` in the services the menu is not shown.
+- Downloads are plain links to the server, which streams the file; nothing is buffered or re-encoded in the browser.
+
 ## Incomplete image viewing (task 094)
 
 - **`MissingAreasOverlay`** (`components/MissingAreas.tsx`, classes `missing-areas*`, `viewer.css`): an SVG in the pixels of the image (`viewBox` the size

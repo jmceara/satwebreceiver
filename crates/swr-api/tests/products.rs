@@ -1277,3 +1277,293 @@ async fn the_image_of_an_incomplete_product_is_a_labelled_partial_rendition_with
     assert_eq!(response.headers()["x-image-variant"], "original");
     station.stop();
 }
+
+// ---- the export of the original and of the derived versions (task 095) ------------------------
+
+async fn body_of(response: axum::response::Response) -> Vec<u8> {
+    axum::body::to_bytes(response.into_body(), 1 << 22).await.unwrap().to_vec()
+}
+
+async fn ranged(app: &Router, path: &str, range: &str) -> axum::response::Response {
+    let request = Request::builder()
+        .uri(path)
+        .header(header::HOST, "localhost:8787")
+        .header(header::RANGE, range)
+        .body(Body::empty())
+        .unwrap();
+    app.clone().oneshot(request).await.unwrap()
+}
+
+#[allow(clippy::used_underscore_binding)]
+/// The file of a product on disk, found through its metadata (the test knows the data root).
+async fn file_of(station: &Station, id: &str) -> std::path::PathBuf {
+    let (_, metadata) = get(&station.app, &format!("{PRODUCTS_PATH}/{id}/metadata")).await;
+    let path = metadata["file"]["path"].as_str().unwrap();
+    station._dir.path().join("products").join(path.strip_prefix("products/").unwrap())
+}
+
+async fn first_id(station: &Station) -> String {
+    let (_, list) = get(&station.app, PRODUCTS_PATH).await;
+    list["items"][0]["id"].as_str().unwrap().to_owned()
+}
+
+fn history_kinds(station: &Station, id: &str) -> Vec<String> {
+    swr_storage::history::list_blocking(&station.database, id, 200)
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.kind)
+        .collect()
+}
+
+#[allow(clippy::used_underscore_binding)]
+/// Records a derived file under the data root for the original `parent`; returns its identifier.
+fn derive(station: &Station, parent: &str, relative: &str, kind: &str, bytes: &[u8]) -> String {
+    let root = station._dir.path().join("products");
+    let target = root.join(relative);
+    std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+    std::fs::write(&target, bytes).unwrap();
+    let reference = swr_storage::files::FileReference {
+        area: swr_storage::Area::Derived,
+        path: relative.to_owned(),
+        size: bytes.len() as u64,
+        checksum: swr_storage::files::checksum_of(bytes),
+        layout_version: swr_storage::LAYOUT_VERSION,
+        satellite: Some("goes-19".to_owned()),
+        plugin: "goes-hrit".to_owned(),
+        product_type: kind.to_owned(),
+        product_time: UNIX_EPOCH + Duration::from_secs(BASE),
+        time_from_reception: false,
+        stored_at: UNIX_EPOCH + Duration::from_secs(BASE + 100),
+        reception: None,
+        parent_id: Some(parent.to_owned()),
+    };
+    swr_storage::files::record_blocking(&station.database, &reference).unwrap();
+    reference.id()
+}
+
+#[tokio::test]
+async fn the_original_is_downloaded_byte_for_byte_with_its_checksum_range_and_headers() {
+    let station = station();
+    station.offer(image("o.png", 0, "goes-19", "C13", "Full Disk", "complete"));
+    wait("indexed", || station.index.status().indexed == 1);
+    let id = first_id(&station).await;
+    let on_disk = std::fs::read(file_of(&station, &id).await).unwrap();
+    let path = format!("{PRODUCTS_PATH}/{id}/download");
+
+    let response = raw_get(&station.app, &path, None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let h = response.headers().clone();
+    assert_eq!(h[header::CONTENT_TYPE], "image/png");
+    assert_eq!(h[header::CONTENT_LENGTH], on_disk.len().to_string().as_str());
+    assert_eq!(h[header::ACCEPT_RANGES], "bytes");
+    assert_eq!(h["x-content-type-options"], "nosniff");
+    assert_eq!(h["x-export-version"], "original");
+    let disposition = h[header::CONTENT_DISPOSITION].to_str().unwrap();
+    assert!(disposition.starts_with("attachment; filename=\""), "{disposition}");
+    assert!(
+        disposition.contains("goes-19_image-abi_C13_20231114T221320Z_original.png"),
+        "{disposition}"
+    );
+    let (_, detail) = get(&station.app, &format!("{PRODUCTS_PATH}/{id}")).await;
+    assert_eq!(h["x-checksum-sha256"], detail["checksum"].as_str().unwrap());
+    let etag = h[header::ETAG].to_str().unwrap().to_owned();
+    let body = body_of(response).await;
+    assert_eq!(body, on_disk, "byte-identical to the stored file");
+    assert_eq!(swr_storage::files::checksum_of(&body), detail["checksum"].as_str().unwrap());
+
+    // One range, a suffix, an open range; a range beyond the end; several ranges are ignored.
+    let part = ranged(&station.app, &path, "bytes=2-9").await;
+    assert_eq!(part.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        part.headers()[header::CONTENT_RANGE],
+        format!("bytes 2-9/{}", on_disk.len()).as_str()
+    );
+    assert_eq!(body_of(part).await, on_disk[2..10]);
+    let tail = ranged(&station.app, &path, "bytes=-5").await;
+    assert_eq!(tail.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body_of(tail).await, on_disk[on_disk.len() - 5..]);
+    let open = ranged(&station.app, &path, &format!("bytes={}-", on_disk.len() - 3)).await;
+    assert_eq!(body_of(open).await, on_disk[on_disk.len() - 3..]);
+    let beyond = ranged(&station.app, &path, &format!("bytes={}-", on_disk.len())).await;
+    assert_eq!(beyond.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+    assert_eq!(
+        beyond.headers()[header::CONTENT_RANGE],
+        format!("bytes */{}", on_disk.len()).as_str()
+    );
+    let error: Value = serde_json::from_slice(&body_of(beyond).await).unwrap();
+    assert_eq!(error["error"]["code"], "image.range_not_satisfiable");
+    let many = ranged(&station.app, &path, "bytes=0-1,4-5").await;
+    assert_eq!(many.status(), StatusCode::OK);
+    assert_eq!(body_of(many).await, on_disk);
+
+    // Validators, HEAD, and what no request can ask.
+    assert_eq!(raw_get(&station.app, &path, Some(&etag)).await.status(), StatusCode::NOT_MODIFIED);
+    let (status, _, text) = send(&station.app, Method::HEAD, &path).await;
+    assert_eq!((status, text.is_empty()), (StatusCode::OK, true));
+    for query in ["path=../x", "name=x", "download=1"] {
+        let (status, _) = get(&station.app, &format!("{path}?{query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+    }
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/..%2f..%2fetc/download")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "image.invalid_identifier");
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{}/download", "0".repeat(32))).await;
+    assert_eq!((status, body["error"]["code"].as_str()), (StatusCode::NOT_FOUND, Some("image.product_not_found")));
+    // Reading never changed the file.
+    assert_eq!(std::fs::read(file_of(&station, &id).await).unwrap(), on_disk);
+    station.stop();
+}
+
+#[tokio::test]
+async fn derived_versions_are_listed_labelled_and_downloaded_by_identifier_of_their_own_product() {
+    let station = station();
+    station.offer(image("a.png", 0, "goes-19", "C13", "Full Disk", "complete"));
+    let mut deep = image("b.png", 10, "goes-19", "C02", "Full Disk", "incomplete");
+    deep.bytes = GRADIENT.to_vec();
+    station.offer(deep);
+    wait("indexed", || station.index.status().indexed == 2);
+    let (_, list) = get(&station.app, PRODUCTS_PATH).await;
+    let (second, first) = (
+        list["items"][0]["id"].as_str().unwrap().to_owned(),
+        list["items"][1]["id"].as_str().unwrap().to_owned(),
+    );
+    let bytes = png(8, 4);
+    let derived = derive(&station, &first, "derived/e1/enhanced.png", "enhanced-image", &bytes);
+    let other = derive(&station, &second, "derived/e2/enhanced.png", "enhanced-image", &bytes);
+
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{first}/exports")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["original"]["status"], "complete");
+    assert_eq!(body["original"]["incomplete"], false);
+    assert_eq!(body["original"]["available"], true);
+    assert_eq!(body["original"]["checksumAlgorithm"], "sha256");
+    assert!(body["original"]["fileName"].as_str().unwrap().ends_with("_original.png"));
+    let items = body["derived"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{body}");
+    let item = &items[0];
+    assert_eq!(item["id"], derived.as_str());
+    assert_eq!(item["kind"], "enhanced-image");
+    assert_eq!(item["format"], "png");
+    assert_eq!((item["widthPx"].as_u64(), item["heightPx"].as_u64()), (Some(8), Some(4)));
+    assert_eq!(item["sizeBytes"].as_u64(), Some(bytes.len() as u64));
+    assert_eq!(item["checksum"], swr_storage::files::checksum_of(&bytes).as_str());
+    let name = item["fileName"].as_str().unwrap();
+    assert!(name.ends_with("_derived-enhanced-image.png") && !name.contains("original"), "{name}");
+
+    // The identifier of the version downloads it, labelled as derived.
+    let response = raw_get(&station.app, &format!("{PRODUCTS_PATH}/{first}/exports/{derived}/download"), None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["x-export-version"], "derived-enhanced-image");
+    assert!(response.headers()[header::CONTENT_DISPOSITION].to_str().unwrap().contains(name));
+    assert_eq!(response.headers()["x-checksum-sha256"], swr_storage::files::checksum_of(&bytes).as_str());
+    assert_eq!(body_of(response).await, bytes);
+
+    // The version of another product, a malformed identifier and an unknown one are refused.
+    for (version, status, code) in [
+        (other.as_str(), StatusCode::NOT_FOUND, "image.version_not_found"),
+        ("0000000000000000000000000000000f", StatusCode::NOT_FOUND, "image.version_not_found"),
+        ("display", StatusCode::NOT_FOUND, "image.version_not_found"),
+        ("original", StatusCode::BAD_REQUEST, "image.invalid_identifier"),
+        ("..%2f..%2fx", StatusCode::BAD_REQUEST, "image.invalid_identifier"),
+        ("ABCDEF", StatusCode::BAD_REQUEST, "image.invalid_identifier"),
+    ] {
+        let (got, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{first}/exports/{version}/download")).await;
+        assert_eq!((got, body["error"]["code"].as_str()), (status, Some(code)), "{version}");
+    }
+
+    // The display rendition is listed once it exists, as a derived version, and downloads as one.
+    let (response, _) = when_ready(&station.app, &format!("{PRODUCTS_PATH}/{second}/image")).await;
+    assert_eq!(response.headers()["x-image-variant"], "display-rendition");
+    let shown = body_of(response).await;
+    let (_, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{second}/exports")).await;
+    assert_eq!(body["original"]["status"], "incomplete");
+    assert_eq!(body["original"]["incomplete"], true);
+    let kinds: Vec<&str> = body["derived"].as_array().unwrap().iter().map(|v| v["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["display-rendition", "enhanced-image"], "{body}");
+    let rendition = &body["derived"][0];
+    assert_eq!(rendition["id"], "display");
+    assert_eq!(rendition["checksum"], Value::Null);
+    assert_eq!((rendition["widthPx"].as_u64(), rendition["heightPx"].as_u64()), (Some(64), Some(48)));
+    let response = raw_get(&station.app, &format!("{PRODUCTS_PATH}/{second}/exports/display/download"), None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["x-export-version"], "derived-display-rendition");
+    assert_eq!(response.headers()["x-checksum-sha256"], swr_storage::files::checksum_of(&shown).as_str());
+    assert_eq!(body_of(response).await, shown);
+    // The original of the product is still its own file, not the rendition.
+    let original = raw_get(&station.app, &format!("{PRODUCTS_PATH}/{second}/download"), None).await;
+    assert_eq!(body_of(original).await, GRADIENT);
+    station.stop();
+}
+
+#[tokio::test]
+async fn a_missing_file_gives_the_safe_error_and_nothing_is_regenerated() {
+    let station = station();
+    station.offer(image("m.png", 0, "goes-19", "C13", "Full Disk", "complete"));
+    wait("indexed", || station.index.status().indexed == 1);
+    let id = first_id(&station).await;
+    let file = file_of(&station, &id).await;
+    std::fs::remove_file(&file).unwrap();
+    let (status, body, text) = send(&station.app, Method::GET, &format!("{PRODUCTS_PATH}/{id}/download")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "image.file_missing");
+    assert!(body["error"]["message"].as_str().unwrap().contains("Re-index"));
+    let shown = text.to_lowercase();
+    assert!(!shown.contains("products/") && !shown.contains('\\'), "{text}");
+    assert!(!file.exists(), "an original is never recreated");
+    let (_, exports) = get(&station.app, &format!("{PRODUCTS_PATH}/{id}/exports")).await;
+    assert_eq!(exports["original"]["available"], false);
+    assert!(!history_kinds(&station, &id).contains(&"exported".to_owned()));
+    station.stop();
+}
+
+#[tokio::test]
+async fn each_download_is_added_to_the_history_with_the_version_and_a_head_is_not() {
+    let station = station();
+    station.offer(image("h.png", 0, "goes-19", "C13", "Full Disk", "complete"));
+    wait("indexed", || station.index.status().indexed == 1);
+    let id = first_id(&station).await;
+    let derived = derive(&station, &id, "derived/h1/x.png", "enhanced-image", &png(2, 2));
+    let _ = send(&station.app, Method::HEAD, &format!("{PRODUCTS_PATH}/{id}/download")).await;
+    body_of(raw_get(&station.app, &format!("{PRODUCTS_PATH}/{id}/download"), None).await).await;
+    body_of(raw_get(&station.app, &format!("{PRODUCTS_PATH}/{id}/exports/{derived}/download"), None).await).await;
+    wait("the history is written", || {
+        history_kinds(&station, &id).iter().filter(|kind| *kind == "exported").count() >= 2
+    });
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(history_kinds(&station, &id).iter().filter(|kind| *kind == "exported").count(), 2);
+    let (_, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{id}/history")).await;
+    let versions: Vec<&str> = body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["type"] == "exported")
+        .map(|item| item["detail"]["version"].as_str().unwrap())
+        .collect();
+    assert_eq!(versions, ["derived-enhanced-image", "original"]);
+    station.stop();
+}
+
+#[tokio::test]
+async fn downloads_above_the_bound_are_refused_and_a_finished_one_frees_its_place() {
+    let station = station();
+    station.offer(image("l.png", 0, "goes-19", "C13", "Full Disk", "complete"));
+    wait("indexed", || station.index.status().indexed == 1);
+    let id = first_id(&station).await;
+    let path = format!("{PRODUCTS_PATH}/{id}/download");
+    // Responses that are not read hold their place: a slow client holds one chunk, not the file.
+    let mut held = Vec::new();
+    for _ in 0..4 {
+        let response = raw_get(&station.app, &path, None).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        held.push(response);
+    }
+    let refused = raw_get(&station.app, &path, None).await;
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(refused.headers().contains_key(header::RETRY_AFTER));
+    let error: Value = serde_json::from_slice(&body_of(refused).await).unwrap();
+    assert_eq!(error["error"]["code"], "image.too_many_downloads");
+    drop(held.pop());
+    assert_eq!(raw_get(&station.app, &path, None).await.status(), StatusCode::OK);
+    drop(held);
+    station.stop();
+}

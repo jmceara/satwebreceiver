@@ -8,6 +8,7 @@ import type { ProductItem, ProductStatus } from '../api/types';
 import { useI18n } from '../i18n/useI18n';
 import { Badge, type Tone } from './Badge';
 import { completenessText } from './completeness';
+import { ExportMenu, type ExportApi } from './ExportMenu';
 import { Icon } from './Icon';
 
 /** Times a thumbnail that is not ready yet is asked for again, before the placeholder stays. */
@@ -90,13 +91,16 @@ interface ThumbnailCardProps {
   readonly to: To;
   /** The short name of the channel from the product catalog (task 218), when it describes it. */
   readonly channelName?: string | null | undefined;
+  /** The download menu of the card (task 095), when the application can answer it. */
+  readonly exportApi?: ExportApi | undefined;
 }
 
 /**
  * A product of the gallery: its thumbnail, satellite, channel, date and time in UTC (the zone is
- * written next to the time), product type and reception status. The whole card is one link.
+ * written next to the time), product type and reception status. The card is one link; the download menu
+ * (task 095) sits below it, so the link stays one target.
  */
-export function ThumbnailCard({ product, to, channelName = null }: ThumbnailCardProps) {
+export function ThumbnailCard({ product, to, channelName = null, exportApi }: ThumbnailCardProps) {
   const { t, formatDateTime, formatNumber } = useI18n();
   const unknown = t('gallery.unknown');
   const received = completenessText(t, formatNumber, product.status, product.completeness);
@@ -124,6 +128,13 @@ export function ThumbnailCard({ product, to, channelName = null }: ThumbnailCard
           {received !== null && <span className="thumb-completeness">{received}</span>}
         </span>
       </Link>
+      {exportApi !== undefined && (
+        <ExportMenu
+          id={product.id}
+          api={exportApi}
+          name={[product.satellite ?? unknown, product.channel === null ? unknown : t('gallery.channel', { channel: product.channel }), when].join(', ')}
+        />
+      )}
     </li>
   );
 }

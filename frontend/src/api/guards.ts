@@ -9,6 +9,7 @@ import type {
   HistoryEntry,
   CoverageRegion,
   ProductCoverage,
+  ProductExports,
   ProductDetail,
   ProductHistory,
   ProductMetadata,
@@ -886,6 +887,44 @@ export function isProductHistory(value: unknown): value is ProductHistory {
     isCount(value['total']) &&
     isCount(value['offset']) &&
     isPositiveCount(value['limit'])
+  );
+}
+
+function isNumberOrNullValue(value: unknown): value is number | null {
+  return value === null || isCount(value);
+}
+
+function isDerivedExport(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isText(value['kind']) &&
+    isTextOrNull(value['format']) &&
+    isNumberOrNullValue(value['widthPx']) &&
+    isNumberOrNullValue(value['heightPx']) &&
+    isCount(value['sizeBytes']) &&
+    isText(value['createdAt']) &&
+    isText(value['fileName']) &&
+    isTextOrNull(value['checksum']) &&
+    isTextOrNull(value['checksumAlgorithm']) &&
+    typeof value['available'] === 'boolean'
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/products/{id}/exports`. */
+export function isProductExports(value: unknown): value is ProductExports {
+  if (!isObject(value) || !isObject(value['original']) || !Array.isArray(value['derived'])) return false;
+  const original = value['original'];
+  return (
+    isText(original['fileName']) &&
+    isTextOrNull(original['format']) &&
+    isCount(original['sizeBytes']) &&
+    isText(original['checksum']) &&
+    isText(original['checksumAlgorithm']) &&
+    isText(original['status']) &&
+    typeof original['incomplete'] === 'boolean' &&
+    typeof original['available'] === 'boolean' &&
+    value['derived'].every(isDerivedExport)
   );
 }
 

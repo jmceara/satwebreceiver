@@ -79,3 +79,5 @@ of enhanced or reprojected series; temporal comparison; product export (post-1.0
 - It is always possible to return to the original file, or, after compaction or reduction, to know
   exactly what was changed and with which parameters.
 - The parameters used in each processing run are recorded.
+- Export (task 095, [swr-image.md](../modules/swr-image.md#export)): the original is downloaded byte for byte, with its checksum and algorithm; derived
+  versions are listed and downloaded under their own names and labelled as derived; each download is logged and added to the history of the product.

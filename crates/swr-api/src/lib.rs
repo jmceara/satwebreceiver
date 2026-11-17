@@ -14,6 +14,7 @@ mod assets;
 mod catalog;
 mod config;
 mod error;
+mod export;
 mod json;
 mod limits;
 mod middleware;
@@ -40,6 +41,7 @@ pub use config::{
     RestartControl, SYSTEM_RESTART_PATH, mask_secrets,
 };
 pub use error::{ApiError, ERROR_CODES, status_for_class};
+pub use export::{PRODUCT_DOWNLOAD_PATH, PRODUCT_EXPORTS_PATH, PRODUCT_VERSION_DOWNLOAD_PATH};
 pub use json::JsonBody;
 pub use limits::{
     ApiLimits, DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_HEADER_BYTES, DEFAULT_REQUEST_TIMEOUT,
