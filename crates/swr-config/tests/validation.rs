@@ -1298,11 +1298,23 @@ fn retention_policies_default_to_none_and_are_validated_before_saving() {
         (json!({ "name": "A", "area": "all", "maxAgeDays": -1 }), "storage.retentionPolicies.a.maxAgeDays"),
         (json!({ "name": "A", "area": "tmp", "maxFiles": 1 }), "storage.retentionPolicies.a.area"),
         (json!({ "name": "A", "area": "all" }), "storage.retentionPolicies.a.criterion"),
-        (json!({ "name": "A", "area": "all", "maxFiles": 1, "action": "compactLossless" }), "storage.retentionPolicies.a.action"),
+        (json!({ "name": "A", "area": "all", "maxFiles": 1, "action": "reduce" }), "storage.retentionPolicies.a.action"),
+        (json!({ "name": "A", "area": "all", "maxAgeDays": 1, "action": "compactLossless" }), "storage.retentionPolicies.a.area"),
+        (json!({ "name": "A", "area": "products", "maxFiles": 1, "action": "compactLossless" }), "storage.retentionPolicies.a.maxFiles"),
     ] {
         let report = report_of(&json!({ "storage": { "retentionPolicies": { "a": entry } } }));
         assert!(report.at(path).is_some(), "{path}");
     }
+
+    // The compaction (task 223): products area, by age, disabled until its preview.
+    let compaction = validator()
+        .validate(&json!({ "storage": { "retentionPolicies": { "c": {
+            "name": "Compact", "action": "compactLossless", "area": "products", "maxAgeDays": 30
+        } } } }))
+        .unwrap();
+    let typed = &compaction.settings.storage.retention_policies["c"];
+    assert_eq!(typed.action, swr_config::RetentionAction::CompactLossless);
+    assert!(!typed.enabled);
 
     let report = report_of(&json!({ "storage": { "retentionPolicies": {
         "a": { "name": "A", "area": "products", "maxFiles": 10 },

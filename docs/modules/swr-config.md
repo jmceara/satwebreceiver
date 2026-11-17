@@ -404,8 +404,10 @@ the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`, the
 kind, `restart_required: false`) and `storage.retentionIntervalMinutes` (`u64`, default 60, 5 to 10 080, unit `min`,
 `restart_required: false`). `src/schema/retention.rs`: `RetentionPolicy { name, enabled, action, area, satellite, product_type,
 criterion }`, written flat as `{ "name", "enabled", "action", "area", "satellite", "productType", <criterion> }` (absent
-`enabled` is `false`, absent `action` is `delete`, `satellite` and `productType` `null` when unset); `RetentionAction` has
-`delete` only (`compactLossless` and `reduce` are reserved for tasks 223 and 224 and refused with `config.not_implemented`);
+`enabled` is `false`, absent `action` is `delete`, `satellite` and `productType` `null` when unset); `RetentionAction` is
+`delete` or `compactLossless` (task 223: stores an image original again as lossless WebP, [retention.md](../operations/retention.md#lossless-compaction);
+the validation requires area `products` and criterion `maxAgeDays`, else `config.not_allowed_value` at the area or the
+criterion key); `reduce` (task 224) is reserved and refused with `config.not_implemented`;
 `RetentionArea` `products`, `derived`, `all`; `RetentionCriterion` exactly one of `maxAgeDays` (1 to 36 500), `maxTotalMib`
 (1 to 2^30) and `maxFiles` (1 to 10^9). Rules (`src/validation/retention.rs`): identifier keys, a name of 1 to 64 bytes
 without control characters, known area and action, a satellite selector that is an identifier and a product type selector

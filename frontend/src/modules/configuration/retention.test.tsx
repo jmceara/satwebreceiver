@@ -40,14 +40,29 @@ const STATUS: RetentionStatus = {
   runningPolicy: null,
   nextRun: null,
   intervalMinutes: 60,
+  compactionVerifyFailed: 0,
   policies: [POLICY],
 };
+
+const COMPACTION: RetentionPolicy = {
+  id: 'compact-old',
+  name: 'Compact old images',
+  enabled: false,
+  action: 'compactLossless',
+  area: 'products',
+  satellite: null,
+  productType: 'image-abi',
+  maxAgeDays: 30,
+  digest: 'c1',
+};
+
 
 const PREVIEW: RetentionPreview = {
   policyId: 'old-images',
   digest: 'd1',
   count: 3,
   totalBytes: 3 * 1024 * 1024,
+  estimate: null,
   items: [
     {
       id: 'a',
@@ -75,6 +90,13 @@ const PREVIEW: RetentionPreview = {
   nextCursor: '2',
 };
 
+const COMPACTION_PREVIEW: RetentionPreview = {
+  ...PREVIEW,
+  policyId: 'compact-old',
+  digest: 'c1',
+  estimate: { samples: 4, sampleBytesBefore: 4_000_000, sampleBytesAfter: 3_000_000, savingBytes: 750_000 },
+};
+
 const RUNS: RetentionRuns = {
   items: [
     {
@@ -91,9 +113,26 @@ const RUNS: RetentionRuns = {
       filesRemoved: 12,
       bytesReleased: 5 * 1024 * 1024,
       errors: 0,
+      filesSkipped: 0,
+    },
+    {
+      id: 'r0',
+      policyId: 'compact-old',
+      policyName: 'Compact old images',
+      action: 'compactLossless',
+      criterion: 'maxAgeDays=30',
+      trigger: 'scheduled',
+      startedAt: '2026-11-16T10:00:00.000Z',
+      endedAt: '2026-11-16T10:05:00.000Z',
+      outcome: 'completed',
+      outcomeDetail: null,
+      filesRemoved: 40,
+      bytesReleased: 2 * 1024 * 1024,
+      errors: 1,
+      filesSkipped: 7,
     },
   ],
-  total: 1,
+  total: 2,
   nextCursor: null,
 };
 
@@ -136,6 +175,12 @@ describe('retention api', () => {
     expect(isRetentionPolicy({ ...POLICY, maxFiles: 3 })).toBe(false);
     expect(isRetentionPolicy({ ...POLICY, area: 'tmp' })).toBe(false);
     expect(isRetentionPreview({ ...PREVIEW, count: -1 })).toBe(false);
+    expect(isRetentionPolicy(COMPACTION)).toBe(true);
+    expect(isRetentionPolicy({ ...COMPACTION, action: 'reduce' })).toBe(false);
+    expect(isRetentionPreview(COMPACTION_PREVIEW)).toBe(true);
+    expect(isRetentionPreview({ ...PREVIEW, estimate: { samples: 1 } })).toBe(false);
+    expect(isRetentionPreview({ ...PREVIEW, estimate: undefined })).toBe(false);
+    expect(isRetentionRuns({ ...RUNS, items: [{ ...RUNS.items[0], filesSkipped: undefined }] })).toBe(false);
   });
 
   it('sends the policy without its flag and the digest of the preview', async () => {
@@ -143,6 +188,7 @@ describe('retention api', () => {
     const api = retentionApi({ request: request as never });
     await api.saveRetentionPolicy('old-images', {
       name: 'Old images',
+      action: 'delete',
       area: 'products',
       satellite: null,
       productType: 'image',
@@ -157,6 +203,20 @@ describe('retention api', () => {
     expect(request).toHaveBeenLastCalledWith('/api/v1/storage/retention/policies/old-images/enable', expect.any(Function), {
       method: 'POST',
       body: { digest: 'd1' },
+    });
+    // A compaction is saved with its own action.
+    await api.saveRetentionPolicy('compact-old', {
+      name: 'Compact old images',
+      action: 'compactLossless',
+      area: 'products',
+      satellite: null,
+      productType: 'image-abi',
+      criterion: 'maxAgeDays',
+      limit: 30,
+    });
+    expect(request).toHaveBeenLastCalledWith('/api/v1/storage/retention/policies/compact-old', expect.any(Function), {
+      method: 'PUT',
+      body: { name: 'Compact old images', action: 'compactLossless', area: 'products', satellite: null, productType: 'image-abi', maxAgeDays: 30 },
     });
   });
 
@@ -195,7 +255,7 @@ describe('RetentionPanel', () => {
     // A disabled policy cannot be run.
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Run the policy Old images now' }).disabled).toBe(true);
     const history = screen.getByRole('table', { name: 'Retention runs, newest first' });
-    expect(within(history).getByText('Completed')).toBeTruthy();
+    expect(within(history).getAllByText('Completed')).toHaveLength(2);
     expect(within(history).getByText('5 MiB')).toBeTruthy();
     expect(screen.getByText('Stopped')).toBeTruthy();
   });
@@ -288,6 +348,7 @@ describe('RetentionPanel', () => {
     });
     expect(save).toHaveBeenCalledWith('cap', {
       name: 'Cap',
+      action: 'delete',
       area: 'products',
       satellite: null,
       productType: null,
@@ -295,6 +356,100 @@ describe('RetentionPanel', () => {
       limit: 5,
     });
     expect(await within(dialog).findByText('The number is outside the accepted range ({minimum} to {maximum}).')).toBeTruthy();
+  });
+
+  it('lists a compaction with its action and rule, and the history with the files left as received', async () => {
+    await show(fakeApi({ ...STATUS, policies: [POLICY, COMPACTION] }));
+    const policies = screen.getByRole('table', { name: 'Retention policies' });
+    const row = within(policies).getByRole('row', { name: /Compact old images/ });
+    expect(within(row).getByText('Compact (lossless)')).toBeTruthy();
+    expect(within(row).getByText('images older than 30 days')).toBeTruthy();
+    const history = screen.getByRole('table', { name: 'Retention runs, newest first' });
+    const run = within(history).getByRole('row', { name: /Compact old images/ });
+    // Files compacted, space saved, files left as received, errors.
+    expect(within(run).getByText('40')).toBeTruthy();
+    expect(within(run).getByText('2 MiB')).toBeTruthy();
+    expect(within(run).getByText('7')).toBeTruthy();
+    expect(within(run).getByText(/Compact \(lossless\) · maxAgeDays=30/)).toBeTruthy();
+  });
+
+  it('shows the preview of a compaction with its estimate before it can be enabled or run', async () => {
+    const api = {
+      ...fakeApi({ ...STATUS, state: 'Available', policies: [{ ...COMPACTION, enabled: true }] }),
+      previewRetentionPolicy: vi.fn(() => Promise.resolve(COMPACTION_PREVIEW)),
+    };
+    await show(api);
+    fireEvent.click(screen.getByRole('button', { name: 'Run the policy Compact old images now' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Run Compact old images now' });
+    await within(dialog).findByText('These images will be stored again as lossless WebP');
+    expect(within(dialog).getByText('3 images, 3 MiB (from the stored references), are selected now, oldest first.')).toBeTruthy();
+    // The estimate says it is one and how it was made; nothing says "deleted".
+    expect(within(dialog).getByText('Estimated saving: 732 KiB (estimate from 4 samples).')).toBeTruthy();
+    expect(within(dialog).queryByText(/deleted permanently/)).toBeNull();
+    // Each file shows its current size.
+    expect(within(dialog).getAllByText('1 MiB').length).toBeGreaterThan(0);
+    expect(await accessibilityViolations(document.body)).toEqual([]);
+    expect(api.runRetentionPolicy).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Compact these images now' }));
+      await Promise.resolve();
+    });
+    expect(api.runRetentionPolicy).toHaveBeenCalledWith('compact-old', 'c1');
+  });
+
+  it('says when a compaction has no estimate and when it selects nothing', async () => {
+    const none = { ...COMPACTION_PREVIEW, estimate: null };
+    const api = { ...fakeApi({ ...STATUS, policies: [COMPACTION] }), previewRetentionPolicy: vi.fn(() => Promise.resolve(none)) };
+    await show(api);
+    fireEvent.click(screen.getByRole('button', { name: 'Enable the policy Compact old images' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Enable Compact old images' });
+    await within(dialog).findByText(/No estimate could be made/);
+    expect(within(dialog).getByText(/compacts what it selects then/)).toBeTruthy();
+  });
+
+  it('offers a compaction in the editor with its area and rule fixed, and saves it', async () => {
+    const save = vi.fn<RetentionApi['saveRetentionPolicy']>(() => Promise.resolve(COMPACTION));
+    const api = { ...fakeApi({ ...STATUS, policies: [] }), saveRetentionPolicy: save };
+    render(
+      <TestProviders>
+        <RetentionPanel api={api} />
+      </TestProviders>,
+    );
+    await screen.findByText('No retention policy: every received file is kept.');
+    fireEvent.click(screen.getByRole('button', { name: 'Add policy' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New retention policy' });
+    const action = within(dialog).getByLabelText('Action');
+    expect((action as HTMLSelectElement).value).toBe('delete');
+    // A deletion can be by size or count; choosing the compaction fixes the area and the rule.
+    fireEvent.change(within(dialog).getByLabelText('Criterion'), { target: { value: 'maxFiles' } });
+    fireEvent.change(action, { target: { value: 'compactLossless' } });
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('Files').disabled).toBe(true);
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('Files').value).toBe('products');
+    const criterion = within(dialog).getByLabelText<HTMLSelectElement>('Criterion');
+    expect(criterion.disabled).toBe(true);
+    expect(criterion.value).toBe('maxAgeDays');
+    expect(within(dialog).getByText(/Compact stores each received image again as lossless WebP/)).toBeTruthy();
+    // Going back to a deletion releases both again.
+    fireEvent.change(action, { target: { value: 'delete' } });
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('Files').disabled).toBe(false);
+    expect(within(dialog).getByLabelText<HTMLSelectElement>('Criterion').disabled).toBe(false);
+    fireEvent.change(action, { target: { value: 'compactLossless' } });
+    fireEvent.change(within(dialog).getByLabelText(/Identifier/), { target: { value: 'compact-old' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Compact old images' } });
+    fireEvent.change(within(dialog).getByLabelText(/Maximum age \(days\)/), { target: { value: '30' } });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await Promise.resolve();
+    });
+    expect(save).toHaveBeenCalledWith('compact-old', {
+      name: 'Compact old images',
+      action: 'compactLossless',
+      area: 'products',
+      satellite: null,
+      productType: null,
+      criterion: 'maxAgeDays',
+      limit: 30,
+    });
   });
 
   it('removes a policy after a confirmation that says no file is deleted', async () => {

@@ -51,6 +51,7 @@ Rows marked "later phase" are pinned now and added by the task named.
 | `proptest` | 1.12.0 | MIT OR Apache-2.0 | Property tests (dev-dependency only; first used by task 047 in `swr-dsp`) | `std` only (default features off: no `fork`/`timeout`, so no `rusty-fork` and no `tempfile` from it). Adds `rand` 0.10.3, `rand_core` 0.10.1, `rand_xorshift` 0.5.0, `chacha20` 0.10.2, `regex-syntax` 0.8.11 and `unarray` 0.1.4, all MIT OR Apache-2.0 |
 | `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | Raw DEFLATE of the EMWIN ZIP members in `swr-plugin-goes-hrit` (task 084); the ZIP structure, limits and CRC-32 are the project's own code. Also the zlib stream of the PNG images of task 085 (`deflate::core`), whose PNG writer is the project's own code; and the zlib stream of the gallery thumbnails in `swr-image` (task 089), whose PNG decoder and encoder are the project's own code (no image library was added) | `with-alloc` (the default set, listed explicitly). Adds `adler2` 2.0.1 (0BSD OR MIT OR Apache-2.0) |
 | `jpeg-encoder` | 0.7.1 | (MIT OR Apache-2.0) AND IJG | JPEG of the image renditions in `swr-image` (task 219): previews and zoom tiles, one-component baseline | `std` only (default features off; the `simd` feature, the only one with `unsafe` code, is not used). No dependency |
+| `image-webp` | 0.2.4 | MIT OR Apache-2.0 | Lossless WebP of the storage compaction in `swr-image` (task 223): encoding of an image original again and the decoding that verifies it, and the reading of a compacted original by the renditions | None (the crate has no features besides a benchmark one). Adds `byteorder-lite` 0.1.0 (Unlicense OR MIT) and `quick-error` 2.0.1 (MIT/Apache-2.0) |
 
 ### Evaluation
 
@@ -125,6 +126,21 @@ disk are encoded and written in about 0.65 s on the development host (measuremen
 image. 6. Pure Rust without dependencies, `#![forbid(unsafe_code)]` unless the `simd` feature (AVX2, x86 only) is
 enabled, which it is not: the three targets build the same code; minimum Rust 1.87. Not adopted: the `image` crate
 (many codecs and a large graph for one encoder) and `mozjpeg` (a C library). `Cargo.lock` gains one package.
+
+Task 223 notes (lossless WebP of the compaction, evaluation of `standards.md#dependencies`, read on crates.io and in the
+crate source 2026-11-17): `image-webp` 0.2.4. 1. License `MIT OR Apache-2.0`, in the accepted list; its two
+dependencies are `Unlicense OR MIT` and `MIT/Apache-2.0`. 2. Maintenance: the crate of the `image-rs` organization (the
+`image` and `png` crates), created 2024-02, eight releases, the last (0.2.4) on 2025-08-27; this task uses nothing that
+changed after 0.2.1. 3. Maturity: a 0.2 line with about 112 million downloads, the WebP backend of the `image` crate.
+4. No advisory known to this evaluation; `cargo deny` is not installed on the development host, so the license and
+advisory check runs in CI first. 5. Performance and memory: lossless encoding without a match search (LZ77) and with a
+simple predictor choice; a 5424 x 5424 image is encoded and verified in about 1 s and decoded in 0.35 s on the development
+host, with a peak of 246 MiB for the process (measurement of
+[swr-image.md](../modules/swr-image.md#lossless-compaction)); the compaction refuses images over 36 Mpx so the memory is
+bounded. 6. `#![forbid(unsafe_code)]` in the crate and in `byteorder-lite`, pure Rust, no platform code: the three
+targets build the same code (only Windows x86_64 was run in this task). Not adopted: the `webp` crate (a binding to the C
+`libwebp`: a C toolchain and a native library on three targets, and it would encode lossy too) and the whole `image` crate
+(many codecs and a large graph for one format). `Cargo.lock` gains three packages.
 
 Task 085 notes (image encoding, evaluation of `standards.md#dependencies`, 2026-11-14): no new crate. The images are
 written as grayscale PNG by the project's own writer (`crates/swr-plugin-goes-hrit/src/png.rs`, about 250 lines from

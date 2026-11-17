@@ -78,6 +78,7 @@ impl Station {
             busy,
             removed: self.removed.clone(),
             events: self.events.clone(),
+            compactor: None,
         }
     }
 

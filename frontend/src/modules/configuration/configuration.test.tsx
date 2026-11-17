@@ -152,7 +152,7 @@ const NO_SOCKET = { subscribe: () => () => undefined };
 /** The retention panel of the Storage section has its own tests (`retention.test.tsx`). */
 const NO_RETENTION: RetentionApi = {
   getRetention: () =>
-    Promise.resolve({ state: 'Stopped', reason: null, runningPolicy: null, nextRun: null, intervalMinutes: 60, policies: [] }),
+    Promise.resolve({ state: 'Stopped', reason: null, runningPolicy: null, nextRun: null, intervalMinutes: 60, compactionVerifyFailed: 0, policies: [] }),
   getRetentionRuns: () => Promise.resolve({ items: [], total: 0, nextCursor: null }),
   saveRetentionPolicy: () => Promise.reject(new Error('not used by this test')),
   removeRetentionPolicy: () => Promise.reject(new Error('not used by this test')),

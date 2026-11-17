@@ -2,7 +2,8 @@
 
 //! Rules of `storage.retentionPolicies` (task 171): the key of each entry is a policy identifier;
 //! each entry has a name, an area, an action that exists in this version, optional selectors and
-//! exactly one criterion with a positive limit. Two policies that select the same files with the
+//! exactly one criterion with a positive limit. The `compactLossless` action (task 223) applies to
+//! the products area and only by age. Two policies that select the same files with the
 //! same kind of criterion contradict each other and are refused (cross-field rule). The rule that a
 //! policy is created disabled and enabled only after its preview needs the document in force, so it
 //! is a separate function the save path of the interface calls: [`enabling_issues`].
@@ -132,10 +133,30 @@ pub(crate) fn check_entry(path: &str, value: &Value, report: &mut ValidationRepo
                 .with("allowed", CRITERION_KEYS.as_slice()),
         );
     }
-    for key in present {
-        if let (Some(value), Some((min, max))) = (entry.get(key), RetentionCriterion::bounds(key)) {
+    for key in &present {
+        if let (Some(value), Some((min, max))) = (entry.get(*key), RetentionCriterion::bounds(key))
+        {
             // Zero and negative limits are outside the range.
             let _ = integer(&child(path, key), value, min, max, report);
+        }
+    }
+    // The compaction acts on received images and is a matter of age (ADR-021 item 3).
+    if entry.get("action").and_then(Value::as_str) == Some("compactLossless") {
+        if entry
+            .get("area")
+            .and_then(Value::as_str)
+            .is_some_and(|area| area != "products")
+        {
+            report.push(
+                ValidationIssue::error(child(path, "area"), code::NOT_ALLOWED_VALUE)
+                    .with("allowed", ["products"].as_slice()),
+            );
+        }
+        for key in present.iter().filter(|key| **key != "maxAgeDays") {
+            report.push(
+                ValidationIssue::error(child(path, key), code::NOT_ALLOWED_VALUE)
+                    .with("allowed", ["maxAgeDays"].as_slice()),
+            );
         }
     }
 }
@@ -292,6 +313,41 @@ mod tests {
             );
         }
         assert_eq!(found.len(), expected.len(), "{found:?}");
+    }
+
+    #[test]
+    fn the_compaction_is_by_age_on_the_products_area_only() {
+        let ok = serde_json::json!({
+            "c": { "name": "C", "action": "compactLossless", "area": "products",
+                   "productType": "image-abi", "maxAgeDays": 30 }
+        });
+        assert_eq!(issues(&ok), Vec::new());
+        let bad = serde_json::json!({
+            "a": { "name": "A", "action": "compactLossless", "area": "derived", "maxAgeDays": 30 },
+            "b": { "name": "B", "action": "compactLossless", "area": "products", "maxFiles": 30 },
+            "c": { "name": "C", "action": "compactLossless", "area": "all", "maxTotalMib": 30 },
+            "d": { "name": "D", "action": "compactLossless", "area": "products", "maxAgeDays": 0 }
+        });
+        let found = issues(&bad);
+        for (path, issue) in [
+            ("storage.retentionPolicies.a.area", code::NOT_ALLOWED_VALUE),
+            (
+                "storage.retentionPolicies.b.maxFiles",
+                code::NOT_ALLOWED_VALUE,
+            ),
+            ("storage.retentionPolicies.c.area", code::NOT_ALLOWED_VALUE),
+            (
+                "storage.retentionPolicies.c.maxTotalMib",
+                code::NOT_ALLOWED_VALUE,
+            ),
+            ("storage.retentionPolicies.d.maxAgeDays", code::OUT_OF_RANGE),
+        ] {
+            assert!(
+                found.iter().any(|(p, c)| p == path && *c == issue),
+                "{path} {issue} in {found:?}"
+            );
+        }
+        assert_eq!(found.len(), 5, "{found:?}");
     }
 
     #[test]

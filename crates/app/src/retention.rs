@@ -52,6 +52,9 @@ pub fn start(
         busy: Arc::new(move || busy_store.status().queued > 0),
         removed,
         events,
+        // The lossless compaction (task 223): the image code encodes and verifies, the storage
+        // replaces the file.
+        compactor: Some(Arc::new(swr_image::compaction::ImageCompactor)),
     };
     match Retention::start(database.clone(), options, threads) {
         Ok(retention) => Some(RetentionService {
@@ -84,6 +87,7 @@ impl RetentionService {
 /// The log entry of an event: whether it is a warning, and its text. A removed file is named by
 /// its area and its path relative to the area (never a path of the station).
 #[must_use]
+#[allow(clippy::too_many_lines)] // one line of text for each event
 pub fn describe(event: &RetentionEvent) -> (bool, String) {
     match event {
         RetentionEvent::RunStarted {
@@ -126,15 +130,64 @@ pub fn describe(event: &RetentionEvent) -> (bool, String) {
                 "retention could not remove {area}/{path} ({reason}); it stays referenced, policy {policy}"
             ),
         ),
+        RetentionEvent::Compacted {
+            policy,
+            path,
+            before,
+            after,
+        } => (
+            false,
+            format!(
+                "retention compacted products/{path} from {before} to {after} bytes (pixels verified identical), policy {policy}"
+            ),
+        ),
+        RetentionEvent::CompactionSkipped {
+            policy,
+            path,
+            reason,
+        } => (
+            false,
+            format!(
+                "retention left products/{path} as received and will not try it again ({reason}), policy {policy}"
+            ),
+        ),
+        RetentionEvent::CompactionFailed {
+            policy,
+            path,
+            reason,
+        } => (
+            true,
+            format!(
+                "retention could not compact products/{path} ({reason}); it stays as received, policy {policy}"
+            ),
+        ),
+        RetentionEvent::VerifyFailed { policy, path } => (
+            true,
+            format!(
+                "retention discarded the compacted version of products/{path}: its pixels differ from the original, which is kept, policy {policy}"
+            ),
+        ),
+        RetentionEvent::CompactionRecovered { path, action } => (
+            *action != "completed",
+            format!(
+                "a compaction of products/{path} cut by the last stop was settled at the start: {action}"
+            ),
+        ),
         RetentionEvent::RunFinished { record } => (
             matches!(record.outcome, Some(Outcome::Error)),
             format!(
-                "retention run {} of policy {} ended {}: {} files removed, {} bytes released, {} errors{}",
+                "retention run {} of policy {} ended {}: {} files {}, {} bytes released, {} left as received, {} errors{}",
                 record.id,
                 record.policy_id,
                 record.outcome.map_or("without an outcome", Outcome::name),
                 record.files_removed,
+                if record.action == "compactLossless" {
+                    "compacted"
+                } else {
+                    "removed"
+                },
                 record.bytes_released,
+                record.files_skipped,
                 record.errors,
                 record
                     .outcome_detail
@@ -173,7 +226,9 @@ impl Service for RetentionService {
                     delivery = events.recv() => {
                         let Some(delivery) = delivery else { return };
                         let (warning, text) = describe(&delivery.event);
-                        if warning {
+                        if matches!(delivery.event, RetentionEvent::VerifyFailed { .. }) {
+                            swr_logging::storage!(error, "{text}");
+                        } else if warning {
                             swr_logging::storage!(warn, "{text}");
                         } else {
                             swr_logging::storage!(info, "{text}");
@@ -219,6 +274,29 @@ mod tests {
         ] {
             assert!(text.contains(part), "{part} in {text}");
         }
+        let (warning, text) = describe(&RetentionEvent::Compacted {
+            policy: "compact".to_owned(),
+            path: "goes-19/2026/11/01/image/a.png".to_owned(),
+            before: 2000,
+            after: 1500,
+        });
+        assert!(!warning);
+        for part in [
+            "products/goes-19/2026/11/01/image/a.png",
+            "2000",
+            "1500",
+            "compact",
+        ] {
+            assert!(text.contains(part), "{part} in {text}");
+        }
+        let (warning, text) = describe(&RetentionEvent::VerifyFailed {
+            policy: "compact".to_owned(),
+            path: "x.png".to_owned(),
+        });
+        assert!(
+            warning && text.contains("original, which is kept"),
+            "{text}"
+        );
         let (warning, _) = describe(&RetentionEvent::RemovalFailed {
             policy: "p".to_owned(),
             area: "products",

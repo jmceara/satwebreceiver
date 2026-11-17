@@ -6,6 +6,9 @@
 //! ([`super::display`]). The dimensions are checked against the bounds of that reader before
 //! anything is allocated.
 //!
+//! A product the lossless compaction (task 223) stored again as WebP is read through
+//! [`crate::compaction`]: the same picture.
+//!
 //! What it reads is what the thumbnailer reads: non-interlaced grayscale PNGs of 1 to 16 bits. A
 //! colour, palette or interlaced PNG, and the GIF and JPEG graphics of EMWIN, are `Unsupported`:
 //! the product has no rendition, never a wrong picture.
@@ -33,6 +36,17 @@ impl From<ThumbnailError> for RenditionError {
 ///
 /// [`RenditionError`]: the file is not a PNG this reads, is damaged, or is over the bounds.
 pub fn decode(file: Vec<u8>) -> Result<Image, RenditionError> {
+    // A product the lossless compaction (task 223) stored again as WebP: its pixels are already the
+    // display values.
+    if crate::compaction::is_webp(&file) {
+        let (width, height, pixels) =
+            crate::compaction::decode_display(&file).map_err(|_| RenditionError::Corrupt)?;
+        return Ok(Image {
+            width,
+            height,
+            pixels,
+        });
+    }
     let (head, bits, compressed) = {
         let parts = thumbnail::chunks(&file)?;
         let ihdr = parts

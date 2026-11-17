@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The retention resources (task 171): the state and the policies, saving and removing a policy,
-//! the preview of what a policy selects, enabling and disabling it, running it now, and the run
-//! history. A policy is saved disabled when it is new or when what it selects changed; enabling it
+//! the preview of what a policy selects (for a lossless compaction, with an estimate of the saving
+//! made by really encoding a few of the files in memory), enabling and disabling it, running it now,
+//! and the run history. A policy is saved disabled when it is new or when what it selects changed; enabling it
 //! and running it need the digest of its preview, so the operator always confirms the preview of
 //! the policy in force. The preview and the history only read; the files are removed by the
 //! retention thread, never here.
@@ -77,6 +78,9 @@ struct StatusBody {
     running_policy: Option<String>,
     next_run: Option<String>,
     interval_minutes: u64,
+    /// New files that did not decode to the pixels of their original since the start
+    /// (`compaction.verify_failed`).
+    compaction_verify_failed: u64,
     policies: Vec<PolicyBody>,
 }
 
@@ -102,6 +106,7 @@ pub(crate) async fn status(State(context): State<ApiContext>) -> Result<Response
         running_policy: status.running,
         next_run: status.next_run.map(format_time),
         interval_minutes: set.interval.as_secs() / 60,
+        compaction_verify_failed: status.compaction_verify_failed,
         policies: set
             .policies
             .iter()
@@ -349,6 +354,16 @@ impl From<Candidate> for CandidateBody {
     }
 }
 
+/// The estimate of a compaction, from encoding `samples` files in memory.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EstimateBody {
+    samples: u32,
+    sample_bytes_before: u64,
+    sample_bytes_after: u64,
+    saving_bytes: u64,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PreviewBody {
@@ -356,6 +371,9 @@ struct PreviewBody {
     digest: String,
     count: u64,
     total_bytes: u64,
+    /// `null` for a policy that is not a compaction, after the first page, and when no file could
+    /// be encoded.
+    estimate: Option<EstimateBody>,
     items: Vec<CandidateBody>,
     next_cursor: Option<String>,
 }
@@ -385,6 +403,12 @@ pub(crate) async fn preview(
         digest,
         count: evaluation.count,
         total_bytes: evaluation.total_bytes,
+        estimate: evaluation.estimate.map(|e| EstimateBody {
+            samples: e.samples,
+            sample_bytes_before: e.sample_bytes_before,
+            sample_bytes_after: e.sample_bytes_after,
+            saving_bytes: e.saving_bytes,
+        }),
         next_cursor: next_cursor(offset, shown, evaluation.count),
         items: evaluation
             .items
@@ -409,9 +433,13 @@ struct RunBody {
     /// `null` while it runs.
     outcome: Option<&'static str>,
     outcome_detail: Option<String>,
+    /// Files removed, or compacted by a compaction.
     files_removed: u64,
+    /// Octets released: removed, or saved by a compaction.
     bytes_released: u64,
     errors: u64,
+    /// Files a compaction left as received.
+    files_skipped: u64,
 }
 
 impl From<RunRecord> for RunBody {
@@ -430,6 +458,7 @@ impl From<RunRecord> for RunBody {
             files_removed: r.files_removed,
             bytes_released: r.bytes_released,
             errors: r.errors,
+            files_skipped: r.files_skipped,
         }
     }
 }

@@ -32,6 +32,9 @@ pub const KIND_REINDEXED: &str = "reindexed";
 pub const KIND_RENDITION_CREATED: &str = "rendition_created";
 /// The product was exported (task 095 appends it).
 pub const KIND_EXPORTED: &str = "exported";
+/// The original was stored again as a smaller lossless file (task 223): the detail has the sizes
+/// before and after, the policy and the pixel checksum.
+pub const KIND_COMPACTED: &str = "compacted";
 
 /// Largest detail, in octets of JSON text.
 pub const MAX_DETAIL_BYTES: usize = 1_024;

@@ -26,8 +26,30 @@ use swr_core::{
 use swr_storage::Area;
 use swr_storage::db::{Database, DatabaseOptions};
 use swr_storage::files::{self, FileReference};
-use swr_storage::retention::{PolicySet, Retention, RetentionOptions};
+use swr_storage::index::{self, IndexEntry, Media, ReceptionStatus};
+use swr_storage::retention::{
+    CompactRefusal, Compacted, Compactor, PolicySet, Retention, RetentionOptions,
+};
 use tower::ServiceExt;
+
+/// A compactor that turns every file into five octets: the contract of the resources does not
+/// depend on a real encoder (the storage and image tests use the real one).
+struct Shrinker;
+
+impl Compactor for Shrinker {
+    fn compact(&self, _original: Vec<u8>) -> Result<Compacted, CompactRefusal> {
+        Ok(Compacted {
+            bytes: b"small".to_vec(),
+            pixel_checksum: "pixels".to_owned(),
+            depth: 8,
+            format: "webp",
+        })
+    }
+
+    fn pixel_checksum(&self, _stored: Vec<u8>, _depth: u8) -> Result<String, CompactRefusal> {
+        Ok("pixels".to_owned())
+    }
+}
 
 struct NoAssets;
 
@@ -97,6 +119,7 @@ fn station() -> Station {
             busy: Arc::new(|| false),
             removed: EventBus::new(),
             events: EventBus::new(),
+            compactor: Some(Arc::new(Shrinker)),
         },
         &threads,
     )
@@ -141,6 +164,34 @@ impl Station {
         };
         files::record_blocking(&self.database, &reference).unwrap();
         reference.id()
+    }
+
+    /// A product image the compaction can take: the file, its reference and its index row.
+    fn put_image(&self, name: &str, age_days: u64) -> String {
+        let id = self.put(name, age_days);
+        let now = SystemTime::now();
+        index::upsert_blocking(
+            &self.database,
+            &IndexEntry {
+                id: id.clone(),
+                satellite: Some("goes-19".to_owned()),
+                channel: None,
+                region: None,
+                product_type: "image".to_owned(),
+                format: Some("png".to_owned()),
+                status: ReceptionStatus::Complete,
+                media: Media::Image,
+                product_time: now - Duration::from_secs(86_400 * age_days),
+                time_from_reception: false,
+                width: Some(4),
+                height: Some(4),
+                bit_depth: Some(8),
+                reception: None,
+                indexed_at: now,
+            },
+        )
+        .unwrap();
+        id
     }
 
     fn references(&self) -> BTreeSet<String> {
@@ -366,4 +417,142 @@ async fn without_the_retention_the_resources_are_not_implemented() {
         .unwrap();
     let response = app.oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_compaction_policy_is_validated_previewed_with_an_estimate_and_run() {
+    const COMPACT: &str = "/api/v1/storage/retention/policies/compact-old";
+    let station = station();
+    let old: Vec<String> = (0..2)
+        .map(|i| station.put_image(&format!("old{i}.png"), 40 + i))
+        .collect();
+    let recent = station.put_image("recent.png", 1);
+
+    // By age on the products area only: anything else is refused at its field.
+    for (definition, field) in [
+        (
+            json!({ "name": "C", "action": "compactLossless", "area": "all", "maxAgeDays": 30 }),
+            "storage.retentionPolicies.compact-old.area",
+        ),
+        (
+            json!({ "name": "C", "action": "compactLossless", "area": "products", "maxFiles": 3 }),
+            "storage.retentionPolicies.compact-old.maxFiles",
+        ),
+        (
+            json!({ "name": "C", "action": "reduce", "area": "products", "maxAgeDays": 30 }),
+            "storage.retentionPolicies.compact-old.action",
+        ),
+    ] {
+        let (status, body) = station.send(Method::PUT, COMPACT, Some(definition)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["error"]["fields"][0]["field"], field);
+    }
+    let definition = json!({
+        "name": "Compact old images", "action": "compactLossless", "area": "products",
+        "productType": "image", "maxAgeDays": 30
+    });
+    let (status, body) = station.send(Method::PUT, COMPACT, Some(definition)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        (body["enabled"].clone(), body["action"].clone()),
+        (json!(false), json!("compactLossless"))
+    );
+    let digest = body["digest"].as_str().unwrap().to_owned();
+
+    // The preview: the two old images, with the estimate of encoding them (nothing is written).
+    let before = station.references();
+    let (status, preview) = station
+        .send(Method::GET, &format!("{COMPACT}/preview"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["count"], 2);
+    assert_eq!(preview["totalBytes"], 20);
+    assert_eq!(preview["estimate"]["samples"], 2);
+    assert_eq!(preview["estimate"]["sampleBytesBefore"], 20);
+    assert_eq!(
+        preview["estimate"]["sampleBytesAfter"], 10,
+        "five octets each"
+    );
+    assert_eq!(preview["estimate"]["savingBytes"], 10);
+    assert_eq!(preview["items"][0]["id"], old[1].as_str());
+    assert_eq!(
+        std::fs::read(
+            station
+                .root
+                .join("products/goes-19/2026/11/01/image/old0.png")
+        )
+        .unwrap(),
+        b"0123456789",
+        "the preview writes nothing"
+    );
+    assert_eq!(station.references(), before);
+    let (status, _) = station
+        .send(
+            Method::PUT,
+            POLICY,
+            Some(json!({ "name": "Old", "area": "products", "maxAgeDays": 30 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, delete_preview) = station
+        .send(Method::GET, &format!("{POLICY}/preview"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        delete_preview["estimate"],
+        Value::Null,
+        "only a compaction has an estimate"
+    );
+
+    let (status, _) = station
+        .send(
+            Method::POST,
+            &format!("{COMPACT}/enable"),
+            Some(json!({ "digest": digest })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = station
+        .send(
+            Method::POST,
+            &format!("{COMPACT}/run"),
+            Some(json!({ "digest": digest })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let runs = loop {
+        let (_, runs) = station
+            .send(Method::GET, "/api/v1/storage/retention/runs", None)
+            .await;
+        if runs["items"][0]["outcome"].is_string() {
+            break runs;
+        }
+        assert!(Instant::now() < deadline, "the run did not end");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let run = &runs["items"][0];
+    assert_eq!(run["action"], "compactLossless");
+    assert_eq!(run["outcome"], "completed");
+    assert_eq!(run["filesRemoved"], 2, "files compacted");
+    assert_eq!(run["bytesReleased"], 10, "bytes saved");
+    assert_eq!(run["filesSkipped"], 0);
+    assert_eq!(run["errors"], 0);
+    // Every file is still referenced; the old ones are the new content, the recent one untouched.
+    let mut expected: BTreeSet<String> = old.iter().cloned().collect();
+    expected.insert(recent);
+    assert_eq!(station.references(), expected);
+    assert_eq!(
+        std::fs::read(
+            station
+                .root
+                .join("products/goes-19/2026/11/01/image/old1.png")
+        )
+        .unwrap(),
+        b"small"
+    );
+    let (_, status_body) = station
+        .send(Method::GET, "/api/v1/storage/retention", None)
+        .await;
+    assert_eq!(status_body["compactionVerifyFailed"], 0);
 }

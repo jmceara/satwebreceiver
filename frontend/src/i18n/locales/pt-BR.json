@@ -409,7 +409,8 @@
           "status_changed": "Situação alterada",
           "reindexed": "Reindexado",
           "rendition_created": "Versão de exibição criada",
-          "exported": "Exportado"
+          "exported": "Exportado",
+          "compacted": "Compactado (sem perdas)"
         }
       }
     },
@@ -1870,12 +1871,12 @@
   },
   "retention": {
     "title": "Políticas de retenção",
-    "intro": "Sem uma política habilitada nada recebido é apagado. Uma política é salva desabilitada e só é habilitada, ou executada, depois que você revisa os arquivos que ela removeria. Arquivos removidos não podem ser recuperados.",
+    "intro": "Sem uma política habilitada nada recebido é apagado nem alterado. Uma política é salva desabilitada e só é habilitada, ou executada, depois que você revisa os arquivos sobre os quais ela agiria. Arquivos removidos não podem ser recuperados.",
     "unavailable": "A retenção não está disponível",
     "none": "Nenhuma política de retenção: todo arquivo recebido é mantido.",
     "caption": "Políticas de retenção",
     "target": "Aplica-se a",
-    "criterion": "Mantém",
+    "criterion": "Regra",
     "status": "Situação",
     "actions": "Ações",
     "on": "Habilitada",
@@ -1900,7 +1901,7 @@
     "policy": "Política",
     "trigger": "Iniciada por",
     "outcome": "Resultado",
-    "files": "Arquivos removidos",
+    "files": "Arquivos removidos ou compactados",
     "released": "Espaço liberado",
     "errors": "Erros",
     "triggers": {
@@ -1931,7 +1932,8 @@
     "criterionText": {
       "maxAgeDays": "os últimos {limit} dias",
       "maxTotalMib": "no máximo {limit} MiB",
-      "maxFiles": "no máximo {limit} arquivos"
+      "maxFiles": "no máximo {limit} arquivos",
+      "compactAge": "imagens com mais de {limit} dias"
     },
     "form": {
       "newTitle": "Nova política de retenção",
@@ -1949,7 +1951,10 @@
       "productType": "Tipo de produto",
       "productTypeHelp": "Como na pasta dos produtos, por exemplo abi-image. Vazio: todos os tipos.",
       "criterion": "Critério",
-      "limitInvalid": "Informe um número inteiro de pelo menos 1."
+      "limitInvalid": "Informe um número inteiro de pelo menos 1.",
+      "action": "Ação",
+      "deleteHelp": "Apagar remove os arquivos que a política seleciona.",
+      "compactHelp": "Compactar guarda cada imagem recebida de novo como WebP sem perdas, só quando os pixels são verificados idênticos e o arquivo fica pelo menos 2 % menor. Aplica-se aos produtos recebidos, por idade."
     },
     "preview": {
       "enableTitle": "Habilitar {name}",
@@ -1967,7 +1972,14 @@
       "onDisk": "No disco",
       "missing": "Indisponível (ausente)",
       "dependants": "e {count} versões derivadas",
-      "more": "Mostrando os {shown} mais antigos de {count} arquivos."
+      "more": "Mostrando os {shown} mais antigos de {count} arquivos.",
+      "compactTitle": "Estas imagens serão guardadas de novo como WebP sem perdas",
+      "compactSummary": "{count} imagens, {size} (pelas referências armazenadas), estão selecionadas agora, mais antigas primeiro.",
+      "compactNote": "Cada imagem é codificada de novo e comparada pixel a pixel com o original; um arquivo só é substituído quando é idêntico e pelo menos 2 % menor, senão fica como recebido e não é tentado outra vez. A imagem não muda, mas o arquivo deixa de ser o PNG que foi recebido.",
+      "estimate": "Economia estimada: {saving} (estimativa a partir de {samples} amostras).",
+      "noEstimate": "Não foi possível fazer uma estimativa: nenhuma das imagens de amostra pôde ser codificada.",
+      "enableNoteCompact": "Depois de habilitada, a política é executada em cada avaliação agendada e compacta o que selecionar então.",
+      "confirmCompact": "Compactar estas imagens agora"
     },
     "removeTitle": "Remover a política?",
     "removeText": "A política {name} é removida; nenhum arquivo é apagado.",
@@ -1976,6 +1988,12 @@
     "enabled": "A política está habilitada.",
     "disabled": "A política está desabilitada.",
     "runRequested": "A execução começou; o resultado aparece no histórico.",
-    "failed": "A solicitação falhou."
+    "failed": "A solicitação falhou.",
+    "action": "Ação",
+    "actionNames": {
+      "delete": "Apagar",
+      "compactLossless": "Compactar (sem perdas)"
+    },
+    "skipped": "Mantidos como recebidos"
   }
 }

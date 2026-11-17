@@ -8,6 +8,7 @@
 //! that runs them ([`ImageIndex`]). The queries are [`swr_storage::index`].
 
 pub mod catalog;
+pub mod compaction;
 pub mod content;
 pub mod coverage;
 pub mod export;

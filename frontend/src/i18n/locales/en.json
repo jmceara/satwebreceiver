@@ -409,7 +409,8 @@
           "status_changed": "Status changed",
           "reindexed": "Re-indexed",
           "rendition_created": "Rendition created",
-          "exported": "Exported"
+          "exported": "Exported",
+          "compacted": "Compacted (lossless)"
         }
       }
     },
@@ -1870,12 +1871,12 @@
   },
   "retention": {
     "title": "Retention policies",
-    "intro": "Without an enabled policy nothing received is ever deleted. A policy is saved disabled and is enabled, or run, only after you review the files it would remove. Removed files cannot be recovered.",
+    "intro": "Without an enabled policy nothing received is ever deleted or changed. A policy is saved disabled and is enabled, or run, only after you review the files it would act on. Removed files cannot be recovered.",
     "unavailable": "The retention is not available",
     "none": "No retention policy: every received file is kept.",
     "caption": "Retention policies",
     "target": "Applies to",
-    "criterion": "Keeps",
+    "criterion": "Rule",
     "status": "Status",
     "actions": "Actions",
     "on": "Enabled",
@@ -1900,7 +1901,7 @@
     "policy": "Policy",
     "trigger": "Started by",
     "outcome": "Outcome",
-    "files": "Files removed",
+    "files": "Files removed or compacted",
     "released": "Space released",
     "errors": "Errors",
     "triggers": {
@@ -1931,7 +1932,8 @@
     "criterionText": {
       "maxAgeDays": "the last {limit} days",
       "maxTotalMib": "at most {limit} MiB",
-      "maxFiles": "at most {limit} files"
+      "maxFiles": "at most {limit} files",
+      "compactAge": "images older than {limit} days"
     },
     "form": {
       "newTitle": "New retention policy",
@@ -1949,7 +1951,10 @@
       "productType": "Product type",
       "productTypeHelp": "As in the folder of the products, for example abi-image. Empty: every type.",
       "criterion": "Criterion",
-      "limitInvalid": "Enter a whole number of at least 1."
+      "limitInvalid": "Enter a whole number of at least 1.",
+      "action": "Action",
+      "deleteHelp": "Delete removes the files the policy selects.",
+      "compactHelp": "Compact stores each received image again as lossless WebP, only when the pixels are verified identical and the file is at least 2 % smaller. It applies to received products, by age."
     },
     "preview": {
       "enableTitle": "Enable {name}",
@@ -1967,7 +1972,14 @@
       "onDisk": "On disk",
       "missing": "Unavailable (missing)",
       "dependants": "and {count} derived versions",
-      "more": "Showing the {shown} oldest of {count} files."
+      "more": "Showing the {shown} oldest of {count} files.",
+      "compactTitle": "These images will be stored again as lossless WebP",
+      "compactSummary": "{count} images, {size} (from the stored references), are selected now, oldest first.",
+      "compactNote": "Each image is encoded again and checked pixel by pixel against the original; a file is replaced only when it is identical and at least 2 % smaller, otherwise it stays as received and is not tried again. The picture does not change, but the file is no longer the PNG that was received.",
+      "estimate": "Estimated saving: {saving} (estimate from {samples} samples).",
+      "noEstimate": "No estimate could be made: none of the sample images could be encoded.",
+      "enableNoteCompact": "Once enabled, the policy runs at every scheduled evaluation and compacts what it selects then.",
+      "confirmCompact": "Compact these images now"
     },
     "removeTitle": "Remove the policy?",
     "removeText": "The policy {name} is removed; no file is deleted.",
@@ -1976,6 +1988,12 @@
     "enabled": "The policy is enabled.",
     "disabled": "The policy is disabled.",
     "runRequested": "The run started; its result appears in the history.",
-    "failed": "The request failed."
+    "failed": "The request failed.",
+    "action": "Action",
+    "actionNames": {
+      "delete": "Delete",
+      "compactLossless": "Compact (lossless)"
+    },
+    "skipped": "Left as received"
   }
 }

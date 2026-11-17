@@ -300,6 +300,17 @@ fn make_one(shared: &Shared, id: &str) {
     }
     // Lines that were never received add nothing to the thumbnail and are transparent in it.
     let mask = crate::rendition::row_mask_of(shared, &product);
+    // A compacted original (task 223) is WebP: the thumbnailer reads PNG, so it gets the same
+    // picture as an 8-bit PNG made in memory.
+    if crate::compaction::is_webp(&bytes) {
+        match crate::compaction::display_png(&bytes) {
+            Ok(png) => bytes = png,
+            Err(error) => {
+                fail(shared, id, crate::rendition::RenditionError::from(error).reason());
+                return;
+            }
+        }
+    }
     let made = match thumbnail::make_masked(&bytes, size, &mask) {
         Ok(made) => made,
         Err(error) => {

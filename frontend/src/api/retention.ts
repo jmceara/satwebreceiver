@@ -7,6 +7,10 @@ import { STANDARD_STATE_NAMES, type StandardStateName } from './types';
 export const CRITERION_KEYS = ['maxAgeDays', 'maxTotalMib', 'maxFiles'] as const;
 export type CriterionKey = (typeof CRITERION_KEYS)[number];
 
+/** What a policy does to the files it selects (tasks 171 and 223). */
+export const RETENTION_ACTIONS = ['delete', 'compactLossless'] as const;
+export type RetentionAction = (typeof RETENTION_ACTIONS)[number];
+
 /** The areas a policy applies to. */
 export const RETENTION_AREAS = ['products', 'derived', 'all'] as const;
 export type RetentionArea = (typeof RETENTION_AREAS)[number];
@@ -16,7 +20,7 @@ export interface RetentionPolicy {
   readonly id: string;
   readonly name: string;
   readonly enabled: boolean;
-  readonly action: string;
+  readonly action: RetentionAction;
   readonly area: RetentionArea;
   readonly satellite: string | null;
   readonly productType: string | null;
@@ -29,6 +33,7 @@ export interface RetentionPolicy {
 /** What a save sends: everything but the flag (enabling is its own command). */
 export interface RetentionPolicyDraft {
   readonly name: string;
+  readonly action: RetentionAction;
   readonly area: RetentionArea;
   readonly satellite: string | null;
   readonly productType: string | null;
@@ -43,6 +48,8 @@ export interface RetentionStatus {
   readonly runningPolicy: string | null;
   readonly nextRun: string | null;
   readonly intervalMinutes: number;
+  /** New files that did not decode to the pixels of their original since the start. */
+  readonly compactionVerifyFailed: number;
   readonly policies: readonly RetentionPolicy[];
 }
 
@@ -59,12 +66,25 @@ export interface RetentionCandidate {
   readonly dependants: number;
 }
 
+/**
+ * What encoding a few of the files of a compaction in memory says about the saving of all of them
+ * (nothing is written): shown as "estimate from N samples".
+ */
+export interface RetentionEstimate {
+  readonly samples: number;
+  readonly sampleBytesBefore: number;
+  readonly sampleBytesAfter: number;
+  readonly savingBytes: number;
+}
+
 /** `GET /api/v1/storage/retention/policies/{id}/preview`. */
 export interface RetentionPreview {
   readonly policyId: string;
   readonly digest: string;
   readonly count: number;
   readonly totalBytes: number;
+  /** `null` for a policy that is not a compaction, or when no file could be encoded. */
+  readonly estimate: RetentionEstimate | null;
   readonly items: readonly RetentionCandidate[];
   readonly nextCursor: string | null;
 }
@@ -81,9 +101,13 @@ export interface RetentionRun {
   readonly endedAt: string | null;
   readonly outcome: 'completed' | 'stopped' | 'error' | 'interrupted' | null;
   readonly outcomeDetail: string | null;
+  /** Files removed, or compacted by a compaction. */
   readonly filesRemoved: number;
+  /** Octets released: removed, or saved by a compaction. */
   readonly bytesReleased: number;
   readonly errors: number;
+  /** Files a compaction left as received. */
+  readonly filesSkipped: number;
 }
 
 /** `GET /api/v1/storage/retention/runs`. */
@@ -110,7 +134,7 @@ export function isRetentionPolicy(value: unknown): value is RetentionPolicy {
     isText(value['id']) &&
     isText(value['name']) &&
     typeof value['enabled'] === 'boolean' &&
-    isText(value['action']) &&
+    (RETENTION_ACTIONS as readonly unknown[]).includes(value['action']) &&
     (RETENTION_AREAS as readonly unknown[]).includes(value['area']) &&
     isTextOrNull(value['satellite']) &&
     isTextOrNull(value['productType']) &&
@@ -129,6 +153,7 @@ export function isRetentionStatus(value: unknown): value is RetentionStatus {
     isTextOrNull(value['runningPolicy']) &&
     isTextOrNull(value['nextRun']) &&
     isCount(value['intervalMinutes']) &&
+    isCount(value['compactionVerifyFailed']) &&
     Array.isArray(value['policies']) &&
     value['policies'].every(isRetentionPolicy)
   );
@@ -149,6 +174,16 @@ function isCandidate(value: unknown): value is RetentionCandidate {
   );
 }
 
+function isEstimate(value: unknown): value is RetentionEstimate {
+  return (
+    isObject(value) &&
+    isCount(value['samples']) &&
+    isCount(value['sampleBytesBefore']) &&
+    isCount(value['sampleBytesAfter']) &&
+    isCount(value['savingBytes'])
+  );
+}
+
 export function isRetentionPreview(value: unknown): value is RetentionPreview {
   return (
     isObject(value) &&
@@ -156,6 +191,7 @@ export function isRetentionPreview(value: unknown): value is RetentionPreview {
     isText(value['digest']) &&
     isCount(value['count']) &&
     isCount(value['totalBytes']) &&
+    (value['estimate'] === null || isEstimate(value['estimate'])) &&
     Array.isArray(value['items']) &&
     value['items'].every(isCandidate) &&
     isTextOrNull(value['nextCursor'])
@@ -179,7 +215,8 @@ function isRun(value: unknown): value is RetentionRun {
     isTextOrNull(value['outcomeDetail']) &&
     isCount(value['filesRemoved']) &&
     isCount(value['bytesReleased']) &&
-    isCount(value['errors'])
+    isCount(value['errors']) &&
+    isCount(value['filesSkipped'])
   );
 }
 
@@ -231,7 +268,7 @@ export function retentionApi(client: Pick<ApiClient, 'request'>): RetentionApi {
         method: 'PUT',
         body: {
           name: draft.name,
-          action: 'delete',
+          action: draft.action,
           area: draft.area,
           satellite: draft.satellite,
           productType: draft.productType,

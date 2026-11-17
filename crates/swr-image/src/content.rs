@@ -125,7 +125,10 @@ impl ContentPlan {
 }
 
 fn displayable_format(entry: &IndexEntry) -> bool {
-    matches!(entry.format.as_deref(), Some("png" | "gif" | "jpg" | "jpeg"))
+    matches!(
+        entry.format.as_deref(),
+        Some("png" | "webp" | "gif" | "jpg" | "jpeg")
+    )
 }
 
 /// The content of a product.
@@ -139,10 +142,13 @@ pub struct Content {
     pub variant: Variant,
 }
 
-/// The media type of a PNG, GIF or JPEG, from its first octets.
+/// The media type of a PNG, WebP (a compacted original, task 223), GIF or JPEG, from its first
+/// octets.
 fn media_type(head: &[u8]) -> Option<&'static str> {
     if head.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
         Some("image/png")
+    } else if crate::compaction::is_webp(head) {
+        Some("image/webp")
     } else if head.starts_with(b"GIF87a") || head.starts_with(b"GIF89a") {
         Some("image/gif")
     } else if head.starts_with(&[0xFF, 0xD8, 0xFF]) {
@@ -236,7 +242,7 @@ impl crate::ImageIndex {
                 content_type,
                 variant: Variant::Original,
             }),
-            None => Lookup::Unavailable("the original is not a PNG, GIF or JPEG image"),
+            None => Lookup::Unavailable("the original is not a PNG, WebP, GIF or JPEG image"),
         }
     }
 }

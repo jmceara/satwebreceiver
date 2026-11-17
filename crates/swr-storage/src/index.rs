@@ -146,6 +146,9 @@ pub struct IndexedProduct {
     pub checksum: String,
     /// Plugin that produced the product.
     pub plugin: String,
+    /// SHA-256 of the bytes as received, once the file was stored again by the lossless compaction
+    /// (task 223); the renditions made from the received bytes stay current.
+    pub received_checksum: Option<String>,
 }
 
 /// What an upsert did.
@@ -382,8 +385,8 @@ const ENTRY_COLUMNS: &[&str] = &[
 /// Selected from `product_index i JOIN stored_files s`: the entry, then the file.
 const SELECT: &str = "SELECT i.id, i.satellite, i.channel, i.region, i.product_type, i.format, \
     i.reception_status, i.media, i.product_time, i.time_from_reception, i.width, i.height, \
-    i.bit_depth, i.reception, i.indexed_at, s.area, s.path, s.size_bytes, s.checksum, s.plugin \
-    FROM product_index i JOIN stored_files s ON s.id = i.id";
+    i.bit_depth, i.reception, i.indexed_at, s.area, s.path, s.size_bytes, s.checksum, s.plugin, \
+    s.received_checksum FROM product_index i JOIN stored_files s ON s.id = i.id";
 
 fn optional_text(value: Option<&String>) -> DbValue {
     value.cloned().map_or(DbValue::Null, DbValue::Text)
@@ -456,6 +459,7 @@ impl IndexedProduct {
             size: u64::try_from(size).ok()?,
             checksum: row.get(18)?.as_str()?.to_owned(),
             plugin: row.get(19)?.as_str()?.to_owned(),
+            received_checksum: row.get(20).and_then(DbValue::as_str).map(str::to_owned),
         })
     }
 }

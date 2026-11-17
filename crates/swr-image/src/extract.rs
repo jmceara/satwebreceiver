@@ -161,7 +161,11 @@ pub fn extract(
     now: SystemTime,
 ) -> IndexEntry {
     let png = png_header(head);
-    let image = png.is_some() || record.is_some_and(|r| r.get("image.format").is_some());
+    // A compacted original (task 223) is WebP: the record still describes the PNG that was
+    // received, and the pixels are the same, so its size and bit depth stay those of the record.
+    let webp = crate::compaction::is_webp(head);
+    let webp_size = crate::compaction::webp_dimensions(head);
+    let image = png.is_some() || webp || record.is_some_and(|r| r.get("image.format").is_some());
     let get = |key: &str| attribute(record.and_then(|r| r.get(key)));
     IndexEntry {
         id: reference.id(),
@@ -169,16 +173,26 @@ pub fn extract(
         channel: get("image.channel"),
         region: get("image.region"),
         product_type: reference.product_type.clone(),
-        format: get("image.format")
-            .map(|f| f.to_ascii_lowercase())
-            .or_else(|| png.map(|_| "png".to_owned()))
-            .or_else(|| extension(&reference.path)),
+        format: if webp {
+            Some("webp".to_owned())
+        } else {
+            get("image.format")
+                .map(|f| f.to_ascii_lowercase())
+                .or_else(|| png.map(|_| "png".to_owned()))
+                .or_else(|| extension(&reference.path))
+        },
         status: status_of(record),
         media: if image { Media::Image } else { Media::Other },
         product_time: reference.product_time,
         time_from_reception: reference.time_from_reception,
-        width: png.map(|p| p.0).or_else(|| dimension(record, "image.columns")),
-        height: png.map(|p| p.1).or_else(|| dimension(record, "image.lines")),
+        width: png
+            .map(|p| p.0)
+            .or_else(|| webp_size.map(|d| d.0))
+            .or_else(|| dimension(record, "image.columns")),
+        height: png
+            .map(|p| p.1)
+            .or_else(|| webp_size.map(|d| d.1))
+            .or_else(|| dimension(record, "image.lines")),
         bit_depth: png
             .map(|p| p.2)
             .or_else(|| dimension(record, "image.png_bit_depth")),

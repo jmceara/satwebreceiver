@@ -240,11 +240,14 @@ impl Renditions {
     }
 }
 
-/// Whether `manifest` describes the pyramid the current settings and original would give.
-fn is_current(manifest: &Manifest, settings: RenditionSettings, checksum: &str) -> bool {
+/// Whether `manifest` describes the pyramid the current settings and original would give. A file
+/// the lossless compaction stored again (task 223) has the same pixels as the bytes that were
+/// received, so a pyramid made from those is still current.
+fn is_current(manifest: &Manifest, settings: RenditionSettings, product: &IndexedProduct) -> bool {
     manifest.tile_size == settings.tile_size
         && manifest.quality == settings.jpeg_quality
-        && manifest.source_checksum == checksum
+        && (manifest.source_checksum == product.checksum
+            || product.received_checksum.as_deref() == Some(manifest.source_checksum.as_str()))
 }
 
 impl crate::ImageIndex {
@@ -294,7 +297,7 @@ impl crate::ImageIndex {
         renditions.access.touch(id, SystemTime::now());
         let directory = (self.shared.directories)(Area::Cache);
         if let Some(manifest) = pyramid::manifest(&directory, id)
-            && is_current(&manifest, settings, &product.checksum)
+            && is_current(&manifest, settings, product)
         {
             return Lookup::Ready(manifest);
         }
@@ -568,7 +571,7 @@ pub(crate) fn make_tiles(shared: &Shared, id: &str, stop: &StopToken) {
     let settings = shared.renditions.settings();
     let cache_dir = (shared.directories)(Area::Cache);
     if pyramid::manifest(&cache_dir, id)
-        .is_some_and(|manifest| is_current(&manifest, settings, &product.checksum))
+        .is_some_and(|manifest| is_current(&manifest, settings, &product))
     {
         return;
     }
@@ -662,6 +665,34 @@ mod tests {
         assert_eq!(worker_count(Some(8 << 30)), 2);
     }
 
+    fn product(checksum: &str, received: Option<&str>) -> IndexedProduct {
+        IndexedProduct {
+            entry: swr_storage::index::IndexEntry {
+                id: "a".repeat(32),
+                satellite: None,
+                channel: None,
+                region: None,
+                product_type: "image".to_owned(),
+                format: Some("png".to_owned()),
+                status: swr_storage::index::ReceptionStatus::Complete,
+                media: Media::Image,
+                product_time: SystemTime::UNIX_EPOCH,
+                time_from_reception: false,
+                width: Some(1),
+                height: Some(1),
+                bit_depth: Some(8),
+                reception: None,
+                indexed_at: SystemTime::UNIX_EPOCH,
+            },
+            area: Area::Products,
+            path: "a/b.png".to_owned(),
+            size: 1,
+            checksum: checksum.to_owned(),
+            plugin: "p".to_owned(),
+            received_checksum: received.map(str::to_owned),
+        }
+    }
+
     #[test]
     fn a_manifest_of_other_settings_or_another_original_is_not_current() {
         let settings = RenditionSettings::default();
@@ -673,17 +704,33 @@ mod tests {
             quality: 85,
             source_checksum: "aa".to_owned(),
         };
-        assert!(is_current(&manifest, settings, "aa"));
-        assert!(!is_current(&manifest, settings, "bb"));
+        assert!(is_current(&manifest, settings, &product("aa", None)));
+        assert!(!is_current(&manifest, settings, &product("bb", None)));
         let other = RenditionSettings {
             tile_size: 256,
             ..settings
         };
-        assert!(!is_current(&manifest, other, "aa"));
+        assert!(!is_current(&manifest, other, &product("aa", None)));
         let other = RenditionSettings {
             jpeg_quality: 90,
             ..settings
         };
-        assert!(!is_current(&manifest, other, "aa"));
+        assert!(!is_current(&manifest, other, &product("aa", None)));
+    }
+
+    #[test]
+    fn a_pyramid_made_from_the_received_bytes_stays_current_after_the_compaction() {
+        let settings = RenditionSettings::default();
+        let manifest = Manifest {
+            width: 5424,
+            height: 5424,
+            tile_size: 512,
+            levels: 5,
+            quality: 85,
+            source_checksum: "received".to_owned(),
+        };
+        // The compacted file has another checksum and the same pixels: the pyramid is kept.
+        assert!(is_current(&manifest, settings, &product("compacted", Some("received"))));
+        assert!(!is_current(&manifest, settings, &product("compacted", Some("other"))));
     }
 }

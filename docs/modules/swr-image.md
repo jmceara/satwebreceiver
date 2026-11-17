@@ -24,7 +24,7 @@ The product index (`product_index`).
 ## Current state
 
 `Available` (task 088): the index, its extraction, indexing on arrival, removal handling, re-indexing and
-the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); the source headers and the history of a product are task 093 ([Metadata and history](#metadata-and-history)); the coverage, the partial renditions and the status flow of incomplete images are task 094 ([Incomplete images](#incomplete-images)); the download of the original and of its derived versions is task 095 ([Export](#export)); filters, sorting and grouping are task 092 ([Query contract](#query-contract)); the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
+the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); the source headers and the history of a product are task 093 ([Metadata and history](#metadata-and-history)); the coverage, the partial renditions and the status flow of incomplete images are task 094 ([Incomplete images](#incomplete-images)); the download of the original and of its derived versions is task 095 ([Export](#export)); the lossless re-encoding of an original that the retention asks for is task 223 ([Lossless compaction](#lossless-compaction)); filters, sorting and grouping are task 092 ([Query contract](#query-contract)); the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
 re-indexing runs, `Available` when idle, `Warning` (`image.indexing_failing`) while the last product failed
 to index, `Error` (`image.database_unavailable`) while the database does not serve, `Stopped` after shutdown.
 
@@ -56,8 +56,10 @@ file. Attributes: satellite from the reference (the profile), else `image.satell
 region `image.region`; format `image.format`, else `png` when the file is a PNG, else the extension;
 status from `status` (`complete`; `incomplete` and `not-extracted` are `incomplete`; `in-progress` is
 `in_progress`; anything else, or no record, `unknown`); dimensions and bit depth from the PNG header, else
-`image.columns`, `image.lines`, `image.png_bit_depth`. `media` is `image` when the file is a PNG or the record has
-`image.format`. Text values are trimmed, stripped of control characters and cut to 64 characters. No
+`image.columns`, `image.lines`, `image.png_bit_depth`. `media` is `image` when the file is a PNG or a WebP or the record has
+`image.format`. A file that starts like a WebP (a product the lossless compaction of task 223 stored again) has format
+`webp` whatever the record says (the record still describes the PNG that was received), its dimensions from the WebP
+header and its bit depth from the record: re-indexing accepts a compacted file and does not report it damaged. Text values are trimmed, stripped of control characters and cut to 64 characters. No
 satellite-specific value is known here; the names come from what the plugin wrote.
 
 ## Indexing on arrival and removal
@@ -102,7 +104,7 @@ Task 090, `src/content.rs`. The viewer is given the image in a form a browser sh
 
 | Plan | When | What is sent |
 |---|---|---|
-| `Original` | the format is PNG, GIF or JPEG and the bit depth is at most 8 (or unknown), and no reduction applies | the file **as stored**, byte for byte; the media type is fixed from the first octets of the content (`image/png`, `image/gif`, `image/jpeg`), never from a name; a file whose content is none of the three is `Unavailable` |
+| `Original` | the format is PNG, WebP, GIF or JPEG and the bit depth is at most 8 (or unknown), and no reduction applies | the file **as stored**, byte for byte; the media type is fixed from the first octets of the content (`image/png`, `image/webp` for a file the compaction of task 223 stored again, `image/gif`, `image/jpeg`), never from a name; a file whose content is none of them is `Unavailable` |
 | `Display { max_side }` | a PNG deeper than 8 bits (a browser shows 10-bit samples in a 16-bit PNG nearly black), a format a browser does not show, or the caller asked for a size smaller than the image | a **display rendition**, an 8-bit grayscale PNG of the same pixels, `max_side` `0` meaning the full size |
 
 `max_side` is one of `DISPLAY_SIDES` (1024, 2048, 4096); the caller validates it, so the cache cannot grow with arbitrary
@@ -341,6 +343,56 @@ the largest reference image at hand, a GOES-19 full disk of channel 2 received o
 171 tiles of 512, 7 285 802 octets, each tile written and synchronized) 0.63 to 0.75 s; **peak memory of the process
 61.7 MiB** (the highest of three runs, the whole sequence, test harness included). Not measured: a 16-bit original of
 that size (its decompressed data is twice as large, so the peak is higher), a Raspberry Pi, an SD card.
+
+## Lossless compaction
+
+Task 223, `src/compaction.rs`, [ADR-021](../architecture/decisions/ADR-021-image-storage-tiers-and-reduced-fidelity-archival.md)
+item 3; the replacement of the file, the journal and the recovery are [swr-storage](swr-storage.md#lossless-compaction),
+the operator view [retention.md](../operations/retention.md#lossless-compaction). This crate holds the encoding because
+it holds the image formats; `ImageCompactor` implements `swr_storage::retention::Compactor`, and the composition root
+hands it to the retention.
+
+- **Decoding** (`decode_samples`): the grayscale PNG of the products (one channel, 1, 2, 4 or 8 bits, not interlaced) is
+  read into its samples through the same chunk, inflate and unfilter code as the renditions
+  ([Renditions](#renditions)). A colour or 16-bit PNG, an interlaced one, one with a chunk besides `IHDR`, `IDAT`, `IEND`
+  and an `sBIT` equal to the depth (it would be lost) and an image over `MAX_PIXELS` (36 Mpx, about 9 octets of memory
+  for each) are `Unsupported`: they stay as received. A damaged file is `Corrupt`.
+- **Encoding** (`image-webp` 0.2.4, pure Rust, `forbid(unsafe_code)`, [dependencies.md](../development/dependencies.md)):
+  WebP has no gray mode, so the lossless encoder writes the three colour channels equal (`ColorType::L8`; its
+  subtract-green transform makes that cost almost nothing). The value written is the **display value** of the sample (the
+  mapping of [Renditions](#renditions): the sample itself for 8 bits, spread over 0 to 255 for fewer, which is one to one),
+  so the file shows correctly in any viewer and the renditions read it without knowing the depth; the sample is recovered
+  exactly from the depth the index keeps (`pixel_checksum_of`).
+- **Verification** (`compact`): the encoder's output is decoded again (`decode_display`: a still, lossless WebP without
+  alpha whose three channels are equal) and compared with the samples one by one; a difference, a size that changed or
+  a file that does not decode is `VerifyFailed` and nothing is returned. The retention checks the written file again
+  through `pixel_checksum`. The **pixel checksum** is SHA-256 of width and height (32 bits each, big-endian), the depth
+  (8 bits) and the samples, one octet each, row by row: the same value for the PNG received and the WebP that replaces it.
+- **Readers of originals.** `rendition::decode::decode` reads a WebP (its pixels are already the display values);
+  the thumbnail worker turns a WebP into an 8-bit PNG in memory (`display_png`) for the thumbnailer; `content` serves the
+  file with `image/webp`; `export::content_type_of("webp")` and the name offered end in `.webp`; the tile pyramid made
+  from the received bytes stays current (`is_current` also accepts `received_checksum`), so **renditions are not
+  regenerated**, and when they are made again from the WebP they are byte for byte the same (tested).
+- **Measurement** (task 223, development host: Windows 11 x86_64, release build; the images the HRIT image handler of
+  task 085 writes from the 2026-11-14 capture of task 200, 8 bits, `cargo test -p swr-image --release --test compaction --
+  --ignored --nocapture measure` with `SWR_COMPACTION_SAMPLES` set):
+
+  | Image | Pixels | PNG | WebP lossless | Saving | Encode and verify | Decode of the WebP |
+  |---|---|---|---|---|---|---|
+  | GOES-18 full disk, channel 13 | 2712 x 2712 | 2 617 064 | 2 551 242 | 2.5 % | 0.22 s | 0.08 s |
+  | GOES-19 full disk, channel 13 | 5424 x 5424 | 8 466 863 | 8 384 098 | 1.0 % | 1.07 s | 0.35 s |
+  | GOES-19 mesoscale 1, channel 7 | 500 x 500 | 102 899 | 104 778 | -1.8 % | 0.01 s | 0.00 s |
+  | GOES-19 mesoscale 1, channel 13 | 500 x 500 | 102 312 | 101 466 | 0.8 % | 0.01 s | 0.00 s |
+  | total | | 11 289 138 | 11 141 584 | 1.3 % | | |
+
+  The average saving is below the 5 % the task names; as it asks, it is **recorded and the action is kept** (the operator
+  decides, and the preview estimates the saving of the real store before anything runs). Of these four images only the
+  GOES-18 full disk clears the 2 % threshold; the others would be left as received and marked. The PNG writer of task 085
+  already filters and deflates these images well, and `image-webp` has no match search (LZ77) and a simple predictor choice,
+  so it does not win much on noisy brightness-temperature images; flat and smooth images do better (the unit tests). The
+  peak memory of the process compacting the full disk, the harness included, was 246 MiB (original, samples, encoded file
+  and the decoder's buffers): a Raspberry Pi 3 (1 GiB) needs the compaction to run alone with little else, which it does
+  (one file at a time, on a low-priority thread). Not measured: 16-bit images (not eligible), a Raspberry Pi, an SD card.
 
 ## Product catalog
 

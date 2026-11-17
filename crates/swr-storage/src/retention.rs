@@ -20,8 +20,11 @@
 //!   and published as a [`RetentionEvent`] (the composition root writes them to the Storage log).
 //!
 //! The action of a policy is a parameter of the run: the selection is shared and the per-file
-//! operation is chosen by [`swr_config::RetentionAction`] (`delete` in this version; tasks 223 and
-//! 224 add theirs to the same match).
+//! operation is chosen by [`swr_config::RetentionAction`]: `delete` (task 171) removes the file,
+//! `compactLossless` (task 223, [`crate::compaction`]) stores an image original again as a
+//! smaller lossless file after verifying that its pixels are identical (task 224 adds its own to
+//! the same match). The selection of the compaction adds the eligibility of an image (a PNG of 8
+//! bits or fewer, not compacted, not left as received before).
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -33,9 +36,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use swr_config::{RetentionAction, RetentionArea, RetentionCriterion, RetentionPolicy};
 use swr_core::{
-    ErrorClass, EventBus, StandardState, StateReason, StopToken, ThreadHandle, ThreadManager,
-    ThreadRole, ThreadSpec,
+    Counter, ErrorClass, EventBus, StandardState, StateReason, StopToken, ThreadHandle,
+    ThreadManager, ThreadRole, ThreadSpec,
 };
+
+pub use crate::compaction::{CompactRefusal, Compacted, Compactor};
 
 use crate::db::contract::{PAGE, execute, page_params, query, transaction};
 use crate::db::value::{micros_from_time, time_from_micros};
@@ -144,7 +149,31 @@ pub struct Evaluation {
     pub total_bytes: u64,
     /// The page asked for, oldest first.
     pub items: Vec<Candidate>,
+    /// For a compaction, what encoding a few of the files in memory says about the saving of all
+    /// of them; only the first page of a preview has it.
+    pub estimate: Option<Estimate>,
 }
+
+/// An estimate of what a compaction would save, from really encoding a few of the files in
+/// memory (nothing is written): the preview labels it "estimate from N samples".
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Estimate {
+    /// How many files were encoded.
+    pub samples: u32,
+    /// Octets of those files before.
+    pub sample_bytes_before: u64,
+    /// Octets of the same files after (a file that would stay as received counts as before).
+    pub sample_bytes_after: u64,
+    /// The saving the run would have, extended from the samples to everything selected.
+    pub saving_bytes: u64,
+}
+
+/// What an image must have to be compacted, on top of what every policy selects: a PNG of 8 bits
+/// or fewer, not a derived version, not compacted, not left as received by an earlier look, and
+/// not already reduced (task 224).
+const COMPACTION_ELIGIBLE: &str = " AND p.media = 'image' AND p.format = 'png' \
+     AND p.bit_depth <= 8 AND p.reception_status <> 'reduced' AND s.parent_id IS NULL \
+     AND s.compacted_at IS NULL AND s.compaction_skipped_at IS NULL";
 
 /// How much is still to be selected for a size or count criterion.
 enum Excess {
@@ -257,6 +286,9 @@ pub fn evaluate_blocking(
                  FROM stored_files s LEFT JOIN product_index p ON p.id = s.id WHERE {clause}"
             );
             let mut values = params.clone();
+            if policy.action == RetentionAction::CompactLossless {
+                sql.push_str(COMPACTION_ELIGIBLE);
+            }
             if let Some(cutoff) = cutoff {
                 sql.push_str(" AND s.product_time < ?");
                 values.push(DbValue::from_time(cutoff));
@@ -434,16 +466,18 @@ pub struct RunRecord {
     pub outcome: Option<Outcome>,
     /// A safe message for a stopped or failed run.
     pub outcome_detail: Option<String>,
-    /// Files removed.
+    /// Files removed, or files stored again smaller by a compaction.
     pub files_removed: u64,
-    /// Octets released (from the references).
+    /// Octets released (from the references): the size removed, or the size a compaction saved.
     pub bytes_released: u64,
     /// Failed removals.
     pub errors: u64,
+    /// Files a compaction left as received (not smaller by enough, or not an image it takes).
+    pub files_skipped: u64,
 }
 
 const RUN_COLUMNS: &str = "id, policy_id, policy_name, action, criterion, run_trigger, started_at, \
-     ended_at, outcome, outcome_detail, files_removed, bytes_released, errors";
+     ended_at, outcome, outcome_detail, files_removed, bytes_released, errors, files_skipped";
 
 impl RunRecord {
     fn from_row(row: &[DbValue]) -> Option<Self> {
@@ -464,6 +498,7 @@ impl RunRecord {
             files_removed: count(10)?,
             bytes_released: count(11)?,
             errors: count(12)?,
+            files_skipped: count(13)?,
         })
     }
 }
@@ -644,6 +679,50 @@ pub enum RetentionEvent {
         /// The kind of failure (never a path).
         reason: String,
     },
+    /// An original was stored again as a smaller lossless file (task 223).
+    Compacted {
+        /// Policy identifier.
+        policy: String,
+        /// Relative path in the products area.
+        path: String,
+        /// Octets before.
+        before: u64,
+        /// Octets after.
+        after: u64,
+    },
+    /// A file was left as received and is not tried again (a stable reason).
+    CompactionSkipped {
+        /// Policy identifier.
+        policy: String,
+        /// Relative path in the products area.
+        path: String,
+        /// Why.
+        reason: &'static str,
+    },
+    /// A file could not be compacted: it stays as received (a stable reason, never a path).
+    CompactionFailed {
+        /// Policy identifier.
+        policy: String,
+        /// Relative path in the products area.
+        path: String,
+        /// Why.
+        reason: &'static str,
+    },
+    /// The new file did not decode to the pixels of the original: it was discarded and the
+    /// original kept (counted as `compaction.verify_failed`).
+    VerifyFailed {
+        /// Policy identifier.
+        policy: String,
+        /// Relative path in the products area.
+        path: String,
+    },
+    /// A compaction a stop had cut was settled at the start.
+    CompactionRecovered {
+        /// Relative path in the products area.
+        path: String,
+        /// `completed`, `restored` or `unresolved`.
+        action: &'static str,
+    },
     /// A run ended.
     RunFinished {
         /// The run as recorded.
@@ -747,6 +826,9 @@ pub struct RetentionOptions {
     pub removed: EventBus<ProductRemoved>,
     /// Where the runs and removals are published.
     pub events: EventBus<RetentionEvent>,
+    /// What encodes an image original again for the `compactLossless` action (task 223); without
+    /// it such a policy cannot run.
+    pub compactor: Option<Arc<dyn Compactor>>,
 }
 
 /// The current state of the retention, from memory.
@@ -759,6 +841,9 @@ pub struct RetentionStatus {
     pub running: Option<String>,
     /// When the next scheduled evaluation is due, when a policy is enabled.
     pub next_run: Option<SystemTime>,
+    /// New files that did not decode to the pixels of their original since the start
+    /// (`compaction.verify_failed`).
+    pub compaction_verify_failed: u64,
 }
 
 struct Shared {
@@ -770,6 +855,7 @@ struct Shared {
     next_run: Mutex<Option<SystemTime>>,
     stopped: AtomicBool,
     sequence: AtomicU64,
+    verify_failed: Counter,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -799,6 +885,7 @@ impl Retention {
                 next_run: Mutex::new(None),
                 stopped: AtomicBool::new(false),
                 sequence: AtomicU64::new(0),
+                verify_failed: Counter::default(),
             }),
             thread: Arc::new(Mutex::new(None)),
         }
@@ -825,6 +912,22 @@ impl Retention {
                 .publish(RetentionEvent::Recovered { runs }),
             // None, or a database that does not serve yet: the runs stay open until the next start.
             _ => {}
+        }
+        // A compaction a stop cut is finished or undone before anything runs.
+        let products = (retention.shared.options.directories)(Area::Products);
+        if let Ok(settled) =
+            crate::compaction::recover_blocking(&retention.shared.database, &products)
+        {
+            for item in settled {
+                retention
+                    .shared
+                    .options
+                    .events
+                    .publish(RetentionEvent::CompactionRecovered {
+                        path: item.path,
+                        action: item.action,
+                    });
+            }
         }
         let shared = Arc::clone(&retention.shared);
         let handle = threads
@@ -883,6 +986,7 @@ impl Retention {
             } else {
                 None
             },
+            compaction_verify_failed: shared.verify_failed.get(),
         }
     }
 
@@ -909,6 +1013,9 @@ impl Retention {
             limit.clamp(1, MAX_PREVIEW_PAGE),
         )?;
         stat_candidates(&self.shared.options.directories, &mut evaluation.items);
+        if policy.action == RetentionAction::CompactLossless && offset == 0 {
+            evaluation.estimate = estimate_compaction(&self.shared, &evaluation);
+        }
         Ok((policy_digest(id, policy), evaluation))
     }
 
@@ -1044,6 +1151,7 @@ fn run_policy(
         files_removed: 0,
         bytes_released: 0,
         errors: 0,
+        files_skipped: 0,
     };
     *lock(&shared.running) = Some(id.to_owned());
     let finish = |mut record: RunRecord, outcome: Outcome, detail: Option<&str>| {
@@ -1075,6 +1183,13 @@ fn run_policy(
         policy: id.to_owned(),
         trigger,
     });
+    if policy.action == RetentionAction::CompactLossless && shared.options.compactor.is_none() {
+        return finish(
+            record,
+            Outcome::Error,
+            Some("the lossless compaction is not available"),
+        );
+    }
     let mut failed = HashSet::new();
     let mut seq = 0_u64;
     loop {
@@ -1135,6 +1250,18 @@ fn run_policy(
                         }
                     }
                 }
+                RetentionAction::CompactLossless => {
+                    seq += 1;
+                    compact(
+                        shared,
+                        &run_id,
+                        seq,
+                        id,
+                        candidate,
+                        &mut record,
+                        &mut failed,
+                    );
+                }
             }
         }
         let _ = update_run(&shared.database, &record);
@@ -1142,10 +1269,129 @@ fn run_policy(
             return finish(
                 record,
                 Outcome::Error,
-                Some("too many files could not be removed"),
+                Some("too many files could not be processed"),
             );
         }
     }
+}
+
+/// One file of a compaction run: the outcome goes to the counters, the events and `failed` (a
+/// file that was not compacted is not selected again by this run).
+fn compact(
+    shared: &Shared,
+    run: &str,
+    seq: u64,
+    policy_id: &str,
+    candidate: &Candidate,
+    record: &mut RunRecord,
+    failed: &mut HashSet<String>,
+) {
+    use crate::compaction::{Failure, Job, Outcome as Done};
+    let Some(compactor) = shared.options.compactor.as_ref() else {
+        return;
+    };
+    let products = (shared.options.directories)(Area::Products);
+    let job = Job {
+        database: &shared.database,
+        products: &products,
+        compactor: compactor.as_ref(),
+        run,
+        seq,
+        policy: policy_id,
+    };
+    let events = &shared.options.events;
+    let policy = policy_id.to_owned();
+    let path = candidate.path.clone();
+    match crate::compaction::compact_one(&job, &candidate.id) {
+        Ok(Done::Compacted { before, after }) => {
+            record.files_removed += 1;
+            record.bytes_released = record
+                .bytes_released
+                .saturating_add(before.saturating_sub(after));
+            events.publish(RetentionEvent::Compacted {
+                policy,
+                path,
+                before,
+                after,
+            });
+        }
+        Ok(Done::Skipped(reason)) => {
+            record.files_skipped += 1;
+            events.publish(RetentionEvent::CompactionSkipped {
+                policy,
+                path,
+                reason,
+            });
+        }
+        Ok(Done::Ineligible) => {}
+        Err(Failure::Verify) => {
+            shared.verify_failed.add(1);
+            record.errors += 1;
+            events.publish(RetentionEvent::VerifyFailed { policy, path });
+        }
+        Err(Failure::Other(reason)) => {
+            record.errors += 1;
+            events.publish(RetentionEvent::CompactionFailed {
+                policy,
+                path,
+                reason,
+            });
+        }
+    }
+    failed.insert(candidate.id.clone());
+}
+
+/// Files the preview encodes to estimate a compaction.
+const ESTIMATE_SAMPLES: usize = 5;
+
+/// Encodes up to [`ESTIMATE_SAMPLES`] of the files of the first page in memory, spread over it,
+/// and extends their saving to everything the policy selects. Nothing is written. `None` when no
+/// compactor is configured or no file could be encoded.
+fn estimate_compaction(shared: &Shared, evaluation: &Evaluation) -> Option<Estimate> {
+    let compactor = shared.options.compactor.as_ref()?;
+    let items = &evaluation.items;
+    let wanted = items.len().min(ESTIMATE_SAMPLES);
+    let products = (shared.options.directories)(Area::Products);
+    let mut estimate = Estimate::default();
+    for k in 0..wanted {
+        let item = &items[k * items.len() / wanted];
+        let Ok(Some(path)) = crate::compaction::checked_file(&products, &item.path) else {
+            continue;
+        };
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        let before = bytes.len() as u64;
+        if before > crate::compaction::MAX_FILE_BYTES {
+            continue;
+        }
+        let after = match compactor.compact(bytes) {
+            Ok(made) => {
+                let after = made.bytes.len() as u64;
+                // A file that would not save enough stays as received.
+                if after.saturating_mul(100)
+                    <= before.saturating_mul(100 - crate::compaction::MIN_SAVING_PERCENT)
+                {
+                    after
+                } else {
+                    before
+                }
+            }
+            Err(CompactRefusal::Unsupported(_)) => before,
+            Err(_) => continue,
+        };
+        estimate.samples += 1;
+        estimate.sample_bytes_before = estimate.sample_bytes_before.saturating_add(before);
+        estimate.sample_bytes_after = estimate.sample_bytes_after.saturating_add(after);
+    }
+    if estimate.samples == 0 || estimate.sample_bytes_before == 0 {
+        return None;
+    }
+    let saved = estimate.sample_bytes_before - estimate.sample_bytes_after;
+    let extended = u128::from(evaluation.total_bytes) * u128::from(saved)
+        / u128::from(estimate.sample_bytes_before);
+    estimate.saving_bytes = u64::try_from(extended).unwrap_or(u64::MAX);
+    Some(estimate)
 }
 
 fn open_run(database: &Database, record: &RunRecord) -> Result<(), DbError> {
@@ -1170,12 +1416,13 @@ fn open_run(database: &Database, record: &RunRecord) -> Result<(), DbError> {
     })
 }
 
-fn counters(record: &RunRecord) -> [DbValue; 3] {
+fn counters(record: &RunRecord) -> [DbValue; 4] {
     let clamp = |n: u64| DbValue::Integer(i64::try_from(n).unwrap_or(i64::MAX));
     [
         clamp(record.files_removed),
         clamp(record.bytes_released),
         clamp(record.errors),
+        clamp(record.files_skipped),
     ]
 }
 
@@ -1185,8 +1432,8 @@ fn update_run(database: &Database, record: &RunRecord) -> Result<(), DbError> {
     database.write_blocking(move |session| {
         execute(
             session,
-            "UPDATE retention_runs SET files_removed = ?, bytes_released = ?, errors = ? \
-             WHERE id = ?",
+            "UPDATE retention_runs SET files_removed = ?, bytes_released = ?, errors = ?, \
+             files_skipped = ? WHERE id = ?",
             &params,
         )
         .map(|_| ())
@@ -1208,7 +1455,7 @@ fn close_run(database: &Database, record: &RunRecord) -> Result<(), DbError> {
         execute(
             session,
             "UPDATE retention_runs SET files_removed = ?, bytes_released = ?, errors = ?, \
-             ended_at = ?, outcome = ?, outcome_detail = ? WHERE id = ?",
+             files_skipped = ?, ended_at = ?, outcome = ?, outcome_detail = ? WHERE id = ?",
             &params,
         )
         .map(|_| ())

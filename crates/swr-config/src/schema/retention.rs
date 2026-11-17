@@ -3,9 +3,9 @@
 //! Retention policies of the `storage` section (task 171). Without a policy nothing received is
 //! ever deleted: the default is an empty map. Each policy names the files it applies to (an area
 //! and optional satellite and product type selectors) and exactly one criterion; its `action` is
-//! `delete` in this version (tasks 223 and 224 add the lossless compaction and the reduction to
-//! the same model). A policy is created disabled and is enabled only by an explicit command that
-//! follows its preview (`docs/operations/retention.md`).
+//! `delete`, or `compactLossless` (task 223: products area, maximum age only; task 224 adds the
+//! reduction to the same model). A policy is created disabled and is enabled only by an explicit
+//! command that follows its preview (`docs/operations/retention.md`).
 
 use std::collections::BTreeMap;
 
@@ -34,34 +34,43 @@ pub const MAX_RETENTION_INTERVAL_MINUTES: u64 = 10_080;
 /// The criterion keys of a policy; a policy has exactly one of them.
 pub const CRITERION_KEYS: [&str; 3] = ["maxAgeDays", "maxTotalMib", "maxFiles"];
 
-/// What a policy does to the files it selects. Only `delete` exists in this version; the names
-/// `compactLossless` (task 223) and `reduce` (task 224) are reserved and refused as not
-/// implemented.
+/// What a policy does to the files it selects: `delete` (task 171) removes them, `compactLossless`
+/// (task 223, ADR-021 item 3) re-encodes an image original into a smaller lossless file after
+/// checking that its pixels are identical. The name `reduce` (task 224) is reserved and refused
+/// as not implemented.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RetentionAction {
     /// The file, its reference and its dependants are removed.
     #[default]
     Delete,
+    /// The image original is stored again as lossless WebP when that is smaller and its pixels are
+    /// identical.
+    CompactLossless,
 }
 
 impl RetentionAction {
     /// The accepted names.
-    pub const NAMES: [&'static str; 1] = ["delete"];
+    pub const NAMES: [&'static str; 2] = ["delete", "compactLossless"];
     /// Names reserved for later tasks: refused as not implemented.
-    pub const RESERVED: [&'static str; 2] = ["compactLossless", "reduce"];
+    pub const RESERVED: [&'static str; 1] = ["reduce"];
 
     /// The name written in the file.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Delete => "delete",
+            Self::CompactLossless => "compactLossless",
         }
     }
 
     /// The action with this name.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        (text == "delete").then_some(Self::Delete)
+        match text {
+            "delete" => Some(Self::Delete),
+            "compactLossless" => Some(Self::CompactLossless),
+            _ => None,
+        }
     }
 }
 
@@ -308,6 +317,20 @@ mod tests {
             "a policy without the flag is disabled"
         );
         assert_eq!(policies["a"].satellite, None);
+    }
+
+    #[test]
+    fn the_compaction_action_round_trips() {
+        let value = serde_json::json!({
+            "compact": {
+                "name": "Compact", "enabled": false, "action": "compactLossless", "area": "products",
+                "satellite": null, "productType": "image-abi", "maxAgeDays": 30
+            }
+        });
+        let policies = policies_from_value(&value).unwrap();
+        assert_eq!(policies["compact"].action, RetentionAction::CompactLossless);
+        assert_eq!(RetentionAction::CompactLossless.name(), "compactLossless");
+        assert_eq!(serde_json::to_value(&policies).unwrap(), value);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 # Retention of received files
 
-How the station deletes received files, and the guarantees around it (task 171). Requirement:
+How the station deletes received files, how it stores image originals again in a smaller lossless form, and the
+guarantees around both (tasks 171 and 223). Requirement:
 [../requirements/backup.md](../requirements/backup.md#retention); security rule OPS-6 of
 [../security/baseline.md](../security/baseline.md). Implementation: [swr-storage](../modules/swr-storage.md#retention);
 configuration schema: [swr-config](../modules/swr-config.md#storage-options-task-233); endpoints:
@@ -8,8 +9,8 @@ configuration schema: [swr-config](../modules/swr-config.md#storage-options-task
 
 ## Guarantees
 
-- **Nothing is deleted without an explicit, configured and enabled policy.** The default configuration has no
-  policy (`storage.retentionPolicies` is `{}`); a configuration without the key behaves the same. The disk-space
+- **Nothing is deleted or changed without an explicit, configured and enabled policy.** The default configuration has
+  no policy (`storage.retentionPolicies` is `{}`); a configuration without the key behaves the same. The disk-space
   guard never deletes ([storage.md](storage.md)): low space only raises its state.
 - A policy is **created disabled** and is **enabled only by the enable command**, which needs the digest of the
   policy's preview: the interface shows the preview and asks for confirmation first. Saving the `storage` section with a
@@ -39,7 +40,7 @@ at most 32 policies):
 |---|---|
 | `name` | Shown to the operator, 1 to 64 bytes |
 | `enabled` | Whether the policy runs; absent is `false` |
-| `action` | `delete` (absent is `delete`). `compactLossless` (task 223) and `reduce` (task 224) are reserved and refused as not implemented |
+| `action` | `delete` (absent is `delete`), or `compactLossless` ([below](#lossless-compaction); area `products` and criterion `maxAgeDays` only). `reduce` (task 224) is reserved and refused as not implemented |
 | `area` | `products` (received originals), `derived` (derived versions) or `all` |
 | `satellite`, `productType` | Optional selectors: only the files of that satellite profile or product type (`null` or absent: all) |
 | one of `maxAgeDays` (1–36 500), `maxTotalMib` (1–2^30), `maxFiles` (1–10^9) | The criterion: files whose product time is older than the age; the oldest files beyond the total size of the target; the oldest files beyond the number of files of the target |
@@ -81,6 +82,80 @@ recorded; what it did not reach is selected again by the next run, and a referen
 removed then. The retention state is `Stopped` with no enabled policy, `Available` when policies are enabled and idle,
 `Running` during a run, `Error` (`storage.retention_failed`) after a run that ended with an error, until the next run.
 
+## Lossless compaction
+
+Owner decision of 2026-11-14 ([ADR-021](../architecture/decisions/ADR-021-image-storage-tiers-and-reduced-fidelity-archival.md)
+item 3, task 223). The action `compactLossless` stores an image original again as **lossless WebP** when that is smaller,
+after checking that its decoded pixels are identical. No pixel is lost; the file is no longer the PNG that was received
+(the bytes change, the picture does not).
+
+```json
+"retentionPolicies": {
+  "compact-old-images": {
+    "name": "Compact images older than 30 days", "enabled": false, "action": "compactLossless",
+    "area": "products", "satellite": null, "productType": "image-abi", "maxAgeDays": 30
+  }
+}
+```
+
+The policy takes the same fields as any other, with two restrictions the validation enforces: the area is `products`
+and the criterion is a **maximum age** (1 day or more). It is created disabled and enabled only after its preview,
+exactly like a deletion.
+
+**What it selects.** The same evaluation as every action (oldest first, protected files never selected), and from those
+only the images the compaction takes: the index says it is an image (`media`) whose format is `png` (the lossless
+format of task 085) and whose bit depth is 8 or fewer, not a derived version, status not `in_progress` and not
+`reduced`, not already compacted, and not looked at before and left as received. A 10-bit or 16-bit image, an image
+whose PNG carries anything besides its pixels (colour, interlacing, extra chunks) and anything that is not an image are
+not selected or are left as received.
+
+**What it does to each file**, in this order (`swr-storage`, [compaction](../modules/swr-storage.md#lossless-compaction)):
+
+1. The file is read and its SHA-256 must be the one the reference records; a file that no longer matches is damaged or
+   was changed and is left alone (`checksum_mismatch`, counted as an error).
+2. It is decoded to its samples and encoded as WebP; the encoder's output is **decoded again and compared with the
+   samples, pixel by pixel**. One difference discards it (`verify_failed`).
+3. It must be at least **2 % smaller**. If not it is discarded, the file stays as received and the reference is marked
+   (`compaction_skipped`): it is not tried again.
+4. The new file is written beside the original under a hidden name, synchronized, **read back** and checked again (its
+   checksum, and its decoded pixels against the pixel checksum of the original).
+5. The original is renamed to a hidden backup name, the new file takes its place, and **one transaction** updates the
+   reference (new size and checksum, `received_checksum` = the checksum of the bytes as received, `pixel_checksum`,
+   `compacted_at`), the index format (`webp`) and the product history (entry `compacted`, with the sizes before and
+   after, the policy and the pixel checksum). Then the backup is removed.
+
+The **path and the identifier of the file do not change**: the identifier derives from the path, and the metadata record
+(`<name>.record`), the thumbnails and the renditions are named by it. The file keeps its name (for example `….png`);
+the content is WebP, which the index (`format`), the media type served and the name offered for download
+(`….webp`) say. Renditions are **not regenerated**: the pixels are the same, the thumbnail, the preview and the zoom
+tiles in the cache stay valid (the tile manifest compares with the checksum of the received bytes too), and when they are
+made again from the WebP they are byte for byte the same.
+
+**Failure.** The original is never lost: any failure before the transaction leaves the original in place and removes
+what was written. A failed verification is logged in the `Storage` category as an **error**, counted
+(`compaction.verify_failed`, in the retention status) and the file is not tried again. A failed reference update puts
+the original back. After 100 failures a run ends with `error`.
+
+**A stop or a crash during a compaction** is settled at the next start, before anything runs, from the journal
+(`retention_compactions`: a row is `pending` from before the first byte is written until the reference is updated):
+before the transaction the original is restored (a hidden new file is removed, a backup moved back), after it the
+backup is removed and the compaction stands; a state that is neither (for example both files differ from what the
+journal says) is left exactly as found, reported `unresolved` and looked at again at the next start. This is the entry of
+the compaction in the recovery after an unexpected shutdown (task 158 registers `swr_storage::compaction::recover_blocking`
+in its contract; until then the retention calls it itself at its start).
+
+**Preview.** Besides the current size of each candidate, the preview of a compaction **really encodes up to 5 of the
+candidates in memory (nothing is written)** and extends the saving to everything selected. It is labelled "estimate from
+N samples" and is an estimate: the real saving is what the run records.
+
+**Audit.** The run row counts files compacted (`files_removed`), octets saved (`bytes_released`), files left as received
+(`files_skipped`) and errors; `retention_compactions` has one row for each file (sizes, checksums, outcome `compacted`,
+`skipped`, `failed` with its reason); the `Storage` log has one line for each file.
+
+**What the images give.** Lossless WebP is not always smaller than a PNG: on the reference images of the project it saves
+little and often less than the 2 % threshold (measurement in [swr-image](../modules/swr-image.md#lossless-compaction)). The
+action is kept and the operator decides; the preview says what the saving would be before anything runs.
+
 ## IQ recordings
 
 The IQ recordings (task 064) are written by their own writer and have **no stored-file reference**: retention never
@@ -89,5 +164,7 @@ references.
 
 ## Backup
 
-The history is in `retention_runs` and `retention_removals` (migration 7). It cannot be rebuilt from the files, so it is
-part of the database backup: the logical export covers every table (tested), which is the backup set of task 030.
+The history is in `retention_runs`, `retention_removals` (migration 7) and `retention_compactions` (migration 8). It
+cannot be rebuilt from the files, so it is part of the database backup: the logical export covers every table (tested),
+which is the backup set of task 030. The checksum of the bytes as received and the checksum of the pixels of a compacted
+file are columns of `stored_files` (migration 8), also in the export.

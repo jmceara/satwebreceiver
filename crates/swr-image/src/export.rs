@@ -93,6 +93,7 @@ pub struct Export {
 pub fn content_type_of(format: &str) -> &'static str {
     match format {
         "png" => "image/png",
+        "webp" => "image/webp",
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
         "txt" => "text/plain; charset=utf-8",

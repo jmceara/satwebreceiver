@@ -22,7 +22,8 @@ products and their metadata records into the versioned file layout, behind a dis
 reference per file; the **database store** (task 154, [ADR-024](../architecture/decisions/ADR-024-database-backends.md)):
 contract, SQLite backend, migrations, integrity, snapshots and the database threads; and the **stored-file table**
 (migration 2, task 087). The product index repository is delivered (task 088, [Product index](#product-index)); the retention (task 171,
-[Retention](#retention)) is the only deleter of received files, and only with an enabled policy. Operator view: [storage.md](../operations/storage.md).
+[Retention](#retention)) is the only deleter of received files, and, with the [lossless compaction](#lossless-compaction)
+(task 223), the only one that stores an original again in another form, and only with an enabled policy. Operator view: [storage.md](../operations/storage.md).
 
 ## Layout
 
@@ -220,7 +221,7 @@ retention publishes for every file it removes. The `*_blocking` operations are f
   queued), stop when the thread stops or the policy is disabled or its digest changed (outcome `stopped`), evaluate the
   first `BATCH` (50) again, remove them, update the counters; `completed` when nothing is selected, `error` after
   `MAX_RUN_ERRORS` (100) failures or a database failure. The per-file operation is chosen by `RetentionAction`
-  (`Delete` only; tasks 223 and 224 add theirs to the same match).
+  (`Delete`, and `CompactLossless` of task 223 below; task 224 adds its own to the same match).
 - **Removal contract** (internal, the only delete of received files in the crate): re-read the reference (gone: already
   removed as a dependant); remove its derived versions first (recursively, at most 8 levels, 1 000 per original; a
   failed dependant keeps the original); `remove_files` refuses a non-plain path, a symbolic link, a non-file and a file
@@ -233,7 +234,8 @@ retention publishes for every file it removes. The `*_blocking` operations are f
   criterion `key=limit`, `run_trigger` `scheduled` | `manual`, `started_at`, `ended_at`, `outcome` `completed` |
   `stopped` | `error` | `interrupted` (`NULL` while running), `outcome_detail`, `files_removed`, `bytes_released`,
   `errors`) and `retention_removals` (`run_id`, `seq`, `at`, `file_id`, `area`, `path`, `size_bytes`, `dependant_of`,
-  `outcome` `removed` | `failed`, `error`). Readers `runs` (newest first, paged, at most 200), `runs_blocking`,
+  `outcome` `removed` | `failed`, `error`); migration 8 adds `files_skipped` to the runs and the compaction journal
+  ([below](#lossless-compaction)). Readers `runs` (newest first, paged, at most 200), `runs_blocking`,
   `removals_blocking`; `recover_interrupted_blocking` closes the runs a crash left open (called by `Retention::start`,
   event `Recovered`). Part of the logical export, hence of the backup (task 030).
 - **State** (`status()`, memory only): `Stopped` without an enabled policy or after shutdown, `Running` during a run,
@@ -243,6 +245,62 @@ retention publishes for every file it removes. The `*_blocking` operations are f
   `retention_invalid_request` (`invalid_input`), or the database error.
 
 IQ recordings have no stored-file reference, so the retention never removes them (it never deletes by path).
+
+### Lossless compaction
+
+`src/compaction.rs` (task 223, [ADR-021](../architecture/decisions/ADR-021-image-storage-tiers-and-reduced-fidelity-archival.md)
+item 3, operator view [retention.md](../operations/retention.md#lossless-compaction)). The action `compactLossless` of the
+retention stores an image original again as a smaller lossless file after the decoded pixels are verified identical. The
+retention engine is the same: the preview and the run share `evaluate_blocking`, which for this action adds the
+eligibility to the target (`COMPACTION_ELIGIBLE`: `product_index.media = 'image'`, `format = 'png'`, `bit_depth <= 8`,
+`reception_status` not `reduced`, no `parent_id`, `compacted_at` and `compaction_skipped_at` empty) on top of the age
+criterion and the protection rules.
+
+- **The encoder is injected.** `swr-image` depends on this crate, so the encoding is a `Compactor` (`compact(original)`
+  returns the new bytes, the pixel checksum and the depth after decoding its own output and comparing every pixel;
+  `pixel_checksum(stored, depth)` decodes a stored file of either format) that the composition root passes in
+  `RetentionOptions.compactor` (`swr_image::compaction::ImageCompactor`). Without a compactor a compaction policy ends its
+  run with `error` and touches nothing. `CompactRefusal` says `Unsupported(reason)` (left as received, not tried again),
+  `VerifyFailed` or `Failed(reason)`.
+- **One file** (`compact_one`, internal): re-read the reference and the index row (an image, `png`, 8 bits or fewer, not
+  compacted, not skipped), check the path (`checked_file`: plain, not a symbolic link, parent inside the area), read the
+  file and require its SHA-256 to be the reference's (`checksum_mismatch` leaves a changed or damaged file alone), run the
+  compactor, require the new file to be at least `MIN_SAVING_PERCENT` (2) smaller (else mark `compaction_skipped` =
+  `not_smaller`), write the journal row (`pending`), write the new file under the hidden name `.<name>.compacting` in the
+  same folder (`create_new`, `sync_all`), read it back and require its checksum and its pixel checksum, rename the
+  original to `.<name>.original`, rename the new file to the name, update in **one transaction** (`stored_files`: `size_bytes`,
+  `checksum`, `received_checksum`, `pixel_checksum`, `compacted_at`, only `WHERE checksum = <old>`; `product_index.format`
+  = `webp`; a `compacted` entry of `product_history` with `bytesBefore`, `bytesAfter`, `policy`, `pixelChecksum`), mark the
+  file read-only, remove the backup and close the journal row. A failure before the transaction removes what was
+  written and, after the swap, puts the original back.
+- **The path and the identifier do not change.** The identifier derives from the area and the path
+  ([Database reference](#database-reference-and-the-product-stored-event)), and the metadata record, the index row, the
+  history and the renditions are keyed by it, so a new file name would need a new identifier and lose the history. The file
+  keeps its name; its content is WebP, which the index `format`, `IndexedProduct.received_checksum`, the media type served
+  and the name offered for download say. (The task text says the reference's path changes; this is recorded in its
+  execution log.)
+- **Recovery** (`recover_blocking(database, products)`, called by `Retention::start` before the scheduler runs, event
+  `CompactionRecovered`; task 158 registers it in its contract): for each journal row `pending`, from the reference and
+  the checksums: reference updated and the new file in place: remove the backup (`completed`); reference not updated:
+  remove the new file and put the original back in place from its backup if it was moved (`restored`, row `failed` with
+  detail `recovered`); anything else (a file whose checksum is neither) is left exactly as found, `unresolved`, row
+  still `pending` for the next start.
+- **Journal and audit** (migration 8, `0008_compaction.sql`): columns `received_checksum`, `pixel_checksum`,
+  `compacted_at`, `compaction_skipped_at`, `compaction_skipped` of `stored_files`; `files_skipped` of `retention_runs`;
+  the table `retention_compactions` (`run_id`, `seq`, `at`, `file_id`, `area`, `path`, `size_before`, `size_after`,
+  `checksum_before`, `checksum_after`, `outcome` `pending` | `compacted` | `skipped` | `failed`, `detail`). Readers
+  `state_blocking(id)` (`State`) and `journal_blocking(run)`. The run counts files compacted in `files_removed`, octets saved
+  in `bytes_released` and files left as received in `files_skipped`. Events `Compacted`, `CompactionSkipped`,
+  `CompactionFailed`, `VerifyFailed` (counted by `status().compaction_verify_failed`, the counter
+  `compaction.verify_failed`) and `CompactionRecovered`; the composition root writes each to the `Storage` log (an
+  error for `VerifyFailed`).
+- **Preview estimate**: for the first page of a preview, `estimate_compaction` encodes up to 5 of its files, spread over the
+  page, in memory through the compactor (nothing is written) and extends the saving to `total_bytes`
+  (`Evaluation.estimate`: samples, octets before and after, the extended saving); a sample that would stay as received
+  counts as no saving.
+- **Readers of originals.** `IndexedProduct.received_checksum` (the join of `stored_files.received_checksum`) lets the
+  renditions keep a tile pyramid made from the received bytes. The files of the other consumers are `swr-image`
+  ([compaction](swr-image.md#lossless-compaction)).
 
 ## Database
 
@@ -294,7 +352,7 @@ version, and `in_use`, set while a process has the store open). Migration 3 (`pr
 table of file references ([Database reference](#database-reference-and-the-product-stored-event)). Every other table comes with its
 consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001` to `v0004`)
 (written once by the ignored test `write_the_fixture_of_the_current_version`; `v0007` adds the retention history,
-task 171).
+task 171; `v0008` the lossless compaction, task 223).
 
 ### Opening
 
@@ -379,7 +437,7 @@ callers are on threads that may block; the module takes no lock of the store, so
 ## Planned
 
 PostgreSQL and MariaDB backends (tasks 235, 236; each adds its scripts of the migrations and runs the repository
-tests), selection and transfer (task 237); lossless compaction and reduction as retention actions (tasks 223, 224). The call of `remove_orphans` from the recovery routine: task 158.
+tests), selection and transfer (task 237); the reduction as a retention action (task 224). The call of `remove_orphans` from the recovery routine: task 158.
 
 ## Errors
 
@@ -447,6 +505,20 @@ renditions go with their original and no orphan reference remains; a failed remo
 does not make the run remove a newer file; a crash during a run is closed as interrupted at the next start and the next
 run removes the reference of a file already gone; disabling a policy stops the run at the batch boundary and a disabled
 policy or an outdated digest is refused; the history is in the logical export.
+
+Task 223: `src/compaction.rs` unit tests (the cut steps settled from the journal: before any byte, a half-written new
+file, the original moved aside, the new file in place before the reference changed, the reference changed before the
+backup was removed, and what cannot be settled left as found; a reference that changed during the verification putting
+the original back; a leftover hidden file never written over; hostile paths) and `tests/compaction.rs`, with a stand-in
+compactor: only an image of 8 bits or fewer, old enough, not protected, not derived, not already webp or looked at is
+selected; the preview writes nothing (files, bytes, rows) and equals what the run compacts, with its estimate from 5
+samples on the first page only; a replacement leaves the new file read-only under the same name beside its record only,
+the reference with the received checksum, the pixel checksum and the time, the index format `webp`, the history entry with
+the sizes and the journal closed; a file not 2 % smaller is kept, marked and not encoded again (the edge is exact); a new
+file that does not verify (at once, or when read back) keeps the original byte for byte, is counted and logged and not
+tried again; a refused image is marked; a damaged original is not encoded; no compactor or a disabled policy touches
+nothing; a compaction cut by a crash is settled at the start of the retention with an event; the journal and the new
+columns are in the logical export.
 
 Task 095: `src/read.rs` unit tests (only plain relative paths are opened; a window reads exactly its octets in chunks of at most 64 KiB; a missing file, a
 directory and a hostile path are refused; a file that shrinks is an error; checksum and head do not depend on the read position).

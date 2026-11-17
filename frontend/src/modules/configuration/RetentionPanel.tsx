@@ -6,10 +6,12 @@ import { api as applicationApi } from '../../api';
 import { isApiClientError } from '../../api/errors';
 import {
   CRITERION_KEYS,
+  RETENTION_ACTIONS,
   RETENTION_AREAS,
   criterionOf,
   retentionApi,
   type CriterionKey,
+  type RetentionAction,
   type RetentionApi,
   type RetentionArea,
   type RetentionPolicy,
@@ -45,6 +47,7 @@ const APPLICATION_RETENTION = retentionApi(applicationApi);
 interface FormState {
   readonly id: string;
   readonly name: string;
+  readonly action: RetentionAction;
   readonly area: RetentionArea;
   readonly satellite: string;
   readonly productType: string;
@@ -55,6 +58,7 @@ interface FormState {
 const EMPTY: FormState = {
   id: '',
   name: '',
+  action: 'delete',
   area: 'products',
   satellite: '',
   productType: '',
@@ -67,6 +71,7 @@ function formOf(policy: RetentionPolicy): FormState {
   return {
     id: policy.id,
     name: policy.name,
+    action: policy.action,
     area: policy.area,
     satellite: policy.satellite ?? '',
     productType: policy.productType ?? '',
@@ -130,6 +135,8 @@ export function RetentionPanel({
     ].join(' · ');
   const describeCriterion = (policy: RetentionPolicy) => {
     const { key, limit } = criterionOf(policy);
+    // A compaction is a matter of age: it acts on what is older, where a deletion keeps what is newer.
+    if (policy.action === 'compactLossless') return t('retention.criterionText.compactAge', { limit: formatNumber(limit) });
     return t(`retention.criterionText.${key}`, { limit: formatNumber(limit) });
   };
 
@@ -193,6 +200,7 @@ export function RetentionPanel({
     try {
       await api.saveRetentionPolicy(form.id, {
         name: form.name.trim(),
+        action: form.action,
         area: form.area,
         satellite: form.satellite.trim() === '' ? null : form.satellite.trim(),
         productType: form.productType.trim() === '' ? null : form.productType.trim(),
@@ -236,6 +244,11 @@ export function RetentionPanel({
   const setForm = (change: Partial<FormState>) => {
     setEditing((current) => (current === null ? null : { ...current, form: { ...current.form, ...change } }));
   };
+  // A compaction acts on the received products and only by age: the editor offers nothing else.
+  const changeAction = (action: RetentionAction) => {
+    setForm(action === 'compactLossless' ? { action, area: 'products', criterion: 'maxAgeDays' } : { action });
+  };
+  const compacting = editing?.form.action === 'compactLossless';
 
   return (
     <section className="retention" aria-labelledby="retention-title">
@@ -268,6 +281,7 @@ export function RetentionPanel({
                 <thead>
                   <tr>
                     <th scope="col">{t('retention.form.name')}</th>
+                    <th scope="col">{t('retention.action')}</th>
                     <th scope="col">{t('retention.target')}</th>
                     <th scope="col">{t('retention.criterion')}</th>
                     <th scope="col">{t('retention.status')}</th>
@@ -278,6 +292,7 @@ export function RetentionPanel({
                   {data.policies.map((policy) => (
                     <tr key={policy.id}>
                       <th scope="row">{policy.name}</th>
+                      <td>{t(`retention.actionNames.${policy.action}`)}</td>
                       <td>{describeTarget(policy)}</td>
                       <td>{describeCriterion(policy)}</td>
                       <td>
@@ -377,6 +392,7 @@ export function RetentionPanel({
                 <th scope="col">{t('retention.outcome')}</th>
                 <th scope="col">{t('retention.files')}</th>
                 <th scope="col">{t('retention.released')}</th>
+                <th scope="col">{t('retention.skipped')}</th>
                 <th scope="col">{t('retention.errors')}</th>
               </tr>
             </thead>
@@ -385,7 +401,11 @@ export function RetentionPanel({
                 <tr key={run.id}>
                   <th scope="row">{time(run.startedAt)}</th>
                   <td>
-                    {run.policyName} <span className="field-help">{run.criterion}</span>
+                    {run.policyName}{' '}
+                    <span className="field-help">
+                      {run.action === 'compactLossless' ? `${t('retention.actionNames.compactLossless')} · ` : ''}
+                      {run.criterion}
+                    </span>
                   </td>
                   <td>{t(`retention.triggers.${run.trigger === 'manual' ? 'manual' : 'scheduled'}`)}</td>
                   <td>
@@ -399,6 +419,7 @@ export function RetentionPanel({
                   </td>
                   <td>{formatNumber(run.filesRemoved)}</td>
                   <td>{bytes(run.bytesReleased)}</td>
+                  <td>{formatNumber(run.filesSkipped)}</td>
                   <td>{formatNumber(run.errors)}</td>
                 </tr>
               ))}
@@ -459,10 +480,32 @@ export function RetentionPanel({
                   />
                 )}
               </Field>
+              <Field
+                label={t('retention.form.action')}
+                help={compacting ? t('retention.form.compactHelp') : t('retention.form.deleteHelp')}
+                error={formErrors['action']}
+              >
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={editing.form.action}
+                    onChange={(event) => {
+                      changeAction(event.target.value as RetentionAction);
+                    }}
+                  >
+                    {RETENTION_ACTIONS.map((action) => (
+                      <option key={action} value={action}>
+                        {t(`retention.actionNames.${action}`)}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
               <Field label={t('retention.form.area')} error={formErrors['area']}>
                 {(control) => (
                   <Select
                     {...control}
+                    disabled={compacting}
                     value={editing.form.area}
                     onChange={(event) => {
                       setForm({ area: event.target.value as RetentionArea });
@@ -504,6 +547,7 @@ export function RetentionPanel({
                 {(control) => (
                   <Select
                     {...control}
+                    disabled={compacting}
                     value={editing.form.criterion}
                     onChange={(event) => {
                       setForm({ criterion: event.target.value as CriterionKey });
@@ -560,8 +604,16 @@ export function RetentionPanel({
             >
               {t('common.cancel')}
             </Button>
-            <Button variant="danger" disabled={busy || preview === null} onClick={() => void confirm()}>
-              {confirming?.kind === 'run' ? t('retention.preview.confirmRun') : t('retention.preview.confirmEnable')}
+            <Button
+              variant={confirming?.policy.action === 'compactLossless' ? 'primary' : 'danger'}
+              disabled={busy || preview === null}
+              onClick={() => void confirm()}
+            >
+              {confirming?.kind !== 'run'
+                ? t('retention.preview.confirmEnable')
+                : confirming.policy.action === 'compactLossless'
+                  ? t('retention.preview.confirmCompact')
+                  : t('retention.preview.confirmRun')}
             </Button>
           </>
         }
@@ -570,10 +622,34 @@ export function RetentionPanel({
         {preview === null && previewError === null && <LoadingIndicator />}
         {preview !== null && (
           <>
-            <Alert tone="attention" title={t('retention.preview.irreversible')}>
-              {t('retention.preview.summary', { count: formatNumber(preview.count), size: bytes(preview.totalBytes) })}
-            </Alert>
-            {confirming?.kind === 'enable' && <p className="field-help">{t('retention.preview.enableNote')}</p>}
+            {confirming?.policy.action === 'compactLossless' ? (
+              <>
+                <Alert tone="attention" title={t('retention.preview.compactTitle')}>
+                  {t('retention.preview.compactSummary', { count: formatNumber(preview.count), size: bytes(preview.totalBytes) })}
+                </Alert>
+                <p className="field-help">{t('retention.preview.compactNote')}</p>
+                {preview.count > 0 &&
+                  (preview.estimate === null ? (
+                    <p className="field-help">{t('retention.preview.noEstimate')}</p>
+                  ) : (
+                    <p>
+                      {t('retention.preview.estimate', {
+                        saving: bytes(preview.estimate.savingBytes),
+                        samples: formatNumber(preview.estimate.samples),
+                      })}
+                    </p>
+                  ))}
+              </>
+            ) : (
+              <Alert tone="attention" title={t('retention.preview.irreversible')}>
+                {t('retention.preview.summary', { count: formatNumber(preview.count), size: bytes(preview.totalBytes) })}
+              </Alert>
+            )}
+            {confirming?.kind === 'enable' && (
+              <p className="field-help">
+                {confirming.policy.action === 'compactLossless' ? t('retention.preview.enableNoteCompact') : t('retention.preview.enableNote')}
+              </p>
+            )}
             {preview.items.length > 0 && (
               <div className="playback-scroll">
                 <table className="playback-table">
