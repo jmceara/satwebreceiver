@@ -306,6 +306,8 @@ pub struct IndexQuery {
     pub status: Vec<ReceptionStatus>,
     /// Media equals.
     pub media: Option<Media>,
+    /// Received by this reception (task 170).
+    pub reception: Option<String>,
     /// Product time at or after.
     pub from: Option<SystemTime>,
     /// Product time before.
@@ -336,6 +338,7 @@ impl Default for IndexQuery {
             format: Vec::new(),
             status: Vec::new(),
             media: None,
+            reception: None,
             from: None,
             to: None,
             time_of_day_from: None,
@@ -751,6 +754,10 @@ fn conditions_without(q: &IndexQuery, skip: Option<Criterion>) -> (String, Vec<D
     if let Some(media) = q.media {
         clauses.push("i.media = ?".to_owned());
         params.push(DbValue::text(media.name()));
+    }
+    if let Some(reception) = &q.reception {
+        clauses.push("i.reception = ?".to_owned());
+        params.push(DbValue::text(reception.clone()));
     }
     if let Some(from) = q.from {
         clauses.push("i.product_time >= ?".to_owned());

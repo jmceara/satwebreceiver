@@ -26,6 +26,9 @@ import {
   isProductCatalog,
   isProductDetail,
   isProductHistory,
+  isReceptionDetail,
+  isReceptionFacets,
+  isReceptionList,
   isProductCoverage,
   isProductExports,
   isProductMetadata,
@@ -75,6 +78,10 @@ import type {
   ProductFacets,
   ProductFilters,
   ProductList,
+  ReceptionDetail,
+  ReceptionFacets,
+  ReceptionList,
+  ReceptionQuery,
   ProductQuery,
   ProductNeighbors,
   TilesManifest,
@@ -254,6 +261,21 @@ export interface ApiClient {
     page?: { readonly limit?: number; readonly offset?: number },
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<ProductHistory>;
+  /** `GET /api/v1/receptions`: one page of the reception history, newest first by default (task 170). */
+  getReceptions: (
+    query: ReceptionQuery,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ReceptionList>;
+  /** `GET /api/v1/receptions/facets`: the satellites and the pipelines that appear in the history. */
+  getReceptionFacets: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<ReceptionFacets>;
+  /** `GET /api/v1/receptions/{id}`: one reception with its statistics; `reception.not_found` (404). */
+  getReception: (id: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<ReceptionDetail>;
+  /** `GET /api/v1/receptions/{id}/products`: the products of a reception, in the shape of the product list. */
+  getReceptionProducts: (
+    id: string,
+    page: { readonly limit: number; readonly offset: number },
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ProductList>;
   /** `GET /api/v1/products/{id}/tiles`: the manifest of the tile pyramid of an image. */
   getTilesManifest: (
     id: string,
@@ -496,6 +518,29 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         requestOptions,
       );
     },
+    getReceptions: (query, requestOptions) => {
+      const params = new URLSearchParams();
+      params.set('limit', String(query.limit));
+      params.set('offset', String(query.offset));
+      if (query.order !== undefined) params.set('order', query.order);
+      for (const key of ['satellite', 'pipeline', 'end'] as const) {
+        for (const value of query[key] ?? []) params.append(key, value);
+      }
+      for (const key of ['from', 'to'] as const) {
+        const value = query[key];
+        if (value !== undefined) params.set(key, value);
+      }
+      return request(`/api/v1/receptions?${params.toString()}`, isReceptionList, requestOptions);
+    },
+    getReceptionFacets: (requestOptions) => request('/api/v1/receptions/facets', isReceptionFacets, requestOptions),
+    getReception: (id, requestOptions) =>
+      request(`/api/v1/receptions/${encodeURIComponent(id)}`, isReceptionDetail, requestOptions),
+    getReceptionProducts: (id, page, requestOptions) =>
+      request(
+        `/api/v1/receptions/${encodeURIComponent(id)}/products?limit=${String(page.limit)}&offset=${String(page.offset)}`,
+        isProductList,
+        requestOptions,
+      ),
     getTilesManifest: (id, requestOptions) =>
       request(`/api/v1/products/${encodeURIComponent(id)}/tiles`, isTilesManifest, requestOptions),
     getPlugins: (requestOptions) => request('/api/v1/plugins', isPluginList, requestOptions),

@@ -30,8 +30,8 @@ use crate::system::ApiContext;
 
 pub use channels::{
     CONSTELLATION_CHANNEL, ChannelRegistry, ChannelSpec, DropPolicy, MONITOR_CHANNEL,
-    PIPELINES_CHANNEL, PRODUCTS_CHANNEL, SDR_DEVICES_CHANNEL, SDR_STATUS_CHANNEL, SPECTRUM_CHANNEL,
-    SYSTEM_STATUS_CHANNEL, is_valid_channel_name,
+    PIPELINES_CHANNEL, PRODUCTS_CHANNEL, RECEPTIONS_CHANNEL, SDR_DEVICES_CHANNEL,
+    SDR_STATUS_CHANNEL, SPECTRUM_CHANNEL, SYSTEM_STATUS_CHANNEL, is_valid_channel_name,
 };
 pub(crate) use constellation::publish_constellation;
 pub use constellation::{

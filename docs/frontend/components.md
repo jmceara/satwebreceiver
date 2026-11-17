@@ -533,6 +533,25 @@ rendered as React text, never as markup. *History* tab: an ordered list newest f
 type is shown as stored) and the detail as name and value pairs (a status in the words of the interface), with *Show older events* for further pages.
 The viewer offers the panel only when its services can answer both resources.
 
+## Reception History components (task 170)
+
+`modules/reception-history` is composed of catalog components only (`Card`, `Badge`, `StatTile`, `EmptyState`, `ErrorBlock`, `LoadingIndicator`, `Pager`,
+`ThumbnailCard`, `Value`, `Alert`, `Select`, `Input`, `Button`); the classes `reception-*` are in `reception-history.css`. `receptionHistory.ts` holds
+the pure parts (the view in the address, the query of the server, the duration and its text), `useReceptionHistory.ts` the requests and the
+`receptions.history` notices (reloading at most once a second, the list and the detail only for the reception they show), and `useNow` the one-second
+clock that a reception in progress needs.
+
+- **Table** (`ReceptionTable`): real table semantics (a visually hidden `caption`, `th scope`, the start time of a row is its link, the sort of the start
+  column is a button with `aria-sort` on its header), an end badge that always says how it ended, a *Playback* badge for an IQ file, durations and counters
+  in the mono font with their units written (`1 h 2 min 5 s`), "—" for what is unknown. The end of an interrupted reception is marked *last checkpoint*.
+- **Filters** (`ReceptionFilters`): labelled native controls in a group; a change starts again from the first page; "Clear the filters" is disabled when
+  none applies. The view is in the address, so back, forward and reload keep it.
+- **Detail** (`ReceptionDetailPage`): a definition list for the configuration, `StatTile`s for the statistics (a value the pipeline does not provide is "—"),
+  an `Alert` for an interrupted or failed reception, the products as `ThumbnailCard`s that open the viewer, paged by 12. A reception that does not exist
+  (`404`) is an empty state, not an error.
+- **Time.** The duration of a row in progress is computed from the server time of the answer (`now`), so a browser clock that differs does not show a
+  negative or inflated duration.
+
 ## Icons
 
 The reference uses stroke SVG icons drawn on a 24×24 grid. For the React frontend, use

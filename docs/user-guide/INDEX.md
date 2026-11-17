@@ -23,6 +23,7 @@ Available:
 | [image-gallery.md](image-gallery.md) | The Image Gallery: the received images as thumbnails, the pages, the status and time of each, new-image notice and where the previews are kept |
 | [image-viewer.md](image-viewer.md) | The Image Viewer: opening an image from the gallery, fit to the window, full screen and its keys, the product information, the metadata and history panel and what *display rendition* means |
 | [product-catalog.md](product-catalog.md) | The Product Catalog: what each channel and product kind is, the counts and times from your images, searching, and where the descriptions come from |
+| [reception-history.md](reception-history.md) | Reception History: the receptions the station recorded, how each one ended, its statistics and products, and what an interrupted reception means |
 | [sdr-configuration.md](sdr-configuration.md) | Finding the receivers (Refresh), configuring each one from its capabilities without typing JSON, and the Bias-T safety rules (live control follows with task 160) |
 
 Planned:

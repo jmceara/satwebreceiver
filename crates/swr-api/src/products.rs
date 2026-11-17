@@ -79,7 +79,9 @@ const ID_LENGTH: usize = 32;
 /// Most parameters a query string can have (the known ones are fewer).
 const MAX_PARAMETERS: usize = 160;
 /// The parameters that may be repeated, once per value (a multi-select filter, task 092).
-const MULTI_VALUED: [&str; 6] = ["satellite", "channel", "region", "type", "format", "status"];
+const MULTI_VALUED: [&str; 8] = [
+    "satellite", "channel", "region", "type", "format", "status", "pipeline", "end",
+];
 
 /// The image index and its database, for the product resources.
 #[derive(Clone)]
@@ -620,13 +622,21 @@ pub(crate) async fn list(
     State(context): State<ApiContext>,
     RawQuery(raw): RawQuery,
 ) -> Result<Response, ApiFailure> {
-    let services = services(&context)?;
     let query = parse_query(raw.as_deref())?;
-    let page = index::list(&services.database, &query)
+    list_response(&context, &query).await
+}
+
+/// The answer of the list for `query` (the products of a reception use it too, task 170).
+pub(crate) async fn list_response(
+    context: &ApiContext,
+    query: &IndexQuery,
+) -> Result<Response, ApiFailure> {
+    let services = services(context)?;
+    let page = index::list(&services.database, query)
         .await
         .map_err(database_failure)?;
     let next = query.offset + u64::try_from(page.items.len()).unwrap_or(0);
-    let groups = groups_of(services, &query).await?;
+    let groups = groups_of(services, query).await?;
     let mut items: Vec<ProductBody> = page.items.iter().map(ProductBody::from).collect();
     for (item, product) in items.iter_mut().zip(&page.items) {
         item.completeness = completeness_of(services, product).await;

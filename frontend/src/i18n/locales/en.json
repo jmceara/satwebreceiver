@@ -1750,5 +1750,108 @@
     "animate": "Animate",
     "animateProduct": "Animate {name} over today",
     "animateThis": "Animate this product over today"
+  },
+  "receptionHistory": {
+    "intro": "Every run of a pipeline that reached Running: when it started and ended, why it ended, the statistics taken from the pipeline metrics and the products it received. Times are UTC. Nothing here is a sample.",
+    "loading": "Loading the receptions",
+    "listLabel": "Receptions",
+    "total_one": "{count} reception",
+    "total_other": "{count} receptions",
+    "refreshing": "Updating the list",
+    "inProgress": "In progress",
+    "unknown": "unknown",
+    "lastCheckpoint": "last checkpoint",
+    "noEnd": "unknown",
+    "noEndHelp": "The application stopped unexpectedly before the first checkpoint: the end time is not known.",
+    "filters": {
+      "label": "Filter the receptions",
+      "satellite": "Satellite",
+      "pipeline": "Pipeline",
+      "end": "How it ended",
+      "any": "Any",
+      "from": "From (UTC day)",
+      "to": "To (UTC day)",
+      "clear": "Clear the filters",
+      "pageSize": "Receptions per page"
+    },
+    "columns": {
+      "start": "Start (UTC)",
+      "end": "End (UTC)",
+      "duration": "Duration",
+      "satellite": "Satellite",
+      "pipeline": "Pipeline",
+      "result": "How it ended",
+      "products": "Products"
+    },
+    "sort": {
+      "newest": "Sorted by start, newest first. Activate to show the oldest first.",
+      "oldest": "Sorted by start, oldest first. Activate to show the newest first."
+    },
+    "end": {
+      "in_progress": "In progress",
+      "stopped": "Stopped",
+      "error": "Error",
+      "interrupted": "Interrupted"
+    },
+    "playback": "Playback",
+    "playbackHelp": "The samples came from an IQ file, not from a receiver.",
+    "emptyTitle": "No receptions recorded yet",
+    "emptyText": "A reception is recorded each time a pipeline starts running. Start a reception to see it here; nothing is shown as an example.",
+    "emptyAction": "Go to the pipelines",
+    "noMatchTitle": "No reception matches the filters",
+    "noMatchText": "Change or clear the filters to see the other receptions.",
+    "open": "Open the reception that started {time}",
+    "detail": {
+      "back": "Back to the history",
+      "title": "Reception of {satellite}",
+      "notFoundTitle": "This reception is not in the history",
+      "notFoundText": "It does not exist or was never recorded. Go back to the list to see what the history holds.",
+      "loading": "Loading the reception",
+      "configuration": "Configuration",
+      "statistics": "Statistics",
+      "statisticsNote": "Copied from the metrics of the pipeline and of the acquisition. A value the pipeline does not provide is shown as unavailable, never as zero.",
+      "products": "Products received",
+      "productsEmpty": "This reception produced no product.",
+      "productsTotal_one": "{count} product",
+      "productsTotal_other": "{count} products",
+      "productsLabel": "Products of the reception",
+      "interruptedNote": "The application stopped unexpectedly while this reception ran. Its statistics are those of the last checkpoint; the end time is that checkpoint, not a measured end.",
+      "errorNote": "The pipeline failed: {code}"
+    },
+    "config": {
+      "instance": "Instance",
+      "satellite": "Satellite profile",
+      "plugin": "Plugin",
+      "pipeline": "Pipeline",
+      "source": "Source",
+      "sourceDevice": "Receiver",
+      "sourcePlayback": "IQ file playback",
+      "model": "Model",
+      "serial": "Serial",
+      "frequency": "Center frequency",
+      "sampleRate": "Sample rate",
+      "started": "Started",
+      "ended": "Ended",
+      "result": "How it ended",
+      "checkpoint": "Last checkpoint",
+      "profileVersion": "version {version}"
+    },
+    "stats": {
+      "duration": "Duration",
+      "packetsReceived": "Packets received",
+      "packetsLost": "Packets lost",
+      "decodingErrors": "Decoding errors",
+      "filesReconstructed": "Files reconstructed",
+      "imagesReceived": "Images received",
+      "sampleLoss": "Sample loss",
+      "bufferOverruns": "Buffer overruns",
+      "qualityMin": "Signal quality, minimum",
+      "qualityAvg": "Signal quality, average",
+      "qualityMax": "Signal quality, maximum",
+      "qualityIndicator": "Indicator: {name}"
+    },
+    "indicator": {
+      "mer_db": "modulation error ratio"
+    }
   }
 }

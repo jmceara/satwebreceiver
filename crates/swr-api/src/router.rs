@@ -25,6 +25,7 @@ use crate::satellites;
 use crate::sdr;
 use crate::export;
 use crate::products;
+use crate::receptions;
 use crate::storage;
 use crate::system::{self, ApiContext};
 use crate::ws;
@@ -100,6 +101,10 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(recordings::RECORDING_STOP_PATH, post(recordings::stop))
         .route(storage::STORAGE_STATUS_PATH, get(storage::status))
         .route(catalog::CATALOG_PATH, get(catalog::list))
+        .route(receptions::RECEPTIONS_PATH, get(receptions::list))
+        .route(receptions::RECEPTIONS_FACETS_PATH, get(receptions::facets))
+        .route(receptions::RECEPTION_PATH, get(receptions::detail))
+        .route(receptions::RECEPTION_PRODUCTS_PATH, get(receptions::products))
         .route(products::PRODUCTS_PATH, get(products::list))
         .route(products::PRODUCTS_STATUS_PATH, get(products::status))
         .route(products::PRODUCTS_LATEST_PATH, get(products::latest))

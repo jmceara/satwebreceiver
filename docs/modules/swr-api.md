@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088). Not delivered: authentication (116–118, 120), REST security
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088); the reception history resources and the `receptions.history` channel (task 170). Not delivered: authentication (116–118, 120), REST security
 hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
 
 ## Server
@@ -511,6 +511,29 @@ query parameters are refused with `400 image.invalid_query` and one `fields` ent
 | `POST /api/v1/products/reindex` | Starts a re-indexing from the files: `202` with the report; `409 image.reindex_running` |
 | `POST /api/v1/products/reindex/cancel` | `200` with the report; `409 image.reindex_not_running` |
 
+### Reception history
+
+Task 170 (`501 api.not_implemented` without the history). The receptions the station recorded: one for each run of a pipeline that reached `Running`
+([swr-storage.md](swr-storage.md#reception-history)). Times are UTC with the zone (`...Z`); a statistic the pipeline does not provide is `null`, never `0`.
+Every query parameter has an explicit type and limit; an unknown, malformed or repeated one (except the multi-value filters) is `400 reception.invalid_query`
+with one `fields` entry for each problem (field codes `reception.invalid_filter`, `invalid_time`, `invalid_sort`, `invalid_page`, `unknown_parameter`,
+`malformed_query`). Contract test `crates/swr-api/tests/receptions.rs`.
+
+| Request | Answer |
+|---|---|
+| `GET /api/v1/receptions` | A page, newest start first: `{items: [reception], total, offset, limit, now}`. `now` is the server time (UTC), the reference of the duration of a reception in progress. Query: `satellite`, `pipeline` and `end` (each repeatable, at most 20 values; `end` is `in_progress`, `stopped`, `error` or `interrupted`), `from` (started at or after) and `to` (started before), RFC 3339 in UTC, `sort=start` (the only one), `order` (`asc`, `desc`; default `desc`), `limit` (1 to 200, default 50), `offset` |
+| `GET /api/v1/receptions/facets` | `{satellites: [..], pipelines: [..]}`: the values present in the history, sorted (the filters offer them). No parameter |
+| `GET /api/v1/receptions/{id}` | `{reception, now}`. Unknown: `404 reception.not_found`; an identifier that is not plain text of at most 64 characters: `400 reception.invalid_identifier`. No parameter |
+| `GET /api/v1/receptions/{id}/products` | The products the reception received, in the shape and with the filters, sort and paging of `GET /api/v1/products` (the items carry the identifier of the reception in `reception`); same errors as the detail |
+
+A **reception** is `{id, instance, startedAt, endedAt, endedAtIsCheckpoint, inProgress, endReason, endDetail, lastCheckpointAt, satellite, satelliteVersion, plugin,
+pluginVersion, pipeline, pipelineVersion, source: {kind, playback, id, model, serial}, frequencyHz, sampleRateHz, statistics, productCount}`. `endReason` is
+`stopped` (the operator stopped it, or its source ended), `error` (`endDetail` is the code of the failure) or `interrupted` (the application stopped unexpectedly
+while it ran: `endedAt` is then the **last checkpoint**, `endedAtIsCheckpoint` is `true`, and `endedAt` is `null` when no checkpoint was ever written; the end is
+never invented). `source.playback` is true for an IQ file played back. `statistics` is `{packetsReceived, packetsLost, decodingErrors, filesReconstructed,
+imagesReceived, sampleLoss, bufferOverruns, quality}` with `quality` `{indicator, samples, min, avg, max}` or `null` (today the indicator is `mer_db`, in dB,
+of the GOES HRIT demodulator). Read-only, computed by the database at each request.
+
 ### Product catalog
 
 `GET /api/v1/catalog` (task 218; `501 api.not_implemented` without the satellite manager or the image index). Per satellite of the loaded profiles, what
@@ -648,6 +671,7 @@ refused (`api.ws_unknown_channel`). Channel names are a stable contract.
 | `sdr.devices` | `{"event": "devicesChanged", "detected", "removed", ...}` and the device list ([SDR devices](#sdr-devices)) | After each change of the list, of a device state or of the owning pipeline, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `sdr.status` | `{"event": "statusChanged", "devices": [...]}`: the status of every owned device ([SDR device control](#sdr-device-control)) | After each snapshot of an owned device and each change of a device, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `products.indexed` | `{"event": "indexed" \| "updated" \| "removed" \| "reindexed", "id": "<product id>" \| null}`: a notice that the index changed (task 088); the client reloads what it shows | One per change; a re-indexing sends one `reindexed` at its end | `DropOldest`, bounded per client, no snapshot |
+| `receptions.history` | `{"event": "opened" \| "checkpointed" \| "closed", "id": "<reception id>"}`: a notice that a reception of the history opened, had its statistics written (every checkpoint interval, not for each block or packet) or ended (task 170); the client reloads what it shows | One per change | `DropOldest`, bounded per client, no snapshot |
 | `spectrum.frames` | Binary spectrum frames of one device, at the width and rate the client asked for ([Spectrum](#spectrum)) | At most the rate of the device's spectrum (`fftMaxFramesPerSecond` or less), lowered by `maxFps` and by degradation | `Latest` (latest frame wins), no snapshot, binary |
 | `system.status` | `{"state": {"state", "reason", "since"}, "uptimeSeconds"}`: the standard state of the system (the same object as `state` of `GET /api/v1/system/info`) and the uptime, from the same source | On every change of the state (at most one per `interfaceUpdateIntervalMs` of the profile, 250 ms or more, so at most 4 per second) and every 5 s otherwise (`status_interval`) | `Latest`, snapshot on subscription |
 

@@ -1750,5 +1750,108 @@
     "animate": "Animar",
     "animateProduct": "Animar {name} ao longo de hoje",
     "animateThis": "Animar este produto ao longo de hoje"
+  },
+  "receptionHistory": {
+    "intro": "Cada execução de um pipeline que chegou ao estado Em execução: quando começou e terminou, por que terminou, as estatísticas copiadas das métricas do pipeline e os produtos recebidos. Os horários são UTC. Nada aqui é exemplo.",
+    "loading": "Carregando as recepções",
+    "listLabel": "Recepções",
+    "total_one": "{count} recepção",
+    "total_other": "{count} recepções",
+    "refreshing": "Atualizando a lista",
+    "inProgress": "Em andamento",
+    "unknown": "desconhecido",
+    "lastCheckpoint": "último ponto de controle",
+    "noEnd": "desconhecido",
+    "noEndHelp": "O aplicativo parou de forma inesperada antes do primeiro ponto de controle: o horário do fim não é conhecido.",
+    "filters": {
+      "label": "Filtrar as recepções",
+      "satellite": "Satélite",
+      "pipeline": "Pipeline",
+      "end": "Como terminou",
+      "any": "Qualquer",
+      "from": "De (dia UTC)",
+      "to": "Até (dia UTC)",
+      "clear": "Limpar os filtros",
+      "pageSize": "Recepções por página"
+    },
+    "columns": {
+      "start": "Início (UTC)",
+      "end": "Fim (UTC)",
+      "duration": "Duração",
+      "satellite": "Satélite",
+      "pipeline": "Pipeline",
+      "result": "Como terminou",
+      "products": "Produtos"
+    },
+    "sort": {
+      "newest": "Ordenado pelo início, mais recentes primeiro. Ative para mostrar as mais antigas primeiro.",
+      "oldest": "Ordenado pelo início, mais antigas primeiro. Ative para mostrar as mais recentes primeiro."
+    },
+    "end": {
+      "in_progress": "Em andamento",
+      "stopped": "Parada",
+      "error": "Erro",
+      "interrupted": "Interrompida"
+    },
+    "playback": "Reprodução",
+    "playbackHelp": "As amostras vieram de um arquivo IQ, não de um receptor.",
+    "emptyTitle": "Nenhuma recepção registrada ainda",
+    "emptyText": "Uma recepção é registrada cada vez que um pipeline começa a funcionar. Inicie uma recepção para vê-la aqui; nada é mostrado como exemplo.",
+    "emptyAction": "Ir para os pipelines",
+    "noMatchTitle": "Nenhuma recepção corresponde aos filtros",
+    "noMatchText": "Altere ou limpe os filtros para ver as outras recepções.",
+    "open": "Abrir a recepção iniciada em {time}",
+    "detail": {
+      "back": "Voltar ao histórico",
+      "title": "Recepção de {satellite}",
+      "notFoundTitle": "Esta recepção não está no histórico",
+      "notFoundText": "Ela não existe ou nunca foi registrada. Volte à lista para ver o que o histórico guarda.",
+      "loading": "Carregando a recepção",
+      "configuration": "Configuração",
+      "statistics": "Estatísticas",
+      "statisticsNote": "Copiadas das métricas do pipeline e da aquisição. Um valor que o pipeline não fornece aparece como indisponível, nunca como zero.",
+      "products": "Produtos recebidos",
+      "productsEmpty": "Esta recepção não gerou nenhum produto.",
+      "productsTotal_one": "{count} produto",
+      "productsTotal_other": "{count} produtos",
+      "productsLabel": "Produtos da recepção",
+      "interruptedNote": "O aplicativo parou de forma inesperada enquanto esta recepção funcionava. As estatísticas são as do último ponto de controle; o horário do fim é esse ponto, não um fim medido.",
+      "errorNote": "O pipeline falhou: {code}"
+    },
+    "config": {
+      "instance": "Instância",
+      "satellite": "Perfil do satélite",
+      "plugin": "Plugin",
+      "pipeline": "Pipeline",
+      "source": "Fonte",
+      "sourceDevice": "Receptor",
+      "sourcePlayback": "Reprodução de arquivo IQ",
+      "model": "Modelo",
+      "serial": "Número de série",
+      "frequency": "Frequência central",
+      "sampleRate": "Taxa de amostragem",
+      "started": "Início",
+      "ended": "Fim",
+      "result": "Como terminou",
+      "checkpoint": "Último ponto de controle",
+      "profileVersion": "versão {version}"
+    },
+    "stats": {
+      "duration": "Duração",
+      "packetsReceived": "Pacotes recebidos",
+      "packetsLost": "Pacotes perdidos",
+      "decodingErrors": "Erros de decodificação",
+      "filesReconstructed": "Arquivos reconstruídos",
+      "imagesReceived": "Imagens recebidas",
+      "sampleLoss": "Perda de amostras",
+      "bufferOverruns": "Estouros de buffer",
+      "qualityMin": "Qualidade do sinal, mínima",
+      "qualityAvg": "Qualidade do sinal, média",
+      "qualityMax": "Qualidade do sinal, máxima",
+      "qualityIndicator": "Indicador: {name}"
+    },
+    "indicator": {
+      "mer_db": "razão de erro de modulação"
+    }
   }
 }

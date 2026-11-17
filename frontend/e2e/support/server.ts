@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 /**
  * Starts the real application binary for the end-to-end tests: a free local port, a temporary data
@@ -75,13 +75,22 @@ async function waitUntilReady(url: string, process: ChildProcess): Promise<void>
  * Starts the binary. `config` is written as the configuration file of the temporary data directory
  * (for example `{ schemaVersion: 1, sdr: { simulatedDevicesEnabled: true } }` to list the simulated receiver).
  */
-export async function startServer(config?: Record<string, unknown>): Promise<RunningServer> {
+export async function startServer(
+  config?: Record<string, unknown>,
+  files?: Readonly<Record<string, Buffer>>,
+): Promise<RunningServer> {
   const binary = process.env['SWR_E2E_BINARY'] ?? defaultBinary();
   const dataDir = mkdtempSync(join(tmpdir(), 'swr-e2e-'));
   const port = await freePort();
   const url = `http://127.0.0.1:${String(port)}`;
   if (config !== undefined) {
     writeFileSync(join(dataDir, 'satwebreceiver.json'), JSON.stringify(config));
+  }
+  // Files the configuration refers to (an IQ file to play back), written before the binary starts.
+  for (const [name, content] of Object.entries(files ?? {})) {
+    const target = join(dataDir, name);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
   }
 
   const child = spawn(binary, [], {

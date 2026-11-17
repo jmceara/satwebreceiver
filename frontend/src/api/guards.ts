@@ -26,6 +26,11 @@ import type {
   ProductList,
   ProductNeighbors,
   ProductsChanged,
+  Reception,
+  ReceptionDetail,
+  ReceptionFacets,
+  ReceptionList,
+  ReceptionsChanged,
   TilesManifest,
   ApiErrorBody,
   ConfigDocument,
@@ -1503,5 +1508,108 @@ export function isSpectrumInfo(value: unknown): value is SpectrumInfo {
     isFiniteNumber(format['stepDb']) &&
     isObject(status) &&
     typeof status['running'] === 'boolean'
+  );
+}
+
+// ---- the reception history (task 170) ----------------------------------------------------------
+
+function isFiniteOrNull(value: unknown): boolean {
+  return value === null || (typeof value === 'number' && Number.isFinite(value));
+}
+
+function isReceptionQuality(value: unknown): boolean {
+  return (
+    value === null ||
+    (isObject(value) &&
+      isText(value['indicator']) &&
+      isCount(value['samples']) &&
+      typeof value['min'] === 'number' &&
+      typeof value['avg'] === 'number' &&
+      typeof value['max'] === 'number')
+  );
+}
+
+function isReceptionStatistics(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    isCountOrNull(value['packetsReceived']) &&
+    isCountOrNull(value['packetsLost']) &&
+    isCountOrNull(value['decodingErrors']) &&
+    isCountOrNull(value['filesReconstructed']) &&
+    isCountOrNull(value['imagesReceived']) &&
+    isCountOrNull(value['sampleLoss']) &&
+    isCountOrNull(value['bufferOverruns']) &&
+    isReceptionQuality(value['quality'])
+  );
+}
+
+function isReception(value: unknown): value is Reception {
+  if (!isObject(value) || !isObject(value['source'])) return false;
+  const source = value['source'];
+  const reason = value['endReason'];
+  return (
+    isText(value['id']) &&
+    isText(value['instance']) &&
+    isText(value['startedAt']) &&
+    isTextOrNull(value['endedAt']) &&
+    typeof value['endedAtIsCheckpoint'] === 'boolean' &&
+    typeof value['inProgress'] === 'boolean' &&
+    (reason === null || reason === 'stopped' || reason === 'error' || reason === 'interrupted') &&
+    isTextOrNull(value['endDetail']) &&
+    isTextOrNull(value['lastCheckpointAt']) &&
+    isTextOrNull(value['satellite']) &&
+    isCountOrNull(value['satelliteVersion']) &&
+    isText(value['plugin']) &&
+    isTextOrNull(value['pluginVersion']) &&
+    isText(value['pipeline']) &&
+    isTextOrNull(value['pipelineVersion']) &&
+    (source['kind'] === 'device' || source['kind'] === 'playback') &&
+    typeof source['playback'] === 'boolean' &&
+    isText(source['id']) &&
+    isTextOrNull(source['model']) &&
+    isTextOrNull(source['serial']) &&
+    isCountOrNull(value['frequencyHz']) &&
+    isCountOrNull(value['sampleRateHz']) &&
+    isFiniteOrNull(value['productCount']) &&
+    isCount(value['productCount']) &&
+    isReceptionStatistics(value['statistics'])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/receptions`. */
+export function isReceptionList(value: unknown): value is ReceptionList {
+  return (
+    isObject(value) &&
+    Array.isArray(value['items']) &&
+    value['items'].every(isReception) &&
+    isCount(value['total']) &&
+    isCount(value['offset']) &&
+    isPositiveCount(value['limit']) &&
+    isText(value['now'])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/receptions/{id}`. */
+export function isReceptionDetail(value: unknown): value is ReceptionDetail {
+  return isObject(value) && isReception(value['reception']) && isText(value['now']);
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/receptions/facets`. */
+export function isReceptionFacets(value: unknown): value is ReceptionFacets {
+  return (
+    isObject(value) &&
+    Array.isArray(value['satellites']) &&
+    value['satellites'].every(isText) &&
+    Array.isArray(value['pipelines']) &&
+    value['pipelines'].every(isText)
+  );
+}
+
+/** Whether a message of `receptions.history` has the documented shape. */
+export function isReceptionsChanged(value: unknown): value is ReceptionsChanged {
+  return (
+    isObject(value) &&
+    (value['event'] === 'opened' || value['event'] === 'checkpointed' || value['event'] === 'closed') &&
+    isText(value['id'])
   );
 }

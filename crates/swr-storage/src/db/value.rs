@@ -52,6 +52,15 @@ impl DbValue {
         }
     }
 
+    /// The real, when it is one.
+    #[must_use]
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Self::Real(value) => Some(*value),
+            _ => None,
+        }
+    }
+
     /// The text, when it is one.
     #[must_use]
     pub fn as_str(&self) -> Option<&str> {

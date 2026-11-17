@@ -113,8 +113,15 @@ the same one the recordings use) and `storage.minFreeMib`. The sink adds what on
 reception name (`InstanceSpec::name`) and the time the product carries, read from the record key `image.time_utc`
 (`product_time`; absent or unreadable gives none and the reception time is used). `follow_products_directory` also hands
 the current `storage.minFreeMib` to the store each time an instance is built. The store's `ProductStore::stored_events()`
-bus is the `product stored` event for tasks 088 and 170. `GET /api/v1/storage/status` is served from the same store
-(`ApiContext::with_storage`). The survey of what writes files in Phase 8 is in
+bus is the `product stored` event of task 088 (the reception history of task 170 links products by the identifier the
+sink writes, not through this event). `GET /api/v1/storage/status` is served from the same store
+(`ApiContext::with_storage`). **Reception history (task 170).** `ReceptionLinks` (`products.rs`) gives the identifier of the
+reception in progress of each instance; the sink writes it into `stored_files.reception`, and `reception_history.rs` opens the
+record with the same identifier. The recorder (`Recorder`, run by `ReceptionRecorderService` on the thread `swr-receptions`)
+reads the instances through the `Observer` trait (`AppObserver` over the instance manager, the pipelines, the device manager, the
+plugins, the satellite manager and the constellation); the rules are in
+[threading.md](../architecture/threading.md#reception-history-recorder) and the tables in
+[swr-storage.md](swr-storage.md#reception-history). The survey of what writes files in Phase 8 is in
 [swr-storage.md](swr-storage.md#survey-of-phase-8-persistence-task-087): the sink is the only path from the pipelines to
 the disk.
 

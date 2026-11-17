@@ -64,9 +64,12 @@ composition root; section changes from `swr-api`. Events: configuration changed 
 **`swr-storage`** — Provides: data directory layout and path allocation (confined to the data
 directories), safe file writing (temporary + rename) through the storage writer thread, the
 database (backend-neutral store contract, migrations, one writer thread, reader threads), retention execution, free-space
-information. Receives: data directory from the composition root, retention section from
+information, and the repository of the reception history (task 170: `receptions`, with the identifier of the reception on each stored file). Receives: data directory from the composition root, retention section from
 `swr-config`, product descriptors through the product queue. Events: product stored, retention
-applied, storage warning.
+applied, storage warning. The **recorder** of the reception history is not in this crate: it needs the
+states and metrics of `swr-pipeline` and the devices of `swr-device`, which `swr-storage` may not depend on, so it
+lives in the composition root and writes through the repository (decision of task 170; `swr-pipeline`
+and the plugins gain no dependency on storage).
 
 **`swr-logging`** — Provides: log subscriber with the categories of
 [../requirements/logging.md](../requirements/logging.md), levels, rotation with size limits, query

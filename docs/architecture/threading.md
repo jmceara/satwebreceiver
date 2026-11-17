@@ -19,6 +19,7 @@ profile ([../requirements/platforms.md](../requirements/platforms.md#profile-cat
 | **Device discovery** | 1, plus 1 enumeration worker per enumerable driver | `swr-device` | Periodic and requested scans; each driver's Discovery on its worker, bounded by the scan time limit | Open a device, enumerate a driver whose unit streams when the driver does not declare it safe, run on the acquisition thread or a runtime worker |
 | **Device worker** | 1 per connected device | `swr-device` | Every control call of its device in command order (bounded queue), status probe and snapshots, reconnection attempts, the bounded-rate log of the acquisition losses | Read the stream (the acquisition thread holds the lease), wait for another device, log or allocate per block |
 | **Storage writer** | 1 | `swr-storage` | Product files (temporary + rename) | Run code of other modules |
+| **Reception recorder** | 1 | `crates/app` ([recorder](#reception-history-recorder), task 170) | Looks at the instance manager when it is told something changed and every 2 s, opens, checkpoints and closes the records of the reception history (blocking writes through the database threads), samples the signal indicator | Touch the sample path, wait for a pipeline, block a producer of notices (its queues are bounded and drop the oldest, counted) |
 | **Database writer** | 1 | `swr-storage` ([database](../modules/swr-storage.md#database), task 154) | Every write of the database on its single write connection (migrations, repository writes, integrity checks), one request at a time from a bounded queue | Run on a runtime worker or a reception thread; let its queue grow (a full queue answers *busy*) |
 | **Database readers** | profile value (`databaseReadConnections`) | `swr-storage` | Queries, exports and snapshots, one read connection each, from a shared bounded queue | Write |
 | **Image workers** | profile value (≥ 1) | `swr-image-proc` / `swr-image` | Thumbnails, enhancement, composition jobs from a bounded job queue | Modify originals |
@@ -113,6 +114,20 @@ worker count (`imageWorkerCount`); Tokio worker threads and blocking pool limit
 `interfaceUpdateIntervalMs`); degradation thresholds. Values, units and justifications:
 [../requirements/platforms.md](../requirements/platforms.md#profile-catalog). The owner of each context
 reads its values from `PerformanceProfile`, never from a constant of its own.
+
+## Reception history recorder
+
+Task 170. The recorder is a thread of the composition root (`swr-receptions`, role `Storage`), outside the reception path. It owns no pipeline and
+no device: it subscribes to the instance changes and the state transitions the instance manager publishes (bounded queues; a full queue drops the oldest
+notice and counts it), and on each notice, and at least every 2 s, reads what each instance is doing now (the state, from the manager) and acts on the
+difference: an instance that reached `Running` opens a record, one that stopped, failed or whose source ended closes it, a new run of a running
+instance (its run number changed) closes the old record and opens another. A dropped notice therefore only delays the detection. While a reception
+runs it samples the signal indicator every 2 s and writes the statistics at the **checkpoint interval**: ten monitoring intervals of the profile, kept
+between 10 and 120 s, never per block or per packet. Writes go through the blocking operations of
+[swr-storage](../modules/swr-storage.md#reception-history); a database that does not answer is logged (the first failure and one in a hundred) and
+never stops a reception. At shutdown it writes one last checkpoint for the receptions still open and leaves them open: the next start closes them as
+`interrupted` with those values. It is listed before the pipeline service, so that it stops after the pipelines and records how they ended, and after the
+database service, so that it stops before the database.
 
 ## Shutdown order
 

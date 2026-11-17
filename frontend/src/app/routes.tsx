@@ -15,6 +15,7 @@ import { ImageViewerPage } from '../modules/image-viewer/ImageViewerPage';
 import { PipelineManagerPage } from '../modules/pipeline-manager/PipelineManagerPage';
 import { PluginManagerPage } from '../modules/plugin-manager/PluginManagerPage';
 import { ProductCatalogPage } from '../modules/product-catalog/ProductCatalogPage';
+import { ReceptionHistoryPage } from '../modules/reception-history/ReceptionHistoryPage';
 import { SatelliteManagerPage } from '../modules/satellite-manager/SatelliteManagerPage';
 import { SpectrumPage } from '../modules/spectrum/SpectrumPage';
 import { MODULES, type ModuleEntry } from './modules';
@@ -70,6 +71,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'image-viewer': () => <ImageViewerPage />,
   'image-animation': () => <ImageAnimationPage />,
   'product-catalog': () => <ProductCatalogPage />,
+  'reception-history': () => <ReceptionHistoryPage />,
   'spectrum-analyzer': () => <SpectrumPage />,
   // The waterfall is fed by the same single subscription: it shares the screen of the analyzer.
   waterfall: () => <SpectrumPage title={WATERFALL_VIEW} />,

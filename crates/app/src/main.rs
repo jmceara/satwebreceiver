@@ -17,6 +17,7 @@ mod pipeline_metrics;
 mod pipelines;
 mod plugins;
 mod products;
+mod reception_history;
 mod reception_metrics;
 mod recording;
 mod run;

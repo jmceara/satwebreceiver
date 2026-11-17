@@ -666,6 +666,7 @@ fn services(
     }
     let satellites = satellite_manager();
     // Plugins, product storage and the pipeline instances (tasks 164, 168 and 074).
+    let links = Arc::new(crate::products::ReceptionLinks::new());
     let (plugins, products, instances, constellation) = reception(
         paths,
         &platform,
@@ -676,6 +677,26 @@ fn services(
         &product_threads,
         &satellites,
         &database,
+        &links,
+    );
+    // The reception history (task 170): records each run of an instance in the database.
+    let reception_events = EventBus::<swr_storage::receptions::ReceptionEvent>::new();
+    let reception_recorder = crate::reception_history::ReceptionRecorderService::new(
+        database.clone(),
+        &instances,
+        Arc::new(crate::reception_history::AppObserver::new(
+            instances.clone(),
+            pipelines.clone(),
+            connections.clone(),
+            Arc::clone(&plugins),
+            Arc::clone(&satellites),
+            Arc::clone(configuration),
+            Arc::clone(&constellation),
+        )),
+        Arc::clone(&links),
+        reception_events.clone(),
+        crate::reception_history::checkpoint_interval(platform.profile()),
+        &product_threads,
     );
     let recording_service = RecordingService::new(
         recordings.clone(),
@@ -718,6 +739,9 @@ fn services(
     if let Some(service) = images {
         services.push(Box::new(service));
     }
+    // After the images and before the pipelines in the list, so that it stops after the pipelines
+    // (it records how they ended) and before the database.
+    services.push(Box::new(reception_recorder));
     services.extend([
         Box::new(crate::pipelines::PipelineService::new(pipelines)) as Box<dyn Service>,
         Box::new(ConnectionService::new(connections.clone())),
@@ -742,6 +766,7 @@ fn services(
                 storage,
                 images: image_resources,
                 catalogs,
+                receptions: (database, reception_events),
             },
         ),
     ]);
@@ -764,6 +789,7 @@ fn reception(
     threads: &ThreadManager,
     satellites: &Arc<SatelliteManager>,
     database: &swr_storage::db::Database,
+    links: &Arc<crate::products::ReceptionLinks>,
 ) -> (
     Arc<swr_plugin::PluginRegistry>,
     Option<swr_storage::ProductStore>,
@@ -783,7 +809,15 @@ fn reception(
     }
     // One writer thread behind a queue sized by the profile. Without the store a pipeline that
     // delivers products is refused at its start, with the reason.
-    let products = product_store(paths, platform, threads, monitor, configuration, database);
+    let products = product_store(
+        paths,
+        platform,
+        threads,
+        monitor,
+        configuration,
+        database,
+        links,
+    );
     let instances = crate::instances::manager(
         Arc::clone(&plugins),
         platform.profile(),
@@ -828,6 +862,7 @@ fn product_store(
     monitor: &Monitor,
     configuration: &Arc<ConfigManager>,
     database: &swr_storage::db::Database,
+    links: &Arc<crate::products::ReceptionLinks>,
 ) -> Option<(swr_storage::ProductStore, swr_pipeline::SinkFactory)> {
     let capacity = platform.profile().count(Parameter::ProductQueueCapacity);
     // The writes in flight go to `<data>/tmp`, each stored file gets its database reference, and
@@ -864,6 +899,7 @@ fn product_store(
         paths.data_dir.clone(),
         Arc::clone(configuration),
         counters,
+        Some(Arc::clone(links)),
     );
     Some((store, sinks))
 }
@@ -890,6 +926,11 @@ struct ApiResources {
     constellation: Arc<crate::constellation::Constellation>,
     /// The product store (task 087) and the data root the storage status reports.
     storage: Option<(swr_storage::ProductStore, std::path::PathBuf)>,
+    /// The database of the reception history and the notices of its recorder (task 170).
+    receptions: (
+        swr_storage::db::Database,
+        EventBus<swr_storage::receptions::ReceptionEvent>,
+    ),
 }
 
 /// Thread events waiting for the log; they are rare (a refused priority, a failure), and the
@@ -1031,6 +1072,8 @@ fn api_server(
         Some((store, data_dir)) => context.with_storage(store, data_dir),
         None => context,
     };
+    let (reception_database, reception_events) = resources.receptions;
+    let context = context.with_receptions(reception_database, reception_events);
     let context = match resources.images {
         Some((index, database)) => context.with_images(index, database),
         None => context,

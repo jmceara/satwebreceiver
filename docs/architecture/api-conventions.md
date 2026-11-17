@@ -218,6 +218,9 @@ interval; `Latest`, snapshot on subscription; data in [swr-api.md](../modules/sw
 `products.indexed` (task 088): `indexed`, `updated`, `removed` and `reindexed` notices of the image index; `DropOldest`, bounded
 per client, no snapshot; data in [swr-api.md](../modules/swr-api.md#products).
 
+`receptions.history` (task 170): `opened`, `checkpointed` and `closed` notices of the reception history; `DropOldest`, bounded per client, no
+snapshot; data in [swr-api.md](../modules/swr-api.md#reception-history).
+
 #### `system.status`
 
 `system.status` (task 025): system state and uptime from the same source as

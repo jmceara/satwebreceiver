@@ -1,0 +1,1030 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The reception history recorder (task 170): opens a record when a pipeline instance reaches
+//! `Running`, writes its statistics at a bounded interval, and closes it when the instance stops
+//! or fails; at startup it closes the records a crash left open as `Interrupted`.
+//!
+//! The recorder only consumes: the instance manager publishes changes and transitions on buses
+//! with bounded queues (a full queue drops the oldest notice and counts it), the recorder wakes on
+//! them, and then asks what is true now (the state of each instance), so a dropped notice never
+//! loses a reception, it only delays its detection to the next periodic look. Every write happens
+//! on the recorder's own thread, outside the reception path; `swr-pipeline` and the plugins know
+//! nothing of storage. The products of a reception are linked by the sink, which writes the
+//! identifier of the reception in progress ([`ReceptionLinks`]) into the reference of every file.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant, SystemTime};
+
+use crate::products::ReceptionLinks;
+use swr_core::{
+    EventBus, Service, ServiceError, ShutdownSignal, StopToken, Subscription, ThreadHandle,
+    ThreadManager, ThreadRole, ThreadSpec,
+};
+use swr_pipeline::{InstanceChange, InstanceManager, State, Transition};
+use swr_storage::db::Database;
+use swr_storage::receptions::{
+    self, EndReason, NewReception, Quality, ReceptionEvent, SourceKind, Statistics,
+};
+
+/// How often the loop looks at the queues and the clock.
+const LOOP_INTERVAL: Duration = Duration::from_millis(200);
+/// How often the state of the instances is read without a notice (a notice may have been dropped).
+const RECONCILE_INTERVAL: Duration = Duration::from_secs(2);
+/// How often the signal indicator is sampled for the quality summary.
+const SAMPLE_INTERVAL: Duration = Duration::from_secs(2);
+/// Notices of the instance manager waiting for the recorder; the oldest is dropped when full.
+const NOTICE_QUEUE: usize = 64;
+/// The shortest and the longest checkpoint interval.
+const CHECKPOINT_MIN: Duration = Duration::from_secs(10);
+const CHECKPOINT_MAX: Duration = Duration::from_secs(120);
+
+/// The checkpoint interval of a profile: ten monitoring intervals, kept between 10 and 120
+/// seconds, so a profile that samples slowly (a small board) also writes less often.
+#[must_use]
+pub fn checkpoint_interval(profile: &swr_core::PerformanceProfile) -> Duration {
+    profile
+        .duration(swr_core::Parameter::MonitoringIntervalMs)
+        .saturating_mul(10)
+        .clamp(CHECKPOINT_MIN, CHECKPOINT_MAX)
+}
+
+/// What an instance is doing, as the recorder cares.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Condition {
+    /// Running (or running with a warning).
+    Running,
+    /// Ended: stopped, or failed with a code.
+    Ended(EndReason, Option<String>),
+    /// Not started yet, or starting.
+    Idle,
+}
+
+/// One instance as observed now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Observed {
+    /// The instance name.
+    pub name: String,
+    /// What it does.
+    pub condition: Condition,
+    /// Since when.
+    pub since: SystemTime,
+}
+
+/// The counters of the pipeline of an instance.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Counters {
+    /// The number of the run the counters belong to.
+    pub run: Option<u64>,
+    /// The well-known counters and nothing else (the acquisition and quality are separate).
+    pub statistics: Statistics,
+}
+
+/// What the acquisition of the source has counted since it was connected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Acquisition {
+    /// Samples lost.
+    pub lost: u64,
+    /// Buffer overruns.
+    pub overruns: u64,
+}
+
+/// Where the recorder reads the world from: the composition root implements it over the instance
+/// manager, the pipelines, the device manager and the plugins; the tests with a fake.
+pub trait Observer: Send + Sync + 'static {
+    /// Every instance with what it does.
+    fn instances(&self) -> Vec<Observed>;
+    /// The identity of the reception of `instance`, with the given identifier and start.
+    fn describe(&self, instance: &str, id: &str, started: SystemTime) -> Option<NewReception>;
+    /// The counters of the pipeline of `instance`.
+    fn counters(&self, instance: &str) -> Counters;
+    /// The acquisition counters of the source of `instance`.
+    fn acquisition(&self, instance: &str) -> Option<Acquisition>;
+    /// The signal indicator of `instance` now: its identifier and value.
+    fn quality(&self, instance: &str) -> Option<(String, f64)>;
+}
+
+#[derive(Debug)]
+struct Accumulator {
+    indicator: String,
+    samples: u64,
+    min: f64,
+    max: f64,
+    sum: f64,
+}
+
+impl Accumulator {
+    fn add(&mut self, value: f64) {
+        self.samples += 1;
+        self.min = self.min.min(value);
+        self.max = self.max.max(value);
+        self.sum += value;
+    }
+
+    #[allow(clippy::cast_precision_loss)] // sample counts far below 2^52
+    fn summary(&self) -> Quality {
+        Quality {
+            indicator: self.indicator.clone(),
+            samples: self.samples,
+            min: self.min,
+            avg: self.sum / self.samples as f64,
+            max: self.max,
+        }
+    }
+}
+
+struct Active {
+    id: String,
+    run: Option<u64>,
+    baseline: Option<Acquisition>,
+    quality: Option<Accumulator>,
+    last: Statistics,
+    next_checkpoint: Instant,
+    next_sample: Instant,
+}
+
+/// What the recorder counted, readable by the tests and the log.
+#[derive(Debug, Default)]
+pub struct RecorderStatus {
+    /// Notices of the instance manager dropped because the queue was full.
+    pub dropped_notices: AtomicU64,
+    /// Writes to the history that failed.
+    pub failed_writes: AtomicU64,
+}
+
+/// The recorder: its state machine, with no thread of its own.
+pub struct Recorder<O: Observer> {
+    database: Database,
+    observer: Arc<O>,
+    links: Arc<ReceptionLinks>,
+    events: EventBus<ReceptionEvent>,
+    interval: Duration,
+    active: HashMap<String, Active>,
+    status: Arc<RecorderStatus>,
+}
+
+impl<O: Observer> Recorder<O> {
+    /// A recorder that writes to `database` every `interval` while a reception runs.
+    pub fn new(
+        database: Database,
+        observer: Arc<O>,
+        links: Arc<ReceptionLinks>,
+        events: EventBus<ReceptionEvent>,
+        interval: Duration,
+    ) -> Self {
+        Self {
+            database,
+            observer,
+            links,
+            events,
+            interval,
+            active: HashMap::new(),
+            status: Arc::new(RecorderStatus::default()),
+        }
+    }
+
+    /// The counters of the recorder.
+    #[must_use]
+    pub fn status(&self) -> Arc<RecorderStatus> {
+        Arc::clone(&self.status)
+    }
+
+    /// Whether a reception of `instance` is open.
+    #[cfg(test)]
+    #[must_use]
+    pub fn is_open(&self, instance: &str) -> bool {
+        self.active.contains_key(instance)
+    }
+
+    /// Closes the records a crash left open (run once, before anything is opened). Returns how
+    /// many were closed.
+    pub fn recover(&self) -> u64 {
+        match receptions::recover_interrupted_blocking(&self.database) {
+            Ok(closed) => closed,
+            Err(error) => {
+                self.failed(&error);
+                0
+            }
+        }
+    }
+
+    fn failed(&self, error: &swr_storage::db::DbError) {
+        let before = self.status.failed_writes.fetch_add(1, Ordering::Relaxed);
+        // The first failure and then one in a hundred: a database that is down would flood the log.
+        if before.is_multiple_of(100) {
+            swr_logging::storage!(
+                warn,
+                %error,
+                "the reception history could not be written; the reception continues"
+            );
+        }
+    }
+
+    /// Reads what the instances do now and opens or closes the records accordingly.
+    pub fn reconcile(&mut self, now: Instant) {
+        let observed = self.observer.instances();
+        for item in &observed {
+            let open = self.active.contains_key(&item.name);
+            match (&item.condition, open) {
+                (Condition::Running, false) => self.open(item, now),
+                (Condition::Running, true) => {
+                    // A new run of the same instance (a fast restart) is a new reception.
+                    let counters = self.observer.counters(&item.name);
+                    let changed = self.active.get(&item.name).is_some_and(
+                        |a| matches!((a.run, counters.run), (Some(x), Some(y)) if x != y),
+                    );
+                    if changed {
+                        self.close(&item.name, item.since, EndReason::Stopped, None);
+                        self.open(item, now);
+                    }
+                }
+                (Condition::Ended(reason, detail), true) => {
+                    self.close(&item.name, item.since, *reason, detail.as_deref());
+                }
+                (Condition::Idle, true) => {
+                    self.close(&item.name, item.since, EndReason::Stopped, None);
+                }
+                _ => {}
+            }
+        }
+        // An instance that is gone (removed from the configuration) ended with its supervisor.
+        let gone: Vec<String> = self
+            .active
+            .keys()
+            .filter(|name| !observed.iter().any(|o| &o.name == *name))
+            .cloned()
+            .collect();
+        for name in gone {
+            self.close(&name, SystemTime::now(), EndReason::Stopped, None);
+        }
+    }
+
+    fn open(&mut self, item: &Observed, now: Instant) {
+        let id = self.links.current(&item.name);
+        let Some(new) = self.observer.describe(&item.name, &id, item.since) else {
+            return;
+        };
+        if let Err(error) = receptions::open_blocking(&self.database, &new) {
+            self.failed(&error);
+            // The reception is still followed: the final statistics are written when it closes,
+            // which fails the same way while the database is down, and the record is then lost.
+            return;
+        }
+        let counters = self.observer.counters(&item.name);
+        self.active.insert(
+            item.name.clone(),
+            Active {
+                id: id.clone(),
+                run: counters.run,
+                baseline: self.observer.acquisition(&item.name),
+                quality: None,
+                last: Statistics::default(),
+                next_checkpoint: now + self.interval,
+                next_sample: now,
+            },
+        );
+        self.events.publish(ReceptionEvent::Opened { id });
+    }
+
+    fn statistics(&mut self, name: &str) -> Statistics {
+        let counters = self.observer.counters(name).statistics;
+        let acquisition = self.observer.acquisition(name);
+        let Some(active) = self.active.get_mut(name) else {
+            return counters;
+        };
+        let mut stats = counters;
+        if let (Some(now), Some(base)) = (acquisition, active.baseline) {
+            stats.sample_loss = Some(now.lost.saturating_sub(base.lost));
+            stats.buffer_overruns = Some(now.overruns.saturating_sub(base.overruns));
+        }
+        stats.quality = active.quality.as_ref().map(Accumulator::summary);
+        // A counter the pipeline stopped reporting keeps the last value it had: it was measured.
+        let last = &active.last;
+        stats.packets_received = stats.packets_received.or(last.packets_received);
+        stats.packets_lost = stats.packets_lost.or(last.packets_lost);
+        stats.decoding_errors = stats.decoding_errors.or(last.decoding_errors);
+        stats.files_reconstructed = stats.files_reconstructed.or(last.files_reconstructed);
+        stats.images_received = stats.images_received.or(last.images_received);
+        stats.sample_loss = stats.sample_loss.or(last.sample_loss);
+        stats.buffer_overruns = stats.buffer_overruns.or(last.buffer_overruns);
+        active.last = stats.clone();
+        stats
+    }
+
+    fn close(&mut self, name: &str, ended: SystemTime, reason: EndReason, detail: Option<&str>) {
+        let stats = self.statistics(name);
+        let Some(active) = self.active.remove(name) else {
+            return;
+        };
+        match receptions::close_blocking(&self.database, &active.id, ended, reason, detail, &stats)
+        {
+            Ok(_) => self.events.publish(ReceptionEvent::Closed {
+                id: active.id.clone(),
+            }),
+            Err(error) => self.failed(&error),
+        }
+        // The next run of the instance, and its products, get a new identifier.
+        self.links.finish(name);
+    }
+
+    /// Samples the quality indicator and writes the checkpoints that are due.
+    pub fn tick(&mut self, now: Instant, wall: SystemTime) {
+        let names: Vec<String> = self.active.keys().cloned().collect();
+        for name in names {
+            let sample_due = self.active.get(&name).is_some_and(|a| now >= a.next_sample);
+            if sample_due {
+                let sample = self.observer.quality(&name);
+                if let Some(active) = self.active.get_mut(&name) {
+                    active.next_sample = now + SAMPLE_INTERVAL;
+                    if let Some((indicator, value)) = sample.filter(|(_, v)| v.is_finite()) {
+                        match &mut active.quality {
+                            Some(accumulator) if accumulator.indicator == indicator => {
+                                accumulator.add(value);
+                            }
+                            slot => {
+                                *slot = Some(Accumulator {
+                                    indicator,
+                                    samples: 1,
+                                    min: value,
+                                    max: value,
+                                    sum: value,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            if self
+                .active
+                .get(&name)
+                .is_some_and(|a| now >= a.next_checkpoint)
+            {
+                self.checkpoint(&name, wall);
+                if let Some(active) = self.active.get_mut(&name) {
+                    active.next_checkpoint = now + self.interval;
+                }
+            }
+        }
+    }
+
+    /// Writes the statistics of the reception of `name` now.
+    pub fn checkpoint(&mut self, name: &str, wall: SystemTime) {
+        let stats = self.statistics(name);
+        let Some(id) = self.active.get(name).map(|a| a.id.clone()) else {
+            return;
+        };
+        match receptions::checkpoint_blocking(&self.database, &id, wall, &stats) {
+            Ok(_) => self.events.publish(ReceptionEvent::Checkpointed { id }),
+            Err(error) => self.failed(&error),
+        }
+    }
+
+    /// The application stops: the receptions still open get a last checkpoint and stay open (the
+    /// next start closes them as interrupted, which is what they are when nobody stopped them).
+    pub fn finish(&mut self, wall: SystemTime) {
+        let names: Vec<String> = self.active.keys().cloned().collect();
+        for name in names {
+            self.checkpoint(&name, wall);
+        }
+    }
+}
+
+/// The service: a thread that runs the recorder.
+pub struct ReceptionRecorderService {
+    parts: Option<Parts>,
+    threads: ThreadManager,
+    handle: Option<ThreadHandle>,
+}
+
+struct Parts {
+    recorder: Recorder<AppObserver>,
+    changes: Subscription<InstanceChange>,
+    transitions: Subscription<Transition>,
+}
+
+impl ReceptionRecorderService {
+    /// A recorder over the instance manager. It subscribes at once, so that nothing published
+    /// before the thread starts is missed.
+    #[must_use]
+    pub fn new(
+        database: Database,
+        instances: &InstanceManager,
+        observer: Arc<AppObserver>,
+        links: Arc<ReceptionLinks>,
+        events: EventBus<ReceptionEvent>,
+        interval: Duration,
+        threads: &ThreadManager,
+    ) -> Self {
+        Self {
+            parts: Some(Parts {
+                recorder: Recorder::new(database, observer, links, events, interval),
+                changes: instances.changes().subscribe(NOTICE_QUEUE),
+                transitions: instances.transitions().subscribe(NOTICE_QUEUE),
+            }),
+            threads: threads.clone(),
+            handle: None,
+        }
+    }
+}
+
+fn run(parts: Parts, stop: &StopToken) {
+    let Parts {
+        mut recorder,
+        changes,
+        transitions,
+    } = parts;
+    let closed = recorder.recover();
+    if closed > 0 {
+        swr_logging::storage!(
+            warn,
+            receptions = closed,
+            "receptions left open by an unexpected shutdown were closed as interrupted"
+        );
+    }
+    let status = recorder.status();
+    let mut seen_drops = 0;
+    let mut last_reconcile = Instant::now()
+        .checked_sub(RECONCILE_INTERVAL)
+        .unwrap_or_else(Instant::now);
+    loop {
+        let stopping = stop.is_stopped();
+        let mut woken = false;
+        while changes.try_recv().is_some() {
+            woken = true;
+        }
+        while transitions.try_recv().is_some() {
+            woken = true;
+        }
+        let dropped = changes.dropped_total() + transitions.dropped_total();
+        if dropped > seen_drops {
+            status
+                .dropped_notices
+                .fetch_add(dropped - seen_drops, Ordering::Relaxed);
+            seen_drops = dropped;
+        }
+        let now = Instant::now();
+        if woken || now.duration_since(last_reconcile) >= RECONCILE_INTERVAL || stopping {
+            recorder.reconcile(now);
+            last_reconcile = now;
+        }
+        recorder.tick(now, SystemTime::now());
+        if stopping {
+            recorder.finish(SystemTime::now());
+            return;
+        }
+        let _ = stop.wait_timeout(LOOP_INTERVAL);
+    }
+}
+
+impl Service for ReceptionRecorderService {
+    fn name(&self) -> &'static str {
+        "reception-history"
+    }
+
+    fn start(&mut self, _shutdown: ShutdownSignal) -> Result<(), ServiceError> {
+        let parts = self
+            .parts
+            .take()
+            .ok_or_else(|| ServiceError::new("the reception recorder is already started"))?;
+        let mut parts = Some(parts);
+        let handle = self
+            .threads
+            .spawn(
+                ThreadSpec::new("swr-receptions", ThreadRole::Storage),
+                move |stop| {
+                    if let Some(parts) = parts.take() {
+                        run(parts, stop);
+                    }
+                    Ok(())
+                },
+            )
+            .map_err(|error| ServiceError::new(format!("the reception recorder: {error}")))?;
+        self.handle = Some(handle);
+        Ok(())
+    }
+
+    fn stop(&mut self) {
+        if let Some(handle) = self.handle.take() {
+            handle.stop();
+            if handle.join_timeout(Duration::from_secs(5)).is_none() {
+                swr_logging::storage!(warn, "the reception recorder did not stop in time");
+            }
+        }
+    }
+}
+
+// ---- the observer of the application -----------------------------------------------------------
+
+/// The observer over the real modules.
+pub struct AppObserver {
+    instances: InstanceManager,
+    pipelines: swr_pipeline::Pipelines,
+    connections: swr_device::ConnectionManager,
+    plugins: Arc<swr_plugin::PluginRegistry>,
+    satellites: Arc<swr_satellite::SatelliteManager>,
+    configuration: Arc<swr_config::ConfigManager>,
+    constellation: Arc<crate::constellation::Constellation>,
+    /// The controller of the pipeline of each instance, kept while it is seen: it still reports
+    /// the metrics of the run after the pipeline left the registry (a stopped pipeline does).
+    controllers: std::sync::Mutex<HashMap<String, swr_pipeline::Controller>>,
+}
+
+impl AppObserver {
+    /// An observer over the modules the composition root holds.
+    #[must_use]
+    pub fn new(
+        instances: InstanceManager,
+        pipelines: swr_pipeline::Pipelines,
+        connections: swr_device::ConnectionManager,
+        plugins: Arc<swr_plugin::PluginRegistry>,
+        satellites: Arc<swr_satellite::SatelliteManager>,
+        configuration: Arc<swr_config::ConfigManager>,
+        constellation: Arc<crate::constellation::Constellation>,
+    ) -> Self {
+        Self {
+            instances,
+            pipelines,
+            connections,
+            plugins,
+            satellites,
+            configuration,
+            constellation,
+            controllers: std::sync::Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn view(&self, name: &str) -> Option<swr_pipeline::InstanceView> {
+        self.instances.view(name).ok()
+    }
+
+    /// The latest metrics of the pipeline of `view`: of the one running, else of the last one seen
+    /// for this instance.
+    fn metrics(&self, view: &swr_pipeline::InstanceView) -> Option<swr_pipeline::PipelineMetrics> {
+        let mut controllers = self
+            .controllers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(controller) = self.pipelines.controller(&view.spec.source)
+            && controller.id() == view.spec.pipeline
+        {
+            controllers.insert(view.spec.name.clone(), controller);
+        }
+        controllers
+            .get(&view.spec.name)
+            .map(swr_pipeline::Controller::metrics)
+    }
+}
+
+/// The condition of a state.
+#[must_use]
+pub fn condition_of(state: &State) -> Condition {
+    match state {
+        State::Running | State::Warning(_) => Condition::Running,
+        State::Stopped => Condition::Ended(EndReason::Stopped, None),
+        State::Error(reason) => Condition::Ended(EndReason::Error, Some(reason.code().to_owned())),
+        State::Available
+        | State::Initializing
+        | State::NotImplemented(_)
+        | State::Unsupported(_) => Condition::Idle,
+    }
+}
+
+impl Observer for AppObserver {
+    fn instances(&self) -> Vec<Observed> {
+        self.instances
+            .views()
+            .into_iter()
+            .map(|view| Observed {
+                condition: condition_of(&view.state),
+                name: view.spec.name,
+                since: view.since,
+            })
+            .collect()
+    }
+
+    fn describe(&self, instance: &str, id: &str, started: SystemTime) -> Option<NewReception> {
+        let view = self.view(instance)?;
+        let spec = &view.spec;
+        let info = self
+            .plugins
+            .get(&spec.plugin)
+            .and_then(swr_plugin::PluginEntry::info);
+        let pipeline_version = info
+            .and_then(|i| i.available_pipelines.iter().find(|p| p.id == spec.pipeline))
+            .map(|p| p.version.to_string());
+        let satellite_version = spec.satellite.as_deref().and_then(|satellite| {
+            self.satellites
+                .detail(
+                    &self.configuration.snapshot().settings().satellites,
+                    satellite,
+                )
+                .ok()
+                .map(|v| v.profile.profile_version)
+        });
+        let playback = spec.source.starts_with("file:");
+        let device = swr_device::DeviceId::parse(&spec.source);
+        let entry = device
+            .as_ref()
+            .and_then(|id| self.connections.devices().list().device(id).cloned());
+        let settings = device
+            .as_ref()
+            .and_then(|id| self.connections.status(id))
+            .and_then(|status| status.settings);
+        let metrics = self.metrics(&view);
+        Some(NewReception {
+            id: id.to_owned(),
+            instance: instance.to_owned(),
+            started,
+            satellite: spec.satellite.clone(),
+            satellite_version,
+            plugin: spec.plugin.clone(),
+            plugin_version: info.map(|i| i.version.to_string()),
+            pipeline: spec.pipeline.clone(),
+            pipeline_version,
+            source_kind: if playback {
+                SourceKind::Playback
+            } else {
+                SourceKind::Device
+            },
+            source_id: spec.source.clone(),
+            source_model: entry.as_ref().map(|e| e.descriptor.model.clone()),
+            source_serial: entry.as_ref().and_then(|e| e.descriptor.serial.clone()),
+            frequency_hz: settings.as_ref().map(|s| s.frequency.0),
+            sample_rate_hz: settings.as_ref().map(|s| s.sample_rate.0).or_else(|| {
+                metrics
+                    .and_then(|m| m.run)
+                    .and_then(|r| r.sample_rate)
+                    .and_then(round_rate)
+            }),
+        })
+    }
+
+    fn counters(&self, instance: &str) -> Counters {
+        use swr_plugin::WellKnown;
+        let Some(view) = self.view(instance) else {
+            return Counters::default();
+        };
+        let Some(metrics) = self.metrics(&view) else {
+            return Counters::default();
+        };
+        let get = |key| metrics.known.get(key);
+        Counters {
+            run: metrics.run.as_ref().map(|r| r.number),
+            statistics: Statistics {
+                packets_received: get(WellKnown::PacketsReceived),
+                packets_lost: get(WellKnown::PacketsLost),
+                decoding_errors: get(WellKnown::DecodingErrors),
+                files_reconstructed: get(WellKnown::FilesReconstructed),
+                images_received: get(WellKnown::ImagesReceived),
+                ..Statistics::default()
+            },
+        }
+    }
+
+    fn acquisition(&self, instance: &str) -> Option<Acquisition> {
+        let view = self.view(instance)?;
+        let id = swr_device::DeviceId::parse(&view.spec.source)?;
+        let status = self.connections.acquisition(&id)?;
+        let stream = &status.stream;
+        let mut overruns = stream.exhausted_blocks;
+        for subscriber in &status.subscribers {
+            if subscriber.class.is_lossless() {
+                overruns = overruns.saturating_add(subscriber.queue.lost());
+            }
+        }
+        Some(Acquisition {
+            lost: stream.total_lost(),
+            overruns,
+        })
+    }
+
+    fn quality(&self, instance: &str) -> Option<(String, f64)> {
+        let frame = self.constellation.poll()?;
+        // The constellation names the instance, or its source when the instance is not known.
+        let view = self.view(instance)?;
+        if frame.instance != view.spec.name && frame.instance != view.spec.source {
+            return None;
+        }
+        frame.mer_db.map(|mer| ("mer_db".to_owned(), mer))
+    }
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a sample rate is positive and far below 2^63
+fn round_rate(rate: f64) -> Option<u64> {
+    (rate.is_finite() && rate > 0.0).then(|| rate.round() as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use swr_core::{EventBus, StandardState, ThreadManager};
+    use swr_storage::db::{Database, DatabaseOptions};
+
+    use super::*;
+
+    /// A world the tests change by hand.
+    #[derive(Default)]
+    struct World {
+        instances: Mutex<Vec<Observed>>,
+        counters: Mutex<Counters>,
+        acquisition: Mutex<Option<Acquisition>>,
+        quality: Mutex<Option<(String, f64)>>,
+    }
+
+    impl Observer for World {
+        fn instances(&self) -> Vec<Observed> {
+            self.instances.lock().unwrap().clone()
+        }
+        fn describe(&self, instance: &str, id: &str, started: SystemTime) -> Option<NewReception> {
+            Some(NewReception {
+                id: id.to_owned(),
+                instance: instance.to_owned(),
+                started,
+                satellite: Some("goes-19".to_owned()),
+                satellite_version: Some(1),
+                plugin: "goes-hrit".to_owned(),
+                plugin_version: Some("0.1.0".to_owned()),
+                pipeline: "goes-hrit-lrit".to_owned(),
+                pipeline_version: Some("1.0.0".to_owned()),
+                source_kind: if instance == "replay" {
+                    SourceKind::Playback
+                } else {
+                    SourceKind::Device
+                },
+                source_id: "rtlsdr:sn:1".to_owned(),
+                source_model: None,
+                source_serial: None,
+                frequency_hz: Some(1_694_100_000),
+                sample_rate_hz: None,
+            })
+        }
+        fn counters(&self, _: &str) -> Counters {
+            self.counters.lock().unwrap().clone()
+        }
+        fn acquisition(&self, _: &str) -> Option<Acquisition> {
+            *self.acquisition.lock().unwrap()
+        }
+        fn quality(&self, _: &str) -> Option<(String, f64)> {
+            self.quality.lock().unwrap().clone()
+        }
+    }
+
+    impl World {
+        fn set(&self, name: &str, condition: Condition, second: u64) {
+            let mut instances = self.instances.lock().unwrap();
+            instances.retain(|o| o.name != name);
+            instances.push(Observed {
+                name: name.to_owned(),
+                condition,
+                since: at(second),
+            });
+        }
+    }
+
+    fn at(second: u64) -> SystemTime {
+        UNIX_EPOCH + Duration::from_secs(1_700_000_000 + second)
+    }
+
+    struct Fixture {
+        _dir: tempfile::TempDir,
+        threads: ThreadManager,
+        database: Database,
+        world: Arc<World>,
+        links: Arc<ReceptionLinks>,
+        events: EventBus<ReceptionEvent>,
+    }
+
+    fn fixture() -> Fixture {
+        let dir = tempfile::tempdir().unwrap();
+        let threads = ThreadManager::new();
+        let database = Database::open_config(
+            &swr_config::Database::default(),
+            dir.path(),
+            DatabaseOptions::default(),
+            &threads,
+            EventBus::new(),
+        );
+        assert_eq!(database.state(), StandardState::Running);
+        Fixture {
+            _dir: dir,
+            threads,
+            database,
+            world: Arc::new(World::default()),
+            links: Arc::new(ReceptionLinks::new()),
+            events: EventBus::new(),
+        }
+    }
+
+    fn recorder(f: &Fixture) -> Recorder<World> {
+        Recorder::new(
+            f.database.clone(),
+            Arc::clone(&f.world),
+            Arc::clone(&f.links),
+            f.events.clone(),
+            Duration::from_secs(30),
+        )
+    }
+
+    fn record(f: &Fixture, id: &str) -> receptions::Reception {
+        receptions::get_blocking(&f.database, id).unwrap().unwrap()
+    }
+
+    fn counters(received: u64) -> Counters {
+        Counters {
+            run: Some(1),
+            statistics: Statistics {
+                packets_received: Some(received),
+                packets_lost: Some(1),
+                ..Statistics::default()
+            },
+        }
+    }
+
+    #[test]
+    fn a_run_opens_one_record_checkpoints_it_and_closes_it_as_stopped() {
+        let f = fixture();
+        let events = f.events.subscribe(16);
+        let mut recorder = recorder(&f);
+        let origin = Instant::now();
+        *f.world.counters.lock().unwrap() = counters(10);
+        *f.world.acquisition.lock().unwrap() = Some(Acquisition {
+            lost: 5,
+            overruns: 1,
+        });
+        f.world.set("main", Condition::Running, 10);
+        recorder.reconcile(origin);
+        recorder.reconcile(origin);
+        let id = f.links.current("main");
+        assert!(recorder.is_open("main"));
+        let opened = record(&f, &id);
+        assert_eq!(opened.open.started, at(10));
+        assert!(opened.in_progress());
+
+        // Not due: nothing is written. Due: the statistics are, taken from the counters, and the
+        // acquisition counts only what happened during the reception.
+        *f.world.counters.lock().unwrap() = counters(40);
+        *f.world.acquisition.lock().unwrap() = Some(Acquisition {
+            lost: 9,
+            overruns: 1,
+        });
+        *f.world.quality.lock().unwrap() = Some(("mer_db".to_owned(), 8.0));
+        recorder.tick(origin + Duration::from_secs(1), at(11));
+        assert_eq!(record(&f, &id).last_checkpoint, None);
+        *f.world.quality.lock().unwrap() = Some(("mer_db".to_owned(), 10.0));
+        recorder.tick(origin + Duration::from_secs(31), at(41));
+        let checkpoint = record(&f, &id);
+        assert_eq!(checkpoint.last_checkpoint, Some(at(41)));
+        assert_eq!(checkpoint.statistics.packets_received, Some(40));
+        assert_eq!(checkpoint.statistics.sample_loss, Some(4));
+        assert_eq!(checkpoint.statistics.buffer_overruns, Some(0));
+        assert_eq!(checkpoint.statistics.images_received, None, "unavailable");
+        let quality = checkpoint.statistics.quality.unwrap();
+        assert_eq!((quality.min, quality.max, quality.samples), (8.0, 10.0, 2));
+        assert!((quality.avg - 9.0).abs() < 1e-9);
+
+        *f.world.counters.lock().unwrap() = counters(55);
+        f.world
+            .set("main", Condition::Ended(EndReason::Stopped, None), 50);
+        recorder.reconcile(origin + Duration::from_secs(40));
+        assert!(!recorder.is_open("main"));
+        let closed = record(&f, &id);
+        assert_eq!(closed.end_reason, Some(EndReason::Stopped));
+        assert_eq!(closed.ended, Some(at(50)));
+        assert_eq!(closed.statistics.packets_received, Some(55));
+        // Exactly one record for the run, and the next run has its own identifier.
+        assert_ne!(f.links.current("main"), id);
+        let kinds: Vec<_> = std::iter::from_fn(|| events.try_recv().map(|d| d.event)).collect();
+        assert_eq!(
+            kinds,
+            [
+                ReceptionEvent::Opened { id: id.clone() },
+                ReceptionEvent::Checkpointed { id: id.clone() },
+                ReceptionEvent::Closed { id },
+            ]
+        );
+        drop(f.threads);
+    }
+
+    #[test]
+    fn a_failure_closes_the_record_with_its_reason() {
+        let f = fixture();
+        let mut recorder = recorder(&f);
+        f.world.set("main", Condition::Running, 10);
+        recorder.reconcile(Instant::now());
+        let id = f.links.current("main");
+        f.world.set(
+            "main",
+            Condition::Ended(EndReason::Error, Some("pipeline.source_lost".to_owned())),
+            20,
+        );
+        recorder.reconcile(Instant::now());
+        let record = record(&f, &id);
+        assert_eq!(record.end_reason, Some(EndReason::Error));
+        assert_eq!(record.end_detail.as_deref(), Some("pipeline.source_lost"));
+        assert_eq!(record.ended, Some(at(20)));
+    }
+
+    #[test]
+    fn a_new_run_of_the_same_instance_is_a_new_record() {
+        let f = fixture();
+        let mut recorder = recorder(&f);
+        *f.world.counters.lock().unwrap() = counters(1);
+        f.world.set("main", Condition::Running, 10);
+        recorder.reconcile(Instant::now());
+        let first = f.links.current("main");
+        // The run number changed while the state still reads `Running`: a restart.
+        *f.world.counters.lock().unwrap() = Counters {
+            run: Some(2),
+            ..counters(1)
+        };
+        f.world.set("main", Condition::Running, 30);
+        recorder.reconcile(Instant::now());
+        let second = f.links.current("main");
+        assert_ne!(first, second);
+        assert_eq!(record(&f, &first).end_reason, Some(EndReason::Stopped));
+        assert!(record(&f, &second).in_progress());
+    }
+
+    #[test]
+    fn products_carry_the_identifier_of_the_reception_in_progress() {
+        let f = fixture();
+        let mut recorder = recorder(&f);
+        // The sink asks for the identifier before the recorder has seen the state.
+        let before = f.links.current("main");
+        f.world.set("main", Condition::Running, 10);
+        recorder.reconcile(Instant::now());
+        assert_eq!(f.links.current("main"), before);
+        assert_eq!(record(&f, &before).open.instance, "main");
+        // Another instance has another identifier.
+        assert_ne!(f.links.current("other"), before);
+    }
+
+    #[test]
+    fn a_playback_source_is_flagged() {
+        let f = fixture();
+        let mut recorder = recorder(&f);
+        f.world.set("replay", Condition::Running, 10);
+        recorder.reconcile(Instant::now());
+        let record = record(&f, &f.links.current("replay"));
+        assert_eq!(record.open.source_kind, SourceKind::Playback);
+    }
+
+    #[test]
+    fn a_crash_leaves_a_record_that_the_next_start_closes_as_interrupted() {
+        let f = fixture();
+        let mut recorder = recorder(&f);
+        *f.world.counters.lock().unwrap() = counters(7);
+        f.world.set("main", Condition::Running, 10);
+        recorder.reconcile(Instant::now());
+        let id = f.links.current("main");
+        recorder.checkpoint("main", at(25));
+        // The process dies here: nothing else is written. The next start recovers.
+        let next = recorder_over(&f);
+        assert_eq!(next.recover(), 1);
+        let record = record(&f, &id);
+        assert_eq!(record.end_reason, Some(EndReason::Interrupted));
+        assert_eq!(record.ended, Some(at(25)));
+        assert!(record.end_is_checkpoint);
+        assert_eq!(record.statistics.packets_received, Some(7));
+    }
+
+    fn recorder_over(f: &Fixture) -> Recorder<World> {
+        recorder(f)
+    }
+
+    #[test]
+    fn a_full_notice_queue_drops_the_oldest_and_never_blocks_the_publisher() {
+        let bus = EventBus::<InstanceChange>::new();
+        let subscription = bus.subscribe(2);
+        for n in 0..10 {
+            bus.publish(InstanceChange {
+                name: format!("i{n}"),
+            });
+        }
+        assert_eq!(subscription.len(), 2);
+        assert_eq!(subscription.dropped_total(), 8);
+    }
+
+    #[test]
+    fn the_checkpoint_interval_follows_the_profile_within_its_limits() {
+        for id in [
+            swr_core::ProfileId::RaspberryPi3,
+            swr_core::ProfileId::RaspberryPi5,
+            swr_core::ProfileId::WindowsComputer,
+        ] {
+            let profile = swr_core::PerformanceProfile::catalog(
+                id,
+                swr_core::SelectionReason::Board,
+                Some(4),
+            );
+            let interval = checkpoint_interval(&profile);
+            assert!(
+                (CHECKPOINT_MIN..=CHECKPOINT_MAX).contains(&interval),
+                "{interval:?}"
+            );
+        }
+    }
+}

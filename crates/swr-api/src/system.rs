@@ -149,6 +149,7 @@ struct Inner {
     sdr: Option<SdrServices>,
     storage: Option<crate::storage::StorageServices>,
     images: Option<crate::products::ImageServices>,
+    receptions: Option<crate::receptions::ReceptionServices>,
     catalogs: Arc<swr_image::CatalogSet>,
     constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
 }
@@ -196,6 +197,7 @@ impl ApiContext {
                 sdr: None,
                 storage: None,
                 images: None,
+                receptions: None,
                 catalogs: Arc::new(swr_image::CatalogSet::new()),
                 constellation: None,
             }),
@@ -370,6 +372,24 @@ impl ApiContext {
                 downloads: std::sync::Arc::new(tokio::sync::Semaphore::new(crate::export::MAX_DOWNLOADS)),
             });
         })
+    }
+
+    /// The same with the reception history (task 170): the reception resources and the
+    /// `receptions.history` channel. Without it they answer `api.not_implemented`. `database`
+    /// serves the queries and `events` carries the notices of the recorder.
+    #[must_use]
+    pub fn with_receptions(
+        self,
+        database: swr_storage::db::Database,
+        events: swr_core::EventBus<swr_storage::receptions::ReceptionEvent>,
+    ) -> Self {
+        self.rebuild(|inner| {
+            inner.receptions = Some(crate::receptions::ReceptionServices { database, events });
+        })
+    }
+
+    pub(crate) fn receptions(&self) -> Option<&crate::receptions::ReceptionServices> {
+        self.inner.receptions.as_ref()
     }
 
     /// The same with the product catalogs of the plugins (task 218). Without them the catalog

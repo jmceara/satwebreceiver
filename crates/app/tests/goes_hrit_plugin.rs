@@ -19,6 +19,8 @@
 )]
 
 mod common;
+#[path = "../src/constellation.rs"]
+mod constellation;
 #[path = "../src/goes_hrit.rs"]
 mod goes_hrit;
 #[path = "../src/instances.rs"]
@@ -27,6 +29,8 @@ mod instances;
 mod plugins;
 #[path = "../src/products.rs"]
 mod products;
+#[path = "../src/reception_history.rs"]
+mod reception_history;
 #[path = "../src/tuning.rs"]
 mod tuning;
 
@@ -549,6 +553,16 @@ fn station(
     platform: &Platform,
     instances: Vec<(&str, PipelineInstance)>,
 ) -> Station {
+    station_linked(connections, platform, instances, None)
+}
+
+/// [`station`] whose products carry the identifier of the reception in progress (task 170).
+fn station_linked(
+    connections: &ConnectionManager,
+    platform: &Platform,
+    instances: Vec<(&str, PipelineInstance)>,
+    links: Option<Arc<products::ReceptionLinks>>,
+) -> Station {
     let mut settings = Settings::default();
     for (name, instance) in instances {
         settings
@@ -589,6 +603,7 @@ fn station(
                 data_dir.path().to_path_buf(),
                 Arc::clone(&configuration),
                 Arc::new(SinkCounters::default()),
+                links,
             )),
             prepare: Some(tuning::source_preparer(
                 connections.clone(),
@@ -970,6 +985,208 @@ fn ext_the_nominal_recording_gives_the_stored_products_through_the_instance_mana
         "spacecraft identifier {:?}; data frames {}; fill frames {}",
         frames.link.spacecraft_id, frames.link.data_frames, frames.link.fill_frames
     );
+    let _ = station.pipelines.shutdown_all(Duration::from_secs(10));
+    connections.shutdown(Duration::from_secs(10));
+}
+
+/// The reception history over a real pipeline run (task 170): the playback of an IQ file through
+/// the GOES HRIT pipeline is one record flagged as playback, whose statistics are the metrics of
+/// the pipeline and whose products are the files the store wrote; the record closes when the
+/// operator stops the instance.
+#[test]
+fn a_playback_run_is_one_flagged_reception_record_whose_statistics_are_the_pipeline_metrics() {
+    use products::ReceptionLinks;
+    use reception_history::{AppObserver, Recorder};
+    use swr_storage::db::{Database, DatabaseOptions};
+    use swr_storage::receptions::{self, EndReason, SourceKind};
+
+    let _serial = reference_sets::serial();
+    let dir = tempfile::tempdir().unwrap();
+    // Noise at 2 MS/s in a raw cu8 file: it decodes to nothing, which is what the statistics
+    // must say.
+    let name = "history-noise";
+    let path = dir.path().join("history-noise.cu8");
+    let mut state = 0x1234_5678_u32;
+    let bytes: Vec<u8> = (0..4_000_000)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            (state >> 24) as u8
+        })
+        .collect();
+    std::fs::write(&path, &bytes).unwrap();
+    swr_sdr_hal::file::configure(swr_sdr_hal::file::FileSources {
+        directories: vec![dir.path().to_path_buf()],
+        raw: vec![swr_sdr_hal::file::RawFile {
+            name: name.to_owned(),
+            path,
+            format: SampleFormat::Cu8,
+            sample_rate: 2_000_000,
+            frequency_hz: HRIT_HZ,
+        }],
+        metadata: None,
+    });
+    let devices = DeviceManager::new(
+        DriverSource::registry(),
+        DiscoverySettings::default(),
+        EventBus::new(),
+    );
+    devices.scan_now();
+    let source = format!("file:sn:{name}");
+    let id = DeviceId::parse(&source).unwrap();
+    let platform = platform();
+    let connections = ConnectionManager::new(
+        devices,
+        ConnectionSettings::default().with_profile(platform.profile()),
+        None,
+    );
+    connections.connect(&id).unwrap();
+    let capabilities = connections.capabilities(&id).unwrap();
+    let (ValueSet::List(frequencies), ValueSet::List(rates)) =
+        (&capabilities.frequencies, &capabilities.sample_rates)
+    else {
+        panic!("a recording has one frequency and one rate");
+    };
+    connections
+        .configure(
+            &id,
+            &DeviceSettings {
+                frequency: frequencies[0],
+                sample_rate: rates[0],
+                bandwidth: None,
+                gain: GainMode::Stages(Vec::new()),
+                agc: AgcSetting::Off,
+                bias_tee: false,
+                format: capabilities.formats[0].format,
+                device_settings: vec![DeviceSetting {
+                    key: swr_sdr_hal::file::PACING_KEY.to_owned(),
+                    value: SettingValue::Choice("fast".to_owned()),
+                }],
+            },
+        )
+        .unwrap();
+    let links = Arc::new(ReceptionLinks::new());
+    let station = station_linked(
+        &connections,
+        &platform,
+        vec![(
+            "replay",
+            instance(PipelineSource::File(name.to_owned()), Some(SATELLITE)),
+        )],
+        Some(Arc::clone(&links)),
+    );
+    let threads = ThreadManager::new();
+    let database_dir = tempfile::tempdir().unwrap();
+    let database = Database::open_config(
+        &swr_config::Database::default(),
+        database_dir.path(),
+        DatabaseOptions::default(),
+        &threads,
+        EventBus::new(),
+    );
+    let satellites = Arc::new(SatelliteManager::new(Catalog::builtin()));
+    let configuration = Arc::new(ConfigManager::with_validator(
+        Settings::default(),
+        EventBus::new(),
+        Validator::default(),
+    ));
+    let constellation = Arc::new(constellation::Constellation::new(
+        Arc::clone(&station.reports.telemetry),
+        station.pipelines.clone(),
+        station.manager.clone(),
+    ));
+    let observer = Arc::new(AppObserver::new(
+        station.manager.clone(),
+        station.pipelines.clone(),
+        connections.clone(),
+        Arc::clone(&station.plugins),
+        satellites,
+        configuration,
+        constellation,
+    ));
+    let mut recorder = Recorder::new(
+        database.clone(),
+        observer,
+        Arc::clone(&links),
+        EventBus::new(),
+        Duration::from_secs(30),
+    );
+
+    let manager = &station.manager;
+    manager.start("replay").unwrap();
+    let controller = station.pipelines.controller(&source).unwrap();
+    // The recorder looks while the instance runs: one record, open, flagged as playback.
+    wait("the instance runs", || {
+        recorder.reconcile(Instant::now());
+        recorder.is_open("replay")
+    });
+    let reception = links.current("replay");
+    let open = receptions::get_blocking(&database, &reception)
+        .unwrap()
+        .unwrap();
+    assert!(open.in_progress());
+    assert_eq!(open.open.source_kind, SourceKind::Playback);
+    assert_eq!(open.open.source_id, source);
+    assert_eq!(open.open.satellite.as_deref(), Some(SATELLITE));
+    assert_eq!(open.open.plugin, PLUGIN_ID);
+    assert_eq!(open.open.pipeline, PIPELINE_ID);
+    assert!(open.open.plugin_version.is_some() && open.open.pipeline_version.is_some());
+    assert!(open.open.satellite_version.is_some());
+
+    let samples = bytes.len() as u64 / 2;
+    wait("the recording is read to its end", || {
+        let stream = connections.acquisition(&id).unwrap().stream;
+        stream.samples == samples
+            && controller
+                .status()
+                .source
+                .is_some_and(|s| s.delivered == stream.blocks)
+    });
+    manager.stop("replay").unwrap();
+    let metrics = controller.metrics();
+    recorder.reconcile(Instant::now());
+    assert!(!recorder.is_open("replay"));
+
+    let closed = receptions::get_blocking(&database, &reception)
+        .unwrap()
+        .unwrap();
+    assert_eq!(closed.end_reason, Some(EndReason::Stopped));
+    assert!(closed.ended.is_some());
+    // Exactly one record for the run.
+    let page = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(receptions::list(
+            &database,
+            &receptions::ReceptionQuery::default(),
+        ))
+        .unwrap();
+    assert_eq!(page.total, 1);
+    // The statistics are the counters of the pipeline; a counter no stage declares stays
+    // unavailable.
+    let known = |key| metrics.known.get(key);
+    assert_eq!(
+        closed.statistics.packets_received,
+        known(WellKnown::PacketsReceived)
+    );
+    assert_eq!(closed.statistics.packets_lost, known(WellKnown::PacketsLost));
+    assert_eq!(
+        closed.statistics.decoding_errors,
+        known(WellKnown::DecodingErrors)
+    );
+    assert_eq!(
+        closed.statistics.files_reconstructed,
+        known(WellKnown::FilesReconstructed)
+    );
+    assert_eq!(
+        closed.statistics.images_received,
+        known(WellKnown::ImagesReceived)
+    );
+    // Nothing was lost reading the file, and the products are the files the store wrote.
+    assert_eq!(closed.statistics.sample_loss, Some(0));
+    assert!(station.store.shutdown(PATIENCE));
+    assert_eq!(closed.products, station.store.status().written);
     let _ = station.pipelines.shutdown_all(Duration::from_secs(10));
     connections.shutdown(Duration::from_secs(10));
 }

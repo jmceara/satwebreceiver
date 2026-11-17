@@ -8,11 +8,12 @@
 //! acquisition is never blocked (`docs/architecture/data-flow.md`). The store's events reach the
 //! log, its counters the monitor, and it is stopped after the pipelines.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::time::{Duration, Instant, SystemTime};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use swr_config::ConfigManager;
 use swr_core::{FileUnit, Service, ServiceError, ShutdownSignal, Subscription, Unit};
@@ -48,6 +49,50 @@ pub const PRODUCTS_LOST: &str = "pipeline.products_lost";
 /// When the last product was stored (UTC).
 pub const LAST_RECEPTION: &str = "pipeline.last_reception";
 
+/// The identifier of the reception in progress for each pipeline instance, shared by the sinks
+/// (which write it into the file references) and the recorder (which opens the record with it).
+#[derive(Debug, Default)]
+pub struct ReceptionLinks {
+    ids: Mutex<HashMap<String, String>>,
+    counter: AtomicU64,
+}
+
+impl ReceptionLinks {
+    /// No identifier yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn fresh(&self) -> String {
+        let micros = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_micros());
+        let n = self.counter.fetch_add(1, Ordering::Relaxed);
+        format!("r{micros:x}-{n:x}")
+    }
+
+    /// The identifier of the reception of `instance` now: the same until [`Self::finish`].
+    #[must_use]
+    pub fn current(&self, instance: &str) -> String {
+        let mut ids = self.ids.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(id) = ids.get(instance) {
+            return id.clone();
+        }
+        let id = self.fresh();
+        ids.insert(instance.to_owned(), id.clone());
+        id
+    }
+
+    /// The reception of `instance` is over: the next [`Self::current`] gives a new identifier.
+    pub fn finish(&self, instance: &str) {
+        self.ids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(instance);
+    }
+}
+
 /// What the sinks counted, every pipeline together.
 #[derive(Debug, Default)]
 pub struct SinkCounters {
@@ -72,6 +117,9 @@ pub struct StoreSink {
     store_raw: bool,
     /// The reception (pipeline instance) the products come from.
     reception: String,
+    /// The identifiers of the receptions in progress (task 170); without it the instance name is
+    /// the identifier.
+    links: Option<Arc<ReceptionLinks>>,
     /// A product waiting for its record, the next unit.
     pending: Option<FileUnit>,
     /// The name of a product not stored (a kind delivered raw while `store_raw` is off) whose
@@ -99,12 +147,21 @@ impl StoreSink {
             plugin: plugin.to_owned(),
             satellite: satellite.map(str::to_owned),
             reception: reception.to_owned(),
+            links: None,
             store_raw,
             pending: None,
             skipped: None,
             held: Vec::with_capacity(HELD_LIMIT),
             counters,
         }
+    }
+
+    /// The sink writes the identifier of the reception in progress, from `links`, into the
+    /// reference of each file (task 170).
+    #[must_use]
+    pub fn with_links(mut self, links: Arc<ReceptionLinks>) -> Self {
+        self.links = Some(links);
+        self
     }
 
     /// Offers the held products again, oldest first; whether none is left.
@@ -156,7 +213,11 @@ impl StoreSink {
             product_time: product_time(&text),
             record: text,
             received,
-            reception: Some(self.reception.clone()),
+            reception: Some(
+                self.links
+                    .as_ref()
+                    .map_or_else(|| self.reception.clone(), |links| links.current(&self.reception)),
+            ),
         };
         match self.store.offer(product) {
             Ok(()) => {
@@ -291,11 +352,15 @@ fn follow_products_directory(
 /// (`plugins.goesHritStoreLritFiles` for the GOES HRIT plugin; other plugins store them). The
 /// products directory (`storage.productsDir`, relative to `data_dir`) is read when the instance
 /// is built too, and applied when no other reception is running.
+///
+/// The products carry the identifier of the reception in progress that `links` gives (task 170),
+/// which the reception history records; without `links` the instance name is the identifier.
 pub fn sink_factory(
     store: ProductStore,
     data_dir: PathBuf,
     configuration: Arc<ConfigManager>,
     counters: Arc<SinkCounters>,
+    links: Option<Arc<ReceptionLinks>>,
 ) -> SinkFactory {
     Arc::new(
         move |spec: &InstanceSpec| -> Result<Box<dyn ProductSink>, InstanceError> {
@@ -306,14 +371,18 @@ pub fn sink_factory(
                     .settings()
                     .plugins
                     .goes_hrit_store_lrit_files;
-            Ok(Box::new(StoreSink::new(
+            let sink = StoreSink::new(
                 store.clone(),
                 &spec.plugin,
                 spec.satellite.as_deref(),
                 &spec.name,
                 store_raw,
                 Arc::clone(&counters),
-            )))
+            );
+            Ok(Box::new(match &links {
+                Some(links) => sink.with_links(Arc::clone(links)),
+                None => sink,
+            }))
         },
     )
 }
@@ -626,6 +695,7 @@ image.date=2026-11-13
             data.path().to_path_buf(),
             Arc::clone(&manager),
             Arc::clone(&counters),
+            None,
         );
         let save = |directory: &str| {
             let mut settings = manager.snapshot().settings().clone();

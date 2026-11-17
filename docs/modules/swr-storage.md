@@ -169,6 +169,26 @@ object of at most 1 024 octets): **append-only**, the module has no update or de
 operational data of the metadata backup: the logical export of the database (the backup of task 030) covers every table, and a test exports and
 restores it. See [swr-image.md](swr-image.md#metadata-and-history).
 
+## Reception history
+
+Migration 6, `0006_receptions.sql` (task 170; PostgreSQL and MariaDB scripts come with tasks 235 and 236 and must pass the same repository tests).
+`src/receptions.rs`, table `receptions`: one row for each run of a pipeline that reached `Running` (`id` opaque, `instance`, `started_at`, `ended_at`,
+`end_reason` `stopped` \| `error` \| `interrupted` (`NULL` while it runs), `end_detail`, `end_is_checkpoint`, `last_checkpoint_at`, the satellite profile and
+its version, the plugin and the pipeline with their versions, the source (`device` or `playback`, its identifier, model and serial as the driver reports them),
+the frequency and the sample rate in use, the statistics and the signal quality summary). A statistic the pipeline does not provide is `NULL`
+(**unavailable**) and is read back as `None`, never as zero. The products of a reception are not a second table: each stored file reference carries the
+identifier of the reception in `stored_files.reception` (index `stored_files_by_reception`), and the record counts and lists them from there
+(`product_count`; `GET /api/v1/receptions/{id}/products` uses the `reception` filter of the product index).
+
+Operations: `open_blocking`, `checkpoint_blocking` (the statistics and the time they were taken; refused once the reception is closed), `close_blocking`
+(final statistics; a reception ends once; `Interrupted` is not accepted here) and `recover_interrupted_blocking`, which closes every record left open as
+`interrupted` with the values of its **last checkpoint** and that checkpoint as the end time (`end_is_checkpoint`), or no end time when none was written;
+the readers `list` (filters: start range, satellites, pipelines, end reasons including `in_progress`; ordered by start; paged, at most 200), `get`,
+`get_blocking` and `facets`. The `*_blocking` operations are for a dedicated thread. `ReceptionEvent` (`Opened`, `Checkpointed`, `Closed`) is what the
+recorder publishes. The history **cannot be rebuilt from the files** ([ADR-006](../architecture/decisions/ADR-006-persistence.md)), so the table is part
+of every backup: the logical export covers every table, and a test exports it. Who writes it: the recorder of the composition root
+([Reception history recorder](../architecture/threading.md#reception-history-recorder) and [the user guide](../user-guide/reception-history.md)).
+
 ## Product index
 
 `src/index.rs`, table `product_index` (migration 3, `0003_product_index.sql`; PostgreSQL and MariaDB scripts come with tasks 235 and 236 and

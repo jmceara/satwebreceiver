@@ -1353,3 +1353,112 @@ export interface SignalQualityInfo {
 
 /** Name of the binary channel that carries the spectrum frames (task 048). */
 export const SPECTRUM_CHANNEL = 'spectrum.frames';
+
+// ---- the reception history (task 170) ----------------------------------------------------------
+
+/** Name of the channel that tells the Reception History a reception opened, was checkpointed or closed (task 170). */
+export const RECEPTIONS_CHANNEL = 'receptions.history';
+
+/** Why a reception ended; `null` in the record while it is in progress. */
+export type ReceptionEndReason = 'stopped' | 'error' | 'interrupted';
+
+/** The values the `end` filter takes: a reason, or a reception still running. */
+export type ReceptionEndFilter = ReceptionEndReason | 'in_progress';
+
+/** The summary of the signal indicator a pipeline measures over a reception. */
+export interface ReceptionQuality {
+  /** A stable identifier, such as `mer_db`. */
+  readonly indicator: string;
+  readonly samples: number;
+  readonly min: number;
+  readonly avg: number;
+  readonly max: number;
+}
+
+/** The statistics of a reception, copied from the metrics: `null` is unavailable, never zero. */
+export interface ReceptionStatistics {
+  readonly packetsReceived: number | null;
+  readonly packetsLost: number | null;
+  readonly decodingErrors: number | null;
+  readonly filesReconstructed: number | null;
+  readonly imagesReceived: number | null;
+  readonly sampleLoss: number | null;
+  readonly bufferOverruns: number | null;
+  readonly quality: ReceptionQuality | null;
+}
+
+/** One reception of the history. */
+export interface Reception {
+  readonly id: string;
+  readonly instance: string;
+  /** UTC. */
+  readonly startedAt: string;
+  /** UTC; `null` while in progress, and for an interrupted reception that never wrote a checkpoint. */
+  readonly endedAt: string | null;
+  /** `endedAt` is the last checkpoint of an interrupted reception, not a measured end. */
+  readonly endedAtIsCheckpoint: boolean;
+  readonly inProgress: boolean;
+  readonly endReason: ReceptionEndReason | null;
+  /** The code of the failure of an `error` end. */
+  readonly endDetail: string | null;
+  readonly lastCheckpointAt: string | null;
+  readonly satellite: string | null;
+  readonly satelliteVersion: number | null;
+  readonly plugin: string;
+  readonly pluginVersion: string | null;
+  readonly pipeline: string;
+  readonly pipelineVersion: string | null;
+  readonly source: {
+    readonly kind: 'device' | 'playback';
+    /** An IQ file played back: not a live reception. */
+    readonly playback: boolean;
+    readonly id: string;
+    readonly model: string | null;
+    readonly serial: string | null;
+  };
+  readonly frequencyHz: number | null;
+  readonly sampleRateHz: number | null;
+  readonly statistics: ReceptionStatistics;
+  readonly productCount: number;
+}
+
+/** `GET /api/v1/receptions`. */
+export interface ReceptionList {
+  readonly items: readonly Reception[];
+  readonly total: number;
+  readonly offset: number;
+  readonly limit: number;
+  /** The server's time (UTC): the reference of the duration of a reception in progress. */
+  readonly now: string;
+}
+
+/** `GET /api/v1/receptions/{id}`. */
+export interface ReceptionDetail {
+  readonly reception: Reception;
+  readonly now: string;
+}
+
+/** `GET /api/v1/receptions/facets`. */
+export interface ReceptionFacets {
+  readonly satellites: readonly string[];
+  readonly pipelines: readonly string[];
+}
+
+/** The query of the reception list; every filter is optional. */
+export interface ReceptionQuery {
+  readonly limit: number;
+  readonly offset: number;
+  readonly order?: 'asc' | 'desc';
+  readonly satellite?: readonly string[];
+  readonly pipeline?: readonly string[];
+  readonly end?: readonly ReceptionEndFilter[];
+  /** UTC instants, RFC 3339. */
+  readonly from?: string;
+  readonly to?: string;
+}
+
+/** A notice of `receptions.history`. */
+export interface ReceptionsChanged {
+  readonly event: 'opened' | 'checkpointed' | 'closed';
+  readonly id: string;
+}

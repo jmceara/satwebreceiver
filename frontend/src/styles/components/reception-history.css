@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Reception History (task 170): the toolbar of the filters, the table and the detail. Tokens only. */
+
+.reception-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-4); }
+.reception-filter { display: flex; flex-direction: column; gap: var(--space-1); min-width: 9rem; }
+.reception-filter label { font-size: 12px; color: var(--text-muted); }
+.reception-filter .input { min-height: 44px; }
+
+.reception-count { margin: 0 0 var(--space-2); color: var(--text-muted); font-size: 14px; }
+
+.reception-table-wrap { overflow-x: auto; }
+.reception-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.reception-table th, .reception-table td { text-align: left; vertical-align: top; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-soft); }
+.reception-table thead th { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.reception-table tbody th { font-weight: 500; }
+.reception-table .badge { margin-left: var(--space-2); }
+.reception-table td > .badge:first-child { margin-left: 0; }
+.reception-number { text-align: right; }
+.reception-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.reception-start a { color: var(--acc-info-fg); text-decoration: none; }
+.reception-start a:hover { text-decoration: underline; }
+.reception-sort { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
+.reception-sort:focus-visible, .reception-start a:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+.reception-note { display: block; font-size: 12px; color: var(--text-muted); }
+.reception-note-line { margin: 0 0 var(--space-3); color: var(--text-muted); font-size: 14px; }
+
+.reception-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-5); margin: 0; }
+.reception-facts dt { color: var(--text-muted); font-size: 13px; }
+.reception-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.reception-facts dd .badge + .badge { margin-left: var(--space-2); }
+
+@media (max-width: 640px) {
+  .reception-facts { grid-template-columns: 1fr; gap: 0; }
+  .reception-facts dt { margin-top: var(--space-2); }
+  .reception-filter { flex: 1 1 100%; }
+}
