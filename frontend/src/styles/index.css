@@ -23,6 +23,7 @@
 @import './components/viewer.css';
 @import './components/catalog.css';
 @import './components/latest-images.css';
+@import './components/animation.css';
 @import './components/pipelines.css';
 @import './components/sdr.css';
 @import './components/spectrum.css';

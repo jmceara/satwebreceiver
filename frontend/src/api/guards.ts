@@ -6,6 +6,9 @@ import type {
   LocalizedText,
   LatestProduct,
   LatestProducts,
+  ProductSeries,
+  SeriesFrame,
+  SeriesGap,
   ProductCatalog,
   ProductItem,
   HistoryEntry,
@@ -778,6 +781,31 @@ export function isLatestProducts(value: unknown): value is LatestProducts {
     isText(value['satellite']) &&
     Array.isArray(value['items']) &&
     value['items'].every(isLatestProduct)
+  );
+}
+
+function isSeriesFrame(value: unknown): value is SeriesFrame {
+  return isObject(value) && isText(value['id']) && isText(value['time']) && isProductStatusName(value['status']);
+}
+
+function isSeriesGap(value: unknown): value is SeriesGap {
+  return (
+    isObject(value) &&
+    isText(value['from']) &&
+    isText(value['to']) &&
+    isCount(value['missingFrames'])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/products/series`. */
+export function isProductSeries(value: unknown): value is ProductSeries {
+  return (
+    isObject(value) &&
+    Array.isArray(value['frames']) &&
+    value['frames'].every(isSeriesFrame) &&
+    Array.isArray(value['gaps']) &&
+    value['gaps'].every(isSeriesGap) &&
+    typeof value['truncated'] === 'boolean'
   );
 }
 

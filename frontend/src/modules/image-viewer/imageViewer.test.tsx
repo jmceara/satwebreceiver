@@ -195,6 +195,17 @@ describe('the Image Viewer screen', () => {
     expect(fact('Dimensions').querySelector('.value')).not.toBeNull();
   });
 
+  it('offers the animation of the product over today from the toolbar, and none for a product with no satellite', async () => {
+    await open(harness(product()), `/image-viewer?product=${ID}`);
+    expect(screen.getByRole('link', { name: 'Animate this product over today' })).toHaveAttribute(
+      'href',
+      '/image-animation?satellite=goes-19&productType=image-abi&channel=C13&region=Full+Disk&range=today-utc',
+    );
+    document.body.innerHTML = '';
+    await open(harness(product({ satellite: null })), `/image-viewer?product=${ID}`);
+    expect(screen.queryByRole('link', { name: 'Animate this product over today' })).toBeNull();
+  });
+
   it('writes "—" for every value the product does not carry, never zero', async () => {
     const h = harness(
       product({ satellite: null, channel: null, region: null, format: null, widthPx: null, heightPx: null, bitDepth: null, status: 'unknown' }),

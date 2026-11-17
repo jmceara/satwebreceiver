@@ -1059,6 +1059,42 @@ export interface LatestProducts {
   readonly items: readonly LatestProduct[];
 }
 
+/** One frame of `GET /api/v1/products/series` (task 221). */
+export interface SeriesFrame {
+  readonly id: string;
+  /** UTC time of the product, or of its reception when it carries none. */
+  readonly time: string;
+  readonly status: ProductStatus;
+}
+
+/** An interval of a series in which frames of the product are missing (task 221). */
+export interface SeriesGap {
+  readonly from: string;
+  readonly to: string;
+  /** How many frames the nominal repeat time says should have arrived in between. */
+  readonly missingFrames: number;
+}
+
+/** `GET /api/v1/products/series`: the frames of one product in a time range, oldest first, and the gaps between them. */
+export interface ProductSeries {
+  readonly frames: readonly SeriesFrame[];
+  readonly gaps: readonly SeriesGap[];
+  /** More frames matched than were returned: the newest ones are. */
+  readonly truncated: boolean;
+}
+
+/** The product and the time range of a series request; an unknown channel or region is `null`. */
+export interface SeriesQuery {
+  readonly satellite: string;
+  readonly productType: string;
+  readonly channel: string | null;
+  readonly region: string | null;
+  /** RFC 3339 UTC, included. */
+  readonly from: string;
+  /** RFC 3339 UTC, excluded. */
+  readonly to: string;
+}
+
 /** A notice of the `products.indexed` channel. */
 export interface ProductsChanged {
   readonly event: 'indexed' | 'updated' | 'removed' | 'reindexed';

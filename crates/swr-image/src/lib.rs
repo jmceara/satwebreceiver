@@ -17,6 +17,7 @@ mod manager;
 pub mod metadata;
 pub mod reindex;
 pub mod rendition;
+pub mod series;
 pub mod thumbnail;
 mod thumbnails;
 

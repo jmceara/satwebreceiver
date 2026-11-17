@@ -1027,6 +1027,81 @@ pub async fn latest_per_product(
         .await
 }
 
+/// The product a series follows (task 221): the values that name one product. A `None` channel or
+/// region selects the products whose value is not known.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeriesKey {
+    /// Satellite, compared without regard to case.
+    pub satellite: String,
+    /// Product type.
+    pub product_type: String,
+    /// Channel; `None` for the products with no channel.
+    pub channel: Option<String>,
+    /// Region; `None` for the products with no region.
+    pub region: Option<String>,
+}
+
+/// The image products of one series with the product time in `[from, to)`, oldest first (task 221):
+/// the same satellite, product type, channel and region. At most `max_frames + 1` rows are returned,
+/// the newest ones: the one beyond `max_frames` tells the caller that rows were left out.
+///
+/// # Errors
+///
+/// The database error.
+pub async fn series(
+    database: &Database,
+    key: &SeriesKey,
+    from: SystemTime,
+    to: SystemTime,
+    max_frames: u32,
+) -> Result<Vec<IndexEntry>, DbError> {
+    let mut clauses = vec![
+        "lower(i.satellite) = ?".to_owned(),
+        "i.product_type = ?".to_owned(),
+        "i.media = ?".to_owned(),
+        "i.product_time >= ?".to_owned(),
+        "i.product_time < ?".to_owned(),
+    ];
+    let mut params = vec![
+        DbValue::text(key.satellite.to_ascii_lowercase()),
+        DbValue::text(key.product_type.clone()),
+        DbValue::text(Media::Image.name()),
+        DbValue::from_time(from),
+        DbValue::from_time(to),
+    ];
+    for (column, value) in [("i.channel", &key.channel), ("i.region", &key.region)] {
+        match value {
+            Some(value) => {
+                clauses.push(format!("{column} = ?"));
+                params.push(DbValue::text(value.clone()));
+            }
+            None => clauses.push(format!("{column} IS NULL")),
+        }
+    }
+    let limit = max_frames.max(1);
+    // One more than asked for tells whether anything was left out.
+    params.extend(page_params(limit.saturating_add(1), 0));
+    let sql = format!(
+        "SELECT i.id, i.satellite, i.channel, i.region, i.product_type, i.format, \
+         i.reception_status, i.media, i.product_time, i.time_from_reception, i.width, i.height, \
+         i.bit_depth, i.reception, i.indexed_at FROM product_index i WHERE {} \
+         ORDER BY i.product_time DESC, i.id DESC{PAGE}",
+        clauses.join(" AND ")
+    );
+    let mut entries: Vec<IndexEntry> = database
+        .read(move |session| {
+            let rows = query(session, &sql, &params)?;
+            Ok(rows
+                .rows
+                .iter()
+                .filter_map(|row| IndexEntry::from_row(row))
+                .collect())
+        })
+        .await?;
+    entries.reverse();
+    Ok(entries)
+}
+
 /// A group of a grouped listing and how many products it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Group {

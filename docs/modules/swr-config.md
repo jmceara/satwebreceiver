@@ -405,6 +405,12 @@ rendition is made or asked for, [swr-image.md](swr-image.md#renditions)): `image
 an option key is `section.option` and the configuration has no nested option. Additive; the schema version stays 1. Tests: `tests/loader.rs`,
 `tests/validation.rs`, the schema sample of the API.
 
+`images.animationMaxFrames` (`u32`, default `DEFAULT_ANIMATION_MAX_FRAMES` = 96, 10 to 300, task 221): the most frames the series of an image
+animation returns (the newest ones when more match); `FieldKind::Integer`, no unit, read from the file only, `restart_required: false`: the
+series resource reads it at each request. The task named it `Images.animation.maxFrames`; as for the rendition options it is an option of the
+section because the configuration has no nested option. Additive; the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`,
+the schema sample of the API.
+
 `images.thumbnailSize` (`u32`, default `DEFAULT_THUMBNAIL_SIZE` = 256, task 089): the length of the longer side of a gallery thumbnail,
 in pixels; `FieldKind::Integer`, 64 to 1024, unit `px`. The `images` section is no longer reserved: `Images` (`src/schema/images.rs`) holds it;
 read from the file only; `restart_required: false`: the thumbnail worker reads it each time it makes a thumbnail

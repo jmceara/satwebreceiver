@@ -38,7 +38,7 @@ yields it. The complete default document, as the application writes it:
   "sdr": { "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false,
     "maxConnectedDevices": 1, "devices": {} },
   "satellites": {}, "antenna": {}, "pipelines": {},
-  "processing": {}, "storage": { "productsDir": "products", "minFreeMib": 512 }, "images": { "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85, "tilesKeepDays": 7 }, "monitoring": {},
+  "processing": {}, "storage": { "productsDir": "products", "minFreeMib": 512 }, "images": { "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85, "tilesKeepDays": 7, "animationMaxFrames": 96 }, "monitoring": {},
   "plugins": { "goesHritStoreLritFiles": true }
 }
 ```
@@ -97,6 +97,7 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `images.tileSize` | `512` | none (only the file, or the Configuration page) | `256` or `512` (pixels, a JSON number): the side of a zoom tile. Tiles made with the other size are made again when asked for | no | no |
 | `images.jpegQuality` | `85` | none (only the file, or the Configuration page) | Integer 50 to 95: the JPEG quality of previews and zoom tiles. The originals are never changed | no | no |
 | `images.tilesKeepDays` | `7` | none (only the file, or the Configuration page) | Integer 1 to 365 (days): the zoom tiles of an image are deleted when nobody asked for them for this long, and made again on the next request. Previews and thumbnails are kept | no | no |
+| `images.animationMaxFrames` | `96` | none (only the file, or the Configuration page) | Integer 10 to 300: the most frames an image animation loads; when the range holds more, the newest ones are used. Each frame is a preview kept in the browser while the animation runs, so a phone does better with fewer | no | no |
 | `database.backend` | `sqlite` | none (only the file, or the Configuration page) | `sqlite`, `postgresql` or `mariadb` (any case). In this version only `sqlite` is accepted: the server engines are refused with `config.not_implemented` until tasks 235 and 236. A change applies at the next start and **never moves data** (transfer: task 237); there is no fallback from a server to SQLite | yes | no |
 | `database.sqliteFile` | `metadata.sqlite` | none (only the file, or the Configuration page) | Path of at most 4096 bytes, no `..` or `.` component: absolute, or relative to the data directory. Not `auth.sqlite` (the credential database, ADR-015). The previous file stays where it was | yes | no |
 | `database.host` | empty | none (only the file, or the Configuration page) | Host name or address of the server, at most 253 bytes. Required for a server engine | yes | no |

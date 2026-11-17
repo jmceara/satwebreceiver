@@ -380,6 +380,9 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     let keep = image_number("tilesKeepDays");
     settings.images.tiles_keep_days = keep.unwrap_or(defaults.images.tiles_keep_days);
     origins.push(("images.tilesKeepDays", origin(keep.is_some())));
+    let frames = image_number("animationMaxFrames");
+    settings.images.animation_max_frames = frames.unwrap_or(defaults.images.animation_max_frames);
+    origins.push(("images.animationMaxFrames", origin(frames.is_some())));
 
     settings.database = load_database(
         section(input.path, document.as_ref(), "database", &mut notes)?,

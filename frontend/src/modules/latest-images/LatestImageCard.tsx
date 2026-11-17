@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ImageOff } from 'lucide-react';
+import { Film, ImageOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
@@ -10,6 +10,7 @@ import { Badge, type Tone } from '../../components/Badge';
 import { Card } from '../../components/Card';
 import { Icon } from '../../components/Icon';
 import { useI18n } from '../../i18n/useI18n';
+import { ANIMATION_PATH, animationSearch } from '../image-animation/series';
 import { type DescribedChannel, localized } from '../product-catalog/catalogSearch';
 
 /** Wait before a preview that was not ready is asked for once more, in milliseconds. */
@@ -130,13 +131,14 @@ export function LatestImageCard({ product, channel, repeatMinutes, now }: Latest
   const channelText = product.channel === null ? t('latestImages.unknown') : t('latestImages.channel', { channel: product.channel });
   const shortName = channel === null ? null : localized(channel.shortName, language);
   const when = formatDateTime(new Date(product.time), 'utc');
+  const name = [channelText, product.region ?? '', when].filter((p) => p !== '').join(', ');
   return (
     <li className="latest-item">
       <Card className="latest-card">
         <Link
           className="latest-link"
           to={{ pathname: VIEWER_PATH, search: `?product=${encodeURIComponent(product.id)}` }}
-          aria-label={t('latestImages.open', { name: [channelText, product.region ?? '', when].filter((p) => p !== '').join(', ') })}
+          aria-label={t('latestImages.open', { name })}
         >
           <Preview product={product} />
           <span className="latest-body">
@@ -159,6 +161,18 @@ export function LatestImageCard({ product, channel, repeatMinutes, now }: Latest
             </span>
           </span>
         </Link>
+        {product.satellite !== null && (
+          <div className="latest-actions">
+            <Link
+              className="button button-secondary button-small"
+              to={{ pathname: ANIMATION_PATH, search: animationSearch(product) }}
+              aria-label={t('imageAnimation.animateProduct', { name })}
+            >
+              <Icon icon={Film} />
+              {t('imageAnimation.animate')}
+            </Link>
+          </div>
+        )}
       </Card>
     </li>
   );

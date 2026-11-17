@@ -39,6 +39,8 @@ use crate::ws::PRODUCTS_CHANNEL;
 pub const PRODUCTS_FACETS_PATH: &str = "/api/v1/products/facets";
 /// Path of the newest image of every product of one satellite (task 220).
 pub const PRODUCTS_LATEST_PATH: &str = "/api/v1/products/latest";
+/// Path of the frames and gaps of one product in a time range (task 221).
+pub const PRODUCTS_SERIES_PATH: &str = "/api/v1/products/series";
 /// Path of the product list.
 pub const PRODUCTS_PATH: &str = "/api/v1/products";
 /// Path of one product, with its identifier.
@@ -736,6 +738,178 @@ pub(crate) async fn latest(
         &LatestListBody {
             satellite: profile,
             items,
+        },
+    ))
+}
+
+#[derive(Debug, Serialize)]
+struct FrameBody {
+    id: String,
+    /// UTC.
+    time: String,
+    status: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GapBody {
+    /// UTC.
+    from: String,
+    /// UTC.
+    to: String,
+    missing_frames: u32,
+}
+
+#[derive(Debug, Serialize)]
+struct SeriesBody {
+    frames: Vec<FrameBody>,
+    gaps: Vec<GapBody>,
+    truncated: bool,
+}
+
+/// The parameters of a series request, in the order of [`SERIES_PARAMETERS`].
+const SERIES_PARAMETERS: [&str; 6] = ["satellite", "productType", "channel", "region", "from", "to"];
+
+/// `GET /api/v1/products/series?satellite&productType&channel&region&from&to` (task 221): the
+/// image products of one satellite, product type, channel and region with the product time in
+/// `[from, to)`, oldest first, and the gaps between them (`swr_image::series`). Every parameter is
+/// required and `from` must be before `to`, at most seven days later. An empty `channel` or
+/// `region` selects the products that have none. At most `images.animationMaxFrames` frames are
+/// returned: the newest ones, with `truncated` set, when more match.
+#[allow(clippy::too_many_lines, reason = "one block per documented parameter")]
+pub(crate) async fn series(
+    State(context): State<ApiContext>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, ApiFailure> {
+    use swr_image::series::{MAX_RANGE, gaps, keep_newest};
+    let services = services(&context)?;
+    let mut given: [Option<String>; 6] = Default::default();
+    let mut problems: Vec<(&str, &'static str, &str)> = Vec::new();
+    for (name, value) in parameters(raw.as_deref())? {
+        match SERIES_PARAMETERS.iter().position(|known| *known == name) {
+            Some(position) if given[position].is_some() => problems.push((
+                SERIES_PARAMETERS[position],
+                "image.repeated_parameter",
+                "A parameter is given once.",
+            )),
+            Some(position) => given[position] = Some(value),
+            None => problems.push((
+                "query",
+                "image.unknown_parameter",
+                "A parameter of the query is not known.",
+            )),
+        }
+    }
+    // Text parameters: `plain` ones are required and not empty, `optional` ones (channel and region)
+    // are required but may be empty, which selects the products that have no value.
+    let mut text_of = |position: usize, may_be_empty: bool| -> Option<Option<String>> {
+        let name = SERIES_PARAMETERS[position];
+        let Some(value) = given[position].as_deref() else {
+            problems.push((name, "image.invalid_filter", "The parameter is required."));
+            return None;
+        };
+        if may_be_empty && value.is_empty() {
+            return Some(None);
+        }
+        let checked = text(value);
+        if checked.is_none() {
+            problems.push((
+                name,
+                "image.invalid_filter",
+                "A filter is plain text of 1 to 128 bytes.",
+            ));
+        }
+        checked.map(Some)
+    };
+    let satellite = text_of(0, false).flatten();
+    let product_type = text_of(1, false).flatten();
+    let channel = text_of(2, true);
+    let region = text_of(3, true);
+    let mut moment = |position: usize| -> Option<SystemTime> {
+        let name = SERIES_PARAMETERS[position];
+        let Some(value) = given[position].as_deref() else {
+            problems.push((name, "image.invalid_time", "The parameter is required."));
+            return None;
+        };
+        let parsed = time_of(value);
+        if parsed.is_none() {
+            problems.push((
+                name,
+                "image.invalid_time",
+                "Use an RFC 3339 time in UTC, such as 2026-11-14T12:00:00Z.",
+            ));
+        }
+        parsed
+    };
+    let from = moment(4);
+    let to = moment(5);
+    if let (Some(from), Some(to)) = (from, to) {
+        match to.duration_since(from) {
+            Ok(span) if span.is_zero() => {
+                problems.push(("to", "image.invalid_time", "to must be after from."));
+            }
+            Ok(span) if span > MAX_RANGE => {
+                problems.push(("to", "image.invalid_time", "The range is at most 7 days."));
+            }
+            Ok(_) => {}
+            Err(_) => problems.push(("to", "image.invalid_time", "to must be after from.")),
+        }
+    }
+    let (Some(satellite), Some(product_type), Some(channel), Some(region), Some(from), Some(to)) =
+        (satellite, product_type, channel, region, from, to)
+    else {
+        return Err(invalid(problems));
+    };
+    if !problems.is_empty() {
+        return Err(invalid(problems));
+    }
+    let max_frames = context.config().manager.as_ref().map_or_else(
+        || swr_config::Images::default().animation_max_frames,
+        |manager| manager.snapshot().settings().images.animation_max_frames,
+    );
+    let repeat = context
+        .catalogs()
+        .iter()
+        .find_map(|(_, catalog)| catalog.kind(&product_type))
+        .and_then(|kind| kind.nominal_repeat_minutes);
+    let key = index::SeriesKey {
+        satellite,
+        product_type,
+        channel,
+        region,
+    };
+    let rows = index::series(&services.database, &key, from, to, max_frames)
+        .await
+        .map_err(database_failure)?;
+    let (rows, truncated) = keep_newest(rows, max_frames as usize);
+    let times: Vec<SystemTime> = rows.iter().map(|e| e.product_time).collect();
+    // The frames the limit left out are not missing ones: the gaps start at the first frame kept.
+    let start = if truncated {
+        times.first().copied().unwrap_or(from)
+    } else {
+        from
+    };
+    let found_gaps = gaps(&times, start, to, SystemTime::now(), repeat);
+    Ok(json_response(
+        StatusCode::OK,
+        &SeriesBody {
+            frames: rows
+                .into_iter()
+                .map(|e| FrameBody {
+                    id: e.id,
+                    time: format_time(e.product_time),
+                    status: e.status.name(),
+                })
+                .collect(),
+            gaps: found_gaps
+                .into_iter()
+                .map(|gap| GapBody {
+                    from: format_time(gap.from),
+                    to: format_time(gap.to),
+                    missing_frames: gap.missing_frames,
+                })
+                .collect(),
+            truncated,
         },
     ))
 }

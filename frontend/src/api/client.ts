@@ -22,6 +22,7 @@ import {
   isPluginDetail,
   isPluginList,
   isLatestProducts,
+  isProductSeries,
   isProductCatalog,
   isProductDetail,
   isProductHistory,
@@ -68,6 +69,8 @@ import type {
   ProductExports,
   ProductMetadata,
   LatestProducts,
+  ProductSeries,
+  SeriesQuery,
   ProductCatalog,
   ProductFacets,
   ProductFilters,
@@ -207,6 +210,14 @@ export interface ApiClient {
     satellite: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<LatestProducts>;
+  /**
+   * `GET /api/v1/products/series`: the frames of one product in a time range, oldest first, and the
+   * gaps between them (task 221); `image.invalid_query` (400) for a range that is not valid.
+   */
+  getProductSeries: (
+    query: SeriesQuery,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ProductSeries>;
   /** `GET /api/v1/products/{id}`: one product, or `image.product_not_found` (404). */
   getProduct: (
     id: string,
@@ -447,6 +458,17 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         isLatestProducts,
         requestOptions,
       ),
+    getProductSeries: (query, requestOptions) => {
+      const parameters = new URLSearchParams({
+        satellite: query.satellite,
+        productType: query.productType,
+        channel: query.channel ?? '',
+        region: query.region ?? '',
+        from: query.from,
+        to: query.to,
+      });
+      return request(`/api/v1/products/series?${parameters.toString()}`, isProductSeries, requestOptions);
+    },
     getProduct: (id, requestOptions) =>
       request(`/api/v1/products/${encodeURIComponent(id)}`, isProductDetail, requestOptions),
     getProductNeighbors: (id, listing, requestOptions) => {

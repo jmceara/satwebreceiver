@@ -363,6 +363,9 @@ fn images_from_document(document: &Map<String, Value>) -> Option<Images> {
     if let Some(value) = lookup(document, "images.tilesKeepDays") {
         images.tiles_keep_days = u32::try_from(value.as_u64()?).ok()?;
     }
+    if let Some(value) = lookup(document, "images.animationMaxFrames") {
+        images.animation_max_frames = u32::try_from(value.as_u64()?).ok()?;
+    }
     Some(images)
 }
 

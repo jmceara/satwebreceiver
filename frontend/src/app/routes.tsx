@@ -8,6 +8,7 @@ import { AppLayout } from './AppLayout';
 import { ModulePage } from './ModulePage';
 import { ConfigurationPage } from '../modules/configuration/ConfigurationPage';
 import { DashboardPage } from '../modules/dashboard/DashboardPage';
+import { ImageAnimationPage } from '../modules/image-animation/ImageAnimationPage';
 import { ImageGalleryPage } from '../modules/image-gallery/ImageGalleryPage';
 import { LatestImagesPage } from '../modules/latest-images/LatestImagesPage';
 import { ImageViewerPage } from '../modules/image-viewer/ImageViewerPage';
@@ -67,6 +68,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'latest-images': () => <LatestImagesPage />,
   'image-gallery': () => <ImageGalleryPage />,
   'image-viewer': () => <ImageViewerPage />,
+  'image-animation': () => <ImageAnimationPage />,
   'product-catalog': () => <ProductCatalogPage />,
   'spectrum-analyzer': () => <SpectrumPage />,
   // The waterfall is fed by the same single subscription: it shares the screen of the analyzer.

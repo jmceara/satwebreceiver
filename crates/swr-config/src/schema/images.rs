@@ -36,6 +36,13 @@ pub const MIN_TILES_KEEP_DAYS: u32 = 1;
 /// Most accepted days.
 pub const MAX_TILES_KEEP_DAYS: u32 = 365;
 
+/// Default most frames an image animation loads (task 221).
+pub const DEFAULT_ANIMATION_MAX_FRAMES: u32 = 96;
+/// Fewest accepted frames.
+pub const MIN_ANIMATION_MAX_FRAMES: u32 = 10;
+/// Most accepted frames.
+pub const MAX_ANIMATION_MAX_FRAMES: u32 = 300;
+
 /// `images` section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,6 +59,8 @@ pub struct Images {
     pub jpeg_quality: u8,
     /// Days the zoom tiles of a product are kept after they were last asked for.
     pub tiles_keep_days: u32,
+    /// Most frames the series of an image animation returns; the newest ones when more match.
+    pub animation_max_frames: u32,
 }
 
 impl Default for Images {
@@ -62,6 +71,7 @@ impl Default for Images {
             tile_size: DEFAULT_TILE_SIZE,
             jpeg_quality: DEFAULT_JPEG_QUALITY,
             tiles_keep_days: DEFAULT_TILES_KEEP_DAYS,
+            animation_max_frames: DEFAULT_ANIMATION_MAX_FRAMES,
         }
     }
 }
@@ -79,8 +89,12 @@ mod tests {
                 "previewMaxSide": 2048,
                 "tileSize": 512,
                 "jpegQuality": 85,
-                "tilesKeepDays": 7
+                "tilesKeepDays": 7,
+                "animationMaxFrames": 96
             })
+        );
+        assert!(
+            (MIN_ANIMATION_MAX_FRAMES..=MAX_ANIMATION_MAX_FRAMES).contains(&DEFAULT_ANIMATION_MAX_FRAMES)
         );
         assert!((MIN_THUMBNAIL_SIZE..=MAX_THUMBNAIL_SIZE).contains(&DEFAULT_THUMBNAIL_SIZE));
         assert!((MIN_PREVIEW_MAX_SIDE..=MAX_PREVIEW_MAX_SIDE).contains(&DEFAULT_PREVIEW_MAX_SIDE));

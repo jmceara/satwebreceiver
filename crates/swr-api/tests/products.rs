@@ -1127,6 +1127,154 @@ async fn the_latest_resource_gives_the_newest_image_per_product_and_validates_th
     station.stop();
 }
 
+fn stamp(minute: u64) -> String {
+    let time = BASE + minute * 60;
+    swr_storage::layout::utc_timestamp(UNIX_EPOCH + Duration::from_secs(time))
+}
+
+fn goes_catalogs() -> Arc<swr_image::CatalogSet> {
+    let mut catalogs = swr_image::CatalogSet::new();
+    catalogs
+        .add(
+            "goes-hrit",
+            include_str!("../../swr-plugin-goes-hrit/catalog/goes-r-hrit.json"),
+        )
+        .unwrap();
+    Arc::new(catalogs)
+}
+
+#[tokio::test]
+async fn the_series_resource_gives_the_frames_in_order_with_the_gaps_and_validates_the_query() {
+    let station = station();
+    // Image product `image-abi` repeats every 30 minutes in the catalog: 0, 30, 60, then a gap.
+    for (name, minute, status) in [
+        ("a.png", 60, "complete"),
+        ("b.png", 0, "complete"),
+        ("c.png", 30, "incomplete"),
+        ("d.png", 150, "complete"),
+        ("e.png", 180, "complete"),
+    ] {
+        station.offer(image(name, minute, "goes-19", "13", "Full Disk", status));
+    }
+    station.offer(image("f.png", 40, "goes-19", "2", "Full Disk", "complete"));
+    station.offer(image("g.png", 41, "goes-18", "13", "Full Disk", "complete"));
+    wait("indexed", || station.index.status().indexed == 7);
+    let app = router(
+        context()
+            .with_images(station.index.clone(), station.database.clone())
+            .with_catalogs(goes_catalogs()),
+    );
+    let (from, to) = (stamp(0), stamp(210));
+    let base = format!(
+        "/api/v1/products/series?satellite=goes-19&productType=image-abi&channel=13&region=Full%20Disk&from={from}&to={to}"
+    );
+    let (status, body) = get(&app, &base).await;
+    assert_eq!(status, StatusCode::OK);
+    let frames = body["frames"].as_array().unwrap();
+    let times: Vec<&str> = frames.iter().map(|f| f["time"].as_str().unwrap()).collect();
+    assert_eq!(
+        times,
+        [
+            "2023-11-14T22:13:20.000Z",
+            "2023-11-14T22:43:20.000Z",
+            "2023-11-14T23:13:20.000Z",
+            "2023-11-15T00:43:20.000Z",
+            "2023-11-15T01:13:20.000Z"
+        ]
+    );
+    assert_eq!(frames[1]["status"], "incomplete");
+    assert!(frames[0]["id"].as_str().is_some_and(|id| id.len() == 32));
+    assert!(frames[0].get("path").is_none());
+    assert_eq!(body["truncated"], false);
+    // 60 to 150 minutes is 90: three repeat times, two frames missing; the end of the range is 30
+    // minutes after the last frame, which is not a gap.
+    assert_eq!(
+        body["gaps"],
+        serde_json::json!([{
+            "from": "2023-11-14T23:13:20.000Z",
+            "to": "2023-11-15T00:43:20.000Z",
+            "missingFrames": 2
+        }])
+    );
+    // Half-open range: a frame at `to` is left out.
+    let (_, body) = get(
+        &app,
+        &base.replace(&format!("to={to}"), &format!("to={}", stamp(180))),
+    )
+    .await;
+    assert_eq!(body["frames"].as_array().unwrap().len(), 4);
+    // A range with no frame is one gap; a product that does not exist has no frames.
+    let (_, body) = get(&app, &base.replace("channel=13", "channel=99")).await;
+    assert_eq!(body["frames"], serde_json::json!([]));
+    assert_eq!(body["gaps"].as_array().unwrap().len(), 1);
+    assert_eq!(body["gaps"][0]["missingFrames"], 6);
+    // An empty channel selects the products that have none.
+    let (status, body) = get(&app, &base.replace("channel=13&region=Full%20Disk", "channel=&region=")).await;
+    assert_eq!((status, body["frames"].as_array().unwrap().len()), (StatusCode::OK, 0));
+    // Missing, malformed and out-of-range parameters use the standard error format.
+    let wide = stamp(7 * 24 * 60 + 1);
+    for (path, field) in [
+        ("/api/v1/products/series".to_owned(), "satellite"),
+        (base.replace("satellite=goes-19&", ""), "satellite"),
+        (base.replace("productType=image-abi&", ""), "productType"),
+        (base.replace("channel=13&", ""), "channel"),
+        (base.replace("&region=Full%20Disk", ""), "region"),
+        (base.replace(&format!("&from={from}"), ""), "from"),
+        (base.replace(&format!("&to={to}"), ""), "to"),
+        (base.replace(&format!("from={from}"), "from=yesterday"), "from"),
+        (base.replace(&format!("to={to}"), &format!("to={from}")), "to"),
+        (base.replace(&format!("to={to}"), &format!("to={}", stamp(0))).replace(&format!("from={from}"), &format!("from={}", stamp(5))), "to"),
+        (base.replace(&format!("to={to}"), &format!("to={wide}")), "to"),
+        (format!("{base}&limit=5"), "query"),
+        (format!("{base}&channel=14"), "channel"),
+    ] {
+        let (status, body) = get(&app, &path).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
+        assert_eq!(body["error"]["code"], "image.invalid_query", "{path}");
+        let fields = body["error"]["fields"].as_array().unwrap();
+        assert!(fields.iter().any(|f| f["field"] == field), "{path}: {body}");
+    }
+    // Exactly seven days is accepted.
+    let week = stamp(7 * 24 * 60);
+    let (status, _) = get(&app, &base.replace(&format!("to={to}"), &format!("to={week}"))).await;
+    assert_eq!(status, StatusCode::OK);
+    // Without the image index the resource is not implemented.
+    assert_eq!(get(&router(context()), &base).await.0, StatusCode::NOT_IMPLEMENTED);
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_series_is_cut_to_the_configured_frames_keeping_the_newest_and_never_calls_the_cut_a_gap() {
+    let station = station();
+    for minute in 0..14u64 {
+        station.offer(image(&format!("p{minute}.png"), minute * 30, "goes-19", "13", "Full Disk", "complete"));
+    }
+    wait("indexed", || station.index.status().indexed == 14);
+    let mut settings = swr_config::Settings::default();
+    settings.images.animation_max_frames = 10;
+    let manager = Arc::new(swr_config::ConfigManager::new(settings, EventBus::new()));
+    let app = router(
+        context()
+            .with_images(station.index.clone(), station.database.clone())
+            .with_catalogs(goes_catalogs())
+            .with_config(swr_api::ConfigServices::new(manager, None)),
+    );
+    let path = format!(
+        "/api/v1/products/series?satellite=goes-19&productType=image-abi&channel=13&region=Full%20Disk&from={}&to={}",
+        stamp(0),
+        stamp(14 * 30)
+    );
+    let (status, body) = get(&app, &path).await;
+    assert_eq!(status, StatusCode::OK);
+    let frames = body["frames"].as_array().unwrap();
+    assert_eq!(frames.len(), 10);
+    assert_eq!(body["truncated"], true);
+    assert_eq!(frames[0]["time"], "2023-11-15T00:13:20.000Z", "the newest ten: from the fifth");
+    assert_eq!(frames[9]["time"], "2023-11-15T04:43:20.000Z");
+    assert_eq!(body["gaps"], serde_json::json!([]), "the frames left out are not missing ones");
+    station.stop();
+}
+
 #[tokio::test]
 async fn the_metadata_has_its_sections_the_headers_as_text_and_no_absolute_path() {
     let station = station();

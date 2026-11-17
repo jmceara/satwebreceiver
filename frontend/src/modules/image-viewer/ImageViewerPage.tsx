@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ArrowLeft, ImageOff } from 'lucide-react';
+import { ArrowLeft, Film, ImageOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
@@ -28,6 +28,7 @@ import { ZoomControls } from '../../components/ZoomControls';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { ListingNavigation, type NavigationFocus, type NeighborsState } from './ListingNavigation';
+import { ANIMATION_PATH, animationSearch } from '../image-animation/series';
 import { galleryParams } from '../image-gallery/galleryView';
 import { listingParams, viewerSearch } from './listing';
 import { type ChannelLookup, useChannelLookup } from '../product-catalog/useCatalog';
@@ -263,6 +264,16 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
                         go('next');
                       }}
                     />
+                    {product.satellite !== null && (
+                      <Link
+                        className="icon-button"
+                        to={{ pathname: ANIMATION_PATH, search: animationSearch(product) }}
+                        aria-label={t('imageAnimation.animateThis')}
+                        title={t('imageAnimation.animateThis')}
+                      >
+                        <Icon icon={Film} />
+                      </Link>
+                    )}
                   </>
                 }
                 onLoaded={(image) => {

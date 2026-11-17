@@ -1439,12 +1439,13 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
         defaults.settings.to_value().unwrap()["images"],
         json!({
             "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85,
-            "tilesKeepDays": 7
+            "tilesKeepDays": 7, "animationMaxFrames": 96
         })
     );
     let valid = validator()
         .validate(&json!({ "images": {
-            "previewMaxSide": 512, "tileSize": 256, "jpegQuality": 95, "tilesKeepDays": 365
+            "previewMaxSide": 512, "tileSize": 256, "jpegQuality": 95, "tilesKeepDays": 365,
+            "animationMaxFrames": 300
         } }))
         .unwrap();
     let images = &valid.settings.images;
@@ -1452,12 +1453,14 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
         (images.preview_max_side, images.tile_size, images.jpeg_quality, images.tiles_keep_days),
         (512, 256, 95, 365)
     );
+    assert_eq!(images.animation_max_frames, 300);
     assert_eq!(images.thumbnail_size, 256, "the other options keep their defaults");
     for (key, good) in [
         ("previewMaxSide", vec![512, 2048, 4096]),
         ("tileSize", vec![256, 512]),
         ("jpegQuality", vec![50, 85, 95]),
         ("tilesKeepDays", vec![1, 7, 365]),
+        ("animationMaxFrames", vec![10, 96, 300]),
     ] {
         for value in good {
             assert!(
@@ -1471,6 +1474,7 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
         ("tileSize", vec![json!(255), json!(513), json!(0), json!("512"), json!(256.0001)]),
         ("jpegQuality", vec![json!(49), json!(96), json!(100), json!(true)]),
         ("tilesKeepDays", vec![json!(0), json!(366), json!(-7), json!(null)]),
+        ("animationMaxFrames", vec![json!(9), json!(301), json!(0), json!(96.5), json!("96")]),
     ] {
         for value in bad {
             let report = report_of(&json!({ "images": { key: value } }));

@@ -52,6 +52,7 @@
     "latestImages": "Latest Images",
     "imageGallery": "Image Gallery",
     "imageViewer": "Image Viewer",
+    "imageAnimation": "Image Animation",
     "productCatalog": "Product Catalog",
     "imageEnhancement": "Image Enhancement",
     "systemMonitor": "System Monitor",
@@ -865,7 +866,8 @@
       "previewMaxSide": "Tamanho da prévia",
       "tileSize": "Tamanho do bloco de zoom",
       "jpegQuality": "Qualidade JPEG das prévias e dos blocos",
-      "tilesKeepDays": "Dias que os blocos de zoom são mantidos"
+      "tilesKeepDays": "Dias que os blocos de zoom são mantidos",
+      "animationMaxFrames": "Máximo de quadros de uma animação"
     },
     "database": {
       "backend": "Mecanismo de banco de dados",
@@ -923,7 +925,8 @@
       "previewMaxSide": "Lado maior da prévia feita de cada imagem, em pixels. Um celular ou uma animação carrega a prévia em vez da imagem inteira. Uma imagem que não é maior não tem blocos de zoom.",
       "tileSize": "Lado dos blocos quadrados que o zoom profundo carrega, em pixels: 256 ou 512. Os blocos são feitos na primeira vez que uma imagem é ampliada.",
       "jpegQuality": "Qualidade JPEG das prévias e dos blocos de zoom, de 50 a 95. Mais alta é mais nítida e ocupa mais disco. Os originais nunca são alterados.",
-      "tilesKeepDays": "Os blocos de zoom de uma imagem são apagados quando ninguém os abre por este número de dias, e refeitos no próximo zoom. As prévias e as miniaturas são mantidas."
+      "tilesKeepDays": "Os blocos de zoom de uma imagem são apagados quando ninguém os abre por este número de dias, e refeitos no próximo zoom. As prévias e as miniaturas são mantidas.",
+      "animationMaxFrames": "Máximo de imagens que uma animação de imagens carrega: as mais recentes quando o período tem mais, de 10 a 300. Cada quadro é uma prévia mantida no navegador enquanto a animação roda, então um celular se sai melhor com menos."
     },
     "database": {
       "backend": "Onde ficam os metadados, históricos e índices. O SQLite, um arquivo no diretório de dados, não precisa de preparação. Os servidores PostgreSQL e MariaDB chegam numa versão futura. Vale após reiniciar e nunca move dados.",
@@ -1672,5 +1675,80 @@
     "justNow": "agora mesmo",
     "live": "Atualizada ao vivo conforme as imagens chegam.",
     "unknown": "desconhecido"
+  },
+  "imageAnimation": {
+    "intro": "As imagens de um produto reproduzidas em ciclo, por padrão o dia atual. Os quadros são as prévias das imagens armazenadas; lacunas e imagens incompletas são marcadas na linha do tempo e nunca preenchidas.",
+    "satellite": "Satélite",
+    "kind": "Tipo de produto",
+    "channel": "Canal",
+    "region": "Região",
+    "range": "Período",
+    "day": "Dia (UTC)",
+    "from": "De (UTC)",
+    "to": "Até (UTC)",
+    "refresh": "Atualizar",
+    "none": "nenhum",
+    "channelName": "Canal {channel}",
+    "noSatellitesTitle": "Nenhum satélite",
+    "noSatellitesText": "A estação não tem perfil de satélite carregado, então não há imagens para animar.",
+    "noImagesTitle": "Ainda não há imagens",
+    "noImagesText": "Nenhuma imagem deste satélite foi recebida e indexada ainda. As animações ficam disponíveis conforme as imagens chegam.",
+    "noRangeTitle": "Escolha um período válido",
+    "noRangeText": "O período não está completo ou não é válido. Escolha um dos períodos ou defina os dois horários.",
+    "emptyTitle": "Nenhuma imagem no período",
+    "emptyText": "Não há imagem deste produto no período. Escolha um período maior ou outro produto.",
+    "truncatedTitle": "Só os quadros mais recentes são mostrados",
+    "truncatedText": "O período tem mais imagens do que a animação comporta. Os {count} mais recentes são mostrados; escolha um período menor para ver o restante.",
+    "frameLabel": "Quadro {position} de {total}, {time}",
+    "frameLoading": "Este quadro ainda está carregando.",
+    "frameMissing": "Este quadro não pôde ser carregado.",
+    "loading": "Carregando quadros",
+    "loadedCount": "{loaded} de {total} quadros carregados",
+    "loaded": "{loaded} de {total} quadros carregados.",
+    "loadedWithMissing": "{loaded} de {total} quadros carregados; {missing} não puderam ser carregados.",
+    "playback": "Reprodução",
+    "first": "Primeiro quadro",
+    "previous": "Quadro anterior",
+    "play": "Reproduzir",
+    "pause": "Pausar",
+    "next": "Próximo quadro",
+    "last": "Último quadro",
+    "speed": "Velocidade",
+    "fps": "{count} quadros/s",
+    "mode": "Modo",
+    "modes": {
+      "loop": "Ciclo",
+      "rock": "Vai e volta"
+    },
+    "dwell": "Pausa no último quadro",
+    "seconds": "{value} s",
+    "skipIncomplete": "Pular quadros incompletos",
+    "shortcuts": "Teclado: Espaço reproduz ou pausa, as setas esquerda e direita avançam um quadro, Home e End vão ao primeiro e ao último quadro, mais e menos mudam a velocidade. Em tela de toque, toque para reproduzir ou pausar e deslize para os lados para avançar um quadro.",
+    "timeline": "Linha do tempo",
+    "legend": "Legenda da linha do tempo",
+    "legendPending": "Ainda não carregado",
+    "legendMissing": "Não pôde ser carregado",
+    "legendIncomplete": "Recebido de forma incompleta",
+    "legendGap": "Lacuna",
+    "gapsTitle": "Lacunas",
+    "gap_one": "{count} quadro ausente entre {from} e {to}.",
+    "gap_other": "{count} quadros ausentes entre {from} e {to}.",
+    "ranges": {
+      "today-utc": "Hoje (UTC)",
+      "today-local": "Hoje (hora local)",
+      "3h": "Últimas 3 horas",
+      "6h": "Últimas 6 horas",
+      "12h": "Últimas 12 horas",
+      "24h": "Últimas 24 horas",
+      "custom": "Dia ou intervalo personalizado"
+    },
+    "rangeProblem": {
+      "incomplete": "Defina os dois horários.",
+      "order": "O fim deve ser depois do início.",
+      "tooLong": "O período é de no máximo 7 dias."
+    },
+    "animate": "Animar",
+    "animateProduct": "Animar {name} ao longo de hoje",
+    "animateThis": "Animar este produto ao longo de hoje"
   }
 }

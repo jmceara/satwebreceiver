@@ -52,6 +52,7 @@
     "latestImages": "Latest Images",
     "imageGallery": "Image Gallery",
     "imageViewer": "Image Viewer",
+    "imageAnimation": "Image Animation",
     "productCatalog": "Product Catalog",
     "imageEnhancement": "Image Enhancement",
     "systemMonitor": "System Monitor",
@@ -865,7 +866,8 @@
       "previewMaxSide": "Preview size",
       "tileSize": "Zoom tile size",
       "jpegQuality": "JPEG quality of previews and tiles",
-      "tilesKeepDays": "Days zoom tiles are kept"
+      "tilesKeepDays": "Days zoom tiles are kept",
+      "animationMaxFrames": "Most frames of an animation"
     },
     "database": {
       "backend": "Database engine",
@@ -923,7 +925,8 @@
       "previewMaxSide": "Longest side of the preview made from every image, in pixels. A phone or an animation loads the preview instead of the full image. An image that is not larger has no zoom tiles.",
       "tileSize": "Side of the square tiles the deep zoom loads, in pixels: 256 or 512. Tiles are made the first time an image is zoomed.",
       "jpegQuality": "JPEG quality of previews and zoom tiles, from 50 to 95. Higher is sharper and uses more disk. The originals are never changed.",
-      "tilesKeepDays": "The zoom tiles of an image are deleted when nobody opened them for this many days, and made again on the next zoom. Previews and thumbnails are kept."
+      "tilesKeepDays": "The zoom tiles of an image are deleted when nobody opened them for this many days, and made again on the next zoom. Previews and thumbnails are kept.",
+      "animationMaxFrames": "Most images an image animation loads: the newest ones when the range holds more, from 10 to 300. Each frame is a preview kept in the browser while the animation runs, so a phone does better with fewer."
     },
     "database": {
       "backend": "Where the metadata, histories and indexes are kept. SQLite, a file in the data directory, needs no setup. PostgreSQL and MariaDB servers come in a later version. Takes effect after a restart and never moves data.",
@@ -1672,5 +1675,80 @@
     "justNow": "just now",
     "live": "Updated live as images arrive.",
     "unknown": "unknown"
+  },
+  "imageAnimation": {
+    "intro": "The images of one product played as a loop, by default the current day. Frames are the previews of the stored images; gaps and incomplete images are marked on the timeline and never filled in.",
+    "satellite": "Satellite",
+    "kind": "Product kind",
+    "channel": "Channel",
+    "region": "Region",
+    "range": "Range",
+    "day": "Day (UTC)",
+    "from": "From (UTC)",
+    "to": "To (UTC)",
+    "refresh": "Refresh",
+    "none": "none",
+    "channelName": "Channel {channel}",
+    "noSatellitesTitle": "No satellites",
+    "noSatellitesText": "The station has no satellite profile loaded, so there are no images to animate.",
+    "noImagesTitle": "No images yet",
+    "noImagesText": "No image of this satellite has been received and indexed yet. Animations become available as images arrive.",
+    "noRangeTitle": "Choose a valid range",
+    "noRangeText": "The range is not complete or not valid. Pick one of the ranges or set both times.",
+    "emptyTitle": "No images in this range",
+    "emptyText": "There is no image of this product in the range. Pick a longer range or another product.",
+    "truncatedTitle": "Only the newest frames are shown",
+    "truncatedText": "The range holds more images than the animation takes. The newest {count} are shown; pick a shorter range to see the rest.",
+    "frameLabel": "Frame {position} of {total}, {time}",
+    "frameLoading": "This frame is still loading.",
+    "frameMissing": "This frame could not be loaded.",
+    "loading": "Loading frames",
+    "loadedCount": "{loaded} of {total} frames loaded",
+    "loaded": "{loaded} of {total} frames loaded.",
+    "loadedWithMissing": "{loaded} of {total} frames loaded; {missing} could not be loaded.",
+    "playback": "Playback",
+    "first": "First frame",
+    "previous": "Previous frame",
+    "play": "Play",
+    "pause": "Pause",
+    "next": "Next frame",
+    "last": "Last frame",
+    "speed": "Speed",
+    "fps": "{count} frames/s",
+    "mode": "Mode",
+    "modes": {
+      "loop": "Loop",
+      "rock": "Back and forth"
+    },
+    "dwell": "Pause on the last frame",
+    "seconds": "{value} s",
+    "skipIncomplete": "Skip incomplete frames",
+    "shortcuts": "Keyboard: Space plays or pauses, the left and right arrows step, Home and End go to the first and last frame, plus and minus change the speed. On a touch screen, tap to play or pause and swipe sideways to step.",
+    "timeline": "Timeline",
+    "legend": "Timeline legend",
+    "legendPending": "Not loaded yet",
+    "legendMissing": "Could not be loaded",
+    "legendIncomplete": "Received incompletely",
+    "legendGap": "Gap",
+    "gapsTitle": "Gaps",
+    "gap_one": "{count} frame missing between {from} and {to}.",
+    "gap_other": "{count} frames missing between {from} and {to}.",
+    "ranges": {
+      "today-utc": "Today (UTC)",
+      "today-local": "Today (local time)",
+      "3h": "Last 3 hours",
+      "6h": "Last 6 hours",
+      "12h": "Last 12 hours",
+      "24h": "Last 24 hours",
+      "custom": "Custom day or interval"
+    },
+    "rangeProblem": {
+      "incomplete": "Set both times.",
+      "order": "The end must be after the start.",
+      "tooLong": "The range is at most 7 days."
+    },
+    "animate": "Animate",
+    "animateProduct": "Animate {name} over today",
+    "animateThis": "Animate this product over today"
   }
 }

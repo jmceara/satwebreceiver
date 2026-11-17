@@ -103,6 +103,7 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(products::PRODUCTS_PATH, get(products::list))
         .route(products::PRODUCTS_STATUS_PATH, get(products::status))
         .route(products::PRODUCTS_LATEST_PATH, get(products::latest))
+        .route(products::PRODUCTS_SERIES_PATH, get(products::series))
         .route(products::PRODUCTS_FACETS_PATH, get(products::facets))
         .route(
             products::PRODUCTS_REINDEX_PATH,

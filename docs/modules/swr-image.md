@@ -372,6 +372,27 @@ three columns and at most `MAX_LATEST_ROWS` (200). Products of other satellites 
 by `GET /api/v1/products/latest` ([swr-api.md](swr-api.md#products)); the Latest Images page compares the age of each row with
 `nominalRepeatMinutes` of the product kind (the catalog above) to flag a stale product.
 
+### Series (task 221)
+
+`swr_storage::index::series(&Database, &SeriesKey, from, to, max_frames)` returns the `media = image` rows of one product, that is the same
+satellite (without regard to case), product type, channel and region (a `None` channel or region matches the rows that have none), with
+`from <= product_time < to`, **oldest first**, taking the newest `max_frames + 1` rows: the one beyond the limit tells the caller that rows were
+left out. `swr_image::series` holds the pure rules: `keep_newest(rows, max)` cuts the list to the newest `max` rows and says whether it cut;
+`gaps(frames, from, to, now, repeat_minutes)` lists the intervals in which frames should have arrived and did not. With a nominal repeat time
+`r` (the catalog of the plugin, `nominalRepeatMinutes`; `None` or `0` gives no gap, because the interval between two images of a continuous or
+variable product says nothing about a loss), every interval between consecutive frames, between `from` and the first frame and between the last
+frame and `min(to, now)` that is longer than `1.5 x r` is a gap `{from, to, missingFrames: round(interval / r) - 1}`; a range with no frame is one
+gap. A range that reaches into the future counts only up to `now`. The REST layer starts the gaps at the first frame kept when the series was
+cut. The range is at most `series::MAX_RANGE` (7 days). It is served by `GET /api/v1/products/series` ([swr-api.md](swr-api.md#products)); the
+Image Animation module plays the frames ([components.md](../frontend/components.md#image-animation-components-task-221)). The task named the
+query "in the query module of `swr-image`"; as for the latest images it is in `swr_storage::index`, where every index query lives, and is
+tested from `swr-image`.
+
+Tests (task 221): `src/series.rs` (frames on the repeat time; a gap in the middle with the number of frames missing and the 1.5 x edge; gaps at the
+start and at the end; the end limited by `now`; an empty range; no repeat time; truncation keeping the newest) and `src/tests.rs` (the series
+of one product: the half-open range, the order, the one row beyond the limit, products with no channel and region, other channels, regions,
+satellites and media left out).
+
 ## Errors
 
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes

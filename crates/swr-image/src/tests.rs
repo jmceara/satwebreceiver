@@ -1070,6 +1070,49 @@ fn the_latest_per_product_is_bounded_to_the_limit() {
 }
 
 #[test]
+fn a_series_is_one_product_in_a_range_oldest_first_and_bounded_to_the_newest_rows() {
+    let station = station();
+    let add = |name: &str, sat: &str, ch: Option<&str>, region: Option<&str>, kind: &str, media: Media, minute: u64| {
+        insert_product(&station, name, sat, ch, region, kind, media, minute);
+    };
+    for minute in [30, 0, 10, 20, 40] {
+        add(&format!("c13-{minute}"), "goes-19", Some("C13"), Some("Full Disk"), "image-abi", Media::Image, minute);
+    }
+    add("other-channel", "goes-19", Some("C02"), Some("Full Disk"), "image-abi", Media::Image, 15);
+    add("other-region", "goes-19", Some("C13"), Some("Mesoscale 1"), "image-abi", Media::Image, 16);
+    add("other-satellite", "goes-18", Some("C13"), Some("Full Disk"), "image-abi", Media::Image, 17);
+    add("other-media", "goes-19", Some("C13"), Some("Full Disk"), "image-abi", Media::Other, 18);
+    add("bare-1", "goes-19", None, None, "image-other", Media::Image, 5);
+    add("bare-2", "GOES-19", None, None, "image-other", Media::Image, 25);
+    let at = |minute: u64| UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60);
+    let key = |channel: Option<&str>, region: Option<&str>, kind: &str| index::SeriesKey {
+        satellite: "Goes-19".to_owned(),
+        product_type: kind.to_owned(),
+        channel: channel.map(str::to_owned),
+        region: region.map(str::to_owned),
+    };
+    let rt = runtime();
+    let times = |rows: &[IndexEntry]| rows.iter().map(|e| e.product_time).collect::<Vec<_>>();
+    let c13 = key(Some("C13"), Some("Full Disk"), "image-abi");
+    // The range is closed at its start and open at its end; the order is oldest first.
+    let rows = rt.block_on(index::series(&station.database, &c13, at(0), at(40), 96)).unwrap();
+    assert_eq!(times(&rows), vec![at(0), at(10), at(20), at(30)]);
+    let rows = rt.block_on(index::series(&station.database, &c13, at(10), at(41), 96)).unwrap();
+    assert_eq!(times(&rows), vec![at(10), at(20), at(30), at(40)]);
+    // One row beyond the limit is returned, the newest ones, so the caller can tell it was cut.
+    let rows = rt.block_on(index::series(&station.database, &c13, at(0), at(100), 3)).unwrap();
+    assert_eq!(times(&rows), vec![at(10), at(20), at(30), at(40)]);
+    // A product with no channel and no region is a series of its own.
+    let bare = key(None, None, "image-other");
+    let rows = rt.block_on(index::series(&station.database, &bare, at(0), at(100), 96)).unwrap();
+    assert_eq!(times(&rows), vec![at(5), at(25)]);
+    // Nothing matches.
+    let none = key(Some("C99"), Some("Full Disk"), "image-abi");
+    assert!(rt.block_on(index::series(&station.database, &none, at(0), at(100), 96)).unwrap().is_empty());
+    station.stop();
+}
+
+#[test]
 fn the_facets_count_each_value_under_the_other_filters() {
     let station = station();
     populate(&station);

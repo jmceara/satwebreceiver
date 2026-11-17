@@ -19,6 +19,7 @@ Available:
 | [creating-a-reception.md](creating-a-reception.md) | The advanced mode: creating, editing, duplicating and removing a reception (a pipeline instance) from lists, without typing JSON; Brazilian Portuguese: [creating-a-reception.pt-BR.md](creating-a-reception.pt-BR.md) |
 | [spectrum-waterfall.md](spectrum-waterfall.md) | The Spectrum Analyzer: connecting a receiver, reading the live spectrum, tuning, the FFT and display controls, the waterfall, pause and the overload warning (the waterfall follows with task 050) |
 | [latest-images.md](latest-images.md) | Latest Images: the newest image of every product of a satellite at a glance, its age, the Stale mark and live updates |
+| [image-animation.md](image-animation.md) | Image Animation: the images of one product played as a loop, the range, the speed, the timeline with its gaps, and the keyboard and touch shortcuts |
 | [image-gallery.md](image-gallery.md) | The Image Gallery: the received images as thumbnails, the pages, the status and time of each, new-image notice and where the previews are kept |
 | [image-viewer.md](image-viewer.md) | The Image Viewer: opening an image from the gallery, fit to the window, full screen and its keys, the product information, the metadata and history panel and what *display rendition* means |
 | [product-catalog.md](product-catalog.md) | The Product Catalog: what each channel and product kind is, the counts and times from your images, searching, and where the descriptions come from |

@@ -594,6 +594,17 @@ const SPECS: &[Spec] = &[
             "config.images.tilesKeepDays",
         )
     },
+    Spec {
+        // Read by the series resource of the image animation (task 221) at each request.
+        restart_required: false,
+        minimum: Some(crate::schema::MIN_ANIMATION_MAX_FRAMES.cast_signed() as i64),
+        maximum: Some(crate::schema::MAX_ANIMATION_MAX_FRAMES.cast_signed() as i64),
+        ..Spec::new(
+            "images.animationMaxFrames",
+            FieldKind::Integer,
+            "config.images.animationMaxFrames",
+        )
+    },
     // The database options (task 154, ADR-024) are read once, when the store opens at startup: a
     // change applies at the next start and never moves data.
     Spec::new(

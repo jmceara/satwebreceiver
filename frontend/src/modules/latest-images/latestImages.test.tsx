@@ -27,6 +27,8 @@ import { AGE_REFRESH_MS, cardKey, MAX_LATEST_CARDS, type LatestImagesServices, w
 // Synthetic data of the shape of GET /api/v1/products/latest and /catalog (the backend contract
 // tests are crates/swr-api/tests/products.rs); the wording is invented for the tests.
 const NOW = Date.parse('2026-11-16T13:00:00.000Z');
+/** The link of a card to the viewer (each card has a second link, to the animation). */
+const IN_THE_VIEWER = /in the viewer/;
 
 function id(n: number): string {
   return n.toString(16).padStart(32, '0');
@@ -263,7 +265,7 @@ describe('the Latest Images page', () => {
     );
     expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
     await settle();
-    expect(screen.getByRole('link')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: IN_THE_VIEWER })).toBeInTheDocument();
   });
 
   it('shows an error with a retry that loads again', async () => {
@@ -275,7 +277,23 @@ describe('the Latest Images page', () => {
       screen.getByRole('button', { name: /try again|retry/i }).click();
     });
     await settle();
-    expect(screen.getByRole('link')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: IN_THE_VIEWER })).toBeInTheDocument();
+  });
+
+  it('gives every card an Animate link to today of its product, and none to a product with no satellite', async () => {
+    const h = harness([
+      latest(1, { channel: '13', region: 'Full Disk' }),
+      latest(2, { productType: 'image-other', channel: null, region: null }),
+      latest(3, { productType: 'mystery', satellite: null }),
+    ]);
+    await open(h);
+    const animate = screen.getAllByRole('link', { name: /^Animate /i });
+    expect(animate).toHaveLength(2);
+    const hrefs = animate.map((link) => link.getAttribute('href'));
+    expect(hrefs).toContain(
+      '/image-animation?satellite=sat-1&productType=image-abi&channel=13&region=Full+Disk&range=today-utc',
+    );
+    expect(hrefs).toContain('/image-animation?satellite=sat-1&productType=image-other&range=today-utc');
   });
 
   it('says so when no image of the satellite exists, and when there is no satellite', async () => {
@@ -297,7 +315,7 @@ describe('the Latest Images page', () => {
     const headings = screen.getAllByRole('heading', { level: 2 }).map((n) => n.textContent);
     expect(headings).toEqual(['Other imagery', 'Imagery', 'Product type mystery']);
     const imagery = screen.getByRole('region', { name: 'Imagery' });
-    const links = within(imagery).getAllByRole('link');
+    const links = within(imagery).getAllByRole('link', { name: IN_THE_VIEWER });
     expect(links.map((l) => l.textContent)).toEqual([
       expect.stringContaining('Channel 2 Name 2'),
       expect.stringContaining('Channel 13 Name 13'),
@@ -350,8 +368,8 @@ describe('the Latest Images page', () => {
       h.notify({ event: 'indexed', id: id(2) });
     });
     await settle();
-    expect(screen.getAllByRole('link')).toHaveLength(1);
-    expect(screen.getByRole('link')).toHaveAttribute('href', `/image-viewer?product=${id(2)}`);
+    expect(screen.getAllByRole('link', { name: IN_THE_VIEWER })).toHaveLength(1);
+    expect(screen.getByRole('link', { name: IN_THE_VIEWER })).toHaveAttribute('href', `/image-viewer?product=${id(2)}`);
     expect(screen.getByText('2 minutes ago')).toBeInTheDocument();
     // An image of another satellite, a text product and an older image change nothing.
     h.getProduct.mockResolvedValueOnce(detailOf(latest(3, { satellite: 'other-1', time: '2026-11-16T12:59:00.000Z' })));
@@ -363,7 +381,7 @@ describe('the Latest Images page', () => {
       });
       await settle();
     }
-    expect(screen.getByRole('link')).toHaveAttribute('href', `/image-viewer?product=${id(2)}`);
+    expect(screen.getByRole('link', { name: IN_THE_VIEWER })).toHaveAttribute('href', `/image-viewer?product=${id(2)}`);
     act(() => {
       vi.advanceTimersByTime(10 * 60_000);
     });

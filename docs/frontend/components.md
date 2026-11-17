@@ -457,6 +457,26 @@ the list and applies the `products.indexed` notices (reading the one product nam
 by a newer image; at most 200 cards); `useNow` is the one timer of the page (30 s, paused while the tab is hidden). Reuses `Card`, `Badge`,
 `Select`, `EmptyState`, `LoadingIndicator` and `ErrorBlock`. Styles: `styles/components/latest-images.css`.
 
+## Image Animation components (task 221)
+
+`modules/image-animation/`. `ImageAnimationPage` holds the selectors (satellite, product kind, channel and region from `GET /api/v1/products/latest` and the
+catalog names, plus `RangePicker`), a *Refresh* button and, for the series that `useSeries` loads, one `PlayerView`: `AnimationPlayer`
+(a `<canvas>` as wide as its container, drawn at the device pixel ratio, with the bitmap of the current frame fitted, the UTC time, the place of the
+frame and an attention `Badge` for an incomplete one; the box keeps the proportion of the first picture), a `Meter` of the previews loaded, `Timeline` (a range
+input over the frames, one mark per frame, the gaps as vertical marks, a legend and the gaps listed as text) and `PlayerControls` (play or pause, first,
+previous, next and last frame, speed 1 to 20 frames per second, mode, pause on the last frame of 0, 0.5, 1 or 2 s, and a `Switch` that skips the
+incomplete frames). `framePreloader.ts` loads the previews into `ImageBitmap`s, four requests at a time, the newest frame first, at most 300 bitmaps,
+closed when the series changes and when the page is left; a preview answered `503` is asked for once more after 10 s and then given up. `playback.ts`
+has the rules (next frame in `loop` and `rock` mode, passing over the frames left out, the interval and the dwell) and `usePlayback`, which advances with
+`requestAnimationFrame`, stops while the tab is hidden and resumes when it is shown if it was playing. `series.ts` reads and writes the address
+(`satellite`, `productType`, `channel`, `region`, `range`, `from`, `to`, `fps`, `mode`) and resolves the ranges. The animation starts from the first frame
+once every preview is loaded or given up, unless the person already took control or asked the system for reduced motion. Keys: `Space`, the left and right
+arrows, `Home`, `End`, `+` and `-` (inactive while a form field has the focus); touch: a tap plays or pauses and a horizontal swipe of 40 px steps one frame.
+The 360 px layout has 44 px buttons. Reuses `Card`, `Select`, `Input`, `Switch`, `Meter`, `Badge`, `IconButton`, `Alert`, `EmptyState` and `ErrorBlock`. Styles:
+`styles/components/animation.css`. Memory: a bitmap is the preview decoded to 8-bit RGBA, 2048 px on the longest side by default, about 16 MB for a 2048 x 2048
+picture and 8 MB for a 2048 x 1024 one; 96 frames of the larger size are about 1.5 GB. This was not measured in Chrome (see the execution log of task 221):
+phones should use ranges of up to 24 hours, and `images.previewMaxSide` and `images.animationMaxFrames` bound the cost.
+
 ## Export menu (task 095)
 
 - **`ExportMenu`** (`components/ExportMenu.tsx`, classes `export-*` in `viewer.css`): a secondary small button (*Download*, `aria-expanded`,
