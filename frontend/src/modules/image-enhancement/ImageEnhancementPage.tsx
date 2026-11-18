@@ -18,10 +18,12 @@ import {
 } from '../../api/composition';
 import {
   getEnhancements,
+  getHistogram,
   getImageOperations,
   saveEnhancement,
   type ChainStep,
   type EnhancementList,
+  type Histogram,
   type OperationList,
   type SavedEnhancement,
 } from '../../api/enhancement';
@@ -68,6 +70,7 @@ import {
 import { ChainEditor } from './ChainEditor';
 import { CompositionPanel } from './CompositionPanel';
 import { EMPTY_DRAFT, draftFromRecipe, stepCount, type Draft, type Origin } from './composition';
+import { HistogramPanel } from './HistogramPanel';
 import { PreviewPanel, type View } from './PreviewPanel';
 import { TablesPanel } from './TablesPanel';
 import { ChainSummary, SavedVersions } from './SavedVersions';
@@ -84,6 +87,10 @@ export interface EnhancementServices {
     readonly getImageTables: (options?: { readonly signal?: AbortSignal }) => Promise<ImageTables>;
     readonly importImageTable: (table: TableImport) => Promise<ImportedTables>;
     readonly deleteImageTable: (id: string) => Promise<null>;
+    /** The histogram of a chain (task 099). Without it the screen shows no histogram: a service that cannot make one does not show one. */
+    readonly getHistogram?:
+      | ((id: string, chain: readonly ChainStep[], maxSide: number, bins: number, options?: { readonly signal?: AbortSignal }) => Promise<Histogram>)
+      | undefined;
   };
   /**
    * What the RGB composition needs (task 104). Without it the screen offers the operation chain only: a service that
@@ -109,6 +116,7 @@ const APPLICATION_SERVICES: EnhancementServices = {
     getImageTables: (options) => fetchImageTables(api, options),
     importImageTable: (table) => importImageTable(api, table),
     deleteImageTable: (id) => deleteImageTable(api, id),
+    getHistogram: (id, chain, maxSide, bins, options) => getHistogram(api, id, chain, maxSide, bins, options),
   },
   composition: {
     getCompositions: (options) => fetchCompositions(api, options),
@@ -202,6 +210,16 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
     busyDelayMs: services.busyDelayMs,
   });
 
+  const fetchHistogram = services.api.getHistogram;
+  const askHistogram = useMemo(
+    () =>
+      fetchHistogram === undefined
+        ? undefined
+        : (chain: readonly ChainStep[], maxSide: number, bins: number, signal: AbortSignal) =>
+            fetchHistogram(product.id, chain, maxSide, bins, { signal }),
+    [fetchHistogram, product.id],
+  );
+
   const problems = useMemo(() => {
     const failure = preview.status === 'error' ? preview.error : save.status === 'error' ? save.error : null;
     return isApiClientError(failure) && failure.code === 'image.invalid_chain' ? sortProblems(failure.fields) : NO_PROBLEMS;
@@ -245,6 +263,14 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
           side={side}
           fetcher={services.fetcher}
           retryDelayMs={services.retryDelayMs}
+        />
+        <HistogramPanel
+          productId={product.id}
+          chain={body}
+          maxSide={side}
+          enabled={valid && mode === 'chain'}
+          ask={askHistogram}
+          debounceMs={services.debounceMs}
         />
       </div>
       <div className="enhance-column">

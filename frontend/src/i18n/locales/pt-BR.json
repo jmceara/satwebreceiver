@@ -2311,6 +2311,17 @@
       "original": "Original",
       "side": "Lado a lado"
     },
+    "histogram": {
+      "title": "Histograma",
+      "subtitle": "Quantos pixels têm cada valor, na profundidade de bits em que a imagem foi transmitida, contados na imagem reduzida que a prévia mostra.",
+      "original": "Original",
+      "result": "Com a cadeia",
+      "logarithmic": "Escala logarítmica",
+      "chartLabel": "Histograma de {name}: {total} pixels, {bits} bits",
+      "counted": "{total} pixels contados, {bits} bits por pixel.",
+      "excluded": "{count} pixels de linhas que nunca foram recebidas ficaram de fora.",
+      "unavailable": "O histograma não está disponível agora."
+    },
     "preview": {
       "title": "Imagem",
       "subtitle": "A prévia é uma imagem reduzida de 8 bits feita no servidor; a versão guardada mantém a profundidade de bits com que a imagem foi transmitida.",
@@ -2455,6 +2466,18 @@
           "radius": "Raio",
           "amount": "Quantidade",
           "threshold": "Limiar"
+        }
+      },
+      "equalize": {
+        "name": "Equalizar histograma",
+        "description": "Distribui os valores para que cada nível seja usado com frequência semelhante, o que aumenta o contraste de uma imagem opaca. Depende da imagem inteira, então o mesmo passo dá resultado diferente em outra imagem."
+      },
+      "percentile_stretch": {
+        "name": "Esticar entre percentis",
+        "description": "Ignora os poucos por cento mais escuros e mais claros dos valores e distribui o resto por toda a escala. Depende da imagem inteira.",
+        "parameters": {
+          "low": "Percentil baixo (vira preto)",
+          "high": "Percentil alto (vira branco)"
         }
       },
       "stretch": {

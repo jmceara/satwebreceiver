@@ -48,7 +48,7 @@ history; viewing of incomplete images (tasks 090–094, 172; the missing areas, 
 
 ## Image Enhancement (progressive)
 
-Brightness, Contrast, Gamma, Histogram Equalization, CLAHE, Sharpen, Noise Reduction, Color Mapping,
+Brightness, Contrast, Gamma, Histogram Equalization (global equalization and percentile stretch with a histogram display, task 099; the missing lines of an incomplete image are left out), CLAHE, Sharpen, Noise Reduction, Color Mapping,
 LUT, RGB Composition, False Color (tasks 096–106).
 
 Enhanced and coloured products (owner request of 2026-11-18; reference

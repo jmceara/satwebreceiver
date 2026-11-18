@@ -337,6 +337,53 @@ export function previewEnhancement(
   return postPicture(`${productPath(id)}/enhancements/preview`, { chain, maxSide }, signal, fetcher);
 }
 
+/** The histogram of an image or of the result of a chain (task 099), as `POST .../enhancements/histogram` answers it. */
+export interface Histogram {
+  /** Significant bits of the image the histogram is of (the transmitted depth). */
+  readonly bitDepth: number;
+  /** The largest count of that depth. */
+  readonly maxValue: number;
+  /** Samples per bin, from the lowest counts to the highest. */
+  readonly bins: readonly number[];
+  /** Samples counted. */
+  readonly total: number;
+  /** Samples left out because they stand for lines that were never received. */
+  readonly excluded: number;
+}
+
+export function isHistogram(value: unknown): value is Histogram {
+  if (typeof value !== 'object' || value === null) return false;
+  const found = value as Record<string, unknown>;
+  return (
+    typeof found.bitDepth === 'number' &&
+    typeof found.maxValue === 'number' &&
+    typeof found.total === 'number' &&
+    typeof found.excluded === 'number' &&
+    Array.isArray(found.bins) &&
+    found.bins.every((bin) => typeof bin === 'number')
+  );
+}
+
+/**
+ * `POST /api/v1/products/{id}/enhancements/histogram`: the histogram of the chain on the original reduced to `maxSide`
+ * (an empty chain: of the image itself), grouped into `bins`. The fill of the lines never received is not counted.
+ * Rejects with the failure, as the other requests of the client do.
+ */
+export function getHistogram(
+  client: Pick<ApiClient, 'request'>,
+  id: string,
+  chain: readonly ChainStep[],
+  maxSide: number,
+  bins: number,
+  options?: Options,
+): Promise<Histogram> {
+  return client.request(`${productPath(id)}/enhancements/histogram`, isHistogram, {
+    ...options,
+    method: 'POST',
+    body: { chain, maxSide, bins },
+  });
+}
+
 /**
  * Posts `payload` as JSON to a resource that answers a PNG (the preview of a chain, the preview of a composition) and reads
  * the picture and its headers. Never throws for a failed request; see {@link previewEnhancement}.

@@ -687,3 +687,5 @@ used icons are bundled, no CDN.
   (`channels` and `color`, no `count`) and nothing in between.
 - **`pointerStore.ts`**: the pointer moves many times a second and only the card needs it, so the pixel under it is kept in a small external store
   (`useSyncExternalStore`), not in the state of the page: a movement re-renders the card, not the viewer, its tiles or its panels.
+
+- **`HistogramPanel`** and **`useHistogram`** (task 099): the histogram card of the Image Enhancement screen. The hook asks `POST .../enhancements/histogram` for the original (empty chain) and for the chain, after the operator stops changing it (cancelling the request in flight; no polling); a failure is shown as "not available", never as an error screen. The bars are an SVG drawn from theme tokens (`--acc-info-solid` on `--surface-2`), with a linear or logarithmic scale, a text alternative that states the bit depth and the count, and the number of pixels left out as missing lines. The panel is shown only when the service supplies `getHistogram`.

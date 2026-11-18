@@ -104,13 +104,15 @@ same for the same chain; the Image Manager names a derived version with a short 
 | `contrast` | `gain` 0.00 to 4.00 (hundredths, default 1.00) and `pivot` 0 % to 100 % of the full scale (default 50 %) | `out = clamp(pivot + (in - pivot) * gain)`, the pivot in counts `round(pivot * max / 10 000)` and the product rounded to the nearest count (halves away from zero) in 128-bit integer arithmetic: 1.00 changes nothing, below 1 flattens towards the pivot, above 1 spreads away from it, 0 is flat at the pivot; monotonic; the same on every platform |
 | `gamma` | `gamma` 0.10 to 10.00 (an integer count of hundredths, default 1.00) | `out = max * (in / max)^(1 / gamma)` rounded to the nearest count: above 1 brightens the mid-tones, below 1 darkens them, 1 changes nothing, 0 and `max` are kept and the mapping is monotonic. A table of `max + 1` entries is built per call for the bit depth of the image (`operations/lut.rs`: `build_lut` and `apply_lut`, reused by the LUT task 103) |
 | `sharpen` | `radius` 0.3 to 10.0 px (tenths, default 1.0; the standard deviation of the blur), `amount` 0.00 to 5.00 (hundredths, default 1.00) and `threshold` 0 % to 100 % of the full scale (default 0) | Unsharp mask: `out = clamp(round(in + amount * (in - blur)))` when `abs(in - blur)` is at least the threshold in counts, else `in`; `amount` 0 changes nothing. The blur is the separable Gaussian of `kernels/gaussian.rs` (weights `exp(-x^2 / 2 sigma^2)` for `x` in `-r..=r`, `r = ceil(3 sigma)`, normalised to 1; edges repeat the outermost pixel; calculated in `f32`), made in strips of 64 rows so the working memory is a strip and not a second image (besides the result). Per channel for a colour image, alpha untouched. The helper is shared with the noise reduction of task 102 |
+| `equalize` | none | Global histogram equalization (task 099): `out = round((cdf(v) - cdf_min) * max / (n - cdf_min))` from the histogram of the whole image at its transmitted bit depth; the smallest count present becomes 0 and the largest `max`. An image with one count present is left as it is. Statistics of the image: the same step gives a different table on a different image |
+| `percentile_stretch` | `low` 0 % to 100 % (hundredths, default 2) and `high` 0 % to 100 % (default 98), `low` below `high` | Linear stretch between two percentiles of the valid samples (task 099): `lo` is the smallest count whose cumulative share reaches `low` (at least one sample), `hi` the same for `high`; at or below `lo` becomes 0, at or above `hi` becomes `max`, linear between and rounded to the nearest. `lo` equal to `hi` leaves the image as it is |
 
 | `stretch` | `from`, `to`: values in thousandths of the unit of the image (default 0 and 1 000) | Linear stretch in physical units read from the scale of the image (task 105, [False colour](#false-colour-task-105)); needs the scale; drops it |
 | `lut` | `preset`: `custom` or a curve of the catalog (default `identity`); `custom`: a lookup table as text | Every sample is replaced by the entry of a one-dimensional table, **spread over the input range** (linear between entries) and **scaled to the output range**, so the same table serves 8, 10 and 16 bits and the image keeps the bit depth it was transmitted with. Built once per call as one entry per count (`build_lut`, `apply_lut`). Gray in, gray out |
 | `colormap` | `preset`: `custom` or a map of the catalog (default `viridis`); `custom`: colours as text | A single channel becomes an **8-bit RGB** image: each sample looks up a list of colours spread evenly over the input range of its bit depth. The input is not read as a physical value |
 | `gradient` | `preset`: `custom` or a gradient of the catalog (default `goestools-ir`); `custom`: a gradient as text | A single channel becomes an RGB image (**RGBA** when a stop is not opaque) by the colour its **physical value** has in a gradient: colour stops in the unit of the value, linear RGB (or HSV) interpolation between neighbouring stops, the end colours outside them, two stops a thousandth apart a hard step: the semantics of the Goestools gradient. Needs the scale of the counts: an image with none is refused (`NoCalibration`), a temperature gradient on values that are not kelvin is refused (`UnitMismatch`; only the kelvin is told apart from the other units) |
 
-**Physical values.** An operation that changes the counts (invert, levels, brightness, contrast, gamma, sharpen, a lookup table) drops the scale of the
+**Physical values.** An operation that changes the counts (invert, levels, brightness, contrast, gamma, sharpen, equalize, percentile_stretch, a lookup table) drops the scale of the
 record (count to value, task 244): a derived version has no calibration and the viewer does not offer the value under the
 cursor for it, and a gradient after such a step is refused. Crop, rotate and flip keep it.
 
@@ -181,7 +183,7 @@ the file with a digest of `Recipe::canonical()`; the API and the screen are desc
 - `channel`: 1 to 16 characters of letters, digits, `_` and `-`, as the index stores `image.channel` (`"13"`, `"2"`: the index
   has no leading zero; `same_channel` treats `02` and `2` as one). The same channel may feed several roles.
 - `chain` of a role (optional, may be empty): operations applied to **that source alone, at the bit depth it was transmitted
-  with**, before anything else. Only the pointwise operations (`invert`, `levels`, `brightness`, `contrast`, `gamma`, `lut`) and `sharpen` (a neighbourhood operation on one channel; `Kind::Neighbourhood`) are accepted: a `crop`,
+  with**, before anything else. Only the pointwise operations (`invert`, `levels`, `brightness`, `contrast`, `gamma`, `lut`) and `sharpen` (a neighbourhood operation on one channel; `Kind::Neighbourhood`) and `equalize` and `percentile_stretch` (statistics of the whole channel; `Kind::Statistical`, each source or colour channel treated on its own) are accepted: a `crop`,
   `rotate` or `flip` on one role would move that channel against the others (`geometry_in_role_chain`); they belong in `finish`.
 - `finish` (optional, may be empty): applied **after** the merge to each of the three 8-bit colour channels independently.
   Every accepted operation is pointwise or geometric: a pointwise one maps each sample by the same table whatever the other
@@ -303,7 +305,7 @@ by real data (a day pair was not available).
 ## Registry
 
 `Registry::standard()` lists the operations of the build in the order the interface shows them: `invert`, `crop`, `rotate`,
-`flip`, `levels`, `brightness`, `contrast`, `gamma`, `sharpen`, `stretch`, `lut`, `colormap`, `gradient`. `get(id)` and `infos()`. A later task adds an operation by adding it to the list in `registry.rs` and
+`flip`, `levels`, `brightness`, `contrast`, `gamma`, `sharpen`, `equalize`, `percentile_stretch`, `stretch`, `lut`, `colormap`, `gradient`. `get(id)` and `infos()`. A later task adds an operation by adding it to the list in `registry.rs` and
 writing its unit in `operations/`; the API, the forms of the interface and the stored chains need no change.
 
 ## Errors
@@ -342,3 +344,12 @@ the chain (read, checked, written back with every parameter and the canonical te
 on the same image gives the same image**; an empty and a cancelled chain; a failing step naming its position; a reduced image
 giving the geometry of the full one); the registry. The integration through the real store is in
 [swr-image.md](swr-image.md#tests-task-096) and, for the tables, in [swr-api.md](swr-api.md).
+
+**Histogram and fill values (task 099).** `Histogram::of(&Image)` counts every count of the bit depth (one counter per count, 65 536 at 16 bits) and `binned(n)` groups
+them for a chart. The image carries an optional **fill count** (`Image::fill`, `with_fill`): the count that stands for the lines of an incomplete image that were never
+received (`image.fill_value` of the record, 0 for GOES HRIT). The Image Manager sets it only for an incomplete image whose missing lines are known (the row mask of the
+coverage); a complete image has none, so every sample counts. Samples equal to it are left out of the histogram (`excluded`) and out of the statistics of `equalize` and
+`percentile_stretch`, are not changed by them, and the valid samples are spread over `1..=max` (a fill of 0) or `0..=max - 1` (a fill at the top), so a result is never
+taken for fill. Geometry (`crop`, `rotate`, `flip`) and the reduction for a preview keep the fill count; an operation that changes the counts drops it, so a chain that
+wants the missing lines left out puts the histogram operations before them. The fill count is a value, not a position: a received sample equal to it in an incomplete image
+cannot be told from fill and is left out too, and the reduction for a preview averages a box that holds both.

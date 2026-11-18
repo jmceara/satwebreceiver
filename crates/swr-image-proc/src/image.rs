@@ -40,6 +40,7 @@ pub struct Image {
     channels: u8,
     samples: Vec<u16>,
     scale: Option<Arc<ValueScale>>,
+    fill: Option<u16>,
 }
 
 impl Image {
@@ -68,6 +69,7 @@ impl Image {
             channels: 1,
             samples,
             scale: None,
+            fill: None,
         })
     }
 
@@ -103,6 +105,7 @@ impl Image {
             channels,
             samples,
             scale: None,
+            fill: None,
         })
     }
 
@@ -133,10 +136,28 @@ impl Image {
         self
     }
 
-    /// Keeps the scale of `source` on a result whose counts are those of `source` (geometry).
+    /// The count that stands for "no data" in this image: the fill of the lines of an incomplete
+    /// image that were never received. `None` when the image is complete or the count is not known.
+    /// The operations that take statistics of the image (equalization, percentile stretch) leave
+    /// these samples out of the statistics and out of the result.
+    #[must_use]
+    pub fn fill(&self) -> Option<u16> {
+        self.fill
+    }
+
+    /// The same image with `fill` as its no-data count. Ignored for a colour image or a count the
+    /// bit depth cannot hold.
+    #[must_use]
+    pub fn with_fill(mut self, fill: Option<u16>) -> Self {
+        self.fill = fill.filter(|f| !self.is_color() && *f <= self.max_value());
+        self
+    }
+
+    /// Keeps the scale and the no-data count of `source` on a result whose counts are those of
+    /// `source` (geometry).
     #[must_use]
     pub(crate) fn with_scale_of(self, source: &Image) -> Self {
-        self.with_scale(source.scale.clone())
+        self.with_scale(source.scale.clone()).with_fill(source.fill)
     }
 
     /// Width in pixels.
@@ -251,6 +272,7 @@ impl Image {
             channels: self.channels,
             samples: out,
             scale: self.scale.clone(),
+            fill: self.fill,
         }
     }
 
@@ -263,6 +285,7 @@ impl Image {
             channels: 1,
             samples,
             scale: None,
+            fill: None,
         }
     }
 
@@ -270,6 +293,7 @@ impl Image {
     /// describes them, so it is dropped.
     pub(crate) fn samples_mut(&mut self) -> &mut [u16] {
         self.scale = None;
+        self.fill = None;
         &mut self.samples
     }
 }

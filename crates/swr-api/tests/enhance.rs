@@ -251,7 +251,7 @@ async fn the_operations_are_listed_with_the_descriptors_the_forms_are_built_from
         ids,
         [
             "invert", "crop", "rotate", "flip", "levels", "brightness", "contrast", "gamma", "sharpen",
-            "stretch", "lut", "colormap", "gradient"
+            "equalize", "percentile_stretch", "stretch", "lut", "colormap", "gradient"
         ]
     );
     assert_eq!(
@@ -331,6 +331,73 @@ async fn a_preview_is_a_picture_of_the_chain_that_stores_nothing() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(versions["items"], json!([]));
     assert_eq!(versions["maxVersions"], 100);
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_histogram_of_a_chain_is_served_and_the_lines_never_received_are_left_out() {
+    let station = station();
+    // Ten lines were never received (fill 0); the others hold counts 100 to 109.
+    let (width, height) = (20_u32, 20_u32);
+    let pixels: Vec<u8> = (0..height)
+        .flat_map(|y| (0..width).map(move |x| if y < 10 { 0 } else { u8::try_from(100 + x % 10).unwrap() }))
+        .collect();
+    let mut product = real_image("h.png", width, height);
+    product.bytes = swr_image::rendition::encode::png(&pixels, width, height).unwrap();
+    product.record = product.record.replace("status=complete", "status=incomplete")
+        + "image.fill_value=0
+image.segments=2
+image.segments_received=1
+image.missing_lines=0-9
+image.missing_line_count=10
+";
+    station.offer(product);
+    wait("indexed", || station.index.status().indexed == 1);
+    let id = only_id(&station).await;
+    let path = format!("/api/v1/products/{id}/enhancements/histogram");
+    let (status, body) = json_of(
+        &station.app,
+        Method::POST,
+        &path,
+        Some(&json!({"chain": [], "bins": 256})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["bitDepth"], 8);
+    assert_eq!((body["total"].as_u64(), body["excluded"].as_u64()), (Some(200), Some(200)));
+    assert_eq!(body["bins"].as_array().unwrap().len(), 256);
+    assert_eq!(body["bins"][0], 0);
+    assert_eq!(body["bins"][105], 20);
+    // The equalized result is spread over the whole scale and the fill is still left out.
+    let (_, body) = json_of(
+        &station.app,
+        Method::POST,
+        &path,
+        Some(&json!({"chain": [{"id": "equalize"}], "bins": 2})),
+    )
+    .await;
+    assert_eq!(body["bins"].as_array().unwrap().len(), 2);
+    assert_eq!(body["excluded"], 200);
+    assert!(body["bins"][1].as_u64().unwrap() > 0);
+    // What is wrong is named.
+    for (request, field) in [
+        (json!({"chain": [], "bins": 0}), "bins"),
+        (json!({"chain": [], "bins": 2000}), "bins"),
+        (json!({"chain": [], "maxSide": 10}), "maxSide"),
+    ] {
+        let (status, body) = json_of(&station.app, Method::POST, &path, Some(&request)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{request}");
+        assert_eq!(body["error"]["fields"][0]["field"], field);
+    }
+    let (status, body) = json_of(
+        &station.app,
+        Method::POST,
+        &path,
+        Some(&json!({"chain": [{"id": "percentile_stretch", "parameters": {"low": 900, "high": 100}}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["fields"][0]["field"], "chain[0]");
     station.stop();
 }
 

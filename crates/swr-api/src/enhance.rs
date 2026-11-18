@@ -33,6 +33,9 @@ pub const IMAGE_OPERATIONS_PATH: &str = "/api/v1/image-operations";
 pub const PRODUCT_ENHANCEMENTS_PATH: &str = "/api/v1/products/{id}/enhancements";
 /// Path of the preview of a chain.
 pub const PRODUCT_ENHANCEMENT_PREVIEW_PATH: &str = "/api/v1/products/{id}/enhancements/preview";
+/// Path of the histogram of a chain (task 099).
+pub const PRODUCT_ENHANCEMENT_HISTOGRAM_PATH: &str =
+    "/api/v1/products/{id}/enhancements/histogram";
 /// Path of the picture of a stored version.
 pub const PRODUCT_ENHANCEMENT_IMAGE_PATH: &str =
     "/api/v1/products/{id}/enhancements/{version}/image";
@@ -312,6 +315,84 @@ pub(crate) async fn preview(
             .map_err(blocking_failed)?
             .map_err(|error| enhance_failure(error, &id))?;
     Ok(picture_response(picture, "enhancement-preview"))
+}
+
+// ---- the histogram -----------------------------------------------------------------------------
+
+/// The bins a histogram is grouped into when the request does not say.
+const DEFAULT_BINS: usize = 256;
+/// The most bins a request can ask for (the counts of a 16-bit image are 65 536).
+const MAX_BINS: usize = 1_024;
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct HistogramRequest {
+    chain: Value,
+    max_side: Option<u32>,
+    bins: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HistogramBody {
+    /// Significant bits of the image the histogram is of (the transmitted depth).
+    bit_depth: u8,
+    /// The largest count of that depth.
+    max_value: u16,
+    /// The samples per bin, from the lowest counts: bin `i` holds the counts from
+    /// `i * (maxValue + 1) / bins` (a colour image counts its three colour channels together).
+    bins: Vec<u64>,
+    /// The samples counted.
+    total: u64,
+    /// The samples left out because they stand for lines that were never received.
+    excluded: u64,
+}
+
+/// `POST /api/v1/products/{id}/enhancements/histogram`, body `{"chain": [...], "maxSide": 1024,
+/// "bins": 256}`: the histogram of the result of the chain on the original reduced to `maxSide`
+/// (an empty chain: of the image itself), at the transmitted bit depth and grouped into `bins`
+/// (1 to 1 024, default 256). The fill of the lines never received is not counted. Nothing is
+/// stored.
+pub(crate) async fn histogram(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    JsonBody(body): JsonBody<HistogramRequest>,
+) -> Result<Response, ApiFailure> {
+    let side = body.max_side.unwrap_or(DEFAULT_PREVIEW_SIDE);
+    let (low, high) = swr_image::enhance::PREVIEW_SIDES;
+    if !(low..=high).contains(&side) {
+        return Err(invalid(vec![(
+            "maxSide",
+            "image.invalid_size",
+            "Use a size from 64 to 2048.",
+        )]));
+    }
+    let bins = body.bins.unwrap_or(DEFAULT_BINS);
+    if !(1..=MAX_BINS).contains(&bins) {
+        return Err(invalid(vec![(
+            "bins",
+            "image.invalid_bins",
+            "Use from 1 to 1024 bins.",
+        )]));
+    }
+    let chain = ImageIndex::enhancement_chain(&body.chain).map_err(|e| chain_failure(&e))?;
+    let product = find(&context, &id).await?;
+    let index = services(&context)?.index.clone();
+    let found =
+        tokio::task::spawn_blocking(move || index.enhance_histogram(&product, &chain, side))
+            .await
+            .map_err(blocking_failed)?
+            .map_err(|error| enhance_failure(error, &id))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &HistogramBody {
+            bit_depth: found.bits(),
+            max_value: found.max_value(),
+            total: found.total(),
+            excluded: found.excluded(),
+            bins: found.binned(bins),
+        },
+    ))
 }
 
 // ---- the stored versions -----------------------------------------------------------------------

@@ -500,6 +500,9 @@ pub(crate) enum Kind {
     Pointwise,
     /// Maps every sample from its neighbours (a blur-based operation), without moving the pixels.
     Neighbourhood,
+    /// Maps every sample through a table made from the statistics of the whole image it gets (the
+    /// histogram operations): each source or colour channel is treated on its own.
+    Statistical,
     /// Moves the pixels, all of them the same way.
     Geometric,
     /// Makes a colour image.
@@ -520,6 +523,7 @@ pub(crate) fn kind_of(id: &str, registry: &Registry) -> Kind {
             Kind::Pointwise
         }
         "sharpen" => Kind::Neighbourhood,
+        "equalize" | "percentile_stretch" => Kind::Statistical,
         "crop" | "rotate" | "flip" => Kind::Geometric,
         _ => Kind::Unclassified,
     }

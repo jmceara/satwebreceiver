@@ -40,6 +40,7 @@ pub use operation::{BitDepthRule, ChannelRule, Info, Operation, OperationError};
 pub use param::{
     ParamDescriptor, ParamError, ParamKind, ParamValue, Params, SCALE_PERCENT, SCALE_PERCENT_MAX,
 };
+pub use operations::Histogram;
 pub use registry::Registry;
 pub use scale::{ValueScale, is_kelvin, to_milli};
 

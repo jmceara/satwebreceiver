@@ -2311,6 +2311,17 @@
       "original": "Original",
       "side": "Side by side"
     },
+    "histogram": {
+      "title": "Histogram",
+      "subtitle": "How many pixels have each value, at the bit depth the image was transmitted with, counted on the reduced picture the preview shows.",
+      "original": "Original",
+      "result": "With the chain",
+      "logarithmic": "Logarithmic scale",
+      "chartLabel": "Histogram of {name}: {total} pixels, {bits} bits",
+      "counted": "{total} pixels counted, {bits} bits per pixel.",
+      "excluded": "{count} pixels of lines that were never received are left out.",
+      "unavailable": "The histogram is not available now."
+    },
     "preview": {
       "title": "Picture",
       "subtitle": "The preview is a reduced 8-bit picture made on the server; the stored version keeps the bit depth the image was transmitted with.",
@@ -2455,6 +2466,18 @@
           "radius": "Radius",
           "amount": "Amount",
           "threshold": "Threshold"
+        }
+      },
+      "equalize": {
+        "name": "Equalize histogram",
+        "description": "Spreads the values so that every level is used about equally often, which raises the contrast of a dull image. It depends on the whole image, so the same step gives a different result on a different image."
+      },
+      "percentile_stretch": {
+        "name": "Stretch between percentiles",
+        "description": "Ignores the darkest and the brightest few percent of the values and spreads the rest over the whole scale. It depends on the whole image.",
+        "parameters": {
+          "low": "Low percentile (becomes black)",
+          "high": "High percentile (becomes white)"
         }
       },
       "stretch": {

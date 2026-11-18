@@ -30,7 +30,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Value, json};
 use swr_core::StopToken;
-use swr_image_proc::{Chain, ChainError, Image, Info, Registry, ValueScale, to_milli};
+use swr_image_proc::{Chain, ChainError, Histogram, Image, Info, Registry, ValueScale, to_milli};
 use swr_storage::Area;
 use swr_storage::derived::{self, DerivedError, NewDerived};
 use swr_storage::files::{self, FileReference, checksum_of};
@@ -422,7 +422,25 @@ fn load_original(shared: &Shared, product: &IndexedProduct) -> Result<Image, Enh
     }
     let image = load_file(&(shared.directories)(product.area).join(&product.path), false)?;
     let scale = scale_of(shared, product, image.bits());
-    Ok(image.with_scale(scale))
+    let fill = fill_of(shared, product);
+    Ok(image.with_scale(scale).with_fill(fill))
+}
+
+/// The count that stands for "no data" in `product` when it is an incomplete image whose lines
+/// that were never received are known (task 099): the `image.fill_value` of its metadata. `None` for
+/// a complete image or one whose coverage is not known, so every sample of those counts.
+fn fill_of(shared: &Shared, product: &IndexedProduct) -> Option<u16> {
+    if !crate::rendition::row_mask_of(shared, product).any() {
+        return None;
+    }
+    let fields = metadata::list_blocking(&shared.database, &product.entry.id).ok()?;
+    fields
+        .iter()
+        .find(|f| f.name == "image.fill_value")?
+        .value
+        .trim()
+        .parse()
+        .ok()
 }
 
 fn preview_of(source: &Source, chain: &Chain) -> Result<EnhancedPreview, EnhanceError> {
@@ -526,6 +544,38 @@ impl crate::ImageIndex {
             Err(_) => enhancer.failed.fetch_add(1, Ordering::Relaxed),
         };
         result
+    }
+
+    /// The histogram of the result of `chain` on `product`, made on the original reduced to at most
+    /// `max_side` pixels (as for [`enhance_preview`](Self::enhance_preview)); an empty chain gives
+    /// the histogram of the image itself. The samples that stand for lines never received are left
+    /// out ([`Histogram::excluded`]). Blocks until the worker has answered.
+    ///
+    /// # Errors
+    ///
+    /// [`EnhanceError`].
+    pub fn enhance_histogram(
+        &self,
+        product: &IndexedProduct,
+        chain: &Chain,
+        max_side: u32,
+    ) -> Result<Histogram, EnhanceError> {
+        let side = max_side.clamp(PREVIEW_SIDES.0, PREVIEW_SIDES.1);
+        let (product, chain) = (product.clone(), chain.clone());
+        self.shared
+            .enhancer
+            .submit(PREVIEW_WAIT, move |shared, working| {
+                let source = working.source_for(shared, &product, side)?;
+                let result = if chain.is_empty() {
+                    Histogram::of(&source.image)
+                } else {
+                    let image = chain
+                        .apply(source.image.clone())
+                        .map_err(EnhanceError::Chain)?;
+                    Histogram::of(&image)
+                };
+                Ok(result)
+            })
     }
 
     /// Runs `chain` on the full original of `product` and stores the result as a derived version
