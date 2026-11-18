@@ -7,7 +7,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { APIRequestContext } from '@playwright/test';
 
 import { expect, test } from './fixtures';
-import { writeEightBitProduct, writeFixtureStore, writeLevelTwoProduct } from './support/store';
+import { writeEightBitProduct, writeFixtureStore, writeLevelTwoProduct, writeRelayedProduct } from './support/store';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -152,6 +152,43 @@ test.describe('Image Viewer served by the real binary', () => {
     await expect(card).toContainText('Not Implemented');
     await expect(card).toContainText('Channels 02 and 13');
     await expect(card).not.toContainText('Images stored');
+  });
+
+  test('lists a GOES-18 image relayed through the GOES-19 reception under GOES-18 and says how it was received (task 243)', async ({
+    page,
+    request,
+    server,
+  }) => {
+    writeFixtureStore(server.dataDir);
+    writeRelayedProduct(server.dataDir);
+    await reindex(request, server.url);
+
+    // The satellite filter of the gallery offers both satellites.
+    await page.goto('/image-gallery');
+    await page.locator('.filter-summary', { hasText: 'Satellite' }).click();
+    const satellite = page.getByRole('group', { name: 'Satellite' });
+    await expect(satellite.getByRole('checkbox', { name: /goes-18/ })).toBeVisible();
+    await expect(satellite.getByRole('checkbox', { name: /goes-19/ })).toBeVisible();
+
+    // Filtered, the relayed image is the only card and says it was relayed.
+    await page.goto('/image-gallery?satellite=goes-18');
+    const cards = page.locator('.thumb-card');
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first().locator('.thumb-title')).toContainText('goes-18');
+    await expect(cards.first()).toContainText('Relayed via goes-19');
+
+    // The viewer states the honest origin: an image of GOES-18, received through GOES-19.
+    await cards.first().getByRole('link').click();
+    await expect(page.getByRole('heading', { name: 'Product information' })).toBeVisible();
+    await expect(page.locator('.viewer-fact', { hasText: /^Satellite/ }).locator('dd')).toHaveText('goes-18');
+    const through = page.locator('.viewer-fact', { hasText: 'Received through' }).locator('dd');
+    await expect(through).toContainText('goes-19');
+    await expect(through).toContainText('the image is of goes-18');
+
+    // An image of the receiving satellite carries no such line.
+    await page.goto('/image-gallery?satellite=goes-19');
+    await expect(page.locator('.thumb-card').first()).toBeVisible();
+    await expect(page.getByText(/Relayed via/)).toHaveCount(0);
   });
 
   test('serves a stored original unchanged, a rendition labelled, and never modifies a file', async ({

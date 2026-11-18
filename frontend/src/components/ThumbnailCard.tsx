@@ -154,6 +154,9 @@ export function ThumbnailCard({ product, to, channelName = null, exportApi, sele
             {product.channel === null ? unknown : t('gallery.channel', { channel: product.channel })}
             {channelName !== null && <span className="thumb-channel"> {channelName}</span>}
           </span>
+          {product.relayedVia !== undefined && (
+            <span className="thumb-note">{t('gallery.relayedVia', { satellite: product.relayedVia })}</span>
+          )}
           {product.region !== null && <span className="thumb-region">{product.region}</span>}
           <time className="thumb-time" dateTime={product.time}>
             {when}

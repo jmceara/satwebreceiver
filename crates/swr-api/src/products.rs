@@ -378,6 +378,11 @@ struct ProductBody {
     height_px: Option<u32>,
     bit_depth: Option<u32>,
     reception: Option<String>,
+    /// The satellite profile of the reception that relayed the image, when the image is of another
+    /// satellite (a GOES-18 image received through a GOES-19 reception, task 243); absent for an
+    /// image of the satellite the station points at and when the reception satellite is unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    relayed_via: Option<String>,
     size_bytes: u64,
     indexed_at: String,
     /// What was received of a product that is not complete (task 094); absent for the others.
@@ -417,6 +422,17 @@ async fn completeness_of(services: &ImageServices, product: &IndexedProduct) -> 
     Some(CompletenessBody::from(&Coverage::of(&product.entry, &fields)))
 }
 
+/// The reception satellite when the image is of a different one: both must be known, so an image
+/// is never called relayed on a guess.
+fn relayed_via(own: Option<&str>, reception: Option<&str>) -> Option<String> {
+    match (own, reception) {
+        (Some(own), Some(reception)) if !own.eq_ignore_ascii_case(reception) => {
+            Some(reception.to_owned())
+        }
+        _ => None,
+    }
+}
+
 impl From<&IndexedProduct> for ProductBody {
     fn from(product: &IndexedProduct) -> Self {
         let e: &IndexEntry = &product.entry;
@@ -435,6 +451,7 @@ impl From<&IndexedProduct> for ProductBody {
             height_px: e.height,
             bit_depth: e.bit_depth,
             reception: e.reception.clone(),
+            relayed_via: relayed_via(e.satellite.as_deref(), product.reception_satellite.as_deref()),
             size_bytes: product.size,
             indexed_at: format_time(e.indexed_at),
             completeness: None,

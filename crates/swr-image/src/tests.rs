@@ -290,6 +290,90 @@ fn a_stored_product_is_indexed_once_with_its_attributes_and_an_event() {
     station.stop();
 }
 
+/// An image of `own` satellite received while the reception profile is GOES-19 (the stored file
+/// and its reference say `goes-19`, the record says whose image it is).
+fn relayed_image(name: &str, minute: u64, own: &str) -> StoredProduct {
+    let mut product = image(name, minute, "C13", "Full Disk", "complete");
+    product.record = product
+        .record
+        .replace("image.satellite=GOES-19", &format!("image.satellite={own}"));
+    product
+}
+
+/// Task 243: the GOES-19 broadcast relays the imagery of other satellites (GOES-18 full disks, whose
+/// NOAA `product_id` is 18). The index took the satellite of the reception profile before the
+/// satellite of the image, so a relayed GOES-18 file was stored and listed as GOES-19: the
+/// satellite filter never offered GOES-18. Synthetic products: the stored files are one-pixel-sized
+/// stand-ins; the reception profile is the one a GOES-19 station would write.
+#[test]
+fn a_relayed_image_is_listed_under_its_own_satellite_and_says_who_relayed_it() {
+    let station = station();
+    for (name, minute, own) in [("own.png", 0, "GOES-19"), ("relayed.png", 10, "GOES-18")] {
+        station.offer(relayed_image(name, minute, own));
+        station.expect("the product is indexed", |e| {
+            matches!(e, IndexEvent::Indexed { .. })
+        });
+    }
+    let rt = runtime();
+    let by = |satellite: &str| {
+        let query = IndexQuery {
+            satellite: vec![satellite.to_owned()],
+            limit: 50,
+            ..IndexQuery::default()
+        };
+        rt.block_on(index::list(&station.database, &query)).unwrap().items
+    };
+    let eighteen = by("goes-18");
+    assert_eq!(eighteen.len(), 1, "the relayed image is under GOES-18");
+    let relayed = &eighteen[0];
+    assert_eq!(relayed.entry.satellite.as_deref(), Some("goes-18"));
+    assert_eq!(
+        relayed.reception_satellite.as_deref(),
+        Some("goes-19"),
+        "the product says it came through the GOES-19 reception"
+    );
+    assert!(
+        relayed.path.starts_with("goes-19/"),
+        "the file stays where the reception stored it: {}",
+        relayed.path
+    );
+    let nineteen = by("goes-19");
+    assert_eq!(nineteen.len(), 1, "the GOES-19 filter no longer holds the relayed image");
+    assert_eq!(nineteen[0].entry.satellite.as_deref(), Some("goes-19"));
+    assert_eq!(nineteen[0].reception_satellite.as_deref(), Some("goes-19"));
+    // The gallery facet offers both satellites.
+    let facets = rt
+        .block_on(index::facets(&station.database, &IndexQuery::default()))
+        .unwrap();
+    let values: Vec<(&str, u64)> = facets
+        .satellite
+        .values
+        .iter()
+        .map(|v| (v.value.as_str(), v.count))
+        .collect();
+    assert_eq!(values.len(), 2, "{values:?}");
+    assert!(values.contains(&("goes-18", 1)) && values.contains(&("goes-19", 1)), "{values:?}");
+    // The latest-per-product view of a satellite reads the same attribute.
+    let latest = rt
+        .block_on(index::latest_per_product(&station.database, "goes-18"))
+        .unwrap();
+    assert_eq!(latest.len(), 1);
+    assert_eq!(latest[0].id, relayed.entry.id);
+
+    // A row indexed before the fix holds the receiving satellite for the relayed image; a
+    // re-indexing from the files corrects it.
+    let mut stale = relayed.entry.clone();
+    stale.satellite = Some("goes-19".to_owned());
+    index::upsert_blocking(&station.database, &stale).unwrap();
+    assert_eq!(by("goes-18").len(), 0);
+    let report = station.reindex_and_wait();
+    assert_eq!(report.state, ReindexState::Finished, "{report:?}");
+    assert_eq!(report.updated, 1, "{report:?}");
+    assert_eq!(by("goes-18").len(), 1);
+    assert_eq!(by("goes-18")[0].entry.id, relayed.entry.id);
+    station.stop();
+}
+
 /// Rows with known attributes, written straight into the index.
 fn populate(station: &Station) {
     let rows = [

@@ -919,6 +919,50 @@ async fn a_grouped_list_carries_the_groups_with_their_counts_over_every_page() {
     station.stop();
 }
 
+/// Task 243: a GOES-18 image received through a GOES-19 reception (synthetic stand-in files; the
+/// real one is checked by `goes_hrit_relayed_images` of the composition root) is listed, filtered
+/// and offered under GOES-18, and says it was relayed through GOES-19; an image of the receiving
+/// satellite says nothing of the kind.
+#[tokio::test]
+async fn a_relayed_image_is_listed_under_its_own_satellite_and_says_it_was_relayed() {
+    let station = station();
+    let mut relayed = image("r.png", 40, "goes-19", "C13", "Full Disk", "complete");
+    relayed.record.push_str("image.satellite=GOES-18
+");
+    station.offer(image("o.png", 30, "goes-19", "C13", "Full Disk", "complete"));
+    station.offer(relayed);
+    wait("indexed", || station.index.status().indexed == 2);
+    let app = &station.app;
+
+    let (status, body) = get(app, &format!("{PRODUCTS_PATH}?satellite=goes-18")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["total"], 1);
+    let item = &body["items"][0];
+    assert_eq!(item["satellite"], "goes-18");
+    assert_eq!(item["relayedVia"], "goes-19");
+    let (_, own) = get(app, &format!("{PRODUCTS_PATH}?satellite=goes-19")).await;
+    assert_eq!(own["total"], 1);
+    assert_eq!(own["items"][0]["satellite"], "goes-19");
+    assert!(own["items"][0].get("relayedVia").is_none(), "{own}");
+
+    // The detail the viewer reads says the same.
+    let id = item["id"].as_str().unwrap();
+    let (_, detail) = get(app, &format!("{PRODUCTS_PATH}/{id}")).await;
+    assert_eq!((&detail["satellite"], &detail["relayedVia"]), (&"goes-18".into(), &"goes-19".into()));
+
+    // The gallery filter offers both satellites.
+    let (_, facets) = get(app, PRODUCTS_FACETS_PATH).await;
+    let values: Vec<&str> = facets["satellite"]["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["value"].as_str().unwrap())
+        .collect();
+    assert_eq!(values.len(), 2, "{facets}");
+    assert!(values.contains(&"goes-18") && values.contains(&"goes-19"), "{facets}");
+    station.stop();
+}
+
 #[tokio::test]
 async fn the_facets_resource_answers_values_counts_and_date_bounds() {
     let station = station();

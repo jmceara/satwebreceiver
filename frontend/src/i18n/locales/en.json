@@ -195,6 +195,7 @@
     "unknown": "unknown",
     "channel": "Channel {channel}",
     "timeFromReception": "time of reception",
+    "relayedVia": "Relayed via {satellite}",
     "status": {
       "complete": "Complete",
       "incomplete": "Incomplete",
@@ -303,6 +304,8 @@
     "info": {
       "title": "Product information",
       "satellite": "Satellite",
+      "relayedVia": "Received through",
+      "relayedViaText": "Relayed by the {satellite} broadcast: the image is of {own}, not of the satellite the station points at.",
       "channel": "Channel",
       "dateTime": "Date and time",
       "timeFromReception": "time of reception",

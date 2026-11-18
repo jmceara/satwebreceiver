@@ -122,6 +122,37 @@ export function writeLevelTwoProduct(dataDir: string): string {
   return file;
 }
 
+/**
+ * Writes one product the way a GOES-19 reception stores a GOES-18 image the broadcast relays (task 243): the file
+ * sits under the reception satellite (`goes-19`), its record says the image is of GOES-18. Returns its file path.
+ * A synthetic stand-in: the pixels are a gradient, not a real GOES-18 image.
+ */
+export function writeRelayedProduct(dataDir: string): string {
+  const directory = join(dataDir, 'products', 'goes-19', '2026', '11', '14', 'image-abi');
+  mkdirSync(directory, { recursive: true });
+  const name = 'GOES18_FD_CH13_20261114T165021Z.png';
+  const file = join(directory, name);
+  writeFileSync(file, grayscalePng(100, 100, 7, 8));
+  writeFileSync(
+    join(directory, `${name}.record`),
+    [
+      'format=swr-product-record/1',
+      `product=${name}`,
+      'type=image-abi',
+      'status=complete',
+      'satellite=goes-19',
+      'image.satellite=GOES-18',
+      'image.product=CMIP',
+      'image.channel=13',
+      'image.region=FD',
+      'image.time_utc=2026-11-14T16:50:21.3Z',
+      'image.format=png',
+      '',
+    ].join('\n'),
+  );
+  return file;
+}
+
 /** The width and height of the large product: larger than the preview, so deep zoom has tiles. */
 export const LARGE = { width: 3000, height: 2000 } as const;
 

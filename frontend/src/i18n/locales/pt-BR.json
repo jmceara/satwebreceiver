@@ -195,6 +195,7 @@
     "unknown": "desconhecido",
     "channel": "Canal {channel}",
     "timeFromReception": "hora da recepção",
+    "relayedVia": "Retransmitida via {satellite}",
     "status": {
       "complete": "Completa",
       "incomplete": "Incompleta",
@@ -303,6 +304,8 @@
     "info": {
       "title": "Informações do produto",
       "satellite": "Satélite",
+      "relayedVia": "Recebida por meio de",
+      "relayedViaText": "Retransmitida pela transmissão do {satellite}: a imagem é do {own}, não do satélite para o qual a estação aponta.",
       "channel": "Canal",
       "dateTime": "Data e hora",
       "timeFromReception": "hora da recepção",

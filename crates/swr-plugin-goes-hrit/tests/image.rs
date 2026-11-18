@@ -568,6 +568,75 @@ fn a_level_2_product_has_no_channel_and_keeps_its_product_code() {
     assert!(r["lrit.ancillary"].contains("Channel = N/A"));
 }
 
+/// A one-file image whose NOAA `product_id` is `product_id`, as a station pointed at GOES-19 sees
+/// the files the broadcast relays (synthetic: the headers are those of the documented layout, the
+/// pixels a pattern).
+fn relayed_spec(product_id: u16, annotation: &str) -> Spec {
+    Spec {
+        product_id,
+        identifier: 3,
+        segment: None,
+        max_segment: 1,
+        width: 8,
+        height: 4,
+        start_line: 0,
+        columns: 8,
+        lines: 4,
+        bits: 8,
+        time: "2026-11-14T16:50:21.3Z",
+        channel: "13",
+        region: "Full Disk",
+        annotation: annotation.to_owned(),
+        data: pattern(8, 4, 5),
+    }
+}
+
+/// Task 243 (synthetic stand-in; the real GOES-18 full disk is `ext_goes18_full_disk_*` below): the
+/// satellite of an image is the one its NOAA `product_id` names, not the one the station points at.
+/// The plugin never sees the reception profile, so a GOES-18 image relayed on the GOES-19 broadcast
+/// is delivered as GOES-18 with its own name.
+#[test]
+fn a_relayed_goes_18_image_is_delivered_as_goes_18() {
+    let (mut h, _) = handler(small_limits());
+    let relayed = relayed_spec(18, "OR_ABI-L2-CMIPF-M6C13_G18_s20263181650213_e1_c2.lrit");
+    let own = relayed_spec(19, "OR_ABI-L2-CMIPF-M6C13_G19_s20263181650213_e1_c2.lrit");
+    let out = run(&mut h, &[relayed.file(), own.file()]);
+    let found = images(&out);
+    assert_eq!(found.len(), 2);
+    let by_satellite = |name: &str| {
+        found
+            .iter()
+            .find(|(_, r)| r["image.satellite"] == name)
+            .unwrap_or_else(|| panic!("no image of {name}"))
+    };
+    let (unit, r) = by_satellite("GOES-18");
+    assert_eq!(unit.kind(), "image-abi");
+    assert_eq!(unit.name(), "GOES18_FD_CH13_20261114T165021Z.png");
+    assert_eq!(r["noaa.product_id"], "18");
+    assert_eq!(r["image.region"], "FD");
+    assert_eq!(r["image.channel"], "13");
+    assert_eq!(by_satellite("GOES-19").0.name(), "GOES19_FD_CH13_20261114T165021Z.png");
+}
+
+/// Task 243: the Himawari-9 relay (virtual channel 60 of the broadcast) is **not in any recording**
+/// (the 40-minute capture has no VCDU on it). A synthetic image file whose NOAA `product_id` the
+/// plugin does not name (60 here) is delivered by the generic image path as `image-other`, with no
+/// satellite: nothing about Himawari is decoded or invented, and the file is not given the satellite
+/// of the reception. This is what the documents state as "stored, not specially handled".
+#[test]
+fn an_image_of_an_unnamed_product_is_stored_as_image_other_without_a_satellite() {
+    let (mut h, _) = handler(small_limits());
+    let himawari = relayed_spec(60, "IMG_DK01B13_202611141650_000.lrit");
+    let out = run(&mut h, &[himawari.file()]);
+    let found = images(&out);
+    assert_eq!(found.len(), 1);
+    let (unit, r) = &found[0];
+    assert_eq!(unit.kind(), "image-other");
+    assert_eq!(r["noaa.product_id"], "60");
+    assert!(!r.contains_key("image.satellite"), "no satellite is guessed: {r:?}");
+    assert!(r["lrit.ancillary"].contains("Channel = 13"), "the headers stay verbatim");
+}
+
 #[test]
 fn the_open_image_limit_follows_the_profile() {
     assert_eq!(profile_max_open_images(ProfileId::RaspberryPi3), 3);

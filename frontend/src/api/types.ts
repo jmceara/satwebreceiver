@@ -726,6 +726,11 @@ export interface ProductItem {
   readonly heightPx: number | null;
   readonly bitDepth: number | null;
   readonly reception: string | null;
+  /**
+   * The satellite of the reception that relayed the image when the image is of another satellite (a GOES-18
+   * image received through a GOES-19 reception, task 243); absent otherwise.
+   */
+  readonly relayedVia?: string | undefined;
   readonly sizeBytes: number;
   readonly indexedAt: string;
   /** What was received of a product that is incomplete or in progress (task 094); absent for the others. */

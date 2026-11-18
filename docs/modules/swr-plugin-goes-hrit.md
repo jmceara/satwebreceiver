@@ -768,7 +768,8 @@ for DCS and one for the other kinds): `files`, `octets`, `incomplete`, `output_f
 | GTS messages (`text-gts`) | **169** | implemented; verified on synthetic files only; the framing octets are kept, not interpreted |
 | DCS | **169** (raw delivery) | **Not Implemented**: decoding after M1; `unhandled-dcs`, the 14 files of the reference set |
 | Other file types (key messages, reserved, unknown mission-specific) | **169** (raw delivery) | **Not Implemented**: `unhandled-other` |
-| GOES-N and Himawari-8 relayed images | image files, task 085 | not on the GOES-19 broadcast of the capture; such a file would leave as `image-other` with its raw identifiers |
+| GOES-18 images relayed in the GOES-19 stream | image files, task 085 (satellite and index: task 243) | implemented and verified on the real full disk of the capture (virtual channel 17, `product_id` 18, one image, 16 segments): `image-abi`, `image.satellite` `GOES-18`, named `GOES18_...`; the index lists it under `goes-18` and the API says `relayedVia` `goes-19` ([swr-image.md](swr-image.md#extraction)). The plugin never sees the reception profile: the cause of their absence from the gallery was not in the decoder or the plugin |
+| GOES-N and Himawari-9 relayed images (virtual channel 60) | image files, task 085 | **Not Implemented** as a product: no packet of virtual channel 60 is in any recording. An image file whose `product_id` the plugin does not name (60 or any other outside 16 to 19 and 6) is delivered as `image-other`, with its raw identifiers and **no `image.satellite`** (verified with a synthetic file only: `an_image_of_an_unnamed_product_is_stored_as_image_other_without_a_satellite`); the index then falls back to the satellite of the reception, the only one it knows |
 | Fill packets (APID 2047) | task 082 | dropped in the transport layer |
 
 **Validation** (`tests/text.rs`, `cargo test -p swr-plugin-goes-hrit --test text`): the 44 files of the reference VCDUs plus six

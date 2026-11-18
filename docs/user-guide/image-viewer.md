@@ -14,7 +14,10 @@ shows comes from the stored product; nothing is an example.
 - **Product information** beside the image (below it on a narrow screen): satellite, channel, date and time,
   region, product type, format, dimensions in pixels, bit depth, file size and the reception status. The time is
   in **UTC** and the zone is written next to it; when the image does not carry its own time, the time of reception
-  is shown and the panel says so. A value the image does not have is shown as **—**, never as zero.
+  is shown and the panel says so. A value the image does not have is shown as **—**, never as zero. The satellite is
+  the one the image is **of**; an image the broadcast of another satellite relayed (a GOES-18 image received by a GOES-19
+  station) has a line **Received through** naming the satellite of the reception and saying so
+  ([which satellites' images a GOES-19 station receives](goes-hrit-reception.md#which-satellites-images-a-goes-19-station-receives)).
 - **Kind of image and colour.** For an ABI image the panel says what kind of image it is. An image with a channel
   (for example *Channel 13*) is **a single channel, shown in greyscale; it is not a colour product**. An image with no
   channel (a derived Level 2 product such as the cloud top temperature) says that it has **no ABI channel**: it is one

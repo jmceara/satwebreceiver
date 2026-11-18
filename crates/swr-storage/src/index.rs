@@ -149,6 +149,10 @@ pub struct IndexedProduct {
     /// SHA-256 of the bytes as received, once the file was stored again by the lossless compaction
     /// (task 223); the renditions made from the received bytes stay current.
     pub received_checksum: Option<String>,
+    /// The satellite profile of the reception that stored the file (the `satellite` of its file
+    /// reference), whose images these are not always: the GOES-19 broadcast relays the imagery of
+    /// other satellites (task 243). `None` when the product has no satellite profile.
+    pub reception_satellite: Option<String>,
 }
 
 /// What an upsert did.
@@ -382,11 +386,12 @@ const ENTRY_COLUMNS: &[&str] = &[
     "indexed_at",
 ];
 
-/// Selected from `product_index i JOIN stored_files s`: the entry, then the file.
+/// Selected from `product_index i JOIN stored_files s`: the entry, then the file and the satellite of
+/// the reception that stored it.
 const SELECT: &str = "SELECT i.id, i.satellite, i.channel, i.region, i.product_type, i.format, \
     i.reception_status, i.media, i.product_time, i.time_from_reception, i.width, i.height, \
     i.bit_depth, i.reception, i.indexed_at, s.area, s.path, s.size_bytes, s.checksum, s.plugin, \
-    s.received_checksum FROM product_index i JOIN stored_files s ON s.id = i.id";
+    s.received_checksum, s.satellite FROM product_index i JOIN stored_files s ON s.id = i.id";
 
 fn optional_text(value: Option<&String>) -> DbValue {
     value.cloned().map_or(DbValue::Null, DbValue::Text)
@@ -460,6 +465,7 @@ impl IndexedProduct {
             checksum: row.get(18)?.as_str()?.to_owned(),
             plugin: row.get(19)?.as_str()?.to_owned(),
             received_checksum: row.get(20).and_then(DbValue::as_str).map(str::to_owned),
+            reception_satellite: row.get(21).and_then(DbValue::as_str).map(str::to_owned),
         })
     }
 }

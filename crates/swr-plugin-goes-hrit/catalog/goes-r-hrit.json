@@ -49,20 +49,19 @@
     {
       "id": "image-other",
       "name": {
-        "en": "Other images (relays, Level 2+)",
-        "pt-BR": "Outras imagens (retransmissões, nível 2+)"
+        "en": "Other images (relays)",
+        "pt-BR": "Outras imagens (retransmissões)"
       },
       "description": {
-        "en": "Images of other origin carried by the broadcast, such as the Himawari relay and the Level 2+ products.",
-        "pt-BR": "Imagens de outra origem transmitidas pela difusão, como a retransmissão do Himawari e os produtos de nível 2+."
+        "en": "Image files of an origin the plugin does not name, such as the Himawari-9 relay (virtual channel 60). They are stored as images, with no satellite assigned and no special handling; none has been received in a recording yet. The Level 2+ products are not here: they are ABI images without a channel.",
+        "pt-BR": "Arquivos de imagem de uma origem que o plugin não nomeia, como a retransmissão do Himawari-9 (canal virtual 60). São armazenados como imagens, sem satélite atribuído e sem tratamento especial; nenhum foi recebido em uma gravação até agora. Os produtos de nível 2+ não estão aqui: são imagens do ABI sem canal."
       },
       "virtualChannels": [
-        25,
         60
       ],
       "nominalRepeatMinutes": null,
-      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
-      "verifiedOn": "2026-11-16"
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026); docs/protocols/goes-hrit-compatibility.md (virtual channel inventory: channel 60 absent from the reference data, task 243)",
+      "verifiedOn": "2026-11-18"
     },
     {
       "id": "lrit-image",

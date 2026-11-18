@@ -77,6 +77,14 @@ export function ProductInfoPanel({
             <Fact label={t('viewer.info.satellite')}>
               <Value value={product.satellite} />
             </Fact>
+            {product.relayedVia !== undefined && (
+              <Fact label={t('viewer.info.relayedVia')}>
+                <span>{product.relayedVia}</span>
+                <span className="value">
+                  {t('viewer.info.relayedViaText', { satellite: product.relayedVia, own: product.satellite ?? t('gallery.unknown') })}
+                </span>
+              </Fact>
+            )}
             <Fact label={t('viewer.info.channel')}>
               <Value value={product.channel} />
             </Fact>

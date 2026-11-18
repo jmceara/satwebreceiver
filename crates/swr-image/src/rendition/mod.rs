@@ -690,6 +690,7 @@ mod tests {
             checksum: checksum.to_owned(),
             plugin: "p".to_owned(),
             received_checksum: received.map(str::to_owned),
+            reception_satellite: None,
         }
     }
 

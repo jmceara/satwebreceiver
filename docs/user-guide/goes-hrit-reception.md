@@ -140,6 +140,42 @@ versions use to index the products.
 | `image-nws` | NWS charts, the GIF file as received |
 | `lrit-image` | The original LRIT files of the images, **stored as received** (optional, see below) |
 
+### Which satellites' images a GOES-19 station receives
+
+The satellite you choose in step 1 is the one **your antenna points at**; the broadcast it transmits also **relays
+the products of other satellites**. A station that receives GOES-19 (GOES-East) gets, in the same stream:
+
+| Images of | Where in the broadcast | What the 40-minute reference recording of a GOES-19 station holds | How it is stored and listed |
+|---|---|---|---|
+| **GOES-19** | Virtual channels 1 (mesoscale), 2, 7, 8, 9, 13, 14, 15 (full disk) and 25 (Level 2+ products) | 23 images on channels 1 to 15, complete or incomplete (channel 25 is in a second, 10-minute recording) | `image-abi`, under GOES-19 |
+| **GOES-18** (GOES-West), full disk, channel 13 at 4 km | Virtual channel 17 | **One** image (16 segments, 16:50 UTC), reconstructed complete | `image-abi`, under **GOES-18**, marked as relayed through GOES-19 |
+| **Himawari-9** | Virtual channel 60 | None: no packet of this virtual channel is in any recording | **Not Implemented** (see below) |
+| NWS charts (NHC maritime graphics) | Virtual channel 24 | 6 GIF files | `image-nws`, as received, under the satellite you receive |
+
+The GOES-18 relay is **one image of channel 13 per hour**, not a share of the images: in the reference recording it is
+1 of the 24 ABI images. A station does not receive most of its images from GOES-18.
+
+Where a relayed image is kept and shown:
+
+- **The file stays in the folder of the satellite you receive** (`products/goes-19/...`), because that is the reception
+  that stored it. The satellite **of the image** is read from the image itself (the product code of the file, `GOES-18` for
+  code 18), not from the reception, so **the gallery, the filters, the viewer, Latest Images and the animation list it
+  under GOES-18** and the satellite filter offers *goes-18* next to *goes-19*.
+- The card of the gallery says **Relayed via goes-19**, and the viewer has a line **Received through** with the
+  satellite of the reception and the sentence that the image is of the other satellite. An image of the satellite you
+  receive has no such line.
+- Images stored before this behavior was introduced were listed under the satellite of the reception. **Rebuild the
+  index** to list them correctly (`POST /api/v1/products/reindex`, [Image Gallery](image-gallery.md#if-the-list-is-empty-but-images-exist)); it
+  only reads the files.
+- The satellite choice of a [retention policy](retention.md) selects by the **folder** (the satellite you received), so a
+  policy for *goes-19* also covers the GOES-18 images stored by that reception.
+- **Himawari-9 relay: Not Implemented.** Nothing decodes or recognizes it, and no recording of it exists to test with.
+  If an image file of another origin arrives, it is delivered like any LRIT image with the product type `image-other`
+  and **no satellite is guessed for it**: it is then listed under the satellite you receive, as the NWS charts are. A
+  file that is not an image is stored as received (`unhandled-other`). This was checked with a synthetic file only.
+- The images of other origins are stored and listed. There is no special handling of them (no separate satellite
+  profile for the relay, no geographic projection of it) until a task orders it.
+
 Rules you can rely on: a file is complete when it appears (it is written to a temporary area first); an existing
 file is never overwritten (the same product received again is not stored twice, a different one with the same name is
 stored as `name~1.ext`); stored files are read-only; nothing is deleted. Retention and cleaning do not exist yet. When

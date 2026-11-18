@@ -642,6 +642,7 @@ function isProductItem(value: unknown): value is ProductItem {
     isNumberOrNull(value['heightPx']) &&
     isNumberOrNull(value['bitDepth']) &&
     isTextOrNull(value['reception']) &&
+    (value['relayedVia'] === undefined || isText(value['relayedVia'])) &&
     isFiniteNumber(value['sizeBytes']) &&
     isText(value['indexedAt']) &&
     (value['completeness'] === undefined || isCompleteness(value['completeness']))

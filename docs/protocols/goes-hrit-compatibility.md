@@ -96,7 +96,8 @@ Every feature of the [parity list](goestools-analysis.md#feature-parity-list). S
 | NWS text with AWIPS names (`goesproc`) | Equivalent for the broadcast's NWS text | The NWS text of GOES-R HRIT is EMWIN (912 of 912 products equal); the GOES-N text rule (`product_id` 1 with `NWS`) has no real file |
 | Administrative messages (`goesproc` `other`) | Equivalent or better | One real message (task 210): same bytes; goesproc skips it as transmitted (D-12) |
 | EMWIN products (`goesproc`) | Equivalent | 30 and 912 products byte for byte (D-08 for malformed files) |
-| GOES-N and Himawari relayed imagery (`goesproc`) | Deferred | Not part of the M1 scope; their files are stored (inventory) |
+| GOES-18 imagery relayed in the GOES-19 stream (`goesproc` handler `goes18`) | Equivalent | Pixels equal goesproc's on the one full disk of the capture (image class); stored and listed under GOES-18 (D-15) |
+| GOES-N and Himawari-9 relayed imagery (`goesproc`) | Not Implemented | No packet of virtual channel 60 is in any recording, so nothing was compared; a file of this kind would be stored as `image-other` with no satellite, checked with a synthetic file only (D-15) |
 | DCS (Goestools TODO; SatDump parses) | Not implemented (in either) | Delivered raw as `unhandled-dcs` |
 | Naming templates (`goesproc`) | Not implemented | goesproc's default names in the fixed layout of `swr-storage`; templates: Storage Manager (087) if needed |
 | `--force` overwrite (`goesproc`) | Different by design | Storage policy (087) |
@@ -121,6 +122,7 @@ Every feature of the [parity list](goestools-analysis.md#feature-parity-list). S
 | D-12 | goesproc's `other` text handler skips the GOES-R administrative message: it takes the time from an annotation `<prefix>_<yyddd>_<HHMMSS>.lrit`, which `GOES_EAST_Admin_message_updated_2025.04.07.lrit` is not, and writes nothing without a time; this project delivers it (`text-admin`, original bytes and a UTF-8 rendition) | Limitation of Goestools — result better here. On a copy with a parseable annotation goesproc writes the data field, equal to this project's original bytes | Task 210 |
 | D-13 | The Level 2+ products of virtual channel 25 (`ACHTF` cloud top temperature, `TPWF`) carry `Channel = N/A`; this project stored `N/A` as their channel and the interface showed it as one | **Defect in this project, fixed by task 242**: such a product has no channel (record without `image.channel`; the index reads an old `N/A` as none, a re-indexing corrects stored products); regression tests `a_level_2_product_has_no_channel_and_keeps_its_product_code` (`tests/image.rs`) and `a_not_applicable_channel_is_no_channel` (`swr-image`). Reproduced on `goes19-hrit-text-admin` (the 5 424 × 5 424 `ACHTF` of 2026-11-14 22:00:20.8 UTC, 9 of 16 segments) |
 | D-14 | The grey full disk of a CMI channel looks dark on land and lighter at sea (and clouds white) | **Not a difference**: the data function of the brightness-temperature channels is inverted (255 coldest, 0 warmest, [LRIT-IMG-12](lrit.md#image-products)) and goesproc writes the same transmitted values; the pixels of this project equal goesproc's on the reference images (D-06). No goesproc output of an `ACHT` file exists in the reference data: the same code path stores it, not compared | Task 242 |
+| D-15 | The GOES-18 full disk relayed in the GOES-19 stream (virtual channel 17, `product_id` 18) was decoded and stored correctly (`image.satellite` `GOES-18`, name `GOES18_FD_CH13_20261114T165021Z.png`, pixels equal goesproc's) but **listed under GOES-19**: the image index took the satellite of the reception before the satellite of the image, so the gallery never offered GOES-18. goesproc's `goes18` handler keys on the satellite of the file | **Defect in this project, fixed by task 243** in the extraction of the index (no schema change; a re-indexing corrects stored products); the API adds `relayedVia`. Regression tests: `a_relayed_image_is_listed_under_its_own_satellite_and_says_who_relayed_it` (`swr-image`), `a_relayed_image_is_listed_under_its_own_satellite_and_says_it_was_relayed` (`swr-api`) and, on the real capture, `ext_relayed_images_of_the_long_capture_are_listed_under_their_own_satellite` (`crates/app/tests/goes_hrit_inventory.rs`: before the fix the facet of the 1 751 indexed products was `goes-19` alone, after it `goes-19` 1 750 and `goes-18` 1). Himawari-9 (virtual channel 60): absent from every recording, **Not Implemented**; the stored form of an unnamed image origin is checked with a synthetic file |
 
 No difference remains undetermined.
 
@@ -149,14 +151,14 @@ Task 210 added the 10 minutes of VCDUs kept by the text capture (`goes19-hrit-te
 | 14 CMI band 14 | 13 493 | `image-abi` 2 | decoded |
 | 15 CMI band 15 | 8 956 | `image-abi` 1 | decoded |
 | 16 GOES-19 band 13, 4 km | 0 | — | absent from the reference data |
-| 17 GOES-18 band 13, 4 km | 2 921 | `image-abi` 1 | decoded |
+| 17 GOES-18 band 13, 4 km | 2 921 | `image-abi` 1 (`product_id` 18, full disk, channel 13, 16:50:21.3 UTC, complete; indexed under `goes-18`, task 243) | decoded |
 | 20 EMWIN high priority | 941 | `emwin-text` 482 | decoded |
 | 21 EMWIN graphics | 10 767 | `emwin-graphic` 65 | decoded |
 | 22 EMWIN low priority | 1 608 | `emwin-text` 365 | decoded |
 | 24 NHC maritime graphics | 647 | `image-nws` 6 | decoded (GIF delivered as received) |
 | 25 Level 2+ products | 0 (9 929 in the text capture) | `image-abi` 2 (text capture: `ACHTF` cloud top temperature 5 424 × 5 424, `TPWF` 1 086 × 1 086; no channel, [LRIT-IMG-11](lrit.md#image-products)) | decoded |
 | 32 DCS data | 5 919 | `unhandled-dcs` 613 | stored as received |
-| 60 Himawari-9 relay | 0 | — | absent from the reference data |
+| 60 Himawari-9 relay | 0 | — | absent from the reference data; **Not Implemented** (D-15) |
 | 45 (synthetic, no table lists it) | 4 | `unhandled-other` 1 | stored as received |
 
 ## Regression suite
@@ -214,5 +216,9 @@ Known limitations:
 - Administrative messages are verified on one real message (UTF-8 text); GTS messages and GOES-N NWS
   text are verified on synthetic files only: no real file was received.
 - No image enhancement (goesproc's edge mapping, LUTs, false color, map overlays): M6.
-- DCS files are stored raw; GOES-N and Himawari relayed images are stored, not specially handled.
+- DCS files are stored raw; GOES-N and Himawari-9 relayed images are **Not Implemented**: no recording holds one, and an
+  image file of an origin the plugin does not name is stored as `image-other` with no satellite (synthetic test only).
+- GOES-18 images relayed in the GOES-19 stream are decoded, stored and listed under GOES-18, with the reception satellite
+  shown as the one that relayed them. The reference recording holds one (16 segments, channel 13, 4 km): it is not a measure of
+  how many a station receives (the nominal repeat is one per hour).
 - Incomplete images are delivered with fill where goesproc writes none.

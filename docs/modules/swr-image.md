@@ -36,7 +36,7 @@ Table `product_index` (migration 3, `0003_product_index.sql`), one row per store
 | Column | Meaning |
 |---|---|
 | `id` | The identifier of the file reference (32 hexadecimal characters); the identifier the API uses |
-| `satellite`, `channel`, `region`, `format` | Nullable: `NULL` is **unknown**, never a guess |
+| `satellite`, `channel`, `region`, `format` | Nullable: `NULL` is **unknown**, never a guess. `satellite` is the satellite **the image is of** (task 243, [Extraction](#extraction)), which is not always the satellite of the reception that stored it: the reception's is `stored_files.satellite` |
 | `product_type` | The product type of the reference |
 | `reception_status` | `complete`, `incomplete`, `in_progress`, `unknown`; open text, so a later protocol adds values without a schema break |
 | `media` | `image` (the gallery shows it as a picture) or `other` |
@@ -52,7 +52,8 @@ satellite, channel, region, product type, format and reception status.
 
 `extract::extract(reference, record, head, now)`. The **record** is the `swr-product-record/1` text beside the
 product (`<name>.record`, at most 64 KiB, values unescaped); the **head** is the first 25 octets of the
-file. Attributes: satellite from the reference (the profile), else `image.satellite`; channel `image.channel`;
+file. Attributes: satellite from `image.satellite` of the record, written as a profile identifier (lowercase: `GOES-18` is
+`goes-18`), **else** from the reference (the satellite profile of the reception that stored the file); channel `image.channel`;
 region `image.region`; format `image.format`, else `png` when the file is a PNG, else the extension;
 status from `status` (`complete`; `incomplete` and `not-extracted` are `incomplete`; `in-progress` is
 `in_progress`; anything else, or no record, `unknown`); dimensions and bit depth from the PNG header, else
@@ -61,6 +62,19 @@ status from `status` (`complete`; `incomplete` and `not-extracted` are `incomple
 `webp` whatever the record says (the record still describes the PNG that was received), its dimensions from the WebP
 header and its bit depth from the record: re-indexing accepts a compacted file and does not report it damaged. Text values are trimmed, stripped of control characters and cut to 64 characters. No
 satellite-specific value is known here; the names come from what the plugin wrote.
+
+**The satellite of an image is not the satellite of the reception (task 243).** The GOES-19 broadcast relays the imagery
+of other satellites (a GOES-18 full disk on virtual channel 17, NOAA `product_id` 18). Until task 243 the index took the
+satellite of the reference (the reception profile, `goes-19`) before `image.satellite`, so a relayed GOES-18 image was
+stored, indexed, listed and filtered as GOES-19 and the facet never offered GOES-18 (the finding is recorded in
+the task). The record now wins: an image whose record
+names its satellite is indexed under it, and only a product whose record names none (EMWIN, NWS charts, an image the plugin
+cannot attribute, such as an unnamed relay) falls back to the satellite of the reception, which is then the only satellite
+known for it. `IndexedProduct::reception_satellite` (read with the row from `stored_files.satellite`, no schema change) keeps the
+satellite of the reception, and the API says `relayedVia` when it differs from the satellite of the image
+([swr-api.md](swr-api.md)). Rows written before the change hold the satellite of the reception; **re-indexing corrects them**
+(an `updated` row, the files untouched). The file stays under the folder of the reception (`goes-19/...`): the path is the
+storage layout and is not an attribute of the image; the retention policies select by that folder.
 
 ## Indexing on arrival and removal
 
@@ -464,6 +478,16 @@ satellites and media left out).
 `image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, the export codes (`image.version_not_found`, `image.file_missing`, `image.file_unreadable`, `image.too_many_downloads`, `image.range_not_satisfiable`), and the state reasons above (`image.invalid_page` and `image.unknown_parameter` also answer the history page).
 
 ## Tests
+
+Task 243: `extract::tests::the_satellite_of_the_image_wins_over_the_satellite_of_the_reception` (a record of GOES-18 with a GOES-19
+reference is `goes-18`; no satellite in the record gives the reference's) and
+`tests::a_relayed_image_is_listed_under_its_own_satellite_and_says_who_relayed_it` through the real store, database and workers (a
+product stored by the `goes-19` reception whose record says `GOES-18` is listed by the filter `goes-18`, not by `goes-19`, keeps
+`reception_satellite` `goes-19`, appears in the facet and in the latest-per-product view of GOES-18, and a row indexed the old way is corrected
+by re-indexing); the contract test `a_relayed_image_is_listed_under_its_own_satellite_and_says_it_was_relayed` in
+`crates/swr-api/tests/products.rs`. The products of these tests are **synthetic stand-ins** (the PNG is a header); the real
+GOES-18 image is in `ext_relayed_images_of_the_long_capture_are_listed_under_their_own_satellite`
+(`crates/app/tests/goes_hrit_inventory.rs`, ignored: needs `goes19-hrit-vcdu-long`).
 
 Task 094: `src/coverage.rs` unit tests (missing segments become full-width regions with the real counts; a product the record says nothing about is
 unknown; ranges outside the image or malformed make the coverage unknown; a summarized list is not complete; recovered fill is its own kind and the token

@@ -238,6 +238,19 @@ describe('the Image Viewer screen', () => {
     expect(within(fact('Colour product (FC)')).getByText('Not Implemented')).toBeInTheDocument();
   });
 
+  it('says that an image of another satellite was received through the satellite the station points at (task 243)', async () => {
+    await open(harness(product({ satellite: 'goes-18', relayedVia: 'goes-19' })), `/image-viewer?product=${ID}`);
+    expect(within(fact('Satellite')).getByText('goes-18')).toBeInTheDocument();
+    const through = fact('Received through');
+    expect(through).toHaveTextContent('goes-19');
+    expect(through).toHaveTextContent('Relayed by the goes-19 broadcast: the image is of goes-18');
+  });
+
+  it('shows no origin line for an image of the satellite that received it', async () => {
+    await open(harness(product()), `/image-viewer?product=${ID}`);
+    expect(screen.queryByText('Received through', { selector: 'dt' })).toBeNull();
+  });
+
   it('adds neither statement for a product that is not an ABI image', async () => {
     await open(harness(product({ productType: 'image-nws', channel: null })), `/image-viewer?product=${ID}`);
     expect(screen.queryByText('Kind of image', { selector: 'dt' })).toBeNull();

@@ -4,7 +4,9 @@
 //! the stored reference of a product, its metadata record and the first octets of the file.
 //!
 //! The names the attributes take (channel, region, product type) come from what the producing
-//! plugin wrote into the record; nothing satellite-specific is known here. An attribute the
+//! plugin wrote into the record; nothing satellite-specific is known here. The satellite is the one
+//! the record names for the image (`image.satellite`), else the satellite profile of the reception
+//! that stored it. An attribute the
 //! product does not carry is **unknown** (`None`), never guessed.
 
 use std::time::SystemTime;
@@ -114,6 +116,14 @@ fn is_not_applicable(value: &str) -> bool {
     value.eq_ignore_ascii_case("N/A") || value.eq_ignore_ascii_case("NA")
 }
 
+/// The satellite the image is of, when the record says so (`image.satellite`), written as the
+/// identifier of a satellite profile (`GOES-18` is `goes-18`). It is not the satellite of the
+/// reception: the GOES-19 broadcast relays the imagery of other satellites, and an image of GOES-18
+/// received through a GOES-19 reception is a GOES-18 image (task 243).
+fn image_satellite(record: Option<&Record>) -> Option<String> {
+    attribute(record?.get("image.satellite")).map(|s| s.to_ascii_lowercase())
+}
+
 /// The width, height and bit depth of a PNG whose first octets are `head`.
 #[must_use]
 pub fn png_header(head: &[u8]) -> Option<(u32, u32, u32)> {
@@ -176,7 +186,8 @@ pub fn extract(
     let get = |key: &str| attribute(record.and_then(|r| r.get(key)));
     IndexEntry {
         id: reference.id(),
-        satellite: attribute(reference.satellite.as_deref()).or_else(|| get("image.satellite")),
+        satellite: image_satellite(record)
+            .or_else(|| attribute(reference.satellite.as_deref())),
         channel: get("image.channel").filter(|c| !is_not_applicable(c)),
         region: get("image.region"),
         product_type: reference.product_type.clone(),
@@ -284,6 +295,28 @@ mod tests {
         );
         assert_eq!(entry.channel, None);
         assert_eq!(entry.region.as_deref(), Some("Full Disk"));
+    }
+
+    /// Task 243: the satellite of an image is the one the record names, not the satellite of the
+    /// reception profile that stored the file (a GOES-18 image relayed through a GOES-19 reception).
+    #[test]
+    fn the_satellite_of_the_image_wins_over_the_satellite_of_the_reception() {
+        let text = RECORD.replace("image.satellite=GOES-19", "image.satellite=GOES-18");
+        let record = Record::parse(&text).unwrap();
+        let received_by = reference("goes-19/2023/11/14/image-abi/a.png");
+        assert_eq!(received_by.satellite.as_deref(), Some("goes-19"));
+        let entry = extract(
+            &received_by,
+            Some(&record),
+            &png_head(2712, 2712, 8),
+            SystemTime::UNIX_EPOCH,
+        );
+        assert_eq!(entry.satellite.as_deref(), Some("goes-18"));
+        // With no satellite in the record, the satellite of the reception is the only one known.
+        let bare = Record::parse(&RECORD.replace("image.satellite=GOES-19
+", "")).unwrap();
+        let entry = extract(&received_by, Some(&bare), &png_head(1, 1, 8), SystemTime::UNIX_EPOCH);
+        assert_eq!(entry.satellite.as_deref(), Some("goes-19"));
     }
 
     #[test]

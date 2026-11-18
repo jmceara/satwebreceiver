@@ -40,7 +40,7 @@ use std::time::{Duration, Instant};
 
 use common::reference_sets::{external_input, root};
 use swr_core::{
-    FrameUnit, OsFamily, Platform, PlatformDescription, PlatformInfo, ProfileOverrides,
+    EventBus, FrameUnit, OsFamily, Platform, PlatformDescription, PlatformInfo, ProfileOverrides,
     ThreadManager, Unit,
 };
 use swr_decoder::frame::FrameHeader;
@@ -50,7 +50,10 @@ use swr_plugin::{BuildContext, Output, Stage, resolve};
 use swr_plugin_goes_hrit::product::{RECORD_KIND, UNHANDLED_PREFIX};
 use swr_plugin_goes_hrit::protocol::{CRC_INITIAL, CRC_POLYNOMIAL, SYMBOL_RATE, VCDU_OCTETS};
 use swr_plugin_goes_hrit::{PLUGIN_ID, Reports};
-use swr_storage::{ProductStore, StoreOptions};
+use swr_storage::db::{Database, DatabaseOptions};
+use swr_storage::files;
+use swr_storage::index::{self, IndexQuery};
+use swr_storage::{Area, ProductStore, StoreOptions};
 
 use products::{SinkCounters, StoreSink};
 
@@ -86,6 +89,10 @@ struct Chain {
 
 impl Chain {
     fn new(data_dir: &Path, threads: &ThreadManager) -> Self {
+        Self::with_options(data_dir, threads, StoreOptions::new(8))
+    }
+
+    fn with_options(data_dir: &Path, threads: &ThreadManager, options: StoreOptions) -> Self {
         let reports = Reports::new(Duration::from_secs(1));
         let mut registry = StageRegistry::with_catalog();
         goes_hrit::register_stages(&mut registry, &reports);
@@ -114,7 +121,7 @@ impl Chain {
             .iter()
             .map(|s| Output::with_capacity(s.info().max_outputs_per_input))
             .collect();
-        let store = ProductStore::start(data_dir, StoreOptions::new(8), threads).unwrap();
+        let store = ProductStore::start(data_dir, options, threads).unwrap();
         let sink = Some(StoreSink::new(
             store.clone(),
             PLUGIN_ID,
@@ -495,5 +502,194 @@ fn ext_every_channel_of_the_text_capture_ends_as_a_stored_product() {
     assert_eq!(
         inventory[&0].keys().collect::<Vec<_>>(),
         ["text-admin", "text-rendition"]
+    );
+}
+
+// ---- Relayed images (task 243) ----
+
+/// What one stored image looks like once indexed: its record, the satellite the index holds for it
+/// and the satellite of the reception that stored it.
+struct IndexedImage {
+    record: Record,
+    indexed: Option<String>,
+    reception: Option<String>,
+}
+
+/// Every product stored from `vcdus` by a GOES-19 reception, indexed as the application indexes it
+/// (the same extraction, the same tables), then queried as the gallery does.
+struct IndexedImages {
+    rows: Vec<IndexedImage>,
+    /// The satellite facet of the gallery: value, count.
+    facet: Vec<(String, u64)>,
+    /// How many images the filter `satellite=<value>` lists, by value.
+    by_filter: BTreeMap<String, usize>,
+}
+
+fn record_paths(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            record_paths(&path, out);
+        } else if path.extension().is_some_and(|e| e == "record") {
+            out.push(path);
+        }
+    }
+}
+
+fn index_stored_images(vcdus: &[u8]) -> IndexedImages {
+    let dir = tempfile::tempdir().unwrap();
+    let threads = ThreadManager::new();
+    let database = Database::open_config(
+        &swr_config::Database::default(),
+        dir.path(),
+        DatabaseOptions::default(),
+        &threads,
+        EventBus::new(),
+    );
+    let options = StoreOptions {
+        database: Some(database.clone()),
+        ..StoreOptions::new(8)
+    };
+    let mut chain = Chain::with_options(dir.path(), &threads, options);
+    for v in vcdus.chunks(VCDU_OCTETS) {
+        chain.vcdu(v);
+    }
+    chain.finish();
+
+    let root = dir.path().join("products");
+    let mut records = Vec::new();
+    record_paths(&root, &mut records);
+    let mut rows = Vec::new();
+    for path in records {
+        let text = std::fs::read_to_string(&path).unwrap();
+        let product = path.with_extension("");
+        let relative = product
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let Some(reference) = files::find_blocking(&database, Area::Products, &relative).unwrap()
+        else {
+            continue;
+        };
+        let parsed = swr_image::extract::Record::parse(&text);
+        let mut head = vec![0_u8; swr_image::extract::HEAD_BYTES];
+        let read = std::io::Read::read(&mut std::fs::File::open(&product).unwrap(), &mut head)
+            .unwrap();
+        head.truncate(read);
+        let entry = swr_image::extract::extract(
+            &reference,
+            parsed.as_ref(),
+            &head,
+            std::time::SystemTime::now(),
+        );
+        index::upsert_blocking(&database, &entry).unwrap();
+        if entry.media == index::Media::Image {
+            rows.push(IndexedImage {
+                record: text
+                    .lines()
+                    .filter_map(|l| l.split_once('='))
+                    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                    .collect(),
+                indexed: entry.satellite.clone(),
+                reception: reference.satellite.clone(),
+            });
+        }
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let facets = runtime
+        .block_on(index::facets(&database, &IndexQuery::default()))
+        .unwrap();
+    let facet: Vec<(String, u64)> = facets
+        .satellite
+        .values
+        .iter()
+        .map(|v| (v.value.clone(), v.count))
+        .collect();
+    let mut by_filter = BTreeMap::new();
+    for (value, _) in &facet {
+        let query = IndexQuery {
+            satellite: vec![value.clone()],
+            media: Some(index::Media::Image),
+            limit: 200,
+            ..IndexQuery::default()
+        };
+        let page = runtime.block_on(index::list(&database, &query)).unwrap();
+        by_filter.insert(value.clone(), page.items.len());
+    }
+    let _ = database.shutdown(Duration::from_secs(5));
+    let _ = threads.shutdown(Duration::from_secs(5));
+    IndexedImages {
+        rows,
+        facet,
+        by_filter,
+    }
+}
+
+fn print_images(images: &IndexedImages) {
+    println!(
+        "| VC | product_id | type | region | channel | status | image time | indexed satellite | reception |"
+    );
+    println!("|---|---|---|---|---|---|---|---|---|");
+    let mut lines: Vec<String> = images
+        .rows
+        .iter()
+        .map(|i| {
+            let get = |k: &str| i.record.get(k).map_or("-", String::as_str);
+            format!(
+                "| {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+                get("source.channel"),
+                get("noaa.product_id"),
+                get("type"),
+                get("image.region"),
+                get("image.channel"),
+                get("status"),
+                get("image.time_utc"),
+                i.indexed.as_deref().unwrap_or("-"),
+                i.reception.as_deref().unwrap_or("-"),
+            )
+        })
+        .collect();
+    lines.sort();
+    for line in lines {
+        println!("{line}");
+    }
+    println!("satellite facet of the gallery: {:?}", images.facet);
+    println!("images each satellite filter lists: {:?}", images.by_filter);
+}
+
+/// Task 243, on the real broadcast: the 40-minute capture of a GOES-19 station holds one GOES-18
+/// full disk (virtual channel 17, NOAA `product_id` 18). Stored by a GOES-19 reception and indexed,
+/// it is listed under GOES-18 (it was listed under GOES-19 before the fix: the index took the
+/// satellite of the reception before the satellite of the image), and the images of GOES-19 stay
+/// under GOES-19.
+#[test]
+#[ignore = "external-data: goes19-hrit-vcdu-long"]
+fn ext_relayed_images_of_the_long_capture_are_listed_under_their_own_satellite() {
+    let raw = std::fs::read(external_input("goes19-hrit-vcdu-long", "vcdu-capture.raw")).unwrap();
+    let images = index_stored_images(&raw);
+    print_images(&images);
+    let relayed: Vec<&IndexedImage> = images
+        .rows
+        .iter()
+        .filter(|i| i.record.get("noaa.product_id").map(String::as_str) == Some("18"))
+        .collect();
+    assert!(!relayed.is_empty(), "no GOES-18 image in the capture");
+    for image in &relayed {
+        assert_eq!(image.record["image.satellite"], "GOES-18");
+        assert_eq!(image.record["source.channel"], "17", "GOES-18 images arrive on virtual channel 17");
+        assert_eq!(image.record["status"], "complete", "the capture holds the 16 segments");
+        assert_eq!(image.indexed.as_deref(), Some("goes-18"));
+        assert_eq!(image.reception.as_deref(), Some(SATELLITE), "the reception is the GOES-19 one");
+    }
+    assert_eq!(images.by_filter["goes-18"], relayed.len());
+    assert!(images.by_filter["goes-19"] > 0);
+    assert_eq!(
+        images.by_filter.values().sum::<usize>(),
+        images.rows.len(),
+        "every image is under one satellite: {:?}",
+        images.by_filter
     );
 }

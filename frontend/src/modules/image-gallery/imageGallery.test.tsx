@@ -134,6 +134,8 @@ describe('the product guards', () => {
     expect(isProductList({ ...list, total: 'many' })).toBe(false);
     expect(isProductList({ ...list, items: [{ ...item(1), status: 'done' }] })).toBe(false);
     expect(isProductList({ ...list, items: [{ ...item(1), widthPx: undefined }] })).toBe(false);
+    expect(isProductList({ ...list, items: [{ ...item(1), relayedVia: 'goes-19' }] })).toBe(true);
+    expect(isProductList({ ...list, items: [{ ...item(1), relayedVia: 19 }] })).toBe(false);
     expect(isProductsChanged({ event: 'indexed', id: 'a'.repeat(32) })).toBe(true);
     expect(isProductsChanged({ event: 'reindexed', id: null })).toBe(true);
     expect(isProductsChanged({ event: 'other', id: null })).toBe(false);
@@ -185,6 +187,20 @@ describe('the Image Gallery', () => {
     expect(screen.getByText('5 images')).toBeInTheDocument();
     // One page: no pager.
     expect(screen.queryByRole('navigation', { name: 'Pagination' })).not.toBeInTheDocument();
+  });
+
+  it('names the satellite of an image relayed through another reception, and only for those (task 243)', async () => {
+    const h = harness(2);
+    h.load.mockResolvedValue({
+      ...listOf(2, 0, 24),
+      items: [item(2, { satellite: 'goes-18', relayedVia: 'goes-19' }), item(1)],
+    });
+    await open(h);
+    const cards = within(screen.getByRole('list', { name: 'Received images' })).getAllByRole('listitem');
+    const relayed = within(cards[0] as HTMLElement);
+    expect(relayed.getByText(/goes-18/, { selector: '.thumb-title' })).toHaveTextContent('goes-18 · Channel C02');
+    expect(relayed.getByText('Relayed via goes-19')).toBeInTheDocument();
+    expect(within(cards[1] as HTMLElement).queryByText(/Relayed via/)).toBeNull();
   });
 
   it('marks an incomplete image and one whose time is the time of reception', async () => {

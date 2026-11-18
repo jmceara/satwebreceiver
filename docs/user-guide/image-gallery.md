@@ -13,6 +13,11 @@ gallery is an example, and with no images it says so.
 - **Reception status**: *Complete* (every part was received), *Incomplete* (part of the image is missing or
   was filled), *In progress* or *Status unknown*. The status is always written, not only colored.
 - **Unknown values** are shown as *unknown*; the gallery never guesses a satellite or a channel.
+- **The satellite is the one the image is of**, not the one your antenna points at. The GOES-19 broadcast also
+  relays GOES-18 images: they are listed under **goes-18**, the satellite filter offers it next to *goes-19*, and
+  their card says **Relayed via goes-19**. A card with no such line is an image of the satellite you receive. Which
+  satellites' images a station receives, and what is not handled (the Himawari relay is *Not Implemented*):
+  [GOES HRIT reception](goes-hrit-reception.md#which-satellites-images-a-goes-19-station-receives).
 - **A preview that is not ready.** A preview is made by the station a moment after the image arrives (or the
   first time it is asked for). While it is made the card waits and asks again a few times; if the image cannot
   be previewed (for example it is damaged, or is not a grayscale image) the card keeps a neutral placeholder
@@ -70,7 +75,9 @@ under your pointer: choose **Show newest** to load it again. The notice is shown
 ## Opening an image
 
 Choosing a card opens the [Image Viewer](image-viewer.md) with that image. **Previous** and **next** image there follow
-the gallery as you filtered, sorted and grouped it, and *Back to the gallery* returns to the same view.
+the gallery as you filtered, sorted and grouped it, and *Back to the gallery* returns to the same view. For an image
+relayed through another satellite's broadcast the viewer's product information has a line **Received through** (for
+example *goes-19*, with the sentence that the image is of *goes-18*).
 
 ## Comparing images
 
@@ -95,4 +102,6 @@ their size until they are made again.
 
 The list comes from an index of the stored products. If images were copied into the products folder by hand,
 or the database was lost, the index can be rebuilt from the files: `POST /api/v1/products/reindex` starts it
-and `GET /api/v1/products/reindex` shows its progress. It only reads files; it never deletes or changes one.
+and `GET /api/v1/products/reindex` shows its progress. It only reads files; it never deletes or changes one. It also corrects
+the satellite of images indexed before relayed images were listed under their own satellite (a GOES-18 image
+received through GOES-19 was listed as GOES-19).
