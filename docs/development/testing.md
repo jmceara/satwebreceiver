@@ -136,6 +136,22 @@ PlutoSDR. These tests are marked separately (see the table above) and never bloc
 Physical compatibility is declared only after the corresponding level 2 test, with a record of
 equipment, platform, date and result in `docs/hardware/`.
 
+### Test devices
+
+The owner keeps two Raspberry Pi boards for development and level 2 runs, reached by SSH with a key
+(host aliases in the developer's SSH configuration):
+
+| Host | Board | State |
+|---|---|---|
+| `pi-station` | Raspberry Pi 4 | Holds a copy of the project and the reference captures |
+| `pi-station-2` | Raspberry Pi 3 | Nothing installed; an RTL-SDR dongle is plugged in |
+
+**Availability:** the boards are powered on only when the owner uses them, so they may be off. A
+session checks with `ssh <host> true` first; if the host does not answer, it records the Linux ARM64
+run as not executed and continues, never as a failure and never as compatibility declared without the test.
+A session keeps remote work short (it costs tokens) and stops every process it starts on a board.
+
+
 ## Reference data
 
 - IQ recordings make it possible to reproduce a reception for development, debugging, algorithm

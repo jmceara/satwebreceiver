@@ -18,6 +18,7 @@ mod matching;
 mod recipe;
 mod role;
 
+pub(crate) use align::{compatible, resample};
 pub use engine::{ComposeError, Inputs, Stage, compose, compose_with};
 pub use examples::{EXAMPLE_NOTICE, Example, examples};
 pub use matching::{

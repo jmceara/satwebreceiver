@@ -34,6 +34,17 @@ The React components, tests and the theme function are original to this project,
 | SoapySDR (`pothosware/SoapySDR`), optional | Repository license (verified in task 001, not re-read) | BSL-1.0 | Dynamic | None for binaries; device modules have their own licenses, checked when one is supported |
 | SQLite (bundled by `rusqlite`) | Recorded in task 003, not re-read | Public domain | Static | None |
 
+## False colour tables (task 105)
+
+Binary data of `crates/swr-image-proc/data/` made by `tools/generate_false_colour.py` (alpha dropped, nothing else changed;
+the SHA-256 of every source PNG is printed by the script). Credit in `false_colour::Entry` and `THIRD-PARTY-NOTICES.md`.
+
+| Data | Source | Author | License found | Status |
+|---|---|---|---|---|
+| `table_wxstar.rgb`, `curve_wxstar.bin` | Goestools `share/wxstar` (`wxstar_goes16_lut.png`, `wxstar_goes16_ch02_curve.png`) | Harry Dove-Robinson | No license file in `hdoverobinson/wx-star_false-color`; shipped by Goestools and SatDump | Owner exception of 2026-11-18, with credit |
+| `table_wxstar_sat20.rgb` | `wx-star.com_GOES-R_ABI_False-Color-LUT_sat20.png` of the same repository | Harry Dove-Robinson | As above | As above |
+| `table_usradioguy.rgb`, `curve_usradioguy.bin` | SatDump `resources/lut/goes/abi/usradioguycustomlut.png`; `usradioguy_goes16_ch02_curve.png` from usradioguy.com | Carl Reinemann | No license statement | Owner exception of 2026-11-18, with credit |
+
 ## Image enhancement tables (task 103)
 
 The built-in lookup tables, colour maps and gradients of `swr-image-proc` ([../modules/swr-image-proc.md](../modules/swr-image-proc.md#tables-task-103)).

@@ -248,6 +248,20 @@ the merge. The Image Manager stores the result as a derived version ([swr-image.
 2712 x 2712 source at 10 bits, an inversion on red, a gamma in `finish` and the enlargement of the small source took 0.58 s.
 The peak memory, the full storing path and the time of three real-size channels through the Image Manager are measured in [swr-image.md](swr-image.md#rgb-composition). Not measured: Linux, Raspberry Pi 3, 4 and 5.
 
+## False colour lookup (task 105, engine only)
+
+`false_colour` (`src/false_colour.rs`): the two-input counterpart of the colour map, as Goestools' `generateFalseColor` (read on
+2026-11-18 in `handler_goesr.cc` and `image.cc`): `lookup(rows, columns, curve, table, cancelled)` takes channel 02 as the
+**rows** and channel 13 as the **columns** (config order `channels = ["ch02", "ch13"]`: the first channel indexes the row of the
+256 x 256 table), both as 8 bits (display mapping), the smaller enlarged by the `compose` alignment (Goestools uses `OpenCV` resize:
+a count of difference is possible), the white fill at both ends of every row made black (`fillSides`), the curve applied to the
+rows (`remap.ch02`), then `table[row][column]`. No special night handling: channel 02 is dark there. `Table2d` and `Curve` are
+validated (196 608 and 256 octets); `entries()` lists the built-in tables `wxstar`, `wxstar-sat20` and `usradioguy`, `curve(id)`
+the curves `wxstar` and `usradioguy`, each with its `Credit` ([third-party.md](../compliance/third-party.md#false-colour-tables-task-105)).
+The result is a visual enhancement, not a calibrated measurement. **Not yet done (task 105 is open):** the import of other
+2-D tables, the recipes (FC, Day Cloud Convection, Nighttime Microphysics, Day Rocket Plume, Split Window Difference, 789,
+7-13-15), their storage through the Image Manager, the API, the screen, the translations and the user guide.
+
 ## Registry
 
 `Registry::standard()` lists the operations of the build in the order the interface shows them: `invert`, `crop`, `rotate`,

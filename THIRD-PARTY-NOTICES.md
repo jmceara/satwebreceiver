@@ -36,6 +36,20 @@ the preset in the interface. Details, licenses and status:
 - **matplotlib colour maps** (Nathaniel J. Smith, Stefan van der Walt, Eric Firing, CC0-1.0,
   <https://github.com/matplotlib/matplotlib>): viridis, magma, inferno and plasma.
 
+### False colour tables (task 105)
+
+The two-dimensional false colour tables and channel 02 curves (`crates/swr-image-proc/data/`, used by
+`crates/swr-image-proc/src/false_colour.rs`) are data copied unchanged from the sources below and credited in their metadata.
+Details: [docs/compliance/third-party.md](docs/compliance/third-party.md#false-colour-tables-task-105).
+
+- **wx-star.com false colour** (Harry Dove-Robinson, <https://github.com/hdoverobinson/wx-star_false-color>): the 256 x 256
+  table, its 20 % saturation variant and the channel 02 contrast curve, as shipped with Goestools and SatDump. The repository
+  has no license file; used with credit by decision of the project owner.
+- **usradioguy.com** (Carl Reinemann, <https://usradioguy.com/custom-color-lookup-table/>): custom table version 2.8 and the
+  improved channel 02 curve (2022-06). The source states no license; used with credit by decision of the project owner.
+- **Goestools** (Pieter Noordhuis, BSD-2-Clause): the lookup semantics (`Image::generateFalseColor`, `remap`, `fillSides`) were
+  read to reproduce the behaviour; no code was copied.
+
 ### JPEG encoder (`jpeg-encoder`)
 
 The image previews and zoom tiles are encoded with the `jpeg-encoder` crate, (MIT OR Apache-2.0) AND IJG. This software
