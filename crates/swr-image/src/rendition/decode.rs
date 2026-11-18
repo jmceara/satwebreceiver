@@ -36,16 +36,58 @@ impl From<ThumbnailError> for RenditionError {
 ///
 /// [`RenditionError`]: the file is not a PNG this reads, is damaged, or is over the bounds.
 pub fn decode(file: Vec<u8>) -> Result<Image, RenditionError> {
+    let (width, height, _, pixels) = decode_with(file, to_eight_bits)?;
+    Ok(Image {
+        width,
+        height,
+        pixels,
+    })
+}
+
+/// An original at the bit depth it was transmitted with (task 096): the samples, row by row, and
+/// their significant bits (`sBIT`, else the depth of the PNG; 8 for a file the compaction stored
+/// again as WebP, whose pixels are display values).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Samples {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// Significant bits of a sample (1 to 16).
+    pub bits: u8,
+    /// `width * height` samples.
+    pub samples: Vec<u16>,
+}
+
+/// Decodes the original `file` keeping every sample as transmitted, for the enhancement chain.
+///
+/// # Errors
+///
+/// [`RenditionError`]: the file is not a PNG this reads, is damaged, or is over the bounds.
+pub fn decode_samples(file: Vec<u8>) -> Result<Samples, RenditionError> {
+    let (width, height, bits, samples) =
+        decode_with(file, |value, _| u16::try_from(value).unwrap_or(u16::MAX))?;
+    Ok(Samples {
+        width,
+        height,
+        bits,
+        samples,
+    })
+}
+
+/// Reads the image and maps each sample (`value`, its significant `bits`) with `map`; returns the
+/// size, the significant bits and the mapped samples.
+fn decode_with<T>(
+    file: Vec<u8>,
+    map: impl Fn(u32, u8) -> T,
+) -> Result<(u32, u32, u8, Vec<T>), RenditionError> {
     // A product the lossless compaction (task 223) stored again as WebP: its pixels are already the
     // display values.
     if crate::compaction::is_webp(&file) {
         let (width, height, pixels) =
             crate::compaction::decode_display(&file).map_err(|_| RenditionError::Corrupt)?;
-        return Ok(Image {
-            width,
-            height,
-            pixels,
-        });
+        let samples = pixels.into_iter().map(|v| map(u32::from(v), 8)).collect();
+        return Ok((width, height, 8, samples));
     }
     let (head, bits, compressed) = {
         let parts = thumbnail::chunks(&file)?;
@@ -93,16 +135,9 @@ pub fn decode(file: Vec<u8>) -> Result<Image, RenditionError> {
             &before[before.len() - row_bytes..]
         };
         thumbnail::unfilter(*filter, row, previous, bpp)?;
-        pixels
-            .extend((0..width).map(|x| {
-                to_eight_bits(thumbnail::sample(row, x, head.depth, head.channels), bits)
-            }));
+        pixels.extend((0..width).map(|x| map(thumbnail::sample(row, x, head.depth, head.channels), bits)));
     }
-    Ok(Image {
-        width: head.width,
-        height: head.height,
-        pixels,
-    })
+    Ok((head.width, head.height, bits, pixels))
 }
 
 #[cfg(test)]
@@ -130,6 +165,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_samples_keep_the_depth_the_original_was_transmitted_with() {
+        // 10 bits in a 16-bit PNG with an sBIT chunk: the counts are not reduced to 8 bits.
+        let mut png = encode_test_png(5, 3, 16, 0, 0, |x, y| u32::try_from(x * 200 + y).unwrap(), |_| 0);
+        let table = crate::thumbnail::crc32_table();
+        let mut sbit = Vec::new();
+        sbit.extend_from_slice(&1_u32.to_be_bytes());
+        sbit.extend_from_slice(b"sBIT");
+        sbit.push(10);
+        sbit.extend_from_slice(&crate::thumbnail::crc32(&table, &[b"sBIT", &[10]]).to_be_bytes());
+        png.splice(33..33, sbit);
+        let samples = decode_samples(png).unwrap();
+        assert_eq!((samples.width, samples.height, samples.bits), (5, 3, 10));
+        assert_eq!(samples.samples[0], 0);
+        assert_eq!(samples.samples[4], 800);
+        assert_eq!(samples.samples[14], 802);
+        // 8 bits are the counts themselves.
+        let eight = encode_test_png(3, 2, 8, 0, 0, |x, y| u32::try_from(x * 40 + y).unwrap(), |_| 1);
+        let eight = decode_samples(eight).unwrap();
+        assert_eq!((eight.bits, eight.samples), (8, vec![0, 40, 80, 1, 41, 81]));
     }
 
     #[test]

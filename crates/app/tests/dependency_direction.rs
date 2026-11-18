@@ -25,7 +25,11 @@ const ALLOWED: &[(&str, &[&str])] = &[
         "swr-plugin-goes-hrit",
         &["swr-core", "swr-dsp", "swr-decoder", "swr-plugin"],
     ),
-    ("swr-image", &["swr-core", "swr-storage", "swr-config"]),
+    ("swr-image-proc", &["swr-core"]),
+    (
+        "swr-image",
+        &["swr-core", "swr-storage", "swr-config", "swr-image-proc"],
+    ),
     ("swr-auth", &["swr-core", "swr-config", "swr-storage"]),
     (
         "swr-api",
@@ -34,6 +38,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "swr-config",
             "swr-storage",
             "swr-image",
+            "swr-image-proc",
             "swr-logging",
             "swr-monitor",
             "swr-satellite",

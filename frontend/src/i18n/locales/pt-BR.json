@@ -139,6 +139,15 @@
       "retention_busy": "Uma execução da retenção já está em andamento.",
       "retention_stopped": "A retenção está parada.",
       "retention_invalid_request": "Um parâmetro da solicitação não é válido."
+    },
+    "image": {
+      "invalid_chain": "A cadeia de operações não é válida. Confira os passos marcados.",
+      "enhancement_busy": "O servidor está ocupado com outros aprimoramentos. Tente de novo em instantes.",
+      "enhancement_unavailable": "Esta imagem não pode ser aprimorada.",
+      "enhancement_failed": "Não foi possível guardar a versão aprimorada. Tente de novo.",
+      "too_many_versions": "Esta imagem já tem o máximo de versões derivadas que podem ser listadas.",
+      "not_an_image": "Este produto não é uma imagem.",
+      "version_not_found": "Esta imagem não tem essa versão."
     }
   },
   "pages": {
@@ -274,6 +283,10 @@
       "count": "{count} imagens",
       "unknown": "Desconhecido",
       "more": "Existem mais grupos do que os listados; os cabeçalhos mostrados são os desta página."
+    },
+    "enhancedBadge": "Versão aprimorada",
+    "productTypes": {
+      "enhanced": "Aprimorada"
     }
   },
   "viewer": {
@@ -476,6 +489,14 @@
       "evicted": "A recepção desta imagem terminou para dar lugar a outra imagem.",
       "end-of-stream": "A recepção desta imagem terminou quando o fluxo terminou.",
       "unknown": "O motivo não é conhecido."
+    },
+    "derived": {
+      "title": "Versão aprimorada",
+      "of": "Versão aprimorada de {original}.",
+      "text": "Foi feita a partir da imagem recebida por uma cadeia de operações, listada nos seus metadados. A original não foi alterada.",
+      "incomplete": "A original foi recebida incompleta, então esta versão também é. As áreas não recebidas não são marcadas nela.",
+      "theOriginal": "a imagem recebida",
+      "openOriginal": "Abrir a original no visualizador"
     }
   },
   "export": {
@@ -1707,7 +1728,9 @@
       "transmissions": "Transmitido por",
       "source": "Fonte",
       "verified": "Verificado em"
-    }
+    },
+    "enhancedTitle": "Versões aprimoradas",
+    "enhancedNote": "Feitas a partir de imagens recebidas pelo Image Enhancement; não são um tipo de produto que a estação recebe."
   },
   "latestImages": {
     "intro": "A imagem mais recente de cada produto que a estação recebe de um satélite, atualizada à medida que as imagens chegam. Um produto é marcado como atrasado quando sua imagem mais recente é mais antiga que o dobro do seu tempo nominal de repetição.",
@@ -2159,5 +2182,172 @@
       "emptyText": "Nenhuma outra imagem corresponde. Desligue o filtro para ver todas as imagens."
     },
     "detailsOf": "Detalhes da imagem {label}"
+  },
+  "imageEnhancement": {
+    "intro": "Monte uma cadeia de operações, veja a imagem que ela produz ao lado da original e guarde-a como uma nova versão. A original nunca é alterada.",
+    "untouched": "A imagem original nunca é modificada. Cada aprimoramento é guardado como uma versão derivada separada, com a cadeia de operações registrada.",
+    "enhance": "Aprimorar",
+    "backToViewer": "Voltar ao visualizador",
+    "backToGallery": "Voltar à galeria",
+    "productLabel": "Imagem em aprimoramento",
+    "noProductTitle": "Nenhuma imagem escolhida",
+    "noProductText": "Abra uma imagem no visualizador e escolha Aprimorar, ou escolha uma na galeria.",
+    "notFoundTitle": "Imagem não encontrada",
+    "notFoundText": "Não há imagem guardada com este identificador. Ela pode ter sido removida, ou o endereço não é válido.",
+    "notAnImageTitle": "Este produto não é uma imagem",
+    "notAnImageText": "Só imagens podem ser aprimoradas.",
+    "notImplementedTitle": "O aprimoramento de imagens não está disponível",
+    "notImplementedText": "Esta versão do servidor não oferece o aprimoramento de imagens.",
+    "slider": "{name}, controle deslizante",
+    "resetToOriginal": "Voltar à original",
+    "values": {
+      "yes": "sim",
+      "no": "não"
+    },
+    "problem": {
+      "range": "Use um valor de {min} a {max}.",
+      "type": "Este valor não é válido.",
+      "choice": "Escolha um dos valores oferecidos.",
+      "notANumber": "Digite um número."
+    },
+    "serverProblems": {
+      "unknownParameter": "Esta operação não tem esse parâmetro.",
+      "wrongType": "O valor não é do tipo que este parâmetro aceita.",
+      "outOfRange": "O valor está fora do que este parâmetro aceita.",
+      "unknownOperation": "O servidor não conhece esta operação.",
+      "unknownVersion": "O servidor não tem esta versão da operação.",
+      "noImage": "Este passo não deixaria nenhuma imagem.",
+      "emptyChain": "A cadeia não tem nenhum passo.",
+      "blackBelowWhite": "O ponto preto deve ficar abaixo do ponto branco.",
+      "pointsTooClose": "Os pontos preto e branco estão a menos de um nível de distância nesta profundidade de bits.",
+      "marginsLeaveImage": "As margens de cada lado devem deixar parte da imagem."
+    },
+    "chain": {
+      "title": "Cadeia de operações",
+      "subtitle": "Aplicadas em ordem, a partir da primeira. {used} de {max} passos.",
+      "operation": "Operação",
+      "add": "Adicionar passo",
+      "full": "A cadeia tem o máximo de passos que pode ter ({max}).",
+      "emptyTitle": "Nenhum passo ainda",
+      "emptyText": "Sem nenhum passo o resultado é a original. Adicione uma operação para ver o efeito.",
+      "noParameters": "Esta operação não tem parâmetros.",
+      "moveUp": "Mover {name} para cima",
+      "moveDown": "Mover {name} para baixo",
+      "resetStep": "Restaurar os valores padrão de {name}",
+      "remove": "Remover {name}"
+    },
+    "view": {
+      "label": "O que mostrar",
+      "enhanced": "Aprimorada",
+      "original": "Original",
+      "side": "Lado a lado"
+    },
+    "preview": {
+      "title": "Imagem",
+      "subtitle": "A prévia é uma imagem reduzida de 8 bits feita no servidor; a versão guardada mantém a profundidade de bits com que a imagem foi transmitida.",
+      "working": "Gerando a prévia…",
+      "busyTitle": "O servidor está ocupado",
+      "busyText": "A fila de aprimoramento está cheia. A prévia será pedida de novo em {seconds} s.",
+      "paused": "Um valor ainda não é válido, então a prévia não é atualizada. Corrija os valores marcados.",
+      "invalidChain": "O servidor não aceitou a cadeia. Veja os passos marcados.",
+      "original": "Original",
+      "enhanced": "Aprimorada",
+      "originalNoChain": "Original (nenhum passo na cadeia)",
+      "originalError": "Não foi possível carregar a imagem original.",
+      "emptyChain": "A cadeia não tem nenhum passo: esta é a original.",
+      "size": "Prévia de {width} × {height} px de uma imagem de {sourceWidth} × {sourceHeight} px.",
+      "reduced": "A prévia é reduzida; a versão guardada tem o tamanho completo.",
+      "depth": "Profundidade de bits da imagem: {bits} bits. A prévia mostra 8 bits; a versão guardada mantém {bits}.",
+      "untouched": "A original só é lida, nunca gravada."
+    },
+    "save": {
+      "action": "Guardar como nova versão",
+      "help": "A cadeia roda sobre a original completa na profundidade de bits transmitida e o resultado é guardado como versão derivada.",
+      "reasonEmpty": "Adicione ao menos um passo para guardar uma versão.",
+      "reasonInvalid": "Corrija os valores marcados para guardar.",
+      "reasonSaving": "Guardando…",
+      "createdTitle": "Versão guardada",
+      "createdText": "Uma nova versão derivada foi guardada. A original não foi alterada.",
+      "existedTitle": "Já guardada",
+      "existedText": "Esta cadeia já tinha sido guardada para esta imagem; nada foi gravado de novo.",
+      "invalidChain": "O servidor não aceitou a cadeia. Veja os passos marcados.",
+      "fileName": "Nome do arquivo",
+      "dimensions": "Tamanho",
+      "bitDepth": "Profundidade de bits",
+      "size": "Tamanho do arquivo",
+      "checksum": "Soma de verificação ({algorithm})",
+      "unknown": "desconhecido"
+    },
+    "versions": {
+      "title": "Versões guardadas",
+      "subtitle": "As versões derivadas desta imagem feitas por aprimoramento, cada uma com a cadeia que a produziu.",
+      "emptyTitle": "Nenhuma versão guardada",
+      "emptyText": "As versões que você guardar aparecem aqui. A original continua como foi recebida.",
+      "missing": "Arquivo ausente",
+      "new": "Nova",
+      "bits": "{bits} bits",
+      "checksum": "{algorithm}",
+      "noChain": "A cadeia desta versão não está registrada.",
+      "showPicture": "Mostrar imagem",
+      "hidePicture": "Ocultar imagem",
+      "download": "Baixar",
+      "load": "Carregar cadeia no editor",
+      "pictureAlt": "Imagem da versão guardada {name}",
+      "skipped_one": "{count} passo dessa cadeia usa uma operação que este servidor não conhece e foi deixado de fora.",
+      "skipped_other": "{count} passos dessa cadeia usam operações que este servidor não conhece e foram deixados de fora.",
+      "openViewer": "Abrir no visualizador",
+      "listedInGallery": "As versões guardadas aparecem na Galeria de imagens com o tipo de produto Aprimorada.",
+      "openGallery": "Ver na galeria"
+    },
+    "operations": {
+      "invert": {
+        "name": "Inverter",
+        "description": "Troca claro e escuro: cada valor vira o seu complemento na profundidade de bits da imagem."
+      },
+      "crop": {
+        "name": "Recortar",
+        "description": "Remove uma margem de cada lado, como porcentagem da imagem.",
+        "parameters": {
+          "left": "Margem esquerda",
+          "top": "Margem superior",
+          "right": "Margem direita",
+          "bottom": "Margem inferior"
+        }
+      },
+      "rotate": {
+        "name": "Girar",
+        "description": "Gira a imagem no sentido horário em passos de 90°.",
+        "parameters": {
+          "angle": "Ângulo"
+        }
+      },
+      "flip": {
+        "name": "Espelhar",
+        "description": "Espelha a imagem.",
+        "parameters": {
+          "axis": "Eixo"
+        },
+        "choices": {
+          "axis": {
+            "horizontal": "Da esquerda para a direita",
+            "vertical": "De cima para baixo",
+            "both": "Ambos"
+          }
+        }
+      },
+      "levels": {
+        "name": "Níveis",
+        "description": "Estica os valores entre um ponto preto e um ponto branco, na profundidade de bits transmitida.",
+        "parameters": {
+          "blackPoint": "Ponto preto",
+          "whitePoint": "Ponto branco"
+        }
+      }
+    },
+    "derivedProduct": {
+      "title": "Esta imagem já é uma versão aprimorada",
+      "text": "Aprimorá-la gera uma nova versão derivada desta imagem, não da original recebida.",
+      "openOriginal": "Abrir a original recebida no visualizador"
+    }
   }
 }

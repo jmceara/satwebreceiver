@@ -385,6 +385,10 @@ struct ProductBody {
     /// image of the satellite the station points at and when the reception satellite is unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     relayed_via: Option<String>,
+    /// The identifier of the original, for a derived version (an enhanced version made by task 096
+    /// is listed beside its original); absent for a received product.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    derived_from: Option<String>,
     size_bytes: u64,
     indexed_at: String,
     /// What was received of a product that is not complete (task 094); absent for the others.
@@ -454,6 +458,7 @@ impl From<&IndexedProduct> for ProductBody {
             bit_depth: e.bit_depth,
             reception: e.reception.clone(),
             relayed_via: relayed_via(e.satellite.as_deref(), product.reception_satellite.as_deref()),
+            derived_from: product.parent_id.clone(),
             size_bytes: product.size,
             indexed_at: format_time(e.indexed_at),
             completeness: None,

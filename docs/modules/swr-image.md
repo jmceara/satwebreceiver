@@ -10,7 +10,7 @@ the index is rebuilt from them (ADR-006).
 
 ## Layer and allowed dependencies
 
-Layer 3. May depend on: `swr-core`, `swr-storage` (and `swr-config` in tests only, to open a store
+Layer 3. May depend on: `swr-core`, `swr-storage`, `swr-image-proc` (the enhancement operations, task 096; [swr-image-proc.md](swr-image-proc.md)) (and `swr-config` in tests only, to open a store
 with the default `database` section). External crates: `miniz_oxide` (the zlib stream of PNG), `jpeg-encoder` (the
 JPEG of the renditions), `serde` (the catalog types, task 218) and `serde_json` (the tile manifest and the catalog), all recorded in
 [dependencies.md](../development/dependencies.md). Enforced by `crates/app/tests/dependency_direction.rs`. The
@@ -24,7 +24,7 @@ The product index (`product_index`).
 ## Current state
 
 `Available` (task 088): the index, its extraction, indexing on arrival, removal handling, re-indexing and
-the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); the source headers and the history of a product are task 093 ([Metadata and history](#metadata-and-history)); the coverage, the partial renditions and the status flow of incomplete images are task 094 ([Incomplete images](#incomplete-images)); the download of the original and of its derived versions is task 095 ([Export](#export)); the lossless re-encoding of an original that the retention asks for is task 223 ([Lossless compaction](#lossless-compaction)); filters, sorting and grouping are task 092 ([Query contract](#query-contract)); the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
+the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); the source headers and the history of a product are task 093 ([Metadata and history](#metadata-and-history)); the coverage, the partial renditions and the status flow of incomplete images are task 094 ([Incomplete images](#incomplete-images)); the download of the original and of its derived versions is task 095 ([Export](#export)); the lossless re-encoding of an original that the retention asks for is task 223 ([Lossless compaction](#lossless-compaction)); filters, sorting and grouping are task 092 ([Query contract](#query-contract)); the enhancement of an original into derived versions is task 096 ([Enhancement](#enhancement)); the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
 re-indexing runs, `Available` when idle, `Warning` (`image.indexing_failing`) while the last product failed
 to index, `Error` (`image.database_unavailable`) while the database does not serve, `Stopped` after shutdown.
 
@@ -37,7 +37,7 @@ Table `product_index` (migration 3, `0003_product_index.sql`), one row per store
 |---|---|
 | `id` | The identifier of the file reference (32 hexadecimal characters); the identifier the API uses |
 | `satellite`, `channel`, `region`, `format` | Nullable: `NULL` is **unknown**, never a guess. `satellite` is the satellite **the image is of** (task 243, [Extraction](#extraction)), which is not always the satellite of the reception that stored it: the reception's is `stored_files.satellite` |
-| `product_type` | The product type of the reference |
+| `product_type` | The product type of the reference (`enhanced` for a derived version made by task 096) |
 | `reception_status` | `complete`, `incomplete`, `in_progress`, `unknown`; open text, so a later protocol adds values without a schema break |
 | `media` | `image` (the gallery shows it as a picture) or `other` |
 | `product_time`, `time_from_reception` | UTC microseconds; the reception time with the flag set when the product carries no time |
@@ -316,6 +316,75 @@ version never carries the name of the original. The media type is fixed per form
 **Errors.** `ExportError::{NoSuchVersion, Missing, Unreadable}`; the resources answer `image.version_not_found`, `image.file_missing` and
 `image.file_unreadable`, and `image.too_many_downloads` / `image.range_not_satisfiable` for the limits.
 
+## Enhancement
+
+Task 096, `src/enhance/`; the operations are [swr-image-proc.md](swr-image-proc.md); the storage of the derived file is
+[swr-storage.md](swr-storage.md#derived-versions); resources in [swr-api.md](swr-api.md#endpoint-reference); the operator view is
+[image-enhancement.md](../user-guide/image-enhancement.md). The Image Manager reads an original, runs a chain on it and either answers
+a **preview** or stores a **derived version**. The original is only read: its bytes, its record and its checksum are the same afterwards
+(tested), and a derived version is a new file with a new reference.
+
+**Worker.** One low-priority thread (`swr-image-enhance`, `LowPriority`) behind a bounded queue of `QUEUE_CAPACITY` (8) jobs. A request
+that finds the queue full is refused at once with `EnhanceError::Busy` (the API answers `429 image.enhancement_busy` with `Retry-After`);
+a request that is not answered within 60 s (preview) or 10 minutes (store) is dropped if it has not begun (`TimedOut`); a stopped index
+answers `Stopped`. Processing never runs on a reception thread or on a runtime worker, and under load it yields to them because of its
+priority. One image is worked on at a time: the memory is one decoded original and one result, two octets per pixel each (118 MiB for a
+5424 x 5424 full disk; **measured** peak working set of the process 141.5 MiB, below). The decoder keeps the samples as transmitted
+(`rendition::decode::decode_samples`: 1 to 16 bits, `sBIT` honoured; a WebP the compaction stored again is read as 8 bits because its pixels are display
+values); a colour, palette or interlaced PNG, a damaged file or one over the bounds is `Unavailable` with a stable reason, never a wrong picture.
+
+**Preview** (`ImageIndex::enhance_preview(product, chain, max_side)`, `max_side` 64 to 2048). The original is decoded and **reduced** to
+`max_side` by an area average; the chain runs on the reduced image (so the cost is that of a small image) and the result is mapped to 8 bits
+(the display mapping of the renditions) and encoded as a PNG. The reduced original of the last preview is kept in memory for `KEEP` (120 s), so
+moving a slider does not decode the original again; another product, another size or another checksum replaces it. The geometry of the
+operations is in fractions of the image, so the picture shows the area the stored version will have; an image that fits `max_side` is not
+reduced and its preview is **exactly** the display of the stored version (tested). An empty chain shows the original. A preview is a picture
+for the screen: 8 bits and reduced; the stored version keeps the transmitted bit depth and size, and the interface says so.
+
+**Stored version** (`ImageIndex::enhance_save(product, chain)`). The chain runs on the **full** original at its transmitted bit depth
+(`swr_image_proc::Chain::apply`); the result is written as a grayscale PNG (`enhance/png.rs`): 8-bit samples up to 8 significant bits, 16-bit
+above, an `sBIT` chunk when the significant bits are fewer than the container has (so the renditions, the pixel readout and any viewer scale it
+as the original was), each row filtered with the best of none, sub and up, and a `tEXt` chunk `SWR-Chain` with the chain as JSON (so the file says how it was made
+without the database). It is stored through `swr_storage::derived::store_blocking` in the `derived/` area under
+`<satellite>/<YYYY>/<MM>/<DD>/enhanced/<original stem>_enh-<digest>.png`, where `digest` is the first 8 hexadecimal characters of the SHA-256 of
+`Chain::canonical()`: **the same chain on the same original is the same version and is stored once** (`created` false the second time). The
+reference has `parent_id` = the original, product type `enhanced` (the `kind` clients see), `plugin` `swr-image-proc` and the satellite, time and
+reception of the original. The **metadata** of the version are stored beside the reference (`product_metadata` keyed by the version, no schema change): `enhance.engine`,
+`enhance.parent`, `enhance.parent_checksum`, `enhance.parent_status`, `enhance.chain_digest`, `enhance.created`, `enhance.width`, `enhance.height`,
+`enhance.bit_depth`, `enhance.step_count` and `enhance.step.<n>` (one field per step, JSON `{"id","version","parameters"}` with every parameter). A new version
+adds a `derived_created` entry (`version`, `kind`, `digest`, `operations`) to the **history of the original**. An original has at most
+`MAX_DERIVED` (100) derived versions (`TooManyVersions`). A failure after the file was written (the reference, the metadata) leaves the file, and the same request
+finds it again and finishes the job. `describe_enhancement` rebuilds the chain of a version from its metadata; `enhancement_picture(reference, max_side)`
+makes the 8-bit PNG a browser shows of a stored version (the worker, no cache: the answer carries a validator).
+
+**Errors** (`EnhanceError`): `NotAnImage`, `Unavailable(reason)`, `Chain(ChainError)`, `Busy`, `TimedOut`, `Stopped`, `TooManyVersions`,
+`NotStored(reason)`, `NoSuchVersion`. `EnhanceStatus` (`enhance_status()`): previews made, versions stored, failures, refusals, jobs waiting.
+
+**Measured** (2026-11-18, Windows 11 x86_64, Intel Core i7-7700K, release build, the ignored test `measure_the_enhancement_of_a_real_image` with
+`SWR_ENHANCE_SAMPLE` set to the real GOES-19 full disk of channel 2 of 2026-11-14, 5424 x 5424, 8 bits, 14 927 327 octets of PNG; chain
+levels 15 % to 85 %, crop 5 % of each side, rotate 90, invert): the preview at 1024 takes 0.34 s the first time (decode and reduction) and 0.04 s afterwards,
+at 2048 0.48 s and 0.15 s; the stored version (decode, chain, PNG, write, checksum, reference) takes 1.5 to 1.6 s and gives 4882 x 4882 pixels, 8 bits,
+8 920 618 octets; the peak working set of the whole process (test harness included) was **141.5 MiB**. Not measured: a 10-bit original of that size
+(the decoded samples are the same size; the PNG is larger), a Raspberry Pi, an SD card.
+
+**Listed in the gallery** (owner decision of 2026-11-18). A stored version is also a row of the product index, **with the identifier of the
+version** (`index_version`): the satellite, channel, region, product time, reception and status of the original, `product_type` `enhanced`, format
+`png`, and the size and bit depth of the result. The gallery, the viewer, the thumbnails, the renditions, the metadata (its source headers are the
+`enhance.*` fields), the history (`indexed`, `derived_created` with the parent and the operations), the exports and the download therefore treat it
+like any image product; the filter *type* `enhanced` selects only the versions. `IndexedProduct::parent_id` (the `parent_id` of its reference, no
+schema change) is `None` for a received product and the identifier of the original for a version, and the API says `derivedFrom`. The file is
+downloaded under a name with the label `derived-enhanced`, never `original` (`export::label_of`). A new row publishes `IndexEvent::Indexed`, so the
+gallery updates like it does for a received image. The version has no record file: it has **no calibration** (no value under the cursor; the counts
+changed) and its coverage follows its status (a version of an incomplete image is `incomplete` with the coverage unknown, never invented). The row is
+written when the version is stored and again by the same request when it is found with its row missing (a lost database is repaired by saving the
+chain again); **re-indexing does not walk the `derived/` area** and never removes a version, so a version whose row was lost with the database is not
+listed until its chain is saved again. The retention removes the versions with their original and the index forgets their rows through the same event.
+
+**Limits.** The write does not consult the disk-space guard of the product store: a full disk makes the store of a version fail with `NotStored`
+(nothing is left behind), reception being unaffected. The latest-images overview and the product catalog count the versions under the product type
+`enhanced` (which no plugin catalog describes: it is listed as undescribed); animations and series of a product are by product type, so versions are
+never mixed into the series of the original.
+
 ## Thumbnails
 
 Task 089. `thumbnail::make(png, size)` decodes a non-interlaced grayscale PNG (1, 2, 4, 8 or 16 bits, with or without alpha) and reduces it with a
@@ -504,7 +573,7 @@ satellites and media left out).
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes
 `image.invalid_filter`, `image.invalid_time`, `image.invalid_sort` (also the grouping), `image.invalid_page`, `image.unknown_parameter`,
 `image.repeated_parameter`, `image.malformed_query`), `image.invalid_identifier`, `image.product_not_found`, `image.not_in_listing`,
-`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, the physical-value codes (`image.pixel_out_of_range`, `image.pixel_unavailable`, and the field code `image.invalid_coordinate`), the export codes (`image.version_not_found`, `image.file_missing`, `image.file_unreadable`, `image.too_many_downloads`, `image.range_not_satisfiable`), and the state reasons above (`image.invalid_page` and `image.unknown_parameter` also answer the history page).
+`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, the physical-value codes (`image.pixel_out_of_range`, `image.pixel_unavailable`, and the field code `image.invalid_coordinate`), the export codes (`image.version_not_found`, `image.file_missing`, `image.file_unreadable`, `image.too_many_downloads`, `image.range_not_satisfiable`), the enhancement codes (`image.invalid_chain`, with the fields `chain`, `chain[<step>]`, `chain[<step>].id`, `chain[<step>].version` and `chain[<step>].parameters.<name>`; `image.enhancement_busy`, `image.enhancement_unavailable`, `image.enhancement_failed`, `image.too_many_versions`), and the state reasons above (`image.invalid_page` and `image.unknown_parameter` also answer the history page).
 
 ## Tests
 
@@ -556,3 +625,14 @@ the record, a product without a function or with a broken one has none, the coun
 the image, lines not received, a 16-bit original and a text file refused, the original kept for the next pixel and released after two minutes or by another
 product). Contract tests in `crates/swr-api/tests/products.rs` (see [swr-api.md](swr-api.md#tests)). Verified on Windows x86_64 only; no real Level 2+ product
 (`ACHT`, `TPW`) was available to the parser; the full-disk decoding time was not measured on a Raspberry Pi.
+
+<a id="tests-task-096"></a>
+Task 096: `src/enhance/png.rs` (every depth, 2 to 16 bits, comes back from the readers of the project unchanged; a smooth image compresses; the chain in a `tEXt` chunk the readers skip) and
+`src/tests/enhance.rs` through the real store, database, index and worker: the preview of a chain equals the chain on the pixels and an empty chain shows the original; a
+preview on a reduced image has the geometry of the stored version and announces the reduction; the preview of the whole image equals the display of the stored version; a stored
+version has its parent, kind, name, checksum, pixels equal to the chain applied to the decoded original, the chain in the metadata (one field per step, rebuilt by `describe_enhancement`),
+in the file and a `derived_created` history entry, **and the original and its record are byte for byte unchanged with the same checksum**; the same chain is stored once and another chain is another version;
+a 10-bit original (16-bit PNG with `sBIT`) keeps its 10 bits and values above 255; a text product, an undecodable image, an empty chain and a step that leaves no image are refused; the picture of a stored
+version at full size and reduced; the bounded queue (the first jobs wait and time out, the next is `Busy`, a stopped queue answers `Stopped`, an index shut down answers `Stopped`). The
+products of these tests are small synthetic images written by the real store. The contract tests of the resources are in
+[swr-api.md](swr-api.md#tests). Verified on Windows x86_64 only.

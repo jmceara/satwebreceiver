@@ -12,6 +12,7 @@ members = [
     "crates/swr-device",
     "crates/swr-dsp",
     "crates/swr-image",
+    "crates/swr-image-proc",
     "crates/swr-logging",
     "crates/swr-monitor",
     "crates/swr-pipeline",
@@ -39,6 +40,7 @@ swr-decoder = { path = "crates/swr-decoder" }
 swr-device = { path = "crates/swr-device" }
 swr-dsp = { path = "crates/swr-dsp" }
 swr-image = { path = "crates/swr-image" }
+swr-image-proc = { path = "crates/swr-image-proc" }
 swr-logging = { path = "crates/swr-logging" }
 swr-monitor = { path = "crates/swr-monitor" }
 swr-pipeline = { path = "crates/swr-pipeline" }

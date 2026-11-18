@@ -444,6 +444,29 @@ Spectrum chart and waterfall (delivered, above), signal meter, image viewer with
 pointing indicator. They are designed in the corresponding batches, with tokens only, and recorded
 on this page.
 
+## Image Enhancement components (task 096)
+
+Module `modules/image-enhancement`, route `/image-enhancement`, menu *Images* (icon `Sparkles`); the behaviour is in `navigation.md`, the operator view in
+[image-enhancement.md](../user-guide/image-enhancement.md). All of it is tokens and the shared components (`Button`, `Alert`, `Switch`, `Select` and the state components),
+44 px targets and no horizontal scroll at 360 px (`mobile-layout.spec.ts` covers the route in both themes).
+
+- **`ImageEnhancementPage`**: reads `?product=` and the gallery parameters, loads the product and the operations (`api/enhancement.ts`), holds the chain and the view, and shows
+  the standard states. A product with `derivedFrom` is enhanced like any other and the screen says it is a version, with a link to the original.
+- **`ChainEditor`** and **`ParameterField`**: one card per step (operation select, move up/down, reset, remove) and one field per **descriptor** of the operation:
+  an `integer` with `scale` and `unit` is a slider (and a number input) showing `value / scale` (20.00 %), a `boolean` a `Switch`, a `choice` a `Select`. The names
+  come from i18n (`imageEnhancement.operations.<id>.name|description|parameters.<name>|choices.<param>.<value>`) and fall back to the raw identifier, so a new operation works
+  before it is translated. `chain.ts` is the model: defaults from descriptors, validation that mirrors the server's, the JSON of the chain; `problems.ts` maps the server's
+  `chain[<step>].parameters.<name>` fields to the step and parameter.
+- **`usePreview`** and **`PreviewPanel`**: the preview is a `POST` that answers a PNG, so it uses a small `fetch` wrapper (not the JSON helper) that builds an `ApiClientError` from the
+  problem body; debounce 300 ms, `AbortController` and a request counter so only the last answer is shown, `429 image.enhancement_busy` waits `Retry-After` and asks again. The
+  panel shows Enhanced, Original (`/image?maxSide=`) or Side by side, and says the picture is reduced and 8-bit.
+- **`SavedVersions`**: the list of `GET .../enhancements` with the chain summary, picture on demand (`.../enhancements/{id}/image`), download, *Open in viewer* and *Load chain
+  into editor* (steps of operations the server does not know are left out and counted).
+- **Derived products elsewhere**: `components/productType.ts` labels the product type `enhanced`; the gallery card has an *Enhanced version* badge (text) when `derivedFrom` is set;
+  the viewer shows `DerivedNotice` (*Enhanced version of ...*, link to the original keeping the gallery parameters) and, for a version, does not ask for the coverage or show the
+  incomplete or in-progress alerts (the areas no longer apply after a crop or a turn; for a version of an incomplete original it says so in words); the product catalog names an
+  undescribed `enhanced` kind *Enhanced versions*.
+
 ## Image Comparison components (task 172)
 
 - **`ImageComparator`** (`components/ImageComparator.tsx`, classes `comparator*`, `comparison-*`): two images by product identifier, in three modes

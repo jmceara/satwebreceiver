@@ -1,0 +1,715 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Image enhancement (task 096): the Image Manager's side of the enhancement framework of
+//! `swr-image-proc`. It reads an original, runs an operation chain on it, and either answers a
+//! **preview** (the chain on the image reduced to the size of a screen, as an 8-bit picture for the
+//! browser) or stores a **derived version** (the chain on the full image at the bit depth it was
+//! transmitted with, written to the `derived/` area with its parent and its chain as metadata,
+//! [`swr_storage::derived`]). The original is only read and never modified.
+//!
+//! Work never runs on the reception path or on a runtime worker: jobs go to **one** low-priority
+//! thread (`swr-image-enhance`) behind a bounded queue ([`QUEUE_CAPACITY`]); a caller that finds the
+//! queue full is told so at once ([`EnhanceError::Busy`]), never kept waiting, and under load the
+//! reception and the storage keep their priority because this thread yields to them. One image is
+//! worked on at a time, so the memory is that of one decoded original and one result (two bytes
+//! per pixel each: 118 MiB for a 5424 x 5424 full disk). The decoded and reduced original of the
+//! last preview is kept for [`KEEP`], so moving a slider costs one chain on a small image, not one
+//! decoding of the original.
+
+mod png;
+
+use std::collections::VecDeque;
+use std::fs::File;
+use std::io::Read;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
+use std::time::{Duration, Instant, SystemTime};
+
+use serde_json::{Value, json};
+use swr_core::StopToken;
+use swr_image_proc::{Chain, ChainError, Image, Info, Registry};
+use swr_storage::Area;
+use swr_storage::derived::{self, DerivedError, NewDerived};
+use swr_storage::files::{self, FileReference, checksum_of};
+use swr_storage::index::{self, IndexEntry, IndexedProduct, Media, Upsert};
+use swr_storage::layout;
+use swr_storage::metadata::{self, MetadataField};
+
+use crate::IndexEvent;
+use crate::manager::Shared;
+use crate::rendition::RenditionError;
+use crate::rendition::decode::decode_samples;
+use crate::thumbnails::{Kind, MAX_ORIGINAL_BYTES};
+
+/// The product type of an enhanced derived version: the kind a client is told, and the folder.
+pub const KIND: &str = "enhanced";
+/// What made the derived file: the `plugin` of its reference.
+pub const MAKER: &str = "swr-image-proc";
+/// Jobs waiting for the worker, at most; one more is refused with [`EnhanceError::Busy`].
+pub const QUEUE_CAPACITY: usize = 8;
+/// Smallest and largest side a preview can have, in pixels.
+pub const PREVIEW_SIDES: (u32, u32) = (64, 2_048);
+/// How long the reduced original of the last preview stays in memory.
+pub const KEEP: Duration = Duration::from_secs(120);
+/// Longest a preview request waits for the worker.
+const PREVIEW_WAIT: Duration = Duration::from_secs(60);
+/// Longest a request to store a version waits for the worker.
+const SAVE_WAIT: Duration = Duration::from_secs(600);
+/// How often the worker looks at its queue and its stop request.
+const POLL: Duration = Duration::from_millis(250);
+/// The keys of the metadata of a derived version.
+const FIELD_PREFIX: &str = "enhance.";
+
+/// Why an enhancement was not made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EnhanceError {
+    /// The product is not an image.
+    NotAnImage,
+    /// The original cannot be used: the reason (a stable text).
+    Unavailable(&'static str),
+    /// The chain is not valid, or a step could not be applied.
+    Chain(ChainError),
+    /// The worker has its queue full; try again in a moment.
+    Busy,
+    /// The worker did not answer in time; the work is dropped if it has not begun.
+    TimedOut,
+    /// The index is stopped.
+    Stopped,
+    /// The original already has as many derived versions as can be listed.
+    TooManyVersions,
+    /// The derived file could not be stored: the reason (a stable text).
+    NotStored(&'static str),
+    /// The derived version does not belong to the product.
+    NoSuchVersion,
+}
+
+/// A picture of the result of a chain for the browser.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnhancedPreview {
+    /// An 8-bit grayscale PNG of the display values.
+    pub png: Vec<u8>,
+    /// Width of the picture in pixels.
+    pub width: u32,
+    /// Height of the picture in pixels.
+    pub height: u32,
+    /// Significant bits of the image the picture shows (the transmitted depth).
+    pub bits: u8,
+    /// Width of the full image the picture was made from.
+    pub source_width: u32,
+    /// Height of the full image the picture was made from.
+    pub source_height: u32,
+    /// Whether the picture was reduced to fit the requested side.
+    pub reduced: bool,
+}
+
+/// A derived version that was stored.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedEnhancement {
+    /// The identifier of the version (the identifier of its file reference).
+    pub id: String,
+    /// `false` when the same chain on the same original had been stored before.
+    pub created: bool,
+    /// The reference of the file.
+    pub reference: FileReference,
+    /// Width of the image in pixels.
+    pub width: u32,
+    /// Height of the image in pixels.
+    pub height: u32,
+    /// Significant bits of the image.
+    pub bits: u8,
+    /// The short digest of the canonical chain that is part of the file name.
+    pub digest: String,
+}
+
+/// A stored derived version with what its metadata says about how it was made.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Enhancement {
+    /// The identifier of the version.
+    pub id: String,
+    /// The reference of the file.
+    pub reference: FileReference,
+    /// Width of the image, from the metadata.
+    pub width: Option<u32>,
+    /// Height of the image, from the metadata.
+    pub height: Option<u32>,
+    /// Significant bits of the image, from the metadata.
+    pub bits: Option<u8>,
+    /// The chain, rebuilt from the metadata (`None` when the metadata is missing).
+    pub chain: Option<Value>,
+    /// The digest of the canonical chain.
+    pub digest: Option<String>,
+}
+
+/// What the enhancement worker counted since it started.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EnhanceStatus {
+    /// Previews made.
+    pub previews: u64,
+    /// Derived versions stored (the same version found again is not counted).
+    pub saved: u64,
+    /// Jobs that ended in an error.
+    pub failed: u64,
+    /// Requests refused because the queue was full.
+    pub refused: u64,
+    /// Jobs waiting.
+    pub queued: usize,
+}
+
+type Job = Box<dyn FnOnce(&Shared, &mut Working) + Send>;
+
+/// The queue and the counters of the worker.
+#[derive(Default)]
+pub(crate) struct Enhancer {
+    queue: Mutex<VecDeque<Job>>,
+    wake: Condvar,
+    stopped: AtomicBool,
+    previews: AtomicU64,
+    saved: AtomicU64,
+    failed: AtomicU64,
+    refused: AtomicU64,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Enhancer {
+    /// Ends the worker's wait and drops the jobs that did not begin, so their callers are told the
+    /// index stopped.
+    pub(crate) fn stop(&self) {
+        self.stopped.store(true, Ordering::Release);
+        lock(&self.queue).clear();
+        self.wake.notify_all();
+    }
+
+    fn status(&self) -> EnhanceStatus {
+        EnhanceStatus {
+            previews: self.previews.load(Ordering::Relaxed),
+            saved: self.saved.load(Ordering::Relaxed),
+            failed: self.failed.load(Ordering::Relaxed),
+            refused: self.refused.load(Ordering::Relaxed),
+            queued: lock(&self.queue).len(),
+        }
+    }
+
+    /// Puts `work` in the queue and waits for its answer up to `wait`.
+    fn submit<T: Send + 'static>(
+        &self,
+        wait: Duration,
+        work: impl FnOnce(&Shared, &mut Working) -> Result<T, EnhanceError> + Send + 'static,
+    ) -> Result<T, EnhanceError> {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let abandoned = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&abandoned);
+        let job: Job = Box::new(move |shared, working| {
+            if flag.load(Ordering::Acquire) {
+                return;
+            }
+            let _ = sender.send(work(shared, working));
+        });
+        {
+            let mut queue = lock(&self.queue);
+            if self.stopped.load(Ordering::Acquire) {
+                return Err(EnhanceError::Stopped);
+            }
+            if queue.len() >= QUEUE_CAPACITY {
+                self.refused.fetch_add(1, Ordering::Relaxed);
+                return Err(EnhanceError::Busy);
+            }
+            queue.push_back(job);
+        }
+        self.wake.notify_one();
+        match receiver.recv_timeout(wait) {
+            Ok(result) => result,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                abandoned.store(true, Ordering::Release);
+                Err(EnhanceError::TimedOut)
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => Err(EnhanceError::Stopped),
+        }
+    }
+
+    /// A job that does nothing, for the tests of the queue.
+    #[cfg(test)]
+    pub(crate) fn submit_for_test(&self, wait: Duration) -> Result<(), EnhanceError> {
+        self.submit(wait, |_, _| Ok(()))
+    }
+
+    fn next(&self) -> Option<Job> {
+        let mut queue = lock(&self.queue);
+        if queue.is_empty() && !self.stopped.load(Ordering::Acquire) {
+            queue = self
+                .wake
+                .wait_timeout(queue, POLL)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        queue.pop_front()
+    }
+}
+
+/// What the worker keeps between jobs: the decoded original of the last preview, reduced.
+#[derive(Default)]
+pub(crate) struct Working {
+    source: Option<Source>,
+}
+
+struct Source {
+    id: String,
+    checksum: String,
+    side: u32,
+    image: Image,
+    full: (u32, u32),
+    last: Instant,
+}
+
+impl Working {
+    fn release_idle(&mut self, now: Instant) {
+        if self
+            .source
+            .as_ref()
+            .is_some_and(|s| now.duration_since(s.last) >= KEEP)
+        {
+            self.source = None;
+        }
+    }
+
+    /// The original of `product` reduced to `side`, from memory or read and decoded now.
+    fn source_for(
+        &mut self,
+        shared: &Shared,
+        product: &IndexedProduct,
+        side: u32,
+    ) -> Result<&Source, EnhanceError> {
+        let current = self.source.as_ref().is_some_and(|s| {
+            s.id == product.entry.id && s.checksum == product.checksum && s.side == side
+        });
+        if !current {
+            // The previous one is released before the next is decoded: one original at a time.
+            self.source = None;
+            let full = load_original(shared, product)?;
+            let source = Source {
+                id: product.entry.id.clone(),
+                checksum: product.checksum.clone(),
+                side,
+                full: (full.width(), full.height()),
+                image: full.reduced(side),
+                last: Instant::now(),
+            };
+            self.source = Some(source);
+        }
+        let source = self.source.as_mut().ok_or(EnhanceError::Stopped)?;
+        source.last = Instant::now();
+        Ok(source)
+    }
+}
+
+pub(crate) fn run(shared: &Shared, stop: &StopToken) {
+    let mut working = Working::default();
+    loop {
+        if let Some(job) = shared.enhancer.next() {
+            job(shared, &mut working);
+        }
+        working.release_idle(Instant::now());
+        if stop.is_stopped() || shared.enhancer.stopped.load(Ordering::Acquire) {
+            return;
+        }
+    }
+}
+
+fn unavailable(error: RenditionError) -> EnhanceError {
+    EnhanceError::Unavailable(error.reason())
+}
+
+/// Reads the file at `path` (at most [`MAX_ORIGINAL_BYTES`]) and decodes it at its own bit depth.
+fn load_file(path: &std::path::Path) -> Result<Image, EnhanceError> {
+    const UNREADABLE: EnhanceError = EnhanceError::Unavailable("the original cannot be read");
+    let file = File::open(path).map_err(|_| UNREADABLE)?;
+    let mut bytes = Vec::new();
+    file.take(MAX_ORIGINAL_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| UNREADABLE)?;
+    if bytes.len() as u64 > MAX_ORIGINAL_BYTES {
+        return Err(unavailable(RenditionError::TooLarge));
+    }
+    let samples = decode_samples(bytes).map_err(unavailable)?;
+    Image::new(samples.width, samples.height, samples.bits, samples.samples)
+        .map_err(|_| EnhanceError::Unavailable("the original is over the size limits"))
+}
+
+fn load_original(shared: &Shared, product: &IndexedProduct) -> Result<Image, EnhanceError> {
+    if product.entry.media != Media::Image {
+        return Err(EnhanceError::NotAnImage);
+    }
+    load_file(&(shared.directories)(product.area).join(&product.path))
+}
+
+fn preview_of(source: &Source, chain: &Chain) -> Result<EnhancedPreview, EnhanceError> {
+    let result = if chain.is_empty() {
+        source.image.clone()
+    } else {
+        chain
+            .apply(source.image.clone())
+            .map_err(EnhanceError::Chain)?
+    };
+    picture(
+        &result,
+        source.full,
+        source.image.width() != source.full.0 || source.image.height() != source.full.1,
+    )
+}
+
+fn picture(
+    image: &Image,
+    full: (u32, u32),
+    reduced: bool,
+) -> Result<EnhancedPreview, EnhanceError> {
+    let png =
+        crate::rendition::encode::png(&image.display_samples(), image.width(), image.height())
+            .map_err(|_| EnhanceError::NotStored("the picture could not be encoded"))?;
+    Ok(EnhancedPreview {
+        png,
+        width: image.width(),
+        height: image.height(),
+        bits: image.bits(),
+        source_width: full.0,
+        source_height: full.1,
+        reduced,
+    })
+}
+
+/// The short digest of a chain that names its derived file.
+#[must_use]
+pub fn chain_digest(chain: &Chain) -> String {
+    checksum_of(chain.canonical().as_bytes())[..8].to_owned()
+}
+
+/// The name of the derived file of `chain` made from the file at `path`.
+fn derived_name(path: &str, digest: &str) -> String {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    format!("{stem}_enh-{digest}.png")
+}
+
+impl crate::ImageIndex {
+    /// The operations the build knows, with their parameters.
+    #[must_use]
+    pub fn enhancement_operations() -> Vec<Info> {
+        Registry::standard().infos()
+    }
+
+    /// Reads a chain from JSON and checks it against the operations of the build.
+    ///
+    /// # Errors
+    ///
+    /// [`ChainError`].
+    pub fn enhancement_chain(value: &Value) -> Result<Chain, ChainError> {
+        Chain::from_json(value, &Registry::standard())
+    }
+
+    /// What the enhancement worker counted.
+    #[must_use]
+    pub fn enhance_status(&self) -> EnhanceStatus {
+        self.shared.enhancer.status()
+    }
+
+    /// The picture of the result of `chain` on the original of `product`, reduced to at most
+    /// `max_side` pixels (a side between [`PREVIEW_SIDES`]). The chain runs on the **reduced**
+    /// image, so the cost is that of a small image; the geometry of its steps is in fractions of the
+    /// image, so it shows the area the stored version will have. An empty chain shows the original.
+    /// Blocks until the worker has answered: meant for a thread that may block.
+    ///
+    /// # Errors
+    ///
+    /// [`EnhanceError`].
+    pub fn enhance_preview(
+        &self,
+        product: &IndexedProduct,
+        chain: &Chain,
+        max_side: u32,
+    ) -> Result<EnhancedPreview, EnhanceError> {
+        let side = max_side.clamp(PREVIEW_SIDES.0, PREVIEW_SIDES.1);
+        let (product, chain) = (product.clone(), chain.clone());
+        let enhancer = &self.shared.enhancer;
+        let result = enhancer.submit(PREVIEW_WAIT, move |shared, working| {
+            let source = working.source_for(shared, &product, side)?;
+            preview_of(source, &chain)
+        });
+        match &result {
+            Ok(_) => enhancer.previews.fetch_add(1, Ordering::Relaxed),
+            Err(EnhanceError::Busy | EnhanceError::Stopped) => 0,
+            Err(_) => enhancer.failed.fetch_add(1, Ordering::Relaxed),
+        };
+        result
+    }
+
+    /// Runs `chain` on the full original of `product` and stores the result as a derived version
+    /// (kind [`KIND`]) with its parent and chain as metadata, a `derived_created` entry in the
+    /// history of the original, and a name made of the original's and the digest of the chain: the
+    /// same chain on the same original is the same version and is not stored twice. Blocks until the
+    /// worker has finished: meant for a thread that may block.
+    ///
+    /// # Errors
+    ///
+    /// [`EnhanceError`].
+    pub fn enhance_save(
+        &self,
+        product: &IndexedProduct,
+        chain: &Chain,
+    ) -> Result<SavedEnhancement, EnhanceError> {
+        if chain.is_empty() {
+            return Err(EnhanceError::Chain(ChainError::Empty));
+        }
+        let (product, chain) = (product.clone(), chain.clone());
+        let enhancer = &self.shared.enhancer;
+        let result = enhancer.submit(SAVE_WAIT, move |shared, working| {
+            // The reduced original of a preview is not the original: free its memory first.
+            working.source = None;
+            save(shared, &product, &chain)
+        });
+        match &result {
+            Ok(saved) => {
+                if saved.created {
+                    enhancer.saved.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            Err(EnhanceError::Busy | EnhanceError::Stopped) => {}
+            Err(_) => {
+                enhancer.failed.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        result
+    }
+
+    /// The picture of a stored derived version, reduced to at most `max_side` pixels (`0`: full
+    /// size), for the browser. Blocks until the worker has answered.
+    ///
+    /// # Errors
+    ///
+    /// [`EnhanceError`].
+    pub fn enhancement_picture(
+        &self,
+        reference: &FileReference,
+        max_side: u32,
+    ) -> Result<EnhancedPreview, EnhanceError> {
+        let path = (self.shared.directories)(reference.area).join(&reference.path);
+        let enhancer = &self.shared.enhancer;
+        enhancer.submit(PREVIEW_WAIT, move |_, working| {
+            working.source = None;
+            let full = load_file(&path)?;
+            let size = (full.width(), full.height());
+            let image = if max_side == 0 {
+                full
+            } else {
+                full.reduced(max_side)
+            };
+            let reduced = (image.width(), image.height()) != size;
+            picture(&image, size, reduced)
+        })
+    }
+
+    /// Describes the stored derived file `reference` (identifier `id`): what its metadata says about
+    /// how it was made. Reads the database: meant for a thread that may block.
+    #[must_use]
+    pub fn describe_enhancement(&self, id: &str, reference: &FileReference) -> Enhancement {
+        let fields = metadata::list_blocking(&self.shared.database, id).unwrap_or_default();
+        let get = |name: &str| {
+            fields
+                .iter()
+                .find(|f| f.name.strip_prefix(FIELD_PREFIX) == Some(name))
+                .map(|f| f.value.as_str())
+        };
+        let count: usize = get("step_count").and_then(|v| v.parse().ok()).unwrap_or(0);
+        let steps: Vec<Value> = (1..=count)
+            .filter_map(|n| get(&format!("step.{n}")).and_then(|v| serde_json::from_str(v).ok()))
+            .collect();
+        let chain = (count > 0 && steps.len() == count).then_some(Value::Array(steps));
+        Enhancement {
+            id: id.to_owned(),
+            reference: reference.clone(),
+            width: get("width").and_then(|v| v.parse().ok()),
+            height: get("height").and_then(|v| v.parse().ok()),
+            bits: get("bit_depth").and_then(|v| v.parse().ok()),
+            chain,
+            digest: get("chain_digest").map(str::to_owned),
+        }
+    }
+
+    /// Whether `id` is a derived version of the original `product_id`. Reads the database.
+    #[must_use]
+    pub fn is_enhancement_of(&self, id: &str, product_id: &str) -> bool {
+        derived::is_derived_of_blocking(&self.shared.database, id, product_id).unwrap_or(false)
+    }
+}
+
+fn save(
+    shared: &Shared,
+    product: &IndexedProduct,
+    chain: &Chain,
+) -> Result<SavedEnhancement, EnhanceError> {
+    let parent = files::find_blocking(&shared.database, product.area, &product.path)
+        .map_err(|_| EnhanceError::NotStored("the database does not answer"))?
+        .ok_or(EnhanceError::Unavailable(
+            "the original has no stored reference",
+        ))?;
+    let original = load_original(shared, product)?;
+    let result = chain.apply(original).map_err(EnhanceError::Chain)?;
+    let digest = chain_digest(chain);
+    let chain_json = chain.to_json();
+    let text = serde_json::to_string(&chain_json).unwrap_or_default();
+    let bytes = png::encode(&result, Some(&text));
+    let name = derived_name(&product.path, &digest);
+    let now = SystemTime::now();
+    let stored = derived::store_blocking(
+        &shared.database,
+        &(shared.directories)(Area::Derived),
+        &NewDerived {
+            parent_id: &product.entry.id,
+            parent: &parent,
+            kind: KIND,
+            maker: MAKER,
+            name: &name,
+            bytes: &bytes,
+            now,
+        },
+    )
+    .map_err(|error| match error {
+        DerivedError::TooMany => EnhanceError::TooManyVersions,
+        DerivedError::Database(_) => EnhanceError::NotStored("the database does not answer"),
+        DerivedError::Io(_) => EnhanceError::NotStored("the file could not be written"),
+        DerivedError::NameTaken => EnhanceError::NotStored("no free name for the file"),
+    })?;
+    let fields = fields_of(product, chain, &result, &digest, now);
+    derived::set_metadata_blocking(&shared.database, &stored.id, &fields)
+        .map_err(|_| EnhanceError::NotStored("the metadata could not be stored"))?;
+    index_version(shared, product, &stored.id, &result, &parent, now)?;
+    if stored.created {
+        let operations: Vec<&str> = chain.steps().iter().map(swr_image_proc::Step::id).collect();
+        let detail = json!({
+            "version": stored.id,
+            "kind": KIND,
+            "digest": digest,
+            "operations": operations,
+        });
+        let _ = shared
+            .history
+            .append(&product.entry.id, now, "derived_created", &detail);
+        let own = json!({
+            "parent": product.entry.id,
+            "digest": digest,
+            "operations": operations,
+        });
+        let _ = shared.history.append(&stored.id, now, "derived_created", &own);
+    }
+    Ok(SavedEnhancement {
+        id: stored.id,
+        created: stored.created,
+        reference: stored.reference,
+        width: result.width(),
+        height: result.height(),
+        bits: result.bits(),
+        digest,
+    })
+}
+
+/// Lists the derived version in the product index, beside its original (the gallery, the viewer and
+/// the renditions then treat it like any image product): the attributes of the original, the product
+/// type [`KIND`], and the size and bit depth of the result. The row has the identifier of the
+/// version. Writing it twice changes nothing. A version found again after its row was lost is listed
+/// again by the same request.
+fn index_version(
+    shared: &Shared,
+    product: &IndexedProduct,
+    id: &str,
+    result: &Image,
+    parent: &FileReference,
+    now: SystemTime,
+) -> Result<(), EnhanceError> {
+    let source = &product.entry;
+    let entry = IndexEntry {
+        id: id.to_owned(),
+        satellite: source.satellite.clone(),
+        channel: source.channel.clone(),
+        region: source.region.clone(),
+        product_type: KIND.to_owned(),
+        format: Some("png".to_owned()),
+        status: source.status,
+        media: Media::Image,
+        product_time: source.product_time,
+        time_from_reception: source.time_from_reception,
+        width: Some(result.width()),
+        height: Some(result.height()),
+        bit_depth: Some(u32::from(result.bits())),
+        reception: parent.reception.clone(),
+        indexed_at: now,
+    };
+    let (upsert, _) = index::upsert_detailed_blocking(&shared.database, &entry)
+        .map_err(|_| EnhanceError::NotStored("the version could not be indexed"))?;
+    match upsert {
+        Upsert::Inserted => {
+            shared.note(id, "indexed", &json!({ "status": entry.status.name() }));
+            shared.thumbnails.enqueue(id, Kind::Thumbnail);
+            shared.thumbnails.enqueue(id, Kind::Preview);
+            shared.events.publish(IndexEvent::Indexed { id: id.to_owned() });
+        }
+        Upsert::Updated => {
+            shared.invalidate_derived(id);
+            shared.events.publish(IndexEvent::Updated { id: id.to_owned() });
+        }
+        Upsert::Unchanged => {}
+    }
+    Ok(())
+}
+
+/// The metadata fields that say how a derived version was made: the parent, the chain (one field
+/// per step, as JSON) and the shape of the result.
+fn fields_of(
+    product: &IndexedProduct,
+    chain: &Chain,
+    result: &Image,
+    digest: &str,
+    now: SystemTime,
+) -> Vec<MetadataField> {
+    let mut fields = Vec::new();
+    let mut add = |name: String, value: String| {
+        fields.push(MetadataField {
+            name: format!("{FIELD_PREFIX}{name}"),
+            value,
+            flags: 0,
+        });
+    };
+    add("engine".to_owned(), "swr-image-proc".to_owned());
+    add("parent".to_owned(), product.entry.id.clone());
+    add("parent_checksum".to_owned(), product.checksum.clone());
+    add(
+        "parent_status".to_owned(),
+        product.entry.status.name().to_owned(),
+    );
+    add("chain_digest".to_owned(), digest.to_owned());
+    add("created".to_owned(), layout::utc_timestamp(now));
+    add("width".to_owned(), result.width().to_string());
+    add("height".to_owned(), result.height().to_string());
+    add("bit_depth".to_owned(), result.bits().to_string());
+    add("step_count".to_owned(), chain.steps().len().to_string());
+    for (n, step) in chain.steps().iter().enumerate() {
+        add(format!("step.{}", n + 1), step.to_json().to_string());
+    }
+    fields
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_derived_name_keeps_the_original_stem_and_the_digest() {
+        assert_eq!(
+            derived_name(
+                "goes-19/2026/11/14/image-abi/OR_ABI-L1b-FD-M6C13_G19.png",
+                "ab12cd34"
+            ),
+            "OR_ABI-L1b-FD-M6C13_G19_enh-ab12cd34.png"
+        );
+        assert_eq!(derived_name("noext", "00000000"), "noext_enh-00000000.png");
+    }
+}

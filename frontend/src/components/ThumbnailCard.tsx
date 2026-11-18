@@ -10,6 +10,7 @@ import { Badge, type Tone } from './Badge';
 import { completenessText } from './completeness';
 import { ExportMenu, type ExportApi } from './ExportMenu';
 import { Icon } from './Icon';
+import { useProductTypeLabel } from './productType';
 
 /** Times a thumbnail that is not ready yet is asked for again, before the placeholder stays. */
 export const THUMBNAIL_RETRIES = 5;
@@ -44,6 +45,7 @@ const STATUS_TONE: Readonly<Record<ProductStatus, Tone | undefined>> = {
  */
 export function ThumbnailImage({ product }: { readonly product: ProductItem }) {
   const { t } = useI18n();
+  const typeLabel = useProductTypeLabel();
   const [attempt, setAttempt] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -75,7 +77,7 @@ export function ThumbnailImage({ product }: { readonly product: ProductItem }) {
       {failed ? (
         <div className="thumb-placeholder">
           <Icon icon={ImageOff} />
-          <span className="thumb-placeholder-text">{product.productType}</span>
+          <span className="thumb-placeholder-text">{typeLabel(product.productType)}</span>
           <span className="visually-hidden">{t('gallery.noPreview')}</span>
         </div>
       ) : (
@@ -126,6 +128,7 @@ interface ThumbnailCardProps {
  */
 export function ThumbnailCard({ product, to, channelName = null, exportApi, selection }: ThumbnailCardProps) {
   const { t, formatDateTime, formatNumber } = useI18n();
+  const typeLabel = useProductTypeLabel();
   const unknown = t('gallery.unknown');
   const received = completenessText(t, formatNumber, product.status, product.completeness);
   const when = formatDateTime(new Date(product.time), 'utc');
@@ -163,7 +166,8 @@ export function ThumbnailCard({ product, to, channelName = null, exportApi, sele
           </time>
           {product.timeFromReception && <span className="thumb-note">{t('gallery.timeFromReception')}</span>}
           <span className="thumb-meta">
-            <span className="thumb-type">{product.productType}</span>
+            <span className="thumb-type">{typeLabel(product.productType)}</span>
+            {product.derivedFrom !== undefined && <Badge tone="identity">{t('gallery.enhancedBadge')}</Badge>}
             <Badge tone={STATUS_TONE[product.status]}>{t(`gallery.status.${product.status}`)}</Badge>
           </span>
           {received !== null && <span className="thumb-completeness">{received}</span>}

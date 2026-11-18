@@ -695,6 +695,7 @@ mod tests {
             plugin: "p".to_owned(),
             received_checksum: received.map(str::to_owned),
             reception_satellite: None,
+            parent_id: None,
         }
     }
 

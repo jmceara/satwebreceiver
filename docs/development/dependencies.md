@@ -142,6 +142,8 @@ targets build the same code (only Windows x86_64 was run in this task). Not adop
 `libwebp`: a C toolchain and a native library on three targets, and it would encode lossy too) and the whole `image` crate
 (many codecs and a large graph for one format). `Cargo.lock` gains three packages.
 
+Task 096 notes (image enhancement): no new crate. The new `swr-image-proc` crate depends on `swr-core` and `serde_json` (already in the graph: a chain is JSON); `swr-image` and `swr-api` gain a dependency on it (the table of `modules.md` and `crates/app/tests/dependency_direction.rs` were updated). The PNG writer of the derived versions is the project's own code over `miniz_oxide`, like the thumbnails'. `Cargo.lock` gains one package (the workspace member).
+
 Task 085 notes (image encoding, evaluation of `standards.md#dependencies`, 2026-11-14): no new crate. The images are
 written as grayscale PNG by the project's own writer (`crates/swr-plugin-goes-hrit/src/png.rs`, about 250 lines from
 the PNG specification: signature, IHDR, sBIT, one IDAT, IEND, the five filters) over `miniz_oxide::deflate::core`, the

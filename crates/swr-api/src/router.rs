@@ -13,6 +13,7 @@ use axum::routing::{get, post, put};
 use crate::assets;
 use crate::catalog;
 use crate::config;
+use crate::enhance;
 use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
 use crate::monitor;
@@ -137,6 +138,19 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(products::PRODUCT_METADATA_PATH, get(products::metadata))
         .route(products::PRODUCT_COVERAGE_PATH, get(products::coverage))
         .route(products::PRODUCT_PIXEL_PATH, get(products::pixel))
+        .route(enhance::IMAGE_OPERATIONS_PATH, get(enhance::operations))
+        .route(
+            enhance::PRODUCT_ENHANCEMENTS_PATH,
+            get(enhance::list).post(enhance::save),
+        )
+        .route(
+            enhance::PRODUCT_ENHANCEMENT_PREVIEW_PATH,
+            post(enhance::preview),
+        )
+        .route(
+            enhance::PRODUCT_ENHANCEMENT_IMAGE_PATH,
+            get(enhance::picture),
+        )
         .route(export::PRODUCT_EXPORTS_PATH, get(export::list))
         .route(export::PRODUCT_DOWNLOAD_PATH, get(export::download_original))
         .route(export::PRODUCT_VERSION_DOWNLOAD_PATH, get(export::download_version))

@@ -152,6 +152,7 @@ pub(crate) struct Shared {
     pub(crate) thumbnails: Thumbnails,
     pub(crate) renditions: Renditions,
     pub(crate) history: History,
+    pub(crate) enhancer: crate::enhance::Enhancer,
     pub(crate) reindex: Mutex<Option<Reindex>>,
     stopped: AtomicBool,
 }
@@ -207,6 +208,7 @@ impl ImageIndex {
                 thumbnails: Thumbnails::new(options.thumbnail_size),
                 renditions: Renditions::new(options.renditions, workers),
                 history: History::new(QUEUE_CAPACITY),
+                enhancer: crate::enhance::Enhancer::default(),
                 reindex: Mutex::new(None),
                 stopped: AtomicBool::new(false),
             }),
@@ -240,6 +242,18 @@ impl ImageIndex {
                 .map_err(|e| e.to_string())?;
             lock(&index.shared.thumbnail_workers).push(handle);
         }
+        // The enhancement worker (task 096): one thread, one image at a time, at low priority.
+        let shared = Arc::clone(&index.shared);
+        let handle = threads
+            .spawn(
+                ThreadSpec::new("swr-image-enhance", ThreadRole::LowPriority),
+                move |stop| {
+                    crate::enhance::run(&shared, stop);
+                    Ok(())
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        lock(&index.shared.thumbnail_workers).push(handle);
         Ok(index)
     }
 
@@ -343,6 +357,7 @@ impl ImageIndex {
     #[must_use = "tells whether the threads ended in time"]
     pub fn shutdown(&self) -> bool {
         self.shared.stopped.store(true, Ordering::Release);
+        self.shared.enhancer.stop();
         let mut ended = true;
         if let Some(job) = lock(&self.shared.reindex).as_ref() {
             ended &= job.stop(JOIN_DEADLINE);

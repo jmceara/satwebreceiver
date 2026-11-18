@@ -20,7 +20,7 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header}
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use swr_core::ErrorClass;
-use swr_image::export::{self as image_export, Export, ExportError, ORIGINAL_LABEL};
+use swr_image::export::{self as image_export, Export, ExportError};
 use swr_storage::index::{IndexedProduct, ReceptionStatus};
 use swr_storage::read::Window;
 
@@ -139,7 +139,7 @@ pub(crate) async fn list(
         StatusCode::OK,
         &ExportsBody {
             original: OriginalBody {
-                file_name: image_export::file_name(entry, ORIGINAL_LABEL, format.as_deref()),
+                file_name: image_export::file_name(entry, &image_export::label_of(&product), format.as_deref()),
                 format,
                 size_bytes: product.size,
                 checksum: product.checksum.clone(),
@@ -193,7 +193,7 @@ pub(crate) async fn download_original(
     let opened = tokio::task::spawn_blocking(move || index.open_original(&for_index))
         .await
         .map_err(blocking_failed)?;
-    let export = opened.map_err(|error| export_failure(error, &id, ORIGINAL_LABEL))?;
+    let export = opened.map_err(|error| export_failure(error, &id, &image_export::label_of(&product)))?;
     respond(&services, &product, &id, export, &method, &headers, permit)
 }
 

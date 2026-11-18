@@ -13,6 +13,7 @@
 pub mod cache;
 pub mod compaction;
 pub mod db;
+pub mod derived;
 mod error;
 pub mod files;
 pub mod guard;

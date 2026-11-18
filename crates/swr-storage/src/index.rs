@@ -153,6 +153,9 @@ pub struct IndexedProduct {
     /// reference), whose images these are not always: the GOES-19 broadcast relays the imagery of
     /// other satellites (task 243). `None` when the product has no satellite profile.
     pub reception_satellite: Option<String>,
+    /// The original this product is a derived version of (task 096: an enhanced version listed
+    /// beside its original); `None` for a received product.
+    pub parent_id: Option<String>,
 }
 
 /// What an upsert did.
@@ -391,7 +394,7 @@ const ENTRY_COLUMNS: &[&str] = &[
 const SELECT: &str = "SELECT i.id, i.satellite, i.channel, i.region, i.product_type, i.format, \
     i.reception_status, i.media, i.product_time, i.time_from_reception, i.width, i.height, \
     i.bit_depth, i.reception, i.indexed_at, s.area, s.path, s.size_bytes, s.checksum, s.plugin, \
-    s.received_checksum, s.satellite FROM product_index i JOIN stored_files s ON s.id = i.id";
+    s.received_checksum, s.satellite, s.parent_id FROM product_index i JOIN stored_files s ON s.id = i.id";
 
 fn optional_text(value: Option<&String>) -> DbValue {
     value.cloned().map_or(DbValue::Null, DbValue::Text)
@@ -466,6 +469,7 @@ impl IndexedProduct {
             plugin: row.get(19)?.as_str()?.to_owned(),
             received_checksum: row.get(20).and_then(DbValue::as_str).map(str::to_owned),
             reception_satellite: row.get(21).and_then(DbValue::as_str).map(str::to_owned),
+            parent_id: row.get(22).and_then(DbValue::as_str).map(str::to_owned),
         })
     }
 }

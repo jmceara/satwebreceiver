@@ -12,6 +12,7 @@ import { ImageAnimationPage } from '../modules/image-animation/ImageAnimationPag
 import { ImageGalleryPage } from '../modules/image-gallery/ImageGalleryPage';
 import { LatestImagesPage } from '../modules/latest-images/LatestImagesPage';
 import { ImageComparisonPage } from '../modules/image-comparison/ImageComparisonPage';
+import { ImageEnhancementPage } from '../modules/image-enhancement/ImageEnhancementPage';
 import { ImageViewerPage } from '../modules/image-viewer/ImageViewerPage';
 import { PipelineManagerPage } from '../modules/pipeline-manager/PipelineManagerPage';
 import { PluginManagerPage } from '../modules/plugin-manager/PluginManagerPage';
@@ -72,6 +73,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'image-gallery': () => <ImageGalleryPage />,
   'image-viewer': () => <ImageViewerPage />,
   'image-comparison': () => <ImageComparisonPage />,
+  'image-enhancement': () => <ImageEnhancementPage />,
   'image-animation': () => <ImageAnimationPage />,
   'product-catalog': () => <ProductCatalogPage />,
   'reception-history': () => <ReceptionHistoryPage />,

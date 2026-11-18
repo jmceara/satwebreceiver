@@ -1,0 +1,419 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { ArrowLeft, ExternalLink, ImageOff, Save } from 'lucide-react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams, type To } from 'react-router';
+
+import { api } from '../../api';
+import type { ApiClient } from '../../api/client';
+import {
+  getEnhancements,
+  getImageOperations,
+  saveEnhancement,
+  type ChainStep,
+  type EnhancementList,
+  type OperationList,
+  type SavedEnhancement,
+} from '../../api/enhancement';
+import { isApiClientError } from '../../api/errors';
+import { versionDownloadUrl } from '../../api/products';
+import type { ProductDetail } from '../../api/types';
+import { useRequest } from '../../api/useRequest';
+import { Alert } from '../../components/Alert';
+import { Button } from '../../components/Button';
+import { Card } from '../../components/Card';
+import { CardBody } from '../../components/CardBody';
+import { EmptyState } from '../../components/EmptyState';
+import { ErrorBlock } from '../../components/ErrorBlock';
+import { Icon } from '../../components/Icon';
+import { LoadingIndicator } from '../../components/LoadingIndicator';
+import { StateBadge } from '../../components/StateBadge';
+import { formatBytes } from '../../components/bytes';
+import { ENHANCED_TYPE } from '../../components/productType';
+import { useI18n } from '../../i18n/useI18n';
+import { PageHeader } from '../../layout/PageHeader';
+import { VIEWER_PATH } from '../image-gallery/ImageGalleryPage';
+import { viewerLinkTo } from '../image-viewer/DerivedNotice';
+import { galleryParams } from '../image-gallery/galleryView';
+import { GALLERY_PATH } from '../image-viewer/ImageViewerPage';
+import { IDENTIFIER } from './address';
+import {
+  NO_PROBLEMS,
+  chainBody,
+  sortProblems,
+  stepProblems,
+  stepsFromChain,
+  type EditorStep,
+} from './chain';
+import { ChainEditor } from './ChainEditor';
+import { PreviewPanel, type View } from './PreviewPanel';
+import { ChainSummary, SavedVersions } from './SavedVersions';
+import { usePreview } from './usePreview';
+import { useNames } from './useNames';
+
+/** What the screen needs from the application. */
+export interface EnhancementServices {
+  readonly api: {
+    readonly getProduct: ApiClient['getProduct'];
+    readonly getImageOperations: (options?: { readonly signal?: AbortSignal }) => Promise<OperationList>;
+    readonly getEnhancements: (id: string, options?: { readonly signal?: AbortSignal }) => Promise<EnhancementList>;
+    readonly saveEnhancement: (id: string, chain: readonly ChainStep[], options?: { readonly signal?: AbortSignal }) => Promise<SavedEnhancement>;
+  };
+  /** Replaces `fetch` for the preview and the original picture (tests). */
+  readonly fetcher?: typeof fetch | undefined;
+  /** Replaces the wait after the last change before a preview is asked for (tests). */
+  readonly debounceMs?: number | undefined;
+  /** Replaces the wait after a busy answer (tests). */
+  readonly busyDelayMs?: number | undefined;
+  /** Replaces the wait before a rendition that is not ready is asked for again (tests). */
+  readonly retryDelayMs?: number | undefined;
+}
+
+const APPLICATION_SERVICES: EnhancementServices = {
+  api: {
+    getProduct: (id, options) => api.getProduct(id, options),
+    getImageOperations: (options) => getImageOperations(api, options),
+    getEnhancements: (id, options) => getEnhancements(api, id, options),
+    saveEnhancement: (id, chain, options) => saveEnhancement(api, id, chain, options),
+  },
+};
+
+/** The longest side of the preview and of the original picture beside it: larger on a wide screen. */
+function previewSide(): number {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches ? 2048 : 1024;
+}
+
+interface WorkspaceProps {
+  readonly services: EnhancementServices;
+  readonly product: ProductDetail;
+  readonly operations: OperationList;
+}
+
+type SaveState =
+  | { readonly status: 'idle' }
+  | { readonly status: 'saving' }
+  | { readonly status: 'saved'; readonly result: SavedEnhancement }
+  | { readonly status: 'error'; readonly error: unknown };
+
+/** The editor, the preview and the saved versions of one product. */
+function Workspace({ services, product, operations }: WorkspaceProps) {
+  const { t, formatNumber } = useI18n();
+  const names = useNames();
+  const [context] = useSearchParams();
+  const viewerTo = (id: string): To => viewerLinkTo(context, id);
+  const galleryTo: To = { pathname: GALLERY_PATH, search: `?type=${ENHANCED_TYPE}` };
+  const [steps, setSteps] = useState<readonly EditorStep[]>([]);
+  const [view, setView] = useState<View>('enhanced');
+  const [save, setSave] = useState<SaveState>({ status: 'idle' });
+  const [notice, setNotice] = useState<string | null>(null);
+  const keys = useRef(0);
+  const nextKey = useCallback(() => {
+    keys.current += 1;
+    return keys.current;
+  }, []);
+  const [side] = useState(previewSide);
+
+  const loadVersions = useCallback(
+    (signal: AbortSignal) => services.api.getEnhancements(product.id, { signal }).then((list) => list.items),
+    [services.api, product.id],
+  );
+  const versions = useRequest(loadVersions);
+
+  const valid = steps.every((step) => {
+    const operation = operations.operations.find((candidate) => candidate.id === step.id);
+    return operation !== undefined && Object.keys(stepProblems(operation, step)).length === 0;
+  });
+  const body = useMemo(() => chainBody(steps, operations.operations), [steps, operations.operations]);
+  const preview = usePreview({
+    productId: product.id,
+    chain: body,
+    maxSide: side,
+    enabled: valid,
+    fetcher: services.fetcher,
+    debounceMs: services.debounceMs,
+    busyDelayMs: services.busyDelayMs,
+  });
+
+  const problems = useMemo(() => {
+    const failure = preview.status === 'error' ? preview.error : save.status === 'error' ? save.error : null;
+    return isApiClientError(failure) && failure.code === 'image.invalid_chain' ? sortProblems(failure.fields) : NO_PROBLEMS;
+  }, [preview, save]);
+
+  const change = (next: readonly EditorStep[]) => {
+    setSteps(next);
+    setNotice(null);
+    if (save.status === 'error') setSave({ status: 'idle' });
+  };
+
+  let reason: string | null = null;
+  if (steps.length === 0) reason = t('imageEnhancement.save.reasonEmpty');
+  else if (!valid) reason = t('imageEnhancement.save.reasonInvalid');
+  else if (save.status === 'saving') reason = t('imageEnhancement.save.reasonSaving');
+
+  const store = () => {
+    setSave({ status: 'saving' });
+    services.api.saveEnhancement(product.id, body).then(
+      (result) => {
+        setSave({ status: 'saved', result });
+        versions.reload();
+      },
+      (error: unknown) => {
+        setSave({ status: 'error', error });
+      },
+    );
+  };
+
+  const saveError = save.status === 'error' ? save.error : null;
+  const invalidChain = isApiClientError(saveError) && saveError.code === 'image.invalid_chain';
+
+  return (
+    <div className="enhance-layout">
+      <Alert tone="info">{t('imageEnhancement.untouched')}</Alert>
+      {product.derivedFrom !== undefined && (
+        <Alert tone="info" title={t('imageEnhancement.derivedProduct.title')}>
+          <p>{t('imageEnhancement.derivedProduct.text')}</p>
+          <Link className="button button-secondary button-small" to={viewerTo(product.derivedFrom)}>
+            {t('imageEnhancement.derivedProduct.openOriginal')}
+          </Link>
+        </Alert>
+      )}
+      <div className="enhance-columns">
+        <div className="enhance-column">
+          <PreviewPanel
+            product={product}
+            preview={preview}
+            view={view}
+            onView={setView}
+            side={side}
+            fetcher={services.fetcher}
+            retryDelayMs={services.retryDelayMs}
+          />
+        </div>
+        <div className="enhance-column">
+          <ChainEditor
+            operations={operations.operations}
+            maxSteps={operations.maxSteps}
+            steps={steps}
+            onChange={change}
+            nextKey={nextKey}
+            serverProblems={problems}
+            names={names}
+          />
+          <Card>
+            <CardBody>
+              <div className="enhance-save">
+                <Button
+                  variant="primary"
+                  onClick={store}
+                  disabled={reason !== null}
+                  aria-describedby={reason === null ? undefined : 'enhance-save-reason'}
+                >
+                  <Icon icon={Save} />
+                  {t('imageEnhancement.save.action')}
+                </Button>
+                {reason !== null && (
+                  <p id="enhance-save-reason" className="enhance-note">
+                    {reason}
+                  </p>
+                )}
+              </div>
+              <p className="enhance-note">{t('imageEnhancement.save.help')}</p>
+              {save.status === 'saving' && <LoadingIndicator />}
+              {saveError !== null && !invalidChain && (
+                <ErrorBlock
+                  error={saveError}
+                  onRetry={() => {
+                    store();
+                  }}
+                />
+              )}
+              {invalidChain && <Alert tone="attention">{t('imageEnhancement.save.invalidChain')}</Alert>}
+              {notice !== null && <Alert tone="attention">{notice}</Alert>}
+              {save.status === 'saved' && (
+                <Alert tone="success" title={t(save.result.created ? 'imageEnhancement.save.createdTitle' : 'imageEnhancement.save.existedTitle')}>
+                  <p>{t(save.result.created ? 'imageEnhancement.save.createdText' : 'imageEnhancement.save.existedText')}</p>
+                  <dl className="enhance-saved-facts">
+                    <dt>{t('imageEnhancement.save.fileName')}</dt>
+                    <dd>{save.result.version.fileName}</dd>
+                    <dt>{t('imageEnhancement.save.dimensions')}</dt>
+                    <dd>
+                      {save.result.version.widthPx !== null && save.result.version.heightPx !== null
+                        ? `${formatNumber(save.result.version.widthPx)} × ${formatNumber(save.result.version.heightPx)} px`
+                        : t('imageEnhancement.save.unknown')}
+                    </dd>
+                    <dt>{t('imageEnhancement.save.bitDepth')}</dt>
+                    <dd>
+                      {save.result.version.bitDepth === null
+                        ? t('imageEnhancement.save.unknown')
+                        : t('imageEnhancement.versions.bits', { bits: save.result.version.bitDepth })}
+                    </dd>
+                    <dt>{t('imageEnhancement.save.size')}</dt>
+                    <dd>{formatBytes(save.result.version.sizeBytes, formatNumber)}</dd>
+                    <dt>{t('imageEnhancement.save.checksum', { algorithm: save.result.version.checksumAlgorithm })}</dt>
+                    <dd>
+                      <code className="enhance-checksum">{save.result.version.checksum}</code>
+                    </dd>
+                  </dl>
+                  {save.result.version.chain !== null && (
+                    <ChainSummary chain={save.result.version.chain} operations={operations.operations} names={names} />
+                  )}
+                  <p>
+                    {t('imageEnhancement.versions.listedInGallery')}{' '}
+                    <Link to={galleryTo}>{t('imageEnhancement.versions.openGallery')}</Link>
+                  </p>
+                  <div className="enhance-version-actions">
+                    <Link className="button button-secondary button-small" to={viewerTo(save.result.version.id)}>
+                      <Icon icon={ExternalLink} />
+                      {t('imageEnhancement.versions.openViewer')}
+                    </Link>
+                    <a className="button button-secondary button-small" href={versionDownloadUrl(product.id, save.result.version.id)} download>
+                      {t('imageEnhancement.versions.download')}
+                    </a>
+                  </div>
+                </Alert>
+              )}
+            </CardBody>
+          </Card>
+        </div>
+      </div>
+      <SavedVersions
+        productId={product.id}
+        request={versions}
+        operations={operations.operations}
+        names={names}
+        highlight={save.status === 'saved' ? save.result.version.id : null}
+        viewerTo={viewerTo}
+        galleryTo={galleryTo}
+        onLoad={(chain) => {
+          const loaded = stepsFromChain(chain, operations.operations, keys.current + 1);
+          keys.current += chain.length;
+          setSteps(loaded.steps);
+          setSave({ status: 'idle' });
+          setNotice(loaded.skipped > 0 ? t('imageEnhancement.versions.skipped', { count: loaded.skipped }) : null);
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * The Image Enhancement screen (task 096): the operator builds a chain of operations (invert, crop, rotate, flip,
+ * levels, and what later tasks add; the forms are generated from the descriptors the server sends), sees the picture
+ * it makes beside the original, and stores it as a derived version with its chain recorded. The original is never
+ * modified. The product is in the address (`?product=<id>`), with the gallery parameters that lead back.
+ */
+export function ImageEnhancementPage({ services = APPLICATION_SERVICES }: { readonly services?: EnhancementServices }) {
+  const { t, formatDateTime } = useI18n();
+  const [params] = useSearchParams();
+  const id = params.get('product');
+  const valid = id !== null && IDENTIFIER.test(id);
+  const loadProduct = useCallback(
+    (signal: AbortSignal): Promise<ProductDetail | null> => (valid ? services.api.getProduct(id, { signal }) : Promise.resolve(null)),
+    [services.api, valid, id],
+  );
+  const product = useRequest(loadProduct);
+  const loadOperations = useCallback((signal: AbortSignal) => services.api.getImageOperations({ signal }), [services.api]);
+  const operations = useRequest(loadOperations);
+
+  const back = galleryParams(params);
+  const galleryTo = back.toString() === '' ? GALLERY_PATH : `${GALLERY_PATH}?${back.toString()}`;
+  const viewerSearch = new URLSearchParams(back);
+  if (valid) viewerSearch.set('product', id);
+  const header = (
+    <PageHeader
+      title={t('modules.imageEnhancement')}
+      subtitle={t('imageEnhancement.intro')}
+      actions={
+        <Link
+          className="button button-secondary button-small"
+          to={valid ? { pathname: VIEWER_PATH, search: `?${viewerSearch.toString()}` } : galleryTo}
+        >
+          <Icon icon={ArrowLeft} />
+          {t(valid ? 'imageEnhancement.backToViewer' : 'imageEnhancement.backToGallery')}
+        </Link>
+      }
+    />
+  );
+
+  const missing =
+    !valid ||
+    (product.status === 'success' && product.data === null) ||
+    (product.status === 'error' &&
+      isApiClientError(product.error) &&
+      (product.error.status === 404 || product.error.code === 'image.invalid_identifier'));
+  let body;
+  if (missing) {
+    body = (
+      <Card>
+        <CardBody>
+          <EmptyState
+            icon={ImageOff}
+            title={t(id === null ? 'imageEnhancement.noProductTitle' : 'imageEnhancement.notFoundTitle')}
+            action={
+              <Link className="button button-secondary" to={galleryTo}>
+                {t('imageEnhancement.backToGallery')}
+              </Link>
+            }
+          >
+            {t(id === null ? 'imageEnhancement.noProductText' : 'imageEnhancement.notFoundText')}
+          </EmptyState>
+        </CardBody>
+      </Card>
+    );
+  } else if (product.status === 'error' && product.data === null) {
+    body = <ErrorBlock error={product.error} onRetry={product.reload} />;
+  } else if (operations.status === 'error' && operations.data === null) {
+    const notImplemented =
+      isApiClientError(operations.error) && (operations.error.status === 501 || operations.error.code === 'api.not_implemented');
+    body = notImplemented ? (
+      <Card>
+        <CardBody>
+          <EmptyState
+            icon={ImageOff}
+            badge={<StateBadge state="Not Implemented" />}
+            title={t('imageEnhancement.notImplementedTitle')}
+          >
+            {t('imageEnhancement.notImplementedText')}
+          </EmptyState>
+        </CardBody>
+      </Card>
+    ) : (
+      <ErrorBlock error={operations.error} onRetry={operations.reload} />
+    );
+  } else if (product.data === null || product.data.id !== id || operations.data === null) {
+    body = <LoadingIndicator />;
+  } else if (product.data.media !== 'image') {
+    body = (
+      <Card>
+        <CardBody>
+          <EmptyState icon={ImageOff} title={t('imageEnhancement.notAnImageTitle')}>
+            {t('imageEnhancement.notAnImageText')}
+          </EmptyState>
+        </CardBody>
+      </Card>
+    );
+  } else {
+    const { data } = product;
+    body = (
+      <>
+        <section className="enhance-product" aria-label={t('imageEnhancement.productLabel')}>
+          <strong>
+            {data.satellite ?? t('gallery.unknown')} · {data.channel === null ? t('gallery.unknown') : t('gallery.channel', { channel: data.channel })}
+          </strong>
+          {data.region !== null && <span> · {data.region}</span>}
+          <span>
+            {' · '}
+            <time dateTime={data.time}>{formatDateTime(new Date(data.time), 'utc')}</time>
+          </span>
+        </section>
+        <Workspace key={data.id} services={services} product={data} operations={operations.data} />
+      </>
+    );
+  }
+  return (
+    <div className="enhance-page">
+      {header}
+      {body}
+    </div>
+  );
+}

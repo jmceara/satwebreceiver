@@ -13,6 +13,7 @@ mod access;
 mod assets;
 mod catalog;
 mod config;
+mod enhance;
 mod error;
 mod export;
 mod json;

@@ -28,6 +28,18 @@ pub const DISPLAY_VERSION: &str = "display";
 pub const DISPLAY_KIND: &str = "display-rendition";
 /// The label of the original in file names and in the interface.
 pub const ORIGINAL_LABEL: &str = "original";
+
+/// The label of the file of `product` when it is downloaded as the file of its own row: `original`
+/// for a received product, `derived-<kind>` for a derived version listed in the gallery (task 096),
+/// so a derived version never carries the name of an original.
+#[must_use]
+pub fn label_of(product: &IndexedProduct) -> String {
+    if product.parent_id.is_some() {
+        format!("derived-{}", product.entry.product_type)
+    } else {
+        ORIGINAL_LABEL.to_owned()
+    }
+}
 /// Longest part of a download file name, in characters.
 const MAX_PART: usize = 48;
 
@@ -211,8 +223,8 @@ impl ImageIndex {
             file,
             content_type: content_type_of(format.as_deref().unwrap_or("")),
             checksum: Some(product.checksum.clone()),
-            file_name: file_name(&product.entry, ORIGINAL_LABEL, format.as_deref()),
-            label: ORIGINAL_LABEL.to_owned(),
+            file_name: file_name(&product.entry, &label_of(product), format.as_deref()),
+            label: label_of(product),
         })
     }
 

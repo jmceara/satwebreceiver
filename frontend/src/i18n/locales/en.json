@@ -139,6 +139,15 @@
       "retention_busy": "A retention run is already in progress.",
       "retention_stopped": "The retention is stopped.",
       "retention_invalid_request": "A parameter of the request is not valid."
+    },
+    "image": {
+      "invalid_chain": "The chain of operations is not valid. Check the marked steps.",
+      "enhancement_busy": "The server is busy with other enhancements. Try again in a moment.",
+      "enhancement_unavailable": "This image cannot be enhanced.",
+      "enhancement_failed": "The enhanced version could not be stored. Try again.",
+      "too_many_versions": "This image already has the most derived versions it can list.",
+      "not_an_image": "This product is not an image.",
+      "version_not_found": "This image has no such version."
     }
   },
   "pages": {
@@ -274,6 +283,10 @@
       "count": "{count} images",
       "unknown": "Unknown",
       "more": "More groups exist than are listed; the headers shown are those of this page."
+    },
+    "enhancedBadge": "Enhanced version",
+    "productTypes": {
+      "enhanced": "Enhanced"
     }
   },
   "viewer": {
@@ -476,6 +489,14 @@
       "evicted": "Reception of this image ended to make room for another image.",
       "end-of-stream": "Reception of this image ended when the stream ended.",
       "unknown": "The reason is not known."
+    },
+    "derived": {
+      "title": "Enhanced version",
+      "of": "Enhanced version of {original}.",
+      "text": "It was made from the received image by a chain of operations, listed in its metadata. The original was not changed.",
+      "incomplete": "The original was received incomplete, so this version is too. The areas that were not received are not marked on it.",
+      "theOriginal": "the received image",
+      "openOriginal": "Open the original in the viewer"
     }
   },
   "export": {
@@ -1707,7 +1728,9 @@
       "transmissions": "Carried by",
       "source": "Source",
       "verified": "Verified on"
-    }
+    },
+    "enhancedTitle": "Enhanced versions",
+    "enhancedNote": "Made from received images by Image Enhancement; not a kind of product the station receives."
   },
   "latestImages": {
     "intro": "The newest image of every product the station receives for one satellite, updated as images arrive. A product is marked stale when its latest image is older than twice its nominal repeat time.",
@@ -2159,5 +2182,172 @@
       "emptyText": "No other image matches. Turn off the filter to see every image."
     },
     "detailsOf": "Details of image {label}"
+  },
+  "imageEnhancement": {
+    "intro": "Build a chain of operations, see the picture it makes beside the original, and store it as a new version. The original is never changed.",
+    "untouched": "The original image is never modified. Every enhancement is stored as a separate derived version, with its chain of operations recorded.",
+    "enhance": "Enhance",
+    "backToViewer": "Back to the viewer",
+    "backToGallery": "Back to the gallery",
+    "productLabel": "Image being enhanced",
+    "noProductTitle": "No image chosen",
+    "noProductText": "Open an image in the viewer and choose Enhance, or pick one in the gallery.",
+    "notFoundTitle": "Image not found",
+    "notFoundText": "There is no stored image with this identifier. It may have been removed, or the address is not valid.",
+    "notAnImageTitle": "This product is not an image",
+    "notAnImageText": "Only images can be enhanced.",
+    "notImplementedTitle": "Image enhancement is not available",
+    "notImplementedText": "This version of the server does not offer image enhancement.",
+    "slider": "{name}, slider",
+    "resetToOriginal": "Reset to original",
+    "values": {
+      "yes": "yes",
+      "no": "no"
+    },
+    "problem": {
+      "range": "Use a value from {min} to {max}.",
+      "type": "This value is not valid.",
+      "choice": "Choose one of the offered values.",
+      "notANumber": "Enter a number."
+    },
+    "serverProblems": {
+      "unknownParameter": "This operation has no such parameter.",
+      "wrongType": "The value is not of the type this parameter takes.",
+      "outOfRange": "The value is outside what this parameter accepts.",
+      "unknownOperation": "The server does not know this operation.",
+      "unknownVersion": "The server does not have this version of the operation.",
+      "noImage": "This step would leave no image.",
+      "emptyChain": "The chain has no step.",
+      "blackBelowWhite": "The black point must be below the white point.",
+      "pointsTooClose": "The black and white points are closer than one level at this bit depth.",
+      "marginsLeaveImage": "The margins of each side must leave part of the image."
+    },
+    "chain": {
+      "title": "Chain of operations",
+      "subtitle": "Applied in order, from the first. {used} of {max} steps.",
+      "operation": "Operation",
+      "add": "Add step",
+      "full": "The chain has the most steps it can have ({max}).",
+      "emptyTitle": "No step yet",
+      "emptyText": "With no step the result is the original. Add an operation to see its effect.",
+      "noParameters": "This operation has no parameters.",
+      "moveUp": "Move {name} up",
+      "moveDown": "Move {name} down",
+      "resetStep": "Reset {name} to its default values",
+      "remove": "Remove {name}"
+    },
+    "view": {
+      "label": "What to show",
+      "enhanced": "Enhanced",
+      "original": "Original",
+      "side": "Side by side"
+    },
+    "preview": {
+      "title": "Picture",
+      "subtitle": "The preview is a reduced 8-bit picture made on the server; the stored version keeps the bit depth the image was transmitted with.",
+      "working": "Making the preview…",
+      "busyTitle": "The server is busy",
+      "busyText": "The enhancement queue is full. The preview is asked for again in {seconds} s.",
+      "paused": "A value is not valid yet, so the preview is not updated. Fix the marked values.",
+      "invalidChain": "The server did not accept the chain. See the marked steps.",
+      "original": "Original",
+      "enhanced": "Enhanced",
+      "originalNoChain": "Original (no step in the chain)",
+      "originalError": "The original picture could not be loaded.",
+      "emptyChain": "The chain has no step: this is the original.",
+      "size": "Preview {width} × {height} px of an image of {sourceWidth} × {sourceHeight} px.",
+      "reduced": "The preview is reduced; the stored version has the full size.",
+      "depth": "Image bit depth: {bits} bit. The preview shows 8 bits; the stored version keeps {bits}.",
+      "untouched": "The original is only read, never written."
+    },
+    "save": {
+      "action": "Save as a new version",
+      "help": "The chain runs on the full original at its transmitted bit depth and the result is stored as a derived version.",
+      "reasonEmpty": "Add at least one step to save a version.",
+      "reasonInvalid": "Fix the marked values to save.",
+      "reasonSaving": "Saving…",
+      "createdTitle": "Version stored",
+      "createdText": "A new derived version was stored. The original was not changed.",
+      "existedTitle": "Already stored",
+      "existedText": "This chain had already been stored for this image; nothing was written again.",
+      "invalidChain": "The server did not accept the chain. See the marked steps.",
+      "fileName": "File name",
+      "dimensions": "Size",
+      "bitDepth": "Bit depth",
+      "size": "File size",
+      "checksum": "Checksum ({algorithm})",
+      "unknown": "unknown"
+    },
+    "versions": {
+      "title": "Saved versions",
+      "subtitle": "The derived versions made from this image by enhancement, each with the chain that made it.",
+      "emptyTitle": "No saved version",
+      "emptyText": "Versions you save appear here. The original stays as received.",
+      "missing": "File missing",
+      "new": "New",
+      "bits": "{bits} bit",
+      "checksum": "{algorithm}",
+      "noChain": "The chain of this version is not recorded.",
+      "showPicture": "Show picture",
+      "hidePicture": "Hide picture",
+      "download": "Download",
+      "load": "Load chain into editor",
+      "pictureAlt": "Picture of the saved version {name}",
+      "skipped_one": "{count} step of that chain uses an operation this server does not know and was left out.",
+      "skipped_other": "{count} steps of that chain use operations this server does not know and were left out.",
+      "openViewer": "Open in viewer",
+      "listedInGallery": "Saved versions are listed in the Image Gallery under product type Enhanced.",
+      "openGallery": "Show them in the gallery"
+    },
+    "operations": {
+      "invert": {
+        "name": "Invert",
+        "description": "Swaps light and dark: every value becomes its complement at the image bit depth."
+      },
+      "crop": {
+        "name": "Crop",
+        "description": "Removes a margin from each side, as a percentage of the image.",
+        "parameters": {
+          "left": "Left margin",
+          "top": "Top margin",
+          "right": "Right margin",
+          "bottom": "Bottom margin"
+        }
+      },
+      "rotate": {
+        "name": "Rotate",
+        "description": "Turns the image clockwise in steps of 90°.",
+        "parameters": {
+          "angle": "Angle"
+        }
+      },
+      "flip": {
+        "name": "Flip",
+        "description": "Mirrors the image.",
+        "parameters": {
+          "axis": "Axis"
+        },
+        "choices": {
+          "axis": {
+            "horizontal": "Left to right",
+            "vertical": "Top to bottom",
+            "both": "Both"
+          }
+        }
+      },
+      "levels": {
+        "name": "Levels",
+        "description": "Stretches the values between a black point and a white point, at the transmitted bit depth.",
+        "parameters": {
+          "blackPoint": "Black point",
+          "whitePoint": "White point"
+        }
+      }
+    },
+    "derivedProduct": {
+      "title": "This image is itself an enhanced version",
+      "text": "Enhancing it makes a new derived version of this image, not of the received original.",
+      "openOriginal": "Open the received original in the viewer"
+    }
   }
 }

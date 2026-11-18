@@ -731,6 +731,11 @@ export interface ProductItem {
    * image received through a GOES-19 reception, task 243); absent otherwise.
    */
   readonly relayedVia?: string | undefined;
+  /**
+   * The identifier of the received product this one was made from, when it is an enhanced version (task 096: its
+   * product type is `enhanced`); absent for a received product.
+   */
+  readonly derivedFrom?: string | undefined;
   readonly sizeBytes: number;
   readonly indexedAt: string;
   /** What was received of a product that is incomplete or in progress (task 094); absent for the others. */

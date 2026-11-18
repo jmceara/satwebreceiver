@@ -8,6 +8,7 @@ import { StateBadge } from '../../components/StateBadge';
 import { Card } from '../../components/Card';
 import { CardBody } from '../../components/CardBody';
 import { CardHeader } from '../../components/CardHeader';
+import { ENHANCED_TYPE } from '../../components/productType';
 import { Value } from '../../components/Value';
 import { useI18n } from '../../i18n/useI18n';
 import { localized } from './catalogSearch';
@@ -156,8 +157,8 @@ export function KindCard({ satellite, kind }: { readonly satellite: string; read
     <li className="catalog-item">
       <Card>
         <CardHeader
-          title={kind.described ? localized(kind.name, language) : t('productCatalog.kindRaw', { id: kind.id })}
-          subtitle={kind.described ? <span className="value">{kind.id}</span> : t('productCatalog.notDescribed')}
+          title={kind.described ? localized(kind.name, language) : kind.id === ENHANCED_TYPE ? t('productCatalog.enhancedTitle') : t('productCatalog.kindRaw', { id: kind.id })}
+          subtitle={kind.described ? <span className="value">{kind.id}</span> : kind.id === ENHANCED_TYPE ? t('productCatalog.enhancedNote') : t('productCatalog.notDescribed')}
           level={3}
         />
         <CardBody>

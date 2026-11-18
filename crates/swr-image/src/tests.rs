@@ -23,6 +23,7 @@ use swr_storage::{Area, ProductRemoved, ProductStore, StoreOptions, StoredProduc
 use crate::reindex::ReindexState;
 use crate::{ImageIndex, IndexEvent, ThumbnailLookup};
 
+mod enhance;
 mod metadata_history;
 mod pixel;
 
@@ -78,15 +79,16 @@ fn station() -> Station {
     let removed = EventBus::new();
     let directory = root.clone();
     let cache = dir.path().join("cache");
+    let derived = dir.path().join("derived");
     let size = Arc::new(AtomicU32::new(THUMBNAIL_SIZE));
     let index_size = Arc::clone(&size);
     let index = ImageIndex::start(
         database.clone(),
         Arc::new(move |area| {
-            if area == Area::Cache {
-                cache.clone()
-            } else {
-                directory.clone()
+            match area {
+                Area::Cache => cache.clone(),
+                Area::Derived => derived.clone(),
+                Area::Products => directory.clone(),
             }
         }),
         &store.stored_events(),

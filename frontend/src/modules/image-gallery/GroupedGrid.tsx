@@ -5,6 +5,7 @@ import type { To } from 'react-router';
 
 import type { GroupKey, ProductGroups, ProductItem, ProductStatus } from '../../api/types';
 import type { ExportApi } from '../../components/ExportMenu';
+import { useProductTypeLabel } from '../../components/productType';
 import { type CardSelection, ThumbnailCard } from '../../components/ThumbnailCard';
 import { useI18n } from '../../i18n/useI18n';
 
@@ -42,11 +43,13 @@ export function runsOf(items: readonly ProductItem[], by: GroupKey): readonly { 
 
 function Heading({ id, by, value, count }: { readonly id: string; readonly by: GroupKey; readonly value: string | null; readonly count: number | undefined }) {
   const { t, formatNumber } = useI18n();
+  const typeLabel = useProductTypeLabel();
   let text: string;
   if (value === null) text = t('gallery.group.unknown');
   else if (by === 'status') text = t(`gallery.status.${value as ProductStatus}`);
   else if (by === 'channel') text = t('gallery.channel', { channel: value });
   else if (by === 'date') text = `${value} UTC`;
+  else if (by === 'type') text = typeLabel(value);
   else text = value;
   return (
     <h2 className="group-heading" id={id}>

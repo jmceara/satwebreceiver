@@ -1077,6 +1077,7 @@ dependencies = [
  "swr-device",
  "swr-dsp",
  "swr-image",
+ "swr-image-proc",
  "swr-logging",
  "swr-monitor",
  "swr-pipeline",
@@ -1170,9 +1171,18 @@ dependencies = [
  "serde_json",
  "swr-config",
  "swr-core",
+ "swr-image-proc",
  "swr-storage",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "swr-image-proc"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "swr-core",
 ]
 
 [[package]]

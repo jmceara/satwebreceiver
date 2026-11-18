@@ -11,6 +11,7 @@ import { Field } from '../../components/Field';
 import { Icon } from '../../components/Icon';
 import { Input } from '../../components/Input';
 import { Modal } from '../../components/Modal';
+import { useProductTypeLabel } from '../../components/productType';
 import { useI18n } from '../../i18n/useI18n';
 import { DRAWER_QUERY, PHONE_QUERY, useMediaQuery } from '../../layout/useMediaQuery';
 import type { FacetsState } from './useGallery';
@@ -36,7 +37,11 @@ interface FilterBarProps {
 /** Name of a value as the person reads it: the status through the catalog, the rest as the index delivers it. */
 function useValueLabel(): (key: FilterKey, value: string) => string {
   const { t } = useI18n();
-  return (key, value) => (key === 'status' ? t(`gallery.status.${value as ProductStatus}`) : value);
+  const typeLabel = useProductTypeLabel();
+  return (key, value) => {
+    if (key === 'status') return t(`gallery.status.${value as ProductStatus}`);
+    return key === 'type' ? typeLabel(value) : value;
+  };
 }
 
 function facetOf(state: FacetsState, key: FilterKey): Facet | null {

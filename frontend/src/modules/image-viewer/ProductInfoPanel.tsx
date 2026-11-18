@@ -10,6 +10,7 @@ import { CardHeader } from '../../components/CardHeader';
 import { formatBytes } from '../../components/bytes';
 import { completenessText } from '../../components/completeness';
 import type { LoadedImage } from '../../components/ImageViewer';
+import { useProductTypeLabel } from '../../components/productType';
 import { StateBadge } from '../../components/StateBadge';
 import { Value } from '../../components/Value';
 import { useI18n } from '../../i18n/useI18n';
@@ -53,6 +54,7 @@ export function ProductInfoPanel({
   readonly channel?: DescribedChannel | null | undefined;
 }) {
   const { t, formatNumber, formatDateTime } = useI18n();
+  const typeLabel = useProductTypeLabel();
   const dimensions = (width: number | null, height: number | null) =>
     width !== null && height !== null ? `${formatNumber(width)} × ${formatNumber(height)}` : null;
   // An ABI image is one channel (or one derived quantity) in greyscale; the colour product is not built yet.
@@ -98,7 +100,7 @@ export function ProductInfoPanel({
               <Value value={product.region} />
             </Fact>
             <Fact label={t('viewer.info.productType')}>
-              <Value value={product.productType} />
+              <Value value={typeLabel(product.productType)} />
             </Fact>
             {isAbiImage && (
               <Fact label={t('viewer.info.imageKind')}>

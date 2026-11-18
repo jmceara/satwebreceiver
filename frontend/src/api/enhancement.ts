@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * The enhancement resources (task 096): the operations the server knows with the descriptors of their
+ * parameters, the preview of an operation chain (a PNG, not JSON), the derived versions a chain stores
+ * and the picture of one of them. A derived version is always a new file: the original is never
+ * modified. The shapes are those of `crates/swr-api/src/enhance.rs`.
+ */
+import type { ApiClient, RequestOptions } from './client';
+import { ApiClientError, CLIENT_ERROR_CODES } from './errors';
+import { isApiErrorBody } from './guards';
+
+/** A parameter of an operation, as the server describes it; the interface builds its form from this. */
+export type ParameterDescriptor =
+  | {
+      readonly name: string;
+      readonly type: 'integer';
+      readonly min: number;
+      readonly max: number;
+      readonly default: number;
+      /** The value is shown divided by this (a `scale` of 100 shows hundredths). */
+      readonly scale: number;
+      readonly unit: string;
+    }
+  | { readonly name: string; readonly type: 'boolean'; readonly default: boolean; readonly unit: string }
+  | {
+      readonly name: string;
+      readonly type: 'choice';
+      readonly options: readonly string[];
+      readonly default: string;
+      readonly unit: string;
+    };
+
+export interface OperationInfo {
+  readonly id: string;
+  readonly version: number;
+  readonly bitDepth: string;
+  readonly channels: string;
+  readonly parameters: readonly ParameterDescriptor[];
+}
+
+/** `GET /api/v1/image-operations`. */
+export interface OperationList {
+  readonly operations: readonly OperationInfo[];
+  /** Most steps a chain can have. */
+  readonly maxSteps: number;
+  readonly minPreviewSide: number;
+  readonly maxPreviewSide: number;
+}
+
+export type ParameterValue = number | boolean | string;
+
+/** One step of a chain as the API reads and writes it. */
+export interface ChainStep {
+  readonly id: string;
+  readonly version?: number;
+  readonly parameters: Readonly<Record<string, ParameterValue>>;
+}
+
+/** A derived version made by enhancement. */
+export interface EnhancementVersion {
+  readonly id: string;
+  readonly kind: string;
+  readonly widthPx: number | null;
+  readonly heightPx: number | null;
+  readonly bitDepth: number | null;
+  readonly sizeBytes: number;
+  readonly createdAt: string;
+  readonly fileName: string;
+  readonly checksum: string;
+  readonly checksumAlgorithm: string;
+  /** The chain that made it, with every parameter; `null` when its metadata is missing. */
+  readonly chain: readonly ChainStep[] | null;
+  readonly digest: string | null;
+  readonly available: boolean;
+}
+
+/** `GET /api/v1/products/{id}/enhancements`. */
+export interface EnhancementList {
+  readonly items: readonly EnhancementVersion[];
+  readonly maxVersions: number;
+}
+
+/** `POST /api/v1/products/{id}/enhancements`: `201` created, `200` the same chain was stored before. */
+export interface SavedEnhancement {
+  readonly created: boolean;
+  readonly version: EnhancementVersion;
+}
+
+type Json = Readonly<Record<string, unknown>>;
+
+function isObject(value: unknown): value is Json {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+const isCountOrNull = (value: unknown): value is number | null => value === null || isCount(value);
+
+function isParameter(value: unknown): value is ParameterDescriptor {
+  if (!isObject(value) || !isText(value['name']) || !isText(value['unit'])) return false;
+  switch (value['type']) {
+    case 'integer':
+      return (
+        [value['min'], value['max'], value['default']].every((n) => typeof n === 'number' && Number.isInteger(n)) &&
+        typeof value['scale'] === 'number' &&
+        Number.isInteger(value['scale']) &&
+        value['scale'] >= 1
+      );
+    case 'boolean':
+      return typeof value['default'] === 'boolean';
+    case 'choice':
+      return Array.isArray(value['options']) && value['options'].every(isText) && isText(value['default']);
+    default:
+      return false;
+  }
+}
+
+function isOperation(value: unknown): value is OperationInfo {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isCount(value['version']) &&
+    isText(value['bitDepth']) &&
+    isText(value['channels']) &&
+    Array.isArray(value['parameters']) &&
+    value['parameters'].every(isParameter)
+  );
+}
+
+export function isOperationList(value: unknown): value is OperationList {
+  return (
+    isObject(value) &&
+    Array.isArray(value['operations']) &&
+    value['operations'].every(isOperation) &&
+    isCount(value['maxSteps']) &&
+    isCount(value['minPreviewSide']) &&
+    isCount(value['maxPreviewSide'])
+  );
+}
+
+function isStep(value: unknown): value is ChainStep {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isObject(value['parameters']) &&
+    Object.values(value['parameters']).every((v) => ['number', 'boolean', 'string'].includes(typeof v))
+  );
+}
+
+function isVersion(value: unknown): value is EnhancementVersion {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isText(value['kind']) &&
+    isCountOrNull(value['widthPx']) &&
+    isCountOrNull(value['heightPx']) &&
+    isCountOrNull(value['bitDepth']) &&
+    isCount(value['sizeBytes']) &&
+    isText(value['createdAt']) &&
+    isText(value['fileName']) &&
+    isText(value['checksum']) &&
+    isText(value['checksumAlgorithm']) &&
+    (value['chain'] === null || (Array.isArray(value['chain']) && value['chain'].every(isStep))) &&
+    (value['digest'] === null || isText(value['digest'])) &&
+    typeof value['available'] === 'boolean'
+  );
+}
+
+export function isEnhancementList(value: unknown): value is EnhancementList {
+  return isObject(value) && Array.isArray(value['items']) && value['items'].every(isVersion) && isCount(value['maxVersions']);
+}
+
+export function isSavedEnhancement(value: unknown): value is SavedEnhancement {
+  return isObject(value) && typeof value['created'] === 'boolean' && isVersion(value['version']);
+}
+
+function productPath(id: string): string {
+  return `/api/v1/products/${encodeURIComponent(id)}`;
+}
+
+type Options = Pick<RequestOptions, 'signal' | 'timeoutMs'>;
+
+/** `GET /api/v1/image-operations`. */
+export function getImageOperations(client: Pick<ApiClient, 'request'>, options?: Options): Promise<OperationList> {
+  return client.request('/api/v1/image-operations', isOperationList, options);
+}
+
+/** `GET /api/v1/products/{id}/enhancements`. */
+export function getEnhancements(client: Pick<ApiClient, 'request'>, id: string, options?: Options): Promise<EnhancementList> {
+  return client.request(`${productPath(id)}/enhancements`, isEnhancementList, options);
+}
+
+/**
+ * `POST /api/v1/products/{id}/enhancements`: runs the chain on the full original and stores the result as a derived
+ * version. `image.invalid_chain` (400) names the step and parameter in its `fields`.
+ */
+export function saveEnhancement(
+  client: Pick<ApiClient, 'request'>,
+  id: string,
+  chain: readonly ChainStep[],
+  options?: Options,
+): Promise<SavedEnhancement> {
+  return client.request(`${productPath(id)}/enhancements`, isSavedEnhancement, {
+    ...options,
+    method: 'POST',
+    body: { chain },
+    // The full original is decoded and the result written: far longer than the default limit.
+    timeoutMs: options?.timeoutMs ?? 120_000,
+  });
+}
+
+/** Address of the picture of a stored version; `maxSide` is 1024, 2048 or 4096 (omitted: the full size). */
+export function enhancementPictureUrl(id: string, version: string, maxSide?: number): string {
+  const query = maxSide === undefined ? '' : `?maxSide=${String(maxSide)}`;
+  return `${productPath(id)}/enhancements/${encodeURIComponent(version)}/image${query}`;
+}
+
+/** What the server says about a preview, from the headers of its answer. */
+export interface PreviewMeta {
+  readonly width: number;
+  readonly height: number;
+  readonly sourceWidth: number;
+  readonly sourceHeight: number;
+  /** Significant bits of the image the picture shows; the stored version keeps them. */
+  readonly bitDepth: number;
+  /** The picture is reduced to the asked size. */
+  readonly reduced: boolean;
+}
+
+export type PreviewResult =
+  | { readonly ok: true; readonly blob: Blob; readonly meta: PreviewMeta }
+  | { readonly ok: false; readonly error: ApiClientError; readonly retryAfterSeconds: number | null };
+
+function numberHeader(response: Response, name: string): number {
+  const value = Number(response.headers.get(name));
+  return Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * `POST /api/v1/products/{id}/enhancements/preview`: the picture of the chain on the original reduced to `maxSide`: an
+ * 8-bit PNG. Never throws for a failed request: the failure comes back in the result, with the `Retry-After` of
+ * a `429 image.enhancement_busy`. A request cancelled through `signal` rejects with its abort error.
+ */
+export async function previewEnhancement(
+  id: string,
+  chain: readonly ChainStep[],
+  maxSide: number,
+  signal: AbortSignal,
+  fetcher: typeof fetch = (input, init) => window.fetch(input, init),
+): Promise<PreviewResult> {
+  let response: Response;
+  try {
+    response = await fetcher(`${productPath(id)}/enhancements/preview`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'image/png, application/json' },
+      body: JSON.stringify({ chain, maxSide }),
+      cache: 'no-store',
+      credentials: 'same-origin',
+      signal,
+    });
+  } catch (cause) {
+    if (signal.aborted) throw cause;
+    return {
+      ok: false,
+      retryAfterSeconds: null,
+      error: new ApiClientError({
+        kind: 'network',
+        code: CLIENT_ERROR_CODES.network,
+        message: 'The application could not be reached.',
+        status: null,
+        cause,
+      }),
+    };
+  }
+  if (response.ok) {
+    const blob = await response.blob();
+    return {
+      ok: true,
+      blob,
+      meta: {
+        width: numberHeader(response, 'X-Image-Width'),
+        height: numberHeader(response, 'X-Image-Height'),
+        sourceWidth: numberHeader(response, 'X-Source-Width'),
+        sourceHeight: numberHeader(response, 'X-Source-Height'),
+        bitDepth: numberHeader(response, 'X-Image-Bit-Depth'),
+        reduced: response.headers.get('X-Image-Reduced') === 'true',
+      },
+    };
+  }
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    // Not an error body of the API: the status says what happened.
+  }
+  const retry = Number(response.headers.get('Retry-After'));
+  const retryAfterSeconds = Number.isFinite(retry) && retry > 0 ? retry : null;
+  if (isApiErrorBody(body)) {
+    const { error } = body;
+    return {
+      ok: false,
+      retryAfterSeconds,
+      error: new ApiClientError({
+        kind: 'api',
+        code: error.code,
+        message: error.message,
+        status: response.status,
+        errorClass: error.class,
+        requestId: error.requestId,
+        fields: error.fields ?? [],
+      }),
+    };
+  }
+  return {
+    ok: false,
+    retryAfterSeconds,
+    error: new ApiClientError({
+      kind: 'malformed',
+      code: CLIENT_ERROR_CODES.unexpected,
+      message: 'The server answered with an unexpected error.',
+      status: response.status,
+    }),
+  };
+}

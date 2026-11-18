@@ -23,7 +23,7 @@ reference per file; the **database store** (task 154, [ADR-024](../architecture/
 contract, SQLite backend, migrations, integrity, snapshots and the database threads; and the **stored-file table**
 (migration 2, task 087). The product index repository is delivered (task 088, [Product index](#product-index)); the retention (task 171,
 [Retention](#retention)) is the only deleter of received files, and, with the [lossless compaction](#lossless-compaction)
-(task 223), the only one that stores an original again in another form, and only with an enabled policy. Operator view: [storage.md](../operations/storage.md).
+(task 223), the only one that stores an original again in another form, and only with an enabled policy. Operator view: [storage.md](../operations/storage.md). The derived versions an enhancement produces are stored by [`derived`](#derived-versions) (task 096).
 
 ## Layout
 
@@ -136,6 +136,21 @@ fields (`product_time`, `reception`) and the rejection `UnsafeName` / code `stor
 (names are sanitized instead of refused); the layout of task 168 (`<plugin>/<satellite>/<date>/<type>`) is replaced by
 the one above. Files already written under the previous layout stay where they are: nothing in this module moves
 files, and they have no reference (the operator can move them).
+
+## Derived versions
+
+`src/derived.rs` (task 096). The file an enhancement of an original produces is stored in the `derived/` area beside a reference whose `parent_id` is the
+original; the module names the original and never touches the products area (the product store still has no operation that updates or deletes a stored file).
+`store_blocking(&Database, directory, &NewDerived)` (for a dedicated thread) places the file under `<satellite>/<YYYY>/<MM>/<DD>/<kind>/<name>` of the
+**original's** satellite and product time (components sanitized as in [Layout](#layout), so a hostile name stays inside the area), checks `count_blocking` against `MAX_DERIVED` (100,
+`DerivedError::TooMany`), writes it with the safe write of the product store (a hidden partial file in the target directory, synchronized, renamed, read-only afterwards,
+no partial file left on failure) and then records the reference (`area` `derived`, `plugin` = what made it, the original's satellite, time and reception). The rules:
+the same content already at the name is **the same version** (nothing is written, the reference is added if it is missing: a failure after the write is finished by the next identical request,
+`StoredDerived::created` false); other content at the name gets the next numbered name (`name~1`, up to 99, then `DerivedError::NameTaken`); a database failure is `Database`, a file failure `Io`.
+`set_metadata_blocking` stores the fields that say how the version was made in `product_metadata` (keyed by the reference, [Product metadata and history](#product-metadata-and-history));
+`is_derived_of_blocking` checks that a file is a derived version of a given original. The derived files are removed by the retention with their original ([Retention](#retention): derived
+versions first). The write does not consult the disk-space guard. The Image Manager also lists the version in the product index ([swr-image.md](swr-image.md#enhancement)); `IndexedProduct::parent_id` (selected with the row from `stored_files.parent_id`) tells a derived version from a received product. Tests: the satellite, date and kind placement, the reference, read-only and no partial file; the same content stored once and
+other content numbered with the first file untouched; a lost reference found again; a hostile name inside the area and the metadata kept and replaced; the bound of 100 versions.
 
 ## Cache
 

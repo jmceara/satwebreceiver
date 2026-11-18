@@ -50,7 +50,7 @@ describe('module registry', () => {
     ]);
   });
 
-  it('gives every module the Not Implemented state except the delivered ones: dashboard, spectrum analyzer, waterfall, reception history, satellite manager, plugin manager, pipeline manager, latest images, image gallery, image viewer, image animation, product catalog and configuration', () => {
+  it('gives every module the Not Implemented state except the delivered ones: dashboard, spectrum analyzer, waterfall, reception history, satellite manager, plugin manager, pipeline manager, latest images, image gallery, image viewer, image animation, product catalog, image enhancement and configuration', () => {
     expect(MODULES.filter((m) => m.state !== 'notImplemented').map((m) => [m.id, m.state])).toEqual([
       ['dashboard', 'available'],
       ['spectrum-analyzer', 'available'],
@@ -66,6 +66,7 @@ describe('module registry', () => {
       ['image-comparison', 'available'],
       ['image-animation', 'available'],
       ['product-catalog', 'available'],
+      ['image-enhancement', 'available'],
       ['configuration', 'available'],
     ]);
   });

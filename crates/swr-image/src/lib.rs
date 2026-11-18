@@ -12,6 +12,7 @@ pub mod catalog;
 pub mod compaction;
 pub mod content;
 pub mod coverage;
+pub mod enhance;
 pub mod export;
 pub mod extract;
 pub mod history;
@@ -50,6 +51,12 @@ pub const ERROR_CODES: &[&str] = &[
     "image.file_unreadable",
     "image.too_many_downloads",
     "image.range_not_satisfiable",
+    // Enhancement (task 096).
+    "image.invalid_chain",
+    "image.enhancement_busy",
+    "image.enhancement_unavailable",
+    "image.enhancement_failed",
+    "image.too_many_versions",
     // Codes of the fields of an invalid query (`image.invalid_query`).
     "image.invalid_filter",
     "image.invalid_time",
@@ -71,6 +78,7 @@ pub use catalog::{Catalog, CatalogSet};
 pub use pixel::{Pixel, PixelLookup};
 pub use history::HistoryRefused;
 pub use content::{Content, ContentPlan, DISPLAY_SIDES, Variant};
+pub use enhance::{EnhanceError, EnhanceStatus, EnhancedPreview, Enhancement, SavedEnhancement};
 pub use coverage::{Coverage, Region, RegionKind, RowMask};
 pub use manager::{Directories, ImageIndex, IndexEvent, IndexStatus, ReindexRefused};
 pub use rendition::{

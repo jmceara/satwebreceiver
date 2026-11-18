@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ArrowLeft, Columns2, Film, ImageOff } from 'lucide-react';
+import { ArrowLeft, Columns2, Film, ImageOff, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
@@ -28,10 +28,12 @@ import { useViewTransform, type ViewController } from '../../components/useViewT
 import { ZoomControls } from '../../components/ZoomControls';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
+import { DerivedNotice } from './DerivedNotice';
 import { ListingNavigation, type NavigationFocus, type NeighborsState } from './ListingNavigation';
 import { ANIMATION_PATH, animationSearch } from '../image-animation/series';
 import { comparisonLink } from '../image-comparison/comparison';
 import { ImagePicker } from '../image-comparison/ImagePicker';
+import { enhancementLink } from '../image-enhancement/address';
 import { galleryParams } from '../image-gallery/galleryView';
 import { listingParams, viewerSearch } from './listing';
 import { type ChannelLookup, useChannelLookup } from '../product-catalog/useCatalog';
@@ -159,8 +161,12 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
   const [pattern, setPattern] = useState(true);
   // What was received, for an image that is not complete: the missing areas, the counts and the reasons.
   const getCoverage = services.api.getProductCoverage;
+  // An enhanced version (task 096) has no coverage of its own: the lines of the original were cropped or turned.
+  const derivedFrom = loadedProduct?.derivedFrom;
   const wantsCoverage =
-    getCoverage !== undefined && (loadedProduct?.status === 'incomplete' || loadedProduct?.status === 'in_progress');
+    getCoverage !== undefined &&
+    derivedFrom === undefined &&
+    (loadedProduct?.status === 'incomplete' || loadedProduct?.status === 'in_progress');
   const loadCoverage = useCallback(
     (signal: AbortSignal): Promise<ProductCoverage | null> =>
       wantsCoverage ? getCoverage(id, { signal }) : Promise.resolve(null),
@@ -301,6 +307,10 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
                         {t('comparison.compareWith')}
                       </Button>
                     )}
+                    <Link className="button button-secondary button-small" to={enhancementLink(context, product.id)}>
+                      <Icon icon={Sparkles} />
+                      {t('imageEnhancement.enhance')}
+                    </Link>
                     {product.satellite !== null && (
                       <Link
                         className="icon-button"
@@ -341,7 +351,10 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
             }}
           />
         )}
-        {product.status === 'incomplete' && (
+        {product.derivedFrom !== undefined && (
+          <DerivedNotice product={product} original={product.derivedFrom} getProduct={services.api.getProduct} context={context} />
+        )}
+        {product.status === 'incomplete' && product.derivedFrom === undefined && (
           <Alert tone="attention" title={t('viewer.incompleteTitle')}>
             <p>{coverage !== null && coverage.known ? t('viewer.incompleteText') : t('viewer.incompleteUnknownText')}</p>
             {received !== null && <p>{received}</p>}
@@ -357,7 +370,7 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
             )}
           </Alert>
         )}
-        {product.status === 'in_progress' && (
+        {product.status === 'in_progress' && product.derivedFrom === undefined && (
           <Alert tone="info" title={t('viewer.inProgressTitle')}>
             <p>{t('viewer.inProgressText')}</p>
             {received !== null && <p>{received}</p>}

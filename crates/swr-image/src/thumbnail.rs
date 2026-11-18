@@ -18,7 +18,7 @@ use crate::coverage::RowMask;
 use miniz_oxide::deflate::compress_to_vec_zlib;
 use miniz_oxide::inflate::decompress_to_vec_zlib_with_limit;
 
-const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+pub(crate) const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 /// Largest decompressed image the thumbnailer takes, in octets (a 8 000 x 8 000 16-bit image).
 pub const MAX_RAW_BYTES: usize = 128 * 1024 * 1024;
 /// Largest side of an image it accepts, in pixels.
@@ -68,7 +68,7 @@ pub(crate) struct Header {
     pub(crate) channels: usize,
 }
 
-fn crc32_table() -> [u32; 256] {
+pub(crate) fn crc32_table() -> [u32; 256] {
     let mut table = [0_u32; 256];
     for (n, slot) in table.iter_mut().enumerate() {
         let mut c = u32::try_from(n).unwrap_or(0);
@@ -80,7 +80,7 @@ fn crc32_table() -> [u32; 256] {
     table
 }
 
-fn crc32(table: &[u32; 256], parts: &[&[u8]]) -> u32 {
+pub(crate) fn crc32(table: &[u32; 256], parts: &[&[u8]]) -> u32 {
     let mut c = 0xFFFF_FFFF_u32;
     for part in parts {
         for &byte in *part {
