@@ -172,6 +172,16 @@ its start only; an address with none of `sort`, `order` and `group` uses the sor
 (`/image-viewer?product=<id>&page=<n>&size=<n>&<filters>&<organization>`), so the neighbors follow the listing and the way back leads to the
 same view. A link from another screen, such as the catalog, is `/image-gallery?channel=C13&satellite=goes-19`.
 
+### Comparison address (task 172)
+
+The comparison screen is `/image-comparison?a=<id>&b=<id>[&mode=side|swipe|alternate][&sync=off]`, plus the gallery parameters above (`page`, `size`,
+filters, organization), which only lead back to the same gallery view. `a` and `b` are product identifiers (32 hexadecimal characters; anything else is
+*not found* for that side without asking the server); `mode` defaults to `side` and an unknown value is ignored; `sync=off` unlinks zoom and pan in side by
+side (linked is the default). A mode that needs equal pixel sizes falls back to `side` when the sizes differ, without changing the address. No endpoint was
+added or changed: the comparison reads `GET /api/v1/products/{id}`, `/coverage` and `/image?maxSide=` (1024, 2048, 4096, then the full content as the zoom
+needs), and the picker the list of `GET /api/v1/products`. Any product identifier is accepted, so an original and a derived version of it can be compared
+once Phase 10 delivers derived versions.
+
 ### Neighbors (task 091)
 
 `swr_storage::index::neighbors(&Database, &IndexQuery, id)` returns the `previous` and `next` identifiers, the `position` (from 1) and the

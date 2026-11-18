@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ArrowLeft, Film, ImageOff } from 'lucide-react';
+import { ArrowLeft, Columns2, Film, ImageOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
@@ -13,6 +13,7 @@ import type { ApiClient } from '../../api/client';
 import { PRODUCTS_CHANNEL, type ProductCoverage, type ProductDetail } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
+import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { CardBody } from '../../components/CardBody';
 import { completenessText, reasonKeys } from '../../components/completeness';
@@ -29,6 +30,8 @@ import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { ListingNavigation, type NavigationFocus, type NeighborsState } from './ListingNavigation';
 import { ANIMATION_PATH, animationSearch } from '../image-animation/series';
+import { comparisonLink } from '../image-comparison/comparison';
+import { ImagePicker } from '../image-comparison/ImagePicker';
 import { galleryParams } from '../image-gallery/galleryView';
 import { listingParams, viewerSearch } from './listing';
 import { type ChannelLookup, useChannelLookup } from '../product-catalog/useCatalog';
@@ -41,7 +44,7 @@ export const GALLERY_PATH = '/image-gallery';
 /** What the viewer needs from the application. */
 export interface ViewerServices {
   readonly api: Pick<ApiClient, 'getProduct' | 'getProductNeighbors' | 'getTilesManifest'> &
-    Partial<Pick<ApiClient, 'getCatalog' | 'getProductMetadata' | 'getProductHistory' | 'getProductCoverage' | 'getProductExports'>>;
+    Partial<Pick<ApiClient, 'getCatalog' | 'getProductMetadata' | 'getProductHistory' | 'getProductCoverage' | 'getProductExports' | 'getProducts'>>;
   /** The channel of the index changes: an image in reception is refreshed when its notice arrives (task 094). */
   readonly socket?: Pick<SocketClient, 'subscribe'> | undefined;
   /** Replaces `fetch` for the image (tests). */
@@ -132,6 +135,11 @@ interface ProductProps {
 
 function Product({ id, back, services, view, neighbors, go, focus, onFocused, channelOf }: ProductProps) {
   const { t, formatDateTime, formatNumber } = useI18n();
+  const [context] = useSearchParams();
+  const navigate = useNavigate();
+  const [picking, setPicking] = useState(false);
+  const getProducts = services.api.getProducts;
+  const pickerApi = useMemo(() => (getProducts === undefined ? null : { getProducts }), [getProducts]);
   const load = useCallback((signal: AbortSignal) => services.api.getProduct(id, { signal }), [services.api, id]);
   const request = useRequest(load);
   const [shown, setShown] = useState<{ readonly id: string; readonly image: LoadedImage } | null>(null);
@@ -264,6 +272,18 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
                         go('next');
                       }}
                     />
+                    {pickerApi !== null && (
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        onClick={() => {
+                          setPicking(true);
+                        }}
+                      >
+                        <Icon icon={Columns2} />
+                        {t('comparison.compareWith')}
+                      </Button>
+                    )}
                     {product.satellite !== null && (
                       <Link
                         className="icon-button"
@@ -334,6 +354,20 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
         <ProductInfoPanel product={product} shown={loaded} channel={channelOf(product.satellite, product.channel)} />
         {metadataApi !== null && <MetadataPanel id={product.id} api={metadataApi} />}
       </aside>
+      {pickerApi !== null && picking && (
+        <ImagePicker
+          open
+          api={pickerApi}
+          base={product}
+          onChoose={(other) => {
+            setPicking(false);
+            void navigate(comparisonLink(context, product.id, other.id));
+          }}
+          onCancel={() => {
+            setPicking(false);
+          }}
+        />
+      )}
     </div>
   );
 }

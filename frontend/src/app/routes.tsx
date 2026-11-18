@@ -11,6 +11,7 @@ import { DashboardPage } from '../modules/dashboard/DashboardPage';
 import { ImageAnimationPage } from '../modules/image-animation/ImageAnimationPage';
 import { ImageGalleryPage } from '../modules/image-gallery/ImageGalleryPage';
 import { LatestImagesPage } from '../modules/latest-images/LatestImagesPage';
+import { ImageComparisonPage } from '../modules/image-comparison/ImageComparisonPage';
 import { ImageViewerPage } from '../modules/image-viewer/ImageViewerPage';
 import { PipelineManagerPage } from '../modules/pipeline-manager/PipelineManagerPage';
 import { PluginManagerPage } from '../modules/plugin-manager/PluginManagerPage';
@@ -22,7 +23,7 @@ import { MODULES, type ModuleEntry } from './modules';
 import { NotFoundPage } from './NotFoundPage';
 
 /** The module a module without a menu item is reached from, by registry id. */
-const PARENTS: Readonly<Record<string, string>> = { 'image-viewer': 'image-gallery' };
+const PARENTS: Readonly<Record<string, string>> = { 'image-viewer': 'image-gallery', 'image-comparison': 'image-gallery' };
 /** The parameters of the address that the link to the parent keeps (the gallery page and its size). */
 const PARENT_PARAMETERS: readonly string[] = ['page', 'size'];
 
@@ -69,6 +70,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'latest-images': () => <LatestImagesPage />,
   'image-gallery': () => <ImageGalleryPage />,
   'image-viewer': () => <ImageViewerPage />,
+  'image-comparison': () => <ImageComparisonPage />,
   'image-animation': () => <ImageAnimationPage />,
   'product-catalog': () => <ProductCatalogPage />,
   'reception-history': () => <ReceptionHistoryPage />,

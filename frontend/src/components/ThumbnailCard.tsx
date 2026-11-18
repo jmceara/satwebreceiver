@@ -99,6 +99,14 @@ export function ThumbnailImage({ product }: { readonly product: ProductItem }) {
   );
 }
 
+/** The selection of a card for the comparison (task 172): the box is checked, or is refused when the selection is full. */
+export interface CardSelection {
+  readonly selected: boolean;
+  /** The selection is full and this card is not in it: the box cannot be checked. */
+  readonly disabled: boolean;
+  readonly onToggle: () => void;
+}
+
 interface ThumbnailCardProps {
   readonly product: ProductItem;
   /** Where activating the card goes: the viewer, with the product identifier. */
@@ -107,6 +115,8 @@ interface ThumbnailCardProps {
   readonly channelName?: string | null | undefined;
   /** The download menu of the card (task 095), when the application can answer it. */
   readonly exportApi?: ExportApi | undefined;
+  /** Present in selection mode: a box that marks the card for the comparison (task 172). */
+  readonly selection?: CardSelection | undefined;
 }
 
 /**
@@ -114,13 +124,27 @@ interface ThumbnailCardProps {
  * written next to the time), product type and reception status. The card is one link; the download menu
  * (task 095) sits below it, so the link stays one target.
  */
-export function ThumbnailCard({ product, to, channelName = null, exportApi }: ThumbnailCardProps) {
+export function ThumbnailCard({ product, to, channelName = null, exportApi, selection }: ThumbnailCardProps) {
   const { t, formatDateTime, formatNumber } = useI18n();
   const unknown = t('gallery.unknown');
   const received = completenessText(t, formatNumber, product.status, product.completeness);
   const when = formatDateTime(new Date(product.time), 'utc');
   return (
-    <li className="thumb-card">
+    <li className="thumb-card" data-selected={selection === undefined ? undefined : selection.selected ? 'true' : 'false'}>
+      {selection !== undefined && (
+        <label className="thumb-select">
+          <input
+            type="checkbox"
+            checked={selection.selected}
+            disabled={selection.disabled && !selection.selected}
+            aria-label={t('comparison.selectCard', {
+              name: [product.satellite ?? unknown, product.channel === null ? unknown : t('gallery.channel', { channel: product.channel }), when].join(', '),
+            })}
+            onChange={selection.onToggle}
+          />
+          <span>{t('comparison.select')}</span>
+        </label>
+      )}
       <Link className="thumb-link" to={to}>
         <ThumbnailImage product={product} />
         <span className="thumb-body">

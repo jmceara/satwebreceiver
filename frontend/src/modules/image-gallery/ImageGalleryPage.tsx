@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Images, RefreshCw, SearchX } from 'lucide-react';
+import { Columns2, Images, RefreshCw, SearchX } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
@@ -9,6 +9,7 @@ import type { ProductItem } from '../../api/types';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { Icon } from '../../components/Icon';
 import { CardBody } from '../../components/CardBody';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorBlock } from '../../components/ErrorBlock';
@@ -19,6 +20,8 @@ import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { localized } from '../product-catalog/catalogSearch';
 import { useChannelLookup } from '../product-catalog/useCatalog';
+import { comparisonLink } from '../image-comparison/comparison';
+import { CompareBar, useCompareSelection } from './CompareSelection';
 import { FilterBar } from './FilterBar';
 import {
   activeFilterCount,
@@ -89,6 +92,7 @@ export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly
   const { page, size, filters } = view;
   const [reloads, setReloads] = useState(0);
   const gallery = useGallery(services, view);
+  const selection = useCompareSelection();
   const facets = useFacets(services, filters, reloads);
   const filtered = activeFilterCount(filters) > 0;
   // The organization was written in the address: it stays there while the filters and the page change.
@@ -191,6 +195,17 @@ export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly
                 <span className="gallery-total" role="status">
                   {t(filtered ? 'gallery.matching' : 'gallery.total', { count: formatNumber(list.total) })}
                 </span>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  aria-pressed={selection.active}
+                  onClick={() => {
+                    selection.setActive(!selection.active);
+                  }}
+                >
+                  <Icon icon={Columns2} />
+                  {t('comparison.selectMode')}
+                </Button>
                 <OrganizeControls organization={{ sort: view.sort, order: view.order, group: view.group }} onChange={organize} />
                 <label className="gallery-size">
                   <span>{t('gallery.pageSize')}</span>
@@ -208,6 +223,12 @@ export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly
                   </Select>
                 </label>
               </div>
+              {selection.active && (
+                <CompareBar
+                  selection={selection}
+                  compareTo={(a, b) => comparisonLink(params, a, b)}
+                />
+              )}
               {list.total === 0 ? (
                 <EmptyState
                   icon={SearchX}
@@ -229,13 +250,13 @@ export function ImageGalleryPage({ services = APPLICATION_SERVICES }: { readonly
                   {list.groups === undefined ? (
                     <ul className="thumb-grid" aria-label={t('gallery.listLabel')} aria-busy={gallery.refreshing}>
                       {list.items.map((product) => (
-                        <ThumbnailCard key={product.id} product={product} to={link(product)} channelName={channelName(product)} exportApi={exportApi} />
+                        <ThumbnailCard key={product.id} product={product} to={link(product)} channelName={channelName(product)} exportApi={exportApi} selection={selection.active ? selection.cardOf(product) : undefined} />
                       ))}
                     </ul>
                   ) : (
                     <>
                       {list.groups.truncated && <p className="field-help">{t('gallery.group.more')}</p>}
-                      <GroupedGrid items={list.items} groups={list.groups} link={link} busy={gallery.refreshing} channelName={channelName} exportApi={exportApi} />
+                      <GroupedGrid items={list.items} groups={list.groups} link={link} busy={gallery.refreshing} channelName={channelName} exportApi={exportApi} selection={selection.active ? selection.cardOf : undefined} />
                     </>
                   )}
                   <Pager page={Math.min(page, pageCount)} pageCount={pageCount} onPage={go} />

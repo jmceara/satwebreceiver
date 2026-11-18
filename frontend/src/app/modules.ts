@@ -4,6 +4,7 @@ import {
   Activity,
   AudioWaveform,
   BookOpen,
+  Columns2,
   Compass,
   Film,
   History,
@@ -124,11 +125,13 @@ export const MODULES: readonly ModuleEntry[] = [
   { ...entry('image-gallery', '/image-gallery', 'modules.imageGallery', Images, 'images', 2), state: 'available' },
   // Delivered (task 090): reached from the gallery, so it has no menu item of its own.
   { ...entry('image-viewer', '/image-viewer', 'modules.imageViewer', Image, 'images', 3), state: 'available', inMenu: false },
+  // Delivered (task 172): two images compared, reached from the gallery or the viewer, so it has no menu item of its own.
+  { ...entry('image-comparison', '/image-comparison', 'modules.imageComparison', Columns2, 'images', 4), state: 'available', inMenu: false },
   // Delivered (task 221): the images of one product played as a loop, by default the current day.
-  { ...entry('image-animation', '/image-animation', 'modules.imageAnimation', Film, 'images', 4), state: 'available' },
+  { ...entry('image-animation', '/image-animation', 'modules.imageAnimation', Film, 'images', 5), state: 'available' },
   // Delivered (task 218): what each channel and product kind is, with the counts of the index.
-  { ...entry('product-catalog', '/product-catalog', 'modules.productCatalog', BookOpen, 'images', 5), state: 'available' },
-  entry('image-enhancement', '/image-enhancement', 'modules.imageEnhancement', Sparkles, 'images', 6),
+  { ...entry('product-catalog', '/product-catalog', 'modules.productCatalog', BookOpen, 'images', 6), state: 'available' },
+  entry('image-enhancement', '/image-enhancement', 'modules.imageEnhancement', Sparkles, 'images', 7),
   entry('system-monitor', '/system-monitor', 'modules.systemMonitor', Activity, 'system', 1),
   entry('logs', '/logs', 'modules.logs', ScrollText, 'system', 2),
   // Delivered (task 034): the sections with no editable option say so inside the page.

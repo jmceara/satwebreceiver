@@ -5,7 +5,7 @@ import type { To } from 'react-router';
 
 import type { GroupKey, ProductGroups, ProductItem, ProductStatus } from '../../api/types';
 import type { ExportApi } from '../../components/ExportMenu';
-import { ThumbnailCard } from '../../components/ThumbnailCard';
+import { type CardSelection, ThumbnailCard } from '../../components/ThumbnailCard';
 import { useI18n } from '../../i18n/useI18n';
 
 /** The value of `item` for the criterion a list is grouped by (`null` where it is unknown). */
@@ -68,6 +68,7 @@ export function GroupedGrid({
   busy,
   channelName,
   exportApi,
+  selection,
 }: {
   readonly items: readonly ProductItem[];
   readonly groups: ProductGroups;
@@ -77,6 +78,8 @@ export function GroupedGrid({
   readonly channelName?: ((product: ProductItem) => string | null) | undefined;
   /** The download menu of each card (task 095). */
   readonly exportApi?: ExportApi | undefined;
+  /** The selection of each card for the comparison (task 172), in selection mode. */
+  readonly selection?: ((product: ProductItem) => CardSelection) | undefined;
 }) {
   const prefix = useId();
   const runs = runsOf(items, groups.by);
@@ -90,7 +93,7 @@ export function GroupedGrid({
             <Heading id={id} by={groups.by} value={run.value} count={count} />
             <ul className="thumb-grid" aria-labelledby={id}>
               {run.items.map((product) => (
-                <ThumbnailCard key={product.id} product={product} to={link(product)} channelName={channelName?.(product) ?? null} exportApi={exportApi} />
+                <ThumbnailCard key={product.id} product={product} to={link(product)} channelName={channelName?.(product) ?? null} exportApi={exportApi} selection={selection?.(product)} />
               ))}
             </ul>
           </section>

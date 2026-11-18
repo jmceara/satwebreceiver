@@ -388,7 +388,7 @@ The filter bar pattern of the Image Gallery (`modules/image-gallery`), a table-t
   browser's own key (native form) leave, so leaving never needs a pointer.
 - **Extension points**: `view` (a `ViewController`, below: zoom and pan of the picture and its layers; absent = fitted, not zoomable), `tiles`,
   `preview`, `fallbackSrc` and `navigation` (task 091, below); `overlay` (a layer over the picture that moves with it) for the missing areas of task 094;
-  `secondImage` (a second picture over the first, `viewer-second`) for the comparison of task 172; `toolbar` (controls beside the full-screen
+  `secondImage` (a second picture over the first, `viewer-second`) used by the comparator of task 172 (below); `toolbar` (controls beside the full-screen
   button). The export of task 095 reads the stored product, not the viewer.
 - **`ProductInfoPanel`** (`modules/image-viewer/ProductInfoPanel.tsx`, classes `viewer-fact*`): the product information beside the picture, read from
   `GET /api/v1/products/{id}` (`ProductDetail`): satellite, channel, date and time (UTC with the zone, `time of reception` when the product has none),
@@ -443,6 +443,39 @@ The filter bar pattern of the Image Gallery (`modules/image-gallery`), a table-t
 Spectrum chart and waterfall (delivered, above), signal meter, image viewer with zoom and pan, image comparator, and
 pointing indicator. They are designed in the corresponding batches, with tokens only, and recorded
 on this page.
+
+## Image Comparison components (task 172)
+
+- **`ImageComparator`** (`components/ImageComparator.tsx`, classes `comparator*`, `comparison-*`): two images by product identifier, in three modes
+  (`mode`: `side`, `swipe`, `alternate`). Props: `images` (a list; `ComparedImage`: `id`, the letter `label`, the text alternative `alt`, the
+  pixel size, and `gaps` for the areas not received), `views` (one `ViewController` per image), `linked`, `split` and `onSplit` (swipe),
+  `showing` and `onShowing` (alternate). Side by side draws one `ImageViewer` per image (any number of images); **swipe** and **alternate** draw
+  the second image in the `secondImage` extension point of the first viewer, so both are in one zoom layer under one transform and the
+  caller offers them only for images of the same pixel size. The comparator holds no zoom or pan logic: linked views are the **same
+  controller given twice** (`useViewTransform`, task 091), unlinked ones are two controllers. Zoom controls are shown once while linked.
+  Swipe: B is clipped to the right of the divider and A to the left (CSS `clip-path` on the variable `--split`, a thin divider line that keeps
+  2 px on screen); the divider is a native range input with a visible label, a visible value (`NN %`) and `aria-valuetext` naming A and B,
+  so the keyboard (arrows, `Home`, `End`) and the pointer both move it. Alternate: a button (*Show image B*) and a `role="status"` line
+  (*Showing image A*); the image not shown is hidden with `visibility`, so a transparent area of one never shows the other.
+  Every image is loaded through the image content endpoint at one size for all (`IMAGE_SIDES`: 1024 first, then 2048, 4096 and the full content as the zoom
+  needs, never going down), so the images stay equally sharp while zoomed (the resolution-on-demand rule of task 091, applied in step; no zoom
+  tiles in a comparison). The areas not received of each image (task 094) are drawn per image, over that image only (clipped with it in swipe,
+  hidden with it in alternate), with one legend per incomplete image (*Image A: areas not received*).
+- **`ImagePicker`** (`modules/image-comparison/ImagePicker.tsx`): a `Modal` listing the images (thumbnail, satellite, channel, region, UTC time, status) with
+  the gallery list query, eight per page with a `Pager`, pre-filtered by the satellite, channel and region of the other image; a switch
+  (*Same satellite, channel and region*) lifts the filter. The other image is never offered. Choosing returns the product; *Cancel* and the
+  close button return nothing.
+- **Gallery selection** (`modules/image-gallery/CompareSelection.tsx`, `ThumbnailCard` prop `selection`): the *Select to compare* button
+  (`aria-pressed`) puts a box on every card (`thumb-select`, its name says which image); at most two can be marked (the first is A). A third is
+  **refused**, not replacing: its box is disabled and the bar says *Two images are selected. Clear one to choose another.* The marks are kept in
+  the page while the person pages, filters or groups; they end with *Clear selection* or by leaving the mode. The bar (`gallery-selection`)
+  names A and B in text and has *Compare* (a link, disabled until two are marked).
+- **Screen** (`modules/image-comparison`, route `/image-comparison`, no menu item, parent: the gallery): see `navigation.md`. Each side has a card
+  that names it in text (letter, satellite, channel, region, UTC time, status, size, *Open A in the viewer*) and its own not found state; the mode is a
+  segmented radio group; *Swap A and B*, *Change image B...* (the picker), and *Link zoom and pan* (side by side; needs equal sizes). Where the sizes differ
+  (or the index does not store them) swipe, alternate and linking are disabled and a `role="note"` says why with both sizes. The pixel-alignment
+  statement is always on the screen. The viewer toolbar has *Compare with...* (the picker, then the comparison with the viewed image as A).
+  `ImageViewer` gained the optional `label` prop (the name of its region) so the two viewers of a comparison are told apart.
 
 ## Latest Images components (task 220)
 

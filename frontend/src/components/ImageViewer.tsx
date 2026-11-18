@@ -72,6 +72,8 @@ export interface ImageViewerProps {
   readonly secondImage?: ReactNode;
   /** Controls of later tasks (zoom, navigation), placed beside the full-screen button. */
   readonly toolbar?: ReactNode;
+  /** Replaces the name of the viewer region, already translated (the comparison names its two viewers). */
+  readonly label?: string | undefined;
   /** Replaces `fetch` (tests). */
   readonly fetcher?: typeof fetch | undefined;
   /** Replaces the wait before a rendition that is not ready is asked for again, in milliseconds (tests). */
@@ -204,6 +206,7 @@ export function ImageViewer({
   revision,
   secondImage,
   toolbar,
+  label: regionLabel,
   fetcher,
   retryDelayMs,
 }: ImageViewerProps) {
@@ -328,7 +331,7 @@ export function ImageViewer({
       className={cx('viewer', fullScreen.active && 'viewer-active', fullScreen.expanded && 'viewer-expanded')}
       role={fullScreen.expanded ? 'dialog' : 'group'}
       aria-modal={fullScreen.expanded ? true : undefined}
-      aria-label={t('viewer.regionLabel')}
+      aria-label={regionLabel ?? t('viewer.regionLabel')}
       tabIndex={-1}
       onKeyDown={onKeyDown}
       data-variant={variant ?? undefined}

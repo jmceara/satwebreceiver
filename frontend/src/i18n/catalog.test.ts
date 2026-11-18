@@ -59,6 +59,7 @@ describe('names that are the same in every language (ADR-001)', () => {
     'Latest Images',
     'Image Gallery',
     'Image Viewer',
+    'Image Comparison',
     'Image Animation',
     'Product Catalog',
     'Image Enhancement',
@@ -72,7 +73,7 @@ describe('names that are the same in every language (ADR-001)', () => {
   const group = (catalog: ReadonlyMap<string, string>, prefix: string) =>
     [...catalog].filter(([key]) => key.startsWith(`${prefix}.`)).map(([, text]) => text);
 
-  it('has the nineteen module names, identical in both languages', () => {
+  it('has the twenty module names, identical in both languages', () => {
     expect(group(EN, 'modules')).toEqual(MODULES);
     expect(group(PT, 'modules')).toEqual(MODULES);
   });

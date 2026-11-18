@@ -72,6 +72,13 @@ under your pointer: choose **Show newest** to load it again. The notice is shown
 Choosing a card opens the [Image Viewer](image-viewer.md) with that image. **Previous** and **next** image there follow
 the gallery as you filtered, sorted and grouped it, and *Back to the gallery* returns to the same view.
 
+## Comparing images
+
+Choose **Select to compare** (above the grid) to put a box on every card. Mark **two** images: the first is A and the second B, and the bar above
+the grid names them. A third cannot be marked until you clear one (its box stays disabled), so a mark is never replaced without you asking. The marks
+stay while you change page, filter or group; **Clear selection** or leaving the mode removes them. With exactly two marked, **Compare** opens the
+[comparison](image-viewer.md#comparing-two-images); *Back to the gallery* there returns to the same page and filters.
+
 ## Downloading from a card
 
 Each card has a **Download** button under its details. It opens the same panel as the viewer ([Downloading](image-viewer.md#downloading)): **Download

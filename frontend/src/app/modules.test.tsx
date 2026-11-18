@@ -15,8 +15,8 @@ beforeEach(() => {
 });
 
 describe('module registry', () => {
-  it('has exactly nineteen modules with route, icon, label, group and order', () => {
-    expect(MODULES).toHaveLength(19);
+  it('has exactly twenty modules with route, icon, label, group and order', () => {
+    expect(MODULES).toHaveLength(20);
     for (const module of MODULES) {
       expect(module.path.startsWith('/')).toBe(true);
       expect(module.icon, module.id).toBeDefined();
@@ -27,9 +27,9 @@ describe('module registry', () => {
   });
 
   it('has unique ids, routes and icons, and lowercase hyphenated paths', () => {
-    expect(new Set(MODULES.map((m) => m.id)).size).toBe(19);
-    expect(new Set(MODULES.map((m) => m.path)).size).toBe(19);
-    expect(new Set(MODULES.map((m) => m.icon)).size).toBe(19);
+    expect(new Set(MODULES.map((m) => m.id)).size).toBe(20);
+    expect(new Set(MODULES.map((m) => m.path)).size).toBe(20);
+    expect(new Set(MODULES.map((m) => m.icon)).size).toBe(20);
     for (const module of MODULES) expect(module.path).toMatch(/^\/([a-z]+(-[a-z]+)*)?$/);
   });
 
@@ -45,7 +45,7 @@ describe('module registry', () => {
       ['top', 'info', ['dashboard']],
       ['reception', 'success', ['sdr-manager', 'spectrum-analyzer', 'waterfall', 'antenna-alignment', 'reception-history']],
       ['processing', 'attention', ['satellite-manager', 'plugin-manager', 'pipeline-manager']],
-      ['images', 'info', ['latest-images', 'image-gallery', 'image-viewer', 'image-animation', 'product-catalog', 'image-enhancement']],
+      ['images', 'info', ['latest-images', 'image-gallery', 'image-viewer', 'image-comparison', 'image-animation', 'product-catalog', 'image-enhancement']],
       ['system', 'identity', ['system-monitor', 'logs', 'configuration', 'administration']],
     ]);
   });
@@ -62,6 +62,7 @@ describe('module registry', () => {
       ['latest-images', 'available'],
       ['image-gallery', 'available'],
       ['image-viewer', 'available'],
+      ['image-comparison', 'available'],
       ['image-animation', 'available'],
       ['product-catalog', 'available'],
       ['configuration', 'available'],

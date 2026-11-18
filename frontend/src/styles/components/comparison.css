@@ -1,0 +1,70 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Image comparison (task 172): the comparator, its identification cards, the gallery selection and the picker. Tokens only. */
+.comparator { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.comparison-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+@media (max-width: 800px) { .comparison-sides { grid-template-columns: minmax(0, 1fr); } }
+.comparison-pane { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.comparison-pane-title { margin: 0; font: 700 14px var(--font-display); color: var(--text); }
+
+/* Swipe and alternate draw the second image in the zoom layer of the first, so they share one transform. */
+.comparison-layer { position: absolute; inset: 0; }
+.comparison-image { display: block; width: 100%; height: 100%; object-fit: fill; user-select: none; }
+.comparison-image[data-crisp] { image-rendering: pixelated; }
+.comparison-overlay-b { position: absolute; inset: 0; }
+.comparison-clip { position: absolute; inset: 0; }
+.comparison-divider { position: absolute; top: 0; bottom: 0; left: var(--split, 50%); transform: translateX(-50%); background: var(--acc-info); box-shadow: 0 0 0 1px var(--surface); }
+.comparator-swipe .comparison-clip-b { clip-path: inset(0 0 0 var(--split, 50%)); }
+.comparator-swipe .viewer-image, .comparator-swipe .comparison-clip-a { clip-path: inset(0 calc(100% - var(--split, 50%)) 0 0); }
+.comparator-alternate[data-showing='a'] .comparison-alt-b { visibility: hidden; }
+.comparator-alternate[data-showing='b'] .viewer-image, .comparator-alternate[data-showing='b'] .comparison-clip-a { visibility: hidden; }
+
+.comparison-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.comparison-slider { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
+.comparison-slider label { font-weight: 600; font-size: 14px; }
+.comparison-slider input[type='range'] { width: min(320px, 70vw); min-height: 24px; accent-color: var(--acc-info-solid); }
+.comparison-slider-value { font-family: var(--font-mono); font-size: 13px; min-width: 5ch; }
+.comparison-slider-help, .comparison-note { font-size: 12px; color: var(--text-muted); margin: 0; }
+.comparison-alternate { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.comparison-showing { margin: 0; font-weight: 600; font-size: 14px; }
+.comparison-legend { display: flex; flex-direction: column; gap: var(--space-1); }
+.comparison-legend-title { margin: 0; font-size: 12px; color: var(--text-muted); }
+
+.comparison-layout { display: flex; flex-direction: column; gap: var(--space-4); }
+.comparison-identity { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+@media (max-width: 800px) { .comparison-identity { grid-template-columns: minmax(0, 1fr); } }
+.comparison-id { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.comparison-id-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.comparison-letter { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 var(--space-2); border: 2px solid var(--text); border-radius: var(--radius-sm); font: 700 14px var(--font-display); }
+.comparison-id-title { font-weight: 700; overflow-wrap: anywhere; }
+.comparison-id-line { margin: 0; font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere; }
+.comparison-id-line time, .comparison-id-line .comparison-size { font-family: var(--font-mono); }
+.comparison-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.comparison-modes { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.comparison-mode { position: relative; display: inline-flex; }
+.comparison-mode input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.comparison-mode span { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--space-3); font-size: 14px; background: var(--surface); color: var(--text); }
+.comparison-mode input:checked + span { background: var(--acc-info-solid); color: var(--on-accent); font-weight: 700; }
+.comparison-mode input:disabled + span { color: var(--text-faint); background: var(--surface-2); }
+.comparison-mode input:focus-visible + span { box-shadow: var(--focus-ring); }
+.comparison-mode + .comparison-mode { border-left: 1px solid var(--border); }
+.comparison-notes { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: 13px; color: var(--text-muted); }
+.comparison-notes p { margin: 0; }
+
+/* Selection in the gallery. */
+.gallery-selection { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3); margin-bottom: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.gallery-selection-items { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.gallery-selection-text { margin: 0; font-size: 13px; color: var(--text-muted); }
+.thumb-card { position: relative; }
+.thumb-select { position: absolute; top: var(--space-2); left: var(--space-2); z-index: 2; display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; min-height: 32px; }
+.thumb-select input { width: 18px; height: 18px; margin: 0; accent-color: var(--acc-info-solid); }
+.thumb-card[data-selected='true'] { outline: 2px solid var(--acc-info-solid); outline-offset: -2px; }
+
+/* The picker of the second image. */
+.picker { display: flex; flex-direction: column; gap: var(--space-3); }
+.picker-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.picker-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-2); text-align: left; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; min-height: 44px; }
+.picker-item:hover { background: var(--surface-2); }
+.picker-thumb { width: 72px; height: 54px; flex: none; object-fit: contain; background: var(--surface-3); border-radius: var(--radius-sm); }
+.picker-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
+.picker-title { font-weight: 700; }
