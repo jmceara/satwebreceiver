@@ -15,8 +15,8 @@ beforeEach(() => {
 });
 
 describe('module registry', () => {
-  it('has exactly twenty modules with route, icon, label, group and order', () => {
-    expect(MODULES).toHaveLength(20);
+  it('has exactly twenty-one modules with route, icon, label, group and order', () => {
+    expect(MODULES).toHaveLength(21);
     for (const module of MODULES) {
       expect(module.path.startsWith('/')).toBe(true);
       expect(module.icon, module.id).toBeDefined();
@@ -27,9 +27,9 @@ describe('module registry', () => {
   });
 
   it('has unique ids, routes and icons, and lowercase hyphenated paths', () => {
-    expect(new Set(MODULES.map((m) => m.id)).size).toBe(20);
-    expect(new Set(MODULES.map((m) => m.path)).size).toBe(20);
-    expect(new Set(MODULES.map((m) => m.icon)).size).toBe(20);
+    expect(new Set(MODULES.map((m) => m.id)).size).toBe(21);
+    expect(new Set(MODULES.map((m) => m.path)).size).toBe(21);
+    expect(new Set(MODULES.map((m) => m.icon)).size).toBe(21);
     for (const module of MODULES) expect(module.path).toMatch(/^\/([a-z]+(-[a-z]+)*)?$/);
   });
 
@@ -43,7 +43,7 @@ describe('module registry', () => {
     ]);
     expect(summary).toEqual([
       ['top', 'info', ['dashboard']],
-      ['reception', 'success', ['sdr-manager', 'spectrum-analyzer', 'waterfall', 'antenna-alignment', 'reception-history']],
+      ['reception', 'success', ['sdr-manager', 'spectrum-analyzer', 'waterfall', 'antenna-alignment', 'reception-history', 'reception-quality']],
       ['processing', 'attention', ['satellite-manager', 'plugin-manager', 'pipeline-manager']],
       ['images', 'info', ['latest-images', 'image-gallery', 'image-viewer', 'image-comparison', 'image-animation', 'product-catalog', 'image-enhancement']],
       ['system', 'identity', ['system-monitor', 'logs', 'configuration', 'administration']],
@@ -56,6 +56,7 @@ describe('module registry', () => {
       ['spectrum-analyzer', 'available'],
       ['waterfall', 'available'],
       ['reception-history', 'available'],
+      ['reception-quality', 'available'],
       ['satellite-manager', 'available'],
       ['plugin-manager', 'available'],
       ['pipeline-manager', 'available'],
@@ -93,7 +94,7 @@ describe('permission filtering', () => {
 
   it('leaves out entries without a menu item', () => {
     // The image viewer is reached from the gallery and has no menu item (task 090).
-    expect(visibleModules(MODULES, new Set())).toHaveLength(18);
+    expect(visibleModules(MODULES, new Set())).toHaveLength(19);
     expect(visibleModules(MODULES, new Set()).map((m) => m.id)).not.toContain('image-viewer');
     expect(visibleModules([hidden], new Set())).toEqual([]);
   });

@@ -46,6 +46,7 @@
     "waterfall": "Waterfall",
     "antennaAlignment": "Antenna Alignment",
     "receptionHistory": "Reception History",
+    "receptionQuality": "Reception Quality",
     "satelliteManager": "Satellite Manager",
     "pluginManager": "Plugin Manager",
     "pipelineManager": "Pipeline Manager",
@@ -512,6 +513,7 @@
     "processingTitle": "Processing",
     "processingNone": "No pipeline instance is configured.",
     "processingManager": "Open the Pipeline Manager",
+    "qualityHistory": "Quality history",
     "processingInstance": "Instance",
     "processingSatellite": "Satellite",
     "processingPipeline": "Pipeline",
@@ -1766,6 +1768,72 @@
     "animate": "Animate",
     "animateProduct": "Animate {name} over today",
     "animateThis": "Animate this product over today"
+  },
+  "receptionQuality": {
+    "intro": "Time-series charts of the reception, taken from the quality history the station keeps (one value per minute) and from the live monitor. Times are UTC. A chart whose figure the station does not publish says so; nothing here is a sample.",
+    "rangeLabel": "Time range",
+    "ranges": {
+      "live": "Live",
+      "1h": "1 hour",
+      "6h": "6 hours",
+      "24h": "24 hours",
+      "7d": "7 days",
+      "30d": "30 days"
+    },
+    "current": "Now",
+    "noData": "No history is stored for this range yet.",
+    "unavailable": "The station does not publish this figure yet.",
+    "disabledTitle": "Quality history is off",
+    "disabled": "The history is not being recorded (Monitoring, quality history), so a range other than Live shows nothing new. Live still follows the monitor.",
+    "bucket_one": "Each point summarizes {count} minute of the history.",
+    "bucket_other": "Each point summarizes {count} minutes of the history.",
+    "liveNote": "Live: the last 15 minutes of the history, then the values as the monitor publishes them.",
+    "charts": {
+      "lock": {
+        "title": "Lock and pipeline state",
+        "help": "Whether the receiver is locked on the signal.",
+        "note": "Not published: the station does not expose the lock state as a measurement. The synchronized-frame and sync-loss counters are the nearest figures."
+      },
+      "carrier": {
+        "title": "Carrier frequency offset",
+        "help": "How far the carrier is from the tuned frequency, as followed by the carrier loop. The band is the minimum to maximum of each point.",
+        "series": "Offset"
+      },
+      "viterbi": {
+        "title": "Viterbi corrections",
+        "help": "Share of channel symbols the Viterbi decoder had to correct. A rising value means a weaker or noisier signal.",
+        "series": "Corrected symbols",
+        "note": "Published only as a rate (corrections per channel symbol), not as a count."
+      },
+      "reedSolomon": {
+        "title": "Reed-Solomon corrections",
+        "help": "Octets the Reed-Solomon decoder corrected each second. It is the rate of a counter that grows since the stage started.",
+        "corrected": "Octets corrected per second",
+        "note": "The count of uncorrectable frames is not published by the station, so it is not drawn."
+      },
+      "frames": {
+        "title": "Valid frames per second",
+        "help": "Frames that passed every check, per second (the rate of a counter).",
+        "series": "Valid frames per second"
+      },
+      "packetsLost": {
+        "title": "Packets lost",
+        "help": "Packets lost since the pipeline started, added over the pipelines. A line that rises means the link dropped data.",
+        "series": "Packets lost (total)",
+        "note": "Shown as one total: the station does not publish the loss of each virtual channel."
+      },
+      "snr": {
+        "title": "Signal-to-noise ratio",
+        "help": "Signal level above the noise, in decibels.",
+        "note": "Not published: no monitor measurement is an SNR yet (the spectrum band measurement of the SDR Manager is separate)."
+      },
+      "sampleLoss": {
+        "title": "Sample loss and buffer overruns",
+        "help": "Samples lost before any consumer and buffers that overflowed, both counted since the start. A rising line means the computer or the USB link cannot keep up.",
+        "lost": "Samples lost",
+        "overruns": "Buffer overruns"
+      }
+    }
   },
   "receptionHistory": {
     "intro": "Every run of a pipeline that reached Running: when it started and ended, why it ended, the statistics taken from the pipeline metrics and the products it received. Times are UTC. Nothing here is a sample.",

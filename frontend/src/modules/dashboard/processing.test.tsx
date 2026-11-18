@@ -102,6 +102,7 @@ describe('Processing block', () => {
     expect(tile('Packets lost')).toHaveTextContent('3');
     expect(within(tile('Decoding errors')).getByRole('img', { name: 'No value available' })).toBeInTheDocument();
     expect(tile('viterbi ber')).toHaveTextContent('0.07');
+    expect(screen.getByRole('link', { name: 'Quality history' })).toHaveAttribute('href', '/reception-quality');
   });
 
   it('shows the time of the last reception once a product was stored, and "—" before', async () => {

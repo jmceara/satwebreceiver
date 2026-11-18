@@ -46,6 +46,7 @@
     "waterfall": "Waterfall",
     "antennaAlignment": "Antenna Alignment",
     "receptionHistory": "Reception History",
+    "receptionQuality": "Reception Quality",
     "satelliteManager": "Satellite Manager",
     "pluginManager": "Plugin Manager",
     "pipelineManager": "Pipeline Manager",
@@ -512,6 +513,7 @@
     "processingTitle": "Processamento",
     "processingNone": "Nenhuma instância de pipeline está configurada.",
     "processingManager": "Abrir o Gerenciador de Pipelines",
+    "qualityHistory": "Histórico de qualidade",
     "processingInstance": "Instância",
     "processingSatellite": "Satélite",
     "processingPipeline": "Pipeline",
@@ -1766,6 +1768,72 @@
     "animate": "Animar",
     "animateProduct": "Animar {name} ao longo de hoje",
     "animateThis": "Animar este produto ao longo de hoje"
+  },
+  "receptionQuality": {
+    "intro": "Gráficos de série temporal da recepção, tirados do histórico de qualidade que a estação mantém (um valor por minuto) e do monitor ao vivo. Os horários são UTC. Um gráfico cuja grandeza a estação não publica diz isso; nada aqui é amostra.",
+    "rangeLabel": "Intervalo de tempo",
+    "ranges": {
+      "live": "Ao vivo",
+      "1h": "1 hora",
+      "6h": "6 horas",
+      "24h": "24 horas",
+      "7d": "7 dias",
+      "30d": "30 dias"
+    },
+    "current": "Agora",
+    "noData": "Ainda não há histórico armazenado para este intervalo.",
+    "unavailable": "A estação ainda não publica esta grandeza.",
+    "disabledTitle": "O histórico de qualidade está desligado",
+    "disabled": "O histórico não está sendo gravado (Monitoramento, histórico de qualidade); por isso um intervalo diferente de Ao vivo não mostra dados novos. O modo Ao vivo continua seguindo o monitor.",
+    "bucket_one": "Cada ponto resume {count} minuto do histórico.",
+    "bucket_other": "Cada ponto resume {count} minutos do histórico.",
+    "liveNote": "Ao vivo: os últimos 15 minutos do histórico e, depois, os valores como o monitor os publica.",
+    "charts": {
+      "lock": {
+        "title": "Travamento e estado do pipeline",
+        "help": "Se o receptor está travado no sinal.",
+        "note": "Não publicado: a estação não expõe o estado de travamento como medição. Os contadores de quadros sincronizados e de perdas de sincronismo são as grandezas mais próximas."
+      },
+      "carrier": {
+        "title": "Desvio de frequência da portadora",
+        "help": "Quanto a portadora está afastada da frequência sintonizada, como seguida pelo laço da portadora. A faixa vai do mínimo ao máximo de cada ponto.",
+        "series": "Desvio"
+      },
+      "viterbi": {
+        "title": "Correções de Viterbi",
+        "help": "Parcela dos símbolos de canal que o decodificador de Viterbi precisou corrigir. Um valor crescente indica sinal mais fraco ou mais ruidoso.",
+        "series": "Símbolos corrigidos",
+        "note": "Publicado apenas como taxa (correções por símbolo de canal), não como contagem."
+      },
+      "reedSolomon": {
+        "title": "Correções de Reed-Solomon",
+        "help": "Octetos que o decodificador Reed-Solomon corrigiu por segundo. É a taxa de um contador que cresce desde o início do estágio.",
+        "corrected": "Octetos corrigidos por segundo",
+        "note": "A contagem de quadros incorrigíveis não é publicada pela estação; por isso não é desenhada."
+      },
+      "frames": {
+        "title": "Quadros válidos por segundo",
+        "help": "Quadros que passaram em todas as verificações, por segundo (a taxa de um contador).",
+        "series": "Quadros válidos por segundo"
+      },
+      "packetsLost": {
+        "title": "Pacotes perdidos",
+        "help": "Pacotes perdidos desde o início do pipeline, somados entre os pipelines. Uma linha que sobe indica que o enlace perdeu dados.",
+        "series": "Pacotes perdidos (total)",
+        "note": "Mostrado como um total: a estação não publica a perda de cada canal virtual."
+      },
+      "snr": {
+        "title": "Relação sinal-ruído",
+        "help": "Nível do sinal acima do ruído, em decibéis.",
+        "note": "Não publicado: nenhuma medição do monitor é uma SNR ainda (a medição de banda do espectro no Gerenciador de SDR é separada)."
+      },
+      "sampleLoss": {
+        "title": "Perda de amostras e estouros de buffer",
+        "help": "Amostras perdidas antes de qualquer consumidor e buffers que transbordaram, ambos contados desde o início. Uma linha que sobe indica que o computador ou o enlace USB não acompanha.",
+        "lost": "Amostras perdidas",
+        "overruns": "Estouros de buffer"
+      }
+    }
   },
   "receptionHistory": {
     "intro": "Cada execução de um pipeline que chegou ao estado Em execução: quando começou e terminou, por que terminou, as estatísticas copiadas das métricas do pipeline e os produtos recebidos. Os horários são UTC. Nada aqui é exemplo.",

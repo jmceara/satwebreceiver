@@ -66,6 +66,7 @@ export function ProcessingBlock({ services }: { readonly services: ProcessingSer
   if (monitor.status === 'error') return <ErrorBlock error={monitor.error} onRetry={monitor.reload} />;
 
   const manager = <Link to="/pipeline-manager">{t('dashboard.processingManager')}</Link>;
+  const quality = <Link to="/reception-quality">{t('dashboard.qualityHistory')}</Link>;
   const { instances } = pipelines.list;
   const instance = instances.find((candidate) => candidate.name === selected) ?? instances[0];
   if (instance === undefined) {
@@ -124,7 +125,7 @@ export function ProcessingBlock({ services }: { readonly services: ProcessingSer
         ))}
       </StatGrid>
       <p>
-        {instances.length > 1 ? t('dashboard.processingAggregate') : t('dashboard.processingCounters')} {manager}
+        {instances.length > 1 ? t('dashboard.processingAggregate') : t('dashboard.processingCounters')} {manager} {quality}
       </p>
     </div>
   );

@@ -585,6 +585,39 @@ clock that a reception in progress needs.
 - **Time.** The duration of a row in progress is computed from the server time of the answer (`now`), so a browser clock that differs does not show a
   negative or inflated duration.
 
+## Time-series chart (task 227)
+
+`components/TimeSeriesChart.tsx` draws time series with `uplot` (the only chart library; the spectrum and the waterfall keep their own canvas). It is
+generic: the Reception Quality screen is its first user and the System Monitor (task 157) reuses it. `styles/components/charts.css` holds the classes.
+
+- **Props.** `series` (name, translated label, unit symbol, colour token such as `--acc-info`, kind `line`, `step` or `band`), `data`, `height` (default 180),
+  `yRange` (fixed ends of the vertical axis, `null` leaves an end to the data) and `label` (the accessible name of the group). `series` and `yRange` must be
+  stable between renders (constants or `useMemo`): a new value builds the plot again.
+- **Data.** `[times, ...values]`, the times in seconds, `null` for a gap (a gap is never drawn as zero). A `band` series takes **three** arrays in this order: the mean (the
+  line), the minimum and the maximum (the filled band between them).
+- **Colours** come from the tokens of `tokens.css`, read from the page; a change of the `data-theme` attribute (`app/theme.ts`) builds the plot again with the new colours. The
+  plot follows the width of its container with a `ResizeObserver` and is destroyed with the component. A single point gets an axis of one minute around it.
+- **Time** is UTC: the axis and the legend say so (`2026-11-14 12:30:05 UTC`).
+- **Touch and phone.** The legend sits below the plot and wraps, so it does not overflow at 360 px; touching the plot moves the cursor (the browser sends the
+  mouse events) and the legend shows the values of that instant; vertical panning still scrolls the page (`touch-action: pan-y`).
+- **Loading.** The screen imports the component with `React.lazy`, so the library is a separate chunk (see [dependencies.md](../development/dependencies.md)).
+- **Tests.** `uplot` needs a canvas and `matchMedia`: component tests mock `uplot` and assert the options and the data passed; the real drawing is checked by
+  `frontend/e2e/reception-quality.spec.ts`. The wrapper sets `data-points` (the number of points) for that test.
+
+## Reception Quality components (task 227)
+
+`modules/reception-quality`: `charts.ts` is the constant list of the eight charts, built from the coverage table of [app.md](../modules/app.md#coverage-of-the-requirement)
+(a figure that is not published has no series, so its card shows the `Not Implemented` badge and the reason); `useQualitySeries.ts` makes **one** request to
+`GET /api/v1/quality/series` for every name of the charts with `maxPoints` = the width in pixels (between 10 and 720, rounded to 40), and in **Live** (the last 15 minutes) appends the
+values of the `monitor.snapshot` channel to a buffer of at most 1 800 points per series, with no polling, paused while the tab is hidden and loaded again when it shows;
+`ReceptionQualityPage.tsx` has the range selector (`Tabs`, kept as `range` in the address; the ranges longer than `keepDays` are not offered), a card for each chart with its
+current value through `MeasurementValue`, an `Alert` when the history is disabled and a grid `repeat(auto-fill, minmax(22rem, 1fr))`, one column below 880 px.
+
+- A cumulative counter (Reed-Solomon octets corrected, valid frames) is drawn as its **rate per second**, computed by the screen between two points of the series (a reset or a
+  gap gives no value); its provenance is `calculated`. The other counters (packets lost, samples lost, overruns) are drawn as the counts they are.
+- Viterbi is published only as a rate, packets lost only as a total and the lock state, the Reed-Solomon uncorrectable frames and the SNR not at all; the cards say so and no value
+  is invented.
+
 ## Icons
 
 The reference uses stroke SVG icons drawn on a 24×24 grid. For the React frontend, use

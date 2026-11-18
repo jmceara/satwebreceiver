@@ -3,6 +3,7 @@
 import {
   Activity,
   AudioWaveform,
+  ChartLine,
   BookOpen,
   Columns2,
   Compass,
@@ -104,6 +105,8 @@ export const MODULES: readonly ModuleEntry[] = [
   entry('antenna-alignment', '/antenna-alignment', 'modules.antennaAlignment', Compass, 'reception', 4),
   // Delivered (task 170): the receptions the station recorded, with their statistics and products.
   { ...entry('reception-history', '/reception-history', 'modules.receptionHistory', History, 'reception', 5), state: 'available' },
+  // Delivered (task 227): charts of the reception quality from the history and the live monitor.
+  { ...entry('reception-quality', '/reception-quality', 'modules.receptionQuality', ChartLine, 'reception', 6), state: 'available' },
   // Delivered (task 165): it lists only the profiles the server loaded, and says so when there are none.
   {
     ...entry('satellite-manager', '/satellite-manager', 'modules.satelliteManager', Satellite, 'processing', 1),

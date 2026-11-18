@@ -28,6 +28,8 @@ import {
   isProductHistory,
   isReceptionDetail,
   isReceptionFacets,
+  isQualityMeasurements,
+  isQualitySeriesAnswer,
   isReceptionList,
   isProductCoverage,
   isProductExports,
@@ -80,6 +82,9 @@ import type {
   ProductList,
   ReceptionDetail,
   ReceptionFacets,
+  QualityMeasurements,
+  QualitySeriesAnswer,
+  QualitySeriesQuery,
   ReceptionList,
   ReceptionQuery,
   ProductQuery,
@@ -266,6 +271,13 @@ export interface ApiClient {
     query: ReceptionQuery,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<ReceptionList>;
+  /** `GET /api/v1/quality/measurements` (task 226): the stored names with unit and provenance. */
+  getQualityMeasurements: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<QualityMeasurements>;
+  /** `GET /api/v1/quality/series` (task 226): per-minute aggregates, downsampled by the server to `maxPoints`. */
+  getQualitySeries: (
+    query: QualitySeriesQuery,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<QualitySeriesAnswer>;
   /** `GET /api/v1/receptions/facets`: the satellites and the pipelines that appear in the history. */
   getReceptionFacets: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<ReceptionFacets>;
   /** `GET /api/v1/receptions/{id}`: one reception with its statistics; `reception.not_found` (404). */
@@ -531,6 +543,17 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         if (value !== undefined) params.set(key, value);
       }
       return request(`/api/v1/receptions?${params.toString()}`, isReceptionList, requestOptions);
+    },
+    getQualityMeasurements: (requestOptions) =>
+      request('/api/v1/quality/measurements', isQualityMeasurements, requestOptions),
+    getQualitySeries: (query, requestOptions) => {
+      const params = new URLSearchParams({
+        names: query.names.join(','),
+        from: query.from,
+        to: query.to,
+        maxPoints: String(query.maxPoints),
+      });
+      return request(`/api/v1/quality/series?${params.toString()}`, isQualitySeriesAnswer, requestOptions);
     },
     getReceptionFacets: (requestOptions) => request('/api/v1/receptions/facets', isReceptionFacets, requestOptions),
     getReception: (id, requestOptions) =>

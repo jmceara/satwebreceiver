@@ -1464,3 +1464,47 @@ export interface ReceptionsChanged {
   readonly event: 'opened' | 'checkpointed' | 'closed';
   readonly id: string;
 }
+
+/** One stored measurement of `GET /api/v1/quality/measurements` (task 226). */
+export interface QualityMeasurement {
+  name: string;
+  /** The unit of the monitor measurement; `null` when the monitor no longer publishes the name. */
+  unit: string | null;
+  provenance: Provenance | null;
+  /** Whether the monitor publishes the measurement now. */
+  current: boolean;
+  lastStoredAt: string;
+}
+
+/** Body of `GET /api/v1/quality/measurements`. */
+export interface QualityMeasurements {
+  /** `monitoring.qualityHistory.enabled`. */
+  enabled: boolean;
+  /** `monitoring.qualityHistory.keepDays`: the longest range of a series. */
+  keepDays: number;
+  measurements: QualityMeasurement[];
+}
+
+/** `[minuteStart (UTC), min, mean, max, last, samples, unavailable]`; a value without data is `null`, never 0. */
+export type QualityPoint = readonly [string, number | null, number | null, number | null, number | null, number, number];
+
+export interface QualitySeries {
+  name: string;
+  unit: string | null;
+  points: QualityPoint[];
+}
+
+/** Body of `GET /api/v1/quality/series`. */
+export interface QualitySeriesAnswer {
+  /** Minutes of each point: 1 when the range has at most `maxPoints` minutes. */
+  bucketMinutes: number;
+  series: QualitySeries[];
+}
+
+/** Query of `GET /api/v1/quality/series`; times are RFC 3339 in UTC. */
+export interface QualitySeriesQuery {
+  names: readonly string[];
+  from: string;
+  to: string;
+  maxPoints: number;
+}

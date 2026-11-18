@@ -27,6 +27,7 @@
 @import './components/animation.css';
 @import './components/pipelines.css';
 @import './components/reception-history.css';
+@import './components/charts.css';
 @import './components/sdr.css';
 @import './components/spectrum.css';
 @import './components/tabs.css';

@@ -22,6 +22,9 @@ import type {
   SourceHeader,
   Facet,
   ProductFacets,
+  QualityMeasurements,
+  QualityPoint,
+  QualitySeriesAnswer,
   ProductGroups,
   ProductList,
   ProductNeighbors,
@@ -1613,5 +1616,51 @@ export function isReceptionsChanged(value: unknown): value is ReceptionsChanged 
     isObject(value) &&
     (value['event'] === 'opened' || value['event'] === 'checkpointed' || value['event'] === 'closed') &&
     isText(value['id'])
+  );
+}
+
+function isQualityPoint(value: unknown): value is QualityPoint {
+  return (
+    Array.isArray(value) &&
+    value.length === 7 &&
+    isText(value[0]) &&
+    isNumberOrNull(value[1]) &&
+    isNumberOrNull(value[2]) &&
+    isNumberOrNull(value[3]) &&
+    isNumberOrNull(value[4]) &&
+    isCount(value[5]) &&
+    isCount(value[6])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/quality/measurements`. */
+export function isQualityMeasurements(value: unknown): value is QualityMeasurements {
+  return (
+    isObject(value) &&
+    typeof value['enabled'] === 'boolean' &&
+    isCount(value['keepDays']) &&
+    Array.isArray(value['measurements']) &&
+    value['measurements'].every(
+      (item: unknown) =>
+        isObject(item) &&
+        isText(item['name']) &&
+        isTextOrNull(item['unit']) &&
+        (item['provenance'] === null || (isText(item['provenance']) && PROVENANCES.some((p) => p === item['provenance']))) &&
+        typeof item['current'] === 'boolean' &&
+        isText(item['lastStoredAt']),
+    )
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/quality/series`. */
+export function isQualitySeriesAnswer(value: unknown): value is QualitySeriesAnswer {
+  return (
+    isObject(value) &&
+    isCount(value['bucketMinutes']) &&
+    Array.isArray(value['series']) &&
+    value['series'].every(
+      (item: unknown) =>
+        isObject(item) && isText(item['name']) && isTextOrNull(item['unit']) && Array.isArray(item['points']) && item['points'].every(isQualityPoint),
+    )
   );
 }

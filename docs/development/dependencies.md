@@ -218,6 +218,7 @@ Task 024 notes: `axum` is used without its `json`, `query`, `form` and `tracing`
 ### Evaluation
 
 - Task 019 installed `react`, `react-dom` and the tool chain, test and lint packages above. `prettier` and `uplot` stay pinned here and enter `package.json` in the task that first uses them (`@playwright/test` entered with task 023). Task 021 added `react-router` (path-based routes, `useMatches` for page metadata; 8.5.1, MIT, already evaluated above). Task 020 added `lucide-react`, the three font packages and `@testing-library/user-event`.
+- `uplot` entered `package.json` with task 227 (Reception Quality), pinned at 1.6.32 as evaluated above: it is imported only by `frontend/src/components/TimeSeriesChart.tsx`, which the screen loads as a separate chunk (`import()`), so the rest of the interface does not carry it. `uplot` reads `matchMedia` when it is loaded, which jsdom lacks, so the tests of the chart mock the module.
 - `axe-core` (task 019): the engine behind the accessibility check required by the interface tasks; used directly instead of a Jest/Vitest wrapper to avoid an extra dependency. MPL-2.0 is file-level copyleft and is compatible with GPL-3.0-or-later; it is a development tool and is not part of the shipped build. `@axe-core/playwright` remains the choice for E2E scans.
 - `@testing-library/dom` 10.4.2 is installed automatically as the peer dependency of `@testing-library/react` and is locked.
 - Runtime packages are pure JavaScript and CSS; the browser is the only platform they need. The
