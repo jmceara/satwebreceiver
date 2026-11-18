@@ -285,6 +285,12 @@ select_default_drivers() {
         case " $DEFAULT_DRIVERS " in *" $feature "*) ;; *) continue ;; esac
         if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists "$module"; then
             included="${included:+$included,}$feature"
+            # Library already present: the udev rules and the DVB-T blacklist may still be missing.
+            if [ "$feature" = "driver-rtlsdr" ] && [ "$(uname -s)" = "Linux" ] \
+                && ! ls /etc/udev/rules.d/*rtl*sdr*.rules >/dev/null 2>&1 \
+                && interactive && confirm "RTL-SDR udev rules are not installed; install them and release the unit from the DVB-T driver now (administrator rights)?"; then
+                bash ./scripts/install-rtlsdr-blog.sh --access-only || true
+            fi
         elif interactive && command -v apt-get >/dev/null 2>&1; then
             info "SDR driver $feature needs $module, not installed"
             if [ "$feature" = "driver-rtlsdr" ]; then
