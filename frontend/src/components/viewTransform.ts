@@ -108,6 +108,18 @@ export function sameDimensions(a: Size | null, b: Size | null): boolean {
   return a !== null && b !== null && a.width === b.width && a.height === b.height;
 }
 
+/**
+ * The pixel of the original under `point` (CSS pixels from the centre of the area), `null` outside
+ * the image. The layer is centred in the area, then moved by `view.x`, `view.y` and scaled about its
+ * own centre ([`layerTransform`](#layerTransform)), so the inverse is exact (task 244).
+ */
+export function pixelAtPoint(view: View, point: Point, image: Size): { readonly x: number; readonly y: number } | null {
+  if (!(view.scale > 0) || image.width <= 0 || image.height <= 0) return null;
+  const x = Math.floor((point.x - view.x) / view.scale + image.width / 2);
+  const y = Math.floor((point.y - view.y) / view.scale + image.height / 2);
+  return x >= 0 && y >= 0 && x < image.width && y < image.height ? { x, y } : null;
+}
+
 /** The CSS `transform` of a layer centred in the area, drawn at the original size of the image. */
 export function layerTransform(view: View): string {
   return `translate(${String(view.x)}px, ${String(view.y)}px) scale(${String(view.scale)})`;

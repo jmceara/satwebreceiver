@@ -424,6 +424,25 @@
         }
       }
     },
+    "pixel": {
+      "title": "Value under the cursor",
+      "hint": "Move the pointer over the image to read the value of a pixel.",
+      "position": "Position",
+      "positionValue": "column {x}, line {y}",
+      "count": "Count",
+      "value": "Value",
+      "celsius": "Temperature in Celsius",
+      "celsiusUnit": "°C",
+      "quantity": {
+        "brightness_temperature": "Brightness temperature",
+        "reflectance_factor": "Reflectance factor"
+      },
+      "notReceived": "Not received: this line was not received, so there is no measurement.",
+      "noValue": "No value is defined for this count.",
+      "unavailable": "The values of the pixels of this image cannot be read.",
+      "error": "The value could not be read. Move the pointer to try again.",
+      "source": "The count is the pixel of the original as transmitted; the value comes from the image data function of the product. Pointer only."
+    },
     "incompleteUnknownText": "This image was not received completely, but the product does not say which parts are missing. It is shown as stored, with nothing marked.",
     "missing": {
       "group": "Areas not received",

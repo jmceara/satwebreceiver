@@ -136,6 +136,7 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(products::PRODUCT_NEIGHBORS_PATH, get(products::neighbors))
         .route(products::PRODUCT_METADATA_PATH, get(products::metadata))
         .route(products::PRODUCT_COVERAGE_PATH, get(products::coverage))
+        .route(products::PRODUCT_PIXEL_PATH, get(products::pixel))
         .route(export::PRODUCT_EXPORTS_PATH, get(export::list))
         .route(export::PRODUCT_DOWNLOAD_PATH, get(export::download_original))
         .route(export::PRODUCT_VERSION_DOWNLOAD_PATH, get(export::download_version))

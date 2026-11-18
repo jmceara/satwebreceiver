@@ -7,6 +7,7 @@
 //! arrival and removal, the cancellable re-indexing from the files ([`reindex`]) and the service
 //! that runs them ([`ImageIndex`]). The queries are [`swr_storage::index`].
 
+pub mod calibration;
 pub mod catalog;
 pub mod compaction;
 pub mod content;
@@ -16,6 +17,7 @@ pub mod extract;
 pub mod history;
 mod manager;
 pub mod metadata;
+pub mod pixel;
 pub mod reindex;
 pub mod rendition;
 pub mod series;
@@ -38,6 +40,10 @@ pub const ERROR_CODES: &[&str] = &[
     "image.not_an_image",
     "image.invalid_tile",
     "image.invalid_size",
+    // Physical values (task 244).
+    "image.pixel_out_of_range",
+    "image.pixel_unavailable",
+    "image.invalid_coordinate",
     // Export (task 095).
     "image.version_not_found",
     "image.file_missing",
@@ -60,7 +66,9 @@ pub const ERROR_CODES: &[&str] = &[
     "image.products_directory_incomplete",
 ];
 
+pub use calibration::{Calibration, CalibrationError, Direction, Quantity};
 pub use catalog::{Catalog, CatalogSet};
+pub use pixel::{Pixel, PixelLookup};
 pub use history::HistoryRefused;
 pub use content::{Content, ContentPlan, DISPLAY_SIDES, Variant};
 pub use coverage::{Coverage, Region, RegionKind, RowMask};

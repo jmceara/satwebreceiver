@@ -9,6 +9,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -20,7 +21,7 @@ import { Icon } from './Icon';
 import { useImageContent, type ImageVariant } from './useImageContent';
 import type { ViewController } from './useViewTransform';
 import { useViewGestures } from './useViewGestures';
-import { exceedsResolution, layerTransform } from './viewTransform';
+import { exceedsResolution, layerTransform, pixelAtPoint } from './viewTransform';
 import { TileCanvas, useTiles, type TileSource } from './zoomTiles';
 
 /** Whether the picture on screen is the stored original, a display rendition or the preview. */
@@ -74,6 +75,12 @@ export interface ImageViewerProps {
   readonly toolbar?: ReactNode;
   /** Replaces the name of the viewer region, already translated (the comparison names its two viewers). */
   readonly label?: string | undefined;
+  /**
+   * Called with the pixel of the original under the pointer (column and line from 0) as it moves, and
+   * with `null` when it leaves the image or the picture (task 244). Needs `view` with the size of the
+   * original. Pointer only: the keyboard has no pointer to follow.
+   */
+  readonly onPointer?: ((pixel: { readonly x: number; readonly y: number } | null) => void) | undefined;
   /** Replaces `fetch` (tests). */
   readonly fetcher?: typeof fetch | undefined;
   /** Replaces the wait before a rendition that is not ready is asked for again, in milliseconds (tests). */
@@ -207,6 +214,7 @@ export function ImageViewer({
   secondImage,
   toolbar,
   label: regionLabel,
+  onPointer,
   fetcher,
   retryDelayMs,
 }: ImageViewerProps) {
@@ -318,6 +326,17 @@ export function ImageViewer({
     }
   };
 
+  const followPointer = (event: PointerEvent<HTMLDivElement>) => {
+    if (onPointer === undefined || view === undefined || view.image === null || content.status !== 'ready') return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    onPointer(
+      pixelAtPoint(
+        view.view,
+        { x: event.clientX - rect.left - rect.width / 2, y: event.clientY - rect.top - rect.height / 2 },
+        view.image,
+      ),
+    );
+  };
   const label = fullScreen.active ? t('viewer.exitFullScreen') : t('viewer.fullScreen');
   const variant = content.status === 'ready' ? content.variant : null;
   const percent =
@@ -359,6 +378,15 @@ export function ImageViewer({
         tabIndex={zoomable && content.status === 'ready' ? 0 : undefined}
         role={zoomable && content.status === 'ready' ? 'group' : undefined}
         aria-label={zoomable && content.status === 'ready' ? t('viewer.zoom.group') : undefined}
+        onPointerMove={onPointer === undefined ? undefined : followPointer}
+        onPointerDown={onPointer === undefined ? undefined : followPointer}
+        onPointerLeave={
+          onPointer === undefined
+            ? undefined
+            : () => {
+                onPointer(null);
+              }
+        }
       >
         {content.status === 'ready' && (
           <div

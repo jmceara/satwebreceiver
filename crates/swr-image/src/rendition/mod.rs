@@ -206,6 +206,8 @@ pub(crate) struct Renditions {
     pub(crate) workers: usize,
     next_flush: Mutex<Instant>,
     last_sweep: Mutex<Option<Instant>>,
+    /// The decoded original of the last pixel request (task 244).
+    pub(crate) originals: Mutex<crate::pixel::Originals>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -225,6 +227,7 @@ impl Renditions {
             workers,
             next_flush: Mutex::new(Instant::now()),
             last_sweep: Mutex::new(None),
+            originals: Mutex::new(crate::pixel::Originals::default()),
         }
     }
 
@@ -393,6 +396,7 @@ fn run_sweep(shared: &Shared, now: SystemTime) -> Result<SweepReport, &'static s
 pub(crate) fn housekeeping(shared: &Shared) {
     let renditions = &shared.renditions;
     let now = Instant::now();
+    lock(&renditions.originals).release_idle(now);
     {
         let mut next = lock(&renditions.next_flush);
         if now < *next {

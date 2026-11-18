@@ -624,3 +624,17 @@ The reference uses stroke SVG icons drawn on a 24×24 grid. For the React fronte
 `lucide-react` (ISC license, same stroke style and grid; version in
 [../development/dependencies.md](../development/dependencies.md)), imported per icon so only the
 used icons are bundled, no CDN.
+
+## Physical values (task 244)
+
+- **`ImageViewer` `onPointer`**: optional callback with the pixel of the **original** under the pointer (`{x, y}`, from 0) as it moves or is pressed, and `null` when
+  the pointer leaves the picture or is outside the image. It needs `view` with the size of the original; the position is the inverse of the transform of the layer
+  (`pixelAtPoint` in `viewTransform.ts`, centre of the area, offset, scale about the centre of the layer). Pointer only: the keyboard has no pointer to follow.
+- **`PixelReadout`** (`modules/image-viewer/PixelReadout.tsx`, classes `pixel-*`, `viewer.css`): the card *Value under the cursor* under the picture. It reads the
+  pixel from `getProductPixel` a moment (`POINTER_SETTLE_MS`, 120 ms) after the pointer stops, drops the request of a pointer that moved on, and shows the position,
+  the count and the value from the `calibration` table of the product metadata (`pixelValue.ts`: `valueOfCount`, kelvin to Celsius by 273.15, the unit and the digits
+  per quantity). A line that was not received says so instead of a value; a count without a value shows `—`; an original that cannot be read (`422`) or a failed read
+  says so in a note. The card exists only for an image whose metadata carry a calibration, and the page asks for the metadata only for an image. Texts come from the
+  catalogs (`viewer.pixel.*`, both languages); a quantity name the product gives is shown as text.
+- **`pointerStore.ts`**: the pointer moves many times a second and only the card needs it, so the pixel under it is kept in a small external store
+  (`useSyncExternalStore`), not in the state of the page: a movement re-renders the card, not the viewer, its tiles or its panels.

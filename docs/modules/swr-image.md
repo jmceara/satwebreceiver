@@ -227,6 +227,35 @@ or `headers`) when a re-indexing run changed something about the product (a run 
 `thumbnail`, `preview`, `display` or `tiles`) by the rendition workers. `exported` (`version`, `sizeBytes`, `fileName`, `status`) is appended by the download resources of task 095 ([Export](#export)). A history lost with the database is
 **not recreated**: re-indexing keeps what exists and only adds its own entry.
 
+## Physical values
+
+Task 244, `src/calibration.rs` and `src/pixel.rs`; the rules of the text are [LRIT-IMG-13 and LRIT-IMG-14](../protocols/lrit.md#image-products); the
+viewer is in [image-viewer.md](../user-guide/image-viewer.md#value-under-the-cursor).
+
+**Calibration** (`Calibration`). The image data function the plugin keeps in the record (`lrit.data_function`, task 085) is parsed into a table:
+count to value (`value_of`), value to count (`count_of`, the nearest count, the lower on a tie, none outside the scale or for a value that is
+not finite, for the gradients of task 103), the value range, the count range and the direction (`Direction::Increasing` or `Decreasing`, read from
+the table: the brightness temperature channels are decreasing). `Quantity` names what is measured: `BrightnessTemperature`
+(`toa_brightness_temperature`), `ReflectanceFactor` (the albedo-times-cosine name of the reflective channels) or `Other`, which keeps the `_NAME`
+and `_UNIT` the product gives (Level 2+ products). The text is untrusted and bounded: 64 KiB, 4 096 lines, 1 to 10 bits (1 024 levels), names
+of 128 and units of 16 characters without control characters; a duplicate count, a count out of range, a value that is not finite, a `$DISCRETE`
+or `$OVERLAY` block, fewer than two levels, equal levels throughout or a reversal of direction are refused (`CalibrationError`). The stored bytes
+are never changed. A product with no record or no function has **no calibration** (`calibration()` answers `Ok(None)`); one whose function is
+refused gets `Err`, and the API treats both as "no physical value". Products stored before this task gain the calibration with no re-index: it is read
+from the record of the product each time it is asked for, nothing is rewritten.
+
+**Pixel readout** (`ImageIndex::pixel`). The pictures the viewer draws are renditions (JPEG preview and tiles), not the transmitted counts, so the
+count under the pointer is read from the **original**: decoded once (the reader of the renditions) and kept in memory, one original at most, for
+two minutes after the last request, then released by the periodic work of the rendition worker; a request for another product replaces it. The
+decoding holds the lock, so simultaneous requests for one image wait for one decoding. Only an 8-bit original has a readout (the decoder maps
+other depths to 8 bits for display, and a mapped value is not the count). A line the coverage says was not received is marked `received: false`:
+its count is the fill value, not a measurement. `PixelLookup`: `Ready`, `NotAnImage`, `OutOfRange { width, height }`, `Unavailable(reason)`. The time to
+decode a full disk of 5 424 x 5 424 on a Raspberry Pi was not measured; it is paid once per image looked at.
+
+**Limit: pixels outside the disk.** The count of a pixel of the space around the Earth is read like any other: in the stored full disk of channel 13 of
+2026-11-14 the corners are count 0, which the table calls 340.35 K, the same as the warmest ground; the readout does not know the disk. Telling the disk from
+space needs the navigation of task 245.
+
 ## Incomplete images
 
 Task 094, `src/coverage.rs`, `src/rendition/partial.rs`; the viewer is in [components.md](../frontend/components.md#incomplete-image-viewing-task-094).
@@ -475,7 +504,7 @@ satellites and media left out).
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes
 `image.invalid_filter`, `image.invalid_time`, `image.invalid_sort` (also the grouping), `image.invalid_page`, `image.unknown_parameter`,
 `image.repeated_parameter`, `image.malformed_query`), `image.invalid_identifier`, `image.product_not_found`, `image.not_in_listing`,
-`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, the export codes (`image.version_not_found`, `image.file_missing`, `image.file_unreadable`, `image.too_many_downloads`, `image.range_not_satisfiable`), and the state reasons above (`image.invalid_page` and `image.unknown_parameter` also answer the history page).
+`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, the physical-value codes (`image.pixel_out_of_range`, `image.pixel_unavailable`, and the field code `image.invalid_coordinate`), the export codes (`image.version_not_found`, `image.file_missing`, `image.file_unreadable`, `image.too_many_downloads`, `image.range_not_satisfiable`), and the state reasons above (`image.invalid_page` and `image.unknown_parameter` also answer the history page).
 
 ## Tests
 
@@ -517,3 +546,13 @@ reception and not on Linux.
 Task 095: `src/export.rs` unit tests (the file name pattern, hostile attribute values leaving only safe characters, the label separating a derived
 version from the original, the version identifiers, the fixed media types) and the contract tests in `crates/swr-api/tests/products.rs` (see
 [swr-api.md](swr-api.md#tests)). Verified on Windows x86_64 with synthetic products; not on Linux, and no real incomplete reception was exported.
+
+Task 244: `src/calibration.rs` unit tests on the 7 real functions of the channels 02, 07, 08, 09, 13, 14 and 15 of GOES-19 (`tests/data/data-functions/`,
+from the capture of 2026-11-14: the table ends of LRIT-IMG-14, channel 13 255 = 89.62 K and 0 = 340.3495 K, the round trip count to value to count on all
+256 counts, the nearest count between two levels, the direction), a Level 2+ function built from the documented ends of `ACHT` and a millimetre
+function (labelled as built, not recorded), tables with gaps, CRLF, and every refusal and limit (oversized text, lines, names, units, bits, duplicates,
+non-monotonic, discrete blocks, an unreadable record); `src/tests/pixel.rs` through the real store, database and index (the calibration read from
+the record, a product without a function or with a broken one has none, the count of pixels of a real 8-bit PNG at the corners and inside, pixels outside
+the image, lines not received, a 16-bit original and a text file refused, the original kept for the next pixel and released after two minutes or by another
+product). Contract tests in `crates/swr-api/tests/products.rs` (see [swr-api.md](swr-api.md#tests)). Verified on Windows x86_64 only; no real Level 2+ product
+(`ACHT`, `TPW`) was available to the parser; the full-disk decoding time was not measured on a Raspberry Pi.

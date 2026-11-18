@@ -17,7 +17,9 @@ import type {
   ProductExports,
   ProductDetail,
   ProductHistory,
+  ProductCalibration,
   ProductMetadata,
+  ProductPixel,
   ProductStatus,
   SourceHeader,
   Facet,
@@ -897,6 +899,46 @@ function isSourceHeader(value: unknown): value is SourceHeader {
   );
 }
 
+const CALIBRATION_QUANTITIES: readonly unknown[] = ['brightness_temperature', 'reflectance_factor', 'other'];
+/** The most counts a table can have: ten bits (task 244). */
+const MAX_CALIBRATION_ENTRIES = 1024;
+
+/** Whether a value has the shape of the calibration of `GET /api/v1/products/{id}/metadata` (task 244). */
+export function isProductCalibration(value: unknown): value is ProductCalibration {
+  if (!isObject(value)) return false;
+  const values = value['values'];
+  const bits = value['bitsPerPixel'];
+  return (
+    CALIBRATION_QUANTITIES.includes(value['quantity']) &&
+    isText(value['name']) &&
+    isText(value['unit']) &&
+    isCount(bits) &&
+    bits >= 1 &&
+    bits <= 10 &&
+    (value['direction'] === 'increasing' || value['direction'] === 'decreasing') &&
+    isFiniteNumber(value['minValue']) &&
+    isFiniteNumber(value['maxValue']) &&
+    (value['fillCount'] === null || isCount(value['fillCount'])) &&
+    Array.isArray(values) &&
+    values.length === 2 ** bits &&
+    values.length <= MAX_CALIBRATION_ENTRIES &&
+    values.every((entry: unknown) => entry === null || isFiniteNumber(entry))
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/products/{id}/pixel`. */
+export function isProductPixel(value: unknown): value is ProductPixel {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isCount(value['x']) &&
+    isCount(value['y']) &&
+    isCount(value['count']) &&
+    value['count'] <= 255 &&
+    typeof value['received'] === 'boolean'
+  );
+}
+
 /** Whether a parsed body has the shape of `GET /api/v1/products/{id}/metadata`. */
 export function isProductMetadata(value: unknown): value is ProductMetadata {
   if (!isObject(value)) return false;
@@ -934,7 +976,8 @@ export function isProductMetadata(value: unknown): value is ProductMetadata {
     value['derivedVersions'].every(
       (item: unknown) =>
         isObject(item) && isText(item['id']) && isText(item['kind']) && isCount(item['sizeBytes']) && isText(item['createdAt']),
-    )
+    ) &&
+    (value['calibration'] === undefined || value['calibration'] === null || isProductCalibration(value['calibration']))
   );
 }
 

@@ -10,7 +10,7 @@ import type { SocketClient } from '../../api/socket';
 import { imageUrl, previewUrl } from '../../api/products';
 import { isApiClientError } from '../../api/errors';
 import type { ApiClient } from '../../api/client';
-import { PRODUCTS_CHANNEL, type ProductCoverage, type ProductDetail } from '../../api/types';
+import { PRODUCTS_CHANNEL, type ProductCalibration, type ProductCoverage, type ProductDetail } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
@@ -36,6 +36,8 @@ import { galleryParams } from '../image-gallery/galleryView';
 import { listingParams, viewerSearch } from './listing';
 import { type ChannelLookup, useChannelLookup } from '../product-catalog/useCatalog';
 import { MetadataPanel, type MetadataApi } from './MetadataPanel';
+import { PixelReadout, type PixelApi } from './PixelReadout';
+import { createPointerStore } from './pointerStore';
 import { ProductInfoPanel } from './ProductInfoPanel';
 
 /** Where the gallery is. */
@@ -44,7 +46,7 @@ export const GALLERY_PATH = '/image-gallery';
 /** What the viewer needs from the application. */
 export interface ViewerServices {
   readonly api: Pick<ApiClient, 'getProduct' | 'getProductNeighbors' | 'getTilesManifest'> &
-    Partial<Pick<ApiClient, 'getCatalog' | 'getProductMetadata' | 'getProductHistory' | 'getProductCoverage' | 'getProductExports' | 'getProducts'>>;
+    Partial<Pick<ApiClient, 'getCatalog' | 'getProductMetadata' | 'getProductHistory' | 'getProductCoverage' | 'getProductExports' | 'getProducts' | 'getProductPixel'>>;
   /** The channel of the index changes: an image in reception is refreshed when its notice arrives (task 094). */
   readonly socket?: Pick<SocketClient, 'subscribe'> | undefined;
   /** Replaces `fetch` for the image (tests). */
@@ -166,6 +168,20 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
   );
   const coverageRequest = useRequest(loadCoverage);
   const coverage = wantsCoverage ? coverageRequest.data : null;
+  // The physical value of the counts (task 244): read from the metadata once the product is known to be an
+  // image; the value under the pointer is offered only where the product has a calibration.
+  const getMetadata = services.api.getProductMetadata;
+  const getPixel = services.api.getProductPixel;
+  const pixelApi = useMemo<PixelApi | null>(() => (getPixel === undefined ? null : { getProductPixel: getPixel }), [getPixel]);
+  const wantsCalibration = getMetadata !== undefined && pixelApi !== null && loadedProduct?.media === 'image';
+  const loadCalibration = useCallback(
+    (signal: AbortSignal): Promise<ProductCalibration | null> =>
+      wantsCalibration ? getMetadata(id, { signal }).then((metadata) => metadata.calibration ?? null) : Promise.resolve(null),
+    [wantsCalibration, getMetadata, id],
+  );
+  const calibrationRequest = useRequest(loadCalibration);
+  const calibration = wantsCalibration ? calibrationRequest.data : null;
+  const [pointer] = useState(createPointerStore);
   const { reload: reloadProduct } = request;
   const { reload: reloadCoverage } = coverageRequest;
   const liveSocket = services.socket;
@@ -250,6 +266,7 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
                   ) : undefined
                 }
                 alt={describe(product, t, when)}
+                onPointer={calibration !== null && !awaitingCoverage ? pointer.set : undefined}
                 fetcher={services.fetcher}
                 retryDelayMs={services.retryDelayMs}
                 view={view}
@@ -311,6 +328,9 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
             )}
           </CardBody>
         </Card>
+        {calibration !== null && pixelApi !== null && (
+          <PixelReadout id={product.id} api={pixelApi} calibration={calibration} pointer={pointer} />
+        )}
         {coverage !== null && gaps.length > 0 && (
           <MissingAreasLegend
             regions={gaps}

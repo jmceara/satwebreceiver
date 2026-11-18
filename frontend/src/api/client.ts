@@ -34,6 +34,7 @@ import {
   isProductCoverage,
   isProductExports,
   isProductMetadata,
+  isProductPixel,
   isProductFacets,
   isProductList,
   isProductNeighbors,
@@ -73,6 +74,7 @@ import type {
   ProductCoverage,
   ProductExports,
   ProductMetadata,
+  ProductPixel,
   LatestProducts,
   ProductSeries,
   SeriesQuery,
@@ -250,6 +252,16 @@ export interface ApiClient {
     id: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<ProductMetadata>;
+  /**
+   * `GET /api/v1/products/{id}/pixel`: the count of the pixel at column `x`, line `y` of the original,
+   * as transmitted (task 244). `image.pixel_out_of_range` (400) and `image.pixel_unavailable` (422).
+   */
+  getProductPixel: (
+    id: string,
+    x: number,
+    y: number,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ProductPixel>;
   /** `GET /api/v1/products/{id}/coverage`: which parts of an image were received (task 094). */
   getProductCoverage: (
     id: string,
@@ -515,6 +527,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     getProductMetadata: (id, requestOptions) =>
       request(`/api/v1/products/${encodeURIComponent(id)}/metadata`, isProductMetadata, requestOptions),
+    getProductPixel: (id, x, y, requestOptions) =>
+      request(
+        `/api/v1/products/${encodeURIComponent(id)}/pixel?x=${String(Math.trunc(x))}&y=${String(Math.trunc(y))}`,
+        isProductPixel,
+        requestOptions,
+      ),
     getProductCoverage: (id, requestOptions) =>
       request(`/api/v1/products/${encodeURIComponent(id)}/coverage`, isProductCoverage, requestOptions),
     getProductExports: (id, requestOptions) =>

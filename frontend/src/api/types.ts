@@ -950,6 +950,40 @@ export interface SourceHeader {
   readonly replaced: boolean;
 }
 
+/** What the values of an image measure, as far as the server names it (task 244). */
+export type CalibrationQuantity = 'brightness_temperature' | 'reflectance_factor' | 'other';
+
+/**
+ * The physical value of the counts of an image, from its image data function (task 244). Absent
+ * (`null`) when the product has none: it then has no physical value, and none is shown.
+ */
+export interface ProductCalibration {
+  readonly quantity: CalibrationQuantity;
+  /** The quantity name the product gives, `""` when it has none. */
+  readonly name: string;
+  /** The unit the product gives: `K`, `mm`, `1` (unitless), `""` when it has none. */
+  readonly unit: string;
+  readonly bitsPerPixel: number;
+  /** The way the value goes as the count grows: brightness temperature channels are `decreasing`. */
+  readonly direction: 'increasing' | 'decreasing';
+  readonly minValue: number;
+  readonly maxValue: number;
+  /** The count the producer gives to lines it did not receive, when it says so. */
+  readonly fillCount: number | null;
+  /** The value of each count (`2^bitsPerPixel` entries); `null` where none is defined. */
+  readonly values: readonly (number | null)[];
+}
+
+/** `GET /api/v1/products/{id}/pixel`: the count of one pixel of the original (task 244). */
+export interface ProductPixel {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly count: number;
+  /** `false` for a line that was never received: the count is the fill value, not a measurement. */
+  readonly received: boolean;
+}
+
 /** `GET /api/v1/products/{id}/metadata`: everything recorded about a product, in sections (task 093). */
 export interface ProductMetadata {
   readonly id: string;
@@ -988,6 +1022,8 @@ export interface ProductMetadata {
     readonly sizeBytes: number;
     readonly createdAt: string;
   }[];
+  /** The physical value of the counts (task 244); `null` or absent when the product has none. */
+  readonly calibration?: ProductCalibration | null;
 }
 
 /** One event in the history of a product (task 093). The set of types is open. */

@@ -1806,3 +1806,165 @@ async fn downloads_above_the_bound_are_refused_and_a_finished_one_frees_its_plac
     drop(held);
     station.stop();
 }
+
+// ---- physical values (task 244) ----------------------------------------------------------------
+
+use std::fmt::Write as _;
+
+/// The image data function of channel 13 of GOES-19 as received (recording of task 200).
+const CH13_FUNCTION: &str = include_str!("../../swr-image/tests/data/data-functions/ch13.txt");
+
+/// A real 8-bit image whose pixel at (x, y) is `(x * 7 + y * 13) % 256`, with a data function in
+/// its record. Lines 5 to 6 were not received.
+fn calibrated(name: &str, function: Option<&str>) -> StoredProduct {
+    let pixels: Vec<u8> = (0..11_usize)
+        .flat_map(|y| (0..19_usize).map(move |x| u8::try_from((x * 7 + y * 13) % 256).unwrap()))
+        .collect();
+    let mut product = image(name, 0, "goes-19", "13", "Full Disk", "incomplete");
+    product.bytes = swr_image::rendition::encode::png(&pixels, 19, 11).unwrap();
+    product.record.push_str(
+        "image.columns=19\nimage.lines=11\nimage.fill_value=0\nimage.segments=2\n\
+         image.segments_received=1\nimage.missing_lines=5-6\n",
+    );
+    if let Some(function) = function {
+        let escaped = function.replace('\\', "\\\\").replace('\n', "\\x0A");
+        let _ = writeln!(product.record, "lrit.data_function={escaped}");
+    }
+    product
+}
+
+/// A text product (not an image).
+fn words(name: &str, minute: u64) -> StoredProduct {
+    StoredProduct {
+        kind: "emwin-text".to_owned(),
+        record: "format=swr-product-record/1\nstatus=complete\n".to_owned(),
+        bytes: b"WEATHER".to_vec(),
+        product_time: None,
+        ..image(name, minute, "goes-19", "C13", "Full Disk", "complete")
+    }
+}
+
+#[tokio::test]
+async fn the_metadata_carries_the_calibration_of_an_image_and_null_when_there_is_none() {
+    let station = station();
+    station.offer(calibrated("a.png", Some(CH13_FUNCTION)));
+    wait("indexed", || station.index.status().indexed == 1);
+    let id = first_id(&station).await;
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{id}/metadata")).await;
+    assert_eq!(status, StatusCode::OK);
+    let c = &body["calibration"];
+    assert_eq!(c["quantity"], "brightness_temperature");
+    assert_eq!(c["name"], "toa_brightness_temperature");
+    assert_eq!(c["unit"], "K");
+    assert_eq!(c["bitsPerPixel"], 8);
+    assert_eq!(c["direction"], "decreasing");
+    assert_eq!(c["fillCount"], 0);
+    assert_eq!(c["minValue"], 89.62);
+    assert_eq!(c["maxValue"], 340.3495);
+    // Task 242: count 255 is 89.62 K, count 0 is 340.35 K.
+    let values = c["values"].as_array().unwrap();
+    assert_eq!(values.len(), 256);
+    assert_eq!(values[255], 89.62);
+    assert_eq!(values[0], 340.3495);
+    station.stop();
+}
+
+#[tokio::test]
+async fn an_image_without_a_usable_data_function_has_no_physical_value() {
+    let station = station();
+    station.offer(calibrated("a.png", None));
+    let mut broken = calibrated("b.png", Some("$HALFTONE:=8\n0:=1\n1:=3\n2:=2\n"));
+    broken.product_time = broken.product_time.map(|t| t + Duration::from_secs(60));
+    station.offer(broken);
+    station.offer(words("t.txt", 2));
+    wait("indexed", || station.index.status().indexed == 3);
+    let (_, list) = get(&station.app, PRODUCTS_PATH).await;
+    for item in list["items"].as_array().unwrap() {
+        let id = item["id"].as_str().unwrap();
+        let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{id}/metadata")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["calibration"], Value::Null, "{item}");
+    }
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_pixel_resource_gives_the_transmitted_count_and_says_which_lines_were_not_received() {
+    let station = station();
+    station.offer(calibrated("a.png", Some(CH13_FUNCTION)));
+    wait("indexed", || station.index.status().indexed == 1);
+    let id = first_id(&station).await;
+    let pixel = format!("{PRODUCTS_PATH}/{id}/pixel");
+    for (x, y) in [(0_u64, 0_u64), (18, 10), (5, 3), (4, 8)] {
+        let (status, body) = get(&station.app, &format!("{pixel}?x={x}&y={y}")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["id"], id.as_str());
+        assert_eq!((body["x"].as_u64(), body["y"].as_u64()), (Some(x), Some(y)));
+        assert_eq!(body["count"].as_u64(), Some((x * 7 + y * 13) % 256));
+        assert_eq!(body["received"], true);
+    }
+    for y in [5, 6] {
+        let (_, body) = get(&station.app, &format!("{pixel}?x=1&y={y}")).await;
+        assert_eq!(body["received"], false, "line {y}");
+    }
+    // The order of the parameters does not matter.
+    let (status, body) = get(&station.app, &format!("{pixel}?y=3&x=5")).await;
+    assert_eq!((status, body["count"].as_u64()), (StatusCode::OK, Some(74)));
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_pixel_resource_validates_its_query_and_refuses_what_it_cannot_read() {
+    let station = station();
+    station.offer(calibrated("a.png", Some(CH13_FUNCTION)));
+    wait("indexed", || station.index.status().indexed == 1);
+    let id = first_id(&station).await;
+    let pixel = format!("{PRODUCTS_PATH}/{id}/pixel");
+    for query in [
+        "", "?x=1", "?y=1", "?x=a&y=1", "?x=-1&y=1", "?x=1.5&y=1", "?x=123456789&y=1", "?x=1&x=2&y=1",
+        "?x=1&y=1&z=1",
+    ] {
+        let (status, body) = get(&station.app, &format!("{pixel}{query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+        assert_eq!(body["error"]["code"], "image.invalid_query", "{query}");
+    }
+    // Outside the image: the answer says the size.
+    for query in ["?x=19&y=0", "?x=0&y=11", "?x=99999&y=99999"] {
+        let (status, body) = get(&station.app, &format!("{pixel}{query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+        assert_eq!(body["error"]["code"], "image.pixel_out_of_range");
+        assert!(body["error"]["message"].as_str().unwrap().contains("19 x 11"));
+    }
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/not-an-id/pixel?x=0&y=0")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "image.invalid_identifier");
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{}/pixel?x=0&y=0", "0".repeat(32))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "image.product_not_found");
+    station.stop();
+}
+
+#[tokio::test]
+async fn an_original_that_is_not_eight_bits_or_not_an_image_has_no_pixel_readout() {
+    let station = station();
+    // The header of this image says 16 bits.
+    station.offer(image("a.png", 0, "goes-19", "C13", "Full Disk", "complete"));
+    station.offer(words("t.txt", 1));
+    wait("indexed", || station.index.status().indexed == 2);
+    let (_, list) = get(&station.app, PRODUCTS_PATH).await;
+    let mut seen = Vec::new();
+    for item in list["items"].as_array().unwrap() {
+        let id = item["id"].as_str().unwrap();
+        let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{id}/pixel?x=0&y=0")).await;
+        seen.push((status, body["error"]["code"].as_str().unwrap().to_owned()));
+    }
+    seen.sort();
+    assert_eq!(
+        seen,
+        [
+            (StatusCode::NOT_FOUND, "image.not_an_image".to_owned()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "image.pixel_unavailable".to_owned()),
+        ]
+    );
+    station.stop();
+}

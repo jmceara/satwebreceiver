@@ -24,6 +24,7 @@ use crate::reindex::ReindexState;
 use crate::{ImageIndex, IndexEvent, ThumbnailLookup};
 
 mod metadata_history;
+mod pixel;
 
 /// 2023-11-14T22:13:20Z.
 const BASE_TIME: u64 = 1_700_000_000;

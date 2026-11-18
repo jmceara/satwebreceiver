@@ -424,6 +424,25 @@
         }
       }
     },
+    "pixel": {
+      "title": "Valor sob o cursor",
+      "hint": "Mova o ponteiro sobre a imagem para ler o valor de um pixel.",
+      "position": "Posição",
+      "positionValue": "coluna {x}, linha {y}",
+      "count": "Contagem",
+      "value": "Valor",
+      "celsius": "Temperatura em Celsius",
+      "celsiusUnit": "°C",
+      "quantity": {
+        "brightness_temperature": "Temperatura de brilho",
+        "reflectance_factor": "Fator de refletância"
+      },
+      "notReceived": "Não recebido: esta linha não foi recebida, portanto não há medição.",
+      "noValue": "Nenhum valor é definido para esta contagem.",
+      "unavailable": "Os valores dos pixels desta imagem não podem ser lidos.",
+      "error": "Não foi possível ler o valor. Mova o ponteiro para tentar de novo.",
+      "source": "A contagem é o pixel do original como transmitido; o valor vem da função de dados da imagem do produto. Somente com o ponteiro."
+    },
     "incompleteUnknownText": "Esta imagem não foi recebida por completo, mas o produto não informa quais partes faltam. Ela é mostrada como foi armazenada, sem marcações.",
     "missing": {
       "group": "Áreas não recebidas",

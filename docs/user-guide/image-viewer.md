@@ -37,8 +37,42 @@ inversion. For the infrared channels (for example 7, 13, 14 and 15) and for the 
 **inverted**: the coldest temperatures are the lightest and the warmest the darkest. Clouds therefore look white and
 warm surfaces such as land by day look dark, while the ocean is a lighter grey. A product defined only where there
 is a cloud (the cloud top temperature) is black elsewhere. The table that gives the temperature of each level is in
-the source headers of the image (`lrit.data_function`, in the metadata panel). Goestools writes the same
-transmitted values before any enhancement.
+the source headers of the image (`lrit.data_function`, in the metadata panel), and the viewer reads it for you:
+see [Value under the cursor](#value-under-the-cursor). Goestools writes the same transmitted values before any
+enhancement.
+
+## Value under the cursor
+
+For an image whose product carries its **image data function** (the CMI channels of a real GOES-R reception
+carry it), the card *Value under the cursor* under the picture shows what the grey level under the
+mouse pointer means. Move the pointer over the image (or tap on a touch screen) and, a moment after it
+stops, the card shows:
+
+- the **position**: the column and line of the pixel in the original image, counted from 0;
+- the **count**: the grey level of that pixel as it was transmitted (0 to 255), read from the stored original, not
+  from the picture on the screen, so a zoomed preview never changes it;
+- the **value**: the physical quantity for that count, in the unit of the product. For the infrared channels it is
+  the brightness temperature in kelvin, and the card also gives it in degrees Celsius (kelvin minus 273.15); for
+  the visible channel it is the reflectance factor (a number without a unit); for a Level 2+ product it is the
+  quantity and unit the product itself names.
+
+Example, channel 13 of GOES-19: count 255 is 89.62 K (-183.53 °C) and count 0 is 340.35 K (67.20 °C), which is why
+the coldest cloud tops are the lightest pixels.
+
+What the card does not do:
+
+- It is **absent** when the product has no image data function (an NWS image, a text product, an image stored
+  without the record); nothing is estimated for it.
+- A line of an incomplete image that was never received says *Not received* instead of showing a temperature: the
+  count of such a line is the fill value, not a measurement.
+- It reads **8-bit** originals; for any other depth the card says that the values of the pixels cannot be read.
+- It does not know where the Earth ends: the black space around the disk is read like any other pixel (in a real
+  channel 13 full disk its count is 0, which is 340.35 K). Telling the disk from space needs the geographic
+  navigation that a later version adds.
+- It follows the pointer only; there is no keyboard equivalent yet.
+
+The first value read for an image takes a moment (the server decodes the original once and keeps it for two
+minutes); the next ones follow the pointer.
 
 ## Display rendition
 

@@ -63,6 +63,8 @@ pub const PRODUCT_METADATA_PATH: &str = "/api/v1/products/{id}/metadata";
 pub const PRODUCT_HISTORY_PATH: &str = "/api/v1/products/{id}/history";
 /// Path of the coverage of a product: which parts of the image were received (task 094).
 pub const PRODUCT_COVERAGE_PATH: &str = "/api/v1/products/{id}/coverage";
+/// Path of the count of one pixel of the original (task 244).
+pub const PRODUCT_PIXEL_PATH: &str = "/api/v1/products/{id}/pixel";
 /// Path of the state of the index.
 pub const PRODUCTS_STATUS_PATH: &str = "/api/v1/products/status";
 /// Path of the re-indexing: `POST` starts it, `GET` reports its progress.
@@ -1118,6 +1120,28 @@ struct DerivedBody {
     created_at: String,
 }
 
+/// The physical value of the counts of an image (task 244), from its image data function.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CalibrationBody {
+    /// `brightness_temperature`, `reflectance_factor` or `other`.
+    quantity: &'static str,
+    /// The quantity name the product gives (`_NAME`), `""` when it has none.
+    name: String,
+    /// The unit the product gives (`_UNIT`): `K`, `mm`, `1` (unitless), `""` when it has none.
+    unit: String,
+    bits_per_pixel: u8,
+    /// `increasing` or `decreasing`: the way the value goes as the count grows.
+    direction: &'static str,
+    min_value: f64,
+    max_value: f64,
+    /// The count the producer uses for lines it did not receive, when the record says so. A
+    /// measurement can have the same count: it is not a marker of missing data on its own.
+    fill_count: Option<u32>,
+    /// The value of each count (`2^bitsPerPixel` entries); `null` where none is defined.
+    values: Vec<Option<f64>>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MetadataBody {
@@ -1127,6 +1151,41 @@ struct MetadataBody {
     reception: MetadataReceptionBody,
     source_headers: Vec<HeaderBody>,
     derived_versions: Vec<DerivedBody>,
+    /// `null` when the product has no usable image data function: it has no physical value.
+    calibration: Option<CalibrationBody>,
+}
+
+/// The calibration of `product` for the metadata: none for what is not an image, has no image data
+/// function, or has one that cannot be used (a value is never invented).
+async fn calibration_of(
+    services: &ImageServices,
+    product: &IndexedProduct,
+    fields: &[swr_storage::metadata::MetadataField],
+) -> Option<CalibrationBody> {
+    if product.entry.media != Media::Image {
+        return None;
+    }
+    let index = services.index.clone();
+    let for_index = product.clone();
+    let found = tokio::task::spawn_blocking(move || index.calibration(&for_index))
+        .await
+        .ok()?
+        .ok()??;
+    let (min_value, max_value) = found.value_range();
+    Some(CalibrationBody {
+        quantity: found.quantity().name(),
+        name: found.name().to_owned(),
+        unit: found.unit().to_owned(),
+        bits_per_pixel: found.bits(),
+        direction: found.direction().name(),
+        min_value,
+        max_value,
+        fill_count: fields
+            .iter()
+            .find(|f| f.name == "image.fill_value")
+            .and_then(|f| f.value.trim().parse().ok()),
+        values: found.table(),
+    })
 }
 
 /// The path of a stored file inside the data root, or `None` when it is not a plain relative path.
@@ -1167,10 +1226,12 @@ pub(crate) async fn metadata(
     let reference = swr_storage::files::find(&services.database, product.area, &product.path)
         .await
         .map_err(database_failure)?;
+    let calibration = calibration_of(services, &product, &fields).await;
     let e: &IndexEntry = &product.entry;
     Ok(json_response(
         StatusCode::OK,
         &MetadataBody {
+            calibration,
             id: e.id.clone(),
             product: MetadataProductBody {
                 satellite: e.satellite.clone(),
@@ -1218,6 +1279,114 @@ pub(crate) async fn metadata(
                 .collect(),
         },
     ))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PixelBody {
+    id: String,
+    x: u32,
+    y: u32,
+    /// The count of the pixel in the original, as transmitted.
+    count: u8,
+    /// `false` when the line was not received: the count is the fill value, not a measurement.
+    received: bool,
+}
+
+/// A pixel coordinate of the query: decimal digits only, at most 8, so a request cannot ask for
+/// more than the image bounds could ever hold.
+fn pixel_coordinate(value: &str) -> Option<u32> {
+    (!value.is_empty() && value.len() <= 8 && value.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| value.parse().ok())
+        .flatten()
+}
+
+/// `GET /api/v1/products/{id}/pixel?x=<column>&y=<line>`: the count of one pixel of the **original**
+/// (task 244), 0 for the first column and line. The renditions the viewer draws are not the
+/// transmitted counts, so the readout of a physical value asks the server, which decodes the
+/// original once and keeps it for a short while. Both parameters are required and nothing else is
+/// accepted (`400 image.invalid_query`); a pixel outside the image is `400 image.pixel_out_of_range`;
+/// a product that is not an image `404 image.not_an_image`; an original that has no pixel readout
+/// (not 8 bits, or not decodable) `422 image.pixel_unavailable`.
+pub(crate) async fn pixel(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, ApiFailure> {
+    let (mut x, mut y) = (None, None);
+    let mut problems = Vec::new();
+    for (name, value) in parameters(raw.as_deref())? {
+        let slot = match name.as_str() {
+            "x" => &mut x,
+            "y" => &mut y,
+            _ => {
+                problems.push((
+                    "query",
+                    "image.unknown_parameter",
+                    "A parameter of the query is not known.",
+                ));
+                continue;
+            }
+        };
+        match pixel_coordinate(&value) {
+            Some(n) if slot.is_none() => *slot = Some(n),
+            Some(_) => problems.push((
+                "query",
+                "image.repeated_parameter",
+                "A parameter is given once.",
+            )),
+            None => problems.push(("query", "image.invalid_coordinate", "Use a whole number.")),
+        }
+    }
+    if x.is_none() || y.is_none() {
+        problems.push(("query", "image.invalid_coordinate", "Give x and y."));
+    }
+    let (Some(x), Some(y)) = (x, y) else {
+        return Err(invalid(problems));
+    };
+    if !problems.is_empty() {
+        return Err(invalid(problems));
+    }
+    let product = find(&context, &id).await?;
+    let services = services(&context)?;
+    let index = services.index.clone();
+    let for_index = product.clone();
+    let found = tokio::task::spawn_blocking(move || index.pixel(&for_index, x, y))
+        .await
+        .map_err(|_| ApiFailure::api(ApiError::Internal))?;
+    let error = match found {
+        swr_image::PixelLookup::Ready(p) => {
+            return Ok(json_response(
+                StatusCode::OK,
+                &PixelBody {
+                    id,
+                    x: p.x,
+                    y: p.y,
+                    count: p.count,
+                    received: p.received,
+                },
+            ));
+        }
+        swr_image::PixelLookup::NotAnImage => swr_core::Error::new(
+            "image",
+            "image.not_an_image",
+            ErrorClass::NotFound,
+            "This product is not an image.",
+        ),
+        swr_image::PixelLookup::OutOfRange { width, height } => swr_core::Error::new(
+            "image",
+            "image.pixel_out_of_range",
+            ErrorClass::InvalidInput,
+            format!("The pixel is outside the image ({width} x {height})."),
+        ),
+        swr_image::PixelLookup::Unavailable(_) => swr_core::Error::new(
+            "image",
+            "image.pixel_unavailable",
+            ErrorClass::Unsupported,
+            "The pixels of this product cannot be read.",
+        ),
+    };
+    Err(ApiFailure::from(error))
 }
 
 #[derive(Debug, Serialize)]

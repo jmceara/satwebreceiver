@@ -116,3 +116,12 @@
 .export-version { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .export-version-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .thumb-card .export-menu { padding: 0 var(--space-3) var(--space-3); }
+
+/* Value under the pointer (task 244): a card under the picture, values in the mono font, tokens only. */
+.pixel-readout { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); }
+.pixel-row { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.pixel-row dt { font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+.pixel-row dd { margin: 0; min-width: 0; }
+.pixel-value { font-family: var(--font-mono); font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+.pixel-note { margin: 0; font-size: 13px; color: var(--text); }
+.pixel-source { margin: var(--space-3) 0 0; font-size: 12px; color: var(--text-muted); }

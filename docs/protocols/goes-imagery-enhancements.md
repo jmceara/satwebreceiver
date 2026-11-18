@@ -24,7 +24,7 @@ Sources, consulted on 2026-11-18:
 The pixels of an HRIT image are the transmitted counts, written unchanged (task 085). For the infrared
 channels the image data function is inverted: 255 is the coldest and 0 the warmest temperature
 (channel 13: 255 → 89.62 K, 0 → 340.35 K, [lrit.md](lrit.md)). Warm land and sea come out dark grey
-and only cold cloud tops come out bright. Goestools writes exactly this as the plain `chNN` image.
+and only cold cloud tops come out bright. Goestools writes exactly this as the plain `chNN` image. SatWebReceiver reads the image data function since task 244: the viewer gives the count and the physical value of the pixel under the pointer, and the calibration (count to value and back, [LRIT-IMG-13](lrit.md#image-products)) is what the gradients and colour tables of tasks 103 and 105 will use.
 The images people know from Goestools stations are the **derived** ones listed below, never the raw
 channel.
 

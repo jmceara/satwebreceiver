@@ -118,3 +118,24 @@ describe('the tile manifest', () => {
     await expect(tilesManifest(wrong, ID)).rejects.toBeInstanceOf(ApiClientError);
   });
 });
+
+describe('the pixel resource (task 244)', () => {
+  it('asks for the column and line by the identifier and reads the count', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(reply(200, { id: ID, x: 2711, y: 1203, count: 255, received: true })));
+    const client = createApiClient({ fetch: fetchMock });
+    await expect(client.getProductPixel(ID, 2711, 1203)).resolves.toEqual({ id: ID, x: 2711, y: 1203, count: 255, received: true });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/v1/products/${ID}/pixel?x=2711&y=1203`);
+    // The identifier never changes the path, and a fraction is cut, never sent.
+    await client.getProductPixel('a/b', 3.9, 4.2);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/v1/products/a%2Fb/pixel?x=3&y=4');
+  });
+
+  it('refuses an answer that is not a pixel and passes the error of the server on', async () => {
+    const wrong = createApiClient({ fetch: () => Promise.resolve(reply(200, { id: ID, x: 1, y: 1, count: 300, received: true })) });
+    await expect(wrong.getProductPixel(ID, 1, 1)).rejects.toBeInstanceOf(ApiClientError);
+    const refused = createApiClient({
+      fetch: () => Promise.resolve(reply(422, { error: { code: 'image.pixel_unavailable', class: 'unsupported', message: 'm', requestId: 'r' } })),
+    });
+    await expect(refused.getProductPixel(ID, 1, 1)).rejects.toMatchObject({ code: 'image.pixel_unavailable', status: 422 });
+  });
+});
