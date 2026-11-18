@@ -143,8 +143,8 @@ The owner keeps two Raspberry Pi boards for development and level 2 runs, reache
 
 | Host | Board | State |
 |---|---|---|
-| `pi-station` | Raspberry Pi 4 | Holds a copy of the project and the reference captures |
-| `pi-station-2` | Raspberry Pi 3 | Nothing installed; an RTL-SDR dongle is plugged in |
+| `pi-station` | Raspberry Pi 4 | NVMe disk; holds a copy of the project and the reference captures |
+| `pi-station-2` | Raspberry Pi 3 | Mechanical (spinning) disk, no microSD; nothing installed; an RTL-SDR dongle is plugged in |
 
 **Availability:** the boards are powered on only when the owner uses them, so they may be off. A
 session checks with `ssh <host> true` first; if the host does not answer, it records the Linux ARM64
