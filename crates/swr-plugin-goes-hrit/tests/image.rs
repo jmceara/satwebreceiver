@@ -476,7 +476,7 @@ fn region_channel_satellite_and_time_come_from_the_documented_fields() {
     let odd = Spec {
         product_id: 77,
         region: "Somewhere/../x",
-        channel: "N/A",
+        channel: "C-odd",
         time: "yesterday",
         annotation: "odd".to_owned(),
         ..spec
@@ -485,13 +485,87 @@ fn region_channel_satellite_and_time_come_from_the_documented_fields() {
     let d = describe(&swr_decoder::lrit::LritHeaders::parse(&bytes).unwrap());
     assert_eq!(d.satellite, None);
     assert_eq!(d.region.as_deref(), Some("Somewhere/../x"));
-    assert_eq!(d.channel.as_deref(), Some("N/A"));
+    assert_eq!(d.channel.as_deref(), Some("C-odd"));
     assert_eq!(d.time, None);
     assert_eq!(d.name(), None);
     assert_eq!(
         ancillary_pairs("a = 1; b=2 ;broken; c = x=y"),
         [("a", "1"), ("b", "2"), ("c", "x=y")]
     );
+}
+
+/// Task 242: a Level 2+ product (cloud top temperature, `OR_ABI-L2-ACHTF`) has `Channel = N/A` in
+/// its ancillary text. That is not a channel: it was stored as the channel `N/A` and the viewer
+/// showed it as one.
+#[test]
+fn a_level_2_product_has_no_channel_and_keeps_its_product_code() {
+    let spec = Spec {
+        product_id: 19,
+        identifier: 7,
+        segment: Some(2),
+        max_segment: 16,
+        width: 4,
+        height: 32,
+        start_line: 4,
+        columns: 4,
+        lines: 2,
+        bits: 8,
+        time: "2026-11-14T22:00:20.8Z",
+        channel: "N/A",
+        region: "Full Disk",
+        annotation: "OR_ABI-L2-ACHTF-M6_G19_s20263182200208_e20263182209516_c20263182212243.lrit"
+            .to_owned(),
+        data: vec![1; 8],
+    };
+    let bytes = spec.bytes();
+    let d = describe(&swr_decoder::lrit::LritHeaders::parse(&bytes).unwrap());
+    assert_eq!(d.channel, None, "N/A is not a channel");
+    assert!(!d.channel_numeric);
+    assert_eq!(d.product.as_deref(), Some("ACHT"));
+    assert_eq!(d.region.as_deref(), Some("FD"));
+    assert_eq!(d.satellite.as_deref(), Some("GOES-19"));
+    assert_eq!(
+        d.name(),
+        None,
+        "no channel, no CMI name: the file name is used"
+    );
+    // Whatever the case or the spelling of the producer.
+    for value in ["n/a", " NA "] {
+        let spec = Spec {
+            channel: value,
+            annotation: "OR_ABI-L2-ACHTF-M6_G19_s1_e2_c3.lrit".to_owned(),
+            data: vec![1; 8],
+            ..Spec {
+                product_id: 19,
+                identifier: 7,
+                segment: None,
+                max_segment: 1,
+                width: 4,
+                height: 2,
+                start_line: 0,
+                columns: 4,
+                lines: 2,
+                bits: 8,
+                time: "2026-11-14T22:00:20.8Z",
+                channel: "",
+                region: "Full Disk",
+                annotation: String::new(),
+                data: Vec::new(),
+            }
+        };
+        let bytes = spec.bytes();
+        let d = describe(&swr_decoder::lrit::LritHeaders::parse(&bytes).unwrap());
+        assert_eq!(d.channel, None, "{value:?}");
+    }
+    // The record of the delivered image has no channel pair, and the headers stay verbatim.
+    let (mut h, _) = handler(small_limits());
+    let out = run(&mut h, &[spec.file()]);
+    let found = images(&out);
+    assert_eq!(found.len(), 1);
+    let r = &found[0].1;
+    assert!(!r.contains_key("image.channel"));
+    assert_eq!(r["image.product"], "ACHT");
+    assert!(r["lrit.ancillary"].contains("Channel = N/A"));
 }
 
 #[test]

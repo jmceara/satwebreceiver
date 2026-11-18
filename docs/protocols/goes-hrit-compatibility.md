@@ -119,6 +119,8 @@ Every feature of the [parity list](goestools-analysis.md#feature-parity-list). S
 | D-11 | The frame synchronizer's bound on the frames one push delivers (`FrameSync::max_frames`, which sizes the output of `goes-hrit.frame_sync`) assumed frames `frame_symbols` apart; a marker found early in the slip window brings them as close as `frame_symbols - slip_window`, so a hostile stream could exceed it | **Defect in this project, fixed by this task**: the bound divides by `frame_symbols - slip_window` (regression test `frames_brought_closer_by_slips_stay_within_max_frames` in `crates/swr-decoder/tests/sync.rs`; 142 frames against a bound of 106 before the fix). With the GOES defaults the bound grows by at most one frame | Found by the `frame_sync` fuzz target |
 
 | D-12 | goesproc's `other` text handler skips the GOES-R administrative message: it takes the time from an annotation `<prefix>_<yyddd>_<HHMMSS>.lrit`, which `GOES_EAST_Admin_message_updated_2025.04.07.lrit` is not, and writes nothing without a time; this project delivers it (`text-admin`, original bytes and a UTF-8 rendition) | Limitation of Goestools — result better here. On a copy with a parseable annotation goesproc writes the data field, equal to this project's original bytes | Task 210 |
+| D-13 | The Level 2+ products of virtual channel 25 (`ACHTF` cloud top temperature, `TPWF`) carry `Channel = N/A`; this project stored `N/A` as their channel and the interface showed it as one | **Defect in this project, fixed by task 242**: such a product has no channel (record without `image.channel`; the index reads an old `N/A` as none, a re-indexing corrects stored products); regression tests `a_level_2_product_has_no_channel_and_keeps_its_product_code` (`tests/image.rs`) and `a_not_applicable_channel_is_no_channel` (`swr-image`). Reproduced on `goes19-hrit-text-admin` (the 5 424 × 5 424 `ACHTF` of 2026-11-14 22:00:20.8 UTC, 9 of 16 segments) |
+| D-14 | The grey full disk of a CMI channel looks dark on land and lighter at sea (and clouds white) | **Not a difference**: the data function of the brightness-temperature channels is inverted (255 coldest, 0 warmest, [LRIT-IMG-12](lrit.md#image-products)) and goesproc writes the same transmitted values; the pixels of this project equal goesproc's on the reference images (D-06). No goesproc output of an `ACHT` file exists in the reference data: the same code path stores it, not compared | Task 242 |
 
 No difference remains undetermined.
 
@@ -152,7 +154,7 @@ Task 210 added the 10 minutes of VCDUs kept by the text capture (`goes19-hrit-te
 | 21 EMWIN graphics | 10 767 | `emwin-graphic` 65 | decoded |
 | 22 EMWIN low priority | 1 608 | `emwin-text` 365 | decoded |
 | 24 NHC maritime graphics | 647 | `image-nws` 6 | decoded (GIF delivered as received) |
-| 25 Level 2+ products | 0 (9 929 in the text capture) | `image-abi` 2 (text capture) | decoded |
+| 25 Level 2+ products | 0 (9 929 in the text capture) | `image-abi` 2 (text capture: `ACHTF` cloud top temperature 5 424 × 5 424, `TPWF` 1 086 × 1 086; no channel, [LRIT-IMG-11](lrit.md#image-products)) | decoded |
 | 32 DCS data | 5 919 | `unhandled-dcs` 613 | stored as received |
 | 60 Himawari-9 relay | 0 | — | absent from the reference data |
 | 45 (synthetic, no table lists it) | 4 | `unhandled-other` 1 | stored as received |

@@ -93,6 +93,35 @@ export function writeEightBitProduct(dataDir: string): string {
   return file;
 }
 
+/**
+ * Writes one product of the shape of a Level 2+ product stored before task 242: its record has
+ * `image.channel=N/A` (the ancillary text says `Channel = N/A`), no channel. Returns the path of its file.
+ */
+export function writeLevelTwoProduct(dataDir: string): string {
+  const directory = join(dataDir, 'products', 'goes-19', '2026', '11', '14', 'image-abi');
+  mkdirSync(directory, { recursive: true });
+  const name = 'OR_ABI-L2-ACHTF-M6_G19_s20263182200208.png';
+  const file = join(directory, name);
+  writeFileSync(file, grayscalePng(110, 70, 5, 8));
+  writeFileSync(
+    join(directory, `${name}.record`),
+    [
+      'format=swr-product-record/1',
+      `product=${name}`,
+      'type=image-abi',
+      'status=complete',
+      'image.satellite=GOES-19',
+      'image.product=ACHT',
+      'image.channel=N/A',
+      'image.region=FD',
+      'image.time_utc=2026-11-14T10:00:20.8Z',
+      'image.format=png',
+      '',
+    ].join('\n'),
+  );
+  return file;
+}
+
 /** The width and height of the large product: larger than the preview, so deep zoom has tiles. */
 export const LARGE = { width: 3000, height: 2000 } as const;
 

@@ -164,7 +164,8 @@ pub struct Description {
     pub region: Option<String>,
     /// Region mapped by the documented rule (usable in a name).
     pub region_mapped: bool,
-    /// Channel number 1–16 ([LRIT-IMG-05]); the ancillary value as it is when not a number.
+    /// Channel number 1–16 ([LRIT-IMG-05]); the ancillary value as it is when not a number; `None`
+    /// when the product has no channel (`Channel = N/A`, [LRIT-IMG-11]).
     pub channel: Option<String>,
     /// Channel is a number 1–16 (usable in a name).
     pub channel_numeric: bool,
@@ -281,6 +282,14 @@ fn channel_field(annotation: &str) -> Option<u8> {
     (1..=16).contains(&n).then_some(n)
 }
 
+/// The value a producer writes for a pair that does not apply to the product: the Level 2+
+/// products of the broadcast (`OR_ABI-L2-ACHTF`, `OR_ABI-L2-TPWF`) have `Channel = N/A` because
+/// they are derived from several channels ([LRIT-IMG-11]).
+fn is_not_applicable(value: &str) -> bool {
+    let v = value.trim();
+    v.eq_ignore_ascii_case("N/A") || v.eq_ignore_ascii_case("NA")
+}
+
 /// The description of an image file from its headers.
 #[must_use]
 pub fn describe(headers: &LritHeaders<'_>) -> Description {
@@ -311,7 +320,9 @@ pub fn describe(headers: &LritHeaders<'_>) -> Description {
                         d.channel = Some(n.to_string());
                         d.channel_numeric = true;
                     }
-                    None if !value.is_empty() => d.channel = Some(value.to_owned()),
+                    None if !value.is_empty() && !is_not_applicable(value) => {
+                        d.channel = Some(value.to_owned());
+                    }
                     None => {}
                 },
             },

@@ -322,7 +322,12 @@
       "depthUnknown": "depth unknown",
       "shownPreview": "Preview, a reduced copy (JPEG)",
       "completeness": "Completeness",
-      "shownPartial": "A rendition of the received data; areas not received are transparent"
+      "shownPartial": "A rendition of the received data; areas not received are transparent",
+      "imageKind": "Kind of image",
+      "kindSingleChannel": "A single channel, shown in greyscale. It is not a colour product.",
+      "kindNoChannel": "No ABI channel: this is not a single-band image (a derived Level 2 product, for example). It is one quantity shown in greyscale, not a colour product.",
+      "colourProduct": "Colour product (FC)",
+      "colourProductText": "False colour is composed from channels 02 and 13. It is not available in this version."
     },
     "zoom": {
       "group": "Zoom and pan",
@@ -1641,6 +1646,12 @@
     "search": "Search",
     "searchHint": "Name, number or keyword, for example 13, fire, vapor",
     "kinds": "Product kinds",
+    "colourProducts": "Colour products",
+    "colourFcName": "False colour (FC)",
+    "colourFcCode": "FC",
+    "colourFcText": "A colour full disk composed from channel 02 (through a contrast curve) and channel 13 (through a colour table). The satellite does not transmit it ready: the receiver composes it. Every image of this version is a single channel or a single quantity in greyscale.",
+    "colourFcSources": "Built from",
+    "colourFcChannels": "Channels 02 and 13",
     "channels": "Channels",
     "count": "Images stored",
     "latest": "Latest image (UTC)",

@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 
 import type { CatalogChannel, CatalogKind } from '../../api/types';
 import { Badge } from '../../components/Badge';
+import { StateBadge } from '../../components/StateBadge';
 import { Card } from '../../components/Card';
 import { CardBody } from '../../components/CardBody';
 import { CardHeader } from '../../components/CardHeader';
@@ -112,6 +113,31 @@ export function ChannelCard({ satellite, channel }: { readonly satellite: string
             <summary>{t('productCatalog.details')}</summary>
             <ChannelInfo channel={channel} />
           </details>
+        </CardBody>
+      </Card>
+    </li>
+  );
+}
+
+/**
+ * The colour (false colour, FC) product: composed from channels 02 and 13, which the receiver does
+ * not build yet. Shown as `Not Implemented`, never as a product with images.
+ */
+export function ColourProductCard() {
+  const { t } = useI18n();
+  return (
+    <li className="catalog-item">
+      <Card>
+        <CardHeader title={t('productCatalog.colourFcName')} subtitle={<span className="value">{t('productCatalog.colourFcCode')}</span>} level={3} />
+        <CardBody>
+          <p className="catalog-shows">{t('productCatalog.colourFcText')}</p>
+          <dl className="catalog-facts">
+            <div className="catalog-fact">
+              <dt>{t('productCatalog.colourFcSources')}</dt>
+              <dd className="value">{t('productCatalog.colourFcChannels')}</dd>
+            </div>
+          </dl>
+          <StateBadge state="Not Implemented" />
         </CardBody>
       </Card>
     </li>

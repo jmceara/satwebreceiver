@@ -141,6 +141,17 @@ describe('the Product Catalog page', () => {
     expect(none.querySelector('time')).toBeNull();
   });
 
+  it('shows the false colour product as Not Implemented, with the channels it is built from, and never as a product with images', async () => {
+    const h = harness({ satellites: [satellite('sat-1', 2)] });
+    await open(h.api);
+    expect(screen.getByRole('heading', { level: 2, name: 'Colour products' })).toBeInTheDocument();
+    const card = screen.getByRole('heading', { level: 3, name: 'False colour (FC)' }).closest('li') as HTMLElement;
+    expect(within(card).getByText('Not Implemented')).toBeInTheDocument();
+    expect(within(card).getByText('Channels 02 and 13')).toBeInTheDocument();
+    expect(within(card).queryByRole('link')).toBeNull();
+    expect(within(card).queryByText('Images stored')).toBeNull();
+  });
+
   it('marks a channel the active transmission does not carry', async () => {
     const h = harness({ satellites: [satellite('sat-1', 2)] });
     await open(h.api);

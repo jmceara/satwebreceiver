@@ -322,7 +322,12 @@
       "depthUnknown": "profundidade desconhecida",
       "shownPreview": "Prévia, uma cópia reduzida (JPEG)",
       "completeness": "Completude",
-      "shownPartial": "Uma versão dos dados recebidos; as áreas não recebidas ficam transparentes"
+      "shownPartial": "Uma versão dos dados recebidos; as áreas não recebidas ficam transparentes",
+      "imageKind": "Tipo de imagem",
+      "kindSingleChannel": "Um único canal, mostrado em tons de cinza. Não é um produto colorido.",
+      "kindNoChannel": "Sem canal do ABI: não é uma imagem de uma única banda (um produto derivado de nível 2, por exemplo). É uma grandeza mostrada em tons de cinza, não um produto colorido.",
+      "colourProduct": "Produto colorido (FC)",
+      "colourProductText": "A falsa cor é composta com os canais 02 e 13. Não está disponível nesta versão."
     },
     "zoom": {
       "group": "Zoom e deslocamento",
@@ -1641,6 +1646,12 @@
     "search": "Buscar",
     "searchHint": "Nome, número ou palavra-chave, por exemplo 13, fogo, vapor",
     "kinds": "Tipos de produto",
+    "colourProducts": "Produtos coloridos",
+    "colourFcName": "Falsa cor (FC)",
+    "colourFcCode": "FC",
+    "colourFcText": "Um disco completo colorido composto com o canal 02 (por uma curva de contraste) e o canal 13 (por uma tabela de cores). O satélite não o transmite pronto: o receptor o compõe. Toda imagem desta versão é um único canal ou uma única grandeza em tons de cinza.",
+    "colourFcSources": "Composta de",
+    "colourFcChannels": "Canais 02 e 13",
     "channels": "Canais",
     "count": "Imagens armazenadas",
     "latest": "Última imagem (UTC)",

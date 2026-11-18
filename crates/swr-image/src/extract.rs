@@ -107,6 +107,13 @@ fn attribute(value: Option<&str>) -> Option<String> {
     (!cleaned.is_empty()).then_some(cleaned)
 }
 
+/// `N/A`, which a producer writes for a pair that does not apply: the Level 2+ products of the
+/// GOES-R broadcast have `Channel = N/A` (task 242). It is not a channel; records stored before the
+/// plugin stopped writing it are read the same way, so a re-indexing corrects them.
+fn is_not_applicable(value: &str) -> bool {
+    value.eq_ignore_ascii_case("N/A") || value.eq_ignore_ascii_case("NA")
+}
+
 /// The width, height and bit depth of a PNG whose first octets are `head`.
 #[must_use]
 pub fn png_header(head: &[u8]) -> Option<(u32, u32, u32)> {
@@ -170,7 +177,7 @@ pub fn extract(
     IndexEntry {
         id: reference.id(),
         satellite: attribute(reference.satellite.as_deref()).or_else(|| get("image.satellite")),
-        channel: get("image.channel"),
+        channel: get("image.channel").filter(|c| !is_not_applicable(c)),
         region: get("image.region"),
         product_type: reference.product_type.clone(),
         format: if webp {
@@ -262,6 +269,21 @@ mod tests {
             (entry.width, entry.height, entry.bit_depth),
             (Some(5424), Some(5424), Some(16))
         );
+    }
+
+    /// Task 242: a Level 2+ product stored with `image.channel=N/A` has no channel in the index.
+    #[test]
+    fn a_not_applicable_channel_is_no_channel() {
+        let text = RECORD.replace("image.channel=C13", "image.channel=N/A");
+        let record = Record::parse(&text).unwrap();
+        let entry = extract(
+            &reference("goes-19/2023/11/14/image-abi/a.png"),
+            Some(&record),
+            &png_head(5424, 5424, 8),
+            SystemTime::UNIX_EPOCH,
+        );
+        assert_eq!(entry.channel, None);
+        assert_eq!(entry.region.as_deref(), Some("Full Disk"));
     }
 
     #[test]

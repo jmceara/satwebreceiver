@@ -796,7 +796,8 @@ time of every image product the broadcast carries, at the bit depth transmitted,
 
 **Description** (`describe`, rows of [lrit.md](../protocols/lrit.md#image-products)): satellite from the NOAA
 `product_id` 16–19 (`GOES-19`, LRIT-IMG-07); product from the file name (`CMIP`, LRIT-IMG-06; `NWS` for product 6);
-region `FD`, `M1`, `M2` (LRIT-IMG-04); channel 1–16 (LRIT-IMG-05); time `Time of frame start` (LRIT-IMG-08,
+region `FD`, `M1`, `M2` (LRIT-IMG-04); channel 1–16 (LRIT-IMG-05; the Level 2+ products of virtual channel 25 have
+`Channel = N/A` and **no channel**: the record has no `image.channel`, LRIT-IMG-11, task 242); time `Time of frame start` (LRIT-IMG-08,
 checked digit by digit). A value no documented rule gives stays the raw header value in the record and is never
 mapped by guess; the raw NOAA fields, annotation and ancillary text are always in the record.
 

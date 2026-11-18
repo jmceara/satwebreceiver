@@ -12,7 +12,7 @@ import { Select } from '../../components/Select';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { searchCatalog } from './catalogSearch';
-import { ChannelCard, KindCard } from './ChannelCard';
+import { ChannelCard, ColourProductCard, KindCard } from './ChannelCard';
 import { type CatalogApi, useCatalog } from './useCatalog';
 
 /**
@@ -118,6 +118,14 @@ export function ProductCatalogPage({ api = applicationApi }: { readonly api?: Ca
                 {shown.channels.map((channel) => (
                   <ChannelCard key={channel.id} satellite={satellite.id} channel={channel} />
                 ))}
+              </ul>
+            </section>
+          )}
+          {!searching && satellite.productKinds.some((kind) => kind.id === 'image-abi') && (
+            <section aria-labelledby={`${selectId}-colour`} className="catalog-section">
+              <h2 id={`${selectId}-colour`}>{t('productCatalog.colourProducts')}</h2>
+              <ul className="catalog-grid">
+                <ColourProductCard />
               </ul>
             </section>
           )}

@@ -358,7 +358,7 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | Product | Carried as | Handled by |
 |---|---|---|
 | ABI imagery, full disk and mesoscale regions, channels 1–16 (segmented, Rice) | LRIT image files, NOAA product ids of the satellites | Task 085 (`image-abi`) |
-| False-color composite (derived) | From two channels | Phase 10 (tasks 096–105): composition is enhancement, out of task 085 |
+| False-color composite (derived) | Not transmitted: Goestools' `goesproc-goesr.conf` builds `fc` from channel 02 (contrast curve) and channel 13 (colour table) and draws borders | Phase 10 (tasks 103 LUT, 104 RGB composition, 105 false colour; tasks 096–105 in all): composition is enhancement, out of task 085 and out of M3; the interface shows it as `Not Implemented` (task 242) |
 | EMWIN (text and graphics, ZIP members) | LRIT files of the EMWIN virtual channel; QBT stream | Task 084 |
 | NWS text products (AWIPS-named) | LRIT text files | Task 169 (`text-nws`) |
 | NWS images (charts) | LRIT image files of origin NWS | Task 085 (`image-nws`, the GIF data field as received; an image file, file type 0, listed under task 169 before task 083 fixed the classification) |

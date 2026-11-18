@@ -9,8 +9,8 @@
         "pt-BR": "Imagens do ABI"
       },
       "description": {
-        "en": "Images from the ABI instrument of a GOES-R satellite: full disk and mesoscale scenes, one image per channel and time. The repeat shown is the full-disk bands; the mesoscale scenes repeat every 15 minutes.",
-        "pt-BR": "Imagens do instrumento ABI de um satélite GOES-R: disco completo e cenas de mesoescala, uma imagem por canal e horário. A repetição indicada é a dos canais de disco completo; as cenas de mesoescala se repetem a cada 15 minutos."
+        "en": "Images from the ABI instrument of a GOES-R satellite: full disk and mesoscale scenes, one greyscale image per channel and time (never a colour product), and the Level 2+ products of virtual channel 25 (for example cloud top temperature), which are derived from several channels and have no channel of their own. The repeat shown is the full-disk bands; the mesoscale scenes repeat every 15 minutes.",
+        "pt-BR": "Imagens do instrumento ABI de um satélite GOES-R: disco completo e cenas de mesoescala, uma imagem em tons de cinza por canal e horário (nunca um produto colorido), e os produtos de nível 2+ do canal virtual 25 (por exemplo a temperatura do topo das nuvens), derivados de vários canais e sem canal próprio. A repetição indicada é a dos canais de disco completo; as cenas de mesoescala se repetem a cada 15 minutos."
       },
       "virtualChannels": [
         1,
@@ -22,11 +22,12 @@
         14,
         15,
         16,
-        17
+        17,
+        25
       ],
       "nominalRepeatMinutes": 30,
-      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026)",
-      "verifiedOn": "2026-11-16"
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026); docs/protocols/goes-hrit-compatibility.md (virtual channel inventory: channel 25 carries the Level 2+ products, task 242)",
+      "verifiedOn": "2026-11-18"
     },
     {
       "id": "image-nws",

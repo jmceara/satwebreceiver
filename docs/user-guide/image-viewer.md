@@ -15,11 +15,27 @@ shows comes from the stored product; nothing is an example.
   region, product type, format, dimensions in pixels, bit depth, file size and the reception status. The time is
   in **UTC** and the zone is written next to it; when the image does not carry its own time, the time of reception
   is shown and the panel says so. A value the image does not have is shown as **—**, never as zero.
+- **Kind of image and colour.** For an ABI image the panel says what kind of image it is. An image with a channel
+  (for example *Channel 13*) is **a single channel, shown in greyscale; it is not a colour product**. An image with no
+  channel (a derived Level 2 product such as the cloud top temperature) says that it has **no ABI channel**: it is one
+  quantity in greyscale, not a single-band image and not a colour product. The line *Colour product (FC)* shows
+  the state **Not Implemented**: false colour is composed from channels 02 and 13 and is not available in this
+  version (see the [Product Catalog](product-catalog.md)).
 - **Shown as.** This line says what is on screen: *Preview, a reduced copy (JPEG)*, *The original, as stored*, or
   *Display rendition*.
 - **Zoom and navigation controls** above the image: zoom out and in, fit to window, actual size, the zoom level,
   the *Smooth pixels* and *Keep the view* switches, the keyboard shortcuts, and previous and next image with the
   place of the image in its listing (*Image 24 of 310*).
+
+## Reading the greyscale
+
+The grey levels are the values the satellite transmitted; the station applies no contrast, colour table or
+inversion. For the infrared channels (for example 7, 13, 14 and 15) and for the cloud top temperature the scale is
+**inverted**: the coldest temperatures are the lightest and the warmest the darkest. Clouds therefore look white and
+warm surfaces such as land by day look dark, while the ocean is a lighter grey. A product defined only where there
+is a cloud (the cloud top temperature) is black elsewhere. The table that gives the temperature of each level is in
+the source headers of the image (`lrit.data_function`, in the metadata panel). Goestools writes the same
+transmitted values before any enhancement.
 
 ## Display rendition
 

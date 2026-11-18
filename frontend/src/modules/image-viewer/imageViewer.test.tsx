@@ -221,6 +221,29 @@ describe('the Image Viewer screen', () => {
     expect(screen.getByRole('img', { name: 'Nov 14, 2026, 12:05:00 UTC, Status unknown' })).toBeInTheDocument();
   });
 
+  it('states that an ABI image is a single channel in greyscale and that the colour product is Not Implemented (task 242)', async () => {
+    await open(harness(product({ channel: '13' })), `/image-viewer?product=${ID}`);
+    expect(fact('Channel')).toHaveTextContent('13');
+    expect(fact('Kind of image')).toHaveTextContent('A single channel, shown in greyscale. It is not a colour product.');
+    const colour = fact('Colour product (FC)');
+    expect(within(colour).getByText('Not Implemented')).toBeInTheDocument();
+    expect(colour).toHaveTextContent('channels 02 and 13');
+  });
+
+  it('says that an image with no channel (a Level 2 product) is not a single-band image, and never invents a channel (task 242)', async () => {
+    await open(harness(product({ channel: null })), `/image-viewer?product=${ID}`);
+    expect(within(fact('Channel')).getByRole('img', { name: 'No value available' })).toBeInTheDocument();
+    expect(fact('Kind of image')).toHaveTextContent('No ABI channel');
+    expect(fact('Kind of image')).toHaveTextContent('not a colour product');
+    expect(within(fact('Colour product (FC)')).getByText('Not Implemented')).toBeInTheDocument();
+  });
+
+  it('adds neither statement for a product that is not an ABI image', async () => {
+    await open(harness(product({ productType: 'image-nws', channel: null })), `/image-viewer?product=${ID}`);
+    expect(screen.queryByText('Kind of image', { selector: 'dt' })).toBeNull();
+    expect(screen.queryByText('Colour product (FC)', { selector: 'dt' })).toBeNull();
+  });
+
   it('says when the time is the time of reception', async () => {
     await open(harness(product({ timeFromReception: true })), `/image-viewer?product=${ID}`);
     expect(fact('Date and time')).toHaveTextContent('time of reception');

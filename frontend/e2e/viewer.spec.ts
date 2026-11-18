@@ -7,7 +7,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { APIRequestContext } from '@playwright/test';
 
 import { expect, test } from './fixtures';
-import { writeEightBitProduct, writeFixtureStore } from './support/store';
+import { writeEightBitProduct, writeFixtureStore, writeLevelTwoProduct } from './support/store';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -62,7 +62,7 @@ test.describe('Image Viewer served by the real binary', () => {
 
     // The product information shows the indexed values, the zone and what is shown.
     await expect(page.getByRole('heading', { name: 'Product information' })).toBeVisible();
-    await expect(page.locator('.viewer-fact', { hasText: 'Channel' }).locator('dd')).toHaveText('C13');
+    await expect(page.locator('.viewer-fact', { hasText: /^Channel/ }).locator('dd')).toHaveText('C13');
     await expect(page.locator('.viewer-fact', { hasText: 'Date and time' }).locator('dd')).toContainText('UTC');
     await expect(page.locator('.viewer-fact', { hasText: 'Dimensions' }).locator('dd')).toContainText('96 × 64 px');
     await expect(page.locator('.viewer-fact', { hasText: 'Bit depth' }).locator('dd')).toContainText('16 bit');
@@ -110,6 +110,48 @@ test.describe('Image Viewer served by the real binary', () => {
     await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Image Gallery' }).click();
     await expect(page).toHaveURL(/\/image-gallery\?page=2&size=24$/);
     await expect(cards).toHaveCount(onSecondPage);
+  });
+
+  test('states the channel and that the image is a single channel, and shows the colour product as Not Implemented (task 242)', async ({
+    page,
+    request,
+    server,
+  }) => {
+    writeFixtureStore(server.dataDir);
+    writeLevelTwoProduct(server.dataDir);
+    await reindex(request, server.url);
+    const list = (await (await request.get('/api/v1/products?limit=200')).json()) as {
+      items: { id: string; channel: string | null; widthPx: number | null }[];
+    };
+    const withChannel = list.items.find((item) => item.channel === 'C13');
+    // A record that still says `image.channel=N/A` has no channel in the index.
+    const withoutChannel = list.items.find((item) => item.widthPx === 110);
+    expect(withChannel).toBeDefined();
+    expect(withoutChannel).toBeDefined();
+    expect(withoutChannel?.channel).toBeNull();
+    if (withChannel === undefined || withoutChannel === undefined) return;
+
+    await page.goto(`/image-viewer?product=${withChannel.id}`);
+    await expect(page.locator('.viewer-fact', { hasText: /^Channel/ }).locator('dd')).toHaveText('C13');
+    await expect(page.locator('.viewer-fact', { hasText: 'Kind of image' }).locator('dd')).toContainText(
+      'A single channel, shown in greyscale. It is not a colour product.',
+    );
+    const colour = page.locator('.viewer-fact', { hasText: 'Colour product (FC)' }).locator('dd');
+    await expect(colour).toContainText('Not Implemented');
+    await expect(colour).toContainText('channels 02 and 13');
+
+    await page.goto(`/image-viewer?product=${withoutChannel.id}`);
+    await expect(page.getByRole('heading', { name: 'Product information' })).toBeVisible();
+    await expect(page.locator('.viewer-fact', { hasText: /^Channel/ }).locator('dd')).not.toContainText('N/A');
+    await expect(page.locator('.viewer-fact', { hasText: 'Kind of image' }).locator('dd')).toContainText('No ABI channel');
+    await expect(page.locator('.viewer-fact', { hasText: 'Colour product (FC)' }).locator('dd')).toContainText('Not Implemented');
+
+    // The catalog lists the colour product as Not Implemented, with no image count.
+    await page.goto('/product-catalog');
+    const card = page.locator('.catalog-item', { has: page.getByRole('heading', { name: 'False colour (FC)' }) });
+    await expect(card).toContainText('Not Implemented');
+    await expect(card).toContainText('Channels 02 and 13');
+    await expect(card).not.toContainText('Images stored');
   });
 
   test('serves a stored original unchanged, a rendition labelled, and never modifies a file', async ({

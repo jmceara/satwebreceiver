@@ -10,10 +10,14 @@ import { CardHeader } from '../../components/CardHeader';
 import { formatBytes } from '../../components/bytes';
 import { completenessText } from '../../components/completeness';
 import type { LoadedImage } from '../../components/ImageViewer';
+import { StateBadge } from '../../components/StateBadge';
 import { Value } from '../../components/Value';
 import { useI18n } from '../../i18n/useI18n';
 import type { DescribedChannel } from '../product-catalog/catalogSearch';
 import { ChannelInfo } from '../product-catalog/ChannelInfo';
+
+/** The product type the GOES-R plugin gives to ABI images. */
+const ABI_IMAGE_TYPE = 'image-abi';
 
 const STATUS_TONE: Readonly<Record<ProductStatus, Tone | undefined>> = {
   complete: 'success',
@@ -51,6 +55,8 @@ export function ProductInfoPanel({
   const { t, formatNumber, formatDateTime } = useI18n();
   const dimensions = (width: number | null, height: number | null) =>
     width !== null && height !== null ? `${formatNumber(width)} × ${formatNumber(height)}` : null;
+  // An ABI image is one channel (or one derived quantity) in greyscale; the colour product is not built yet.
+  const isAbiImage = product.media === 'image' && product.productType === ABI_IMAGE_TYPE;
   const received = completenessText(t, formatNumber, product.status, product.completeness);
   const originalSize = dimensions(product.widthPx, product.heightPx);
   const original =
@@ -86,6 +92,17 @@ export function ProductInfoPanel({
             <Fact label={t('viewer.info.productType')}>
               <Value value={product.productType} />
             </Fact>
+            {isAbiImage && (
+              <Fact label={t('viewer.info.imageKind')}>
+                <span>{product.channel === null ? t('viewer.info.kindNoChannel') : t('viewer.info.kindSingleChannel')}</span>
+              </Fact>
+            )}
+            {isAbiImage && (
+              <Fact label={t('viewer.info.colourProduct')}>
+                <StateBadge state="Not Implemented" />
+                <span className="value">{t('viewer.info.colourProductText')}</span>
+              </Fact>
+            )}
             <Fact label={t('viewer.info.format')}>
               <Value value={product.format === null ? null : product.format.toUpperCase()} />
             </Fact>

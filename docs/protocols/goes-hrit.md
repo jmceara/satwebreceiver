@@ -152,6 +152,13 @@ the decoder must not drop a virtual channel it does not know.
 | 32 | DCS data | DCS format | continuous | 4 | 5 % |
 | 60 | Himawari-9 relay (GOES-19/East only) | HRIT/LRIT image | 60 min | 16 | 87 % |
 
+Virtual channel 25 carries derived Level 2+ products, not CMI channels. Observed on 2026-11-14 22:00:20.8 UTC
+(task 242): `OR_ABI-L2-ACHTF-M6_G19_…` (cloud top temperature, full disk, 5 424 × 5 424, 8 bits) and
+`OR_ABI-L2-TPWF-M6_G19_…` (total precipitable water, 1 086 × 1 086), both with `Channel = N/A` in the ancillary
+text: they have no channel ([LRIT-IMG-11](lrit.md#image-products)). The CMI images of channels 2, 7, 8, 9, 13, 14 and 15 come
+on the virtual channels of the same numbers; the false-colour product of Goestools is not transmitted: it is composed
+from channels 02 and 13 (Phase 10, tasks 103 to 105).
+
 Row status: confirmed by S3. The shares are those printed by S3 and are bandwidth-class labels, not
 a partition that sums to 100 %. The mapping of the virtual channel to the APID range is defined by
 the standard (next section) and **does not** reproduce this list; the S3 list is the operational
