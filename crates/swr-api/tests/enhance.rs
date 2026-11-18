@@ -250,8 +250,8 @@ async fn the_operations_are_listed_with_the_descriptors_the_forms_are_built_from
     assert_eq!(
         ids,
         [
-            "invert", "crop", "rotate", "flip", "levels", "gamma", "stretch", "lut", "colormap",
-            "gradient"
+            "invert", "crop", "rotate", "flip", "levels", "brightness", "contrast", "gamma", "sharpen",
+            "stretch", "lut", "colormap", "gradient"
         ]
     );
     assert_eq!(

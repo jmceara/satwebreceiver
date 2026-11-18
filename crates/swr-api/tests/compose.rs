@@ -1104,7 +1104,7 @@ async fn an_invalid_recipe_is_refused_with_the_member_at_fault_by_every_resource
             "parameter",
         ),
         (
-            Box::new(|r| r["finish"] = json!([{"id": "sharpen"}])),
+            Box::new(|r| r["finish"] = json!([{"id": "blur"}])),
             "finish[0].id",
             "unknown_operation",
         ),

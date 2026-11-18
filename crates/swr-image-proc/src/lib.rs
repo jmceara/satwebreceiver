@@ -23,6 +23,7 @@ pub mod compose;
 pub mod false_colour;
 pub mod format;
 mod image;
+mod kernels;
 mod operation;
 pub mod operations;
 mod param;

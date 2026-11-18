@@ -70,7 +70,7 @@ const LEVELS: OperationInfo = {
 };
 // An operation no catalog knows: its name falls back to its identifier, and it has a boolean and a plain integer.
 const SHARPEN: OperationInfo = {
-  id: 'sharpen',
+  id: 'emboss',
   version: 2,
   bitDepth: 'preserved',
   channels: 'gray',
@@ -262,8 +262,8 @@ describe('the Image Enhancement screen', () => {
     expect(angle).toHaveValue('90');
     expect(within(angle).getByRole('option', { name: '270 °' })).toBeInTheDocument();
     // An operation with no catalog text is shown by its identifier, with its own descriptors.
-    await addStep(user, 'sharpen');
-    expect(screen.getByRole('heading', { level: 3, name: '3. sharpen' })).toBeInTheDocument();
+    await addStep(user, 'emboss');
+    expect(screen.getByRole('heading', { level: 3, name: '3. emboss' })).toBeInTheDocument();
     expect(screen.getByLabelText('radius (px)')).toHaveValue('2');
     const strong = screen.getByRole('switch', { name: 'strong' });
     expect(strong).not.toBeChecked();

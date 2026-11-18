@@ -32,7 +32,10 @@ A **chain** is a list of operations applied in order, from the first. With no st
 | **Rotate** | Turns the image clockwise | 90°, 180° or 270° |
 | **Flip** | Mirrors the image | horizontal (left to right), vertical (top to bottom) or both |
 | **Levels** | Stretches the range between a black point and a white point to the full range | black point and white point, in % of the full scale; the black point must be below the white point |
+| **Brightness** | Makes every value lighter or darker by a fraction of the full scale; black and white are clipped | offset, -100 % to +100 % (0 changes nothing) |
+| **Contrast** | Spreads the values away from a pivot, or flattens them towards it | gain, 0.00 to 4.00 (1.00 changes nothing), pivot, 0 % to 100 % of the scale (50 % is the middle) |
 | **Gamma** | Brightens or darkens the mid-tones without moving black and white | gamma, 0.10 to 10.00 (1.00 changes nothing; above 1 brightens, below 1 darkens) |
+| **Sharpen** | Makes edges crisper (an unsharp mask). It also sharpens noise, so use the threshold to leave small differences alone | radius 0.3 to 10.0 pixels, amount 0.00 to 5.00 (0 changes nothing), threshold 0 % to 100 % of the scale |
 | **Lookup table** | Replaces every value by the entry of a curve, spread over the range of the image | a curve (identity, inverted, S curve, cold tops), an imported table or your own numbers |
 | **Colour map** | Makes a colour image from the grayscale one, by position in the range | a map (grayscale, thermal, viridis, magma, inferno, plasma), an imported map or your own colours |
 | **Gradient** | Makes a colour image from the **physical value** of every pixel (kelvin and other units), the way Goestools makes the *enhanced* images | a gradient of the catalog, an imported one or your own stops |
@@ -55,7 +58,7 @@ height), and the perceptually uniform maps viridis, magma, inferno and plasma.
 
 **A gradient needs the physical values of the pixels.** It colours a pixel by what it measures (237.9 K), not by its count, so it
 works on an image that has an image data function (the ABI channels and Level 2+ products received over HRIT) and says so when it
-does not. It is refused after a step that changes the counts (invert, levels, gamma, lookup table: the counts then no longer
+does not. It is refused after a step that changes the counts (invert, levels, brightness, contrast, gamma, sharpen, lookup table: the counts then no longer
 mean kelvin); crop, rotate and flip keep the values. A temperature gradient is also refused on an image whose values are not
 kelvin (for example the reflectance of channel 02). Between two stops the colour is interpolated; two stops a thousandth apart
 make a **hard step** (the Goestools gradients step at 238 K from a grey scale to a colour scale).
@@ -129,7 +132,7 @@ The preview and **Save composition** wait until every role has a file; the scree
 server (for example a file that changed after it was chosen) is shown on the role it is about.
 
 **Steps.** Behind each role, **Adjust Red** (and Green, Blue) opens a chain applied to **that channel alone**, before anything else, at the bit
-depth it was transmitted with: **Invert**, **Levels**, **Gamma** and **Lookup table**. **Adjust the final steps** opens a chain applied after
+depth it was transmitted with: **Invert**, **Levels**, **Brightness**, **Contrast**, **Gamma**, **Sharpen** and **Lookup table**. **Adjust the final steps** opens a chain applied after
 the merge to the three colour channels alike: those four and **Crop**, **Rotate** and **Flip**. Crop, rotate and flip are not offered on one
 role because they would move that channel against the others. A **colour map** or a **gradient** is never offered: the result is already
 colour, and a gradient needs the physical value of a channel. The forms are the same as in the operation chain; a value the server

@@ -18,7 +18,7 @@
 //! Which operations a chain may hold:
 //!
 //! - a **role chain** applies to one source at the bit depth it was transmitted with, before the
-//!   conversion to 8 bits. Only the pointwise operations (`invert`, `levels`, `gamma`, `lut`) are
+//!   conversion to 8 bits. Only the pointwise operations (`invert`, `levels`, `brightness`, `contrast`, `gamma`, `lut`) and `sharpen` are
 //!   accepted: a geometric operation (`crop`, `rotate`, `flip`) on one role would move that channel
 //!   against the others, so it belongs in `finish`;
 //! - the **finish chain** applies to each of the three 8-bit colour channels independently after the
@@ -498,6 +498,8 @@ enum Use {
 pub(crate) enum Kind {
     /// Maps every sample by a rule that does not look at its position or its neighbours.
     Pointwise,
+    /// Maps every sample from its neighbours (a blur-based operation), without moving the pixels.
+    Neighbourhood,
     /// Moves the pixels, all of them the same way.
     Geometric,
     /// Makes a colour image.
@@ -514,7 +516,10 @@ pub(crate) fn kind_of(id: &str, registry: &Registry) -> Kind {
         return Kind::Colour;
     }
     match id {
-        "invert" | "levels" | "gamma" | "stretch" | "lut" => Kind::Pointwise,
+        "invert" | "levels" | "brightness" | "contrast" | "gamma" | "stretch" | "lut" => {
+            Kind::Pointwise
+        }
+        "sharpen" => Kind::Neighbourhood,
         "crop" | "rotate" | "flip" => Kind::Geometric,
         _ => Kind::Unclassified,
     }
@@ -925,7 +930,7 @@ mod tests {
     fn the_operations_and_parameters_of_a_chain_are_checked_against_the_registry() {
         at(
             &refused(valid(), |v| {
-                v["roles"]["red"]["chain"] = json!([{"id": "invert"}, {"id": "sharpen"}]);
+                v["roles"]["red"]["chain"] = json!([{"id": "invert"}, {"id": "blur"}]);
             }),
             "roles.red.chain[1].id",
             "unknown_operation",

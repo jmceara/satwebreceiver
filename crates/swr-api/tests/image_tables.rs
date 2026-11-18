@@ -263,11 +263,11 @@ async fn the_operations_include_the_colour_operations_with_their_text_parameters
     assert_eq!(
         ids,
         [
-            "invert", "crop", "rotate", "flip", "levels", "gamma", "stretch", "lut", "colormap",
-            "gradient"
+            "invert", "crop", "rotate", "flip", "levels", "brightness", "contrast", "gamma", "sharpen",
+            "stretch", "lut", "colormap", "gradient"
         ]
     );
-    let gradient = &ops[9];
+    let gradient = &ops[12];
     assert_eq!(gradient["channels"], "grayToColor");
     assert_eq!(gradient["parameters"][0]["name"], "preset");
     assert_eq!(gradient["parameters"][0]["type"], "choice");
@@ -277,7 +277,7 @@ async fn the_operations_include_the_colour_operations_with_their_text_parameters
         gradient["parameters"][1],
         json!({"name": "custom", "type": "text", "maxLength": 8192, "unit": ""})
     );
-    assert_eq!(ops[6]["channels"], "gray");
+    assert_eq!(ops[9]["channels"], "gray");
     station.stop();
 }
 

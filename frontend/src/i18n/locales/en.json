@@ -2426,11 +2426,35 @@
           "whitePoint": "White point"
         }
       },
+      "brightness": {
+        "name": "Brightness",
+        "description": "Adds or subtracts a fraction of the full scale from every value; black and white are clipped.",
+        "parameters": {
+          "offset": "Offset"
+        }
+      },
+      "contrast": {
+        "name": "Contrast",
+        "description": "Spreads (above 1) or flattens (below 1) the values around a pivot; 1 changes nothing.",
+        "parameters": {
+          "gain": "Gain",
+          "pivot": "Pivot"
+        }
+      },
       "gamma": {
         "name": "Gamma",
         "description": "Brightens or darkens the mid-tones; above 1 brightens, below 1 darkens, and black and white stay.",
         "parameters": {
           "gamma": "Gamma"
+        }
+      },
+      "sharpen": {
+        "name": "Sharpen",
+        "description": "Unsharp mask: adds back the difference between the image and its blur. It also sharpens noise; the threshold leaves small differences alone.",
+        "parameters": {
+          "radius": "Radius",
+          "amount": "Amount",
+          "threshold": "Threshold"
         }
       },
       "stretch": {

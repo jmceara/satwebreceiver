@@ -2426,11 +2426,35 @@
           "whitePoint": "Ponto branco"
         }
       },
+      "brightness": {
+        "name": "Brilho",
+        "description": "Soma ou subtrai uma fração da escala completa de cada valor; preto e branco são cortados.",
+        "parameters": {
+          "offset": "Deslocamento"
+        }
+      },
+      "contrast": {
+        "name": "Contraste",
+        "description": "Afasta (acima de 1) ou aproxima (abaixo de 1) os valores de um pivô; 1 não altera nada.",
+        "parameters": {
+          "gain": "Ganho",
+          "pivot": "Pivô"
+        }
+      },
       "gamma": {
         "name": "Gama",
         "description": "Clareia ou escurece os tons médios; acima de 1 clareia, abaixo de 1 escurece, e preto e branco permanecem.",
         "parameters": {
           "gamma": "Gama"
+        }
+      },
+      "sharpen": {
+        "name": "Nitidez",
+        "description": "Máscara de nitidez: soma de volta a diferença entre a imagem e seu desfoque. Também realça o ruído; o limiar preserva as diferenças pequenas.",
+        "parameters": {
+          "radius": "Raio",
+          "amount": "Quantidade",
+          "threshold": "Limiar"
         }
       },
       "stretch": {
