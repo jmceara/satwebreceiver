@@ -24,7 +24,7 @@ Sources, consulted on 2026-11-18:
 The pixels of an HRIT image are the transmitted counts, written unchanged (task 085). For the infrared
 channels the image data function is inverted: 255 is the coldest and 0 the warmest temperature
 (channel 13: 255 → 89.62 K, 0 → 340.35 K, [lrit.md](lrit.md)). Warm land and sea come out dark grey
-and only cold cloud tops come out bright. Goestools writes exactly this as the plain `chNN` image. SatWebReceiver reads the image data function since task 244: the viewer gives the count and the physical value of the pixel under the pointer, and the calibration (count to value and back, [LRIT-IMG-13](lrit.md#image-products)) is what the gradients and colour tables of tasks 103 and 105 will use.
+and only cold cloud tops come out bright. Goestools writes exactly this as the plain `chNN` image. SatWebReceiver reads the image data function since task 244: the viewer gives the count and the physical value of the pixel under the pointer, and the calibration (count to value and back, [LRIT-IMG-13](lrit.md#image-products)) is what the gradients of task 103 use (a gradient colours a pixel by its value, never by its count) and the colour tables of task 105 will use.
 The images people know from Goestools stations are the **derived** ones listed below, never the raw
 channel.
 
@@ -46,7 +46,13 @@ physical units with the image data function, and the colour is linearly interpol
 neighbouring points (RGB, or HSV when configured). Two points very close together (238 and 237.999)
 make a hard step: a greyscale ramp for warm pixels and a colour scale for cold cloud tops. Values
 outside the first and last point take the end colours. The exact axis order of the 2-D table and the
-interpolation details are to be confirmed in the Goestools source by task 105.
+interpolation details are to be confirmed in the Goestools source by task 105. **Implemented by task 103** (`gradient`,
+[swr-image-proc.md](../modules/swr-image-proc.md#tables-task-103)): linear RGB interpolation between the neighbouring points
+(HSV optional), end colours outside the points, integer arithmetic over thousandths of the unit. Measured against the real
+`ch13_enhanced` output of the owner's Goestools on three windows of a GOES-19 full disk: 98.4 % to 99.6 % of the 8 x 8 block
+means within 10 of Goestools' colour in every channel and all within 16 (both files are JPEG, so the comparison is on block
+means); a different gradient or an inverted scale fails the same check. Goestools' own rounding of the interpolation was not read
+in its source, so differences of a count or two per channel are expected.
 
 ### Gradients in the owner's configuration ("rough approximations of the McIDAS enhancements used by NOAA/NESDIS/STAR")
 

@@ -9,6 +9,7 @@ import type { ApiClient } from '../../api/client';
 import {
   getEnhancements,
   getImageOperations,
+  makesColour,
   saveEnhancement,
   type ChainStep,
   type EnhancementList,
@@ -16,6 +17,14 @@ import {
   type SavedEnhancement,
 } from '../../api/enhancement';
 import { isApiClientError } from '../../api/errors';
+import {
+  deleteImageTable,
+  fetchImageTables,
+  importImageTable,
+  type ImageTables,
+  type ImportedTables,
+  type TableImport,
+} from '../../api/imageTables';
 import { versionDownloadUrl } from '../../api/products';
 import type { ProductDetail } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
@@ -47,6 +56,7 @@ import {
 } from './chain';
 import { ChainEditor } from './ChainEditor';
 import { PreviewPanel, type View } from './PreviewPanel';
+import { TablesPanel } from './TablesPanel';
 import { ChainSummary, SavedVersions } from './SavedVersions';
 import { usePreview } from './usePreview';
 import { useNames } from './useNames';
@@ -58,6 +68,9 @@ export interface EnhancementServices {
     readonly getImageOperations: (options?: { readonly signal?: AbortSignal }) => Promise<OperationList>;
     readonly getEnhancements: (id: string, options?: { readonly signal?: AbortSignal }) => Promise<EnhancementList>;
     readonly saveEnhancement: (id: string, chain: readonly ChainStep[], options?: { readonly signal?: AbortSignal }) => Promise<SavedEnhancement>;
+    readonly getImageTables: (options?: { readonly signal?: AbortSignal }) => Promise<ImageTables>;
+    readonly importImageTable: (table: TableImport) => Promise<ImportedTables>;
+    readonly deleteImageTable: (id: string) => Promise<null>;
   };
   /** Replaces `fetch` for the preview and the original picture (tests). */
   readonly fetcher?: typeof fetch | undefined;
@@ -75,6 +88,9 @@ const APPLICATION_SERVICES: EnhancementServices = {
     getImageOperations: (options) => getImageOperations(api, options),
     getEnhancements: (id, options) => getEnhancements(api, id, options),
     saveEnhancement: (id, chain, options) => saveEnhancement(api, id, chain, options),
+    getImageTables: (options) => fetchImageTables(api, options),
+    importImageTable: (table) => importImageTable(api, table),
+    deleteImageTable: (id) => deleteImageTable(api, id),
   },
 };
 
@@ -118,6 +134,12 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
     [services.api, product.id],
   );
   const versions = useRequest(loadVersions);
+  const loadTables = useCallback((signal: AbortSignal) => services.api.getImageTables({ signal }), [services.api]);
+  const tables = useRequest(loadTables);
+  const tableServices = useMemo(
+    () => ({ importTable: services.api.importImageTable, deleteTable: services.api.deleteImageTable }),
+    [services.api],
+  );
 
   const valid = steps.every((step) => {
     const operation = operations.operations.find((candidate) => candidate.id === step.id);
@@ -145,9 +167,12 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
     if (save.status === 'error') setSave({ status: 'idle' });
   };
 
+  // A colour result is shown in the preview but cannot be stored yet: say so before the button is pressed.
+  const colour = makesColour(operations.operations, steps);
   let reason: string | null = null;
   if (steps.length === 0) reason = t('imageEnhancement.save.reasonEmpty');
   else if (!valid) reason = t('imageEnhancement.save.reasonInvalid');
+  else if (colour) reason = t('imageEnhancement.save.reasonColour');
   else if (save.status === 'saving') reason = t('imageEnhancement.save.reasonSaving');
 
   const store = () => {
@@ -198,7 +223,9 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
             nextKey={nextKey}
             serverProblems={problems}
             names={names}
+            catalog={tables}
           />
+          <TablesPanel request={tables} services={tableServices} />
           <Card>
             <CardBody>
               <div className="enhance-save">

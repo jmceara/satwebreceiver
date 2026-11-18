@@ -21,8 +21,11 @@ pub enum BitDepthRule {
 /// The channels an operation takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChannelRule {
-    /// One channel (the grayscale images of the weather satellites).
+    /// One channel in, one channel out (the grayscale images of the weather satellites).
     Gray,
+    /// One channel in, a colour image (RGB or RGBA, 8 bits) out. No operation takes a colour image,
+    /// so one of these is the last step of a chain.
+    GrayToColor,
 }
 
 /// Why an operation could not produce an image.
@@ -33,6 +36,15 @@ pub enum OperationError {
     InvalidCombination(&'static str),
     /// The result would have no pixel.
     EmptyResult,
+    /// The step takes a grayscale image and the image it gets is a colour image.
+    ColourInput,
+    /// The step is defined in physical units and the image has no scale of its values: it has no
+    /// image data function, or an earlier step changed its counts.
+    NoCalibration,
+    /// The unit of the table is the kelvin and the unit of the image is not, or the other way round.
+    UnitMismatch,
+    /// The table of the step cannot be read (it is empty, malformed or over the limits).
+    InvalidTable(&'static str),
 }
 
 /// What a client is told about an operation: the content of the list of operations of the API.
@@ -58,7 +70,10 @@ impl Info {
             "id": self.id,
             "version": self.version,
             "bitDepth": match self.bit_depth { BitDepthRule::Preserved => "preserved" },
-            "channels": match self.channels { ChannelRule::Gray => "gray" },
+            "channels": match self.channels {
+                ChannelRule::Gray => "gray",
+                ChannelRule::GrayToColor => "grayToColor",
+            },
             "parameters": self.parameters.iter().map(descriptor_json).collect::<Vec<_>>(),
         })
     }
@@ -78,6 +93,7 @@ fn descriptor_json(descriptor: &ParamDescriptor) -> Value {
         ParamKind::Choice { options, default } => {
             json!({"type": "choice", "options": options, "default": default})
         }
+        ParamKind::Text { max_len } => json!({"type": "text", "maxLength": max_len}),
     };
     if let Value::Object(map) = &mut value {
         map.insert("name".to_owned(), Value::from(descriptor.name));

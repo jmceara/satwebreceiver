@@ -1,8 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The image an operation works on: a grayscale raster of samples of 1 to 16 significant bits, kept
-//! in 16-bit cells, row by row. The significant bits are the bit depth the image was transmitted
-//! with (a 10-bit image of a 16-bit PNG has `bits == 10`): operations never change them.
+//! The image an operation works on: a raster of samples of 1 to 16 significant bits, kept in 16-bit
+//! cells, row by row. A grayscale image has one channel and the significant bits are the bit depth
+//! the image was transmitted with (a 10-bit image of a 16-bit PNG has `bits == 10`): operations never
+//! change them. The colour operations (task 103) make an 8-bit image of 3 (RGB) or 4 (RGBA)
+//! interleaved channels; nothing but them takes one.
+//!
+//! A grayscale image may carry the [`ValueScale`] of its counts (task 244: count to physical value),
+//! which the operations that are defined in physical units read. Only an operation that keeps every
+//! count (the geometry) keeps the scale; any operation that changes a count drops it, so a scale is
+//! never applied to counts it does not describe.
+
+use std::sync::Arc;
+
+use crate::scale::ValueScale;
 
 /// Most pixels an image can have (36 Mpx: a 5424 x 5424 full disk is 29.4 Mpx). It bounds the memory
 /// of a chain: two buffers of 2 octets per pixel are alive at once.
@@ -20,13 +31,15 @@ pub enum ImageError {
     TooLarge,
 }
 
-/// A grayscale image.
+/// An image: grayscale, or colour with 3 or 4 channels.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Image {
     width: u32,
     height: u32,
     bits: u8,
+    channels: u8,
     samples: Vec<u16>,
+    scale: Option<Arc<ValueScale>>,
 }
 
 impl Image {
@@ -52,8 +65,78 @@ impl Image {
             width,
             height,
             bits,
+            channels: 1,
             samples,
+            scale: None,
         })
+    }
+
+    /// Makes an 8-bit colour image of `width` by `height` pixels with `channels` interleaved
+    /// channels (3: red, green, blue; 4: and alpha, 255 opaque).
+    ///
+    /// # Errors
+    ///
+    /// [`ImageError`]: the channels are not 3 or 4, the shape does not match, a sample is over 255,
+    /// or the image has more than [`MAX_PIXELS`] pixels.
+    pub fn new_color(
+        width: u32,
+        height: u32,
+        channels: u8,
+        samples: Vec<u16>,
+    ) -> Result<Self, ImageError> {
+        let cells = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|pixels| pixels.checked_mul(usize::from(channels)));
+        if width == 0 || height == 0 || !matches!(channels, 3 | 4) || cells != Some(samples.len()) {
+            return Err(ImageError::Shape);
+        }
+        if samples.len() / usize::from(channels) > MAX_PIXELS {
+            return Err(ImageError::TooLarge);
+        }
+        if samples.iter().any(|&s| s > 255) {
+            return Err(ImageError::Range);
+        }
+        Ok(Self {
+            width,
+            height,
+            bits: 8,
+            channels,
+            samples,
+            scale: None,
+        })
+    }
+
+    /// Channels per pixel: 1 for grayscale, 3 or 4 for colour.
+    #[must_use]
+    pub fn channels(&self) -> u8 {
+        self.channels
+    }
+
+    /// Whether the image is a colour image.
+    #[must_use]
+    pub fn is_color(&self) -> bool {
+        self.channels > 1
+    }
+
+    /// The scale of the counts of this image, when it has one and no operation changed a count.
+    #[must_use]
+    pub fn scale(&self) -> Option<&Arc<ValueScale>> {
+        self.scale.as_ref()
+    }
+
+    /// The same image with `scale` as the scale of its counts.
+    #[must_use]
+    pub fn with_scale(mut self, scale: Option<Arc<ValueScale>>) -> Self {
+        if !self.is_color() {
+            self.scale = scale;
+        }
+        self
+    }
+
+    /// Keeps the scale of `source` on a result whose counts are those of `source` (geometry).
+    #[must_use]
+    pub(crate) fn with_scale_of(self, source: &Image) -> Self {
+        self.with_scale(source.scale.clone())
     }
 
     /// Width in pixels.
@@ -97,6 +180,13 @@ impl Image {
     /// the renditions of the Image Manager, so a preview and the viewer agree.
     #[must_use]
     pub fn display_samples(&self) -> Vec<u8> {
+        if self.is_color() {
+            return self
+                .samples
+                .iter()
+                .map(|&s| u8::try_from(s.min(255)).unwrap_or(u8::MAX))
+                .collect();
+        }
         let bits = u32::from(self.bits);
         let full = u32::from(self.max_value());
         self.samples
@@ -130,7 +220,8 @@ impl Image {
         let (new_width, new_height) = (scale(self.width), scale(self.height));
         let (w, h) = (self.width as usize, self.height as usize);
         let (nw, nh) = (new_width as usize, new_height as usize);
-        let mut out = Vec::with_capacity(nw * nh);
+        let c = usize::from(self.channels);
+        let mut out = Vec::with_capacity(nw * nh * c);
         for y in 0..nh {
             let (y0, y1) = (
                 y * h / nh,
@@ -141,22 +232,25 @@ impl Image {
                     x * w / nw,
                     ((x + 1) * w).div_ceil(nw).min(w).max(x * w / nw + 1),
                 );
-                let mut sum = 0_u64;
-                for row in y0..y1 {
-                    sum += self.samples[row * w + x0..row * w + x1]
-                        .iter()
-                        .map(|&s| u64::from(s))
-                        .sum::<u64>();
-                }
                 let count = ((y1 - y0) * (x1 - x0)) as u64;
-                out.push(u16::try_from((sum + count / 2) / count).unwrap_or(u16::MAX));
+                for k in 0..c {
+                    let mut sum = 0_u64;
+                    for row in y0..y1 {
+                        sum += (x0..x1)
+                            .map(|col| u64::from(self.samples[(row * w + col) * c + k]))
+                            .sum::<u64>();
+                    }
+                    out.push(u16::try_from((sum + count / 2) / count).unwrap_or(u16::MAX));
+                }
             }
         }
         Self {
             width: new_width,
             height: new_height,
             bits: self.bits,
+            channels: self.channels,
             samples: out,
+            scale: self.scale.clone(),
         }
     }
 
@@ -166,11 +260,16 @@ impl Image {
             width,
             height,
             bits,
+            channels: 1,
             samples,
+            scale: None,
         }
     }
 
+    /// The samples for an operation that changes counts: the scale of the counts no longer
+    /// describes them, so it is dropped.
     pub(crate) fn samples_mut(&mut self) -> &mut [u16] {
+        self.scale = None;
         &mut self.samples
     }
 }

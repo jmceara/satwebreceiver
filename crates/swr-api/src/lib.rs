@@ -16,6 +16,7 @@ mod config;
 mod enhance;
 mod error;
 mod export;
+mod image_tables;
 mod json;
 mod limits;
 mod middleware;

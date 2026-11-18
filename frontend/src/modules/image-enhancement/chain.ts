@@ -21,9 +21,14 @@ export interface EditorStep {
 /** What is wrong with a value, from the descriptor alone. */
 export type ValueProblem = 'type' | 'range';
 
+/** The value a parameter has when nothing is changed; a text parameter is empty. */
+export function defaultOf(parameter: ParameterDescriptor): ParameterValue {
+  return parameter.type === 'text' ? '' : parameter.default;
+}
+
 /** The values every parameter of `operation` has when nothing is changed. */
 export function defaultValues(operation: OperationInfo): Record<string, ParameterValue> {
-  return Object.fromEntries(operation.parameters.map((parameter) => [parameter.name, parameter.default]));
+  return Object.fromEntries(operation.parameters.map((parameter) => [parameter.name, defaultOf(parameter)]));
 }
 
 export function newStep(key: number, operation: OperationInfo): EditorStep {
@@ -32,7 +37,7 @@ export function newStep(key: number, operation: OperationInfo): EditorStep {
 
 /** Whether every parameter has its default value. */
 export function isDefault(operation: OperationInfo, step: EditorStep): boolean {
-  return operation.parameters.every((parameter) => step.values[parameter.name] === parameter.default);
+  return operation.parameters.every((parameter) => step.values[parameter.name] === defaultOf(parameter));
 }
 
 /** What is wrong with `value` for `parameter`, or `null`. The server checks the same and more (a black point above the white point). */
@@ -45,6 +50,9 @@ export function checkValue(parameter: ParameterDescriptor, value: ParameterValue
       return typeof value === 'boolean' ? null : 'type';
     case 'choice':
       return typeof value === 'string' && parameter.options.includes(value) ? null : 'range';
+    case 'text':
+      if (typeof value !== 'string') return 'type';
+      return value.length > parameter.maxLength ? 'range' : null;
   }
 }
 

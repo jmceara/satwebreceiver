@@ -50,7 +50,7 @@ impl Operation for Flip {
                 out.extend_from_slice(line);
             }
         }
-        Ok(Image::from_parts(image.width(), image.height(), bits, out))
+        Ok(Image::from_parts(image.width(), image.height(), bits, out).with_scale_of(&image))
     }
 }
 

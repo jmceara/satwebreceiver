@@ -40,7 +40,9 @@ impl Operation for Rotate {
         let angle = params.choice("angle");
         if angle == "180" {
             let out: Vec<u16> = source.iter().rev().copied().collect();
-            return Ok(Image::from_parts(image.width(), image.height(), bits, out));
+            return Ok(
+                Image::from_parts(image.width(), image.height(), bits, out).with_scale_of(&image)
+            );
         }
         // A quarter turn swaps the sides: the new image is `h` wide and `w` high.
         let mut out = vec![0_u16; w * h];
@@ -56,7 +58,7 @@ impl Operation for Rotate {
                 out[ny * h + nx] = value;
             }
         }
-        Ok(Image::from_parts(image.height(), image.width(), bits, out))
+        Ok(Image::from_parts(image.height(), image.width(), bits, out).with_scale_of(&image))
     }
 }
 

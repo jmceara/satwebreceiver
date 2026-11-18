@@ -34,6 +34,27 @@ The React components, tests and the theme function are original to this project,
 | SoapySDR (`pothosware/SoapySDR`), optional | Repository license (verified in task 001, not re-read) | BSL-1.0 | Dynamic | None for binaries; device modules have their own licenses, checked when one is supported |
 | SQLite (bundled by `rusqlite`) | Recorded in task 003, not re-read | Public domain | Static | None |
 
+## Image enhancement tables (task 103)
+
+The built-in lookup tables, colour maps and gradients of `swr-image-proc` ([../modules/swr-image-proc.md](../modules/swr-image-proc.md#tables-task-103)).
+They are **data** (numbers), not code; each carries its credit in its metadata (`catalog::Credit`), shown next to the preset
+in the interface. Sources consulted on 2026-11-18 ([goes-imagery-enhancements.md](../protocols/goes-imagery-enhancements.md#credits));
+the SatDump licence was read in `LICENSE` of the repository, the matplotlib colour maps are published as CC0 by their authors.
+
+| Table (identifiers) | Source | Author | License found | Status |
+|---|---|---|---|---|
+| `goestools-ch07`, `goestools-wv`, `goestools-ir` | `goesproc-goesr.conf` of Goestools, as edited by usradioguy.com (kept in `goes_config_samples/`) | Pieter Noordhuis (Goestools); edition by Carl Reinemann | BSD-2-Clause (Goestools); the edited file has no license statement | Stops used unchanged, with credit (owner exception for the edited file) |
+| `ssec-cira-ch13` | usradioguy.com, *Custom Color Lookup Table* | Carl Reinemann | No license statement | Stops used unchanged, with credit (owner exception) |
+| `satdump-ir`, `satdump-ir-transparent`, `satdump-wv`, `satdump-shortwave`, `satdump-shortwave-transparent` | SatDump `resources/lut/cal/abi_ir_11-15.png`, `abi_ir_11-15_transparent.png`, `abi_wv_8-10.png`, `abi_ir_7.png`, `abi_ir_7_transparent.png` and the ranges of `resources/instrument_cfgs/abi.json` | SatDump contributors | GPL-3.0 | Compatible with GPL-3.0-or-later; the 256 colours of each strip copied into `tables.rs` with this notice |
+| `l2-sst`, `l2-lst`, `l2-dsi-cape`, `l2-tpw`, `l2-rrqpe`, `l2-acht`, `l2-acha` | `GOESnoncmip.conf` of `creinemann/EMWIN-NON-CMIP-SCRIPTS-FOR-GOESTOOLS` | Carl Reinemann; scripts by Taylor Bates | No license statement (repository without a license file) | Stops used unchanged, with credit (owner exception) |
+| `viridis`, `magma`, `inferno`, `plasma` | matplotlib `lib/matplotlib/_cm_listed.py` | Nathaniel J. Smith, Stefan van der Walt, Eric Firing | CC0-1.0 (the colour maps) | The 256-entry tables copied; no obligation, credit given |
+| `identity`, `inverted`, `s-curve`, `cold-tops`, `grayscale`, `grayscale-inverted`, `thermal` | The project | The SatWebReceiver authors | GPL-3.0-or-later | A few control points each, defined here |
+
+The owner exception is a project decision, not a license granted by the authors ([licensing.md](licensing.md)): if an author
+objects, the table is removed and replaced by one of the project's own. The numbers are generated from the sources by
+`crates/swr-image-proc/tools/generate_tables.py`; the fixture of the test against Goestools is the owner's own station output
+(NOAA GOES data, relayed through Goestools). No SatDump or Goestools **code** is incorporated.
+
 ## Bundled assets (frontend)
 
 | Component | Source verified | License | Copyright | Obligations |

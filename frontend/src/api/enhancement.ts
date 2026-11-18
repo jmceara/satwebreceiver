@@ -29,13 +29,26 @@ export type ParameterDescriptor =
       readonly options: readonly string[];
       readonly default: string;
       readonly unit: string;
+    }
+  | {
+      readonly name: string;
+      readonly type: 'text';
+      /** Most characters (ASCII; tabs and line feeds allowed) the server reads. An empty text is the default. */
+      readonly maxLength: number;
+      readonly unit: string;
     };
+
+/**
+ * What an operation takes in and gives out: `gray` is a grayscale image in and out; `grayToColor` makes an 8-bit
+ * colour image, so no step can follow it.
+ */
+export type OperationChannels = 'gray' | 'grayToColor';
 
 export interface OperationInfo {
   readonly id: string;
   readonly version: number;
   readonly bitDepth: string;
-  readonly channels: string;
+  readonly channels: OperationChannels;
   readonly parameters: readonly ParameterDescriptor[];
 }
 
@@ -111,6 +124,8 @@ function isParameter(value: unknown): value is ParameterDescriptor {
       return typeof value['default'] === 'boolean';
     case 'choice':
       return Array.isArray(value['options']) && value['options'].every(isText) && isText(value['default']);
+    case 'text':
+      return isCount(value['maxLength']) && value['maxLength'] >= 1;
     default:
       return false;
   }
@@ -122,7 +137,7 @@ function isOperation(value: unknown): value is OperationInfo {
     isText(value['id']) &&
     isCount(value['version']) &&
     isText(value['bitDepth']) &&
-    isText(value['channels']) &&
+    (value['channels'] === 'gray' || value['channels'] === 'grayToColor') &&
     Array.isArray(value['parameters']) &&
     value['parameters'].every(isParameter)
   );
@@ -226,6 +241,13 @@ export interface PreviewMeta {
   readonly bitDepth: number;
   /** The picture is reduced to the asked size. */
   readonly reduced: boolean;
+  /** Channels of the picture: 1 gray, 3 colour, 4 colour with transparency. */
+  readonly channels: number;
+}
+
+/** Whether any step of `chain` makes a colour image (nothing can follow it, and it cannot be stored as a version yet). */
+export function makesColour(operations: readonly OperationInfo[], chain: readonly { readonly id: string }[]): boolean {
+  return chain.some((step) => operations.find((operation) => operation.id === step.id)?.channels === 'grayToColor');
 }
 
 export type PreviewResult =
@@ -285,6 +307,8 @@ export async function previewEnhancement(
         sourceHeight: numberHeader(response, 'X-Source-Height'),
         bitDepth: numberHeader(response, 'X-Image-Bit-Depth'),
         reduced: response.headers.get('X-Image-Reduced') === 'true',
+        // A server that does not say makes a gray picture.
+        channels: numberHeader(response, 'X-Image-Channels') || 1,
       },
     };
   }

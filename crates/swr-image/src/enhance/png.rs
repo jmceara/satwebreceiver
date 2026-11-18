@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The PNG of a derived version (task 096): a grayscale PNG at the bit depth the image was
-//! transmitted with. Up to 8 significant bits the samples are 8-bit, above 8 they are 16-bit
+//! transmitted with (an 8-bit RGB or RGBA PNG for the colour result of a colour operation, task 103,
+//! which the preview of the enhancement screen shows). Up to 8 significant bits the samples are 8-bit, above 8 they are 16-bit
 //! big-endian; an image with fewer significant bits than its container carries an `sBIT` chunk, so the
 //! readers of the project (the renditions, the pixel readout) and any viewer scale it as the original
 //! was. The chain that made the image is written in a `tEXt` chunk, so the file says how it was made
@@ -22,14 +23,21 @@ pub const CHAIN_KEYWORD: &str = "SWR-Chain";
 #[must_use]
 pub fn encode(image: &Image, chain: Option<&str>) -> Vec<u8> {
     let bits = image.bits();
+    let channels = usize::from(image.channels());
     let depth: u8 = if bits <= 8 { 8 } else { 16 };
+    let colour_type: u8 = match channels {
+        1 => 0,
+        3 => 2,
+        _ => 6,
+    };
     let (width, height) = (image.width() as usize, image.height() as usize);
     let bytes_per_sample = usize::from(depth / 8);
-    let row_bytes = width * bytes_per_sample;
+    let bytes_per_pixel = bytes_per_sample * channels;
+    let row_bytes = width * bytes_per_pixel;
     let mut raw = Vec::with_capacity(height * (row_bytes + 1));
     let mut previous = vec![0_u8; row_bytes];
     let mut line = vec![0_u8; row_bytes];
-    for row in image.samples().chunks_exact(width) {
+    for row in image.samples().chunks_exact(width * channels) {
         for (x, sample) in row.iter().enumerate() {
             if depth == 8 {
                 line[x] = u8::try_from(*sample).unwrap_or(u8::MAX);
@@ -37,7 +45,7 @@ pub fn encode(image: &Image, chain: Option<&str>) -> Vec<u8> {
                 line[x * 2..x * 2 + 2].copy_from_slice(&sample.to_be_bytes());
             }
         }
-        push_filtered(&mut raw, &line, &previous, bytes_per_sample);
+        push_filtered(&mut raw, &line, &previous, bytes_per_pixel);
         std::mem::swap(&mut previous, &mut line);
     }
 
@@ -52,9 +60,9 @@ pub fn encode(image: &Image, chain: Option<&str>) -> Vec<u8> {
     let mut ihdr = Vec::with_capacity(13);
     ihdr.extend_from_slice(&image.width().to_be_bytes());
     ihdr.extend_from_slice(&image.height().to_be_bytes());
-    ihdr.extend_from_slice(&[depth, 0, 0, 0, 0]);
+    ihdr.extend_from_slice(&[depth, colour_type, 0, 0, 0]);
     chunk(b"IHDR", &ihdr);
-    if bits != depth {
+    if bits != depth && channels == 1 {
         chunk(b"sBIT", &[bits]);
     }
     if let Some(text) = chain.filter(|t| t.is_ascii() && t.len() <= 16 * 1024 && !t.contains('\0'))

@@ -61,3 +61,18 @@
   .enhance-controls .comparison-mode span { min-height: var(--touch-target); }
   .enhance-slider { min-height: var(--touch-target); }
 }
+
+/* Colour tables (task 103): the table picker with its credit, the text box and the Tables panel. */
+.enhance-textarea { width: 100%; min-height: 7em; font-family: var(--font-mono); font-size: 13px; resize: vertical; overflow-wrap: anywhere; }
+.enhance-table-info { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--text-muted); min-width: 0; }
+.enhance-table-info p, .enhance-table-facts { margin: 0; overflow-wrap: anywhere; }
+.enhance-table-facts { font-size: 13px; color: var(--text-muted); }
+.enhance-credit { border-left: 3px solid var(--border); padding-left: var(--space-2); overflow-wrap: anywhere; }
+.enhance-credit-heading { margin: 0; font: 700 12px var(--font-display); color: var(--text); }
+.enhance-credit ul { margin: var(--space-1) 0; padding-left: var(--space-4); }
+.enhance-tables { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.enhance-tables[hidden] { display: none; }
+.enhance-tables-subtitle { margin: 0; font: 700 15px var(--font-display); }
+.enhance-tables-form { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.enhance-tables-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.enhance-tables-fields input[type='file'] { max-width: 100%; }

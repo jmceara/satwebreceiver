@@ -7,6 +7,7 @@ import { Field, type FieldControlProps } from '../../components/Field';
 import { Input } from '../../components/Input';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
+import { Textarea } from '../../components/Textarea';
 import { useI18n } from '../../i18n/useI18n';
 import { decimalsOf, fromDisplay, toDisplay, type ValueProblem } from './chain';
 import type { Names } from './useNames';
@@ -90,7 +91,7 @@ function ScaledInteger({ descriptor, value, onChange, label, control, onDraft }:
   );
 }
 
-/** One parameter of a step, built from its descriptor: an integer, a switch or a choice. */
+/** One parameter of a step, built from its descriptor: an integer, a switch, a choice or a text. */
 export function ParameterField({ operation, descriptor, value, onChange, problem, serverProblem, names }: ParameterFieldProps) {
   const { t, formatNumber } = useI18n();
   const [notANumber, setNotANumber] = useState(false);
@@ -104,6 +105,8 @@ export function ParameterField({ operation, descriptor, value, onChange, problem
       const show = (n: number) =>
         formatNumber(toDisplay(n, descriptor.scale), { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
       error = t('imageEnhancement.problem.range', { min: show(descriptor.min), max: show(descriptor.max) });
+    } else if (descriptor.type === 'text' && problem === 'range') {
+      error = t('imageEnhancement.problem.tooLong', { max: formatNumber(descriptor.maxLength) });
     } else {
       error = t(problem === 'range' ? 'imageEnhancement.problem.choice' : 'imageEnhancement.problem.type');
     }
@@ -120,6 +123,33 @@ export function ParameterField({ operation, descriptor, value, onChange, problem
         />
         {error !== undefined && <p className="field-error">{error}</p>}
       </div>
+    );
+  }
+  if (descriptor.type === 'text') {
+    const text = typeof value === 'string' ? value : '';
+    return (
+      <Field
+        label={label}
+        error={error}
+        help={t('imageEnhancement.tables.used', { used: formatNumber(text.length), max: formatNumber(descriptor.maxLength) })}
+      >
+        {(control) => (
+          <Textarea
+            id={control.id}
+            aria-describedby={control['aria-describedby']}
+            aria-invalid={control['aria-invalid']}
+            className="enhance-textarea"
+            rows={5}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoComplete="off"
+            value={text}
+            onChange={(event) => {
+              onChange(event.target.value);
+            }}
+          />
+        )}
+      </Field>
     );
   }
   return (

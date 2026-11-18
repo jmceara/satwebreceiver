@@ -85,8 +85,18 @@ fn chain_failure(error: &ChainError) -> ApiFailure {
         ChainError::Operation { step, error } => (
             format!("chain[{step}]"),
             match error {
-                OperationError::InvalidCombination(message) => message,
+                OperationError::InvalidCombination(message)
+                | OperationError::InvalidTable(message) => message,
                 OperationError::EmptyResult => "The step leaves no image.",
+                OperationError::ColourInput => {
+                    "This step takes a grayscale image and an earlier step made a colour image."
+                }
+                OperationError::NoCalibration => {
+                    "This step needs the physical values of the pixels: the image has none, or an earlier step changed its counts."
+                }
+                OperationError::UnitMismatch => {
+                    "The unit of the table is not the unit of the values of the image."
+                }
             },
         ),
     };
@@ -168,6 +178,11 @@ fn enhance_failure(error: EnhanceError, id: &str) -> ApiFailure {
             "image.version_not_found",
             ErrorClass::NotFound,
             "This product has no such version.",
+        )),
+        EnhanceError::ColourNotStorable => ApiFailure::from(failure(
+            "image.colour_version_not_supported",
+            ErrorClass::NotImplemented,
+            "A colour result can be previewed but not stored as a version yet: the gallery and the viewer read grayscale images only.",
         )),
     }
 }
@@ -254,6 +269,10 @@ fn picture_response(picture: EnhancedPreview, variant: &str) -> Response {
         HeaderValue::from(u16::from(picture.bits)),
     );
     out.insert(
+        HeaderName::from_static("x-image-channels"),
+        HeaderValue::from(u16::from(picture.channels)),
+    );
+    out.insert(
         HeaderName::from_static("x-source-width"),
         HeaderValue::from(picture.source_width),
     );
@@ -269,8 +288,9 @@ fn picture_response(picture: EnhancedPreview, variant: &str) -> Response {
 }
 
 /// `POST /api/v1/products/{id}/enhancements/preview`, body `{"chain": [...], "maxSide": 1024}`: the
-/// picture of the result of the chain on the original, an 8-bit grayscale PNG of at most `maxSide`
-/// pixels (64 to 2048, 1024 by default). The chain runs on the reduced image; an empty chain answers
+/// picture of the result of the chain on the original, a PNG of at most `maxSide` pixels (64 to
+/// 2048, 1024 by default): 8-bit grayscale, or 8-bit RGB or RGBA when the chain ends in a colour
+/// operation (`X-Image-Channels` says which). The chain runs on the reduced image; an empty chain answers
 /// the original. Nothing is stored. The headers say the size of the picture, of the full image, the
 /// bit depth the image keeps and whether the picture was reduced. `400 image.invalid_chain` names the
 /// step and the parameter; `429 image.enhancement_busy` says to wait.

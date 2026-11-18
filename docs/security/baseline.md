@@ -62,7 +62,7 @@ that milestone touching the area implements it, and later tasks may not regress 
 |---|---|---|
 | FILE-1 | Path traversal protection: every external path is normalized and confined to the configured data directories | M1 |
 | FILE-2 | No shell commands built with external data; no external process is started with operator input | M1 |
-| FILE-3 | Uploaded files (backup restore, IQ import) are validated for type, size and content before use | First upload task |
+| FILE-3 | Uploaded files (backup restore, IQ import, **image tables**) are validated for type, size and content before use. Image tables (task 103): at most 64 KiB, UTF-8 text or a non-interlaced PNG strip of at most 512 pixels (dimensions and decompressed size checked before any allocation), every value range-checked and every count of entries bounded; what is stored is the canonical text the parser produced, never the uploaded bytes, as one small JSON file in `<data>/image-tables/` named by an identifier of lowercase letters, digits and `-` (never a name from the client); a name already taken is refused and nothing is overwritten | First upload task |
 | FILE-4 | Data from the air is untrusted: parsers validate every size and limit, never panic, and are fuzz targets | M1-decoder |
 | FILE-5 | Reference data and recordings are verified against their SHA-256 before use ([reference-data](../development/reference-data.md#large-files)) | M1 |
 

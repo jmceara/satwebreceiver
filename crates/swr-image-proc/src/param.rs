@@ -4,7 +4,9 @@
 //! the interface builds its form from descriptors and the server checks every value against them.
 //! A value is an integer, a boolean or one of a fixed set of choices; there is no floating point, so
 //! a chain is reproducible. A fraction is an integer count of hundredths of a percent
-//! ([`SCALE_PERCENT`]).
+//! ([`SCALE_PERCENT`]). A table that is data and not a number (the points of a gradient, the entries
+//! of a lookup table) is a bounded text parameter: the chain then holds the whole table, so it is
+//! reproducible without any library.
 
 use std::collections::BTreeMap;
 
@@ -43,6 +45,12 @@ pub enum ParamKind {
         /// Value used when the chain omits the parameter.
         default: &'static str,
     },
+    /// A text of at most `max_len` octets of printable ASCII, tabs and line feeds (a table in the
+    /// text format of its operation; empty when not used).
+    Text {
+        /// Longest text, in octets.
+        max_len: usize,
+    },
 }
 
 /// One parameter of an operation.
@@ -65,6 +73,8 @@ pub enum ParamValue {
     Boolean(bool),
     /// A choice.
     Choice(String),
+    /// A text.
+    Text(String),
 }
 
 impl ParamValue {
@@ -74,7 +84,7 @@ impl ParamValue {
         match self {
             Self::Integer(n) => Value::from(*n),
             Self::Boolean(b) => Value::Bool(*b),
-            Self::Choice(c) => Value::String(c.clone()),
+            Self::Choice(c) | Self::Text(c) => Value::String(c.clone()),
         }
     }
 
@@ -84,6 +94,8 @@ impl ParamValue {
             Self::Integer(n) => n.to_string(),
             Self::Boolean(b) => b.to_string(),
             Self::Choice(c) => c.clone(),
+            // Quoted and escaped, so no text can pass for the separators of the canonical form.
+            Self::Text(t) => Value::String(t.clone()).to_string(),
         }
     }
 }
@@ -146,6 +158,7 @@ impl Params {
                 (None, ParamKind::Choice { default, .. }) => {
                     ParamValue::Choice((*default).to_owned())
                 }
+                (None, ParamKind::Text { .. }) => ParamValue::Text(String::new()),
                 (Some(value), ParamKind::Integer { min, max, .. }) => {
                     let n = value.as_i64().ok_or(ParamError::Type(descriptor.name))?;
                     if n < *min || n > *max {
@@ -162,6 +175,19 @@ impl Params {
                         return Err(ParamError::Range(descriptor.name));
                     }
                     ParamValue::Choice(text.to_owned())
+                }
+                (Some(value), ParamKind::Text { max_len }) => {
+                    let text = value.as_str().ok_or(ParamError::Type(descriptor.name))?;
+                    if text.len() > *max_len {
+                        return Err(ParamError::Range(descriptor.name));
+                    }
+                    if !text
+                        .bytes()
+                        .all(|b| b == 9 || b == 10 || (0x20..0x7f).contains(&b))
+                    {
+                        return Err(ParamError::Type(descriptor.name));
+                    }
+                    ParamValue::Text(text.to_owned())
                 }
             };
             values.insert(descriptor.name, value);
@@ -190,6 +216,15 @@ impl Params {
     pub fn choice(&self, name: &str) -> &str {
         match self.values.get(name) {
             Some(ParamValue::Choice(c)) => c,
+            _ => "",
+        }
+    }
+
+    /// The text parameter `name` (empty when it is not one).
+    #[must_use]
+    pub fn text(&self, name: &str) -> &str {
+        match self.values.get(name) {
+            Some(ParamValue::Text(t)) => t,
             _ => "",
         }
     }

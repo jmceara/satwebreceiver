@@ -57,7 +57,8 @@ Enhanced and coloured products (owner request of 2026-11-18; reference
 - Pixels of GOES-R HRIT images convert to physical values (K, °C, product units) shown under the
   cursor (task 244); navigated images show latitude and longitude (task 245).
 - Gradients in physical units (Goestools semantics), colour tables for IR, water vapour and Level 2+
-  products, imported Goestools gradients and tables (task 103); false colour from channels 02 and 13
+  products, imported Goestools gradients and tables (task 103: delivered for grayscale input, previewed in colour; storing a
+  colour result as a version needs colour renditions, not yet planned in a task); false colour from channels 02 and 13
   and RGB recipes (task 105); blends, cold-top layers and day/night merge (task 247).
 - Map borders over native-projection images, as a viewer layer and burned into derived versions
   (task 246); a colour legend and caption, as a viewer overlay and as an optional band appended below

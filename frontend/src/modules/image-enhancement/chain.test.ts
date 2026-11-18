@@ -169,3 +169,31 @@ describe('the address', () => {
     expect(search.has('junk')).toBe(false);
   });
 });
+
+describe('a text parameter', () => {
+  const TABLE: OperationInfo = {
+    id: 'gradient',
+    version: 1,
+    bitDepth: 'eight',
+    channels: 'grayToColor',
+    parameters: [
+      { name: 'preset', type: 'choice', options: ['custom', 'ir-gray'], default: 'ir-gray', unit: '' },
+      { name: 'custom', type: 'text', maxLength: 5, unit: '' },
+    ],
+  };
+
+  it('is empty by default and is checked for its type and length', () => {
+    expect(defaultValues(TABLE)).toEqual({ preset: 'ir-gray', custom: '' });
+    const step = newStep(1, TABLE);
+    expect(isDefault(TABLE, step)).toBe(true);
+    expect(isDefault(TABLE, { ...step, values: { ...step.values, custom: 'a' } })).toBe(false);
+    const [, text] = TABLE.parameters;
+    if (text === undefined) throw new Error('fixture');
+    expect(checkValue(text, '')).toBeNull();
+    expect(checkValue(text, 'abcde')).toBeNull();
+    expect(checkValue(text, 'abcdef')).toBe('range');
+    expect(checkValue(text, 5)).toBe('type');
+    expect(checkValue(text, undefined)).toBe('type');
+    expect(stepProblems(TABLE, { ...step, values: { preset: 'custom', custom: 'abcdef' } })).toEqual({ custom: 'range' });
+  });
+});

@@ -147,7 +147,12 @@
       "enhancement_failed": "Não foi possível guardar a versão aprimorada. Tente de novo.",
       "too_many_versions": "Esta imagem já tem o máximo de versões derivadas que podem ser listadas.",
       "not_an_image": "Este produto não é uma imagem.",
-      "version_not_found": "Esta imagem não tem essa versão."
+      "version_not_found": "Esta imagem não tem essa versão.",
+      "invalid_table": "Não foi possível ler a tabela.",
+      "table_exists": "Já existe uma tabela com este nome. Escolha outro nome.",
+      "too_many_tables": "O máximo de tabelas importadas já está guardado. Apague uma antes.",
+      "table_not_found": "Esta tabela não existe mais.",
+      "colour_version_not_supported": "Um resultado colorido pode ser visto na pré-visualização, mas ainda não pode ser guardado como versão: a galeria e o visualizador só leem imagens em tons de cinza."
     }
   },
   "pages": {
@@ -2208,7 +2213,8 @@
       "range": "Use um valor de {min} a {max}.",
       "type": "Este valor não é válido.",
       "choice": "Escolha um dos valores oferecidos.",
-      "notANumber": "Digite um número."
+      "notANumber": "Digite um número.",
+      "tooLong": "Use no máximo {max} caracteres."
     },
     "serverProblems": {
       "unknownParameter": "Esta operação não tem esse parâmetro.",
@@ -2220,7 +2226,8 @@
       "emptyChain": "A cadeia não tem nenhum passo.",
       "blackBelowWhite": "O ponto preto deve ficar abaixo do ponto branco.",
       "pointsTooClose": "Os pontos preto e branco estão a menos de um nível de distância nesta profundidade de bits.",
-      "marginsLeaveImage": "As margens de cada lado devem deixar parte da imagem."
+      "marginsLeaveImage": "As margens de cada lado devem deixar parte da imagem.",
+      "needsPhysicalValues": "Este passo precisa dos valores físicos dos pixels, e esta imagem não os tem."
     },
     "chain": {
       "title": "Cadeia de operações",
@@ -2234,7 +2241,9 @@
       "moveUp": "Mover {name} para cima",
       "moveDown": "Mover {name} para baixo",
       "resetStep": "Restaurar os valores padrão de {name}",
-      "remove": "Remover {name}"
+      "remove": "Remover {name}",
+      "afterColour": "Um passo que gera imagem colorida deve ser o último. Remova-o para adicionar mais passos.",
+      "makesColour": "Este passo gera uma imagem colorida: nenhum passo pode vir depois dele."
     },
     "view": {
       "label": "O que mostrar",
@@ -2258,7 +2267,9 @@
       "size": "Prévia de {width} × {height} px de uma imagem de {sourceWidth} × {sourceHeight} px.",
       "reduced": "A prévia é reduzida; a versão guardada tem o tamanho completo.",
       "depth": "Profundidade de bits da imagem: {bits} bits. A prévia mostra 8 bits; a versão guardada mantém {bits}.",
-      "untouched": "A original só é lida, nunca gravada."
+      "untouched": "A original só é lida, nunca gravada.",
+      "colourBadge": "Resultado colorido",
+      "colourNote": "A imagem é colorida, de 8 bits. Pode ser vista na pré-visualização, mas ainda não pode ser guardada como versão."
     },
     "save": {
       "action": "Guardar como nova versão",
@@ -2276,7 +2287,8 @@
       "bitDepth": "Profundidade de bits",
       "size": "Tamanho do arquivo",
       "checksum": "Soma de verificação ({algorithm})",
-      "unknown": "desconhecido"
+      "unknown": "desconhecido",
+      "reasonColour": "Um resultado colorido pode ser visto na pré-visualização, mas ainda não pode ser guardado como versão: a galeria e o visualizador só leem imagens em tons de cinza."
     },
     "versions": {
       "title": "Versões guardadas",
@@ -2349,12 +2361,112 @@
         "parameters": {
           "gamma": "Gama"
         }
+      },
+      "lut": {
+        "name": "Tabela de consulta",
+        "description": "Troca cada valor pela entrada de uma tabela unidimensional, distribuída sobre a faixa de entrada. Entra cinza, sai cinza.",
+        "parameters": {
+          "preset": "Tabela",
+          "custom": "Texto da tabela"
+        }
+      },
+      "colormap": {
+        "name": "Mapa de cores",
+        "description": "Colore cada nível de cinza com a entrada de uma tabela de cores. O resultado é uma imagem colorida: nenhum passo pode vir depois.",
+        "parameters": {
+          "preset": "Tabela",
+          "custom": "Texto da tabela"
+        }
+      },
+      "gradient": {
+        "name": "Gradiente",
+        "description": "Colore o valor físico de cada pixel (por exemplo, uma temperatura de brilho) com um gradiente. Exige uma imagem com valores físicos. O resultado é uma imagem colorida: nenhum passo pode vir depois.",
+        "parameters": {
+          "preset": "Tabela",
+          "custom": "Texto da tabela"
+        }
       }
     },
     "derivedProduct": {
       "title": "Esta imagem já é uma versão aprimorada",
       "text": "Aprimorá-la gera uma nova versão derivada desta imagem, não da original recebida.",
       "openOriginal": "Abrir a original recebida no visualizador"
+    },
+    "tables": {
+      "title": "Tabelas de cores",
+      "subtitle": "As tabelas de consulta, mapas de cores e gradientes que as operações usam. Importe as suas ou escreva uma como texto.",
+      "show": "Mostrar tabelas",
+      "hide": "Ocultar tabelas",
+      "groupBuiltin": "Incluídas",
+      "groupImported": "Importadas",
+      "groupCustom": "Personalizada",
+      "customOption": "Texto personalizado",
+      "fallback": "Não foi possível carregar o catálogo de tabelas; elas aparecem pelo identificador e a origem não é mostrada.",
+      "hint": {
+        "lut": "Números de 0 a 65535 separados por espaços, um por entrada. A tabela é distribuída sobre a faixa de entrada.",
+        "colormap": "Cores escritas como #rrggbb separadas por espaços, por exemplo #000000 #ff0000 #ffffff.",
+        "gradient": "Uma linha \"unit K\" e depois uma linha por parada de cor, como \"stop 333 #000000\". Uma linha opcional \"interpolation rgb\"."
+      },
+      "used": "{used} de {max} caracteres",
+      "creditHeading": "Origem e licença",
+      "creditSource": "Fonte: {source}",
+      "creditAuthor": "Autor: {author}",
+      "creditLicense": "Licença: {license}",
+      "creditLink": "Abrir a página da fonte",
+      "range": "{unit}, de {min} a {max}",
+      "rangeNoUnit": "de {min} a {max}",
+      "transparent": "Algumas entradas são transparentes.",
+      "importedFacts": "Tabela importada com {entries} entradas.",
+      "kind": {
+        "lut": "Tabela de consulta",
+        "colormap": "Mapa de cores",
+        "gradient": "Gradiente"
+      },
+      "format": {
+        "text": "Texto",
+        "goestools": "Configuração de gradiente do Goestools",
+        "pngStrip": "Faixa PNG"
+      },
+      "list": {
+        "title": "Tabelas importadas",
+        "empty": "Nenhuma tabela importada ainda.",
+        "kind": "Tipo",
+        "entries": "Entradas",
+        "range": "Faixa",
+        "unit": "Unidade",
+        "format": "Formato",
+        "created": "Importada",
+        "none": "nenhuma",
+        "delete": "Apagar",
+        "deleteNamed": "Apagar {name}",
+        "confirmTitle": "Apagar esta tabela?",
+        "confirmText": "A tabela {name} será removida da lista. Uma cadeia que já a usa mantém a própria cópia da tabela, e as versões guardadas não mudam."
+      },
+      "import": {
+        "title": "Importar uma tabela",
+        "kind": "Tipo",
+        "name": "Nome",
+        "format": "Formato do arquivo",
+        "file": "Arquivo",
+        "unit": "Unidade",
+        "unitHelp": "A unidade dos valores do gradiente quando o arquivo não informa. Vazio: K.",
+        "min": "Valor do primeiro pixel",
+        "max": "Valor do último pixel",
+        "minMaxHelp": "Uma faixa PNG não traz valores: informe os valores do primeiro e do último pixel.",
+        "goestoolsHelp": "Um arquivo de configuração do Goestools: cada bloco [handler.gradient.NOME] vira um gradiente. O arquivo não traz unidade, então vale a unidade abaixo.",
+        "limits": "No máximo {size} por arquivo, {strip} pixels numa faixa PNG, {count} tabelas importadas e {name} caracteres no nome.",
+        "submit": "Importar",
+        "sending": "Importando…",
+        "reasonName": "Digite um nome.",
+        "reasonFile": "Escolha um arquivo.",
+        "reasonMinMax": "Informe dois números diferentes para o primeiro e o último pixel.",
+        "fileTooBig": "Este arquivo tem {size}; o máximo aceito é {max}. Nada foi enviado.",
+        "readFailed": "Não foi possível ler o arquivo.",
+        "failed": "A tabela não foi importada.",
+        "detail": "Detalhe: {detail}",
+        "done_one": "{count} tabela importada: {names}.",
+        "done_other": "{count} tabelas importadas: {names}."
+      }
     }
   }
 }

@@ -165,7 +165,15 @@ function harness(options: Options = {}) {
     return Promise.resolve(new Response(PNG, { headers: { 'Content-Type': 'image/png', 'X-Image-Variant': 'display-rendition' } }));
   });
   const services: EnhancementServices = {
-    api: { getProduct, getImageOperations, getEnhancements, saveEnhancement },
+    api: {
+      getProduct,
+      getImageOperations,
+      getEnhancements,
+      saveEnhancement,
+      getImageTables: () => Promise.resolve({ builtin: [], imported: [], limits: { maxBytes: 65_536, maxStrip: 4096, maxImported: 32, maxTextBytes: 8192, maxName: 64 } }),
+      importImageTable: () => Promise.reject(new Error('not used here')),
+      deleteImageTable: () => Promise.reject(new Error('not used here')),
+    },
     fetcher,
     debounceMs: 5,
     busyDelayMs: 5,

@@ -147,7 +147,12 @@
       "enhancement_failed": "The enhanced version could not be stored. Try again.",
       "too_many_versions": "This image already has the most derived versions it can list.",
       "not_an_image": "This product is not an image.",
-      "version_not_found": "This image has no such version."
+      "version_not_found": "This image has no such version.",
+      "invalid_table": "The table could not be read.",
+      "table_exists": "A table with this name already exists. Choose another name.",
+      "too_many_tables": "The most imported tables are already kept. Delete one first.",
+      "table_not_found": "This table no longer exists.",
+      "colour_version_not_supported": "A colour result can be previewed but not stored as a version yet: the gallery and the viewer read grayscale images only."
     }
   },
   "pages": {
@@ -2208,7 +2213,8 @@
       "range": "Use a value from {min} to {max}.",
       "type": "This value is not valid.",
       "choice": "Choose one of the offered values.",
-      "notANumber": "Enter a number."
+      "notANumber": "Enter a number.",
+      "tooLong": "Use at most {max} characters."
     },
     "serverProblems": {
       "unknownParameter": "This operation has no such parameter.",
@@ -2220,7 +2226,8 @@
       "emptyChain": "The chain has no step.",
       "blackBelowWhite": "The black point must be below the white point.",
       "pointsTooClose": "The black and white points are closer than one level at this bit depth.",
-      "marginsLeaveImage": "The margins of each side must leave part of the image."
+      "marginsLeaveImage": "The margins of each side must leave part of the image.",
+      "needsPhysicalValues": "This step needs the physical values of the pixels, and this image has none."
     },
     "chain": {
       "title": "Chain of operations",
@@ -2234,7 +2241,9 @@
       "moveUp": "Move {name} up",
       "moveDown": "Move {name} down",
       "resetStep": "Reset {name} to its default values",
-      "remove": "Remove {name}"
+      "remove": "Remove {name}",
+      "afterColour": "A step that makes a colour image must be the last. Remove it to add more steps.",
+      "makesColour": "This step makes a colour image: no step can follow it."
     },
     "view": {
       "label": "What to show",
@@ -2258,7 +2267,9 @@
       "size": "Preview {width} × {height} px of an image of {sourceWidth} × {sourceHeight} px.",
       "reduced": "The preview is reduced; the stored version has the full size.",
       "depth": "Image bit depth: {bits} bit. The preview shows 8 bits; the stored version keeps {bits}.",
-      "untouched": "The original is only read, never written."
+      "untouched": "The original is only read, never written.",
+      "colourBadge": "Colour result",
+      "colourNote": "The picture is an 8-bit colour image. It can be previewed but not stored as a version yet."
     },
     "save": {
       "action": "Save as a new version",
@@ -2276,7 +2287,8 @@
       "bitDepth": "Bit depth",
       "size": "File size",
       "checksum": "Checksum ({algorithm})",
-      "unknown": "unknown"
+      "unknown": "unknown",
+      "reasonColour": "A colour result can be previewed but not stored as a version yet: the gallery and the viewer read grayscale images only."
     },
     "versions": {
       "title": "Saved versions",
@@ -2349,12 +2361,112 @@
         "parameters": {
           "gamma": "Gamma"
         }
+      },
+      "lut": {
+        "name": "Lookup table",
+        "description": "Replaces every value with the entry of a one-dimensional table, spread over the input range. Gray in, gray out.",
+        "parameters": {
+          "preset": "Table",
+          "custom": "Table text"
+        }
+      },
+      "colormap": {
+        "name": "Colour map",
+        "description": "Colours each gray level with the entry of a colour table. The result is a colour image: no step can follow it.",
+        "parameters": {
+          "preset": "Table",
+          "custom": "Table text"
+        }
+      },
+      "gradient": {
+        "name": "Gradient",
+        "description": "Colours the physical value of each pixel (for example a brightness temperature) with a gradient. It needs an image with physical values. The result is a colour image: no step can follow it.",
+        "parameters": {
+          "preset": "Table",
+          "custom": "Table text"
+        }
       }
     },
     "derivedProduct": {
       "title": "This image is itself an enhanced version",
       "text": "Enhancing it makes a new derived version of this image, not of the received original.",
       "openOriginal": "Open the received original in the viewer"
+    },
+    "tables": {
+      "title": "Colour tables",
+      "subtitle": "The lookup tables, colour maps and gradients the operations use. Import your own or write one as text.",
+      "show": "Show tables",
+      "hide": "Hide tables",
+      "groupBuiltin": "Built-in",
+      "groupImported": "Imported",
+      "groupCustom": "Custom",
+      "customOption": "Custom text",
+      "fallback": "The table catalog could not be loaded, so the tables are listed by identifier and their origin is not shown.",
+      "hint": {
+        "lut": "Numbers from 0 to 65535 separated by blanks, one per entry. The table is spread over the input range.",
+        "colormap": "Colours written as #rrggbb separated by blanks, for example #000000 #ff0000 #ffffff.",
+        "gradient": "A line \"unit K\", then one line per colour stop such as \"stop 333 #000000\". An optional line \"interpolation rgb\"."
+      },
+      "used": "{used} of {max} characters",
+      "creditHeading": "Origin and license",
+      "creditSource": "Source: {source}",
+      "creditAuthor": "Author: {author}",
+      "creditLicense": "License: {license}",
+      "creditLink": "Open the source page",
+      "range": "{unit}, {min} to {max}",
+      "rangeNoUnit": "{min} to {max}",
+      "transparent": "Some entries are transparent.",
+      "importedFacts": "Imported table with {entries} entries.",
+      "kind": {
+        "lut": "Lookup table",
+        "colormap": "Colour map",
+        "gradient": "Gradient"
+      },
+      "format": {
+        "text": "Text",
+        "goestools": "Goestools gradient config",
+        "pngStrip": "PNG strip"
+      },
+      "list": {
+        "title": "Imported tables",
+        "empty": "No table imported yet.",
+        "kind": "Kind",
+        "entries": "Entries",
+        "range": "Range",
+        "unit": "Unit",
+        "format": "Format",
+        "created": "Imported",
+        "none": "none",
+        "delete": "Delete",
+        "deleteNamed": "Delete {name}",
+        "confirmTitle": "Delete this table?",
+        "confirmText": "The table {name} will be removed from the list. A chain that already uses it keeps its own copy of the table, and saved versions are not changed."
+      },
+      "import": {
+        "title": "Import a table",
+        "kind": "Kind",
+        "name": "Name",
+        "format": "Format of the file",
+        "file": "File",
+        "unit": "Unit",
+        "unitHelp": "The unit of the gradient values when the file gives none. Empty: K.",
+        "min": "Value of the first pixel",
+        "max": "Value of the last pixel",
+        "minMaxHelp": "A PNG strip carries no values: give the values of its first and last pixel.",
+        "goestoolsHelp": "A Goestools configuration file: every [handler.gradient.NAME] block becomes a gradient. The file has no unit, so the unit below is used.",
+        "limits": "At most {size} per file, {strip} pixels in a PNG strip, {count} imported tables, {name} characters in a name.",
+        "submit": "Import",
+        "sending": "Importing…",
+        "reasonName": "Enter a name.",
+        "reasonFile": "Choose a file.",
+        "reasonMinMax": "Give two different numbers for the first and last pixel.",
+        "fileTooBig": "This file is {size}; the most accepted is {max}. Nothing was sent.",
+        "readFailed": "The file could not be read.",
+        "failed": "The table was not imported.",
+        "detail": "Detail: {detail}",
+        "done_one": "Imported {count} table: {names}.",
+        "done_other": "Imported {count} tables: {names}."
+      }
     }
   }
 }

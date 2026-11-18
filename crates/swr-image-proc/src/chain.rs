@@ -9,7 +9,7 @@
 use serde_json::{Value, json};
 
 use crate::image::Image;
-use crate::operation::{Operation, OperationError};
+use crate::operation::{ChannelRule, Operation, OperationError};
 use crate::param::{ParamError, Params};
 use crate::registry::Registry;
 
@@ -110,7 +110,7 @@ impl Chain {
         if items.len() > MAX_STEPS {
             return Err(ChainError::Shape);
         }
-        let mut steps = Vec::with_capacity(items.len());
+        let mut steps: Vec<Step> = Vec::with_capacity(items.len());
         for (step, item) in items.iter().enumerate() {
             let Value::Object(map) = item else {
                 return Err(ChainError::Shape);
@@ -138,6 +138,17 @@ impl Chain {
                 map.get("parameters").unwrap_or(&Value::Null),
             )
             .map_err(|error| ChainError::Parameter { step, error })?;
+            // An operation takes a grayscale image: after a step that makes a colour image there is
+            // nothing left that can follow it.
+            if steps
+                .iter()
+                .any(|s| s.operation.channels() == ChannelRule::GrayToColor)
+            {
+                return Err(ChainError::Operation {
+                    step,
+                    error: OperationError::ColourInput,
+                });
+            }
             operation
                 .check(&params)
                 .map_err(|error| ChainError::Operation { step, error })?;
@@ -150,6 +161,14 @@ impl Chain {
     #[must_use]
     pub fn steps(&self) -> &[Step] {
         &self.steps
+    }
+
+    /// Whether the result of the chain is a colour image.
+    #[must_use]
+    pub fn makes_color(&self) -> bool {
+        self.steps
+            .iter()
+            .any(|s| s.operation.channels() == ChannelRule::GrayToColor)
     }
 
     /// Whether the chain has no step.
@@ -203,6 +222,12 @@ impl Chain {
         for (step, item) in self.steps.iter().enumerate() {
             if cancelled() {
                 return Err(ChainError::Cancelled);
+            }
+            if image.is_color() {
+                return Err(ChainError::Operation {
+                    step,
+                    error: OperationError::ColourInput,
+                });
             }
             image = item
                 .operation

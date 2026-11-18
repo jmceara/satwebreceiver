@@ -16,6 +16,7 @@ use crate::config;
 use crate::enhance;
 use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
+use crate::image_tables;
 use crate::monitor;
 use crate::pipelines;
 use crate::platform;
@@ -139,6 +140,14 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(products::PRODUCT_COVERAGE_PATH, get(products::coverage))
         .route(products::PRODUCT_PIXEL_PATH, get(products::pixel))
         .route(enhance::IMAGE_OPERATIONS_PATH, get(enhance::operations))
+        .route(
+            image_tables::IMAGE_TABLES_PATH,
+            get(image_tables::list).post(image_tables::import),
+        )
+        .route(
+            image_tables::IMAGE_TABLE_PATH,
+            axum::routing::delete(image_tables::remove),
+        )
         .route(
             enhance::PRODUCT_ENHANCEMENTS_PATH,
             get(enhance::list).post(enhance::save),

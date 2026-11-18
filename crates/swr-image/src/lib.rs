@@ -22,6 +22,7 @@ pub mod pixel;
 pub mod reindex;
 pub mod rendition;
 pub mod series;
+pub mod table_import;
 pub mod thumbnail;
 mod thumbnails;
 

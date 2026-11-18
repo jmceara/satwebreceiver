@@ -5,6 +5,7 @@ import { useId } from 'react';
 import { imageUrl } from '../../api/products';
 import type { ProductDetail } from '../../api/types';
 import { Alert } from '../../components/Alert';
+import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { CardBody } from '../../components/CardBody';
@@ -47,6 +48,8 @@ export function PreviewPanel({ product, preview, view, onView, side, fetcher, re
   // With no step the enhanced picture is the original.
   const enhancedUrl = idle ? originalUrl : (preview.picture?.url ?? null);
   const meta = preview.picture?.meta ?? null;
+  // A chain that ends in a colour step answers a colour picture (3 or 4 channels).
+  const colour = !idle && meta !== null && meta.channels >= 3;
 
   const originalImage =
     originalUrl === null ? (
@@ -96,6 +99,11 @@ export function PreviewPanel({ product, preview, view, onView, side, fetcher, re
               </label>
             ))}
           </div>
+          {colour && (
+            <Badge tone="info" dot={false}>
+              {t('imageEnhancement.preview.colourBadge')}
+            </Badge>
+          )}
           {preview.status === 'loading' && (
             <span className="enhance-working" role="status">
               {t('imageEnhancement.preview.working')}
@@ -141,7 +149,8 @@ export function PreviewPanel({ product, preview, view, onView, side, fetcher, re
               {meta.reduced ? ` ${t('imageEnhancement.preview.reduced')}` : ''}
             </li>
           )}
-          {!idle && <li>{t('imageEnhancement.preview.depth', { bits: meta?.bitDepth ?? product.bitDepth ?? 8 })}</li>}
+          {colour && <li>{t('imageEnhancement.preview.colourNote')}</li>}
+          {!idle && !colour && <li>{t('imageEnhancement.preview.depth', { bits: meta?.bitDepth ?? product.bitDepth ?? 8 })}</li>}
           <li>{t('imageEnhancement.preview.untouched')}</li>
         </ul>
         {original.status === 'error' && (

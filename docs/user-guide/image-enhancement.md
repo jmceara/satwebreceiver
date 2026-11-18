@@ -1,6 +1,7 @@
 # Image Enhancement
 
-Enhance a stored image — invert it, crop it, turn or mirror it, stretch its levels, adjust its gamma — see the result beside the
+Enhance a stored image — invert it, crop it, turn or mirror it, stretch its levels, adjust its gamma, apply a lookup table, or
+colour it with a colour map or a gradient in physical units — see the result beside the
 original, and store it as a **new version**. The original is never changed: every enhancement is a separate file
 with the list of operations that made it recorded with it, and you can always go back to the image as received.
 Technical description: [swr-image.md](../modules/swr-image.md#enhancement) and
@@ -31,9 +32,54 @@ A **chain** is a list of operations applied in order, from the first. With no st
 | **Flip** | Mirrors the image | horizontal (left to right), vertical (top to bottom) or both |
 | **Levels** | Stretches the range between a black point and a white point to the full range | black point and white point, in % of the full scale; the black point must be below the white point |
 | **Gamma** | Brightens or darkens the mid-tones without moving black and white | gamma, 0.10 to 10.00 (1.00 changes nothing; above 1 brightens, below 1 darkens) |
+| **Lookup table** | Replaces every value by the entry of a curve, spread over the range of the image | a curve (identity, inverted, S curve, cold tops), an imported table or your own numbers |
+| **Colour map** | Makes a colour image from the grayscale one, by position in the range | a map (grayscale, thermal, viridis, magma, inferno, plasma), an imported map or your own colours |
+| **Gradient** | Makes a colour image from the **physical value** of every pixel (kelvin and other units), the way Goestools makes the *enhanced* images | a gradient of the catalog, an imported one or your own stops |
 
 Values that are positions (crop) or levels (levels) are **fractions of the image**, not pixels or counts, so the chain
 gives the same result on the reduced preview and on the full image, and at 8 or 10 bits.
+
+## Tables: curves, colour maps and gradients
+
+The **Lookup table**, **Colour map** and **Gradient** steps take a **table**. Choose one from the list: the built-in tables of the
+catalog, the tables you imported, or *Custom text* to write one. Next to a built-in table the screen shows what it is for, its unit
+and range, and **where it comes from**: source, author and license, with a link. Every table taken from another project is
+credited that way; the same credits are in `THIRD-PARTY-NOTICES.md`.
+
+The catalog has the Goestools gradients for channels 07, 08/09 and 13/14/15 (the colours of the `chNN_enhanced` images), the
+SSEC/CIRA-style channel 13 gradient of usradioguy.com, the SatDump tables for the longwave window, water vapour and the shortwave
+window (also in a **transparent** variant, whose warm side is see-through so the image can lie over another), the gradients
+of the Level 2+ products (sea and land surface temperature, CAPE, total precipitable water, rainfall rate, cloud top temperature and
+height), and the perceptually uniform maps viridis, magma, inferno and plasma.
+
+**A gradient needs the physical values of the pixels.** It colours a pixel by what it measures (237.9 K), not by its count, so it
+works on an image that has an image data function (the ABI channels and Level 2+ products received over HRIT) and says so when it
+does not. It is refused after a step that changes the counts (invert, levels, gamma, lookup table: the counts then no longer
+mean kelvin); crop, rotate and flip keep the values. A temperature gradient is also refused on an image whose values are not
+kelvin (for example the reflectance of channel 02). Between two stops the colour is interpolated; two stops a thousandth apart
+make a **hard step** (the Goestools gradients step at 238 K from a grey scale to a colour scale).
+
+**Import a table.** In the **Colour tables** panel (closed until you open it) choose the kind, give it a name and choose the file; the server reads and checks it
+(at most 64 KiB) and keeps it in its data folder. Accepted:
+
+- **Text**: for a gradient, lines `stop 237.999 #00ffff` (a value in the unit, then `#rrggbb` or `#rrggbbaa`), optionally
+  `unit K`, `interpolation rgb` or `hsv`, and `strip 163 330 #ffffff …` for colours spread evenly between two values; for a colour map,
+  `#rrggbb` colours; for a lookup table, numbers from 0 to 65 535. A `#` followed by a space starts a comment.
+- **Goestools gradient file**: the `[handler.gradient.ch13]` blocks of a `goesproc` configuration (one table per block, in kelvin
+  unless you say another unit).
+- **PNG strip**: an image one pixel wide or high, 2 to 512 pixels, 8-bit grayscale or 16-bit grayscale (a lookup table), RGB or
+  RGBA (a colour map; or a gradient when you give the value of its first and last pixel and its unit).
+
+A table that is over the limits, cannot be read or has a value out of range is refused with the reason, and nothing is stored.
+An imported table is used by copying it into the step, so a chain keeps working (and a saved version keeps its record) if the table
+is later deleted from the library.
+
+## Colour results
+
+A colour map or a gradient makes a **colour image**, and nothing can follow it in the chain. The preview shows it in colour.
+**A colour result cannot be stored as a version yet**: the gallery, the thumbnails and the viewer read grayscale images only, so the
+*Save as a new version* button is disabled with the reason while the chain makes a colour image. A lookup table keeps the image
+grayscale and can be saved like the other steps.
 
 ## Compare with the original
 
@@ -68,8 +114,8 @@ into editor** to start from it.
 - It is not an original: it is not a reception product, its record is its chain, and it is removed together with its
   original by the retention policies (deletion only happens there).
 - A version whose entry in the gallery was lost with the database is listed again by saving the same chain again.
-- Only one channel (grayscale) images are enhanced in this version; colour and composites come with the later tasks of
-  the enhancement phase.
+- Only one channel (grayscale) images are enhanced in this version; a colour result is a preview only (above), and channel
+  composites (RGB, false colour) come with the later tasks of the enhancement phase.
 
 ## Phone
 

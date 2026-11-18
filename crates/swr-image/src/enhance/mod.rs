@@ -16,7 +16,7 @@
 //! last preview is kept for [`KEEP`], so moving a slider costs one chain on a small image, not one
 //! decoding of the original.
 
-mod png;
+pub mod png;
 
 use std::collections::VecDeque;
 use std::fs::File;
@@ -27,7 +27,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Value, json};
 use swr_core::StopToken;
-use swr_image_proc::{Chain, ChainError, Image, Info, Registry};
+use swr_image_proc::{Chain, ChainError, Image, Info, Registry, ValueScale, to_milli};
 use swr_storage::Area;
 use swr_storage::derived::{self, DerivedError, NewDerived};
 use swr_storage::files::{self, FileReference, checksum_of};
@@ -36,7 +36,8 @@ use swr_storage::layout;
 use swr_storage::metadata::{self, MetadataField};
 
 use crate::IndexEvent;
-use crate::manager::Shared;
+use crate::calibration::Calibration;
+use crate::manager::{Shared, load_record};
 use crate::rendition::RenditionError;
 use crate::rendition::decode::decode_samples;
 use crate::thumbnails::{Kind, MAX_ORIGINAL_BYTES};
@@ -81,12 +82,16 @@ pub enum EnhanceError {
     NotStored(&'static str),
     /// The derived version does not belong to the product.
     NoSuchVersion,
+    /// The result of the chain is a colour image and a derived version is stored as grayscale
+    /// only: the renditions, the gallery and the viewer do not read colour images yet.
+    ColourNotStorable,
 }
 
 /// A picture of the result of a chain for the browser.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EnhancedPreview {
-    /// An 8-bit grayscale PNG of the display values.
+    /// A PNG of the display values: 8-bit grayscale, or 8-bit RGB or RGBA for the result of a
+    /// colour operation.
     pub png: Vec<u8>,
     /// Width of the picture in pixels.
     pub width: u32,
@@ -94,6 +99,8 @@ pub struct EnhancedPreview {
     pub height: u32,
     /// Significant bits of the image the picture shows (the transmitted depth).
     pub bits: u8,
+    /// Channels of the picture: 1 grayscale, 3 RGB, 4 RGBA.
+    pub channels: u8,
     /// Width of the full image the picture was made from.
     pub source_width: u32,
     /// Height of the full image the picture was made from.
@@ -337,11 +344,32 @@ fn load_file(path: &std::path::Path) -> Result<Image, EnhanceError> {
         .map_err(|_| EnhanceError::Unavailable("the original is over the size limits"))
 }
 
+/// The scale of the counts of `product` (task 244), from the image data function of its record:
+/// `None` when it has none, when the function cannot be used, or when its bit depth is not the one
+/// of the decoded image (the counts would not be the transmitted ones). An operation defined in
+/// physical units then says the image has no physical value, never invents one.
+fn scale_of(shared: &Shared, product: &IndexedProduct, bits: u8) -> Option<Arc<ValueScale>> {
+    let file = (shared.directories)(product.area).join(&product.path);
+    let (record, _) = load_record(&file);
+    let calibration = Calibration::from_record(record.as_ref()?).ok().flatten()?;
+    if calibration.bits() != bits {
+        return None;
+    }
+    let milli = calibration
+        .table()
+        .into_iter()
+        .map(|value| value.and_then(to_milli))
+        .collect();
+    Some(Arc::new(ValueScale::new(calibration.unit(), milli)))
+}
+
 fn load_original(shared: &Shared, product: &IndexedProduct) -> Result<Image, EnhanceError> {
     if product.entry.media != Media::Image {
         return Err(EnhanceError::NotAnImage);
     }
-    load_file(&(shared.directories)(product.area).join(&product.path))
+    let image = load_file(&(shared.directories)(product.area).join(&product.path))?;
+    let scale = scale_of(shared, product, image.bits());
+    Ok(image.with_scale(scale))
 }
 
 fn preview_of(source: &Source, chain: &Chain) -> Result<EnhancedPreview, EnhanceError> {
@@ -364,14 +392,18 @@ fn picture(
     full: (u32, u32),
     reduced: bool,
 ) -> Result<EnhancedPreview, EnhanceError> {
-    let png =
+    let png = if image.is_color() {
+        png::encode(image, None)
+    } else {
         crate::rendition::encode::png(&image.display_samples(), image.width(), image.height())
-            .map_err(|_| EnhanceError::NotStored("the picture could not be encoded"))?;
+            .map_err(|_| EnhanceError::NotStored("the picture could not be encoded"))?
+    };
     Ok(EnhancedPreview {
         png,
         width: image.width(),
         height: image.height(),
         bits: image.bits(),
+        channels: image.channels(),
         source_width: full.0,
         source_height: full.1,
         reduced,
@@ -460,6 +492,9 @@ impl crate::ImageIndex {
         if chain.is_empty() {
             return Err(EnhanceError::Chain(ChainError::Empty));
         }
+        if chain.makes_color() {
+            return Err(EnhanceError::ColourNotStorable);
+        }
         let (product, chain) = (product.clone(), chain.clone());
         let enhancer = &self.shared.enhancer;
         let result = enhancer.submit(SAVE_WAIT, move |shared, working| {
@@ -473,7 +508,7 @@ impl crate::ImageIndex {
                     enhancer.saved.fetch_add(1, Ordering::Relaxed);
                 }
             }
-            Err(EnhanceError::Busy | EnhanceError::Stopped) => {}
+            Err(EnhanceError::Busy | EnhanceError::Stopped | EnhanceError::ColourNotStorable) => {}
             Err(_) => {
                 enhancer.failed.fetch_add(1, Ordering::Relaxed);
             }

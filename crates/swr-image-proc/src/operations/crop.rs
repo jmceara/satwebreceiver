@@ -79,7 +79,7 @@ impl Operation for Crop {
         }
         let new_width = u32::try_from(x1 - x0).map_err(|_| OperationError::EmptyResult)?;
         let new_height = u32::try_from(y1 - y0).map_err(|_| OperationError::EmptyResult)?;
-        Ok(Image::from_parts(new_width, new_height, bits, out))
+        Ok(Image::from_parts(new_width, new_height, bits, out).with_scale_of(&image))
     }
 }
 

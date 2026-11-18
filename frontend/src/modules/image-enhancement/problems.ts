@@ -21,11 +21,16 @@ const KNOWN: Readonly<Record<string, TranslationKey>> = {
   'the margins of a side must leave part of the image': 'imageEnhancement.serverProblems.marginsLeaveImage',
 };
 
+/** Messages the server continues after a fixed opening; the opening identifies them. */
+const KNOWN_PREFIXES: readonly (readonly [string, TranslationKey])[] = [
+  ['This step needs the physical values of the pixels', 'imageEnhancement.serverProblems.needsPhysicalValues'],
+];
+
 /** The text of a problem the server named for a field of the chain. */
 export function useProblemText(): (problem: FieldProblem) => string {
   const { t } = useI18n();
   return (problem) => {
-    const key = KNOWN[problem.message];
+    const key = KNOWN[problem.message] ?? KNOWN_PREFIXES.find(([prefix]) => problem.message.startsWith(prefix))?.[1];
     return key === undefined ? problem.message : t(key);
   };
 }

@@ -111,6 +111,23 @@ its record could not be read completely; the product is still indexed with what 
 A rebuilt row does not know the plugin or the reception, and a product with no time of its own gets the time of its
 file: those differences from the original row are the only ones.
 
+## Table import
+
+Task 103, `src/table_import.rs`; the resources are in [swr-api.md](swr-api.md#endpoint-reference); the formats are in
+[swr-image-proc.md](swr-image-proc.md#tables-task-103). `table_import::import(&Request)` reads a file the operator chose into the
+canonical text of a lookup table, a colour map or a gradient (one table per block for a Goestools gradient file). The file is
+untrusted: at most `MAX_BYTES` (64 KiB), UTF-8 text in the text format of its kind, the `[handler.gradient.NAME]` blocks of a Goestools
+configuration (gradients only, the unit given by the request, `K` by default) or a **PNG strip**: one pixel wide or high, 2 to
+`MAX_STRIP` (512) pixels, non-interlaced, 8-bit grayscale (a lookup table, each octet spread to 0..65 535), 16-bit grayscale (a lookup
+table), RGB or RGBA (a colour map, or with the values of its first and last pixel a gradient whose stops are spread evenly between them;
+an RGBA strip keeps its alpha). The IHDR is read and the sizes checked **before** the data is inflated, and the inflation is bounded by the
+size the header implies. What comes out is re-read through the format of its kind and has to fit in the 8 KiB a step can carry, so every table
+that is imported can be used. `ImportError`: `TooLarge`, `Malformed(reason)`, `Unsupported(reason)`, `MissingRange`. The library (files under
+`<data>/image-tables/`) is the Web API's business ([swr-api.md](swr-api.md)); nothing here touches the disk. 7 unit tests: canonical form,
+Goestools blocks, grayscale strips in both directions and at 16 bits, colour strips as map and as gradient, alpha, every refusal
+(colour strip as a lookup table, grayscale as a gradient, not a PNG, a single pixel, 513 pixels, a truncated file, invalid UTF-8, an
+oversized text).
+
 ## Image content
 
 Task 090, `src/content.rs`. The viewer is given the image in a form a browser shows, decided from the index row alone
@@ -357,8 +374,19 @@ adds a `derived_created` entry (`version`, `kind`, `digest`, `operations`) to th
 finds it again and finishes the job. `describe_enhancement` rebuilds the chain of a version from its metadata; `enhancement_picture(reference, max_side)`
 makes the 8-bit PNG a browser shows of a stored version (the worker, no cache: the answer carries a validator).
 
+**Scale of the counts and colour results** (task 103). `enhance/mod.rs` reads the image data function of the record of the product
+(`calibration::Calibration`, task 244) when it loads an original and attaches it to the image as a `swr_image_proc::ValueScale` (the value of
+every count in thousandths of the unit), but only when the bit depth of the function is the one of the decoded image; with no function, an
+unreadable one or another depth the image has no scale and a gradient step is refused with the reason (never coloured from invented values).
+A chain that ends in a colour map or a gradient gives an 8-bit **RGB or RGBA** image: the preview encodes it as a colour PNG
+(`enhance/png.rs` writes colour types 2 and 6; `EnhancedPreview.channels` is 1, 3 or 4) and the API says so in `X-Image-Channels`.
+**A colour result cannot be stored as a version yet**: the renditions, the thumbnails, the tiles, the pixel readout, the gallery and the viewer
+read grayscale images only, so `enhance_save` answers `EnhanceError::ColourNotStorable` before any work is queued (the API answers
+`501 image.colour_version_not_supported`; it is not counted as a failed job). Storing colour versions needs colour renditions, which no
+task has delivered yet (recorded in the execution log of task 103).
+
 **Errors** (`EnhanceError`): `NotAnImage`, `Unavailable(reason)`, `Chain(ChainError)`, `Busy`, `TimedOut`, `Stopped`, `TooManyVersions`,
-`NotStored(reason)`, `NoSuchVersion`. `EnhanceStatus` (`enhance_status()`): previews made, versions stored, failures, refusals, jobs waiting.
+`NotStored(reason)`, `NoSuchVersion`, `ColourNotStorable`. `EnhanceStatus` (`enhance_status()`): previews made, versions stored, failures, refusals, jobs waiting.
 
 **Measured** (2026-11-18, Windows 11 x86_64, Intel Core i7-7700K, release build, the ignored test `measure_the_enhancement_of_a_real_image` with
 `SWR_ENHANCE_SAMPLE` set to the real GOES-19 full disk of channel 2 of 2026-11-14, 5424 x 5424, 8 bits, 14 927 327 octets of PNG; chain
@@ -573,7 +601,7 @@ satellites and media left out).
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes
 `image.invalid_filter`, `image.invalid_time`, `image.invalid_sort` (also the grouping), `image.invalid_page`, `image.unknown_parameter`,
 `image.repeated_parameter`, `image.malformed_query`), `image.invalid_identifier`, `image.product_not_found`, `image.not_in_listing`,
-`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, the physical-value codes (`image.pixel_out_of_range`, `image.pixel_unavailable`, and the field code `image.invalid_coordinate`), the export codes (`image.version_not_found`, `image.file_missing`, `image.file_unreadable`, `image.too_many_downloads`, `image.range_not_satisfiable`), the enhancement codes (`image.invalid_chain`, with the fields `chain`, `chain[<step>]`, `chain[<step>].id`, `chain[<step>].version` and `chain[<step>].parameters.<name>`; `image.enhancement_busy`, `image.enhancement_unavailable`, `image.enhancement_failed`, `image.too_many_versions`), and the state reasons above (`image.invalid_page` and `image.unknown_parameter` also answer the history page).
+`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, the physical-value codes (`image.pixel_out_of_range`, `image.pixel_unavailable`, and the field code `image.invalid_coordinate`), the export codes (`image.version_not_found`, `image.file_missing`, `image.file_unreadable`, `image.too_many_downloads`, `image.range_not_satisfiable`), the table codes of task 103 (`image.invalid_table`, `image.table_exists`, `image.table_not_found`, `image.too_many_tables`, `image.tables_unavailable`, and `image.colour_version_not_supported` of the save), the enhancement codes (`image.invalid_chain`, with the fields `chain`, `chain[<step>]`, `chain[<step>].id`, `chain[<step>].version` and `chain[<step>].parameters.<name>`; `image.enhancement_busy`, `image.enhancement_unavailable`, `image.enhancement_failed`, `image.too_many_versions`), and the state reasons above (`image.invalid_page` and `image.unknown_parameter` also answer the history page).
 
 ## Tests
 

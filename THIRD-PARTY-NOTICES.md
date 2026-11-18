@@ -14,6 +14,28 @@ The web interface (`frontend/`) bundles the following. Other npm packages are bu
 that are not distributed; the full list for binaries is produced by the packaging task
 ([docs/compliance/third-party.md](docs/compliance/third-party.md#open-items-for-the-project-owner)).
 
+### Colour tables of the image enhancement (task 103)
+
+The built-in gradients, colour maps and lookup tables of the image enhancement
+(`crates/swr-image-proc/src/catalog/`) are data taken from the sources below, each credited in its metadata and next to
+the preset in the interface. Details, licenses and status:
+[docs/compliance/third-party.md](docs/compliance/third-party.md#image-enhancement-tables-task-103).
+
+- **Goestools** (Pieter Noordhuis, BSD-2-Clause, <https://github.com/pietern/goestools>): the default `goesproc` gradients for
+  channels 07, 08/09 and 13/14/15, rough approximations of the McIDAS enhancements of NOAA/NESDIS/STAR, in the edition of
+  usradioguy.com (Carl Reinemann). Copyright 2017 Pieter Noordhuis. Redistribution and use in source and binary forms, with or
+  without modification, are permitted provided that the copyright notice, this list of conditions and the following
+  disclaimer are reproduced; the software is provided "as is" without warranty of any kind.
+- **usradioguy.com** (Carl Reinemann, <https://usradioguy.com/custom-color-lookup-table/>): the SSEC/CIRA-style channel 13
+  gradient. Used with credit by decision of the project owner; the source states no license.
+- **EMWIN-NON-CMIP-SCRIPTS-FOR-GOESTOOLS** (Carl Reinemann; scripts by Taylor Bates,
+  <https://github.com/creinemann/EMWIN-NON-CMIP-SCRIPTS-FOR-GOESTOOLS>): the Level 2+ gradients (SST, LST, DSI-CAPE, TPW,
+  RRQPE, ACHT, ACHA). Used with credit by decision of the project owner; the repository states no license.
+- **SatDump** (SatDump contributors, GPL-3.0, <https://github.com/SatDump/SatDump>): the colour tables for the longwave
+  window, water vapour and shortwave window of ABI (and their transparent variants) and the value ranges of its presets.
+- **matplotlib colour maps** (Nathaniel J. Smith, Stefan van der Walt, Eric Firing, CC0-1.0,
+  <https://github.com/matplotlib/matplotlib>): viridis, magma, inferno and plasma.
+
 ### JPEG encoder (`jpeg-encoder`)
 
 The image previews and zoom tiles are encoded with the `jpeg-encoder` crate, (MIT OR Apache-2.0) AND IJG. This software

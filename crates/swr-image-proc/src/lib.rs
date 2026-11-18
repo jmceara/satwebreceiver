@@ -17,12 +17,15 @@
 //! platform. Parameters that are positions are fractions of the image, not pixels, so a chain means
 //! the same on the reduced image of a preview and on the full image of the final version.
 
+pub mod catalog;
 mod chain;
+pub mod format;
 mod image;
 mod operation;
 pub mod operations;
 mod param;
 mod registry;
+mod scale;
 
 pub use chain::{Chain, ChainError, MAX_STEPS, Step};
 pub use image::{Image, ImageError, MAX_PIXELS};
@@ -31,6 +34,7 @@ pub use param::{
     ParamDescriptor, ParamError, ParamKind, ParamValue, Params, SCALE_PERCENT, SCALE_PERCENT_MAX,
 };
 pub use registry::Registry;
+pub use scale::{ValueScale, is_kelvin, to_milli};
 
 use swr_core::{ModuleDescriptor, StandardState};
 
