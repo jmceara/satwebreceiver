@@ -247,7 +247,7 @@ async fn the_operations_are_listed_with_the_descriptors_the_forms_are_built_from
         .iter()
         .map(|o| o["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["invert", "crop", "rotate", "flip", "levels"]);
+    assert_eq!(ids, ["invert", "crop", "rotate", "flip", "levels", "gamma"]);
     assert_eq!(
         (body["maxSteps"].as_u64(), body["minPreviewSide"].as_u64()),
         (Some(16), Some(64))

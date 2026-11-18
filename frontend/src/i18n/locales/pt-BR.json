@@ -2342,6 +2342,13 @@
           "blackPoint": "Ponto preto",
           "whitePoint": "Ponto branco"
         }
+      },
+      "gamma": {
+        "name": "Gama",
+        "description": "Clareia ou escurece os tons médios; acima de 1 clareia, abaixo de 1 escurece, e preto e branco permanecem.",
+        "parameters": {
+          "gamma": "Gama"
+        }
       }
     },
     "derivedProduct": {

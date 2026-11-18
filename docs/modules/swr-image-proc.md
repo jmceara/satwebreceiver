@@ -82,6 +82,7 @@ same for the same chain; the Image Manager names a derived version with a short 
 | `rotate` | `angle`: `90`, `180`, `270` (clockwise, default `90`) | Moves the pixels; nothing is interpolated |
 | `flip` | `axis`: `horizontal` (left to right), `vertical` (top to bottom), `both` | Mirrors the image |
 | `levels` | `blackPoint` 0 to 100 % (default 0), `whitePoint` 0 to 100 % (default 100) | Linear stretch: at or below the black point 0, at or above the white point `max`, between spread and rounded to the nearest. The points are fractions of the full scale, so the chain means the same at 8 and 10 bits and the work is done at the transmitted depth. The black point must be below the white point, also after rounding to counts at the depth of the image |
+| `gamma` | `gamma` 0.10 to 10.00 (an integer count of hundredths, default 1.00) | `out = max * (in / max)^(1 / gamma)` rounded to the nearest count: above 1 brightens the mid-tones, below 1 darkens them, 1 changes nothing, 0 and `max` are kept and the mapping is monotonic. A table of `max + 1` entries is built per call for the bit depth of the image (`operations/lut.rs`: `build_lut` and `apply_lut`, reused by the LUT task 103) |
 
 **Physical values.** An operation changes the counts, so the data function of the record (count to kelvin, task 244) no longer
 applies to a derived version; a derived version has no calibration and the viewer does not offer the value under the cursor
@@ -90,7 +91,7 @@ for it.
 ## Registry
 
 `Registry::standard()` lists the operations of the build in the order the interface shows them: `invert`, `crop`, `rotate`,
-`flip`, `levels`. `get(id)` and `infos()`. A later task adds an operation by adding it to the list in `registry.rs` and
+`flip`, `levels`, `gamma`. `get(id)` and `infos()`. A later task adds an operation by adding it to the list in `registry.rs` and
 writing its unit in `operations/`; the API, the forms of the interface and the stored chains need no change.
 
 ## Errors

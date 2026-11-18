@@ -3,9 +3,9 @@
 //! The registry of the operations a build knows. Later tasks add theirs to [`Registry::standard`].
 
 use crate::operation::{Info, Operation};
-use crate::operations::{Crop, Flip, Invert, Levels, Rotate};
+use crate::operations::{Crop, Flip, Gamma, Invert, Levels, Rotate};
 
-static OPERATIONS: &[&dyn Operation] = &[&Invert, &Crop, &Rotate, &Flip, &Levels];
+static OPERATIONS: &[&dyn Operation] = &[&Invert, &Crop, &Rotate, &Flip, &Levels, &Gamma];
 
 /// The operations of this build, in the order the interface lists them.
 #[derive(Clone, Copy, Debug)]
@@ -43,7 +43,7 @@ mod tests {
     fn the_first_operations_are_registered_once_each() {
         let registry = Registry::standard();
         let ids: Vec<&str> = registry.infos().iter().map(|i| i.id).collect();
-        assert_eq!(ids, ["invert", "crop", "rotate", "flip", "levels"]);
+        assert_eq!(ids, ["invert", "crop", "rotate", "flip", "levels", "gamma"]);
         assert!(registry.get("levels").is_some());
         assert!(registry.get("nope").is_none());
         for info in registry.infos() {

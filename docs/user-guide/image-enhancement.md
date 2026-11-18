@@ -1,6 +1,6 @@
 # Image Enhancement
 
-Enhance a stored image — invert it, crop it, turn or mirror it, stretch its levels — see the result beside the
+Enhance a stored image — invert it, crop it, turn or mirror it, stretch its levels, adjust its gamma — see the result beside the
 original, and store it as a **new version**. The original is never changed: every enhancement is a separate file
 with the list of operations that made it recorded with it, and you can always go back to the image as received.
 Technical description: [swr-image.md](../modules/swr-image.md#enhancement) and
@@ -30,6 +30,7 @@ A **chain** is a list of operations applied in order, from the first. With no st
 | **Rotate** | Turns the image clockwise | 90°, 180° or 270° |
 | **Flip** | Mirrors the image | horizontal (left to right), vertical (top to bottom) or both |
 | **Levels** | Stretches the range between a black point and a white point to the full range | black point and white point, in % of the full scale; the black point must be below the white point |
+| **Gamma** | Brightens or darkens the mid-tones without moving black and white | gamma, 0.10 to 10.00 (1.00 changes nothing; above 1 brightens, below 1 darkens) |
 
 Values that are positions (crop) or levels (levels) are **fractions of the image**, not pixels or counts, so the chain
 gives the same result on the reduced preview and on the full image, and at 8 or 10 bits.

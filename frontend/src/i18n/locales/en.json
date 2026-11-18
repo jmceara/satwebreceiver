@@ -2342,6 +2342,13 @@
           "blackPoint": "Black point",
           "whitePoint": "White point"
         }
+      },
+      "gamma": {
+        "name": "Gamma",
+        "description": "Brightens or darkens the mid-tones; above 1 brightens, below 1 darkens, and black and white stay.",
+        "parameters": {
+          "gamma": "Gamma"
+        }
       }
     },
     "derivedProduct": {
