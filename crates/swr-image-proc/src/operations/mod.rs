@@ -13,6 +13,7 @@ mod invert;
 mod levels;
 mod lut;
 mod rotate;
+mod stretch;
 
 pub use colormap::ColorMap;
 pub use crop::Crop;
@@ -23,6 +24,7 @@ pub use gradient::GradientMap;
 pub use invert::Invert;
 pub use levels::Levels;
 pub use rotate::Rotate;
+pub use stretch::Stretch;
 
 /// Rounds `value * numerator / 10 000` to the nearest integer (half up), in 128 bits so no image
 /// size overflows.

@@ -28,9 +28,10 @@
 //! holds more than one 16-bit source at a time; [`compose`] takes the three already decoded.
 
 use super::align::{compatible, resample};
-use super::recipe::Recipe;
+use super::recipe::{Merge, Recipe};
 use super::role::{ROLES, Role};
 use crate::chain::{Chain, ChainError};
+use crate::false_colour;
 use crate::image::{Image, ImageError};
 use crate::operation::OperationError;
 
@@ -76,6 +77,8 @@ pub enum ComposeError {
         /// The reason.
         error: OperationError,
     },
+    /// The recipe names a table or a curve this build and the library do not have.
+    UnknownTable,
     /// The composition was asked to stop.
     Cancelled,
     /// The result could not be made as an image.
@@ -98,6 +101,9 @@ impl std::fmt::Display for ComposeError {
                     Stage::Finish => "the finish chain".to_owned(),
                 };
                 write!(f, "step {step} of {which} failed: {error:?}")
+            }
+            Self::UnknownTable => {
+                f.write_str("the table or the curve of the recipe does not exist")
             }
             Self::Cancelled => f.write_str("the composition was cancelled"),
             Self::Image(error) => write!(f, "the result is not a valid image: {error:?}"),
@@ -189,8 +195,32 @@ pub fn compose_with(
     load: &mut dyn FnMut(Role) -> Result<Image, ComposeError>,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Image, ComposeError> {
+    compose_with_tables(
+        recipe,
+        load,
+        &|id| false_colour::entry(id).and_then(|e| e.table().ok()),
+        &|id| false_colour::curve(id).map(|(c, _)| c),
+        cancelled,
+    )
+}
+
+/// Like [`compose_with`], with the tables and curves a two-dimensional lookup recipe names found by
+/// `tables` and `curves` (the built-in ones and the imported ones). A recipe that merges as RGB never
+/// asks for them, and the `blue` source of a lookup is never loaded.
+///
+/// # Errors
+///
+/// [`ComposeError`]; [`ComposeError::UnknownTable`] when a table or a curve is not found.
+pub fn compose_with_tables(
+    recipe: &Recipe,
+    load: &mut dyn FnMut(Role) -> Result<Image, ComposeError>,
+    tables: &dyn Fn(&str) -> Option<false_colour::Table2d>,
+    curves: &dyn Fn(&str) -> Option<false_colour::Curve>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Image, ComposeError> {
+    let read = recipe.roles_read();
     let mut planes: Vec<Plane> = Vec::with_capacity(3);
-    for role in ROLES {
+    for &role in read {
         if cancelled() {
             return Err(ComposeError::Cancelled);
         }
@@ -206,13 +236,13 @@ pub fn compose_with(
         }
     }
     let (grid_w, grid_h) = (planes[best].width, planes[best].height);
-    for role in ROLES {
+    for &role in read {
         let plane = &planes[role.index()];
         if !compatible(plane.width, plane.height, grid_w, grid_h) {
             return Err(ComposeError::Shape { role });
         }
     }
-    for role in ROLES {
+    for &role in read {
         if cancelled() {
             return Err(ComposeError::Cancelled);
         }
@@ -222,6 +252,36 @@ pub fn compose_with(
             plane.width = grid_w;
             plane.height = grid_h;
         }
+    }
+
+    if let Merge::Lookup2d { table, curve } = recipe.merge() {
+        let table = tables(table).ok_or(ComposeError::UnknownTable)?;
+        let curve = match curve {
+            Some(id) => Some(curves(id).ok_or(ComposeError::UnknownTable)?),
+            None => None,
+        };
+        let columns = planes
+            .pop()
+            .ok_or(ComposeError::Missing { role: Role::Green })?;
+        let rows = planes
+            .pop()
+            .ok_or(ComposeError::Missing { role: Role::Red })?;
+        let (width, height) = (rows.width, rows.height);
+        let [r, g, b] = false_colour::lookup_planes(
+            rows.pixels,
+            columns.pixels,
+            width as usize,
+            curve.as_ref(),
+            &table,
+        );
+        planes = [r, g, b]
+            .into_iter()
+            .map(|pixels| Plane {
+                width,
+                height,
+                pixels,
+            })
+            .collect();
     }
 
     if !recipe.finish().is_empty() {
@@ -360,6 +420,74 @@ mod tests {
             .with(Role::Red, r)
             .with(Role::Green, g)
             .with(Role::Blue, b)
+    }
+
+    fn lookup(blue_channel: &str) -> Result<Recipe, crate::compose::RecipeError> {
+        Recipe::from_json(
+            &json!({"schema": 1, "name": "fc", "roles": {
+                "red": {"channel": "2"}, "green": {"channel": "13"},
+                "blue": {"channel": blue_channel}},
+                "merge": {"kind": "lookup2d", "table": "wxstar", "curve": "wxstar"}}),
+            &Registry::standard(),
+        )
+    }
+
+    #[test]
+    fn a_lookup_recipe_reads_two_sources_and_never_asks_for_the_blue_one() {
+        let recipe = lookup("13").unwrap();
+        let asked = std::cell::RefCell::new(Vec::new());
+        let out = compose_with(
+            &recipe,
+            &mut |role| {
+                asked.borrow_mut().push(role);
+                Ok(gray(2, 1, 8, &[0, 255]))
+            },
+            &never,
+        )
+        .unwrap();
+        assert_eq!(*asked.borrow(), [Role::Red, Role::Green]);
+        let table = crate::false_colour::entry("wxstar")
+            .unwrap()
+            .table()
+            .unwrap();
+        let (curve, _) = crate::false_colour::curve("wxstar").unwrap();
+        // Pixel 0: row 0 (curve 0) and column 0; pixel 1: both 255 are the white fill, made black.
+        assert_eq!(out.samples()[..3], table.at(curve.get(0), 0).map(u16::from));
+        assert_eq!(out.samples()[3..], table.at(0, 0).map(u16::from));
+        assert_eq!((out.channels(), out.bits()), (3, 8));
+    }
+
+    #[test]
+    fn a_lookup_recipe_needs_blue_to_repeat_green_and_a_known_table() {
+        assert_eq!(lookup("7").unwrap_err().code, "lookup_roles");
+        let mut recipe = lookup("13").unwrap().to_json();
+        recipe["merge"]["table"] = json!("nothing");
+        let recipe = Recipe::from_json(&recipe, &Registry::standard()).unwrap();
+        let e = compose_with(&recipe, &mut |_| Ok(gray(1, 1, 8, &[1])), &never);
+        assert_eq!(e.unwrap_err(), ComposeError::UnknownTable);
+    }
+
+    #[test]
+    fn a_lookup_recipe_is_written_back_and_has_its_own_canonical_text() {
+        let recipe = lookup("13").unwrap();
+        assert_eq!(
+            recipe.canonical(),
+            "lookup2d@1:wxstar:wxstar|red=2[]|green=13[]|finish[]"
+        );
+        let again = Recipe::from_json(&recipe.to_json(), &Registry::standard()).unwrap();
+        assert_eq!(again.canonical(), recipe.canonical());
+        assert_ne!(recipe.canonical(), plain().canonical());
+    }
+
+    #[test]
+    fn stretch_is_refused_after_the_merge_where_no_scale_exists() {
+        let e = Recipe::from_json(
+            &json!({"schema": 1, "name": "t", "roles": {
+                "red": {"channel": "1"}, "green": {"channel": "2"}, "blue": {"channel": "3"}},
+                "finish": [{"id": "stretch", "parameters": {"from": 0, "to": 1000}}]}),
+            &Registry::standard(),
+        );
+        assert_eq!(e.unwrap_err().code, "no_calibration");
     }
 
     #[test]

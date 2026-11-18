@@ -110,12 +110,33 @@ impl RoleSpec {
     }
 }
 
+/// How the planes of the roles become the colour image.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Merge {
+    /// The three planes are the red, green and blue channels.
+    Rgb,
+    /// A two-dimensional lookup (task 105): the `red` role is the row of a 256 x 256 table and the
+    /// `green` role its column, as the false colour of Goestools (`red` = channel 02, `green` = channel 13).
+    /// The `blue` role is not read (the schema has three roles): it must name the channel of `green`,
+    /// carry no chain, and the Image Manager does not decode it.
+    Lookup2d {
+        /// The table: a built-in identifier or an imported one.
+        table: String,
+        /// The remap curve of the rows (the `remap.ch02` of Goestools), when there is one.
+        curve: Option<String>,
+    },
+}
+
+/// Most characters in the identifier of a table or a curve.
+pub const MAX_TABLE_ID_CHARS: usize = 40;
+
 /// A checked composition recipe.
 #[derive(Clone, Debug)]
 pub struct Recipe {
     name: String,
     description: Option<String>,
     roles: [RoleSpec; 3],
+    merge: Merge,
     finish: Chain,
 }
 
@@ -132,7 +153,7 @@ impl Recipe {
         };
         reject_unknown(
             map,
-            &["schema", "name", "description", "roles", "finish"],
+            &["schema", "name", "description", "roles", "merge", "finish"],
             "",
         )?;
 
@@ -180,6 +201,11 @@ impl Recipe {
             ));
         };
 
+        let merge = match map.get("merge") {
+            None => Merge::Rgb,
+            Some(v) => read_merge(v, &roles)?,
+        };
+
         let finish = match map.get("finish") {
             None => Chain::default(),
             Some(v) => read_chain(v, "finish", registry, Use::Finish)?,
@@ -189,6 +215,7 @@ impl Recipe {
             name,
             description,
             roles,
+            merge,
             finish,
         })
     }
@@ -221,6 +248,21 @@ impl Recipe {
     #[must_use]
     pub fn chain(&self, role: Role) -> &Chain {
         self.role(role).chain()
+    }
+
+    /// How the planes become the colour image.
+    #[must_use]
+    pub fn merge(&self) -> &Merge {
+        &self.merge
+    }
+
+    /// The roles whose source is read: all three, or red and green for a two-dimensional lookup.
+    #[must_use]
+    pub fn roles_read(&self) -> &'static [Role] {
+        match self.merge {
+            Merge::Rgb => &ROLES,
+            Merge::Lookup2d { .. } => &ROLES[..2],
+        }
     }
 
     /// The chain applied to the three colour channels after the merge (may be empty).
@@ -260,6 +302,12 @@ impl Recipe {
             out.insert("description".to_owned(), json!(description));
         }
         out.insert("roles".to_owned(), Value::Object(roles));
+        if let Merge::Lookup2d { table, curve } = &self.merge {
+            out.insert(
+                "merge".to_owned(),
+                json!({"kind": "lookup2d", "table": table, "curve": curve}),
+            );
+        }
         out.insert("finish".to_owned(), self.finish.to_json());
         Value::Object(out)
     }
@@ -271,8 +319,14 @@ impl Recipe {
     /// pixel, so a renamed recipe makes the same picture and the same file.
     #[must_use]
     pub fn canonical(&self) -> String {
-        let mut parts = vec![format!("rgb@{SCHEMA}")];
-        for role in ROLES {
+        let mut parts = vec![match &self.merge {
+            Merge::Rgb => format!("rgb@{SCHEMA}"),
+            Merge::Lookup2d { table, curve } => format!(
+                "lookup2d@{SCHEMA}:{table}:{}",
+                curve.as_deref().unwrap_or("-")
+            ),
+        }];
+        for &role in self.roles_read() {
             let spec = self.role(role);
             parts.push(format!(
                 "{}={}[{}]",
@@ -284,6 +338,55 @@ impl Recipe {
         parts.push(format!("finish[{}]", self.finish.canonical()));
         parts.join("|")
     }
+}
+
+fn read_table_id(value: Option<&Value>, field: &str) -> Result<Option<String>, RecipeError> {
+    let Some(value) = value.filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    value
+        .as_str()
+        .filter(|s| {
+            (1..=MAX_TABLE_ID_CHARS).contains(&s.len())
+                && s.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+        })
+        .map(|s| Some(s.to_owned()))
+        .ok_or_else(|| {
+            RecipeError::new(
+                field,
+                "table",
+                format!(
+                    "an identifier is 1 to {MAX_TABLE_ID_CHARS} characters of a-z, 0-9, `-` and `_`"
+                ),
+            )
+        })
+}
+
+fn read_merge(value: &Value, roles: &[RoleSpec; 3]) -> Result<Merge, RecipeError> {
+    let Value::Object(map) = value else {
+        return Err(RecipeError::new("merge", "shape", "merge is an object"));
+    };
+    reject_unknown(map, &["kind", "table", "curve"], "merge")?;
+    if map.get("kind").and_then(Value::as_str) != Some("lookup2d") {
+        return Err(RecipeError::new(
+            "merge.kind",
+            "merge",
+            "the only merge kind is `lookup2d` (leave `merge` out for an RGB composition)",
+        ));
+    }
+    let table = read_table_id(map.get("table"), "merge.table")?
+        .ok_or_else(|| RecipeError::new("merge.table", "missing", "the table is required"))?;
+    let curve = read_table_id(map.get("curve"), "merge.curve")?;
+    let (green, blue) = (&roles[Role::Green.index()], &roles[Role::Blue.index()]);
+    if blue.channel != green.channel || !blue.chain.is_empty() {
+        return Err(RecipeError::new(
+            "roles.blue",
+            "lookup_roles",
+            "a lookup uses two sources: `blue` is not read and must name the channel of `green` with no chain",
+        ));
+    }
+    Ok(Merge::Lookup2d { table, curve })
 }
 
 fn reject_unknown(
@@ -411,7 +514,7 @@ pub(crate) fn kind_of(id: &str, registry: &Registry) -> Kind {
         return Kind::Colour;
     }
     match id {
-        "invert" | "levels" | "gamma" | "lut" => Kind::Pointwise,
+        "invert" | "levels" | "gamma" | "stretch" | "lut" => Kind::Pointwise,
         "crop" | "rotate" | "flip" => Kind::Geometric,
         _ => Kind::Unclassified,
     }
@@ -465,6 +568,13 @@ fn read_chain(
                     format!(
                         "`{id}` on one channel would move it against the others: put it in `finish`"
                     ),
+                ));
+            }
+            Kind::Pointwise if id == "stretch" && usage == Use::Finish => {
+                return Err(RecipeError::new(
+                    path,
+                    "no_calibration",
+                    "`stretch` needs the scale of a source: use it in the chain of a role, not in `finish`",
                 ));
             }
             Kind::Unclassified if registry.get(id).is_some() => {

@@ -2392,6 +2392,14 @@
           "gamma": "Gama"
         }
       },
+      "stretch": {
+        "name": "Ajuste em unidades físicas",
+        "description": "Estica os valores entre dois valores físicos (por exemplo kelvin), lidos da função de dados da imagem: `de` vira preto e `até` vira branco; `de` acima de `até` inverte. Precisa da escala da imagem.",
+        "parameters": {
+          "from": "De (valor que vira 0)",
+          "to": "Até (valor que vira o máximo)"
+        }
+      },
       "lut": {
         "name": "Tabela de consulta",
         "description": "Troca cada valor pela entrada de uma tabela unidimensional, distribuída sobre a faixa de entrada. Entra cinza, sai cinza.",
@@ -2560,7 +2568,8 @@
         "reasonName": "Dê um nome à receita para guardá-la.",
         "reasonId": "O nome precisa de ao menos uma letra ou dígito para formar um identificador.",
         "reasonExample": "O identificador {id} pertence a um exemplo embutido. Escolha outro nome.",
-        "reasonFull": "A biblioteca já tem o máximo de receitas que pode ter ({max}). Apague uma antes."
+        "reasonFull": "A biblioteca já tem o máximo de receitas que pode ter ({max}). Apague uma antes.",
+        "credit": "Crédito: {credit}"
       },
       "examples": {
         "ir-plain-7-13-15": {
@@ -2574,6 +2583,30 @@
         "visible-infrared-2-13": {
           "title": "Visível e infravermelho, estilo convecção",
           "note": "Exemplo, não é um produto calibrado. O canal visível 2 (clareado, gama 1,70) como vermelho e verde e o canal de onda longa 13 como azul, vagamente inspirado na predefinição Day Cloud Convection do SatDump. Usa contagens transmitidas, não refletutância e temperatura, e só faz sentido de dia: o canal visível é escuro à noite. O canal 13 é uma contagem invertida (255 é o mais frio). Não é produto de nenhum serviço meteorológico."
+        },
+        "false-colour-fc": {
+          "title": "Cor falsa (FC)",
+          "note": "Exemplo, não é um produto calibrado. Realce visual: o produto fc do Goestools. O canal 02 (pela curva de contraste da wx-star) escolhe a linha e o canal 13 a coluna da tabela 256 x 256 da wx-star. Precisa dos canais 2 e 13 de uma mesma varredura."
+        },
+        "false-colour-fc-sat20": {
+          "title": "Cor falsa (FC), saturação de 20 %",
+          "note": "Exemplo, não é um produto calibrado. Realce visual: a tabela da wx-star com 20 % de saturação, com a mesma curva do canal 02. Precisa dos canais 2 e 13 de uma mesma varredura."
+        },
+        "false-colour-usradioguy": {
+          "title": "Cor falsa, tabela do usradioguy.com",
+          "note": "Exemplo, não é um produto calibrado. Realce visual: a tabela personalizada do usradioguy.com (v2.8) com a curva melhorada do canal 02; realça a terra sem apagar as nuvens, e cenas de inverno podem ficar azuladas. Precisa dos canais 2 e 13 de uma mesma varredura."
+        },
+        "split-window-difference": {
+          "title": "Diferença de janela dividida",
+          "note": "Exemplo, não é um produto calibrado. Realce visual: a diferença entre as janelas de onda longa 13 e 15, de -10 K a +10 K, pela faixa de cores do SatDump. É calculada com as contagens na escala nominal do canal 13, não com temperaturas calibradas. Precisa dos canais 13 e 15 de uma mesma varredura."
+        },
+        "day-cloud-convection": {
+          "title": "Convecção de nuvens de dia",
+          "note": "Exemplo, não é um produto calibrado. Realce visual segundo a predefinição Day Cloud Convection do SatDump: canal 02 com gama 1,70 como vermelho e verde, canal 13 de 323 K (escuro) a 203 K (claro) como azul, com o ajuste feito em kelvin pela função de dados da imagem. Só faz sentido de dia. Precisa dos canais 2 e 13 de uma mesma varredura."
+        },
+        "day-rocket-plume": {
+          "title": "Pluma de foguete de dia",
+          "note": "Exemplo, não é um produto calibrado. Realce visual segundo a predefinição Day Rocket Plume do SatDump: canal 07 de 273 K a 338 K como vermelho, canal 08 de 233 K a 253 K como verde e canal 02 como azul, com os ajustes feitos em kelvin pela função de dados da imagem. Precisa dos canais 2, 7 e 8 de uma mesma varredura."
         }
       },
       "roles": {

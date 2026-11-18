@@ -175,6 +175,13 @@ fn composition_failure(error: CompositionError, id: &str) -> ApiFailure {
     }
 }
 
+/// Tells the Image Manager where the imported two-dimensional tables are, so a recipe finds them.
+fn tables_of(context: &ApiContext, index: &swr_image::ImageIndex) {
+    if let Some(storage) = context.storage() {
+        index.set_table_directory(storage.data_dir.join(swr_image::table2d::FOLDER));
+    }
+}
+
 fn library(context: &ApiContext) -> Result<RecipeLibrary, ApiFailure> {
     context
         .storage()
@@ -663,6 +670,7 @@ pub(crate) async fn preview(
     let recipe = recipe_of(&body.recipe)?;
     let sources = sources_of(&context, &body.sources).await?;
     let index = services(&context)?.index.clone();
+    tables_of(&context, &index);
     let id = body.sources.red.clone();
     let picture =
         tokio::task::spawn_blocking(move || index.compose_preview(&sources, &recipe, side))
@@ -720,6 +728,7 @@ pub(crate) async fn save(
     let recipe = recipe_of(&body.recipe)?;
     let sources = sources_of(&context, &body.sources).await?;
     let index = services(&context)?.index.clone();
+    tables_of(&context, &index);
     let id = body.sources.red.clone();
     let (saved, version) = tokio::task::spawn_blocking(move || {
         let saved = index.compose_save(&sources, &recipe)?;

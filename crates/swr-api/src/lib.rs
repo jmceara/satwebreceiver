@@ -18,6 +18,7 @@ mod enhance;
 mod error;
 mod export;
 mod image_tables;
+mod image_tables2d;
 mod json;
 mod limits;
 mod middleware;

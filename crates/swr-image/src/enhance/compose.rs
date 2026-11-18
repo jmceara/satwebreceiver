@@ -13,7 +13,7 @@
 //!   decoded once and reduced to the preview side **before** its pre-chain, so the chain runs on a
 //!   small image; the reduced sources of the last preview are kept for [`KEEP`] (three images of at
 //!   most 2 048 pixels), so changing a step costs one composition of small images and not three
-//!   decodings. Scale and calibration play no part.
+//!   decodings. The scale of the counts (task 244) travels with each source, for the `stretch` operation.
 //! * **Save.** The full-size composition ([`compose_with`]: one source decoded at a time, its 16-bit
 //!   cells dropped as soon as the role is converted to 8 bits) is written through
 //!   [`swr_storage::derived`] like any derived version: name = stem of the **red** file +
@@ -37,9 +37,12 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 use swr_image_proc::compose::{
     ComposeError, Mismatch, MismatchReason, ROLES, Recipe, RecipeError, Role,
-    SCAN_TOLERANCE_SECONDS, SourceFacts, Stage, compose_with, match_recipe, same_channel,
+    SCAN_TOLERANCE_SECONDS, SourceFacts, Stage, compose_with_tables, match_recipe, same_channel,
 };
+use swr_image_proc::false_colour;
 use swr_image_proc::{Image, OperationError, Registry};
+
+use crate::table2d::Library;
 use swr_storage::Area;
 use swr_storage::db::DbError;
 use swr_storage::derived::{self, DerivedError, NewDerived};
@@ -50,7 +53,8 @@ use swr_storage::metadata::{self, MetadataField};
 
 use super::{
     EnhanceError, EnhancedPreview, KEEP, KIND, MAKER, PREVIEW_SIDES, PREVIEW_WAIT, SAVE_WAIT,
-    SavedEnhancement, Working, image_of, index_version, load_file, picture, png, read_bytes,
+    SavedEnhancement, Working, image_of, index_version, load_file, lock, picture, png, read_bytes,
+    scale_of,
 };
 use crate::manager::Shared;
 
@@ -190,23 +194,40 @@ fn from_compose(error: ComposeError) -> CompositionError {
         ComposeError::Image(_) => {
             EnhanceError::NotStored("the composition could not be made as an image").into()
         }
+        ComposeError::UnknownTable => CompositionError::Step {
+            field: "merge.table".to_owned(),
+            message: "The table or the curve of the recipe does not exist.".to_owned(),
+        },
     }
 }
 
 /// Runs the engine, asking `load` for each source. An error of `load` is returned as it is.
 fn run(
+    shared: &Shared,
     recipe: &Recipe,
     cancelled: &dyn Fn() -> bool,
     load: &mut dyn FnMut(Role) -> Result<Image, CompositionError>,
 ) -> Result<Image, CompositionError> {
     let mut failure: Option<CompositionError> = None;
-    let made = compose_with(
+    let library = lock(&shared.enhancer.tables).clone().map(Library::new);
+    let made = compose_with_tables(
         recipe,
         &mut |role| {
             load(role).map_err(|error| {
                 failure = Some(error);
                 ComposeError::Source { role }
             })
+        },
+        // The built-in tables first, then the imported ones.
+        &|id| {
+            false_colour::entry(id)
+                .and_then(|e| e.table().ok())
+                .or_else(|| library.as_ref().and_then(|l| l.table(id)))
+        },
+        &|id| {
+            false_colour::curve(id)
+                .map(|(c, _)| c)
+                .or_else(|| library.as_ref().and_then(|l| l.curve(id)))
         },
         cancelled,
     );
@@ -270,6 +291,8 @@ impl Planes {
         let path = (shared.directories)(product.area).join(&product.path);
         let (image, full) = {
             let original = load_file(&path, false)?;
+            let bits = original.bits();
+            let original = original.with_scale(scale_of(shared, product, bits));
             (
                 original.reduced(side),
                 (original.width(), original.height()),
@@ -318,7 +341,7 @@ fn preview(
     let mut full: [Option<(u32, u32)>; 3] = [None; 3];
     let mut reduced = false;
     let cancelled = || shared.enhancer.stopped.load(Ordering::Acquire);
-    let image = run(recipe, &cancelled, &mut |role| {
+    let image = run(shared, recipe, &cancelled, &mut |role| {
         let (plane, whole) = planes.reduced(shared, sources.get(role), side)?;
         reduced |= (plane.width(), plane.height()) != whole;
         full[role.index()] = Some(whole);
@@ -438,7 +461,7 @@ fn save(
 
     let mut sizes: [Option<(u32, u32)>; 3] = [None; 3];
     let cancelled = || shared.enhancer.stopped.load(Ordering::Acquire);
-    let result = run(recipe, &cancelled, &mut |role| {
+    let result = run(shared, recipe, &cancelled, &mut |role| {
         let product = sources.get(role);
         let path = (shared.directories)(product.area).join(&product.path);
         let bytes = read_bytes(&path)?;
@@ -447,6 +470,8 @@ fn save(
             return Err(CompositionError::Changed(role));
         }
         let image = image_of(bytes, false)?;
+        let scale = scale_of(shared, product, image.bits());
+        let image = image.with_scale(scale);
         sizes[role.index()] = Some((image.width(), image.height()));
         Ok(image)
     })?;
@@ -916,6 +941,12 @@ impl crate::ImageIndex {
             Err(_) => enhancer.failed.fetch_add(1, Ordering::Relaxed),
         };
         flat
+    }
+
+    /// Says where the imported two-dimensional tables are kept (`<data>/image-tables-2d`), so a recipe
+    /// that names one of them finds it. Cheap and idempotent: the API calls it before a composition.
+    pub fn set_table_directory(&self, directory: std::path::PathBuf) {
+        *lock(&self.shared.enhancer.tables) = Some(directory);
     }
 
     /// Composes `sources` by `recipe` at full resolution and stores the result as a derived version

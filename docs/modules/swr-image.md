@@ -496,6 +496,21 @@ reductions) and 0.05 s with the sources kept; `compose_save` takes **1.12 s** an
 figure. The synthetic images are smooth and their PNGs only 335 KB: the decoding is faster than a real full disk of about 15 MB of PNG each (one real channel is decoded in about 0.3 s, see above), so a real
 composition is expected to take about 1 to 3 s longer; **not measured with real channels**, nor on Linux, a Raspberry Pi 3, 4 or 5 or an SD card.
 
+### Two-dimensional tables (task 105)
+
+`table2d` (`swr_image::table2d`): the import and the library of the two-dimensional false colour tables. A **table** is a PNG of
+256 x 256 pixels, 8-bit RGB or RGBA (alpha dropped as Goestools drops it), not larger than 512 KiB; a **curve** (the `remap.ch02`)
+is a PNG of 256 x 1 (or 1 x 256), 8-bit grayscale (`parse_table`, `parse_curve`; refusals `Unreadable`, `TooLarge`, `WrongSize`,
+`WrongFormat`). The library keeps the **decoded octets** (`<id>.rgb`, `<id>.curve`, `<id>.title`) in `<data>/image-tables-2d/`,
+written to a temporary name and renamed, at most 16 tables, an identifier of lower case letters, digits and single dashes, the
+built-in identifiers (`wxstar`, `wxstar-sat20`, `usradioguy`, `split-window`) never taken, replacing only when asked, a file of
+the wrong size neither listed nor read. `ImageIndex::set_table_directory` tells the worker where the library is (the API calls it
+before every composition); a composition looks a recipe's `merge.table` and `merge.curve` up in the built-in tables first, then
+in the library, and a name nobody has is the `Step` refusal at `merge.table`. The full-size and the reduced source of every role now
+carry the **scale of the counts** (task 244), which the `stretch` operation reads. A lookup recipe reads only its red and green
+sources (the blue source of a lookup repeats green and is never decoded); the version records the three parents as before, green
+and blue being the same product.
+
 ## Thumbnails
 
 Task 089. `thumbnail::make(png, size)` decodes a non-interlaced grayscale PNG (1, 2, 4, 8 or 16 bits, with or without alpha) or, since task 251, an 8-bit

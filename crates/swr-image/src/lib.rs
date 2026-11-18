@@ -24,6 +24,7 @@ pub mod recipe_library;
 pub mod reindex;
 pub mod rendition;
 pub mod series;
+pub mod table2d;
 pub mod table_import;
 pub mod thumbnail;
 mod thumbnails;

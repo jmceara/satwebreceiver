@@ -159,6 +159,33 @@ its **RGB colour**, its recipe, **Open in viewer** and **Load recipe into editor
 not offered for it. In the Image Viewer a composition shows a notice that links **all three** sources, and *Enhance* stays unavailable: like
 every colour version it is a **picture to look at, not a calibrated measurement**.
 
+## False colour (task 105)
+
+False colour pictures are **visual enhancements, not calibrated measurements**: they make clouds, land and water easier to tell
+apart, and the colours are not temperatures or reflectances. Every one of them is listed under **Examples** in the *RGB
+composition* mode and is labelled so, with the credit of its tables.
+
+1. Open a channel 02 or 13 image of the scan, choose **RGB composition** and pick a recipe:
+   * **False colour (FC)** is the Goestools `fc` product: channel 02 (through the wx-star contrast curve) picks the row and channel 13
+     the column of the wx-star colour table. *False colour (FC), 20 % saturation* is the same at 20 % saturation, and *False
+     colour, usradioguy.com table* uses the table (version 2.8) and curve of usradioguy.com, which brings out land and may turn winter
+     scenes bluish. They need channels **2 and 13 of one scan**.
+   * **Split window difference** colours the difference between channels 13 and 15 (channels 13 and 15), from -10 K to +10 K.
+   * **Day cloud convection** and **Day rocket plume** colour channel 02, 13 or 07 and 08 in kelvin, read from the image data
+     function; they are meaningful by day.
+   * The plain **7-13-15** and **789** recipes are three-channel RGB.
+2. The sources are found for you among the originals of the same scan (same satellite, region and a scan time within 60 s); a mismatch
+   or an incomplete image is refused and says which role is at fault. Channels of different sizes (channel 02 is larger than
+   channel 13) are brought to the larger grid.
+3. Preview, then **Save a version**: the result is a colour version, listed in the Image Gallery, and every parent is recorded.
+4. **At night** channel 02 is dark, so the picture is the infrared grey scale of channel 13 (and the cold cloud colours); that is how
+   Goestools behaves too.
+
+Other 2-D tables (a 256 x 256 PNG with an optional 256 x 1 channel 02 curve) are imported through `POST /api/v1/image-tables-2d`
+([swr-api.md](../modules/swr-api.md)) and then named in a recipe as `"merge": {"kind": "lookup2d", "table": "<id>"}`; a screen to
+import them is not part of this task. **Night-time microphysics** is not offered (it needs the difference of channels in every
+color).
+
 ## Compare with the original
 
 Choose what to show: **Enhanced**, **Original** or **Side by side**. **Reset to original** empties the chain. The

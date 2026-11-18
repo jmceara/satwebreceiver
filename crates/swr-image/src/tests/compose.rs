@@ -1266,3 +1266,88 @@ fn measure_a_full_disk_composition() {
     std::thread::sleep(Duration::from_secs(5));
     station.stop();
 }
+
+#[test]
+fn a_false_colour_recipe_looks_up_two_channels_and_never_decodes_the_blue_source() {
+    let station = station();
+    let products = index_all(&station, &[Spec::new("2", 0), Spec::new("13", 1)]);
+    let recipe = parse(&json!({"schema": 1, "name": "FC", "roles": {
+        "red": {"channel": "2"}, "green": {"channel": "13"}, "blue": {"channel": "13"}},
+        "merge": {"kind": "lookup2d", "table": "wxstar", "curve": "wxstar"}}));
+    let sources = Sources {
+        red: products[0].clone(),
+        green: products[1].clone(),
+        blue: products[1].clone(),
+    };
+
+    let saved = station.index.compose_save(&sources, &recipe).unwrap();
+    assert_eq!((saved.version.width, saved.version.height, saved.version.channels), (40, 30, 3));
+
+    let file = station.dir.path().join("derived").join(&saved.version.reference.path);
+    let stored = decode_samples_any(std::fs::read(file).unwrap()).unwrap();
+    let rows = decode_samples(original_bytes(&station, &products[0])).unwrap();
+    let columns = decode_samples(original_bytes(&station, &products[1])).unwrap();
+    let table = swr_image_proc::false_colour::entry("wxstar").unwrap().table().unwrap();
+    let (curve, _) = swr_image_proc::false_colour::curve("wxstar").unwrap();
+    let expected = swr_image_proc::false_colour::lookup(
+        &Image::new(rows.width, rows.height, rows.bits, rows.samples).unwrap(),
+        &Image::new(columns.width, columns.height, columns.bits, columns.samples).unwrap(),
+        Some(&curve),
+        &table,
+        &|| false,
+    )
+    .unwrap();
+    assert_eq!(stored.samples, expected.samples());
+    // A pixel by hand: the row is the curve of channel 02, the column channel 13.
+    let (x, y) = (5, 3);
+    let [r, g, b] = table.at(curve.get(u8::try_from(plane(0, x, y)).unwrap()), u8::try_from(plane(1, x, y)).unwrap());
+    let at = (y * 40 + x) * 3;
+    let got: Vec<u32> = stored.samples[at..at + 3].iter().map(|&v| u32::from(v)).collect();
+    assert_eq!(got, [u32::from(r), u32::from(g), u32::from(b)]);
+}
+
+#[test]
+fn a_recipe_finds_an_imported_table_and_one_that_is_missing_names_the_member() {
+    use swr_image_proc::false_colour::Table2d;
+    let station = station();
+    let products = index_all(&station, &[Spec::new("2", 0), Spec::new("13", 1)]);
+    let sources = Sources {
+        red: products[0].clone(),
+        green: products[1].clone(),
+        blue: products[1].clone(),
+    };
+    let recipe = parse(&json!({"schema": 1, "name": "Mine", "roles": {
+        "red": {"channel": "2"}, "green": {"channel": "13"}, "blue": {"channel": "13"}},
+        "merge": {"kind": "lookup2d", "table": "mine"}}));
+
+    // Not imported yet: refused with the member at fault, nothing stored.
+    let missing = station.index.compose_save(&sources, &recipe).unwrap_err();
+    assert!(matches!(&missing, CompositionError::Step { field, .. } if field == "merge.table"), "{missing:?}");
+
+    // A table whose colour is its row, its column and 9.
+    let mut rgb = Vec::new();
+    for r in 0..=255_u8 {
+        for c in 0..=255_u8 {
+            rgb.extend([r, c, 9]);
+        }
+    }
+    let folder = station.dir.path().join("tables2d");
+    crate::table2d::Library::new(folder.clone())
+        .save("mine", "Mine", &Table2d::from_rgb(&rgb).unwrap(), None, false)
+        .unwrap();
+    station.index.set_table_directory(folder);
+    let saved = station.index.compose_save(&sources, &recipe).unwrap();
+    let file = station.dir.path().join("derived").join(&saved.version.reference.path);
+    let stored = decode_samples_any(std::fs::read(file).unwrap()).unwrap();
+    let (x, y) = (7, 2);
+    let at = (y * 40 + x) * 3;
+    // Fill sides aside, the row is channel 02's value, the column channel 13's.
+    assert_eq!(
+        stored.samples[at..at + 3],
+        [
+            u16::try_from(plane(0, x, y)).unwrap(),
+            u16::try_from(plane(1, x, y)).unwrap(),
+            9
+        ]
+    );
+}

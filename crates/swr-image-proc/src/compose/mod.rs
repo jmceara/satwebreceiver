@@ -19,14 +19,14 @@ mod recipe;
 mod role;
 
 pub(crate) use align::{compatible, resample};
-pub use engine::{ComposeError, Inputs, Stage, compose, compose_with};
+pub use engine::{ComposeError, Inputs, Stage, compose, compose_with, compose_with_tables};
 pub use examples::{EXAMPLE_NOTICE, Example, examples};
 pub use matching::{
     Mismatch, MismatchReason, SCAN_TOLERANCE_SECONDS, SourceFacts, match_recipe, match_sources,
     same_channel,
 };
 pub use recipe::{
-    MAX_CHANNEL_CHARS, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, ROOT, Recipe, RecipeError, RoleSpec,
-    SCHEMA,
+    MAX_CHANNEL_CHARS, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, MAX_TABLE_ID_CHARS, Merge, ROOT,
+    Recipe, RecipeError, RoleSpec, SCHEMA,
 };
 pub use role::{ROLES, Role};

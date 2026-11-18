@@ -39,6 +39,11 @@ def main(source: Path, out: Path) -> None:
         assert alpha is None or alpha.getextrema() == (255, 255), file
         (out / f"table_{name}.rgb").write_bytes(image.convert("RGB").tobytes())
         print(name, hashlib.sha256((source / file).read_bytes()).hexdigest())
+    strip = Image.open(source / "abi_split_difference.png").convert("RGB")  # SatDump resources/lut/cal, GPL-3.0
+    (out / "strip_split_difference.rgb").write_bytes(
+        bytes(v for x in range(256) for v in strip.getpixel((x, 0)))
+    )
+    print("split", hashlib.sha256((source / "abi_split_difference.png").read_bytes()).hexdigest())
     for name, file in CURVES.items():
         image = Image.open(source / file)
         assert image.size == (256, 1) and image.mode == "L", file

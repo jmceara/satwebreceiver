@@ -2392,6 +2392,14 @@
           "gamma": "Gamma"
         }
       },
+      "stretch": {
+        "name": "Stretch in physical units",
+        "description": "Stretches the values between two physical values (for example kelvin), read from the image data function: `from` becomes black and `to` becomes white; `from` above `to` inverts. Needs the scale of the image.",
+        "parameters": {
+          "from": "From (value that becomes 0)",
+          "to": "To (value that becomes the maximum)"
+        }
+      },
       "lut": {
         "name": "Lookup table",
         "description": "Replaces every value with the entry of a one-dimensional table, spread over the input range. Gray in, gray out.",
@@ -2560,7 +2568,8 @@
         "reasonName": "Give the recipe a name to save it.",
         "reasonId": "The name needs at least one letter or digit to make an identifier.",
         "reasonExample": "The identifier {id} belongs to a built-in example. Choose another name.",
-        "reasonFull": "The library already holds the most recipes it can ({max}). Delete one first."
+        "reasonFull": "The library already holds the most recipes it can ({max}). Delete one first.",
+        "credit": "Credit: {credit}"
       },
       "examples": {
         "ir-plain-7-13-15": {
@@ -2574,6 +2583,30 @@
         "visible-infrared-2-13": {
           "title": "Visible and infrared, convection style",
           "note": "Example, not a calibrated product. The visible channel 2 (brightened, gamma 1.70) as red and green and the longwave channel 13 as blue, loosely inspired by the Day Cloud Convection preset of SatDump. It uses transmitted counts, not reflectance and temperature, and it is only meaningful by day: the visible channel is dark at night. Channel 13 is an inverted count (255 is the coldest). It is not the product of any weather service."
+        },
+        "false-colour-fc": {
+          "title": "False colour (FC)",
+          "note": "Example, not a calibrated product. Visual enhancement: the Goestools fc product. Channel 02 (through the wx-star contrast curve) picks the row and channel 13 the column of the wx-star 256 x 256 table. Needs channels 2 and 13 of one scan."
+        },
+        "false-colour-fc-sat20": {
+          "title": "False colour (FC), 20 % saturation",
+          "note": "Example, not a calibrated product. Visual enhancement: the wx-star table at 20 % saturation, with the same channel 02 curve. Needs channels 2 and 13 of one scan."
+        },
+        "false-colour-usradioguy": {
+          "title": "False colour, usradioguy.com table",
+          "note": "Example, not a calibrated product. Visual enhancement: the usradioguy.com custom table (v2.8) with its improved channel 02 curve; it brings out land without washing out clouds, and winter scenes may turn bluish. Needs channels 2 and 13 of one scan."
+        },
+        "split-window-difference": {
+          "title": "Split window difference",
+          "note": "Example, not a calibrated product. Visual enhancement: the difference between the longwave windows 13 and 15, from -10 K to +10 K, through the SatDump colour strip. It is computed from the counts on the nominal scale of channel 13, not from calibrated temperatures. Needs channels 13 and 15 of one scan."
+        },
+        "day-cloud-convection": {
+          "title": "Day cloud convection",
+          "note": "Example, not a calibrated product. Visual enhancement after the Day Cloud Convection preset of SatDump: channel 02 with gamma 1.70 as red and green, channel 13 from 323 K (dark) to 203 K (bright) as blue, the stretch made in kelvin through the image data function. Only meaningful by day. Needs channels 2 and 13 of one scan."
+        },
+        "day-rocket-plume": {
+          "title": "Day rocket plume",
+          "note": "Example, not a calibrated product. Visual enhancement after the Day Rocket Plume preset of SatDump: channel 07 from 273 K to 338 K as red, channel 08 from 233 K to 253 K as green and channel 02 as blue, the stretches made in kelvin through the image data function. Needs channels 2, 7 and 8 of one scan."
         }
       },
       "roles": {

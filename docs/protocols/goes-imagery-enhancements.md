@@ -45,8 +45,9 @@ Gradient semantics (`goesproc`): each point is `{ units, color }`; the pixel cou
 physical units with the image data function, and the colour is linearly interpolated between the two
 neighbouring points (RGB, or HSV when configured). Two points very close together (238 and 237.999)
 make a hard step: a greyscale ramp for warm pixels and a colour scale for cold cloud tops. Values
-outside the first and last point take the end colours. The exact axis order of the 2-D table and the
-interpolation details are to be confirmed in the Goestools source by task 105. **Implemented by task 103** (`gradient`,
+outside the first and last point take the end colours. The 2-D table is indexed `table[row][column]` with the
+first channel of the handler (`ch02`) as the row and the second (`ch13`) as the column, confirmed in the Goestools source and
+against a real `fc` output by task 105 ([swr-image-proc.md](../modules/swr-image-proc.md#false-colour-task-105)). **Implemented by task 103** (`gradient`,
 [swr-image-proc.md](../modules/swr-image-proc.md#tables-task-103)): linear RGB interpolation between the neighbouring points
 (HSV optional), end colours outside the points, integer arithmetic over thousandths of the unit. Measured against the real
 `ch13_enhanced` output of the owner's Goestools on three windows of a GOES-19 full disk: 98.4 % to 99.6 % of the 8 x 8 block

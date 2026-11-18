@@ -28,6 +28,8 @@ pub struct Example {
     pub note: &'static str,
     /// The channels the example needs (identifiers as the index stores them), each once.
     pub requires: Vec<&'static str>,
+    /// The credit of the tables or curves the example uses, when it uses any.
+    pub credit: Option<&'static str>,
     /// The recipe, as the JSON that [`Recipe::from_json`](super::Recipe::from_json) reads.
     pub recipe: Value,
 }
@@ -42,16 +44,145 @@ impl Example {
             "note": self.note,
             "example": true,
             "requires": self.requires,
+            "credit": self.credit,
             "recipe": self.recipe,
         })
     }
+}
+
+fn lookup_recipe(
+    name: &str,
+    description: &str,
+    table: &str,
+    curve: Option<&str>,
+    rows: &str,
+    columns: &str,
+) -> Value {
+    json!({
+        "schema": 1,
+        "name": name,
+        "description": description,
+        "roles": {
+            "red": {"channel": rows},
+            "green": {"channel": columns},
+            "blue": {"channel": columns}
+        },
+        "merge": {"kind": "lookup2d", "table": table, "curve": curve},
+        "finish": []
+    })
+}
+
+const WXSTAR_CREDIT: &str = "Table and channel 02 curve: Harry Dove-Robinson, wx-star.com (https://github.com/hdoverobinson/wx-star_false-color), as shipped with Goestools (Pieter Noordhuis, BSD-2-Clause).";
+const USRADIOGUY_CREDIT: &str = "Table v2.8 and channel 02 curve: Carl Reinemann, usradioguy.com (https://usradioguy.com/custom-color-lookup-table/).";
+const SATDUMP_CREDIT: &str = "Colour strip: SatDump contributors, GPL-3.0 (https://github.com/SatDump/SatDump); recipe idea from its ABI presets.";
+
+/// The false colour recipes (task 105), all labelled as visual enhancements.
+fn false_colour_examples() -> Vec<Example> {
+    vec![
+        Example {
+            id: "false-colour-fc",
+            title: "False colour (FC)",
+            note: "Example, not a calibrated product. Visual enhancement: the Goestools fc product. Channel 02 (through the wx-star contrast curve) picks the row and channel 13 the column of the wx-star 256 x 256 table. Needs channels 2 and 13 of one scan.",
+            credit: Some(WXSTAR_CREDIT),
+            requires: vec!["2", "13"],
+            recipe: lookup_recipe(
+                "False colour (FC)",
+                "Goestools fc: wx-star table and channel 02 curve.",
+                "wxstar",
+                Some("wxstar"),
+                "2",
+                "13",
+            ),
+        },
+        Example {
+            id: "false-colour-fc-sat20",
+            title: "False colour (FC), 20 % saturation",
+            note: "Example, not a calibrated product. Visual enhancement: the wx-star table at 20 % saturation, with the same channel 02 curve. Needs channels 2 and 13 of one scan.",
+            credit: Some(WXSTAR_CREDIT),
+            requires: vec!["2", "13"],
+            recipe: lookup_recipe(
+                "False colour (FC), 20 % saturation",
+                "wx-star table at 20 % saturation.",
+                "wxstar-sat20",
+                Some("wxstar"),
+                "2",
+                "13",
+            ),
+        },
+        Example {
+            id: "false-colour-usradioguy",
+            title: "False colour, usradioguy.com table",
+            note: "Example, not a calibrated product. Visual enhancement: the usradioguy.com custom table (v2.8) with its improved channel 02 curve; it brings out land without washing out clouds, and winter scenes may turn bluish. Needs channels 2 and 13 of one scan.",
+            credit: Some(USRADIOGUY_CREDIT),
+            requires: vec!["2", "13"],
+            recipe: lookup_recipe(
+                "False colour, usradioguy.com",
+                "usradioguy.com table v2.8 and channel 02 curve.",
+                "usradioguy",
+                Some("usradioguy"),
+                "2",
+                "13",
+            ),
+        },
+        Example {
+            id: "split-window-difference",
+            title: "Split window difference",
+            note: "Example, not a calibrated product. Visual enhancement: the difference between the longwave windows 13 and 15, from -10 K to +10 K, through the SatDump colour strip. It is computed from the counts on the nominal scale of channel 13, not from calibrated temperatures. Needs channels 13 and 15 of one scan.",
+            credit: Some(SATDUMP_CREDIT),
+            requires: vec!["13", "15"],
+            recipe: lookup_recipe(
+                "Split window difference",
+                "Channel 13 minus channel 15 through a colour strip.",
+                "split-window",
+                None,
+                "13",
+                "15",
+            ),
+        },
+        Example {
+            id: "day-cloud-convection",
+            title: "Day cloud convection",
+            note: "Example, not a calibrated product. Visual enhancement after the Day Cloud Convection preset of SatDump: channel 02 with gamma 1.70 as red and green, channel 13 from 323 K (dark) to 203 K (bright) as blue, the stretch made in kelvin through the image data function. Only meaningful by day. Needs channels 2 and 13 of one scan.",
+            credit: Some(SATDUMP_CREDIT),
+            requires: vec!["2", "13"],
+            recipe: json!({
+                "schema": 1,
+                "name": "Day cloud convection",
+                "description": "Visual enhancement: channel 02 red and green, channel 13 blue.",
+                "roles": {
+                    "red": {"channel": "2", "chain": [{"id": "gamma", "parameters": {"gamma": 170}}]},
+                    "green": {"channel": "2", "chain": [{"id": "gamma", "parameters": {"gamma": 170}}]},
+                    "blue": {"channel": "13", "chain": [{"id": "stretch", "parameters": {"from": 323_000, "to": 203_000}}]}
+                },
+                "finish": []
+            }),
+        },
+        Example {
+            id: "day-rocket-plume",
+            title: "Day rocket plume",
+            note: "Example, not a calibrated product. Visual enhancement after the Day Rocket Plume preset of SatDump: channel 07 from 273 K to 338 K as red, channel 08 from 233 K to 253 K as green and channel 02 as blue, the stretches made in kelvin through the image data function. Needs channels 2, 7 and 8 of one scan.",
+            credit: Some(SATDUMP_CREDIT),
+            requires: vec!["7", "8", "2"],
+            recipe: json!({
+                "schema": 1,
+                "name": "Day rocket plume",
+                "description": "Visual enhancement: channel 07 red, channel 08 green, channel 02 blue.",
+                "roles": {
+                    "red": {"channel": "7", "chain": [{"id": "stretch", "parameters": {"from": 273_000, "to": 338_000}}]},
+                    "green": {"channel": "8", "chain": [{"id": "stretch", "parameters": {"from": 233_000, "to": 253_000}}]},
+                    "blue": {"channel": "2"}
+                },
+                "finish": []
+            }),
+        },
+    ]
 }
 
 /// The built-in examples, in the order an interface lists them.
 #[must_use]
 pub fn examples() -> Vec<Example> {
     let stretch = json!([{"id": "levels", "parameters": {"blackPoint": 500, "whitePoint": 9500}}]);
-    vec![
+    let mut all = vec![
         Example {
             id: "ir-plain-7-13-15",
             title: "Infrared 7 / 13 / 15, plain",
@@ -60,6 +191,7 @@ pub fn examples() -> Vec<Example> {
                    plain 7_13_15 combination of SatDump is made. The channels are inverted counts, so \
                    cold cloud tops are bright in all three and the colour only shows where the \
                    channels disagree (low cloud and fog, thin cirrus, hot ground).",
+            credit: None,
             requires: vec!["7", "13", "15"],
             recipe: json!({
                 "schema": 1,
@@ -80,6 +212,7 @@ pub fn examples() -> Vec<Example> {
                    vapour) as red, green and blue, with a mild brightening of the result, after the \
                    plain 789 combination of SatDump. Counts, not temperatures: the colours say where \
                    the channels differ, not by how many kelvin.",
+            credit: None,
             requires: vec!["7", "8", "9"],
             recipe: json!({
                 "schema": 1,
@@ -101,6 +234,7 @@ pub fn examples() -> Vec<Example> {
                    Cloud Convection preset of SatDump. It uses transmitted counts, not reflectance and \
                    temperature, and it is only meaningful by day: the visible channel is dark at night. \
                    It is not the product of any weather service.",
+            credit: None,
             requires: vec!["2", "13"],
             recipe: json!({
                 "schema": 1,
@@ -114,7 +248,9 @@ pub fn examples() -> Vec<Example> {
                 "finish": []
             }),
         },
-    ]
+    ];
+    all.extend(false_colour_examples());
+    all
 }
 
 #[cfg(test)]
@@ -129,7 +265,7 @@ mod tests {
     #[test]
     fn there_are_a_few_examples_with_distinct_identifiers() {
         let all = examples();
-        assert!((2..=4).contains(&all.len()), "{}", all.len());
+        assert!((2..=12).contains(&all.len()), "{}", all.len());
         let mut ids: Vec<&str> = all.iter().map(|e| e.id).collect();
         ids.sort_unstable();
         ids.dedup();
@@ -176,7 +312,12 @@ mod tests {
             let mut inputs = Inputs::new();
             for role in ROLES {
                 let samples = (0..64_u16).map(|n| (n * 4 + 1) % 256).collect();
-                inputs.insert(role, Image::new(8, 8, 8, samples).unwrap());
+                let scale = crate::ValueScale::new(
+                    "K",
+                    (0..=255_i64).map(|c| Some((150 + c) * 1000)).collect(),
+                );
+                let image = Image::new(8, 8, 8, samples).unwrap();
+                inputs.insert(role, image.with_scale(Some(std::sync::Arc::new(scale))));
             }
             let image = compose(&recipe, inputs, &|| false).unwrap();
             assert_eq!((image.width(), image.height(), image.channels()), (8, 8, 3));

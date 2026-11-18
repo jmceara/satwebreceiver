@@ -17,7 +17,7 @@ use crate::compose;
 use crate::enhance;
 use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
-use crate::image_tables;
+use crate::{image_tables, image_tables2d};
 use crate::monitor;
 use crate::pipelines;
 use crate::platform;
@@ -148,6 +148,14 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(
             image_tables::IMAGE_TABLE_PATH,
             axum::routing::delete(image_tables::remove),
+        )
+        .route(
+            image_tables2d::IMAGE_TABLES_2D_PATH,
+            get(image_tables2d::list).post(image_tables2d::import),
+        )
+        .route(
+            image_tables2d::IMAGE_TABLE_2D_PATH,
+            axum::routing::delete(image_tables2d::remove),
         )
         .route(
             enhance::PRODUCT_ENHANCEMENTS_PATH,

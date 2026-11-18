@@ -102,6 +102,7 @@ same for the same chain; the Image Manager names a derived version with a short 
 | `levels` | `blackPoint` 0 to 100 % (default 0), `whitePoint` 0 to 100 % (default 100) | Linear stretch: at or below the black point 0, at or above the white point `max`, between spread and rounded to the nearest. The points are fractions of the full scale, so the chain means the same at 8 and 10 bits and the work is done at the transmitted depth. The black point must be below the white point, also after rounding to counts at the depth of the image |
 | `gamma` | `gamma` 0.10 to 10.00 (an integer count of hundredths, default 1.00) | `out = max * (in / max)^(1 / gamma)` rounded to the nearest count: above 1 brightens the mid-tones, below 1 darkens them, 1 changes nothing, 0 and `max` are kept and the mapping is monotonic. A table of `max + 1` entries is built per call for the bit depth of the image (`operations/lut.rs`: `build_lut` and `apply_lut`, reused by the LUT task 103) |
 
+| `stretch` | `from`, `to`: values in thousandths of the unit of the image (default 0 and 1 000) | Linear stretch in physical units read from the scale of the image (task 105, [False colour](#false-colour-task-105)); needs the scale; drops it |
 | `lut` | `preset`: `custom` or a curve of the catalog (default `identity`); `custom`: a lookup table as text | Every sample is replaced by the entry of a one-dimensional table, **spread over the input range** (linear between entries) and **scaled to the output range**, so the same table serves 8, 10 and 16 bits and the image keeps the bit depth it was transmitted with. Built once per call as one entry per count (`build_lut`, `apply_lut`). Gray in, gray out |
 | `colormap` | `preset`: `custom` or a map of the catalog (default `viridis`); `custom`: colours as text | A single channel becomes an **8-bit RGB** image: each sample looks up a list of colours spread evenly over the input range of its bit depth. The input is not read as a physical value |
 | `gradient` | `preset`: `custom` or a gradient of the catalog (default `goestools-ir`); `custom`: a gradient as text | A single channel becomes an RGB image (**RGBA** when a stop is not opaque) by the colour its **physical value** has in a gradient: colour stops in the unit of the value, linear RGB (or HSV) interpolation between neighbouring stops, the end colours outside them, two stops a thousandth apart a hard step: the semantics of the Goestools gradient. Needs the scale of the counts: an image with none is refused (`NoCalibration`), a temperature gradient on values that are not kelvin is refused (`UnitMismatch`; only the kelvin is told apart from the other units) |
@@ -248,24 +249,58 @@ the merge. The Image Manager stores the result as a derived version ([swr-image.
 2712 x 2712 source at 10 bits, an inversion on red, a gamma in `finish` and the enlargement of the small source took 0.58 s.
 The peak memory, the full storing path and the time of three real-size channels through the Image Manager are measured in [swr-image.md](swr-image.md#rgb-composition). Not measured: Linux, Raspberry Pi 3, 4 and 5.
 
-## False colour lookup (task 105, engine only)
+## False colour (task 105)
 
-`false_colour` (`src/false_colour.rs`): the two-input counterpart of the colour map, as Goestools' `generateFalseColor` (read on
-2026-11-18 in `handler_goesr.cc` and `image.cc`): `lookup(rows, columns, curve, table, cancelled)` takes channel 02 as the
-**rows** and channel 13 as the **columns** (config order `channels = ["ch02", "ch13"]`: the first channel indexes the row of the
-256 x 256 table), both as 8 bits (display mapping), the smaller enlarged by the `compose` alignment (Goestools uses `OpenCV` resize:
-a count of difference is possible), the white fill at both ends of every row made black (`fillSides`), the curve applied to the
-rows (`remap.ch02`), then `table[row][column]`. No special night handling: channel 02 is dark there. `Table2d` and `Curve` are
-validated (196 608 and 256 octets); `entries()` lists the built-in tables `wxstar`, `wxstar-sat20` and `usradioguy`, `curve(id)`
-the curves `wxstar` and `usradioguy`, each with its `Credit` ([third-party.md](../compliance/third-party.md#false-colour-tables-task-105)).
-The result is a visual enhancement, not a calibrated measurement. **Not yet done (task 105 is open):** the import of other
-2-D tables, the recipes (FC, Day Cloud Convection, Nighttime Microphysics, Day Rocket Plume, Split Window Difference, 789,
-7-13-15), their storage through the Image Manager, the API, the screen, the translations and the user guide.
+**Lookup engine** (`false_colour`, `src/false_colour.rs`): the two-input counterpart of the colour map, as Goestools'
+`Image::generateFalseColor` (read on 2026-11-18 in `handler_goesr.cc`, `image.cc`, `config.cc`). The first source of the handler
+(`channels = ["ch02", "ch13"]`) is the **row** of a 256 x 256 table and the second the **column**: `table[row][column]`.
+`lookup(rows, columns, curve, table, cancelled)`, or `lookup_planes` over two aligned 8-bit planes, does: each source as 8 bits
+(the display mapping); the smaller enlarged to the larger grid by the `compose` alignment (Goestools uses `OpenCV` resize, so an
+enlarged pixel can differ by a count); the white fill at both ends of every row made black (`fillSides`: a run of 255 from the
+left and from the right); the **curve** applied to the rows (`remap.ch02`); the table read. Night pixels are not treated apart:
+channel 02 is dark there, the row is near 0 and the table gives the infrared grey scale. `Table2d` (196 608 octets of RGB) and `Curve` (256
+octets) are validated. The result is a **visual enhancement, not a calibrated measurement**.
+
+**Built-in tables** (`entries()`, `curve(id)`; data files made by `tools/generate_false_colour.py`, credits in
+[third-party.md](../compliance/third-party.md#false-colour-tables-task-105)): `wxstar` (the Goestools default) and `wxstar-sat20`
+(20 % saturation) with the curve `wxstar`; `usradioguy` (version 2.8) with the curve `usradioguy` (2022-06); `split-window`, the
+SatDump split-window strip over -10 K to +10 K, made 2-D by counts on the nominal scale of channel 13 (row = channel 13, column =
+channel 15; `T13 - T15 = (c15 - c13) x 250.73 / 255` K), an approximation by counts, not calibrated temperatures. Every entry
+carries its `Credit`.
+
+**Recipe merge.** A recipe (schema 1) may carry `"merge": {"kind": "lookup2d", "table": "<id>", "curve": "<id>"|null}`
+(`Recipe::merge()`, `Merge`). The `red` role is the rows source and `green` the columns source; `blue` is **not read**: the schema
+has three roles, so it must name the channel of `green` with no chain (`lookup_roles`), and the Image Manager never decodes it
+(`roles_read()` is red and green). The pre-chains of red and green apply as before, at the transmitted depth; the lookup follows the
+alignment; the finish chain then applies to the three colour planes. `table` and `curve` are identifiers (`a-z`, `0-9`, `-`, `_`,
+at most 40): `compose_with_tables` finds them through two resolvers (the built-in ones, then the imported ones), and a name nobody
+has is `ComposeError::UnknownTable`. The canonical text is `lookup2d@1:<table>:<curve or ->|red=..|green=..|finish[..]`.
+
+**`stretch`** (operation, version 1): a linear stretch in **physical units**: `from` becomes 0 and `to` the largest count, linear
+between and clamped outside (`from` above `to` inverts), the value of each count read from the scale of the image (task 244; the
+parameters are thousandths of the unit). It is what recipes in kelvin need ("channel 13 from 323 K to 203 K") whatever the count
+range of the channel. An image with no scale is refused (`NoCalibration`), the result has no scale, and a recipe refuses it in `finish`
+(`no_calibration`: the colour planes have no scale). Pointwise, so it is accepted in a role chain.
+
+**Recipes** (`examples()`, all noted "Example, not a calibrated product. Visual enhancement"; the credit travels in `credit`):
+`false-colour-fc`, `false-colour-fc-sat20`, `false-colour-usradioguy` (channels 2 and 13), `split-window-difference` (13 and 15),
+`day-cloud-convection` (red and green = channel 02 with gamma 1.70, blue = channel 13 from 323 K to 203 K) and `day-rocket-plume`
+(red = channel 07 273-338 K, green = channel 08 233-253 K, blue = channel 02), besides the plain `ir-plain-7-13-15` (SatDump 7-13-15)
+and `ir-plain-7-8-9` (789). **Nighttime Microphysics is not implemented**: it needs the difference of two channels in each color
+(15 - 13, 13 - 07), which no operation computes; it stays `Not Implemented` (its card says so in the interface of task 249).
+
+**Tests**: 9 + 3 unit tests of the lookup and the tables (axes, curve, side fill, enlargement, refusals, every built-in table, the
+split window), 4 of the merge and `stretch` in the engine, 4 of `stretch`, and `tests/goestools_fc.rs`: three windows of a real
+GOES-19 mesoscale scan (M1, 2026-11-13 23:07:25 UTC; channel 02 2000 x 2000, channel 13 500 x 500, Goestools' `fc`, fixture
+`tests/fixtures/goestools_fc_crops.bin` cut by `tools/make_goestools_fc_fixture.py`), compared over 8 x 8 block means with the same
+tolerances as task 103: the result matches (see the execution log of task 105 for the measured figures); swapped axes fail the same
+check. The scan is **night**: channel 02 is dark, so the daylight rows of the table and the channel 02 curve are **not** exercised
+by real data (a day pair was not available).
 
 ## Registry
 
 `Registry::standard()` lists the operations of the build in the order the interface shows them: `invert`, `crop`, `rotate`,
-`flip`, `levels`, `gamma`, `lut`, `colormap`, `gradient`. `get(id)` and `infos()`. A later task adds an operation by adding it to the list in `registry.rs` and
+`flip`, `levels`, `gamma`, `stretch`, `lut`, `colormap`, `gradient`. `get(id)` and `infos()`. A later task adds an operation by adding it to the list in `registry.rs` and
 writing its unit in `operations/`; the API, the forms of the interface and the stored chains need no change.
 
 ## Errors

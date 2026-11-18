@@ -208,6 +208,7 @@ export function RecipeCard({ catalog, draft, onChoose, onName, onDescription, se
             <Alert tone="info" title={t('imageEnhancement.composition.recipe.exampleTitle')}>
               <p>{exampleText(selectedExample).note}</p>
               <p>{t('imageEnhancement.composition.recipe.requires', { channels: selectedExample.requires.join(', ') })}</p>
+              {selectedExample.credit != null && <p>{t('imageEnhancement.composition.recipe.credit', { credit: selectedExample.credit })}</p>}
             </Alert>
           )}
           {selectedSaved !== undefined && (

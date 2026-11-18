@@ -263,10 +263,11 @@ async fn the_operations_include_the_colour_operations_with_their_text_parameters
     assert_eq!(
         ids,
         [
-            "invert", "crop", "rotate", "flip", "levels", "gamma", "lut", "colormap", "gradient"
+            "invert", "crop", "rotate", "flip", "levels", "gamma", "stretch", "lut", "colormap",
+            "gradient"
         ]
     );
-    let gradient = &ops[8];
+    let gradient = &ops[9];
     assert_eq!(gradient["channels"], "grayToColor");
     assert_eq!(gradient["parameters"][0]["name"], "preset");
     assert_eq!(gradient["parameters"][0]["type"], "choice");

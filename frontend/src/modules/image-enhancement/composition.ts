@@ -9,6 +9,7 @@ import {
   chainOf,
   ROLES,
   type Recipe,
+  type RecipeMerge,
   type RecipeRole,
   type Reason,
   type Resolution,
@@ -22,9 +23,9 @@ import type { FieldProblem } from '../../api/types';
 import { chainBody, stepsFromChain, type EditorStep } from './chain';
 
 /** The operations a role may apply to its channel alone: each maps a sample by the same table whatever the other channels hold. */
-export const ROLE_OPERATIONS: readonly string[] = ['invert', 'levels', 'gamma', 'lut'];
+export const ROLE_OPERATIONS: readonly string[] = ['invert', 'levels', 'gamma', 'stretch', 'lut'];
 /** The operations of the final chain: those of a role, and the geometry (it moves the three channels the same way). */
-export const FINISH_OPERATIONS: readonly string[] = [...ROLE_OPERATIONS, 'crop', 'rotate', 'flip'];
+export const FINISH_OPERATIONS: readonly string[] = [...ROLE_OPERATIONS.filter((id) => id !== 'stretch'), 'crop', 'rotate', 'flip'];
 
 /** The operations the server knows among `allowed`, in the order the server lists them. */
 export function allowedOperations(operations: readonly OperationInfo[], allowed: readonly string[]): OperationInfo[] {
@@ -49,6 +50,8 @@ export interface Draft {
   readonly name: string;
   readonly description: string;
   readonly roles: Readonly<Record<Role, RoleDraft>>;
+  /** The merge of the recipe loaded, kept as it is (the editor does not change it). */
+  readonly merge?: RecipeMerge | undefined;
   readonly finish: readonly EditorStep[];
 }
 
@@ -71,13 +74,16 @@ export function recipeBody(draft: Draft, operations: readonly OperationInfo[], f
     return chain.length === 0 ? { channel } : { channel, chain };
   };
   const finish = chainBody(draft.finish, operations);
+  const lookup = draft.merge !== undefined;
   const name = draft.name.trim();
   const description = draft.description.trim();
   return {
     schema: 1,
     name: name === '' ? fallbackName : name,
     ...(description === '' ? {} : { description }),
-    roles: { red: role('red'), green: role('green'), blue: role('blue') },
+    // A lookup reads two sources: `blue` is not read and repeats the channel of `green`.
+    roles: { red: role('red'), green: role('green'), blue: lookup ? { channel: draft.roles.green.channel } : role('blue') },
+    ...(draft.merge === undefined ? {} : { merge: draft.merge }),
     ...(finish.length === 0 ? {} : { finish }),
   };
 }
@@ -123,7 +129,7 @@ export function draftFromRecipe(recipe: Recipe, origin: Origin, operations: read
   };
   const finish = load(recipe.finish);
   return {
-    draft: { origin, name: recipe.name, description: recipe.description ?? '', roles, finish },
+    draft: { origin, name: recipe.name, description: recipe.description ?? '', roles, merge: recipe.merge, finish },
     skipped,
     used: key - firstKey,
   };

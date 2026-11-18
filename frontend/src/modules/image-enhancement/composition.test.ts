@@ -232,3 +232,26 @@ describe('the reasons a file is not a source', () => {
     expect(reasonCode({ code: 'something_new' })).toBeNull();
   });
 });
+
+describe('a two-dimensional lookup recipe (task 105)', () => {
+  const lookup = {
+    schema: 1 as const,
+    name: 'FC',
+    roles: { red: { channel: '2' }, green: { channel: '13' }, blue: { channel: '13' } },
+    merge: { kind: 'lookup2d' as const, table: 'wxstar', curve: 'wxstar' },
+  };
+
+  it('keeps its merge through the editor and has blue repeat green', () => {
+    const { draft } = draftFromRecipe(lookup, { kind: 'custom' }, OPERATIONS, 1);
+    expect(draft.merge).toEqual(lookup.merge);
+    const changed: Draft = { ...draft, roles: { ...draft.roles, green: { channel: '15', steps: [] } } };
+    const body = recipeBody(changed, OPERATIONS);
+    expect(body.merge).toEqual(lookup.merge);
+    expect(body.roles.blue).toEqual({ channel: '15' });
+  });
+
+  it('offers the stretch in physical units to a role, never after the merge', () => {
+    expect(ROLE_OPERATIONS).toContain('stretch');
+    expect(FINISH_OPERATIONS).not.toContain('stretch');
+  });
+});

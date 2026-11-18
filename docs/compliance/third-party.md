@@ -43,6 +43,7 @@ the SHA-256 of every source PNG is printed by the script). Credit in `false_colo
 |---|---|---|---|---|
 | `table_wxstar.rgb`, `curve_wxstar.bin` | Goestools `share/wxstar` (`wxstar_goes16_lut.png`, `wxstar_goes16_ch02_curve.png`) | Harry Dove-Robinson | No license file in `hdoverobinson/wx-star_false-color`; shipped by Goestools and SatDump | Owner exception of 2026-11-18, with credit |
 | `table_wxstar_sat20.rgb` | `wx-star.com_GOES-R_ABI_False-Color-LUT_sat20.png` of the same repository | Harry Dove-Robinson | As above | As above |
+| `strip_split_difference.rgb` | SatDump `resources/lut/cal/abi_split_difference.png` | SatDump contributors | GPL-3.0 | Compatible with GPL-3.0-or-later; the 256 colours of the first row copied |
 | `table_usradioguy.rgb`, `curve_usradioguy.bin` | SatDump `resources/lut/goes/abi/usradioguycustomlut.png`; `usradioguy_goes16_ch02_curve.png` from usradioguy.com | Carl Reinemann | No license statement | Owner exception of 2026-11-18, with credit |
 
 ## Image enhancement tables (task 103)

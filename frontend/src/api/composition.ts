@@ -39,8 +39,19 @@ export interface Recipe {
   readonly name: string;
   readonly description?: string | undefined;
   readonly roles: Readonly<Record<Role, RecipeRole>>;
+  /** How the sources become the picture: absent for RGB, or a two-dimensional lookup (red = rows, green = columns; blue repeats green and is not read). */
+  readonly merge?: RecipeMerge | undefined;
   /** Applied after the merge, to the three colour channels. */
   readonly finish?: readonly RecipeStep[] | undefined;
+}
+
+/** A two-dimensional lookup merge (the false colour of Goestools). */
+export interface RecipeMerge {
+  readonly kind: 'lookup2d';
+  /** A built-in or imported table. */
+  readonly table: string;
+  /** The remap curve of the rows, when there is one. */
+  readonly curve?: string | null | undefined;
 }
 
 /** A built-in recipe: always an example, never a calibrated product. */
@@ -52,6 +63,8 @@ export interface ExampleRecipe {
   readonly example: true;
   /** The channels the example needs. */
   readonly requires: readonly string[];
+  /** Who made the tables or curves the example uses, as the server gives it. */
+  readonly credit?: string | null | undefined;
   readonly recipe: Recipe;
 }
 
@@ -198,6 +211,15 @@ function isRecipeRole(value: unknown): value is RecipeRole {
   return isObject(value) && isText(value['channel']) && isSteps(value['chain']);
 }
 
+function isRecipeMerge(value: unknown): value is RecipeMerge {
+  return (
+    isObject(value) &&
+    value['kind'] === 'lookup2d' &&
+    isText(value['table']) &&
+    (value['curve'] === undefined || value['curve'] === null || isText(value['curve']))
+  );
+}
+
 export function isRecipe(value: unknown): value is Recipe {
   return (
     isObject(value) &&
@@ -206,6 +228,7 @@ export function isRecipe(value: unknown): value is Recipe {
     (value['description'] === undefined || isText(value['description'])) &&
     isObject(value['roles']) &&
     ROLES.every((role) => isRecipeRole((value['roles'] as Json)[role])) &&
+    (value['merge'] === undefined || isRecipeMerge(value['merge'])) &&
     isSteps(value['finish'])
   );
 }
@@ -219,6 +242,7 @@ function isExample(value: unknown): value is ExampleRecipe {
     value['example'] === true &&
     Array.isArray(value['requires']) &&
     value['requires'].every(isText) &&
+    (value['credit'] === undefined || value['credit'] === null || isText(value['credit'])) &&
     isRecipe(value['recipe'])
   );
 }

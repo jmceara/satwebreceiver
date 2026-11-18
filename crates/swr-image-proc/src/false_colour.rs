@@ -120,7 +120,43 @@ pub struct Entry {
     pub curve: &'static str,
     /// The origin and terms.
     pub credit: Credit,
-    table: &'static [u8],
+    table: Source,
+}
+
+/// Where the octets of a built-in table are.
+#[derive(Clone, Copy, Debug)]
+enum Source {
+    /// 256 x 256 RGB, as the PNG of the source.
+    Raw(&'static [u8]),
+    /// A strip of 256 colours spread over a difference of two channels, made 2-D by [`split_window`].
+    SplitWindow(&'static [u8]),
+}
+
+/// The kelvin of the whole count range of the infrared channels (channel 13: 255 is 89.62 K and 0 is
+/// 340.35 K), in thousandths: one count is 250 730 / 255 thousandths of a kelvin.
+const IR_RANGE_MILLI: i64 = 250_730;
+
+/// The Split Window Difference table (the `abi_split_difference.png` strip of `SatDump`, read over a
+/// difference of -10 K to +10 K as its preset does): row = channel 13 count, column = channel 15
+/// count, both taken on the nominal scale of channel 13. The infrared counts run backwards (255 is the
+/// coldest), so `T13 - T15` is `(c15 - c13)` counts. An approximation by counts, not a calibrated
+/// brightness temperature difference.
+fn split_window(strip: &[u8]) -> Result<Table2d, FalseColourError> {
+    if strip.len() != SIDE * 3 {
+        return Err(FalseColourError::TableSize);
+    }
+    let mut rgb = Vec::with_capacity(SIDE * SIDE * 3);
+    for row in 0..256_i64 {
+        for column in 0..256_i64 {
+            let diff = (column - row) * IR_RANGE_MILLI / 255;
+            let index = ((diff + 10_000) * 255 + 10_000)
+                .div_euclid(20_000)
+                .clamp(0, 255);
+            let at = usize::try_from(index).unwrap_or(0) * 3;
+            rgb.extend_from_slice(&strip[at..at + 3]);
+        }
+    }
+    Table2d::from_rgb(&rgb)
 }
 
 impl Entry {
@@ -130,7 +166,10 @@ impl Entry {
     ///
     /// Never for a built-in entry (a test checks every size).
     pub fn table(&self) -> Result<Table2d, FalseColourError> {
-        Table2d::from_rgb(self.table)
+        match self.table {
+            Source::Raw(bytes) => Table2d::from_rgb(bytes),
+            Source::SplitWindow(strip) => split_window(strip),
+        }
     }
 }
 
@@ -150,27 +189,42 @@ const USRADIOGUY: Credit = Credit {
     note: "256 x 256 table (as in SatDump resources/lut/goes/abi) and the improved channel 02 curve of 2022-06, unchanged",
 };
 
-static ENTRIES: [Entry; 3] = [
+const SATDUMP: Credit = Credit {
+    source: "SatDump resources/lut/cal/abi_split_difference.png",
+    author: "SatDump contributors",
+    license: "GPL-3.0",
+    url: "https://github.com/SatDump/SatDump",
+    note: "the 256 colours of the strip, spread over -10 K to +10 K of channel 13 minus channel 15 as the SatDump preset does",
+};
+
+static ENTRIES: [Entry; 4] = [
     Entry {
         id: "wxstar",
         title: "wx-star false colour (Goestools default)",
         curve: "wxstar",
         credit: WXSTAR,
-        table: include_bytes!("../data/table_wxstar.rgb"),
+        table: Source::Raw(include_bytes!("../data/table_wxstar.rgb")),
     },
     Entry {
         id: "wxstar-sat20",
         title: "wx-star false colour, 20 % saturation",
         curve: "wxstar",
         credit: WXSTAR,
-        table: include_bytes!("../data/table_wxstar_sat20.rgb"),
+        table: Source::Raw(include_bytes!("../data/table_wxstar_sat20.rgb")),
     },
     Entry {
         id: "usradioguy",
         title: "usradioguy.com custom table v2.8",
         curve: "usradioguy",
         credit: USRADIOGUY,
-        table: include_bytes!("../data/table_usradioguy.rgb"),
+        table: Source::Raw(include_bytes!("../data/table_usradioguy.rgb")),
+    },
+    Entry {
+        id: "split-window",
+        title: "Split window difference, channel 13 and channel 15",
+        curve: "",
+        credit: SATDUMP,
+        table: Source::SplitWindow(include_bytes!("../data/strip_split_difference.rgb")),
     },
 ];
 
@@ -217,6 +271,33 @@ fn fill_sides(pixels: &mut [u8], width: usize) {
     }
 }
 
+/// The planes of the colour image of two aligned 8-bit planes of `width` columns: the white fill of
+/// each row is made black, the curve is applied to the rows and the table is read.
+#[must_use]
+pub fn lookup_planes(
+    mut rows: Vec<u8>,
+    mut columns: Vec<u8>,
+    width: usize,
+    row_curve: Option<&Curve>,
+    table: &Table2d,
+) -> [Vec<u8>; 3] {
+    fill_sides(&mut rows, width);
+    fill_sides(&mut columns, width);
+    let mut out = [
+        Vec::with_capacity(rows.len()),
+        Vec::with_capacity(rows.len()),
+        Vec::with_capacity(rows.len()),
+    ];
+    for (&r, &c) in rows.iter().zip(&columns) {
+        let r = row_curve.map_or(r, |k| k.get(r));
+        let [cr, cg, cb] = table.at(r, c);
+        out[0].push(cr);
+        out[1].push(cg);
+        out[2].push(cb);
+    }
+    out
+}
+
 /// Makes the false colour image from `rows` (channel 02) and `columns` (channel 13).
 ///
 /// # Errors
@@ -250,14 +331,10 @@ pub fn lookup(
     if cancelled() {
         return Err(FalseColourError::Cancelled);
     }
-    let width = gw as usize;
-    let (mut row_px, mut col_px) = (a.2, b.2);
-    fill_sides(&mut row_px, width);
-    fill_sides(&mut col_px, width);
-    let mut out = Vec::with_capacity(row_px.len() * 3);
-    for (&r, &c) in row_px.iter().zip(&col_px) {
-        let r = row_curve.map_or(r, |k| k.get(r));
-        out.extend(table.at(r, c).map(u16::from));
+    let [r, g, bl] = lookup_planes(a.2, b.2, gw as usize, row_curve, table);
+    let mut out = Vec::with_capacity(r.len() * 3);
+    for ((&r, &g), &b) in r.iter().zip(&g).zip(&bl) {
+        out.extend([u16::from(r), u16::from(g), u16::from(b)]);
     }
     Image::new_color(gw, gh, 3, out).map_err(FalseColourError::Image)
 }
@@ -383,6 +460,9 @@ mod tests {
         for e in entries() {
             let t = e.table().unwrap();
             assert_eq!(t.rgb().len(), 196_608, "{}", e.id);
+            if e.curve.is_empty() {
+                continue;
+            }
             assert!(e.credit.author.len() > 3 && e.credit.url.starts_with("https://"));
             assert!(curve(e.curve).is_some(), "{}", e.id);
         }
@@ -396,6 +476,17 @@ mod tests {
         assert_eq!((curve.get(0), curve.get(16)), (0, 97));
         let sat = entry("wxstar-sat20").unwrap().table().unwrap();
         assert_ne!(sat.rgb(), wx.rgb());
+    }
+
+    #[test]
+    fn the_split_window_table_is_neutral_on_the_diagonal_and_runs_with_the_difference() {
+        let t = entry("split-window").unwrap().table().unwrap();
+        // Equal counts: a difference of 0 K, the middle of the strip, whatever the temperature.
+        assert_eq!(t.at(10, 10), t.at(200, 200));
+        // 10 K or more (colder channel 15: a higher count, 11 counts or more) and the opposite end.
+        assert_ne!(t.at(100, 100), t.at(100, 140));
+        assert_ne!(t.at(100, 140), t.at(140, 100));
+        assert_eq!(t.at(0, 255), t.at(0, 250));
     }
 
     #[test]

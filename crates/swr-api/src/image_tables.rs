@@ -345,7 +345,7 @@ pub(crate) struct ImportRequest {
 
 /// Decodes standard base64 (padding optional, no line breaks), refusing anything else and more than
 /// `limit` octets.
-fn base64_decode(text: &str, limit: usize) -> Option<Vec<u8>> {
+pub(crate) fn base64_decode(text: &str, limit: usize) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3);
     let (mut bits, mut count) = (0_u32, 0_u32);
     for byte in text.trim_end_matches('=').bytes() {

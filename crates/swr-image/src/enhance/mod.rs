@@ -179,6 +179,8 @@ pub(crate) struct Enhancer {
     saved: AtomicU64,
     failed: AtomicU64,
     refused: AtomicU64,
+    /// The folder of the imported two-dimensional tables (task 105), once the API has said where it is.
+    tables: Mutex<Option<std::path::PathBuf>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
