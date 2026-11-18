@@ -149,8 +149,13 @@ phone; reception quality over time.
 L086 Basic adjustments · L087 Brightness and contrast · L088 Gamma · L089 Histogram Equalization ·
 L090 CLAHE · L091 Sharpen · L092 Noise Reduction · L093 LUT · L094 RGB Composition · L095 False
 Color · L096 Processing history.
-**Additional batches:** L203 Animation export · L205 Reduced-fidelity archival.
-**Outcome:** image processing and enhancement tools.
+**Additional batches:** L203 Animation export · L205 Reduced-fidelity archival · L221 Physical values
+of image pixels · L222 Geostationary navigation of HRIT images · L223 Map overlays in the native
+projection · L224 Blended and layered composites · L225 Colour legend and caption band · L226
+Automatic enhanced products · L227 Comparison animations and contact sheets (L221–L227 added
+2026-11-18 by the project owner: coloured products like Goestools).
+**Outcome:** image processing and enhancement tools; coloured and composite products made
+automatically next to the untouched originals.
 
 ### Phase 11 — Antenna Alignment · A · high
 

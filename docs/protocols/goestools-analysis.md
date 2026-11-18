@@ -339,10 +339,10 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | Record/forward VCDUs (`goespackets`) | Deferred — IQ recording (064) is the replay format; VCDU recording reconsidered after 086 |
 | EMWIN from the QBT stream (`goesemwin`) | Not applicable — QBT is the GOES-N EMWIN broadcast; GOES-R carries each EMWIN product as one LRIT file ([emwin.md](emwin.md), EMWIN-ID-01; task 084) |
 | GOES-R image products: segments, regions, channels (`goesproc`) | Done — 085 (incomplete images are delivered filled and marked, where goesproc drops them) |
-| Image data function, LUT, gradients (`goesproc`) | Partly done — 085 stores the image data function verbatim; applying it, LUT and gradients: M6 |
-| False color composite (`goesproc`) | Planned — M6 (Phase 10, tasks 096–105) |
+| Image data function, LUT, gradients (`goesproc`) | Partly done — 085 stores the image data function verbatim; applying it (task 244), LUT and gradients (task 103): M6 |
+| False color composite (`goesproc`) | Planned — M6 (Phase 10, tasks 103, 105, 247; automatic production task 249; reference [goes-imagery-enhancements.md](goes-imagery-enhancements.md)) |
 | Crop and remap (`goesproc`) | Deferred — M6 (image enhancement) |
-| Map overlays (`goesproc`) | Deferred — M6 |
+| Map overlays (`goesproc`) | Planned — M6 (task 246, native projection, after navigation task 245) |
 | PNG/JPEG output, JSON side file (`goesproc`) | Done — 085: lossless PNG at the bit depth transmitted and the product record in place of the JSON side file; no JPEG (lossy) |
 | NWS text with AWIPS names (`goesproc`) | Done — 169 (text, GTS and administrative messages; verified on synthetic files, the recording has none); NWS images are image files, task 085 (delivered as the GIF received) |
 | Administrative messages (`goesproc` `other`) | Done — 169 (`text-admin`); checked on a real message by task 210 (goesproc skips it: no time in its annotation) |
@@ -358,7 +358,7 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | Product | Carried as | Handled by |
 |---|---|---|
 | ABI imagery, full disk and mesoscale regions, channels 1–16 (segmented, Rice) | LRIT image files, NOAA product ids of the satellites | Task 085 (`image-abi`) |
-| False-color composite (derived) | Not transmitted: Goestools' `goesproc-goesr.conf` builds `fc` from channel 02 (contrast curve) and channel 13 (colour table) and draws borders | Phase 10 (tasks 103 LUT, 104 RGB composition, 105 false colour; tasks 096–105 in all): composition is enhancement, out of task 085 and out of M3; the interface shows it as `Not Implemented` (task 242) |
+| False-color composite (derived) | Not transmitted: Goestools' `goesproc-goesr.conf` builds `fc` from channel 02 (contrast curve) and channel 13 (colour table) and draws borders | Phase 10 (tasks 103 LUT, 104 RGB composition, 105 false colour; produced automatically by task 249): composition is enhancement, out of task 085 and out of M3; the interface shows it as `Not Implemented` (task 242) |
 | EMWIN (text and graphics, ZIP members) | LRIT files of the EMWIN virtual channel; QBT stream | Task 084 |
 | NWS text products (AWIPS-named) | LRIT text files | Task 169 (`text-nws`) |
 | NWS images (charts) | LRIT image files of origin NWS | Task 085 (`image-nws`, the GIF data field as received; an image file, file type 0, listed under task 169 before task 083 fixed the classification) |

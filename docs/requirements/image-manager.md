@@ -51,6 +51,23 @@ history; viewing of incomplete images (tasks 090–094, 172; the missing areas, 
 Brightness, Contrast, Gamma, Histogram Equalization, CLAHE, Sharpen, Noise Reduction, Color Mapping,
 LUT, RGB Composition, False Color (tasks 096–106).
 
+Enhanced and coloured products (owner request of 2026-11-18; reference
+[goes-imagery-enhancements.md](../protocols/goes-imagery-enhancements.md)):
+
+- Pixels of GOES-R HRIT images convert to physical values (K, °C, product units) shown under the
+  cursor (task 244); navigated images show latitude and longitude (task 245).
+- Gradients in physical units (Goestools semantics), colour tables for IR, water vapour and Level 2+
+  products, imported Goestools gradients and tables (task 103); false colour from channels 02 and 13
+  and RGB recipes (task 105); blends, cold-top layers and day/night merge (task 247).
+- Map borders over native-projection images, as a viewer layer and burned into derived versions
+  (task 246); a colour legend and caption, as a viewer overlay and as an optional band appended below
+  derived and exported images (task 248).
+- Enhanced products are produced **automatically** from rules the operator enables, edits and adds,
+  with defaults equal in effect to the owner's Goestools configuration; they are listed next to the
+  originals, which are never changed (task 249).
+- Comparison animations (multi-panel, transitions) and contact sheets (task 250); colour animation
+  export (task 222).
+
 ## Advanced processing (prepare the architecture)
 
 RGB composition; map overlay; georeferencing; region cropping; cartographic reprojection; animation

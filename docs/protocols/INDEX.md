@@ -8,6 +8,7 @@ Transmission protocols: modulation, frames, error correction, packets and file f
 | [lrit.md](lrit.md) | LRIT/HRIT file format: header records and field tables, segmentation, Rice compression, product classification (task 076), the non-image, non-EMWIN product kinds and their encoding (task 169) |
 | [goestools-analysis.md](goestools-analysis.md) | Study of Goestools (`goesrecv`, `goeslrit`, `goesproc`) and SatDump for GOES-R HRIT: algorithms, formats, flows, features, dependencies, and the decision per component (task 075) |
 | [emwin.md](emwin.md) | EMWIN products in GOES-R HRIT: identification in the LRIT files, NWS file naming, product kinds, the ZIP container, with source and status per row; open items (task 084) |
+| [goes-imagery-enhancements.md](goes-imagery-enhancements.md) | How Goestools, usradioguy.com and SatDump turn GOES-R channels into enhanced, coloured and composite images: gradients with their stops, false-colour tables, Level 2+ colour ranges, post-processing practices, SatDump ABI presets, and the license status of each asset (M6 reference, 2026-11-18) |
 | [goes-hrit-compatibility.md](goes-hrit-compatibility.md) | Compatibility with Goestools (`goesrecv`, `goeslrit`, `goesproc`): results per validation class, compatibility matrix of the parity list, differences and their classification, virtual channel inventory, regression suite, real reception test status, release-notes input (task 086) |
 
 Every parameter carries its source and verification date. Later protocols (GRB, HimawariCast,
