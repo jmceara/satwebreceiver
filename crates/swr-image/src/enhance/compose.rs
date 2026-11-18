@@ -172,6 +172,7 @@ fn step_failure(stage: Stage, step: usize, error: OperationError) -> Composition
             message.to_owned()
         }
         OperationError::EmptyResult => "The step leaves no image.".to_owned(),
+        OperationError::Cancelled => "The step was cancelled.".to_owned(),
         OperationError::ColourInput
         | OperationError::NoCalibration
         | OperationError::UnitMismatch => "The step cannot be applied to this image.".to_owned(),

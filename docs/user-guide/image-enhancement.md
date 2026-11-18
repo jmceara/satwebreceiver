@@ -36,6 +36,9 @@ A **chain** is a list of operations applied in order, from the first. With no st
 | **Contrast** | Spreads the values away from a pivot, or flattens them towards it | gain, 0.00 to 4.00 (1.00 changes nothing), pivot, 0 % to 100 % of the scale (50 % is the middle) |
 | **Gamma** | Brightens or darkens the mid-tones without moving black and white | gamma, 0.10 to 10.00 (1.00 changes nothing; above 1 brightens, below 1 darkens) |
 | **Sharpen** | Makes edges crisper (an unsharp mask). It also sharpens noise, so use the threshold to leave small differences alone | radius 0.3 to 10.0 pixels, amount 0.00 to 5.00 (0 changes nothing), threshold 0 % to 100 % of the scale |
+| **Median filter** | Removes isolated wrong pixels (salt and pepper, bit errors from a weak signal) and keeps edges | window 3 x 3 or 5 x 5 |
+| **Gaussian smoothing** | Blurs the image to soften fine noise; it also softens detail | sigma 0.3 to 10.0 pixels |
+| **Bilateral filter** | Smooths noise but keeps edges. It is the slowest filter: on a full disk radius 5 takes about 11 seconds on a PC and much longer on a Raspberry Pi | radius 1 to 5 pixels, spatial sigma, range sigma (% of the scale) |
 | **Equalize histogram** | Spreads the values so every level is used about equally often; raises the contrast of a dull image. It depends on the whole image, so the same step gives a different result on another image | none |
 | **Stretch between percentiles** | Ignores the darkest and the brightest few percent and spreads the rest over the whole scale; less sensitive to a few stray pixels than Levels | low percentile 0 % to 100 % (default 2), high percentile 0 % to 100 % (default 98), low below high |
 | **Lookup table** | Replaces every value by the entry of a curve, spread over the range of the image | a curve (identity, inverted, S curve, cold tops), an imported table or your own numbers |
@@ -60,7 +63,7 @@ height), and the perceptually uniform maps viridis, magma, inferno and plasma.
 
 **A gradient needs the physical values of the pixels.** It colours a pixel by what it measures (237.9 K), not by its count, so it
 works on an image that has an image data function (the ABI channels and Level 2+ products received over HRIT) and says so when it
-does not. It is refused after a step that changes the counts (invert, levels, brightness, contrast, gamma, sharpen, equalize, percentile stretch, lookup table: the counts then no longer
+does not. It is refused after a step that changes the counts (invert, levels, brightness, contrast, gamma, sharpen, median, gaussian, bilateral, equalize, percentile stretch, lookup table: the counts then no longer
 mean kelvin); crop, rotate and flip keep the values. A temperature gradient is also refused on an image whose values are not
 kelvin (for example the reflectance of channel 02). Between two stops the colour is interpolated; two stops a thousandth apart
 make a **hard step** (the Goestools gradients step at 238 K from a grey scale to a colour scale).

@@ -36,7 +36,7 @@ pub use compose::{
     SourceFacts, match_sources,
 };
 pub use image::{Image, ImageError, MAX_PIXELS};
-pub use operation::{BitDepthRule, ChannelRule, Info, Operation, OperationError};
+pub use operation::{BitDepthRule, ChannelRule, Control, Info, Operation, OperationError};
 pub use param::{
     ParamDescriptor, ParamError, ParamKind, ParamValue, Params, SCALE_PERCENT, SCALE_PERCENT_MAX,
 };

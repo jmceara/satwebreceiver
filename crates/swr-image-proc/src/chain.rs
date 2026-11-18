@@ -9,7 +9,7 @@
 use serde_json::{Value, json};
 
 use crate::image::Image;
-use crate::operation::{ChannelRule, Operation, OperationError};
+use crate::operation::{ChannelRule, Control, Operation, OperationError};
 use crate::param::{ParamError, Params};
 use crate::registry::Registry;
 
@@ -215,6 +215,22 @@ impl Chain {
         image: Image,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Image, ChainError> {
+        self.apply_controlled(image, cancelled, &|_| {})
+    }
+
+    /// Like [`Chain::apply_until`], also telling `progress` the thousandths of the whole chain done
+    /// (each step weighs the same). A step that takes long also stops inside itself when `cancelled`
+    /// turns `true`.
+    ///
+    /// # Errors
+    ///
+    /// See [`Chain::apply`].
+    pub fn apply_controlled(
+        &self,
+        image: Image,
+        cancelled: &dyn Fn() -> bool,
+        progress: &dyn Fn(u32),
+    ) -> Result<Image, ChainError> {
         if self.steps.is_empty() {
             return Err(ChainError::Empty);
         }
@@ -229,11 +245,22 @@ impl Chain {
                     error: OperationError::ColourInput,
                 });
             }
+            let count = u32::try_from(self.steps.len()).unwrap_or(u32::MAX).max(1);
+            let base = u32::try_from(step).unwrap_or(0) * 1000;
+            let inner = |done: u32| progress((base + done.min(1000)) / count);
+            let control = Control {
+                cancelled,
+                progress: &inner,
+            };
             image = item
                 .operation
-                .apply(image, &item.params)
-                .map_err(|error| ChainError::Operation { step, error })?;
+                .apply_controlled(image, &item.params, &control)
+                .map_err(|error| match error {
+                    OperationError::Cancelled => ChainError::Cancelled,
+                    error => ChainError::Operation { step, error },
+                })?;
         }
+        progress(1000);
         Ok(image)
     }
 }

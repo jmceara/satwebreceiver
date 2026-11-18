@@ -693,7 +693,15 @@ fn save(
             "the original has no stored reference",
         ))?;
     let original = load_original(shared, product)?;
-    let result = chain.apply(original).map_err(EnhanceError::Chain)?;
+    // A stop of the index ends a long filter inside its step, not after it.
+    let result = chain
+        .apply_until(original, &|| {
+            shared.enhancer.stopped.load(Ordering::Acquire)
+        })
+        .map_err(|error| match error {
+            swr_image_proc::ChainError::Cancelled => EnhanceError::Stopped,
+            error => EnhanceError::Chain(error),
+        })?;
     let digest = chain_digest(chain);
     let chain_json = chain.to_json();
     let text = serde_json::to_string(&chain_json).unwrap_or_default();

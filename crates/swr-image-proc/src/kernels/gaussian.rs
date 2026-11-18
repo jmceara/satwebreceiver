@@ -43,6 +43,23 @@ pub(crate) fn blur_strips(
     strip_rows: usize,
     mut sink: impl FnMut(usize, usize, &[f32]),
 ) {
+    blur_strips_while(samples, width, height, channels, sigma, strip_rows, |a, b, c| {
+        sink(a, b, c);
+        true
+    });
+}
+
+/// Like [`blur_strips`], but `sink` returns whether to go on: a `false` stops the blur after that
+/// strip (a cancelled operation does not blur the rest of the image).
+pub(crate) fn blur_strips_while(
+    samples: &[u16],
+    width: usize,
+    height: usize,
+    channels: usize,
+    sigma: f32,
+    strip_rows: usize,
+    mut sink: impl FnMut(usize, usize, &[f32]) -> bool,
+) {
     let weights = kernel(sigma);
     let radius = weights.len() / 2;
     let row_len = width * channels;
@@ -85,7 +102,9 @@ pub(crate) fn blur_strips(
                 }
             }
         }
-        sink(first, rows, &out);
+        if !sink(first, rows, &out) {
+            return;
+        }
         first += rows;
     }
 }

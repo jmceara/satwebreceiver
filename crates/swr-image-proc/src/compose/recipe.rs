@@ -522,7 +522,7 @@ pub(crate) fn kind_of(id: &str, registry: &Registry) -> Kind {
         "invert" | "levels" | "brightness" | "contrast" | "gamma" | "stretch" | "lut" => {
             Kind::Pointwise
         }
-        "sharpen" => Kind::Neighbourhood,
+        "sharpen" | "median" | "gaussian" | "bilateral" => Kind::Neighbourhood,
         "equalize" | "percentile_stretch" => Kind::Statistical,
         "crop" | "rotate" | "flip" => Kind::Geometric,
         _ => Kind::Unclassified,
@@ -644,6 +644,7 @@ fn chain_error(error: &ChainError, base: &str) -> RecipeError {
                     "the unit of the table is not the unit of the values".to_owned(),
                 ),
                 OperationError::InvalidTable(m) => ("invalid_table", (*m).to_owned()),
+                OperationError::Cancelled => ("cancelled", "the step was cancelled".to_owned()),
             };
             RecipeError::new(format!("{base}[{step}]"), code, message)
         }

@@ -2468,6 +2468,29 @@
           "threshold": "Threshold"
         }
       },
+      "median": {
+        "name": "Median filter",
+        "description": "Replaces each value with the median of its window; removes isolated wrong pixels (salt and pepper, bit errors) and keeps edges. Missing lines are left out.",
+        "parameters": {
+          "size": "Window"
+        }
+      },
+      "gaussian": {
+        "name": "Gaussian smoothing",
+        "description": "Blurs the image with a Gaussian of the given standard deviation. Missing lines are left out of the average.",
+        "parameters": {
+          "sigma": "Sigma"
+        }
+      },
+      "bilateral": {
+        "name": "Bilateral filter",
+        "description": "Smooths noise but not edges: neighbours that differ much in value weigh little. The slowest filter; a large radius takes long on a full disk.",
+        "parameters": {
+          "radius": "Radius",
+          "spatial": "Spatial sigma",
+          "range": "Range sigma"
+        }
+      },
       "equalize": {
         "name": "Equalize histogram",
         "description": "Spreads the values so that every level is used about equally often, which raises the contrast of a dull image. It depends on the whole image, so the same step gives a different result on a different image."

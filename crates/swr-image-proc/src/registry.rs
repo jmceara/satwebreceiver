@@ -4,8 +4,8 @@
 
 use crate::operation::{Info, Operation};
 use crate::operations::{
-    Brightness, ColorMap, Contrast, Crop, Equalize, Flip, Gamma, GradientMap, Invert, Levels,
-    LookupTable, PercentileStretch, Rotate, Sharpen, Stretch,
+    Bilateral, Brightness, ColorMap, Contrast, Crop, Equalize, Flip, Gamma, Gaussian, GradientMap, Invert, Levels,
+    LookupTable, Median, PercentileStretch, Rotate, Sharpen, Stretch,
 };
 
 static OPERATIONS: &[&dyn Operation] = &[
@@ -18,6 +18,9 @@ static OPERATIONS: &[&dyn Operation] = &[
     &Contrast,
     &Gamma,
     &Sharpen,
+    &Median,
+    &Gaussian,
+    &Bilateral,
     &Equalize,
     &PercentileStretch,
     &Stretch,
@@ -66,7 +69,7 @@ mod tests {
             ids,
             [
                 "invert", "crop", "rotate", "flip", "levels", "brightness", "contrast",
-                "gamma", "sharpen", "equalize", "percentile_stretch", "stretch", "lut", "colormap", "gradient"
+                "gamma", "sharpen", "median", "gaussian", "bilateral", "equalize", "percentile_stretch", "stretch", "lut", "colormap", "gradient"
             ]
         );
         assert!(registry.get("levels").is_some());

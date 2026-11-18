@@ -45,6 +45,18 @@ pub enum OperationError {
     UnitMismatch,
     /// The table of the step cannot be read (it is empty, malformed or over the limits).
     InvalidTable(&'static str),
+    /// The caller cancelled while the step was running; no image is made.
+    Cancelled,
+}
+
+/// What a long-running step is given to stay controllable: it asks `cancelled` between bands of rows
+/// and tells `progress` how far it is, in thousandths of the step.
+#[derive(Clone, Copy)]
+pub struct Control<'a> {
+    /// Whether the caller wants the step to stop.
+    pub cancelled: &'a dyn Fn() -> bool,
+    /// Called with the thousandths of the step done.
+    pub progress: &'a dyn Fn(u32),
 }
 
 /// What a client is told about an operation: the content of the list of operations of the API.
@@ -145,6 +157,23 @@ pub trait Operation: Send + Sync {
     ///
     /// [`OperationError`].
     fn apply(&self, image: Image, params: &Params) -> Result<Image, OperationError>;
+
+    /// Applies the operation and stays controllable: an operation that takes long (a neighbourhood
+    /// filter of a large image) overrides this, asks `control.cancelled` between bands of rows
+    /// (returning [`OperationError::Cancelled`]) and reports `control.progress`. The default is
+    /// [`Operation::apply`], for the operations that take a blink.
+    ///
+    /// # Errors
+    ///
+    /// [`OperationError`].
+    fn apply_controlled(
+        &self,
+        image: Image,
+        params: &Params,
+        _control: &Control<'_>,
+    ) -> Result<Image, OperationError> {
+        self.apply(image, params)
+    }
 
     /// What a client is told about the operation.
     fn info(&self) -> Info {

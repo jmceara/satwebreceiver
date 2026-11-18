@@ -91,6 +91,7 @@ fn chain_failure(error: &ChainError) -> ApiFailure {
                 OperationError::InvalidCombination(message)
                 | OperationError::InvalidTable(message) => message,
                 OperationError::EmptyResult => "The step leaves no image.",
+                OperationError::Cancelled => "The step was cancelled.",
                 OperationError::ColourInput => {
                     "This step takes a grayscale image and an earlier step made a colour image."
                 }

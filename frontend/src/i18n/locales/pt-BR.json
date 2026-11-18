@@ -2468,6 +2468,29 @@
           "threshold": "Limiar"
         }
       },
+      "median": {
+        "name": "Filtro de mediana",
+        "description": "Troca cada valor pela mediana da sua janela; remove pixels errados isolados (sal e pimenta, erros de bits) e preserva as bordas. As linhas ausentes ficam de fora.",
+        "parameters": {
+          "size": "Janela"
+        }
+      },
+      "gaussian": {
+        "name": "Suavização gaussiana",
+        "description": "Desfoca a imagem com uma gaussiana do desvio padrão indicado. As linhas ausentes ficam de fora da média.",
+        "parameters": {
+          "sigma": "Sigma"
+        }
+      },
+      "bilateral": {
+        "name": "Filtro bilateral",
+        "description": "Suaviza o ruído sem suavizar as bordas: vizinhos de valor muito diferente pesam pouco. É o filtro mais lento; um raio grande demora em um disco completo.",
+        "parameters": {
+          "radius": "Raio",
+          "spatial": "Sigma espacial",
+          "range": "Sigma de valor"
+        }
+      },
       "equalize": {
         "name": "Equalizar histograma",
         "description": "Distribui os valores para que cada nível seja usado com frequência semelhante, o que aumenta o contraste de uma imagem opaca. Depende da imagem inteira, então o mesmo passo dá resultado diferente em outra imagem."
