@@ -93,7 +93,8 @@ contrast, slight land and ocean enhancement) but its points are not published.
 `GOESnoncmip.conf` colours the Level 2+ products with gradients in their physical units: SST
 180–340 K, LST 215–353 K, DSI-CAPE 0–4980.9245 J/kg, TPW 0–99.6187 mm, RRQPE 0–99.6186 mm/h,
 ACHT 180–321 K, ACHA 0–19923 m. Borders are black on SST, LST, DSI and TPW and white on RRQPE,
-ACHT and ACHA. The full stop lists are in that file; they are not copied here (see *Licensing*).
+ACHT and ACHA. The full stop lists are in that file; task 103 imports them from it, with credit (see
+*Credits*).
 `goesfireproc.conf` adds a fire-hotspot GeoJSON layer (`#FF6700`) over the false colour.
 
 ## Post-processing seen in the community
@@ -136,15 +137,35 @@ Distinction* (needs channel 05).
 
 ## Licensing of the assets
 
-Project rules: [../compliance/licensing.md](../compliance/licensing.md). Status on 2026-11-18:
+Project rules: [../compliance/licensing.md](../compliance/licensing.md). Status on 2026-11-18,
+after the project owner authorized, on that date, the use of the tables of the consulted sites with
+credit (the *Owner exception* row of the licensing rules):
 
 | Asset | License found | Status for SatWebReceiver |
 |---|---|---|
 | Goestools configuration and gradients | BSD-2-Clause (Goestools) | Usable with attribution; the gradient stops are numeric parameters |
-| The owner's `goesproc-goesr.conf` (usradioguy.com edit) | No license statement | Kept as a reference sample; values used as parameters with attribution |
+| The owner's `goesproc-goesr.conf` (usradioguy.com edit) | No license statement | Kept as a reference sample; values used with credit |
 | SatDump colour tables (`lut/cal`, `lut/goes/abi/L2`, `lut/generic`) | GPL-3.0 (SatDump) | Compatible with GPL-3.0-or-later; copy with notices |
-| wx-star table and curve | `hdoverobinson/wx-star_false-color` has **no license file**; SatDump states it uses them by permission; Goestools ships them | **Not shippable until** the license is confirmed (Goestools coverage or written permission). Fallback: a table of the project's own, built by a documented method |
-| usradioguy custom table and curve | No license statement; included in SatDump by the author's contribution | **Not shippable until** permission is obtained; the operator may import it (task 103) |
-| `GOESnoncmip.conf` stop lists | Repository without a license file | Not copied; use SatDump's GPL-3.0 tables for Level 2+ products, or the operator imports them |
+| wx-star table and curve | `hdoverobinson/wx-star_false-color` has no license file; SatDump states it uses them by permission; Goestools ships them | Usable under the owner exception, with credit |
+| usradioguy custom table and curve, SSEC/CIRA-style gradient | No license statement; the table is also in SatDump | Usable under the owner exception, with credit |
+| `GOESnoncmip.conf` stop lists | Repository without a license file | Usable under the owner exception, with credit; SatDump's GPL-3.0 Level 2+ tables remain an alternative |
 | Natural Earth vector data | Public domain | Usable; record in third-party.md |
 | NASA night lights (Black Marble) | NASA imagery, public domain | Usable for the night underlay; confirm the specific file's terms |
+
+The owner exception is a project decision, not a license granted by the authors. If an author asks,
+the asset is removed and replaced by a table of the project's own.
+
+## Credits
+
+Every built-in table, curve or gradient taken from these sources names its source in its metadata
+(shown in the interface next to the preset), in `THIRD-PARTY-NOTICES.md` and in
+[../compliance/third-party.md](../compliance/third-party.md) when it is added (tasks 103, 105, 247).
+
+| Source | Author | What is used | Where |
+|---|---|---|---|
+| Goestools | Pieter Noordhuis (BSD-2-Clause) | `goesproc` semantics, default gradients for channels 07, 08/09 and 13/14/15 (approximations of the McIDAS enhancements of NOAA/NESDIS/STAR) | <https://github.com/pietern/goestools> |
+| wx-star.com false colour | Harry Dove-Robinson | 2-D false-colour table and channel 02 contrast curve | <https://github.com/hdoverobinson/wx-star_false-color>, <https://wx-star.com/post/169608535305/designing-false-colors-for-goes-r-hrit> |
+| usradioguy.com | Carl Reinemann | Custom false-colour table (v2.8) and channel 02 curve, SSEC/CIRA-style channel 13 gradient, the owner's `goesproc-goesr.conf` edition, post-processing practices | <https://usradioguy.com/goes-satellite-imagery-reception/>, <https://usradioguy.com/custom-color-lookup-table/>, <https://usradioguy.com/custom-imagery-scripts-for-goes/> |
+| EMWIN-NON-CMIP scripts | Carl Reinemann, scripts by Taylor Bates | Level 2+ gradients (SST, LST, DSI-CAPE, TPW, RRQPE, ACHT, ACHA) | <https://github.com/creinemann/EMWIN-NON-CMIP-SCRIPTS-FOR-GOESTOOLS> |
+| SatDump | SatDump contributors (GPL-3.0) | ABI preset recipes and colour tables (IR, water vapour, shortwave, split window, Level 2+) | <https://github.com/SatDump/SatDump> |
+| Natural Earth | Natural Earth (public domain) | Borders, coastlines, lakes | <https://www.naturalearthdata.com/> |
