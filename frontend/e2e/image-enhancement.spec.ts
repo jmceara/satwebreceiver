@@ -68,7 +68,7 @@ test.describe('Image Enhancement served by the real binary', () => {
     expect(await pictureLoaded(page, /Original \(no step in the chain\)/)).toEqual([120, 80]);
 
     // Levels, with the black point at 20 %: the form comes from the server's descriptors.
-    await page.getByLabel('Operation').selectOption('levels');
+    await page.getByLabel('Operation', { exact: true }).selectOption('levels');
     await page.getByRole('button', { name: 'Add step' }).click();
     await page.getByLabel('Black point (%)').fill('20');
     expect(await pictureLoaded(page, /^Enhanced:/)).toEqual([120, 80]);
@@ -76,7 +76,7 @@ test.describe('Image Enhancement served by the real binary', () => {
     await expect(page.getByText(/Image bit depth: 8 bit/)).toBeVisible();
 
     // A quarter turn swaps the sides of the picture.
-    await page.getByLabel('Operation').selectOption('rotate');
+    await page.getByLabel('Operation', { exact: true }).selectOption('rotate');
     await page.getByRole('button', { name: 'Add step' }).click();
     await expect(page.getByText(/Preview 80 × 120 px/)).toBeVisible();
 
@@ -175,7 +175,7 @@ test.describe('Image Enhancement served by the real binary', () => {
         window.localStorage.setItem('swr.theme', value);
       }, theme);
       await page.goto(`/image-enhancement?product=${id}`);
-      await page.getByLabel('Operation').selectOption('levels');
+      await page.getByLabel('Operation', { exact: true }).selectOption('levels');
       await page.getByRole('button', { name: 'Add step' }).click();
       await pictureLoaded(page, /^Enhanced:/);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
@@ -192,7 +192,7 @@ test.describe('Image Enhancement served by the real binary', () => {
       await reindex(request, server.url);
       const id = await productId(request);
       await page.goto(`/image-enhancement?product=${id}`);
-      await page.getByLabel('Operation').selectOption('levels');
+      await page.getByLabel('Operation', { exact: true }).selectOption('levels');
       await page.getByRole('button', { name: 'Add step' }).click();
       await pictureLoaded(page, /^Enhanced:/);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

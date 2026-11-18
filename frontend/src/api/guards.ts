@@ -691,10 +691,25 @@ export function isProductCoverage(value: unknown): value is ProductCoverage {
   );
 }
 
+/** The parents of a composition: absent, or a list of `{role, id}`. */
+function isParentRefs(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (Array.isArray(value) &&
+      value.every(
+        (entry) =>
+          isObject(entry) &&
+          (entry['role'] === 'red' || entry['role'] === 'green' || entry['role'] === 'blue') &&
+          isText(entry['id']),
+      ))
+  );
+}
+
 /** Whether a parsed body has the shape of `GET /api/v1/products/{id}`. */
 export function isProductDetail(value: unknown): value is ProductDetail {
   return (
     isProductItem(value) &&
+    isParentRefs((value as unknown as Record<string, unknown>)['derivedFromAll']) &&
     isText((value as unknown as Record<string, unknown>)['checksum']) &&
     isText((value as unknown as Record<string, unknown>)['checksumAlgorithm']) &&
     isText((value as unknown as Record<string, unknown>)['plugin'])
@@ -865,7 +880,7 @@ export function isTilesManifest(value: unknown): value is TilesManifest {
     isPositiveCount(value['height']) &&
     isPositiveCount(value['tileSize']) &&
     isPositiveCount(value['levels']) &&
-    value['encoding'] === 'jpeg' &&
+    (value['encoding'] === 'jpeg' || value['encoding'] === 'png') &&
     isCount(value['quality']) &&
     isText(value['sourceChecksum'])
   );
@@ -927,17 +942,37 @@ export function isProductCalibration(value: unknown): value is ProductCalibratio
   );
 }
 
-/** Whether a parsed body has the shape of `GET /api/v1/products/{id}/pixel`. */
+/** Whether a value is a channel sample of a colour pixel: a whole number from 0 to 255. */
+function isSample(value: unknown): value is number {
+  return isCount(value) && value <= 255;
+}
+
+/**
+ * Whether a parsed body has the shape of `GET /api/v1/products/{id}/pixel`: for a grayscale image the count
+ * (0 to 255); for a colour version (task 251) `channels` and `color` and no count.
+ */
 export function isProductPixel(value: unknown): value is ProductPixel {
-  return (
-    isObject(value) &&
-    isText(value['id']) &&
-    isCount(value['x']) &&
-    isCount(value['y']) &&
-    isCount(value['count']) &&
-    value['count'] <= 255 &&
-    typeof value['received'] === 'boolean'
-  );
+  if (
+    !isObject(value) ||
+    !isText(value['id']) ||
+    !isCount(value['x']) ||
+    !isCount(value['y']) ||
+    typeof value['received'] !== 'boolean'
+  ) {
+    return false;
+  }
+  if ('color' in value || 'channels' in value) {
+    const channels = value['channels'];
+    const color = value['color'];
+    return (
+      value['count'] === undefined &&
+      (channels === 3 || channels === 4) &&
+      Array.isArray(color) &&
+      color.length === channels &&
+      color.every(isSample)
+    );
+  }
+  return isCount(value['count']) && value['count'] <= 255;
 }
 
 /** Whether a parsed body has the shape of `GET /api/v1/products/{id}/metadata`. */

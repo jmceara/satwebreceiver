@@ -26,11 +26,21 @@ const KNOWN_PREFIXES: readonly (readonly [string, TranslationKey])[] = [
   ['This step needs the physical values of the pixels', 'imageEnhancement.serverProblems.needsPhysicalValues'],
 ];
 
+/**
+ * Codes of the recipe rules (task 104) that say why a step may not be in a chain of a composition: the message the server
+ * writes for them is a sentence of the rule, so the code identifies them.
+ */
+const KNOWN_CODES: Readonly<Record<string, TranslationKey>> = {
+  colour_operation: 'imageEnhancement.composition.problem.colour_operation',
+  geometry_in_role_chain: 'imageEnhancement.composition.problem.geometry_in_role_chain',
+  operation_not_composable: 'imageEnhancement.composition.problem.operation_not_composable',
+};
+
 /** The text of a problem the server named for a field of the chain. */
 export function useProblemText(): (problem: FieldProblem) => string {
   const { t } = useI18n();
   return (problem) => {
-    const key = KNOWN[problem.message] ?? KNOWN_PREFIXES.find(([prefix]) => problem.message.startsWith(prefix))?.[1];
+    const key = KNOWN_CODES[problem.code] ?? KNOWN[problem.message] ?? KNOWN_PREFIXES.find(([prefix]) => problem.message.startsWith(prefix))?.[1];
     return key === undefined ? problem.message : t(key);
   };
 }

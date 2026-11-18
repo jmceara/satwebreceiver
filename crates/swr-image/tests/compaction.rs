@@ -598,3 +598,85 @@ fn an_image_that_does_not_shrink_enough_is_kept_as_received() {
     assert_eq!(std::fs::read(path).unwrap(), original, "byte for byte");
     assert_eq!(station.product().entry.format.as_deref(), Some("png"));
 }
+
+/// An 8-bit RGB (3) or RGBA (4) PNG, every row unfiltered.
+fn colour_png(width: usize, height: usize, channels: usize) -> Vec<u8> {
+    let mut raw = Vec::new();
+    for y in 0..height {
+        raw.push(0);
+        for x in 0..width {
+            let pixel = [(x * 3) as u8, (y * 5) as u8, 90, 255];
+            raw.extend_from_slice(&pixel[..channels]);
+        }
+    }
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    let mut chunk = |kind: &[u8; 4], data: &[u8]| {
+        png.extend_from_slice(&u32::try_from(data.len()).unwrap().to_be_bytes());
+        png.extend_from_slice(kind);
+        png.extend_from_slice(data);
+        png.extend_from_slice(&crc32(&[kind, data]).to_be_bytes());
+    };
+    let mut ihdr = Vec::new();
+    ihdr.extend_from_slice(&u32::try_from(width).unwrap().to_be_bytes());
+    ihdr.extend_from_slice(&u32::try_from(height).unwrap().to_be_bytes());
+    ihdr.extend_from_slice(&[8, if channels == 4 { 6 } else { 2 }, 0, 0, 0]);
+    chunk(b"IHDR", &ihdr);
+    chunk(
+        b"IDAT",
+        &miniz_oxide::deflate::compress_to_vec_zlib(&raw, 6),
+    );
+    chunk(b"IEND", &[]);
+    png
+}
+
+/// A colour image (a colour version, task 251) is never compacted: the compactor refuses it as
+/// unsupported, the retention leaves the file byte for byte as it is, and its renditions still work.
+#[test]
+fn a_colour_image_is_left_as_stored_by_the_compaction() {
+    let compactor = ImageCompactor;
+    for channels in [3, 4] {
+        let original = colour_png(40, 30, channels);
+        assert!(matches!(
+            compactor.compact(original.clone()),
+            Err(CompactRefusal::Unsupported(_))
+        ));
+        assert!(matches!(
+            compactor.pixel_checksum(original, 8),
+            Err(CompactRefusal::Unsupported(_))
+        ));
+    }
+    let station = Station::new();
+    let original = colour_png(200, 120, 3);
+    let product = station.put(&original);
+    assert_eq!(product.entry.bit_depth, Some(8));
+    let thumbnail = station.thumbnail(&product);
+    assert_eq!(thumbnail[25], 2, "an RGB thumbnail");
+    let retention = station.retention(RetentionPolicy {
+        name: "compact".to_owned(),
+        enabled: true,
+        action: RetentionAction::CompactLossless,
+        area: RetentionArea::Products,
+        satellite: None,
+        product_type: None,
+        criterion: RetentionCriterion::MaxAgeDays(30),
+    });
+    let record = retention
+        .run_now_blocking("compact", Trigger::Manual, &StopToken::new())
+        .unwrap();
+    assert_eq!(
+        (record.files_removed, record.files_skipped, record.errors),
+        (0, 1, 0)
+    );
+    let path = station.data.join("products").join(RELATIVE);
+    assert_eq!(std::fs::read(path).unwrap(), original, "byte for byte");
+    let after = station.product();
+    assert_eq!(after.entry.format.as_deref(), Some("png"));
+    assert_eq!(after.checksum, product.checksum);
+    assert_eq!(after.received_checksum, None);
+    // Not tried again, and the picture is still there.
+    let again = retention
+        .run_now_blocking("compact", Trigger::Manual, &StopToken::new())
+        .unwrap();
+    assert_eq!((again.files_removed, again.files_skipped), (0, 0));
+    assert_eq!(station.thumbnail(&after), thumbnail);
+}

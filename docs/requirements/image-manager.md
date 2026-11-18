@@ -57,9 +57,14 @@ Enhanced and coloured products (owner request of 2026-11-18; reference
 - Pixels of GOES-R HRIT images convert to physical values (K, °C, product units) shown under the
   cursor (task 244); navigated images show latitude and longitude (task 245).
 - Gradients in physical units (Goestools semantics), colour tables for IR, water vapour and Level 2+
-  products, imported Goestools gradients and tables (task 103: delivered for grayscale input, previewed in colour; storing a
-  colour result as a version needs colour renditions, not yet planned in a task); false colour from channels 02 and 13
+  products, imported Goestools gradients and tables (task 103: delivered for grayscale input and previewed in colour; task 251: a colour result is stored as a derived
+  version, an 8-bit RGB or RGBA PNG, with its thumbnail, preview, zoom tiles and pixel readout like a grayscale one); false colour from channels 02 and 13
   and RGB recipes (task 105); blends, cold-top layers and day/night merge (task 247).
+- RGB composition (task 104): three grayscale originals of **one scan** (the same satellite and region, scan times within 60 s, complete originals only, never a derived version) are
+  merged by a recipe into one 8-bit RGB derived version linked to **all its parents** (the red source is the primary one); each role has pre-operations and a final chain applies to the
+  result; a source of another resolution is brought to the largest by documented bilinear interpolation, never stretched when it is not the same area; sources that do not match are **refused with the
+  role and the reason**, never hidden; the images of a scan are found from any of them; recipes are data with a schema version, saved in a library the operator keeps (bounded, never replaced silently),
+  and the built-in recipes are **examples, not calibrated products**; the result is stored once for the same recipe on the same files.
 - Map borders over native-projection images, as a viewer layer and burned into derived versions
   (task 246); a colour legend and caption, as a viewer overlay and as an optional band appended below
   derived and exported images (task 248).

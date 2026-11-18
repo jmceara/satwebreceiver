@@ -26,7 +26,7 @@ export function imageUrl(id: string, maxSide?: number): string {
   return `${productPath(id)}/image?maxSide=${String(maxSide)}`;
 }
 
-/** Address of the preview of an image product: a JPEG sized for a screen. */
+/** Address of the preview of an image product: a picture sized for a screen (a JPEG; a PNG for a colour version with transparency). */
 export function previewUrl(id: string): string {
   return `${productPath(id)}/preview`;
 }

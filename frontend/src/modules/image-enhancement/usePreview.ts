@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { previewEnhancement, type ChainStep, type PreviewMeta } from '../../api/enhancement';
+import { previewEnhancement, type ChainStep, type PreviewMeta, type PreviewResult } from '../../api/enhancement';
 import type { ApiClientError } from '../../api/errors';
 
 /** The least wait after the last change before a preview is asked for, in milliseconds. */
@@ -65,33 +65,45 @@ function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+interface PictureOptions {
+  /** Says what is asked for: the picture is asked for again when it changes, and a stale answer is ignored. */
+  readonly identity: string;
+  /** Asks for the picture; it must keep its identity while `identity` does. */
+  readonly ask: (signal: AbortSignal) => Promise<PreviewResult>;
+  /** There is nothing to ask for (the original is what the chain makes; the three sources are not known yet). */
+  readonly idle: boolean;
+  /** `false` asks for nothing (a value is not valid yet); the last picture stays. */
+  readonly enabled?: boolean | undefined;
+  /** Replaces the wait after the last change (tests). */
+  readonly debounceMs?: number | undefined;
+  /** Replaces the wait after a busy answer (tests); milliseconds. */
+  readonly busyDelayMs?: number | undefined;
+}
+
 /**
- * The preview of a chain (task 096): asks the server for the picture of the chain on the original reduced to a
- * screen, after the operator stops changing it. A new change cancels the request in flight and its answer is
- * ignored (`AbortController` and a request counter); the previous picture stays on screen until the next one
- * arrives. A busy server (the queue of the worker is full) is waited out after its `Retry-After`, a bounded
- * number of times; every other failure is returned as it is. Nothing polls.
+ * The picture a server makes of what the operator is editing (tasks 096 and 104), asked for after the operator stops
+ * changing it. A new change cancels the request in flight and its answer is ignored (`AbortController` and a request
+ * counter); the previous picture stays on screen until the next one arrives. A busy server (the queue of the worker is
+ * full) is waited out after its `Retry-After`, a bounded number of times; every other failure is returned as it is.
+ * Nothing polls.
  */
-export function usePreview({
-  productId,
-  chain,
-  maxSide,
+export function usePictureRequest({
+  identity,
+  ask,
+  idle,
   enabled = true,
-  fetcher,
   debounceMs = PREVIEW_DEBOUNCE_MS,
   busyDelayMs,
-}: Options): PreviewState & { readonly retry: () => void } {
+}: PictureOptions): PreviewState & { readonly retry: () => void } {
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState<Settled | null>(null);
   const [picture, setPicture] = useState<Picture | null>(null);
   const urlRef = useRef<string | null>(null);
   const counter = useRef(0);
-  const empty = chain.length === 0;
-  const body = JSON.stringify(chain);
-  const key = `${productId}|${String(maxSide)}|${body}|${String(attempt)}`;
+  const key = `${identity}|${String(attempt)}`;
 
   useEffect(() => {
-    if (empty || !enabled) return;
+    if (idle || !enabled) return;
     const controller = new AbortController();
     const { signal } = controller;
     counter.current += 1;
@@ -102,7 +114,7 @@ export function usePreview({
       for (let tries = 0; current(); tries += 1) {
         let result;
         try {
-          result = await previewEnhancement(productId, JSON.parse(body) as ChainStep[], maxSide, signal, fetcher);
+          result = await ask(signal);
         } catch {
           return;
         }
@@ -130,7 +142,7 @@ export function usePreview({
     return () => {
       controller.abort();
     };
-  }, [empty, enabled, body, productId, maxSide, fetcher, debounceMs, busyDelayMs, key]);
+  }, [idle, enabled, ask, debounceMs, busyDelayMs, key]);
 
   useEffect(
     () => () => {
@@ -143,7 +155,7 @@ export function usePreview({
     setAttempt((value) => value + 1);
   }, []);
 
-  if (empty) return { status: 'idle', picture: null, retry };
+  if (idle) return { status: 'idle', picture: null, retry };
   if (!enabled) return { status: 'paused', picture, retry };
   if (settled !== null && settled.key === key) {
     if (settled.status === 'ready' && picture !== null) return { status: 'ready', picture, retry };
@@ -151,4 +163,32 @@ export function usePreview({
     if (settled.status === 'error') return { status: 'error', picture, error: settled.error, retry };
   }
   return { status: 'loading', picture, retry };
+}
+
+/**
+ * The preview of a chain (task 096): the picture of the chain on the original reduced to a screen. See
+ * {@link usePictureRequest} for how it is asked for.
+ */
+export function usePreview({
+  productId,
+  chain,
+  maxSide,
+  enabled = true,
+  fetcher,
+  debounceMs,
+  busyDelayMs,
+}: Options): PreviewState & { readonly retry: () => void } {
+  const body = JSON.stringify(chain);
+  const ask = useCallback(
+    (signal: AbortSignal) => previewEnhancement(productId, JSON.parse(body) as ChainStep[], maxSide, signal, fetcher),
+    [productId, body, maxSide, fetcher],
+  );
+  return usePictureRequest({
+    identity: `${productId}|${String(maxSide)}|${body}`,
+    ask,
+    idle: chain.length === 0,
+    enabled,
+    debounceMs,
+    busyDelayMs,
+  });
 }

@@ -4,7 +4,7 @@ import { useCallback } from 'react';
 import { Link } from 'react-router';
 
 import type { ApiClient } from '../../api/client';
-import type { ProductDetail } from '../../api/types';
+import type { ParentRef, ProductDetail } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
 import { useI18n } from '../../i18n/useI18n';
@@ -22,6 +22,32 @@ interface DerivedNoticeProps {
   readonly original: string;
   readonly getProduct: ApiClient['getProduct'];
   readonly context: URLSearchParams;
+  /** The version is a colour image (task 251): it cannot be enhanced further, and the notice says so. */
+  readonly colour?: boolean | undefined;
+  /** The parents of an RGB composition (task 104), red first: the notice names and links every one of them. */
+  readonly parents?: readonly ParentRef[] | undefined;
+}
+
+/** One parent of a composition: its role and the channel, read from the index, with a link to open it. */
+function Parent({ parent, getProduct, context }: { readonly parent: ParentRef; readonly getProduct: ApiClient['getProduct']; readonly context: URLSearchParams }) {
+  const { t, formatDateTime } = useI18n();
+  const load = useCallback((signal: AbortSignal) => getProduct(parent.id, { signal }), [getProduct, parent.id]);
+  const request = useRequest(load);
+  const found = request.status === 'success' && request.data.id === parent.id ? request.data : null;
+  const role = t(`imageEnhancement.composition.role.${parent.role}`);
+  const detail =
+    found === null
+      ? null
+      : [found.channel === null ? null : t('gallery.channel', { channel: found.channel }), formatDateTime(new Date(found.time), 'utc')]
+          .filter((part): part is string => part !== null)
+          .join(', ');
+  return (
+    <li data-role={parent.role}>
+      <strong>{role}</strong>
+      {detail !== null && <span>{`: ${detail}`}</span>}{' '}
+      <Link to={viewerLinkTo(context, parent.id)}>{t('viewer.derived.openParent', { role })}</Link>
+    </li>
+  );
 }
 
 /**
@@ -31,7 +57,7 @@ interface DerivedNoticeProps {
  * Where the original was received incomplete this says so instead of marking areas: the version has been
  * cropped or turned, so the areas of the original do not apply to it.
  */
-export function DerivedNotice({ product, original, getProduct, context }: DerivedNoticeProps) {
+export function DerivedNotice({ product, original, getProduct, context, colour = false, parents }: DerivedNoticeProps) {
   const { t, formatDateTime } = useI18n();
   const load = useCallback((signal: AbortSignal) => getProduct(original, { signal }), [getProduct, original]);
   const request = useRequest(load);
@@ -42,10 +68,25 @@ export function DerivedNotice({ product, original, getProduct, context }: Derive
       : [found.satellite, found.channel === null ? null : t('gallery.channel', { channel: found.channel }), formatDateTime(new Date(found.time), 'utc')]
           .filter((part): part is string => part !== null)
           .join(', ');
+  if (parents !== undefined && parents.length > 0) {
+    return (
+      <Alert tone="info" title={t('viewer.derived.compositionTitle')}>
+        <p>{t('viewer.derived.compositionOf')}</p>
+        <ul className="viewer-parents" aria-label={t('viewer.derived.parents')}>
+          {parents.map((parent) => (
+            <Parent key={parent.role} parent={parent} getProduct={getProduct} context={context} />
+          ))}
+        </ul>
+        <p>{t('viewer.derived.compositionText')}</p>
+        {colour && <p>{t('viewer.derived.colour')}</p>}
+      </Alert>
+    );
+  }
   return (
     <Alert tone="info" title={t('viewer.derived.title')}>
       <p>{t('viewer.derived.of', { original: name })}</p>
       <p>{t('viewer.derived.text')}</p>
+      {colour && <p>{t('viewer.derived.colour')}</p>}
       {product.status === 'incomplete' && <p>{t('viewer.derived.incomplete')}</p>}
       <Link className="button button-secondary button-small" to={viewerLinkTo(context, original)}>
         {t('viewer.derived.openOriginal')}

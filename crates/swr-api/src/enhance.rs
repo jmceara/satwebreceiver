@@ -45,11 +45,11 @@ const RETRY_SECONDS: u32 = 2;
 /// with no bound: 0 is accepted and means "as stored").
 const PICTURE_SIDES: [u32; 4] = [0, 1_024, 2_048, 4_096];
 
-fn failure(code: &'static str, class: ErrorClass, message: impl Into<String>) -> swr_core::Error {
+pub(crate) fn failure(code: &'static str, class: ErrorClass, message: impl Into<String>) -> swr_core::Error {
     swr_core::Error::new("image", code, class, message)
 }
 
-fn blocking_failed<T>(_: T) -> ApiFailure {
+pub(crate) fn blocking_failed<T>(_: T) -> ApiFailure {
     ApiFailure::api(ApiError::Internal)
 }
 
@@ -122,7 +122,7 @@ fn safe_name(name: &str) -> String {
         .collect()
 }
 
-fn enhance_failure(error: EnhanceError, id: &str) -> ApiFailure {
+pub(crate) fn enhance_failure(error: EnhanceError, id: &str) -> ApiFailure {
     match error {
         EnhanceError::NotAnImage => ApiFailure::from(failure(
             "image.not_an_image",
@@ -178,11 +178,6 @@ fn enhance_failure(error: EnhanceError, id: &str) -> ApiFailure {
             "image.version_not_found",
             ErrorClass::NotFound,
             "This product has no such version.",
-        )),
-        EnhanceError::ColourNotStorable => ApiFailure::from(failure(
-            "image.colour_version_not_supported",
-            ErrorClass::NotImplemented,
-            "A colour result can be previewed but not stored as a version yet: the gallery and the viewer read grayscale images only.",
         )),
     }
 }
@@ -243,7 +238,7 @@ fn text(value: &str) -> HeaderValue {
     HeaderValue::from_str(value).unwrap_or_else(|_| HeaderValue::from_static(""))
 }
 
-fn picture_response(picture: EnhancedPreview, variant: &str) -> Response {
+pub(crate) fn picture_response(picture: EnhancedPreview, variant: &str) -> Response {
     let mut response = Response::new(axum::body::Body::from(picture.png));
     let out = response.headers_mut();
     out.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/png"));
@@ -329,13 +324,16 @@ pub(crate) struct SaveRequest {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct VersionBody {
+pub(crate) struct VersionBody {
     /// The identifier of the version (its download is `/exports/{id}/download`).
     id: String,
     kind: String,
     width_px: Option<u32>,
     height_px: Option<u32>,
     bit_depth: Option<u8>,
+    /// Channels of the image: 1 grayscale, 3 RGB, 4 RGBA (a version stored before colour versions
+    /// existed is grayscale).
+    channels: u8,
     size_bytes: u64,
     created_at: String,
     file_name: String,
@@ -346,9 +344,37 @@ struct VersionBody {
     digest: Option<String>,
     /// The file is on disk now.
     available: bool,
+    /// How the version was made: `chain` (an operation chain on one original) or `composition` (an
+    /// RGB composition of three originals, task 104). `kind` stays the product type.
+    derivation: &'static str,
+    /// A composition: its parents with their roles, red first (the red source is the primary one).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parents: Option<Vec<ParentBody>>,
+    /// A composition: the recipe it was made with (left out when its metadata is damaged).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recipe: Option<Value>,
+    /// A composition: the short digest of the canonical recipe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recipe_digest: Option<String>,
 }
 
-fn version_body(
+/// A parent of a composition.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ParentBody {
+    role: &'static str,
+    id: String,
+    /// The checksum of the parent file the version was made from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checksum: Option<String>,
+    /// The channel the recipe asked for the role.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    channel: Option<String>,
+    /// The parent is still in the index.
+    available: bool,
+}
+
+pub(crate) fn version_body(
     index: &ImageIndex,
     product: &IndexedProduct,
     id: &str,
@@ -356,16 +382,22 @@ fn version_body(
 ) -> VersionBody {
     let described = index.describe_enhancement(id, reference);
     let stored = index.describe_stored(id, reference);
+    let composition = index.describe_composition(id);
+    // A composition is named from its own row (it has no single channel), not from the source it
+    // happens to be listed under.
+    let own = composition.as_ref().and_then(|_| index.indexed_product(id));
+    let named = own.as_ref().map_or(&product.entry, |own| &own.entry);
     VersionBody {
         id: id.to_owned(),
         kind: reference.product_type.clone(),
         width_px: described.width.or(stored.width),
         height_px: described.height.or(stored.height),
         bit_depth: described.bits,
+        channels: described.channels,
         size_bytes: reference.size,
         created_at: format_time(reference.stored_at),
         file_name: image_export::file_name(
-            &product.entry,
+            named,
             &format!("derived-{}", reference.product_type),
             Some("png"),
         ),
@@ -374,7 +406,54 @@ fn version_body(
         chain: described.chain,
         digest: described.digest,
         available: stored.available,
+        derivation: if composition.is_some() {
+            swr_image::enhance::compose::COMPOSITION
+        } else {
+            swr_image::enhance::compose::CHAIN
+        },
+        parents: composition.as_ref().map(|info| {
+            info.parents
+                .iter()
+                .map(|parent| ParentBody {
+                    role: parent.role.id(),
+                    id: parent.id.clone(),
+                    checksum: parent.checksum.clone(),
+                    channel: parent.channel.clone(),
+                    available: parent.available,
+                })
+                .collect()
+        }),
+        recipe: composition.as_ref().and_then(|info| info.recipe.clone()),
+        recipe_digest: composition.and_then(|info| info.recipe_digest),
     }
+}
+
+/// The derived versions of the product `id` made by enhancement, oldest first: the files whose
+/// parent it is, and the compositions that name it as one of their sources (a composition has one
+/// primary parent, its red source; every other source finds it through its metadata).
+pub(crate) async fn versions_of(
+    services: &crate::products::ImageServices,
+    id: &str,
+) -> Result<Vec<(String, swr_storage::files::FileReference)>, ApiFailure> {
+    let mut found = swr_storage::files::derived_of(&services.database, id)
+        .await
+        .map_err(database_failure)?;
+    let shared = swr_storage::files::derived_named_in_metadata(
+        &services.database,
+        &swr_image::enhance::compose::PARENT_FIELDS,
+        id,
+    )
+    .await
+    .map_err(database_failure)?;
+    for (version, reference) in shared {
+        if !found.iter().any(|(known, _)| *known == version) {
+            found.push((version, reference));
+        }
+    }
+    found.retain(|(_, reference)| reference.product_type == swr_image::enhance::KIND);
+    found.sort_by(|a, b| (a.1.stored_at, &a.0).cmp(&(b.1.stored_at, &b.0)));
+    found.truncate(swr_storage::files::MAX_DERIVED as usize);
+    Ok(found)
 }
 
 #[derive(Debug, Serialize)]
@@ -386,7 +465,9 @@ struct VersionsBody {
 }
 
 /// `GET /api/v1/products/{id}/enhancements`: the derived versions made by enhancement, oldest
-/// first, each with the chain that made it. No parameter is accepted.
+/// first, each with the chain that made it (`derivation` `chain`) or, for an RGB composition of
+/// several originals (task 104, `derivation` `composition`), its parents and its recipe instead of a
+/// chain; a composition is listed under every one of its sources. No parameter is accepted.
 pub(crate) async fn list(
     State(context): State<ApiContext>,
     Path(id): Path<String>,
@@ -401,14 +482,11 @@ pub(crate) async fn list(
     }
     let product = find(&context, &id).await?;
     let services = services(&context)?;
-    let stored = swr_storage::files::derived_of(&services.database, &id)
-        .await
-        .map_err(database_failure)?;
+    let stored = versions_of(services, &id).await?;
     let index = services.index.clone();
     let items = tokio::task::spawn_blocking(move || {
         stored
             .iter()
-            .filter(|(_, reference)| reference.product_type == swr_image::enhance::KIND)
             .map(|(file_id, reference)| version_body(&index, &product, file_id, reference))
             .collect::<Vec<_>>()
     })
@@ -433,7 +511,8 @@ struct SavedBody {
 
 /// `POST /api/v1/products/{id}/enhancements`, body `{"chain": [...]}`: runs the chain on the full
 /// original at the bit depth it was transmitted with and stores the result as a derived version with
-/// its parent and its chain recorded. `201` for a new version, `200` when the same chain on the same
+/// its parent and its chain recorded. A chain that ends in a colour operation is stored as an 8-bit
+/// RGB or RGBA PNG (`channels` 3 or 4 in the answer), like a grayscale one. `201` for a new version, `200` when the same chain on the same
 /// original had been stored before (nothing is written twice). The original is never modified.
 pub(crate) async fn save(
     State(context): State<ApiContext>,
@@ -476,8 +555,9 @@ pub(crate) async fn save(
 }
 
 /// `GET /api/v1/products/{id}/enhancements/{version}/image[?maxSide=1024|2048|4096]`: the picture of
-/// a stored derived version, an 8-bit grayscale PNG (the version keeps the bit depth of the
-/// original; the picture is what a screen shows). Without `maxSide` the full size. The version must
+/// a stored derived version, an 8-bit PNG (grayscale; RGB or RGBA for a colour version, `X-Image-
+/// Channels` says which; the version keeps the bit depth of the original; the picture is what a
+/// screen shows). Without `maxSide` the full size. The version must
 /// be one of the product, else `404 image.version_not_found`.
 pub(crate) async fn picture(
     State(context): State<ApiContext>,
@@ -510,14 +590,10 @@ pub(crate) async fn picture(
         return Err(enhance_failure(EnhanceError::NoSuchVersion, &id));
     }
     let services = services(&context)?;
-    let stored = swr_storage::files::derived_of(&services.database, &id)
-        .await
-        .map_err(database_failure)?;
+    let stored = versions_of(services, &id).await?;
     let reference = stored
         .into_iter()
-        .find(|(file_id, reference)| {
-            *file_id == version && reference.product_type == swr_image::enhance::KIND
-        })
+        .find(|(file_id, _)| *file_id == version)
         .map(|(_, reference)| reference)
         .ok_or_else(|| enhance_failure(EnhanceError::NoSuchVersion, &id))?;
     let index = services.index.clone();

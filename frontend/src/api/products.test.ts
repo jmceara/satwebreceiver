@@ -52,13 +52,18 @@ describe('the tile manifest', () => {
     expect(isTilesManifest(manifestSample)).toBe(true);
   });
 
+  it('accepts the PNG encoding of the tiles of a colour version with transparency', () => {
+    expect(isTilesManifest({ ...manifestSample, encoding: 'png' })).toBe(true);
+  });
+
   it('refuses a body that is not a manifest of this format', () => {
     const variants: unknown[] = [
       null,
       [],
       {},
       { ...manifestSample, format: 'swr-tiles/2' },
-      { ...manifestSample, encoding: 'png' },
+      { ...manifestSample, encoding: 'gif' },
+      { ...manifestSample, encoding: 'JPEG' },
       { ...manifestSample, width: 0 },
       { ...manifestSample, height: -48 },
       { ...manifestSample, tileSize: 16.5 },

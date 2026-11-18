@@ -1,0 +1,804 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The composition itself: three grayscale sources, one per role, become one 8-bit RGB image.
+//!
+//! Steps, in this order (each role is finished before the next is loaded, so at most one 16-bit
+//! image is alive at a time):
+//!
+//! 1. **Pre-chain** of the role, at the bit depth the source was transmitted with (an empty chain
+//!    does nothing);
+//! 2. **conversion to 8 bits** with the display mapping of the crate ([`Image::display_samples`]:
+//!    `value >> (bits - 8)` above 8 bits, unchanged at 8, spread over 0 to 255 below), after which
+//!    the 16-bit cells are dropped;
+//! 3. **alignment** to the common grid (the plane with the most pixels, red, green, blue on a tie): a
+//!    smaller plane is enlarged by the bilinear formula of the `align` module; a plane whose shape
+//!    differs from the grid's by more than one pixel is refused with [`ComposeError::Shape`], never
+//!    stretched;
+//! 4. the **finish chain**, applied to each of the three 8-bit planes independently (every allowed
+//!    operation is pointwise or geometric, so this is the same as applying it to the RGB image; see
+//!    the recipe module);
+//! 5. the **merge** into an interleaved RGB [`Image`] (8 bits, no alpha).
+//!
+//! Peak memory, for `P` pixels on the grid: 3 planes of 1 octet + the output of 6 octets (16-bit
+//! cells, 3 per pixel) = 9 octets per pixel at the merge, 265 MB for a 5424 x 5424 full disk
+//! (29.4 Mpx); while a source is converted the peak is its 16-bit image (2 octets per pixel, 59 MB)
+//! with the planes of the roles already done (1 octet each), and while the finish chain works on a
+//! plane there is a 16-bit working copy of it (2 octets per pixel, 4 with a crop or a rotation).
+//! None of these exceeds the merge. The caller that decodes the sources lazily ([`compose_with`]) never
+//! holds more than one 16-bit source at a time; [`compose`] takes the three already decoded.
+
+use super::align::{compatible, resample};
+use super::recipe::Recipe;
+use super::role::{ROLES, Role};
+use crate::chain::{Chain, ChainError};
+use crate::image::{Image, ImageError};
+use crate::operation::OperationError;
+
+/// The chain of a composition a failure happened in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// The pre-chain of a role.
+    Role(Role),
+    /// The finish chain.
+    Finish,
+}
+
+/// Why a composition produced no image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ComposeError {
+    /// A role has no source image.
+    Missing {
+        /// The role.
+        role: Role,
+    },
+    /// The source of a role is a colour image: only grayscale sources compose.
+    NotGray {
+        /// The role.
+        role: Role,
+    },
+    /// The loader of [`compose_with`] could not provide the source of a role.
+    Source {
+        /// The role.
+        role: Role,
+    },
+    /// The shape (the proportions) of the source of a role differs from the grid's by more than one
+    /// pixel at the grid size: the sources are not the same area.
+    Shape {
+        /// The role.
+        role: Role,
+    },
+    /// A step of a chain failed.
+    Operation {
+        /// The chain.
+        stage: Stage,
+        /// The step, from 0.
+        step: usize,
+        /// The reason.
+        error: OperationError,
+    },
+    /// The composition was asked to stop.
+    Cancelled,
+    /// The result could not be made as an image.
+    Image(ImageError),
+}
+
+impl std::fmt::Display for ComposeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Missing { role } => write!(f, "the {role} role has no source image"),
+            Self::NotGray { role } => write!(f, "the {role} source is not a grayscale image"),
+            Self::Source { role } => write!(f, "the {role} source could not be read"),
+            Self::Shape { role } => write!(
+                f,
+                "the {role} source does not have the proportions of the largest source"
+            ),
+            Self::Operation { stage, step, error } => {
+                let which = match stage {
+                    Stage::Role(role) => format!("the {role} chain"),
+                    Stage::Finish => "the finish chain".to_owned(),
+                };
+                write!(f, "step {step} of {which} failed: {error:?}")
+            }
+            Self::Cancelled => f.write_str("the composition was cancelled"),
+            Self::Image(error) => write!(f, "the result is not a valid image: {error:?}"),
+        }
+    }
+}
+
+impl std::error::Error for ComposeError {}
+
+/// The grayscale source images of a composition, addressed by role.
+#[derive(Clone, Debug, Default)]
+pub struct Inputs {
+    images: [Option<Image>; 3],
+}
+
+impl Inputs {
+    /// No image yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The same set with `image` as the source of `role`.
+    #[must_use]
+    pub fn with(mut self, role: Role, image: Image) -> Self {
+        self.images[role.index()] = Some(image);
+        self
+    }
+
+    /// Sets the source of `role`, returning the one it replaces.
+    pub fn insert(&mut self, role: Role, image: Image) -> Option<Image> {
+        self.images[role.index()].replace(image)
+    }
+
+    /// The source of `role`, when there is one.
+    #[must_use]
+    pub fn get(&self, role: Role) -> Option<&Image> {
+        self.images[role.index()].as_ref()
+    }
+}
+
+/// An 8-bit grayscale plane.
+struct Plane {
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+}
+
+impl Plane {
+    fn count(&self) -> u64 {
+        u64::from(self.width) * u64::from(self.height)
+    }
+}
+
+/// Composes `inputs` by `recipe` into an 8-bit RGB image. `cancelled` is asked between the stages and
+/// before each step of a chain; a `true` ends the composition with [`ComposeError::Cancelled`].
+///
+/// # Errors
+///
+/// [`ComposeError`]. Nothing is produced for sources that do not fit: whether they belong to the same
+/// observation is the business of [`match_sources`](super::match_sources), which the caller runs
+/// first.
+pub fn compose(
+    recipe: &Recipe,
+    inputs: Inputs,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Image, ComposeError> {
+    let mut inputs = inputs;
+    compose_with(
+        recipe,
+        &mut |role| {
+            inputs.images[role.index()]
+                .take()
+                .ok_or(ComposeError::Missing { role })
+        },
+        cancelled,
+    )
+}
+
+/// Like [`compose`], asking `load` for the source of each role just before it is processed, in the
+/// order red, green, blue, and dropping its 16-bit cells as soon as the role is converted to 8 bits:
+/// a caller that decodes the sources itself keeps at most one 16-bit image in memory.
+///
+/// # Errors
+///
+/// [`ComposeError`]; an error of `load` is returned as it is.
+pub fn compose_with(
+    recipe: &Recipe,
+    load: &mut dyn FnMut(Role) -> Result<Image, ComposeError>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Image, ComposeError> {
+    let mut planes: Vec<Plane> = Vec::with_capacity(3);
+    for role in ROLES {
+        if cancelled() {
+            return Err(ComposeError::Cancelled);
+        }
+        let image = load(role)?;
+        planes.push(prepare(recipe, role, image, cancelled)?);
+    }
+
+    // The grid: the plane with the most pixels, red, green, blue on a tie.
+    let mut best = 0;
+    for n in 1..planes.len() {
+        if planes[n].count() > planes[best].count() {
+            best = n;
+        }
+    }
+    let (grid_w, grid_h) = (planes[best].width, planes[best].height);
+    for role in ROLES {
+        let plane = &planes[role.index()];
+        if !compatible(plane.width, plane.height, grid_w, grid_h) {
+            return Err(ComposeError::Shape { role });
+        }
+    }
+    for role in ROLES {
+        if cancelled() {
+            return Err(ComposeError::Cancelled);
+        }
+        let plane = &mut planes[role.index()];
+        if (plane.width, plane.height) != (grid_w, grid_h) {
+            plane.pixels = resample(&plane.pixels, plane.width, plane.height, grid_w, grid_h);
+            plane.width = grid_w;
+            plane.height = grid_h;
+        }
+    }
+
+    if !recipe.finish().is_empty() {
+        for role in ROLES {
+            let plane = &mut planes[role.index()];
+            finish_plane(recipe.finish(), plane, cancelled)?;
+        }
+    }
+
+    if cancelled() {
+        return Err(ComposeError::Cancelled);
+    }
+    merge(planes)
+}
+
+/// Pre-chain and conversion to 8 bits of one source; the 16-bit image is dropped on return.
+fn prepare(
+    recipe: &Recipe,
+    role: Role,
+    image: Image,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Plane, ComposeError> {
+    if image.is_color() {
+        return Err(ComposeError::NotGray { role });
+    }
+    let chain = recipe.chain(role);
+    let image = if chain.is_empty() {
+        image
+    } else {
+        run(chain, image, Stage::Role(role), cancelled)?
+    };
+    Ok(Plane {
+        width: image.width(),
+        height: image.height(),
+        pixels: image.display_samples(),
+    })
+}
+
+fn run(
+    chain: &Chain,
+    image: Image,
+    stage: Stage,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Image, ComposeError> {
+    chain.apply_until(image, cancelled).map_err(|e| match e {
+        ChainError::Cancelled => ComposeError::Cancelled,
+        ChainError::Operation { step, error } => ComposeError::Operation { stage, step, error },
+        // A checked chain cannot be empty or malformed; report it as the step it stopped at.
+        ChainError::Empty
+        | ChainError::Shape
+        | ChainError::UnknownOperation { .. }
+        | ChainError::UnknownVersion { .. }
+        | ChainError::Parameter { .. } => ComposeError::Operation {
+            stage,
+            step: 0,
+            error: OperationError::EmptyResult,
+        },
+    })
+}
+
+/// Applies the finish chain to one 8-bit plane; the plane takes the size the chain gives it.
+fn finish_plane(
+    chain: &Chain,
+    plane: &mut Plane,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(), ComposeError> {
+    let cells: Vec<u16> = plane.pixels.iter().map(|&v| u16::from(v)).collect();
+    plane.pixels = Vec::new();
+    let image = run(
+        chain,
+        Image::from_parts(plane.width, plane.height, 8, cells),
+        Stage::Finish,
+        cancelled,
+    )?;
+    plane.width = image.width();
+    plane.height = image.height();
+    plane.pixels = image
+        .into_samples()
+        .into_iter()
+        .map(|s| u8::try_from(s).unwrap_or(u8::MAX))
+        .collect();
+    Ok(())
+}
+
+/// Interleaves three planes of the same size into an RGB image, dropping each plane once copied.
+fn merge(planes: Vec<Plane>) -> Result<Image, ComposeError> {
+    let (width, height) = (planes[0].width, planes[0].height);
+    for role in ROLES {
+        // The finish chain treats the planes alike, so this holds; it is checked, not assumed.
+        if (planes[role.index()].width, planes[role.index()].height) != (width, height) {
+            return Err(ComposeError::Shape { role });
+        }
+    }
+    let pixels = (width as usize) * (height as usize);
+    let mut out = vec![0_u16; pixels * 3];
+    for (k, plane) in planes.into_iter().enumerate() {
+        for (cell, &value) in out.iter_mut().skip(k).step_by(3).zip(&plane.pixels) {
+            *cell = u16::from(value);
+        }
+    }
+    Image::new_color(width, height, 3, out).map_err(ComposeError::Image)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::registry::Registry;
+    use serde_json::{Value, json};
+
+    fn recipe(red: &Value, green: &Value, blue: &Value, finish: &Value) -> Recipe {
+        Recipe::from_json(
+            &json!({"schema": 1, "name": "t", "roles": {
+                "red": {"channel": "13", "chain": red},
+                "green": {"channel": "2", "chain": green},
+                "blue": {"channel": "7", "chain": blue}},
+                "finish": finish}),
+            &Registry::standard(),
+        )
+        .unwrap()
+    }
+
+    fn plain() -> Recipe {
+        recipe(&json!([]), &json!([]), &json!([]), &json!([]))
+    }
+
+    fn gray(w: u32, h: u32, bits: u8, samples: &[u16]) -> Image {
+        Image::new(w, h, bits, samples.to_vec()).unwrap()
+    }
+
+    fn never() -> bool {
+        false
+    }
+
+    fn inputs(r: Image, g: Image, b: Image) -> Inputs {
+        Inputs::new()
+            .with(Role::Red, r)
+            .with(Role::Green, g)
+            .with(Role::Blue, b)
+    }
+
+    #[test]
+    fn three_channels_become_the_planes_of_an_rgb_image() {
+        let out = compose(
+            &plain(),
+            inputs(
+                gray(2, 2, 8, &[0, 64, 128, 255]),
+                gray(2, 2, 8, &[10, 20, 30, 40]),
+                gray(2, 2, 8, &[255, 0, 255, 0]),
+            ),
+            &never,
+        )
+        .unwrap();
+        assert_eq!(
+            (out.width(), out.height(), out.channels(), out.bits()),
+            (2, 2, 3, 8)
+        );
+        assert_eq!(
+            out.samples(),
+            [0, 10, 255, 64, 20, 0, 128, 30, 255, 255, 40, 0]
+        );
+    }
+
+    #[test]
+    fn a_source_is_converted_to_8_bits_as_the_display_does() {
+        let out = compose(
+            &plain(),
+            inputs(
+                gray(4, 1, 10, &[0, 3, 512, 1023]),
+                gray(4, 1, 2, &[0, 1, 2, 3]),
+                gray(4, 1, 16, &[0, 255, 256, 65535]),
+            ),
+            &never,
+        )
+        .unwrap();
+        // red: v >> 2; green: spread 0..3 over 0..255; blue: v >> 8.
+        assert_eq!(
+            out.samples(),
+            [0, 0, 0, 0, 85, 0, 128, 170, 1, 255, 255, 255]
+        );
+    }
+
+    #[test]
+    fn each_role_has_its_own_pre_chain_at_the_transmitted_bit_depth() {
+        let r = recipe(
+            &json!([{"id": "invert"}]),
+            &json!([{"id": "levels", "parameters": {"whitePoint": 5000}}]),
+            &json!([]),
+            &json!([]),
+        );
+        let out = compose(
+            &r,
+            inputs(
+                gray(4, 1, 8, &[0, 1, 100, 255]),
+                gray(4, 1, 8, &[0, 32, 128, 200]),
+                gray(4, 1, 8, &[9, 9, 9, 9]),
+            ),
+            &never,
+        )
+        .unwrap();
+        // red inverted, green stretched (32 -> 64, 128 and above -> 255), blue untouched.
+        assert_eq!(
+            out.samples(),
+            [255, 0, 9, 254, 64, 9, 155, 255, 9, 0, 255, 9]
+        );
+
+        // The chain works on the counts as transmitted: at 10 bits the levels point is 512 of 1023,
+        // 102 -> 204, which shows as 51; the same chain after the conversion would give 50.
+        let r = recipe(
+            &json!([{"id": "levels", "parameters": {"whitePoint": 5000}}]),
+            &json!([]),
+            &json!([]),
+            &json!([]),
+        );
+        let out = compose(
+            &r,
+            inputs(
+                gray(1, 1, 10, &[102]),
+                gray(1, 1, 8, &[0]),
+                gray(1, 1, 8, &[0]),
+            ),
+            &never,
+        )
+        .unwrap();
+        assert_eq!(out.samples()[0], 51);
+    }
+
+    #[test]
+    fn the_finish_chain_acts_on_each_colour_channel_like_on_the_rgb_image() {
+        let r = recipe(
+            &json!([]),
+            &json!([]),
+            &json!([]),
+            &json!([{"id": "levels", "parameters": {"whitePoint": 5000}}, {"id": "invert"}]),
+        );
+        let out = compose(
+            &r,
+            inputs(
+                gray(2, 1, 8, &[0, 32]),
+                gray(2, 1, 8, &[128, 200]),
+                gray(2, 1, 8, &[64, 255]),
+            ),
+            &never,
+        )
+        .unwrap();
+        // levels: 0 -> 0, 32 -> 64, 128 -> 255, 200 -> 255, 64 -> 128, 255 -> 255; then 255 - v.
+        assert_eq!(out.samples(), [255, 0, 127, 191, 0, 0]);
+    }
+
+    #[test]
+    fn the_geometry_of_the_finish_chain_moves_the_three_channels_alike() {
+        let r = recipe(
+            &json!([]),
+            &json!([]),
+            &json!([]),
+            &json!([{"id": "crop", "parameters": {"right": 5000}}, {"id": "rotate"}]),
+        );
+        // 2 x 2 planes: crop the right half -> 1 x 2; a turn of 90 degrees -> 2 x 1.
+        let out = compose(
+            &r,
+            inputs(
+                gray(2, 2, 8, &[1, 2, 3, 4]),
+                gray(2, 2, 8, &[11, 12, 13, 14]),
+                gray(2, 2, 8, &[21, 22, 23, 24]),
+            ),
+            &never,
+        )
+        .unwrap();
+        assert_eq!((out.width(), out.height()), (2, 1));
+        // Left column is [1, 3] top to bottom; clockwise it reads 3, 1 left to right.
+        assert_eq!(out.samples(), [3, 13, 23, 1, 11, 21]);
+
+        let flipped = recipe(
+            &json!([]),
+            &json!([]),
+            &json!([]),
+            &json!([{"id": "flip", "parameters": {"axis": "horizontal"}}]),
+        );
+        let out = compose(
+            &flipped,
+            inputs(
+                gray(2, 1, 8, &[1, 2]),
+                gray(2, 1, 8, &[3, 4]),
+                gray(2, 1, 8, &[5, 6]),
+            ),
+            &never,
+        )
+        .unwrap();
+        assert_eq!(out.samples(), [2, 4, 6, 1, 3, 5]);
+    }
+
+    #[test]
+    fn a_smaller_source_is_enlarged_to_the_grid_of_the_largest() {
+        // Red and blue are 4 x 4, green is the 2 x 2 plane of the hand-worked enlargement.
+        let red = gray(4, 4, 8, &[7; 16]);
+        let green = gray(2, 2, 8, &[0, 100, 200, 40]);
+        let out = compose(
+            &plain(),
+            inputs(red, green, gray(4, 4, 8, &[9; 16])),
+            &never,
+        )
+        .unwrap();
+        assert_eq!((out.width(), out.height()), (4, 4));
+        let greens: Vec<u16> = out.samples().iter().skip(1).step_by(3).copied().collect();
+        assert_eq!(
+            greens,
+            [
+                0, 25, 75, 100, 50, 59, 76, 85, 150, 126, 79, 55, 200, 160, 80, 40
+            ]
+        );
+        assert!(out.samples().iter().step_by(3).all(|&v| v == 7));
+        assert!(out.samples().iter().skip(2).step_by(3).all(|&v| v == 9));
+    }
+
+    #[test]
+    fn the_grid_is_the_first_largest_and_odd_sizes_work() {
+        // Red 3 x 1 and green 5 x 1 (the largest), blue 5 x 1: the grid is the green one.
+        let out = compose(
+            &plain(),
+            inputs(
+                gray(3, 1, 8, &[0, 100, 200]),
+                gray(5, 1, 8, &[1, 2, 3, 4, 5]),
+                gray(5, 1, 8, &[9, 9, 9, 9, 9]),
+            ),
+            &never,
+        )
+        .unwrap();
+        assert_eq!((out.width(), out.height()), (5, 1));
+        let reds: Vec<u16> = out.samples().iter().step_by(3).copied().collect();
+        assert_eq!(reds, [0, 40, 100, 160, 200]);
+        // A tie in pixels goes to red: two images of the same size make the same grid either way.
+        let out = compose(
+            &plain(),
+            inputs(
+                gray(4, 2, 8, &[0; 8]),
+                gray(4, 2, 8, &[1; 8]),
+                gray(4, 2, 8, &[2; 8]),
+            ),
+            &never,
+        )
+        .unwrap();
+        assert_eq!((out.width(), out.height()), (4, 2));
+    }
+
+    #[test]
+    fn equal_sizes_leave_every_source_exactly_as_it_is() {
+        let ramp: Vec<u16> = (0..35).map(|n| n * 7).collect();
+        let out = compose(
+            &plain(),
+            inputs(
+                gray(7, 5, 8, &ramp),
+                gray(7, 5, 8, &ramp),
+                gray(7, 5, 8, &ramp),
+            ),
+            &never,
+        )
+        .unwrap();
+        let red: Vec<u16> = out.samples().iter().step_by(3).copied().collect();
+        assert_eq!(red, ramp);
+        // The reduced images of a preview of the same area have the same size: identity.
+        let samples = (0..120_000_u32)
+            .map(|n| u16::try_from(n % 251).unwrap())
+            .collect();
+        let big = Image::new(400, 300, 8, samples).unwrap();
+        let (a, b, c) = (big.reduced(64), big.reduced(64), big.reduced(64));
+        assert_eq!((a.width(), a.height()), (64, 48));
+        let out = compose(&plain(), inputs(a.clone(), b, c), &never).unwrap();
+        let red: Vec<u16> = out.samples().iter().step_by(3).copied().collect();
+        assert_eq!(red, a.samples());
+    }
+
+    #[test]
+    fn sources_of_a_different_shape_are_refused_naming_the_role() {
+        assert_eq!(
+            compose(
+                &plain(),
+                inputs(
+                    gray(4, 2, 8, &[0; 8]),
+                    gray(8, 4, 8, &[0; 32]),
+                    gray(8, 8, 8, &[0; 64]),
+                ),
+                &never,
+            ),
+            Err(ComposeError::Shape { role: Role::Red })
+        );
+        assert_eq!(
+            compose(
+                &plain(),
+                inputs(
+                    gray(8, 8, 8, &[0; 64]),
+                    gray(4, 4, 8, &[0; 16]),
+                    gray(4, 3, 8, &[0; 12]),
+                ),
+                &never,
+            ),
+            Err(ComposeError::Shape { role: Role::Blue })
+        );
+        // The same number of pixels, another orientation: not stretched either.
+        assert_eq!(
+            compose(
+                &plain(),
+                inputs(
+                    gray(8, 2, 8, &[0; 16]),
+                    gray(2, 8, 8, &[0; 16]),
+                    gray(8, 2, 8, &[0; 16]),
+                ),
+                &never,
+            ),
+            Err(ComposeError::Shape { role: Role::Green })
+        );
+        let (full, short) = (vec![0_u16; 10_000], vec![0_u16; 9_900]);
+        // A pixel of difference is within the rule (5424 x 5423 against 5424 x 5424, scaled down).
+        assert!(
+            compose(
+                &plain(),
+                inputs(
+                    gray(100, 100, 8, &full),
+                    gray(100, 99, 8, &short),
+                    gray(100, 100, 8, &full),
+                ),
+                &never,
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_missing_or_colour_source_is_refused() {
+        let partial = Inputs::new()
+            .with(Role::Red, gray(1, 1, 8, &[0]))
+            .with(Role::Blue, gray(1, 1, 8, &[0]));
+        assert_eq!(
+            compose(&plain(), partial, &never),
+            Err(ComposeError::Missing { role: Role::Green })
+        );
+        let colour = Image::new_color(1, 1, 3, vec![1, 2, 3]).unwrap();
+        assert_eq!(
+            compose(
+                &plain(),
+                inputs(gray(1, 1, 8, &[0]), gray(1, 1, 8, &[0]), colour),
+                &never
+            ),
+            Err(ComposeError::NotGray { role: Role::Blue })
+        );
+    }
+
+    #[test]
+    fn a_failing_step_names_its_chain_and_position() {
+        // At 2 bits the points of 50 % and 51 % both round to the count 2: refused when applied.
+        let r = recipe(
+            &json!([]),
+            &json!([{"id": "invert"}, {"id": "levels", "parameters": {"blackPoint": 5000, "whitePoint": 5100}}]),
+            &json!([]),
+            &json!([]),
+        );
+        let result = compose(
+            &r,
+            inputs(
+                gray(1, 1, 2, &[0]),
+                gray(1, 1, 2, &[0]),
+                gray(1, 1, 2, &[0]),
+            ),
+            &never,
+        );
+        assert!(
+            matches!(
+                result,
+                Err(ComposeError::Operation {
+                    stage: Stage::Role(Role::Green),
+                    step: 1,
+                    error: OperationError::InvalidCombination(_)
+                })
+            ),
+            "{result:?}"
+        );
+        assert!(result.unwrap_err().to_string().contains("green"));
+    }
+
+    #[test]
+    fn composition_is_deterministic() {
+        let r = recipe(
+            &json!([{"id": "gamma", "parameters": {"gamma": 150}}]),
+            &json!([{"id": "invert"}]),
+            &json!([{"id": "levels", "parameters": {"blackPoint": 1000, "whitePoint": 9000}}]),
+            &json!([{"id": "crop", "parameters": {"left": 1000}}, {"id": "flip", "parameters": {"axis": "both"}}]),
+        );
+        let pattern = |w: u32, h: u32, bits: u8, step: u32| {
+            let samples = (0..w * h)
+                .map(|n| u16::try_from(n * step % (1_u32 << bits)).unwrap())
+                .collect();
+            Image::new(w, h, bits, samples).unwrap()
+        };
+        let make = || {
+            inputs(
+                pattern(37, 29, 10, 13),
+                pattern(19, 15, 8, 7),
+                pattern(37, 29, 16, 977),
+            )
+        };
+        let first = compose(&r, make(), &never).unwrap();
+        let second = compose(&r, make(), &never).unwrap();
+        assert_eq!(first, second);
+        assert_eq!((first.width(), first.height()), (33, 29));
+    }
+
+    #[test]
+    fn cancellation_stops_the_composition_at_every_stage() {
+        let r = recipe(
+            &json!([{"id": "invert"}]),
+            &json!([]),
+            &json!([]),
+            &json!([{"id": "invert"}]),
+        );
+        let make = || {
+            inputs(
+                gray(2, 2, 8, &[1; 4]),
+                gray(4, 4, 8, &[2; 16]),
+                gray(4, 4, 8, &[3; 16]),
+            )
+        };
+        assert!(compose(&r, make(), &never).is_ok());
+        // Asked to stop from the first question, and from every later one.
+        let mut stops = 0;
+        loop {
+            let calls = std::cell::Cell::new(0);
+            let cancel = || {
+                calls.set(calls.get() + 1);
+                calls.get() > stops
+            };
+            match compose(&r, make(), &cancel) {
+                Err(ComposeError::Cancelled) => stops += 1,
+                Ok(_) => break,
+                other => panic!("{other:?}"),
+            }
+            assert!(stops < 100);
+        }
+        assert!(stops >= 6, "{stops}");
+        assert_eq!(compose(&r, make(), &|| true), Err(ComposeError::Cancelled));
+    }
+
+    #[test]
+    fn a_lazy_loader_is_asked_one_role_at_a_time_in_order() {
+        let order = std::cell::RefCell::new(Vec::new());
+        let out = compose_with(
+            &plain(),
+            &mut |role| {
+                order.borrow_mut().push(role);
+                Ok(gray(1, 1, 8, &[u16::try_from(role.index()).unwrap() + 1]))
+            },
+            &never,
+        )
+        .unwrap();
+        assert_eq!(*order.borrow(), ROLES);
+        assert_eq!(out.samples(), [1, 2, 3]);
+        // A failure of the loader stops it before the next role.
+        let asked = std::cell::Cell::new(0);
+        let result = compose_with(
+            &plain(),
+            &mut |role| {
+                asked.set(asked.get() + 1);
+                if role == Role::Green {
+                    Err(ComposeError::Source { role })
+                } else {
+                    Ok(gray(1, 1, 8, &[0]))
+                }
+            },
+            &never,
+        );
+        assert_eq!(result, Err(ComposeError::Source { role: Role::Green }));
+        assert_eq!(asked.get(), 2);
+    }
+
+    #[test]
+    fn inputs_are_addressed_by_role() {
+        let mut set = Inputs::new();
+        assert!(set.get(Role::Red).is_none());
+        assert!(set.insert(Role::Red, gray(1, 1, 8, &[1])).is_none());
+        assert!(set.insert(Role::Red, gray(1, 1, 8, &[2])).is_some());
+        assert_eq!(set.get(Role::Red).unwrap().samples(), [2]);
+    }
+}

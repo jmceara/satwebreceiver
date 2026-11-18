@@ -9,6 +9,7 @@
 
 pub mod calibration;
 pub mod catalog;
+mod colour;
 pub mod compaction;
 pub mod content;
 pub mod coverage;
@@ -19,6 +20,7 @@ pub mod history;
 mod manager;
 pub mod metadata;
 pub mod pixel;
+pub mod recipe_library;
 pub mod reindex;
 pub mod rendition;
 pub mod series;
@@ -58,6 +60,13 @@ pub const ERROR_CODES: &[&str] = &[
     "image.enhancement_unavailable",
     "image.enhancement_failed",
     "image.too_many_versions",
+    // RGB composition (task 104).
+    "image.invalid_recipe",
+    "image.composition_mismatch",
+    "image.recipe_not_found",
+    "image.recipe_library_full",
+    "image.recipe_exists",
+    "image.recipes_unavailable",
     // Codes of the fields of an invalid query (`image.invalid_query`).
     "image.invalid_filter",
     "image.invalid_time",

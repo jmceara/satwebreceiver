@@ -74,6 +74,19 @@ What the card does not do:
 The first value read for an image takes a moment (the server decodes the original once and keeps it for two
 minutes); the next ones follow the pointer.
 
+### A colour version
+
+A **colour version** (an enhanced version made with a colour map or a gradient, see
+[Image Enhancement](image-enhancement.md#colour-results)) has no count and no physical value: a colour is not a measurement. For it the
+card shows the **position**, the **colour** of the pixel as a small swatch with its `#rrggbb` text, the **red, green and blue**
+samples (0 to 255) and, for a version with transparency, the **opacity** (0 to 255 and as a percentage). The swatch is drawn over a
+checkerboard so a transparent pixel can be told from a plain one. The toolbar's **Enhance** action is disabled for a colour
+version, with the reason, because a colour image cannot be the start of a chain.
+
+An **RGB composition** (see [Image Enhancement](image-enhancement.md#rgb-composition)) is a colour version made from three originals. Its
+notice names the composition and lists **all three sources**, each with its role (red, green, blue), its channel and a link that opens it in
+the viewer, instead of the single link to the original of an enhanced version.
+
 ## Display rendition
 
 A browser shows 8-bit images as they are stored. The images the station receives from some satellites have more

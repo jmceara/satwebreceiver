@@ -681,6 +681,49 @@ pub fn get_blocking(database: &Database, id: &str) -> Result<Option<IndexedProdu
     })
 }
 
+/// The image originals (not a derived version) of one satellite and region whose product time is
+/// between `from` and `to`, both included, oldest first, at most `limit` (task 104: the files of one
+/// scan). The satellite and the region are compared ignoring case and surrounding blanks. For a
+/// dedicated thread; never call it from a runtime worker.
+///
+/// # Errors
+///
+/// The database error.
+pub fn originals_between_blocking(
+    database: &Database,
+    satellite: &str,
+    region: &str,
+    from: SystemTime,
+    to: SystemTime,
+    limit: u32,
+) -> Result<Vec<IndexedProduct>, DbError> {
+    let params = vec![
+        DbValue::text(satellite.trim().to_ascii_lowercase()),
+        DbValue::text(region.trim().to_ascii_lowercase()),
+        DbValue::text(Media::Image.name()),
+        DbValue::from_time(from),
+        DbValue::from_time(to),
+        DbValue::Integer(i64::from(limit.clamp(1, MAX_PAGE))),
+        DbValue::Integer(0),
+    ];
+    database.read_blocking(move |session| {
+        let rows = query(
+            session,
+            &format!(
+                "{SELECT} WHERE lower(trim(i.satellite)) = ? AND lower(trim(i.region)) = ? \
+                 AND i.media = ? AND s.parent_id IS NULL AND i.product_time >= ? \
+                 AND i.product_time <= ? ORDER BY i.product_time, i.id{PAGE}"
+            ),
+            &params,
+        )?;
+        Ok(rows
+            .rows
+            .iter()
+            .filter_map(|row| IndexedProduct::from_row(row))
+            .collect())
+    })
+}
+
 /// How many rows the index holds.
 ///
 /// # Errors

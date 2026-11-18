@@ -2,7 +2,8 @@
 
 Enhance a stored image — invert it, crop it, turn or mirror it, stretch its levels, adjust its gamma, apply a lookup table, or
 colour it with a colour map or a gradient in physical units — see the result beside the
-original, and store it as a **new version**. The original is never changed: every enhancement is a separate file
+original, and store it as a **new version**. Or merge three channels of one scan into a colour picture
+([RGB composition](#rgb-composition)). The original is never changed: every enhancement is a separate file
 with the list of operations that made it recorded with it, and you can always go back to the image as received.
 Technical description: [swr-image.md](../modules/swr-image.md#enhancement) and
 [swr-image-proc.md](../modules/swr-image-proc.md).
@@ -76,10 +77,87 @@ is later deleted from the library.
 
 ## Colour results
 
-A colour map or a gradient makes a **colour image**, and nothing can follow it in the chain. The preview shows it in colour.
-**A colour result cannot be stored as a version yet**: the gallery, the thumbnails and the viewer read grayscale images only, so the
-*Save as a new version* button is disabled with the reason while the chain makes a colour image. A lookup table keeps the image
-grayscale and can be saved like the other steps.
+A colour map or a gradient makes a **colour image**, and nothing can follow it in the chain. The preview shows it in colour and
+marks it *Colour result*.
+**A colour result can be saved** like any other chain: *Save as a new version* stores an 8-bit colour image (RGB, or RGBA when the
+table has transparent parts), listed in the Image Gallery with a colour thumbnail and opened in the Image Viewer with zoom, like a
+grayscale version. *Saved versions* and the result of a save say *RGB colour* or *RGBA colour (with transparency)*. A lookup table
+keeps the image grayscale and is saved like the other steps.
+
+A colour version is **a picture to look at, not a calibrated measurement**: the colours stand for values, but the file holds no
+counts and no physical value, and **it cannot be enhanced further**. In the Image Viewer the *Enhance* action of a colour version is
+disabled with the reason; enhance the original image instead (the version keeps its chain, and *Load chain into editor* copies it
+into the original's screen). The server refuses a chain that starts from a colour version.
+
+## RGB composition
+
+The screen has two modes, as tabs: **Operation chain** (above) and **RGB composition**. A composition takes **three grayscale
+originals of one scan**, one for each of **red, green and blue**, applies steps to each channel, merges them and stores the result as a
+**colour version** linked to all three originals. The image the screen was opened for is the **anchor**: the sources are looked for in
+its scan. A mode that the server cannot offer is not shown.
+
+**What belongs together.** Sources are accepted only when they are the same observation, and the screen shows what is refused instead of
+hiding it:
+
+- the same **satellite** and the same **region**;
+- scan times within **60 seconds** of each other (the bands of one scan are observed together; the next full disk scan, 10 or 15 minutes
+  later, is refused). The limit comes from the documented behaviour of the scan, not from a measurement of your files;
+- **complete originals only**: a file received incomplete is listed with its reason, because the part that is missing would be black in the
+  picture;
+- **never a derived version**: an enhanced version would be enhanced twice, so a screen opened on a version says it cannot be a source and
+  asks for a received image;
+- the channel of each file is the one the recipe asks for the role, and the three files have the same proportions (see *Alignment*).
+
+**Choose a recipe.** A **recipe** says which channel feeds each role and which steps are applied. Choose one under **Recipe**: a **built-in
+example**, a recipe you **saved**, or **Custom**. The examples are **examples, not calibrated products**: they use the counts as
+transmitted, not radiances, reflectances or temperatures, they are loosely modelled on combinations of other software, and none is the
+product of a weather service. The infrared channels (7 to 16 of the ABI) are transmitted as **inverted counts** (the highest value is the
+coldest), so cold cloud tops are bright in them; the screen says so under each infrared role. A recipe chooses *channels*, not files: the
+files are the originals of the anchor's scan that have those channels.
+
+**Sources.** For each role, **Channel for Red** (and Green, Blue) lists the originals of the scan, one per channel, with their scan time and
+size; a file that cannot be a source is listed with the reason and cannot be chosen. A recipe fills the three channels; you can change one
+by hand. The screen then finds the file of each channel in the scan and shows, for each role:
+
+| Status | Meaning |
+|---|---|
+| **Found** | The file, its scan time and its offset from the anchor in seconds, with a link to open it in the viewer |
+| **Missing** | No complete original of that channel was received in this scan |
+| **Refused** | A file exists but cannot be used, with the reason: incomplete, a derived version, no channel, another satellite or region, a scan time too far from the others, a different shape |
+
+The preview and **Save composition** wait until every role has a file; the screen says which one is missing. The reason of a refusal by the
+server (for example a file that changed after it was chosen) is shown on the role it is about.
+
+**Steps.** Behind each role, **Adjust Red** (and Green, Blue) opens a chain applied to **that channel alone**, before anything else, at the bit
+depth it was transmitted with: **Invert**, **Levels**, **Gamma** and **Lookup table**. **Adjust the final steps** opens a chain applied after
+the merge to the three colour channels alike: those four and **Crop**, **Rotate** and **Flip**. Crop, rotate and flip are not offered on one
+role because they would move that channel against the others. A **colour map** or a **gradient** is never offered: the result is already
+colour, and a gradient needs the physical value of a channel. The forms are the same as in the operation chain; a value the server
+refuses is marked on the role and the step it belongs to.
+
+**Alignment.** The channels of one scan can have different resolutions. The picture has the size of the **largest** source; a smaller one is enlarged by bilinear interpolation, with the pixel
+centres aligned and the edges clamped, in integer arithmetic so the same files and recipe always give the same bytes. A source whose
+proportions differ from the largest is **refused, never stretched**.
+
+**Preview.** The picture is made on the server from the three files **reduced to a screen** and is an 8-bit colour picture; it updates after a
+short pause, and a busy server is waited out as in the operation chain. Reception is never slowed down. The stored composition is made
+from the full-size originals.
+
+**Save the recipe.** Give it a **name** (and a description) and choose **Save recipe**: it is kept in the server's data folder under an
+identifier made from the name (lower case letters, digits and dashes). If a recipe already has that identifier the screen asks before it
+**replaces** it; an identifier of a built-in example cannot be replaced. **Delete recipe** removes a saved recipe after a confirmation;
+compositions already stored keep their own copy of the recipe. The library holds a limited number of recipes and says how many.
+
+**Save the composition.** **Save composition** stores an **8-bit RGB** colour version (a PNG) linked to its three sources and to the recipe
+that made it. It says *Composition stored*, or *Already stored* when the same recipe on the same files had been stored before; nothing is
+written twice. The result shows the file, its size, the grid the sources were brought to and the three sources, with **Open in viewer**. The
+version is listed in the Image Gallery (type **Enhanced**, beside its red source) and under **Saved versions** of *each* of the three
+originals. A composition counts for the limit of 100 versions of its red source.
+
+**Saved versions** shows a composition with its **sources by role and channel** (one that was removed from the index is marked *Removed*),
+its **RGB colour**, its recipe, **Open in viewer** and **Load recipe into editor**. A composition has no chain, so *Load chain into editor* is
+not offered for it. In the Image Viewer a composition shows a notice that links **all three** sources, and *Enhance* stays unavailable: like
+every colour version it is a **picture to look at, not a calibrated measurement**.
 
 ## Compare with the original
 
@@ -110,12 +188,14 @@ into editor** to start from it.
 ## What a version is not
 
 - It has **no physical value**: after invert or levels the counts no longer mean kelvin, so the value under the cursor of
-  the viewer is not offered for it (the original keeps it).
+  the viewer is not offered for it (the original keeps it). For a colour version the card instead shows the **colour** of the
+  pixel (see [Image Viewer](image-viewer.md#value-under-the-cursor)), never a count or a value.
 - It is not an original: it is not a reception product, its record is its chain, and it is removed together with its
   original by the retention policies (deletion only happens there).
 - A version whose entry in the gallery was lost with the database is listed again by saving the same chain again.
-- Only one channel (grayscale) images are enhanced in this version; a colour result is a preview only (above), and channel
-  composites (RGB, false colour) come with the later tasks of the enhancement phase.
+- Only one channel (grayscale) images are enhanced by a chain; the result may be colour (above), but a colour version cannot be the
+  start of another chain, nor a source of a composition. The RGB composition above merges three channels with the steps you choose;
+  false colour products and anything calibrated come with later tasks.
 
 ## Phone
 

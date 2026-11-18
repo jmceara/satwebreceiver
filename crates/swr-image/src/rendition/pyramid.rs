@@ -17,13 +17,16 @@ use std::path::Path;
 use swr_storage::cache;
 
 use super::downscale::halve;
-use super::encode::jpeg;
+use super::encode::tile as encode_tile;
 use super::{Image, RenditionError};
 
 /// The format name of the manifest.
 pub const MANIFEST_FORMAT: &str = "swr-tiles/1";
-/// The encoding name of the tiles.
+/// The encoding name of the tiles: grayscale and RGB images.
 pub const TILE_ENCODING: &str = "jpeg";
+/// The encoding name of the tiles of an image with an alpha channel (task 251): a JPEG cannot carry
+/// one.
+pub const TILE_ENCODING_ALPHA: &str = "png";
 /// Most levels a pyramid can have (a side of 65 536 pixels in tiles of 1 pixel).
 const MAX_LEVELS: u32 = 17;
 
@@ -118,11 +121,23 @@ pub struct Manifest {
     pub levels: u32,
     /// JPEG quality the tiles were encoded with.
     pub quality: u8,
+    /// The tiles have an alpha channel and are PNG files, not JPEG (a colour image with alpha).
+    pub alpha: bool,
     /// SHA-256 of the original the pyramid was made from, lowercase hexadecimal.
     pub source_checksum: String,
 }
 
 impl Manifest {
+    /// The encoding of the tiles, as the manifest names it.
+    #[must_use]
+    pub fn encoding(&self) -> &'static str {
+        if self.alpha {
+            TILE_ENCODING_ALPHA
+        } else {
+            TILE_ENCODING
+        }
+    }
+
     /// The shape of the pyramid.
     #[must_use]
     pub fn geometry(&self) -> Geometry {
@@ -143,7 +158,7 @@ impl Manifest {
             "height": self.height,
             "tileSize": self.tile_size,
             "levels": self.levels,
-            "encoding": TILE_ENCODING,
+            "encoding": self.encoding(),
             "quality": self.quality,
             "sourceChecksum": self.source_checksum,
         })
@@ -161,17 +176,21 @@ impl Manifest {
                 .as_u64()
                 .and_then(|n| u32::try_from(n).ok())
         };
-        if value.get("format")?.as_str()? != MANIFEST_FORMAT
-            || value.get("encoding")?.as_str()? != TILE_ENCODING
-        {
+        if value.get("format")?.as_str()? != MANIFEST_FORMAT {
             return None;
         }
+        let alpha = match value.get("encoding")?.as_str()? {
+            TILE_ENCODING => false,
+            TILE_ENCODING_ALPHA => true,
+            _ => return None,
+        };
         let manifest = Self {
             width: number("width")?,
             height: number("height")?,
             tile_size: number("tileSize")?,
             levels: number("levels")?,
             quality: u8::try_from(number("quality")?).ok()?,
+            alpha,
             source_checksum: value.get("sourceChecksum")?.as_str()?.to_owned(),
         };
         let expected = Geometry::new(manifest.width, manifest.height, manifest.tile_size);
@@ -213,8 +232,9 @@ pub fn build(
 ) -> Result<Geometry, BuildError> {
     let geometry = Geometry::new(image.width, image.height, tile_size);
     let side = geometry.tile_size as usize;
+    let channels = usize::from(image.channels);
     let mut level = image;
-    let mut tile = Vec::with_capacity(side * side);
+    let mut tile = Vec::with_capacity(side * side * channels);
     for z in (0..geometry.levels).rev() {
         let width = level.width as usize;
         let (columns, rows) = geometry.tiles(z).unwrap_or((0, 0));
@@ -229,11 +249,11 @@ pub fn build(
                 let (left, top) = (x as usize * side, y as usize * side);
                 tile.clear();
                 for row in top..top + tile_h as usize {
-                    let start = row * width + left;
-                    tile.extend_from_slice(&level.pixels[start..start + tile_w as usize]);
+                    let start = (row * width + left) * channels;
+                    tile.extend_from_slice(&level.pixels[start..start + tile_w as usize * channels]);
                 }
-                let encoded =
-                    jpeg(&tile, tile_w, tile_h, quality).map_err(BuildError::Rendition)?;
+                let encoded = encode_tile(&tile, tile_w, tile_h, level.channels, quality)
+                    .map_err(BuildError::Rendition)?;
                 write(z, x, y, &encoded).map_err(BuildError::Write)?;
             }
         }
@@ -267,6 +287,7 @@ pub fn write(
             .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
         cache::write(&path, jpeg)
     };
+    let alpha = image.has_alpha();
     let geometry = build(image, tile_size, quality, &mut write_tile, cancelled)?;
     let manifest = Manifest {
         width: geometry.width,
@@ -274,6 +295,7 @@ pub fn write(
         tile_size: geometry.tile_size,
         levels: geometry.levels,
         quality,
+        alpha,
         source_checksum: source_checksum.to_owned(),
     };
     cache::write(&manifest_path, manifest.to_json().as_bytes()).map_err(BuildError::Write)?;
@@ -298,11 +320,7 @@ mod tests {
         let pixels = (0..height)
             .flat_map(|y| (0..width).map(move |x| u8::try_from((x / 8 + y / 8) % 256).unwrap()))
             .collect();
-        Image {
-            width,
-            height,
-            pixels,
-        }
+        Image::gray(width, height, pixels)
     }
 
     #[test]
@@ -498,6 +516,7 @@ mod tests {
             tile_size: 512,
             levels: 5,
             quality: 85,
+            alpha: false,
             source_checksum: "ab".repeat(32),
         };
         let value: serde_json::Value = serde_json::from_str(&manifest.to_json()).unwrap();
@@ -523,9 +542,82 @@ mod tests {
                 .replace("\"tileSize\":512", "\"tileSize\":0"),
             &manifest
                 .to_json()
-                .replace("\"encoding\":\"jpeg\"", "\"encoding\":\"png\""),
+                .replace("\"encoding\":\"jpeg\"", "\"encoding\":\"gif\""),
         ] {
             assert_eq!(Manifest::parse(bad.as_bytes()), None, "{bad}");
         }
+    }
+
+    fn colour_image(width: u32, height: u32, channels: u8) -> Image {
+        let mut pixels = Vec::new();
+        for y in 0..height as usize {
+            for x in 0..width as usize {
+                let pixel = [
+                    u8::try_from((x / 4) % 256).unwrap(),
+                    u8::try_from((y / 4) % 256).unwrap(),
+                    90,
+                    255,
+                ];
+                pixels.extend_from_slice(&pixel[..usize::from(channels)]);
+            }
+        }
+        Image {
+            width,
+            height,
+            channels,
+            pixels,
+        }
+    }
+
+    #[test]
+    fn a_colour_pyramid_has_the_geometry_of_the_grayscale_one_with_colour_tiles() {
+        for (channels, signature, components) in [(3_u8, [0xFF, 0xD8], Some(3_u8)), (4, [0x89, b'P'], None)] {
+            let mut written = BTreeMap::new();
+            let mut write = |z: u32, x: u32, y: u32, tile: &[u8]| -> io::Result<()> {
+                assert_eq!(&tile[..2], &signature, "{channels} channels");
+                let size = if let Some(count) = components {
+                    let (width, height, found) = frame_of(tile);
+                    assert_eq!(found, count);
+                    (width, height)
+                } else {
+                    assert_eq!(tile[25], 6, "colour type RGBA");
+                    (
+                        u32::from_be_bytes([tile[16], tile[17], tile[18], tile[19]]),
+                        u32::from_be_bytes([tile[20], tile[21], tile[22], tile[23]]),
+                    )
+                };
+                assert!(written.insert((z, x, y), size).is_none());
+                Ok(())
+            };
+            let geometry = build(colour_image(700, 500, channels), 256, 85, &mut write, &|| false).unwrap();
+            assert_eq!(geometry, Geometry::new(700, 500, 256));
+            assert_eq!(u64::try_from(written.len()).unwrap(), geometry.tile_count());
+            for ((z, x, y), size) in &written {
+                assert_eq!(Some(*size), geometry.tile_size_at(*z, *x, *y), "{z}/{x}/{y}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_manifest_of_a_pyramid_with_alpha_says_its_tiles_are_png() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = "7c".repeat(16);
+        let plain = write(dir.path(), &id, colour_image(300, 200, 3), 128, 85, "abc", &|| false).unwrap();
+        assert!(!plain.alpha);
+        assert_eq!(plain.encoding(), "jpeg");
+        let value: serde_json::Value = serde_json::from_str(&plain.to_json()).unwrap();
+        assert_eq!(value["encoding"], "jpeg");
+        let with_alpha = write(dir.path(), &id, colour_image(300, 200, 4), 128, 85, "abc", &|| false).unwrap();
+        assert!(with_alpha.alpha);
+        let value: serde_json::Value = serde_json::from_str(&with_alpha.to_json()).unwrap();
+        assert_eq!(value["encoding"], "png");
+        assert_eq!(manifest(dir.path(), &id), Some(with_alpha.clone()));
+        let tile = cache::read(&cache::tile_path(dir.path(), &id, 0, 0, 0).unwrap()).unwrap();
+        assert_eq!(&tile[..8], &crate::thumbnail::SIGNATURE);
+        // The files of a grayscale image are the ones of task 219: JPEG, manifest unchanged.
+        let gray = write(dir.path(), &id, gradient(300, 200), 128, 85, "abc", &|| false).unwrap();
+        assert!(!gray.alpha);
+        let tile = cache::read(&cache::tile_path(dir.path(), &id, 0, 0, 0).unwrap()).unwrap();
+        assert_eq!(frame_of(&tile).2, 1);
     }
 }

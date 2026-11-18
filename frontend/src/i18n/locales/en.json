@@ -152,7 +152,12 @@
       "table_exists": "A table with this name already exists. Choose another name.",
       "too_many_tables": "The most imported tables are already kept. Delete one first.",
       "table_not_found": "This table no longer exists.",
-      "colour_version_not_supported": "A colour result can be previewed but not stored as a version yet: the gallery and the viewer read grayscale images only."
+      "invalid_recipe": "The recipe is not valid. Check the marked roles and steps.",
+      "composition_mismatch": "These images cannot be composed. Check the marked roles.",
+      "recipe_not_found": "This recipe no longer exists.",
+      "recipe_library_full": "The most recipes are already saved. Delete one first.",
+      "recipe_exists": "A recipe or a built-in example already has this identifier.",
+      "recipes_unavailable": "The recipes cannot be read or written now. Try again."
     }
   },
   "pages": {
@@ -459,7 +464,14 @@
       "noValue": "No value is defined for this count.",
       "unavailable": "The values of the pixels of this image cannot be read.",
       "error": "The value could not be read. Move the pointer to try again.",
-      "source": "The count is the pixel of the original as transmitted; the value comes from the image data function of the product. Pointer only."
+      "source": "The count is the pixel of the original as transmitted; the value comes from the image data function of the product. Pointer only.",
+      "colour": "Colour",
+      "swatch": "Colour of the pixel",
+      "rgb": "Red, green, blue",
+      "rgbValue": "{r}, {g}, {b}",
+      "alpha": "Opacity",
+      "alphaValue": "{alpha} of 255 ({percent})",
+      "colourSource": "The colour is the pixel of the stored colour version. A colour is not a measurement: it has no count and no physical value. Pointer only."
     },
     "incompleteUnknownText": "This image was not received completely, but the product does not say which parts are missing. It is shown as stored, with nothing marked.",
     "missing": {
@@ -501,7 +513,14 @@
       "text": "It was made from the received image by a chain of operations, listed in its metadata. The original was not changed.",
       "incomplete": "The original was received incomplete, so this version is too. The areas that were not received are not marked on it.",
       "theOriginal": "the received image",
-      "openOriginal": "Open the original in the viewer"
+      "openOriginal": "Open the original in the viewer",
+      "colour": "This is a colour version: a picture to look at, not a calibrated measurement. It cannot be enhanced further; enhance the original image instead.",
+      "enhanceUnavailable": "A colour version cannot be enhanced further. Enhance the original image instead.",
+      "compositionTitle": "RGB composition",
+      "compositionOf": "Made from three received images, one for each of red, green and blue:",
+      "compositionText": "A recipe chose the channels and the steps. The originals were not changed.",
+      "parents": "Sources of the composition",
+      "openParent": "Open the {role} source in the viewer"
     }
   },
   "export": {
@@ -2269,7 +2288,7 @@
       "depth": "Image bit depth: {bits} bit. The preview shows 8 bits; the stored version keeps {bits}.",
       "untouched": "The original is only read, never written.",
       "colourBadge": "Colour result",
-      "colourNote": "The picture is an 8-bit colour image. It can be previewed but not stored as a version yet."
+      "colourNote": "The picture is an 8-bit colour image. Saved, it becomes a colour version: a picture to look at, not a calibrated measurement, and it cannot be enhanced further."
     },
     "save": {
       "action": "Save as a new version",
@@ -2288,7 +2307,7 @@
       "size": "File size",
       "checksum": "Checksum ({algorithm})",
       "unknown": "unknown",
-      "reasonColour": "A colour result can be previewed but not stored as a version yet: the gallery and the viewer read grayscale images only."
+      "colour": "Colour"
     },
     "versions": {
       "title": "Saved versions",
@@ -2298,6 +2317,10 @@
       "missing": "File missing",
       "new": "New",
       "bits": "{bits} bit",
+      "channels": {
+        "3": "RGB colour",
+        "4": "RGBA colour (with transparency)"
+      },
       "checksum": "{algorithm}",
       "noChain": "The chain of this version is not recorded.",
       "showPicture": "Show picture",
@@ -2309,7 +2332,14 @@
       "skipped_other": "{count} steps of that chain use operations this server does not know and were left out.",
       "openViewer": "Open in viewer",
       "listedInGallery": "Saved versions are listed in the Image Gallery under product type Enhanced.",
-      "openGallery": "Show them in the gallery"
+      "openGallery": "Show them in the gallery",
+      "parents": "Sources",
+      "openParent": "Open the {role} source in the viewer",
+      "parentRemoved": "Removed",
+      "composition": "RGB composition",
+      "noRecipe": "The recipe of this composition is not recorded.",
+      "recipe": "Recipe: {name}",
+      "loadRecipe": "Load recipe into editor"
     },
     "operations": {
       "invert": {
@@ -2466,6 +2496,178 @@
         "detail": "Detail: {detail}",
         "done_one": "Imported {count} table: {names}.",
         "done_other": "Imported {count} tables: {names}."
+      }
+    },
+    "mode": {
+      "label": "Kind of enhancement",
+      "chain": "Operation chain",
+      "composition": "RGB composition"
+    },
+    "composition": {
+      "skipped_one": "{count} step of that recipe uses an operation this server does not know and was left out.",
+      "skipped_other": "{count} steps of that recipe use operations this server does not know and were left out.",
+      "derivedTitle": "A derived version cannot be a source",
+      "derivedText": "An RGB composition is made from received originals: a version made by enhancement would be enhanced twice. Open one of the received images of the scan and compose from there.",
+      "unnamed": "Custom composition",
+      "role": {
+        "red": "Red",
+        "green": "Green",
+        "blue": "Blue"
+      },
+      "preview": {
+        "title": "Composition",
+        "subtitle": "The three sources, reduced to a screen, go through their steps and are merged into one 8-bit colour picture on the server.",
+        "badge": "RGB colour",
+        "working": "Making the preview…",
+        "needChannels": "Choose a channel for each of red, green and blue, or pick a recipe, to see the picture.",
+        "needSources": "The preview starts when the scan gives every role a file. See the roles for what is missing.",
+        "paused": "A value is not valid yet, so the preview is not updated. Fix the marked values.",
+        "invalidRecipe": "The server did not accept the recipe. See the marked roles and steps.",
+        "mismatch": "These images cannot be composed. See the marked roles.",
+        "alt": "Preview of the RGB composition. {roles}",
+        "caption": "RGB composition (preview)",
+        "legend": "Channels of the roles",
+        "note": "A preview is a reduced 8-bit picture. The stored composition is made from the full-size originals and is a colour picture to look at, not a calibrated measurement."
+      },
+      "recipe": {
+        "title": "Recipe",
+        "subtitle": "A recipe says which channel feeds each role and which steps are applied. Choose an example or a saved recipe, or build your own.",
+        "choose": "Recipe",
+        "custom": "Custom (choose the channels and steps below)",
+        "examples": "Examples (not calibrated products)",
+        "saved": "Saved recipes",
+        "exampleTitle": "Example, not a calibrated product",
+        "requires": "Needs the channels {channels}.",
+        "savedOn": "Saved recipe {id}, last written {time}.",
+        "deleteNamed": "Delete the recipe {name}",
+        "delete": "Delete recipe",
+        "channelsHelp": "A recipe chooses channels, not files: the files are the originals of this image's scan that have those channels.",
+        "name": "Name",
+        "nameHelp": "Up to {max} characters. It is recorded with the composition.",
+        "description": "Description",
+        "identifier": "Saved under the identifier {id}.",
+        "save": "Save recipe",
+        "library": "{count} of {max} recipes saved.",
+        "created": "The recipe {id} was saved.",
+        "replaced": "The recipe {id} was replaced.",
+        "deleted": "The recipe {name} was deleted. Compositions already stored keep their own copy of the recipe.",
+        "takenByExample": "This identifier belongs to a built-in example and cannot be replaced. Choose another name.",
+        "replaceTitle": "Replace the recipe?",
+        "replaceText": "A recipe with the identifier {id} is already saved. Replace it with this one?",
+        "replace": "Replace",
+        "confirmTitle": "Delete this recipe?",
+        "confirmText": "The recipe {name} will be removed from the library. Compositions already stored keep their own copy of it.",
+        "reasonName": "Give the recipe a name to save it.",
+        "reasonId": "The name needs at least one letter or digit to make an identifier.",
+        "reasonExample": "The identifier {id} belongs to a built-in example. Choose another name.",
+        "reasonFull": "The library already holds the most recipes it can ({max}). Delete one first."
+      },
+      "examples": {
+        "ir-plain-7-13-15": {
+          "title": "Infrared 7 / 13 / 15, plain",
+          "note": "Example, not a calibrated product. Channels 7 (shortwave window), 13 and 15 (longwave windows) as red, green and blue, each stretched by 5 % at both ends, the way the plain 7_13_15 combination of SatDump is made. The channels are inverted counts, so cold cloud tops are bright in all three and the colour only shows where the channels disagree (low cloud and fog, thin cirrus, hot ground)."
+        },
+        "ir-plain-7-8-9": {
+          "title": "Infrared 7 / 8 / 9, plain",
+          "note": "Example, not a calibrated product. Channels 7 (shortwave window), 8 and 9 (water vapour) as red, green and blue, with a mild brightening of the result, after the plain 789 combination of SatDump. Counts, not temperatures: the colours say where the channels differ, not by how many kelvin. The infrared channels are inverted counts (255 is the coldest)."
+        },
+        "visible-infrared-2-13": {
+          "title": "Visible and infrared, convection style",
+          "note": "Example, not a calibrated product. The visible channel 2 (brightened, gamma 1.70) as red and green and the longwave channel 13 as blue, loosely inspired by the Day Cloud Convection preset of SatDump. It uses transmitted counts, not reflectance and temperature, and it is only meaningful by day: the visible channel is dark at night. Channel 13 is an inverted count (255 is the coldest). It is not the product of any weather service."
+        }
+      },
+      "roles": {
+        "title": "Sources",
+        "subtitle": "One original of this image's scan for each role: the same satellite and region, scan times within {seconds} s, complete images only.",
+        "channel": "Channel for {role}",
+        "choose": "Choose a channel",
+        "option": "Channel {channel} · {time} · {size}",
+        "thisImage": "this image",
+        "unusable": "cannot be a source",
+        "notInScan": "Channel {channel} · not received in this scan",
+        "noSiblings": "No other original of this scan is known: the image has no satellite or region, or nothing else was received with it.",
+        "refusedBy": "Refused: {reason}",
+        "infrared": "The raw counts of an infrared channel are inverted: the highest value (255 at 8 bits) is the coldest. Cold cloud tops are bright in it."
+      },
+      "status": {
+        "found": "Found",
+        "foundText": "Scan time {time}, {offset} s from this image.",
+        "openSource": "Open the {role} source in the viewer",
+        "missing": "Missing",
+        "refused": "Refused",
+        "noReason": "The server gave no reason.",
+        "unset": "No channel chosen for this role yet.",
+        "looking": "Looking for the file of this channel in the scan…"
+      },
+      "stage": {
+        "roleTitle": "Steps for {role}",
+        "roleSubtitle": "Applied to this channel alone, before the merge. {used} of {max} steps.",
+        "operation": "Operation for {stage}",
+        "add": "Add step to {stage}",
+        "reset": "Remove all steps",
+        "emptyTitle": "No step",
+        "roleEmptyText": "The channel goes into the merge as it is. Only operations that map each value by itself are offered.",
+        "finishTitle": "Final steps",
+        "finishSubtitle": "Applied after the merge, to the three colour channels alike. {used} of {max} steps.",
+        "finishName": "the final steps",
+        "finishEmptyText": "The merged picture is used as it is. Crop, rotate and flip are offered here, where they move the three channels together.",
+        "adjust": "Adjust {role}",
+        "adjustFinish": "Adjust the final steps",
+        "stepCount_one": "{count} step",
+        "stepCount_other": "{count} steps"
+      },
+      "save": {
+        "title": "Store the composition",
+        "action": "Save composition",
+        "help": "The composition is made from the full-size originals and stored as a derived colour version linked to the three sources. The originals are not changed.",
+        "reasonChannels": "Choose a channel for each of red, green and blue.",
+        "reasonLooking": "Looking for the files of the scan…",
+        "reasonSources": "Every role needs a file from the scan. See the roles for what is missing.",
+        "createdTitle": "Composition stored",
+        "createdText": "A new derived colour version was stored, linked to its three sources.",
+        "existedTitle": "Already stored",
+        "existedText": "This recipe on these files had already been stored; nothing was written again.",
+        "grid": "Grid of the sources",
+        "parents": "Sources"
+      },
+      "reason": {
+        "source_missing": "No complete original of channel {channel} was received in this scan.",
+        "source_duplicate": "This role was given more than one file.",
+        "source_derived": "The file is an enhanced version, not a received original: an enhancement would be applied twice.",
+        "source_incomplete": "The file was received incomplete, so it cannot be a source: the missing part would be black in the picture.",
+        "channel_missing": "The channel of the file is not recorded.",
+        "satellite_unknown": "The satellite of the file is not known.",
+        "satellite_different": "The file is from another satellite than the red source.",
+        "region_unknown": "The region of the file is not known.",
+        "region_different": "The file is of another region than the red source.",
+        "time_apart": "The scan time is more than {seconds} s from another source, so it is not the same scan.",
+        "channel_wrong": "The file is not of channel {channel}, the channel the recipe asks for this role.",
+        "shape_different": "The file does not have the proportions of the largest source, so it cannot be brought to the same grid.",
+        "source_changed": "The file changed since it was chosen. Choose the sources again."
+      },
+      "problem": {
+        "shape": "A member of the recipe has the wrong shape.",
+        "missing": "A member the recipe needs is missing.",
+        "unknown_member": "The recipe has a member this server does not know.",
+        "schema": "The recipe has a schema version this server does not read.",
+        "name": "The name is empty, too long or has characters that cannot be printed.",
+        "description": "The description is too long or has characters that cannot be printed.",
+        "channel": "The channel is not valid: use letters, digits, _ and -.",
+        "too_many_steps": "The chain has more steps than a chain can have.",
+        "unknown_operation": "The server does not know this operation.",
+        "unknown_version": "The server does not have this version of the operation.",
+        "parameter": "A value is outside what the parameter accepts.",
+        "invalid_combination": "These values do not work together.",
+        "empty_result": "This step would leave no image.",
+        "colour_operation": "A step that makes a colour image cannot be part of a composition: the result is already colour.",
+        "geometry_in_role_chain": "Crop, rotate and flip belong to the final steps: in one channel they would move it against the others.",
+        "operation_not_composable": "This operation cannot be used in a composition.",
+        "no_calibration": "This step needs the physical values of the pixels, which a composition does not have.",
+        "unit_mismatch": "The unit of the values does not fit this step.",
+        "invalid_table": "The table of this step could not be read.",
+        "id": "The identifier needs 1 to 48 lower case letters, digits and single dashes.",
+        "too_large": "The recipe is larger than a saved recipe can be.",
+        "step": "This step cannot be applied to these images."
       }
     }
   }

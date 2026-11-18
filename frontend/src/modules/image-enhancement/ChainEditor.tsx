@@ -31,6 +31,19 @@ interface ChainEditorProps {
   readonly names: Names;
   /** The tables the lookup-table, colour-map and gradient steps pick from. */
   readonly catalog: TableCatalog;
+  /** Other texts for the heading and the controls, where the chain is one stage of something larger (task 104). */
+  readonly labels?: ChainLabels | undefined;
+}
+
+/** Texts a screen that edits several chains gives each of them; what is left out is the text of the single chain. */
+export interface ChainLabels {
+  readonly title: string;
+  readonly subtitle: string;
+  readonly operation: string;
+  readonly add: string;
+  readonly reset: string;
+  readonly emptyTitle: string;
+  readonly emptyText: string;
 }
 
 function move<T>(items: readonly T[], from: number, to: number): T[] {
@@ -46,7 +59,7 @@ function move<T>(items: readonly T[], from: number, to: number): T[] {
  * original. The problems the browser finds (a value outside the descriptor) and those the server names (by step
  * and parameter) show next to the step and the parameter they belong to.
  */
-export function ChainEditor({ operations, maxSteps, steps, onChange, nextKey, serverProblems, names, catalog }: ChainEditorProps) {
+export function ChainEditor({ operations, maxSteps, steps, onChange, nextKey, serverProblems, names, catalog, labels }: ChainEditorProps) {
   const { t } = useI18n();
   const problemText = useProblemText();
   const adderId = useId();
@@ -67,8 +80,8 @@ export function ChainEditor({ operations, maxSteps, steps, onChange, nextKey, se
   return (
     <Card>
       <CardHeader
-        title={t('imageEnhancement.chain.title')}
-        subtitle={t('imageEnhancement.chain.subtitle', { used: steps.length, max: maxSteps })}
+        title={labels?.title ?? t('imageEnhancement.chain.title')}
+        subtitle={labels?.subtitle ?? t('imageEnhancement.chain.subtitle', { used: steps.length, max: maxSteps })}
         actions={
           steps.length > 0 ? (
             <Button
@@ -79,7 +92,7 @@ export function ChainEditor({ operations, maxSteps, steps, onChange, nextKey, se
               }}
             >
               <Icon icon={RotateCcw} />
-              {t('imageEnhancement.resetToOriginal')}
+              {labels?.reset ?? t('imageEnhancement.resetToOriginal')}
             </Button>
           ) : undefined
         }
@@ -87,7 +100,7 @@ export function ChainEditor({ operations, maxSteps, steps, onChange, nextKey, se
       <CardBody>
         <div className="enhance-add">
           <label className="field-label" htmlFor={adderId}>
-            {t('imageEnhancement.chain.operation')}
+            {labels?.operation ?? t('imageEnhancement.chain.operation')}
           </label>
           <Select
             id={adderId}
@@ -104,7 +117,7 @@ export function ChainEditor({ operations, maxSteps, steps, onChange, nextKey, se
           </Select>
           <Button variant="primary" onClick={add} disabled={full || closed || chosen === ''} aria-describedby={closed ? closedId : undefined}>
             <Icon icon={Plus} />
-            {t('imageEnhancement.chain.add')}
+            {labels?.add ?? t('imageEnhancement.chain.add')}
           </Button>
         </div>
         {full && <p className="enhance-note">{t('imageEnhancement.chain.full', { max: maxSteps })}</p>}
@@ -121,8 +134,8 @@ export function ChainEditor({ operations, maxSteps, steps, onChange, nextKey, se
           </ul>
         )}
         {steps.length === 0 ? (
-          <EmptyState icon={Sparkles} title={t('imageEnhancement.chain.emptyTitle')}>
-            {t('imageEnhancement.chain.emptyText')}
+          <EmptyState icon={Sparkles} title={labels?.emptyTitle ?? t('imageEnhancement.chain.emptyTitle')}>
+            {labels?.emptyText ?? t('imageEnhancement.chain.emptyText')}
           </EmptyState>
         ) : (
           <ol className="enhance-steps">

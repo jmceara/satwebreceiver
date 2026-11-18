@@ -4,12 +4,18 @@
 //! every output pixel is the rounded mean of the **received** pixels it covers, and an output line
 //! that covers no received line has no data and is transparent. The fill the producer put in the
 //! missing lines never reaches a pixel of the rendition; nothing is interpolated.
+//!
+//! A colour image (task 251) is handled the same way: its output is RGBA (a filter octet `0`, then
+//! red, green, blue and alpha per pixel), each colour channel is the mean of the received pixels
+//! weighted by their own alpha ([`crate::colour`]), so neither a missing line nor a transparent pixel
+//! leaves a dark fringe, and the alpha is the mean of the received pixels' alphas.
 
 use super::{Image, RenditionError};
+use crate::colour::ColourSum;
 use crate::coverage::RowMask;
 
 /// The grayscale-with-alpha scanlines (a filter octet `0`, then a gray and an alpha octet per
-/// pixel) of `image` reduced to `out_width` by `out_height` (each at least 1 and at most the
+/// pixel) of `image`, or the RGBA scanlines of a colour image, reduced to `out_width` by `out_height` (each at least 1 and at most the
 /// image's own), without the lines `mask` marks as missing.
 ///
 /// # Errors
@@ -22,11 +28,18 @@ pub fn scanlines(
     out_height: u32,
 ) -> Result<Vec<u8>, RenditionError> {
     let (width, height) = (image.width as usize, image.height as usize);
-    if width == 0 || height == 0 || mask.len() != height || image.pixels.len() != width * height {
+    if width == 0
+        || height == 0
+        || mask.len() != height
+        || image.pixels.len() != width * height * usize::from(image.channels)
+    {
         return Err(RenditionError::Encode);
     }
     let out_w = (out_width as usize).clamp(1, width);
     let out_h = (out_height as usize).clamp(1, height);
+    if image.is_colour() {
+        return Ok(colour_scanlines(image, mask, (out_w, out_h)));
+    }
     let column_of = |x: usize| x * out_w / width;
     let mut column_count = vec![0_u64; out_w];
     for x in 0..width {
@@ -69,8 +82,42 @@ pub fn scanlines(
     Ok(output)
 }
 
-/// The PNG (8-bit grayscale with alpha) of the received data of `image`, reduced to `out_width` by
-/// `out_height`.
+/// The RGBA scanlines of the colour `image` reduced to `out_w` by `out_h` (already within the
+/// image), without the lines `mask` marks as missing.
+fn colour_scanlines(image: &Image, mask: &RowMask, (out_w, out_h): (usize, usize)) -> Vec<u8> {
+    let (width, height) = (image.width as usize, image.height as usize);
+    let channels = usize::from(image.channels);
+    let column_of = |x: usize| x * out_w / width;
+    let mut output = Vec::with_capacity(out_h * (4 * out_w + 1));
+    let mut sums = vec![ColourSum::default(); out_w];
+    let mut current = 0_usize;
+    let flush = |sums: &mut [ColourSum], output: &mut Vec<u8>| {
+        output.push(0);
+        for sum in sums.iter_mut() {
+            // A box with no received pixel is transparent.
+            sum.write(true, output);
+            sum.clear();
+        }
+    };
+    for y in 0..height {
+        let target = y * out_h / height;
+        if target != current {
+            flush(&mut sums, &mut output);
+            current = target;
+        }
+        if mask.is_missing(y) {
+            continue;
+        }
+        for (x, pixel) in image.row(y).chunks_exact(channels).enumerate() {
+            sums[column_of(x)].add(pixel);
+        }
+    }
+    flush(&mut sums, &mut output);
+    output
+}
+
+/// The PNG (8-bit grayscale with alpha, or RGBA for a colour image) of the received data of
+/// `image`, reduced to `out_width` by `out_height`.
 ///
 /// # Errors
 ///
@@ -84,8 +131,11 @@ pub fn png(
     let lines = scanlines(image, mask, out_width, out_height)?;
     let width = out_width.clamp(1, image.width);
     let height = out_height.clamp(1, image.height);
-    Ok(crate::thumbnail::encode_channels(
-        width, height, &lines, true,
+    Ok(crate::thumbnail::encode_png(
+        width,
+        height,
+        &lines,
+        if image.is_colour() { 6 } else { 4 },
     ))
 }
 
@@ -100,11 +150,7 @@ mod tests {
                 pixels.push(value(x, y));
             }
         }
-        Image {
-            width,
-            height,
-            pixels,
-        }
+        Image::gray(width, height, pixels)
     }
 
     #[test]
@@ -138,6 +184,61 @@ mod tests {
         assert_eq!(png[25], 4, "colour type grayscale with alpha");
         assert_eq!(
             scanlines(&source, &RowMask::new(3, &[]), 2, 2),
+            Err(RenditionError::Encode)
+        );
+    }
+
+    fn colour_image(width: u32, height: u32, channels: u8, pixel: impl Fn(usize, usize) -> [u8; 4]) -> Image {
+        let mut pixels = Vec::new();
+        for y in 0..height as usize {
+            for x in 0..width as usize {
+                pixels.extend_from_slice(&pixel(x, y)[..usize::from(channels)]);
+            }
+        }
+        Image {
+            width,
+            height,
+            channels,
+            pixels,
+        }
+    }
+
+    #[test]
+    fn a_colour_image_has_transparent_missing_lines_and_unchanged_received_ones() {
+        let source = colour_image(2, 3, 3, |x, y| {
+            [u8::try_from(10 * y + x + 1).unwrap(), 50, 200, 0]
+        });
+        let mask = RowMask::new(3, &[(1, 1)]);
+        let lines = scanlines(&source, &mask, 2, 3).unwrap();
+        let row = |n: usize| &lines[n * 9..(n + 1) * 9];
+        assert_eq!(row(0), &[0, 1, 50, 200, 255, 2, 50, 200, 255]);
+        assert_eq!(row(1), &[0; 9]);
+        assert_eq!(row(2), &[0, 21, 50, 200, 255, 22, 50, 200, 255]);
+        // The PNG is RGBA.
+        let png = png(&source, &mask, 2, 3).unwrap();
+        assert_eq!(png[25], 6, "colour type RGBA");
+        assert_eq!(&png[16..24], &[0, 0, 0, 2, 0, 0, 0, 3]);
+    }
+
+    #[test]
+    fn a_colour_reduction_never_averages_the_fill_nor_a_transparent_pixel() {
+        // Lines 0-1 received (red, one pixel of them transparent), lines 2-3 missing and blue.
+        let source = colour_image(2, 4, 4, |x, y| {
+            if y >= 2 {
+                [0, 0, 255, 255]
+            } else if x == 1 {
+                [0, 0, 0, 0]
+            } else {
+                [200, 0, 0, 255]
+            }
+        });
+        let lines = scanlines(&source, &RowMask::new(4, &[(2, 3)]), 1, 2).unwrap();
+        // The top box: red weighted by the alpha, the alpha is the mean of the received pixels (half
+        // of them transparent). The bottom box has no received line: transparent.
+        assert_eq!(lines, [0, 200, 0, 0, 128, 0, 0, 0, 0, 0]);
+        // A mask that does not fit the image is refused.
+        assert_eq!(
+            scanlines(&source, &RowMask::new(3, &[]), 1, 2),
             Err(RenditionError::Encode)
         );
     }

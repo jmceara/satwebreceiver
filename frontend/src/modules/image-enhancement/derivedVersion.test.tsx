@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { EnhancementList, EnhancementVersion } from '../../api/enhancement';
 import { ApiClientError } from '../../api/errors';
 import { isProductDetail, isProductList } from '../../api/guards';
 import type { ProductDetail, ProductFacets, ProductItem } from '../../api/types';
@@ -15,6 +16,7 @@ import { FilterBar } from '../image-gallery/FilterBar';
 import { NO_FILTERS } from '../image-gallery/galleryView';
 import { runsOf } from '../image-gallery/GroupedGrid';
 import { ImageViewerPage, type ViewerServices } from '../image-viewer/ImageViewerPage';
+import type { VersionListApi } from '../image-viewer/useVersionChannels';
 import { KindCard } from '../product-catalog/ChannelCard';
 
 const ORIGINAL = 'ab'.repeat(16);
@@ -87,6 +89,14 @@ describe('the gallery card of an enhanced version', () => {
     expect(screen.queryByText('image-abi')).not.toBeInTheDocument();
   });
 
+  it('shows a colour version like any enhanced version, with the thumbnail the server makes', () => {
+    // The index holds a colour version as an 8-bit product; its channels are in the record of the version, not in the card.
+    const { container } = card(enhanced({ bitDepth: 8, sizeBytes: 3_100_000 }));
+    expect(screen.getByText('Enhanced version')).toBeInTheDocument();
+    expect(screen.getByText('Enhanced')).toHaveClass('thumb-type');
+    expect(container.querySelector('img.thumb-image')).toHaveAttribute('src', `/api/v1/products/${VERSION}/thumbnail`);
+  });
+
   it('is in Brazilian Portuguese', () => {
     card(enhanced(), 'pt-BR');
     expect(screen.getByText('Versão aprimorada')).toBeInTheDocument();
@@ -150,8 +160,27 @@ describe('the product type of an enhanced version', () => {
   });
 });
 
+function versionRecord(channels: 1 | 3 | 4): EnhancementVersion {
+  return {
+    id: VERSION,
+    kind: 'enhanced',
+    widthPx: 120,
+    heightPx: 80,
+    bitDepth: 8,
+    channels,
+    sizeBytes: 1_000,
+    createdAt: '2026-11-18T10:00:00.000Z',
+    fileName: 'goes-19_image-abi_C13_20261114T120500Z_derived-enhanced.png',
+    checksum: 'f'.repeat(64),
+    checksumAlgorithm: 'sha256',
+    chain: [{ id: 'colormap', version: 1, parameters: { preset: 'grayscale', custom: '' } }],
+    digest: 'abcd1234',
+    available: true,
+  };
+}
+
 describe('the viewer of an enhanced version', () => {
-  function services(found: ProductDetail) {
+  function services(found: ProductDetail, versions?: (id: string) => Promise<EnhancementList>) {
     const getProduct = vi.fn<ViewerServices['api']['getProduct']>((id) => {
       if (id === ORIGINAL) return Promise.resolve(item(ORIGINAL));
       if (id === VERSION) return Promise.resolve(found);
@@ -166,7 +195,7 @@ describe('the viewer of an enhanced version', () => {
       >),
     );
     const getProductPixel = vi.fn();
-    const value: ViewerServices = {
+    let value: ViewerServices = {
       api: {
         getProduct,
         getProductCoverage,
@@ -180,11 +209,20 @@ describe('the viewer of an enhanced version', () => {
       fetcher: () => Promise.resolve(new Response(new Uint8Array([1, 2, 3]), { headers: { 'Content-Type': 'image/png' } })),
       retryDelayMs: 0,
     };
-    return { value, getProduct, getProductCoverage, getProductPixel };
+    const getEnhancements = vi.fn<VersionListApi>((id) => (versions === undefined ? Promise.reject(new Error('not expected')) : versions(id)));
+    if (versions !== undefined) {
+      value = { ...value, api: { ...value.api, getEnhancements } };
+    }
+    return { value, getProduct, getProductCoverage, getProductPixel, getEnhancements };
   }
 
-  async function open(found: ProductDetail, address = `/image-viewer?product=${VERSION}&page=2&size=24`, language?: 'pt-BR') {
-    const s = services(found);
+  async function open(
+    found: ProductDetail,
+    address = `/image-viewer?product=${VERSION}&page=2&size=24`,
+    language?: 'pt-BR',
+    versions?: (id: string) => Promise<EnhancementList>,
+  ) {
+    const s = services(found, versions);
     const router = createMemoryRouter(
       [
         { path: '/image-viewer', element: <ImageViewerPage services={s.value} /> },
@@ -252,5 +290,74 @@ describe('the viewer of an enhanced version', () => {
     await user.click(screen.getByRole('link', { name: 'Open the original in the viewer' }));
     await settle();
     expect(router.state.location.search).toContain(`product=${ORIGINAL}`);
+  });
+
+  describe('a colour version', () => {
+    const list = (channels: 1 | 3 | 4) => (): Promise<EnhancementList> =>
+      Promise.resolve({ items: [{ ...versionRecord(channels), id: 'aa'.repeat(16) }, versionRecord(channels)], maxVersions: 100 });
+
+    it('is shown like any enhanced version, with the colour readout and without the Enhance action', async () => {
+      const { getEnhancements } = await open(enhanced(), undefined, undefined, list(3));
+      expect(getEnhancements).toHaveBeenCalledWith(ORIGINAL, expect.anything());
+      expect(screen.getByText('Enhanced version', { selector: '.alert-title' })).toBeInTheDocument();
+      expect(screen.getByText(/This is a colour version: a picture to look at, not a calibrated measurement/)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 2, name: 'Value under the cursor' })).toBeInTheDocument();
+      expect(screen.getByText('Move the pointer over the image to read the value of a pixel.')).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Enhance' })).not.toBeInTheDocument();
+      const action = screen.getByRole('button', { name: 'Enhance' });
+      expect(action).toBeDisabled();
+      expect(action).toHaveAttribute('title', 'A colour version cannot be enhanced further. Enhance the original image instead.');
+      // The link to the original, where it can be enhanced, stays.
+      expect(screen.getByRole('link', { name: 'Open the original in the viewer' })).toBeInTheDocument();
+    });
+
+    it('is the same for a version with transparency (4 channels)', async () => {
+      await open(enhanced(), undefined, undefined, list(4));
+      expect(screen.getByRole('heading', { level: 2, name: 'Value under the cursor' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Enhance' })).not.toBeInTheDocument();
+    });
+
+    it('says so in Brazilian Portuguese', async () => {
+      await open(enhanced(), `/image-viewer?product=${VERSION}`, 'pt-BR', list(3));
+      expect(screen.getByText(/Esta é uma versão colorida: uma imagem para ver/)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 2, name: 'Valor sob o cursor' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Aprimorar' })).toBeDisabled();
+    });
+
+    it('draws the picture from the PNG the server answers, with nothing taken for a JPEG', async () => {
+      const blobs: Blob[] = [];
+      Object.defineProperty(URL, 'createObjectURL', {
+        value: (blob: Blob) => {
+          blobs.push(blob);
+          return `blob:test/${String(blobs.length)}`;
+        },
+        configurable: true,
+      });
+      await open(enhanced(), undefined, undefined, list(4));
+      expect(blobs.length).toBeGreaterThan(0);
+      expect(blobs.every((blob) => blob.type === 'image/png')).toBe(true);
+      expect(screen.getAllByRole('img').some((img) => img.getAttribute('src')?.startsWith('blob:test/'))).toBe(true);
+    });
+
+    it('keeps the readout and the Enhance action of a grayscale version', async () => {
+      await open(enhanced(), undefined, undefined, list(1));
+      expect(screen.queryByRole('heading', { name: 'Value under the cursor' })).not.toBeInTheDocument();
+      expect(screen.queryByText(/This is a colour version/)).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Enhance' })).toHaveAttribute('href', `/image-enhancement?page=2&size=24&product=${VERSION}`);
+    });
+
+    it('treats a version whose record cannot be read as grayscale: the server refuses what does not apply', async () => {
+      await open(enhanced(), undefined, undefined, () =>
+        Promise.reject(new ApiClientError({ kind: 'network', code: 'client.network_error', message: 'm', status: null })),
+      );
+      expect(screen.queryByRole('heading', { name: 'Value under the cursor' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Enhance' })).toBeInTheDocument();
+    });
+
+    it('asks nothing about the versions of a received image', async () => {
+      const received = await open(item(ORIGINAL), `/image-viewer?product=${ORIGINAL}`, undefined, list(3));
+      expect(received.getEnhancements).not.toHaveBeenCalled();
+      expect(screen.getByRole('link', { name: 'Enhance' })).toBeInTheDocument();
+    });
   });
 });

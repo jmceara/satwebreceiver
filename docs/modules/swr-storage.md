@@ -152,6 +152,15 @@ the same content already at the name is **the same version** (nothing is written
 versions first). The write does not consult the disk-space guard. The Image Manager also lists the version in the product index ([swr-image.md](swr-image.md#enhancement)); `IndexedProduct::parent_id` (selected with the row from `stored_files.parent_id`) tells a derived version from a received product. Tests: the satellite, date and kind placement, the reference, read-only and no partial file; the same content stored once and
 other content numbered with the first file untouched; a lost reference found again; a hostile name inside the area and the metadata kept and replaced; the bound of 100 versions.
 
+**Several parents** (task 104). `parent_id` holds one parent. An RGB composition of three originals uses its **red** source as the primary parent (the retention and the limit of `MAX_DERIVED` work on it, unchanged) and
+records all three in its metadata fields (`enhance.parent.red|green|blue`, [swr-image.md](swr-image.md#rgb-composition)); **no schema change**: a table `derived_parents` was considered and not made, because every
+migration is a numbered script per backend with a released fixture and pinned version numbers in the tests, and the PostgreSQL and MariaDB scripts of tasks 235 and 236 would repeat it. `files::derived_named_in_metadata(database, names, value)`
+returns the derived files that have one of the metadata fields `names` with the value `value` (oldest first, at most `MAX_DERIVED`, each once), walking from the derived files through the `(area, path)` index and the primary key of the metadata, so its cost
+follows the number of derived files; the Web API lists a composition under each of its sources with it. A source that is not the primary parent can be removed (retention) without breaking anything: the version is a file of its own whose
+record names the parent that is gone. `index::originals_between_blocking(database, satellite, region, from, to, limit)` lists the image originals (no `parent_id`) of a satellite and region within a time range (the files of one scan), case-insensitive on the
+satellite and region, oldest first. Tests: `derived::tests::the_derived_files_that_name_a_file_in_their_metadata_are_found_from_it` (each file once for two roles, other names, values and the original not found, no name); the range query through
+`swr-image` `tests/compose.rs` (siblings of a scan).
+
 ## Cache
 
 `src/cache.rs` (tasks 089 and 219): the regenerable files of `<data>/cache/`, the thumbnails and the renditions. `thumbnail_path(cache, id, size)` builds

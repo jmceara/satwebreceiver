@@ -779,8 +779,19 @@ export interface ProductCoverage {
   readonly reason: string | null;
 }
 
+/** One parent of an RGB composition (task 104): the role it feeds and the original. */
+export interface ParentRef {
+  readonly role: 'red' | 'green' | 'blue';
+  readonly id: string;
+}
+
 /** `GET /api/v1/products/{id}`: one product with what the list leaves out. */
 export interface ProductDetail extends ProductItem {
+  /**
+   * The parents of an RGB composition, red first (task 104); `derivedFrom` is the red one. Absent for every other
+   * product and in the lists.
+   */
+  readonly derivedFromAll?: readonly ParentRef[] | undefined;
   /** Checksum of the stored file, in the algorithm named next to it. */
   readonly checksum: string;
   readonly checksumAlgorithm: string;
@@ -925,8 +936,9 @@ export interface TilesManifest {
   readonly height: number;
   readonly tileSize: number;
   readonly levels: number;
-  readonly encoding: 'jpeg';
-  /** JPEG quality the tiles were encoded with. */
+  /** `jpeg`, or `png` for the tiles of a colour version that has transparency (task 251). */
+  readonly encoding: 'jpeg' | 'png';
+  /** JPEG quality the tiles were encoded with (not used by a `png` pyramid). */
   readonly quality: number;
   /** SHA-256 of the original the pyramid was made from. */
   readonly sourceChecksum: string;
@@ -979,15 +991,34 @@ export interface ProductCalibration {
   readonly values: readonly (number | null)[];
 }
 
-/** `GET /api/v1/products/{id}/pixel`: the count of one pixel of the original (task 244). */
-export interface ProductPixel {
+/** What every answer of `GET /api/v1/products/{id}/pixel` carries. */
+interface ProductPixelBase {
   readonly id: string;
   readonly x: number;
   readonly y: number;
-  readonly count: number;
   /** `false` for a line that was never received: the count is the fill value, not a measurement. */
   readonly received: boolean;
 }
+
+/** The count of one pixel of a grayscale image: the original as transmitted (task 244). */
+export interface GrayPixel extends ProductPixelBase {
+  readonly count: number;
+  readonly channels?: undefined;
+  readonly color?: undefined;
+}
+
+/**
+ * The colour of one pixel of a colour version (task 251): red, green, blue and, with 4 channels, alpha, each 0 to
+ * 255. A colour is not a measurement, so the answer has no count and no physical value.
+ */
+export interface ColourPixel extends ProductPixelBase {
+  readonly channels: 3 | 4;
+  readonly color: readonly number[];
+  readonly count?: undefined;
+}
+
+/** `GET /api/v1/products/{id}/pixel`: one pixel, as a count (grayscale) or as a colour (a colour version). */
+export type ProductPixel = GrayPixel | ColourPixel;
 
 /** `GET /api/v1/products/{id}/metadata`: everything recorded about a product, in sections (task 093). */
 export interface ProductMetadata {

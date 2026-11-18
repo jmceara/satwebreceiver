@@ -4,7 +4,8 @@ import { Download, ExternalLink, ImageIcon, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { Link, type To } from 'react-router';
 
-import { enhancementPictureUrl, type ChainStep, type EnhancementVersion, type OperationInfo } from '../../api/enhancement';
+import { isRecipe, type Recipe } from '../../api/composition';
+import { enhancementPictureUrl, isComposition, type ChainStep, type EnhancementVersion, type OperationInfo } from '../../api/enhancement';
 import { versionDownloadUrl } from '../../api/products';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -19,6 +20,7 @@ import { formatBytes } from '../../components/bytes';
 import type { RequestResult } from '../../api/useRequest';
 import { useI18n } from '../../i18n/useI18n';
 import { decimalsOf, toDisplay } from './chain';
+import { useRoleLabel } from './CompositionRoles';
 import type { Names } from './useNames';
 
 /** What a step does, in words: its name and the value of each parameter. */
@@ -65,40 +67,80 @@ export function ChainSummary({ chain, operations, names }: { readonly chain: rea
   );
 }
 
+/** The parents of a stored composition, each with its role and channel; one that is gone from the index is shown as removed. */
+function Parents({ version, viewerTo }: { readonly version: EnhancementVersion; readonly viewerTo: (id: string) => To }) {
+  const { t } = useI18n();
+  const roleLabel = useRoleLabel();
+  return (
+    <ul className="composition-parents" aria-label={t('imageEnhancement.versions.parents')}>
+      {(version.parents ?? []).map((parent) => (
+        <li key={parent.role} data-role={parent.role}>
+          <strong>{roleLabel(parent.role)}</strong>
+          {parent.channel !== undefined && <span>{`: ${t('gallery.channel', { channel: parent.channel })}`}</span>}{' '}
+          {parent.available ? (
+            <Link to={viewerTo(parent.id)}>{t('imageEnhancement.versions.openParent', { role: roleLabel(parent.role) })}</Link>
+          ) : (
+            <Badge tone="error">{t('imageEnhancement.versions.parentRemoved')}</Badge>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 interface VersionCardProps {
   readonly productId: string;
   readonly version: EnhancementVersion;
   readonly operations: readonly OperationInfo[];
   readonly names: Names;
   readonly onLoad: (chain: readonly ChainStep[]) => void;
+  /** Loads the recipe of a composition into the editor; without it a composition offers no such action. */
+  readonly onLoadRecipe?: ((recipe: Recipe) => void) | undefined;
   readonly highlighted: boolean;
   /** The viewer of a version: it is an indexed product, so the viewer opens it like any other image. */
   readonly viewerTo: (id: string) => To;
 }
 
-function VersionCard({ productId, version, operations, names, onLoad, highlighted, viewerTo }: VersionCardProps) {
+function VersionCard({ productId, version, operations, names, onLoad, onLoadRecipe, highlighted, viewerTo }: VersionCardProps) {
   const { t, formatNumber, formatDateTime } = useI18n();
   const [picture, setPicture] = useState(false);
   const { chain } = version;
+  const composed = isComposition(version);
+  const recipe = composed && isRecipe(version.recipe) ? version.recipe : null;
   return (
     <li className="enhance-version" data-highlighted={highlighted ? 'true' : undefined} data-version={version.id}>
       <div className="enhance-version-head">
         <span className="enhance-version-name">{version.fileName}</span>
         {!version.available && <Badge tone="error">{t('imageEnhancement.versions.missing')}</Badge>}
         {highlighted && <Badge tone="success">{t('imageEnhancement.versions.new')}</Badge>}
+        {composed && <Badge tone="identity">{t('imageEnhancement.versions.composition')}</Badge>}
       </div>
       <p className="enhance-version-facts">
         {version.widthPx !== null && version.heightPx !== null
           ? `${formatNumber(version.widthPx)} × ${formatNumber(version.heightPx)} px · `
           : ''}
         {version.bitDepth !== null ? t('imageEnhancement.versions.bits', { bits: version.bitDepth }) + ' · ' : ''}
+        {version.channels > 1 ? t(`imageEnhancement.versions.channels.${String(version.channels) as '3' | '4'}`) + ' · ' : ''}
         {formatBytes(version.sizeBytes, formatNumber)} · <time dateTime={version.createdAt}>{formatDateTime(new Date(version.createdAt), 'utc')}</time>
       </p>
       <p className="enhance-version-facts">
         {t('imageEnhancement.versions.checksum', { algorithm: version.checksumAlgorithm })}{' '}
         <code className="enhance-checksum">{version.checksum.slice(0, 16)}…</code>
       </p>
-      {chain === null ? (
+      {composed ? (
+        <>
+          <p className="enhance-version-facts" data-recipe="">
+            {recipe === null ? t('imageEnhancement.versions.noRecipe') : t('imageEnhancement.versions.recipe', { name: recipe.name })}
+            {version.recipeDigest !== undefined && (
+              <>
+                {' '}
+                <code className="enhance-checksum">{version.recipeDigest}</code>
+              </>
+            )}
+          </p>
+          <Parents version={version} viewerTo={viewerTo} />
+        </>
+      ) : chain === null ? (
         <p className="enhance-note">{t('imageEnhancement.versions.noChain')}</p>
       ) : (
         <ChainSummary chain={chain} operations={operations} names={names} />
@@ -124,7 +166,7 @@ function VersionCard({ productId, version, operations, names, onLoad, highlighte
           <Icon icon={Download} />
           {t('imageEnhancement.versions.download')}
         </a>
-        {chain !== null && (
+        {!composed && chain !== null && (
           <Button
             size="small"
             variant="secondary"
@@ -134,6 +176,18 @@ function VersionCard({ productId, version, operations, names, onLoad, highlighte
           >
             <Icon icon={Upload} />
             {t('imageEnhancement.versions.load')}
+          </Button>
+        )}
+        {recipe !== null && onLoadRecipe !== undefined && (
+          <Button
+            size="small"
+            variant="secondary"
+            onClick={() => {
+              onLoadRecipe(recipe);
+            }}
+          >
+            <Icon icon={Upload} />
+            {t('imageEnhancement.versions.loadRecipe')}
           </Button>
         )}
       </div>
@@ -154,6 +208,8 @@ interface SavedVersionsProps {
   readonly operations: readonly OperationInfo[];
   readonly names: Names;
   readonly onLoad: (chain: readonly ChainStep[]) => void;
+  /** Loads the recipe of a composition into the editor (task 104). */
+  readonly onLoadRecipe?: ((recipe: Recipe) => void) | undefined;
   /** The version that was just stored, marked in the list. */
   readonly highlight: string | null;
   readonly viewerTo: (id: string) => To;
@@ -162,7 +218,7 @@ interface SavedVersionsProps {
 }
 
 /** The derived versions of the product made by enhancement, each with the chain that made it. */
-export function SavedVersions({ productId, request, operations, names, onLoad, highlight, viewerTo, galleryTo }: SavedVersionsProps) {
+export function SavedVersions({ productId, request, operations, names, onLoad, onLoadRecipe, highlight, viewerTo, galleryTo }: SavedVersionsProps) {
   const { t } = useI18n();
   let body;
   if (request.status === 'error' && request.data === null) {
@@ -186,6 +242,7 @@ export function SavedVersions({ productId, request, operations, names, onLoad, h
             operations={operations}
             names={names}
             onLoad={onLoad}
+            onLoadRecipe={onLoadRecipe}
             highlighted={version.id === highlight}
             viewerTo={viewerTo}
           />

@@ -451,7 +451,11 @@ Module `modules/image-enhancement`, route `/image-enhancement`, menu *Images* (i
 44 px targets and no horizontal scroll at 360 px (`mobile-layout.spec.ts` covers the route in both themes).
 
 - **`ImageEnhancementPage`**: reads `?product=` and the gallery parameters, loads the product and the operations (`api/enhancement.ts`), holds the chain and the view, and shows
-  the standard states. A product with `derivedFrom` is enhanced like any other and the screen says it is a version, with a link to the original.
+  the standard states. A product with `derivedFrom` is enhanced like any other and the screen says it is a version, with a link to the original. *Save as a new version* is
+  disabled only for an empty chain, a marked value or a save in progress: a chain that ends in a colour step is saved as a colour version (task 251); the saved result and
+  `SavedVersions` name its channels (`imageEnhancement.versions.channels.3|4`, from the `channels` of the version). The page is a column of cards (`Workspace`): preview, chain
+  editor, tables, save, then `SavedVersions`. When the services carry `composition` (`CompositionServices`, optional so a service that cannot compose shows the chain editor alone)
+  a `Tabs` list (*Operation chain*, *RGB composition*) switches the two modes; the chain mode is unchanged and its draft is kept while the other is shown (`TabPanel`).
 - **`ChainEditor`** and **`ParameterField`**: one card per step (operation select, move up/down, reset, remove) and one field per **descriptor** of the operation:
   an `integer` with `scale` and `unit` is a slider (and a number input) showing `value / scale` (20.00 %), a `boolean` a `Switch`, a `choice` a `Select`. The names
   come from i18n (`imageEnhancement.operations.<id>.name|description|parameters.<name>|choices.<param>.<value>`) and fall back to the raw identifier, so a new operation works
@@ -462,10 +466,29 @@ Module `modules/image-enhancement`, route `/image-enhancement`, menu *Images* (i
   panel shows Enhanced, Original (`/image?maxSide=`) or Side by side, and says the picture is reduced and 8-bit.
 - **`SavedVersions`**: the list of `GET .../enhancements` with the chain summary, picture on demand (`.../enhancements/{id}/image`), download, *Open in viewer* and *Load chain
   into editor* (steps of operations the server does not know are left out and counted).
+- **RGB composition** (task 104, user view in [image-enhancement.md](../user-guide/image-enhancement.md#rgb-composition)). `api/composition.ts` holds the shapes, the guards and the
+  requests (`CompositionServices`: catalog, scan siblings, resolve, save, put/delete recipe; the preview is `postPicture`, the PNG helper `previewEnhancement` shares). The model is
+  `composition.ts` (pure): `Draft` (recipe name, description, channel and steps per role, final steps), `recipeBody` (the request body, empty chains left out), `scanRecipe` (channels
+  only, so a step does not ask the server to look for files again), `draftFromRecipe`, `sortCompositionProblems` (an `image.invalid_recipe` field such as `roles.red.chain[1].parameters.gamma`
+  or `finish[0]` becomes `chain[1].parameters.gamma` / `chain[0]` for the editor of that stage; `roles.<role>.channel` and `sources.<role>` go to the role; the rest to the recipe),
+  the stable codes of the reasons (`source_incomplete`, `time_apart`, ... translated by `reasons.ts`; the sentence of the server for an unknown code) and `recipeIdFromName`.
+  `CompositionPanel` holds the requests (catalog, siblings, resolution keyed on the three channels) and the save; `RecipeCard` the choice, name, description, save/replace
+  (`ConfirmDialog`) and delete of recipes; `CompositionRoles` the three role sections (channel `Select` listing the originals of the scan, the status *Found*/*Missing*/*Refused*, the
+  steps behind a disclosure that opens by itself when the server marks a step) and the final steps, both through `ChainEditor` with `allowedOperations` and its optional `labels`;
+  `CompositionPreview` the picture. The preview uses `usePictureRequest` (the machinery of `usePreview`, now shared: debounce, `AbortController`, request counter, busy wait). The
+  editor stays in `Workspace` so *Load recipe into editor* of `SavedVersions` can fill it. Examples have translated titles and notes (`imageEnhancement.composition.examples.<id>`), the server's text
+  is the fallback; a role on an infrared channel (7 to 16) says its raw counts are inverted. `SavedVersions` shows a composition (`derivation: "composition"`) with its `parents`
+  (role, channel, *Removed* when `available` is false), its recipe name and digest and *Load recipe into editor*; `DerivedNotice` takes `parents` (`derivedFromAll` of the detail) and
+  lists every parent with a link.
 - **Derived products elsewhere**: `components/productType.ts` labels the product type `enhanced`; the gallery card has an *Enhanced version* badge (text) when `derivedFrom` is set;
   the viewer shows `DerivedNotice` (*Enhanced version of ...*, link to the original keeping the gallery parameters) and, for a version, does not ask for the coverage or show the
   incomplete or in-progress alerts (the areas no longer apply after a crop or a turn; for a version of an incomplete original it says so in words); the product catalog names an
-  undescribed `enhanced` kind *Enhanced versions*.
+  undescribed `enhanced` kind *Enhanced versions*. A **colour version** (task 251) is the same: the card, the badge and the thumbnail are those of any version (the images are
+  `<img>` and `Image` elements fed with the content type the server answers, JPEG or PNG, so nothing assumes one; the tile manifest `encoding` is `jpeg` or `png`). The product
+  detail does not carry the channels, so `modules/image-viewer/useVersionChannels.ts` reads them from the record of the version in `GET /api/v1/products/{original}/enhancements`
+  (`getEnhancements` of the viewer services, optional; a failed read or a missing service is grayscale). For a version with `channels > 1` the viewer shows the colour readout,
+  adds a line to `DerivedNotice` and replaces the *Enhance* link with a disabled button whose title says a colour version cannot be enhanced further; while the record is on its
+  way a derived version shows no *Enhance* action.
 
 ## Image Comparison components (task 172)
 
@@ -658,6 +681,9 @@ used icons are bundled, no CDN.
   the count and the value from the `calibration` table of the product metadata (`pixelValue.ts`: `valueOfCount`, kelvin to Celsius by 273.15, the unit and the digits
   per quantity). A line that was not received says so instead of a value; a count without a value shows `—`; an original that cannot be read (`422`) or a failed read
   says so in a note. The card exists only for an image whose metadata carry a calibration, and the page asks for the metadata only for an image. Texts come from the
-  catalogs (`viewer.pixel.*`, both languages); a quantity name the product gives is shown as text.
+  catalogs (`viewer.pixel.*`, both languages); a quantity name the product gives is shown as text. For a colour version (task 251) the page passes `calibration={null}` and the
+  card shows the answer's `color` (`channels` 3 or 4) as a swatch over a checkerboard (`.pixel-swatch`), its `#rrggbb` text, the red, green and blue samples and, with 4
+  channels, the opacity; the answer has no count and the card shows no count, value or Celsius. The guard `isProductPixel` accepts the grayscale shape (`count`) or the colour shape
+  (`channels` and `color`, no `count`) and nothing in between.
 - **`pointerStore.ts`**: the pointer moves many times a second and only the card needs it, so the pixel under it is kept in a small external store
   (`useSyncExternalStore`), not in the state of the page: a movement re-renders the card, not the viewer, its tiles or its panels.

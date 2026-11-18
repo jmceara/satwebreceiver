@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api, socket } from '../../api';
+import { getEnhancements } from '../../api/enhancement';
 import { isProductsChanged } from '../../api/guards';
 import type { SocketClient } from '../../api/socket';
 import { imageUrl, previewUrl } from '../../api/products';
@@ -40,6 +41,7 @@ import { type ChannelLookup, useChannelLookup } from '../product-catalog/useCata
 import { MetadataPanel, type MetadataApi } from './MetadataPanel';
 import { PixelReadout, type PixelApi } from './PixelReadout';
 import { createPointerStore } from './pointerStore';
+import { useVersionChannels, type VersionListApi } from './useVersionChannels';
 import { ProductInfoPanel } from './ProductInfoPanel';
 
 /** Where the gallery is. */
@@ -48,7 +50,10 @@ export const GALLERY_PATH = '/image-gallery';
 /** What the viewer needs from the application. */
 export interface ViewerServices {
   readonly api: Pick<ApiClient, 'getProduct' | 'getProductNeighbors' | 'getTilesManifest'> &
-    Partial<Pick<ApiClient, 'getCatalog' | 'getProductMetadata' | 'getProductHistory' | 'getProductCoverage' | 'getProductExports' | 'getProducts' | 'getProductPixel'>>;
+    Partial<Pick<ApiClient, 'getCatalog' | 'getProductMetadata' | 'getProductHistory' | 'getProductCoverage' | 'getProductExports' | 'getProducts' | 'getProductPixel'>> & {
+      /** The derived versions of a product: tells whether a version is a colour image (task 251). */
+      readonly getEnhancements?: VersionListApi | undefined;
+    };
   /** The channel of the index changes: an image in reception is refreshed when its notice arrives (task 094). */
   readonly socket?: Pick<SocketClient, 'subscribe'> | undefined;
   /** Replaces `fetch` for the image (tests). */
@@ -57,7 +62,7 @@ export interface ViewerServices {
   readonly retryDelayMs?: number | undefined;
 }
 
-const APPLICATION_SERVICES: ViewerServices = { api, socket };
+const APPLICATION_SERVICES: ViewerServices = { api: { ...api, getEnhancements: (id, options) => getEnhancements(api, id, options) }, socket };
 
 /** The least time between two refreshes of an image in reception, in milliseconds: a secondary update that never runs faster. */
 export const LIVE_REFRESH_MS = 2_000;
@@ -187,6 +192,10 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
   );
   const calibrationRequest = useRequest(loadCalibration);
   const calibration = wantsCalibration ? calibrationRequest.data : null;
+  // A colour version (task 251) has no calibration: its pixel is read as a colour, and nothing can be enhanced from it.
+  const version = useVersionChannels(services.api.getEnhancements, loadedProduct ?? undefined);
+  const colour = version.channels > 1;
+  const readable = (calibration !== null || colour) && pixelApi !== null;
   const [pointer] = useState(createPointerStore);
   const { reload: reloadProduct } = request;
   const { reload: reloadCoverage } = coverageRequest;
@@ -272,7 +281,7 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
                   ) : undefined
                 }
                 alt={describe(product, t, when)}
-                onPointer={calibration !== null && !awaitingCoverage ? pointer.set : undefined}
+                onPointer={readable && !awaitingCoverage ? pointer.set : undefined}
                 fetcher={services.fetcher}
                 retryDelayMs={services.retryDelayMs}
                 view={view}
@@ -307,10 +316,19 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
                         {t('comparison.compareWith')}
                       </Button>
                     )}
-                    <Link className="button button-secondary button-small" to={enhancementLink(context, product.id)}>
-                      <Icon icon={Sparkles} />
-                      {t('imageEnhancement.enhance')}
-                    </Link>
+                    {colour ? (
+                      <Button variant="secondary" size="small" disabled title={t('viewer.derived.enhanceUnavailable')}>
+                        <Icon icon={Sparkles} />
+                        {t('imageEnhancement.enhance')}
+                      </Button>
+                    ) : (
+                      !version.pending && (
+                        <Link className="button button-secondary button-small" to={enhancementLink(context, product.id)}>
+                          <Icon icon={Sparkles} />
+                          {t('imageEnhancement.enhance')}
+                        </Link>
+                      )
+                    )}
                     {product.satellite !== null && (
                       <Link
                         className="icon-button"
@@ -338,9 +356,7 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
             )}
           </CardBody>
         </Card>
-        {calibration !== null && pixelApi !== null && (
-          <PixelReadout id={product.id} api={pixelApi} calibration={calibration} pointer={pointer} />
-        )}
+        {readable && <PixelReadout id={product.id} api={pixelApi} calibration={colour ? null : calibration} pointer={pointer} />}
         {coverage !== null && gaps.length > 0 && (
           <MissingAreasLegend
             regions={gaps}
@@ -352,7 +368,14 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
           />
         )}
         {product.derivedFrom !== undefined && (
-          <DerivedNotice product={product} original={product.derivedFrom} getProduct={services.api.getProduct} context={context} />
+          <DerivedNotice
+            product={product}
+            original={product.derivedFrom}
+            getProduct={services.api.getProduct}
+            context={context}
+            colour={colour}
+            parents={product.derivedFromAll}
+          />
         )}
         {product.status === 'incomplete' && product.derivedFrom === undefined && (
           <Alert tone="attention" title={t('viewer.incompleteTitle')}>

@@ -77,7 +77,7 @@ fn the_count_of_a_pixel_is_the_transmitted_one() {
         match station.index.pixel(&product, x, y) {
             PixelLookup::Ready(pixel) => {
                 assert_eq!((pixel.x, pixel.y), (x, y));
-                assert_eq!(u32::from(pixel.count), pixel_value(x as usize, y as usize));
+                assert_eq!(u32::from(pixel.count.unwrap()), pixel_value(x as usize, y as usize));
                 assert!(pixel.received);
             }
             other => panic!("{other:?}"),
@@ -202,6 +202,6 @@ fn one_original_is_kept_for_the_next_pixel_and_released_when_idle_or_replaced() 
     let PixelLookup::Ready(pixel) = station.index.pixel(&second, 3, 4) else {
         panic!("no pixel");
     };
-    assert_eq!(u32::from(pixel.count), pixel_value(3, 4));
+    assert_eq!(u32::from(pixel.count.unwrap()), pixel_value(3, 4));
     station.stop();
 }

@@ -2,14 +2,16 @@
 
 //! Image renditions (task 219): besides its thumbnail, every image product has a **preview** sized
 //! for a screen, made after the thumbnail, and on demand a **tile pyramid** for deep zoom. Both are
-//! JPEG files in the regenerable cache (`swr_storage::cache`), made from the original by the
-//! thumbnail worker, at its low priority and behind its bounded queue: never on the reception path.
-//! The original is only read. Nothing is ever answered with an invented picture: a rendition that
-//! is not made yet is `Pending`, one that cannot be made is `Unavailable` with its reason.
+//! JPEG files (PNG for a colour image with an alpha channel, task 251) in the regenerable cache
+//! (`swr_storage::cache`), made from the original by the thumbnail worker, at its low priority and
+//! behind its bounded queue: never on the reception path. The original is only read. Nothing is
+//! ever answered with an invented picture: a rendition that is not made yet is `Pending`, one that
+//! cannot be made is `Unavailable` with its reason.
 //!
-//! Pixel pipeline: [`decode`] (the original into 8 bits, through [`display`]), [`downscale`] (the
-//! preview size and the levels of the pyramid), [`encode`] (JPEG), [`pyramid`] (the levels, the
-//! tiles and the manifest). [`sweep`] deletes the pyramids nobody looks at.
+//! Pixel pipeline: [`decode`] (the original into 8 bits, through [`display`]: grayscale, or 8-bit
+//! RGB and RGBA colour), [`downscale`] (the preview size and the levels of the pyramid), [`encode`]
+//! (JPEG, PNG for alpha), [`pyramid`] (the levels, the tiles and the manifest). [`sweep`] deletes
+//! the pyramids nobody looks at.
 
 pub mod decode;
 pub mod display;
@@ -45,15 +47,48 @@ const FLUSH_INTERVAL: Duration = Duration::from_mins(1);
 /// The reason an image that fits in its preview has no tiles.
 pub const NOT_LARGER_THAN_PREVIEW: &str = "the image is not larger than its preview";
 
-/// An 8-bit grayscale image in memory, row by row.
+/// An 8-bit image in memory, row by row: grayscale, or (task 251) RGB or RGBA colour.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Image {
     /// Width in pixels.
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
-    /// `width * height` samples.
+    /// Samples per pixel: 1 (grayscale), 3 (RGB) or 4 (RGBA, alpha 255 is opaque).
+    pub channels: u8,
+    /// `width * height * channels` samples, the channels of a pixel one after the other.
     pub pixels: Vec<u8>,
+}
+
+impl Image {
+    /// A grayscale image of `width * height` samples.
+    #[must_use]
+    pub fn gray(width: u32, height: u32, pixels: Vec<u8>) -> Self {
+        Self {
+            width,
+            height,
+            channels: 1,
+            pixels,
+        }
+    }
+
+    /// Whether the image is RGB or RGBA.
+    #[must_use]
+    pub fn is_colour(&self) -> bool {
+        self.channels >= 3
+    }
+
+    /// Whether the image has an alpha channel.
+    #[must_use]
+    pub fn has_alpha(&self) -> bool {
+        self.channels == 4
+    }
+
+    /// The samples of one row.
+    pub(crate) fn row(&self, y: usize) -> &[u8] {
+        let length = self.width as usize * usize::from(self.channels);
+        &self.pixels[y * length..(y + 1) * length]
+    }
 }
 
 /// Why a rendition was not made from an original.
@@ -61,7 +96,7 @@ pub struct Image {
 pub enum RenditionError {
     /// The original is not a PNG, or it is damaged.
     Corrupt,
-    /// A valid image this version does not read (colour, palette, interlaced).
+    /// A valid image this version does not read (palette, interlaced, 16-bit colour).
     Unsupported,
     /// Over the dimension or memory bound.
     TooLarge,
@@ -75,7 +110,9 @@ impl RenditionError {
     pub fn reason(self) -> &'static str {
         match self {
             Self::Corrupt => "the PNG is corrupt",
-            Self::Unsupported => "the PNG is not a non-interlaced grayscale image",
+            Self::Unsupported => {
+                "the PNG is not a non-interlaced grayscale, 8-bit RGB or 8-bit RGBA image"
+            }
             Self::TooLarge => "the image is over the rendition limits",
             Self::Encode => "the image could not be encoded",
         }
@@ -158,10 +195,20 @@ pub enum Lookup<T> {
     OutOfRange,
 }
 
+/// The media type of a preview or a tile: PNG for an image with an alpha channel (task 251), else
+/// JPEG. Taken from the content, which is how the cache file is told apart (its name keeps `.jpg`).
+fn media_type_of(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(&crate::thumbnail::SIGNATURE) {
+        "image/png"
+    } else {
+        "image/jpeg"
+    }
+}
+
 /// The preview of an image.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preview {
-    /// The JPEG file.
+    /// The JPEG file (a PNG file for a colour image with an alpha channel).
     pub jpeg: Vec<u8>,
     /// The longest-side setting it was made for.
     pub max_side: u32,
@@ -169,13 +216,29 @@ pub struct Preview {
     pub quality: u8,
 }
 
+impl Preview {
+    /// The media type of the file: `image/jpeg`, or `image/png` for an image with alpha.
+    #[must_use]
+    pub fn content_type(&self) -> &'static str {
+        media_type_of(&self.jpeg)
+    }
+}
+
 /// One tile of a pyramid.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tile {
-    /// The JPEG file.
+    /// The JPEG file (a PNG file for a colour image with an alpha channel).
     pub jpeg: Vec<u8>,
     /// The manifest of its pyramid.
     pub manifest: Manifest,
+}
+
+impl Tile {
+    /// The media type of the file: `image/jpeg`, or `image/png` for an image with alpha.
+    #[must_use]
+    pub fn content_type(&self) -> &'static str {
+        media_type_of(&self.jpeg)
+    }
 }
 
 /// What the rendition workers counted.
@@ -500,12 +563,7 @@ pub(crate) fn make_preview(shared: &Shared, id: &str) {
     } else {
         downscale::resize(&image, width, height)
     };
-    let jpeg = match encode::jpeg(
-        &image.pixels,
-        image.width,
-        image.height,
-        settings.jpeg_quality,
-    ) {
+    let jpeg = match encode::preview(&image, settings.jpeg_quality) {
         Ok(jpeg) => jpeg,
         Err(error) => return fail(shared, id, Kind::Preview, error.reason()),
     };
@@ -550,7 +608,7 @@ pub(crate) fn make_display(shared: &Shared, id: &str, max_side: u32) {
             downscale::resize(&image, width, height)
         }
     };
-    let png = match encode::png(&image.pixels, image.width, image.height) {
+    let png = match encode::png_channels(&image.pixels, image.width, image.height, image.channels) {
         Ok(png) => png,
         Err(error) => return fail(shared, id, kind, error.reason()),
     };
@@ -708,6 +766,7 @@ mod tests {
             tile_size: 512,
             levels: 5,
             quality: 85,
+            alpha: false,
             source_checksum: "aa".to_owned(),
         };
         assert!(is_current(&manifest, settings, &product("aa", None)));
@@ -733,6 +792,7 @@ mod tests {
             tile_size: 512,
             levels: 5,
             quality: 85,
+            alpha: false,
             source_checksum: "received".to_owned(),
         };
         // The compacted file has another checksum and the same pixels: the pyramid is kept.

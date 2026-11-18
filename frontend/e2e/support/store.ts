@@ -234,3 +234,62 @@ export function writeOrganizedStore(dataDir: string): void {
     );
   });
 }
+
+/** What `writeScanProduct` writes: one image of the store with the attributes of a scan. */
+export interface ScanProduct {
+  /** File name without the directory (it ends in `.png`). */
+  readonly name: string;
+  /** The channel as the index stores it (`2`, `13`). */
+  readonly channel: string;
+  /** The scan time, UTC, `2026-11-10T12:00:03Z`; the file is stored under its day. */
+  readonly time: string;
+  readonly width: number;
+  readonly height: number;
+  readonly satellite?: string;
+  readonly region?: string;
+  readonly status?: 'complete' | 'incomplete';
+  readonly seed?: number;
+  /** An image data function (`lrit.data_function`) so the pixels have physical values. */
+  readonly dataFunction?: string;
+}
+
+/**
+ * An image data function of the shape of the HRIT broadcast (an inverted brightness temperature scale, 255 the coldest):
+ * `255` is 180 K and `0` is 330 K. Synthetic: not the function of any real channel.
+ */
+export function syntheticDataFunction(): string {
+  const lines = ['$HALFTONE:=8', '_NAME:=toa_brightness_temperature', '_UNIT:=K'];
+  for (let count = 255; count >= 0; count -= 1) {
+    lines.push(`${String(count)}:=${(330 - (count * 150) / 255).toFixed(4)}`);
+  }
+  return lines.join('\n');
+}
+
+/** Writes one 8-bit grayscale product with the attributes of `product` and returns the path of its file. */
+export function writeScanProduct(dataDir: string, product: ScanProduct): string {
+  const satellite = product.satellite ?? 'goes-19';
+  const [year = '', month = '', day = ''] = product.time.slice(0, 10).split('-');
+  const directory = join(dataDir, 'products', satellite, year, month, day, 'image-abi');
+  mkdirSync(directory, { recursive: true });
+  const file = join(directory, product.name);
+  writeFileSync(file, grayscalePng(product.width, product.height, product.seed ?? 1, 8));
+  const lines = [
+    'format=swr-product-record/1',
+    `product=${product.name}`,
+    'type=image-abi',
+    `status=${product.status ?? 'complete'}`,
+    `image.satellite=${satellite.toUpperCase()}`,
+    'image.product=CMIP',
+    `image.channel=${product.channel}`,
+    `image.region=${product.region ?? 'FD'}`,
+    `image.time_utc=${product.time}`,
+    'image.format=png',
+  ];
+  if (product.dataFunction !== undefined) {
+    // A record escapes the backslash and the line break.
+    lines.push(`lrit.data_function=${product.dataFunction.replaceAll('\\', '\\\\').replaceAll('\n', '\\x0A')}`);
+  }
+  lines.push('');
+  writeFileSync(join(directory, `${product.name}.record`), lines.join('\n'));
+  return file;
+}

@@ -20,6 +20,8 @@ export interface RunningServer {
   /** The temporary data directory of the server (the products are written under it). */
   readonly dataDir: string;
   stop: () => Promise<void>;
+  /** Stops the binary and starts it again on the same port and data directory (a restart of the application). */
+  restart: () => Promise<void>;
 }
 
 const READY_TIMEOUT_MS = 30_000;
@@ -93,23 +95,33 @@ export async function startServer(
     writeFileSync(target, content);
   }
 
-  const child = spawn(binary, [], {
-    cwd: dataDir,
-    stdio: 'ignore',
-    env: {
-      ...process.env,
-      SATWEBRECEIVER_DATA_DIR: dataDir,
-      SATWEBRECEIVER_NETWORK_PORT: String(port),
-    },
-  });
+  const launch = (): ChildProcess =>
+    spawn(binary, [], {
+      cwd: dataDir,
+      stdio: 'ignore',
+      env: {
+        ...process.env,
+        SATWEBRECEIVER_DATA_DIR: dataDir,
+        SATWEBRECEIVER_NETWORK_PORT: String(port),
+      },
+    });
+  let child = launch();
 
-  const stop = async (): Promise<void> => {
+  const halt = async (): Promise<void> => {
     if (child.exitCode === null) {
       const exited = new Promise<void>((done) => child.once('exit', () => { done(); }));
       child.kill();
       await exited;
     }
+  };
+  const stop = async (): Promise<void> => {
+    await halt();
     rmSync(dataDir, { recursive: true, force: true });
+  };
+  const restart = async (): Promise<void> => {
+    await halt();
+    child = launch();
+    await waitUntilReady(url, child);
   };
 
   try {
@@ -118,5 +130,5 @@ export async function startServer(
     await stop();
     throw error;
   }
-  return { url, dataDir, stop };
+  return { url, dataDir, stop, restart };
 }

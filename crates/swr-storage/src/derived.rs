@@ -452,6 +452,68 @@ mod tests {
     }
 
     #[test]
+    fn the_derived_files_that_name_a_file_in_their_metadata_are_found_from_it() {
+        let station = Station::new();
+        let named = station.store("named.png", b"one").unwrap();
+        let other = station.store("other.png", b"two").unwrap();
+        let both = station.store("both.png", b"three").unwrap();
+        let field = |name: &str, value: &str| MetadataField {
+            name: name.to_owned(),
+            value: value.to_owned(),
+            flags: 0,
+        };
+        let green = "g".repeat(32);
+        set_metadata_blocking(
+            &station.database,
+            &named.id,
+            &[field("enhance.parent.green", &green), field("enhance.step.1", "{}")],
+        )
+        .unwrap();
+        set_metadata_blocking(
+            &station.database,
+            &other.id,
+            &[field("enhance.parent.blue", &"b".repeat(32))],
+        )
+        .unwrap();
+        // The same file in two roles is one answer.
+        set_metadata_blocking(
+            &station.database,
+            &both.id,
+            &[
+                field("enhance.parent.green", &green),
+                field("enhance.parent.blue", &green),
+            ],
+        )
+        .unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let find = |names: &[&str], value: &str| -> Vec<String> {
+            runtime
+                .block_on(files::derived_named_in_metadata(&station.database, names, value))
+                .unwrap()
+                .into_iter()
+                .map(|(id, reference)| {
+                    assert_eq!(reference.area, Area::Derived);
+                    id
+                })
+                .collect()
+        };
+        let sorted = |mut ids: Vec<String>| {
+            ids.sort();
+            ids
+        };
+        let roles = ["enhance.parent.green", "enhance.parent.blue"];
+        assert_eq!(find(&roles, &green), sorted(vec![named.id.clone(), both.id.clone()]));
+        assert_eq!(find(&roles[..1], &green), sorted(vec![named.id.clone(), both.id.clone()]));
+        assert_eq!(find(&roles[1..], &green), vec![both.id.clone()]);
+        assert_eq!(find(&roles, &"b".repeat(32)), [other.id]);
+        // Another value, another name, no name: nothing. The original is not a derived file.
+        assert!(find(&roles, &"x".repeat(32)).is_empty());
+        assert!(find(&["enhance.step.1"], &green).is_empty());
+        assert!(find(&[], &green).is_empty());
+        assert!(find(&roles, &station.parent.id()).is_empty());
+    }
+
+    #[test]
     fn an_original_has_a_bounded_number_of_derived_versions() {
         let station = Station::new();
         for n in 0..MAX_DERIVED {

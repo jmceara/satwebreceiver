@@ -5,7 +5,9 @@
 //! **preview** (the chain on the image reduced to the size of a screen, as an 8-bit picture for the
 //! browser) or stores a **derived version** (the chain on the full image at the bit depth it was
 //! transmitted with, written to the `derived/` area with its parent and its chain as metadata,
-//! [`swr_storage::derived`]). The original is only read and never modified.
+//! [`swr_storage::derived`]). The original is only read and never modified. A chain that ends in a
+//! colour operation (task 103) is stored like any other, as an 8-bit RGB or RGBA PNG (task 251); the
+//! metadata says the channel count (`enhance.channels`).
 //!
 //! Work never runs on the reception path or on a runtime worker: jobs go to **one** low-priority
 //! thread (`swr-image-enhance`) behind a bounded queue ([`QUEUE_CAPACITY`]); a caller that finds the
@@ -16,6 +18,7 @@
 //! last preview is kept for [`KEEP`], so moving a slider costs one chain on a small image, not one
 //! decoding of the original.
 
+pub mod compose;
 pub mod png;
 
 use std::collections::VecDeque;
@@ -39,7 +42,7 @@ use crate::IndexEvent;
 use crate::calibration::Calibration;
 use crate::manager::{Shared, load_record};
 use crate::rendition::RenditionError;
-use crate::rendition::decode::decode_samples;
+use crate::rendition::decode::{decode_samples, decode_samples_any};
 use crate::thumbnails::{Kind, MAX_ORIGINAL_BYTES};
 
 /// The product type of an enhanced derived version: the kind a client is told, and the folder.
@@ -82,9 +85,6 @@ pub enum EnhanceError {
     NotStored(&'static str),
     /// The derived version does not belong to the product.
     NoSuchVersion,
-    /// The result of the chain is a colour image and a derived version is stored as grayscale
-    /// only: the renditions, the gallery and the viewer do not read colour images yet.
-    ColourNotStorable,
 }
 
 /// A picture of the result of a chain for the browser.
@@ -122,8 +122,10 @@ pub struct SavedEnhancement {
     pub width: u32,
     /// Height of the image in pixels.
     pub height: u32,
-    /// Significant bits of the image.
+    /// Significant bits of the image (8 for a colour image).
     pub bits: u8,
+    /// Channels of the image: 1 grayscale, 3 RGB, 4 RGBA.
+    pub channels: u8,
     /// The short digest of the canonical chain that is part of the file name.
     pub digest: String,
 }
@@ -141,6 +143,9 @@ pub struct Enhancement {
     pub height: Option<u32>,
     /// Significant bits of the image, from the metadata.
     pub bits: Option<u8>,
+    /// Channels of the image (1 grayscale, 3 RGB, 4 RGBA), from the metadata; a version stored
+    /// before colour versions existed has no such field and is grayscale (1).
+    pub channels: u8,
     /// The chain, rebuilt from the metadata (`None` when the metadata is missing).
     pub chain: Option<Value>,
     /// The digest of the canonical chain.
@@ -242,6 +247,22 @@ impl Enhancer {
         self.submit(wait, |_, _| Ok(()))
     }
 
+    /// A job that tells `started` when the worker has taken it and keeps the worker busy until
+    /// `release` is sent to (or dropped), for the tests of the queue.
+    #[cfg(test)]
+    pub(crate) fn submit_hold_for_test(
+        &self,
+        wait: Duration,
+        started: mpsc::Sender<()>,
+        release: mpsc::Receiver<()>,
+    ) -> Result<(), EnhanceError> {
+        self.submit(wait, move |_, _| {
+            let _ = started.send(());
+            let _ = release.recv_timeout(Duration::from_secs(30));
+            Ok(())
+        })
+    }
+
     fn next(&self) -> Option<Job> {
         let mut queue = lock(&self.queue);
         if queue.is_empty() && !self.stopped.load(Ordering::Acquire) {
@@ -259,6 +280,8 @@ impl Enhancer {
 #[derive(Default)]
 pub(crate) struct Working {
     source: Option<Source>,
+    /// The reduced sources of the last composition preview (task 104).
+    composed: compose::Planes,
 }
 
 struct Source {
@@ -279,6 +302,7 @@ impl Working {
         {
             self.source = None;
         }
+        self.composed.release_idle(now);
     }
 
     /// The original of `product` reduced to `side`, from memory or read and decoded now.
@@ -328,8 +352,8 @@ fn unavailable(error: RenditionError) -> EnhanceError {
     EnhanceError::Unavailable(error.reason())
 }
 
-/// Reads the file at `path` (at most [`MAX_ORIGINAL_BYTES`]) and decodes it at its own bit depth.
-fn load_file(path: &std::path::Path) -> Result<Image, EnhanceError> {
+/// Reads the file at `path`, at most [`MAX_ORIGINAL_BYTES`].
+fn read_bytes(path: &std::path::Path) -> Result<Vec<u8>, EnhanceError> {
     const UNREADABLE: EnhanceError = EnhanceError::Unavailable("the original cannot be read");
     let file = File::open(path).map_err(|_| UNREADABLE)?;
     let mut bytes = Vec::new();
@@ -339,9 +363,36 @@ fn load_file(path: &std::path::Path) -> Result<Image, EnhanceError> {
     if bytes.len() as u64 > MAX_ORIGINAL_BYTES {
         return Err(unavailable(RenditionError::TooLarge));
     }
-    let samples = decode_samples(bytes).map_err(unavailable)?;
-    Image::new(samples.width, samples.height, samples.bits, samples.samples)
-        .map_err(|_| EnhanceError::Unavailable("the original is over the size limits"))
+    Ok(bytes)
+}
+
+/// Decodes `bytes` at their own bit depth. A colour PNG is read only when `colour` is set (the
+/// picture of a stored colour version): the chain starts from a grayscale image.
+fn image_of(bytes: Vec<u8>, colour: bool) -> Result<Image, EnhanceError> {
+    let samples = if colour {
+        decode_samples_any(bytes)
+    } else {
+        decode_samples(bytes)
+    }
+    .map_err(|error| match error {
+        RenditionError::Unsupported if !colour => EnhanceError::Unavailable(
+            "the image is not a grayscale PNG: an enhancement starts from a grayscale image",
+        ),
+        other => unavailable(other),
+    })?;
+    let made = if samples.channels > 1 {
+        Image::new_color(samples.width, samples.height, samples.channels, samples.samples)
+    } else {
+        Image::new(samples.width, samples.height, samples.bits, samples.samples)
+    };
+    made.map_err(|_| EnhanceError::Unavailable("the original is over the size limits"))
+}
+
+/// Reads the file at `path` (at most [`MAX_ORIGINAL_BYTES`]) and decodes it at its own bit depth.
+/// A colour PNG is read only when `colour` is set (the picture of a stored colour version): the
+/// chain starts from a grayscale image.
+fn load_file(path: &std::path::Path, colour: bool) -> Result<Image, EnhanceError> {
+    image_of(read_bytes(path)?, colour)
 }
 
 /// The scale of the counts of `product` (task 244), from the image data function of its record:
@@ -367,7 +418,7 @@ fn load_original(shared: &Shared, product: &IndexedProduct) -> Result<Image, Enh
     if product.entry.media != Media::Image {
         return Err(EnhanceError::NotAnImage);
     }
-    let image = load_file(&(shared.directories)(product.area).join(&product.path))?;
+    let image = load_file(&(shared.directories)(product.area).join(&product.path), false)?;
     let scale = scale_of(shared, product, image.bits());
     Ok(image.with_scale(scale))
 }
@@ -478,8 +529,9 @@ impl crate::ImageIndex {
     /// Runs `chain` on the full original of `product` and stores the result as a derived version
     /// (kind [`KIND`]) with its parent and chain as metadata, a `derived_created` entry in the
     /// history of the original, and a name made of the original's and the digest of the chain: the
-    /// same chain on the same original is the same version and is not stored twice. Blocks until the
-    /// worker has finished: meant for a thread that may block.
+    /// same chain on the same original is the same version and is not stored twice. The result of a
+    /// colour operation is stored as an 8-bit RGB or RGBA PNG, in the same way as a grayscale one.
+    /// Blocks until the worker has finished: meant for a thread that may block.
     ///
     /// # Errors
     ///
@@ -491,9 +543,6 @@ impl crate::ImageIndex {
     ) -> Result<SavedEnhancement, EnhanceError> {
         if chain.is_empty() {
             return Err(EnhanceError::Chain(ChainError::Empty));
-        }
-        if chain.makes_color() {
-            return Err(EnhanceError::ColourNotStorable);
         }
         let (product, chain) = (product.clone(), chain.clone());
         let enhancer = &self.shared.enhancer;
@@ -508,7 +557,7 @@ impl crate::ImageIndex {
                     enhancer.saved.fetch_add(1, Ordering::Relaxed);
                 }
             }
-            Err(EnhanceError::Busy | EnhanceError::Stopped | EnhanceError::ColourNotStorable) => {}
+            Err(EnhanceError::Busy | EnhanceError::Stopped) => {}
             Err(_) => {
                 enhancer.failed.fetch_add(1, Ordering::Relaxed);
             }
@@ -531,7 +580,7 @@ impl crate::ImageIndex {
         let enhancer = &self.shared.enhancer;
         enhancer.submit(PREVIEW_WAIT, move |_, working| {
             working.source = None;
-            let full = load_file(&path)?;
+            let full = load_file(&path, true)?;
             let size = (full.width(), full.height());
             let image = if max_side == 0 {
                 full
@@ -565,6 +614,10 @@ impl crate::ImageIndex {
             width: get("width").and_then(|v| v.parse().ok()),
             height: get("height").and_then(|v| v.parse().ok()),
             bits: get("bit_depth").and_then(|v| v.parse().ok()),
+            channels: get("channels")
+                .and_then(|v| v.parse().ok())
+                .filter(|channels| matches!(channels, 1 | 3 | 4))
+                .unwrap_or(1),
             chain,
             digest: get("chain_digest").map(str::to_owned),
         }
@@ -643,6 +696,7 @@ fn save(
         width: result.width(),
         height: result.height(),
         bits: result.bits(),
+        channels: result.channels(),
         digest,
     })
 }
@@ -725,6 +779,7 @@ fn fields_of(
     add("width".to_owned(), result.width().to_string());
     add("height".to_owned(), result.height().to_string());
     add("bit_depth".to_owned(), result.bits().to_string());
+    add("channels".to_owned(), result.channels().to_string());
     add("step_count".to_owned(), chain.steps().len().to_string());
     for (n, step) in chain.steps().iter().enumerate() {
         add(format!("step.{}", n + 1), step.to_json().to_string());

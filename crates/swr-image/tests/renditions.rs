@@ -448,6 +448,7 @@ fn tiles_are_built_on_the_first_request_and_reused() {
             tile_size: 32,
             levels: 4,
             quality: 85,
+            alpha: false,
             source_checksum: large.checksum.clone(),
         }
     );

@@ -26,8 +26,9 @@ None. It holds no state.
 and gamma (task 098), and since task 103 the lookup table, colour map and gradient operations with their catalog
 ([Tables](#tables-task-103)). Tasks 097 and 099 to 105 add operations to the registry; task 106 records the processing
 history. Every operation takes a grayscale image (`ChannelRule::Gray` or `GrayToColor`); the colour map and the gradient
-are the only ones that make a colour image, so one of them ends a chain, and the RGB composition (task 104) extends
-the rules.
+are the only ones that make a colour image, so one of them ends a chain. Since task 104 the crate also holds the pure engine
+of the **RGB composition** (`compose`: recipe, source matching, alignment, merge, examples;
+[RGB composition](#rgb-composition-task-104)); the Image Manager, the API and the screen that use it are the rest of task 104.
 
 ## The image
 
@@ -84,7 +85,8 @@ pub trait Operation: Send + Sync {
 parameter. The chain is **checked before any image is touched**: `ChainError::{Shape, UnknownOperation, UnknownVersion,
 Parameter, Operation}`, each with the position of the step (from 0) and the parameter; a table that cannot be read
 (`OperationError::InvalidTable`) and a step that follows a colour step (`ColourInput`) are refused here too.
-`Chain::makes_color()` says whether the result is a colour image. `Chain::apply` applies the steps in
+`Chain::makes_color()` says whether the result is a colour image (the Image Manager stores it as an 8-bit RGB or RGBA derived version, task 251;
+the engine itself is unchanged). `Chain::apply` applies the steps in
 order (`apply_until` asks a `cancelled` closure before each step); an empty chain is `ChainError::Empty` (the original is the
 result: nothing to store). `canonical()` is a text (`levels@1{blackPoint=0,whitePoint=9000};rotate@1{angle=270}`) that is the
 same for the same chain; the Image Manager names a derived version with a short digest of it.
@@ -153,6 +155,99 @@ cells per pixel, 177 MiB (RGB) or 235 MiB (RGBA) for the full disk beside the 59
 makes colour results for the **preview** (at most 2 048 pixels on the longer side) until colour versions can be stored. Not measured:
 Linux, Raspberry Pi 3, 4 and 5.
 
+## RGB composition (task 104)
+
+`compose` (`crates/swr-image-proc/src/compose/`) is the multi-input counterpart of the chain: three **grayscale** sources, one
+per **role** (`Role::{Red, Green, Blue}`, ids `red`, `green`, `blue`, `ROLES` in that order), become one **8-bit RGB** `Image`
+(`Image::new_color`, three channels, no alpha). It is as pure as the rest of the crate: no file, no thread, no clock, no
+floating point, integer arithmetic only, so the same inputs and recipe give the same octets on every platform. The Image
+Manager decodes the sources, reads the facts of the index, stores the result as a derived version with its parents and names
+the file with a digest of `Recipe::canonical()`; the API and the screen are described in their own documents.
+
+**Recipe** (data, schema version 1; `Recipe::from_json(&Value, &Registry)`, `to_json()`, `canonical()`):
+
+```json
+{"schema": 1, "name": "1 to 60 printable characters", "description": "optional, at most 200",
+ "roles": {"red":   {"channel": "13", "chain": [ {"id": "invert"} ]},
+           "green": {"channel": "2"},
+           "blue":  {"channel": "7"}},
+ "finish": [ {"id": "gamma", "parameters": {"gamma": 120}} ]}
+```
+
+- `channel`: 1 to 16 characters of letters, digits, `_` and `-`, as the index stores `image.channel` (`"13"`, `"2"`: the index
+  has no leading zero; `same_channel` treats `02` and `2` as one). The same channel may feed several roles.
+- `chain` of a role (optional, may be empty): operations applied to **that source alone, at the bit depth it was transmitted
+  with**, before anything else. Only the pointwise operations (`invert`, `levels`, `gamma`, `lut`) are accepted: a `crop`,
+  `rotate` or `flip` on one role would move that channel against the others (`geometry_in_role_chain`); they belong in `finish`.
+- `finish` (optional, may be empty): applied **after** the merge to each of the three 8-bit colour channels independently.
+  Every accepted operation is pointwise or geometric: a pointwise one maps each sample by the same table whatever the other
+  channels hold, and `crop`, `rotate` and `flip` move the three channels the same way, so applying the chain to the channels
+  one by one is the same as applying it to the RGB image.
+- `colormap` and `gradient` are refused in every chain (the result is already colour: `colour_operation`), and so is an
+  operation the composition has not classified (`operation_not_composable`; a test fails when the registry gets one that
+  nobody classified). Steps are read and checked by the `Chain` of the registry, so they have its shape, versions and ranges.
+- At most 16 steps per chain; no member other than the ones above (`unknown_member`); `schema` other than 1 is refused.
+- A refusal is a `RecipeError { field, code, message }`: `field` is a path into the JSON (`schema`, `name`, `roles.green.channel`,
+  `roles.red.chain[1].parameters.gamma`, `finish[0]`; `$` for the document), `code` is stable: `shape`, `missing`,
+  `unknown_member`, `schema`, `name`, `description`, `channel`, `too_many_steps`, `unknown_operation`, `unknown_version`,
+  `parameter`, `invalid_combination`, `empty_result`, `colour_operation`, `geometry_in_role_chain`, `operation_not_composable`,
+  `no_calibration`, `unit_mismatch`, `invalid_table`.
+- `canonical()` is `rgb@1|red=13[invert@1{}]|green=2[]|blue=7[...]|finish[...]`, the canonical text of the chains inside. It says
+  what the recipe does to the pixels: the **name and the description are not in it** (a renamed recipe makes the same file).
+
+**Engine** (`compose(&Recipe, Inputs, &dyn Fn() -> bool) -> Result<Image, ComposeError>`; `Inputs` holds an `Image` per role).
+`compose_with(&Recipe, &mut dyn FnMut(Role) -> Result<Image, ComposeError>, cancelled)` asks a loader for each source just before
+it is used, so a caller that decodes sources keeps one 16-bit image at a time. The steps:
+
+1. the pre-chain of the role, at the transmitted bit depth;
+2. conversion to 8 bits with the display mapping of the crate (`display_samples`: `value >> (bits - 8)` above 8 bits, unchanged
+   at 8, spread over 0 to 255 below); the 16-bit cells are dropped before the next role is loaded;
+3. **alignment** to the common grid: the grid is the size of the plane with the most pixels (a tie goes to red, then green,
+   then blue). A smaller plane is enlarged by **bilinear interpolation in exact integer arithmetic**. For one axis, source size
+   `s`, grid size `g`, output index `x`: `n = (2x + 1)s - g`, `d = 2g`; `n <= 0` takes source pixel 0; otherwise `i = n / d`,
+   `r = n % d`, and `i >= s - 1` takes the last pixel; otherwise the weights are `(d - r)/d` for `i` and `r/d` for `i + 1`
+   (pixel centres aligned, edges clamped). The four neighbours are weighted by the product of the integer numerators of both axes
+   and the sum is divided by `dx * dy` once, **rounded to the nearest, half up**. A plane of the grid's size is not touched (equal
+   sizes are exactly the identity, which holds for the reduced images of a preview of the same area). A plane whose shape is not
+   the grid's is **refused, never stretched** (`ComposeError::Shape { role }`): after its longer side is scaled to the grid, its
+   shorter side must be within one pixel of the grid's (`|sh * gw - gh * sw| <= max(sw, sh)`); a different orientation fails it;
+4. the finish chain on each plane;
+5. the merge into interleaved RGB.
+
+`ComposeError`: `Missing`, `NotGray` (a colour source), `Source` (for a loader), `Shape`, `Operation { stage, step, error }`
+(the role chain or the finish chain and the step), `Cancelled` (asked before every role, every alignment, every step and the
+merge), `Image`.
+
+**Matching** (`match_sources(&[(Role, SourceFacts)]) -> Result<(), Mismatch>`; `match_recipe` adds the channel of each role). A
+pure function over `SourceFacts { satellite, region, channel, time_unix_ms, complete, derived }`, which the Image Manager fills
+from its index. The first failing rule is reported with the role it is about (`Mismatch { reason, role, against }`, `code()`,
+`Display`); nothing is hidden. Order: every role has one source; then per role (red, green, blue) it is an **original**
+(a derived version would apply an enhancement twice), **complete** (a partial image would silently put black in the picture),
+has a channel, a satellite and a region (blank is unknown); then every satellite and every region equals the red one (ignoring
+case and surrounding blanks); then the scan times: the latest and the earliest differ by at most
+`SCAN_TOLERANCE_SECONDS` = **60 s** (exactly 60 s passes). Why 60 s: the bands of one ABI scan are observed together and share
+the scan start, so the files of one scan carry the same time of frame start to within seconds; 60 s lets that through and
+refuses the next full disk scan (10 or 15 min later). It does **not** separate two consecutive frames of a mesoscale sector
+(30 to 60 s apart): the Image Manager should choose, for each channel, the file nearest in time to the first. The value comes
+from the documented scan behaviour; it was not measured on real files in this task.
+
+**Examples** (`examples()`): three recipes, each an `Example { id, title, note, requires, recipe }` whose note starts with
+"Example, not a calibrated product.": `ir-plain-7-13-15` and `ir-plain-7-8-9` (the idea of the plain `7_13_15` and `789`
+combinations of SatDump, with generic stretches) and `visible-infrared-2-13` (loosely inspired by the SatDump "Day Cloud
+Convection" preset). They use transmitted counts, not radiances, reflectances or temperatures, and only channels the HRIT broadcast
+carries (2, 7, 8, 9, 13, 14, 15); none is a product of a weather service. The infrared channels are inverted counts (255
+coldest), so in every example the coldest clouds are the brightest.
+
+**Memory.** For `P` pixels on the grid the merge holds three 8-bit planes (1 octet each) and the output of 16-bit cells
+(3 x 2 octets): **9 octets per pixel, 265 MB for a 5424 x 5424 full disk (29.4 Mpx)**, computed, not measured. Before it, one
+source at a time is alive in 16 bits (59 MB at full disk, one more copy for an operation that cannot work in place) with the
+planes already done; the finish chain works on a 16-bit copy of one plane (59 MB; 118 MB for a crop or a rotation). None exceeds
+the merge. The Image Manager stores the result as a derived version ([swr-image.md](swr-image.md#rgb-composition), measured there: 263 MiB peak working set for three 5424 x 5424 channels).
+
+**Measured** (2026-11-18, Windows 11 x86_64, Intel Core i7-7700K, release build): one composition of two 5424 x 5424 and one
+2712 x 2712 source at 10 bits, an inversion on red, a gamma in `finish` and the enlargement of the small source took 0.58 s.
+The peak memory, the full storing path and the time of three real-size channels through the Image Manager are measured in [swr-image.md](swr-image.md#rgb-composition). Not measured: Linux, Raspberry Pi 3, 4 and 5.
+
 ## Registry
 
 `Registry::standard()` lists the operations of the build in the order the interface shows them: `invert`, `crop`, `rotate`,
@@ -167,7 +262,16 @@ The crate has no error codes of its own: the Image Manager and the Web API turn 
 
 ## Tests
 
-63 unit tests and 2 integration tests, no hardware. Task 103: the formats (every table read, sorted and written back, every
+113 unit tests and 2 integration tests, no hardware. Task 104 (50 unit tests, `compose`): synthetic channels merged to exact
+pixels (also at 10, 2 and 16 bits against the display mapping), the pre-chain per role at the transmitted depth (the same
+levels give 51 at 10 bits and 50 after the conversion), the finish chain per channel (levels, invert, crop, rotate, flip),
+the enlargement worked out by hand (an axis of 2 to 4 pixels, a 2 x 2 plane to 4 x 4, odd sizes 3 to 5 and 5 to 3), equal sizes as
+the identity (also for reduced images), the grid of the first largest source, shapes refused naming the role (a different
+proportion, orientation, one pixel of tolerance), a missing, a colour and a failing source, determinism, cancellation at every
+question, the lazy loader; the matching (every refusal and its role, the order of the rules, the tolerance at exactly 60 s and
+at 60.001 s, the spread of the three times, extreme values, channels as numbers); the recipe (every refusal with its `field` and
+`code`, the round trip, the canonical text and what it leaves out, the classification of every registry operation); the
+examples (each one valid, labelled, with the channels HRIT carries, and composing). Task 103: the formats (every table read, sorted and written back, every
 refusal, the Goestools blocks, the hard step at 238 K, HSV by the short arc, alpha, strips), the catalog (every entry with its
 origin and license, the preset lists equal to the entries, the gradients equal to their sources), each operation per bit
 depth, the refusals (no scale, a scale another step dropped, a unit that is not kelvin, a table that cannot be read, a step

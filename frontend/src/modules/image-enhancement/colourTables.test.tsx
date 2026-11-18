@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ChainStep, OperationInfo, OperationList } from '../../api/enhancement';
+import type { ChainStep, EnhancementVersion, OperationInfo, OperationList } from '../../api/enhancement';
 import { ApiClientError } from '../../api/errors';
 import type { ImageTables, ImportedTable, TableImport } from '../../api/imageTables';
 import type { ProductDetail } from '../../api/types';
@@ -462,27 +462,76 @@ describe('a colour result', () => {
       },
     });
 
-  it('disables Save with the reason before the button is clicked, and the chain is still previewed', async () => {
+  const COLOUR_VERSION: EnhancementVersion = {
+    id: 'cd'.repeat(16),
+    kind: 'enhanced',
+    widthPx: 5424,
+    heightPx: 5424,
+    bitDepth: 8,
+    channels: 3,
+    sizeBytes: 3_100_000,
+    createdAt: '2026-11-18T10:00:00.000Z',
+    fileName: 'goes-19_image-abi_C13_20261114T120500Z_derived-enhanced.png',
+    checksum: 'e'.repeat(64),
+    checksumAlgorithm: 'sha256',
+    chain: [{ id: 'colormap', version: 1, parameters: { preset: 'grayscale', custom: '' } }],
+    digest: 'abcd1234',
+    available: true,
+  };
+
+  it('keeps Save enabled for a colour chain, previews it and stores it as a colour version', async () => {
     const user = userEvent.setup();
     const h = harness({ preview: colourPreview });
+    h.saveEnhancement.mockResolvedValue({ created: true, version: COLOUR_VERSION });
     await open(h);
     await addStep(user, 'Invert');
     expect(screen.getByRole('button', { name: 'Save as a new version' })).toBeEnabled();
     await addStep(user, 'Colour map');
     const save = screen.getByRole('button', { name: 'Save as a new version' });
-    expect(save).toBeDisabled();
-    const note = screen.getByText('A colour result can be previewed but not stored as a version yet: the gallery and the viewer read grayscale images only.');
-    expect(save).toHaveAccessibleDescription(note.textContent);
-    await user.click(save);
-    expect(h.saveEnhancement).not.toHaveBeenCalled();
+    expect(save).toBeEnabled();
+    expect(save).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(/can be previewed but not stored/)).toBeNull();
     await waitFor(() => {
       expect(screen.getByText('Colour result')).toBeInTheDocument();
     });
-    expect(screen.getByText(/8-bit colour image/)).toBeInTheDocument();
+    expect(screen.getByText(/Saved, it becomes a colour version/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Enhanced:/ })).toBeInTheDocument();
-    // Removing the colour step makes the chain storable again.
-    await user.click(screen.getByRole('button', { name: 'Remove Colour map' }));
-    expect(screen.getByRole('button', { name: 'Save as a new version' })).toBeEnabled();
+    await user.click(save);
+    await waitFor(() => {
+      expect(screen.getByText('Version stored')).toBeInTheDocument();
+    });
+    expect(h.saveEnhancement).toHaveBeenCalledTimes(1);
+    const sent = h.saveEnhancement.mock.calls[0]?.[1];
+    expect(sent?.map((step) => step.id)).toEqual(['invert', 'colormap']);
+    expect(screen.getByText('RGB colour')).toBeInTheDocument();
+    expect(screen.getByText('8 bit')).toBeInTheDocument();
+  });
+
+  it('lists a stored colour version with its channels, and a grayscale one without', async () => {
+    const h = harness();
+    const grayVersion: EnhancementVersion = { ...COLOUR_VERSION, id: '11'.repeat(16), channels: 1, bitDepth: 10 };
+    const rgba: EnhancementVersion = { ...COLOUR_VERSION, id: '22'.repeat(16), channels: 4 };
+    h.services = {
+      ...h.services,
+      api: { ...h.services.api, getEnhancements: () => Promise.resolve({ items: [COLOUR_VERSION, rgba, grayVersion], maxVersions: 100 }) },
+    };
+    await open(h);
+    expect(screen.getByText(/RGB colour ·/)).toBeInTheDocument();
+    expect(screen.getByText(/RGBA colour \(with transparency\) ·/)).toBeInTheDocument();
+    expect(screen.getAllByText(/10 bit/)).toHaveLength(1);
+    expect(screen.getAllByText(/RGB/)).toHaveLength(2);
+  });
+
+  it('says the colour result is a version to look at, in Brazilian Portuguese too', async () => {
+    const user = userEvent.setup();
+    const h = harness({ preview: colourPreview });
+    await open(h, 'pt-BR');
+    await user.selectOptions(screen.getByLabelText('Operação'), 'Mapa de cores');
+    await user.click(screen.getByRole('button', { name: 'Adicionar passo' }));
+    await waitFor(() => {
+      expect(screen.getByText(/Guardada, vira uma versão colorida/)).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Guardar como nova versão' })).toBeEnabled();
   });
 
   it('shows no colour badge for a gray preview', async () => {
@@ -509,13 +558,6 @@ describe('a colour result', () => {
     await user.click(screen.getByRole('button', { name: 'Remove Gradient' }));
     expect(screen.getByRole('button', { name: 'Add step' })).toBeEnabled();
     expect(screen.queryByText(/must be the last/)).toBeNull();
-  });
-
-  it('has a translated text for the error the server answers if a colour chain is saved anyway', async () => {
-    const { presentApiError } = await import('../../api/present');
-    const error = new ApiClientError({ kind: 'api', code: 'image.colour_version_not_supported', message: 'm', status: 501 });
-    const translate = { t: (key: string) => `text of ${key}`, has: (key: string) => key === 'errors.image.colour_version_not_supported' };
-    expect(presentApiError(error, translate as never).message).toBe('text of errors.image.colour_version_not_supported');
   });
 });
 

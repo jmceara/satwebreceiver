@@ -5,7 +5,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 
 import { MODULES } from '../src/app/modules';
 import { expect, test } from './fixtures';
-import { writeFixtureStore } from './support/store';
+import { syntheticDataFunction, writeFixtureStore, writeScanProduct } from './support/store';
 
 /**
  * Route audit on a 360 px wide touch screen (task 225): every route of the module registry, in both
@@ -225,4 +225,75 @@ test.describe('images on a 360 px touch screen', () => {
     await page.touchscreen.tap(at.x, at.y);
     await expect(level).toHaveText(fitText ?? '');
   });
+  for (const theme of THEMES) {
+    test(`the RGB composition screen and the colour versions fit 360 px, ${theme} theme`, async ({ page, request, server }) => {
+      // A scan of three channels (one at half size) with the data function a gradient needs, and the two kinds of colour version made from it.
+      const scan = [
+        { name: 'phone-13.png', channel: '13', time: '2026-11-09T12:00:00Z', width: 250, height: 170, seed: 1 },
+        { name: 'phone-02.png', channel: '2', time: '2026-11-09T12:00:05Z', width: 250, height: 170, seed: 2 },
+        { name: 'phone-07.png', channel: '7', time: '2026-11-09T12:00:10Z', width: 125, height: 85, seed: 3 },
+      ];
+      for (const product of scan) writeScanProduct(server.dataDir, { ...product, dataFunction: syntheticDataFunction() });
+      await reindex(request, server.url);
+      const all = ((await (await request.get('/api/v1/products?limit=200')).json()) as { items: { id: string; channel: string | null; time: string; productType: string }[] }).items;
+      const idOf = (channel: string): string => all.find((item) => item.productType !== 'enhanced' && item.channel === channel && item.time.startsWith('2026-11-09T12:00'))?.id ?? '';
+      const headers = { Origin: server.url };
+      const gradient = await request.post(`/api/v1/products/${idOf('13')}/enhancements`, {
+        headers,
+        data: { chain: [{ id: 'gradient', parameters: { preset: 'goestools-ir' } }] },
+      });
+      expect([200, 201], await gradient.text()).toContain(gradient.status());
+      const catalog = (await (await request.get('/api/v1/image-compositions')).json()) as { examples: { id: string; recipe: unknown }[] };
+      const example = catalog.examples.find((item) => item.id === 'visible-infrared-2-13');
+      const composed = await request.post('/api/v1/compositions', {
+        headers,
+        data: { recipe: example?.recipe, sources: { red: idOf('2'), green: idOf('2'), blue: idOf('13') } },
+      });
+      expect([200, 201], await composed.text()).toContain(composed.status());
+      const stored = ((await composed.json()) as { version: { id: string } }).version.id;
+      const colourVersion = ((await (await request.get(`/api/v1/products/${idOf('13')}/enhancements`)).json()) as { items: { id: string; derivation: string }[] }).items.find(
+        (item) => item.derivation === 'chain',
+      )?.id;
+      expect(colourVersion).toBeDefined();
+
+      await page.addInitScript((value) => {
+        window.localStorage.setItem('swr.theme', value);
+      }, theme);
+      const check = async (label: string): Promise<void> => {
+        await expect(page.locator('main#main-content')).toBeVisible();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow, `${label}: horizontal page scroll`).toBeLessThanOrEqual(0);
+        expect(await auditTargets(page), `${label}: controls smaller than 44 x 44 px`).toEqual([]);
+        const results = await new AxeBuilder({ page }).analyze();
+        expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`), label).toEqual([]);
+      };
+
+      // The composition mode with a recipe, its three roles found, the preview and the steps of a role open.
+      await page.goto(`/image-enhancement?product=${idOf('13')}`);
+      await page.getByRole('tab', { name: 'RGB composition' }).click();
+      await page.getByLabel('Recipe', { exact: true }).selectOption('example:visible-infrared-2-13');
+      await expect(page.locator('section[data-role="blue"] .composition-status')).toHaveAttribute('data-status', 'found');
+      await expect(page.getByRole('img', { name: /^Preview of the RGB composition/ })).toBeVisible({ timeout: 20_000 });
+      await page.getByRole('button', { name: 'Adjust Red' }).click();
+      await check('composition screen');
+      // With a refused role (the example for 7, 13 and 15 has no channel 15 here) the reasons are on screen too.
+      await page.getByLabel('Recipe', { exact: true }).selectOption('example:ir-plain-7-8-9');
+      await expect(page.locator('section[data-role="green"] .composition-status')).toHaveAttribute('data-status', 'missing');
+      await check('composition screen with missing roles');
+      // The saved versions of the screen list both colour versions.
+      await page.goto(`/image-enhancement?product=${idOf('13')}`);
+      await expect(page.locator('li.enhance-version')).toHaveCount(2);
+      await check('saved versions');
+
+      // A colour version and a composition in the viewer.
+      for (const id of [colourVersion ?? '', stored]) {
+        await page.goto(`/image-viewer?product=${id}`);
+        await expect(page.locator('.viewer-image')).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByText(/This is a colour version/)).toBeVisible();
+        await check(`viewer of ${id}`);
+      }
+    });
+  }
 });

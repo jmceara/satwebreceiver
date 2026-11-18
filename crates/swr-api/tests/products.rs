@@ -1902,6 +1902,10 @@ async fn the_pixel_resource_gives_the_transmitted_count_and_says_which_lines_wer
         assert_eq!((body["x"].as_u64(), body["y"].as_u64()), (Some(x), Some(y)));
         assert_eq!(body["count"].as_u64(), Some((x * 7 + y * 13) % 256));
         assert_eq!(body["received"], true);
+        // The shape of the answer of a grayscale product has not changed: no colour fields.
+        let mut keys: Vec<&str> = body.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["count", "id", "received", "x", "y"]);
     }
     for y in [5, 6] {
         let (_, body) = get(&station.app, &format!("{pixel}?x=1&y={y}")).await;

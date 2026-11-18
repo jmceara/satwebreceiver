@@ -19,9 +19,18 @@ const LEVEL: u8 = 6;
 /// The keyword of the `tEXt` chunk that carries the chain.
 pub const CHAIN_KEYWORD: &str = "SWR-Chain";
 
+/// The keyword of the `tEXt` chunk that carries the recipe of an RGB composition (task 104).
+pub const RECIPE_KEYWORD: &str = "SWR-Recipe";
+
 /// The PNG of `image`. `chain` (JSON text) goes into a `tEXt` chunk when it is ASCII and short.
 #[must_use]
 pub fn encode(image: &Image, chain: Option<&str>) -> Vec<u8> {
+    encode_with(image, CHAIN_KEYWORD, chain)
+}
+
+/// Like [`encode`], with the text of the `tEXt` chunk under `keyword`.
+#[must_use]
+pub fn encode_with(image: &Image, keyword: &str, text: Option<&str>) -> Vec<u8> {
     let bits = image.bits();
     let channels = usize::from(image.channels());
     let depth: u8 = if bits <= 8 { 8 } else { 16 };
@@ -65,9 +74,9 @@ pub fn encode(image: &Image, chain: Option<&str>) -> Vec<u8> {
     if bits != depth && channels == 1 {
         chunk(b"sBIT", &[bits]);
     }
-    if let Some(text) = chain.filter(|t| t.is_ascii() && t.len() <= 16 * 1024 && !t.contains('\0'))
+    if let Some(text) = text.filter(|t| t.is_ascii() && t.len() <= 16 * 1024 && !t.contains('\0'))
     {
-        let mut data = CHAIN_KEYWORD.as_bytes().to_vec();
+        let mut data = keyword.as_bytes().to_vec();
         data.push(0);
         data.extend_from_slice(text.as_bytes());
         chunk(b"tEXt", &data);

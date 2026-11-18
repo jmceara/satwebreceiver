@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ArrowLeft, ExternalLink, ImageOff, Save } from 'lucide-react';
+import { ArrowLeft, ExternalLink, ImageOff, Layers, Save, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams, type To } from 'react-router';
 
 import { api } from '../../api';
 import type { ApiClient } from '../../api/client';
 import {
+  deleteRecipe,
+  fetchCompositions,
+  fetchScanSiblings,
+  putRecipe,
+  resolveComposition,
+  saveComposition,
+  type CompositionServices,
+  type Recipe,
+} from '../../api/composition';
+import {
   getEnhancements,
   getImageOperations,
-  makesColour,
   saveEnhancement,
   type ChainStep,
   type EnhancementList,
@@ -37,6 +46,8 @@ import { ErrorBlock } from '../../components/ErrorBlock';
 import { Icon } from '../../components/Icon';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { StateBadge } from '../../components/StateBadge';
+import { TabPanel } from '../../components/TabPanel';
+import { Tabs } from '../../components/Tabs';
 import { formatBytes } from '../../components/bytes';
 import { ENHANCED_TYPE } from '../../components/productType';
 import { useI18n } from '../../i18n/useI18n';
@@ -55,6 +66,8 @@ import {
   type EditorStep,
 } from './chain';
 import { ChainEditor } from './ChainEditor';
+import { CompositionPanel } from './CompositionPanel';
+import { EMPTY_DRAFT, draftFromRecipe, stepCount, type Draft, type Origin } from './composition';
 import { PreviewPanel, type View } from './PreviewPanel';
 import { TablesPanel } from './TablesPanel';
 import { ChainSummary, SavedVersions } from './SavedVersions';
@@ -72,6 +85,11 @@ export interface EnhancementServices {
     readonly importImageTable: (table: TableImport) => Promise<ImportedTables>;
     readonly deleteImageTable: (id: string) => Promise<null>;
   };
+  /**
+   * What the RGB composition needs (task 104). Without it the screen offers the operation chain only: a service that
+   * cannot compose does not show a mode that would not work.
+   */
+  readonly composition?: CompositionServices | undefined;
   /** Replaces `fetch` for the preview and the original picture (tests). */
   readonly fetcher?: typeof fetch | undefined;
   /** Replaces the wait after the last change before a preview is asked for (tests). */
@@ -92,6 +110,14 @@ const APPLICATION_SERVICES: EnhancementServices = {
     importImageTable: (table) => importImageTable(api, table),
     deleteImageTable: (id) => deleteImageTable(api, id),
   },
+  composition: {
+    getCompositions: (options) => fetchCompositions(api, options),
+    getScanSiblings: (id, options) => fetchScanSiblings(api, id, options),
+    resolve: (subject, anchor, options) => resolveComposition(api, subject, anchor, options),
+    saveComposition: (recipe, sources) => saveComposition(api, recipe, sources),
+    putRecipe: (id, recipe, replace) => putRecipe(api, id, recipe, replace),
+    deleteRecipe: (id) => deleteRecipe(api, id),
+  },
 };
 
 /** The longest side of the preview and of the original picture beside it: larger on a wide screen. */
@@ -104,6 +130,9 @@ interface WorkspaceProps {
   readonly product: ProductDetail;
   readonly operations: OperationList;
 }
+
+/** The kind of enhancement being edited: an operation chain on one image, or an RGB composition of three (task 104). */
+type Mode = 'chain' | 'composition';
 
 type SaveState =
   | { readonly status: 'idle' }
@@ -122,12 +151,29 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
   const [view, setView] = useState<View>('enhanced');
   const [save, setSave] = useState<SaveState>({ status: 'idle' });
   const [notice, setNotice] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>('chain');
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [recipeNotice, setRecipeNotice] = useState<string | null>(null);
+  const [stored, setStored] = useState<string | null>(null);
   const keys = useRef(0);
   const nextKey = useCallback(() => {
     keys.current += 1;
     return keys.current;
   }, []);
   const [side] = useState(previewSide);
+  const { composition } = services;
+  const reserveKeys = useCallback((count: number) => {
+    const first = keys.current + 1;
+    keys.current += count;
+    return first;
+  }, []);
+  const loadRecipe = (recipe: Recipe, origin: Origin) => {
+    const loaded = draftFromRecipe(recipe, origin, operations.operations, reserveKeys(stepCount(recipe)));
+    setDraft(loaded.draft);
+    setStored(null);
+    setRecipeNotice(loaded.skipped > 0 ? t('imageEnhancement.composition.skipped', { count: loaded.skipped }) : null);
+    setMode('composition');
+  };
 
   const loadVersions = useCallback(
     (signal: AbortSignal) => services.api.getEnhancements(product.id, { signal }).then((list) => list.items),
@@ -150,7 +196,7 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
     productId: product.id,
     chain: body,
     maxSide: side,
-    enabled: valid,
+    enabled: valid && mode === 'chain',
     fetcher: services.fetcher,
     debounceMs: services.debounceMs,
     busyDelayMs: services.busyDelayMs,
@@ -167,12 +213,9 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
     if (save.status === 'error') setSave({ status: 'idle' });
   };
 
-  // A colour result is shown in the preview but cannot be stored yet: say so before the button is pressed.
-  const colour = makesColour(operations.operations, steps);
   let reason: string | null = null;
   if (steps.length === 0) reason = t('imageEnhancement.save.reasonEmpty');
   else if (!valid) reason = t('imageEnhancement.save.reasonInvalid');
-  else if (colour) reason = t('imageEnhancement.save.reasonColour');
   else if (save.status === 'saving') reason = t('imageEnhancement.save.reasonSaving');
 
   const store = () => {
@@ -191,6 +234,116 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
   const saveError = save.status === 'error' ? save.error : null;
   const invalidChain = isApiClientError(saveError) && saveError.code === 'image.invalid_chain';
 
+  const chainColumns = (
+    <div className="enhance-columns">
+      <div className="enhance-column">
+        <PreviewPanel
+          product={product}
+          preview={preview}
+          view={view}
+          onView={setView}
+          side={side}
+          fetcher={services.fetcher}
+          retryDelayMs={services.retryDelayMs}
+        />
+      </div>
+      <div className="enhance-column">
+        <ChainEditor
+          operations={operations.operations}
+          maxSteps={operations.maxSteps}
+          steps={steps}
+          onChange={change}
+          nextKey={nextKey}
+          serverProblems={problems}
+          names={names}
+          catalog={tables}
+        />
+        <TablesPanel request={tables} services={tableServices} />
+        <Card>
+          <CardBody>
+            <div className="enhance-save">
+              <Button
+                variant="primary"
+                onClick={store}
+                disabled={reason !== null}
+                aria-describedby={reason === null ? undefined : 'enhance-save-reason'}
+              >
+                <Icon icon={Save} />
+                {t('imageEnhancement.save.action')}
+              </Button>
+              {reason !== null && (
+                <p id="enhance-save-reason" className="enhance-note">
+                  {reason}
+                </p>
+              )}
+            </div>
+            <p className="enhance-note">{t('imageEnhancement.save.help')}</p>
+            {save.status === 'saving' && <LoadingIndicator />}
+            {saveError !== null && !invalidChain && (
+              <ErrorBlock
+                error={saveError}
+                onRetry={() => {
+                  store();
+                }}
+              />
+            )}
+            {invalidChain && <Alert tone="attention">{t('imageEnhancement.save.invalidChain')}</Alert>}
+            {notice !== null && <Alert tone="attention">{notice}</Alert>}
+            {save.status === 'saved' && (
+              <Alert tone="success" title={t(save.result.created ? 'imageEnhancement.save.createdTitle' : 'imageEnhancement.save.existedTitle')}>
+                <p>{t(save.result.created ? 'imageEnhancement.save.createdText' : 'imageEnhancement.save.existedText')}</p>
+                <dl className="enhance-saved-facts">
+                  <dt>{t('imageEnhancement.save.fileName')}</dt>
+                  <dd>{save.result.version.fileName}</dd>
+                  <dt>{t('imageEnhancement.save.dimensions')}</dt>
+                  <dd>
+                    {save.result.version.widthPx !== null && save.result.version.heightPx !== null
+                      ? `${formatNumber(save.result.version.widthPx)} × ${formatNumber(save.result.version.heightPx)} px`
+                      : t('imageEnhancement.save.unknown')}
+                  </dd>
+                  <dt>{t('imageEnhancement.save.bitDepth')}</dt>
+                  <dd>
+                    {save.result.version.bitDepth === null
+                      ? t('imageEnhancement.save.unknown')
+                      : t('imageEnhancement.versions.bits', { bits: save.result.version.bitDepth })}
+                  </dd>
+                  {save.result.version.channels > 1 && (
+                    <>
+                      <dt>{t('imageEnhancement.save.colour')}</dt>
+                      <dd>{t(`imageEnhancement.versions.channels.${String(save.result.version.channels) as '3' | '4'}`)}</dd>
+                    </>
+                  )}
+                  <dt>{t('imageEnhancement.save.size')}</dt>
+                  <dd>{formatBytes(save.result.version.sizeBytes, formatNumber)}</dd>
+                  <dt>{t('imageEnhancement.save.checksum', { algorithm: save.result.version.checksumAlgorithm })}</dt>
+                  <dd>
+                    <code className="enhance-checksum">{save.result.version.checksum}</code>
+                  </dd>
+                </dl>
+                {save.result.version.chain !== null && (
+                  <ChainSummary chain={save.result.version.chain} operations={operations.operations} names={names} />
+                )}
+                <p>
+                  {t('imageEnhancement.versions.listedInGallery')}{' '}
+                  <Link to={galleryTo}>{t('imageEnhancement.versions.openGallery')}</Link>
+                </p>
+                <div className="enhance-version-actions">
+                  <Link className="button button-secondary button-small" to={viewerTo(save.result.version.id)}>
+                    <Icon icon={ExternalLink} />
+                    {t('imageEnhancement.versions.openViewer')}
+                  </Link>
+                  <a className="button button-secondary button-small" href={versionDownloadUrl(product.id, save.result.version.id)} download>
+                    {t('imageEnhancement.versions.download')}
+                  </a>
+                </div>
+              </Alert>
+            )}
+          </CardBody>
+        </Card>
+      </div>
+    </div>
+  );
+
   return (
     <div className="enhance-layout">
       <Alert tone="info">{t('imageEnhancement.untouched')}</Alert>
@@ -202,115 +355,77 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
           </Link>
         </Alert>
       )}
-      <div className="enhance-columns">
-        <div className="enhance-column">
-          <PreviewPanel
-            product={product}
-            preview={preview}
-            view={view}
-            onView={setView}
-            side={side}
-            fetcher={services.fetcher}
-            retryDelayMs={services.retryDelayMs}
+      {composition === undefined ? (
+        chainColumns
+      ) : (
+        <>
+          <Tabs
+            label={t('imageEnhancement.mode.label')}
+            idPrefix="enhance-mode"
+            items={[
+              { id: 'chain', label: t('imageEnhancement.mode.chain'), icon: SlidersHorizontal },
+              { id: 'composition', label: t('imageEnhancement.mode.composition'), icon: Layers },
+            ]}
+            selected={mode}
+            onSelect={(id) => {
+              setMode(id === 'composition' ? 'composition' : 'chain');
+            }}
           />
-        </div>
-        <div className="enhance-column">
-          <ChainEditor
-            operations={operations.operations}
-            maxSteps={operations.maxSteps}
-            steps={steps}
-            onChange={change}
-            nextKey={nextKey}
-            serverProblems={problems}
-            names={names}
-            catalog={tables}
-          />
-          <TablesPanel request={tables} services={tableServices} />
-          <Card>
-            <CardBody>
-              <div className="enhance-save">
-                <Button
-                  variant="primary"
-                  onClick={store}
-                  disabled={reason !== null}
-                  aria-describedby={reason === null ? undefined : 'enhance-save-reason'}
-                >
-                  <Icon icon={Save} />
-                  {t('imageEnhancement.save.action')}
-                </Button>
-                {reason !== null && (
-                  <p id="enhance-save-reason" className="enhance-note">
-                    {reason}
-                  </p>
-                )}
-              </div>
-              <p className="enhance-note">{t('imageEnhancement.save.help')}</p>
-              {save.status === 'saving' && <LoadingIndicator />}
-              {saveError !== null && !invalidChain && (
-                <ErrorBlock
-                  error={saveError}
-                  onRetry={() => {
-                    store();
+          <TabPanel idPrefix="enhance-mode" id="chain" selected={mode === 'chain'}>
+            {mode === 'chain' && chainColumns}
+          </TabPanel>
+          <TabPanel idPrefix="enhance-mode" id="composition" selected={mode === 'composition'}>
+            {mode === 'composition' &&
+              (product.derivedFrom !== undefined ? (
+                <Card>
+                  <CardBody>
+                    <EmptyState icon={Layers} title={t('imageEnhancement.composition.derivedTitle')}>
+                      {t('imageEnhancement.composition.derivedText')}
+                    </EmptyState>
+                  </CardBody>
+                </Card>
+              ) : (
+                <CompositionPanel
+                  composition={composition}
+                  fetcher={services.fetcher}
+                  debounceMs={services.debounceMs}
+                  busyDelayMs={services.busyDelayMs}
+                  product={product}
+                  operations={operations}
+                  tables={tables}
+                  names={names}
+                  draft={draft}
+                  setDraft={setDraft}
+                  nextKey={nextKey}
+                  onLoadRecipe={loadRecipe}
+                  notice={recipeNotice}
+                  side={side}
+                  onStored={(id) => {
+                    setStored(id);
+                    versions.reload();
                   }}
+                  viewerTo={viewerTo}
+                  galleryTo={galleryTo}
                 />
-              )}
-              {invalidChain && <Alert tone="attention">{t('imageEnhancement.save.invalidChain')}</Alert>}
-              {notice !== null && <Alert tone="attention">{notice}</Alert>}
-              {save.status === 'saved' && (
-                <Alert tone="success" title={t(save.result.created ? 'imageEnhancement.save.createdTitle' : 'imageEnhancement.save.existedTitle')}>
-                  <p>{t(save.result.created ? 'imageEnhancement.save.createdText' : 'imageEnhancement.save.existedText')}</p>
-                  <dl className="enhance-saved-facts">
-                    <dt>{t('imageEnhancement.save.fileName')}</dt>
-                    <dd>{save.result.version.fileName}</dd>
-                    <dt>{t('imageEnhancement.save.dimensions')}</dt>
-                    <dd>
-                      {save.result.version.widthPx !== null && save.result.version.heightPx !== null
-                        ? `${formatNumber(save.result.version.widthPx)} × ${formatNumber(save.result.version.heightPx)} px`
-                        : t('imageEnhancement.save.unknown')}
-                    </dd>
-                    <dt>{t('imageEnhancement.save.bitDepth')}</dt>
-                    <dd>
-                      {save.result.version.bitDepth === null
-                        ? t('imageEnhancement.save.unknown')
-                        : t('imageEnhancement.versions.bits', { bits: save.result.version.bitDepth })}
-                    </dd>
-                    <dt>{t('imageEnhancement.save.size')}</dt>
-                    <dd>{formatBytes(save.result.version.sizeBytes, formatNumber)}</dd>
-                    <dt>{t('imageEnhancement.save.checksum', { algorithm: save.result.version.checksumAlgorithm })}</dt>
-                    <dd>
-                      <code className="enhance-checksum">{save.result.version.checksum}</code>
-                    </dd>
-                  </dl>
-                  {save.result.version.chain !== null && (
-                    <ChainSummary chain={save.result.version.chain} operations={operations.operations} names={names} />
-                  )}
-                  <p>
-                    {t('imageEnhancement.versions.listedInGallery')}{' '}
-                    <Link to={galleryTo}>{t('imageEnhancement.versions.openGallery')}</Link>
-                  </p>
-                  <div className="enhance-version-actions">
-                    <Link className="button button-secondary button-small" to={viewerTo(save.result.version.id)}>
-                      <Icon icon={ExternalLink} />
-                      {t('imageEnhancement.versions.openViewer')}
-                    </Link>
-                    <a className="button button-secondary button-small" href={versionDownloadUrl(product.id, save.result.version.id)} download>
-                      {t('imageEnhancement.versions.download')}
-                    </a>
-                  </div>
-                </Alert>
-              )}
-            </CardBody>
-          </Card>
-        </div>
-      </div>
+              ))}
+          </TabPanel>
+        </>
+      )}
       <SavedVersions
         productId={product.id}
         request={versions}
         operations={operations.operations}
         names={names}
-        highlight={save.status === 'saved' ? save.result.version.id : null}
+        highlight={mode === 'composition' ? stored : save.status === 'saved' ? save.result.version.id : null}
         viewerTo={viewerTo}
         galleryTo={galleryTo}
+        onLoadRecipe={
+          composition === undefined
+            ? undefined
+            : (recipe) => {
+                loadRecipe(recipe, { kind: 'custom' });
+              }
+        }
         onLoad={(chain) => {
           const loaded = stepsFromChain(chain, operations.operations, keys.current + 1);
           keys.current += chain.length;

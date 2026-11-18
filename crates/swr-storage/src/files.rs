@@ -307,6 +307,52 @@ pub async fn derived_of(
         .await
 }
 
+/// The derived files (area `derived`) that have a metadata field called one of `names` whose value
+/// is `value`, oldest first, at most [`MAX_DERIVED`], with their identifiers (task 104: a composition
+/// has one primary parent in `parent_id` and names its other parents in its metadata; this finds the
+/// compositions made from the file `value`). The walk starts from the derived files, so its cost
+/// follows their number, not the number of products.
+///
+/// # Errors
+///
+/// The database error.
+pub async fn derived_named_in_metadata(
+    database: &Database,
+    names: &[&str],
+    value: &str,
+) -> Result<Vec<(String, FileReference)>, DbError> {
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut params: Vec<DbValue> = vec![DbValue::text(Area::Derived.name()), DbValue::text(value)];
+    params.extend(names.iter().map(|name| DbValue::text(*name)));
+    params.push(DbValue::Integer(i64::from(MAX_DERIVED)));
+    params.push(DbValue::Integer(0));
+    let columns: Vec<String> = COLUMNS.iter().map(|c| format!("s.{c}")).collect();
+    let statement = format!(
+        "SELECT DISTINCT {} FROM stored_files s JOIN product_metadata m ON m.file_id = s.id \
+         WHERE s.area = ? AND m.value = ? AND m.name IN ({}) ORDER BY s.stored_at, s.id{}",
+        columns.join(", "),
+        vec!["?"; names.len()].join(", "),
+        crate::db::contract::PAGE
+    );
+    database
+        .read(move |session| {
+            let rows = query(session, &statement, &params)?;
+            Ok(rows
+                .rows
+                .iter()
+                .filter_map(|row| {
+                    Some((
+                        row.first()?.as_str()?.to_owned(),
+                        FileReference::from_row(row)?,
+                    ))
+                })
+                .collect())
+        })
+        .await
+}
+
 /// A product the retention removed (task 171): the image index deletes its row. Published by the
 /// retention when it exists; nothing in this version removes a product.
 #[derive(Clone, Debug, PartialEq, Eq)]

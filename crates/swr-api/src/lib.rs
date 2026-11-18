@@ -12,6 +12,7 @@
 mod access;
 mod assets;
 mod catalog;
+mod compose;
 mod config;
 mod enhance;
 mod error;

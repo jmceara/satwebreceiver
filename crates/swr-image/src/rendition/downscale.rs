@@ -4,13 +4,21 @@
 //! makes each level of the tile pyramid from the one above it, and the area average to an
 //! arbitrary smaller size that makes the preview. Every output pixel is the rounded mean of the
 //! source pixels it covers; nothing is ever enlarged.
+//!
+//! A colour image (task 251) is reduced the same way, per channel, with the alpha as the weight of
+//! the colour of an RGBA image ([`crate::colour`]); the grayscale code is the one of task 219,
+//! unchanged.
 
 use super::Image;
+use crate::colour::ColourSum;
 
 /// Half of `image` on each side (rounded up): each pixel is the mean of the two by two block it
 /// covers, or of the one or two pixels that exist at an odd edge.
 #[must_use]
 pub fn halve(image: &Image) -> Image {
+    if image.is_colour() {
+        return halve_colour(image);
+    }
     let (width, height) = (image.width as usize, image.height as usize);
     let (out_w, out_h) = (width.div_ceil(2), height.div_ceil(2));
     let mut pixels = Vec::with_capacity(out_w * out_h);
@@ -38,9 +46,37 @@ pub fn halve(image: &Image) -> Image {
             pixels.push(u8::try_from((sum + count / 2) / count).unwrap_or(u8::MAX));
         }
     }
+    Image::gray(
+        u32::try_from(out_w).unwrap_or(u32::MAX),
+        u32::try_from(out_h).unwrap_or(u32::MAX),
+        pixels,
+    )
+}
+
+/// [`halve`] for an RGB or RGBA image.
+fn halve_colour(image: &Image) -> Image {
+    let (width, height) = (image.width as usize, image.height as usize);
+    let channels = usize::from(image.channels);
+    let (out_w, out_h) = (width.div_ceil(2), height.div_ceil(2));
+    let mut pixels = Vec::with_capacity(out_w * out_h * channels);
+    for oy in 0..out_h {
+        let top = image.row(2 * oy);
+        let bottom = (2 * oy + 1 < height).then(|| image.row(2 * oy + 1));
+        for ox in 0..out_w {
+            let x = 2 * ox;
+            let mut sum = ColourSum::default();
+            for row in [Some(top), bottom].into_iter().flatten() {
+                for column in x..(x + 2).min(width) {
+                    sum.add(&row[column * channels..(column + 1) * channels]);
+                }
+            }
+            sum.write(channels == 4, &mut pixels);
+        }
+    }
     Image {
         width: u32::try_from(out_w).unwrap_or(u32::MAX),
         height: u32::try_from(out_h).unwrap_or(u32::MAX),
+        channels: image.channels,
         pixels,
     }
 }
@@ -50,6 +86,9 @@ pub fn halve(image: &Image) -> Image {
 /// output pixel is the rounded mean of the pixels that fall in it.
 #[must_use]
 pub fn resize(image: &Image, out_width: u32, out_height: u32) -> Image {
+    if image.is_colour() {
+        return resize_colour(image, out_width, out_height);
+    }
     let (width, height) = (image.width as usize, image.height as usize);
     let out_w = (out_width as usize).clamp(1, width.max(1));
     let out_h = (out_height as usize).clamp(1, height.max(1));
@@ -83,9 +122,44 @@ pub fn resize(image: &Image, out_width: u32, out_height: u32) -> Image {
         }
     }
     flush(&mut sums, rows);
+    Image::gray(
+        u32::try_from(out_w).unwrap_or(u32::MAX),
+        u32::try_from(out_h).unwrap_or(u32::MAX),
+        pixels,
+    )
+}
+
+/// [`resize`] for an RGB or RGBA image.
+fn resize_colour(image: &Image, out_width: u32, out_height: u32) -> Image {
+    let (width, height) = (image.width as usize, image.height as usize);
+    let channels = usize::from(image.channels);
+    let out_w = (out_width as usize).clamp(1, width.max(1));
+    let out_h = (out_height as usize).clamp(1, height.max(1));
+    let column_of = |x: usize| x * out_w / width;
+    let mut pixels = Vec::with_capacity(out_w * out_h * channels);
+    let mut sums = vec![ColourSum::default(); out_w];
+    let mut current = 0_usize;
+    let flush = |sums: &mut [ColourSum], pixels: &mut Vec<u8>| {
+        for sum in sums.iter_mut() {
+            sum.write(channels == 4, pixels);
+            sum.clear();
+        }
+    };
+    for y in 0..height {
+        let target = y * out_h / height;
+        if target != current {
+            flush(&mut sums, &mut pixels);
+            current = target;
+        }
+        for (x, pixel) in image.row(y).chunks_exact(channels).enumerate() {
+            sums[column_of(x)].add(pixel);
+        }
+    }
+    flush(&mut sums, &mut pixels);
     Image {
         width: u32::try_from(out_w).unwrap_or(u32::MAX),
         height: u32::try_from(out_h).unwrap_or(u32::MAX),
+        channels: image.channels,
         pixels,
     }
 }
@@ -96,11 +170,7 @@ mod tests {
 
     fn image(width: u32, height: u32, pixels: &[u8]) -> Image {
         assert_eq!(pixels.len(), (width * height) as usize);
-        Image {
-            width,
-            height,
-            pixels: pixels.to_vec(),
-        }
+        Image::gray(width, height, pixels.to_vec())
     }
 
     #[test]
@@ -139,11 +209,7 @@ mod tests {
 
     #[test]
     fn halving_twice_gives_the_sizes_of_the_pyramid() {
-        let source = Image {
-            width: 5,
-            height: 9,
-            pixels: vec![128; 45],
-        };
+        let source = Image::gray(5, 9, vec![128; 45]);
         let half = halve(&source);
         assert_eq!((half.width, half.height), (3, 5));
         let quarter = halve(&half);
@@ -172,5 +238,101 @@ mod tests {
         let source = image(2, 2, &[1, 2, 3, 4]);
         assert_eq!(resize(&source, 2, 2), source);
         assert_eq!(resize(&source, 9, 9), source);
+    }
+
+    fn colour(width: u32, height: u32, channels: u8, pixel: impl Fn(usize, usize) -> [u8; 4]) -> Image {
+        let mut pixels = Vec::new();
+        for y in 0..height as usize {
+            for x in 0..width as usize {
+                pixels.extend_from_slice(&pixel(x, y)[..usize::from(channels)]);
+            }
+        }
+        Image {
+            width,
+            height,
+            channels,
+            pixels,
+        }
+    }
+
+    /// One channel of a colour image as a grayscale image.
+    fn channel(image: &Image, k: usize) -> Image {
+        let step = usize::from(image.channels);
+        Image::gray(
+            image.width,
+            image.height,
+            image.pixels.chunks_exact(step).map(|pixel| pixel[k]).collect(),
+        )
+    }
+
+    #[test]
+    fn halving_an_rgb_image_averages_each_channel_like_the_grayscale_code() {
+        let pixel = |x: usize, y: usize| {
+            [
+                u8::try_from((x * 37 + y * 11) % 256).unwrap(),
+                u8::try_from((x * 5 + y * 71) % 256).unwrap(),
+                u8::try_from((x * y * 3) % 256).unwrap(),
+                255,
+            ]
+        };
+        // Even, odd and one-pixel sizes: each channel equals the halving of that channel alone.
+        for (w, h) in [(8, 6), (7, 5), (1, 1), (5, 1), (1, 6)] {
+            let source = colour(w, h, 3, pixel);
+            let half = halve(&source);
+            assert_eq!((half.channels, half.pixels.len()), (3, half.width as usize * half.height as usize * 3));
+            for k in 0..3 {
+                assert_eq!(channel(&half, k), halve(&channel(&source, k)), "{w}x{h} channel {k}");
+            }
+        }
+        // The levels of the pyramid keep the sizes of the grayscale ones.
+        let half = halve(&colour(5, 9, 3, |_, _| [128, 64, 32, 255]));
+        assert_eq!((half.width, half.height), (3, 5));
+        assert!(half.pixels.chunks(3).all(|p| p == [128, 64, 32]));
+    }
+
+    #[test]
+    fn resizing_an_rgb_image_averages_each_channel_like_the_grayscale_code() {
+        let pixel = |x: usize, y: usize| {
+            [
+                u8::try_from((x * 17) % 256).unwrap(),
+                u8::try_from((y * 40) % 256).unwrap(),
+                u8::try_from((x + y) % 256).unwrap(),
+                255,
+            ]
+        };
+        let source = colour(16, 9, 3, pixel);
+        for (w, h) in [(4, 3), (5, 2), (16, 9), (1, 1), (40, 40)] {
+            let reduced = resize(&source, w, h);
+            for k in 0..3 {
+                assert_eq!(
+                    channel(&reduced, k),
+                    resize(&channel(&source, k), w, h),
+                    "{w}x{h} channel {k}"
+                );
+            }
+        }
+        assert_eq!(resize(&source, 16, 9), source, "the same size is the same image");
+    }
+
+    #[test]
+    fn rgba_is_averaged_with_the_alpha_as_the_weight_and_is_not_darkened_by_transparency() {
+        // Opaque (200, 100, 50) beside a transparent pixel stored black.
+        let source = colour(2, 1, 4, |x, _| if x == 0 { [200, 100, 50, 255] } else { [0, 0, 0, 0] });
+        let half = halve(&source);
+        assert_eq!(half.pixels, [200, 100, 50, 128]);
+        assert_eq!(resize(&source, 1, 1).pixels, [200, 100, 50, 128]);
+        // A fully opaque RGBA image reduces to the colours of the RGB image with alpha 255.
+        let rgb = colour(7, 5, 3, |x, y| [u8::try_from(x * 30).unwrap(), u8::try_from(y * 50).unwrap(), 9, 255]);
+        let rgba = colour(7, 5, 4, |x, y| [u8::try_from(x * 30).unwrap(), u8::try_from(y * 50).unwrap(), 9, 255]);
+        for (a, b) in [(halve(&rgb), halve(&rgba)), (resize(&rgb, 3, 2), resize(&rgba, 3, 2))] {
+            assert_eq!((a.width, a.height), (b.width, b.height));
+            for (rgb_pixel, rgba_pixel) in a.pixels.chunks(3).zip(b.pixels.chunks(4)) {
+                assert_eq!(rgb_pixel, &rgba_pixel[..3]);
+                assert_eq!(rgba_pixel[3], 255);
+            }
+        }
+        // A box with nothing but transparent pixels is transparent.
+        let clear = colour(2, 2, 4, |_, _| [90, 90, 90, 0]);
+        assert_eq!(halve(&clear).pixels, [0, 0, 0, 0]);
     }
 }

@@ -152,7 +152,12 @@
       "table_exists": "Já existe uma tabela com este nome. Escolha outro nome.",
       "too_many_tables": "O máximo de tabelas importadas já está guardado. Apague uma antes.",
       "table_not_found": "Esta tabela não existe mais.",
-      "colour_version_not_supported": "Um resultado colorido pode ser visto na pré-visualização, mas ainda não pode ser guardado como versão: a galeria e o visualizador só leem imagens em tons de cinza."
+      "invalid_recipe": "A receita não é válida. Confira as funções e os passos marcados.",
+      "composition_mismatch": "Estas imagens não podem ser compostas. Confira as funções marcadas.",
+      "recipe_not_found": "Esta receita não existe mais.",
+      "recipe_library_full": "O máximo de receitas já está guardado. Apague uma antes.",
+      "recipe_exists": "Já existe uma receita ou um exemplo embutido com este identificador.",
+      "recipes_unavailable": "Não é possível ler ou gravar as receitas agora. Tente de novo."
     }
   },
   "pages": {
@@ -459,7 +464,14 @@
       "noValue": "Nenhum valor é definido para esta contagem.",
       "unavailable": "Os valores dos pixels desta imagem não podem ser lidos.",
       "error": "Não foi possível ler o valor. Mova o ponteiro para tentar de novo.",
-      "source": "A contagem é o pixel do original como transmitido; o valor vem da função de dados da imagem do produto. Somente com o ponteiro."
+      "source": "A contagem é o pixel do original como transmitido; o valor vem da função de dados da imagem do produto. Somente com o ponteiro.",
+      "colour": "Cor",
+      "swatch": "Cor do pixel",
+      "rgb": "Vermelho, verde, azul",
+      "rgbValue": "{r}, {g}, {b}",
+      "alpha": "Opacidade",
+      "alphaValue": "{alpha} de 255 ({percent})",
+      "colourSource": "A cor é o pixel da versão colorida guardada. Uma cor não é uma medição: não tem contagem nem valor físico. Somente com o ponteiro."
     },
     "incompleteUnknownText": "Esta imagem não foi recebida por completo, mas o produto não informa quais partes faltam. Ela é mostrada como foi armazenada, sem marcações.",
     "missing": {
@@ -501,7 +513,14 @@
       "text": "Foi feita a partir da imagem recebida por uma cadeia de operações, listada nos seus metadados. A original não foi alterada.",
       "incomplete": "A original foi recebida incompleta, então esta versão também é. As áreas não recebidas não são marcadas nela.",
       "theOriginal": "a imagem recebida",
-      "openOriginal": "Abrir a original no visualizador"
+      "openOriginal": "Abrir a original no visualizador",
+      "colour": "Esta é uma versão colorida: uma imagem para ver, não uma medição calibrada. Ela não pode ser aprimorada de novo; aprimore a imagem original.",
+      "enhanceUnavailable": "Uma versão colorida não pode ser aprimorada de novo. Aprimore a imagem original.",
+      "compositionTitle": "Composição RGB",
+      "compositionOf": "Feita de três imagens recebidas, uma para cada um de vermelho, verde e azul:",
+      "compositionText": "Uma receita escolheu os canais e os passos. As originais não foram alteradas.",
+      "parents": "Fontes da composição",
+      "openParent": "Abrir a fonte {role} no visualizador"
     }
   },
   "export": {
@@ -2269,7 +2288,7 @@
       "depth": "Profundidade de bits da imagem: {bits} bits. A prévia mostra 8 bits; a versão guardada mantém {bits}.",
       "untouched": "A original só é lida, nunca gravada.",
       "colourBadge": "Resultado colorido",
-      "colourNote": "A imagem é colorida, de 8 bits. Pode ser vista na pré-visualização, mas ainda não pode ser guardada como versão."
+      "colourNote": "A imagem é colorida, de 8 bits. Guardada, vira uma versão colorida: uma imagem para ver, não uma medição calibrada, e não pode ser aprimorada de novo."
     },
     "save": {
       "action": "Guardar como nova versão",
@@ -2288,7 +2307,7 @@
       "size": "Tamanho do arquivo",
       "checksum": "Soma de verificação ({algorithm})",
       "unknown": "desconhecido",
-      "reasonColour": "Um resultado colorido pode ser visto na pré-visualização, mas ainda não pode ser guardado como versão: a galeria e o visualizador só leem imagens em tons de cinza."
+      "colour": "Cor"
     },
     "versions": {
       "title": "Versões guardadas",
@@ -2298,6 +2317,10 @@
       "missing": "Arquivo ausente",
       "new": "Nova",
       "bits": "{bits} bits",
+      "channels": {
+        "3": "Cor RGB",
+        "4": "Cor RGBA (com transparência)"
+      },
       "checksum": "{algorithm}",
       "noChain": "A cadeia desta versão não está registrada.",
       "showPicture": "Mostrar imagem",
@@ -2309,7 +2332,14 @@
       "skipped_other": "{count} passos dessa cadeia usam operações que este servidor não conhece e foram deixados de fora.",
       "openViewer": "Abrir no visualizador",
       "listedInGallery": "As versões guardadas aparecem na Galeria de imagens com o tipo de produto Aprimorada.",
-      "openGallery": "Ver na galeria"
+      "openGallery": "Ver na galeria",
+      "parents": "Fontes",
+      "openParent": "Abrir a fonte {role} no visualizador",
+      "parentRemoved": "Removida",
+      "composition": "Composição RGB",
+      "noRecipe": "A receita desta composição não está registrada.",
+      "recipe": "Receita: {name}",
+      "loadRecipe": "Carregar receita no editor"
     },
     "operations": {
       "invert": {
@@ -2466,6 +2496,178 @@
         "detail": "Detalhe: {detail}",
         "done_one": "{count} tabela importada: {names}.",
         "done_other": "{count} tabelas importadas: {names}."
+      }
+    },
+    "mode": {
+      "label": "Tipo de aprimoramento",
+      "chain": "Cadeia de operações",
+      "composition": "Composição RGB"
+    },
+    "composition": {
+      "skipped_one": "{count} passo dessa receita usa uma operação que este servidor não conhece e foi deixado de fora.",
+      "skipped_other": "{count} passos dessa receita usam operações que este servidor não conhece e foram deixados de fora.",
+      "derivedTitle": "Uma versão derivada não pode ser fonte",
+      "derivedText": "Uma composição RGB é feita de originais recebidas: uma versão feita por aprimoramento seria aprimorada duas vezes. Abra uma das imagens recebidas da varredura e componha a partir dela.",
+      "unnamed": "Composição personalizada",
+      "role": {
+        "red": "Vermelho",
+        "green": "Verde",
+        "blue": "Azul"
+      },
+      "preview": {
+        "title": "Composição",
+        "subtitle": "As três fontes, reduzidas ao tamanho de uma tela, passam pelos seus passos e são unidas numa imagem colorida de 8 bits no servidor.",
+        "badge": "Cor RGB",
+        "working": "Gerando a prévia…",
+        "needChannels": "Escolha um canal para vermelho, verde e azul, ou uma receita, para ver a imagem.",
+        "needSources": "A prévia começa quando a varredura dá um arquivo a cada função. Veja nas fontes o que falta.",
+        "paused": "Um valor ainda não é válido, então a prévia não é atualizada. Corrija os valores marcados.",
+        "invalidRecipe": "O servidor não aceitou a receita. Veja as funções e os passos marcados.",
+        "mismatch": "Estas imagens não podem ser compostas. Veja as funções marcadas.",
+        "alt": "Prévia da composição RGB. {roles}",
+        "caption": "Composição RGB (prévia)",
+        "legend": "Canais das funções",
+        "note": "A prévia é uma imagem reduzida de 8 bits. A composição guardada é feita das originais em tamanho completo e é uma imagem colorida para ver, não uma medição calibrada."
+      },
+      "recipe": {
+        "title": "Receita",
+        "subtitle": "Uma receita diz que canal alimenta cada função e quais passos são aplicados. Escolha um exemplo ou uma receita guardada, ou monte a sua.",
+        "choose": "Receita",
+        "custom": "Personalizada (escolha os canais e os passos abaixo)",
+        "examples": "Exemplos (não são produtos calibrados)",
+        "saved": "Receitas guardadas",
+        "exampleTitle": "Exemplo, não é um produto calibrado",
+        "requires": "Precisa dos canais {channels}.",
+        "savedOn": "Receita guardada {id}, gravada pela última vez em {time}.",
+        "deleteNamed": "Apagar a receita {name}",
+        "delete": "Apagar receita",
+        "channelsHelp": "Uma receita escolhe canais, não arquivos: os arquivos são as originais da varredura desta imagem que têm esses canais.",
+        "name": "Nome",
+        "nameHelp": "Até {max} caracteres. Fica registrado com a composição.",
+        "description": "Descrição",
+        "identifier": "Será guardada com o identificador {id}.",
+        "save": "Guardar receita",
+        "library": "{count} de {max} receitas guardadas.",
+        "created": "A receita {id} foi guardada.",
+        "replaced": "A receita {id} foi substituída.",
+        "deleted": "A receita {name} foi apagada. As composições já guardadas mantêm a própria cópia da receita.",
+        "takenByExample": "Este identificador pertence a um exemplo embutido e não pode ser substituído. Escolha outro nome.",
+        "replaceTitle": "Substituir a receita?",
+        "replaceText": "Já existe uma receita guardada com o identificador {id}. Substituí-la por esta?",
+        "replace": "Substituir",
+        "confirmTitle": "Apagar esta receita?",
+        "confirmText": "A receita {name} será removida da biblioteca. As composições já guardadas mantêm a própria cópia dela.",
+        "reasonName": "Dê um nome à receita para guardá-la.",
+        "reasonId": "O nome precisa de ao menos uma letra ou dígito para formar um identificador.",
+        "reasonExample": "O identificador {id} pertence a um exemplo embutido. Escolha outro nome.",
+        "reasonFull": "A biblioteca já tem o máximo de receitas que pode ter ({max}). Apague uma antes."
+      },
+      "examples": {
+        "ir-plain-7-13-15": {
+          "title": "Infravermelho 7 / 13 / 15, simples",
+          "note": "Exemplo, não é um produto calibrado. Os canais 7 (janela de onda curta), 13 e 15 (janelas de onda longa) como vermelho, verde e azul, cada um esticado em 5 % nas duas pontas, como é feita a combinação simples 7_13_15 do SatDump. Os canais são contagens invertidas, então topos de nuvem frios ficam claros nos três e a cor só aparece onde os canais discordam (nuvens baixas e nevoeiro, cirros finos, solo quente)."
+        },
+        "ir-plain-7-8-9": {
+          "title": "Infravermelho 7 / 8 / 9, simples",
+          "note": "Exemplo, não é um produto calibrado. Os canais 7 (janela de onda curta), 8 e 9 (vapor d'água) como vermelho, verde e azul, com um leve clareamento do resultado, segundo a combinação simples 789 do SatDump. Contagens, não temperaturas: as cores dizem onde os canais diferem, não por quantos kelvin. Os canais infravermelhos são contagens invertidas (255 é o mais frio)."
+        },
+        "visible-infrared-2-13": {
+          "title": "Visível e infravermelho, estilo convecção",
+          "note": "Exemplo, não é um produto calibrado. O canal visível 2 (clareado, gama 1,70) como vermelho e verde e o canal de onda longa 13 como azul, vagamente inspirado na predefinição Day Cloud Convection do SatDump. Usa contagens transmitidas, não refletutância e temperatura, e só faz sentido de dia: o canal visível é escuro à noite. O canal 13 é uma contagem invertida (255 é o mais frio). Não é produto de nenhum serviço meteorológico."
+        }
+      },
+      "roles": {
+        "title": "Fontes",
+        "subtitle": "Uma original da varredura desta imagem para cada função: o mesmo satélite e região, horários de varredura em até {seconds} s, só imagens completas.",
+        "channel": "Canal de {role}",
+        "choose": "Escolha um canal",
+        "option": "Canal {channel} · {time} · {size}",
+        "thisImage": "esta imagem",
+        "unusable": "não pode ser fonte",
+        "notInScan": "Canal {channel} · não recebido nesta varredura",
+        "noSiblings": "Nenhuma outra original desta varredura é conhecida: a imagem não tem satélite ou região, ou nada mais foi recebido com ela.",
+        "refusedBy": "Recusada: {reason}",
+        "infrared": "As contagens brutas de um canal infravermelho são invertidas: o maior valor (255 em 8 bits) é o mais frio. Topos de nuvem frios ficam claros nele."
+      },
+      "status": {
+        "found": "Encontrada",
+        "foundText": "Horário da varredura {time}, {offset} s desta imagem.",
+        "openSource": "Abrir a fonte {role} no visualizador",
+        "missing": "Ausente",
+        "refused": "Recusada",
+        "noReason": "O servidor não deu motivo.",
+        "unset": "Nenhum canal escolhido para esta função ainda.",
+        "looking": "Procurando na varredura o arquivo deste canal…"
+      },
+      "stage": {
+        "roleTitle": "Passos de {role}",
+        "roleSubtitle": "Aplicados só a este canal, antes da união. {used} de {max} passos.",
+        "operation": "Operação de {stage}",
+        "add": "Adicionar passo a {stage}",
+        "reset": "Remover todos os passos",
+        "emptyTitle": "Nenhum passo",
+        "roleEmptyText": "O canal entra na união como está. Só são oferecidas operações que mapeiam cada valor por si só.",
+        "finishTitle": "Passos finais",
+        "finishSubtitle": "Aplicados depois da união, aos três canais de cor por igual. {used} de {max} passos.",
+        "finishName": "os passos finais",
+        "finishEmptyText": "A imagem unida é usada como está. Cortar, girar e espelhar são oferecidos aqui, onde movem os três canais juntos.",
+        "adjust": "Ajustar {role}",
+        "adjustFinish": "Ajustar os passos finais",
+        "stepCount_one": "{count} passo",
+        "stepCount_other": "{count} passos"
+      },
+      "save": {
+        "title": "Guardar a composição",
+        "action": "Guardar composição",
+        "help": "A composição é feita das originais em tamanho completo e guardada como versão derivada colorida ligada às três fontes. As originais não são alteradas.",
+        "reasonChannels": "Escolha um canal para vermelho, verde e azul.",
+        "reasonLooking": "Procurando os arquivos da varredura…",
+        "reasonSources": "Cada função precisa de um arquivo da varredura. Veja nas fontes o que falta.",
+        "createdTitle": "Composição guardada",
+        "createdText": "Uma nova versão derivada colorida foi guardada, ligada às suas três fontes.",
+        "existedTitle": "Já guardada",
+        "existedText": "Esta receita sobre estes arquivos já tinha sido guardada; nada foi gravado de novo.",
+        "grid": "Grade das fontes",
+        "parents": "Fontes"
+      },
+      "reason": {
+        "source_missing": "Nenhuma original completa do canal {channel} foi recebida nesta varredura.",
+        "source_duplicate": "Esta função recebeu mais de um arquivo.",
+        "source_derived": "O arquivo é uma versão aprimorada, não uma original recebida: o aprimoramento seria aplicado duas vezes.",
+        "source_incomplete": "O arquivo foi recebido incompleto, então não pode ser fonte: a parte que falta ficaria preta na imagem.",
+        "channel_missing": "O canal do arquivo não está registrado.",
+        "satellite_unknown": "O satélite do arquivo não é conhecido.",
+        "satellite_different": "O arquivo é de outro satélite que a fonte vermelha.",
+        "region_unknown": "A região do arquivo não é conhecida.",
+        "region_different": "O arquivo é de outra região que a fonte vermelha.",
+        "time_apart": "O horário da varredura difere em mais de {seconds} s de outra fonte, então não é a mesma varredura.",
+        "channel_wrong": "O arquivo não é do canal {channel}, o canal que a receita pede para esta função.",
+        "shape_different": "O arquivo não tem as proporções da maior fonte, então não pode ser levado à mesma grade.",
+        "source_changed": "O arquivo mudou desde que foi escolhido. Escolha as fontes de novo."
+      },
+      "problem": {
+        "shape": "Um membro da receita tem a forma errada.",
+        "missing": "Falta um membro de que a receita precisa.",
+        "unknown_member": "A receita tem um membro que este servidor não conhece.",
+        "schema": "A receita tem uma versão de esquema que este servidor não lê.",
+        "name": "O nome está vazio, é longo demais ou tem caracteres que não podem ser impressos.",
+        "description": "A descrição é longa demais ou tem caracteres que não podem ser impressos.",
+        "channel": "O canal não é válido: use letras, dígitos, _ e -.",
+        "too_many_steps": "A cadeia tem mais passos do que uma cadeia pode ter.",
+        "unknown_operation": "O servidor não conhece esta operação.",
+        "unknown_version": "O servidor não tem esta versão da operação.",
+        "parameter": "Um valor está fora do que o parâmetro aceita.",
+        "invalid_combination": "Estes valores não funcionam juntos.",
+        "empty_result": "Este passo não deixaria imagem alguma.",
+        "colour_operation": "Um passo que gera imagem colorida não pode fazer parte de uma composição: o resultado já é colorido.",
+        "geometry_in_role_chain": "Cortar, girar e espelhar pertencem aos passos finais: num só canal eles o moveriam em relação aos outros.",
+        "operation_not_composable": "Esta operação não pode ser usada numa composição.",
+        "no_calibration": "Este passo precisa dos valores físicos dos pixels, que uma composição não tem.",
+        "unit_mismatch": "A unidade dos valores não serve a este passo.",
+        "invalid_table": "Não foi possível ler a tabela deste passo.",
+        "id": "O identificador precisa de 1 a 48 letras minúsculas, dígitos e hífens isolados.",
+        "too_large": "A receita é maior do que uma receita guardada pode ser.",
+        "step": "Este passo não pode ser aplicado a estas imagens."
       }
     }
   }

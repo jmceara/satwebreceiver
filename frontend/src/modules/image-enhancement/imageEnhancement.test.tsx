@@ -91,6 +91,7 @@ function version(id: string, chain: ChainStep[] | null, changes: Partial<Enhance
     widthPx: 5424,
     heightPx: 5424,
     bitDepth: 10,
+    channels: 1,
     sizeBytes: 12_345_678,
     createdAt: '2026-11-18T10:00:00.000Z',
     fileName: 'goes-19_image-abi_C13_20261114T120500Z_derived-enhanced.png',

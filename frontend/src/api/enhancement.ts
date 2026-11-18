@@ -77,6 +77,8 @@ export interface EnhancementVersion {
   readonly widthPx: number | null;
   readonly heightPx: number | null;
   readonly bitDepth: number | null;
+  /** Channels of the image: 1 grayscale, 3 RGB, 4 RGBA (a version stored before colour versions existed reports 1). */
+  readonly channels: 1 | 3 | 4;
   readonly sizeBytes: number;
   readonly createdAt: string;
   readonly fileName: string;
@@ -86,6 +88,42 @@ export interface EnhancementVersion {
   readonly chain: readonly ChainStep[] | null;
   readonly digest: string | null;
   readonly available: boolean;
+  /**
+   * How it was made (task 104): `chain` (an operation chain on one original) or `composition` (an RGB composition of
+   * three originals, with `parents` and `recipe` instead of a chain). Absent in an answer of a server older than task 104,
+   * which means a chain.
+   */
+  readonly derivation?: 'chain' | 'composition' | undefined;
+  /** A composition: its parents by role, red first. */
+  readonly parents?: readonly VersionParent[] | undefined;
+  /** A composition: the recipe it was made with, as the server holds it (left out when its metadata is damaged). */
+  readonly recipe?: Readonly<Record<string, unknown>> | undefined;
+  /** A composition: the short digest of the canonical recipe. */
+  readonly recipeDigest?: string | undefined;
+}
+
+/** One parent of a composition: the original that fed a role. */
+export interface VersionParent {
+  readonly role: 'red' | 'green' | 'blue';
+  readonly id: string;
+  readonly checksum?: string | undefined;
+  /** The channel the recipe asked for the role. */
+  readonly channel?: string | undefined;
+  /** The parent is still in the index. */
+  readonly available: boolean;
+}
+
+/** Whether a stored version is an RGB composition of several originals. */
+export function isComposition(version: Pick<EnhancementVersion, 'derivation'>): boolean {
+  return version.derivation === 'composition';
+}
+
+/**
+ * Whether a stored version is a colour image. A colour version is a result to look at: no chain can start from it
+ * (the server answers `422 image.enhancement_unavailable`), so the interface does not offer to enhance it.
+ */
+export function isColourVersion(version: Pick<EnhancementVersion, 'channels'>): boolean {
+  return version.channels > 1;
 }
 
 /** `GET /api/v1/products/{id}/enhancements`. */
@@ -163,14 +201,39 @@ function isStep(value: unknown): value is ChainStep {
   );
 }
 
+function isParent(value: unknown): value is VersionParent {
+  return (
+    isObject(value) &&
+    (value['role'] === 'red' || value['role'] === 'green' || value['role'] === 'blue') &&
+    isText(value['id']) &&
+    (value['checksum'] === undefined || isText(value['checksum'])) &&
+    (value['channel'] === undefined || isText(value['channel'])) &&
+    typeof value['available'] === 'boolean'
+  );
+}
+
+/** The members a composition adds to a version; a chain version has none, and a damaged composition has no recipe. */
+function isDerivation(value: Json): boolean {
+  const { derivation } = value;
+  if (derivation !== undefined && derivation !== 'chain' && derivation !== 'composition') return false;
+  if (derivation === 'composition' && !(Array.isArray(value['parents']) && value['parents'].every(isParent))) return false;
+  return (
+    (value['parents'] === undefined || (Array.isArray(value['parents']) && value['parents'].every(isParent))) &&
+    (value['recipe'] === undefined || isObject(value['recipe'])) &&
+    (value['recipeDigest'] === undefined || isText(value['recipeDigest']))
+  );
+}
+
 function isVersion(value: unknown): value is EnhancementVersion {
   return (
     isObject(value) &&
+    isDerivation(value) &&
     isText(value['id']) &&
     isText(value['kind']) &&
     isCountOrNull(value['widthPx']) &&
     isCountOrNull(value['heightPx']) &&
     isCountOrNull(value['bitDepth']) &&
+    (value['channels'] === 1 || value['channels'] === 3 || value['channels'] === 4) &&
     isCount(value['sizeBytes']) &&
     isText(value['createdAt']) &&
     isText(value['fileName']) &&
@@ -245,7 +308,7 @@ export interface PreviewMeta {
   readonly channels: number;
 }
 
-/** Whether any step of `chain` makes a colour image (nothing can follow it, and it cannot be stored as a version yet). */
+/** Whether any step of `chain` makes a colour image (nothing can follow it; the result is stored as a colour version). */
 export function makesColour(operations: readonly OperationInfo[], chain: readonly { readonly id: string }[]): boolean {
   return chain.some((step) => operations.find((operation) => operation.id === step.id)?.channels === 'grayToColor');
 }
@@ -261,22 +324,35 @@ function numberHeader(response: Response, name: string): number {
 
 /**
  * `POST /api/v1/products/{id}/enhancements/preview`: the picture of the chain on the original reduced to `maxSide`: an
- * 8-bit PNG. Never throws for a failed request: the failure comes back in the result, with the `Retry-After` of
+ * 8-bit PNG (gray, RGB or RGBA). Never throws for a failed request: the failure comes back in the result, with the `Retry-After` of
  * a `429 image.enhancement_busy`. A request cancelled through `signal` rejects with its abort error.
  */
-export async function previewEnhancement(
+export function previewEnhancement(
   id: string,
   chain: readonly ChainStep[],
   maxSide: number,
+  signal: AbortSignal,
+  fetcher?: typeof fetch,
+): Promise<PreviewResult> {
+  return postPicture(`${productPath(id)}/enhancements/preview`, { chain, maxSide }, signal, fetcher);
+}
+
+/**
+ * Posts `payload` as JSON to a resource that answers a PNG (the preview of a chain, the preview of a composition) and reads
+ * the picture and its headers. Never throws for a failed request; see {@link previewEnhancement}.
+ */
+export async function postPicture(
+  path: string,
+  payload: unknown,
   signal: AbortSignal,
   fetcher: typeof fetch = (input, init) => window.fetch(input, init),
 ): Promise<PreviewResult> {
   let response: Response;
   try {
-    response = await fetcher(`${productPath(id)}/enhancements/preview`, {
+    response = await fetcher(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'image/png, application/json' },
-      body: JSON.stringify({ chain, maxSide }),
+      body: JSON.stringify(payload),
       cache: 'no-store',
       credentials: 'same-origin',
       signal,

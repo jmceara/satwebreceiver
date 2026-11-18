@@ -13,4 +13,7 @@
   .icon-button { width: var(--touch-target); height: var(--touch-target); }
   .menu-button { width: var(--touch-target); height: var(--touch-target); }
   .section-nav-item { display: inline-flex; align-items: center; }
+  /* The links of the RGB composition (task 104) to the files of a scan. */
+  .composition-open, .composition-parents a, .viewer-parents a { display: inline-flex; align-items: center; min-height: var(--touch-target); }
+  .tab { min-height: var(--touch-target); }
 }

@@ -123,5 +123,18 @@
 .pixel-row dt { font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
 .pixel-row dd { margin: 0; min-width: 0; }
 .pixel-value { font-family: var(--font-mono); font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+/* The colour of a pixel of a colour version (task 251): a swatch over a checkerboard, so transparency shows. */
+.pixel-colour { display: flex; align-items: center; gap: var(--space-2); }
+.pixel-swatch {
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: repeating-conic-gradient(var(--surface-3) 0% 25%, var(--surface-2) 0% 50%) 50% / 8px 8px;
+  overflow: hidden;
+}
+.pixel-swatch-colour { display: block; width: 100%; height: 100%; }
 .pixel-note { margin: 0; font-size: 13px; color: var(--text); }
 .pixel-source { margin: var(--space-3) 0 0; font-size: 12px; color: var(--text-muted); }

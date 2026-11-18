@@ -19,6 +19,7 @@
 
 pub mod catalog;
 mod chain;
+pub mod compose;
 pub mod format;
 mod image;
 mod operation;
@@ -28,6 +29,10 @@ mod registry;
 mod scale;
 
 pub use chain::{Chain, ChainError, MAX_STEPS, Step};
+pub use compose::{
+    ComposeError, Inputs, Mismatch, ROLES, Recipe, RecipeError, Role, SCAN_TOLERANCE_SECONDS,
+    SourceFacts, match_sources,
+};
 pub use image::{Image, ImageError, MAX_PIXELS};
 pub use operation::{BitDepthRule, ChannelRule, Info, Operation, OperationError};
 pub use param::{

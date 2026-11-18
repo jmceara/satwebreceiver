@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiClientError } from '../../api/errors';
 import { isProductCalibration, isProductMetadata, isProductPixel } from '../../api/guards';
-import type { ProductCalibration, ProductDetail, ProductPixel } from '../../api/types';
+import type { ColourPixel, ProductCalibration, ProductDetail, ProductPixel } from '../../api/types';
 import { pixelAtPoint } from '../../components/viewTransform';
 import { accessibilityViolations } from '../../test/axe';
 import { TestProviders } from '../../test/providers';
@@ -40,6 +40,15 @@ function calibration(changes: Partial<ProductCalibration> = {}): ProductCalibrat
 
 const pixel = (x: number, y: number, count: number, received = true): ProductPixel => ({ id: ID, x, y, count, received });
 
+const colourPixel = (x: number, y: number, color: readonly number[], received = true): ColourPixel => ({
+  id: ID,
+  x,
+  y,
+  received,
+  channels: color.length === 4 ? 4 : 3,
+  color,
+});
+
 const settle = () =>
   act(async () => {
     for (let n = 0; n < 12; n += 1) await Promise.resolve();
@@ -53,7 +62,7 @@ const afterSettle = () =>
     for (let n = 0; n < 12; n += 1) await Promise.resolve();
   });
 
-function show(api: PixelApi, calibrationOf: ProductCalibration, language?: 'pt-BR') {
+function show(api: PixelApi, calibrationOf: ProductCalibration | null, language?: 'pt-BR') {
   const pointer = createPointerStore();
   const view = render(
     <TestProviders language={language}>
@@ -309,6 +318,104 @@ describe('the readout', () => {
     });
     await afterSettle();
     expect(await accessibilityViolations(container)).toEqual([]);
+  });
+});
+
+describe('the readout of a colour version', () => {
+  it('shows the colour as a swatch with its #rrggbb text and the samples, and no count and no value', async () => {
+    const h = api((x, y) => Promise.resolve(colourPixel(x, y, [255, 128, 0])));
+    const { pointer } = show(h.api, null);
+    act(() => {
+      pointer.set({ x: 12, y: 34 });
+    });
+    await afterSettle();
+    expect(row('Position')).toHaveTextContent('column 12, line 34');
+    expect(row('Colour')).toHaveTextContent('#ff8000');
+    expect(within(row('Colour')).getByRole('img', { name: 'Colour of the pixel' })).toBeInTheDocument();
+    expect(row('Red, green, blue')).toHaveTextContent('255, 128, 0');
+    expect(screen.queryByText('Count', { selector: 'dt' })).toBeNull();
+    expect(screen.queryByText('Brightness temperature')).toBeNull();
+    expect(screen.queryByText('Opacity')).toBeNull();
+    expect(screen.queryByText(/°C/)).toBeNull();
+    expect(screen.getByText(/A colour is not a measurement: it has no count and no physical value/)).toBeInTheDocument();
+    expect(screen.queryByText(/image data function/)).toBeNull();
+  });
+
+  it('adds the opacity for an image with transparency, and writes the swatch with it', async () => {
+    const h = api((x, y) => Promise.resolve(colourPixel(x, y, [0, 10, 255, 128])));
+    const { pointer, container } = show(h.api, null);
+    act(() => {
+      pointer.set({ x: 1, y: 2 });
+    });
+    await afterSettle();
+    expect(row('Colour')).toHaveTextContent('#000aff');
+    expect(row('Red, green, blue')).toHaveTextContent('0, 10, 255');
+    expect(row('Opacity')).toHaveTextContent('128 of 255 (50%)');
+    const colour = container.querySelector('.pixel-swatch-colour');
+    expect(colour).toHaveStyle({ backgroundColor: 'rgb(0 10 255 / 0.5019607843137255)' });
+  });
+
+  it('says a pixel of a line that was not received is not received, with no colour', async () => {
+    const h = api((x, y) => Promise.resolve(colourPixel(x, y, [0, 0, 0], false)));
+    const { pointer } = show(h.api, null);
+    act(() => {
+      pointer.set({ x: 1, y: 2 });
+    });
+    await afterSettle();
+    expect(row('Colour')).toHaveTextContent('Not received');
+    expect(screen.queryByText('Red, green, blue')).toBeNull();
+  });
+
+  it('is in Brazilian Portuguese', async () => {
+    const h = api((x, y) => Promise.resolve(colourPixel(x, y, [1, 2, 3, 255])));
+    const { pointer } = show(h.api, null, 'pt-BR');
+    act(() => {
+      pointer.set({ x: 1, y: 2 });
+    });
+    await afterSettle();
+    expect(row('Cor')).toHaveTextContent('#010203');
+    expect(row('Vermelho, verde, azul')).toHaveTextContent('1, 2, 3');
+    expect(row('Opacidade')).toHaveTextContent('255 de 255 (100%)');
+    expect(screen.getByText(/Uma cor não é uma medição/)).toBeInTheDocument();
+  });
+
+  it('has no accessibility violation', async () => {
+    const h = api((x, y) => Promise.resolve(colourPixel(x, y, [10, 20, 30, 40])));
+    const { pointer, container } = show(h.api, null);
+    act(() => {
+      pointer.set({ x: 3, y: 4 });
+    });
+    await afterSettle();
+    expect(await accessibilityViolations(container)).toEqual([]);
+  });
+});
+
+describe('the guards of the colour pixel', () => {
+  const grayAnswer = { id: ID, x: 1, y: 2, count: 200, received: true };
+  const rgb = { id: ID, x: 1, y: 2, received: true, channels: 3, color: [1, 2, 3] };
+
+  it('keep the grayscale answer exactly as it was: a count and nothing else', () => {
+    expect(isProductPixel(grayAnswer)).toBe(true);
+    expect(isProductPixel({ ...grayAnswer, count: undefined })).toBe(false);
+    expect(isProductPixel({ id: ID, x: 1, y: 2, received: true })).toBe(false);
+    expect(isProductPixel({ ...grayAnswer, count: 256 })).toBe(false);
+  });
+
+  it('accept RGB and RGBA and no count', () => {
+    expect(isProductPixel(rgb)).toBe(true);
+    expect(isProductPixel({ ...rgb, channels: 4, color: [1, 2, 3, 255] })).toBe(true);
+  });
+
+  it('refuse a colour answer that does not agree with itself or that has a count', () => {
+    expect(isProductPixel({ ...rgb, channels: 4 })).toBe(false);
+    expect(isProductPixel({ ...rgb, channels: 1, color: [1] })).toBe(false);
+    expect(isProductPixel({ ...rgb, color: [1, 2, 256] })).toBe(false);
+    expect(isProductPixel({ ...rgb, color: [1, 2, -1] })).toBe(false);
+    expect(isProductPixel({ ...rgb, color: [1, 2, 1.5] })).toBe(false);
+    expect(isProductPixel({ ...rgb, color: [1, 2, '3'] })).toBe(false);
+    expect(isProductPixel({ ...rgb, color: 'ff8000' })).toBe(false);
+    expect(isProductPixel({ ...rgb, count: 3 })).toBe(false);
+    expect(isProductPixel({ id: ID, x: 1, y: 2, received: true, color: [1, 2, 3] })).toBe(false);
   });
 });
 

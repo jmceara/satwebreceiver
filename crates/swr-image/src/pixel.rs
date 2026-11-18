@@ -9,6 +9,9 @@
 //! is kept (at most [`crate::thumbnails::MAX_ORIGINAL_BYTES`] octets of file, a decoded sample per
 //! pixel), and it is released after [`KEEP`] without a request.
 //!
+//! A colour version (task 251) has no count: a colour is not a measurement, and no calibration is
+//! invented for it. Its pixel is the RGB or RGBA of the file ([`Pixel::colour`]).
+//!
 //! A count is only meaningful for an 8-bit original: the decoder maps other depths to 8 bits for
 //! display, and a mapped value is not the transmitted count. Every ABI image of the broadcast has 8
 //! bits ([LRIT-IMG-09]); any other depth has no pixel readout.
@@ -67,8 +70,13 @@ pub struct Pixel {
     pub x: u32,
     /// Line of the pixel, from 0.
     pub y: u32,
-    /// The count of the pixel (0 to 255).
-    pub count: u8,
+    /// Samples of the pixel in the file: 1 (a count), 3 (RGB) or 4 (RGBA).
+    pub channels: u8,
+    /// The count of the pixel (0 to 255); `None` for a colour image, which has no count.
+    pub count: Option<u8>,
+    /// Red, green, blue and alpha of the pixel (0 to 255; alpha 255 for an RGB image); `None` for a
+    /// grayscale image. Only the first `channels` entries are samples of the file.
+    pub colour: Option<[u8; 4]>,
     /// The line holds received data. `false` for a line of an incomplete image that was never
     /// received: its count is the fill value, not a measurement.
     pub received: bool,
@@ -132,15 +140,25 @@ impl crate::ImageIndex {
                 height: image.height,
             };
         }
-        let at = y as usize * image.width as usize + x as usize;
-        let Some(count) = image.pixels.get(at).copied() else {
+        let channels = usize::from(image.channels);
+        let at = (y as usize * image.width as usize + x as usize) * channels;
+        let Some(samples) = image.pixels.get(at..at + channels) else {
             return PixelLookup::Unavailable("the original is damaged");
+        };
+        let (count, colour) = if image.is_colour() {
+            let mut colour = [255_u8; 4];
+            colour[..channels].copy_from_slice(samples);
+            (None, Some(colour))
+        } else {
+            (Some(samples[0]), None)
         };
         let received = !row_mask_of(&self.shared, product).is_missing(y as usize);
         PixelLookup::Ready(Pixel {
             x,
             y,
+            channels: image.channels,
             count,
+            colour,
             received,
         })
     }

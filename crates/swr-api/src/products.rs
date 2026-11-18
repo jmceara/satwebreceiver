@@ -389,11 +389,44 @@ struct ProductBody {
     /// is listed beside its original); absent for a received product.
     #[serde(skip_serializing_if = "Option::is_none")]
     derived_from: Option<String>,
+    /// For an RGB composition (task 104) in the detail of a product: every parent with its role, red
+    /// first; `derivedFrom` is the primary one (the red source). Absent for any other product.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    derived_from_all: Option<Vec<ParentRef>>,
     size_bytes: u64,
     indexed_at: String,
     /// What was received of a product that is not complete (task 094); absent for the others.
     #[serde(skip_serializing_if = "Option::is_none")]
     completeness: Option<CompletenessBody>,
+}
+
+/// A parent of an RGB composition and the role it plays.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ParentRef {
+    role: &'static str,
+    id: String,
+}
+
+/// The parents of `product` when it is an RGB composition, read from the fields stored with it; `None`
+/// for any other product and when the database does not answer (the detail does not fail for it).
+async fn parents_of(services: &ImageServices, product: &IndexedProduct) -> Option<Vec<ParentRef>> {
+    if product.parent_id.is_none() || product.entry.product_type != swr_image::enhance::KIND {
+        return None;
+    }
+    let fields = swr_storage::metadata::list(&services.database, &product.entry.id)
+        .await
+        .ok()?;
+    let parents = swr_image::enhance::compose::parents_of(&fields);
+    (!parents.is_empty()).then(|| {
+        parents
+            .into_iter()
+            .map(|(role, id)| ParentRef {
+                role: role.id(),
+                id,
+            })
+            .collect()
+    })
 }
 
 /// The counts of an incomplete or in-progress image: the real ones, `null` when unknown.
@@ -459,6 +492,7 @@ impl From<&IndexedProduct> for ProductBody {
             reception: e.reception.clone(),
             relayed_via: relayed_via(e.satellite.as_deref(), product.reception_satellite.as_deref()),
             derived_from: product.parent_id.clone(),
+            derived_from_all: None,
             size_bytes: product.size,
             indexed_at: format_time(e.indexed_at),
             completeness: None,
@@ -988,6 +1022,7 @@ pub(crate) async fn detail(
     let product = find(&context, &id).await?;
     let mut body = ProductBody::from(&product);
     body.completeness = completeness_of(services(&context)?, &product).await;
+    body.derived_from_all = parents_of(services(&context)?, &product).await;
     Ok(json_response(
         StatusCode::OK,
         &DetailBody {
@@ -1292,10 +1327,19 @@ struct PixelBody {
     id: String,
     x: u32,
     y: u32,
-    /// The count of the pixel in the original, as transmitted.
-    count: u8,
+    /// The count of the pixel in the original, as transmitted. Absent for a colour image: a colour
+    /// is not a measurement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    count: Option<u8>,
     /// `false` when the line was not received: the count is the fill value, not a measurement.
     received: bool,
+    /// Samples of the pixel in the file (3 or 4); present for a colour image only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    channels: Option<u8>,
+    /// Red, green, blue (and alpha for 4 channels) of the pixel, each 0 to 255; present for a colour
+    /// image only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    color: Option<Vec<u8>>,
 }
 
 /// A pixel coordinate of the query: decimal digits only, at most 8, so a request cannot ask for
@@ -1307,7 +1351,9 @@ fn pixel_coordinate(value: &str) -> Option<u32> {
 }
 
 /// `GET /api/v1/products/{id}/pixel?x=<column>&y=<line>`: the count of one pixel of the **original**
-/// (task 244), 0 for the first column and line. The renditions the viewer draws are not the
+/// (task 244), 0 for the first column and line. For a colour version (task 251) the answer has no
+/// `count`: it has `channels` (3 or 4) and `color`, the `[r, g, b]` or `[r, g, b, a]` of the pixel;
+/// a colour is not a measurement and has no physical value. The renditions the viewer draws are not the
 /// transmitted counts, so the readout of a physical value asks the server, which decodes the
 /// original once and keeps it for a short while. Both parameters are required and nothing else is
 /// accepted (`400 image.invalid_query`); a pixel outside the image is `400 image.pixel_out_of_range`;
@@ -1369,6 +1415,10 @@ pub(crate) async fn pixel(
                     y: p.y,
                     count: p.count,
                     received: p.received,
+                    channels: p.colour.map(|_| p.channels),
+                    color: p
+                        .colour
+                        .map(|colour| colour[..usize::from(p.channels)].to_vec()),
                 },
             ));
         }
@@ -1736,7 +1786,8 @@ pub(crate) async fn preview(
         preview.max_side,
         preview.quality
     );
-    Ok(validated(&headers, &etag, RENDITION_MAX_AGE, "image/jpeg", preview.jpeg))
+    let content_type = preview.content_type();
+    Ok(validated(&headers, &etag, RENDITION_MAX_AGE, content_type, preview.jpeg))
 }
 
 /// The `maxSide` of an image content request: absent, or one of [`DISPLAY_SIDES`]. Nothing else is a
@@ -1843,7 +1894,8 @@ pub(crate) async fn tiles(
     ))
 }
 
-/// `GET /api/v1/products/{id}/tiles/{z}/{x}/{y}`: one JPEG tile. The numbers are integers inside
+/// `GET /api/v1/products/{id}/tiles/{z}/{x}/{y}`: one tile, a JPEG (a PNG for a colour image with an
+/// alpha channel: the manifest says which in `encoding`). The numbers are integers inside
 /// the range of the manifest, else `400 image.invalid_tile`.
 pub(crate) async fn tile(
     State(context): State<ApiContext>,
@@ -1862,7 +1914,8 @@ pub(crate) async fn tile(
         tile.manifest.tile_size,
         tile.manifest.quality
     );
-    Ok(validated(&headers, &etag, RENDITION_MAX_AGE, "image/jpeg", tile.jpeg))
+    let content_type = tile.content_type();
+    Ok(validated(&headers, &etag, RENDITION_MAX_AGE, content_type, tile.jpeg))
 }
 
 // ---- the state of the index and the re-indexing ------------------------------------------------

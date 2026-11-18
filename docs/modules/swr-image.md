@@ -24,7 +24,7 @@ The product index (`product_index`).
 ## Current state
 
 `Available` (task 088): the index, its extraction, indexing on arrival, removal handling, re-indexing and
-the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); the source headers and the history of a product are task 093 ([Metadata and history](#metadata-and-history)); the coverage, the partial renditions and the status flow of incomplete images are task 094 ([Incomplete images](#incomplete-images)); the download of the original and of its derived versions is task 095 ([Export](#export)); the lossless re-encoding of an original that the retention asks for is task 223 ([Lossless compaction](#lossless-compaction)); filters, sorting and grouping are task 092 ([Query contract](#query-contract)); the enhancement of an original into derived versions is task 096 ([Enhancement](#enhancement)); the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
+the product resources of the Web API. Thumbnails and the gallery are task 089 ([Thumbnails](#thumbnails)); the preview and the zoom tiles are task 219 ([Renditions](#renditions)); the image content of the viewer is task 090 ([Image content](#image-content)); the source headers and the history of a product are task 093 ([Metadata and history](#metadata-and-history)); the coverage, the partial renditions and the status flow of incomplete images are task 094 ([Incomplete images](#incomplete-images)); the download of the original and of its derived versions is task 095 ([Export](#export)); the lossless re-encoding of an original that the retention asks for is task 223 ([Lossless compaction](#lossless-compaction)); filters, sorting and grouping are task 092 ([Query contract](#query-contract)); the enhancement of an original into derived versions is task 096 ([Enhancement](#enhancement)), and the storage and rendering of colour versions task 251 ([Colour images](#colour-images)); the rest come with their tasks. The standard state ([ImageIndex::state]): `Running` while a product is being indexed or a
 re-indexing runs, `Available` when idle, `Warning` (`image.indexing_failing`) while the last product failed
 to index, `Error` (`image.database_unavailable`) while the database does not serve, `Stopped` after shutdown.
 
@@ -266,7 +266,7 @@ count under the pointer is read from the **original**: decoded once (the reader 
 two minutes after the last request, then released by the periodic work of the rendition worker; a request for another product replaces it. The
 decoding holds the lock, so simultaneous requests for one image wait for one decoding. Only an 8-bit original has a readout (the decoder maps
 other depths to 8 bits for display, and a mapped value is not the count). A line the coverage says was not received is marked `received: false`:
-its count is the fill value, not a measurement. `PixelLookup`: `Ready`, `NotAnImage`, `OutOfRange { width, height }`, `Unavailable(reason)`. The time to
+its count is the fill value, not a measurement. `PixelLookup`: `Ready`, `NotAnImage`, `OutOfRange { width, height }`, `Unavailable(reason)`. A colour version answers its RGB or RGBA and no count ([Colour images](#colour-images)). The time to
 decode a full disk of 5 424 x 5 424 on a Raspberry Pi was not measured; it is paid once per image looked at.
 
 **Limit: pixels outside the disk.** The count of a pixel of the space around the Earth is read like any other: in the stored full disk of channel 13 of
@@ -359,16 +359,17 @@ reduced and its preview is **exactly** the display of the stored version (tested
 for the screen: 8 bits and reduced; the stored version keeps the transmitted bit depth and size, and the interface says so.
 
 **Stored version** (`ImageIndex::enhance_save(product, chain)`). The chain runs on the **full** original at its transmitted bit depth
-(`swr_image_proc::Chain::apply`); the result is written as a grayscale PNG (`enhance/png.rs`): 8-bit samples up to 8 significant bits, 16-bit
+(`swr_image_proc::Chain::apply`); the result is written as a PNG (`enhance/png.rs`): grayscale with 8-bit samples up to 8 significant bits and 16-bit
 above, an `sBIT` chunk when the significant bits are fewer than the container has (so the renditions, the pixel readout and any viewer scale it
-as the original was), each row filtered with the best of none, sub and up, and a `tEXt` chunk `SWR-Chain` with the chain as JSON (so the file says how it was made
+as the original was), or, for the result of a colour operation (task 251), an 8-bit RGB (colour type 2) or RGBA (colour type 6) PNG; each row is
+filtered with the best of none, sub and up, and a `tEXt` chunk `SWR-Chain` carries the chain as JSON (so the file says how it was made
 without the database). It is stored through `swr_storage::derived::store_blocking` in the `derived/` area under
 `<satellite>/<YYYY>/<MM>/<DD>/enhanced/<original stem>_enh-<digest>.png`, where `digest` is the first 8 hexadecimal characters of the SHA-256 of
 `Chain::canonical()`: **the same chain on the same original is the same version and is stored once** (`created` false the second time). The
 reference has `parent_id` = the original, product type `enhanced` (the `kind` clients see), `plugin` `swr-image-proc` and the satellite, time and
 reception of the original. The **metadata** of the version are stored beside the reference (`product_metadata` keyed by the version, no schema change): `enhance.engine`,
 `enhance.parent`, `enhance.parent_checksum`, `enhance.parent_status`, `enhance.chain_digest`, `enhance.created`, `enhance.width`, `enhance.height`,
-`enhance.bit_depth`, `enhance.step_count` and `enhance.step.<n>` (one field per step, JSON `{"id","version","parameters"}` with every parameter). A new version
+`enhance.bit_depth`, `enhance.channels` (1, 3 or 4; task 251, written for every new version; a version stored before it has none and is grayscale), `enhance.step_count` and `enhance.step.<n>` (one field per step, JSON `{"id","version","parameters"}` with every parameter). A new version
 adds a `derived_created` entry (`version`, `kind`, `digest`, `operations`) to the **history of the original**. An original has at most
 `MAX_DERIVED` (100) derived versions (`TooManyVersions`). A failure after the file was written (the reference, the metadata) leaves the file, and the same request
 finds it again and finishes the job. `describe_enhancement` rebuilds the chain of a version from its metadata; `enhancement_picture(reference, max_side)`
@@ -380,13 +381,16 @@ every count in thousandths of the unit), but only when the bit depth of the func
 unreadable one or another depth the image has no scale and a gradient step is refused with the reason (never coloured from invented values).
 A chain that ends in a colour map or a gradient gives an 8-bit **RGB or RGBA** image: the preview encodes it as a colour PNG
 (`enhance/png.rs` writes colour types 2 and 6; `EnhancedPreview.channels` is 1, 3 or 4) and the API says so in `X-Image-Channels`.
-**A colour result cannot be stored as a version yet**: the renditions, the thumbnails, the tiles, the pixel readout, the gallery and the viewer
-read grayscale images only, so `enhance_save` answers `EnhanceError::ColourNotStorable` before any work is queued (the API answers
-`501 image.colour_version_not_supported`; it is not counted as a failed job). Storing colour versions needs colour renditions, which no
-task has delivered yet (recorded in the execution log of task 103).
+**A colour result is stored like any other** (task 251): `enhance_save` writes the 8-bit RGB or RGBA PNG through `swr_storage::derived` with the same
+name (original name and chain digest), parent, chain metadata, history entry and idempotence as a grayscale version. The record says the channel
+count and the depth: `enhance.channels` (3 or 4) and `enhance.bit_depth` (8), `SavedEnhancement::channels`, `Enhancement::channels` and the
+index row (`bit_depth` 8). The renditions, thumbnails and tiles read the file as described in [Colour images](#colour-images). A colour version is **not a
+valid input of another chain** (an enhancement starts from a grayscale original): saving or previewing a chain on it answers
+`Unavailable("the image is not a grayscale PNG: an enhancement starts from a grayscale image")`.
 
 **Errors** (`EnhanceError`): `NotAnImage`, `Unavailable(reason)`, `Chain(ChainError)`, `Busy`, `TimedOut`, `Stopped`, `TooManyVersions`,
-`NotStored(reason)`, `NoSuchVersion`, `ColourNotStorable`. `EnhanceStatus` (`enhance_status()`): previews made, versions stored, failures, refusals, jobs waiting.
+`NotStored(reason)`, `NoSuchVersion`. (the refusal of a colour chain that task 103 added, with its API error, was removed by task 251.)
+`EnhanceStatus` (`enhance_status()`): previews made, versions stored, failures, refusals, jobs waiting.
 
 **Measured** (2026-11-18, Windows 11 x86_64, Intel Core i7-7700K, release build, the ignored test `measure_the_enhancement_of_a_real_image` with
 `SWR_ENHANCE_SAMPLE` set to the real GOES-19 full disk of channel 2 of 2026-11-14, 5424 x 5424, 8 bits, 14 927 327 octets of PNG; chain
@@ -402,8 +406,8 @@ version** (`index_version`): the satellite, channel, region, product time, recep
 like any image product; the filter *type* `enhanced` selects only the versions. `IndexedProduct::parent_id` (the `parent_id` of its reference, no
 schema change) is `None` for a received product and the identifier of the original for a version, and the API says `derivedFrom`. The file is
 downloaded under a name with the label `derived-enhanced`, never `original` (`export::label_of`). A new row publishes `IndexEvent::Indexed`, so the
-gallery updates like it does for a received image. The version has no record file: it has **no calibration** (no value under the cursor; the counts
-changed) and its coverage follows its status (a version of an incomplete image is `incomplete` with the coverage unknown, never invented). The row is
+gallery updates like it does for a received image. The version has no record file: it has **no calibration** (no physical value under the cursor; the counts
+changed, and the colour of a colour version is not a measurement) and its coverage follows its status (a version of an incomplete image is `incomplete` with the coverage unknown, never invented). The row is
 written when the version is stored and again by the same request when it is found with its row missing (a lost database is repaired by saving the
 chain again); **re-indexing does not walk the `derived/` area** and never removes a version, so a version whose row was lost with the database is not
 listed until its chain is saved again. The retention removes the versions with their original and the index forgets their rows through the same event.
@@ -413,13 +417,93 @@ listed until its chain is saved again. The retention removes the versions with t
 `enhanced` (which no plugin catalog describes: it is listed as undescribed); animations and series of a product are by product type, so versions are
 never mixed into the series of the original.
 
+## RGB composition
+
+Task 104, `src/enhance/compose.rs` (the Image Manager's side of [`swr_image_proc::compose`](swr-image-proc.md#rgb-composition-task-104)) and
+`src/recipe_library.rs`; resources in [swr-api.md](swr-api.md#rgb-composition-task-104); the storage in [swr-storage.md](swr-storage.md#derived-versions).
+Three grayscale **originals of one scan**, one per role (red, green, blue), are merged by a recipe into one 8-bit RGB image, previewed or stored as a
+derived version linked to all its parents. The originals are only read (tested byte for byte, record included).
+
+**Matching.** `facts_of(product)` fills the `SourceFacts` of the engine from the index row: the satellite, region and channel, the scan time (`product_time`),
+`complete` (reception status `complete`) and `derived` (the row has a parent, or its product type is `enhanced`). `match_recipe` decides whether the three belong
+together and has the first word: **60 s** of tolerance on the whole spread of the three scan times (`SCAN_TOLERANCE_SECONDS`, from the documented scan behaviour,
+not measured on real files), the same satellite and region, originals only, complete only, the channel the recipe asks for each role. A refusal is
+`CompositionError::Mismatch(Mismatch { reason, role, against })`, returned by the preview and the save with the role and the stable reason code (`time_apart`,
+`region_different`, `satellite_different`, `source_derived`, `source_incomplete`, `channel_wrong`, ...), never hidden and never composed anyway. A source that
+is not an image is `Enhance(NotAnImage)`. The satellite and region compare ignoring case and surrounding blanks; the channel through `same_channel` (`02` is `2`).
+
+**Preview** (`ImageIndex::compose_preview(&Sources, &Recipe, max_side)`, 64 to 2048). Through the **same** bounded low-priority queue and worker as every
+enhancement (`QUEUE_CAPACITY` 8, `Busy` at once when full, `TimedOut` after 60 s, `Stopped`; the same counters). Each source is decoded **once** and reduced by
+an area average to `max_side` **before** its pre-chain, so every step runs on a small image; scale and calibration play no part (the record is not read); one
+16-bit source is alive at a time (`compose_with`). The reduced sources of the last preview (at most three, `KEEP` 120 s) stay in memory, keyed by product,
+checksum and side, so changing a step of the recipe costs one composition of small images, not three decodings. A source smaller than the largest is enlarged by
+the engine's bilinear alignment, so the preview has the geometry of the stored version scaled (tested: 400 x 300 and 200 x 150 sources, side 100 gives 100 x 75, the
+version 400 x 300); a preview that is not reduced is exactly the display of the stored version (tested). The picture is an 8-bit RGB PNG; `EnhancedPreview.source_width` and
+`source_height` are the grid of the full-size version before the finish chain.
+
+**Stored version** (`compose_save(&Sources, &Recipe) -> SavedComposition`). The sources are matched again, then in the worker each is read, **hashed and
+compared with the checksum that was matched** (`CompositionError::Changed(role)` when the file is not the one that was chosen, nothing is stored), decoded at its
+transmitted depth and composed at full resolution by `compose_with`. The result is an 8-bit RGB PNG (`enhance/png.rs`, `tEXt` chunk `SWR-Recipe` with the **canonical text** of
+the recipe, so a renamed recipe writes the same bytes) stored through `swr_storage::derived` under `<satellite>/<YYYY>/<MM>/<DD>/enhanced/<stem of the red file>_rgb-<digest>.png`.
+`digest` is the first 8 hexadecimal characters of the SHA-256 of the canonical recipe **and the identifier and checksum of each of the three sources**: the same recipe on the same
+files is the same version and is stored once (`created` false the second time; a renamed recipe, which changes no pixel, is the same version; another parameter, another source, another
+scan is another). `SavedComposition { version: SavedEnhancement (bits 8, channels 3, digest), parents, recipe_digest (the recipe alone), grid }`. The version is listed in the product index
+like any version (product type `enhanced`, format `png`, 8 bits, the satellite, region, time, status and reception of the **red** source) with **no channel**: a composition is three
+(the API sends `channel: null`; the filter by channel never lists it under a channel it does not have). The thumbnail, preview and tiles are queued like for any colour version
+([Colour images](#colour-images)).
+
+**Parents** (multi-parent derived version). `stored_files.parent_id` holds one parent, so the **red source is the primary parent**: it is `parent_id` of the reference,
+`IndexedProduct::parent_id` and `derivedFrom`, the limit of 100 versions (`TooManyVersions`) counts there, and the retention, which removes the derived versions of a file
+with the file, removes the composition with its red source. **Every** parent is also recorded in the metadata of the version (`product_metadata`, no schema change; the
+decision is below): `enhance.kind` = `composition`, `enhance.parent` / `enhance.parent_checksum` / `enhance.parent_status` (red, as for any version) and, per role,
+`enhance.parent.<role>`, `enhance.parent_checksum.<role>`, `enhance.channel.<role>`; then `enhance.recipe_digest`, `enhance.tolerance_seconds` (60), `enhance.grid_width`,
+`enhance.grid_height`, `enhance.engine`, the fields every version has (`created`, `width`, `height`, `bit_depth` 8, `channels` 3, `chain_digest` = the digest of the file name) and the
+recipe, written one step per field like a chain: `enhance.recipe.name`, `enhance.recipe.description`, `enhance.recipe.<red|green|blue|finish>.step_count` and
+`enhance.recipe.<...>.step.<n>` (JSON, with every parameter). There is no `step.<n>`: `describe_enhancement` gives no chain and `describe_composition(id)` gives the parents (role, id, checksum,
+channel and whether the parent is still in the index), the recipe rebuilt and checked by `Recipe::from_json` (`None` if a step is damaged: a metadata value is limited to 1 024 characters, so a
+step with a longer custom table is stored but not described again; the canonical text in the file is the authority), the digest, the tolerance and the grid. A version found again keeps its record (it is not
+written twice). The history gets a `derived_created` entry on **every** parent (`version`, `kind` `composition`, `digest`, `roles`, `recipe`; one entry for a file that feeds two roles) and one on the version (`kind`, `parents`: role and id, `digest`, `recipe`).
+*Why metadata and not a table `derived_parents`:* the project's migrations are numbered scripts per backend with released fixtures and version numbers pinned in the tests, and the PostgreSQL and
+MariaDB scripts of tasks 235 and 236 would have to repeat the table; the need (list a version under every source, describe its parents) is met by
+`swr_storage::files::derived_named_in_metadata`, a query that starts from the derived files (the `(area, path)` index), so its cost follows the number of derived files and
+not of products. Consequences, accepted and tested: a source other than the red one lists at most 100 compositions; **removing a source other than the red one leaves the version
+whole** (a file of its own with its record; the parent is reported with `available` false, never a broken reference), removing the red source removes it as a dependant.
+
+**Scan lookup.** `scan_siblings(product) -> Vec<Sibling>`: the image **originals** (no derived version) of the same satellite and region (`index::originals_between_blocking`) whose scan time is
+within `SCAN_TOLERANCE_SECONDS` of the product's, **one per channel**: when several, the usable ones (complete) first, then the closest in time, then the lowest identifier. Ordered by channel (numbers
+in numeric order). Each is `{product, offset_ms (signed, from the product's time), usable, reason (Incomplete), anchor}`; an incomplete original is listed with its reason, not as usable. A
+product with no satellite or region has no siblings. `resolve_recipe(&Recipe, anchor) -> [Resolved { role, channel, resolution }]` finds, for each role, `Found { product, offset_ms }` (the sibling of the recipe's channel),
+`Missing` (no original of the channel in the scan) or `Refused(Mismatch)` (it is incomplete, or **the three together** fail the rules: each file is within 60 s of the anchor but the earliest and the latest can be 120 s
+apart, so `match_recipe` runs on the three and names the role it refuses: the answer is the one the preview would give).
+
+**Recipe library** (`RecipeLibrary`, `src/recipe_library.rs`), like the colour tables of task 103: one file per recipe in `<data directory>/image-recipes/<id>.json`, at most 64
+(`MAX_RECIPES`), a recipe at most 64 KiB of canonical JSON (`MAX_RECIPE_BYTES`), the identifier 1 to 48 lower case letters, digits and single dashes (`is_valid_id`, checked and never repaired
+because it becomes a file name). A recipe is read by `Recipe::from_json` against the operations of the build **before** it is stored, and stored in canonical form (every parameter written out).
+Writes are one at a time and atomic (a temporary file, synced, renamed); an existing recipe, or the identifier of a built-in example, is **never replaced silently**: `save(id, json, replace)` is
+`LibraryError::Exists` unless `replace` is set (and an example never is); the creation time is kept on a replacement. A file that is not a document of version 1 whose identifier is its name and
+whose recipe is valid is not listed and not read. `delete` removes the file only: nothing made with the recipe changes, a version carries its own. The built-in examples are
+`swr_image_proc::compose::examples()`, marked `example`, labelled "Example, not a calibrated product.".
+
+**Errors.** `CompositionError`: `Mismatch(Mismatch)`, `Shape(role)` (a source is not the same area: the engine refuses to stretch it), `Changed(role)`, `Step { field, message }` (a step of a
+chain that the recipe allows but the image cannot take, for example `levels` points that round to the same count at 8 bits: the path in the recipe, `roles.green.chain[0]` or `finish[1]`) and `Enhance(EnhanceError)`
+(busy, timed out, stopped, not an image, unavailable, too many versions, not stored). `LibraryError`: `InvalidId`, `Invalid(RecipeError)`, `TooLarge`, `Exists`, `Full`, `NotFound`, `Unavailable`.
+API codes: `image.invalid_recipe`, `image.composition_mismatch`, `image.recipe_not_found`, `image.recipe_library_full`, `image.recipe_exists`, `image.recipes_unavailable`.
+
+**Memory and time.** The merge holds three 8-bit planes and the 16-bit-cell result, 9 octets per pixel (265 MB for a 5424 x 5424 full disk), after one 16-bit source at a time; the PNG encoder adds
+its row buffers. **Measured** (2026-11-18, Windows 11 x86_64, Intel Core i7-7700K, release build, the ignored test `measure_a_full_disk_composition`: three **synthetic** 5424 x 5424 channels at
+10 bits in 16-bit PNGs, a chain on each role and a finish chain; the working set of the process sampled every 20 ms from outside): the preview at 1 024 takes 0.55 s the first time (three decodings and
+reductions) and 0.05 s with the sources kept; `compose_save` takes **1.12 s** and writes 5424 x 5424 x 3, 821 036 octets; the working set during the save peaked at **263 MiB** (15 MiB before), the computed
+figure. The synthetic images are smooth and their PNGs only 335 KB: the decoding is faster than a real full disk of about 15 MB of PNG each (one real channel is decoded in about 0.3 s, see above), so a real
+composition is expected to take about 1 to 3 s longer; **not measured with real channels**, nor on Linux, a Raspberry Pi 3, 4 or 5 or an SD card.
+
 ## Thumbnails
 
-Task 089. `thumbnail::make(png, size)` decodes a non-interlaced grayscale PNG (1, 2, 4, 8 or 16 bits, with or without alpha) and reduces it with a
-box filter to at most `size` pixels on the longer side, never enlarging; the result is an 8-bit grayscale PNG. It is written from the PNG
+Task 089. `thumbnail::make(png, size)` decodes a non-interlaced grayscale PNG (1, 2, 4, 8 or 16 bits, with or without alpha) or, since task 251, an 8-bit
+RGB or RGBA PNG, and reduces it with a box filter to at most `size` pixels on the longer side, never enlarging; the result is an 8-bit grayscale PNG, or an 8-bit RGB PNG
+for a colour image (RGBA when the image has an alpha channel or lines are missing; see [Colour images](#colour-images)). It is written from the PNG
 specification over the `miniz_oxide` DEFLATE the workspace already uses (task 084): no image library was added. The values are scaled by the
-significant bits (`sBIT`, else the bit depth), so a 10-bit image in a 16-bit PNG fills the range. A colour, palette or interlaced PNG is
-`Unsupported`, a damaged one `Corrupt`, one over 128 MiB decompressed (or 65 536 pixels on a side) `TooLarge`: never a wrong picture. Rows are
+significant bits (`sBIT`, else the bit depth), so a 10-bit image in a 16-bit PNG fills the range. A palette, interlaced or 16-bit colour PNG is
+`Unsupported` (reason text `the PNG is not a non-interlaced grayscale, 8-bit RGB or 8-bit RGBA image`), a damaged one `Corrupt`, one over 128 MiB decompressed (or 65 536 pixels on a side) `TooLarge`: never a wrong picture. Rows are
 unfiltered and reduced one at a time; the memory is the decompressed image plus a few rows (a 5424 x 5424 16-bit image takes about 59 MiB
 for the time it is processed, on the one worker thread).
 
@@ -436,7 +520,7 @@ thumbnails or previews: they are made when first asked for.
 
 Task 219, `src/rendition/`. Besides its thumbnail, every image product has a **preview** sized for a screen and, on
 demand, a **tile pyramid** for deep zoom, so that a phone, a Raspberry Pi or an animation never moves the full original.
-Both are JPEG files in the regenerable cache, made from the original, which is only read; deleting `cache/` loses
+Both are JPEG files (PNG files for a colour image with an alpha channel, see [Colour images](#colour-images)) in the regenerable cache, made from the original, which is only read; deleting `cache/` loses
 nothing. A rendition that does not exist yet is never answered with an invented picture: the lookup says `Pending`
 (queued), `Unavailable` (with a stable reason) or `NotAnImage`.
 
@@ -446,8 +530,8 @@ nothing. A rendition that does not exist yet is never answered with an invented 
 | Tiles | On the first request of the manifest or of any tile; only for an image whose longest side is larger than `images.previewMaxSide` | `tiles/<z>/<x>_<y>.jpg`, then `tiles/manifest.json` |
 
 **Pixel pipeline.** `decode` reads the original with the PNG reader of the thumbnails (non-interlaced grayscale, 1 to 16
-bits; a colour, palette or interlaced PNG and the GIF and JPEG graphics of EMWIN are `Unsupported`, so those products
-have no rendition) and bounds the dimensions before allocating (the bounds of [Thumbnails](#thumbnails)). `display` maps
+bits, and, since task 251, non-interlaced 8-bit RGB and RGBA; a palette, interlaced or 16-bit colour PNG and the GIF and JPEG graphics of EMWIN are
+`Unsupported`, so those products have no rendition) and bounds the dimensions before allocating (the bounds of [Thumbnails](#thumbnails)). `display` maps
 each sample to 8 bits: with `b` significant bits (`sBIT`, else the bit depth) above 8, `value >> (b - 8)`; 8 bits
 unchanged; fewer than 8 spread over the range; a value over the significant bits shows white. There is no contrast
 stretch (enhancement is a later phase). `downscale` is integer arithmetic: a factor-2 box filter (`halve`, the edge of an
@@ -461,7 +545,7 @@ tiles). A level is cut in square tiles of `images.tileSize`; the tiles of the ri
 padded. The build writes the tiles of a level, then halves it into the next (the original is decoded once and two levels
 are in memory at most), each tile through `swr_storage::cache::write`, and the manifest **last**: a manifest on disk means
 the pyramid is complete, and tiles without one are removed by the next build. Manifest (`swr-tiles/1`):
-`{format, width, height, tileSize, levels, encoding: "jpeg", quality, sourceChecksum}`; a pyramid whose manifest names
+`{format, width, height, tileSize, levels, encoding: "jpeg", quality, sourceChecksum}` (`encoding` is `"png"` for the pyramid of a colour image with an alpha channel); a pyramid whose manifest names
 another tile size, quality or original checksum than the current ones is built again. A tile the manifest promises but
 the cache lost removes the manifest and queues the build.
 
@@ -494,6 +578,37 @@ the largest reference image at hand, a GOES-19 full disk of channel 2 received o
 61.7 MiB** (the highest of three runs, the whole sequence, test harness included). Not measured: a 16-bit original of
 that size (its decompressed data is twice as large, so the peak is higher), a Raspberry Pi, an SD card.
 
+## Colour images
+
+Task 251, `src/colour.rs` and the colour branches of `thumbnail`, `rendition` and `pixel`. A chain that ends in a colour operation (a colour map or a gradient, task 103)
+is stored as a derived version ([Enhancement](#enhancement)); this is what lets the thumbnail, the preview, the tiles, the pixel readout, the gallery and the viewer
+read it. Decisions:
+
+- **Reading.** Non-interlaced **8-bit RGB (colour type 2) and RGBA (colour type 6)** PNGs are read by the thumbnail reader (`thumbnail::header`) and by `rendition::decode` with the
+  bounds of grayscale (dimensions before allocating, at most 128 MiB inflated: a 5424 x 5424 RGBA full disk is 118 MB). **Palette, interlaced and 16-bit colour PNGs stay `Unsupported`**,
+  and a colour type with a depth the PNG specification does not allow is `Corrupt`; the `Unsupported` reason text is `the PNG is not a non-interlaced grayscale, 8-bit RGB or 8-bit RGBA image`.
+  Colour is always 8 bits (the per-channel `sBIT` of a colour PNG is ignored). A colour image takes about twice its pixel count in octets while it is decoded (the inflated file and the
+  samples): 235 MB for a 5424 x 5424 RGBA full disk, on the one worker. The enhancement chain keeps reading grayscale only (`decode_samples` refuses colour); `decode_samples_any` reads a
+  colour version for its picture.
+- **`rendition::Image`** gains `channels` (1, 3 or 4) and keeps `pixels` as interleaved samples; the grayscale code paths are the ones of tasks 219 and 094, unchanged, and the files they
+  write are byte for byte the same (the golden tests of thumbnails, previews, tiles and display renditions pass unchanged).
+- **Averaging** (`colour::ColourSum`). Every reduction (the thumbnail, `downscale::{halve, resize}` of the preview and of the levels of the pyramid, `partial`) takes the mean of
+  each channel with the **alpha as the weight** (premultiplied): a transparent pixel adds nothing to the colour of its neighbours, so a colour map with a transparent background has no dark fringe;
+  the alpha of the result is the plain mean of the alphas, and a box of only transparent pixels is transparent black. An opaque image (RGB, or RGBA with alpha 255) averages exactly like
+  three grayscale images, tested channel by channel. Integer arithmetic only.
+- **Formats.** A colour image **without alpha** gives a three-component baseline JPEG (YCbCr, **no chroma subsampling**, so the edges of a colour map stay sharp) for the preview and the
+  tiles; one **with alpha** gives PNG (a JPEG has no alpha): the preview and the tiles are PNG and the manifest says `"encoding": "png"` (`Manifest::alpha`). The cache files keep their `.jpg`
+  names (the cache is regenerable and nothing reads the extension); `Preview::content_type()` and `Tile::content_type()` take the media type from the content, and the API sends it. The display
+  rendition (`make_display`) is the RGB or RGBA PNG; a stored colour PNG is already displayable, so `ContentPlan` sends the version as stored.
+- **Thumbnail.** An RGB thumbnail (colour type 2); RGBA (type 6) when the image has an alpha channel or lines were never received (`make_masked`: a box of only missing lines is transparent, and missing
+  lines are never averaged in). The partial display rendition (`partial`) of a colour image is RGBA.
+- **Pixel readout** (`ImageIndex::pixel`): `Pixel` has `channels` (1, 3, 4), `count` (`Some` only for grayscale) and `colour` (`Some([r, g, b, a])` only for colour; alpha 255 for RGB). A colour is not a
+  measurement: there is no count and no physical value, and no calibration is invented (a version has no record file, so `calibration()` is `None`).
+- **Compaction and retention** (decision of task 251). The lossless compaction is for grayscale originals only. `ImageCompactor` refuses an RGB or RGBA PNG as `Unsupported` (`head.channels != 1`), so a colour
+  file is **left as received**, marked as skipped and not tried again (tested through a retention run, which also checks that the file is byte for byte unchanged and its thumbnail still served); and the
+  selection of the compaction already excludes every derived version (`s.parent_id IS NULL`, and a version carries a `tEXt` chunk, which the compaction would lose), so a colour version is never a
+  candidate. The retention by age, count or size treats a colour version like any file: it is removed with its original and its renditions go with it (the same event as for a grayscale version).
+
 ## Lossless compaction
 
 Task 223, `src/compaction.rs`, [ADR-021](../architecture/decisions/ADR-021-image-storage-tiers-and-reduced-fidelity-archival.md)
@@ -504,7 +619,7 @@ hands it to the retention.
 
 - **Decoding** (`decode_samples`): the grayscale PNG of the products (one channel, 1, 2, 4 or 8 bits, not interlaced) is
   read into its samples through the same chunk, inflate and unfilter code as the renditions
-  ([Renditions](#renditions)). A colour or 16-bit PNG, an interlaced one, one with a chunk besides `IHDR`, `IDAT`, `IEND`
+  ([Renditions](#renditions)). A colour or 16-bit PNG (an RGB or RGBA PNG, as a colour version is, is refused before anything is decoded), an interlaced one, one with a chunk besides `IHDR`, `IDAT`, `IEND`
   and an `sBIT` equal to the depth (it would be lost) and an image over `MAX_PIXELS` (36 Mpx, about 9 octets of memory
   for each) are `Unsupported`: they stay as received. A damaged file is `Corrupt`.
 - **Encoding** (`image-webp` 0.2.4, pure Rust, `forbid(unsafe_code)`, [dependencies.md](../development/dependencies.md)):
@@ -601,9 +716,32 @@ satellites and media left out).
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes
 `image.invalid_filter`, `image.invalid_time`, `image.invalid_sort` (also the grouping), `image.invalid_page`, `image.unknown_parameter`,
 `image.repeated_parameter`, `image.malformed_query`), `image.invalid_identifier`, `image.product_not_found`, `image.not_in_listing`,
-`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, the physical-value codes (`image.pixel_out_of_range`, `image.pixel_unavailable`, and the field code `image.invalid_coordinate`), the export codes (`image.version_not_found`, `image.file_missing`, `image.file_unreadable`, `image.too_many_downloads`, `image.range_not_satisfiable`), the table codes of task 103 (`image.invalid_table`, `image.table_exists`, `image.table_not_found`, `image.too_many_tables`, `image.tables_unavailable`, and `image.colour_version_not_supported` of the save), the enhancement codes (`image.invalid_chain`, with the fields `chain`, `chain[<step>]`, `chain[<step>].id`, `chain[<step>].version` and `chain[<step>].parameters.<name>`; `image.enhancement_busy`, `image.enhancement_unavailable`, `image.enhancement_failed`, `image.too_many_versions`), and the state reasons above (`image.invalid_page` and `image.unknown_parameter` also answer the history page).
+`image.reindex_running`, `image.reindex_not_running`, `image.index_unavailable`, `image.thumbnail_not_ready`, `image.thumbnail_unavailable`, `image.rendition_not_ready`, `image.rendition_unavailable`, `image.not_an_image`, `image.invalid_tile`, `image.invalid_size`, the physical-value codes (`image.pixel_out_of_range`, `image.pixel_unavailable`, and the field code `image.invalid_coordinate`), the export codes (`image.version_not_found`, `image.file_missing`, `image.file_unreadable`, `image.too_many_downloads`, `image.range_not_satisfiable`), the table codes of task 103 (`image.invalid_table`, `image.table_exists`, `image.table_not_found`, `image.too_many_tables`, `image.tables_unavailable`; the refusal of a colour chain on save, added by task 103, was removed by task 251: a colour chain is stored), the enhancement codes (`image.invalid_chain`, with the fields `chain`, `chain[<step>]`, `chain[<step>].id`, `chain[<step>].version` and `chain[<step>].parameters.<name>`; `image.enhancement_busy`, `image.enhancement_unavailable`, `image.enhancement_failed`, `image.too_many_versions`), the composition codes of task 104 (`image.invalid_recipe`, whose field is the path of the member at fault **inside the recipe** (`roles.green.channel`, `roles.red.chain[1].parameters.gamma`, `finish[0]`, `$` for the recipe itself, `id` for the identifier of a saved recipe) and whose field code is the stable code of the recipe rules, or `step` for a step that cannot be applied to the image; `image.composition_mismatch`, field `sources.<role>` and field code the reason: `source_missing`, `source_duplicate`, `source_derived`, `source_incomplete`, `channel_missing`, `satellite_unknown`, `satellite_different`, `region_unknown`, `region_different`, `time_apart`, `channel_wrong`, and `shape_different` and `source_changed` of the Image Manager; `image.recipe_not_found`, `image.recipe_library_full`, `image.recipe_exists`, `image.recipes_unavailable`), and the state reasons above (`image.invalid_page` and `image.unknown_parameter` also answer the history page).
 
 ## Tests
+
+Task 104: `src/enhance/compose.rs` (the name of the file, the grid, the channel order), `src/recipe_library.rs` (the identifier rule; save, list, read and delete with nothing left behind; a canonical
+stored recipe; replace only when asked and the creation time kept; a built-in example neither taken nor removed; an invalid recipe or identifier refused and nothing written; 64 recipes and the 65th refused, a recipe over the size
+limit refused; a damaged, mismatched or no longer valid file not listed) and `src/tests/compose.rs` through the real store, database, index and worker: three channels of one scan composed, stored and read back
+(the pixels equal to what the engine makes of the decoded files and to the formula worked out by hand, the file name, the tEXt chunk with the canonical recipe, **every parent in the metadata** with its checksum, the version found
+under the red source's derived files and under the others through the metadata, the recipe and the parents rebuilt, the index row with product type `enhanced`, 8 bits and no channel, the thumbnail, the history of every parent
+and of the version, the originals and their records byte for byte); the same recipe on the same sources stored once, a renamed recipe the same version, another parameter, another scan another version; **refusals** for a different
+time (61 s), region, satellite, an incomplete source, a derived source, the wrong channel and a text product, each by the preview and the save with the role and the reason and nothing stored; a stale checksum refused; a source of half the size enlarged
+with the version at the grid of the largest, the preview 100 x 75 for a 400 x 300 version, the whole-size preview equal to the stored pixels; a step that cannot be applied named by its place in the recipe; the siblings of a scan
+(one per channel, the closest, an incomplete one with its reason, other region, satellite and scan left out, ordered by channel, offsets) and a recipe resolved against them (found, missing, refused, and the three files within 60 s of the anchor but 100 s apart refused
+as `time_apart` on the right role); a removed parent reported and the version whole; the record read back and a damaged recipe not believed; the composition jobs waiting in the same bounded queue (a held worker and eight waiting jobs make a preview and a save `Busy`
+at once and the refusals are counted) and a stopped index; and the ignored measurement of a full disk. `swr-storage`: `derived::tests::the_derived_files_that_name_a_file_in_their_metadata_are_found_from_it`. The contract tests are in
+[swr-api.md](swr-api.md#tests). Verified on Windows x86_64 with synthetic images; not on Linux, not on a Raspberry Pi, not with real channels of one scan of a real reception.
+
+Task 251: `src/colour.rs` (alpha-weighted mean, a transparent pixel does not darken, nothing added is transparent black), `src/thumbnail.rs` (RGB and RGBA decode with every filter, the mean of the boxes
+per channel, alpha weighting, missing lines of a colour image, palette, 16-bit colour and interlaced files `Unsupported`, damaged colour types `Corrupt`, the memory bound for colour), `src/rendition/`
+(`decode` of RGB and RGBA with every filter and the refusal of colour by the chain; `downscale` per channel equal to the grayscale code and premultiplied alpha; `encode` three-component JPEG without subsampling,
+PNG for alpha and the round trip through the decoder; `partial` RGBA; `pyramid` colour tiles with the geometry of the grayscale ones and the manifest `encoding`), `src/tests/colour.rs` through the real store, database and
+workers (a colour map saved: file bytes equal to what the writer makes of the chain, parent, kind, name, metadata with `enhance.channels` 3 and `enhance.bit_depth` 8, history entry, idempotent second save, the
+index row, the thumbnail equal to the boxes computed in the test, the JPEG preview, no tiles for a small image, the picture of the version, the pixel readout of the colour and no count, no calibration, a re-indexing that keeps
+the version; an RGBA gradient with its RGBA thumbnail, PNG preview and PNG tiles; a 2 100 pixel wide colour version with its tiles; a grayscale version byte for byte what the writer makes and one channel; a colour version
+refused as the input of a chain), `tests/compaction.rs` (a colour file refused by the compactor and left byte for byte by a retention run), and the contract tests in `crates/swr-api/tests/image_tables.rs` and `products.rs`
+(see [swr-api.md](swr-api.md#tests)). Verified on Windows x86_64 only, with synthetic images; not on Linux, not on a Raspberry Pi, and not against a stored colour version of a real full disk.
 
 Task 243: `extract::tests::the_satellite_of_the_image_wins_over_the_satellite_of_the_reception` (a record of GOES-18 with a GOES-19
 reference is `goes-18`; no satellite in the record gives the reference's) and
