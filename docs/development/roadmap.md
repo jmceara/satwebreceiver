@@ -152,7 +152,7 @@ Color · L096 Processing history.
 **Additional batches:** L203 Animation export · L205 Reduced-fidelity archival · L221 Physical values
 of image pixels · L222 Geostationary navigation of HRIT images · L223 Map overlays in the native
 projection · L224 Blended and layered composites · L225 Colour legend and caption band · L226
-Automatic enhanced products · L227 Comparison animations and contact sheets (L221–L227 added
+Automatic enhanced products · L227 Comparison animations and contact sheets · L228 Colour derived versions (L221–L228 added
 2026-11-18 by the project owner: coloured products like Goestools).
 **Outcome:** image processing and enhancement tools; coloured and composite products made
 automatically next to the untouched originals.
