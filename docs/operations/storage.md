@@ -122,6 +122,32 @@ counters (`stored`, `storedBytes`, `duplicates`, `renamed`, `notStored`, `reject
 (`storage.write_failing`: the store retries, the pipeline is held and acquisition is never blocked) or when files
 are stored but the database does not take their references (`storage.reference_failing`: the files are safe).
 
+## Reception quality history
+
+The station keeps per-minute aggregates (minimum, mean, maximum, last value, samples, unavailable samples) of the numeric
+reception and pipeline measurements in the database, for `monitoring.qualityHistory.keepDays` days (default 30, 1 to 365),
+for the charts of the Reception Quality module ([how it works](../modules/app.md#quality-history)). It is **operational
+history, not received products**: it has its own retention (a daily deletion of the minutes older than `keepDays`), it is not
+in the backup set, and the rule that nothing received is deleted without an enabled retention policy does not apply to it.
+
+**Expected size.** The row of one measurement and one minute measured **128 bytes** in the SQLite file (the aggregate
+row, its primary key and the index on the minute; 100 series for a day, 144 000 rows, 18.4 MB, on Windows x86_64; not
+measured on a Raspberry Pi). Rows per day = series x 1 440, because a measurement that was unavailable all minute still
+has a row (with its count of unavailable samples and no value). With the default prefixes (`pipeline.`, `reception.`) the
+station of this version publishes 36 numeric measurements (counted from the registered sources), so:
+
+| `keepDays` | Rows | Size at 128 bytes a row |
+|---|---|---|
+| 1 | 51 840 | 6.3 MiB |
+| 30 (default) | 1.56 million | 190 MiB |
+| 90 | 4.67 million | 570 MiB |
+| 365 | 18.9 million | 2.3 GiB |
+
+The figures follow the number of series: a configured prefix that matches more measurements (`cpu.`, `memory.`, `storage.`)
+grows the table in proportion, and the disk-space guard of the products does not watch this table. The recorder writes one
+transaction a minute and never blocks reception: when the store is slow or down the finished minutes wait in a queue of
+ten and the oldest are dropped and counted (`quality_history.dropped_minutes`).
+
 ## Related
 
 [configuration.md](configuration.md) (`storage.*`), [recovery.md](recovery.md),

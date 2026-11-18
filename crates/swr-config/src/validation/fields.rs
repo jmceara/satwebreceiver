@@ -15,7 +15,7 @@ use crate::loader::valid_host;
 use crate::schema::{Database, DatabaseBackend, TlsMode};
 use crate::schema::{
     General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
-    Images, Pipelines, Plugins, Processing, Satellites, Sdr, Settings, Storage, is_identifier,
+    Images, Monitoring, Pipelines, Plugins, Processing, Satellites, Sdr, Settings, Storage, is_identifier,
     split_override_key,
 };
 
@@ -95,6 +95,9 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
         FieldKind::SdrPlaybackFiles => super::sdr::check_playback_files(field, value, report),
         FieldKind::PipelineInstances => super::pipelines::check_instances(field, value, report),
         FieldKind::RetentionPolicies => super::retention::check_policies(field, value, report),
+        FieldKind::QualityHistory => {
+            super::monitoring::check_quality_history(field, value, report);
+        }
     }
 }
 
@@ -376,6 +379,15 @@ fn images_from_document(document: &Map<String, Value>) -> Option<Images> {
     Some(images)
 }
 
+/// The `monitoring` section of a document that passed the field rules.
+fn monitoring_from_document(document: &Map<String, Value>) -> Option<Monitoring> {
+    let mut monitoring = Monitoring::default();
+    if let Some(value) = lookup(document, "monitoring.qualityHistory") {
+        monitoring.quality_history = crate::schema::quality_history_from_value(value)?;
+    }
+    Some(monitoring)
+}
+
 /// The `database` section of a document that passed the field rules.
 fn database_from_document(document: &Map<String, Value>) -> Option<Database> {
     let mut database = Database::default();
@@ -413,6 +425,7 @@ fn database_from_document(document: &Map<String, Value>) -> Option<Database> {
 /// Builds the typed document from a document that passed the field rules. A missing option takes
 /// its default. `None` only when a value the rules accepted cannot be read, which the caller
 /// treats as an error.
+#[allow(clippy::too_many_lines)] // one section after another
 pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Settings> {
     let defaults = Settings::default();
     let text = |key: &str| lookup(document, key).map(Value::as_str);
@@ -510,6 +523,7 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
         processing,
         storage: storage_from_document(document)?,
         images: images_from_document(document)?,
+        monitoring: monitoring_from_document(document)?,
         database: database_from_document(document)?,
         plugins,
         ..defaults

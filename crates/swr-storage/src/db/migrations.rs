@@ -126,6 +126,14 @@ pub const MIGRATIONS: &[Migration] = &[
             include_str!("migrations/sqlite/0008_compaction.sql"),
         )],
     },
+    Migration {
+        number: 9,
+        name: "quality_history",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("migrations/sqlite/0009_quality_history.sql"),
+        )],
+    },
 ];
 
 /// Newest schema version this application knows.
@@ -294,7 +302,7 @@ mod tests {
     #[test]
     fn the_migrations_of_this_version_are_complete_for_every_implemented_backend() {
         assert_eq!(check_sets(MIGRATIONS, IMPLEMENTED), Ok(()));
-        assert_eq!(latest(), 8);
+        assert_eq!(latest(), 9);
     }
 
     /// A registered second backend without its script fails the check.

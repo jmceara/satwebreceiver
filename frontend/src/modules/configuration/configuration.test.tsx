@@ -244,6 +244,13 @@ describe('the field model', () => {
     expect(fromDraft(files, entries)).toEqual({ ok: true, value: entries });
   });
 
+  it('keeps the quality history object as it is: no control replaces it', () => {
+    const history = field('monitoring.qualityHistory', { type: 'qualityHistory' }, { default: {}, restartRequired: false });
+    const stored = { enabled: false, prefixes: ['pipeline.'], keepDays: 7 };
+    expect(editorOf(history)).toBe('retention');
+    expect(fromDraft(history, toDraft(history, stored))).toEqual({ ok: true, value: stored });
+  });
+
   it('edits the pipeline instances as rows of a form, not as JSON', () => {
     const instances = field('pipelines.instances', { type: 'pipelineInstances' }, { default: {}, restartRequired: true });
     const entries = {

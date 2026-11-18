@@ -791,3 +791,32 @@ fn the_rendition_options_come_from_the_file_or_their_defaults() {
         assert!(from_file(text).is_err(), "{text}");
     }
 }
+
+/// Task 226: `monitoring.qualityHistory` comes from the file only, with its defaults.
+#[test]
+fn the_quality_history_options_come_from_the_file_or_their_defaults() {
+    let defaults = from_file(r#"{ "monitoring": {} }"#).unwrap();
+    let history = &defaults.settings.monitoring.quality_history;
+    assert!(history.enabled);
+    assert_eq!(history.prefixes, ["pipeline.", "reception."]);
+    assert_eq!(history.keep_days, 30);
+    assert_eq!(defaults.origin("monitoring.qualityHistory"), Some(Origin::Default));
+    let loaded = from_file(
+        r#"{ "monitoring": { "qualityHistory": { "enabled": false, "prefixes": ["cpu."], "keepDays": 90 } } }"#,
+    )
+    .unwrap();
+    let history = &loaded.settings.monitoring.quality_history;
+    assert!(!history.enabled);
+    assert_eq!(history.prefixes, ["cpu."]);
+    assert_eq!(history.keep_days, 90);
+    assert_eq!(loaded.origin("monitoring.qualityHistory"), Some(Origin::File));
+    // An invalid value in the file is refused at load, naming the key.
+    for bad in [
+        r#"{ "monitoring": { "qualityHistory": { "keepDays": 0 } } }"#,
+        r#"{ "monitoring": { "qualityHistory": { "prefixes": [] } } }"#,
+        r#"{ "monitoring": { "qualityHistory": { "enabled": "yes" } } }"#,
+        r#"{ "monitoring": { "history": {} } }"#,
+    ] {
+        assert!(from_file(bad).is_err(), "{bad}");
+    }
+}

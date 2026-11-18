@@ -358,6 +358,7 @@ export function SectionForm({
       case 'sdrPlaybackFiles':
       case 'pipelineInstances':
       case 'retentionPolicies':
+      case 'qualityHistory':
         // Structured kinds are handled by their editors above; none is ever edited as text.
         return null;
       case 'boolean':

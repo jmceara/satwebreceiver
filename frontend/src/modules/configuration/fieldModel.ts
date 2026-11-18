@@ -119,6 +119,9 @@ export function editorOf(field: ConfigField): Editor {
   if (field.kind.type === 'pipelineInstances') return 'pipelineInstances';
   // Edited by the retention panel through its own commands (task 171); the form keeps it as it is.
   if (field.kind.type === 'retentionPolicies') return 'retention';
+  // The quality history object (task 226) has no editor yet: the form keeps it as it is, and the
+  // configuration file is where it is changed (docs/operations/configuration.md).
+  if (field.kind.type === 'qualityHistory') return 'retention';
   if (!MAP_KINDS.includes(field.kind.type)) return 'scalar';
   const items = field.items ?? null;
   return items === null || items.key === null || items.value.kind === 'entry' ? 'unavailable' : 'map';

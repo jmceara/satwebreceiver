@@ -80,8 +80,9 @@ One ring per measurement with `history: true` (numeric measurements). Capacity: 
 10 minutes divided by the full-rate period of the group, between 30 and 720 points (600 at 1 s, 720 at
 500 ms, 100 for `Slow` at 1 s). The ring is allocated once; memory is independent of uptime. Texts have
 no history (capacity 0). The performance profile has no history-size parameter: the size derives from
-`monitoringIntervalMs`. Long-term persistence of measurements is **not** provided and not required for
-1.0; the history is lost at restart.
+`monitoringIntervalMs`. The ring is not persisted and is lost at restart. Long-term history of the reception and pipeline measurements is a separate
+recorder of the composition root, outside this crate (task 226: per-minute aggregates in the database, [app.md](app.md#quality-history));
+the monitor only offers it `snapshot()` and `next_period()`.
 
 ## General information source
 

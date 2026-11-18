@@ -542,6 +542,48 @@
     },
     {
       "affectsReception": false,
+      "default": {
+        "enabled": true,
+        "keepDays": 30,
+        "prefixes": [
+          "pipeline.",
+          "reception."
+        ]
+      },
+      "descriptionKey": "config.monitoring.qualityHistory",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": null,
+          "kind": "text",
+          "maxLength": 16,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "monitoring.qualityHistory",
+      "kind": {
+        "type": "qualityHistory"
+      },
+      "maxItems": 3,
+      "maxLength": 64,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
       "default": "sqlite",
       "descriptionKey": "config.database.backend",
       "environment": null,

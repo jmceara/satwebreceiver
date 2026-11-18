@@ -52,6 +52,11 @@ pub use schema::{
     Section, Security, Settings, Storage, is_identifier, override_key, split_override_key,
 };
 pub use schema::{
+    DEFAULT_QUALITY_KEEP_DAYS, DEFAULT_QUALITY_PREFIXES, MAX_QUALITY_KEEP_DAYS,
+    MAX_QUALITY_PREFIX_BYTES, MAX_QUALITY_PREFIXES, MIN_QUALITY_KEEP_DAYS, QualityHistory,
+    is_quality_prefix,
+};
+pub use schema::{
     DEFAULT_CONNECT_TIMEOUT_SECONDS, DEFAULT_DATABASE_NAME, DEFAULT_SQLITE_FILE, Database,
     DatabaseBackend, MAX_CONNECT_TIMEOUT_SECONDS, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES,
     MIN_CONNECT_TIMEOUT_SECONDS, TlsMode, is_database_identifier,

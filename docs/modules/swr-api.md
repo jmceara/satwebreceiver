@@ -556,6 +556,24 @@ never invented). `source.playback` is true for an IQ file played back. `statisti
 imagesReceived, sampleLoss, bufferOverruns, quality}` with `quality` `{indicator, samples, min, avg, max}` or `null` (today the indicator is `mer_db`, in dB,
 of the GOES HRIT demodulator). Read-only, computed by the database at each request.
 
+### Reception quality history
+
+Task 226 (`501 api.not_implemented` without the history; `crates/swr-api/src/quality.rs`). The per-minute aggregates of the reception and pipeline measurements
+([swr-storage.md](swr-storage.md#quality-history), written by the recorder of [app.md](app.md#quality-history)), served with **server-side downsampling** so a chart of minutes or of weeks never
+receives more than `maxPoints` points of a series. Times are UTC with the zone (`...Z`); a value a measurement did not have in a minute is `null`, never `0`. Every query parameter has an explicit type
+and limit; an unknown, malformed or repeated one is `400 quality.invalid_query` with one `fields` entry for each problem (field codes `quality.invalid_name`, `too_many_names`, `missing_names`, `invalid_time`,
+`range_too_long`, `invalid_points`, `unknown_parameter`, `malformed_query`). Contract test `crates/swr-api/tests/quality.rs`; the parameter rules also have unit tests in the module. The resources are
+read-only and public while authentication does not exist.
+
+| Request | Answer |
+|---|---|
+| `GET /api/v1/quality/measurements` | `{enabled, keepDays, measurements: [{name, unit, provenance, current, lastStoredAt}]}`, sorted by name. `enabled` and `keepDays` are `monitoring.qualityHistory.enabled` and `keepDays` (the longest range of a series). `unit` and `provenance` (`measured`, `calculated`, `estimate`, `unavailable` **now**) come from the monitor measurement of the same name; a name the monitor no longer publishes is listed with `current: false` and `null` unit and provenance (its history is kept until it ages out). The monitor specification has no description: the interface labels the names itself. No parameter |
+| `GET /api/v1/quality/series?names=a,b&from=&to=&maxPoints=` | `{bucketMinutes, series: [{name, unit, points}]}` with one series for each name asked for, in the order asked; `unit` is `null` when the monitor does not publish the name. A point is `[minuteStart, min, mean, max, last, samples, unavailable]`: the start of the minute or of the bucket (UTC), the smallest, the mean weighted by the samples, the largest and the last value (`null` without a value), the samples folded and the samples that were unavailable. A name with nothing stored in the range has an empty series. `bucketMinutes` is 1 when the range has at most `maxPoints` minutes, otherwise `ceil(minutes / maxPoints)`: the stored minutes are aggregated in SQL in buckets of that many minutes counted from `from` (the last bucket may be shorter) |
+
+Query of the series: `names` is required, 1 to 12 distinct names of lowercase letters, digits, `_` and `.` of at most 64 characters, separated by commas; `from` and `to` are RFC 3339 times in UTC (`2026-11-14T12:00:00Z`),
+the range is rounded outward to whole minutes, `to` defaults to now and `from` to one hour before `to`, and the range may not be longer than `monitoring.qualityHistory.keepDays` days (counted on the times given);
+`maxPoints` is a whole number from 10 to 2000 (default 720), and a series never has more points than that.
+
 ### Product catalog
 
 `GET /api/v1/catalog` (task 218; `501 api.not_implemented` without the satellite manager or the image index). Per satellite of the loaded profiles, what
@@ -910,3 +928,8 @@ several ranges ignored and `HEAD`; no parameter, a path-like identifier or an un
 identifier are refused; a missing file is the safe error with no path and is not recreated; each download adds an `exported` history entry with its version
 and a `HEAD` does not; downloads above the bound are `429` and a finished one frees its place (responses that are not read hold their place, so a slow
 client holds one chunk and one permit, never the file). Not measured: throughput of a large product on a Raspberry Pi; not run on Linux.
+- **Reception quality history** (task 226, `tests/quality.rs` and the unit tests of `src/quality.rs`): the stored names with the unit and provenance of the monitor and
+  `current: false` for a name it no longer publishes; a series with its points, `null` for a minute without a value and an empty series for an unknown name; a 30-day range
+  downsampled to at most 10, 100, 720 and 2000 points with every sample accounted for and `bucketMinutes` equal to `ceil(minutes / maxPoints)`; every limit of the query (names 1 to 12,
+  well-formed and distinct, `maxPoints` 10 to 2000, RFC 3339 times, the range not longer than `keepDays`, no unknown or repeated parameter) refused in the standard error format
+  with its field and accepted at its edge; `501` without the history. Not run: a browser, and a server database.

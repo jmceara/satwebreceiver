@@ -147,6 +147,69 @@ and the store's queue is empty, the store is pointed at the saved folder and the
 runs the old folder stays in force, so one reception never writes to two folders; the new one applies when the
 receptions have all stopped and the next one starts. Products already written are not moved.
 
+## Quality history
+
+Task 226 (owner decision of 2026-11-14, [dashboard.md](../requirements/dashboard.md#reception-quality-history)).
+The monitor keeps only a short in-memory ring per measurement ([swr-monitor.md](swr-monitor.md#history));
+the quality history keeps **per-minute aggregates** of the numeric reception and pipeline measurements for
+`monitoring.qualityHistory.keepDays` days in the database, so the charts of task 227 can cover minutes to weeks.
+It lives in the composition root (`crates/app/src/quality_history.rs`), so `swr-monitor` has no dependency on
+`swr-storage`; the monitor is read only through `Monitor::snapshot()` and `Monitor::next_period()`.
+
+- **Service** `QualityHistoryService` (name `quality-history`), started after the reception recorder in `services()` so it
+  stops with the pipelines and before the database. Two threads of lowered priority (`ThreadRole::LowPriority`):
+  `swr-quality` samples and `swr-quality-wr` writes. It never blocks sampling nor the reception path.
+- **Folding.** Every fast monitoring period (`next_period(IntervalGroup::Fast)`, so it follows the degradation level) the
+  recorder takes a snapshot and folds every measurement whose name starts with one of
+  `monitoring.qualityHistory.prefixes` (default `pipeline.`, `reception.`) into the accumulator of the current UTC minute:
+  minimum, maximum, sum, count and last value. A flag is published by the monitor as the integer 0 or 1 and is a number
+  like any other; a value that is unavailable increments `unavailable` and is not folded; a text is ignored. A sample is
+  folded once: a measurement of the slow group (the same sample at several fast periods) is recognised by its sampling
+  time. Accumulators are allocated when a name first appears and reset, not freed, at each minute boundary. Settings are
+  read at each period, so a saved change applies at once; turning the history off pushes the minute in progress and
+  records nothing until it is turned on.
+- **Queue.** At each UTC minute boundary the finished minute (every name) is pushed into a queue of **10 minutes**. A full
+  queue drops its oldest minute and counts it (`quality_history.dropped_minutes`); the push never waits. At shutdown the
+  minute in progress is pushed too (a restart within the same minute replaces that minute with the later partial one).
+- **Writer.** One thread takes the minutes in order and inserts each in **one transaction**
+  ([swr-storage.md](swr-storage.md#quality-history)). A refused write (store busy or unavailable) puts the minute back in
+  front of the queue and waits 5 s; with the store down the queue stays at its bound and the oldest minutes are dropped
+  and counted (storage yields first, [data-flow.md](../architecture/data-flow.md)). The failure is logged once and then
+  once in a hundred (`Storage` category).
+- **Retention of this table.** Once a day (the first run 2 minutes after the start) the writer deletes the minutes older
+  than `keepDays` (default 30, allowed 1 to 365) in batches of six hours of minutes, so the single database writer is
+  never held for long. This is operational history, **not received products**: the rule of
+  [backup.md](../requirements/backup.md) on received files does not apply.
+- **Backup.** The table is **not in the backup set** (decision of task 226): it can be lost without losing any received
+  product, and the history of a restored station simply starts again. The logical export of the database, which covers every
+  table, includes it; a backup that uses the export carries it as a side effect.
+- **Recorder measurements** (`QualityHistorySource`, Fast group): `quality_history.rows_written` (rows since the start),
+  `quality_history.dropped_minutes` and `quality_history.write_ms` (duration of the last transaction, unavailable until the
+  first write). They are measurements like any other: adding the prefix `quality_history.` to the configuration records
+  them too.
+
+### Coverage of the requirement
+
+The requirement lists the series the Reception Quality screen charts. The table maps each item to the measurement the
+monitor publishes after task 168; **nothing was added to the plugin or to the monitor in this task**. An item that is not
+published is shown as unavailable by task 227. Provenance is the one of the monitor
+([swr-monitor.md](swr-monitor.md#source-contract)); the GOES HRIT measurements are the table of
+[swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline).
+
+| Requirement item | Measurement | Provenance | Notes |
+|---|---|---|---|
+| Lock state | **not published** | | The plugin keeps `CorrectionStatus.locked` (the last frame passed Reed-Solomon) and the pipeline state carries the loss of lock, but no measurement exposes it. The counters `pipeline.frames_synchronized` and `pipeline.sync_losses` (sum of the pipelines that declare them) are the nearest published figures |
+| Carrier frequency offset | `pipeline.carrier_offset_hz` | estimate | Carrier offset followed by the carrier loop |
+| Viterbi corrections | `pipeline.channel_error_rate_percent` | estimate | Published only as the rate: Viterbi corrections per channel symbol of the last reporting interval. The count of corrected channel symbols (`IntervalStatistics.viterbi_symbols_corrected`) is **not published** |
+| Reed-Solomon corrected | `pipeline.rs_octets_corrected` | measured | Cumulative since the stage started; the chart shows its rate of change |
+| Reed-Solomon uncorrectable | **not published** | | The plugin counts `frames_uncorrectable` per interval but no measurement exposes it |
+| Valid frames per second | `pipeline.frames_decoded` | measured | Cumulative count of valid frames (`frames_valid`); the rate is the difference between two points over the time between them, computed by the screen, never stored as a measurement |
+| Packets lost per virtual channel | `pipeline.packets_lost` | measured | Sum over the pipelines that declare it: **not per virtual channel**. The per-channel counters (`StreamCounters`) are not published |
+| SNR (when measured) | **not published** | | No monitor measurement is an SNR. The spectrum-based SNR of a band is served by `GET /api/v1/sdr/devices/{id}/signal-quality` (calculated estimate, task 055) and `pipeline.mer_db` (calculated, MER of the constellation) is not an SNR; `pipeline.signal_level_dbfs` (estimate) is a level |
+| Sample loss | `reception.sample_loss` | measured | Samples lost before any consumer since the start; also `reception.buffer_overruns` and `reception.buffer_underruns` |
+
+The default prefixes (`pipeline.`, `reception.`) cover every published item of the table.
+
 ## Shutdown
 
 On the first signal the shared `ShutdownSignal` (`swr-core`) is triggered and the services are stopped
@@ -218,3 +281,8 @@ failure, lifecycle order, rollback and timeout, module list, dependency directio
 `swr-storage` holds SQL or names a database engine (`swr-config` may name engines: the `database` section).
 `tests/goes_hrit_plugin.rs` (task 168): the reception wiring end to end
 ([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline)).
+`tests/quality_history.rs` (task 226): the folding of synthetic snapshots over three minutes (exact minimum, maximum, mean,
+last value, samples and unavailable samples; a flag as 0 or 1; the prefix filter; a sample folded once), the minute boundary,
+a blocked writer (the oldest minutes dropped and counted, the queue never above its bound), the retry of a refused minute,
+the daily deletion by `keepDays`, five minutes written to a real database and read back, turning the history off and on, and
+the counters as monitor measurements.

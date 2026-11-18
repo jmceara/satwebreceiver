@@ -75,6 +75,9 @@ pub enum FieldKind {
     /// one criterion of `maxAgeDays`, `maxTotalMib`, `maxFiles`); shape and limits in
     /// `docs/operations/retention.md`. Edited by the retention panel through its own commands.
     RetentionPolicies,
+    /// The reception quality history (task 226): an object with the keys `enabled`, `prefixes`
+    /// and `keepDays`; shape and limits in `docs/operations/configuration.md`.
+    QualityHistory,
 }
 
 impl FieldKind {
@@ -96,6 +99,7 @@ impl FieldKind {
                 | Self::SdrPlaybackFiles
                 | Self::PipelineInstances
                 | Self::RetentionPolicies
+                | Self::QualityHistory
         )
     }
 }
@@ -637,6 +641,19 @@ const SPECS: &[Spec] = &[
             "config.images.animationMaxFrames",
         )
     },
+    Spec {
+        // Read by the quality history recorder at each monitoring period (task 226): a change
+        // applies at once. The object is edited as a whole.
+        restart_required: false,
+        max_items: Some(3),
+        max_length: Some(crate::schema::MAX_QUALITY_PREFIX_BYTES),
+        items: Some(map(text(16), ENTRY)),
+        ..Spec::new(
+            "monitoring.qualityHistory",
+            FieldKind::QualityHistory,
+            "config.monitoring.qualityHistory",
+        )
+    },
     // The database options (task 154, ADR-024) are read once, when the store opens at startup: a
     // change applies at the next start and never moves data.
     Spec::new(
@@ -903,6 +920,7 @@ mod tests {
                     || field.key.starts_with("pipelines.")
                     || field.key.starts_with("plugins.")
                     || field.key.starts_with("images.")
+                    || field.key.starts_with("monitoring.")
                     || field.key.starts_with("storage.")
                     || field.key.starts_with("database.")
             );

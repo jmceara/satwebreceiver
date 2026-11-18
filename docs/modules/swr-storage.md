@@ -190,6 +190,24 @@ recorder publishes. The history **cannot be rebuilt from the files** ([ADR-006](
 of every backup: the logical export covers every table, and a test exports it. Who writes it: the recorder of the composition root
 ([Reception history recorder](../architecture/threading.md#reception-history-recorder) and [the user guide](../user-guide/reception-history.md)).
 
+## Quality history
+
+Migration 9, `0009_quality_history.sql` (task 226; PostgreSQL and MariaDB scripts come with tasks 235 and 236 and must pass the same repository tests; the SQLite script is `WITHOUT ROWID`, an engine detail the other scripts replace with their own primary key).
+`src/quality.rs`, table `quality_minute(name, minute, min, max, mean, last, samples, unavailable, PRIMARY KEY (name, minute))`: one row for each measurement name and
+UTC minute (`minute` is whole minutes since the Unix epoch). `samples` is how many values were folded and `unavailable` how many samples had no value; a minute in which every sample was
+unavailable has `samples = 0` and `NULL` min, max, mean and last (**unavailable**, read back as `None`, never as zero). An index on `minute` serves the retention. The small table
+`quality_series(name, last_minute)` lists the names that have rows so the list of names never scans the aggregates; it is written in the same transaction.
+
+Operations: `insert_minutes_blocking` (all rows in **one transaction**, a repeated name and minute replaced, a name of 0 or more than 64 bytes refusing the whole batch, a value that is not finite stored as `NULL`),
+`query_series` (asynchronous reader), `names` and `delete_before_blocking`. `query_series(names, from, to, max_points)` reads `[from, to)` in minutes: when the range has no more minutes than `max_points` the stored
+rows are returned as they are; otherwise they are aggregated **in SQL** in buckets of `ceil(minutes / max_points)` minutes counted from `from` (`GROUP BY (minute - from) / bucket`, so there are never more than
+`max_points` buckets; the integer division truncates, which every backend must do): the smallest minimum, the largest maximum, the mean **weighted by the samples** of each minute that has values, the `last` of the **last minute
+of the bucket** (`NULL` when that minute had no value) and the sums of `samples` and `unavailable`; the last bucket may be shorter. At most 64 names; an empty range or no name is `InvalidRequest`.
+`delete_before_blocking(cutoff)` deletes the minutes before the cutoff in transactions of six hours of minutes each and then forgets the names whose newest minute is older.
+
+This is **operational history, not received products**: it is not in the backup set ([app.md](app.md#quality-history)); the logical export covers every table. Measured size: [storage.md](../operations/storage.md#reception-quality-history).
+Who writes it: the recorder of the composition root ([app.md](app.md#quality-history)); who reads it: [swr-api.md](swr-api.md#reception-quality-history).
+
 ## Product index
 
 `src/index.rs`, table `product_index` (migration 3, `0003_product_index.sql`; PostgreSQL and MariaDB scripts come with tasks 235 and 236 and
@@ -352,7 +370,7 @@ version, and `in_use`, set while a process has the store open). Migration 3 (`pr
 table of file references ([Database reference](#database-reference-and-the-product-stored-event)). Every other table comes with its
 consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001` to `v0004`)
 (written once by the ignored test `write_the_fixture_of_the_current_version`; `v0007` adds the retention history,
-task 171; `v0008` the lossless compaction, task 223).
+task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226).
 
 ### Opening
 
@@ -477,6 +495,11 @@ Error type `StorageError` (`src/error.rs`), convertible into `swr_core::Error`.
 | `storage.retention_failed` | state reason | The last retention run ended with an error (`Error`) |
 
 ## Tests
+
+Task 226, `tests/quality.rs`: minutes stored and read back as they are (a repeated minute replaced, the names listed with their newest minute); a minute without values stays unavailable and a value that is
+not finite is not stored; a batch with a bad name writes nothing; the bucket aggregation against a hand-computed expectation with an uneven last bucket (10 minutes in 4 points: buckets of 3, 3, 3 and 1 minutes); the weighted mean
+ignoring minutes without values and a last minute without a value giving no last value; a 30-day range never above `max_points` points for every limit tested, with every sample accounted for; invalid requests refused; the
+retention deleting only the minutes before the cutoff and the names left with nothing; and the measured size of a day of 100 series.
 
 `cargo test -p swr-storage`: the layout (`src/layout.rs`: directory of a product, UTC dates and timestamps round trip and malformed ones refused, hostile names with their expected result, a long name keeping its extension, a deterministic sweep of 20 000 hostile inputs whose results are always valid names inside the target directory); the guard (`src/guard.rs`: levels against the minimum, a product that would pass the minimum, measurement interval, minimum 0); the reference (`src/files.rs`: identifiers, SHA-256 vectors); `tests/products.rs`: the layout and the record beside the product, read-only originals, an empty `tmp/`; the date directory from the product's time and the reception fallback (flagged in the reference); hostile metadata sanitized and confined (also with a configured directory); idempotent duplicates, numbered names, a collision reported once, no overwrite of ours, foreign or lone record files; originals unchanged by checksum after offers of the same names, other content and hostile names; interruption between each step of the write (temporary, product, record) leaving no file or a complete one and finishing once, with one `product stored` event; orphan cleanup at start; a failing medium retried and reported; a full queue refused without waiting and a stop abandoning what cannot be written; a stop writing what is queued; the byte budget; the guard (warning near the limit, refusal and error below it, the counter and events, space returning, nothing deleted, a product that would pass the minimum, minimum 0 and unmeasurable volumes); a product ending as a file, one reference and an event; a database that does not serve leaving the file stored with a warning.
 

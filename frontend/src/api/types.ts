@@ -181,7 +181,8 @@ export type ConfigFieldKind =
         | 'sdrDevices'
         | 'sdrPlaybackFiles'
         | 'pipelineInstances'
-        | 'retentionPolicies';
+        | 'retentionPolicies'
+        | 'qualityHistory';
     }
   | { type: 'enumeration'; values: string[] };
 

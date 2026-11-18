@@ -1558,3 +1558,69 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
     let report = report_of(&json!({ "images": { "renditions": { "tileSize": 512 } } }));
     assert!(report.at("images.renditions").is_some());
 }
+
+/// Task 226: `monitoring.qualityHistory` has its defaults, limits and types, and a missing key
+/// keeps its default.
+#[test]
+fn the_quality_history_options_have_defaults_limits_and_types() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    assert_eq!(
+        defaults.settings.to_value().unwrap()["monitoring"],
+        json!({ "qualityHistory": {
+            "enabled": true, "prefixes": ["pipeline.", "reception."], "keepDays": 30
+        } })
+    );
+    let valid = validator()
+        .validate(&json!({ "monitoring": { "qualityHistory": {
+            "enabled": false, "prefixes": ["cpu.", "x"], "keepDays": 365
+        } } }))
+        .unwrap();
+    let history = &valid.settings.monitoring.quality_history;
+    assert!(!history.enabled);
+    assert_eq!(history.prefixes, ["cpu.", "x"]);
+    assert_eq!(history.keep_days, 365);
+    let partial = validator()
+        .validate(&json!({ "monitoring": { "qualityHistory": { "keepDays": 1 } } }))
+        .unwrap();
+    let history = &partial.settings.monitoring.quality_history;
+    assert_eq!(history.keep_days, 1);
+    assert!(history.enabled);
+    assert_eq!(history.prefixes, ["pipeline.", "reception."]);
+
+    let sixteen: Vec<String> = (0..16).map(|n| format!("p{n}.")).collect();
+    assert!(
+        validator()
+            .validate(&json!({ "monitoring": { "qualityHistory": { "prefixes": sixteen } } }))
+            .is_ok()
+    );
+    let seventeen: Vec<String> = (0..17).map(|n| format!("p{n}.")).collect();
+    let longest = "x".repeat(64);
+    let too_long = "x".repeat(65);
+    for (value, path, code) in [
+        (json!({ "keepDays": 0 }), "monitoring.qualityHistory.keepDays", "config.out_of_range"),
+        (json!({ "keepDays": 366 }), "monitoring.qualityHistory.keepDays", "config.out_of_range"),
+        (json!({ "keepDays": "30" }), "monitoring.qualityHistory.keepDays", "config.invalid_type"),
+        (json!({ "enabled": "yes" }), "monitoring.qualityHistory.enabled", "config.invalid_type"),
+        (json!({ "prefixes": [] }), "monitoring.qualityHistory.prefixes", "config.required"),
+        (json!({ "prefixes": "pipeline." }), "monitoring.qualityHistory.prefixes", "config.invalid_type"),
+        (json!({ "prefixes": seventeen }), "monitoring.qualityHistory.prefixes", "config.too_many_items"),
+        (json!({ "prefixes": [""] }), "monitoring.qualityHistory.prefixes[0]", "config.invalid_format"),
+        (json!({ "prefixes": [too_long] }), "monitoring.qualityHistory.prefixes[0]", "config.too_long"),
+        (json!({ "prefixes": ["caf\u{e9}"] }), "monitoring.qualityHistory.prefixes[0]", "config.invalid_format"),
+        (json!({ "prefixes": ["a", "a"] }), "monitoring.qualityHistory.prefixes[1]", "config.duplicate_entry"),
+        (json!({ "prefixes": [1] }), "monitoring.qualityHistory.prefixes[0]", "config.invalid_type"),
+        (json!({ "interval": 1 }), "monitoring.qualityHistory.interval", "config.unknown_key"),
+    ] {
+        let report = report_of(&json!({ "monitoring": { "qualityHistory": value } }));
+        assert_eq!(code_at(&report, path), code, "{path}");
+    }
+    assert!(
+        validator()
+            .validate(&json!({ "monitoring": { "qualityHistory": { "prefixes": [longest] } } }))
+            .is_ok()
+    );
+    let report = report_of(&json!({ "monitoring": { "qualityHistory": [] } }));
+    assert_eq!(code_at(&report, "monitoring.qualityHistory"), "config.invalid_type");
+    let report = report_of(&json!({ "monitoring": { "history": {} } }));
+    assert!(report.at("monitoring.history").is_some());
+}

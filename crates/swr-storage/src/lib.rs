@@ -21,6 +21,7 @@ pub mod index;
 pub mod layout;
 pub mod metadata;
 pub mod products;
+pub mod quality;
 pub mod read;
 pub mod receptions;
 pub mod renditions;

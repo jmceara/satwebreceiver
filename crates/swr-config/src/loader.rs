@@ -412,6 +412,14 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     settings.images.animation_max_frames = frames.unwrap_or(defaults.images.animation_max_frames);
     origins.push(("images.animationMaxFrames", origin(frames.is_some())));
 
+    // The `monitoring` section (task 226): only from the file; its shape was checked with the
+    // whole document.
+    let quality = section(input.path, document.as_ref(), "monitoring", &mut notes)?
+        .and_then(|s| s.get("qualityHistory"))
+        .and_then(crate::schema::quality_history_from_value);
+    settings.monitoring.quality_history = quality.clone().unwrap_or_default();
+    origins.push(("monitoring.qualityHistory", origin(quality.is_some())));
+
     settings.database = load_database(
         section(input.path, document.as_ref(), "database", &mut notes)?,
         &mut origins,
@@ -773,6 +781,7 @@ fn reserved_sections(
                 | Section::Plugins
                 | Section::Storage
                 | Section::Database
+                | Section::Monitoring
         )
     }) {
         if document.contains_key(reserved.key()) {

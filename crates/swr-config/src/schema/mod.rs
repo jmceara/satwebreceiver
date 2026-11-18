@@ -8,6 +8,7 @@ mod database;
 mod general;
 mod images;
 mod interface;
+mod monitoring;
 mod network;
 mod pipelines;
 mod plugins;
@@ -43,7 +44,13 @@ pub use images::{
     MAX_TILES_KEEP_DAYS, MIN_ANIMATION_MAX_FRAMES, MIN_JPEG_QUALITY, MIN_PREVIEW_MAX_SIDE,
     MIN_THUMBNAIL_SIZE, MIN_TILES_KEEP_DAYS, TILE_SIZES,
 };
-pub use reserved::{Antenna, Monitoring, Security};
+pub use monitoring::{
+    DEFAULT_QUALITY_KEEP_DAYS, DEFAULT_QUALITY_PREFIXES, MAX_QUALITY_KEEP_DAYS,
+    MAX_QUALITY_PREFIX_BYTES, MAX_QUALITY_PREFIXES, MIN_QUALITY_KEEP_DAYS, Monitoring,
+    QualityHistory, is_quality_prefix,
+};
+pub(crate) use monitoring::quality_history_from_value;
+pub use reserved::{Antenna, Security};
 pub use satellites::{
     MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ, Satellites,
     is_identifier, override_key, split_override_key,
@@ -315,6 +322,8 @@ mod tests {
                 serde_json::json!({ "goesHritStoreLritFiles": true })
             } else if *section == Section::Images {
                 serde_json::to_value(Images::default()).unwrap()
+            } else if *section == Section::Monitoring {
+                serde_json::to_value(Monitoring::default()).unwrap()
             } else if *section == Section::Sdr {
                 serde_json::json!({
                     "scanIntervalSeconds": 3,

@@ -13,6 +13,7 @@
 mod cross_field;
 mod errors;
 mod fields;
+mod monitoring;
 mod pipelines;
 mod registry;
 mod retention;

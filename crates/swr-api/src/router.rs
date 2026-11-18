@@ -25,6 +25,7 @@ use crate::satellites;
 use crate::sdr;
 use crate::export;
 use crate::products;
+use crate::quality;
 use crate::receptions;
 use crate::retention;
 use crate::storage;
@@ -112,6 +113,8 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(retention::RETENTION_RUN_PATH, post(retention::run))
         .route(retention::RETENTION_RUNS_PATH, get(retention::runs))
         .route(catalog::CATALOG_PATH, get(catalog::list))
+        .route(quality::QUALITY_MEASUREMENTS_PATH, get(quality::measurements))
+        .route(quality::QUALITY_SERIES_PATH, get(quality::series))
         .route(receptions::RECEPTIONS_PATH, get(receptions::list))
         .route(receptions::RECEPTIONS_FACETS_PATH, get(receptions::facets))
         .route(receptions::RECEPTION_PATH, get(receptions::detail))

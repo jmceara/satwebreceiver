@@ -150,6 +150,7 @@ struct Inner {
     storage: Option<crate::storage::StorageServices>,
     images: Option<crate::products::ImageServices>,
     receptions: Option<crate::receptions::ReceptionServices>,
+    quality: Option<crate::quality::QualityServices>,
     retention: Option<swr_storage::retention::Retention>,
     catalogs: Arc<swr_image::CatalogSet>,
     constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
@@ -199,6 +200,7 @@ impl ApiContext {
                 storage: None,
                 images: None,
                 receptions: None,
+                quality: None,
                 retention: None,
                 catalogs: Arc::new(swr_image::CatalogSet::new()),
                 constellation: None,
@@ -388,6 +390,17 @@ impl ApiContext {
         self.rebuild(|inner| {
             inner.receptions = Some(crate::receptions::ReceptionServices { database, events });
         })
+    }
+
+    /// The same with the reception quality history (task 226): the quality resources. Without it
+    /// they answer `api.not_implemented`. `database` serves the queries.
+    #[must_use]
+    pub fn with_quality(self, database: swr_storage::db::Database) -> Self {
+        self.rebuild(|inner| inner.quality = Some(crate::quality::QualityServices { database }))
+    }
+
+    pub(crate) fn quality(&self) -> Option<&crate::quality::QualityServices> {
+        self.inner.quality.as_ref()
     }
 
     /// The same with the retention (task 171): the retention resources. Without it they answer

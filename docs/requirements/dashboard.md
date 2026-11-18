@@ -27,6 +27,10 @@ frames, valid frames per second, packets lost per virtual channel, SNR when meas
 (tasks 226, 227). A live constellation of the demodulated symbols is shown when a pipeline offers it
 (task 228). Every value keeps its provenance (measured, calculated, estimate).
 
+Store (task 226): per-minute aggregates kept for `monitoring.qualityHistory.keepDays` days and served by
+`GET /api/v1/quality/*`: [app.md](../modules/app.md#quality-history) (with the table that maps each item above to the
+measurement the station publishes, and the items that are not published), [sizes](../operations/storage.md#reception-quality-history).
+
 ## Progressive delivery
 
 - Phase 2 (L013): initial dashboard with the general information the backend already provides.

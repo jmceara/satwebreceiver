@@ -698,6 +698,32 @@ fn services(
         crate::reception_history::checkpoint_interval(platform.profile()),
         &product_threads,
     );
+    // The reception quality history (task 226): per-minute aggregates of the reception and
+    // pipeline measurements, written outside the reception path on threads of lowered priority.
+    let quality_status = Arc::new(crate::quality_history::Status::default());
+    if let Err(error) = monitor.register(Box::new(
+        crate::quality_history::QualityHistorySource::new(Arc::clone(&quality_status)),
+    )) {
+        swr_logging::system!(warn, "the quality history is not monitored: {error}");
+    }
+    let quality_settings: crate::quality_history::SettingsSource = {
+        let configuration = Arc::clone(configuration);
+        Arc::new(move || {
+            configuration
+                .snapshot()
+                .settings()
+                .monitoring
+                .quality_history
+                .clone()
+        })
+    };
+    let quality_history = crate::quality_history::QualityHistoryService::new(
+        monitor.clone(),
+        Arc::new(crate::quality_history::DatabaseSink::new(database.clone())),
+        quality_settings,
+        quality_status,
+        &product_threads,
+    );
     let recording_service = RecordingService::new(
         recordings.clone(),
         connections.clone(),
@@ -762,6 +788,9 @@ fn services(
     // After the images and before the pipelines in the list, so that it stops after the pipelines
     // (it records how they ended) and before the database.
     services.push(Box::new(reception_recorder));
+    // Next to it: it stops with the pipelines, writes the minute in progress and ends before the
+    // database does.
+    services.push(Box::new(quality_history));
     services.extend([
         Box::new(crate::pipelines::PipelineService::new(pipelines)) as Box<dyn Service>,
         Box::new(ConnectionService::new(connections.clone())),
@@ -787,6 +816,7 @@ fn services(
                 images: image_resources,
                 retention: retention_resource,
                 catalogs,
+                quality: database.clone(),
                 receptions: (database, reception_events),
             },
         ),
@@ -949,6 +979,8 @@ struct ApiResources {
     constellation: Arc<crate::constellation::Constellation>,
     /// The product store (task 087) and the data root the storage status reports.
     storage: Option<(swr_storage::ProductStore, std::path::PathBuf)>,
+    /// The database of the reception quality history (task 226).
+    quality: swr_storage::db::Database,
     /// The database of the reception history and the notices of its recorder (task 170).
     receptions: (
         swr_storage::db::Database,
@@ -1096,7 +1128,9 @@ fn api_server(
         None => context,
     };
     let (reception_database, reception_events) = resources.receptions;
-    let context = context.with_receptions(reception_database, reception_events);
+    let context = context
+        .with_receptions(reception_database, reception_events)
+        .with_quality(resources.quality);
     let context = match resources.images {
         Some((index, database)) => context.with_images(index, database),
         None => context,

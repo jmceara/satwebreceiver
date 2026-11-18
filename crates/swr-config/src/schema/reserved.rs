@@ -18,6 +18,4 @@ reserved_section!(
     Security,
     /// `antenna` section (station and antenna alignment).
     Antenna,
-    /// `monitoring` section (system monitor).
-    Monitoring,
 );

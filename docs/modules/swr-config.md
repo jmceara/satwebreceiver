@@ -441,6 +441,16 @@ read from the file only; `restart_required: false`: the thumbnail worker reads i
 ([swr-image.md](swr-image.md#thumbnails)). Additive; the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`, the
 schema sample of the API.
 
+## Monitoring options (task 226)
+
+`monitoring.qualityHistory` (`QualityHistory`, `src/schema/monitoring.rs`; the section is no longer reserved): an object edited as a whole (`FieldKind::QualityHistory`, a map kind with no
+item metadata the form edits), with the keys `enabled` (`bool`, default `true`), `prefixes` (default `["pipeline.", "reception."]`; 1 to 16 distinct texts of 1 to 64 printable ASCII characters, `is_quality_prefix`) and
+`keepDays` (default 30, 1 to 365). A missing key takes its default; an unknown key, a wrong type, an empty or repeated list and any value out of range are reported at their own path
+(`monitoring.qualityHistory.keepDays`, `.prefixes[2]`, …; `src/validation/monitoring.rs`). Read from the file only; `restart_required: false`: the recorder of the composition root reads it at each monitoring
+period ([app.md](app.md#quality-history)). Additive: the schema version stays 1 and no migration step is needed (a file of version 1 without the key gets the defaults). The generic form of the Configuration page
+keeps the object as it is (like the retention policies): it is changed in the file. Tests: `tests/validation.rs` (defaults, the limits and the type of each key, a partial object), `tests/loader.rs` and the unit tests of
+the module.
+
 ## Plugin options (task 168)
 
 `plugins.goesHritStoreLritFiles` (`bool`, default `true`; the files that are not decoded: images, DCS and other kinds), in `Plugins` (`src/schema/plugins.rs`; the section is

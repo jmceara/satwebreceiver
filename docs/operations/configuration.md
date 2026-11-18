@@ -63,7 +63,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `storage` | Where products are written, the free space they must keep, and the retention policies | `productsDir`, `minFreeMib`, `retentionPolicies`, `retentionIntervalMinutes` |
 | `database` | Database engine of the metadata and histories, and how to reach it ([ADR-024](../architecture/decisions/ADR-024-database-backends.md)) | `backend`, `sqliteFile`, `host`, `port`, `name`, `user`, `tlsMode`, `caFile`, `connectTimeoutSeconds` |
 | `images` | Image products | none yet |
-| `monitoring` | System monitor | none yet |
+| `monitoring` | System monitor and the reception quality history | `qualityHistory` |
 | `plugins` | Plugin settings | `goesHritStoreLritFiles` |
 
 A section without options is an empty object. Its options are added by the task that implements
@@ -109,6 +109,7 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `database.tlsMode` | `verifyFull` | none (only the file, or the Configuration page) | `disable`, `require`, `verifyCa` or `verifyFull` | yes | no |
 | `database.caFile` | empty (the system's certificate authorities) | none (only the file, or the Configuration page) | Path of a PEM file of certificate authorities, at most 4096 bytes, no `..` component | yes | no |
 | `database.connectTimeoutSeconds` | `10` | none (only the file, or the Configuration page) | Integer 1 to 120: time limit of one connection attempt | yes | no |
+| `monitoring.qualityHistory` | `{ "enabled": true, "prefixes": ["pipeline.", "reception."], "keepDays": 30 }` | none (only the file; the Configuration page keeps it as it is) | Object with the keys `enabled` (`true` or `false`), `prefixes` (1 to 16 distinct texts of 1 to 64 printable ASCII characters: a monitor measurement is recorded when its name starts with one of them) and `keepDays` (integer 1 to 365: days the per-minute aggregates are kept). A missing key takes its default. A change applies from the next minute ([quality history](../modules/app.md#quality-history), [sizes](storage.md#reception-quality-history)) | no | no |
 | `plugins.goesHritStoreLritFiles` | `true` | none (only the file, or the Configuration page) | `true` or `false`. GOES HRIT: stores, as received, the original image files (`lrit-image`; the images decoded from them, `image-abi` and `image-nws`, are always stored) and the files that no handler decodes: DCS and other files whose content format is not documented (`unhandled-dcs`, `unhandled-other`, with a record of their header metadata), under `products/<satellite>/<YYYY>/<MM>/<DD>/<type>/`. Off, they are counted and not written. EMWIN products and text messages are always stored. Read when a pipeline instance starts | no | no |
 | `sdr.playbackFiles` | `{}` (none) | none (the file, or the playback files editor of the Configuration page: no JSON typed) | Object `{ "<name>": { "path", "format", "sampleRate", "frequencyHz" } }`, at most 64: see [Raw playback files](#raw-playback-files). Read at startup | yes | no |
 | `sdr.devices` | `{}` (no entry) | none (the file, or the device editor of the Configuration page: no JSON typed) | Object `{ "<device identifier>": { … } }`, one entry per receiver, at most 64: see [SDR device entries](#sdr-device-entries). Written by the device manager as settings are applied; read when a device connects | no | yes |
@@ -332,7 +333,7 @@ Rule for schema changes (stable contract):
 
 | Version | Introduced by | Change |
 |---|---|---|
-| 1 | Tasks 017 and 027 | First schema: `general`, `network`, eleven sections without options |
+| 1 | Tasks 017 and 027 | First schema: `general`, `network`, eleven sections without options (options added since carry defaults and need no version: the last, `monitoring.qualityHistory` of task 226) |
 
 ## Errors
 
