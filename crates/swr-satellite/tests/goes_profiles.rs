@@ -103,7 +103,20 @@ fn scan(dir: &Path, root: &Path, allowed: &[&str], offenders: &mut Vec<String>) 
             if allowed.iter().any(|a| relative.ends_with(a)) {
                 continue;
             }
-            let text = std::fs::read_to_string(&path).unwrap().to_lowercase();
+            // Only production code counts: a unit-test module (and a file that is only tests) may use a
+            // satellite name as sample data, and a comment may name one to explain a rule.
+            if path.file_name().is_some_and(|n| n == "tests.rs") || relative.contains("/tests/") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let production = text.split("#[cfg(test)]").next().unwrap_or_default();
+            let text = production
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .collect::<Vec<_>>()
+                .join("
+")
+                .to_lowercase();
             if [
                 "goes-16", "goes-18", "goes-19", "goes16", "goes18", "goes19",
             ]
