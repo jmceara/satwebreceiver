@@ -88,6 +88,13 @@ time (it can change); the derived and cache areas are under the data root. Its e
 dropped notices and the start and end of a re-indexing; one line per product is not written). The Web API gets the index and the database
 (`with_images`). Without a product store there is no index and the product resources answer `not implemented`.
 
+**Colour images, easy mode (task 252).** `start` also starts the `swr_image::AutoColour` runner over the index
+([swr-image.md](swr-image.md#easy-mode-of-the-colour-images-task-252)), with the settings of `images.colour*` read from the configuration at
+each event (`colour_settings`), so the switches apply to the next image and need no restart. Its counters are the monitor measurements
+`images.colour.waiting`, `.done`, `.skipped`, `.given_up`, `.failed` and `.dropped` (`ColourSource`, registered in `run.rs` when the index
+started) and its events are logged in the `Image` category (`describe_colour`: one line for an image made, a scan given up, a job dropped
+or failed; nothing for an image already stored). It stops before the index it uses.
+
 ### Product output
 
 `crates/app/src/products.rs`. The product sink of an instance (`StoreSink`, one per build, from

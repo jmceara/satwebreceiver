@@ -59,6 +59,11 @@ WEB INTERFACE (REST for queries, WebSocket for real time)
    ([../modules/swr-pipeline.md](../modules/swr-pipeline.md#error-management)).
 9. **One owner per device.** The Device Manager centralizes access; there is no concurrent reading
    of the same SDR.
+10. **Derived products are made on events and never delay reception.** The easy mode of the colour images
+    ([../modules/swr-image.md](../modules/swr-image.md#easy-mode-of-the-colour-images-task-252)) starts from the events of the image
+    index, after the product is stored and indexed, never from the reception path. It runs on a low-priority thread of its own behind a
+    bounded subscription and the bounded enhancement queue; a full queue **drops the job and counts it**, a scan waiting for its second
+    channel is bounded in number and in time, and a producer never blocks. Acquisition, storage and the interface do not depend on it.
 
 ## Controlled degradation
 

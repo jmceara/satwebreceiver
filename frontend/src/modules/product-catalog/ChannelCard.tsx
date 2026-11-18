@@ -121,11 +121,21 @@ export function ChannelCard({ satellite, channel }: { readonly satellite: string
 }
 
 /**
- * The colour (false colour, FC) product: composed from channels 02 and 13, which the receiver does
- * not build yet. Shown as `Not Implemented`, never as a product with images.
+ * The colour (false colour, FC) product: composed from channels 02 and 13. It is `Not Implemented`
+ * until the satellite has an enhanced version in the index (the easy mode of task 252 makes them by
+ * itself, Image Enhancement by hand); then it says how many there are and links to them. It never
+ * claims images that do not exist.
  */
-export function ColourProductCard() {
-  const { t } = useI18n();
+export function ColourProductCard({
+  satellite,
+  enhanced,
+}: {
+  readonly satellite: string;
+  /** The `enhanced` product kind of the satellite, when the index has one. */
+  readonly enhanced?: CatalogKind | undefined;
+}) {
+  const { t, formatNumber } = useI18n();
+  const made = enhanced !== undefined && enhanced.count > 0;
   return (
     <li className="catalog-item">
       <Card>
@@ -137,8 +147,18 @@ export function ColourProductCard() {
               <dt>{t('productCatalog.colourFcSources')}</dt>
               <dd className="value">{t('productCatalog.colourFcChannels')}</dd>
             </div>
+            {made && (
+              <div className="catalog-fact">
+                <dt>{t('productCatalog.colourFcMadeLabel')}</dt>
+                <dd className="value">
+                  <Link className="catalog-link" to={galleryLink(satellite, { type: enhanced.id })}>
+                    {t('productCatalog.colourFcMade', { count: formatNumber(enhanced.count) })}
+                  </Link>
+                </dd>
+              </div>
+            )}
           </dl>
-          <StateBadge state="Not Implemented" />
+          <StateBadge state={made ? 'Available' : 'Not Implemented'} />
         </CardBody>
       </Card>
     </li>

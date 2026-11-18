@@ -43,7 +43,16 @@ pub const MIN_ANIMATION_MAX_FRAMES: u32 = 10;
 /// Most accepted frames.
 pub const MAX_ANIMATION_MAX_FRAMES: u32 = 300;
 
+/// Default minutes the easy mode waits for the second channel of a scan (task 252).
+pub const DEFAULT_COLOUR_WAIT_MINUTES: u32 = 5;
+/// Fewest accepted minutes.
+pub const MIN_COLOUR_WAIT_MINUTES: u32 = 1;
+/// Most accepted minutes.
+pub const MAX_COLOUR_WAIT_MINUTES: u32 = 60;
+
 /// `images` section.
+// The easy mode switches (task 252) are independent options of a flat section.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Images {
@@ -61,6 +70,20 @@ pub struct Images {
     pub tiles_keep_days: u32,
     /// Most frames the series of an image animation returns; the newest ones when more match.
     pub animation_max_frames: u32,
+    /// Easy mode (task 252): produce the false colour image (channels 02 and 13 of one scan) by
+    /// itself as scans arrive. Off by default.
+    pub colour_false_colour: bool,
+    /// Easy mode: produce the enhanced infrared images (channels 07, 08, 09, 13, 14 and 15, each
+    /// through its Goestools gradient). Off by default.
+    pub colour_infrared: bool,
+    /// Easy mode: the full disk (`FD`) is a region the colour images are made for.
+    pub colour_region_fd: bool,
+    /// Easy mode: the first mesoscale region (`M1`).
+    pub colour_region_m1: bool,
+    /// Easy mode: the second mesoscale region (`M2`).
+    pub colour_region_m2: bool,
+    /// Minutes the easy mode waits for the second channel of a scan before giving the scan up.
+    pub colour_wait_minutes: u32,
 }
 
 impl Default for Images {
@@ -72,6 +95,12 @@ impl Default for Images {
             jpeg_quality: DEFAULT_JPEG_QUALITY,
             tiles_keep_days: DEFAULT_TILES_KEEP_DAYS,
             animation_max_frames: DEFAULT_ANIMATION_MAX_FRAMES,
+            colour_false_colour: false,
+            colour_infrared: false,
+            colour_region_fd: true,
+            colour_region_m1: true,
+            colour_region_m2: true,
+            colour_wait_minutes: DEFAULT_COLOUR_WAIT_MINUTES,
         }
     }
 }
@@ -90,8 +119,17 @@ mod tests {
                 "tileSize": 512,
                 "jpegQuality": 85,
                 "tilesKeepDays": 7,
-                "animationMaxFrames": 96
+                "animationMaxFrames": 96,
+                "colourFalseColour": false,
+                "colourInfrared": false,
+                "colourRegionFd": true,
+                "colourRegionM1": true,
+                "colourRegionM2": true,
+                "colourWaitMinutes": 5
             })
+        );
+        assert!(
+            (MIN_COLOUR_WAIT_MINUTES..=MAX_COLOUR_WAIT_MINUTES).contains(&DEFAULT_COLOUR_WAIT_MINUTES)
         );
         assert!(
             (MIN_ANIMATION_MAX_FRAMES..=MAX_ANIMATION_MAX_FRAMES).contains(&DEFAULT_ANIMATION_MAX_FRAMES)

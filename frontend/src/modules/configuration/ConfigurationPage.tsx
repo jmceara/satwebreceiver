@@ -21,6 +21,8 @@ import { StateBadge } from '../../components/StateBadge';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
+import type { MonitorServices } from '../dashboard/useMonitor';
+import { ColourImagesPanel } from './ColourImagesPanel';
 import { RetentionPanel } from './RetentionPanel';
 import { ADVANCED_SECTIONS, RECEPTION_SECTION, readMode, storeMode, type ReceptionMode } from './receptionMode';
 import { SectionForm, type SectionApi } from './SectionForm';
@@ -39,12 +41,15 @@ export function ConfigurationPage({
   api = applicationApi,
   socket = applicationSocket,
   retention,
+  monitor,
   initialSection,
   newReception = false,
 }: {
   readonly api?: ConfigurationApi;
   /** The retention resources of the Storage section (task 171); the application's by default. */
   readonly retention?: RetentionApi | undefined;
+  /** The monitoring the colour images panel reads its counters from; the application's by default. */
+  readonly monitor?: MonitorServices | undefined;
   readonly socket?: Pick<SocketClient, 'subscribe'>;
   /** The section to open first (the Pipeline Manager sends the operator to `pipelines`). */
   readonly initialSection?: string | undefined;
@@ -256,6 +261,7 @@ export function ConfigurationPage({
               />
             )}
             {current === 'storage' && <RetentionPanel api={retention} onChanged={reload} />}
+            {current === 'images' && <ColourImagesPanel settings={document.settings} monitor={monitor} />}
           </CardBody>
         </Card>
       </div>

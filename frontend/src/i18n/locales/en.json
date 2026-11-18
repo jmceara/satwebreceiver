@@ -953,7 +953,13 @@
       "tileSize": "Zoom tile size",
       "jpegQuality": "JPEG quality of previews and tiles",
       "tilesKeepDays": "Days zoom tiles are kept",
-      "animationMaxFrames": "Most frames of an animation"
+      "animationMaxFrames": "Most frames of an animation",
+      "colourFalseColour": "False colour images (easy mode)",
+      "colourInfrared": "Enhanced infrared images (easy mode)",
+      "colourRegionFd": "Colour images of the full disk",
+      "colourRegionM1": "Colour images of mesoscale 1",
+      "colourRegionM2": "Colour images of mesoscale 2",
+      "colourWaitMinutes": "Minutes to wait for the second channel"
     },
     "database": {
       "backend": "Database engine",
@@ -1014,7 +1020,13 @@
       "tileSize": "Side of the square tiles the deep zoom loads, in pixels: 256 or 512. Tiles are made the first time an image is zoomed.",
       "jpegQuality": "JPEG quality of previews and zoom tiles, from 50 to 95. Higher is sharper and uses more disk. The originals are never changed.",
       "tilesKeepDays": "The zoom tiles of an image are deleted when nobody opened them for this many days, and made again on the next zoom. Previews and thumbnails are kept.",
-      "animationMaxFrames": "Most images an image animation loads: the newest ones when the range holds more, from 10 to 300. Each frame is a preview kept in the browser while the animation runs, so a phone does better with fewer."
+      "animationMaxFrames": "Most images an image animation loads: the newest ones when the range holds more, from 10 to 300. Each frame is a preview kept in the browser while the animation runs, so a phone does better with fewer.",
+      "colourFalseColour": "Makes the false colour image (channels 02 and 13 of one scan) by itself when a scan completes, and stores it as an enhanced version beside the originals. Off by default: it uses processor time and disk space.",
+      "colourInfrared": "Makes the enhanced infrared image of channels 07, 08, 09, 13, 14 and 15 by itself, each through its Goestools gradient. Needs the calibration of the channel. Off by default.",
+      "colourRegionFd": "Make colour images of the full disk (FD).",
+      "colourRegionM1": "Make colour images of the first mesoscale region (M1).",
+      "colourRegionM2": "Make colour images of the second mesoscale region (M2).",
+      "colourWaitMinutes": "How long a scan waits for its second channel before it is given up, from 1 to 60 minutes. A scan that is given up is logged with the channel that did not complete."
     },
     "database": {
       "backend": "Where the metadata, histories and indexes are kept. SQLite, a file in the data directory, needs no setup. PostgreSQL and MariaDB servers come in a later version. Takes effect after a restart and never moves data.",
@@ -1719,6 +1731,8 @@
     "colourFcText": "A colour full disk composed from channel 02 (through a contrast curve) and channel 13 (through a colour table). The satellite does not transmit it ready: the receiver composes it. Every image of this version is a single channel or a single quantity in greyscale.",
     "colourFcSources": "Built from",
     "colourFcChannels": "Channels 02 and 13",
+    "colourFcMadeLabel": "Enhanced versions",
+    "colourFcMade": "{count} enhanced versions of this satellite (the easy mode in Configuration, Images, makes the false colour by itself)",
     "channels": "Channels",
     "count": "Images stored",
     "latest": "Latest image (UTC)",
@@ -2016,6 +2030,33 @@
     },
     "indicator": {
       "mer_db": "modulation error ratio"
+    }
+  },
+  "colourImages": {
+    "title": "Colour images (easy mode)",
+    "intro": "When a switch below is on, the station makes the coloured images by itself as scans arrive, with no channel, recipe or gradient to choose. Each image is a derived version listed in the Image Gallery as Enhanced; the originals are never changed. Everything you do by hand in Image Enhancement stays as it is.",
+    "badgeOn": "On",
+    "badgeOff": "Off",
+    "on": "Making {products} for {regions}.",
+    "off": "Easy mode is off: no colour image is made by itself.",
+    "falseColour": "false colour",
+    "infrared": "enhanced infrared",
+    "noRegion": "no region",
+    "falseColourText": "False colour (FC): channels 02 and 13 of one complete scan through the wx-star table, as Goestools makes it. It waits for the second channel and is given up if that channel does not complete in time.",
+    "infraredText": "Enhanced infrared: channels 07, 08, 09, 13, 14 and 15, each through its Goestools gradient. A channel with no calibration cannot be coloured and is counted as failed.",
+    "bordersNotDrawn": "Map borders are not drawn yet. A colour image is a picture to look at, a visual enhancement and not a calibrated measurement.",
+    "format": "Each image is stored as a lossless PNG and the gallery and the viewer show a JPEG preview of it.",
+    "credit": "False colour table and channel 02 curve: Harry Dove-Robinson, wx-star.com, as shipped with Goestools (Pieter Noordhuis, BSD-2-Clause). Gradients: the Goestools configuration as edited by usradioguy.com.",
+    "counters": "Since the application started",
+    "unavailable": "Not available",
+    "manual": "Open Image Enhancement to choose channels and gradients by hand",
+    "counter": {
+      "waiting": "Scans waiting for the second channel",
+      "done": "Colour images made",
+      "skipped": "Already stored (nothing written)",
+      "givenUp": "Scans given up",
+      "failed": "Jobs that failed",
+      "dropped": "Jobs dropped because the queue was full"
     }
   },
   "retention": {

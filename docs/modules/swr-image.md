@@ -511,6 +511,45 @@ carry the **scale of the counts** (task 244), which the `stretch` operation read
 sources (the blue source of a lookup repeats green and is never decoded); the version records the three parents as before, green
 and blue being the same product.
 
+## Easy mode of the colour images (task 252)
+
+`auto_colour` (`swr_image::auto_colour`): the runner that makes the false colour and the enhanced infrared images by itself. It is
+[`AutoColour`](../../crates/swr-image/src/auto_colour.rs), started by the composition root over an `ImageIndex`
+(`AutoColour::start(&index, settings, &threads)`), with one low-priority thread (`swr-image-colour`), a bounded subscription to the index
+events (64) and a `ColourSettingsSource` it calls at each event, so the switches apply to the next image and nothing is cached.
+
+- **Trigger.** An event, not polling: `IndexEvent::Indexed` and `IndexEvent::Updated` (an image that completes is an update of its row;
+  `change_status` publishes it too). A re-indexing publishes neither, so products found on disk are **not** back-filled (out of scope:
+  task 249). Only a **complete original image** counts (no parent, product type not `enhanced`, status `complete`, with a satellite, a
+  region and a channel) of a region that is on. Both switches off return before the index is read.
+- **False colour.** The recipe is the built-in example `false-colour-fc` of task 105. `ImageIndex::resolve_recipe` matches the scan with
+  the rules of task 104 (`scan_siblings`, tolerance `SCAN_TOLERANCE_SECONDS` = 60 s, complete originals only); with both channels
+  found `compose_save` stores it. A channel that is missing, or present but incomplete, puts the scan in a **waiting table** (at most
+  `MAX_WAITING` = 16 scans, one entry per satellite, region and scan within the tolerance, each with its deadline); the arrival or
+  completion of the other channel is another event, which finds the pair and removes the entry. A scan whose deadline passes is **given up**
+  (`ColourEvent::GivenUp` names the channel and the wait; counter `given_up`), and the table is forgotten when the switch is turned off. A
+  scan that cannot be combined for another reason (another satellite, a scan too far apart) is reported as `NotCombined`, never stored.
+  The same sources give the same version name, so a repeated event ends in `AlreadyStored` (counter `skipped`) and writes nothing.
+- **Infrared.** One channel is enough: `INFRARED_GRADIENTS` maps 7 to `goestools-ch07`, 8 and 9 to `goestools-wv` and 13, 14 and 15 to
+  `goestools-ir` (task 103); the chain `gradient` is stored with `enhance_save`. A channel with no image data function fails with the
+  reason of the operation (counter `failed`).
+- **Bounded, never in the way.** The jobs go through the shared enhancement queue of task 096 (8 jobs). A full queue returns
+  `EnhanceError::Busy` at once: the job is **dropped and counted** (`dropped`; also counted: an event the subscription lost, and a scan that finds the waiting table full). Nothing on the reception path calls the runner; it only reads events. It works one image at a time on its own
+  thread, so a slow image delays only the next colour image.
+- **Counters and log.** `AutoColour::status()` (`waiting`, `done`, `skipped`, `given_up`, `failed`, `dropped`, memory only) is published
+  by the composition root as the monitor measurements `images.colour.waiting`, `.done`, `.skipped`, `.given_up`, `.failed` and
+  `.dropped` (`app::images::ColourSource`) and the events are logged in the `Image` category (a made image at info, the others at warn).
+- **File format (decision).** The stored derived version is a lossless **PNG**, not a JPEG: the thumbnail, preview and tile paths decode PNG
+  only (`rendition/decode.rs`), and a JPEG decoder would be a new dependency; the gallery and the viewer serve a JPEG preview at
+  `images.jpegQuality`. No lossy re-encode of an original is ever made. The task's `jpg` output format and JPEG quality are therefore not
+  options (see [swr-config.md](swr-config.md)).
+- **Measured** (Windows x86_64, release build, `measure_the_automatic_false_colour`, synthetic smooth images): channel 13 at 2712 x
+  2712 and channel 02 at 5424 x 5424, 8 bits; from the offer of the second channel to the stored version **1.10 s** (it includes
+  indexing and the decoding of the second channel), a 5424 x 5424 x 3 version; the whole test process peaked at **264 MiB** working set
+  and used 1.7 s of processor time. A real full disk decodes about 0.3 s slower per channel. **Not measured** on a Raspberry Pi,
+  on Linux or with real channels; the switch is never on by default, its hint says it uses processor time and disk space, and no
+  per-profile warning exists until a Raspberry Pi is measured.
+
 ## Thumbnails
 
 Task 089. `thumbnail::make(png, size)` decodes a non-interlaced grayscale PNG (1, 2, 4, 8 or 16 bits, with or without alpha) or, since task 251, an 8-bit

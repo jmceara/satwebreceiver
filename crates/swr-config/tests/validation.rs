@@ -1507,7 +1507,9 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
         defaults.settings.to_value().unwrap()["images"],
         json!({
             "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85,
-            "tilesKeepDays": 7, "animationMaxFrames": 96
+            "tilesKeepDays": 7, "animationMaxFrames": 96,
+            "colourFalseColour": false, "colourInfrared": false, "colourRegionFd": true,
+            "colourRegionM1": true, "colourRegionM2": true, "colourWaitMinutes": 5
         })
     );
     let valid = validator()
@@ -1557,6 +1559,50 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
     // An unknown option of the section is still refused (the old nested form included).
     let report = report_of(&json!({ "images": { "renditions": { "tileSize": 512 } } }));
     assert!(report.at("images.renditions").is_some());
+}
+
+/// Task 252: the easy mode of the colour images is off by default, every region is on, a document
+/// without the keys (an older file) takes the defaults, and a wrong type or a wait outside 1 to 60
+/// minutes is refused at its own path.
+#[test]
+fn the_colour_images_easy_mode_is_off_by_default_and_validated() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    let images = &defaults.settings.images;
+    assert!(!images.colour_false_colour && !images.colour_infrared);
+    assert!(images.colour_region_fd && images.colour_region_m1 && images.colour_region_m2);
+    assert_eq!(images.colour_wait_minutes, 5);
+    // An older file with only the previous options of the section loads with the defaults.
+    let older = validator()
+        .validate(&json!({ "images": { "thumbnailSize": 128, "jpegQuality": 90 } }))
+        .unwrap();
+    assert_eq!(older.settings.images.thumbnail_size, 128);
+    assert!(!older.settings.images.colour_false_colour);
+    assert_eq!(older.settings.images.colour_wait_minutes, 5);
+
+    let on = validator()
+        .validate(&json!({ "images": {
+            "colourFalseColour": true, "colourInfrared": true, "colourRegionFd": true,
+            "colourRegionM1": false, "colourRegionM2": false, "colourWaitMinutes": 60
+        } }))
+        .unwrap();
+    let images = &on.settings.images;
+    assert!(images.colour_false_colour && images.colour_infrared && images.colour_region_fd);
+    assert!(!images.colour_region_m1 && !images.colour_region_m2);
+    assert_eq!(images.colour_wait_minutes, 60);
+    assert!(validator().validate(&json!({ "images": { "colourWaitMinutes": 1 } })).is_ok());
+    for (key, bad) in [
+        ("colourFalseColour", vec![json!("true"), json!(1), json!(null)]),
+        ("colourInfrared", vec![json!("yes"), json!(0)]),
+        ("colourRegionFd", vec![json!("fd")]),
+        ("colourRegionM1", vec![json!(2)]),
+        ("colourRegionM2", vec![json!([true])]),
+        ("colourWaitMinutes", vec![json!(0), json!(61), json!(-1), json!(5.5), json!("5")]),
+    ] {
+        for value in bad {
+            let report = report_of(&json!({ "images": { key: value } }));
+            assert!(report.at(&format!("images.{key}")).is_some(), "{key} = {value}");
+        }
+    }
 }
 
 /// Task 226: `monitoring.qualityHistory` has its defaults, limits and types, and a missing key

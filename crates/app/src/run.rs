@@ -774,6 +774,12 @@ fn services(
     let image_resources = images
         .as_ref()
         .map(|service| (service.index(), database.clone()));
+    // The counters of the easy mode of the colour images (task 252).
+    if let Some(source) = images.as_ref().and_then(crate::images::ImageService::colour_source)
+        && let Err(error) = monitor.register(Box::new(source))
+    {
+        swr_logging::system!(warn, "the colour images are not monitored: {error}");
+    }
     if let Some(service) = images {
         services.push(Box::new(service));
     }

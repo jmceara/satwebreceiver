@@ -411,6 +411,27 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     let frames = image_number("animationMaxFrames");
     settings.images.animation_max_frames = frames.unwrap_or(defaults.images.animation_max_frames);
     origins.push(("images.animationMaxFrames", origin(frames.is_some())));
+    // The easy mode of the colour images (task 252): an older file has none of these keys and
+    // loads with the defaults (everything off).
+    let image_flag = |name: &str| images.and_then(|s| s.get(name)).and_then(Value::as_bool);
+    let flag = image_flag("colourFalseColour");
+    settings.images.colour_false_colour = flag.unwrap_or(defaults.images.colour_false_colour);
+    origins.push(("images.colourFalseColour", origin(flag.is_some())));
+    let flag = image_flag("colourInfrared");
+    settings.images.colour_infrared = flag.unwrap_or(defaults.images.colour_infrared);
+    origins.push(("images.colourInfrared", origin(flag.is_some())));
+    let flag = image_flag("colourRegionFd");
+    settings.images.colour_region_fd = flag.unwrap_or(defaults.images.colour_region_fd);
+    origins.push(("images.colourRegionFd", origin(flag.is_some())));
+    let flag = image_flag("colourRegionM1");
+    settings.images.colour_region_m1 = flag.unwrap_or(defaults.images.colour_region_m1);
+    origins.push(("images.colourRegionM1", origin(flag.is_some())));
+    let flag = image_flag("colourRegionM2");
+    settings.images.colour_region_m2 = flag.unwrap_or(defaults.images.colour_region_m2);
+    origins.push(("images.colourRegionM2", origin(flag.is_some())));
+    let wait = image_number("colourWaitMinutes");
+    settings.images.colour_wait_minutes = wait.unwrap_or(defaults.images.colour_wait_minutes);
+    origins.push(("images.colourWaitMinutes", origin(wait.is_some())));
 
     // The `monitoring` section (task 226): only from the file; its shape was checked with the
     // whole document.

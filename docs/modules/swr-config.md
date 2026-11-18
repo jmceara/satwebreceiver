@@ -435,6 +435,22 @@ series resource reads it at each request. The task named it `Images.animation.ma
 section because the configuration has no nested option. Additive; the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`,
 the schema sample of the API.
 
+**Easy mode of the colour images (task 252).** `images.colourFalseColour` and `images.colourInfrared` (`bool`, default `false`: the false colour
+of channels 02 and 13, and the enhanced infrared images, are made by themselves when a scan completes), `images.colourRegionFd`,
+`images.colourRegionM1` and `images.colourRegionM2` (`bool`, default `true`: the regions `FD`, `M1` and `M2`) and
+`images.colourWaitMinutes` (`u32`, default `DEFAULT_COLOUR_WAIT_MINUTES` = 5, 1 to 60, unit `min`: how long a scan waits for its second
+channel). All are `FieldKind::Boolean` or `Integer`, read from the file only, `restart_required: false`: the runner of `swr-image` reads
+them at each image that arrives (`app::images::colour_settings`), so a change applies to the next one. A file written before the task has
+none of the keys and loads with the defaults, that is, everything off; the schema version stays 1 (additive). The task named an output
+format (`jpg` or `png`) and a JPEG quality: they are **not options**, because the derived versions are stored as lossless PNG (a JPEG cannot
+be read back by the thumbnail, preview and tile paths without a new dependency, see [swr-image.md](swr-image.md#easy-mode-of-the-colour-images-task-252))
+and the preview is served at `images.jpegQuality`. The regions are three switches and not a list because the configuration has no
+string-list option. Mapping to the rules of the later task 249: `colourFalseColour` is the rule *false colour of FD, M1, M2 from channels 2
+and 13* and `colourInfrared` the six rules *channel N through its Goestools gradient*; each region switch removes that region from every
+rule; `colourWaitMinutes` is the wait of a multi-channel rule. Tests: `tests/validation.rs`
+(`the_colour_images_easy_mode_is_off_by_default_and_validated`: defaults, an older file, types and the 1 to 60 range), the schema sample of
+the API.
+
 `images.thumbnailSize` (`u32`, default `DEFAULT_THUMBNAIL_SIZE` = 256, task 089): the length of the longer side of a gallery thumbnail,
 in pixels; `FieldKind::Integer`, 64 to 1024, unit `px`. The `images` section is no longer reserved: `Images` (`src/schema/images.rs`) holds it;
 read from the file only; `restart_required: false`: the thumbnail worker reads it each time it makes a thumbnail

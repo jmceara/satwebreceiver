@@ -15,10 +15,14 @@ panel of the [Image Viewer](image-viewer.md).
   (clouds, water vapor, fires, fog, snow), how many images are stored and the time of the latest in **UTC**.
   *All details* opens the full description: what it shows, what it is used for, the transmissions that carry it,
   and where the description comes from and when it was verified.
-- **Colour products.** The *False colour (FC)* card is shown as **Not Implemented**. False colour is a colour full
-  disk **composed from channel 02** (through a contrast curve) **and channel 13** (through a colour table); the
-  satellite does not transmit it ready. The composition belongs to a later version (tasks 103, 104 and 105); until
-  then every image your station stores is a single channel, or a single derived quantity, in greyscale.
+- **Colour products.** False colour is a colour full disk **composed from channel 02** (through a contrast curve)
+  **and channel 13** (through a colour table); the satellite does not transmit it ready. The *False colour (FC)* card is
+  shown as **Not Implemented** until your station has stored an *Enhanced* version of that satellite, made by hand in
+  Image Enhancement or by the *easy mode* (Configuration, Images, see the
+  [Image Enhancement guide](image-enhancement.md#automatic-colour-images-task-252)); then it shows **Available** and a
+  link to those versions with their number. The number counts every enhanced version of the satellite, not only false
+  colour. Every image your station receives is still a single channel, or a single derived quantity, in greyscale; a
+  colour image is always a derived version.
 - **Level 2+ products.** Derived products such as the cloud top temperature are listed under *ABI imagery*
   (virtual channel 25). They have **no channel** and do not appear in the channel list; the viewer shows
   their channel as a dash and the gallery as unknown.

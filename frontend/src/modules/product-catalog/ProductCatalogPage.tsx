@@ -125,7 +125,10 @@ export function ProductCatalogPage({ api = applicationApi }: { readonly api?: Ca
             <section aria-labelledby={`${selectId}-colour`} className="catalog-section">
               <h2 id={`${selectId}-colour`}>{t('productCatalog.colourProducts')}</h2>
               <ul className="catalog-grid">
-                <ColourProductCard />
+                <ColourProductCard
+                  satellite={satellite.id}
+                  enhanced={satellite.productKinds.find((kind) => kind.id === 'enhanced')}
+                />
               </ul>
             </section>
           )}

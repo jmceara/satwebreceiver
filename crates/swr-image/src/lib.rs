@@ -7,6 +7,7 @@
 //! arrival and removal, the cancellable re-indexing from the files ([`reindex`]) and the service
 //! that runs them ([`ImageIndex`]). The queries are [`swr_storage::index`].
 
+pub mod auto_colour;
 pub mod calibration;
 pub mod catalog;
 mod colour;
@@ -84,6 +85,9 @@ pub const ERROR_CODES: &[&str] = &[
     "image.products_directory_incomplete",
 ];
 
+pub use auto_colour::{
+    AutoColour, ColourEvent, ColourSettings, ColourSettingsSource, ColourStatus,
+};
 pub use calibration::{Calibration, CalibrationError, Direction, Quantity};
 pub use catalog::{Catalog, CatalogSet};
 pub use pixel::{Pixel, PixelLookup};

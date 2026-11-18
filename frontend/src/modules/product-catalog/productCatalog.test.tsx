@@ -152,6 +152,21 @@ describe('the Product Catalog page', () => {
     expect(within(card).queryByText('Images stored')).toBeNull();
   });
 
+  it('shows the false colour product as Available, with a link, once the satellite has enhanced versions (task 252)', async () => {
+    const base = satellite('sat-1', 2);
+    const withEnhanced: CatalogSatellite = {
+      ...base,
+      productKinds: [...base.productKinds, { described: false, id: 'enhanced', count: 3, latest: '2026-11-16T12:40:00.000Z' }],
+    };
+    const h = harness({ satellites: [withEnhanced] });
+    await open(h.api);
+    const card = screen.getByRole('heading', { level: 3, name: 'False colour (FC)' }).closest('li') as HTMLElement;
+    expect(within(card).getByText('Available')).toBeInTheDocument();
+    expect(within(card).queryByText('Not Implemented')).toBeNull();
+    const link = within(card).getByRole('link', { name: /3 enhanced versions of this satellite/ });
+    expect(link.getAttribute('href')).toContain('type=enhanced');
+  });
+
   it('marks a channel the active transmission does not carry', async () => {
     const h = harness({ satellites: [satellite('sat-1', 2)] });
     await open(h.api);

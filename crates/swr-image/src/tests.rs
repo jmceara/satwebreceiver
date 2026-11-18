@@ -23,6 +23,7 @@ use swr_storage::{Area, ProductRemoved, ProductStore, StoreOptions, StoredProduc
 use crate::reindex::ReindexState;
 use crate::{ImageIndex, IndexEvent, ThumbnailLookup};
 
+mod auto_colour;
 mod colour;
 mod compose;
 mod enhance;

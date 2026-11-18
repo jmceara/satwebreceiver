@@ -953,7 +953,13 @@
       "tileSize": "Tamanho do bloco de zoom",
       "jpegQuality": "Qualidade JPEG das prévias e dos blocos",
       "tilesKeepDays": "Dias que os blocos de zoom são mantidos",
-      "animationMaxFrames": "Máximo de quadros de uma animação"
+      "animationMaxFrames": "Máximo de quadros de uma animação",
+      "colourFalseColour": "Imagens em falsa cor (modo fácil)",
+      "colourInfrared": "Imagens de infravermelho realçado (modo fácil)",
+      "colourRegionFd": "Imagens coloridas do disco completo",
+      "colourRegionM1": "Imagens coloridas da mesoescala 1",
+      "colourRegionM2": "Imagens coloridas da mesoescala 2",
+      "colourWaitMinutes": "Minutos de espera pelo segundo canal"
     },
     "database": {
       "backend": "Mecanismo de banco de dados",
@@ -1014,7 +1020,13 @@
       "tileSize": "Lado dos blocos quadrados que o zoom profundo carrega, em pixels: 256 ou 512. Os blocos são feitos na primeira vez que uma imagem é ampliada.",
       "jpegQuality": "Qualidade JPEG das prévias e dos blocos de zoom, de 50 a 95. Mais alta é mais nítida e ocupa mais disco. Os originais nunca são alterados.",
       "tilesKeepDays": "Os blocos de zoom de uma imagem são apagados quando ninguém os abre por este número de dias, e refeitos no próximo zoom. As prévias e as miniaturas são mantidas.",
-      "animationMaxFrames": "Máximo de imagens que uma animação de imagens carrega: as mais recentes quando o período tem mais, de 10 a 300. Cada quadro é uma prévia mantida no navegador enquanto a animação roda, então um celular se sai melhor com menos."
+      "animationMaxFrames": "Máximo de imagens que uma animação de imagens carrega: as mais recentes quando o período tem mais, de 10 a 300. Cada quadro é uma prévia mantida no navegador enquanto a animação roda, então um celular se sai melhor com menos.",
+      "colourFalseColour": "Faz sozinho a imagem em falsa cor (canais 02 e 13 de uma varredura) quando a varredura termina e a guarda como versão realçada ao lado dos originais. Desligado por padrão: usa processador e espaço em disco.",
+      "colourInfrared": "Faz sozinho a imagem de infravermelho realçado dos canais 07, 08, 09, 13, 14 e 15, cada uma pelo seu gradiente do Goestools. Precisa da calibração do canal. Desligado por padrão.",
+      "colourRegionFd": "Faz imagens coloridas do disco completo (FD).",
+      "colourRegionM1": "Faz imagens coloridas da primeira região de mesoescala (M1).",
+      "colourRegionM2": "Faz imagens coloridas da segunda região de mesoescala (M2).",
+      "colourWaitMinutes": "Quanto tempo uma varredura espera pelo segundo canal antes de ser abandonada, de 1 a 60 minutos. Uma varredura abandonada é registrada no log com o canal que não completou."
     },
     "database": {
       "backend": "Onde ficam os metadados, históricos e índices. O SQLite, um arquivo no diretório de dados, não precisa de preparação. Os servidores PostgreSQL e MariaDB chegam numa versão futura. Vale após reiniciar e nunca move dados.",
@@ -1719,6 +1731,8 @@
     "colourFcText": "Um disco completo colorido composto com o canal 02 (por uma curva de contraste) e o canal 13 (por uma tabela de cores). O satélite não o transmite pronto: o receptor o compõe. Toda imagem desta versão é um único canal ou uma única grandeza em tons de cinza.",
     "colourFcSources": "Composta de",
     "colourFcChannels": "Canais 02 e 13",
+    "colourFcMadeLabel": "Versões realçadas",
+    "colourFcMade": "{count} versões realçadas deste satélite (o modo fácil em Configuração, Imagens, faz a falsa cor sozinho)",
     "channels": "Canais",
     "count": "Imagens armazenadas",
     "latest": "Última imagem (UTC)",
@@ -2016,6 +2030,33 @@
     },
     "indicator": {
       "mer_db": "razão de erro de modulação"
+    }
+  },
+  "colourImages": {
+    "title": "Imagens coloridas (modo fácil)",
+    "intro": "Quando uma chave abaixo está ligada, a estação faz sozinha as imagens coloridas à medida que as varreduras chegam, sem escolher canal, receita ou gradiente. Cada imagem é uma versão derivada listada na Galeria de Imagens como Realçada; os originais nunca são alterados. Tudo o que você faz à mão em Realce de Imagens continua como está.",
+    "badgeOn": "Ligado",
+    "badgeOff": "Desligado",
+    "on": "Fazendo {products} para {regions}.",
+    "off": "O modo fácil está desligado: nenhuma imagem colorida é feita sozinha.",
+    "falseColour": "falsa cor",
+    "infrared": "infravermelho realçado",
+    "noRegion": "nenhuma região",
+    "falseColourText": "Falsa cor (FC): canais 02 e 13 de uma varredura completa pela tabela wx-star, como o Goestools faz. Espera o segundo canal e é abandonada se ele não completar a tempo.",
+    "infraredText": "Infravermelho realçado: canais 07, 08, 09, 13, 14 e 15, cada um pelo seu gradiente do Goestools. Um canal sem calibração não pode ser colorido e é contado como falha.",
+    "bordersNotDrawn": "As fronteiras do mapa ainda não são desenhadas. Uma imagem colorida é uma figura para olhar, um realce visual e não uma medida calibrada.",
+    "format": "Cada imagem é guardada como PNG sem perdas, e a galeria e o visualizador mostram uma prévia em JPEG dela.",
+    "credit": "Tabela de falsa cor e curva do canal 02: Harry Dove-Robinson, wx-star.com, como distribuídas com o Goestools (Pieter Noordhuis, BSD-2-Clause). Gradientes: a configuração do Goestools editada por usradioguy.com.",
+    "counters": "Desde que o aplicativo iniciou",
+    "unavailable": "Indisponível",
+    "manual": "Abrir o Realce de Imagens para escolher canais e gradientes à mão",
+    "counter": {
+      "waiting": "Varreduras esperando o segundo canal",
+      "done": "Imagens coloridas feitas",
+      "skipped": "Já guardadas (nada foi escrito)",
+      "givenUp": "Varreduras abandonadas",
+      "failed": "Trabalhos que falharam",
+      "dropped": "Trabalhos descartados por fila cheia"
     }
   },
   "retention": {

@@ -641,6 +641,59 @@ const SPECS: &[Spec] = &[
             "config.images.animationMaxFrames",
         )
     },
+    // The easy mode of the colour images (task 252) is read by the runner at each event: a
+    // change applies to the next image that arrives.
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.colourFalseColour",
+            FieldKind::Boolean,
+            "config.images.colourFalseColour",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.colourInfrared",
+            FieldKind::Boolean,
+            "config.images.colourInfrared",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.colourRegionFd",
+            FieldKind::Boolean,
+            "config.images.colourRegionFd",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.colourRegionM1",
+            FieldKind::Boolean,
+            "config.images.colourRegionM1",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.colourRegionM2",
+            FieldKind::Boolean,
+            "config.images.colourRegionM2",
+        )
+    },
+    Spec {
+        restart_required: false,
+        minimum: Some(crate::schema::MIN_COLOUR_WAIT_MINUTES.cast_signed() as i64),
+        maximum: Some(crate::schema::MAX_COLOUR_WAIT_MINUTES.cast_signed() as i64),
+        unit: Some("min"),
+        ..Spec::new(
+            "images.colourWaitMinutes",
+            FieldKind::Integer,
+            "config.images.colourWaitMinutes",
+        )
+    },
     Spec {
         // Read by the quality history recorder at each monitoring period (task 226): a change
         // applies at once. The object is edited as a whole.

@@ -376,6 +376,24 @@ fn images_from_document(document: &Map<String, Value>) -> Option<Images> {
     if let Some(value) = lookup(document, "images.animationMaxFrames") {
         images.animation_max_frames = u32::try_from(value.as_u64()?).ok()?;
     }
+    if let Some(value) = lookup(document, "images.colourFalseColour") {
+        images.colour_false_colour = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "images.colourInfrared") {
+        images.colour_infrared = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "images.colourRegionFd") {
+        images.colour_region_fd = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "images.colourRegionM1") {
+        images.colour_region_m1 = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "images.colourRegionM2") {
+        images.colour_region_m2 = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "images.colourWaitMinutes") {
+        images.colour_wait_minutes = u32::try_from(value.as_u64()?).ok()?;
+    }
     Some(images)
 }
 
