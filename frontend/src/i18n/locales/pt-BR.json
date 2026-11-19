@@ -2547,6 +2547,15 @@
           "high": "Percentil alto (vira branco)"
         }
       },
+      "clahe": {
+        "name": "Equalização adaptativa (CLAHE)",
+        "description": "Equaliza o histograma bloco a bloco, com o contraste de cada bloco limitado, e mistura os blocos para que não apareça emenda. Aumenta o contraste local (estrutura das nuvens, linhas de costa) e também o ruído em áreas planas; um limite menor é mais suave. As linhas ausentes ficam de fora.",
+        "parameters": {
+          "tilesX": "Blocos na largura",
+          "tilesY": "Blocos na altura",
+          "clipLimit": "Limite de corte"
+        }
+      },
       "stretch": {
         "name": "Ajuste em unidades físicas",
         "description": "Estica os valores entre dois valores físicos (por exemplo kelvin), lidos da função de dados da imagem: `de` vira preto e `até` vira branco; `de` acima de `até` inverte. Precisa da escala da imagem.",

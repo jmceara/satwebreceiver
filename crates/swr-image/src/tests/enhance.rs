@@ -461,6 +461,42 @@ fn measure_the_enhancement_of_a_real_image() {
     station.stop();
 }
 
+/// Measures CLAHE on a real full disk end to end: run with `SWR_ENHANCE_SAMPLE` set to the path of a
+/// PNG. Ignored: it needs a real image.
+#[test]
+#[ignore = "needs a real image: set SWR_ENHANCE_SAMPLE"]
+fn measure_clahe_on_a_real_image() {
+    let Ok(path) = std::env::var("SWR_ENHANCE_SAMPLE") else {
+        return;
+    };
+    let bytes = std::fs::read(path).unwrap();
+    let station = station();
+    let mut product = real("sample.png", 0, 8, 8);
+    product.bytes = bytes.clone();
+    let product = index_one(&station, product);
+    let steps = chain(&json!([{"id": "clahe"}]));
+    let started = Instant::now();
+    let preview = station.index.enhance_preview(&product, &steps, 2_048).unwrap();
+    println!("clahe preview 2048: {:.2?}, {}x{}", started.elapsed(), preview.width, preview.height);
+    if let Ok(out) = std::env::var("SWR_ENHANCE_OUT") {
+        std::fs::write(out, &preview.png).unwrap();
+    }
+    let started = Instant::now();
+    let saved = station.index.enhance_save(&product, &steps).unwrap();
+    println!(
+        "clahe save: {:.2?}, {}x{} {} bits, {} octets (original {} octets)",
+        started.elapsed(),
+        saved.width,
+        saved.height,
+        saved.bits,
+        saved.reference.size,
+        product.size
+    );
+    // The original is the same file.
+    assert_eq!(std::fs::read(station.root.join(&product.path)).unwrap(), bytes);
+    station.stop();
+}
+
 #[test]
 fn a_stored_version_is_listed_in_the_index_beside_its_original_and_shown_like_any_image() {
     let station = station();

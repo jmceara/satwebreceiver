@@ -503,6 +503,10 @@ pub(crate) enum Kind {
     /// Maps every sample through a table made from the statistics of the whole image it gets (the
     /// histogram operations): each source or colour channel is treated on its own.
     Statistical,
+    /// Maps every sample from the statistics of the tile it lies in (CLAHE): fine on a source, but
+    /// not in `finish`, where it would act on each colour channel on its own and shift the colours
+    /// (the colour path of CLAHE works on the luma, see `Clahe::apply_luminance`).
+    Adaptive,
     /// Moves the pixels, all of them the same way.
     Geometric,
     /// Makes a colour image.
@@ -524,6 +528,7 @@ pub(crate) fn kind_of(id: &str, registry: &Registry) -> Kind {
         }
         "sharpen" | "median" | "gaussian" | "bilateral" => Kind::Neighbourhood,
         "equalize" | "percentile_stretch" => Kind::Statistical,
+        "clahe" => Kind::Adaptive,
         "crop" | "rotate" | "flip" => Kind::Geometric,
         _ => Kind::Unclassified,
     }
@@ -576,6 +581,15 @@ fn read_chain(
                     "geometry_in_role_chain",
                     format!(
                         "`{id}` on one channel would move it against the others: put it in `finish`"
+                    ),
+                ));
+            }
+            Kind::Adaptive if usage == Use::Finish => {
+                return Err(RecipeError::new(
+                    path,
+                    "adaptive_in_finish",
+                    format!(
+                        "`{id}` would act on each colour channel on its own and shift the colours: use it in the chain of a source"
                     ),
                 ));
             }
@@ -1028,6 +1042,18 @@ mod tests {
                 "colour_operation",
             );
         }
+    }
+
+    #[test]
+    fn clahe_is_allowed_on_a_source_and_refused_in_finish() {
+        let mut ok = valid();
+        ok["roles"]["red"]["chain"] = json!([{"id": "clahe", "parameters": {"tilesX": 4}}]);
+        assert!(Recipe::from_json(&ok, &registry()).is_ok());
+        at(
+            &refused(valid(), |v| v["finish"] = json!([{"id": "clahe"}])),
+            "finish[0]",
+            "adaptive_in_finish",
+        );
     }
 
     #[test]

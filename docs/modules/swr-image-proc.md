@@ -110,12 +110,13 @@ same for the same chain; the Image Manager names a derived version with a short 
 | `equalize` | none | Global histogram equalization (task 099): `out = round((cdf(v) - cdf_min) * max / (n - cdf_min))` from the histogram of the whole image at its transmitted bit depth; the smallest count present becomes 0 and the largest `max`. An image with one count present is left as it is. Statistics of the image: the same step gives a different table on a different image |
 | `percentile_stretch` | `low` 0 % to 100 % (hundredths, default 2) and `high` 0 % to 100 % (default 98), `low` below `high` | Linear stretch between two percentiles of the valid samples (task 099): `lo` is the smallest count whose cumulative share reaches `low` (at least one sample), `hi` the same for `high`; at or below `lo` becomes 0, at or above `hi` becomes `max`, linear between and rounded to the nearest. `lo` equal to `hi` leaves the image as it is |
 
+| `clahe` | `tilesX` and `tilesY` 1 to 64 (default 8), `clipLimit` 1.00 to 40.00 (hundredths, default 3.00) | Contrast limited adaptive histogram equalization (task 100, [CLAHE](#clahe-task-100)): the histogram of every tile is clipped and equalized and each pixel is mapped by the bilinear mix of the four nearest tile mappings, at the transmitted bit depth, in place, with a working memory that does not grow with the image |
 | `stretch` | `from`, `to`: values in thousandths of the unit of the image (default 0 and 1 000) | Linear stretch in physical units read from the scale of the image (task 105, [False colour](#false-colour-task-105)); needs the scale; drops it |
 | `lut` | `preset`: `custom` or a curve of the catalog (default `identity`); `custom`: a lookup table as text | Every sample is replaced by the entry of a one-dimensional table, **spread over the input range** (linear between entries) and **scaled to the output range**, so the same table serves 8, 10 and 16 bits and the image keeps the bit depth it was transmitted with. Built once per call as one entry per count (`build_lut`, `apply_lut`). Gray in, gray out |
 | `colormap` | `preset`: `custom` or a map of the catalog (default `viridis`); `custom`: colours as text | A single channel becomes an **8-bit RGB** image: each sample looks up a list of colours spread evenly over the input range of its bit depth. The input is not read as a physical value |
 | `gradient` | `preset`: `custom` or a gradient of the catalog (default `goestools-ir`); `custom`: a gradient as text | A single channel becomes an RGB image (**RGBA** when a stop is not opaque) by the colour its **physical value** has in a gradient: colour stops in the unit of the value, linear RGB (or HSV) interpolation between neighbouring stops, the end colours outside them, two stops a thousandth apart a hard step: the semantics of the Goestools gradient. Needs the scale of the counts: an image with none is refused (`NoCalibration`), a temperature gradient on values that are not kelvin is refused (`UnitMismatch`; only the kelvin is told apart from the other units) |
 
-**Physical values.** An operation that changes the counts (invert, levels, brightness, contrast, gamma, sharpen, median, gaussian, bilateral, equalize, percentile_stretch, a lookup table) drops the scale of the
+**Physical values.** An operation that changes the counts (invert, levels, brightness, contrast, gamma, sharpen, median, gaussian, bilateral, equalize, percentile_stretch, clahe, a lookup table) drops the scale of the
 record (count to value, task 244): a derived version has no calibration and the viewer does not offer the value under the
 cursor for it, and a gradient after such a step is refused. Crop, rotate and flip keep it.
 
@@ -186,7 +187,7 @@ the file with a digest of `Recipe::canonical()`; the API and the screen are desc
 - `channel`: 1 to 16 characters of letters, digits, `_` and `-`, as the index stores `image.channel` (`"13"`, `"2"`: the index
   has no leading zero; `same_channel` treats `02` and `2` as one). The same channel may feed several roles.
 - `chain` of a role (optional, may be empty): operations applied to **that source alone, at the bit depth it was transmitted
-  with**, before anything else. Only the pointwise operations (`invert`, `levels`, `brightness`, `contrast`, `gamma`, `lut`) and `sharpen`, `median`, `gaussian` and `bilateral` (neighbourhood operations on one channel; `Kind::Neighbourhood`) and `equalize` and `percentile_stretch` (statistics of the whole channel; `Kind::Statistical`, each source or colour channel treated on its own) are accepted: a `crop`,
+  with**, before anything else. Only the pointwise operations (`invert`, `levels`, `brightness`, `contrast`, `gamma`, `lut`) and `sharpen`, `median`, `gaussian` and `bilateral` (neighbourhood operations on one channel; `Kind::Neighbourhood`) and `equalize` and `percentile_stretch` (statistics of the whole channel; `Kind::Statistical`, each source or colour channel treated on its own) are accepted, and so is `clahe` (`Kind::Adaptive`: tile statistics, fine on one source and refused in `finish` as `adaptive_in_finish`, where it would act on each colour channel on its own and shift the colours): a `crop`,
   `rotate` or `flip` on one role would move that channel against the others (`geometry_in_role_chain`); they belong in `finish`.
 - `finish` (optional, may be empty): applied **after** the merge to each of the three 8-bit colour channels independently.
   Every accepted operation is pointwise or geometric: a pointwise one maps each sample by the same table whatever the other
@@ -305,10 +306,55 @@ tolerances as task 103: the result matches (see the execution log of task 105 fo
 check. The scan is **night**: channel 02 is dark, so the daylight rows of the table and the channel 02 curve are **not** exercised
 by real data (a day pair was not available).
 
+## CLAHE (task 100)
+
+Source of the algorithm: K. Zuiderveld, "Contrast Limited Adaptive Histogram Equalization", *Graphics Gems IV* (Academic
+Press, 1994), pp. 474-485. The implementation (`operations/clahe.rs`) is our own and uses no third-party code: it is integer
+only, so the same image and parameters give the same octets on every platform. It is a visual enhancement, not a calibrated
+measurement: it raises the local contrast and also the noise of a flat area.
+
+- **Tiles.** `tilesX` by `tilesY` tiles (band `i` of `n` pixels in `p` parts is `i*n/p .. (i+1)*n/p`); a grid larger than the image is
+  reduced to one tile per pixel. The counts of tiles are a property of the grid, not of the pixels, so the preview of a reduced image
+  and the stored version of the full image use the same grid.
+- **Histogram.** One bin per count up to 12 bits (256 at 8 bits, 1 024 at the 10 bits of the ABI channels); at 13 to 16 bits 4 096 bins,
+  and the mapping is interpolated linearly inside a bin back to the full resolution, so the output keeps the whole depth.
+  Fill samples are left out of the histogram of their tile and are not changed; the output range avoids the fill count (as
+  `equalize`). A tile with no valid sample maps every value to itself.
+- **Clip.** Every bin is cut at `clipLimit` times the mean count of a bin (`n / bins`, at least 1); the cut counts are given back to all
+  bins evenly, the remainder one by one at an even stride (a single pass, as the reference implementations). The mapping is
+  `low + round(cdf * (high - low) / n)` over the clipped histogram. A low limit is gentle (1.00 is almost the identity), a high one is
+  close to a plain tile-by-tile equalization. A tile with many more bins than pixels (a tiny image) is clipped to one count per bin and
+  so changes little: the default grid is meant for images of thousands of pixels.
+- **Interpolation.** A pixel is mapped by the mix of the mappings of the four tile centres around it, with weights in 1/65 536 computed
+  from the integer positions of the centres (twice the position, so an even band has its centre on a half pixel); beyond the first and
+  the last centre the nearest tile is used. There is no seam at a tile border (tested against the tile-by-tile result, which jumps by
+  almost the whole scale where the interpolated one steps by under 30 counts). A tile without valid sample contributes its identity
+  mapping, so the pixels next to a large missing area are mixed with unchanged values.
+- **Memory.** In place, from top to bottom: the histograms are made for **one row of tiles** at a time and only the mappings of the two rows
+  of tiles around the pixel row being written are kept, because the rows a histogram needs are not yet written when it is made.
+  `Clahe::working_bytes` gives the working memory beyond the image: `2 * tilesX * levels * 2` (mappings) + `tilesX * bins * 4`
+  (counters) + 40 octets per column; about 240 KiB for a full disk with the default grid at 10 bits, 17 MiB at most (64 tiles across,
+  16 bits), never a function of the number of pixels.
+- **Control.** `apply_controlled` asks `cancelled` every 32 rows and between rows of tiles, and reports progress by rows.
+- **Colour.** `Clahe::apply_luminance` takes an 8-bit RGB or RGBA image: the luma is `Y' = (2126 R + 7152 G + 722 B) / 10 000` (BT.709
+  weights on the encoded values, no linearization, because that is the luma the viewer shows); CLAHE is made on it and every pixel's R, G
+  and B are multiplied by `Y'out / Y'` (rounded, clamped to 255), which keeps the proportions of the channels (the hue of an unclipped
+  pixel); a saturated pixel that the ratio pushes over 255 loses saturation, a black pixel becomes the gray of the new luma, alpha is
+  untouched. **Not reachable from a chain yet:** every operation takes a grayscale image and a step that makes a colour image is the last
+  one (`ChannelRule`), and in a composition CLAHE is refused in `finish`; the function is for a caller of the crate and for the day a chain
+  can enhance a colour result (it needs a channel rule that takes colour and the form of the interface to allow a step after a colour one).
+
+Measured (Windows x86_64, release build, one thread; `cargo bench -p swr-image-proc --bench clahe`, 8 x 8 tiles): 1 356 x 1 356 at 10 bits
+0.01 s, 2 712 x 2 712 0.04 s, 5 424 x 5 424 0.16 s (about 180 Mpx/s; 32 x 32 tiles 0.17 s). Peak working set of the whole process for the
+5 424 x 5 424 10-bit run, read from outside: 60.6 MiB against 60.3 MiB for a process that only makes the image, so the extra is under 1 MiB.
+On a real GOES-19 full disk (channel 13, 5 424 x 5 424, 8 bits, 2026-11-14) through the Image Manager: preview at 2 048 px 0.53 s, stored
+version 2.0 s (decode, CLAHE, encode and write), no seam visible, the space around the disk unchanged. **Not measured:** a Raspberry Pi (the
+time scales with the clock and the memory bandwidth; the working memory does not change).
+
 ## Registry
 
 `Registry::standard()` lists the operations of the build in the order the interface shows them: `invert`, `crop`, `rotate`,
-`flip`, `levels`, `brightness`, `contrast`, `gamma`, `sharpen`, `median`, `gaussian`, `bilateral`, `equalize`, `percentile_stretch`, `stretch`, `lut`, `colormap`, `gradient`. `get(id)` and `infos()`. A later task adds an operation by adding it to the list in `registry.rs` and
+`flip`, `levels`, `brightness`, `contrast`, `gamma`, `sharpen`, `median`, `gaussian`, `bilateral`, `equalize`, `percentile_stretch`, `clahe`, `stretch`, `lut`, `colormap`, `gradient`. `get(id)` and `infos()`. A later task adds an operation by adding it to the list in `registry.rs` and
 writing its unit in `operations/`; the API, the forms of the interface and the stored chains need no change.
 
 ## Errors
@@ -351,8 +397,8 @@ giving the geometry of the full one); the registry. The integration through the 
 **Histogram and fill values (task 099).** `Histogram::of(&Image)` counts every count of the bit depth (one counter per count, 65 536 at 16 bits) and `binned(n)` groups
 them for a chart. The image carries an optional **fill count** (`Image::fill`, `with_fill`): the count that stands for the lines of an incomplete image that were never
 received (`image.fill_value` of the record, 0 for GOES HRIT). The Image Manager sets it only for an incomplete image whose missing lines are known (the row mask of the
-coverage); a complete image has none, so every sample counts. Samples equal to it are left out of the histogram (`excluded`) and out of the statistics of `equalize` and
-`percentile_stretch`, are not changed by them, and the valid samples are spread over `1..=max` (a fill of 0) or `0..=max - 1` (a fill at the top), so a result is never
+coverage); a complete image has none, so every sample counts. Samples equal to it are left out of the histogram (`excluded`) and out of the statistics of `equalize`,
+`percentile_stretch` and `clahe` (of each tile), are not changed by them, and the valid samples are spread over `1..=max` (a fill of 0) or `0..=max - 1` (a fill at the top), so a result is never
 taken for fill. Geometry (`crop`, `rotate`, `flip`) and the reduction for a preview keep the fill count; an operation that changes the counts drops it, so a chain that
 wants the missing lines left out puts the histogram operations before them. The fill count is a value, not a position: a received sample equal to it in an incomplete image
 cannot be told from fill and is left out too, and the reduction for a preview averages a box that holds both.
@@ -362,3 +408,5 @@ cannot be told from fill and is left out too, and the reduction for a preview av
 per row (the Gaussian once per strip of 64 rows) and end with `OperationError::Cancelled` (a chain turns it into
 `ChainError::Cancelled`); every other operation keeps the default, which calls `apply`. `Chain::apply_controlled` reports the
 progress of the whole chain, each step weighing the same.
+
+**Task 100 tests** (`operations/clahe.rs`, 20 unit tests, and `benches/clahe.rs`): the reference output of one tile with no clipping (the global cumulative mapping worked out by hand), the clip limit (a low limit changes the image less, the clipped histogram keeps its total), contrast raised at 8, 10, 12 and 16 bits, no seam at a tile border (compared with the tile-by-tile result, which jumps), the interpolation weights at the centres, an unequal split and a grid larger than the image, a flat image, determinism, fill samples left out and unchanged and never produced, a tile without a valid sample, cancellation and progress, the colour path (the proportions of R, G and B, alpha kept, black), the working memory formula, and the composition rules (`clahe` accepted in a role chain, refused in `finish`).

@@ -252,7 +252,7 @@ async fn the_operations_are_listed_with_the_descriptors_the_forms_are_built_from
         [
             "invert", "crop", "rotate", "flip", "levels", "brightness", "contrast", "gamma", "sharpen",
             "median", "gaussian", "bilateral",
-            "equalize", "percentile_stretch", "stretch", "lut", "colormap", "gradient"
+            "equalize", "percentile_stretch", "clahe", "stretch", "lut", "colormap", "gradient"
         ]
     );
     assert_eq!(
@@ -332,6 +332,51 @@ async fn a_preview_is_a_picture_of_the_chain_that_stores_nothing() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(versions["items"], json!([]));
     assert_eq!(versions["maxVersions"], 100);
+    station.stop();
+}
+
+#[tokio::test]
+async fn clahe_previews_stores_and_leaves_the_original_untouched() {
+    let station = station();
+    station.offer(real_image("a.png", 64, 48));
+    wait("indexed", || station.index.status().indexed == 1);
+    let id = only_id(&station).await;
+    let original = bytes_of(
+        raw(&station.app, Method::GET, &format!("/api/v1/products/{id}/download"), None).await,
+    )
+    .await;
+    let chain = json!([{"id": "clahe", "parameters": {"tilesX": 4, "tilesY": 3, "clipLimit": 400}}]);
+    let preview = raw(
+        &station.app,
+        Method::POST,
+        &format!("/api/v1/products/{id}/enhancements/preview"),
+        Some(&json!({"chain": chain, "maxSide": 512})),
+    )
+    .await;
+    assert_eq!(preview.status(), StatusCode::OK);
+    assert_eq!(preview.headers()["x-image-bit-depth"], "8");
+    let (width, height, pixels) = gray_of(&bytes_of(preview).await);
+    assert_eq!((width, height), (64, 48));
+    assert_eq!(pixels.len(), 64 * 48);
+    let (status, saved) = json_of(
+        &station.app,
+        Method::POST,
+        &format!("/api/v1/products/{id}/enhancements"),
+        Some(&json!({"chain": chain})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let shown = &saved["version"]["chain"][0];
+    assert_eq!((&shown["id"], &shown["version"]), (&json!("clahe"), &json!(1)));
+    assert_eq!(
+        shown["parameters"],
+        json!({"tilesX": 4, "tilesY": 3, "clipLimit": 400})
+    );
+    let after = bytes_of(
+        raw(&station.app, Method::GET, &format!("/api/v1/products/{id}/download"), None).await,
+    )
+    .await;
+    assert_eq!(original, after, "the original is never changed");
     station.stop();
 }
 
@@ -436,6 +481,14 @@ async fn a_chain_that_is_not_valid_names_its_step_and_parameter() {
         (
             json!({"chain": [{"id": "crop", "parameters": {"left": 6000, "right": 4000}}]}),
             "chain[0]",
+        ),
+        (
+            json!({"chain": [{"id": "clahe", "parameters": {"tilesX": 0}}]}),
+            "chain[0].parameters.tilesX",
+        ),
+        (
+            json!({"chain": [{"id": "clahe", "parameters": {"clipLimit": 50}}]}),
+            "chain[0].parameters.clipLimit",
         ),
         (json!({"chain": [{"id": "invert", "extra": 1}]}), "chain"),
     ];

@@ -2547,6 +2547,15 @@
           "high": "High percentile (becomes white)"
         }
       },
+      "clahe": {
+        "name": "Adaptive equalization (CLAHE)",
+        "description": "Equalizes the histogram tile by tile, with the contrast of each tile limited, and blends the tiles so no seam shows. It raises local contrast (cloud structure, coastlines) and also noise in flat areas; a lower clip limit is gentler. Missing lines are left out.",
+        "parameters": {
+          "tilesX": "Tiles across",
+          "tilesY": "Tiles down",
+          "clipLimit": "Clip limit"
+        }
+      },
       "stretch": {
         "name": "Stretch in physical units",
         "description": "Stretches the values between two physical values (for example kelvin), read from the image data function: `from` becomes black and `to` becomes white; `from` above `to` inverts. Needs the scale of the image.",

@@ -265,10 +265,10 @@ async fn the_operations_include_the_colour_operations_with_their_text_parameters
         [
             "invert", "crop", "rotate", "flip", "levels", "brightness", "contrast", "gamma", "sharpen",
             "median", "gaussian", "bilateral",
-            "equalize", "percentile_stretch", "stretch", "lut", "colormap", "gradient"
+            "equalize", "percentile_stretch", "clahe", "stretch", "lut", "colormap", "gradient"
         ]
     );
-    let gradient = &ops[17];
+    let gradient = &ops[18];
     assert_eq!(gradient["channels"], "grayToColor");
     assert_eq!(gradient["parameters"][0]["name"], "preset");
     assert_eq!(gradient["parameters"][0]["type"], "choice");

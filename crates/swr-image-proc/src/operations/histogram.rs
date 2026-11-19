@@ -135,7 +135,7 @@ impl Histogram {
 /// The counts the valid samples are spread over: the whole scale, except that a result must not
 /// land on the fill count (it would then be taken for fill by the next step and by the histogram),
 /// so a fill at 0 starts the range at 1 and a fill at the top ends it one below.
-fn output_range(image: &Image) -> (u16, u16) {
+pub(super) fn output_range(image: &Image) -> (u16, u16) {
     let max = image.max_value();
     match image.fill() {
         Some(0) if max > 1 => (1, max),
@@ -145,7 +145,7 @@ fn output_range(image: &Image) -> (u16, u16) {
 }
 
 /// `from + value * (to - from) / denominator` rounded to the nearest, in 128 bits.
-fn scaled(value: u128, (from, to): (u16, u16), denominator: u128) -> u16 {
+pub(super) fn scaled(value: u128, (from, to): (u16, u16), denominator: u128) -> u16 {
     let span = u128::from(to - from);
     let rounded = (value * span + denominator / 2) / denominator;
     from + u16::try_from(rounded.min(span)).unwrap_or(to - from)
