@@ -12,7 +12,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { decimalsOf, fromDisplay, toDisplay, type ValueProblem } from './chain';
 import type { Names } from './useNames';
 
-type IntegerDescriptor = Extract<ParameterDescriptor, { type: 'integer' }>;
+export type IntegerDescriptor = Extract<ParameterDescriptor, { type: 'integer' }>;
 
 interface ParameterFieldProps {
   readonly operation: string;
@@ -37,7 +37,7 @@ interface ScaledProps {
 }
 
 /** A slider and a number box for an integer shown divided by its scale (2000 with a scale of 100 is 20.00 %). */
-function ScaledInteger({ descriptor, value, onChange, label, control, onDraft }: ScaledProps) {
+export function ScaledInteger({ descriptor, value, onChange, label, control, onDraft }: ScaledProps) {
   const { t, formatNumber } = useI18n();
   const { scale, min, max, unit } = descriptor;
   const decimals = decimalsOf(scale);

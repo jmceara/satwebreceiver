@@ -543,6 +543,46 @@ carry the **scale of the counts** (task 244), which the `stretch` operation read
 sources (the blue source of a lookup repeats green and is never decoded); the version records the three parents as before, green
 and blue being the same product.
 
+## Composites (task 247)
+
+`enhance/composite.rs` is the Image Manager's side of `swr_image_proc::composite` ([Composites](swr-image-proc.md#composites-task-247)): two colour renditions of one
+scan are combined by a recipe, previewed or stored as a **derived version linked to every source it was made from**. It is built like the RGB composition above
+and shares its worker, its preview cache and its storing code.
+
+- **Sources.** `CompositeSources` is one product per slot of the recipe, in the order of `CompositeRecipe::slots()`. `ImageIndex::resolve_composite(recipe, anchor)` finds,
+  for each slot, the original of the right channel in the scan of the anchor (`scan_siblings`, one per channel, the usable first, then the closest in time) as
+  `Found`, `Missing` or, when all are found but do not belong together or one is incomplete, with the `SlotMismatch` that refuses it. `check` matches the sources again at
+  preview and save (`MixError::Mismatch` with the slot and the reason).
+- **Preview and save.** Through the same bounded low-priority worker as every enhancement (`EnhanceError::Busy` when its queue is full). The preview reduces every source
+  to the side asked **before** its steps (the reduced sources of the last preview are kept for two minutes, up to five of them, so editing a mode costs no decoding); the save
+  works on the full images, one source decoded at a time, and checks the bytes of each against the checksum that was matched (`MixError::Changed(slot)`). The composition
+  renditions run through the engine of task 104 (`compose_with_tables`, so the imported 2-D tables are found), the channel renditions through their chain; a step that cannot
+  be applied is `MixError::Step` with its place in the recipe (`top.chain[0]`, `base.composition.finish[1]`, `mode.key`).
+- **Sun elevation.** For a `dayNight` recipe the elevation grid is built from the navigation of the **first source** (`Navigation::from_record`) at its **scan start time**
+  (`product_time`), scaled to the size of the picture (the preview is a reduction of the full image). An image that is not georeferenced is refused
+  (`MixError::NotGeoreferenced(reason)`). **Limit:** the scan of a full disk takes about ten minutes, so near the terminator of the lower part of the disk the true
+  elevation of a pixel differs from the one at the start by up to about two degrees; the twilight band (default 8 degrees) is meant to absorb it, and no per-line time is
+  used because the record carries only the start time.
+- **Stored version.** The file is named `<stem of the first source>_mix-<digest>.png`; the digest covers the canonical recipe **and** the id and checksum of every source, so
+  the same recipe on the same files is the same version (`created` false) and a different opacity or file is another one. The recipe is also a `SWR-Recipe` text chunk of the PNG. It
+  is listed in the index beside its first source as an *Enhanced* 8-bit image with no channel of its own (it is several). `stored_files.parent_id` holds the first source (the
+  primary parent: retention removes the version with it and the limit of 100 versions counts it there); **every** source is recorded in the metadata (`enhance.kind` =
+  `composite`, `enhance.parent.<slot>`, `enhance.parent_checksum.<slot>`, `enhance.channel.<slot>`, `PARENT_FIELDS`), so each source lists the version among its enhancements. The
+  recipe is written as `enhance.recipe.{name,description,mode,base,top}` (a long value is split into `.chunks` and `.chunk.N` fields: a field holds at most 1 024 characters), and
+  `describe_composite` rebuilds it, with whether each parent is still in the index. No schema change; the history of every distinct parent and of the version gets a
+  `derived_created` entry naming the slots.
+- **Errors.** `MixError`: `Mismatch(SlotMismatch)`, `Shape`, `Changed(slot)`, `Step {field, message}`, `NotGeoreferenced(reason)`, `Enhance(EnhanceError)`.
+
+Tests (`tests/composite.rs`, 12 integration tests through the real store, database, index and worker): a blend stored once with every parent, the originals byte for byte, the file name, the
+listing in the index and under each source (the top one included), the metadata and the recipe read back, the same recipe stored once and another opacity as another version; the preview
+equal to the stored version for an unreduced image; the layer changing part of the picture; the day/night merge taking the day rendition on the lit side and the night one on the dark side from
+a navigation record (the lit pixels west of the dark ones at 22:13 UTC for a sub-satellite longitude of -75); no navigation refused; time apart, another satellite and an incomplete original
+refused with the slot; another size and a layer on alpha with an opaque top refused; a stale checksum and missing sources; the resolution of the slots; the real scan below.
+Real data: the ignored test `measure_the_composites_on_a_real_scan` on the GOES-19 full disk of 2026-11-14 17:00:20 UTC, channels 2 and 13 (complete; channel 14 of that scan is
+incomplete and the capture has no channel 15 of it, so the blend uses channel 13 as its infrared): preview at 1 024 px 0.77 s, 0.74 s and 0.80 s; stored version 5.8 s, 5.0 s and
+5.9 s (release build, Windows x86_64; 5 424 x 5 424, 42 to 47 MB of PNG, dominated by the encoding); the pictures were looked at: the layer shows the cold tops in colour over the
+false colour, and the day/night merge shows the false colour everywhere except the northern polar rim, where the sun is below the horizon (northern winter), with a smooth twilight.
+
 ## Easy mode of the colour images (task 252)
 
 `auto_colour` (`swr_image::auto_colour`): the runner that makes the false colour and the enhanced infrared images by itself. It is

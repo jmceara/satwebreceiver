@@ -26,6 +26,7 @@ use crate::{ImageIndex, IndexEvent, ThumbnailLookup};
 mod auto_colour;
 mod colour;
 mod compose;
+mod composite;
 mod enhance;
 mod metadata_history;
 mod navigation;

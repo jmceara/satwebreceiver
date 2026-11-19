@@ -89,22 +89,27 @@ export interface EnhancementVersion {
   readonly digest: string | null;
   readonly available: boolean;
   /**
-   * How it was made (task 104): `chain` (an operation chain on one original) or `composition` (an RGB composition of
-   * three originals, with `parents` and `recipe` instead of a chain). Absent in an answer of a server older than task 104,
-   * which means a chain.
+   * How it was made: `chain` (an operation chain on one original), `composition` (an RGB composition of three originals,
+   * task 104) or `composite` (two renditions combined by a blend, a layer or a day/night merge, task 247); the last two have
+   * `parents` and `recipe` instead of a chain. Absent in an answer of a server older than task 104, which means a chain.
    */
-  readonly derivation?: 'chain' | 'composition' | undefined;
-  /** A composition: its parents by role, red first. */
+  readonly derivation?: 'chain' | 'composition' | 'composite' | undefined;
+  /** A composition: its parents by role, red first. A composite: its parents by slot, base first. */
   readonly parents?: readonly VersionParent[] | undefined;
-  /** A composition: the recipe it was made with, as the server holds it (left out when its metadata is damaged). */
+  /** A composition or a composite: the recipe it was made with, as the server holds it (left out when its metadata is damaged). */
   readonly recipe?: Readonly<Record<string, unknown>> | undefined;
-  /** A composition: the short digest of the canonical recipe. */
+  /** A composition or a composite: the short digest of the canonical recipe. */
   readonly recipeDigest?: string | undefined;
 }
 
-/** One parent of a composition: the original that fed a role. */
+/**
+ * One parent of a composition or of a composite: the original that fed a role (an RGB composition) or a slot (a composite:
+ * `base.red`, `base.green`, `base.blue`, `base` or `top`). A parent has the one or the other.
+ */
 export interface VersionParent {
-  readonly role: 'red' | 'green' | 'blue';
+  readonly role?: 'red' | 'green' | 'blue' | undefined;
+  /** The slot of a composite parent (task 247). */
+  readonly slot?: string | undefined;
   readonly id: string;
   readonly checksum?: string | undefined;
   /** The channel the recipe asked for the role. */
@@ -116,6 +121,11 @@ export interface VersionParent {
 /** Whether a stored version is an RGB composition of several originals. */
 export function isComposition(version: Pick<EnhancementVersion, 'derivation'>): boolean {
   return version.derivation === 'composition';
+}
+
+/** Whether a stored version is a composite of two renditions of a scan (task 247): a blend, a layer or a day/night merge. */
+export function isComposite(version: Pick<EnhancementVersion, 'derivation'>): boolean {
+  return version.derivation === 'composite';
 }
 
 /**
@@ -201,10 +211,14 @@ function isStep(value: unknown): value is ChainStep {
   );
 }
 
+const isRoleName = (value: unknown): boolean => value === 'red' || value === 'green' || value === 'blue';
+
 function isParent(value: unknown): value is VersionParent {
   return (
     isObject(value) &&
-    (value['role'] === 'red' || value['role'] === 'green' || value['role'] === 'blue') &&
+    (value['role'] === undefined || isRoleName(value['role'])) &&
+    (value['slot'] === undefined || (isText(value['slot']) && value['slot'] !== '')) &&
+    (value['role'] !== undefined || value['slot'] !== undefined) &&
     isText(value['id']) &&
     (value['checksum'] === undefined || isText(value['checksum'])) &&
     (value['channel'] === undefined || isText(value['channel'])) &&
@@ -215,8 +229,13 @@ function isParent(value: unknown): value is VersionParent {
 /** The members a composition adds to a version; a chain version has none, and a damaged composition has no recipe. */
 function isDerivation(value: Json): boolean {
   const { derivation } = value;
-  if (derivation !== undefined && derivation !== 'chain' && derivation !== 'composition') return false;
-  if (derivation === 'composition' && !(Array.isArray(value['parents']) && value['parents'].every(isParent))) return false;
+  if (derivation !== undefined && derivation !== 'chain' && derivation !== 'composition' && derivation !== 'composite') return false;
+  if (derivation === 'composition' || derivation === 'composite') {
+    // A composition names its parents by role, a composite by slot.
+    const named = derivation === 'composite' ? 'slot' : 'role';
+    const parents: unknown = value['parents'];
+    if (!(Array.isArray(parents) && parents.every((parent) => isParent(parent) && (parent as unknown as Json)[named] !== undefined))) return false;
+  }
   return (
     (value['parents'] === undefined || (Array.isArray(value['parents']) && value['parents'].every(isParent))) &&
     (value['recipe'] === undefined || isObject(value['recipe'])) &&

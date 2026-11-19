@@ -65,6 +65,11 @@ Enhanced and coloured products (owner request of 2026-11-18; reference
   result; a source of another resolution is brought to the largest by documented bilinear interpolation, never stretched when it is not the same area; sources that do not match are **refused with the
   role and the reason**, never hidden; the images of a scan are found from any of them; recipes are data with a schema version, saved in a library the operator keeps (bounded, never replaced silently),
   and the built-in recipes are **examples, not calibrated products**; the result is stored once for the same recipe on the same files.
+- Blended and layered composites (task 247): two colour renditions of **one scan** (a composition such as the false colour, or one channel through a gradient) are combined
+  by a **blend** at an opacity, a **layer** (only the coloured part of the top, keyed on its alpha or on a colour with a tolerance) or a **day/night merge** mixed by the sun
+  elevation of each pixel (from the navigation of task 245, a twilight band of 0 to 8 degrees by default, a pixel off the disk is night), stored as a derived version linked to
+  **every source**, with the rules of the RGB composition for the sources and the same refusals (the slot and the reason); the built-in recipes are labelled visual enhancements,
+  not calibrated products; no night underlay (no license-confirmed data).
 - Map borders over native-projection images, as a viewer layer and burned into derived versions
   (task 246); a colour legend and caption, as a viewer overlay and as an optional band appended below
   derived and exported images (task 248).

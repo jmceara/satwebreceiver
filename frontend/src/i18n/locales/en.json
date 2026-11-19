@@ -540,6 +540,9 @@
       "compositionTitle": "RGB composition",
       "compositionOf": "Made from three received images, one for each of red, green and blue:",
       "compositionText": "A recipe chose the channels and the steps. The originals were not changed.",
+      "compositeTitle": "Composite",
+      "compositeOf": "Made from received images, one for each source of the recipe:",
+      "compositeText": "A recipe combined two renditions of one scan by a blend, a layer or a day/night merge. The originals were not changed.",
       "parents": "Sources of the composition",
       "openParent": "Open the {role} source in the viewer"
     }
@@ -2433,6 +2436,7 @@
       "openParent": "Open the {role} source in the viewer",
       "parentRemoved": "Removed",
       "composition": "RGB composition",
+      "composite": "Composite",
       "noRecipe": "The recipe of this composition is not recorded.",
       "recipe": "Recipe: {name}",
       "loadRecipe": "Load recipe into editor"
@@ -2673,7 +2677,8 @@
     "mode": {
       "label": "Kind of enhancement",
       "chain": "Operation chain",
-      "composition": "RGB composition"
+      "composition": "RGB composition",
+      "composite": "Composite"
     },
     "composition": {
       "skipped_one": "{count} step of that recipe uses an operation this server does not know and was left out.",
@@ -2865,6 +2870,128 @@
         "id": "The identifier needs 1 to 48 lower case letters, digits and single dashes.",
         "too_large": "The recipe is larger than a saved recipe can be.",
         "step": "This step cannot be applied to these images."
+      }
+    },
+    "composite": {
+      "derivedTitle": "A derived version cannot be a source",
+      "derivedText": "A composite is made from received originals: a version made by enhancement would be enhanced twice. Open one of the received images of the scan and combine from there.",
+      "slot": {
+        "base": "Base",
+        "top": "Top"
+      },
+      "recipe": {
+        "title": "Recipe",
+        "subtitle": "A recipe says which two renditions of the scan are combined, and how. Choose one of the built-in recipes, then change its mode below if you wish.",
+        "choose": "Recipe",
+        "none": "Choose a recipe",
+        "examples": "Built-in recipes (visual enhancements, not calibrated products)",
+        "exampleTitle": "Visual enhancement, not a calibrated product"
+      },
+      "examples": {
+        "fc-ir-cold-tops-blend": {
+          "title": "False colour + IR cold tops (blend)",
+          "note": "Visual enhancement, not a calibrated product. The false colour (channels 2 and 13) with the enhanced infrared of channel 15 laid over it at 55 %, the way the usradioguy.com pictures are made. The infrared brings the cold cloud tops out in colour; the whole picture is tinted by it, so lower the opacity for more of the false colour."
+        },
+        "fc-ir-cold-tops-layer": {
+          "title": "False colour + IR cold tops (layer)",
+          "note": "Visual enhancement, not a calibrated product. Only the coloured cold cloud tops of channel 13 (the warm side of its gradient is transparent) lie over the false colour, which is left untouched everywhere else."
+        },
+        "fc-day-ir-night": {
+          "title": "False colour day / IR night",
+          "note": "Visual enhancement, not a calibrated product. The false colour where the sun is up and the infrared of channel 13 where it is down, mixed through a twilight band from 0 to 8 degrees of sun elevation (the sun elevation of each pixel comes from the navigation of the image, accurate to about 0.01 degrees). Without it the night side of a false colour is dark."
+        }
+      },
+      "slots": {
+        "title": "Sources",
+        "subtitle": "One original of this image's scan for each source of the recipe: the same satellite and region, scan times within {seconds} s, complete images only. The scan decides which files are used.",
+        "choose": "Choose a recipe to see which files of the scan it is made from.",
+        "openSource": "Open the {slot} source in the viewer",
+        "infrared": "The raw counts of an infrared channel are inverted: the highest value (255 at 8 bits) is the coldest. Cold cloud tops are bright in it.",
+        "hint": {
+          "blend": {
+            "base": "The picture underneath.",
+            "top": "Laid over the base at the opacity below."
+          },
+          "layer": {
+            "base": "The picture underneath; it shows wherever the layer is empty.",
+            "top": "Only its coloured part is laid over the base."
+          },
+          "dayNight": {
+            "base": "The day side: shown where the sun is up.",
+            "top": "The night side: shown where the sun is down."
+          }
+        }
+      },
+      "reason": {
+        "satellite_different": "The file is from another satellite than the other sources.",
+        "region_different": "The file is of another region than the other sources."
+      },
+      "mode": {
+        "title": {
+          "blend": "Blend",
+          "layer": "Layer",
+          "dayNight": "Day / night merge"
+        },
+        "blendHelp": "The top is laid over the base at an opacity.",
+        "layerHelp": "Only the coloured part of the top is laid over the base; the rest shows the base.",
+        "dayNightHelp": "The base is the day side and the top the night side, mixed by the sun elevation of each pixel through a twilight band.",
+        "opacity": "Opacity of the top",
+        "opacityHelp": "0 % shows only the base; 100 % hides the base wherever the top has colour.",
+        "key": "What counts as empty in the top",
+        "keyAlpha": "Its transparency",
+        "keyColour": "A colour",
+        "keyAlphaHelp": "The transparent part of the top is empty. This needs a top with transparency, such as a gradient with transparent stops.",
+        "keyColourHelp": "Every pixel of the top whose red, green and blue are each within the tolerance of the key colour is empty.",
+        "colour": "Key colour",
+        "colourHelp": "Six hexadecimal digits after #, for example #000000.",
+        "swatch": "Pick the key colour",
+        "tolerance": "Tolerance",
+        "toleranceHelp": "0 to {max}: how far each of red, green and blue may be from the key colour.",
+        "twilightLow": "Twilight lower limit: sun elevation",
+        "twilightLowHelp": "Below this sun elevation a pixel is all night.",
+        "twilightHigh": "Twilight upper limit: sun elevation",
+        "twilightHighHelp": "Above this sun elevation a pixel is all day. Between the two limits the day and night sides are mixed.",
+        "sunNote": "The sun elevation of each pixel is computed from the navigation of the image at the scan start time. A pixel off the disk counts as night.",
+        "changed": "This is not the mode the recipe came with. The note and the credit above describe the recipe as it was built in.",
+        "reset": "Restore the mode of the recipe"
+      },
+      "problem": {
+        "noTransparency": "The top has no transparency, so there is nothing to key on. Use a colour key or choose another recipe.",
+        "twilightOrder": "The lower limit of the twilight must be below the upper limit.",
+        "parameter": "This value is outside what the mode accepts.",
+        "colour": "Use a colour of the form #rrggbb."
+      },
+      "preview": {
+        "title": "Composite",
+        "subtitle": "The two renditions, reduced to a screen, are combined on the server into one colour picture.",
+        "badge": {
+          "blend": "Blend",
+          "layer": "Layer",
+          "dayNight": "Day / night merge"
+        },
+        "working": "Making the preview…",
+        "needRecipe": "Choose a recipe to see the picture.",
+        "needSources": "The preview starts when the scan gives every source a file. See the sources for what is missing.",
+        "paused": "A value is not valid yet, so the preview is not updated. Fix the marked values.",
+        "invalidRecipe": "The server did not accept the recipe. See the marked values.",
+        "mismatch": "These images cannot be combined. See the marked sources.",
+        "unavailableTitle": "Not available for this image",
+        "unavailableText": "A day/night merge needs the navigation of the image, and this image has none, so the sun elevation of its pixels cannot be computed. Choose a blend or a layer recipe, or another image.",
+        "unavailableDetail": "Server: {message}",
+        "alt": "Preview of the composite {title}.",
+        "caption": "Composite (preview)",
+        "note": "A preview is a reduced 8-bit picture. The stored composite is made from the full-size originals and is a visual enhancement to look at, not a calibrated measurement."
+      },
+      "save": {
+        "title": "Store the composite",
+        "action": "Save composite",
+        "help": "The composite is made from the full-size originals and stored as a derived colour version linked to every source. The originals are not changed.",
+        "reasonRecipe": "Choose a recipe to save a composite.",
+        "reasonSources": "Every source needs a file from the scan. See the sources for what is missing.",
+        "createdTitle": "Composite stored",
+        "createdText": "A new derived colour version was stored, linked to its sources.",
+        "existedTitle": "Already stored",
+        "existedText": "This recipe on these files had already been stored; nothing was written again."
       }
     }
   }

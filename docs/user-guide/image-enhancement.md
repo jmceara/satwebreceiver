@@ -195,6 +195,27 @@ Other 2-D tables (a 256 x 256 PNG with an optional 256 x 1 channel 02 curve) are
 import them is not part of this task. **Night-time microphysics** is not offered (it needs the difference of channels in every
 color).
 
+## Blends, layers and day/night (task 247)
+
+Some pictures put **two colour renditions of the same scan** together: the false colour with the cold cloud tops of the infrared in colour over it, or the false colour by day
+and the infrared by night. They are **visual enhancements, not calibrated measurements**, and every one is listed as such with the credit of its tables. Open the **Blend and
+layers** mode of this screen, pick a recipe and an image of the scan:
+
+* **False colour + IR cold tops (blend)**: the false colour (channels 2 and 13) with the enhanced infrared of channel 15 laid over it at an **opacity** (55 % by default, as the
+  usradioguy.com pictures). The whole picture takes some of the infrared colours; lower the opacity for more of the false colour.
+* **False colour + IR cold tops (layer)**: only the **coloured** cold tops of channel 13 lie over the false colour (the warm side of its gradient is transparent); everything else is
+  the false colour untouched. A layer can also be keyed on a **colour** (every pixel within a tolerance of it is treated as empty).
+* **False colour day / IR night**: the false colour where the sun is up and the infrared of channel 13 where it is down, mixed through a **twilight band** (0 to 8 degrees of sun
+  elevation by default; the picture is fully day above the upper elevation and fully night below the lower one). The sun elevation of each pixel comes from the **navigation** of the
+  image at the **start of the scan**, so an image without navigation cannot be merged, and near the line between day and night of a full disk it can be off by up to about two
+  degrees because the scan takes about ten minutes. Pixels outside the disk count as night. At local noon over the Americas nearly the whole disk is day: the infrared shows only
+  where the sun is below the horizon (the polar rim in winter, the night side at other hours).
+
+The screen finds the channels each recipe needs in the scan of the image you opened and says which are **found**, **missing** (nothing of that channel was received in the scan) or
+**refused** (for example incomplete, or more than 60 seconds from the others), with the reason; nothing is hidden and nothing is replaced silently. Both renditions must be the same size.
+**Save composite** stores the picture as a new version linked to **every source image**; it is listed under each of them, and saving the same recipe on the same files again says
+*Already stored*. The originals are never changed. There is no night underlay with city lights: the night side is the infrared alone.
+
 ## Automatic colour images (task 252)
 
 **Configuration → Images** has an *easy mode*: the station makes the coloured images by itself as scans arrive, with no channel, recipe

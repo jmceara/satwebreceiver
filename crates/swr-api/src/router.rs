@@ -14,6 +14,7 @@ use crate::assets;
 use crate::catalog;
 use crate::config;
 use crate::compose;
+use crate::composite;
 use crate::enhance;
 use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
@@ -185,6 +186,10 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
                 .put(compose::put_recipe)
                 .delete(compose::delete_recipe),
         )
+        .route(composite::IMAGE_COMPOSITES_PATH, get(composite::composites))
+        .route(composite::COMPOSITES_RESOLVE_PATH, post(composite::resolve))
+        .route(composite::COMPOSITES_PREVIEW_PATH, post(composite::preview))
+        .route(composite::COMPOSITES_PATH, post(composite::save))
         .route(export::PRODUCT_EXPORTS_PATH, get(export::list))
         .route(export::PRODUCT_DOWNLOAD_PATH, get(export::download_original))
         .route(export::PRODUCT_VERSION_DOWNLOAD_PATH, get(export::download_version))

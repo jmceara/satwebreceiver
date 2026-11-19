@@ -71,7 +71,7 @@ pub const PARENT_FIELDS: [&str; 3] = [
     "enhance.parent.blue",
 ];
 /// Most reduced sources kept between two previews.
-const KEPT_SOURCES: usize = 3;
+const KEPT_SOURCES: usize = 5;
 /// Most originals looked at around a scan: far more than the channels there are.
 const MAX_CANDIDATES: u32 = 200;
 
@@ -107,7 +107,7 @@ impl Sources {
     }
 }
 
-fn unix_ms(time: SystemTime) -> i64 {
+pub(super) fn unix_ms(time: SystemTime) -> i64 {
     match time.duration_since(UNIX_EPOCH) {
         Ok(after) => i64::try_from(after.as_millis()).unwrap_or(i64::MAX),
         Err(before) => -i64::try_from(before.duration().as_millis()).unwrap_or(i64::MAX),
@@ -203,7 +203,7 @@ fn from_compose(error: ComposeError) -> CompositionError {
 }
 
 /// Runs the engine, asking `load` for each source. An error of `load` is returned as it is.
-fn run(
+pub(super) fn run(
     shared: &Shared,
     recipe: &Recipe,
     cancelled: &dyn Fn() -> bool,
@@ -274,7 +274,7 @@ impl Planes {
 
     /// The original of `product` reduced to `side` and its full size, from memory or read and
     /// decoded now (the full image is dropped as soon as it is reduced).
-    fn reduced(
+    pub(super) fn reduced(
         &mut self,
         shared: &Shared,
         product: &IndexedProduct,
@@ -383,7 +383,7 @@ pub struct SavedComposition {
     pub grid: (u32, u32),
 }
 
-fn short(text: &str) -> String {
+pub(super) fn short(text: &str) -> String {
     checksum_of(text.as_bytes())[..8].to_owned()
 }
 
@@ -412,7 +412,7 @@ fn composition_name(path: &str, digest: &str) -> String {
     format!("{stem}_rgb-{digest}.png")
 }
 
-fn stored_failure(error: &DerivedError) -> EnhanceError {
+pub(super) fn stored_failure(error: &DerivedError) -> EnhanceError {
     match error {
         DerivedError::TooMany => EnhanceError::TooManyVersions,
         DerivedError::Database(_) => EnhanceError::NotStored("the database does not answer"),
@@ -798,7 +798,7 @@ fn channel_number(channel: &str) -> u64 {
 /// Chooses, for each channel, one of `candidates` (the originals around the anchor): the usable
 /// ones before the others, then the closest in time to the anchor, then the lowest identifier.
 /// Ordered by channel (numbers first, in numeric order).
-fn pick_siblings(anchor: &IndexedProduct, candidates: Vec<IndexedProduct>) -> Vec<Sibling> {
+pub(super) fn pick_siblings(anchor: &IndexedProduct, candidates: Vec<IndexedProduct>) -> Vec<Sibling> {
     let anchor_ms = unix_ms(anchor.entry.product_time);
     let mut chosen: Vec<Sibling> = Vec::new();
     for product in candidates {

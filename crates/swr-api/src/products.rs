@@ -400,15 +400,19 @@ struct ProductBody {
     completeness: Option<CompletenessBody>,
 }
 
-/// A parent of an RGB composition and the role it plays.
+/// A parent of an RGB composition and the role it plays, or of a composite (task 247) and the slot it
+/// fills: exactly one of `role` and `slot` is present.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ParentRef {
-    role: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    role: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    slot: Option<String>,
     id: String,
 }
 
-/// The parents of `product` when it is an RGB composition, read from the fields stored with it; `None`
+/// The parents of `product` when it is an RGB composition or a composite, read from the fields stored with it; `None`
 /// for any other product and when the database does not answer (the detail does not fail for it).
 async fn parents_of(services: &ImageServices, product: &IndexedProduct) -> Option<Vec<ParentRef>> {
     if product.parent_id.is_none() || product.entry.product_type != swr_image::enhance::KIND {
@@ -418,12 +422,27 @@ async fn parents_of(services: &ImageServices, product: &IndexedProduct) -> Optio
         .await
         .ok()?;
     let parents = swr_image::enhance::compose::parents_of(&fields);
-    (!parents.is_empty()).then(|| {
-        parents
+    if !parents.is_empty() {
+        return Some(
+            parents
+                .into_iter()
+                .map(|(role, id)| ParentRef {
+                    role: Some(role.id()),
+                    slot: None,
+                    id,
+                })
+                .collect(),
+        );
+    }
+    let composite = swr_image::enhance::composite::info_from_fields(&fields)?;
+    (!composite.parents.is_empty()).then(|| {
+        composite
+            .parents
             .into_iter()
-            .map(|(role, id)| ParentRef {
-                role: role.id(),
-                id,
+            .map(|parent| ParentRef {
+                role: None,
+                slot: Some(parent.slot),
+                id: parent.id,
             })
             .collect()
     })

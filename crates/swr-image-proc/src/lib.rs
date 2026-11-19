@@ -20,6 +20,7 @@
 pub mod catalog;
 mod chain;
 pub mod compose;
+pub mod composite;
 pub mod false_colour;
 pub mod format;
 mod image;

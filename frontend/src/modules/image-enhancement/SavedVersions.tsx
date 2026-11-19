@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Link, type To } from 'react-router';
 
 import { isRecipe, type Recipe } from '../../api/composition';
-import { enhancementPictureUrl, isComposition, type ChainStep, type EnhancementVersion, type OperationInfo } from '../../api/enhancement';
+import { enhancementPictureUrl, isComposite, isComposition, type ChainStep, type EnhancementVersion, type OperationInfo } from '../../api/enhancement';
 import { versionDownloadUrl } from '../../api/products';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -21,6 +21,7 @@ import type { RequestResult } from '../../api/useRequest';
 import { useI18n } from '../../i18n/useI18n';
 import { decimalsOf, toDisplay } from './chain';
 import { useRoleLabel } from './CompositionRoles';
+import { useSlotLabel } from './compositeText';
 import type { Names } from './useNames';
 
 /** What a step does, in words: its name and the value of each parameter. */
@@ -67,25 +68,38 @@ export function ChainSummary({ chain, operations, names }: { readonly chain: rea
   );
 }
 
-/** The parents of a stored composition, each with its role and channel; one that is gone from the index is shown as removed. */
+/**
+ * The parents of a stored composition or composite, each with its role or slot and channel; one that is gone from the index
+ * is shown as removed. A composite parent is named `Base · Red` or `Top` (the channel follows), a composition parent `Red`.
+ */
 function Parents({ version, viewerTo }: { readonly version: EnhancementVersion; readonly viewerTo: (id: string) => To }) {
   const { t } = useI18n();
   const roleLabel = useRoleLabel();
+  const slotLabel = useSlotLabel();
   return (
     <ul className="composition-parents" aria-label={t('imageEnhancement.versions.parents')}>
-      {(version.parents ?? []).map((parent) => (
-        <li key={parent.role} data-role={parent.role}>
-          <strong>{roleLabel(parent.role)}</strong>
-          {parent.channel !== undefined && <span>{`: ${t('gallery.channel', { channel: parent.channel })}`}</span>}{' '}
-          {parent.available ? (
-            <Link to={viewerTo(parent.id)}>{t('imageEnhancement.versions.openParent', { role: roleLabel(parent.role) })}</Link>
-          ) : (
-            <Badge tone="error">{t('imageEnhancement.versions.parentRemoved')}</Badge>
-          )}
-        </li>
-      ))}
+      {(version.parents ?? []).map((parent) => {
+        // A parent of a composition has its role and one of a composite its slot: the label is the one that is there.
+        const name = parent.role !== undefined ? roleLabel(parent.role) : slotLabel(parent.slot ?? '');
+        return (
+          <li key={parent.slot ?? parent.role ?? parent.id} data-role={parent.role} data-slot={parent.slot}>
+            <strong>{name}</strong>
+            {parent.channel !== undefined && <span>{`: ${t('gallery.channel', { channel: parent.channel })}`}</span>}{' '}
+            {parent.available ? (
+              <Link to={viewerTo(parent.id)}>{t('imageEnhancement.versions.openParent', { role: name })}</Link>
+            ) : (
+              <Badge tone="error">{t('imageEnhancement.versions.parentRemoved')}</Badge>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
+}
+
+/** The name a stored recipe has, whatever kind of recipe it is (the RGB composition guard does not read a composite). */
+function recipeName(recipe: EnhancementVersion['recipe']): string | null {
+  return recipe !== undefined && typeof recipe['name'] === 'string' ? recipe['name'] : null;
 }
 
 interface VersionCardProps {
@@ -105,15 +119,17 @@ function VersionCard({ productId, version, operations, names, onLoad, onLoadReci
   const { t, formatNumber, formatDateTime } = useI18n();
   const [picture, setPicture] = useState(false);
   const { chain } = version;
-  const composed = isComposition(version);
-  const recipe = composed && isRecipe(version.recipe) ? version.recipe : null;
+  const composite = isComposite(version);
+  const composed = isComposition(version) || composite;
+  const recipe = isComposition(version) && isRecipe(version.recipe) ? version.recipe : null;
+  const name = composite ? recipeName(version.recipe) : (recipe?.name ?? null);
   return (
     <li className="enhance-version" data-highlighted={highlighted ? 'true' : undefined} data-version={version.id}>
       <div className="enhance-version-head">
         <span className="enhance-version-name">{version.fileName}</span>
         {!version.available && <Badge tone="error">{t('imageEnhancement.versions.missing')}</Badge>}
         {highlighted && <Badge tone="success">{t('imageEnhancement.versions.new')}</Badge>}
-        {composed && <Badge tone="identity">{t('imageEnhancement.versions.composition')}</Badge>}
+        {composed && <Badge tone="identity">{t(composite ? 'imageEnhancement.versions.composite' : 'imageEnhancement.versions.composition')}</Badge>}
       </div>
       <p className="enhance-version-facts">
         {version.widthPx !== null && version.heightPx !== null
@@ -130,7 +146,7 @@ function VersionCard({ productId, version, operations, names, onLoad, onLoadReci
       {composed ? (
         <>
           <p className="enhance-version-facts" data-recipe="">
-            {recipe === null ? t('imageEnhancement.versions.noRecipe') : t('imageEnhancement.versions.recipe', { name: recipe.name })}
+            {name === null ? t('imageEnhancement.versions.noRecipe') : t('imageEnhancement.versions.recipe', { name })}
             {version.recipeDigest !== undefined && (
               <>
                 {' '}

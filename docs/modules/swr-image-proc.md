@@ -351,6 +351,49 @@ On a real GOES-19 full disk (channel 13, 5 424 x 5 424, 8 bits, 2026-11-14) thro
 version 2.0 s (decode, CLAHE, encode and write), no seam visible, the space around the disk unchanged. **Not measured:** a Raspberry Pi (the
 time scales with the clock and the memory bandwidth; the working memory does not change).
 
+## Composites (task 247)
+
+Two **colour renditions of one scan** become one picture (`composite`, pure like the rest of the crate: no file, thread or clock,
+integer arithmetic only, so the same inputs give the same octets on every platform). A rendition is what the crate already makes: a
+**composition** of channels (`compose::Recipe`: the false colour of task 105, an RGB) or **one channel through a chain that ends in a
+colour step** (a gradient, a colour map). A `CompositeRecipe` (schema version 1, data) names the `base` and the `top` rendition and the
+`mode`:
+
+| Mode | JSON | What it does |
+|---|---|---|
+| `blend` | `{"type": "blend", "opacity": 5500}` (hundredths of a percent, 0 to 10 000) | The top over the base at the opacity (Porter-Duff *over* on 8-bit straight alpha, in integers: `out = (base * (D - a) + top * a + D / 2) / D` with `a = alpha_top * opacity`, `D = 255 * 10 000`). If the top has an alpha channel (a transparent gradient) its own alpha counts too; a base with alpha keeps an alpha channel in the result. 0 is the base, 10 000 an opaque top |
+| `layer` | `{"type": "layer", "key": {"type": "alpha"}}` or `{"type": "layer", "key": {"type": "colour", "colour": "#000000", "tolerance": 24}}` | Only the coloured part of the top lies over the base. `alpha`: the alpha channel of the top says what is empty (a transparent gradient: the warm side transparent, `satdump-ir-transparent`); a top with no alpha channel is refused (`NoTransparency`). `colour`: a pixel of the top within `tolerance` of the key colour on **every** channel is transparent (the usradioguy.com `-transparent black -fuzz` step) |
+| `dayNight` | `{"type": "dayNight", "twilightLow": 0, "twilightHigh": 80}` (tenths of a degree of sun elevation, -180 to 900) | The base is the day side, the top the night side; the weight of the day is `clamp((e - low) / (high - low))` in 1/65 536 (0 at or below `low`, 1 at or above `high`, linear between), `out = (day * w + night * (65 536 - w) + 32 768) >> 16` per channel. A pixel **off the disk** is night. Default 0 to 8 degrees, as the *False Color IR Merge* of SatDump |
+
+Both renditions must be 8-bit colour images **of the same size**; a difference is refused (`Shape`), never stretched (the HRIT channels
+are all 5 424 x 5 424). All the arithmetic is on the **encoded** 8-bit values, without linearization, the way the community products are
+made: a blend is a visual enhancement, not a radiometric mix.
+
+- **Recipe.** `{"schema": 1, "name", "description"?, "base": R, "top": R, "mode": M}` with `R` = `{"composition": <recipe of task 104>}` or
+  `{"channel": "13", "chain": [...]}`. Unknown members, an opacity or elevation out of range, a twilight with `low >= high`, a bad key colour, a
+  chain that does not end in a colour step (`not_colour`) or that moves the picture (`crop`, `rotate`, `flip`: `geometry_in_rendition`) are
+  refused with the path of the member (`mode.opacity`, `top.chain[0]`, `base.composition.roles.red.channel`) and a stable code. The
+  canonical text (`composite@1|base=...|top=...|mode=blend{opacity=5500}`) leaves out the name and the description, so a renamed recipe is
+  the same version.
+- **Slots and matching.** `slots()` lists every source image the recipe reads, base first, each as `base.red`, `base.green`, `top`, ... (`Slot`: part,
+  role in a composition, channel). `match_slots` applies the rules of the composition of task 104 to any number of sources: originals only, complete,
+  with a channel, satellite and region, the same satellite and region as the first slot, scan times within 60 s (the spread of all of them), and the
+  channel the recipe asks for. A refusal names the slot and the reason (`MismatchReason`, the same codes as the composition). The same source may feed
+  two slots (channel 13 is the green role of the false colour and the top of the layer).
+- **Sun elevation.** `ElevationGrid` holds the elevation (tenths of a degree) on a grid of one sample per `SUN_STEP` = 16 pixels and interpolates it
+  bilinearly (the elevation changes by a fraction of a degree in 16 pixels); a sample off the disk is `OFF_DISK`, a pixel with some valid neighbouring
+  samples takes their weighted mean (a thin rim of the limb is therefore not turned to night), one with none is off the disk. The Image Manager fills
+  it from the navigation of the image (task 245) and `sun_elevation` at the scan start time.
+- **Built-in recipes** (`composite::examples()`, labelled *Visual enhancement, not a calibrated product.*, with the credit of every table):
+  `fc-ir-cold-tops-blend` (the false colour with the enhanced infrared of channel 15 at 55 %), `fc-ir-cold-tops-layer` (only the cold tops of channel
+  13, `satdump-ir-transparent`, over the false colour), `fc-day-ir-night` (the false colour by day, channel 13 `satdump-ir` by night, twilight 0 to 8
+  degrees). The false colour is the one of task 105 (the wx-star table). **Not implemented: the night underlay (city lights)**: the task allows it only if
+  its license is confirmed and its size fits the profiles, and no such data was confirmed; the night side is the infrared rendition alone, as the task says.
+
+Tests: `composite/tests.rs`, 17 unit tests (exact pixels of blend, alpha, layer on alpha and on a colour key, a base with alpha, the day weight against the
+elevation, the grid on a linear field and off the disk, every refusal of the recipe and of the matching with its field and code, the examples valid and
+round-tripping).
+
 ## Registry
 
 `Registry::standard()` lists the operations of the build in the order the interface shows them: `invert`, `crop`, `rotate`,

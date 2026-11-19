@@ -120,6 +120,12 @@ From *Custom Imagery Scripts for GOES* (Windows batch files over ImageMagick, FF
 - Comparisons: labelled side-by-side strips (the four channel 13 gradients; the wx-star table next to
   the custom table) and a grid video of nine bands of the same period.
 
+**Implemented in SatWebReceiver (task 247).** The blend of the false colour with the enhanced infrared at an opacity, the layer in which only the coloured cold tops lie
+over the false colour (keyed on the alpha of a transparent gradient or on a colour with a tolerance, which is what `-transparent black -fuzz` does), and the SatDump-style
+day/night merge (false colour by day, infrared by night, a twilight band of 0 to 8 degrees of sun elevation from the navigation of the image) are operations on two colour renditions of
+one scan, with three built-in recipes labelled as visual enhancements ([swr-image-proc.md](../modules/swr-image-proc.md#composites-task-247)). The night-lights underlay of SatDump is **not** used: its
+license and size were not confirmed. Captions, watermarks, animations, reprojection and stitching are other tasks.
+
 ## SatDump presets for ABI (`abi.json`)
 
 SatDump describes every product as an expression over calibrated channels, with optional 1-D or 2-D

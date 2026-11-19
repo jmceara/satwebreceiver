@@ -540,6 +540,9 @@
       "compositionTitle": "Composição RGB",
       "compositionOf": "Feita de três imagens recebidas, uma para cada um de vermelho, verde e azul:",
       "compositionText": "Uma receita escolheu os canais e os passos. As originais não foram alteradas.",
+      "compositeTitle": "Composto",
+      "compositeOf": "Feito de imagens recebidas, uma para cada fonte da receita:",
+      "compositeText": "Uma receita combinou duas versões coloridas de uma varredura por mesclagem, camada ou mistura dia / noite. As originais não foram alteradas.",
       "parents": "Fontes da composição",
       "openParent": "Abrir a fonte {role} no visualizador"
     }
@@ -2433,6 +2436,7 @@
       "openParent": "Abrir a fonte {role} no visualizador",
       "parentRemoved": "Removida",
       "composition": "Composição RGB",
+      "composite": "Composto",
       "noRecipe": "A receita desta composição não está registrada.",
       "recipe": "Receita: {name}",
       "loadRecipe": "Carregar receita no editor"
@@ -2673,7 +2677,8 @@
     "mode": {
       "label": "Tipo de aprimoramento",
       "chain": "Cadeia de operações",
-      "composition": "Composição RGB"
+      "composition": "Composição RGB",
+      "composite": "Composto"
     },
     "composition": {
       "skipped_one": "{count} passo dessa receita usa uma operação que este servidor não conhece e foi deixado de fora.",
@@ -2865,6 +2870,128 @@
         "id": "O identificador precisa de 1 a 48 letras minúsculas, dígitos e hífens isolados.",
         "too_large": "A receita é maior do que uma receita guardada pode ser.",
         "step": "Este passo não pode ser aplicado a estas imagens."
+      }
+    },
+    "composite": {
+      "derivedTitle": "Uma versão derivada não pode ser fonte",
+      "derivedText": "Um composto é feito de originais recebidas: uma versão feita por aprimoramento seria aprimorada duas vezes. Abra uma das imagens recebidas da varredura e combine a partir dela.",
+      "slot": {
+        "base": "Base",
+        "top": "Topo"
+      },
+      "recipe": {
+        "title": "Receita",
+        "subtitle": "Uma receita diz quais duas versões coloridas da varredura são combinadas, e como. Escolha uma das receitas embutidas e, se quiser, mude o modo dela abaixo.",
+        "choose": "Receita",
+        "none": "Escolha uma receita",
+        "examples": "Receitas embutidas (aprimoramentos visuais, não são produtos calibrados)",
+        "exampleTitle": "Aprimoramento visual, não é um produto calibrado"
+      },
+      "examples": {
+        "fc-ir-cold-tops-blend": {
+          "title": "Cor falsa + topos frios do IV (mesclagem)",
+          "note": "Aprimoramento visual, não é um produto calibrado. A cor falsa (canais 2 e 13) com o infravermelho aprimorado do canal 15 sobreposto a 55 %, do jeito que as imagens do usradioguy.com são feitas. O infravermelho põe em cor os topos de nuvem frios; a imagem inteira fica tingida por ele, então reduza a opacidade para ver mais da cor falsa."
+        },
+        "fc-ir-cold-tops-layer": {
+          "title": "Cor falsa + topos frios do IV (camada)",
+          "note": "Aprimoramento visual, não é um produto calibrado. Só os topos de nuvem frios coloridos do canal 13 (o lado quente do seu gradiente é transparente) ficam sobre a cor falsa, que não é tocada em nenhum outro lugar."
+        },
+        "fc-day-ir-night": {
+          "title": "Cor falsa de dia / IV de noite",
+          "note": "Aprimoramento visual, não é um produto calibrado. A cor falsa onde o sol está acima do horizonte e o infravermelho do canal 13 onde está abaixo, misturados por uma faixa de crepúsculo de 0 a 8 graus de elevação do sol (a elevação do sol de cada pixel vem da navegação da imagem, com precisão de cerca de 0,01 grau). Sem isso, o lado noturno de uma cor falsa é escuro."
+        }
+      },
+      "slots": {
+        "title": "Fontes",
+        "subtitle": "Uma original da varredura desta imagem para cada fonte da receita: o mesmo satélite e região, horários de varredura em até {seconds} s, só imagens completas. A varredura decide quais arquivos são usados.",
+        "choose": "Escolha uma receita para ver de quais arquivos da varredura ela é feita.",
+        "openSource": "Abrir a fonte {slot} no visualizador",
+        "infrared": "As contagens brutas de um canal infravermelho são invertidas: o maior valor (255 em 8 bits) é o mais frio. Topos de nuvem frios ficam claros nele.",
+        "hint": {
+          "blend": {
+            "base": "A imagem de baixo.",
+            "top": "Sobreposta à base com a opacidade abaixo."
+          },
+          "layer": {
+            "base": "A imagem de baixo; aparece onde a camada está vazia.",
+            "top": "Só a parte colorida dela é sobreposta à base."
+          },
+          "dayNight": {
+            "base": "O lado do dia: aparece onde o sol está acima do horizonte.",
+            "top": "O lado da noite: aparece onde o sol está abaixo do horizonte."
+          }
+        }
+      },
+      "reason": {
+        "satellite_different": "O arquivo é de outro satélite que as outras fontes.",
+        "region_different": "O arquivo é de outra região que as outras fontes."
+      },
+      "mode": {
+        "title": {
+          "blend": "Mesclagem",
+          "layer": "Camada",
+          "dayNight": "Mistura dia / noite"
+        },
+        "blendHelp": "O topo é sobreposto à base com uma opacidade.",
+        "layerHelp": "Só a parte colorida do topo é sobreposta à base; o resto mostra a base.",
+        "dayNightHelp": "A base é o lado do dia e o topo o lado da noite, misturados pela elevação do sol de cada pixel através de uma faixa de crepúsculo.",
+        "opacity": "Opacidade do topo",
+        "opacityHelp": "0 % mostra só a base; 100 % esconde a base onde o topo tem cor.",
+        "key": "O que conta como vazio no topo",
+        "keyAlpha": "A transparência dele",
+        "keyColour": "Uma cor",
+        "keyAlphaHelp": "A parte transparente do topo é vazia. Isso exige um topo com transparência, como um gradiente com pontos transparentes.",
+        "keyColourHelp": "Todo pixel do topo cujo vermelho, verde e azul estejam, cada um, dentro da tolerância da cor-chave é vazio.",
+        "colour": "Cor-chave",
+        "colourHelp": "Seis dígitos hexadecimais depois de #, por exemplo #000000.",
+        "swatch": "Escolher a cor-chave",
+        "tolerance": "Tolerância",
+        "toleranceHelp": "De 0 a {max}: quanto cada um de vermelho, verde e azul pode se afastar da cor-chave.",
+        "twilightLow": "Limite inferior do crepúsculo: elevação do sol",
+        "twilightLowHelp": "Abaixo desta elevação do sol um pixel é totalmente noite.",
+        "twilightHigh": "Limite superior do crepúsculo: elevação do sol",
+        "twilightHighHelp": "Acima desta elevação do sol um pixel é totalmente dia. Entre os dois limites os lados do dia e da noite são misturados.",
+        "sunNote": "A elevação do sol de cada pixel é calculada a partir da navegação da imagem, no horário de início da varredura. Um pixel fora do disco conta como noite.",
+        "changed": "Este não é o modo com que a receita veio. A nota e o crédito acima descrevem a receita como foi embutida.",
+        "reset": "Restaurar o modo da receita"
+      },
+      "problem": {
+        "noTransparency": "O topo não tem transparência, então não há o que usar como chave. Use uma chave de cor ou escolha outra receita.",
+        "twilightOrder": "O limite inferior do crepúsculo precisa ficar abaixo do limite superior.",
+        "parameter": "Este valor está fora do que o modo aceita.",
+        "colour": "Use uma cor no formato #rrggbb."
+      },
+      "preview": {
+        "title": "Composto",
+        "subtitle": "As duas versões coloridas, reduzidas ao tamanho de uma tela, são combinadas no servidor numa só imagem colorida.",
+        "badge": {
+          "blend": "Mesclagem",
+          "layer": "Camada",
+          "dayNight": "Mistura dia / noite"
+        },
+        "working": "Gerando a prévia…",
+        "needRecipe": "Escolha uma receita para ver a imagem.",
+        "needSources": "A prévia começa quando a varredura dá um arquivo a cada fonte. Veja nas fontes o que falta.",
+        "paused": "Um valor ainda não é válido, então a prévia não é atualizada. Corrija os valores marcados.",
+        "invalidRecipe": "O servidor não aceitou a receita. Veja os valores marcados.",
+        "mismatch": "Estas imagens não podem ser combinadas. Veja as fontes marcadas.",
+        "unavailableTitle": "Indisponível para esta imagem",
+        "unavailableText": "Uma mistura dia / noite precisa da navegação da imagem, e esta imagem não tem, então a elevação do sol dos seus pixels não pode ser calculada. Escolha uma receita de mesclagem ou de camada, ou outra imagem.",
+        "unavailableDetail": "Servidor: {message}",
+        "alt": "Prévia do composto {title}.",
+        "caption": "Composto (prévia)",
+        "note": "A prévia é uma imagem reduzida de 8 bits. O composto guardado é feito das originais em tamanho completo e é um aprimoramento visual para ver, não uma medição calibrada."
+      },
+      "save": {
+        "title": "Guardar o composto",
+        "action": "Guardar composto",
+        "help": "O composto é feito das originais em tamanho completo e guardado como versão derivada colorida ligada a todas as fontes. As originais não são alteradas.",
+        "reasonRecipe": "Escolha uma receita para guardar um composto.",
+        "reasonSources": "Cada fonte precisa de um arquivo da varredura. Veja nas fontes o que falta.",
+        "createdTitle": "Composto guardado",
+        "createdText": "Uma nova versão derivada colorida foi guardada, ligada às suas fontes.",
+        "existedTitle": "Já guardado",
+        "existedText": "Esta receita sobre estes arquivos já tinha sido guardada; nada foi gravado de novo."
       }
     }
   }

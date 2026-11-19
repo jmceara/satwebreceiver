@@ -429,7 +429,8 @@ pub(crate) struct VersionBody {
     /// How the version was made: `chain` (an operation chain on one original) or `composition` (an
     /// RGB composition of three originals, task 104). `kind` stays the product type.
     derivation: &'static str,
-    /// A composition: its parents with their roles, red first (the red source is the primary one).
+    /// A composition: its parents with their roles, red first (the red source is the primary one);
+    /// a composite (task 247): its parents with their slots, base first (the first is the primary one).
     #[serde(skip_serializing_if = "Option::is_none")]
     parents: Option<Vec<ParentBody>>,
     /// A composition: the recipe it was made with (left out when its metadata is damaged).
@@ -444,7 +445,12 @@ pub(crate) struct VersionBody {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ParentBody {
-    role: &'static str,
+    /// The role in an RGB composition (`red`, `green`, `blue`); absent for a composite.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    role: Option<&'static str>,
+    /// The slot in a composite (`base.red`, `top`); absent for an RGB composition.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    slot: Option<String>,
     id: String,
     /// The checksum of the parent file the version was made from.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -465,9 +471,12 @@ pub(crate) fn version_body(
     let described = index.describe_enhancement(id, reference);
     let stored = index.describe_stored(id, reference);
     let composition = index.describe_composition(id);
-    // A composition is named from its own row (it has no single channel), not from the source it
-    // happens to be listed under.
-    let own = composition.as_ref().and_then(|_| index.indexed_product(id));
+    let composite = index.describe_composite(id);
+    // A composition or a composite is named from its own row (it has no single channel), not from
+    // the source it happens to be listed under.
+    let own = (composition.is_some() || composite.is_some())
+        .then(|| index.indexed_product(id))
+        .flatten();
     let named = own.as_ref().map_or(&product.entry, |own| &own.entry);
     VersionBody {
         id: id.to_owned(),
@@ -490,23 +499,48 @@ pub(crate) fn version_body(
         available: stored.available,
         derivation: if composition.is_some() {
             swr_image::enhance::compose::COMPOSITION
+        } else if composite.is_some() {
+            swr_image::enhance::composite::COMPOSITE
         } else {
             swr_image::enhance::compose::CHAIN
         },
-        parents: composition.as_ref().map(|info| {
-            info.parents
-                .iter()
-                .map(|parent| ParentBody {
-                    role: parent.role.id(),
-                    id: parent.id.clone(),
-                    checksum: parent.checksum.clone(),
-                    channel: parent.channel.clone(),
-                    available: parent.available,
+        parents: composition
+            .as_ref()
+            .map(|info| {
+                info.parents
+                    .iter()
+                    .map(|parent| ParentBody {
+                        role: Some(parent.role.id()),
+                        slot: None,
+                        id: parent.id.clone(),
+                        checksum: parent.checksum.clone(),
+                        channel: parent.channel.clone(),
+                        available: parent.available,
+                    })
+                    .collect()
+            })
+            .or_else(|| {
+                composite.as_ref().map(|info| {
+                    info.parents
+                        .iter()
+                        .map(|parent| ParentBody {
+                            role: None,
+                            slot: Some(parent.slot.clone()),
+                            id: parent.id.clone(),
+                            checksum: parent.checksum.clone(),
+                            channel: parent.channel.clone(),
+                            available: parent.available,
+                        })
+                        .collect()
                 })
-                .collect()
-        }),
-        recipe: composition.as_ref().and_then(|info| info.recipe.clone()),
-        recipe_digest: composition.and_then(|info| info.recipe_digest),
+            }),
+        recipe: composition
+            .as_ref()
+            .and_then(|info| info.recipe.clone())
+            .or_else(|| composite.as_ref().and_then(|info| info.recipe.clone())),
+        recipe_digest: composition
+            .and_then(|info| info.recipe_digest)
+            .or_else(|| composite.and_then(|info| info.recipe_digest)),
     }
 }
 
@@ -520,11 +554,12 @@ pub(crate) async fn versions_of(
     let mut found = swr_storage::files::derived_of(&services.database, id)
         .await
         .map_err(database_failure)?;
-    let shared = swr_storage::files::derived_named_in_metadata(
-        &services.database,
-        &swr_image::enhance::compose::PARENT_FIELDS,
-        id,
-    )
+    let names: Vec<&str> = swr_image::enhance::compose::PARENT_FIELDS
+        .iter()
+        .chain(swr_image::enhance::composite::PARENT_FIELDS.iter())
+        .copied()
+        .collect();
+    let shared = swr_storage::files::derived_named_in_metadata(&services.database, &names, id)
     .await
     .map_err(database_failure)?;
     for (version, reference) in shared {

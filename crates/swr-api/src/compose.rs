@@ -176,7 +176,7 @@ fn composition_failure(error: CompositionError, id: &str) -> ApiFailure {
 }
 
 /// Tells the Image Manager where the imported two-dimensional tables are, so a recipe finds them.
-fn tables_of(context: &ApiContext, index: &swr_image::ImageIndex) {
+pub(crate) fn tables_of(context: &ApiContext, index: &swr_image::ImageIndex) {
     if let Some(storage) = context.storage() {
         index.set_table_directory(storage.data_dir.join(swr_image::table2d::FOLDER));
     }

@@ -19,6 +19,7 @@
 //! decoding of the original.
 
 pub mod compose;
+pub mod composite;
 pub mod png;
 
 use std::collections::VecDeque;

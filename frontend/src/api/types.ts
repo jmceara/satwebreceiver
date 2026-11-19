@@ -779,17 +779,21 @@ export interface ProductCoverage {
   readonly reason: string | null;
 }
 
-/** One parent of an RGB composition (task 104): the role it feeds and the original. */
+/**
+ * One parent of an RGB composition (task 104) or of a composite (task 247): the role or the slot it feeds and the
+ * original. A parent has the role (a composition) or the slot (a composite).
+ */
 export interface ParentRef {
-  readonly role: 'red' | 'green' | 'blue';
+  readonly role?: 'red' | 'green' | 'blue' | undefined;
+  readonly slot?: string | undefined;
   readonly id: string;
 }
 
 /** `GET /api/v1/products/{id}`: one product with what the list leaves out. */
 export interface ProductDetail extends ProductItem {
   /**
-   * The parents of an RGB composition, red first (task 104); `derivedFrom` is the red one. Absent for every other
-   * product and in the lists.
+   * The parents of an RGB composition, red first (task 104), or of a composite, base first (task 247); `derivedFrom` is the
+   * first one. Absent for every other product and in the lists.
    */
   readonly derivedFromAll?: readonly ParentRef[] | undefined;
   /** Checksum of the stored file, in the algorithm named next to it. */

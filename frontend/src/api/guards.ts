@@ -693,7 +693,7 @@ export function isProductCoverage(value: unknown): value is ProductCoverage {
   );
 }
 
-/** The parents of a composition: absent, or a list of `{role, id}`. */
+/** The parents of a composition or of a composite: absent, or a list of `{role, id}` or `{slot, id}`. */
 function isParentRefs(value: unknown): boolean {
   return (
     value === undefined ||
@@ -701,7 +701,9 @@ function isParentRefs(value: unknown): boolean {
       value.every(
         (entry) =>
           isObject(entry) &&
-          (entry['role'] === 'red' || entry['role'] === 'green' || entry['role'] === 'blue') &&
+          (entry['role'] === undefined || entry['role'] === 'red' || entry['role'] === 'green' || entry['role'] === 'blue') &&
+          (entry['slot'] === undefined || (isText(entry['slot']) && entry['slot'] !== '')) &&
+          (entry['role'] !== undefined || entry['slot'] !== undefined) &&
           isText(entry['id']),
       ))
   );

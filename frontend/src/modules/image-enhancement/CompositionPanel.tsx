@@ -294,8 +294,8 @@ export function CompositionPanel(props: CompositionPanelProps) {
                   <dd>
                     <ul className="composition-parents">
                       {(result.version.parents ?? []).map((parent) => (
-                        <li key={parent.role}>
-                          {roleLabel(parent.role)}
+                        <li key={parent.role ?? parent.slot ?? parent.id}>
+                          {parent.role === undefined ? (parent.slot ?? '') : roleLabel(parent.role)}
                           {parent.channel !== undefined && `: ${t('gallery.channel', { channel: parent.channel })}`}
                         </li>
                       ))}

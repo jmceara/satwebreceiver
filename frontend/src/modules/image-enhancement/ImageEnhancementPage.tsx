@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ArrowLeft, ExternalLink, ImageOff, Layers, Save, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Blend, ExternalLink, ImageOff, Layers, Save, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams, type To } from 'react-router';
 
 import { api } from '../../api';
 import type { ApiClient } from '../../api/client';
+import { getComposites, resolveComposite, saveComposite, type CompositeServices } from '../../api/composite';
 import {
   deleteRecipe,
   fetchCompositions,
@@ -68,6 +69,8 @@ import {
   type EditorStep,
 } from './chain';
 import { ChainEditor } from './ChainEditor';
+import { CompositePanel } from './CompositePanel';
+import { EMPTY_COMPOSITE_DRAFT, type CompositeDraft } from './composite';
 import { CompositionPanel } from './CompositionPanel';
 import { EMPTY_DRAFT, draftFromRecipe, stepCount, type Draft, type Origin } from './composition';
 import { HistogramPanel } from './HistogramPanel';
@@ -97,6 +100,11 @@ export interface EnhancementServices {
    * cannot compose does not show a mode that would not work.
    */
   readonly composition?: CompositionServices | undefined;
+  /**
+   * What the blended and layered composites need (task 247). Without it the screen does not offer them: a service that
+   * cannot combine does not show a mode that would not work.
+   */
+  readonly composite?: CompositeServices | undefined;
   /** Replaces `fetch` for the preview and the original picture (tests). */
   readonly fetcher?: typeof fetch | undefined;
   /** Replaces the wait after the last change before a preview is asked for (tests). */
@@ -126,6 +134,11 @@ const APPLICATION_SERVICES: EnhancementServices = {
     putRecipe: (id, recipe, replace) => putRecipe(api, id, recipe, replace),
     deleteRecipe: (id) => deleteRecipe(api, id),
   },
+  composite: {
+    getComposites: (options) => getComposites(api, options),
+    resolve: (subject, anchor, options) => resolveComposite(api, subject, anchor, options),
+    saveComposite: (recipe, sources) => saveComposite(api, recipe, sources),
+  },
 };
 
 /** The longest side of the preview and of the original picture beside it: larger on a wide screen. */
@@ -139,8 +152,11 @@ interface WorkspaceProps {
   readonly operations: OperationList;
 }
 
-/** The kind of enhancement being edited: an operation chain on one image, or an RGB composition of three (task 104). */
-type Mode = 'chain' | 'composition';
+/**
+ * The kind of enhancement being edited: an operation chain on one image, an RGB composition of three (task 104), or a
+ * blended, layered or day/night composite of two renditions of a scan (task 247).
+ */
+type Mode = 'chain' | 'composition' | 'composite';
 
 type SaveState =
   | { readonly status: 'idle' }
@@ -161,6 +177,7 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('chain');
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [compositeDraft, setCompositeDraft] = useState<CompositeDraft>(EMPTY_COMPOSITE_DRAFT);
   const [recipeNotice, setRecipeNotice] = useState<string | null>(null);
   const [stored, setStored] = useState<string | null>(null);
   const keys = useRef(0);
@@ -169,7 +186,7 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
     return keys.current;
   }, []);
   const [side] = useState(previewSide);
-  const { composition } = services;
+  const { composition, composite } = services;
   const reserveKeys = useCallback((count: number) => {
     const first = keys.current + 1;
     keys.current += count;
@@ -381,7 +398,7 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
           </Link>
         </Alert>
       )}
-      {composition === undefined ? (
+      {composition === undefined && composite === undefined ? (
         chainColumns
       ) : (
         <>
@@ -390,16 +407,18 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
             idPrefix="enhance-mode"
             items={[
               { id: 'chain', label: t('imageEnhancement.mode.chain'), icon: SlidersHorizontal },
-              { id: 'composition', label: t('imageEnhancement.mode.composition'), icon: Layers },
+              ...(composition === undefined ? [] : [{ id: 'composition', label: t('imageEnhancement.mode.composition'), icon: Layers }]),
+              ...(composite === undefined ? [] : [{ id: 'composite', label: t('imageEnhancement.mode.composite'), icon: Blend }]),
             ]}
             selected={mode}
             onSelect={(id) => {
-              setMode(id === 'composition' ? 'composition' : 'chain');
+              setMode(id === 'composition' ? 'composition' : id === 'composite' ? 'composite' : 'chain');
             }}
           />
           <TabPanel idPrefix="enhance-mode" id="chain" selected={mode === 'chain'}>
             {mode === 'chain' && chainColumns}
           </TabPanel>
+          {composition !== undefined && (
           <TabPanel idPrefix="enhance-mode" id="composition" selected={mode === 'composition'}>
             {mode === 'composition' &&
               (product.derivedFrom !== undefined ? (
@@ -435,6 +454,38 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
                 />
               ))}
           </TabPanel>
+          )}
+          {composite !== undefined && (
+          <TabPanel idPrefix="enhance-mode" id="composite" selected={mode === 'composite'}>
+            {mode === 'composite' &&
+              (product.derivedFrom !== undefined ? (
+                <Card>
+                  <CardBody>
+                    <EmptyState icon={Blend} title={t('imageEnhancement.composite.derivedTitle')}>
+                      {t('imageEnhancement.composite.derivedText')}
+                    </EmptyState>
+                  </CardBody>
+                </Card>
+              ) : (
+                <CompositePanel
+                  composite={composite}
+                  fetcher={services.fetcher}
+                  debounceMs={services.debounceMs}
+                  busyDelayMs={services.busyDelayMs}
+                  product={product}
+                  draft={compositeDraft}
+                  setDraft={setCompositeDraft}
+                  side={side}
+                  onStored={(id) => {
+                    setStored(id);
+                    versions.reload();
+                  }}
+                  viewerTo={viewerTo}
+                  galleryTo={galleryTo}
+                />
+              ))}
+          </TabPanel>
+          )}
         </>
       )}
       <SavedVersions
@@ -442,7 +493,7 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
         request={versions}
         operations={operations.operations}
         names={names}
-        highlight={mode === 'composition' ? stored : save.status === 'saved' ? save.result.version.id : null}
+        highlight={mode === 'composition' || mode === 'composite' ? stored : save.status === 'saved' ? save.result.version.id : null}
         viewerTo={viewerTo}
         galleryTo={galleryTo}
         onLoadRecipe={
