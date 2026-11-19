@@ -11,6 +11,7 @@ reference project `gerencia_eventos` ([ADR-005](../architecture/decisions/ADR-00
 | [i18n.md](i18n.md) | Translation catalog: structure, key naming, typed keys, plurals, formatting, the no-literal-text rule, storage keys | When adding or changing any interface text |
 | [simple-forms.md](simple-forms.md) | The Simple and Advanced interface modes: the rule every screen follows, the checklist of a simple form, and the classification of every module, section and option | When adding a screen, a Configuration section, a panel or an option |
 | [navigation.md](navigation.md) | Layout, side menu, groups, the 16 modules, and standard states | When adding a screen, menu item, or state indicator |
+| mockups/antenna-alignment-phone.html | Interactive reference mockup (demonstration data) of the phone coarse-alignment screen (compass, elevation gauge) and the field signal screen (large quality readout, Viterbi, per-receiver gain buttons), English and Brazilian Portuguese | When implementing tasks 113–115 and the follow-up phone alignment tasks |
 
 Related: interface requirements in [../requirements/web-interface.md](../requirements/web-interface.md);
 coding standards in [../development/standards.md](../development/standards.md).
