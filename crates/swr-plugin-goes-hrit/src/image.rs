@@ -24,7 +24,8 @@
 //! input panics. Memory: at most `max_open` images in assembly, each at most
 //! `max_columns` × `max_lines` samples, plus one encoded image at a time.
 
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use swr_core::{FileUnit, MAX_FILE_UNIT_BOUND, ProfileId, Unit};
@@ -528,6 +529,86 @@ fn place(image: &mut OpenImage, data: &[u8], start: (usize, usize), size: (usize
     }
 }
 
+// ---- Incomplete images (task 256). ----
+
+/// Whether an image that closed is delivered, for the floor of `Selection::incomplete_floor`
+/// (`None` keeps every image): a complete image always is; an incomplete one is kept only when the
+/// floor is below 100 and its **received** segments reach the floor. An image whose segment count
+/// is unknown (a single-file image) is incomplete when it has missing or lost lines, and is then
+/// discarded whatever the floor: no share is made up for it. `segments` is (received, total).
+#[must_use]
+pub fn keeps_image(floor: Option<u8>, complete: bool, segments: Option<(usize, usize)>) -> bool {
+    let Some(floor) = floor else {
+        return true;
+    };
+    if complete {
+        return true;
+    }
+    if floor >= 100 {
+        return false;
+    }
+    segments.is_some_and(|(received, total)| {
+        total > 0 && received.saturating_mul(100) >= usize::from(floor).saturating_mul(total)
+    })
+}
+
+/// Most discard notes held until they are read; the oldest is dropped beyond it (the counter
+/// [`ImageStatus::discarded_incomplete`] still counts it).
+pub const MAX_DISCARD_NOTES: usize = 32;
+
+/// What the log says of one discarded image: what it was and how much of it arrived.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiscardedImage {
+    /// Satellite name from the file names, when known.
+    pub satellite: Option<String>,
+    /// Product name, when known.
+    pub product: Option<String>,
+    /// Channel, when known.
+    pub channel: Option<String>,
+    /// Region (`FD`, `M1`, `M2`, ...), when known.
+    pub region: Option<String>,
+    /// Observation time (UTC, RFC 3339), when known.
+    pub time: Option<String>,
+    /// Segments received, when the image is segmented.
+    pub segments_received: Option<u16>,
+    /// Segments of the image, when it is segmented.
+    pub segments_total: Option<u16>,
+    /// The floor in force, in percent.
+    pub floor: u8,
+}
+
+/// The bounded hand-over of the discard notes from the data path to whoever logs them: the handler
+/// never logs (the plugin has no logging dependency, and the reception does not wait on a log
+/// sink); the composition root drains the notes at its sampling interval, one log line per image.
+#[derive(Debug, Default)]
+pub struct DiscardNotes {
+    queue: Mutex<VecDeque<DiscardedImage>>,
+}
+
+impl DiscardNotes {
+    /// An empty hand-over.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a note, dropping the oldest beyond [`MAX_DISCARD_NOTES`].
+    pub fn push(&self, note: DiscardedImage) {
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        if queue.len() >= MAX_DISCARD_NOTES {
+            queue.pop_front();
+        }
+        queue.push_back(note);
+    }
+
+    /// Takes every note held, oldest first.
+    #[must_use]
+    pub fn drain(&self) -> Vec<DiscardedImage> {
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        queue.drain(..).collect()
+    }
+}
+
 // ---- Handler. ----
 
 /// Counters of the image handler.
@@ -571,6 +652,9 @@ pub struct ImageStatus {
     pub originals_forwarded: u64,
     /// Original image files not forwarded: the reception does not store them (task 255).
     pub originals_not_stored: u64,
+    /// Images that arrived incomplete and were discarded by choice, not delivered (task 256): not
+    /// an error and not a loss. Never counted in `images_incomplete`.
+    pub discarded_incomplete: u64,
     /// Units the output refused or that could not be built.
     pub output_failures: u64,
     /// Images in assembly at the last publication.
@@ -603,6 +687,10 @@ pub struct ImageHandler {
     touched: u64,
     /// Whether the original files are forwarded (task 255).
     originals: bool,
+    /// The floor of the share of segments of an incomplete image (task 256); `None` keeps them.
+    incomplete_floor: Option<u8>,
+    /// Where the discarded images are noted for the log.
+    notes: Arc<DiscardNotes>,
 }
 
 impl ImageHandler {
@@ -623,15 +711,36 @@ impl ImageHandler {
             sequence: 0,
             touched: 0,
             originals: true,
+            incomplete_floor: None,
+            notes: Arc::new(DiscardNotes::new()),
         }
     }
 
     /// The builder to register with `FileReconstructionFactory::with_handler`.
     #[must_use]
     pub fn builder(limits: ImageLimits, report: Arc<ImageReport>) -> HandlerBuilder {
+        Self::builder_noting(limits, report, Arc::new(DiscardNotes::new()))
+    }
+
+    /// [`Self::builder`] whose handlers leave a note in `notes` for every image they discard
+    /// (task 256).
+    #[must_use]
+    pub fn builder_noting(
+        limits: ImageLimits,
+        report: Arc<ImageReport>,
+        notes: Arc<DiscardNotes>,
+    ) -> HandlerBuilder {
         Arc::new(move || {
-            Box::new(Self::new(limits, Arc::clone(&report))) as Box<dyn ProductHandler>
+            let mut handler = Self::new(limits, Arc::clone(&report));
+            handler.notes = Arc::clone(&notes);
+            Box::new(handler) as Box<dyn ProductHandler>
         })
+    }
+
+    /// The hand-over where the discarded images are noted (task 256).
+    #[must_use]
+    pub fn notes(&self) -> &Arc<DiscardNotes> {
+        &self.notes
     }
 
     /// The counters now.
@@ -956,6 +1065,9 @@ impl ImageHandler {
             Closed::Evicted => self.status.evicted += 1,
             Closed::EndOfStream => self.status.closed_at_end += 1,
         }
+        if self.discards(&image) {
+            return 0;
+        }
         let g = image.geometry;
         let encoded = encode_gray(
             &image.pixels,
@@ -984,6 +1096,36 @@ impl ImageHandler {
             record,
         );
         self.deliver(&product, output)
+    }
+
+    /// Whether the image that closed is discarded by choice (task 256): counted, noted for the
+    /// log and not delivered, so nothing is written, indexed or rendered for it. Decided from the
+    /// accounting the assembly already keeps, before the image is encoded.
+    fn discards(&mut self, image: &OpenImage) -> bool {
+        let Some(floor) = self.incomplete_floor else {
+            return false;
+        };
+        let received = image.received.iter().filter(|&&r| r).count();
+        let complete = received == image.received.len()
+            && image.lines.iter().all(|&line| line == Line::Received);
+        let segments = image
+            .segmented
+            .then_some((received, usize::from(image.geometry.segments)));
+        if keeps_image(Some(floor), complete, segments) {
+            return false;
+        }
+        self.status.discarded_incomplete += 1;
+        self.notes.push(DiscardedImage {
+            satellite: image.description.satellite.clone(),
+            product: image.description.product.clone(),
+            channel: image.description.channel.clone(),
+            region: image.description.region.clone(),
+            time: image.description.time.clone(),
+            segments_received: segments.and_then(|(r, _)| u16::try_from(r).ok()),
+            segments_total: segments.map(|_| image.geometry.segments),
+            floor,
+        });
+        true
     }
 
     /// Pushes a product and its record, counting it.
@@ -1171,6 +1313,7 @@ impl ProductHandler for ImageHandler {
 
     fn set_selection(&mut self, selection: Selection) {
         self.originals = selection.keeps(StoredKind::OriginalImages);
+        self.incomplete_floor = selection.incomplete_floor();
     }
 
     fn handle(&mut self, file: &ReconstructedFile, output: &mut Output) -> usize {

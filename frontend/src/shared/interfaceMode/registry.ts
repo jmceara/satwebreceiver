@@ -103,6 +103,10 @@ export const FIELD_MODES: {
     colourRegionM1: 'simple',
     colourRegionM2: 'simple',
     colourWaitMinutes: 'advanced',
+    // Discarding the images that did not arrive whole (task 256): the switch in the Simple mode,
+    // the least share of segments in the Advanced.
+    discardIncomplete: 'simple',
+    minimumCompletePercent: 'advanced',
   },
 };
 

@@ -451,6 +451,16 @@ rule; `colourWaitMinutes` is the wait of a multi-channel rule. Tests: `tests/val
 (`the_colour_images_easy_mode_is_off_by_default_and_validated`: defaults, an older file, types and the 1 to 60 range), the schema sample of
 the API.
 
+**Discarding incomplete images (task 256).** `images.discardIncomplete` (`bool`, default `false`: the documented behaviour, an incomplete
+image is stored filled and listed) and `images.minimumCompletePercent` (`u8`, default `DEFAULT_MINIMUM_COMPLETE_PERCENT` = 100, 1 to 100,
+unit `%`: the least share of segments received an incomplete image needs to be kept). `FieldKind::Boolean` and `Integer`, from the file only,
+`restart_required: false`: the plugin's stages read them when a pipeline instance is built, through `Images::incomplete_floor()` (`None` when
+the switch is off, otherwise the percentage), so a change applies at the next start and a running reception keeps what it does. The
+percentage is stored while the switch is off and applies only when it is on. A file written before the task has neither key and loads with
+the defaults (origins `Default`); the schema version stays 1 (additive). Tests: `tests/validation.rs`
+(`discarding_incomplete_images_has_its_defaults_range_and_types`), `tests/loader.rs`
+(`discarding_incomplete_images_is_off_by_default_and_read_from_the_file`), the schema sample of the API.
+
 `images.thumbnailSize` (`u32`, default `DEFAULT_THUMBNAIL_SIZE` = 256, task 089): the length of the longer side of a gallery thumbnail,
 in pixels; `FieldKind::Integer`, 64 to 1024, unit `px`. The `images` section is no longer reserved: `Images` (`src/schema/images.rs`) holds it;
 read from the file only; `restart_required: false`: the thumbnail worker reads it each time it makes a thumbnail

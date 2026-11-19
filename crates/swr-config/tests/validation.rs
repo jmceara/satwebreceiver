@@ -1581,7 +1581,8 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
             "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85,
             "tilesKeepDays": 7, "animationMaxFrames": 96,
             "colourFalseColour": false, "colourInfrared": false, "colourRegionFd": true,
-            "colourRegionM1": true, "colourRegionM2": true, "colourWaitMinutes": 5
+            "colourRegionM1": true, "colourRegionM2": true, "colourWaitMinutes": 5,
+            "discardIncomplete": false, "minimumCompletePercent": 100
         })
     );
     let valid = validator()
@@ -1673,6 +1674,52 @@ fn the_colour_images_easy_mode_is_off_by_default_and_validated() {
         for value in bad {
             let report = report_of(&json!({ "images": { key: value } }));
             assert!(report.at(&format!("images.{key}")).is_some(), "{key} = {value}");
+        }
+    }
+}
+
+/// Task 256: discarding incomplete images is off by default with a floor of 100 percent, and a wrong
+/// type or a floor outside 1 to 100 is refused at its own path.
+#[test]
+fn discarding_incomplete_images_has_its_defaults_range_and_types() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    let images = &defaults.settings.images;
+    assert!(!images.discard_incomplete);
+    assert_eq!(images.minimum_complete_percent, 100);
+    for percent in [1, 50, 85, 100] {
+        let valid = validator()
+            .validate(&json!({ "images": {
+                "discardIncomplete": true, "minimumCompletePercent": percent
+            } }))
+            .unwrap();
+        assert_eq!(
+            valid.settings.images.incomplete_floor(),
+            Some(u8::try_from(percent).unwrap())
+        );
+    }
+    for (key, bad) in [
+        (
+            "discardIncomplete",
+            vec![json!("true"), json!(1), json!(null)],
+        ),
+        (
+            "minimumCompletePercent",
+            vec![
+                json!(0),
+                json!(101),
+                json!(-1),
+                json!(85.5),
+                json!("85"),
+                json!(null),
+            ],
+        ),
+    ] {
+        for value in bad {
+            let report = report_of(&json!({ "images": { key: value } }));
+            assert!(
+                report.at(&format!("images.{key}")).is_some(),
+                "{key} = {value}"
+            );
         }
     }
 }

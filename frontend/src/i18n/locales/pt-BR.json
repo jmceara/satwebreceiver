@@ -636,6 +636,8 @@
     "storageProducts": "Produtos",
     "notStored": "Não armazenados (apenas imagens)",
     "notStoredHelp": "Arquivos que a estação descartou de propósito porque o tipo não é mantido (Configuração → Armazenamento). Não é uma falha.",
+    "imagesDiscardedIncomplete": "Imagens incompletas descartadas",
+    "imagesDiscardedIncompleteHelp": "Imagens que chegaram com segmentos ou linhas faltando e foram descartadas porque Manter apenas imagens completas está ligada (Configuração → Imagens). Não é uma falha nem uma perda.",
     "vcdusSkipped": "Quadros não remontados (apenas imagens)"
   },
   "meter": {
@@ -979,7 +981,9 @@
       "colourRegionFd": "Imagens coloridas do disco completo",
       "colourRegionM1": "Imagens coloridas da mesoescala 1",
       "colourRegionM2": "Imagens coloridas da mesoescala 2",
-      "colourWaitMinutes": "Minutos de espera pelo segundo canal"
+      "colourWaitMinutes": "Minutos de espera pelo segundo canal",
+      "discardIncomplete": "Manter apenas imagens completas",
+      "minimumCompletePercent": "Menor parcela de segmentos recebidos (%)"
     },
     "database": {
       "backend": "Mecanismo de banco de dados",
@@ -1053,7 +1057,9 @@
       "colourRegionFd": "Faz imagens coloridas do disco completo (FD).",
       "colourRegionM1": "Faz imagens coloridas da primeira região de mesoescala (M1).",
       "colourRegionM2": "Faz imagens coloridas da segunda região de mesoescala (M2).",
-      "colourWaitMinutes": "Quanto tempo uma varredura espera pelo segundo canal antes de ser abandonada, de 1 a 60 minutos. Uma varredura abandonada é registrada no log com o canal que não completou."
+      "colourWaitMinutes": "Quanto tempo uma varredura espera pelo segundo canal antes de ser abandonada, de 1 a 60 minutos. Uma varredura abandonada é registrada no log com o canal que não completou.",
+      "discardIncomplete": "Não armazena uma imagem que não chegou inteira. Quando uma imagem fecha com segmentos ou linhas faltando, ela é descartada: nada é gravado, indexado ou mostrado, e a contagem de imagens descartadas aparece no Painel. Desligada, uma imagem incompleta é armazenada com as partes faltantes preenchidas e listadas. As imagens já armazenadas não são alteradas. Vale quando uma recepção começa.",
+      "minimumCompletePercent": "Usada quando a chave acima está ligada: uma imagem incompleta ainda é mantida quando ao menos essa parcela dos segmentos chegou, de 1 a 100 por cento. 100 mantém apenas imagens completas. A parcela conta segmentos recebidos, nada é estimado; uma imagem de contagem de segmentos desconhecida é sempre tratada como incompleta."
     },
     "database": {
       "backend": "Onde ficam os metadados, históricos e índices. O SQLite, um arquivo no diretório de dados, não precisa de preparação. Os servidores PostgreSQL e MariaDB chegam numa versão futura. Vale após reiniciar e nunca move dados.",

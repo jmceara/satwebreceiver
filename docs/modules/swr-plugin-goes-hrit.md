@@ -1033,6 +1033,49 @@ kind; EMWIN graphics only; every kind stores the same bytes as the stages withou
 measurement above and the automatic false colour); `crates/app/src/goes_hrit.rs` (the configured kinds become the
 selection; a saved change is read by the next build).
 
+### Discarding incomplete images (task 256)
+
+An image that does not arrive whole is delivered `incomplete` by default, with the missing segments and lines filled and
+listed (difference D-07 of [goes-hrit-compatibility.md](../protocols/goes-hrit-compatibility.md)). The option
+`images.discardIncomplete` (default `false`) turns that into a discard, with `images.minimumCompletePercent` (1 to 100, default
+100) as the floor. The floor travels in the `Selection` that the stages read when an instance is built, beside the kinds
+stored: `Selection::discarding_incomplete_below(Option<u8>)` and `Selection::incomplete_floor()` (the choice is not part of the
+equality of the kinds: `images_only()` and `keeps_type()` compare the kinds alone). The composition root builds it from
+`Images::incomplete_floor()` (`goes_hrit::selection_source`), so a saved change applies at the next start of a pipeline and a
+reception that is running keeps what it does.
+
+**Where.** In `ImageHandler::close`, the one place every image leaves the assembly (all segments seen, superseded by a newer
+image of the product, evicted, closed by the timeout, closed at the end of the stream), before the image is encoded.
+`ImageHandler::discards` decides from the accounting the assembly already keeps (the segments received and the state of every
+line), with the pure function `image::keeps_image(floor, complete, segments)`:
+
+| Case | Decision |
+|---|---|
+| Switch off (`floor` is `None`) | kept: today's behaviour, byte for byte |
+| Complete image (every segment, no missing or lost line) | kept, whatever the floor |
+| Incomplete, floor 100 | discarded, even when every segment arrived and lines were lost in transmission |
+| Incomplete, floor below 100, segmented | kept when `received × 100 ≥ floor × total` (14 of 16 is 87.5 percent: kept at 85, discarded at 88) |
+| Incomplete, no segment count (a single-file image with lost lines) | discarded whatever the floor: no share is made up for it |
+
+An image still being received is never judged: only the closing of the image decides. A discarded image is not encoded, not
+delivered, so no PNG, no record, no store row, no thumbnail, no rendition and no derived work exist for it. It is counted in
+`ImageStatus::discarded_incomplete` (published as `pipeline.images_discarded_incomplete`), never in `images_incomplete`,
+`images_received`, any loss or any error; the reason it closed is still counted (`closed_at_end`, `timed_out`, `superseded`,
+`evicted`). The original LRIT files of the segments (`lrit-image`) are forwarded as each file arrives, before it is known
+whether the image will be whole, so they follow `storage.keepOriginalImageFiles` alone (off with the default *Keep only images*).
+
+**Log.** The plugin has no logging dependency and the reception does not wait on a log sink, so a discarded image leaves a
+`DiscardedImage` (satellite, product, channel, region, time, segments received and total, floor) in a bounded hand-over
+(`DiscardNotes`, at most `MAX_DISCARD_NOTES` = 32, the oldest dropped beyond it; the counter counts every image). The
+composition root drains it when the plugin's measurements are sampled (`goes_hrit::log_discarded_images`) and writes **one
+`Pipeline` line at `info` per image**, which names what was discarded and why.
+
+Tests: `src/selection.rs` (the floor is a choice apart from the kinds); `tests/image.rs` (the decision for complete,
+14 of 16, unknown count and the floors 1, 50, 85 and 100; switch on and off, off equal to today's output byte for byte;
+a complete image unaffected; an image being received never judged; the timeout; a single-file image with lost lines; the
+bounded notes; the originals); external, on the real set `goes19-hrit-image-incomplete` (14 of 16 segments): discarded at 100
+and 88 with one note of 14 of 16, kept at 85 with segments 5 and 6 listed, and the reference results of task 086 unchanged.
+
 ## Product catalog
 
 Task 218. `catalog/goes-r-hrit.json` (format `swr-product-catalog/1`, the contract is in [swr-image.md](swr-image.md#product-catalog)) describes what

@@ -70,6 +70,9 @@ WEB INTERFACE (REST for queries, WebSocket for real time)
     right after its headers are read, before any fill, decompression, decoding, record or database work
     ([../modules/swr-plugin-goes-hrit.md](../modules/swr-plugin-goes-hrit.md#images-only-reception)). Acquisition,
     demodulation and frame decoding are unchanged; the drop is a branch that costs less than the work it removes.
+    The same rule covers an image that did not arrive whole (`images.discardIncomplete`, task 256): the image handler decides when
+    the image closes, before it is encoded, so a discarded image costs no encoding, no write and no downstream work; the log of it
+    goes through a bounded hand-over drained by the monitoring side, never from the data path.
 
 ## Controlled degradation
 

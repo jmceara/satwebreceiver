@@ -167,18 +167,27 @@ pub const CHANNELS: [(u8, &[StoredKind]); 5] = [
     (32, &[StoredKind::Dcs]),
 ];
 
-/// The kinds a reception stores. Satellite images are always in it.
+/// The kinds a reception stores, and what it does with an image that did not arrive whole. Satellite
+/// images are always in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Selection {
     bits: u8,
+    /// Task 256: the least share of segments, in percent (1 to 100), an incomplete image must
+    /// have for the reception to keep it; `None` keeps every incomplete image (the behaviour that
+    /// is documented as difference D-07).
+    incomplete_floor: Option<u8>,
 }
 
 impl Selection {
     /// Every kind: what the plugin stored before task 255.
-    pub const EVERYTHING: Self = Self { bits: 0x7F };
+    pub const EVERYTHING: Self = Self {
+        bits: 0x7F,
+        incomplete_floor: None,
+    };
     /// Satellite images only (`storage.keepOnlyImages`, the default).
     pub const IMAGES_ONLY: Self = Self {
         bits: StoredKind::Images.bit(),
+        incomplete_floor: None,
     };
 
     /// The images and `kinds`.
@@ -187,7 +196,29 @@ impl Selection {
         let bits = kinds
             .into_iter()
             .fold(StoredKind::Images.bit(), |b, k| b | k.bit());
-        Self { bits }
+        Self {
+            bits,
+            incomplete_floor: None,
+        }
+    }
+
+    /// This selection discarding the images that arrived with less than `floor` percent of their
+    /// segments (task 256, `images.discardIncomplete` with `images.minimumCompletePercent`);
+    /// `None` keeps every incomplete image. A value above 100 counts as 100, and 0 as 1: an image
+    /// is never discarded for having more than the floor.
+    #[must_use]
+    pub fn discarding_incomplete_below(self, floor: Option<u8>) -> Self {
+        Self {
+            incomplete_floor: floor.map(|f| f.clamp(1, 100)),
+            ..self
+        }
+    }
+
+    /// The least share of segments an incomplete image must have to be kept, in percent; `None`
+    /// when incomplete images are kept whatever they have.
+    #[must_use]
+    pub fn incomplete_floor(self) -> Option<u8> {
+        self.incomplete_floor
     }
 
     /// Whether `kind` is stored.
@@ -200,13 +231,14 @@ impl Selection {
     /// kind is dropped (it is stored only when everything is).
     #[must_use]
     pub fn keeps_type(self, product_type: &str) -> bool {
-        kind_of_product_type(product_type).map_or(self == Self::EVERYTHING, |k| self.keeps(k))
+        kind_of_product_type(product_type)
+            .map_or(self.bits == Self::EVERYTHING.bits, |k| self.keeps(k))
     }
 
     /// Whether only the images are stored.
     #[must_use]
     pub fn images_only(self) -> bool {
-        self == Self::IMAGES_ONLY
+        self.bits == Self::IMAGES_ONLY.bits
     }
 
     fn keeps_any(self, kinds: &[StoredKind]) -> bool {
@@ -309,6 +341,41 @@ mod tests {
             s.skipped_channels(),
             1 | 1 << 20 | 1 << 21 | 1 << 22 | 1 << 32
         );
+    }
+
+    #[test]
+    fn the_incomplete_floor_is_a_choice_apart_from_the_kinds() {
+        assert_eq!(Selection::IMAGES_ONLY.incomplete_floor(), None);
+        assert_eq!(Selection::default().incomplete_floor(), None);
+        let s = Selection::IMAGES_ONLY.discarding_incomplete_below(Some(85));
+        assert_eq!(s.incomplete_floor(), Some(85));
+        // The kinds, the classes and the channels do not depend on it.
+        assert!(s.images_only());
+        assert!(!s.keeps_type("emwin-text"));
+        assert!(s.keeps_type("image-abi"));
+        assert_eq!(
+            s.skipped_channels(),
+            Selection::IMAGES_ONLY.skipped_channels()
+        );
+        let all = Selection::EVERYTHING.discarding_incomplete_below(Some(100));
+        assert!(
+            all.keeps_type("emwin-new"),
+            "unknown types are kept with everything"
+        );
+        // A value outside 1 to 100 is brought inside; None turns it off again.
+        assert_eq!(
+            Selection::EVERYTHING
+                .discarding_incomplete_below(Some(0))
+                .incomplete_floor(),
+            Some(1)
+        );
+        assert_eq!(
+            Selection::EVERYTHING
+                .discarding_incomplete_below(Some(250))
+                .incomplete_floor(),
+            Some(100)
+        );
+        assert_eq!(s.discarding_incomplete_below(None).incomplete_floor(), None);
     }
 
     #[test]

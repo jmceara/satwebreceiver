@@ -45,6 +45,8 @@ const FIELD_NAMES = new Set(FIELDS.map(([name]) => name));
  */
 const SKIPPED_PREFIX = 'pipeline.products_skipped.';
 const VCDUS_SKIPPED = 'pipeline.vcdus_skipped';
+/** Images discarded for arriving incomplete (task 256, `images.discardIncomplete`): not a failure. */
+const IMAGES_DISCARDED_INCOMPLETE = 'pipeline.images_discarded_incomplete';
 
 /** The tone a measurement takes from the thresholds it declares. */
 function toneOf(measurement: Measurement): 'info' | 'attention' | 'error' {
@@ -88,12 +90,14 @@ export function ProcessingBlock({ services }: { readonly services: ProcessingSer
   const skipped = all.filter((m) => m.name.startsWith(SKIPPED_PREFIX) && typeof m.value === 'number');
   const notStored = skipped.reduce((sum, m) => sum + (typeof m.value === 'number' ? m.value : 0), 0);
   const vcdusSkipped = all.find((m) => m.name === VCDUS_SKIPPED);
+  const discardedIncomplete = all.find((m) => m.name === IMAGES_DISCARDED_INCOMPLETE);
   const extra = all.filter(
     (m) =>
       !FIELD_NAMES.has(m.name) &&
       m.name !== 'pipeline.running' &&
       !m.name.startsWith(SKIPPED_PREFIX) &&
-      m.name !== VCDUS_SKIPPED,
+      m.name !== VCDUS_SKIPPED &&
+      m.name !== IMAGES_DISCARDED_INCOMPLETE,
   );
 
   return (
@@ -141,6 +145,13 @@ export function ProcessingBlock({ services }: { readonly services: ProcessingSer
         {vcdusSkipped !== undefined && (
           <StatTile label={t('dashboard.vcdusSkipped')} tone="info">
             <MeasurementValue measurement={vcdusSkipped} stale={stale} />
+          </StatTile>
+        )}
+        {discardedIncomplete !== undefined && typeof discardedIncomplete.value === 'number' && (
+          <StatTile label={t('dashboard.imagesDiscardedIncomplete')} tone="info">
+            <span title={t('dashboard.imagesDiscardedIncompleteHelp')}>
+              <MeasurementValue measurement={discardedIncomplete} stale={stale} />
+            </span>
           </StatTile>
         )}
         {extra.map((m) => (

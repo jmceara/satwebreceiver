@@ -682,6 +682,45 @@ fn keep_only_images_defaults_to_on_and_the_old_option_is_read_as_its_alias() {
     assert!(from_file(r#"{ "storage": { "keepOnlyImages": "no" } }"#).is_err());
 }
 
+/// Task 256: discarding the incomplete images is off by default (the documented behaviour is
+/// kept), an older file loads with the defaults, and the origins tell where each value came from.
+#[test]
+fn discarding_incomplete_images_is_off_by_default_and_read_from_the_file() {
+    let defaults = run(None, &CommandLine::default(), &Environment::default()).unwrap();
+    let images = &defaults.settings.images;
+    assert!(!images.discard_incomplete);
+    assert_eq!(images.minimum_complete_percent, 100);
+    assert_eq!(images.incomplete_floor(), None);
+    for key in ["images.discardIncomplete", "images.minimumCompletePercent"] {
+        assert!(defaults.origins.contains(&(key, Origin::Default)), "{key}");
+    }
+    let older = from_file(r#"{ "images": { "thumbnailSize": 128 } }"#).unwrap();
+    assert!(!older.settings.images.discard_incomplete);
+    assert_eq!(older.settings.images.incomplete_floor(), None);
+
+    let on = from_file(r#"{ "images": { "discardIncomplete": true } }"#).unwrap();
+    assert_eq!(on.settings.images.incomplete_floor(), Some(100));
+    assert!(
+        on.origins
+            .contains(&("images.discardIncomplete", Origin::File))
+    );
+    let partial =
+        from_file(r#"{ "images": { "discardIncomplete": true, "minimumCompletePercent": 85 } }"#)
+            .unwrap();
+    assert_eq!(partial.settings.images.incomplete_floor(), Some(85));
+    assert!(
+        partial
+            .origins
+            .contains(&("images.minimumCompletePercent", Origin::File))
+    );
+    // The percentage is kept while the switch is off, and applies only when it is on.
+    let off =
+        from_file(r#"{ "images": { "discardIncomplete": false, "minimumCompletePercent": 60 } }"#)
+            .unwrap();
+    assert_eq!(off.settings.images.minimum_complete_percent, 60);
+    assert_eq!(off.settings.images.incomplete_floor(), None);
+}
+
 /// Task 168: the `plugins` section.
 #[test]
 fn the_plugin_option_defaults_to_on_and_comes_from_the_file_only() {

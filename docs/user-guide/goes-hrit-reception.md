@@ -139,7 +139,7 @@ others are there when you choose their kinds in the Advanced mode.
 | `text-nws`, `text-gts`, `text-admin` | Text messages (NWS text products, GTS messages, administrative messages), **the original bytes** as received (`.raw`) |
 | `text-rendition` | The same messages decoded to plain UTF-8 text (`.txt`), ready to read; invalid octets and control characters are replaced visibly and counted in the record |
 | `unhandled-dcs`, `unhandled-other` | DCS files and files of other kinds, whose content format is not documented: **stored as received**, never decoded, with their header fields in the record |
-| `image-abi` | Satellite images (GOES-19 and the GOES-18 images it relays): one PNG per channel, region and time, named like Goestools (`GOES19_FD_CH13_20261114T170020Z.png`), with the pixel values as transmitted (no contrast or color adjustment; enhancement comes in a later version). An image with missing parts is stored too, its gaps black, and its record says `status=incomplete` and lists the missing segments and lines |
+| `image-abi` | Satellite images (GOES-19 and the GOES-18 images it relays): one PNG per channel, region and time, named like Goestools (`GOES19_FD_CH13_20261114T170020Z.png`), with the pixel values as transmitted (no contrast or color adjustment; enhancement comes in a later version). By default an image with missing parts is stored too, its gaps black, and its record says `status=incomplete` and lists the missing segments and lines; **Keep only complete images** (Configuration → Images) discards it instead, see *Images that did not arrive whole* below |
 | `image-nws` | NWS charts, the GIF file as received |
 | `lrit-image` | The original LRIT files of the images, **stored as received** (optional, see below) |
 
@@ -193,6 +193,16 @@ applies when a reception starts and no other is running; if you save it during a
 keeps writing to the old folder until it is stopped. **Products already received are not moved**: they stay in the
 previous folder, and you can move them yourself while no reception is running. The Dashboard shows the free space
 of the disk of the folder that was in force when the application started.
+
+**Images that did not arrive whole.** A reception can lose segments of an image (a weak signal, a dropout). By default the
+station still stores that image, with the missing parts filled black, and says in its record that it is incomplete and which
+segments and lines are missing. To store only whole images, turn on **Keep only complete images** in **Configuration**, section
+Images: an image that closes with a part missing is discarded (nothing is written, listed or shown for it), counted on the
+Dashboard as *Incomplete images discarded* and written to the log once, with its satellite, channel, region and how many
+segments arrived. That is not a failure. In the Advanced mode, **Least share of segments received** lets you keep an image that
+is nearly whole: with 85, an image with 14 of its 16 segments is kept and one with 13 is discarded; 100, the default, keeps whole
+images only. The share counts the segments that really arrived, and an image whose segment count is not known is always treated
+as incomplete. The switch applies the next time a reception starts and never deletes images already stored.
 
 **What is stored.** By default the station keeps **only the satellite images** (switch **Keep only images**
 in **Configuration**, section Storage, on). Weather texts, EMWIN charts, administrative messages, DCS files and

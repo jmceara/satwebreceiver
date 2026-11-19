@@ -764,6 +764,27 @@ const SPECS: &[Spec] = &[
             "config.images.colourWaitMinutes",
         )
     },
+    // Read when a pipeline instance is built (task 256), like the kinds stored: a change applies
+    // at its next start; a running reception keeps what it does.
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.discardIncomplete",
+            FieldKind::Boolean,
+            "config.images.discardIncomplete",
+        )
+    },
+    Spec {
+        restart_required: false,
+        minimum: Some(crate::schema::MIN_MINIMUM_COMPLETE_PERCENT as i64),
+        maximum: Some(crate::schema::MAX_MINIMUM_COMPLETE_PERCENT as i64),
+        unit: Some("%"),
+        ..Spec::new(
+            "images.minimumCompletePercent",
+            FieldKind::Integer,
+            "config.images.minimumCompletePercent",
+        )
+    },
     Spec {
         // Read by the quality history recorder at each monitoring period (task 226): a change
         // applies at once. The object is edited as a whole.

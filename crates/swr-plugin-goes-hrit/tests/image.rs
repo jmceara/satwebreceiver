@@ -29,9 +29,10 @@ use proptest::prelude::*;
 use sha2::{Digest, Sha256};
 use swr_core::{FileUnit, MAX_FILE_UNIT_BOUND, ProfileId, Unit};
 use swr_plugin::Output;
+use swr_plugin_goes_hrit::Selection;
 use swr_plugin_goes_hrit::image::{
-    Closed, ImageHandler, ImageLimits, ImageReport, ImageStatus, ancillary_pairs, describe,
-    profile_max_open_images,
+    Closed, DiscardedImage, ImageHandler, ImageLimits, ImageReport, ImageStatus, MAX_DISCARD_NOTES,
+    ancillary_pairs, describe, keeps_image, profile_max_open_images,
 };
 use swr_plugin_goes_hrit::lrit::{ProductHandler, ProductKind, ReconstructedFile};
 use swr_plugin_goes_hrit::png::{encode_gray, png_depth};
@@ -1430,6 +1431,43 @@ fn ext_goes19_incomplete_full_disk_is_filled_and_marked() {
     assert_eq!((s.images_complete, s.images_incomplete), (0, 1));
 }
 
+#[test]
+#[ignore = "needs the external LRIT files of goes19-hrit-image-incomplete"]
+fn ext_goes19_incomplete_full_disk_is_discarded_below_the_floor_and_kept_above_it() {
+    // Task 256: 14 of 16 segments (5 and 6 are missing).
+    let inputs = inputs("goes19-hrit-image-incomplete")
+        .expect("external LRIT files of goes19-hrit-image-incomplete");
+    let files: Vec<ReconstructedFile> = inputs
+        .into_iter()
+        .map(|(n, b)| goeslrit_file(&n, b))
+        .collect();
+    let discarding = |floor: u8| {
+        let (mut h, report) = discarding_below(Some(floor));
+        h.set_profile(ProfileId::RaspberryPi3);
+        let delivered = run(&mut h, &files);
+        (delivered, report.snapshot().unwrap(), h.notes().drain())
+    };
+    for floor in [100, 88] {
+        let (delivered, s, notes) = discarding(floor);
+        assert_eq!(delivered, [], "floor {floor}: no file, no image, no record");
+        assert_eq!((s.discarded_incomplete, s.images_incomplete), (1, 0));
+        assert_eq!(s.segments_received, 14);
+        assert_eq!(notes.len(), 1);
+        assert_eq!(
+            (notes[0].segments_received, notes[0].segments_total),
+            (Some(14), Some(16))
+        );
+        assert_eq!(notes[0].region.as_deref(), Some("FD"));
+    }
+    // 14 of 16 is 87.5 percent: kept at 85, with its missing segments listed as before.
+    let (delivered, s, notes) = discarding(85);
+    let found = images(&delivered);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].1["image.missing_segments"], "5,6");
+    assert_eq!((s.discarded_incomplete, s.images_incomplete), (0, 1));
+    assert_eq!(notes, []);
+}
+
 // ---- The worst case (task 229, ADR-022). ----
 
 /// The largest image of the broadcast with content that does not compress (white noise): its PNG
@@ -1461,4 +1499,229 @@ fn an_incompressible_image_of_the_largest_size_is_delivered() {
     assert!(png.len() > 16 << 20, "larger than the former bound");
     assert!(png.len() <= max_unit);
     assert_eq!(eight_bit(&decode_png(png)), pixels);
+}
+
+// ---- Discarding incomplete images (task 256). ----
+
+/// The 16 segments of a 64 x 64 image, without the numbers in `missing` (from 0).
+fn sixteen_segments_without(missing: &[u16]) -> Vec<ReconstructedFile> {
+    segments(&pattern(64, 64, 9), 64, 64, 16, 256, T1)
+        .iter()
+        .enumerate()
+        .filter(|(n, _)| !missing.contains(&(*n as u16)))
+        .map(|(_, s)| s.file())
+        .collect()
+}
+
+/// A handler under the default reception (the satellite images only, so no original file is
+/// forwarded) that discards the images below `floor`.
+fn discarding_below(floor: Option<u8>) -> (ImageHandler, Arc<ImageReport>) {
+    let (mut h, report) = handler(ImageLimits::default());
+    h.set_selection(Selection::IMAGES_ONLY.discarding_incomplete_below(floor));
+    (h, report)
+}
+
+#[test]
+fn the_decision_keeps_complete_images_and_judges_incomplete_ones_by_received_segments() {
+    // Off: everything is kept, whatever arrived.
+    assert!(keeps_image(None, false, Some((1, 16))));
+    assert!(keeps_image(None, false, None));
+    // A complete image is always kept.
+    assert!(keeps_image(Some(100), true, Some((16, 16))));
+    assert!(keeps_image(Some(100), true, None));
+    // The default floor of 100 discards every incomplete image, even with all segments in (lines
+    // lost in transmission).
+    assert!(!keeps_image(Some(100), false, Some((14, 16))));
+    assert!(!keeps_image(Some(100), false, Some((16, 16))));
+    // 85 percent: 14 of 16 is 87.5 and is kept, 13 of 16 is 81.25 and is not.
+    assert!(keeps_image(Some(85), false, Some((14, 16))));
+    assert!(!keeps_image(Some(85), false, Some((13, 16))));
+    // The floor itself is kept.
+    assert!(keeps_image(Some(50), false, Some((8, 16))));
+    assert!(!keeps_image(Some(50), false, Some((7, 16))));
+    assert!(keeps_image(Some(1), false, Some((1, 16))));
+    // An unknown segment count is incomplete whatever the floor, and a count of zero is unknown.
+    assert!(!keeps_image(Some(1), false, None));
+    assert!(!keeps_image(Some(85), false, Some((0, 0))));
+}
+
+#[test]
+fn with_the_switch_on_a_fourteen_of_sixteen_image_is_discarded_and_counted() {
+    let (mut h, report) = discarding_below(Some(100));
+    let found = run(&mut h, &sixteen_segments_without(&[5, 6]));
+    assert_eq!(found, [], "nothing is delivered: no image, no record");
+    let s = report.snapshot().unwrap();
+    assert_eq!(s.discarded_incomplete, 1);
+    assert_eq!((s.images_complete, s.images_incomplete), (0, 0));
+    assert_eq!(
+        (s.segments_received, s.encoding_failures, s.output_failures),
+        (14, 0, 0)
+    );
+    assert_eq!(s.closed_at_end, 1, "the reason it closed is still counted");
+    let notes = h.notes().drain();
+    assert_eq!(
+        notes,
+        vec![DiscardedImage {
+            satellite: Some("GOES-19".to_owned()),
+            product: Some("CMIP".to_owned()),
+            channel: Some("13".to_owned()),
+            region: Some("FD".to_owned()),
+            time: Some(T1.to_owned()),
+            segments_received: Some(14),
+            segments_total: Some(16),
+            floor: 100,
+        }]
+    );
+    assert_eq!(h.notes().drain(), [], "one note per image, taken once");
+}
+
+#[test]
+fn a_floor_of_eighty_five_percent_keeps_fourteen_of_sixteen_and_discards_thirteen() {
+    let (mut h, report) = discarding_below(Some(85));
+    let found = images(&run(&mut h, &sixteen_segments_without(&[5, 6])));
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].1["status"], "incomplete");
+    assert_eq!(found[0].1["image.missing_segments"], "5,6");
+    assert_eq!(report.snapshot().unwrap().discarded_incomplete, 0);
+
+    let (mut h, report) = discarding_below(Some(85));
+    let found = run(&mut h, &sixteen_segments_without(&[5, 6, 7]));
+    assert_eq!(found, []);
+    let s = report.snapshot().unwrap();
+    assert_eq!((s.discarded_incomplete, s.images_incomplete), (1, 0));
+    assert_eq!(h.notes().drain()[0].segments_received, Some(13));
+}
+
+#[test]
+fn with_the_switch_off_the_output_is_what_it_was() {
+    let files = sixteen_segments_without(&[5, 6]);
+    let (mut plain, plain_report) = handler(ImageLimits::default());
+    plain.set_selection(Selection::IMAGES_ONLY);
+    let reference = run(&mut plain, &files);
+    let (mut off, off_report) = discarding_below(None);
+    let with_option_off = run(&mut off, &files);
+    assert_eq!(reference.len(), 2, "the image and its record");
+    assert_eq!(reference, with_option_off, "byte for byte");
+    let s = off_report.snapshot().unwrap();
+    assert_eq!((s.images_incomplete, s.discarded_incomplete), (1, 0));
+    assert_eq!(plain_report.snapshot().unwrap(), s);
+    assert_eq!(off.notes().drain(), []);
+}
+
+#[test]
+fn a_complete_image_is_unaffected_by_the_switch() {
+    let files = sixteen_segments_without(&[]);
+    let (mut on, report) = discarding_below(Some(100));
+    let found = images(&run(&mut on, &files));
+    assert_eq!(found.len(), 1);
+    assert!(found[0].0.complete);
+    assert_eq!(found[0].1["status"], "complete");
+    let s = report.snapshot().unwrap();
+    assert_eq!((s.images_complete, s.discarded_incomplete), (1, 0));
+}
+
+#[test]
+fn an_image_still_being_received_is_never_discarded_before_it_is_finished() {
+    let (mut h, report) = discarding_below(Some(100));
+    let files = sixteen_segments_without(&[15]);
+    let mut output = Output::with_capacity(h.max_outputs());
+    for f in &files {
+        h.handle(f, &mut output);
+    }
+    assert_eq!(units(&mut output), []);
+    assert!(h.pending(), "open, waiting for the last segment");
+    assert_eq!(report.snapshot().unwrap().discarded_incomplete, 0);
+    assert_eq!(h.notes().drain(), []);
+    // The last segment arrives: the image completes and is delivered.
+    h.handle(
+        &segments(&pattern(64, 64, 9), 64, 64, 16, 256, T1)[15].file(),
+        &mut output,
+    );
+    let delivered = units(&mut output);
+    assert_eq!(images(&delivered).len(), 1);
+    assert_eq!(report.snapshot().unwrap().discarded_incomplete, 0);
+}
+
+#[test]
+fn an_image_closed_by_the_timeout_below_the_floor_is_discarded_too() {
+    let (mut h, report) = handler(ImageLimits {
+        timeout: Duration::from_secs(60),
+        ..ImageLimits::default()
+    });
+    h.set_selection(Selection::IMAGES_ONLY.discarding_incomplete_below(Some(100)));
+    let mut output = Output::with_capacity(h.max_outputs());
+    let mut stale = sixteen_segments_without(&[3]);
+    for f in &mut stale {
+        f.last_time = Some(Duration::from_secs(10));
+    }
+    for f in &stale {
+        h.handle(f, &mut output);
+    }
+    assert_eq!(units(&mut output), []);
+    assert_eq!(h.tick(Duration::from_secs(200), &mut output), 0);
+    assert_eq!(units(&mut output), []);
+    let s = report.snapshot().unwrap();
+    assert_eq!((s.timed_out, s.discarded_incomplete), (1, 1));
+    assert!(!h.pending());
+}
+
+#[test]
+fn a_single_file_image_with_lost_lines_has_no_segment_count_and_is_discarded_at_any_floor() {
+    // A one-file image (no segment identification) with lines 5 to 7 lost and filled: it is
+    // incomplete, and the share of segments cannot be told, so none is made up.
+    let pixels = pattern(32, 32, 4);
+    let mut spec = segments(&pixels, 32, 32, 1, 300, T1).remove(0);
+    spec.segment = None;
+    let mut file = spec.file();
+    let header = file.content().len() - 32 * 32;
+    for b in &mut file.decompressed.as_mut().unwrap()[header + 5 * 32..header + 8 * 32] {
+        *b = 0;
+    }
+    let lost = header + 5 * 32..header + 8 * 32;
+    file.filled = vec![lost];
+    file.complete = false;
+    for floor in [100, 85, 1] {
+        let (mut h, report) = discarding_below(Some(floor));
+        let found = run(&mut h, std::slice::from_ref(&file));
+        assert_eq!(found, [], "floor {floor}");
+        assert_eq!(
+            report.snapshot().unwrap().discarded_incomplete,
+            1,
+            "floor {floor}"
+        );
+        let note = &h.notes().drain()[0];
+        assert_eq!((note.segments_received, note.segments_total), (None, None));
+    }
+}
+
+#[test]
+fn the_notes_are_bounded_and_the_counter_still_counts_every_image() {
+    let (mut h, report) = discarding_below(Some(100));
+    let total = MAX_DISCARD_NOTES + 5;
+    for n in 0..total {
+        let mut files = segments(&pattern(16, 16, 2), 16, 16, 2, 400 + n as u16, T1);
+        files.remove(1);
+        let files: Vec<ReconstructedFile> = files.iter().map(Spec::file).collect();
+        let _ = run(&mut h, &files);
+    }
+    assert_eq!(
+        report.snapshot().unwrap().discarded_incomplete,
+        total as u64
+    );
+    assert_eq!(h.notes().drain().len(), MAX_DISCARD_NOTES);
+}
+
+#[test]
+fn the_original_files_follow_their_own_choice_and_not_the_discard() {
+    // The original LRIT files are forwarded as each segment arrives, before it is known whether
+    // the image will be whole; whether they are stored is storage.keepOriginalImageFiles.
+    let mut h = handler(ImageLimits::default()).0;
+    h.set_selection(Selection::EVERYTHING.discarding_incomplete_below(Some(100)));
+    let found = run(&mut h, &sixteen_segments_without(&[5, 6]));
+    assert_eq!(images(&found), []);
+    assert_eq!(
+        found.iter().filter(|u| u.kind() == "lrit-image").count(),
+        14,
+        "the 14 originals received"
+    );
 }

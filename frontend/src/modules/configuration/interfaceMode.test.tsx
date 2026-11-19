@@ -56,6 +56,8 @@ function document(): ConfigDocument {
         colourRegionM1: false,
         colourRegionM2: false,
         colourWaitMinutes: 10,
+        discardIncomplete: false,
+        minimumCompletePercent: 100,
       },
     },
   };
@@ -225,6 +227,24 @@ describe('the Configuration page in the Simple mode', () => {
     expect(await screen.findByTestId('colour-images-counters')).toBeInTheDocument();
   });
 
+  it('shows the switch to keep only complete images, off, and keeps the hidden percentage when saving (task 256)', async () => {
+    const h = harness();
+    await open(h);
+    await go('Images');
+    const keep = screen.getByRole('switch', { name: 'Keep only complete images' });
+    expect(keep).not.toBeChecked();
+    expect(keep).toHaveAccessibleDescription(/Images already stored are not touched/);
+    // The least share of segments is advanced.
+    expect(screen.queryByRole('textbox', { name: /Least share of segments/ })).toBeNull();
+    fireEvent.click(keep);
+    await go('Save');
+    await settle();
+    expect(h.save).toHaveBeenCalledTimes(1);
+    const [section, values] = h.save.mock.calls[0] ?? [];
+    expect(section).toBe('images');
+    expect(values).toMatchObject({ discardIncomplete: true, minimumCompletePercent: 100, colourWaitMinutes: 10 });
+  });
+
   it('opens an advanced section from its address under the banner, with every option', async () => {
     await open(harness(), { initialSection: 'network' });
     expect(screen.getByText('Advanced screen')).toBeInTheDocument();
@@ -250,6 +270,21 @@ describe('the Configuration page in the Advanced mode', () => {
     expect(h.getRetention).toHaveBeenCalled();
     await go('Images');
     expect(screen.getByRole('textbox', { name: /JPEG quality/ })).toHaveValue('85');
+  });
+
+  it('shows the least share of segments an incomplete image needs, beside the switch (task 256)', async () => {
+    const h = harness();
+    await open(h, { mode: 'advanced', initialSection: 'images' });
+    expect(screen.getByRole('switch', { name: 'Keep only complete images' })).not.toBeChecked();
+    const share = screen.getByRole('textbox', { name: /Least share of segments received/ });
+    expect(share).toHaveValue('100');
+    expect(share).toHaveAccessibleDescription(/100 keeps complete images only/);
+    fireEvent.click(screen.getByRole('switch', { name: 'Keep only complete images' }));
+    fireEvent.change(share, { target: { value: '85' } });
+    await go('Save');
+    await settle();
+    const [, values] = h.save.mock.calls[0] ?? [];
+    expect(values).toMatchObject({ discardIncomplete: true, minimumCompletePercent: 85 });
   });
 
   it('shows the kinds to store as a list of checkboxes that Keep only images locks', async () => {

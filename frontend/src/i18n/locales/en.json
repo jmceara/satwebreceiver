@@ -636,6 +636,8 @@
     "storageProducts": "Products",
     "notStored": "Not stored (images only)",
     "notStoredHelp": "Files the station dropped on purpose because their kind is not kept (Configuration → Storage). Not a failure.",
+    "imagesDiscardedIncomplete": "Incomplete images discarded",
+    "imagesDiscardedIncompleteHelp": "Images that arrived with segments or lines missing and were discarded because Keep only complete images is on (Configuration → Images). Not a failure and not a loss.",
     "vcdusSkipped": "Frames not reassembled (images only)"
   },
   "meter": {
@@ -979,7 +981,9 @@
       "colourRegionFd": "Colour images of the full disk",
       "colourRegionM1": "Colour images of mesoscale 1",
       "colourRegionM2": "Colour images of mesoscale 2",
-      "colourWaitMinutes": "Minutes to wait for the second channel"
+      "colourWaitMinutes": "Minutes to wait for the second channel",
+      "discardIncomplete": "Keep only complete images",
+      "minimumCompletePercent": "Least share of segments received (%)"
     },
     "database": {
       "backend": "Database engine",
@@ -1053,7 +1057,9 @@
       "colourRegionFd": "Make colour images of the full disk (FD).",
       "colourRegionM1": "Make colour images of the first mesoscale region (M1).",
       "colourRegionM2": "Make colour images of the second mesoscale region (M2).",
-      "colourWaitMinutes": "How long a scan waits for its second channel before it is given up, from 1 to 60 minutes. A scan that is given up is logged with the channel that did not complete."
+      "colourWaitMinutes": "How long a scan waits for its second channel before it is given up, from 1 to 60 minutes. A scan that is given up is logged with the channel that did not complete.",
+      "discardIncomplete": "Do not store an image that did not arrive whole. When an image closes with segments or lines missing it is discarded: nothing is written, indexed or shown for it, and the count of discarded images appears on the Dashboard. Off, an incomplete image is stored with the missing parts filled and listed. Images already stored are not touched. Applies when a reception starts.",
+      "minimumCompletePercent": "Used when the switch above is on: an incomplete image is still kept when at least this share of its segments arrived, from 1 to 100 percent. 100 keeps complete images only. The share counts segments received, nothing is estimated; an image whose segment count is unknown is always treated as incomplete."
     },
     "database": {
       "backend": "Where the metadata, histories and indexes are kept. SQLite, a file in the data directory, needs no setup. PostgreSQL and MariaDB servers come in a later version. Takes effect after a restart and never moves data.",

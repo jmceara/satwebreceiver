@@ -60,6 +60,8 @@ The Simple mode opens the Configuration page on its first section, Interface.
 |---|---|---|
 | Interface | `language`; the *Advanced mode* switch | — |
 | Storage | `productsDir`, `minFreeMib`, `keepOnlyImages` (the *Keep only images* switch, task 255) | `retentionIntervalMinutes`; the retention policy editor (task 171; its simple form is task 257); the list of kinds to store, `keepOriginalImageFiles`, `keepEmwinText`, `keepEmwinGraphics`, `keepTextMessages`, `keepDcsFiles`, `keepOtherFiles` (one group of checkboxes, `KeptKindsField`, locked while *Keep only images* is on; task 255) |
-| Images | `colourFalseColour`, `colourInfrared`, `colourRegionFd`, `colourRegionM1`, `colourRegionM2`; the colour images panel (task 252) | `thumbnailSize`, `previewMaxSide`, `tileSize`, `jpegQuality`, `tilesKeepDays`, `animationMaxFrames`, `colourWaitMinutes` |
+| Images | `colourFalseColour`, `colourInfrared`, `colourRegionFd`, `colourRegionM1`, `colourRegionM2`; the colour images panel (task 252); `discardIncomplete` (the *Keep only complete images* switch, task 256) | `thumbnailSize`, `previewMaxSide`, `tileSize`, `jpegQuality`, `tilesKeepDays`, `animationMaxFrames`, `colourWaitMinutes`, `minimumCompletePercent` (*Least share of segments received*, task 256) |
 
-The simple forms of tasks 256 (incomplete images) and 257 (retention) add their rows here.
+The switch of task 256 is in the Images section, where the other options about what is made of an image are, and not in Storage
+beside *Keep only images*: its option is `images.discardIncomplete` and the section form is generated from the option's section. The
+simple form of task 257 (retention) adds its row here.

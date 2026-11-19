@@ -141,6 +141,25 @@ describe('Processing block', () => {
     expect(screen.queryByText('vcdus skipped')).toBeNull();
   });
 
+  it('shows the incomplete images discarded by choice, with its sentence, apart from the other counters (task 256)', async () => {
+    await show(
+      services([instance('main', 'Running')], [...RUNNING, m('pipeline.images_discarded_incomplete', 'images', 4)]),
+    );
+    const discarded = tile('Incomplete images discarded');
+    expect(discarded).toHaveTextContent('4');
+    expect(within(discarded).getByTitle(/Not a failure and not a loss/)).toBeInTheDocument();
+    // Not repeated as a raw counter.
+    expect(screen.queryByText('images discarded incomplete')).toBeNull();
+  });
+
+  it('shows no discarded-images tile while the value is unavailable', async () => {
+    await show(
+      services([instance('main', 'Running')], [...RUNNING, m('pipeline.images_discarded_incomplete', 'images', null)]),
+    );
+    expect(screen.queryByText('Incomplete images discarded')).toBeNull();
+    expect(screen.queryByText('images discarded incomplete')).toBeNull();
+  });
+
   it('shows no not-stored tile when the plugin declares no such counter', async () => {
     await show(services([instance('main', 'Running')], RUNNING));
     expect(screen.queryByText('Not stored (images only)')).toBeNull();

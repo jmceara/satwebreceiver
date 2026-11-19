@@ -24,7 +24,7 @@ use crate::error_correction::{self, CorrectionReport, ErrorCorrectionFactory};
 use crate::file_reconstruction::{self, FileReconstructionFactory, FileReport};
 use crate::frame_decoding::{self, FrameDecodingFactory, FrameReport};
 use crate::frame_sync::{self, FrameSyncFactory, SyncReport};
-use crate::image::{ImageHandler, ImageLimits, ImageReport};
+use crate::image::{DiscardNotes, ImageHandler, ImageLimits, ImageReport};
 use crate::lrit::ProductKind;
 use crate::packet_reconstruction::{self, PacketReconstructionFactory, PacketReport};
 use crate::protocol::{HritCoding, HritSignal};
@@ -308,6 +308,8 @@ pub struct Reports {
     pub text: Arc<TextReport>,
     /// Images.
     pub images: Arc<ImageReport>,
+    /// The images discarded for being incomplete (task 256), waiting to be logged.
+    pub image_discards: Arc<DiscardNotes>,
     /// DCS files delivered raw (content format not documented).
     pub unhandled_dcs: Arc<UnhandledReport>,
     /// Files of the other kinds delivered raw (content format not documented).
@@ -328,6 +330,7 @@ impl Reports {
             emwin: Arc::new(EmwinReport::new(interval)),
             text: Arc::new(TextReport::new(interval)),
             images: Arc::new(ImageReport::new(interval)),
+            image_discards: Arc::new(DiscardNotes::new()),
             unhandled_dcs: Arc::new(UnhandledReport::new(interval)),
             unhandled_other: Arc::new(UnhandledReport::new(interval)),
         }
@@ -380,9 +383,10 @@ pub fn stage_factories_with(
                 EmwinLimits::default(),
                 Arc::clone(&reports.emwin),
             ))
-            .with_handler(ImageHandler::builder(
+            .with_handler(ImageHandler::builder_noting(
                 ImageLimits::default(),
                 Arc::clone(&reports.images),
+                Arc::clone(&reports.image_discards),
             ))
             .with_handler(TextHandler::builder(
                 TextLimits::default(),

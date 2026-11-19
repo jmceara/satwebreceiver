@@ -5,7 +5,8 @@
 //! of the profile, and its estimates and statistics become monitoring measurements. The plugin
 //! value itself is registered in `crate::plugins`. Nothing of the plugin is known to the Pipeline
 //! Engine, the API or the interface beyond what its metadata declares. The kinds the station
-//! stores (`storage.keepOnlyImages` and its choices, task 255) become the plugin's selection, read
+//! stores (`storage.keepOnlyImages` and its choices, task 255) and what it does with an image that
+//! did not arrive whole (`images.discardIncomplete`, task 256) become the plugin's selection, read
 //! by its stages when a pipeline instance is built.
 
 use std::sync::Arc;
@@ -50,6 +51,9 @@ pub const SKIPPED_DCS: &str = "pipeline.products_skipped.dcs";
 pub const SKIPPED_UNKNOWN: &str = "pipeline.products_skipped.unknown";
 /// Original image files not stored (the images made from them are).
 pub const SKIPPED_ORIGINAL_IMAGES: &str = "pipeline.products_skipped.original_images";
+/// Images that arrived incomplete and were discarded by choice (task 256): not an error, not a
+/// loss, and not in the images received.
+pub const IMAGES_DISCARDED_INCOMPLETE: &str = "pipeline.images_discarded_incomplete";
 /// VCDUs of the virtual channels not reassembled because none of their kinds is kept.
 pub const VCDUS_SKIPPED: &str = "pipeline.vcdus_skipped";
 /// Spacecraft identifier of the last valid frame (data of the stream, never used to decide).
@@ -76,10 +80,16 @@ pub fn selection_of(kinds: KeptKinds) -> Selection {
 }
 
 /// The selection the configuration names now, read by the stages when an instance is built: a
-/// saved change applies at the next instance start.
+/// saved change applies at the next instance start. It carries the kinds stored and the floor
+/// below which an incomplete image is discarded (`images.discardIncomplete`).
 #[must_use]
 pub fn selection_source(configuration: Arc<ConfigManager>) -> SelectionSource {
-    Arc::new(move || selection_of(configuration.snapshot().settings().storage.kept_kinds()))
+    Arc::new(move || {
+        let snapshot = configuration.snapshot();
+        let settings = snapshot.settings();
+        selection_of(settings.storage.kept_kinds())
+            .discarding_incomplete_below(settings.images.incomplete_floor())
+    })
 }
 
 /// Registers the plugin's stage factories in `registry`, storing every kind (the tests that
@@ -135,7 +145,7 @@ impl GoesHritSource {
     }
 }
 
-const NAMES: [&str; 14] = [
+const NAMES: [&str; 15] = [
     SIGNAL_LEVEL,
     CARRIER_OFFSET,
     CHANNEL_ERROR_RATE,
@@ -149,6 +159,7 @@ const NAMES: [&str; 14] = [
     SKIPPED_DCS,
     SKIPPED_UNKNOWN,
     SKIPPED_ORIGINAL_IMAGES,
+    IMAGES_DISCARDED_INCOMPLETE,
     VCDUS_SKIPPED,
 ];
 
@@ -225,10 +236,35 @@ pub fn readings(reports: &Reports) -> Vec<Reading> {
             reports.images.snapshot().map(|i| i.originals_not_stored),
         ),
         count(
+            IMAGES_DISCARDED_INCOMPLETE,
+            reports.images.snapshot().map(|i| i.discarded_incomplete),
+        ),
+        count(
             VCDUS_SKIPPED,
             reports.packets.snapshot().map(|p| p.vcdus_skipped),
         ),
     ]
+}
+
+/// One log line per image the plugin discarded for being incomplete (task 256), taken from the
+/// bounded notes the data path leaves; the counter above counts every one, logged or not.
+fn log_discarded_images(reports: &Reports) {
+    for note in reports.image_discards.drain() {
+        let received = note.segments_received.map_or(0, u32::from);
+        let total = note.segments_total.map_or(0, u32::from);
+        swr_logging::pipeline!(
+            info,
+            satellite = note.satellite.as_deref().unwrap_or("unknown"),
+            product = note.product.as_deref().unwrap_or("unknown"),
+            channel = note.channel.as_deref().unwrap_or("none"),
+            region = note.region.as_deref().unwrap_or("unknown"),
+            time = note.time.as_deref().unwrap_or("unknown"),
+            segments_received = received,
+            segments_total = total,
+            floor_percent = note.floor,
+            "an incomplete image was discarded by choice (images.discardIncomplete): {received} of {total} segments received (0 of 0: the segment count is unknown)"
+        );
+    }
 }
 
 impl MeasurementSource for GoesHritSource {
@@ -255,6 +291,7 @@ impl MeasurementSource for GoesHritSource {
             MeasurementSpec::new(SKIPPED_DCS, "files", false),
             MeasurementSpec::new(SKIPPED_UNKNOWN, "files", false),
             MeasurementSpec::new(SKIPPED_ORIGINAL_IMAGES, "files", false),
+            MeasurementSpec::new(IMAGES_DISCARDED_INCOMPLETE, "images", false),
             MeasurementSpec::new(VCDUS_SKIPPED, "frames", false),
         ]
     }
@@ -283,6 +320,7 @@ impl MeasurementSource for GoesHritSource {
             );
             self.spacecraft = spacecraft;
         }
+        log_discarded_images(&self.reports);
         Ok(readings(&self.reports))
     }
 }
@@ -347,6 +385,83 @@ mod tests {
             .apply(manager.snapshot().revision(), settings)
             .unwrap();
         assert_eq!(source(), Selection::EVERYTHING);
+    }
+
+    #[test]
+    fn the_discard_choice_of_the_images_section_reaches_the_selection_at_the_next_build() {
+        let manager = Arc::new(ConfigManager::with_validator(
+            swr_config::Settings::default(),
+            swr_core::EventBus::new(),
+            swr_config::Validator::default(),
+        ));
+        let source = selection_source(Arc::clone(&manager));
+        assert_eq!(source().incomplete_floor(), None, "off by default");
+        let mut settings = manager.snapshot().settings().clone();
+        settings.images.discard_incomplete = true;
+        manager
+            .apply(manager.snapshot().revision(), settings)
+            .unwrap();
+        let on = source();
+        assert_eq!(on.incomplete_floor(), Some(100));
+        assert!(on.images_only(), "the kinds stored are what they were");
+        let mut settings = manager.snapshot().settings().clone();
+        settings.images.minimum_complete_percent = 85;
+        manager
+            .apply(manager.snapshot().revision(), settings)
+            .unwrap();
+        assert_eq!(source().incomplete_floor(), Some(85));
+        let mut settings = manager.snapshot().settings().clone();
+        settings.images.discard_incomplete = false;
+        manager
+            .apply(manager.snapshot().revision(), settings)
+            .unwrap();
+        assert_eq!(
+            source().incomplete_floor(),
+            None,
+            "the percentage waits for the switch"
+        );
+    }
+
+    #[test]
+    fn the_discarded_images_are_a_measurement_and_one_note_each() {
+        use swr_plugin_goes_hrit::image::DiscardedImage;
+
+        let reports = Reports::new(Duration::from_secs(1));
+        let discarded = |readings: &[Reading]| {
+            readings
+                .iter()
+                .find(|r| r.name == IMAGES_DISCARDED_INCOMPLETE)
+                .cloned()
+                .unwrap()
+        };
+        assert_eq!(
+            discarded(&readings(&reports)).provenance,
+            Provenance::Unavailable
+        );
+        reports
+            .images
+            .publish(&swr_plugin_goes_hrit::image::ImageStatus {
+                discarded_incomplete: 3,
+                ..Default::default()
+            });
+        let reading = discarded(&readings(&reports));
+        assert_eq!(reading.provenance, Provenance::Measured);
+        assert_eq!(reading.value, Some(Value::Integer(3)));
+        reports.image_discards.push(DiscardedImage {
+            satellite: Some("GOES-19".to_owned()),
+            product: None,
+            channel: Some("13".to_owned()),
+            region: Some("FD".to_owned()),
+            time: None,
+            segments_received: Some(14),
+            segments_total: Some(16),
+            floor: 100,
+        });
+        log_discarded_images(&reports);
+        assert!(
+            reports.image_discards.drain().is_empty(),
+            "taken by the log"
+        );
     }
 
     #[test]

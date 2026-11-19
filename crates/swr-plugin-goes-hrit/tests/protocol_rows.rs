@@ -265,6 +265,7 @@ fn every_image_constant_cites_an_existing_row() {
                 "ORIGINAL_KIND",
                 "FILL_VALUE",
                 "MAX_RANGES",
+                "MAX_DISCARD_NOTES",
             ]
             .iter()
             .any(|name| line.contains(name))

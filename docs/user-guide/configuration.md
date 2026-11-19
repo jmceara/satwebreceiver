@@ -41,6 +41,11 @@ as they arrive. Files already stored are not deleted. In the Advanced mode, **Ki
 other kinds with a checkbox each, locked while the switch is on
 ([goes-hrit-reception.md](goes-hrit-reception.md#4-where-the-products-are)).
 
+**Images** has the switch **Keep only complete images**, off by default: with it on, an image that arrived with segments or
+lines missing is discarded instead of being stored filled and marked incomplete. The Advanced mode adds **Least share of segments
+received** (1 to 100, default 100) to keep images that are nearly whole. Images already stored are not touched. See
+[goes-hrit-reception.md](goes-hrit-reception.md).
+
 **Reception** is where you set up a reception: choose the receiver, the satellite and the folder of the
 products, and the station does the rest ([goes-hrit-reception.md](goes-hrit-reception.md#2-set-up-the-reception)).
 In the Advanced mode the **SDR** and **Pipelines** sections are listed too, where every option of the

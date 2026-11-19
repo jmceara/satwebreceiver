@@ -50,6 +50,14 @@ pub const MIN_COLOUR_WAIT_MINUTES: u32 = 1;
 /// Most accepted minutes.
 pub const MAX_COLOUR_WAIT_MINUTES: u32 = 60;
 
+/// Default floor, in percent of the segments received, below which an incomplete image is discarded
+/// when `discardIncomplete` is on (task 256): 100 keeps only images that arrived whole.
+pub const DEFAULT_MINIMUM_COMPLETE_PERCENT: u8 = 100;
+/// Smallest accepted floor, in percent.
+pub const MIN_MINIMUM_COMPLETE_PERCENT: u8 = 1;
+/// Largest accepted floor, in percent.
+pub const MAX_MINIMUM_COMPLETE_PERCENT: u8 = 100;
+
 /// `images` section.
 // The easy mode switches (task 252) are independent options of a flat section.
 #[allow(clippy::struct_excessive_bools)]
@@ -84,6 +92,23 @@ pub struct Images {
     pub colour_region_m2: bool,
     /// Minutes the easy mode waits for the second channel of a scan before giving the scan up.
     pub colour_wait_minutes: u32,
+    /// Task 256: do not store an image that did not arrive whole. Off by default: an incomplete
+    /// image is delivered with its missing parts filled and listed (difference D-07 of the HRIT
+    /// compatibility document).
+    pub discard_incomplete: bool,
+    /// With `discard_incomplete` on: the least share of segments received, in percent, an
+    /// incomplete image needs to be kept (1 to 100; 100 keeps complete images only).
+    pub minimum_complete_percent: u8,
+}
+
+impl Images {
+    /// The floor of the share of segments an incomplete image must have to be kept, in percent;
+    /// `None` when incomplete images are kept whatever they have (`discard_incomplete` off).
+    #[must_use]
+    pub fn incomplete_floor(&self) -> Option<u8> {
+        self.discard_incomplete
+            .then_some(self.minimum_complete_percent)
+    }
 }
 
 impl Default for Images {
@@ -101,6 +126,8 @@ impl Default for Images {
             colour_region_m1: true,
             colour_region_m2: true,
             colour_wait_minutes: DEFAULT_COLOUR_WAIT_MINUTES,
+            discard_incomplete: false,
+            minimum_complete_percent: DEFAULT_MINIMUM_COMPLETE_PERCENT,
         }
     }
 }
@@ -125,8 +152,14 @@ mod tests {
                 "colourRegionFd": true,
                 "colourRegionM1": true,
                 "colourRegionM2": true,
-                "colourWaitMinutes": 5
+                "colourWaitMinutes": 5,
+                "discardIncomplete": false,
+                "minimumCompletePercent": 100
             })
+        );
+        assert!(
+            (MIN_MINIMUM_COMPLETE_PERCENT..=MAX_MINIMUM_COMPLETE_PERCENT)
+                .contains(&DEFAULT_MINIMUM_COMPLETE_PERCENT)
         );
         assert!(
             (MIN_COLOUR_WAIT_MINUTES..=MAX_COLOUR_WAIT_MINUTES).contains(&DEFAULT_COLOUR_WAIT_MINUTES)

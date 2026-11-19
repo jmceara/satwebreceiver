@@ -422,6 +422,12 @@ fn images_from_document(document: &Map<String, Value>) -> Option<Images> {
     if let Some(value) = lookup(document, "images.colourWaitMinutes") {
         images.colour_wait_minutes = u32::try_from(value.as_u64()?).ok()?;
     }
+    if let Some(value) = lookup(document, "images.discardIncomplete") {
+        images.discard_incomplete = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "images.minimumCompletePercent") {
+        images.minimum_complete_percent = u8::try_from(value.as_u64()?).ok()?;
+    }
     Some(images)
 }
 

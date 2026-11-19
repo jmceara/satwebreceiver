@@ -523,6 +523,15 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     let wait = image_number("colourWaitMinutes");
     settings.images.colour_wait_minutes = wait.unwrap_or(defaults.images.colour_wait_minutes);
     origins.push(("images.colourWaitMinutes", origin(wait.is_some())));
+    // Discarding incomplete images (task 256): an older file has neither key and loads with the
+    // defaults (off, floor 100).
+    let flag = image_flag("discardIncomplete");
+    settings.images.discard_incomplete = flag.unwrap_or(defaults.images.discard_incomplete);
+    origins.push(("images.discardIncomplete", origin(flag.is_some())));
+    let floor = image_number("minimumCompletePercent").and_then(|n| u8::try_from(n).ok());
+    settings.images.minimum_complete_percent =
+        floor.unwrap_or(defaults.images.minimum_complete_percent);
+    origins.push(("images.minimumCompletePercent", origin(floor.is_some())));
 
     // The `monitoring` section (task 226): only from the file; its shape was checked with the
     // whole document.
