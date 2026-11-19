@@ -7,8 +7,8 @@ configuration stays.
 ## Simple and Advanced mode
 
 The interface has two modes. **Simple**, the default, shows what you need to receive satellite images and
-look at them: the menu has the Dashboard, Latest Images, Image Gallery, Image Animation, Product Catalog and
-Configuration, and Configuration has the sections General, Interface, Reception, Storage and Images with their
+look at them: the menu has the Dashboard, Antenna Alignment (the station and the pointing of the dish, under
+*Reception*), Latest Images, Image Gallery, Image Animation, Product Catalog and Configuration, and Configuration has the sections General, Interface, Reception, Storage and Images with their
 everyday options. **Advanced** shows every screen, section and option: the SDR and signal tools, the
 managers, the system screens, and the fine settings of storage and images.
 

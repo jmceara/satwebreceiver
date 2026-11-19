@@ -127,6 +127,8 @@ describe('interface mode', () => {
   it('lists only the simple modules in the menu of the Simple mode, and all of them in the Advanced one', () => {
     expect(visibleModules(MODULES, new Set(), 'simple').map((m) => m.id)).toEqual([
       'dashboard',
+      // Task 263: the station and the antenna alignment are essential, so they are simple.
+      'antenna-alignment',
       'latest-images',
       'image-gallery',
       'image-animation',
@@ -161,6 +163,15 @@ describe('interface mode', () => {
 
   it('shows no banner on a simple module, nor on any module in the Advanced mode', () => {
     renderIn('/product-catalog', 'simple');
+    expect(screen.queryByText('Advanced screen')).toBeNull();
+    cleanup();
+    // Task 263: Antenna Alignment is in the menu of the Simple mode and opens without the banner.
+    renderIn('/antenna-alignment', 'simple');
+    expect(screen.getByRole('heading', { level: 1, name: 'Antenna Alignment' })).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Main menu' })).getByRole('link', { name: 'Antenna Alignment' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     expect(screen.queryByText('Advanced screen')).toBeNull();
     cleanup();
     renderIn('/logs', 'advanced');

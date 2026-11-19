@@ -1,6 +1,7 @@
 # Antenna Alignment
 
-**Antenna Alignment** (menu *Reception*) collects the tools that help point a dish. Today the **Station**
+**Antenna Alignment** (menu *Reception*) collects the tools that help point a dish. It is in the menu in
+both the Simple and the Advanced mode, with every page. Today the **Station**
 and **Signal** pages exist. The tabs *Antenna*, *Pointing* and *Assistant* say **Not Implemented**: they are shown so
 you can see what is coming, and nothing on them is simulated.
 

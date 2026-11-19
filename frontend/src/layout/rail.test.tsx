@@ -38,11 +38,13 @@ describe('menu', () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     renderAt('/');
-    for (const group of ['Images', 'System']) {
+    for (const group of ['Reception', 'Images', 'System']) {
       await user.click(within(menu()).getByRole('button', { name: group }));
     }
     expect(within(menu()).getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Dashboard',
+      // Task 263: the only simple module of the Reception group.
+      'Antenna Alignment',
       'Latest Images',
       'Image Gallery',
       'Image Animation',
@@ -50,7 +52,6 @@ describe('menu', () => {
       'Configuration',
     ]);
     // A group with no simple module disappears.
-    expect(within(menu()).queryByRole('button', { name: 'Reception' })).toBeNull();
     expect(within(menu()).queryByRole('button', { name: 'Processing' })).toBeNull();
   });
 

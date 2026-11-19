@@ -19,7 +19,7 @@ export const MODULE_MODES = {
   'sdr-manager': 'advanced',
   'spectrum-analyzer': 'advanced',
   waterfall: 'advanced',
-  'antenna-alignment': 'advanced',
+  'antenna-alignment': 'simple',
   'reception-history': 'advanced',
   'reception-quality': 'advanced',
   'satellite-manager': 'advanced',

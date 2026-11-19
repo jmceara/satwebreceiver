@@ -7,7 +7,7 @@ import { expect, test } from './fixtures';
 
 /**
  * The interface mode (task 254, ADR-026) against the real binary: a fresh browser is in the Simple
- * mode, the only switch is in Configuration → Interface, the choice survives a reload, an advanced
+ * mode, the only switch is in Configuration → General (task 261), the choice survives a reload, an advanced
  * screen opens from its address under a banner, and both modes pass the accessibility scan in both
  * themes and fit a 360 px screen.
  */
@@ -17,21 +17,24 @@ const menu = (page: Page) => page.getByRole('navigation', { name: 'Main menu' })
 const toggleMode = (page: Page) => page.locator('label.switch', { hasText: 'Advanced mode' }).click();
 const sections = (page: Page) => page.getByRole('navigation', { name: 'Configuration sections' }).getByRole('button');
 
-test('a fresh browser opens in the Simple mode, and the switch in Configuration → Interface survives a reload', async ({ page }) => {
+test('a fresh browser opens in the Simple mode, and the switch in Configuration → General survives a reload', async ({ page }) => {
   await page.goto('/configuration');
-  await expect(page.getByRole('heading', { level: 2, name: 'Interface' })).toBeVisible();
-  await expect(sections(page)).toHaveText(['Interface', 'Reception', 'Storage', 'Images']);
+  await expect(page.getByRole('heading', { level: 2, name: 'General' })).toBeVisible();
+  await expect(sections(page)).toHaveText(['General', 'Interface', 'Reception', 'Storage', 'Images']);
   await expect(menu(page).getByRole('link', { name: 'Spectrum Analyzer' })).toHaveCount(0);
-  await expect(menu(page).getByRole('button', { name: 'Reception' })).toHaveCount(0);
+  // Task 263: the Reception group holds Antenna Alignment only in the Simple mode.
+  await menu(page).getByRole('button', { name: 'Reception' }).click();
+  await expect(menu(page).getByRole('link', { name: 'Antenna Alignment' })).toBeVisible();
+  await expect(menu(page).getByRole('link', { name: 'SDR Manager' })).toHaveCount(0);
 
   const toggle = page.getByRole('switch', { name: 'Advanced mode' });
   await expect(toggle).not.toBeChecked();
   // The Reception section has no switch of its own any more.
-  await page.getByRole('button', { name: 'Reception', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Configuration sections' }).getByRole('button', { name: 'Reception', exact: true }).click();
   await expect(page.getByRole('heading', { name: '1. Receiver' })).toBeVisible();
   await expect(page.getByRole('switch', { name: 'Advanced mode' })).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Interface', exact: true }).click();
+  await page.getByRole('button', { name: 'General', exact: true }).click();
   await toggleMode(page);
   await expect(page.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
   await expect(sections(page)).toHaveCount(15);
@@ -40,14 +43,14 @@ test('a fresh browser opens in the Simple mode, and the switch in Configuration 
   await page.reload();
   // The Advanced mode opens the page on its first section, General; the choice is kept.
   await expect(sections(page)).toHaveCount(15);
-  await page.getByRole('button', { name: 'Interface', exact: true }).click();
+  await page.getByRole('button', { name: 'General', exact: true }).click();
   await expect(page.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
   expect(await page.evaluate(() => window.localStorage.getItem('swr.interfaceMode'))).toBe('advanced');
 
   await toggleMode(page);
   await expect(page.getByRole('switch', { name: 'Advanced mode' })).not.toBeChecked();
   await page.reload();
-  await expect(sections(page)).toHaveText(['Interface', 'Reception', 'Storage', 'Images']);
+  await expect(sections(page)).toHaveText(['General', 'Interface', 'Reception', 'Storage', 'Images']);
 });
 
 test('a browser that chose the advanced reception setup of task 234 keeps the Advanced mode', async ({ page }) => {
@@ -57,7 +60,7 @@ test('a browser that chose the advanced reception setup of task 234 keeps the Ad
       window.localStorage.setItem('swr.receptionMode', 'advanced');
     }
   });
-  await page.goto('/configuration?section=interface');
+  await page.goto('/configuration?section=general');
   await expect(page.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
   expect(await page.evaluate(() => [window.localStorage.getItem('swr.interfaceMode'), window.localStorage.getItem('swr.receptionMode')])).toEqual([
     'advanced',
@@ -73,6 +76,21 @@ test('an advanced screen opens from its address under the banner, which turns th
   await page.getByRole('button', { name: 'Turn on Advanced mode' }).click();
   await expect(page.getByText('Advanced screen')).toHaveCount(0);
   await expect(menu(page).getByRole('link', { name: 'Spectrum Analyzer' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('Antenna Alignment opens in the Simple mode without the banner, on every page (task 263)', async ({ page }) => {
+  await page.goto('/antenna-alignment');
+  await expect(page.getByRole('heading', { level: 1, name: 'Antenna Alignment' })).toBeVisible();
+  await expect(menu(page).getByRole('link', { name: 'Antenna Alignment' })).toHaveAttribute('aria-current', 'page');
+  const tabs = page.getByRole('tablist', { name: 'Antenna alignment pages' }).getByRole('tab');
+  const names = await tabs.allTextContents();
+  expect(names.length).toBeGreaterThan(1);
+  for (const name of names) {
+    await page.getByRole('tab', { name }).click();
+    await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText('Advanced screen'), name).toHaveCount(0);
+  }
+  expect(await page.evaluate(() => window.localStorage.getItem('swr.interfaceMode'))).not.toBe('advanced');
 });
 
 for (const mode of ['simple', 'advanced'] as const) {
