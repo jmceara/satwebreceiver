@@ -62,6 +62,16 @@
     "configuration": "Configuration",
     "administration": "Administration"
   },
+  "interfaceMode": {
+    "switch": "Modo avançado",
+    "help": "Desligado, as telas mostram o que você precisa para receber e ver imagens de satélite. Ligado, mostra todas as configurações, editores e ferramentas. Trocar o modo não altera nenhuma configuração.",
+    "bannerTitle": "Tela avançada",
+    "bannerText": "Esta tela pertence ao modo avançado. Ela funciona normalmente; o menu só a mostra no modo avançado.",
+    "turnOn": "Ligar o modo avançado",
+    "hiddenOptions_one": "Mais {count} opção desta seção aparece no modo avançado (Configuração, Interface).",
+    "hiddenOptions_other": "Mais {count} opções desta seção aparecem no modo avançado (Configuração, Interface).",
+    "retentionHint": "As políticas de retenção são editadas no modo avançado (Configuração, Interface)."
+  },
   "errors": {
     "unknown": "Algo deu errado. Tente novamente.",
     "api": {
@@ -807,12 +817,6 @@
       "noParameters": "Este pipeline não tem parâmetro a definir.",
       "parametersUnknownTitle": "Os parâmetros do estágio {stage} não são conhecidos",
       "parametersUnknown": "O aplicativo não tem a descrição do que este estágio aceita, então seus parâmetros não podem ser editados aqui. Valem os padrões."
-    },
-    "mode": {
-      "label": "Configuração da recepção",
-      "simple": "Simples",
-      "advanced": "Avançado",
-      "help": "O modo simples pede o receptor, o satélite e a pasta dos produtos. O avançado edita os receptores e as recepções opção por opção. Os dois alteram as mesmas configurações."
     },
     "simple": {
       "intro": "Escolha o receptor, o satélite e a pasta dos produtos. A estação preenche o resto e mostra o resultado antes de você confirmar.",

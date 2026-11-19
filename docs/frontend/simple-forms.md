@@ -1,0 +1,66 @@
+# Simple and Advanced modes
+
+The interface has one mode for all screens: **Simple** (the default) and **Advanced**
+([ADR-026](../architecture/decisions/ADR-026-global-interface-mode.md), extending
+[ADR-023](../architecture/decisions/ADR-023-simple-and-advanced-configuration.md)). This document holds the
+rule every screen task follows, and the classification of what exists. The code is in
+`frontend/src/shared/interfaceMode/` ([components](components.md#interface-mode)).
+
+## Rule for every new screen
+
+A screen task decides the mode of what it adds and records it in the mode registry
+(`shared/interfaceMode/registry.ts`) in the same change. A module, a Configuration section, a panel or
+an option of a simple section without a mode does not compile or fails `registry.test.ts`.
+
+Something is **simple** when a person who wants to receive and look at satellite images needs it, and
+it can be done with the controls below. Anything else is **advanced**.
+
+Checklist for a simple screen or option:
+
+- [ ] Each setting is a switch, a drop-down, a group of checkboxes or a short list to pick from.
+- [ ] No raw JSON, no code, no identifier typed by hand (names are generated or chosen from a list).
+- [ ] No unit conversion asked of the user, and no field whose purpose needs radio or software knowledge
+      (sample rates, gains per stage, decimation, FFT sizes, queue sizes, tile sizes, compression levels).
+- [ ] Each field has one sentence of help in the user's language, in both catalogs.
+- [ ] Nothing is hidden that the user needs to know: a `Not Implemented`, `Unsupported`, `Warning` or
+      `Error` state is shown in both modes ([standard states](navigation.md#standard-states)).
+- [ ] A panel inside a simple screen has its mode in `PANEL_MODES` and is wrapped in `AdvancedOnly`, with
+      a `hint` that says where it is when the user may look for it.
+- [ ] An advanced option of a simple Configuration section is kept and saved unchanged; the section
+      says how many options the Advanced mode adds.
+
+Every advanced screen keeps its route: its address opens it in the Simple mode under the *Advanced
+screen* banner. Never redirect it, and never remove it from the routes.
+
+## Classification
+
+### Modules
+
+| Mode | Modules |
+|---|---|
+| Simple | Dashboard, Latest Images, Image Gallery, Image Viewer, Image Comparison, Image Animation, Product Catalog, Configuration |
+| Advanced | SDR Manager, Spectrum Analyzer, Waterfall, Antenna Alignment, Reception History, Reception Quality, Satellite Manager, Plugin Manager, Pipeline Manager, Image Enhancement, System Monitor, Logs, Administration |
+
+Reception History is advanced: the Dashboard and the simple *Reception* setup show whether the station
+receives, and the history is a record of runs and their statistics. Administration is advanced until
+its task (173) decides its content.
+
+### Configuration sections
+
+| Mode | Sections |
+|---|---|
+| Simple | Interface (language, the *Advanced mode* switch), Reception (the simple setup of task 234), Storage, Images |
+| Advanced | General, Network, Security, SDR, Satellites, Antenna, Pipelines, Processing, Database, Monitoring, Plugins |
+
+The Simple mode opens the Configuration page on its first section, Interface.
+
+### Options and panels of the simple sections
+
+| Section | Simple | Advanced |
+|---|---|---|
+| Interface | `language`; the *Advanced mode* switch | — |
+| Storage | `productsDir`, `minFreeMib` | `retentionIntervalMinutes`; the retention policy editor (task 171; its simple form is task 257) |
+| Images | `colourFalseColour`, `colourInfrared`, `colourRegionFd`, `colourRegionM1`, `colourRegionM2`; the colour images panel (task 252) | `thumbnailSize`, `previewMaxSide`, `tileSize`, `jpegQuality`, `tilesKeepDays`, `animationMaxFrames`, `colourWaitMinutes` |
+
+The simple forms of tasks 255 (keep only images), 256 (incomplete images) and 257 (retention) add their
+rows here.

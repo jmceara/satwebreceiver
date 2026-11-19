@@ -21,6 +21,7 @@ import { ReceptionHistoryPage } from '../modules/reception-history/ReceptionHist
 import { ReceptionQualityPage } from '../modules/reception-quality/ReceptionQualityPage';
 import { SatelliteManagerPage } from '../modules/satellite-manager/SatelliteManagerPage';
 import { SpectrumPage } from '../modules/spectrum/SpectrumPage';
+import { ModeGate } from '../shared/interfaceMode';
 import { MODULES, type ModuleEntry } from './modules';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -85,7 +86,8 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
 
 function moduleRoute(module: ModuleEntry): RouteObject {
   const screen = SCREENS[module.id];
-  const element = screen === undefined ? <ModulePage module={module} /> : screen();
+  // An advanced module keeps its route in the Simple mode: its address opens it under a banner.
+  const element = <ModeGate mode={module.mode}>{screen === undefined ? <ModulePage module={module} /> : screen()}</ModeGate>;
   const handle = moduleHandle(module);
   // The dashboard is the index route of the layout; every other module has its own path.
   return module.path === '/' ? { index: true, element, handle } : { path: module.path.slice(1), element, handle };

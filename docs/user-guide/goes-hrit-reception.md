@@ -47,8 +47,8 @@ numbers:
 Press **Create the reception**. The station saves the settings and starts the reception by itself, connecting the
 receiver if it is not connected: no restart. The list **Your receptions** shows its state live, with **Start**, **Stop**
 and **Remove**. A reception edited in the advanced mode with non-default parameters, or fed by a playback file, is
-marked *Configured in advanced mode* with a link to it. The *Advanced* switch gives the SDR and Pipelines editors,
-which show the same reception, editable.
+marked *Configured in advanced mode* with a link to it. The Advanced mode (**Advanced mode** in **Configuration → Interface**)
+gives the SDR and Pipelines editors, which show the same reception, editable.
 
 ### Advanced: the reception instance (JSON or editors)
 

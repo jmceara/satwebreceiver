@@ -9,7 +9,7 @@ import { isConfigSchema } from '../../api/guards';
 import type { ConfigDocument, ConfigField, ConfigSchema } from '../../api/types';
 import { accessibilityViolations } from '../../test/axe';
 import { TestProviders } from '../../test/providers';
-import { MODE_STORAGE_KEY } from './receptionMode';
+import { INTERFACE_MODE_KEY } from '../../shared/interfaceMode';
 import { ConfigurationPage, type ConfigurationApi } from './ConfigurationPage';
 import { editorOf, fromDraft, toDraft } from './fieldModel';
 import { playbackMetadata } from './playbackFiles';
@@ -17,7 +17,7 @@ import { playbackMetadata } from './playbackFiles';
 beforeEach(() => {
   window.localStorage.clear();
   // These tests exercise the advanced editors; the simple setup has its own tests.
-  window.localStorage.setItem(MODE_STORAGE_KEY, 'advanced');
+  window.localStorage.setItem(INTERFACE_MODE_KEY, 'advanced');
 });
 
 if (!isConfigSchema(schemaSample)) throw new Error('unexpected sample');

@@ -19,7 +19,7 @@ import type {
 } from '../../api/types';
 import type { RetentionApi } from '../../api/retention';
 import { TestProviders } from '../../test/providers';
-import { MODE_STORAGE_KEY } from './receptionMode';
+import { INTERFACE_MODE_KEY } from '../../shared/interfaceMode';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { ConfigurationPage, type ConfigurationApi } from './ConfigurationPage';
 import { editorOf, fromDraft, sameValue, toDraft } from './fieldModel';
@@ -29,7 +29,7 @@ import { issueMessage } from './issueMessage';
 beforeEach(() => {
   window.localStorage.clear();
   // These tests exercise the advanced editors; the simple setup has its own tests.
-  window.localStorage.setItem(MODE_STORAGE_KEY, 'advanced');
+  window.localStorage.setItem(INTERFACE_MODE_KEY, 'advanced');
 });
 
 const SECTIONS = ['general', 'network', 'interface', 'security', 'sdr', 'satellites', 'antenna', 'pipelines', 'processing', 'storage', 'database', 'images', 'monitoring', 'plugins'];
@@ -306,10 +306,11 @@ describe('the response guards', () => {
 });
 
 describe('the Configuration page', () => {
-  it('lists the fourteen sections and shows Not Implemented for those without options', async () => {
+  it('lists the fourteen sections and the simple setup, and shows Not Implemented for those without options', async () => {
     await open(harness());
     const nav = screen.getByRole('navigation', { name: 'Configuration sections' });
-    expect(within(nav).getAllByRole('button')).toHaveLength(14);
+    // The Advanced mode shows everything, the simple Reception setup included.
+    expect(within(nav).getAllByRole('button')).toHaveLength(15);
     await go('SDR');
     expect(screen.getByText('Not Implemented')).toBeInTheDocument();
     expect(screen.getByText('This section has no editable option in this version.')).toBeInTheDocument();

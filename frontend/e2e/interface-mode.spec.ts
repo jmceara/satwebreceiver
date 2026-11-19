@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+
+import { expect, test } from './fixtures';
+
+/**
+ * The interface mode (task 254, ADR-026) against the real binary: a fresh browser is in the Simple
+ * mode, the only switch is in Configuration → Interface, the choice survives a reload, an advanced
+ * screen opens from its address under a banner, and both modes pass the accessibility scan in both
+ * themes and fit a 360 px screen.
+ */
+
+const menu = (page: Page) => page.getByRole('navigation', { name: 'Main menu' });
+/** The switch as a person uses it: a click on its label (the knob covers the native checkbox). */
+const toggleMode = (page: Page) => page.locator('label.switch', { hasText: 'Advanced mode' }).click();
+const sections = (page: Page) => page.getByRole('navigation', { name: 'Configuration sections' }).getByRole('button');
+
+test('a fresh browser opens in the Simple mode, and the switch in Configuration → Interface survives a reload', async ({ page }) => {
+  await page.goto('/configuration');
+  await expect(page.getByRole('heading', { level: 2, name: 'Interface' })).toBeVisible();
+  await expect(sections(page)).toHaveText(['Interface', 'Reception', 'Storage', 'Images']);
+  await expect(menu(page).getByRole('link', { name: 'Spectrum Analyzer' })).toHaveCount(0);
+  await expect(menu(page).getByRole('button', { name: 'Reception' })).toHaveCount(0);
+
+  const toggle = page.getByRole('switch', { name: 'Advanced mode' });
+  await expect(toggle).not.toBeChecked();
+  // The Reception section has no switch of its own any more.
+  await page.getByRole('button', { name: 'Reception', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '1. Receiver' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Advanced mode' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Interface', exact: true }).click();
+  await toggleMode(page);
+  await expect(page.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
+  await expect(sections(page)).toHaveCount(15);
+  await expect(menu(page).getByRole('button', { name: 'Reception' })).toBeVisible();
+
+  await page.reload();
+  // The Advanced mode opens the page on its first section, General; the choice is kept.
+  await expect(sections(page)).toHaveCount(15);
+  await page.getByRole('button', { name: 'Interface', exact: true }).click();
+  await expect(page.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
+  expect(await page.evaluate(() => window.localStorage.getItem('swr.interfaceMode'))).toBe('advanced');
+
+  await toggleMode(page);
+  await expect(page.getByRole('switch', { name: 'Advanced mode' })).not.toBeChecked();
+  await page.reload();
+  await expect(sections(page)).toHaveText(['Interface', 'Reception', 'Storage', 'Images']);
+});
+
+test('a browser that chose the advanced reception setup of task 234 keeps the Advanced mode', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window.sessionStorage.getItem('seeded') === null) {
+      window.sessionStorage.setItem('seeded', 'yes');
+      window.localStorage.setItem('swr.receptionMode', 'advanced');
+    }
+  });
+  await page.goto('/configuration?section=interface');
+  await expect(page.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
+  expect(await page.evaluate(() => [window.localStorage.getItem('swr.interfaceMode'), window.localStorage.getItem('swr.receptionMode')])).toEqual([
+    'advanced',
+    null,
+  ]);
+});
+
+test('an advanced screen opens from its address under the banner, which turns the mode on', async ({ page }) => {
+  await page.goto('/spectrum-analyzer');
+  await expect(page.getByRole('heading', { level: 1, name: 'Spectrum Analyzer' })).toBeVisible();
+  await expect(page).toHaveURL(/\/spectrum-analyzer$/);
+  await expect(page.getByText('Advanced screen')).toBeVisible();
+  await page.getByRole('button', { name: 'Turn on Advanced mode' }).click();
+  await expect(page.getByText('Advanced screen')).toHaveCount(0);
+  await expect(menu(page).getByRole('link', { name: 'Spectrum Analyzer' })).toHaveAttribute('aria-current', 'page');
+});
+
+for (const mode of ['simple', 'advanced'] as const) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`has no accessibility violation in the ${mode} mode, ${theme} theme`, async ({ page }) => {
+      await page.addInitScript(
+        ([chosenMode, chosenTheme]) => {
+          window.localStorage.setItem('swr.interfaceMode', chosenMode);
+          window.localStorage.setItem('swr.theme', chosenTheme);
+        },
+        [mode, theme] as const,
+      );
+      for (const path of ['/configuration?section=interface', '/configuration?section=storage', '/logs']) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(page.getByRole('status', { name: 'Connection to the application' })).toContainText('Connected');
+        const results = await new AxeBuilder({ page }).analyze();
+        expect(results.violations, path).toEqual([]);
+      }
+    });
+  }
+
+  test(`fits a 360 px screen in the ${mode} mode`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.addInitScript((chosenMode) => {
+      window.localStorage.setItem('swr.interfaceMode', chosenMode);
+    }, mode);
+    for (const path of ['/configuration?section=interface', '/configuration?section=storage', '/spectrum-analyzer']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, path).toBeLessThanOrEqual(0);
+    }
+  });
+}

@@ -1,6 +1,6 @@
 # ADR-023 — Simple reception setup by default, the full editors as the advanced mode
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [ADR-026](ADR-026-global-interface-mode.md) (the mode became global, its switch moved to *Configuration → Interface*)
 - **Date:** 2026-11-14 (decision of the project owner, recorded with tasks 232–234)
 
 ## Context

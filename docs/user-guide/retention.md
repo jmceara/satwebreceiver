@@ -4,7 +4,8 @@ The station keeps every file it receives until you decide otherwise. A **retenti
 for you, for example "keep the GOES-19 images of the last 30 days", or stores old images again in a smaller form
 without losing a pixel ([compacting images](#compacting-images)). Removed files cannot be recovered.
 
-Where: **Configuration → Storage**, panel **Retention policies**. Technical reference:
+Where: **Configuration → Storage**, panel **Retention policies**, in the Advanced mode (turn on **Advanced mode** in
+**Configuration → Interface**; see [configuration.md](configuration.md#simple-and-advanced-mode)). Technical reference:
 [../operations/retention.md](../operations/retention.md).
 
 ## Creating a policy

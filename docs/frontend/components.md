@@ -126,11 +126,10 @@ Task 234 ([ADR-023](../architecture/decisions/ADR-023-simple-and-advanced-config
 (styles `simple-*` and `mode-switch` in `styles/components/sdr.css`). The default view of the reception setup; the SDR and
 Pipelines editors above are the advanced mode, unchanged.
 
-- **`receptionMode.ts`** — the mode (`simple` default, `advanced`) kept in the browser under `swr.receptionMode`; every
-  storage access is guarded and the page works without it. `ConfigurationPage` shows the *Simple / Advanced* switch on the
-  *Reception*, *SDR* and *Pipelines* sections, replaces the *SDR* and *Pipelines* entries of the section list by *Reception*
-  in the simple mode, and opens an advanced section linked from outside (`?section=sdr`) in the advanced mode for that
-  visit without changing the preference. Switching never changes a setting: both modes edit `sdr.devices` and
+- **`receptionMode.ts`** — since task 254 only the name of the `reception` section and a deprecated `ReceptionMode` alias:
+  the mode became the global interface mode ([below](#interface-mode)). The Simple mode lists *Reception* instead of
+  *SDR* and *Pipelines*; the Advanced mode lists all three. A link to *SDR* or *Pipelines* opens it in the Simple mode
+  under the *Advanced screen* banner. Switching never changes a setting: both modes edit `sdr.devices` and
   `pipelines.instances`.
 - **`simpleSetup.ts`** — the derivation, no JSX: the satellites some available plugin supports (`satelliteChoices`), the
   receivers that cannot be chosen (`receiverBlock`: driver `Unsupported` or `Not Implemented`, not detected, in error, in
@@ -148,6 +147,29 @@ Pipelines editors above are the advanced mode, unchanged.
   already saved.
 - **Live states in the advanced editor.** `PipelineInstancesEditor` follows the `pipelines.state` channel too, so a
   reception just saved no longer says *Not applied yet* until the section is reopened.
+
+## Interface mode
+
+Task 254 ([ADR-026](../architecture/decisions/ADR-026-global-interface-mode.md), rule and classification in
+[simple-forms.md](simple-forms.md)), `src/shared/interfaceMode/` (styles `advanced-banner` and `advanced-hint` in
+`styles/components/sdr.css`).
+
+- **`interfaceMode.ts`** — `InterfaceMode` (`simple`, `advanced`), the stored value (`swr.interfaceMode`; the former
+  `swr.receptionMode` is moved to it on the first read), `shownIn(current, of)`. Every storage access is guarded: blocked
+  storage leaves the Simple mode and a choice lasts for the page.
+- **`InterfaceModeProvider` / `useInterfaceMode`** — the mode and `setMode` for the whole application, in `Providers`
+  (and in `TestProviders`, whose `mode` prop starts a test in a mode). Outside the provider the hook keeps its own state.
+- **`registry.ts`** — `MODULE_MODES`, `SECTION_MODES`, `FIELD_MODES`, `PANEL_MODES` and the helpers `sectionShown`,
+  `fieldShown` and `panelShown`: the only place that knows what is advanced.
+- **`ModeGate`** — wraps every route (`app/routes.tsx`): an advanced module opened in the Simple mode is shown under
+  **`AdvancedScreenBanner`** (an info `Alert` *Advanced screen* with the button *Turn on Advanced mode*).
+- **`AdvancedOnly`** — a panel inside a simple screen, shown when `PANEL_MODES` says the current mode shows it (the
+  registry decides, not the screen); when hidden it renders its optional `hint` (one line of help text) instead.
+- **Configuration.** The *Advanced mode* `Switch` is the panel of the *Interface* section. `SectionForm` takes `shown`:
+  an option it hides keeps its draft and is saved with the section (the server replaces a whole section), and is shown
+  again when it has a problem. The section says how many options the Advanced mode adds (`interfaceMode.hiddenOptions`).
+- **Menu.** `visibleModules(modules, granted, mode)`; a group opens by itself when a mode change adds the current page
+  to it.
 
 ## Notifications
 

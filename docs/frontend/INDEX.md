@@ -9,6 +9,7 @@ reference project `gerencia_eventos` ([ADR-005](../architecture/decisions/ADR-00
 | [design-system.md](design-system.md) | Tokens (colors, typography, spacing, radii, shadows), themes, responsiveness, accessibility | In every styling task |
 | [components.md](components.md) | Catalog of components to implement and their rules | When creating or using a component |
 | [i18n.md](i18n.md) | Translation catalog: structure, key naming, typed keys, plurals, formatting, the no-literal-text rule, storage keys | When adding or changing any interface text |
+| [simple-forms.md](simple-forms.md) | The Simple and Advanced interface modes: the rule every screen follows, the checklist of a simple form, and the classification of every module, section and option | When adding a screen, a Configuration section, a panel or an option |
 | [navigation.md](navigation.md) | Layout, side menu, groups, the 16 modules, and standard states | When adding a screen, menu item, or state indicator |
 
 Related: interface requirements in [../requirements/web-interface.md](../requirements/web-interface.md);

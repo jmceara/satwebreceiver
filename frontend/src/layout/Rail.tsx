@@ -6,6 +6,7 @@ import { entriesOfGroup, GROUPS, MODULES, visibleModules } from '../app/modules'
 import { usePermissions } from '../app/permissions';
 import { Icon } from '../components/Icon';
 import { useI18n } from '../i18n/useI18n';
+import { useInterfaceMode } from '../shared/interfaceMode';
 import { NavGroup } from './NavGroup';
 import { RailFooter } from './RailFooter';
 
@@ -24,7 +25,8 @@ interface RailProps {
 export function Rail({ collapsed, canCollapse, onToggle }: RailProps) {
   const { t } = useI18n();
   const granted = usePermissions();
-  const visible = visibleModules(MODULES, granted);
+  const { mode } = useInterfaceMode();
+  const visible = visibleModules(MODULES, granted, mode);
   const label = collapsed ? t('layout.expandMenu') : t('layout.collapseMenu');
   return (
     <div className="rail">

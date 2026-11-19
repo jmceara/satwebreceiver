@@ -10,7 +10,7 @@ import { ApiClientError } from '../../api/errors';
 import { isConfigSchema, isPlatformReport, isSatelliteList } from '../../api/guards';
 import type { ConfigDocument, ConfigField, ConfigSchema, PlatformReport, SatelliteList } from '../../api/types';
 import { TestProviders } from '../../test/providers';
-import { MODE_STORAGE_KEY } from './receptionMode';
+import { INTERFACE_MODE_KEY } from '../../shared/interfaceMode';
 import { accessibilityViolations } from '../../test/axe';
 import { ConfigurationPage, type ConfigurationApi } from './ConfigurationPage';
 import { editorOf, fromDraft, locateProblem, toDraft } from './fieldModel';
@@ -18,7 +18,7 @@ import { editorOf, fromDraft, locateProblem, toDraft } from './fieldModel';
 beforeEach(() => {
   window.localStorage.clear();
   // These tests exercise the advanced editors; the simple setup has its own tests.
-  window.localStorage.setItem(MODE_STORAGE_KEY, 'advanced');
+  window.localStorage.setItem(INTERFACE_MODE_KEY, 'advanced');
 });
 
 if (!isConfigSchema(schemaSample) || !isPlatformReport(platformSample) || !isSatelliteList(satellitesSample)) {

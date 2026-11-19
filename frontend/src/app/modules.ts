@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 
 import type { TranslationKey } from '../i18n/catalog';
+import { shownIn, type InterfaceMode } from '../shared/interfaceMode/interfaceMode';
+import { MODULE_MODES, type ModuleId } from '../shared/interfaceMode/registry';
 
 /**
  * The module registry: the only source of the menu, the routes, the breadcrumb and the page titles.
@@ -63,8 +65,8 @@ export type ModuleState =
   | 'unsupported';
 
 export interface ModuleEntry {
-  /** Stable identifier. */
-  readonly id: string;
+  /** Stable identifier; it must have a mode in the mode registry (`shared/interfaceMode/registry.ts`). */
+  readonly id: ModuleId;
   /** Route path: lowercase English, hyphen-separated, stable once published. */
   readonly path: string;
   readonly labelKey: TranslationKey;
@@ -78,17 +80,33 @@ export interface ModuleEntry {
   readonly state: ModuleState;
   /** Whether the module has its own menu item (it keeps its route either way). */
   readonly inMenu: boolean;
+  /**
+   * The interface mode the module belongs to, from the mode registry: an advanced module is not in
+   * the menu of the Simple mode, and its address opens it under the *Advanced screen* banner.
+   */
+  readonly mode: InterfaceMode;
 }
 
 function entry(
-  id: string,
+  id: ModuleId,
   path: string,
   labelKey: TranslationKey,
   icon: LucideIcon,
   group: GroupId,
   order: number,
 ): ModuleEntry {
-  return { id, path, labelKey, icon, group, order, permission: null, state: 'notImplemented', inMenu: true };
+  return {
+    id,
+    path,
+    labelKey,
+    icon,
+    group,
+    order,
+    permission: null,
+    state: 'notImplemented',
+    inMenu: true,
+    mode: MODULE_MODES[id],
+  };
 }
 
 export const MODULES: readonly ModuleEntry[] = [
@@ -144,14 +162,18 @@ export const MODULES: readonly ModuleEntry[] = [
 ];
 
 /**
- * Entries the user may see in the menu: those with a menu item and with no permission requirement or
- * with the permission granted. Pure, so it is tested without authentication.
+ * Entries the user may see in the menu: those with a menu item, of a mode the current interface
+ * mode shows, and with no permission requirement or with the permission granted. Pure, so it is
+ * tested without authentication.
  */
 export function visibleModules(
   modules: readonly ModuleEntry[],
   granted: ReadonlySet<string>,
+  mode: InterfaceMode,
 ): readonly ModuleEntry[] {
-  return modules.filter((m) => m.inMenu && (m.permission === null || granted.has(m.permission)));
+  return modules.filter(
+    (m) => m.inMenu && shownIn(mode, m.mode) && (m.permission === null || granted.has(m.permission)),
+  );
 }
 
 /** Visible entries of a group, in order. A group with none is not shown. */

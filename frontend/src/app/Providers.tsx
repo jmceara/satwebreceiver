@@ -6,6 +6,7 @@ import { ConnectionProvider } from '../api/ConnectionProvider';
 import { socket, type SocketClient } from '../api';
 import { ToastProvider } from '../components/ToastProvider';
 import { I18nProvider } from '../i18n/I18nProvider';
+import { InterfaceModeProvider } from '../shared/interfaceMode';
 
 interface ProvidersProps {
   readonly children: ReactNode;
@@ -18,7 +19,9 @@ export function Providers({ children, socketClient = socket }: ProvidersProps) {
   return (
     <I18nProvider>
       <ConnectionProvider client={socketClient}>
-        <ToastProvider>{children}</ToastProvider>
+        <InterfaceModeProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </InterfaceModeProvider>
       </ConnectionProvider>
     </I18nProvider>
   );

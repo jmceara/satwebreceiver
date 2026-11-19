@@ -1,6 +1,6 @@
 # Criando uma recepção
 
-> Esta página descreve o **modo avançado** (Configuração, chave *Avançado*). A maioria dos operadores só precisa da
+> Esta página descreve o **modo avançado** (ligue *Modo avançado* em **Configuração → Interface**). A maioria dos operadores só precisa da
 > configuração simples: escolher o receptor, o satélite e a pasta dos produtos em **Configuração → Recepção**
 > ([goes-hrit-reception.md](goes-hrit-reception.md#2-set-up-the-reception), em inglês).
 

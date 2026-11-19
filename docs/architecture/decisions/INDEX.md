@@ -28,9 +28,10 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-020](ADR-020-rice-decoder-reimplementation.md) | Rice decompression (CCSDS 121.0) reimplemented in Rust instead of libaec | Accepted |
 | [ADR-021](ADR-021-image-storage-tiers-and-reduced-fidelity-archival.md) | Image storage tiers: received, display, lossless compaction and opt-in reduced-fidelity archival | Accepted |
 | [ADR-022](ADR-022-file-unit-bound.md) | A separate 32 MiB bound for file units and a byte budget on the product store queue | Accepted |
-| [ADR-023](ADR-023-simple-and-advanced-configuration.md) | Simple reception setup by default (receiver, satellite, products folder); full editors as advanced mode; saved receptions apply without restart | Accepted |
+| [ADR-023](ADR-023-simple-and-advanced-configuration.md) | Simple reception setup by default (receiver, satellite, products folder); full editors as advanced mode; saved receptions apply without restart | Accepted; extended by ADR-026 |
 | [ADR-024](ADR-024-database-backends.md) | Database behind a backend-neutral contract: SQLite by default, PostgreSQL and MariaDB selectable; server password in an owner-only file, never in the JSON | Accepted |
 | [ADR-025](ADR-025-product-storage-policy.md) | Product storage policy: names sanitized, repeats idempotent, file first and reference after, a space guard that drops instead of holding, paths relative to the area | Accepted |
+| [ADR-026](ADR-026-global-interface-mode.md) | One global Simple / Advanced interface mode, its only switch in Configuration → Interface, and a mode registry of every module, section, panel and option; advanced screens keep their address under a banner | Accepted |
 
 ## How to create an ADR
 

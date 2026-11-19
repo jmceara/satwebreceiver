@@ -59,6 +59,12 @@ interface SectionFormProps {
   readonly onConflict: () => void;
   /** Open the form of a new pipeline instance on arrival ("New reception"). */
   readonly newReception?: boolean | undefined;
+  /**
+   * Whether an option is shown (the interface mode, ADR-026); all are by default. A hidden option
+   * keeps its stored value and is saved with the section, and it is shown again whenever it has a
+   * problem, so the Simple mode never hides an error.
+   */
+  readonly shown?: ((key: string) => boolean) | undefined;
 }
 
 const label = (field: ConfigField) => `configLabel.${field.key}` as TranslationKey;
@@ -116,6 +122,7 @@ export function SectionForm({
   onSaved,
   onConflict,
   newReception,
+  shown,
 }: SectionFormProps) {
   const { t, setLanguage } = useI18n();
   const toasts = useToast();
@@ -380,6 +387,7 @@ export function SectionForm({
         {fields.map((field) => {
           // The retention policies are edited by their panel; the form keeps them as they are.
           if (editorOf(field) === 'retention') return null;
+          if (shown !== undefined && !shown(field.key) && errors[field.key] === undefined) return null;
           const flag = field.affectsReception
             ? ({ kind: 'reception', text: t('configuration.affectsReception') } as const)
             : field.restartRequired

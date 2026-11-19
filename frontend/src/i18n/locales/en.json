@@ -62,6 +62,16 @@
     "configuration": "Configuration",
     "administration": "Administration"
   },
+  "interfaceMode": {
+    "switch": "Advanced mode",
+    "help": "Off, the screens show what you need to receive and see satellite images. On, every setting, editor and tool is shown. Switching changes no setting.",
+    "bannerTitle": "Advanced screen",
+    "bannerText": "This screen belongs to the Advanced mode. It works normally; the menu lists it only in the Advanced mode.",
+    "turnOn": "Turn on Advanced mode",
+    "hiddenOptions_one": "{count} more option of this section is shown in the Advanced mode (Configuration, Interface).",
+    "hiddenOptions_other": "{count} more options of this section are shown in the Advanced mode (Configuration, Interface).",
+    "retentionHint": "The retention policies are edited in the Advanced mode (Configuration, Interface)."
+  },
   "errors": {
     "unknown": "Something went wrong. Try again.",
     "api": {
@@ -807,12 +817,6 @@
       "noParameters": "This pipeline has no parameter to set.",
       "parametersUnknownTitle": "Parameters of stage {stage} are not known",
       "parametersUnknown": "The application has no description of what this stage accepts, so its parameters cannot be edited here. Its defaults apply."
-    },
-    "mode": {
-      "label": "Reception setup",
-      "simple": "Simple",
-      "advanced": "Advanced",
-      "help": "Simple asks for the receiver, the satellite and the folder of the products. Advanced edits the receivers and the receptions option by option. Both change the same settings."
     },
     "simple": {
       "intro": "Choose the receiver, the satellite and the folder for the products. The station fills in the rest and shows it to you before you confirm.",

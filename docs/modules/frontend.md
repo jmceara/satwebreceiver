@@ -120,7 +120,9 @@ the registry or an entry has none. The route of each module is in
 
 1. Add (or edit) its entry in `MODULES`: `id`, `path` (lowercase, hyphenated, stable), `labelKey` (the
    name is the same in every language: key in the `modules` group), `icon` (distinct), `group`, `order`,
-   `permission` (`null` until authorization exists), `state` and `inMenu`.
+   `permission` (`null` until authorization exists), `state` and `inMenu`. The `id` must first get a mode in
+   `MODULE_MODES` of `src/shared/interfaceMode/registry.ts` (task 254, rule in
+   [../frontend/simple-forms.md](../frontend/simple-forms.md)); the entry takes its `mode` from there.
 2. Replace the `ModulePage` element for that route with the real screen in `src/app/routes.tsx` (a
    `moduleRoute` that maps the entry to its page) and set the real `state`; the screen text goes to the
    catalog in both languages (group named after the module).
@@ -136,7 +138,10 @@ the registry or an entry has none. The route of each module is in
 - **Footer** (`RailFooter`): language selector (`LANGUAGE_NAMES`), light/dark toggle (`swr.theme`), and
   the version, injected at build time as `__APP_VERSION__` from `package.json` (`vite.config.ts` `define`).
   No account or sign out until authentication exists.
-- **Permissions**: `visibleModules(modules, granted)` filters by `permission` and `inMenu`; the granted set
+- **Interface mode** (task 254): `visibleModules` also takes the mode and leaves out the advanced modules in the Simple
+  mode; every route is wrapped in `ModeGate`, which shows the *Advanced screen* banner above an advanced module opened
+  in the Simple mode ([../frontend/components.md](../frontend/components.md#interface-mode)).
+- **Permissions**: `visibleModules(modules, granted, mode)` filters by `permission` and `inMenu`; the granted set
   comes from `PermissionsProvider` (`src/app/permissions.tsx`), empty by default: nobody is signed in and
   no entry requires a permission yet. Task 117 fills the provider.
 - **Module screens**: `ModulePage` shows the page header, a badge with the state as text and the
@@ -355,7 +360,10 @@ option `affectsReception`, `PUT /config/sections/{section}` with `If-Match: "<re
 list of saved options that need a restart. A `409` shows that someone saved meanwhile and offers to load
 the current configuration; nothing is merged silently. Saving `interface.language` switches the language
 at once; `useServerLanguage` (in `AppLayout`) takes the server language when the browser has no choice of
-its own. The restart button appears only when `GET /api/v1/system/restart` says it is available, behind a
+its own. Since task 254 the interface mode decides the sections listed and the options shown
+([../frontend/simple-forms.md](../frontend/simple-forms.md)); the *Interface* section holds the *Advanced mode*
+switch. Tests: `interfaceMode.test.tsx` (Simple and Advanced lists, hidden options saved unchanged, a problem shows a
+hidden option, the deep-link banner, accessibility of both modes in both themes). The restart button appears only when `GET /api/v1/system/restart` says it is available, behind a
 confirmation. Translation keys: `configuration.*`, `configLabel.<section>.<option>`,
 `config.<section>.<option>` (the `descriptionKey` of the metadata), `configuration.parse.*`,
 `configuration.structured.*` and `configIssue.*`. Tests: `src/modules/configuration/configuration.test.tsx`,

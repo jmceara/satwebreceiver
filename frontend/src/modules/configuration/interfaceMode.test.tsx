@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import schemaSample from '../../../../tests/data/api/config-schema.json';
+import type { RetentionApi } from '../../api/retention';
+import { isConfigSchema } from '../../api/guards';
+import type { ConfigDocument, ConfigValidation } from '../../api/types';
+import { INTERFACE_MODE_KEY, type InterfaceMode } from '../../shared/interfaceMode';
+import { TestProviders } from '../../test/providers';
+import { expectAccessibleInBothThemes } from '../../test/themes';
+import type { MonitorServices } from '../dashboard/useMonitor';
+import { ConfigurationPage, type ConfigurationApi } from './ConfigurationPage';
+
+if (!isConfigSchema(schemaSample)) throw new Error('unexpected sample');
+/** The metadata the backend serves (`tests/data/api/config-schema.json`, checked by its contract test). */
+const SCHEMA = schemaSample;
+
+beforeEach(() => {
+  window.localStorage.clear();
+});
+
+const RETENTION_POLICIES = { 'old-images': { enabled: false } };
+
+function document(): ConfigDocument {
+  return {
+    revision: '00ab-1',
+    restartPending: [],
+    settings: {
+      general: { dataDir: 'data', logLevel: 'information' },
+      network: { listenAddress: '127.0.0.1', port: 8790, allowedClientNetworks: [], allowUnauthenticatedRemote: false },
+      interface: { language: 'en' },
+      storage: { productsDir: 'products', minFreeMib: 512, retentionPolicies: RETENTION_POLICIES, retentionIntervalMinutes: 60 },
+      images: {
+        thumbnailSize: 256,
+        previewMaxSide: 2048,
+        tileSize: 256,
+        jpegQuality: 85,
+        tilesKeepDays: 7,
+        animationMaxFrames: 240,
+        colourFalseColour: true,
+        colourInfrared: false,
+        colourRegionFd: true,
+        colourRegionM1: false,
+        colourRegionM2: false,
+        colourWaitMinutes: 10,
+      },
+    },
+  };
+}
+
+const MONITOR: MonitorServices = {
+  api: {
+    getMonitorSnapshot: () => Promise.resolve({ sequence: 1, time: '2026-11-18T12:00:00Z', degradationLevel: 'normal', measurements: [] }),
+  },
+  socket: { subscribeMonitor: () => () => undefined },
+};
+
+function harness(validation?: ConfigValidation) {
+  const save = vi.fn<ConfigurationApi['saveConfigSection']>(() =>
+    Promise.resolve({ revision: '00ab-2', changedSections: ['storage'], restartPending: [], warnings: [] }),
+  );
+  const unused = () => Promise.reject(new Error('not read by this test'));
+  const api: ConfigurationApi = {
+    getConfig: () => Promise.resolve(document()),
+    getConfigSchema: () => Promise.resolve(SCHEMA),
+    getRestartCapability: () => Promise.resolve({ available: false }),
+    validateConfigSection: () => Promise.resolve(validation ?? { valid: true, issues: [] }),
+    saveConfigSection: save,
+    requestRestart: unused,
+    getPlatform: unused,
+    getSatellites: unused,
+    getSdrDevices: unused,
+    rescanSdrDevices: unused,
+    getSdrCapabilities: unused,
+    probeSdrDevice: unused,
+    getPlugins: unused,
+    getPlugin: unused,
+    getPipelines: unused,
+    commandPipeline: unused,
+  };
+  const getRetention = vi.fn<RetentionApi['getRetention']>(() =>
+    Promise.resolve({ state: 'Stopped', reason: null, runningPolicy: null, nextRun: null, intervalMinutes: 60, compactionVerifyFailed: 0, policies: [] }),
+  );
+  const retention: RetentionApi = {
+    getRetention,
+    getRetentionRuns: () => Promise.resolve({ items: [], total: 0, nextCursor: null }),
+    saveRetentionPolicy: unused,
+    removeRetentionPolicy: unused,
+    previewRetentionPolicy: unused,
+    enableRetentionPolicy: unused,
+    disableRetentionPolicy: unused,
+    runRetentionPolicy: unused,
+  };
+  return { api, save, retention, getRetention };
+}
+
+type Harness = ReturnType<typeof harness>;
+
+const NO_SOCKET = { subscribe: () => () => undefined };
+
+function page(h: Harness, props: { initialSection?: string; mode?: InterfaceMode } = {}) {
+  return (
+    <TestProviders mode={props.mode}>
+      <MemoryRouter>
+        <ConfigurationPage api={h.api} socket={NO_SOCKET} retention={h.retention} monitor={MONITOR} initialSection={props.initialSection} />
+      </MemoryRouter>
+    </TestProviders>
+  );
+}
+
+const settle = () =>
+  act(async () => {
+    for (let step = 0; step < 12; step += 1) await Promise.resolve();
+  });
+
+async function open(h: Harness, props: { initialSection?: string; mode?: InterfaceMode } = {}) {
+  render(page(h, props));
+  await settle();
+}
+
+const go = async (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name }));
+  await settle();
+};
+
+const sections = () =>
+  within(screen.getByRole('navigation', { name: 'Configuration sections' }))
+    .getAllByRole('button')
+    .map((button) => button.textContent);
+
+describe('the Configuration page in the Simple mode', () => {
+  it('lists only the simple sections and opens on Interface, which holds the only switch of the mode', async () => {
+    await open(harness());
+    expect(sections()).toEqual(['Interface', 'Reception', 'Storage', 'Images']);
+    expect(screen.getByRole('heading', { name: 'Interface' })).toBeInTheDocument();
+    const toggle = screen.getByRole('switch', { name: 'Advanced mode' });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByRole('combobox', { name: /Interface language/ })).toBeInTheDocument();
+    // The switch is in one place only.
+    for (const section of ['Storage', 'Images']) {
+      await go(section);
+      expect(screen.queryByRole('switch', { name: 'Advanced mode' })).toBeNull();
+    }
+  });
+
+  it('shows the simple options of Storage, says how many are advanced, and keeps them when saving', async () => {
+    const h = harness();
+    await open(h);
+    await go('Storage');
+    expect(screen.getByRole('textbox', { name: /Products directory/ })).toHaveValue('products');
+    expect(screen.getByRole('textbox', { name: /Minimum free space/ })).toHaveValue('512');
+    expect(screen.queryByRole('textbox', { name: /Retention evaluation interval/ })).toBeNull();
+    expect(screen.getByText('1 more option of this section is shown in the Advanced mode (Configuration, Interface).')).toBeInTheDocument();
+    // The retention policy editor is advanced: it is named, not shown, and not read.
+    expect(screen.getByText('The retention policies are edited in the Advanced mode (Configuration, Interface).')).toBeInTheDocument();
+    expect(h.getRetention).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole('textbox', { name: /Products directory/ }), { target: { value: 'satellite-images' } });
+    await go('Save');
+    await settle();
+    expect(h.save).toHaveBeenCalledTimes(1);
+    const [section, values] = h.save.mock.calls[0] ?? [];
+    expect(section).toBe('storage');
+    // The hidden options go back unchanged: the server replaces the whole section.
+    expect(values).toEqual({
+      productsDir: 'satellite-images',
+      minFreeMib: 512,
+      retentionPolicies: RETENTION_POLICIES,
+      retentionIntervalMinutes: 60,
+    });
+  });
+
+  it('shows a hidden option when the server finds a problem in it, so no error is hidden', async () => {
+    const h = harness({
+      valid: false,
+      issues: [{ path: 'storage.retentionIntervalMinutes', code: 'config.out_of_range', params: { min: 5, max: 10080 }, severity: 'error' }],
+    });
+    await open(h);
+    await go('Storage');
+    expect(screen.queryByRole('textbox', { name: /Retention evaluation interval/ })).toBeNull();
+    await go('Save');
+    await settle();
+    expect(screen.getByRole('textbox', { name: /Retention evaluation interval/ })).toBeInTheDocument();
+    expect(h.save).not.toHaveBeenCalled();
+  });
+
+  it('shows the automatic colour switches of Images and not the rendition options', async () => {
+    await open(harness());
+    await go('Images');
+    expect(screen.getByRole('switch', { name: 'False colour images (easy mode)' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Colour images of mesoscale 1' })).not.toBeChecked();
+    expect(screen.queryByRole('textbox', { name: /JPEG quality/ })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: /Minutes to wait/ })).toBeNull();
+    expect(await screen.findByTestId('colour-images-counters')).toBeInTheDocument();
+  });
+
+  it('opens an advanced section from its address under the banner, with every option', async () => {
+    await open(harness(), { initialSection: 'network' });
+    expect(screen.getByText('Advanced screen')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /^Port/ })).toHaveValue('8790');
+    expect(sections()).toEqual(['Network', 'Interface', 'Reception', 'Storage', 'Images']);
+    await go('Turn on Advanced mode');
+    expect(screen.queryByText('Advanced screen')).toBeNull();
+    expect(sections()).toHaveLength(15);
+  });
+});
+
+describe('the Configuration page in the Advanced mode', () => {
+  it('lists every section and option after the switch is turned on, and keeps the choice', async () => {
+    const h = harness();
+    await open(h);
+    fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
+    await settle();
+    expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
+    expect(sections()).toHaveLength(15);
+    await go('Storage');
+    expect(screen.getByRole('textbox', { name: /Retention evaluation interval/ })).toHaveValue('60');
+    expect(screen.queryByText(/more options? of this section/)).toBeNull();
+    expect(h.getRetention).toHaveBeenCalled();
+    await go('Images');
+    expect(screen.getByRole('textbox', { name: /JPEG quality/ })).toHaveValue('85');
+  });
+});
+
+describe('accessibility of both modes', () => {
+  it.each(['simple', 'advanced'] as const)('has no violation in the %s mode in both themes', async (mode) => {
+    await expectAccessibleInBothThemes(page(harness(), { mode, initialSection: 'storage' }));
+  });
+});

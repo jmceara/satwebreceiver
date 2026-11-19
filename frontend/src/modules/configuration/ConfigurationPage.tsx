@@ -18,13 +18,22 @@ import { ErrorBlock } from '../../components/ErrorBlock';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { SectionNav } from '../../components/SectionNav';
 import { StateBadge } from '../../components/StateBadge';
+import { Switch } from '../../components/Switch';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
+import {
+  AdvancedOnly,
+  AdvancedScreenBanner,
+  fieldShown,
+  sectionShown,
+  useInterfaceMode,
+} from '../../shared/interfaceMode';
 import type { MonitorServices } from '../dashboard/useMonitor';
 import { ColourImagesPanel } from './ColourImagesPanel';
+import { editorOf } from './fieldModel';
 import { RetentionPanel } from './RetentionPanel';
-import { ADVANCED_SECTIONS, RECEPTION_SECTION, readMode, storeMode, type ReceptionMode } from './receptionMode';
+import { RECEPTION_SECTION } from './receptionMode';
 import { SectionForm, type SectionApi } from './SectionForm';
 import { SimpleReceptionSetup, type SimpleSetupApi } from './SimpleReceptionSetup';
 
@@ -63,19 +72,15 @@ export function ConfigurationPage({
   const schema = useRequest(loadSchema);
   const config = useRequest(loadConfig);
   const restart = useRequest(loadRestart);
-  // The reception setup is simple by default and remembered per browser (ADR-023). A link to an
-  // advanced section (a deep link) opens that editor for this visit without changing the
-  // preference; the "New reception" link of the Pipeline Manager opens the simple setup.
-  const [mode, setMode] = useState<ReceptionMode>(() => {
-    const stored = readMode();
-    if (initialSection === undefined || !ADVANCED_SECTIONS.includes(initialSection)) return stored;
-    return newReception ? stored : 'advanced';
+  // The interface mode (ADR-026) decides which sections are listed. A link to a section the mode
+  // hides (a deep link) opens it under the "Advanced screen" banner, without changing the mode;
+  // the "New reception" link of the Pipeline Manager opens the simple setup in the Simple mode.
+  const { mode, setMode } = useInterfaceMode();
+  const [chosen, setCurrent] = useState<string | null>(() => {
+    if (initialSection === undefined) return null;
+    return newReception && initialSection === 'pipelines' && mode === 'simple' ? RECEPTION_SECTION : initialSection;
   });
-  const [current, setCurrent] = useState(() => {
-    if (initialSection === undefined) return 'general';
-    return mode === 'simple' && ADVANCED_SECTIONS.includes(initialSection) ? RECEPTION_SECTION : initialSection;
-  });
-  const [openNew, setOpenNew] = useState(newReception && mode === 'advanced');
+  const [openNew, setOpenNew] = useState(newReception && chosen === 'pipelines');
   const [saved, setSaved] = useState<{ readonly document: ConfigDocument; readonly of: ConfigDocument } | null>(null);
   const [conflict, setConflict] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
@@ -107,7 +112,18 @@ export function ConfigurationPage({
   const document = saved !== null && saved.of === config.data ? saved.document : config.data;
   const { sections } = schema.data;
   const { fields: allFields } = schema.data;
+  // The simple setup is listed before the SDR section; each section is listed when the mode shows
+  // it, and the open one always is.
+  const candidates = sections.flatMap((section) => (section === 'sdr' ? [RECEPTION_SECTION, section] : [section]));
+  const listed = candidates.filter((section) => sectionShown(mode, section));
+  const current = chosen ?? listed[0] ?? 'general';
+  const visibleSections = candidates.filter((section) => sectionShown(mode, section) || section === current);
+  const currentShown = sectionShown(mode, current);
   const fields = allFields.filter((field) => field.key.startsWith(`${current}.`));
+  // In a section of the Simple mode, its advanced options are kept and saved but not shown.
+  const hiddenFields = currentShown
+    ? fields.filter((field) => !fieldShown(mode, field.key) && editorOf(field) !== 'retention').length
+    : 0;
 
   // Several sections can be saved one after the other (the simple setup): each result builds on the last.
   const onSaved = (result: ConfigSaved, values: Record<string, unknown>, section: string) => {
@@ -127,22 +143,7 @@ export function ConfigurationPage({
     });
   };
 
-  const chooseMode = (next: ReceptionMode) => {
-    setMode(next);
-    storeMode(next);
-    setOpenNew(false);
-    setCurrent(next === 'simple' ? RECEPTION_SECTION : 'sdr');
-  };
-
   const nameLimit = allFields.find((field) => field.key === 'pipelines.instances')?.maxLength ?? null;
-  const visibleSections = sections.flatMap((section) => {
-    if (mode === 'simple') {
-      if (section === 'sdr') return [RECEPTION_SECTION];
-      if (section === 'pipelines') return [];
-    }
-    return [section];
-  });
-  const isReception = ADVANCED_SECTIONS.includes(current) || current === RECEPTION_SECTION;
 
   const reload = () => {
     setConflict(false);
@@ -215,11 +216,14 @@ export function ConfigurationPage({
         <Card>
           <CardHeader title={t(`configuration.section.${current}` as TranslationKey)} />
           <CardBody>
-            {isReception && (
-              <ModeSwitch
-                mode={mode}
-                onChoose={chooseMode}
-              />
+            {!currentShown && <AdvancedScreenBanner />}
+            {current === 'interface' && (
+              <AdvancedOnly panel="interfaceMode">
+                <InterfaceModeSwitch />
+              </AdvancedOnly>
+            )}
+            {hiddenFields > 0 && (
+              <p className="field-help advanced-hint">{t('interfaceMode.hiddenOptions', { count: hiddenFields })}</p>
             )}
             {current === RECEPTION_SECTION ? (
               <SimpleReceptionSetup
@@ -233,7 +237,8 @@ export function ConfigurationPage({
                   setConflict(true);
                 }}
                 onOpenAdvanced={(section) => {
-                  chooseMode('advanced');
+                  setMode('advanced');
+                  setOpenNew(false);
                   setCurrent(section);
                 }}
               />
@@ -252,6 +257,7 @@ export function ConfigurationPage({
                 api={api}
                 socket={socket}
                 newReception={openNew && current === 'pipelines'}
+                shown={currentShown ? (key) => fieldShown(mode, key) : undefined}
                 onSaved={(result, values) => {
                   onSaved(result, values, current);
                 }}
@@ -260,8 +266,16 @@ export function ConfigurationPage({
                 }}
               />
             )}
-            {current === 'storage' && <RetentionPanel api={retention} onChanged={reload} />}
-            {current === 'images' && <ColourImagesPanel settings={document.settings} monitor={monitor} />}
+            {current === 'storage' && (
+              <AdvancedOnly panel="retention" hint={t('interfaceMode.retentionHint')}>
+                <RetentionPanel api={retention} onChanged={reload} />
+              </AdvancedOnly>
+            )}
+            {current === 'images' && (
+              <AdvancedOnly panel="colourImages">
+                <ColourImagesPanel settings={document.settings} monitor={monitor} />
+              </AdvancedOnly>
+            )}
           </CardBody>
         </Card>
       </div>
@@ -281,26 +295,23 @@ export function ConfigurationPage({
   );
 }
 
-/** The Simple / Advanced switch of the reception setup (ADR-023). */
-function ModeSwitch({ mode, onChoose }: { readonly mode: ReceptionMode; readonly onChoose: (mode: ReceptionMode) => void }) {
+/**
+ * The only switch of the interface mode (ADR-026): off is the Simple mode, on the Advanced one. It
+ * changes what the screens show, never a setting, and applies at once to the whole interface.
+ */
+function InterfaceModeSwitch() {
   const { t } = useI18n();
+  const { mode, setMode } = useInterfaceMode();
   return (
     <div className="mode-switch">
-      <div role="group" aria-label={t('configuration.mode.label')} className="mode-switch-buttons">
-        {(['simple', 'advanced'] as const).map((choice) => (
-          <Button
-            key={choice}
-            variant={mode === choice ? 'primary' : 'secondary'}
-            aria-pressed={mode === choice}
-            onClick={() => {
-              if (mode !== choice) onChoose(choice);
-            }}
-          >
-            {t(`configuration.mode.${choice}`)}
-          </Button>
-        ))}
-      </div>
-      <p className="field-help">{t('configuration.mode.help')}</p>
+      <Switch
+        label={t('interfaceMode.switch')}
+        help={t('interfaceMode.help')}
+        checked={mode === 'advanced'}
+        onChange={(event) => {
+          setMode(event.target.checked ? 'advanced' : 'simple');
+        }}
+      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { CATALOGS } from '../i18n/catalog';
 import { GROUPS, MODULES, entriesOfGroup, visibleModules, type ModuleEntry } from './modules';
 import { routes } from './routes';
+import { MODULE_MODES, type InterfaceMode } from '../shared/interfaceMode';
 import { TestProviders } from '../test/providers';
 
 beforeEach(() => {
@@ -81,33 +82,87 @@ describe('module registry', () => {
 });
 
 describe('permission filtering', () => {
-  const restricted: ModuleEntry = { ...(MODULES[1] as ModuleEntry), id: 'restricted', permission: 'admin' };
-  const hidden: ModuleEntry = { ...(MODULES[2] as ModuleEntry), id: 'hidden', inMenu: false };
+  // In the Advanced mode the interface mode filters nothing, so these cases test the permissions alone.
+  const restricted: ModuleEntry = { ...(MODULES[1] as ModuleEntry), permission: 'admin' };
+  const hidden: ModuleEntry = { ...(MODULES[2] as ModuleEntry), inMenu: false };
   const sample = [MODULES[0] as ModuleEntry, restricted, hidden];
 
   it('hides an item whose permission is not granted and keeps public ones', () => {
-    expect(visibleModules(sample, new Set()).map((m) => m.id)).toEqual(['dashboard']);
+    expect(visibleModules(sample, new Set(), 'advanced').map((m) => m.id)).toEqual(['dashboard']);
   });
 
   it('shows the item once the permission is granted', () => {
-    expect(visibleModules(sample, new Set(['admin'])).map((m) => m.id)).toEqual(['dashboard', 'restricted']);
+    expect(visibleModules(sample, new Set(['admin']), 'advanced').map((m) => m.id)).toEqual(['dashboard', 'sdr-manager']);
   });
 
   it('leaves out entries without a menu item', () => {
     // The image viewer is reached from the gallery and has no menu item (task 090).
-    expect(visibleModules(MODULES, new Set())).toHaveLength(19);
-    expect(visibleModules(MODULES, new Set()).map((m) => m.id)).not.toContain('image-viewer');
-    expect(visibleModules([hidden], new Set())).toEqual([]);
+    expect(visibleModules(MODULES, new Set(), 'advanced')).toHaveLength(19);
+    expect(visibleModules(MODULES, new Set(), 'advanced').map((m) => m.id)).not.toContain('image-viewer');
+    expect(visibleModules([hidden], new Set(), 'advanced')).toEqual([]);
   });
 
   it('returns no entries for a group with nothing visible, and the others in order', () => {
-    expect(entriesOfGroup(visibleModules(sample, new Set()), 'reception')).toEqual([]);
-    expect(entriesOfGroup(visibleModules(MODULES, new Set()), 'system').map((m) => m.id)).toEqual([
+    expect(entriesOfGroup(visibleModules(sample, new Set(), 'advanced'), 'reception')).toEqual([]);
+    expect(entriesOfGroup(visibleModules(MODULES, new Set(), 'advanced'), 'system').map((m) => m.id)).toEqual([
       'system-monitor',
       'logs',
       'configuration',
       'administration',
     ]);
+  });
+});
+
+describe('interface mode', () => {
+  it('gives every module the mode of the registry, and the registry lists exactly the modules', () => {
+    for (const module of MODULES) {
+      expect(['simple', 'advanced'], module.id).toContain(module.mode);
+      expect(module.mode, module.id).toBe(MODULE_MODES[module.id]);
+    }
+    expect(Object.keys(MODULE_MODES).sort()).toEqual(MODULES.map((m) => m.id).sort());
+  });
+
+  it('lists only the simple modules in the menu of the Simple mode, and all of them in the Advanced one', () => {
+    expect(visibleModules(MODULES, new Set(), 'simple').map((m) => m.id)).toEqual([
+      'dashboard',
+      'latest-images',
+      'image-gallery',
+      'image-animation',
+      'product-catalog',
+      'configuration',
+    ]);
+    expect(visibleModules(MODULES, new Set(), 'advanced')).toHaveLength(19);
+  });
+
+  function renderIn(path: string, mode: InterfaceMode) {
+    render(
+      <TestProviders mode={mode}>
+        <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
+      </TestProviders>,
+    );
+  }
+
+  it('opens an advanced module from its address in the Simple mode, under the banner that turns the mode on', async () => {
+    renderIn('/logs', 'simple');
+    const menu = screen.getByRole('navigation', { name: 'Main menu' });
+    expect(menu).not.toHaveTextContent('Logs');
+    expect(screen.getByText('Advanced screen')).toBeInTheDocument();
+    // The screen itself is there, with its state: nothing is hidden or redirected.
+    expect(screen.getByRole('heading', { level: 1, name: 'Logs' })).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveTextContent('Not Implemented');
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on Advanced mode' }));
+    // The menu lists it now, and its group opens because it holds the current page.
+    expect(await within(menu).findByRole('link', { name: 'Logs' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByText('Advanced screen')).toBeNull();
+    expect(window.localStorage.getItem('swr.interfaceMode')).toBe('advanced');
+  });
+
+  it('shows no banner on a simple module, nor on any module in the Advanced mode', () => {
+    renderIn('/product-catalog', 'simple');
+    expect(screen.queryByText('Advanced screen')).toBeNull();
+    cleanup();
+    renderIn('/logs', 'advanced');
+    expect(screen.queryByText('Advanced screen')).toBeNull();
   });
 });
 

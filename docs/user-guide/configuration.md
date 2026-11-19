@@ -4,11 +4,30 @@ The **Configuration** page changes the settings of the station from the browser.
 checked by the application before it is saved, and saved safely: if something goes wrong the previous
 configuration stays.
 
+## Simple and Advanced mode
+
+The interface has two modes. **Simple**, the default, shows what you need to receive satellite images and
+look at them: the menu has the Dashboard, Latest Images, Image Gallery, Image Animation, Product Catalog and
+Configuration, and Configuration has the sections Interface, Reception, Storage and Images with their
+everyday options. **Advanced** shows every screen, section and option: the SDR and signal tools, the
+managers, the system screens, and the fine settings of storage and images.
+
+To change it, open **Configuration → Interface** and turn **Advanced mode** on or off. This is the only
+switch. Changing the mode never changes or loses a setting: an option you do not see in the Simple mode
+keeps its value and is saved as it is. If the station finds a problem in such an option when you save, the
+option appears with the message. The choice is remembered by this browser only; another browser, or
+another person, can use the other mode.
+
+A screen of the Advanced mode still opens from its address or from a link (for example `/spectrum-analyzer`)
+in the Simple mode. It shows the note **Advanced screen** at the top, with the button **Turn on Advanced
+mode**.
+
 ## Sections
 
-One entry per section on the left: General, Network, Interface, Security, Reception, Satellites, Antenna,
-Processing, Storage, Database, Images, Monitoring and Plugins. A section whose options do not exist yet
-says `Not Implemented`.
+One entry per section on the left. In the Advanced mode: General, Network, Interface, Security, Reception,
+SDR, Satellites, Antenna, Pipelines, Processing, Storage, Database, Images, Monitoring and Plugins. In the
+Simple mode: Interface, Reception, Storage and Images; the page opens on Interface. A section whose options
+do not exist yet says `Not Implemented`.
 
 **Database** chooses where the station keeps its records (metadata, histories, indexes; never the
 settings). The default, *sqlite*, is a file in the data directory and needs nothing else. The server
@@ -18,10 +37,9 @@ those engines only. A change takes effect after a restart and never moves the re
 
 **Reception** is where you set up a reception: choose the receiver, the satellite and the folder of the
 products, and the station does the rest ([goes-hrit-reception.md](goes-hrit-reception.md#2-set-up-the-reception)).
-The **Simple / Advanced** switch at the top of that section chooses how: *Simple* (the default) is the
-three-choice setup; *Advanced* replaces the entry by the **SDR** and **Pipelines** sections, where every option
-of the receivers and of the receptions is edited. Both change the same settings, so you can switch at any time
-without losing anything. The choice is remembered by this browser only.
+In the Advanced mode the **SDR** and **Pipelines** sections are listed too, where every option of the
+receivers and of the receptions is edited. Both change the same settings, so you can switch the mode at any
+time without losing anything.
 
 ## Changing a setting
 

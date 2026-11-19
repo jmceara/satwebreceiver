@@ -27,11 +27,33 @@ const menu = () => screen.getByRole('navigation', { name: 'Main menu' });
 
 beforeEach(() => {
   window.localStorage.clear();
+  // The menu of the Advanced mode lists every module; the Simple one has its own test below.
+  window.localStorage.setItem('swr.interfaceMode', 'advanced');
   installMatchMedia(false);
   applyTheme('light');
 });
 
 describe('menu', () => {
+  it('lists only the simple modules in a fresh browser, which opens in the Simple mode', async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    renderAt('/');
+    for (const group of ['Images', 'System']) {
+      await user.click(within(menu()).getByRole('button', { name: group }));
+    }
+    expect(within(menu()).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Dashboard',
+      'Latest Images',
+      'Image Gallery',
+      'Image Animation',
+      'Product Catalog',
+      'Configuration',
+    ]);
+    // A group with no simple module disappears.
+    expect(within(menu()).queryByRole('button', { name: 'Reception' })).toBeNull();
+    expect(within(menu()).queryByRole('button', { name: 'Processing' })).toBeNull();
+  });
+
   it('shows the twenty modules in the five groupings', async () => {
     const user = userEvent.setup();
     renderAt('/sdr-manager');

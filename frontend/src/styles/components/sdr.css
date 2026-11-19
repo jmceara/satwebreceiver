@@ -46,5 +46,9 @@
 .simple-bias { display: flex; flex-direction: column; gap: var(--space-2); }
 .simple-advanced { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); font-weight: 400; }
 .mode-switch { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-4); }
-.mode-switch-buttons { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
+/* The interface mode (task 254): the banner above an advanced screen and the hint of what the Advanced mode adds. */
+.advanced-banner { margin-bottom: var(--space-4); }
+.advanced-banner .alert-body > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.advanced-banner p { margin: 0; }
+.advanced-hint { margin: 0 0 var(--space-3); }
 @media (max-width: 560px) { .simple-summary-row { grid-template-columns: 1fr; gap: var(--space-1); } }

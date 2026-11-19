@@ -28,10 +28,11 @@ export function NavGroup({ group, entries, collapsed }: NavGroupProps) {
   const current = containsPath(entries, pathname);
   const [open, setOpen] = useState(current);
 
-  // Reaching a page of the group opens it. The open state is not stored.
-  const [seenPath, setSeenPath] = useState(pathname);
-  if (seenPath !== pathname) {
-    setSeenPath(pathname);
+  // Reaching a page of the group opens it, and so does the interface mode adding the current page
+  // to the group (the Advanced mode turned on from an advanced screen). The open state is not stored.
+  const [seen, setSeen] = useState({ pathname, current });
+  if (seen.pathname !== pathname || seen.current !== current) {
+    setSeen({ pathname, current });
     if (current) setOpen(true);
   }
 

@@ -36,7 +36,7 @@ import {
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { ConfigurationPage, type ConfigurationApi } from './ConfigurationPage';
-import { MODE_STORAGE_KEY, parseMode, readMode } from './receptionMode';
+import { INTERFACE_MODE_KEY } from '../../shared/interfaceMode';
 
 if (!isConfigSchema(schemaSample)) throw new Error('unexpected sample');
 const SCHEMA: ConfigSchema = schemaSample;
@@ -178,7 +178,7 @@ async function open(options: Options = {}, props: { initialSection?: string; new
     </TestProviders>,
   );
   await settle();
-  // The page opens on General; the simple setup is the Reception section.
+  // The Simple mode opens on Interface; the simple setup is the Reception section.
   if (props.initialSection === undefined) await press('Reception');
   return h;
 }
@@ -190,16 +190,7 @@ const selectSatellite = async (id: string) => {
 
 const summary = () => within(document.querySelector('dl.simple-summary') as HTMLElement);
 
-describe('the mode of the reception setup', () => {
-  it('is simple by default and the stored value is read defensively', () => {
-    expect(parseMode(undefined)).toBe('simple');
-    expect(parseMode('anything')).toBe('simple');
-    expect(parseMode('advanced')).toBe('advanced');
-    expect(readMode()).toBe('simple');
-    window.localStorage.setItem(MODE_STORAGE_KEY, 'advanced');
-    expect(readMode()).toBe('advanced');
-  });
-
+describe('the interface mode on the reception setup', () => {
   it('works without browser storage', async () => {
     const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked');
@@ -209,9 +200,12 @@ describe('the mode of the reception setup', () => {
     });
     try {
       await open();
-      expect(screen.getByRole('button', { name: 'Simple' })).toHaveAttribute('aria-pressed', 'true');
-      await press('Advanced');
-      expect(screen.getByRole('button', { name: 'Advanced' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.queryByRole('button', { name: 'SDR' })).toBeNull();
+      await press('Interface');
+      fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
+      await settle();
+      expect(screen.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
+      await press('SDR');
       expect(screen.getByRole('heading', { name: 'Detected devices' })).toBeInTheDocument();
     } finally {
       getItem.mockRestore();
@@ -219,27 +213,42 @@ describe('the mode of the reception setup', () => {
     }
   });
 
-  it('opens the simple setup, shows SDR and Pipelines only in the advanced mode and remembers the choice', async () => {
+  it('opens the simple setup from New reception, and lists SDR and Pipelines only in the Advanced mode', async () => {
     await open({}, { initialSection: 'pipelines', newReception: true });
     // "New reception" of the Pipeline Manager opens the simple setup.
     expect(screen.getByRole('heading', { name: '1. Receiver' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reception' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'SDR' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Pipelines' })).toBeNull();
-    await press('Advanced');
-    expect(window.localStorage.getItem(MODE_STORAGE_KEY)).toBe('advanced');
+    // The Reception section has no mode switch: the only one is in the Interface section.
+    expect(screen.queryByRole('switch', { name: 'Advanced mode' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Advanced' })).toBeNull();
+    await press('Interface');
+    fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
+    await settle();
+    expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
     expect(screen.getByRole('button', { name: 'SDR' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pipelines' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Reception' })).toBeNull();
-    await press('Simple');
-    expect(window.localStorage.getItem(MODE_STORAGE_KEY)).toBe('simple');
-    expect(screen.getByRole('heading', { name: '1. Receiver' })).toBeInTheDocument();
+    // The Advanced mode shows everything: the simple setup stays listed.
+    expect(screen.getByRole('button', { name: 'Reception' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
+    await settle();
+    expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('simple');
+    expect(screen.queryByRole('button', { name: 'SDR' })).toBeNull();
   });
 
-  it('opens a deep link to an advanced section in the advanced mode without changing the preference', async () => {
+  it('opens a deep link to an advanced section under the banner without changing the mode', async () => {
     await open({}, { initialSection: 'sdr' });
     expect(screen.getByRole('heading', { name: 'Detected devices' })).toBeInTheDocument();
-    expect(window.localStorage.getItem(MODE_STORAGE_KEY)).toBeNull();
+    expect(screen.getByText('Advanced screen')).toBeInTheDocument();
+    // The open section is listed while it is open; the other advanced ones are not.
+    expect(screen.getByRole('button', { name: 'SDR' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pipelines' })).toBeNull();
+    expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBeNull();
+    await press('Turn on Advanced mode');
+    expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
+    expect(screen.queryByText('Advanced screen')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Detected devices' })).toBeInTheDocument();
   });
 });
 
@@ -320,7 +329,9 @@ describe('the simple flow', () => {
     expect(within(screen.getByRole('row', { name: /goes-19-rtlsdr/ })).getByText('Running')).toBeInTheDocument();
 
     // The advanced mode shows the same reception and receiver.
-    await press('Advanced');
+    await press('Interface');
+    fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
+    await settle();
     await press('Pipelines');
     const table = screen.getByRole('table', { name: 'Declared pipeline instances' });
     expect(within(table).getByRole('row', { name: /goes-19-rtlsdr/ })).toBeInTheDocument();
@@ -505,7 +516,7 @@ describe('the receptions in the simple view', () => {
     // The link opens the advanced editor of the receptions, where it is editable.
     const table = screen.getByRole('table', { name: 'Declared pipeline instances' });
     expect(within(table).getByRole('row', { name: /tuned-by-hand/ })).toBeInTheDocument();
-    expect(window.localStorage.getItem(MODE_STORAGE_KEY)).toBe('advanced');
+    expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
   });
 
   it('starts and stops a reception and keeps Start and Stop for the state it is in', async () => {
@@ -570,13 +581,17 @@ describe('the texts', () => {
     await settle();
     expect(screen.getByRole('heading', { name: '1. Receptor' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '3. Pasta dos produtos' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Simples' })).toHaveAttribute('aria-pressed', 'true');
+    // The only switch of the mode is in the Interface section, in Portuguese there too.
+    expect(screen.queryByRole('switch', { name: 'Modo avançado' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Usar RTL-SDR Blog V3 como receptor' }));
     await settle();
     fireEvent.change(screen.getByLabelText('Satélite'), { target: { value: 'goes-19' } });
     await settle();
     expect(screen.getByRole('heading', { name: '4. Resumo' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Criar a recepção' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Interface' }));
+    await settle();
+    expect(screen.getByRole('switch', { name: 'Modo avançado' })).not.toBeChecked();
   });
 });
 
