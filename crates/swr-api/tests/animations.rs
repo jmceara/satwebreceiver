@@ -542,3 +542,336 @@ fn walk(dir: &std::path::Path) -> Vec<Vec<u8>> {
     files.sort();
     files.into_iter().map(|(_, bytes)| bytes).collect()
 }
+
+// ---- comparison animations and contact sheets (task 250) -----------------------------------------
+
+const COMPOSITIONS: &str = "/api/v1/animations/compositions";
+
+/// A 160 x 120 image of `channel` at `minute`, big enough for the cells of a composition.
+fn channel_image(name: &str, channel: &str, minute: u64, shift: usize) -> StoredProduct {
+    let mut product = real_image(name, 160, 120, minute);
+    product.record = product
+        .record
+        .replace("image.channel=C13", &format!("image.channel={channel}"));
+    let pixels: Vec<u8> = (0..120usize)
+        .flat_map(|y| {
+            (0..160usize)
+                .map(move |x| u8::try_from((x * 3 + y * 2 + shift * 70) % 200 + 20).unwrap())
+        })
+        .collect();
+    product.bytes = swr_image::rendition::encode::png(&pixels, 160, 120).unwrap();
+    product
+}
+
+fn lines_for(channels: &[&str]) -> Value {
+    Value::Array(
+        channels
+            .iter()
+            .map(|channel| {
+                json!({"satellite": "goes-19", "productType": "image-abi",
+                    "channel": channel, "region": "Full Disk"})
+            })
+            .collect(),
+    )
+}
+
+fn range() -> Value {
+    json!({"from": "2023-11-14T00:00:00Z", "to": "2023-11-15T00:00:00Z"})
+}
+
+fn two_lines(station: &Station) {
+    let mut count = 0;
+    for (shift, channel) in ["C13", "C02"].into_iter().enumerate() {
+        for minute in [0, 10, 20] {
+            station.offer(channel_image(
+                &format!("{channel}-{minute}.png"),
+                channel,
+                minute,
+                shift,
+            ));
+            count += 1;
+        }
+    }
+    wait("the frames are indexed", || {
+        station.index.status().indexed >= count
+    });
+}
+
+#[tokio::test]
+async fn the_capabilities_list_the_layouts_the_styles_and_the_limits_of_the_comparisons() {
+    let station = station();
+    frames(&station, 2);
+    let (_, body) = json_of(&station.app, Method::GET, CAPABILITIES, None).await;
+    let composition = &body["composition"];
+    assert_eq!(
+        composition["layouts"],
+        json!([
+            {"id": "side", "panels": 2},
+            {"id": "grid2x2", "panels": 4},
+            {"id": "grid3x3", "panels": 9}
+        ])
+    );
+    assert_eq!(
+        composition["transitionStyles"],
+        json!(["crossfade", "wipe"])
+    );
+    assert_eq!(composition["sheetFormats"], json!(["png", "jpeg"]));
+    assert_eq!(composition["maxPanels"], 9);
+    assert_eq!(composition["holdMs"], json!({"min": 0, "max": 5000}));
+    assert_eq!(
+        composition["transitionMs"],
+        json!({"min": 100, "max": 5000})
+    );
+    assert_eq!(composition["toleranceSeconds"], 60);
+    assert_eq!(composition["maxOutputFrames"], 900);
+    assert_eq!(composition["maxSide"]["min"], 256);
+    station.stop();
+}
+
+#[tokio::test]
+async fn a_two_panel_animation_a_transition_and_a_contact_sheet_are_made_and_downloaded() {
+    let station = station();
+    two_lines(&station);
+    // Two panels side by side.
+    let body = json!({"kind": "panels", "range": range(), "lines": lines_for(&["C13", "C02"]),
+        "layout": "side", "fps": 5, "maxSide": 512, "format": "gif"});
+    let (status, job) = json_of(&station.app, Method::POST, COMPOSITIONS, Some(&body)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{job}");
+    assert_eq!(job["framesTotal"], 3);
+    let job = done(&station, job["id"].as_str().unwrap()).await;
+    assert_eq!(job["state"], "done", "{job}");
+    assert_eq!(job["framesSkipped"], 0);
+    let panels_id = job["productId"].as_str().unwrap().to_owned();
+    let response = raw(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{panels_id}/download"),
+        None,
+    )
+    .await;
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/gif");
+    assert_eq!(&bytes_of(response).await[..6], b"GIF89a");
+
+    // A wipe between the two renditions.
+    let body = json!({"kind": "transition", "range": range(), "lines": lines_for(&["C13", "C02"]),
+        "transition": {"style": "wipe", "holdMs": 200, "transitionMs": 400}, "fps": 5, "maxSide": 512});
+    let (status, job) = json_of(&station.app, Method::POST, COMPOSITIONS, Some(&body)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{job}");
+    assert_eq!(job["framesTotal"], 12);
+    let job = done(&station, job["id"].as_str().unwrap()).await;
+    assert_eq!(job["state"], "done", "{job}");
+    assert_eq!(job["framesDone"], 12);
+    assert_ne!(job["productId"].as_str().unwrap(), panels_id);
+
+    // A contact sheet of the renditions of the first scan.
+    let (_, list) = json_of(
+        &station.app,
+        Method::GET,
+        "/api/v1/products?type=image-abi&sort=time&order=asc&limit=2",
+        None,
+    )
+    .await;
+    let ids: Vec<String> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    let body = json!({"kind": "contactSheet", "productIds": ids, "labels": ["First", null],
+        "maxSide": 512});
+    let (status, job) = json_of(&station.app, Method::POST, COMPOSITIONS, Some(&body)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{job}");
+    assert_eq!(job["format"], "png");
+    let job = done(&station, job["id"].as_str().unwrap()).await;
+    assert_eq!(job["state"], "done", "{job}");
+    let sheet_id = job["productId"].as_str().unwrap().to_owned();
+    let (_, product) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{sheet_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(product["productType"], "contact-sheet", "{product}");
+    let response = raw(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{sheet_id}/download"),
+        None,
+    )
+    .await;
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
+    // Listed in the gallery with a thumbnail like any image.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let response = raw(
+            &station.app,
+            Method::GET,
+            &format!("/api/v1/products/{sheet_id}/thumbnail"),
+            None,
+        )
+        .await;
+        if response.status() == StatusCode::OK {
+            break;
+        }
+        assert!(Instant::now() < deadline, "no thumbnail");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    station.stop();
+}
+
+#[tokio::test]
+async fn a_composition_that_is_not_valid_is_refused_naming_the_member() {
+    let station = station();
+    two_lines(&station);
+    let panels = |extra: Value| {
+        let mut body = json!({"kind": "panels", "range": range(),
+            "lines": lines_for(&["C13", "C02"]), "layout": "side"});
+        for (key, value) in extra.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        body
+    };
+    let transition = |extra: Value| {
+        let mut body = json!({"kind": "transition", "range": range(),
+            "lines": lines_for(&["C13", "C02"]), "fps": 5});
+        for (key, value) in extra.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        body
+    };
+    let two = vec!["a".repeat(32), "b".repeat(32)];
+    let cases = [
+        (panels(json!({"layout": "grid4x4"})), "layout"),
+        (
+            panels(
+                json!({"layout": "grid2x2", "lines": lines_for(&["C13", "C02", "C03", "C04", "C05"])}),
+            ),
+            "lines",
+        ),
+        (panels(json!({"lines": lines_for(&["C13"])})), "lines"),
+        (
+            panels(json!({"lines": lines_for(&["C99", "C13"])})),
+            "lines[0]",
+        ),
+        (panels(json!({"fps": 0})), "fps"),
+        (panels(json!({"maxSide": 100})), "maxSide"),
+        (panels(json!({"format": "png"})), "format"),
+        (
+            panels(json!({"range": {"from": "x", "to": "2023-11-15T00:00:00Z"}})),
+            "range.from",
+        ),
+        (
+            panels(
+                json!({"range": {"from": "2023-11-01T00:00:00Z", "to": "2023-11-15T00:00:00Z"}}),
+            ),
+            "range.to",
+        ),
+        (
+            panels(
+                json!({"lines": [{"satellite": "", "productType": "image-abi"},
+                {"satellite": "goes-19", "productType": "image-abi"}]}),
+            ),
+            "lines[0].satellite",
+        ),
+        (transition(json!({"lines": lines_for(&["C13"])})), "lines"),
+        (
+            transition(json!({"transition": {"style": "dissolve"}})),
+            "transition.style",
+        ),
+        (
+            transition(json!({"transition": {"holdMs": 9000}})),
+            "holdMs",
+        ),
+        (
+            transition(json!({"transition": {"transitionMs": 20}})),
+            "transitionMs",
+        ),
+        (transition(json!({"format": "jpeg"})), "format"),
+        (
+            json!({"kind": "contactSheet", "productIds": ["a".repeat(32)]}),
+            "productIds",
+        ),
+        (
+            json!({"kind": "contactSheet", "productIds": two}),
+            "productIds",
+        ),
+        (
+            json!({"kind": "contactSheet", "productIds": ["zz", "yy"]}),
+            "productIds",
+        ),
+        (
+            json!({"kind": "contactSheet",
+                "productIds": (0..10).map(|n| format!("{n:032x}")).collect::<Vec<_>>()}),
+            "productIds",
+        ),
+    ];
+    for (body, field) in cases {
+        let (status, reply) = json_of(&station.app, Method::POST, COMPOSITIONS, Some(&body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}: {reply}");
+        assert_eq!(reply["error"]["code"], "image.invalid_export", "{body}");
+        assert_eq!(
+            reply["error"]["fields"][0]["field"], field,
+            "{body}: {reply}"
+        );
+    }
+    // Pictures of different times are not renditions of one scan.
+    let (_, list) = json_of(
+        &station.app,
+        Method::GET,
+        "/api/v1/products?type=image-abi&sort=time&order=asc",
+        None,
+    )
+    .await;
+    let items = list["items"].as_array().unwrap();
+    let (first, last) = (items[0]["id"].clone(), items[items.len() - 1]["id"].clone());
+    let (status, reply) = json_of(
+        &station.app,
+        Method::POST,
+        COMPOSITIONS,
+        Some(&json!({"kind": "contactSheet", "productIds": [first, last]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{reply}");
+    assert!(
+        reply["error"]["fields"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("one scan")
+    );
+    // An unknown kind, an unknown member and a body that is not an object are malformed.
+    for body in [
+        json!({"kind": "collage"}),
+        json!({"kind": "panels", "range": range(), "lines": [], "layout": "side", "path": "/etc"}),
+        json!([1]),
+    ] {
+        let (status, reply) = json_of(&station.app, Method::POST, COMPOSITIONS, Some(&body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(reply["error"]["code"], "api.malformed_body", "{body}");
+    }
+    // MP4 is unsupported without a program here too.
+    let (status, reply) = json_of(
+        &station.app,
+        Method::POST,
+        COMPOSITIONS,
+        Some(&panels(json!({"format": "mp4"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{reply}");
+    assert_eq!(reply["error"]["code"], "image.export_unsupported");
+    station.stop();
+}
+
+#[tokio::test]
+async fn without_the_image_index_the_composition_resource_is_not_implemented() {
+    let app = router(context());
+    let (status, body) = json_of(
+        &app,
+        Method::POST,
+        COMPOSITIONS,
+        Some(&json!({"kind": "contactSheet", "productIds": []})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{body}");
+}

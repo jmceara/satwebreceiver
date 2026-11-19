@@ -63,13 +63,31 @@ pub fn product_settings(configuration: &ConfigManager) -> ProductSettings {
 
 /// The settings of the animation export the configuration holds now (task 222).
 #[must_use]
-pub fn animation_settings(configuration: &ConfigManager) -> swr_image::animation::Settings {
+pub fn animation_settings(
+    configuration: &ConfigManager,
+    total_memory_bytes: Option<u64>,
+) -> swr_image::animation::Settings {
     let snapshot = configuration.snapshot();
     let images = &snapshot.settings().images;
     swr_image::animation::Settings {
         ffmpeg_path: images.animation_ffmpeg_path.clone(),
         max_export_bytes: u64::from(images.animation_max_export_mib) * 1024 * 1024,
         preview_max_side: images.preview_max_side,
+        composition_max_side: composition_max_side(total_memory_bytes),
+    }
+}
+
+/// The longest side of a multi-panel picture, a transition or a contact sheet (task 250) by the
+/// memory of the station, as the rendition workers are: up to 1 GiB (a Raspberry Pi 3, or when the
+/// memory is unknown) 1 024 pixels, up to 4 GiB 1 536, above that 2 048.
+#[must_use]
+pub fn composition_max_side(total_memory_bytes: Option<u64>) -> u32 {
+    const GIB: u64 = 1 << 30;
+    match total_memory_bytes {
+        None => 1024,
+        Some(memory) if memory <= GIB => 1024,
+        Some(memory) if memory <= 4 * GIB => 1536,
+        Some(_) => 2048,
     }
 }
 
@@ -153,7 +171,7 @@ pub fn start(
             // of MP4 is in the log from the start; a change of the path is probed when asked.
             let animation_configuration = Arc::clone(configuration);
             index.set_animation_settings(Arc::new(move || {
-                animation_settings(&animation_configuration)
+                animation_settings(&animation_configuration, total_memory_bytes)
             }));
             probe_animation_encoder(&index);
             // The automatic enhanced products (task 249): off unless the configuration says so; the

@@ -16,10 +16,12 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use swr_core::{ChannelEvent, ErrorClass, FieldError, ShutdownSignal};
-use swr_image::animation::{CancelOutcome, JobView, Request, Series, SubmitError};
+use swr_image::animation::{CancelOutcome, JobView, MATCH_TOLERANCE, Request, Series, SubmitError};
 use swr_image::series::{MAX_RANGE, keep_newest};
 use swr_image_proc::animation::job::{DEFAULT_SIDE, FPS, MAX_DWELL_MS, MIN_SIDE};
-use swr_image_proc::animation::{Format, Output};
+use swr_image_proc::animation::layout::MAX_PANELS;
+use swr_image_proc::animation::transition::{MAX_HOLD_MS, MAX_OUTPUT_FRAMES, TRANSITION_MS};
+use swr_image_proc::animation::{Format, Layout, Output, Style};
 use swr_storage::index::{self, SeriesKey};
 
 use crate::enhance::{blocking_failed, failure};
@@ -37,9 +39,9 @@ pub const ANIMATION_EXPORT_PATH: &str = "/api/v1/animations/exports/{id}";
 pub const ANIMATION_CAPABILITIES_PATH: &str = "/api/v1/animations/capabilities";
 
 /// Speed of an export that does not say.
-const DEFAULT_FPS: u32 = 8;
+pub(crate) const DEFAULT_FPS: u32 = 8;
 /// Hold of the last frame of an export that does not say, in milliseconds.
-const DEFAULT_DWELL_MS: u32 = 500;
+pub(crate) const DEFAULT_DWELL_MS: u32 = 500;
 /// Fewest frames of an animation.
 const MIN_FRAMES: usize = 2;
 /// Seconds a client is told to wait when the queue is full.
@@ -86,7 +88,7 @@ struct ErrorBody {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct JobBody {
+pub(crate) struct JobBody {
     id: String,
     state: &'static str,
     format: &'static str,
@@ -122,7 +124,7 @@ impl From<&JobView> for JobBody {
 
 // ---- failures ----------------------------------------------------------------------------------
 
-fn invalid_export(field: &str, message: &str) -> ApiFailure {
+pub(crate) fn invalid_export(field: &str, message: &str) -> ApiFailure {
     ApiFailure::from(
         failure(
             "image.invalid_export",
@@ -145,7 +147,7 @@ fn not_found() -> ApiFailure {
     ))
 }
 
-fn submit_failure(error: SubmitError) -> ApiFailure {
+pub(crate) fn submit_failure(error: SubmitError) -> ApiFailure {
     match error {
         SubmitError::Busy => ApiFailure::from(
             failure(
@@ -172,19 +174,19 @@ fn submit_failure(error: SubmitError) -> ApiFailure {
 
 // ---- the request -------------------------------------------------------------------------------
 
-fn text_member(field: &str, value: &str) -> Result<String, ApiFailure> {
+pub(crate) fn text_member(field: &str, value: &str) -> Result<String, ApiFailure> {
     text(value).ok_or_else(|| invalid_export(field, "A filter is plain text of 1 to 128 bytes."))
 }
 
 /// An optional member that may be absent, `null` or empty (the products that have none).
-fn optional_member(field: &str, value: Option<&str>) -> Result<Option<String>, ApiFailure> {
+pub(crate) fn optional_member(field: &str, value: Option<&str>) -> Result<Option<String>, ApiFailure> {
     match value {
         None | Some("") => Ok(None),
         Some(value) => text_member(field, value).map(Some),
     }
 }
 
-fn moment(field: &str, value: &str) -> Result<SystemTime, ApiFailure> {
+pub(crate) fn moment(field: &str, value: &str) -> Result<SystemTime, ApiFailure> {
     time_of(value).ok_or_else(|| {
         invalid_export(
             field,
@@ -366,10 +368,33 @@ struct LimitsBody {
 }
 
 #[derive(Debug, Serialize)]
+struct LayoutBody {
+    id: &'static str,
+    panels: usize,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CompositionBody {
+    layouts: Vec<LayoutBody>,
+    transition_styles: Vec<&'static str>,
+    sheet_formats: Vec<&'static str>,
+    max_panels: usize,
+    hold_ms: RangeBody,
+    transition_ms: RangeBody,
+    default_hold_ms: u32,
+    default_transition_ms: u32,
+    max_side: RangeBody,
+    max_output_frames: usize,
+    tolerance_seconds: u64,
+}
+
+#[derive(Debug, Serialize)]
 struct CapabilitiesBody {
     gif: bool,
     mp4: Mp4Body,
     limits: LimitsBody,
+    composition: CompositionBody,
 }
 
 /// `GET /api/v1/animations/capabilities`: what can be exported. GIF is always available; MP4 is
@@ -393,6 +418,37 @@ pub(crate) async fn capabilities(
         StatusCode::OK,
         &CapabilitiesBody {
             gif: found.gif,
+            composition: CompositionBody {
+                layouts: [Layout::Side, Layout::Grid2x2, Layout::Grid3x3]
+                    .into_iter()
+                    .map(|layout| LayoutBody {
+                        id: layout.name(),
+                        panels: layout.capacity(),
+                    })
+                    .collect(),
+                transition_styles: vec![Style::CrossFade.name(), Style::Wipe.name()],
+                sheet_formats: vec![Format::Png.name(), Format::Jpeg.name()],
+                max_panels: MAX_PANELS,
+                hold_ms: RangeBody {
+                    min: 0,
+                    max: MAX_HOLD_MS,
+                },
+                transition_ms: RangeBody {
+                    min: *TRANSITION_MS.start(),
+                    max: *TRANSITION_MS.end(),
+                },
+                default_hold_ms: crate::compositions::DEFAULT_HOLD_MS,
+                default_transition_ms: crate::compositions::DEFAULT_TRANSITION_MS,
+                max_side: RangeBody {
+                    min: MIN_SIDE,
+                    max: settings
+                        .preview_max_side
+                        .min(settings.composition_max_side)
+                        .max(MIN_SIDE),
+                },
+                max_output_frames: MAX_OUTPUT_FRAMES,
+                tolerance_seconds: MATCH_TOLERANCE.as_secs(),
+            },
             mp4: Mp4Body {
                 state: if found.mp4.available {
                     "available"

@@ -493,7 +493,25 @@ here; the MP4 process and the frame reader are in `swr-image` because this crate
 The palette method was evaluated for size and flicker (task text): **one global palette** from up to 8 evenly spaced
 frames (16 384 pixels of each) was chosen over per-frame palettes (a larger file, one table per frame, and a colour that
 changes index from frame to frame) and over NeuQuant (slow, order dependent). A single-channel image keeps its 256 gray
-levels exactly. Tests: `animation::` in this crate (13).
+levels exactly. Tests: `animation::` in this crate (13 of task 222).
+
+### Panels, transitions and contact sheets (task 250)
+
+Two more modules, also pure (the frames are read and the jobs run in [swr-image.md](swr-image.md#comparison-animations-and-contact-sheets-task-250)):
+
+| Module | What it holds |
+|---|---|
+| `layout` | `Layout` (`side` = 2 panels, `grid2x2` = 2 to 4, `grid3x3` = 2 to 9; `fits(n)`), `sheet_grid(n)` (the grid of a contact sheet of n pictures, as square as it can be and wider than tall), `geometry(grid, frame, max_side)` (the **common scale**: every cell has the same picture size, never larger than the frame and with the proportion of the first line's frame, a label strip above it, the whole picture within `max_side`; a cell under `MIN_CELL_SIDE` = 64 pixels is `TooSmall`), `match_times(reference, other, tolerance)` and `Plane` (an 8-bit gray or RGB picture with `blit`, `fill`, `label` and `gap_tile`) |
+| `transition` | `Style` (`crossfade`, `wipe`), `Timing` (speed, hold, duration), `frame_counts`, `crossfade_weights(steps)`, `wipe_positions(width, steps)`, `moments(scans, timing)` (the frames of the whole animation: for each scan the first rendition held, the change, the second held), `crossfade` and `wipe` on two planes, `MAX_OUTPUT_FRAMES` = 900 |
+
+**Matching.** `match_times` pairs each frame of the reference line with the frame of another line whose scan time is the closest and within the
+tolerance (`SCAN_TOLERANCE`, 60 seconds, inclusive: the tolerance the RGB composition of task 104 uses), each frame used once (the closest pair
+wins, the earlier on a tie); a reference frame with none gets `None`, a **gap**, and is never given a frame of another time.
+**Labels** are drawn with the bitmap font of task 248 (white on black, cut with `..` when too long). **Weights** are integers in 256ths of the second
+picture; the frames of a change lie strictly between the two held pictures (`weight(i) = 256 * i / (steps + 1)`), so the first and the last picture of a
+scan are always seen unmixed; a cross-fade is `(a * (256 - w) + b * w + 128) / 256` per sample and a wipe copies the columns before the edge from the
+second picture. Tests: `animation::layout` (9) and `animation::transition` (7): the grids and capacities, the geometry fitting the longest side with
+equal cells, the matching with gaps, the tolerance, one scan per frame, the labels, the weights and wipe positions frame by frame.
 
 ## Registry
 

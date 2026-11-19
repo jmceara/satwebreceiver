@@ -88,3 +88,25 @@ What to know:
 - The same request gives the same file (it is not stored twice).
 - A file larger than the limit of the station (200 MiB by default) is stopped and nothing is stored.
 - Jobs are remembered only until the station restarts; the files they made stay.
+
+## Comparisons and contact sheets
+
+The **Compare** button of the controls (next to *Export*) makes a picture from several product lines of the same satellite, with the line you are looking
+at as the first:
+
+- **Side by side or grid**: two lines side by side, or up to four (2 x 2) or nine (3 x 3) in a grid, over the same range, one frame for each frame of the
+  first line. Every panel has a **label** with the satellite, the channel or product and the region (or the text you typed), and the UTC time of the frame
+  it shows. The other lines are matched to the first **by scan time**, within 60 seconds; where a line has no frame that close the panel says *no frame
+  near hh:mmZ*: it is never filled with an image of another time. All the panels have the same scale; an image is never enlarged.
+- **Transition**: one rendition changes into another for every scan, for example the false colour into the enhanced channel 15: the first is held, it
+  changes by a **cross-fade** (the two mixed in proportion) or a **wipe** (the second uncovers the first from the left), and the second is held. You choose
+  how long each is held (0 to 5 seconds) and how long the change lasts (0.1 to 5 seconds). A scan that lacks one of the two renditions is left out and
+  counted.
+- **Contact sheet**: one still picture (PNG or JPEG) of up to nine renditions of **one scan**, labelled. You choose the scan, and the renditions that
+  were received for it (each within 60 seconds of that scan).
+
+The dialog shows, before you start, how many frames of each line match the first and where the gaps are, and a *preview* of the first scan made from the
+images already on the screen (the real picture is made by the station). Then it works like [Export](#export): a background job, one at a time, the
+result stored as a product of the gallery (an **animation**, or a **contact sheet** with a thumbnail that opens in the Image Viewer). The size is limited
+by the memory of the station (1 024, 1 536 or 2 048 pixels on the longest side) and a transition by 900 frames; MP4 needs the `ffmpeg` program as for the
+export.

@@ -16,22 +16,37 @@ pub const DEFAULT_SIDE: u32 = 768;
 /// Jobs one station keeps waiting; one more is refused.
 pub const MAX_QUEUED_JOBS: usize = 4;
 
-/// The container of an exported animation.
+/// The container of an exported animation, or of a contact sheet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
     /// An animated GIF: always available.
     Gif,
     /// An MP4 video made by an external `ffmpeg` program.
     Mp4,
+    /// A PNG still image (a contact sheet).
+    Png,
+    /// A JPEG still image (a contact sheet).
+    Jpeg,
 }
 
 impl Format {
-    /// The stable name, also the file extension.
+    /// The stable name an API tells.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::Gif => "gif",
             Self::Mp4 => "mp4",
+            Self::Png => "png",
+            Self::Jpeg => "jpeg",
+        }
+    }
+
+    /// The extension of the file.
+    #[must_use]
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Jpeg => "jpg",
+            other => other.name(),
         }
     }
 
@@ -41,6 +56,8 @@ impl Format {
         match name {
             "gif" => Some(Self::Gif),
             "mp4" => Some(Self::Mp4),
+            "png" => Some(Self::Png),
+            "jpeg" => Some(Self::Jpeg),
             _ => None,
         }
     }
@@ -51,7 +68,15 @@ impl Format {
         match self {
             Self::Gif => "image/gif",
             Self::Mp4 => "video/mp4",
+            Self::Png => "image/png",
+            Self::Jpeg => "image/jpeg",
         }
+    }
+
+    /// Whether the format holds an animation (GIF, MP4) and not a still picture.
+    #[must_use]
+    pub fn is_animation(self) -> bool {
+        matches!(self, Self::Gif | Self::Mp4)
     }
 }
 
@@ -101,6 +126,22 @@ impl Output {
             return Err(OutputError {
                 field: "dwellLastMs",
                 reason: "the hold of the last frame must be from 0 to 2000 milliseconds",
+            });
+        }
+        Ok(())
+    }
+
+    /// Checks the longest side of a still picture (a contact sheet) against the same limits as the
+    /// frames of an animation: from [`MIN_SIDE`] to `side_limit`.
+    ///
+    /// # Errors
+    ///
+    /// The member out of range.
+    pub fn validate_side(max_side: u32, side_limit: u32) -> Result<(), OutputError> {
+        if max_side < MIN_SIDE || max_side > side_limit.max(MIN_SIDE) {
+            return Err(OutputError {
+                field: "maxSide",
+                reason: "the longest side must be from 256 pixels to the preview size",
             });
         }
         Ok(())
@@ -198,5 +239,16 @@ mod tests {
             assert_eq!(Format::from_name(format.name()), Some(format));
         }
         assert_eq!(Format::from_name("webm"), None);
+        for format in [Format::Png, Format::Jpeg] {
+            assert_eq!(Format::from_name(format.name()), Some(format));
+            assert!(!format.is_animation());
+        }
+        assert_eq!(Format::Jpeg.extension(), "jpg");
+        assert_eq!(Format::Gif.extension(), "gif");
+        assert_eq!(Format::Png.content_type(), "image/png");
+        assert!(Format::Mp4.is_animation());
+        assert!(
+            Output::validate_side(256, 2048).is_ok() && Output::validate_side(255, 2048).is_err()
+        );
     }
 }

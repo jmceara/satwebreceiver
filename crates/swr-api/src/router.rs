@@ -13,6 +13,7 @@ use axum::routing::{delete, get, post, put};
 use crate::animations;
 use crate::assets;
 use crate::catalog;
+use crate::compositions;
 use crate::config;
 use crate::compose;
 use crate::composite;
@@ -105,6 +106,10 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(
             animations::ANIMATION_EXPORTS_PATH,
             post(animations::create),
+        )
+        .route(
+            compositions::ANIMATION_COMPOSITIONS_PATH,
+            post(compositions::create),
         )
         .route(
             animations::ANIMATION_EXPORT_PATH,

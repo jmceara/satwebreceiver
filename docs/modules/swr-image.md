@@ -995,6 +995,46 @@ message and the bounded capture; the kill at the time limit and on cancel; one j
 cancellation of a waiting and of a running job; the progress events. **No test needs a real `ffmpeg`;** a run with one is a manual
 step ([../operations/animation-export.md](../operations/animation-export.md)).
 
+## Comparison animations and contact sheets (task 250)
+
+`animation/compose.rs` makes three more kinds of job of the queue of [task 222](#animation-export-task-222) (`Work::Panels`, `Work::Transition`,
+`Work::Sheet`, submitted with `animation_submit_work`); the engine (`job.rs`) now takes the frames from a `Frames` source, so a series, the panels of
+several product lines and a transition are all sources of frames written by the same GIF and MP4 writers, stored by the same
+`store_product`, and reported by the same job.
+
+- **Panels.** Product lines (`Line`: its criteria, an optional label and its frames with their scan times, oldest first) over the same range in a
+  `Layout`. The **first line sets the frames**; every other line is matched to it with `layout::match_times` at `MATCH_TOLERANCE` (60 s). Each
+  composed picture has one panel for each line: the preview of its frame fitted in the cell (never enlarged, another proportion centred on black),
+  with a label strip above it (the operator's text, else *satellite channel-or-product region [rule]*, and the UTC time of the frame); a line with
+  no frame in tolerance (or whose preview cannot be read) is a **gap tile** (a dark field with diagonal lines and *NO FRAME NEAR hh:mmZ* or *PICTURE
+  NOT READ*), counted in `frames_skipped` and recorded, never replaced by a frame of another time. The picture is colour when any line is, and a
+  gray panel on it is gray. The size is `layout::geometry` of the first line's frame at `max_side`; a cell under 64 pixels fails the job with
+  *the pictures would be too small*. The product is `animation` (GIF or MP4), named `<first frame>_panels-<digest>`, its parameters record the
+  layout, the range, the tolerance, every line and the frame it showed at each step (`null` for a gap) and the parents are the first frame of each
+  line (`line1`, `line2`, …).
+- **Transition.** Two lines matched the same way; the pairs of frames that went together are the scans (a scan with only one rendition is left out
+  and counted). The speed, the hold and the duration give the frames (`transition::moments`): the first rendition held, the change (a cross-fade by
+  weight, or a wipe whose edge is `weight * width / 256`), the second held. The pictures of a scan are read once and kept for its frames. A label
+  strip on top says which rendition is mostly shown and the UTC time of the scan. At most 900 frames in all, refused at submission otherwise. Named
+  `<first frame>_crossfade-<digest>` or `_wipe-`; parents `first` and `second`.
+- **Contact sheet.** From 2 to 9 products laid out in `layout::sheet_grid`, each in its cell with its label (the operator's, else the product's
+  facts, and its UTC time); a rendition that cannot be read is a gap tile and one that left the index is counted. The picture is encoded as PNG
+  (`rendition::encode::png_channels`) or JPEG (quality 90) and stored by the same call as an animation, as a derived product of type
+  `contact-sheet` (`.png` or `.jpg`), indexed as an image: a **PNG sheet gets a thumbnail and a preview** and opens in the Image Viewer (a GIF or an MP4
+  does not). Parents: every picture (`first`, `panel`). The API checks that the pictures are renditions of **one scan** (times within 60 s).
+- **Limits.** `Settings.composition_max_side` caps the longest side of a panel picture, a transition and a sheet by the memory of the station, as the
+  rendition workers are (`app`): up to 1 GiB (a Raspberry Pi 3, or unknown memory) 1 024 pixels, up to 4 GiB 1 536, above that 2 048; it never exceeds
+  the preview size. The file limit (`images.animationMaxExportMib`), the one-job-at-a-time queue, cancellation and the MP4 rules are those of task 222.
+  The composition of a frame decodes at most nine previews and holds the canvas, the frame held back and the cached pair of a transition: a few
+  megabytes at the sizes above.
+
+Tests (`tests/compose_work.rs`, `animation::compose`): two lines side by side matched by scan time with a gap where one has no frame in tolerance
+(the panels are the previews of their frames at their places, the label strip is white text, the gap field is not the frame of another time, the
+record names the gap), a grid of four with an empty place black, the cross-fade frame by frame (the held pictures, the weights 85 and 171 of 256,
+the next scan starting from the first rendition, the delay of the speed), the wipe edge frame by frame, a contact sheet of four renditions (each in its
+place, the labels, the thumbnail, the parents, the grid) as PNG and as JPEG, cells too small failing the job, every refusal before queueing (layout
+capacity, size, format, hold, duration, speed, frame total, number of pictures) and the cap of the hardware profile.
+
 ## Errors
 
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes

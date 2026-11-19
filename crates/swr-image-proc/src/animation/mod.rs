@@ -10,8 +10,12 @@
 
 pub mod gif;
 pub mod job;
+pub mod layout;
 pub mod palette;
+pub mod transition;
 
 pub use gif::{AnimationError, GifWriter, frame_delay_centiseconds};
 pub use job::{Format, Output, OutputError};
+pub use layout::{Geometry, GeometryError, Layout, Plane};
 pub use palette::{Histogram, Palette};
+pub use transition::{Moment, Style, Timing};

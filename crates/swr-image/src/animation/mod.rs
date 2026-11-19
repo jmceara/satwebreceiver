@@ -17,6 +17,7 @@
 //! indexed as a product of type `animation` whose parent is its first frame. Jobs live in memory:
 //! after a restart the stored products remain and the job list is empty.
 
+mod compose;
 mod job;
 
 pub mod frames;
@@ -29,7 +30,11 @@ use std::time::{Duration, SystemTime};
 
 use swr_core::{EventBus, StopToken};
 use swr_image_proc::animation::job::MAX_QUEUED_JOBS;
-use swr_image_proc::animation::{Format, Output, OutputError};
+use swr_image_proc::animation::layout::{MAX_PANELS, SCAN_TOLERANCE};
+use swr_image_proc::animation::transition::{
+    MAX_HOLD_MS, MAX_OUTPUT_FRAMES, TRANSITION_MS, frame_total,
+};
+use swr_image_proc::animation::{Format, Layout, Output, OutputError, Style, Timing};
 
 use crate::ImageIndex;
 
@@ -37,12 +42,19 @@ use crate::ImageIndex;
 pub const MAX_QUEUED: usize = MAX_QUEUED_JOBS;
 /// Finished jobs the station remembers (the oldest are forgotten).
 pub const MAX_FINISHED: usize = 32;
+/// The default longest side of a composed picture: that of a computer; a station with less memory
+/// lowers it (`app`, task 250).
+pub const DEFAULT_COMPOSITION_MAX_SIDE: u32 = 1536;
 /// The default largest exported file, in octets (200 MiB).
 pub const DEFAULT_MAX_EXPORT_BYTES: u64 = 200 * 1024 * 1024;
 /// How long a job waits for the preview of one frame to be made.
 pub const PREVIEW_WAIT: Duration = Duration::from_secs(60);
 /// The product type of an exported animation: what a client is told, and the folder.
 pub const KIND: &str = "animation";
+/// The product type of a contact sheet (task 250).
+pub const SHEET_KIND: &str = "contact-sheet";
+/// The tolerance with which the frames of several product lines are matched by scan time.
+pub const MATCH_TOLERANCE: Duration = SCAN_TOLERANCE;
 /// What made the file: the `plugin` of its reference.
 pub const MAKER: &str = "swr-image";
 /// The name and version of the GIF encoding, recorded with the product.
@@ -58,6 +70,10 @@ pub struct Settings {
     pub max_export_bytes: u64,
     /// The longest side of a preview (`images.previewMaxSide`), the upper limit of a frame side.
     pub preview_max_side: u32,
+    /// The longest side of a multi-panel picture, a transition or a contact sheet (task 250): the
+    /// hardware profile of the station caps it, because such a picture is made of several frames at
+    /// once.
+    pub composition_max_side: u32,
 }
 
 impl Default for Settings {
@@ -66,6 +82,7 @@ impl Default for Settings {
             ffmpeg_path: String::new(),
             max_export_bytes: DEFAULT_MAX_EXPORT_BYTES,
             preview_max_side: 2048,
+            composition_max_side: DEFAULT_COMPOSITION_MAX_SIDE,
         }
     }
 }
@@ -102,6 +119,228 @@ pub struct Request {
     pub frames: Vec<String>,
     /// Format, speed and size.
     pub output: Output,
+}
+
+/// What identifies a product line: the criteria of a series without the range (task 250).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LineFacts {
+    /// Satellite.
+    pub satellite: String,
+    /// Product type.
+    pub product_type: String,
+    /// Channel; `None` for the products that have none.
+    pub channel: Option<String>,
+    /// Region; `None` for the products that have none.
+    pub region: Option<String>,
+    /// The rule of automatic enhanced products whose outputs form the line.
+    pub rule: Option<String>,
+}
+
+/// A frame of a product line: the product and its scan time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameRef {
+    /// The product identifier.
+    pub id: String,
+    /// The product (scan) time.
+    pub time: SystemTime,
+}
+
+/// A product line of a composition: its facts, an optional label of the operator's, and its frames
+/// in the range, oldest first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    /// What the line is.
+    pub facts: LineFacts,
+    /// The text of the label of its panel; by default made from the facts.
+    pub label: Option<String>,
+    /// Its frames, oldest first.
+    pub frames: Vec<FrameRef>,
+}
+
+/// A multi-panel animation: several product lines over the same range, the frames matched by scan
+/// time (task 250). The first line sets the frames.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Panels {
+    /// Start of the range, inclusive.
+    pub from: SystemTime,
+    /// End of the range, exclusive.
+    pub to: SystemTime,
+    /// How the panels are arranged.
+    pub layout: Layout,
+    /// The product lines, one per panel, the reference first.
+    pub lines: Vec<Line>,
+    /// Format, speed and size.
+    pub output: Output,
+}
+
+/// A transition animation: two renditions of the same scans, changed from the first to the second
+/// once for each scan (task 250).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Transition {
+    /// Start of the range, inclusive.
+    pub from: SystemTime,
+    /// End of the range, exclusive.
+    pub to: SystemTime,
+    /// Cross-fade or wipe.
+    pub style: Style,
+    /// The hold and the duration of the change.
+    pub timing: Timing,
+    /// The two product lines, the first shown first; it also sets the scans.
+    pub lines: Vec<Line>,
+    /// Format, speed and size; the speed is `timing.fps`.
+    pub output: Output,
+}
+
+/// A picture of a contact sheet: a product and its label.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SheetPanel {
+    /// The product identifier.
+    pub id: String,
+    /// The text of its label; by default made from the product.
+    pub label: Option<String>,
+}
+
+/// A contact sheet: one still picture of several renditions of one scan, labelled (task 250).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sheet {
+    /// The renditions, in the order they are laid out.
+    pub panels: Vec<SheetPanel>,
+    /// `png` or `jpeg`.
+    pub format: Format,
+    /// The longest side of the picture.
+    pub max_side: u32,
+}
+
+/// What a job makes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Work {
+    /// The animation of one series (task 222).
+    Series(Request),
+    /// A multi-panel animation (task 250).
+    Panels(Panels),
+    /// A transition animation (task 250).
+    Transition(Transition),
+    /// A contact sheet (task 250).
+    Sheet(Sheet),
+}
+
+impl Work {
+    /// The format of the file it makes.
+    #[must_use]
+    pub fn format(&self) -> Format {
+        match self {
+            Self::Series(request) => request.output.format,
+            Self::Panels(panels) => panels.output.format,
+            Self::Transition(transition) => transition.output.format,
+            Self::Sheet(sheet) => sheet.format,
+        }
+    }
+
+    /// How many frames (pictures for a sheet) it has at most; a transition knows its scans only
+    /// when the lines are matched, and corrects the figure then.
+    fn frames_total(&self) -> usize {
+        match self {
+            Self::Series(request) => request.frames.len(),
+            Self::Panels(panels) => panels.lines.first().map_or(0, |line| line.frames.len()),
+            Self::Transition(transition) => frame_total(
+                transition.lines.first().map_or(0, |line| line.frames.len()),
+                transition.timing,
+            ),
+            Self::Sheet(sheet) => sheet.panels.len(),
+        }
+    }
+
+    /// The reason a work is not valid, before anything is queued.
+    fn check(&self, settings: &Settings) -> Result<(), SubmitError> {
+        let composed_side = settings.preview_max_side.min(settings.composition_max_side);
+        let bad = |field: &'static str, reason: &'static str| {
+            Err(SubmitError::Output(OutputError { field, reason }))
+        };
+        match self {
+            Self::Series(request) => {
+                request
+                    .output
+                    .validate(settings.preview_max_side)
+                    .map_err(SubmitError::Output)?;
+                if request.frames.is_empty() {
+                    return Err(SubmitError::NoFrames);
+                }
+                if !request.output.format.is_animation() {
+                    return bad("format", "an animation is a gif or an mp4");
+                }
+            }
+            Self::Panels(panels) => {
+                panels
+                    .output
+                    .validate(composed_side)
+                    .map_err(SubmitError::Output)?;
+                if !panels.output.format.is_animation() {
+                    return bad("format", "an animation is a gif or an mp4");
+                }
+                if !panels.layout.fits(panels.lines.len()) {
+                    return bad("lines", "the layout does not have this many panels");
+                }
+                if panels
+                    .lines
+                    .first()
+                    .is_none_or(|line| line.frames.is_empty())
+                {
+                    return Err(SubmitError::NoFrames);
+                }
+            }
+            Self::Transition(transition) => {
+                transition
+                    .output
+                    .validate(composed_side)
+                    .map_err(SubmitError::Output)?;
+                if !transition.output.format.is_animation() {
+                    return bad("format", "an animation is a gif or an mp4");
+                }
+                if transition.lines.len() != 2 {
+                    return bad(
+                        "lines",
+                        "a transition changes one rendition to another: two lines",
+                    );
+                }
+                if transition.timing.hold_ms > MAX_HOLD_MS {
+                    return bad("holdMs", "the hold must be from 0 to 5000 milliseconds");
+                }
+                if !TRANSITION_MS.contains(&transition.timing.transition_ms) {
+                    return bad(
+                        "transitionMs",
+                        "the transition must last from 100 to 5000 milliseconds",
+                    );
+                }
+                if transition.timing.fps != transition.output.fps {
+                    return bad(
+                        "fps",
+                        "the speed of the transition is the speed of the animation",
+                    );
+                }
+                let scans = transition.lines[0].frames.len();
+                if scans == 0 {
+                    return Err(SubmitError::NoFrames);
+                }
+                if frame_total(scans, transition.timing) > MAX_OUTPUT_FRAMES {
+                    return bad(
+                        "frames",
+                        "too many frames: use fewer scans, a shorter hold or transition, or a lower speed",
+                    );
+                }
+            }
+            Self::Sheet(sheet) => {
+                Output::validate_side(sheet.max_side, composed_side)
+                    .map_err(SubmitError::Output)?;
+                if !matches!(sheet.format, Format::Png | Format::Jpeg) {
+                    return bad("format", "a contact sheet is a png or a jpeg");
+                }
+                if sheet.panels.len() < 2 || sheet.panels.len() > MAX_PANELS {
+                    return bad("productIds", "a contact sheet has from 2 to 9 pictures");
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Where a job is.
@@ -211,7 +450,7 @@ pub struct Capabilities {
 }
 
 struct Job {
-    request: Request,
+    work: Work,
     view: JobView,
     cancel: Arc<AtomicBool>,
 }
@@ -275,7 +514,7 @@ impl Exports {
     }
 
     /// The next job, waiting up to [`POLL`] for one: it is marked running.
-    fn next(&self) -> Option<(u64, Request, Arc<AtomicBool>)> {
+    fn next(&self) -> Option<(u64, Work, Arc<AtomicBool>)> {
         let mut inner = lock(&self.inner);
         if inner.queue.is_empty() && !self.stopped.load(Ordering::Acquire) {
             inner = self
@@ -288,7 +527,7 @@ impl Exports {
         let job = inner.jobs.get_mut(&id)?;
         job.view.state = State::Running;
         let view = job.view.clone();
-        let taken = (id, job.request.clone(), Arc::clone(&job.cancel));
+        let taken = (id, job.work.clone(), Arc::clone(&job.cancel));
         drop(inner);
         self.events.publish(view);
         Some(taken)
@@ -333,8 +572,8 @@ pub(crate) fn run(index: &ImageIndex, stop: &StopToken) {
         if stop.is_stopped() || exports.stopped.load(Ordering::Acquire) {
             return;
         }
-        if let Some((id, request, cancel)) = exports.next() {
-            job::run_one(index, id, &request, &cancel);
+        if let Some((id, work, cancel)) = exports.next() {
+            job::run_one(index, id, &work, &cancel);
         }
     }
 }
@@ -393,22 +632,27 @@ impl ImageIndex {
         Capabilities { gif: true, mp4 }
     }
 
-    /// Queues an export. The output is checked against the limits, an MP4 against the program, and
-    /// the queue against its bound.
+    /// Queues the export of one series. The output is checked against the limits, an MP4 against
+    /// the program, and the queue against its bound.
     ///
     /// # Errors
     ///
     /// [`SubmitError`].
     pub fn animation_submit(&self, request: Request) -> Result<JobView, SubmitError> {
+        self.animation_submit_work(Work::Series(request))
+    }
+
+    /// Queues a job of any kind (task 250: a multi-panel animation, a transition, a contact sheet,
+    /// or the animation of one series). The work is checked against its limits, an MP4 against the
+    /// program, and the queue against its bound.
+    ///
+    /// # Errors
+    ///
+    /// [`SubmitError`].
+    pub fn animation_submit_work(&self, work: Work) -> Result<JobView, SubmitError> {
         let settings = self.shared.animations.settings();
-        request
-            .output
-            .validate(settings.preview_max_side)
-            .map_err(SubmitError::Output)?;
-        if request.frames.is_empty() {
-            return Err(SubmitError::NoFrames);
-        }
-        if request.output.format == Format::Mp4 {
+        work.check(&settings)?;
+        if work.format() == Format::Mp4 {
             let support = self.animation_capabilities().mp4;
             if !support.available {
                 return Err(SubmitError::Unsupported(
@@ -431,9 +675,9 @@ impl ImageIndex {
         let view = JobView {
             id: id.to_string(),
             state: State::Queued,
-            format: request.output.format,
+            format: work.format(),
             frames_done: 0,
-            frames_total: u32::try_from(request.frames.len()).unwrap_or(u32::MAX),
+            frames_total: u32::try_from(work.frames_total()).unwrap_or(u32::MAX),
             frames_skipped: 0,
             product_id: None,
             code: None,
@@ -443,7 +687,7 @@ impl ImageIndex {
         inner.jobs.insert(
             id,
             Job {
-                request,
+                work,
                 view: view.clone(),
                 cancel: Arc::new(AtomicBool::new(false)),
             },

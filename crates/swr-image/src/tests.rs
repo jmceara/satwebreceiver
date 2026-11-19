@@ -27,6 +27,7 @@ mod animation;
 mod annotate;
 mod auto_products;
 mod colour;
+mod compose_work;
 mod compose;
 mod composite;
 mod enhance;

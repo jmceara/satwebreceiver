@@ -13,6 +13,7 @@ mod access;
 mod animations;
 mod assets;
 mod catalog;
+mod compositions;
 mod compose;
 mod composite;
 mod config;
@@ -47,6 +48,7 @@ mod ws;
 
 pub use access::{AccessPolicy, ListenPlan, UNAUTHENTICATED_REMOTE_REASON, client_allowed, plan};
 pub use animations::{ANIMATION_CAPABILITIES_PATH, ANIMATION_EXPORT_PATH, ANIMATION_EXPORTS_PATH};
+pub use compositions::ANIMATION_COMPOSITIONS_PATH;
 pub use assets::{Asset, AssetSource, EmbeddedAssets};
 pub use catalog::CATALOG_PATH;
 pub use config::{
