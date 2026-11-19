@@ -69,6 +69,28 @@ export function synchronized(previous: AlignmentSignal | null, current: Alignmen
   return now > before;
 }
 
+/** The decoder lock as the page follows it: the verdict and the reading it was judged on. */
+export interface DecoderLock {
+  readonly reference: AlignmentSignal | null;
+  readonly synchronized: boolean | null;
+}
+
+export const NO_LOCK: DecoderLock = { reference: null, synchronized: null };
+
+/**
+ * The lock after a new reading. The page polls faster than the monitor samples the decoder (the poll
+ * follows the interface update interval, the counter the monitoring interval of the profile), so
+ * several readings carry the same sample of the counter. Such a reading says nothing new: the verdict
+ * and its reference are kept, instead of reading an unchanged sample as a loss of lock (task 264).
+ * A counter that does not grow across two different samples is still a loss of lock.
+ */
+export function lockAfter(lock: DecoderLock, current: AlignmentSignal): DecoderLock {
+  const before = lock.reference?.decoder.framesSynchronized ?? null;
+  const now = current.decoder.framesSynchronized;
+  if (before !== null && now.sampledAt !== null && now.sampledAt === before.sampledAt && now.value === before.value) return lock;
+  return { reference: current, synchronized: synchronized(lock.reference, current) };
+}
+
 /** Lowest and highest pitch of the audio tone, hertz. */
 export const TONE_MIN_HZ = 200;
 export const TONE_MAX_HZ = 1200;

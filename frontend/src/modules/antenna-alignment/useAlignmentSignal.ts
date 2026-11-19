@@ -6,7 +6,7 @@ import type { ApiClient } from '../../api/client';
 import type { SocketClient } from '../../api/socket';
 import type { AlignmentSignal } from '../../api/types';
 import { usePageVisible } from '../spectrum/useSpectrumStream';
-import { HISTORY_LIMIT, pushSample, sampleOf, synchronized, type SignalSample } from './signal';
+import { HISTORY_LIMIT, NO_LOCK, lockAfter, pushSample, sampleOf, type DecoderLock, type SignalSample } from './signal';
 
 /** What the signal page needs from the application. */
 export interface AlignmentSignalServices {
@@ -22,7 +22,7 @@ const KEEP_ALIVE = { width: 16, maxFps: 4 } as const;
 export interface AlignmentSignalState {
   /** The latest answer; `null` before the first. */
   readonly signal: AlignmentSignal | null;
-  /** Whether the decoder is synchronized (its counter grew since the previous reading); `null` when it cannot say. */
+  /** Whether the decoder is synchronized (its counter grew since the previous sample of it); `null` when it cannot say. */
   readonly decoderSynchronized: boolean | null;
   /** The latest readings, oldest first. */
   readonly history: readonly SignalSample[];
@@ -47,7 +47,7 @@ export function useAlignmentSignal(
 ): AlignmentSignalState {
   const visible = usePageVisible();
   const [state, setState] = useState<AlignmentSignalState>(EMPTY);
-  const previous = useRef<AlignmentSignal | null>(null);
+  const lock = useRef<DecoderLock>(NO_LOCK);
 
   useEffect(() => {
     if (!visible) return undefined;
@@ -65,11 +65,11 @@ export function useAlignmentSignal(
         (signal) => {
           if (controller.signal.aborted) return;
           interval = Math.max(signal.minIntervalMs, 1);
-          const before = previous.current;
-          previous.current = signal;
+          lock.current = lockAfter(lock.current, signal);
+          const { synchronized } = lock.current;
           setState((current) => ({
             signal,
-            decoderSynchronized: synchronized(before, signal),
+            decoderSynchronized: synchronized,
             history: pushSample(current.history, sampleOf(signal, Date.now())).slice(-HISTORY_LIMIT),
             failed: false,
           }));

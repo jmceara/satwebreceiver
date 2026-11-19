@@ -2,12 +2,16 @@
 
 import { describe, expect, it } from 'vitest';
 
+import type { AlignmentSignal } from '../../api/types';
+
 import { signalOf } from '../../test/alignmentFixtures';
 import {
   HISTORY_LIMIT,
   TONE_MAX_HZ,
   TONE_MIN_HZ,
+  NO_LOCK,
   bestOf,
+  lockAfter,
   pushSample,
   sampleOf,
   synchronized,
@@ -80,5 +84,42 @@ describe('the decoder synchronization', () => {
     expect(synchronized(null, signalOf(10))).toBeNull();
     expect(synchronized(signalOf(null), signalOf(10))).toBeNull();
     expect(synchronized(signalOf(10), signalOf(null))).toBeNull();
+  });
+});
+
+/** A reading carrying the monitor sample `sample` of the frame counter (task 264). */
+function sampled(counter: number, sample: number): AlignmentSignal {
+  const signal = signalOf(counter);
+  const at = `2026-11-19T12:00:0${String(sample)}.000Z`;
+  return { ...signal, decoder: { ...signal.decoder, framesSynchronized: { ...signal.decoder.framesSynchronized, sampledAt: at } } };
+}
+
+function follow(readings: readonly AlignmentSignal[]): (boolean | null)[] {
+  let lock = NO_LOCK;
+  return readings.map((reading) => (lock = lockAfter(lock, reading)).synchronized);
+}
+
+describe('the decoder lock followed over readings (task 264)', () => {
+  it('keeps the verdict over readings that repeat a monitor sample, as when the page polls faster than the monitor samples', () => {
+    // The owner's report: four readings per monitor sample, the counter growing from sample to sample.
+    // Before the fix three readings in four said "no lock", and the field score jumped between 85 % and 34 %.
+    const readings = [0, 1, 2, 3].flatMap((sample) => [0, 1, 2, 3].map(() => sampled(10 + 100 * sample, sample)));
+    expect(follow(readings)).toEqual([null, null, null, null, ...Array<boolean>(12).fill(true)]);
+  });
+
+  it('still says "no lock" when the counter does not grow across two different samples', () => {
+    expect(follow([sampled(10, 0), sampled(10, 0), sampled(110, 1), sampled(110, 1), sampled(110, 2), sampled(110, 2)])).toEqual([
+      null,
+      null,
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it('judges every reading as before when the decoder does not say when it sampled the counter', () => {
+    expect(follow([signalOf(10), signalOf(10), signalOf(25)])).toEqual([null, false, true]);
+    expect(follow([signalOf(null), signalOf(10)])).toEqual([null, null]);
   });
 });

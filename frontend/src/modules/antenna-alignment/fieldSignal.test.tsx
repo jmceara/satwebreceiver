@@ -235,6 +235,37 @@ describe('the field quality readout', () => {
     expect(screen.getByTestId('field-percent')).toHaveTextContent('88%');
   });
 
+  it('gives a steady score when the page reads faster than the monitor samples the decoder (task 264)', async () => {
+    // Four readings per monitor sample, as on a PC or a Pi 4 (the page polls every 250 ms, the monitor samples
+    // every second); the counter grows from sample to sample. The page used to read a repeated sample as a loss of
+    // lock and capped the score at 34 %, so it jumped between 88 % and 34 % and the trend flipped.
+    let poll = 0;
+    const shown: string[] = [];
+    render(
+      page(
+        harness({
+          signal: () => {
+            const text = screen.queryByTestId('field-percent')?.textContent;
+            if (text !== undefined && /\d/.test(text)) shown.push(text);
+            const sample = Math.floor(poll / 4);
+            poll += 1;
+            const signal = signalOf(10 + 100 * sample, 12);
+            const framesSynchronized = { ...signal.decoder.framesSynchronized, sampledAt: `2026-11-19T12:00:${String(sample).padStart(2, '0')}.000Z` };
+            return { ...signal, decoder: { ...signal.decoder, framesSynchronized } };
+          },
+        }),
+      ),
+    );
+    await waitFor(
+      () => {
+        expect(poll).toBeGreaterThanOrEqual(12);
+      },
+      { timeout: 6_000 },
+    );
+    expect(new Set(shown)).toEqual(new Set(['88%']));
+    expect(screen.getByTestId('field-trend')).toHaveTextContent('steady');
+  }, 10_000);
+
   it('keeps the screen on and vibrates only when switched on and the word improves', async () => {
     const release = vi.fn(() => Promise.resolve());
     const vibrate = vi.fn();
