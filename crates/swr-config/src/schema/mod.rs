@@ -6,6 +6,7 @@
 
 mod database;
 mod enhancement;
+mod antenna;
 mod general;
 mod images;
 mod interface;
@@ -37,6 +38,12 @@ pub use enhancement::{
     default_rules_following,
 };
 pub(crate) use enhancement::rules_from_value;
+pub use antenna::{
+    AltitudeReference, Antenna, MAX_STATION_ALTITUDE_M, MAX_STATION_NAME_CHARS,
+    MAX_STATION_NOTES_CHARS, MAX_STATION_TIME_ZONE_BYTES, MIN_STATION_ALTITUDE_M, Station,
+    StationLocation, is_time_zone_name,
+};
+pub(crate) use antenna::station_from_value;
 pub use general::{DEFAULT_DATA_DIR, General, LogLevel};
 pub use interface::{Interface, InterfaceLanguage};
 pub use network::{DEFAULT_PORT, Network};
@@ -62,7 +69,7 @@ pub use monitoring::{
     QualityHistory, is_quality_prefix,
 };
 pub(crate) use monitoring::quality_history_from_value;
-pub use reserved::{Antenna, Security};
+pub use reserved::Security;
 pub use satellites::{
     MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ, Satellites,
     is_identifier, override_key, split_override_key,
@@ -334,6 +341,8 @@ mod tests {
                 serde_json::json!({ "goesHritStoreLritFiles": true })
             } else if *section == Section::Images {
                 serde_json::to_value(Images::default()).unwrap()
+            } else if *section == Section::Antenna {
+                serde_json::to_value(Antenna::default()).unwrap()
             } else if *section == Section::Monitoring {
                 serde_json::to_value(Monitoring::default()).unwrap()
             } else if *section == Section::Sdr {

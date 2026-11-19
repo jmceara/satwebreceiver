@@ -3428,5 +3428,61 @@
         "existedText": "Esta receita sobre estes arquivos já tinha sido guardada; nada foi gravado de novo."
       }
     }
+  },
+  "antennaAlignment": {
+    "intro": "A posição da estação na Terra, usada pelos cálculos de apontamento das ferramentas de antena. Fica na configuração da estação, nunca é registrada nos logs acima do nível debug e é mascarada no pacote de diagnóstico.",
+    "tabsLabel": "Páginas do alinhamento de antena",
+    "tabs": {
+      "station": "Estação",
+      "antenna": "Antena",
+      "pointing": "Apontamento",
+      "signal": "Sinal",
+      "assistant": "Assistente de alinhamento"
+    },
+    "notImplemented": "Esta página ainda não foi entregue. Nada é simulado aqui.",
+    "station": {
+      "title": "Estação",
+      "statusRegistered": "Registrada",
+      "statusNone": "Nenhuma estação registrada",
+      "noneText": "Nenhuma posição está guardada. Os cálculos de apontamento precisam de latitude e longitude e nunca assumem uma.",
+      "name": "Nome",
+      "nameHelp": "Opcional. Até 64 caracteres.",
+      "latitude": "Latitude",
+      "latitudeHelp": "Graus decimais (-23,5) ou graus, minutos e segundos (23°30'0\"S). WGS84, norte positivo.",
+      "longitude": "Longitude",
+      "longitudeHelp": "Graus decimais (-46,6) ou graus, minutos e segundos (46°37'30\"W). WGS84, leste positivo.",
+      "dms": "Em graus, minutos e segundos: {latitude} {longitude}",
+      "altitude": "Altitude (m)",
+      "altitudeHelp": "Opcional. Metros, de -500 a 9000.",
+      "altitudeReference": "Altitude medida a partir de",
+      "referenceMsl": "Nível médio do mar",
+      "referenceEllipsoid": "Elipsoide WGS84",
+      "timeZone": "Fuso horário",
+      "timeZoneHelp": "Opcional. Um nome IANA, como America/Sao_Paulo.",
+      "notes": "Notas do equipamento",
+      "notesHelp": "Opcional. Até 500 caracteres.",
+      "locate": "Usar a localização deste dispositivo",
+      "locating": "Localizando…",
+      "locateHelp": "Pede a posição ao navegador somente quando você aperta o botão. Os valores são preenchidos no formulário; nada é salvo até você salvar.",
+      "locateDenied": "O navegador não deu uma posição (permissão recusada ou indisponível).",
+      "locateUnsupported": "Este navegador não tem serviço de localização.",
+      "locateFilled": "Posição preenchida pelo navegador. Confira e salve.",
+      "save": "Salvar estação",
+      "saving": "Salvando…",
+      "clear": "Remover estação",
+      "revert": "Descartar alterações",
+      "saved": "Estação salva.",
+      "removed": "Estação removida.",
+      "saveFailed": "Não foi possível salvar a estação.",
+      "conflictTitle": "A configuração mudou nesse meio tempo",
+      "conflictText": "Outra pessoa salvou uma alteração depois que esta página foi carregada. Nada foi salvo. Recarregue e tente de novo.",
+      "problemInvalid": "Este valor não é válido.",
+      "problemRequired": "Latitude e longitude vêm juntas.",
+      "problemTooLong": "Este texto é longo demais.",
+      "privacy": "A localização é um dado pessoal. Ela fica somente no arquivo de configuração desta estação.",
+      "reload": "Recarregar",
+      "removeTitle": "Remover a estação?",
+      "removeText": "A localização guardada é apagada da configuração. Os cálculos de apontamento ficarão sem localização até uma estação ser registrada de novo."
+    }
   }
 }

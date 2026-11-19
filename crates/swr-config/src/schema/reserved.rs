@@ -16,6 +16,4 @@ macro_rules! reserved_section {
 reserved_section!(
     /// `security` section (authentication and sessions; never secrets).
     Security,
-    /// `antenna` section (station and antenna alignment).
-    Antenna,
 );

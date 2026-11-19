@@ -6,6 +6,7 @@ import { useSearchParams, type RouteObject } from 'react-router';
 import type { RouteHandle } from '../layout/pageMeta';
 import { AppLayout } from './AppLayout';
 import { ModulePage } from './ModulePage';
+import { AntennaAlignmentPage } from '../modules/antenna-alignment/AntennaAlignmentPage';
 import { ConfigurationPage } from '../modules/configuration/ConfigurationPage';
 import { DashboardPage } from '../modules/dashboard/DashboardPage';
 import { ImageAnimationPage } from '../modules/image-animation/ImageAnimationPage';
@@ -68,6 +69,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   dashboard: () => <DashboardPage />,
   configuration: () => <ConfigurationRoute />,
   'satellite-manager': () => <SatelliteManagerPage />,
+  'antenna-alignment': () => <AntennaAlignmentPage />,
   'plugin-manager': () => <PluginManagerPage />,
   'pipeline-manager': () => <PipelineManagerPage />,
   'latest-images': () => <LatestImagesPage />,

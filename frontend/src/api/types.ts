@@ -183,7 +183,8 @@ export type ConfigFieldKind =
         | 'pipelineInstances'
         | 'retentionPolicies'
         | 'enhancementRules'
-        | 'qualityHistory';
+        | 'qualityHistory'
+        | 'station';
     }
   | { type: 'enumeration'; values: string[] };
 

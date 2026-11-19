@@ -14,7 +14,7 @@ use crate::descriptor::{FieldDescriptor, FieldKind};
 use crate::loader::valid_host;
 use crate::schema::{Database, DatabaseBackend, TlsMode};
 use crate::schema::{
-    General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
+    Antenna, General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
     Images, Monitoring, Pipelines, Plugins, Processing, Satellites, Sdr, Settings, Storage, is_identifier,
     split_override_key,
 };
@@ -99,6 +99,7 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
         FieldKind::QualityHistory => {
             super::monitoring::check_quality_history(field, value, report);
         }
+        FieldKind::Station => super::antenna::check_station(field, value, report),
     }
 }
 
@@ -528,6 +529,10 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
             .map(|item| Some(item.as_str()?.to_ascii_lowercase()))
             .collect::<Option<Vec<_>>>()?;
     }
+    let mut antenna = Antenna::default();
+    if let Some(value) = lookup(document, "antenna.station") {
+        antenna.station = crate::schema::station_from_value(value)?;
+    }
     let mut interface = Interface::default();
     if let Some(value) = text("interface.language") {
         interface.language = InterfaceLanguage::parse(value?)?;
@@ -591,6 +596,7 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
         processing,
         storage: storage_from_document(document)?,
         images: images_from_document(document)?,
+        antenna,
         monitoring: monitoring_from_document(document)?,
         database: database_from_document(document)?,
         plugins,

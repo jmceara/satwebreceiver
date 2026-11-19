@@ -120,7 +120,8 @@ export const MODULES: readonly ModuleEntry[] = [
   },
   // Delivered (task 050): the waterfall shares the screen of the analyzer (one subscription feeds both).
   { ...entry('waterfall', '/waterfall', 'modules.waterfall', Waves, 'reception', 3), state: 'available' },
-  entry('antenna-alignment', '/antenna-alignment', 'modules.antennaAlignment', Compass, 'reception', 4),
+  // Delivered (task 107): the Station page; the other pages of the module say they are not delivered.
+  { ...entry('antenna-alignment', '/antenna-alignment', 'modules.antennaAlignment', Compass, 'reception', 4), state: 'available' },
   // Delivered (task 170): the receptions the station recorded, with their statistics and products.
   { ...entry('reception-history', '/reception-history', 'modules.receptionHistory', History, 'reception', 5), state: 'available' },
   // Delivered (task 227): charts of the reception quality from the history and the live monitor.

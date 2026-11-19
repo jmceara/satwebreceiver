@@ -28,6 +28,7 @@ Available:
 | [reception-history.md](reception-history.md) | Reception History: the receptions the station recorded, how each one ended, its statistics and products, and what an interrupted reception means |
 | [reception-quality.md](reception-quality.md) | Reception Quality: the charts of the reception over time, what each one means for the dish pointing and the gain, and which figures the station does not publish |
 | [enhanced-products.md](enhanced-products.md) | Enhanced products: the colour images the station makes by itself like Goestools (the master switch, the rules, editing, back-fill, where they appear) |
+| [antenna-alignment.md](antenna-alignment.md) | Antenna Alignment: registering the station (latitude, longitude in decimal degrees or degrees, minutes and seconds, altitude, time zone), using the device's location on request, and what the other pages will be |
 | [sdr-configuration.md](sdr-configuration.md) | Finding the receivers (Refresh), configuring each one from its capabilities without typing JSON, and the Bias-T safety rules (live control follows with task 160) |
 
 Planned:
@@ -37,7 +38,6 @@ Planned:
 | `getting-started.md` (installation and initial configuration parts) | Installation of packaged versions and initial configuration | Phases 3 and 10 |
 | `dashboard.md` (resources, SDR and processing blocks) | The blocks that are `Not Implemented` today | Phases 3, 4 and 7 |
 | `sdr-configuration.md` (live connection, frequency and gain parts) | Live control of a running receiver in the SDR Manager; detection, the device form and the Bias-T safety note exist already | Phase 4 |
-| `antenna-alignment.md` | Antenna pointing | Phase 11 |
 | `image-management.md` | Viewing and processing of images (the gallery is in `image-gallery.md`) | Phases 9–10 |
 | `administration.md` | Administration and troubleshooting | Phase 12 |
 

@@ -569,6 +569,14 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     settings.monitoring.quality_history = quality.clone().unwrap_or_default();
     origins.push(("monitoring.qualityHistory", origin(quality.is_some())));
 
+    // The `antenna` section (task 107): only from the file; its shape was checked with the whole
+    // document.
+    let station = section(input.path, document.as_ref(), "antenna", &mut notes)?
+        .and_then(|s| s.get("station"))
+        .and_then(crate::schema::station_from_value);
+    settings.antenna.station = station.clone().unwrap_or_default();
+    origins.push(("antenna.station", origin(station.is_some())));
+
     settings.database = load_database(
         section(input.path, document.as_ref(), "database", &mut notes)?,
         &mut origins,

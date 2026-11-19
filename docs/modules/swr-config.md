@@ -533,6 +533,25 @@ period ([app.md](app.md#quality-history)). Additive: the schema version stays 1 
 keeps the object as it is (like the retention policies): it is changed in the file. Tests: `tests/validation.rs` (defaults, the limits and the type of each key, a partial object), `tests/loader.rs` and the unit tests of
 the module.
 
+## Antenna options (task 107)
+
+`antenna.station` (`Station`, `src/schema/antenna.rs`; the section is no longer reserved): the station record, an object edited as a whole (`FieldKind::Station`, a map kind) whose keys are all
+optional: `name` (up to 64 characters), `latitude` (decimal degrees, WGS84, -90 to 90, north positive), `longitude` (-180 to 180, east positive), `altitudeM` (meters, -500 to 9000),
+`altitudeReference` (`msl`, the default when an altitude is given, or `ellipsoid`: the altitude is stated, never assumed), `timeZone` (an IANA name: letters, digits and `_ + - /`, up to 64 bytes; whether the
+zone exists is decided by the browser that shows it) and `notes` (up to 500 characters). **Nothing is invented:** the default is `{}` and a station is *registered* only when it has both coordinates; one
+coordinate without the other is refused (`config.required` on the missing one). Every problem is reported at its own path (`antenna.station.latitude`, …; `src/validation/antenna.rs`). Read from the file
+only; `restart_required: false`.
+
+**Typed accessor** for the calculations of tasks 111 and 112: `Antenna::station_location()` (and `Station::location()`) returns `Option<StationLocation>` (`latitude_deg`, `longitude_deg`,
+`altitude_m: Option<f64>`, `altitude_reference`), `None` while the station is not registered, so a calculation never runs on an assumed place.
+
+**Personal data.** The location is personal data ([security baseline](../security/baseline.md)): the `Debug` output of `Station` only says whether it is registered (`Station { registered: true, .. }`), so no
+log line or error that formats the settings can carry a coordinate, and no code path writes a coordinate to the log at information level or above. The configuration screen shows it only to the interface that
+asked. **The diagnostic bundle does not exist yet** (a task of its own): when it is made it must take the section through the masked form and never copy `antenna.station` as it is. The Configuration page
+keeps the object as it is; it is edited by the Station page of the Antenna Alignment module ([Antenna Alignment](../user-guide/antenna-alignment.md)). Additive: the schema version stays 1 and no
+migration step is needed. Tests: the unit tests of `schema/antenna.rs` and `validation/antenna.rs` (defaults, round trip, ranges, both coordinates together, the masked `Debug`), `tests/document.rs`,
+`tests/validation.rs` and the API contract test over `tests/data/api/config-schema.json`.
+
 ## Kinds stored (task 255)
 
 `storage.keepOnlyImages` (`bool`, default `true`) and the choices `keepOriginalImageFiles`, `keepEmwinText`,

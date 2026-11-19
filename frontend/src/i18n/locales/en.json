@@ -3428,5 +3428,61 @@
         "existedText": "This recipe on these files had already been stored; nothing was written again."
       }
     }
+  },
+  "antennaAlignment": {
+    "intro": "The place of the station on the Earth, used by the pointing calculations of the antenna tools. It is stored in the station configuration, never logged above debug level and masked in the diagnostic bundle.",
+    "tabsLabel": "Antenna alignment pages",
+    "tabs": {
+      "station": "Station",
+      "antenna": "Antenna",
+      "pointing": "Pointing",
+      "signal": "Signal",
+      "assistant": "Alignment assistant"
+    },
+    "notImplemented": "This page is not delivered yet. Nothing is simulated here.",
+    "station": {
+      "title": "Station",
+      "statusRegistered": "Registered",
+      "statusNone": "No station registered",
+      "noneText": "No location is stored. The pointing calculations need a latitude and a longitude and never assume one.",
+      "name": "Name",
+      "nameHelp": "Optional. Up to 64 characters.",
+      "latitude": "Latitude",
+      "latitudeHelp": "Decimal degrees (-23.5) or degrees, minutes and seconds (23°30'0\"S). WGS84, north positive.",
+      "longitude": "Longitude",
+      "longitudeHelp": "Decimal degrees (-46.6) or degrees, minutes and seconds (46°37'30\"W). WGS84, east positive.",
+      "dms": "As degrees, minutes, seconds: {latitude} {longitude}",
+      "altitude": "Altitude (m)",
+      "altitudeHelp": "Optional. Meters, from -500 to 9000.",
+      "altitudeReference": "Altitude measured from",
+      "referenceMsl": "Mean sea level",
+      "referenceEllipsoid": "WGS84 ellipsoid",
+      "timeZone": "Time zone",
+      "timeZoneHelp": "Optional. An IANA name such as America/Sao_Paulo.",
+      "notes": "Equipment notes",
+      "notesHelp": "Optional. Up to 500 characters.",
+      "locate": "Use this device's location",
+      "locating": "Locating…",
+      "locateHelp": "Asks the browser for its position only when you press the button. The values are filled in the form; nothing is saved until you save.",
+      "locateDenied": "The browser did not give a position (permission refused or not available).",
+      "locateUnsupported": "This browser has no location service.",
+      "locateFilled": "Position filled from the browser. Check it and save.",
+      "save": "Save station",
+      "saving": "Saving…",
+      "clear": "Remove station",
+      "revert": "Discard changes",
+      "saved": "Station saved.",
+      "removed": "Station removed.",
+      "saveFailed": "The station could not be saved.",
+      "conflictTitle": "The configuration changed meanwhile",
+      "conflictText": "Someone else saved a change after this page was loaded. Nothing was saved. Reload and try again.",
+      "problemInvalid": "This value is not valid.",
+      "problemRequired": "Latitude and longitude come together.",
+      "problemTooLong": "This text is too long.",
+      "privacy": "The location is personal data. It is stored in the configuration file of this station only.",
+      "reload": "Reload",
+      "removeTitle": "Remove the station?",
+      "removeText": "The stored location is deleted from the configuration. The pointing calculations will have no location until a station is registered again."
+    }
   }
 }

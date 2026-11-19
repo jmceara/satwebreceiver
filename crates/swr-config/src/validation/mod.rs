@@ -14,6 +14,7 @@ mod cross_field;
 mod enhancement;
 mod errors;
 mod fields;
+mod antenna;
 mod monitoring;
 mod pipelines;
 mod registry;

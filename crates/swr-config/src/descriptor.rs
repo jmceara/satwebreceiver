@@ -84,6 +84,10 @@ pub enum FieldKind {
     /// The reception quality history (task 226): an object with the keys `enabled`, `prefixes`
     /// and `keepDays`; shape and limits in `docs/operations/configuration.md`.
     QualityHistory,
+    /// The station record (task 107): an object with the optional keys `name`, `latitude`,
+    /// `longitude`, `altitudeM`, `altitudeReference`, `timeZone` and `notes`; a station is
+    /// registered when it has both coordinates. Edited by the Antenna Alignment module.
+    Station,
 }
 
 impl FieldKind {
@@ -107,6 +111,7 @@ impl FieldKind {
                 | Self::RetentionPolicies
                 | Self::EnhancementRules
                 | Self::QualityHistory
+                | Self::Station
         )
     }
 }
@@ -849,6 +854,15 @@ const SPECS: &[Spec] = &[
             "config.monitoring.qualityHistory",
         )
     },
+    Spec {
+        // Read when a calculation needs the location: a change applies at once. The object is
+        // edited as a whole, by the Antenna Alignment module.
+        restart_required: false,
+        max_items: Some(7),
+        max_length: Some(crate::schema::MAX_STATION_NOTES_CHARS),
+        items: Some(map(text(16), ENTRY)),
+        ..Spec::new("antenna.station", FieldKind::Station, "config.antenna.station")
+    },
     // The database options (task 154, ADR-024) are read once, when the store opens at startup: a
     // change applies at the next start and never moves data.
     Spec::new(
@@ -1116,6 +1130,7 @@ mod tests {
                     || field.key.starts_with("plugins.")
                     || field.key.starts_with("images.")
                     || field.key.starts_with("monitoring.")
+                    || field.key.starts_with("antenna.")
                     || field.key.starts_with("storage.")
                     || field.key.starts_with("database.")
             );

@@ -491,6 +491,16 @@ pause and resume, bounds, controls, both languages) and the end-to-end `e2e/spec
 simulated receiver at its frequency in the image). The left margin of the plots grew from 52 to 62 px to fit the
 clock times of the time scale.
 
+## Antenna Alignment module (task 107)
+
+`src/modules/antenna-alignment/`: `AntennaAlignmentPage` (tabs *Station*, *Antenna*, *Pointing*, *Signal*, *Assistant*; every tab but the first shows the `Not Implemented` state and simulates nothing until its
+task), `StationPage` (the registration form: it loads `GET /api/v1/config`, and saves the whole `antenna` section with `PUT /api/v1/config/sections/antenna` and the revision it loaded; a conflict asks to reload, a
+problem of the server is shown at its field with the translated code; removing the station asks for a confirmation), `stationModel.ts` (the form to the `antenna.station` object with the limits of the server, an
+empty form saves `{}`, one coordinate without the other is refused) and `dms.ts` (degrees, minutes and seconds: `formatDms` and `parseCoordinate`, which refuses text that is not a coordinate of the axis and never
+guesses). **Browser geolocation** is an explicit action (*Use this device's location*): nothing asks the browser for a position until the button is pressed, the values only fill the form, and a refusal or a
+browser without the service is said in words. The page takes its location service as a property so tests use a fake one. Tests: `dms.test.ts`, `stationPage.test.tsx` (model, save, wrong values, removal,
+conflict, geolocation, Brazilian Portuguese, `axe` in both themes).
+
 ## Pipeline Manager module
 
 Task 074. `PipelineManagerPage` (`src/modules/pipeline-manager/`) takes `services` (`{ api, socket }`, the

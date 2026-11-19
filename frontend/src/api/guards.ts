@@ -322,6 +322,7 @@ const CONFIG_KIND_TYPES = [
   'retentionPolicies',
   'enhancementRules',
   'qualityHistory',
+  'station',
 ];
 
 function isNumberOrNull(value: unknown): value is number | null {

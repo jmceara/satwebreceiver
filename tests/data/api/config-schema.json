@@ -1411,6 +1411,41 @@
     },
     {
       "affectsReception": false,
+      "default": {},
+      "descriptionKey": "config.antenna.station",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": null,
+          "kind": "text",
+          "maxLength": 16,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "antenna.station",
+      "kind": {
+        "type": "station"
+      },
+      "maxItems": 7,
+      "maxLength": 500,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
       "default": "sqlite",
       "descriptionKey": "config.database.backend",
       "environment": null,

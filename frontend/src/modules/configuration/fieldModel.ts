@@ -144,6 +144,8 @@ export function editorOf(field: ConfigField): Editor {
   // The quality history object (task 226) has no editor yet: the form keeps it as it is, and the
   // configuration file is where it is changed (docs/operations/configuration.md).
   if (field.kind.type === 'qualityHistory') return 'retention';
+  // The station (task 107) is edited by the Station page of the Antenna Alignment module.
+  if (field.kind.type === 'station') return 'retention';
   if (!MAP_KINDS.includes(field.kind.type)) return 'scalar';
   const items = field.items ?? null;
   return items === null || items.key === null || items.value.kind === 'entry' ? 'unavailable' : 'map';
