@@ -134,6 +134,7 @@ const EXPORT_CAPABILITIES: AnimationCapabilities = {
 interface Harness {
   readonly services: AnimationServices;
   readonly createAnimationExport: ReturnType<typeof vi.fn>;
+  readonly createAnimationComposition: ReturnType<typeof vi.fn>;
   readonly getProductSeries: ReturnType<typeof vi.fn>;
   readonly getLatestProducts: ReturnType<typeof vi.fn>;
   readonly fetcher: Mock<(url: string) => Promise<Response>>;
@@ -156,6 +157,7 @@ function harness(series: ProductSeries | Error = fiveFrames(), items: readonly L
       queuedAt: '2026-11-16T13:00:31Z',
     }),
   );
+  const createAnimationComposition = vi.fn(() => createAnimationExport());
   let closed = 0;
   const fetcher = vi.fn((url: string) =>
     Promise.resolve({ url, status: 200, ok: true, blob: () => Promise.resolve(new Blob(['x'])) } as unknown as Response),
@@ -178,6 +180,7 @@ function harness(series: ProductSeries | Error = fiveFrames(), items: readonly L
         getCatalog: vi.fn(() => Promise.resolve(CATALOG)),
         getAnimationCapabilities: vi.fn(() => Promise.resolve(EXPORT_CAPABILITIES)),
         createAnimationExport,
+        createAnimationComposition,
         getAnimationExport: vi.fn(() => Promise.reject(new Error('not read in these tests'))),
         cancelAnimationExport: vi.fn(() => Promise.reject(new Error('not cancelled in these tests'))),
       },
@@ -186,6 +189,7 @@ function harness(series: ProductSeries | Error = fiveFrames(), items: readonly L
       retryDelayMs: 10_000,
     },
     createAnimationExport,
+    createAnimationComposition,
     getProductSeries,
     getLatestProducts,
     fetcher,
@@ -700,6 +704,65 @@ describe('the export of the animation', () => {
     expect(position()).toBe(before);
     fireEvent.keyDown(document.body, { key: 'ArrowRight' });
     expect(position()).toBe(before + 1);
+  });
+});
+
+describe('the comparison of the animation', () => {
+  it('opens from the controls with the line shown as the first line, and the frames, range and speed of the page', async () => {
+    const h = harness();
+    await open(h, `${ADDRESS}&fps=9`);
+    pause();
+    const reads = h.getProductSeries.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Compare with other product lines' }));
+    await settle();
+    const dialog = screen.getByRole('dialog', { name: 'Compare products' });
+    expect(within(dialog).getByText('First line: Imagery · Channel 13 · Full Disk')).toBeInTheDocument();
+    expect(within(dialog).getByText(/5 frames of this line are in the range\./)).toBeInTheDocument();
+    // The lines are the ones the page read for its selectors: the first other line is ticked, with its frames read.
+    expect(h.getLatestProducts).toHaveBeenCalledTimes(1);
+    const second = within(dialog).getByRole('checkbox', { name: 'Imagery · Channel 2 · Full Disk' });
+    expect(second).toBeChecked();
+    expect(h.getProductSeries.mock.calls.length).toBe(reads + 1);
+    expect(h.getProductSeries.mock.calls.at(-1)?.[0]).toMatchObject({ productType: 'image-abi', channel: '2', region: 'Full Disk' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Make the animation' }));
+    await settle();
+    expect(h.createAnimationComposition).toHaveBeenCalledWith({
+      kind: 'panels',
+      range: { from: '2026-11-16T00:00:00Z', to: '2026-11-16T13:00:31Z' },
+      lines: [
+        { satellite: 'sat-1', productType: 'image-abi', channel: '13', region: 'Full Disk' },
+        { satellite: 'sat-1', productType: 'image-abi', channel: '2', region: 'Full Disk' },
+      ],
+      layout: 'side',
+      fps: 9,
+      maxSide: 768,
+      format: 'gif',
+      dwellLastMs: 1000,
+    });
+  });
+
+  it('says the comparison does not skip incomplete frames when the player does', async () => {
+    const h = harness(fiveFrames(['complete', 'incomplete', 'complete', 'complete', 'complete']));
+    await open(h);
+    pause();
+    fireEvent.click(screen.getByRole('switch', { name: 'Skip incomplete frames' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Compare with other product lines' }));
+    await settle();
+    expect(screen.getByText(/The player skips incomplete frames; the comparison uses every frame of the range/)).toBeInTheDocument();
+    expect(screen.getByText(/5 frames of this line are in the range\./)).toBeInTheDocument();
+  });
+
+  it('leaves the keys of the player alone while the dialog is open', async () => {
+    const h = harness();
+    await open(h);
+    pause();
+    const before = position();
+    fireEvent.click(screen.getByRole('button', { name: 'Compare with other product lines' }));
+    await settle();
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Close' })[0] as HTMLElement);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(position()).toBe(before);
   });
 });
 

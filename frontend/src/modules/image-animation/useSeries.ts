@@ -17,7 +17,11 @@ export interface AnimationServices {
   readonly api: Pick<ApiClient, 'getLatestProducts' | 'getProductSeries' | 'getSatellites'> &
     Pick<
       ApiClient,
-      'getAnimationCapabilities' | 'createAnimationExport' | 'getAnimationExport' | 'cancelAnimationExport'
+      | 'getAnimationCapabilities'
+      | 'createAnimationExport'
+      | 'createAnimationComposition'
+      | 'getAnimationExport'
+      | 'cancelAnimationExport'
     > &
     Partial<Pick<ApiClient, 'getCatalog'>>;
   /** The live channel of the export progress (task 222); without it the job is read every two seconds. */

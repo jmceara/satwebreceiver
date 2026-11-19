@@ -516,7 +516,7 @@ Module `modules/image-enhancement`, route `/image-enhancement`, menu *Images* (i
 
 ## Image Comparison components (task 172)
 
-- **`ImageComparator`** (`components/ImageComparator.tsx`, classes `comparator*`, `comparison-*`): two images by product identifier, in three modes
+- **`ImageComparator`** (`components/ImageComparator.tsx`, classes `comparator*`, `comparison-*`): two images by product identifier, in three modes Task 250 adds a fourth mode, **fade**: B over A with a display opacity set by a native range slider (0 to 100, 50 by default, written to the address as `opacity=NN` only when not 50), gated like swipe and alternate, with no pixel operation; and the *Compare in an animation or a contact sheet* action (`CompareInAnimation`) that opens the `CompareDialog` of the Image Animation module.
   (`mode`: `side`, `swipe`, `alternate`). Props: `images` (a list; `ComparedImage`: `id`, the letter `label`, the text alternative `alt`, the
   pixel size, and `gaps` for the areas not received), `views` (one `ViewController` per image), `linked`, `split` and `onSplit` (swipe),
   `showing` and `onShowing` (alternate). Side by side draws one `ImageViewer` per image (any number of images); **swipe** and **alternate** draw

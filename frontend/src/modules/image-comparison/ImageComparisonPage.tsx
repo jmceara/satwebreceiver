@@ -4,8 +4,9 @@ import { ArrowLeft, ArrowLeftRight, ImageOff } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
-import { api } from '../../api';
+import { api, socket } from '../../api';
 import type { ApiClient } from '../../api/client';
+import type { SocketClient } from '../../api/socket';
 import { isApiClientError } from '../../api/errors';
 import type { ProductCoverage, ProductDetail, ProductStatus } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
@@ -26,18 +27,26 @@ import { VIEWER_PATH } from '../image-gallery/ImageGalleryPage';
 import { galleryParams } from '../image-gallery/galleryView';
 import { GALLERY_PATH } from '../image-viewer/ImageViewerPage';
 import { COMPARE_MODES, comparisonSearch, IDENTIFIER, parseComparison, sameDimensions, type CompareMode } from './comparison';
+import { CompareInAnimation, type CompareInAnimationApi, compareServicesOf } from './CompareInAnimation';
 import { ImagePicker, type PickerApi, type PickerBase } from './ImagePicker';
+import { useOpacity } from './useOpacity';
 
 /** What the comparison needs from the application. */
 export interface ComparisonServices {
-  readonly api: Pick<ApiClient, 'getProduct'> & Partial<Pick<ApiClient, 'getProducts' | 'getProductCoverage'>>;
+  readonly api: Pick<ApiClient, 'getProduct'> &
+    Partial<Pick<ApiClient, 'getProducts' | 'getProductCoverage'>> &
+    CompareInAnimationApi;
+  /** The live channel of the progress of a comparison job (task 250); without it the job is read every two seconds. */
+  readonly socket?: Pick<SocketClient, 'subscribe'> | undefined;
+  /** Replaces the two seconds between two readings of a job (tests). */
+  readonly pollMs?: number | undefined;
   /** Replaces `fetch` for the images (tests). */
   readonly fetcher?: typeof fetch | undefined;
   /** Replaces the wait before a rendition that is not ready is asked for again (tests). */
   readonly retryDelayMs?: number | undefined;
 }
 
-const APPLICATION_SERVICES: ComparisonServices = { api };
+const APPLICATION_SERVICES: ComparisonServices = { api, socket };
 
 const STATUS_TONE: Readonly<Record<ProductStatus, Tone | undefined>> = {
   complete: 'success',
@@ -195,6 +204,10 @@ export function ImageComparisonPage({ services = APPLICATION_SERVICES }: { reado
   const viewA = useViewTransform();
   const viewB = useViewTransform();
   const [split, setSplit] = useState(50);
+  const compareServices = useMemo(
+    () => compareServicesOf(services.api, services.socket, services.pollMs),
+    [services.api, services.socket, services.pollMs],
+  );
   const [showing, setShowing] = useState(0);
   const [choosing, setChoosing] = useState<'a' | 'b' | null>(null);
   const reasonId = useId();
@@ -223,9 +236,12 @@ export function ImageComparisonPage({ services = APPLICATION_SERVICES }: { reado
   const linked = same && state.sync;
   const views = linked ? [viewA, viewA] : [viewA, viewB];
 
-  const update = (next: Partial<typeof state>) => {
-    setParams(new URLSearchParams(comparisonSearch(params, { ...state, ...next })));
+  const update = (next: Partial<typeof state>, replace = false) => {
+    setParams(new URLSearchParams(comparisonSearch(params, { ...state, ...next })), replace ? { replace: true } : undefined);
   };
+  const [opacity, setOpacity] = useOpacity(state.opacity, (percent) => {
+    update({ opacity: percent }, true);
+  });
   const back = galleryParams(params).toString();
   const galleryTo = back === '' ? GALLERY_PATH : `${GALLERY_PATH}?${back}`;
 
@@ -256,6 +272,7 @@ export function ImageComparisonPage({ services = APPLICATION_SERVICES }: { reado
     side: t('comparison.mode.side'),
     swipe: t('comparison.mode.swipe'),
     alternate: t('comparison.mode.alternate'),
+    fade: t('comparison.mode.fade'),
   };
 
   return (
@@ -338,6 +355,9 @@ export function ImageComparisonPage({ services = APPLICATION_SERVICES }: { reado
                   {t('comparison.change', { label: 'B' })}
                 </Button>
               )}
+              {compareServices !== null && (
+                <CompareInAnimation services={compareServices} a={productA} b={productB} />
+              )}
               {mode === 'side' && (
                 <Switch
                   label={t('comparison.link')}
@@ -360,6 +380,7 @@ export function ImageComparisonPage({ services = APPLICATION_SERVICES }: { reado
                 </p>
               )}
               <p>{t('comparison.alignmentNote')}</p>
+              {mode === 'fade' && <p>{t('comparison.fadeNote')}</p>}
             </div>
           </CardBody>
         </Card>
@@ -377,6 +398,8 @@ export function ImageComparisonPage({ services = APPLICATION_SERVICES }: { reado
               onSplit={setSplit}
               showing={showing}
               onShowing={setShowing}
+              opacity={opacity}
+              onOpacity={setOpacity}
               fetcher={services.fetcher}
               retryDelayMs={services.retryDelayMs}
             />

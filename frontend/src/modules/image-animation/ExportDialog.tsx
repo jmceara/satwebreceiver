@@ -2,15 +2,11 @@
 
 import { Download } from 'lucide-react';
 import { type SubmitEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Link } from 'react-router';
 
-import { isApiClientError } from '../../api/errors';
 import { presentApiError } from '../../api/present';
-import { downloadUrl } from '../../api/products';
 import type {
   AnimationCapabilities,
   AnimationExportFormat,
-  AnimationExportJob,
   AnimationExportSeries,
   SeriesFrame,
 } from '../../api/types';
@@ -23,14 +19,13 @@ import { Icon } from '../../components/Icon';
 import { Input } from '../../components/Input';
 import { Field } from '../../components/Field';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
-import { Meter } from '../../components/Meter';
 import { Modal } from '../../components/Modal';
 import { Select } from '../../components/Select';
-import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
-import { viewerLinkTo } from '../image-viewer/DerivedNotice';
 import { buildExportRequest, clampTo, type ExportSettings, parseSeconds, parseWhole } from './exportRequest';
-import { type AnimationExportServices, isActive, useAnimationExport } from './useAnimationExport';
+import { mp4Help } from './mp4Help';
+import { JobActions, JobPanel, serverFieldsOf, StartFailed } from './JobPanel';
+import { type AnimationExportServices, useAnimationExport } from './useAnimationExport';
 
 /** The fewest frames an animation has. */
 const MIN_FRAMES = 2;
@@ -84,21 +79,8 @@ export function ExportDialog({ open, onClose, services, series, frames, fps, dwe
   let content;
   let footer;
   if (open && job !== null) {
-    content = <JobPanel job={job} cancelling={cancelling} />;
-    footer = (
-      <>
-        <Button onClick={onClose}>{t('imageAnimation.export.close')}</Button>
-        {isActive(job) ? (
-          <Button variant="danger" disabled={cancelling} onClick={run.cancel}>
-            {cancelling ? t('imageAnimation.export.cancelling') : t('imageAnimation.export.cancel')}
-          </Button>
-        ) : (
-          <Button variant="primary" onClick={run.reset}>
-            {t('imageAnimation.export.again')}
-          </Button>
-        )}
-      </>
-    );
+    content = <JobPanel job={job} cancelling={cancelling} scope="export" />;
+    footer = <JobActions job={job} cancelling={cancelling} onClose={onClose} onCancel={run.cancel} onReset={run.reset} />;
   } else if (caps === null || limits === undefined) {
     content =
       capabilities.status === 'error' ? (
@@ -112,14 +94,9 @@ export function ExportDialog({ open, onClose, services, series, frames, fps, dwe
     const tooFew = count < MIN_FRAMES;
     const tooMany = count > limits.maxFrames;
     const formatAvailable = caps.gif || caps.mp4.state === 'available';
-    const presented = startError === null ? null : presentApiError(startError, i18n);
     // The server names the setting at fault and says what is wrong with it, in its own words: the form
     // shows that next to the field, and the notice lists what the form has no field for.
-    const serverFields: Record<string, string> = {};
-    if (isApiClientError(startError)) {
-      for (const problem of startError.fields) serverFields[problem.field] ??= problem.message;
-    }
-    const otherFields = Object.entries(serverFields).filter(([field]) => !FORM_FIELDS.some((known) => known === field));
+    const serverFields = serverFieldsOf(startError);
     content = (
       <>
         <p>{t('imageAnimation.export.intro')}</p>
@@ -141,19 +118,11 @@ export function ExportDialog({ open, onClose, services, series, frames, fps, dwe
             <p>{t('imageAnimation.export.noFormat')}</p>
           </Alert>
         )}
-        {presented !== null && (
-          <Alert tone="error" title={t('imageAnimation.export.startFailed')}>
-            <p>{presented.message}</p>
-            {otherFields.length > 0 && (
-              <ul className="export-problems">
-                {otherFields.map(([field, text]) => (
-                  <li key={field}>{`${field}: ${text}`}</li>
-                ))}
-              </ul>
-            )}
-            {presented.requestId !== null && <p>{t('errorBlock.requestId', { id: presented.requestId })}</p>}
-          </Alert>
-        )}
+        <StartFailed
+          error={startError}
+          shown={(field) => FORM_FIELDS.some((known) => known === field)}
+          title={t('imageAnimation.export.startFailed')}
+        />
         {problem !== null && (
           <Alert tone="attention">
             <p>{presentApiError(problem, i18n).message}</p>
@@ -232,14 +201,7 @@ function ExportForm({ id, caps, fps, dwellMs, busy, fieldErrors, onSubmit }: Exp
     onSubmit({ format, maxSide, fps: speedValue, dwellLastMs });
   };
 
-  let formatHelp: string;
-  if (!mp4Available) {
-    formatHelp = `${t('imageAnimation.export.mp4Unsupported')} ${mp4.reason ?? t('imageAnimation.export.mp4NoReason')}`;
-  } else if (mp4.encoder !== null) {
-    formatHelp = t('imageAnimation.export.mp4Encoder', { encoder: mp4.encoder });
-  } else {
-    formatHelp = t('imageAnimation.export.mp4Available');
-  }
+  const formatHelp = mp4Help(t, mp4);
 
   return (
     <form id={id} className="export-form" onSubmit={submit} noValidate>
@@ -356,88 +318,5 @@ function ExportForm({ id, caps, fps, dwellMs, busy, fieldErrors, onSubmit }: Exp
         </div>
       </fieldset>
     </form>
-  );
-}
-
-/**
- * What the error of a job that failed says: the translated sentence of its code when there is one and
- * then the server's own words as the detail; when the code is not known, the server's words alone.
- */
-function useJobErrorText(): (error: NonNullable<AnimationExportJob['error']>) => { text: string; detail: string | null } {
-  const { t, has } = useI18n();
-  return (error) => {
-    const key = `errors.${error.code}`;
-    if (!has(key)) return { text: error.message, detail: null };
-    return { text: t(key as TranslationKey), detail: error.message === '' ? null : error.message };
-  };
-}
-
-/** The job: its progress while it runs, and how it ended. */
-function JobPanel({ job, cancelling }: { readonly job: AnimationExportJob; readonly cancelling: boolean }) {
-  const { t, formatNumber } = useI18n();
-  const errorText = useJobErrorText();
-  const failure = job.error === null ? null : errorText(job.error);
-  const format = t(`imageAnimation.export.formats.${job.format}`);
-  const active = isActive(job);
-  const share = job.framesTotal === 0 ? 0 : (job.framesDone / job.framesTotal) * 100;
-  let state;
-  if (cancelling) state = t('imageAnimation.export.states.cancelling');
-  else state = t(`imageAnimation.export.states.${job.state}`, { format });
-  return (
-    <div className="export-job" data-state={job.state}>
-      {active && (
-        <>
-          <p className="export-state" role="status">
-            {state}
-          </p>
-          <Meter
-            label={t('imageAnimation.export.progress')}
-            value={share}
-            max={100}
-            unit="%"
-            detail={t('imageAnimation.export.framesDone', {
-              done: formatNumber(job.framesDone),
-              total: formatNumber(job.framesTotal),
-            })}
-          />
-        </>
-      )}
-      {job.state === 'done' && (
-        <>
-          <Alert tone="success" title={state}>
-            {job.productId === null ? (
-              <p>{t('imageAnimation.export.noProduct')}</p>
-            ) : (
-              <p>{t('imageAnimation.export.doneText', { format })}</p>
-            )}
-            {job.framesSkipped > 0 && (
-              <p className="export-skipped">{t('imageAnimation.export.skipped', { count: job.framesSkipped })}</p>
-            )}
-          </Alert>
-          {job.productId !== null && (
-            <div className="export-links">
-              <a className="button button-primary" href={downloadUrl(job.productId)} download>
-                <Icon icon={Download} />
-                {t('imageAnimation.export.download', { format })}
-              </a>
-              <Link className="button button-secondary" to={viewerLinkTo(new URLSearchParams(), job.productId)}>
-                {t('imageAnimation.export.openViewer')}
-              </Link>
-            </div>
-          )}
-        </>
-      )}
-      {job.state === 'failed' && (
-        <Alert tone="error" title={state}>
-          <p>{failure === null ? t('errors.unknown') : failure.text}</p>
-          {failure !== null && failure.detail !== null && <p className="export-detail">{t('imageAnimation.export.detail', { message: failure.detail })}</p>}
-        </Alert>
-      )}
-      {job.state === 'cancelled' && (
-        <Alert tone="info" title={state}>
-          <p>{t('imageAnimation.export.cancelledText')}</p>
-        </Alert>
-      )}
-    </div>
   );
 }

@@ -54,6 +54,28 @@ export function exportSeriesOf(
 }
 
 /**
+ * The window `[from, to)` of a range that holds every frame of `frames`: the range itself, widened to
+ * the whole seconds of the frames that lie outside it.
+ */
+export function windowOf(
+  range: { readonly from: string; readonly to: string },
+  frames: readonly SeriesFrame[],
+): { readonly from: string; readonly to: string } {
+  let from = Date.parse(range.from);
+  let to = Date.parse(range.to);
+  for (const frame of frames) {
+    const time = Date.parse(frame.time);
+    if (Number.isNaN(time)) continue;
+    from = Math.min(from, Math.floor(time / 1000) * 1000);
+    to = Math.max(to, Math.floor(time / 1000) * 1000 + 1000);
+  }
+  return {
+    from: Number.isNaN(from) ? range.from : toApiTime(new Date(from)),
+    to: Number.isNaN(to) ? range.to : toApiTime(new Date(to)),
+  };
+}
+
+/**
  * The request of the export of `frames`, the ones shown. A range that moves with the clock (the last
  * hours) may have left its first frame behind by the time the person asks, so the window of the
  * series is widened to hold every frame sent, whole seconds, the end excluded.
@@ -63,20 +85,8 @@ export function buildExportRequest(
   frames: readonly SeriesFrame[],
   settings: ExportSettings,
 ): AnimationExportRequest {
-  let from = Date.parse(series.from);
-  let to = Date.parse(series.to);
-  for (const frame of frames) {
-    const time = Date.parse(frame.time);
-    if (Number.isNaN(time)) continue;
-    from = Math.min(from, Math.floor(time / 1000) * 1000);
-    to = Math.max(to, Math.floor(time / 1000) * 1000 + 1000);
-  }
   return {
-    series: {
-      ...series,
-      ...(!Number.isNaN(from) && { from: toApiTime(new Date(from)) }),
-      ...(!Number.isNaN(to) && { to: toApiTime(new Date(to)) }),
-    },
+    series: { ...series, ...windowOf(series, frames) },
     frameIds: frames.map((frame) => frame.id),
     fps: settings.fps,
     maxSide: settings.maxSide,

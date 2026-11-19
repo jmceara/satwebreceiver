@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ChevronLeft, ChevronRight, Download, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns2, Download, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { useId } from 'react';
 
 import { Icon } from '../../components/Icon';
@@ -31,13 +31,16 @@ interface PlayerControlsProps {
   readonly onSkipIncomplete: (skip: boolean) => void;
   /** Opens the export of the animation shown. */
   readonly onExport: () => void;
+  /** Opens the comparison of the line shown with other lines of the satellite (task 250). */
+  readonly onCompare: () => void;
 }
 
 /**
  * The controls of the playback: play or pause, first, previous, next and last frame, speed (1 to 20
  * frames per second), loop or back-and-forth mode, the dwell on the last frame and whether frames
  * received incompletely are left out. The same actions are on the keyboard (`Space`, the arrow keys,
- * `Home`, `End`, `+` and `-`). Beside them is the button that opens the export of the animation as a file.
+ * `Home`, `End`, `+` and `-`). Beside them are the button that opens the export of the animation as a file
+ * and the one that opens its comparison with other product lines or a contact sheet.
  */
 export function PlayerControls(props: PlayerControlsProps) {
   const { t, formatNumber } = useI18n();
@@ -102,6 +105,9 @@ export function PlayerControls(props: PlayerControlsProps) {
         <div className="animation-buttons" role="group" aria-label={t('imageAnimation.export.group')}>
           <IconButton label={t('imageAnimation.export.open')} aria-haspopup="dialog" onClick={props.onExport}>
             <Icon icon={Download} />
+          </IconButton>
+          <IconButton label={t('imageAnimation.compare.open')} aria-haspopup="dialog" onClick={props.onCompare}>
+            <Icon icon={Columns2} />
           </IconButton>
         </div>
       </div>

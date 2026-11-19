@@ -2000,7 +2000,7 @@
     "animateProduct": "Animate {name} over today",
     "animateThis": "Animate this product over today",
     "export": {
-      "group": "Export",
+      "group": "Export and compare",
       "open": "Export animation",
       "title": "Export animation",
       "close": "Close",
@@ -2021,7 +2021,9 @@
       "format": "Format",
       "formats": {
         "gif": "GIF",
-        "mp4": "MP4"
+        "mp4": "MP4",
+        "png": "PNG",
+        "jpeg": "JPEG"
       },
       "mp4Unsupported": "MP4 is not available on this server.",
       "mp4NoReason": "The server gave no reason.",
@@ -2054,6 +2056,97 @@
       "openViewer": "Open in the Image Viewer",
       "cancelledText": "No file was kept. Start another export when you are ready.",
       "detail": "Detail: {message}"
+    },
+    "compare": {
+      "open": "Compare with other product lines",
+      "title": "Compare products",
+      "intro": "Put the line shown beside other product lines of the same satellite, in one animation or in one still picture. The server builds it and keeps it with the station's images.",
+      "startFailed": "The comparison did not start",
+      "startAnimation": "Make the animation",
+      "startSheet": "Make the contact sheet",
+      "firstLine": "First line: {name}",
+      "range": "From {from} to {to}.",
+      "readingFrames": "Reading the frames…",
+      "firstFrames_one": "{count} frame of this line is in the range.",
+      "firstFrames_other": "{count} frames of this line are in the range.",
+      "incompleteUsed": "The player skips incomplete frames; the comparison uses every frame of the range.",
+      "kind": "What to make",
+      "kinds": {
+        "panels": "Side by side or in a grid",
+        "panelsHelp": "One animation with the lines in panels, scan by scan.",
+        "transition": "Transition",
+        "transitionHelp": "One animation in which the first line changes into the second at every scan.",
+        "contactSheet": "Contact sheet",
+        "contactSheetHelp": "One still picture with several renditions of one scan."
+      },
+      "sheetTooFar": "The two images are more than {seconds} seconds apart, so they are not renditions of one scan.",
+      "noOtherLine": "This satellite has no other product line to compare with.",
+      "layout": "Layout",
+      "layoutHelp": "Holds at most {count} panels, the first line included.",
+      "layouts": {
+        "side": "Side by side ({count} panels)",
+        "grid2x2": "Grid 2 × 2 (up to {count} panels)",
+        "grid3x3": "Grid 3 × 3 (up to {count} panels)"
+      },
+      "lines": "Product lines",
+      "linesHelp": "The first line is the animation shown. Tick up to {count} more of this satellite; they appear in the order of this list.",
+      "firstOfPanels": "The animation shown",
+      "firstOfSheet": "The scan chosen above",
+      "labelOf": "Text on the picture: {name}",
+      "labelTooLong": "The text is longer than 64 bytes.",
+      "second": "Second line",
+      "secondHelp": "The first line changes into this one at every scan.",
+      "style": "Style",
+      "styles": {
+        "crossfade": "Cross-fade",
+        "wipe": "Wipe"
+      },
+      "hold": "Hold each picture (seconds)",
+      "holdHelp": "From {min} to {max} seconds.",
+      "change": "Duration of the change (seconds)",
+      "changeHelp": "From {min} to {max} seconds.",
+      "transitionFrames": "The animation will have {frames} frames; the server makes at most {max}.",
+      "scan": "Scan",
+      "scanSheetHelp": "The scan of the first line the pictures are of, newest first.",
+      "previewScan": "Scan shown in the preview",
+      "pictures": "Pictures on the sheet",
+      "picturesHelp": "The scan of the first line and up to {max} pictures in all. Tick the renditions of the same scan to add; they appear in the order of this list.",
+      "rendition": "Frame of {time}, {seconds} s from the scan.",
+      "noRendition": "No rendition for this scan: no frame within {seconds} seconds.",
+      "linesFailed": "The frames of this line could not be read.",
+      "matched_one": "{matched} of {total} frames matched, {count} gap.",
+      "matched_other": "{matched} of {total} frames matched, {count} gaps.",
+      "matchedRule": "A frame matches a scan when it is within {seconds} seconds of it; a panel with no frame is shown as a gap.",
+      "truncated": "The server returned only the newest frames of this line, so older scans may show as gaps here.",
+      "sheetFormatHelp": "PNG keeps every detail; JPEG makes a smaller file.",
+      "blockers": {
+        "layoutCount": "This layout takes from 1 to {max} lines besides the first and {count} are ticked.",
+        "noMatch": "No scan of the first line has a frame of the second line, so there is nothing to change between.",
+        "tooManyFrames": "The animation would have {count} frames and the server makes at most {max}. Shorten the range, lower the speed or the times.",
+        "sheetCount": "A contact sheet needs at least two pictures. Tick another rendition.",
+        "noScan": "Choose a scan for the sheet.",
+        "label": "A text on a picture is longer than 64 bytes."
+      },
+      "preview": {
+        "title": "Preview",
+        "note": "A preview made from the stored previews of one scan, to check the choice. The server makes the real picture.",
+        "scan": "Scan of {time}.",
+        "noFrame": "No frame within {seconds} seconds of this scan",
+        "change": "Preview of the change",
+        "changeValue": "{percent} percent of the way from {a} to {b}"
+      },
+      "job": {
+        "progress": "Progress",
+        "stepsDone": "{done} of {total} steps",
+        "states": {
+          "queued": "Waiting for its turn",
+          "running": "Making the {format} file",
+          "done": "The {format} file is ready",
+          "failed": "The picture could not be made",
+          "cancelled": "The job was cancelled",
+          "cancelling": "Cancelling the job"
+        }
+      }
     }
   },
   "receptionQuality": {
@@ -2523,13 +2616,19 @@
     "mode": {
       "side": "Side by side",
       "swipe": "Swipe",
-      "alternate": "Alternate"
+      "alternate": "Alternate",
+      "fade": "Fade"
     },
+    "opacity": "Opacity of image {label}",
+    "opacityValue": "{percent} percent: image {b} over image {a}",
+    "fadeHelp": "Image {b} is drawn over image {a} with this opacity. Change it with the arrow keys, Home and End, or by dragging.",
+    "fadeNote": "Fade changes only how opaque image B is on the screen: no pixel of either image is computed or changed.",
+    "compareIn": "Compare in an animation or a contact sheet",
     "swap": "Swap A and B",
     "link": "Link zoom and pan",
     "linkHelp": "Zoom and pan of one image apply to the other.",
     "linkUnavailable": "Linking needs two images of the same pixel size.",
-    "dimensionReason": "Swipe and alternate need two images of the same pixel size. Image A is {a} and image B is {b}, so only side by side is available, with zoom and pan apart.",
+    "dimensionReason": "Swipe, alternate and fade need two images of the same pixel size. Image A is {a} and image B is {b}, so only side by side is available, with zoom and pan apart.",
     "alignmentNote": "The images are aligned by pixel position, not by geographic position: the same pixel of both images is shown at the same place.",
     "compareWith": "Compare with…",
     "select": "Compare",

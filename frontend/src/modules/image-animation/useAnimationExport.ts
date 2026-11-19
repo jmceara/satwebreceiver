@@ -6,18 +6,36 @@ import type { ApiClient } from '../../api/client';
 import { isApiClientError } from '../../api/errors';
 import { isAnimationExportJob } from '../../api/guards';
 import type { SocketClient } from '../../api/socket';
-import { ANIMATION_EXPORT_CHANNEL, type AnimationExportJob, type AnimationExportRequest } from '../../api/types';
+import {
+  ANIMATION_EXPORT_CHANNEL,
+  type AnimationCompositionRequest,
+  type AnimationExportJob,
+  type AnimationExportRequest,
+} from '../../api/types';
 
-/** What the export of an animation needs from the application. */
-export interface AnimationExportServices {
-  readonly api: Pick<
-    ApiClient,
-    'getAnimationCapabilities' | 'createAnimationExport' | 'getAnimationExport' | 'cancelAnimationExport'
-  >;
+/** What following a job of the server (an export or a composition) needs from the application. */
+export interface AnimationJobServices {
+  readonly api: Pick<ApiClient, 'getAnimationExport' | 'cancelAnimationExport'>;
   /** The live channel of the progress; without it the job is only read every `POLL_MS`. */
   readonly socket?: Pick<SocketClient, 'subscribe'> | undefined;
   /** Replaces the two seconds between two readings of a job (tests). */
   readonly pollMs?: number | undefined;
+}
+
+/** What the export of an animation needs from the application. */
+export interface AnimationExportServices extends AnimationJobServices {
+  readonly api: Pick<
+    ApiClient,
+    'getAnimationCapabilities' | 'createAnimationExport' | 'getAnimationExport' | 'cancelAnimationExport'
+  >;
+}
+
+/** What the comparisons and contact sheets need from the application to make a job (task 250). */
+export interface AnimationCompositionServices extends AnimationJobServices {
+  readonly api: Pick<
+    ApiClient,
+    'getAnimationCapabilities' | 'createAnimationComposition' | 'getAnimationExport' | 'cancelAnimationExport'
+  >;
 }
 
 /** How often a queued or running job is read, as a fallback to the channel, which may lose messages. */
@@ -39,7 +57,7 @@ export function mergeJob(previous: AnimationExportJob, next: AnimationExportJob)
   return { ...next, framesDone: Math.max(previous.framesDone, next.framesDone) };
 }
 
-export interface AnimationExportRun {
+export interface AnimationExportRun<Request = AnimationExportRequest> {
   /** The job asked for, until `reset`. */
   readonly job: AnimationExportJob | null;
   /** The request that creates the job is in flight. */
@@ -50,7 +68,7 @@ export interface AnimationExportRun {
   readonly cancelling: boolean;
   /** A problem with following or stopping the job, as thrown by the client. */
   readonly problem: unknown;
-  readonly start: (request: AnimationExportRequest) => void;
+  readonly start: (request: Request) => void;
   readonly cancel: () => void;
   /** Forgets the job (an ended one) so that another export can be made. */
   readonly reset: () => void;
@@ -61,7 +79,25 @@ export interface AnimationExportRun {
  * on the `animation.export` channel and, as a fallback, by reading it every two seconds while it is
  * queued or running, and stops it on request. The job goes on in the server when the screen is left.
  */
-export function useAnimationExport({ api, socket, pollMs = POLL_MS }: AnimationExportServices): AnimationExportRun {
+export function useAnimationExport(services: AnimationExportServices): AnimationExportRun {
+  return useAnimationJob(services, services.api.createAnimationExport);
+}
+
+/** One composition (a comparison animation or a contact sheet, task 250) at a time: a job followed like an export. */
+export function useAnimationComposition(
+  services: AnimationCompositionServices,
+): AnimationExportRun<AnimationCompositionRequest> {
+  return useAnimationJob(services, services.api.createAnimationComposition);
+}
+
+/**
+ * The job of the server that `create` makes: followed on the channel and by reading, stopped on request.
+ * An export and a composition are the same kind of job, read and stopped by the same endpoints.
+ */
+export function useAnimationJob<Request>(
+  { api, socket, pollMs = POLL_MS }: AnimationJobServices,
+  create: (request: Request) => Promise<AnimationExportJob>,
+): AnimationExportRun<Request> {
   const [job, setJob] = useState<AnimationExportJob | null>(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<unknown>(null);
@@ -81,17 +117,17 @@ export function useAnimationExport({ api, socket, pollMs = POLL_MS }: AnimationE
     setJob((previous) => (previous === null || previous.id !== next.id ? previous : mergeJob(previous, next)));
   }, []);
 
-  const { createAnimationExport, getAnimationExport, cancelAnimationExport } = api;
+  const { getAnimationExport, cancelAnimationExport } = api;
   const jobId = job?.id ?? null;
   const active = isActive(job);
 
   const start = useCallback(
-    (request: AnimationExportRequest) => {
+    (request: Request) => {
       const mine = generation.current;
       setStarting(true);
       setStartError(null);
       setProblem(null);
-      createAnimationExport(request).then(
+      create(request).then(
         (created) => {
           if (!mounted.current || generation.current !== mine) return;
           setStarting(false);
@@ -105,7 +141,7 @@ export function useAnimationExport({ api, socket, pollMs = POLL_MS }: AnimationE
         },
       );
     },
-    [createAnimationExport],
+    [create],
   );
 
   const cancel = useCallback(() => {

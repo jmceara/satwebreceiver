@@ -2000,7 +2000,7 @@
     "animateProduct": "Animar {name} ao longo de hoje",
     "animateThis": "Animar este produto ao longo de hoje",
     "export": {
-      "group": "Exportar",
+      "group": "Exportar e comparar",
       "open": "Exportar animação",
       "title": "Exportar animação",
       "close": "Fechar",
@@ -2021,7 +2021,9 @@
       "format": "Formato",
       "formats": {
         "gif": "GIF",
-        "mp4": "MP4"
+        "mp4": "MP4",
+        "png": "PNG",
+        "jpeg": "JPEG"
       },
       "mp4Unsupported": "O MP4 não está disponível neste servidor.",
       "mp4NoReason": "O servidor não informou o motivo.",
@@ -2054,6 +2056,97 @@
       "openViewer": "Abrir no Visualizador de Imagens",
       "cancelledText": "Nenhum arquivo foi mantido. Inicie outra exportação quando quiser.",
       "detail": "Detalhe: {message}"
+    },
+    "compare": {
+      "open": "Comparar com outras linhas de produto",
+      "title": "Comparar produtos",
+      "intro": "Coloque a linha exibida ao lado de outras linhas de produto do mesmo satélite, em uma animação ou em uma imagem estática. O servidor a monta e a guarda junto das imagens da estação.",
+      "startFailed": "A comparação não começou",
+      "startAnimation": "Gerar a animação",
+      "startSheet": "Gerar a folha de contato",
+      "firstLine": "Primeira linha: {name}",
+      "range": "De {from} até {to}.",
+      "readingFrames": "Lendo os quadros…",
+      "firstFrames_one": "{count} quadro desta linha está no período.",
+      "firstFrames_other": "{count} quadros desta linha estão no período.",
+      "incompleteUsed": "O player pula os quadros incompletos; a comparação usa todos os quadros do período.",
+      "kind": "O que gerar",
+      "kinds": {
+        "panels": "Lado a lado ou em grade",
+        "panelsHelp": "Uma animação com as linhas em painéis, varredura a varredura.",
+        "transition": "Transição",
+        "transitionHelp": "Uma animação em que a primeira linha se transforma na segunda a cada varredura.",
+        "contactSheet": "Folha de contato",
+        "contactSheetHelp": "Uma imagem estática com várias versões de uma varredura."
+      },
+      "sheetTooFar": "As duas imagens estão a mais de {seconds} segundos uma da outra, então não são versões de uma mesma varredura.",
+      "noOtherLine": "Este satélite não tem outra linha de produto para comparar.",
+      "layout": "Disposição",
+      "layoutHelp": "Comporta no máximo {count} painéis, contando a primeira linha.",
+      "layouts": {
+        "side": "Lado a lado ({count} painéis)",
+        "grid2x2": "Grade 2 × 2 (até {count} painéis)",
+        "grid3x3": "Grade 3 × 3 (até {count} painéis)"
+      },
+      "lines": "Linhas de produto",
+      "linesHelp": "A primeira linha é a animação exibida. Marque até {count} outras deste satélite; elas aparecem na ordem desta lista.",
+      "firstOfPanels": "A animação exibida",
+      "firstOfSheet": "A varredura escolhida acima",
+      "labelOf": "Texto sobre a imagem: {name}",
+      "labelTooLong": "O texto tem mais de 64 bytes.",
+      "second": "Segunda linha",
+      "secondHelp": "A primeira linha se transforma nesta a cada varredura.",
+      "style": "Estilo",
+      "styles": {
+        "crossfade": "Fusão",
+        "wipe": "Cortina"
+      },
+      "hold": "Manter cada imagem (segundos)",
+      "holdHelp": "De {min} a {max} segundos.",
+      "change": "Duração da transição (segundos)",
+      "changeHelp": "De {min} a {max} segundos.",
+      "transitionFrames": "A animação terá {frames} quadros; o servidor gera no máximo {max}.",
+      "scan": "Varredura",
+      "scanSheetHelp": "A varredura da primeira linha de que são as imagens, da mais recente para a mais antiga.",
+      "previewScan": "Varredura exibida na prévia",
+      "pictures": "Imagens da folha",
+      "picturesHelp": "A varredura da primeira linha e até {max} imagens no total. Marque as versões da mesma varredura para incluir; elas aparecem na ordem desta lista.",
+      "rendition": "Quadro de {time}, a {seconds} s da varredura.",
+      "noRendition": "Sem versão para esta varredura: nenhum quadro em até {seconds} segundos.",
+      "linesFailed": "Não foi possível ler os quadros desta linha.",
+      "matched_one": "{matched} de {total} quadros combinados, {count} lacuna.",
+      "matched_other": "{matched} de {total} quadros combinados, {count} lacunas.",
+      "matchedRule": "Um quadro combina com uma varredura quando está a até {seconds} segundos dela; um painel sem quadro aparece como lacuna.",
+      "truncated": "O servidor devolveu só os quadros mais recentes desta linha, então varreduras mais antigas podem aparecer aqui como lacunas.",
+      "sheetFormatHelp": "O PNG mantém todos os detalhes; o JPEG gera um arquivo menor.",
+      "blockers": {
+        "layoutCount": "Esta disposição aceita de 1 a {max} linhas além da primeira e {count} estão marcadas.",
+        "noMatch": "Nenhuma varredura da primeira linha tem um quadro da segunda linha, então não há entre o que fazer a transição.",
+        "tooManyFrames": "A animação teria {count} quadros e o servidor gera no máximo {max}. Reduza o período, a velocidade ou os tempos.",
+        "sheetCount": "Uma folha de contato precisa de pelo menos duas imagens. Marque outra versão.",
+        "noScan": "Escolha uma varredura para a folha.",
+        "label": "Um texto sobre uma imagem tem mais de 64 bytes."
+      },
+      "preview": {
+        "title": "Prévia",
+        "note": "Uma prévia feita com as prévias guardadas de uma varredura, para conferir a escolha. O servidor gera a imagem de verdade.",
+        "scan": "Varredura de {time}.",
+        "noFrame": "Nenhum quadro em até {seconds} segundos desta varredura",
+        "change": "Prévia da transição",
+        "changeValue": "{percent} por cento do caminho de {a} até {b}"
+      },
+      "job": {
+        "progress": "Andamento",
+        "stepsDone": "{done} de {total} etapas",
+        "states": {
+          "queued": "Aguardando a vez",
+          "running": "Gerando o arquivo {format}",
+          "done": "O arquivo {format} está pronto",
+          "failed": "Não foi possível gerar a imagem",
+          "cancelled": "A tarefa foi cancelada",
+          "cancelling": "Cancelando a tarefa"
+        }
+      }
     }
   },
   "receptionQuality": {
@@ -2523,13 +2616,19 @@
     "mode": {
       "side": "Lado a lado",
       "swipe": "Deslizar",
-      "alternate": "Alternar"
+      "alternate": "Alternar",
+      "fade": "Esmaecer"
     },
+    "opacity": "Opacidade da imagem {label}",
+    "opacityValue": "{percent} por cento: imagem {b} sobre a imagem {a}",
+    "fadeHelp": "A imagem {b} é desenhada sobre a imagem {a} com esta opacidade. Mude-a com as setas, Home e End, ou arrastando.",
+    "fadeNote": "O esmaecimento só muda o quanto a imagem B fica opaca na tela: nenhum pixel de nenhuma das imagens é calculado ou alterado.",
+    "compareIn": "Comparar em uma animação ou em uma folha de contato",
     "swap": "Trocar A e B",
     "link": "Vincular zoom e deslocamento",
     "linkHelp": "O zoom e o deslocamento de uma imagem valem para a outra.",
     "linkUnavailable": "Vincular exige duas imagens com o mesmo tamanho em pixels.",
-    "dimensionReason": "Deslizar e alternar exigem duas imagens com o mesmo tamanho em pixels. A imagem A tem {a} e a imagem B tem {b}, então só o modo lado a lado está disponível, com zoom e deslocamento separados.",
+    "dimensionReason": "Deslizar, alternar e esmaecer exigem duas imagens com o mesmo tamanho em pixels. A imagem A tem {a} e a imagem B tem {b}, então só o modo lado a lado está disponível, com zoom e deslocamento separados.",
     "alignmentNote": "As imagens são alinhadas pela posição do pixel, não pela posição geográfica: o mesmo pixel de ambas aparece no mesmo lugar.",
     "compareWith": "Comparar com…",
     "select": "Comparar",

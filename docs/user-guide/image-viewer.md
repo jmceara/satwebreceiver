@@ -238,21 +238,27 @@ Press `Escape` to close the panel; the focus returns to the button.
 viewing; turn off *Same satellite, channel and region* to see them all. Choose one to open the comparison, where the viewed image is **A** and the
 chosen one is **B**. You can also mark two images in the gallery ([Comparing images](image-gallery.md#comparing-images)).
 
-The comparison has three modes, chosen with the buttons above the images:
+The comparison has four modes, chosen with the buttons above the images:
 
 - **Side by side**: each image in its own view. With *Link zoom and pan* on (the default when both images have the same size), zooming or moving
   one does the same to the other; turn it off to move them apart.
 - **Swipe**: one image over the other. Image A is on the left of a divider and image B on the right; move the divider with the *Divider position*
   slider (arrow keys, `Home` and `End`, or drag it). The value is written next to it.
 - **Alternate**: one image at a time. The button shows the other one; the line next to it says which image is on display.
+- **Fade** (task 250): image B drawn over image A with an **opacity** you set with the *Opacity of image B* slider (0 to 100 %, 50 % by default; arrow keys, `Home` and `End`, or drag it; the value is written next to it). Zoom and pan stay linked. The fade only changes how the picture is *displayed*: no pixel of either image is mixed or changed, and the opacity (when not 50 %) is part of the address.
 
 Each image is named **A** or **B** with its satellite, channel, date and time (UTC), status and size, always in text. *Swap A and B* exchanges them.
 *Open A in the viewer* and *Open B in the viewer* go back to a single image; *Back to the gallery* returns to the page and filters you came from.
 
-Swipe and alternate need two images with the same size in pixels. When the sizes differ (or one is not stored), only side by side is offered, with
+Swipe, alternate and fade need two images with the same size in pixels. When the sizes differ (or one is not stored), only side by side is offered, with
 zoom and pan apart, and the screen says why. The images are aligned **by pixel position, not by geographic position**: the same pixel of both is
 shown at the same place, whatever area of the Earth each covers. An incomplete image keeps its marked areas that were not received. Comparing never
 creates or changes an image, and the address of the comparison can be copied or reloaded.
+
+**Compare in an animation or a contact sheet.** When A and B are images of the same satellite, this action opens the comparison dialog of the
+[Image Animation](image-animation.md#comparisons-and-contact-sheets) module with A's product line first and B's as the second, over the UTC day of A:
+a side-by-side animation, a transition from one to the other, or a contact sheet of A and B themselves (offered only when their times are within
+60 seconds of each other, that is, when they are renditions of one scan).
 
 ## Map layers (task 246)
 

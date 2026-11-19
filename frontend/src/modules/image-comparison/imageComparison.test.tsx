@@ -144,12 +144,29 @@ describe('the address of a comparison', () => {
     expect(params.get('page')).toBe('3');
     expect(params.getAll('channel')).toEqual(['C13']);
     expect(params.has('product')).toBe(false);
-    expect(parseComparison(params)).toEqual({ a: A, b: B, mode: 'swipe', sync: false });
+    expect(parseComparison(params)).toEqual({ a: A, b: B, mode: 'swipe', sync: false, opacity: 50 });
+    // The opacity of the fade is not written while it is the default.
+    expect(params.has('opacity')).toBe(false);
   });
 
   it('defaults to side by side with linked views and ignores an unknown mode', () => {
-    expect(parseComparison(new URLSearchParams(`a=${A}&b=${B}&mode=blend`))).toEqual({ a: A, b: B, mode: 'side', sync: true });
+    expect(parseComparison(new URLSearchParams(`a=${A}&b=${B}&mode=blend`))).toEqual({ a: A, b: B, mode: 'side', sync: true, opacity: 50 });
     expect(comparisonLink(new URLSearchParams(), A, B).search).toBe(`?a=${A}&b=${B}`);
+  });
+
+  it('keeps the fade and its opacity in the address, and only a percent of 0 to 100', () => {
+    const search = comparisonSearch(new URLSearchParams(), { a: A, b: B, mode: 'fade', sync: true, opacity: 30 });
+    const params = new URLSearchParams(search);
+    expect(params.get('mode')).toBe('fade');
+    expect(params.get('opacity')).toBe('30');
+    expect(parseComparison(params)).toEqual({ a: A, b: B, mode: 'fade', sync: true, opacity: 30 });
+    // 0 and 100 are values; the default is not written; text that is not a percent is the default.
+    expect(parseComparison(new URLSearchParams('opacity=0')).opacity).toBe(0);
+    expect(parseComparison(new URLSearchParams('opacity=100')).opacity).toBe(100);
+    expect(comparisonSearch(new URLSearchParams(), { a: A, b: B, mode: 'fade', sync: true, opacity: 50 })).not.toContain('opacity');
+    for (const bad of ['101', '-5', '3.5', 'half', '', '1e2']) {
+      expect(parseComparison(new URLSearchParams({ opacity: bad })).opacity, bad).toBe(50);
+    }
   });
 
   it('offers the overlay modes only for known, equal dimensions', () => {
@@ -201,6 +218,85 @@ describe('the Image Comparison screen', () => {
     expect(screen.getByText('Showing image B')).toBeTruthy();
     expect(document.querySelector('.comparator')?.getAttribute('data-showing')).toBe('b');
     expect(screen.getByRole('button', { name: 'Show image A' })).toBeTruthy();
+  });
+
+  it('draws the fade mode with B over A at the opacity of a labelled slider, 50 % at first', async () => {
+    const h = harness([product(A), product(B)]);
+    await open(h, `/image-comparison?a=${A}&b=${B}&mode=fade`);
+    expect((screen.getByRole<HTMLInputElement>('radio', { name: 'Fade' })).checked).toBe(true);
+    const slider = screen.getByRole<HTMLInputElement>('slider', { name: 'Opacity of image B' });
+    expect(slider.value).toBe('50');
+    expect(slider.min).toBe('0');
+    expect(slider.max).toBe('100');
+    expect(slider.step).toBe('1');
+    expect(slider.getAttribute('aria-valuetext')).toBe('50 percent: image B over image A');
+    expect(screen.getByText('50 %')).toBeTruthy();
+    // Both pictures are in the one zoom layer; the layer of B carries the opacity, as a display property only.
+    expect(document.querySelector('.comparator')?.className).toContain('comparator-fade');
+    expect(document.querySelectorAll('.viewer-layer-zoom img')).toHaveLength(2);
+    const upper = document.querySelector<HTMLElement>('.comparison-fade-b');
+    expect(upper?.style.opacity).toBe('0.5');
+    fireEvent.change(slider, { target: { value: '80' } });
+    expect(document.querySelector<HTMLElement>('.comparison-fade-b')?.style.opacity).toBe('0.8');
+    expect(screen.getByText('80 %')).toBeTruthy();
+    expect(slider.getAttribute('aria-valuetext')).toBe('80 percent: image B over image A');
+    fireEvent.change(slider, { target: { value: '0' } });
+    expect(document.querySelector<HTMLElement>('.comparison-fade-b')?.style.opacity).toBe('0');
+    // Only the display changes: no image is asked for but the two images, as before.
+    for (const [input, init] of h.fetcher.mock.calls) {
+      expect(urlOf(input)).toContain('/image');
+      expect((init?.method ?? 'GET').toUpperCase()).toBe('GET');
+    }
+    expect(screen.getByText(/Fade changes only how opaque image B is on the screen/)).toBeTruthy();
+  });
+
+  it('is a native range input, so the arrow keys, Home and End move it and it takes the tab key', async () => {
+    const h = harness([product(A), product(B)]);
+    await open(h, `/image-comparison?a=${A}&b=${B}&mode=fade`);
+    const slider = screen.getByRole<HTMLInputElement>('slider', { name: 'Opacity of image B' });
+    expect(slider.tagName).toBe('INPUT');
+    expect(slider.type).toBe('range');
+    expect(slider.tabIndex).toBe(0);
+    expect(slider.disabled).toBe(false);
+    slider.focus();
+    expect(document.activeElement).toBe(slider);
+  });
+
+  it('keeps the opacity in the address, without a history entry for each step, and restores it', async () => {
+    const h = harness([product(A), product(B)]);
+    const { router, unmount } = await open(h, `/image-comparison?a=${A}&b=${B}&mode=fade`);
+    expect(router.state.location.search).not.toContain('opacity');
+    fireEvent.change(screen.getByRole('slider', { name: 'Opacity of image B' }), { target: { value: '35' } });
+    await settle();
+    expect(new URLSearchParams(router.state.location.search).get('opacity')).toBe('35');
+    expect(router.state.location.search).toContain('mode=fade');
+    // Back to the default: the parameter leaves the address.
+    fireEvent.change(screen.getByRole('slider', { name: 'Opacity of image B' }), { target: { value: '50' } });
+    await settle();
+    expect(router.state.location.search).not.toContain('opacity');
+    fireEvent.change(screen.getByRole('slider', { name: 'Opacity of image B' }), { target: { value: '35' } });
+    await settle();
+    // Swapping keeps it; the mode and the opacity are restored from a copied address.
+    await userEvent.click(screen.getByRole('button', { name: 'Swap A and B' }));
+    await settle();
+    expect(new URLSearchParams(router.state.location.search).get('opacity')).toBe('35');
+    unmount();
+    await open(h, `/image-comparison?a=${A}&b=${B}&mode=fade&opacity=35`);
+    const slider = screen.getByRole<HTMLInputElement>('slider', { name: 'Opacity of image B' });
+    expect(slider.value).toBe('35');
+    expect(document.querySelector<HTMLElement>('.comparison-fade-b')?.style.opacity).toBe('0.35');
+  });
+
+  it('offers the fade only where swipe and alternate are offered, and says why when it is not', async () => {
+    const h = harness([product(A), product(B, { widthPx: 2000, heightPx: 1500 })]);
+    await open(h, `/image-comparison?a=${A}&b=${B}&mode=fade&opacity=20`);
+    const fade = screen.getByRole<HTMLInputElement>('radio', { name: 'Fade' });
+    expect(fade.disabled).toBe(true);
+    expect(fade.checked).toBe(false);
+    expect(fade.getAttribute('aria-describedby')).toBe(screen.getByRole('note').id);
+    expect(screen.getByRole('note').textContent).toContain('Swipe, alternate and fade need two images of the same pixel size');
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(screen.queryByText(/Fade changes only/)).toBeNull();
   });
 
   it('swaps A and B in the address', async () => {
@@ -333,12 +429,20 @@ describe('the Image Comparison screen', () => {
     await open(h, `/image-comparison?a=${A}&b=${B}`, 'pt-BR');
     expect(screen.getByRole('radio', { name: 'Lado a lado' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Trocar A e B' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Esmaecer' })).toBeTruthy();
+  });
+
+  it('names the fade slider in Brazilian Portuguese', async () => {
+    const h = harness([product(A), product(B)]);
+    await open(h, `/image-comparison?a=${A}&b=${B}&mode=fade&opacity=70`, 'pt-BR');
+    const slider = screen.getByRole('slider', { name: 'Opacidade da imagem B' });
+    expect(slider.getAttribute('aria-valuetext')).toBe('70 por cento: imagem B sobre a imagem A');
   });
 
   it('has no accessibility violation in any mode, in both themes', async () => {
     for (const theme of ['light', 'dark']) {
       document.documentElement.dataset.theme = theme;
-      for (const mode of ['side', 'swipe', 'alternate']) {
+      for (const mode of ['side', 'swipe', 'alternate', 'fade']) {
         const h = harness([product(A, { status: 'incomplete' }), product(B)]);
         const { unmount } = await open(h, `/image-comparison?a=${A}&b=${B}&mode=${mode}`);
         expect(await accessibilityViolations(document.body), `${theme} ${mode}`).toEqual([]);

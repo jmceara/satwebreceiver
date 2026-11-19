@@ -25,10 +25,12 @@ import { Meter } from '../../components/Meter';
 import { Select } from '../../components/Select';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
-import { localized } from '../product-catalog/catalogSearch';
 import { AnimationPlayer } from './AnimationPlayer';
+import { CompareDialog } from './CompareDialog';
+import type { LineRef } from './compositionRequest';
 import { ExportDialog } from './ExportDialog';
 import { exportSeriesOf } from './exportRequest';
+import { channelLabel, kindNameOf } from './lineNames';
 import { DEFAULT_DWELL_MS, isIncompleteStatus, usePlayback } from './playback';
 import { PlayerControls } from './PlayerControls';
 import { RangePicker, type RangeChoice } from './RangePicker';
@@ -43,7 +45,6 @@ import {
   regionsOf,
   resolveRange,
   resolveSelection,
-  splitKind,
   toSearchParams,
 } from './series';
 import { Timeline } from './Timeline';
@@ -64,10 +65,21 @@ function isFieldTarget(target: EventTarget | null): boolean {
   );
 }
 
+/** What the comparison of the line shown with the other lines of its satellite needs of the page (task 250). */
+interface CompareContext {
+  readonly satellite: string;
+  /** The line shown. */
+  readonly first: LineRef;
+  /** The product lines of the satellite: the latest images. */
+  readonly items: readonly LatestProduct[];
+  readonly catalog: CatalogSatellite | null;
+}
+
 interface PlayerViewProps {
   readonly series: ProductSeries;
   /** The series as the export names it. */
   readonly exportSeries: AnimationExportSeries;
+  readonly compare: CompareContext;
   readonly params: AnimationParams;
   readonly services: AnimationServices;
   readonly onFps: (fps: number) => void;
@@ -79,13 +91,16 @@ interface PlayerViewProps {
  * all loaded, or when asked), and answers the keyboard and the touch gestures. It is made again for
  * every new series (a `key`), so nothing of the previous one is kept.
  */
-function PlayerView({ series, exportSeries, params, services, onFps, onMode }: PlayerViewProps) {
+function PlayerView({ series, exportSeries, compare, params, services, onFps, onMode }: PlayerViewProps) {
   const { t, formatNumber } = useI18n();
   const { frames, gaps } = series;
   const preload = useFramePreloader(frames, services);
   const [dwellMs, setDwellMs] = useState(DEFAULT_DWELL_MS);
   const [skipIncomplete, setSkipIncomplete] = useState(false);
   const [exporting, setExporting] = useState(false);
+  // The range of the comparison is the one shown when it was opened: a range that ends now must not move while the dialog reads frames.
+  const [comparing, setComparing] = useState(false);
+  const [compareRange, setCompareRange] = useState(() => ({ from: new Date(exportSeries.from), to: new Date(exportSeries.to) }));
   // The frames the export takes are the ones the player shows: without the incomplete ones when they are skipped.
   const exportFrames = useMemo(
     () => (skipIncomplete ? frames.filter((candidate) => !isIncompleteStatus(candidate.status)) : frames),
@@ -120,8 +135,8 @@ function PlayerView({ series, exportSeries, params, services, onFps, onMode }: P
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      // The keys belong to the export dialog while it is open.
-      if (exporting || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isFieldTarget(event.target)) return;
+      // The keys belong to the export and comparison dialogs while one is open.
+      if (exporting || comparing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isFieldTarget(event.target)) return;
       const onControl = event.target instanceof HTMLElement && ['BUTTON', 'A'].includes(event.target.tagName);
       switch (event.key) {
         case ' ':
@@ -157,7 +172,7 @@ function PlayerView({ series, exportSeries, params, services, onFps, onMode }: P
     return () => {
       document.removeEventListener('keydown', onKey);
     };
-  }, [toggle, step, seek, onFps, fps, frames.length, exporting]);
+  }, [toggle, step, seek, onFps, fps, frames.length, exporting, comparing]);
 
   const frame = frames[playback.index];
   if (frame === undefined) return null;
@@ -215,6 +230,10 @@ function PlayerView({ series, exportSeries, params, services, onFps, onMode }: P
         onExport={() => {
           setExporting(true);
         }}
+        onCompare={() => {
+          setCompareRange({ from: new Date(exportSeries.from), to: new Date(exportSeries.to) });
+          setComparing(true);
+        }}
       />
       <ExportDialog
         open={exporting}
@@ -227,20 +246,25 @@ function PlayerView({ series, exportSeries, params, services, onFps, onMode }: P
         fps={params.fps}
         dwellMs={dwellMs}
       />
+      <CompareDialog
+        open={comparing}
+        onClose={() => {
+          setComparing(false);
+        }}
+        services={exportServices}
+        satellite={compare.satellite}
+        first={compare.first}
+        from={compareRange.from}
+        to={compareRange.to}
+        firstFrames={frames}
+        items={compare.items}
+        catalog={compare.catalog}
+        fps={fps}
+        dwellMs={dwellMs}
+        skipsIncomplete={skipIncomplete}
+      />
     </>
   );
-}
-
-function channelLabel(
-  channel: string | null,
-  catalog: CatalogSatellite | null,
-  language: 'en' | 'pt-BR',
-  none: string,
-  named: (channel: string) => string,
-): string {
-  if (channel === null) return none;
-  const described = catalog?.channels.find((c) => c.id === channel);
-  return described?.described === true ? `${named(channel)} ${localized(described.shortName, language)}` : named(channel);
 }
 
 /**
@@ -338,13 +362,7 @@ export function ImageAnimationPage({ services = APPLICATION_SERVICES }: { readon
     );
   }
   const catalogSatellite = catalog?.satellites.find((s) => s.id.toLowerCase() === satellite.toLowerCase()) ?? null;
-  const kindName = (id: string): string => {
-    // The outputs of a rule of automatic enhanced products are a kind of their own (task 249).
-    const { productType, rule } = splitKind(id);
-    if (rule !== null) return t('imageAnimation.ruleKind', { rule });
-    const kind = catalogSatellite?.productKinds.find((k) => k.id === productType);
-    return kind?.described === true ? localized(kind.name, language) : productType;
-  };
+  const kindName = (id: string): string => kindNameOf(id, catalogSatellite, language, t);
   const none = t('imageAnimation.none');
   const channels = selection === null ? [] : channelsOf(items, selection.productType);
   const regions = selection === null ? [] : regionsOf(items, selection.productType, selection.channel);
@@ -389,6 +407,7 @@ export function ImageAnimationPage({ services = APPLICATION_SERVICES }: { readon
           key={`${loaded.frames[0]?.id ?? ''}-${loaded.frames[loaded.frames.length - 1]?.id ?? ''}-${String(loaded.frames.length)}`}
           series={loaded}
           exportSeries={exportSeries}
+          compare={{ satellite, first: { kind: selection.productType, channel: selection.channel, region: selection.region }, items, catalog: catalogSatellite }}
           params={params}
           services={services}
           onFps={(fps) => {
