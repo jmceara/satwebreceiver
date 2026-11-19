@@ -35,18 +35,19 @@ function mean(values: readonly number[]): number {
 
 /**
  * Whether the signal is rising or falling: the mean of the most recent values against the mean of the
- * values before them, with a threshold so that the noise of an estimate does not flip it. `unknown`
+ * values before them, with a threshold (decibels by default; the field mode passes points of its
+ * score) so that the noise of an estimate does not flip it. `unknown`
  * with too few values; a gap (`null`) is skipped, never read as zero.
  */
-export function trendOf(values: readonly (number | null)[]): Trend {
+export function trendOf(values: readonly (number | null)[], threshold: number = TREND_THRESHOLD_DB): Trend {
   const present = values.filter((value): value is number => value !== null);
   if (present.length < TREND_MINIMUM) return 'unknown';
   const span = Math.min(TREND_SPAN, Math.floor(present.length / 2));
   const recent = mean(present.slice(-span));
   const before = mean(present.slice(-2 * span, -span));
   const change = recent - before;
-  if (change > TREND_THRESHOLD_DB) return 'rising';
-  if (change < -TREND_THRESHOLD_DB) return 'falling';
+  if (change > threshold) return 'rising';
+  if (change < -threshold) return 'falling';
   return 'steady';
 }
 

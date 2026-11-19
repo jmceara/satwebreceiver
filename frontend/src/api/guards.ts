@@ -99,6 +99,7 @@ import type {
   AlignmentLog,
   AlignmentMetric,
   AlignmentSignal,
+  SdrAppliedGain,
   SdrDeviceStatus,
   SdrStatusChanged,
   SignalQualityInfo,
@@ -1921,10 +1922,29 @@ export function isAlignmentSignal(value: unknown): value is AlignmentSignal {
   );
 }
 
+/** Whether a parsed value is an applied gain: exactly one of the three forms of the SDR status. */
+export function isSdrAppliedGain(value: unknown): value is SdrAppliedGain {
+  if (!isObject(value)) return false;
+  if ('overallDb' in value) return isFiniteNumber(value['overallDb']);
+  if ('preset' in value) return isText(value['preset']) && isCount(value['index']);
+  const { stages } = value;
+  return (
+    Array.isArray(stages) &&
+    stages.every(
+      (stage) =>
+        isObject(stage) &&
+        isText(stage['stage']) &&
+        isNumberOrNull(stage['db']) &&
+        (stage['index'] === null || isCount(stage['index'])),
+    )
+  );
+}
+
 function isAlignmentEntry(value: unknown): value is AlignmentEntry {
   if (!isObject(value) || !isCount(value['id']) || !isText(value['recordedAt']) || !isText(value['notes'])) return false;
-  const { spectrum, decoder } = value;
+  const { spectrum, decoder, gain } = value;
   return (
+    (gain === undefined || gain === null || isSdrAppliedGain(gain)) &&
     isTextOrNull(value['device']) &&
     isTextOrNull(value['satellite']) &&
     isNumberOrNull(value['azimuthDeg']) &&

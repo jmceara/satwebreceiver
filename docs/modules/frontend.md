@@ -510,6 +510,27 @@ logic (trend with a 0.5 dB threshold over the latest values against the ones bef
 minus the first, a missing value is not compared) and deletes (after a confirmation) the entries of the alignment log; the positions are the operator's, the readings are the server's. Contract:
 [swr-api.md](swr-api.md#antenna-alignment).
 
+**Field mode (task 260).** A view of the Signal page (*Field mode*, back with *Full page*; `SignalPage` takes `initialField` to open in it) for a phone in one hand. `FieldSignal` shows the quality score of
+`fieldQuality.ts` very large with its word and a bar (a `meter` with the thresholds marked), the Viterbi figure (`viterbiPerFrame`: the decoder's channel error rate times the 16 384 channel symbols of a GOES
+HRIT frame, as Goestools counts it; goal below 500) and the spectrum SNR, each with its source; trend (threshold 2 points) and best of the session over the scores; *Record position* (the server stores the
+gain with the entry); opt-in tone (200 to 1 200 Hz over 0 to 100 %) and vibration (a pulse when the word improves), both off; the screen kept on with the Screen Wake Lock API (asked again when the page
+returns to the front, said in words when the browser cannot or refuses); thresholds of the words kept in this browser (`localStorage`, defaults 35, 65, 90). It reuses the readings of the page
+(`useAlignmentSignal`), so the field mode adds no polling.
+
+Score (`qualityOf`): with a decoder, 100 % at 100 Viterbi corrections per frame or fewer down to 0 % at 2 000, held below *fair* while the decoder does not synchronize; otherwise the spectrum SNR, 0 % at
+0 dB to 100 % at 15 dB; otherwise no score. It is an indicator, not a calibrated measurement, and the page says so and names the source.
+
+**Live gain.** `liveGain.ts` derives the control from the capabilities of the open device and the gain it reports as applied: the overall gain, one named stage (in dB or as an index; a choice when the
+receiver applies several) or the index of a preset, with its minimum, maximum and step. `nextValue` moves to the next value the receiver accepts (the neighbour in a list, the next point of a stepped
+range, 1 dB on a continuous range without a declared step, stated on screen) and is `null` at a limit. Locks, each with its reason and where to change it: no receiver, not open, capabilities unknown, no
+settable gain, never configured, a running pipeline reads the device (the API refuses every settings change then), AGC on, streaming with a driver that does not accept a gain change while streaming.
+`useLiveGain` sends one `PUT /api/v1/sdr/devices/{id}/settings` at a time (hold to repeat: first step at once, then after 450 ms and every 200 ms after each answer, at most five a second); the value shown
+is the one the device answers with, a refusal shows the API's reason and reads the status again. Its own readings (the first read and each answer) are the authority: a push of `sdr.status` is ignored while a
+command is in flight and for 2 s after a reading (the channel publishes at most once per interface interval and repeats its latest message on subscription, so it can be older than the answer).
+*Restore previous* sends the gain before the latest change; *Keep this gain* keeps the applied one; otherwise leaving the field mode or the page (unmount, `pagehide`) sends the gain it opened with
+back, and a page opened next waits for that restore before reading the device. The device manager saves every applied setting, so a tried gain the page could not send back (browser closed, connection
+lost) stays saved; the page says so. Tests: `liveGain.test.ts`, `fieldQuality.test.ts`, `fieldSignal.test.tsx`, and the browser test `e2e/antenna-field.spec.ts` (real binary, simulated receiver).
+
 ## Pipeline Manager module
 
 Task 074. `PipelineManagerPage` (`src/modules/pipeline-manager/`) takes `services` (`{ api, socket }`, the

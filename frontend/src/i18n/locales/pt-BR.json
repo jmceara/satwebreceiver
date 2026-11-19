@@ -3573,6 +3573,90 @@
       "value": "Valor",
       "difference": "Diferença",
       "sourceNote": "A segunda leitura menos a primeira. Um valor que uma leitura não teve aparece como um traço e não é comparado."
+    },
+    "field": {
+      "open": "Modo campo",
+      "title": "Modo campo",
+      "exit": "Página completa",
+      "quality": "Qualidade do sinal",
+      "noScore": "Sem leitura",
+      "words": {
+        "weak": "FRACO",
+        "fair": "MÉDIO",
+        "good": "BOM",
+        "excellent": "EXCELENTE"
+      },
+      "waiting": "Aguardando a primeira leitura.",
+      "noSource": "Ainda não há o que avaliar: nenhum decodificador está rodando e a estimativa do espectro não tem banda. Escolha uma banda na página completa.",
+      "source": {
+        "decoder": "Avaliado pelo decodificador: a estimativa da taxa de erro do canal.",
+        "spectrum": "Avaliado pela estimativa do espectro: a SNR da banda selecionada."
+      },
+      "indicator": "Um indicador para comparar posições, não uma medição calibrada.",
+      "viterbi": "Viterbi por quadro (meta abaixo de {goal})",
+      "viterbiNone": "Nenhum decodificador rodando",
+      "viterbiGood": "Abaixo da meta: boa sincronia",
+      "viterbiHigh": "Acima da meta: continue ajustando",
+      "viterbiSource": "Pela estimativa de erro do decodificador, como o Goestools conta",
+      "snr": "SNR",
+      "snrSource": "Estimativa do espectro, dB",
+      "best": "Melhor: {value}",
+      "record": "Registrar posição",
+      "recorded": "Registrado como entrada {id} às {time} UTC, ganho {gain}.",
+      "sound": "Tom",
+      "soundHelp": "Desligado por padrão. Tom mais agudo é uma nota melhor; silêncio significa sem nota.",
+      "vibration": "Vibrar quando a qualidade melhorar",
+      "vibrationHelp": "Desligado por padrão. Um pulso curto quando a palavra sobe (fraco, médio, bom, excelente).",
+      "vibrationUnavailable": "Este navegador não consegue vibrar.",
+      "wake": {
+        "on": "A tela fica ligada enquanto esta página estiver aberta.",
+        "pending": "Pedindo ao navegador para manter a tela ligada.",
+        "refused": "O navegador recusou manter a tela ligada. Altere o tempo de desligamento da tela do celular se ela apagar.",
+        "unsupported": "Este navegador não consegue manter a tela ligada. Altere o tempo de desligamento da tela do celular se ela apagar."
+      },
+      "thresholds": {
+        "title": "Limiares das cores",
+        "help": "A nota em que cada palavra começa, em porcentagem. Guardado neste navegador. Padrões: médio 35, bom 65, excelente 90.",
+        "fair": "Médio a partir de (%)",
+        "good": "Bom a partir de (%)",
+        "excellent": "Excelente a partir de (%)",
+        "invalid": "Use números inteiros de 1 a 100, cada um maior que o anterior.",
+        "save": "Usar estes limiares"
+      },
+      "gain": {
+        "title": "Ganho do receptor",
+        "overall": "Ganho geral",
+        "preset": "Predefinição {name} (índice)",
+        "stage": "Estágio {name} ({unit})",
+        "index": "índice",
+        "stageChoice": "Estágio que os botões alteram",
+        "decrease": "Diminuir ganho",
+        "increase": "Aumentar ganho",
+        "min": "mín {value}",
+        "max": "máx {value}",
+        "loading": "Lendo o ganho e os limites do receptor.",
+        "statusFailed": "Não foi possível ler o estado do receptor, então o ganho não pode ser alterado aqui. A página tenta de novo quando o receptor muda de estado.",
+        "live": "Aplicado ao vivo; a recepção continua. O valor mostrado é o que o receptor informa.",
+        "atMax": "Limite superior deste receptor atingido.",
+        "atMin": "Limite inferior deste receptor atingido.",
+        "continuous": "Este receptor declara uma faixa contínua sem passo, então cada toque move {step} dB.",
+        "refused": "O ganho não foi alterado",
+        "restore": "Restaurar anterior ({value})",
+        "keep": "Manter este ganho",
+        "persistence": "As mudanças valem na hora. Um ganho testado é desfeito quando você sai desta página, a menos que escolha Manter este ganho.",
+        "willRestore": "Sair desta página volta para {value}, a menos que escolha Manter este ganho. A estação salva cada ganho aplicado, então se a página não conseguir enviá-lo de volta (o navegador é fechado ou a conexão cai), o ganho testado permanece.",
+        "kept": "Mantido: {value} é o ganho salvo do receptor.",
+        "lock": {
+          "noDevice": "Nenhum receptor escolhido. Escolha um na página completa.",
+          "notOpen": "O receptor não está aberto. Conecte-o no Gerenciador de SDR.",
+          "capabilitiesUnknown": "Os limites do receptor ainda não são conhecidos, então o ganho não pode ser alterado aqui. Conecte-o no Gerenciador de SDR.",
+          "noGain": "Este receptor não declara um ganho que a estação possa ajustar.",
+          "notConfigured": "Este receptor nunca foi configurado. Defina as primeiras configurações no Gerenciador de SDR.",
+          "pipeline": "Bloqueado: o pipeline {pipeline} está recebendo com este dispositivo e a estação recusa mudanças de configuração enquanto ele roda. Pare-o no Gerenciador de Pipelines para alterar o ganho.",
+          "agc": "Bloqueado: o controle automático de ganho está ligado. Desligue-o no Gerenciador de SDR para ajustar o ganho manualmente.",
+          "streaming": "Bloqueado: o driver deste receptor não aceita mudança de ganho durante a recepção. Pare o fluxo no Gerenciador de SDR e altere lá."
+        }
+      }
     }
   },
   "sdrManager": {

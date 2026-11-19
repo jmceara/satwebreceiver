@@ -11,7 +11,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use swr_core::{EventBus, StandardState, ThreadManager};
 use swr_storage::alignment::{
-    self, DecoderReading, MAX_ENTRIES, MAX_NOTES_BYTES, NewEntry, RecordError, SpectrumReading,
+    self, DecoderReading, MAX_ENTRIES, MAX_GAIN_BYTES, MAX_NOTES_BYTES, NewEntry, RecordError, SpectrumReading,
 };
 use swr_storage::db::{Database, DatabaseOptions};
 
@@ -51,6 +51,7 @@ fn entry(seconds: u64) -> NewEntry {
             channel_error_rate_percent: Some(3.5),
             signal_level_dbfs: None,
         }),
+        gain: Some(r#"{"overallDb":32.8}"#.to_owned()),
     }
 }
 
@@ -72,6 +73,7 @@ fn an_entry_keeps_what_was_entered_and_what_was_not() {
     bare.device = None;
     bare.satellite = None;
     bare.notes = String::new();
+    bare.gain = None;
     assert_eq!(
         rt.block_on(alignment::record(&database, bare.clone()))
             .unwrap(),
@@ -121,7 +123,11 @@ fn the_fields_are_validated_before_anything_is_written() {
     nan.azimuth_deg = Some(f64::NAN);
     let mut empty_name = entry(1);
     empty_name.device = Some(String::new());
-    for bad in [long, nan, empty_name] {
+    let mut long_gain = entry(1);
+    long_gain.gain = Some("x".repeat(MAX_GAIN_BYTES + 1));
+    let mut empty_gain = entry(1);
+    empty_gain.gain = Some(String::new());
+    for bad in [long, nan, empty_name, long_gain, empty_gain] {
         assert!(!alignment::is_valid(&bad));
         assert!(matches!(
             rt.block_on(alignment::record(&database, bad)),

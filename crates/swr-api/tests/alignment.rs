@@ -360,6 +360,7 @@ async fn a_full_log_refuses_a_new_entry_until_one_is_deleted() {
             notes: String::new(),
             spectrum: None,
             decoder: None,
+            gain: None,
         };
         alignment::record(&f.database, entry).await.unwrap();
     }

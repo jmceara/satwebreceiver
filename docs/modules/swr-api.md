@@ -647,7 +647,7 @@ Task 114 (`crates/swr-api/src/alignment.rs`). The signal an operator watches whi
 |---|---|
 | `GET /api/v1/antenna/alignment/signal?device=<id>` | `time`; `minIntervalMs`; `degradation`; `spectrum` (`state` `measuring`, `waiting`, `noBand`, `noDevice` or `notImplemented`, `provenance` always `calculated`, `device`, `measuredAt`, `snrDb`, `channelPowerDbfs`, `level`); `decoder` (`state` `available` or `unavailable`, and `channelErrorRatePercent`, `signalLevelDbfs`, `framesSynchronized`, `syncLosses`, each `{value, provenance, sampledAt}`) |
 | `GET /api/v1/antenna/alignment/log` | `limit` (1 000) and `entries`, newest first |
-| `POST /api/v1/antenna/alignment/log` | Body `{device?, satellite?, azimuthDeg?, elevationDeg?, skewDeg?, notes?}`; `201` with the entry |
+| `POST /api/v1/antenna/alignment/log` | Body `{device?, satellite?, azimuthDeg?, elevationDeg?, skewDeg?, notes?}`; `201` with the entry. Since task 260 each entry has `gain` (additive) |
 | `DELETE /api/v1/antenna/alignment/log/{id}` | `{deleted}`; `404 alignment.entry_not_found` |
 
 **Signal.** One answer combines the two sources and labels each. The **spectrum estimate** is the measurement of the band selected for the device with `PUT /api/v1/sdr/devices/{id}/signal-quality` ([Spectrum](#spectrum), task 055),
@@ -662,6 +662,11 @@ parameter (at most 256 bytes); anything else, an empty or a repeated one is `400
 **Log.** `501 api.not_implemented` without the store. The operator enters the positions and notes; the readings stored with an entry are the ones **the server reads at that moment** (the same two sources, a source that has none leaves
 its part `null`), never values sent by the client: a body with any other field is `400 api.malformed_body`. Ranges: azimuth 0 to 360, elevation -90 to 90, skew -180 to 180 degrees, notes at most 2 000 bytes, identifiers 1 to 256 bytes; each
 field outside them is an entry of `fields` of `400 alignment.invalid_entry` (`alignment.out_of_range`, `alignment.too_long`, `alignment.invalid_name`). A full log is `409 alignment.log_full`. The station location is not part of an entry.
+
+**Gain of an entry** (task 260, additive). Each entry has `gain`: the receiver gain the named device reports as applied when the entry is recorded, in the form of `settings.gain` of the
+[SDR status](#sdr-device-control) (`{"overallDb"}`, `{"stages": [{"stage", "db", "index"}]}` or `{"preset", "index"}`), read by the server from the last status snapshot of the device (it never waits for
+the device), like the readings. `null` when no device is named, the device is not open or was never configured, and for entries recorded before. The client cannot send it. Contract test in
+`crates/swr-api/tests/sdr_control.rs` (a simulated device: not open, an overall gain, a preset, no device, the list).
 Storage: [swr-storage.md](swr-storage.md#alignment-log). Contract test `crates/swr-api/tests/alignment.rs`; the `measuring` state needs a running tap and is covered by the browser test `frontend/e2e/antenna-signal.spec.ts`.
 
 ### Reception quality history

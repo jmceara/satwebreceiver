@@ -265,6 +265,9 @@ stored here. `id` is assigned inside the writing transaction (the largest plus o
 Operations: `record` (asynchronous; refuses with `RecordError::Full` when the log holds `MAX_ENTRIES` = 1 000 entries, so nothing is dropped silently, and with `InvalidRequest` for a text
 over its limit, an empty or over-long identifier or a value that is not finite), `list` (newest first) and `delete` (`false` for an identifier that does not exist). Operator data that cannot
 be rebuilt, so it is part of every backup and of the logical export. Tests: `tests/alignment.rs` and the fixture `tests/data/db/sqlite/v0012.sqlite` of the migration tests.
+
+Migration 13, `0013_alignment_gain.sql` (task 260), adds the nullable `gain` column: the receiver gain the device reported as applied when the entry was recorded, as compact JSON text that the
+API writes and reads (the store only bounds it: 1 to `MAX_GAIN_BYTES` = 2 048 bytes, `InvalidRequest` otherwise). Entries recorded before keep `NULL`. Fixture `v0013.sqlite`.
 Who serves it: [swr-api.md](swr-api.md#antenna-alignment).
 
 ## Product index
@@ -429,7 +432,7 @@ version, and `in_use`, set while a process has the store open). Migration 3 (`pr
 table of file references ([Database reference](#database-reference-and-the-product-stored-event)). Every other table comes with its
 consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001` to `v0004`)
 (written once by the ignored test `write_the_fixture_of_the_current_version`; `v0007` adds the retention history,
-task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226; `v0010` the processing history, task 106; `v0011` the rule of a derived version, task 249; `v0012` the alignment log, task 114). Migration 10 (`processing_history`, task 106) creates the [processing history](#processing-history). Migration 11 (`product_rule`, task 249) adds the nullable `product_index.rule` (the rule of automatic enhanced products that made a derived version) and the index `(rule, product_time)`. Migration 12 (`alignment_log`, task 114) creates the [alignment log](#alignment-log).
+task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226; `v0010` the processing history, task 106; `v0011` the rule of a derived version, task 249; `v0012` the alignment log, task 114; `v0013` the gain of an alignment entry, task 260). Migration 10 (`processing_history`, task 106) creates the [processing history](#processing-history). Migration 11 (`product_rule`, task 249) adds the nullable `product_index.rule` (the rule of automatic enhanced products that made a derived version) and the index `(rule, product_time)`. Migration 12 (`alignment_log`, task 114) creates the [alignment log](#alignment-log); migration 13 (`alignment_gain`, task 260) adds its `gain` column.
 
 ### Opening
 

@@ -99,6 +99,15 @@ fn internal<E>(_: E) -> ApiFailure {
     ApiFailure::api(ApiError::Internal)
 }
 
+/// The gain the device `id` reports as applied, as compact JSON (`settings.gain` of its status);
+/// `None` without the services, for an identifier that is not well formed, or while the device is
+/// not open or was never configured. Read from the last status snapshot: never waits for the
+/// device.
+pub(crate) fn applied_gain(context: &ApiContext, id: &str) -> Option<String> {
+    let id = (id.len() <= MAX_ID).then(|| DeviceId::parse(id)).flatten()?;
+    status::applied_gain(context.sdr()?.connections(), &id)
+}
+
 /// The identifier of a path segment. A syntactically invalid identifier names no device.
 fn device_id(text: &str) -> Result<DeviceId, ApiFailure> {
     (text.len() <= MAX_ID)

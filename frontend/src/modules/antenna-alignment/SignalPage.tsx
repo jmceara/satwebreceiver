@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ArrowDown, ArrowUp, Minus, Volume2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Minus, Smartphone, Volume2 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { api, socket } from '../../api';
@@ -33,6 +33,7 @@ import { DEFAULT_BAND_WIDTH_HZ, bandAround, parseNumber, widthAccepted } from '.
 import { useCommand } from '../spectrum/useCommand';
 import { AlignmentLog } from './AlignmentLog';
 import { browserTonePlayer, type TonePlayer, type TonePlayerFactory } from './alignmentTone';
+import { FieldSignal, type FieldDevice } from './FieldSignal';
 import { bestOf, toneFor, trendOf, type Trend } from './signal';
 import { useAlignmentSignal } from './useAlignmentSignal';
 
@@ -56,6 +57,8 @@ export interface SignalServices {
     | 'getAlignmentLog'
     | 'recordAlignment'
     | 'deleteAlignmentEntry'
+    | 'getSdrDeviceStatus'
+    | 'changeSdrSettings'
   >;
   readonly socket: Pick<SocketClient, 'subscribe' | 'subscribeSpectrum'>;
 }
@@ -80,6 +83,10 @@ interface SignalPageProps {
   readonly services?: SignalServices;
   /** Makes the audio player; `null` when the browser has none (tests give their own). */
   readonly tone?: TonePlayerFactory;
+  /** Opens in the field mode (task 260). */
+  readonly initialField?: boolean;
+  /** The wake lock and vibration of the field mode (tests give their own). */
+  readonly fieldDevice?: FieldDevice;
 }
 
 /**
@@ -90,12 +97,13 @@ interface SignalPageProps {
  * pipeline; a source that has nothing says so, and nothing is shown for it. The page reads the
  * signal only while it is open.
  */
-export function SignalPage({ services = APPLICATION_SERVICES, tone = browserTonePlayer }: SignalPageProps) {
+export function SignalPage({ services = APPLICATION_SERVICES, tone = browserTonePlayer, initialField = false, fieldDevice }: SignalPageProps) {
   const i18n = useI18n();
   const { t, formatNumber } = i18n;
   const devices = useSdrDevices(services);
   const [chosen, setChosen] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [field, setField] = useState(initialField);
 
   const list = devices.status === 'ready' ? devices.list.devices.filter((device) => device.detected) : [];
   const device = list.find((entry) => entry.id === chosen) ?? list.find(isOpen) ?? list[0] ?? null;
@@ -145,9 +153,39 @@ export function SignalPage({ services = APPLICATION_SERVICES, tone = browserTone
   if (devices.status === 'loading') return <LoadingIndicator />;
   if (devices.status === 'error') return <ErrorBlock error={devices.error} onRetry={devices.reload} />;
 
+  if (field) {
+    return (
+      <FieldSignal
+        services={services}
+        device={device}
+        signal={signal}
+        synchronized={state.decoderSynchronized}
+        failed={state.failed}
+        tone={tone}
+        onExit={() => {
+          setField(false);
+        }}
+        {...(fieldDevice === undefined ? {} : { browser: fieldDevice })}
+      />
+    );
+  }
+
   return (
     <div className="alignment-signal">
       {header}
+      <div className="alignment-actions">
+        <Button
+          variant="primary"
+          onClick={() => {
+            // The tone of the full page stops: the field mode has its own, off by default.
+            switchSound(false);
+            setField(true);
+          }}
+        >
+          <Icon icon={Smartphone} />
+          {t('antennaAlignment.field.open')}
+        </Button>
+      </div>
       {list.length === 0 || device === null ? (
         <Card>
           <CardBody>

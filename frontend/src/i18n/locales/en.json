@@ -3573,6 +3573,90 @@
       "value": "Value",
       "difference": "Difference",
       "sourceNote": "The second reading minus the first. A value a reading did not have is shown as a dash and is not compared."
+    },
+    "field": {
+      "open": "Field mode",
+      "title": "Field mode",
+      "exit": "Full page",
+      "quality": "Signal quality",
+      "noScore": "No reading",
+      "words": {
+        "weak": "WEAK",
+        "fair": "FAIR",
+        "good": "GOOD",
+        "excellent": "EXCELLENT"
+      },
+      "waiting": "Waiting for the first reading.",
+      "noSource": "Nothing to score yet: no decoder is running and the spectrum estimate has no band. Choose a band on the full page.",
+      "source": {
+        "decoder": "Scored from the decoder: its channel error rate estimate.",
+        "spectrum": "Scored from the spectrum estimate: the SNR of the selected band."
+      },
+      "indicator": "An indicator to compare positions, not a calibrated measurement.",
+      "viterbi": "Viterbi per frame (goal below {goal})",
+      "viterbiNone": "No decoder is running",
+      "viterbiGood": "Below the goal: good lock",
+      "viterbiHigh": "Above the goal: keep adjusting",
+      "viterbiSource": "From the decoder's error rate estimate, as Goestools counts it",
+      "snr": "SNR",
+      "snrSource": "Spectrum estimate, dB",
+      "best": "Best: {value}",
+      "record": "Record position",
+      "recorded": "Recorded as entry {id} at {time} UTC, gain {gain}.",
+      "sound": "Tone",
+      "soundHelp": "Off by default. A higher pitch is a better score; silence means no score.",
+      "vibration": "Vibrate when the quality improves",
+      "vibrationHelp": "Off by default. A short pulse when the word moves up (weak, fair, good, excellent).",
+      "vibrationUnavailable": "This browser cannot vibrate.",
+      "wake": {
+        "on": "The screen stays on while this page is open.",
+        "pending": "Asking the browser to keep the screen on.",
+        "refused": "The browser refused to keep the screen on. Change the screen timeout of the phone if it turns off.",
+        "unsupported": "This browser cannot keep the screen on. Change the screen timeout of the phone if it turns off."
+      },
+      "thresholds": {
+        "title": "Colour thresholds",
+        "help": "The score where each word starts, in percent. Kept in this browser. Defaults: fair 35, good 65, excellent 90.",
+        "fair": "Fair from (%)",
+        "good": "Good from (%)",
+        "excellent": "Excellent from (%)",
+        "invalid": "Use whole numbers from 1 to 100, each higher than the one before.",
+        "save": "Use these thresholds"
+      },
+      "gain": {
+        "title": "Receiver gain",
+        "overall": "Overall gain",
+        "preset": "Preset {name} (index)",
+        "stage": "Stage {name} ({unit})",
+        "index": "index",
+        "stageChoice": "Stage the buttons change",
+        "decrease": "Decrease gain",
+        "increase": "Increase gain",
+        "min": "min {value}",
+        "max": "max {value}",
+        "loading": "Reading the receiver's gain and limits.",
+        "statusFailed": "The receiver's status could not be read, so the gain cannot be changed here. The page tries again when the receiver changes state.",
+        "live": "Applied live; reception keeps running. The value shown is the one the receiver reports.",
+        "atMax": "Upper limit of this receiver reached.",
+        "atMin": "Lower limit of this receiver reached.",
+        "continuous": "This receiver declares a continuous range without a step, so each press moves {step} dB.",
+        "refused": "The gain was not changed",
+        "restore": "Restore previous ({value})",
+        "keep": "Keep this gain",
+        "persistence": "Changes apply at once. A gain you try is put back when you leave this page, unless you choose Keep this gain.",
+        "willRestore": "Leaving this page puts back {value} unless you choose Keep this gain. The station saves every applied gain, so if the page cannot send it back (the browser is closed or the connection is lost), the tried gain stays.",
+        "kept": "Kept: {value} is the receiver's saved gain.",
+        "lock": {
+          "noDevice": "No receiver is chosen. Choose one on the full page.",
+          "notOpen": "The receiver is not open. Connect it in the SDR Manager.",
+          "capabilitiesUnknown": "The receiver's limits are not known yet, so the gain cannot be changed here. Connect it in the SDR Manager.",
+          "noGain": "This receiver declares no gain the station can set.",
+          "notConfigured": "This receiver was never configured. Set its first settings in the SDR Manager.",
+          "pipeline": "Locked: the pipeline {pipeline} is receiving with this device and the station refuses settings changes while it runs. Stop it in the Pipeline Manager to change the gain.",
+          "agc": "Locked: automatic gain control is on. Turn it off in the SDR Manager to set the gain by hand.",
+          "streaming": "Locked: this receiver's driver does not accept a gain change while receiving. Stop the stream in the SDR Manager and change it there."
+        }
+      }
     }
   },
   "sdrManager": {

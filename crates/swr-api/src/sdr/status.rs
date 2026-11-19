@@ -285,6 +285,15 @@ pub(crate) struct StatusBody {
     last_error: Option<ReasonBody>,
 }
 
+/// The gain the open device reports as applied, as compact JSON in the form of `settings.gain`
+/// (task 260, kept with an alignment log entry); `None` while the device is not open or was never
+/// configured.
+pub(crate) fn applied_gain(connections: &ConnectionManager, id: &DeviceId) -> Option<String> {
+    let snapshot = connections.status(id)?;
+    let settings = snapshot.settings.as_ref()?;
+    serde_json::to_string(&SettingsBody::from(settings).gain).ok()
+}
+
 /// The status of a device the device manager knows, detected or owned. `lifecycle` and the
 /// state come from the manager; a device that is neither detected nor owned has no state.
 pub(crate) fn status_body(connections: &ConnectionManager, id: &DeviceId) -> StatusBody {

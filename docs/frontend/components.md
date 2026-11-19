@@ -689,6 +689,14 @@ current value through `MeasurementValue`, an `Alert` when the history is disable
 - Viterbi is published only as a rate, packets lost only as a total and the lock state, the Reed-Solomon uncorrectable frames and the SNR not at all; the cards say so and no value
   is invented.
 
+## Antenna alignment field mode (task 260)
+
+`FieldSignal` (`src/modules/antenna-alignment/`) is a phone-first view with very large values: the quality percentage (`clamp(72px, 26vw, 128px)`, monospace) and its word, a 48 px bar with the
+thresholds marked (`role="meter"` with a text value), two tiles (Viterbi per frame and SNR, each with its source) and the gain control. The word and the number carry the meaning; red, orange
+and green (`--acc-error`, `--acc-attention`, `--acc-success` and their `-fg` text variants) only repeat it. The gain buttons are 76 × 76 px with a 3 px border, hold to repeat (pointer and Enter or
+Space), `aria-disabled` with a dashed border at a limit or when locked, the message under them says why; the current value has `aria-live="polite"` and a range marker between the min and max labels.
+Styles: `styles/components/alignment.css` (`.field-*`). Behaviour: [modules/frontend.md](../modules/frontend.md#antenna-alignment-module-task-107).
+
 ## Icons
 
 The reference uses stroke SVG icons drawn on a 24×24 grid. For the React frontend, use

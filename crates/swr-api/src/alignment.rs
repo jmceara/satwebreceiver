@@ -18,6 +18,9 @@
 //! stored with an entry are the ones the server reads at that moment, never values sent by the
 //! client, so the log cannot hold a reading nobody measured. The log is bounded; a full log
 //! refuses a new entry (`409 alignment.log_full`). The station location is never part of an entry.
+//! Since task 260 an entry also keeps `gain`: the receiver gain the named device reports as
+//! applied at that moment (the form of `settings.gain` of the SDR status), read by the server like
+//! the readings; `null` without a device, or while it is not open or not configured.
 
 use std::time::{Duration, SystemTime};
 
@@ -296,6 +299,9 @@ struct EntryBody {
     notes: String,
     spectrum: Option<SpectrumEntryBody>,
     decoder: Option<DecoderEntryBody>,
+    /// The gain the device reported as applied (`{"overallDb"}`, `{"stages"}` or
+    /// `{"preset", "index"}`); `null` when none was known.
+    gain: Option<serde_json::Value>,
 }
 
 impl From<Entry> for EntryBody {
@@ -321,6 +327,10 @@ impl From<Entry> for EntryBody {
                 channel_error_rate_percent: d.channel_error_rate_percent,
                 signal_level_dbfs: d.signal_level_dbfs,
             }),
+            gain: entry
+                .gain
+                .as_deref()
+                .and_then(|text| serde_json::from_str(text).ok()),
         }
     }
 }
@@ -450,6 +460,10 @@ pub(crate) async fn record(
     let services = services(&context)?;
     validate(&request)?;
     let (spectrum, decoder) = readings(&signal_of(&context, request.device.as_deref()));
+    let gain = request
+        .device
+        .as_deref()
+        .and_then(|device| crate::sdr::applied_gain(&context, device));
     let entry = NewEntry {
         recorded_at: SystemTime::now(),
         device: request.device,
@@ -460,6 +474,7 @@ pub(crate) async fn record(
         notes: request.notes,
         spectrum,
         decoder,
+        gain,
     };
     let id = alignment::record(&services.database, entry.clone())
         .await

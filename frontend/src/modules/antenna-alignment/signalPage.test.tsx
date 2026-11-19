@@ -125,6 +125,8 @@ function harness(options: { list?: SdrDeviceList; signal?: AlignmentSignal; log?
       state.log = state.log.filter((e) => e.id !== id);
       return Promise.resolve({ deleted: id });
     }),
+    getSdrDeviceStatus: vi.fn(),
+    changeSdrSettings: vi.fn(),
   };
   const subscriptions: Harness['subscriptions'] = [];
   const stops = vi.fn();

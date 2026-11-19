@@ -1139,3 +1139,88 @@ async fn the_status_channel_follows_the_owned_devices_at_a_bounded_rate() {
         .unwrap();
     connections.shutdown(Duration::from_secs(10));
 }
+
+// ---- the gain kept with an alignment entry (task 260) ------------------------------------------
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_alignment_entry_keeps_the_gain_the_device_reports_as_applied() {
+    let dir = tempfile::tempdir().unwrap();
+    let threads = ThreadManager::new();
+    let database = swr_storage::db::Database::open_config(
+        &swr_config::Database::default(),
+        dir.path(),
+        swr_storage::db::DatabaseOptions::default(),
+        &threads,
+        EventBus::new(),
+    );
+    let connections = connections();
+    let context = base_context()
+        .with_config(config_with(&[]))
+        .with_sdr(SdrServices::new(connections.clone()))
+        .with_alignment(database.clone());
+    let rig = Rig {
+        app: router(context),
+        connections: connections.clone(),
+    };
+    let (_unit, id) = unit("ctl-align-gain", Profile::Full);
+    let record = |device: Option<&str>| {
+        let body = device.map_or_else(|| json!({}), |d| json!({ "device": d }));
+        send(&rig.app, Method::POST, "/api/v1/antenna/alignment/log", Some(body))
+    };
+
+    // Detected but not open: no gain is known, none is filled in.
+    tokio::task::spawn_blocking({
+        let connections = connections.clone();
+        move || connections.devices().scan_now()
+    })
+    .await
+    .unwrap();
+    let (status, body) = record(Some(id.as_str())).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["gain"], Value::Null);
+
+    // Open and configured: the gain the device reports, in the form of the status.
+    connected(&rig, &id).await;
+    let (status, body) = put(&rig, &id, full_start()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body) = put(&rig, &id, json!({"gain": {"overallDb": 33.5}})).await;
+    let applied = body["status"]["settings"]["gain"].clone();
+    assert_eq!(applied, json!({"overallDb": 33.5}));
+    let (status, body) = record(Some(id.as_str())).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["gain"], applied);
+    let (_, body) = put(
+        &rig,
+        &id,
+        json!({"gain": {"preset": "linearity", "index": 5}}),
+    )
+    .await;
+    assert_eq!(body["status"]["settings"]["gain"]["index"], 5);
+    let (_, body) = record(Some(id.as_str())).await;
+    assert_eq!(body["gain"], json!({"preset": "linearity", "index": 5}));
+
+    // Without a device the entry has no gain; the list gives back what was stored.
+    let (_, body) = record(None).await;
+    assert_eq!(body["gain"], Value::Null);
+    let (_, list) = send(&rig.app, Method::GET, "/api/v1/antenna/alignment/log", None).await;
+    let gains: Vec<Value> = list["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["gain"].clone())
+        .collect();
+    assert_eq!(
+        gains,
+        [
+            Value::Null,
+            json!({"preset": "linearity", "index": 5}),
+            json!({"overallDb": 33.5}),
+            Value::Null
+        ]
+    );
+
+    let (status, _) = post(&rig, &id, "/disconnect").await;
+    assert_eq!(status, StatusCode::OK);
+    connections.shutdown(Duration::from_secs(10));
+    assert!(database.shutdown(Duration::from_secs(5)));
+}

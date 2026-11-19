@@ -1760,6 +1760,11 @@ export interface AlignmentEntry {
   notes: string;
   spectrum: { provenance: string; snrDb: number; channelPowerDbfs: number; level: string } | null;
   decoder: { provenance: string; channelErrorRatePercent: number | null; signalLevelDbfs: number | null } | null;
+  /**
+   * The receiver gain the device reported as applied when the entry was recorded (task 260); `null`
+   * when none was known (no device, not open, not configured, or recorded before). Absent from an older server.
+   */
+  gain?: SdrAppliedGain | null;
 }
 
 /** Body of `GET /api/v1/antenna/alignment/log`. */

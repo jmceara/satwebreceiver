@@ -52,10 +52,40 @@ The receiver must be connected and configured in the SDR Manager; the page says 
 - **Tone.** Off by default. Switch it on to hear the signal: a higher pitch is a stronger signal and silence means no value. Your browser plays it only after you switch it on,
   and it stops when you switch it off or leave the page.
 
+## Field mode: aiming with a phone
+
+Press **Field mode** on the Signal tab when you hold the phone in one hand and turn the antenna with the other. **Full page** goes back.
+
+- **Signal quality.** A large percentage with a word (weak, fair, good, excellent) and a bar. It is an **indicator** to compare positions, not a calibrated
+  measurement, and the line below says what it was scored from:
+  - when a reception is decoding, the **decoder**: its channel error rate, expressed as the Viterbi corrections per frame that Goestools shows. 100 % is 100
+    corrections or fewer, 0 % is 2 000 or more; a decoder that is not synchronized stays below *fair*;
+  - otherwise the **spectrum estimate**: the SNR of the band you selected on the full page, 0 % at 0 dB, 100 % at 15 dB;
+  - with neither, no score is shown.
+  The words start at 35 % (fair), 65 % (good) and 90 % (excellent). Change them under **Colour thresholds**; they are kept in this browser.
+- **Viterbi per frame (goal below 500).** The number Goestools users know, from the decoder's error rate. Below 500 is a good lock. A dash when no decoder runs.
+- **SNR.** The spectrum estimate in dB. **Trend** and **Best** follow the score of this visit.
+- **Record position** adds an entry to the alignment log with the readings and the gain the station reads at that moment.
+- **Tone** and **Vibrate when the quality improves** are off until you switch them on. The page asks the browser to keep the screen on and says whether it could.
+
+### Changing the gain while receiving
+
+The **−** and **+** buttons change the gain of the running receiver by the receiver's own step, within its own **minimum and maximum**, which are shown with the
+current value. Hold a button to repeat. The value shown is the one the receiver reports after the change. At a limit the button is shown dashed and the page says so.
+For a receiver whose gain is set by stage you choose the stage; a preset moves its index.
+
+The buttons are **locked**, with the reason, when the receiver is not open, was never configured, its automatic gain control is on, its driver does not accept
+a gain change while receiving (stop the stream in the SDR Manager and change it there), or a **pipeline is receiving with it**: the station refuses every settings
+change of a device a running pipeline reads, so trying gains while the decoder runs is not possible yet. Stop the pipeline in the Pipeline Manager to change the gain.
+
+**Restore previous** goes back to the gain before your last change. A gain you try is put back to the one the receiver had when you opened the field mode when you leave it,
+unless you press **Keep this gain**. The station saves every gain it applies, so if the page cannot send the old one back (you close the browser or the connection drops),
+the tried gain stays; set it again in the SDR Manager.
+
 ## The alignment log
 
 Below the readout, enter the **azimuth**, **elevation** and **skew** you set (any of them may be left blank), notes and, optionally, the satellite, and press **Record this reading**.
-The station adds the readings it takes at that instant (the spectrum estimate and the decoder values, each labelled); you do not type them and they cannot be edited.
+The station adds the readings it takes at that instant (the spectrum estimate and the decoder values, each labelled) and the gain the receiver applied; you do not type them and they cannot be edited.
 The list shows the newest first. Tick two entries to **compare** them: the table shows each value and the difference (the second minus the first); a value one of them did not have
 is a dash and is not compared. **Delete** removes an entry after a confirmation. The log holds at most 1 000 entries; when it is full, delete one before recording another.
 The log is kept by the station, in its database, and it is part of the backups; it does not hold your location.

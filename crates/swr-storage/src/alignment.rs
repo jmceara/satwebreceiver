@@ -5,7 +5,9 @@
 //! entered (any of them may be left out), free notes, the SDR device and satellite profile it was
 //! taken with, and the signal values read at that moment, the two sources kept apart: the
 //! spectrum estimate (SNR and channel power of the selected band) and the decoder metrics of a
-//! running pipeline. A value a source did not have is `None`, never zero.
+//! running pipeline. A value a source did not have is `None`, never zero. Since migration 13
+//! (task 260) an entry also keeps the receiver gain the device reported as applied, as compact
+//! JSON text the API writes and reads; the store only bounds its length.
 //!
 //! The log is bounded ([`MAX_ENTRIES`]): a full log refuses a new entry until one is deleted, so
 //! nothing is dropped silently. The station location is never stored here.
@@ -22,6 +24,8 @@ pub const MAX_ENTRIES: u32 = 1_000;
 pub const MAX_NOTES_BYTES: usize = 2_000;
 /// Longest device or satellite identifier, in bytes.
 pub const MAX_NAME_BYTES: usize = 256;
+/// Longest gain text (compact JSON), in bytes.
+pub const MAX_GAIN_BYTES: usize = 2_048;
 
 /// The spectrum estimate recorded with an entry.
 #[derive(Clone, Debug, PartialEq)]
@@ -64,6 +68,9 @@ pub struct NewEntry {
     pub spectrum: Option<SpectrumReading>,
     /// The decoder metrics at that moment.
     pub decoder: Option<DecoderReading>,
+    /// The receiver gain the device reported as applied at that moment (compact JSON); `None`
+    /// when no device was named or it had no applied settings.
+    pub gain: Option<String>,
 }
 
 /// A stored entry.
@@ -112,6 +119,10 @@ pub fn is_valid(entry: &NewEntry) -> bool {
     name_ok(&entry.device)
         && name_ok(&entry.satellite)
         && entry.notes.len() <= MAX_NOTES_BYTES
+        && entry
+            .gain
+            .as_ref()
+            .is_none_or(|g| !g.is_empty() && g.len() <= MAX_GAIN_BYTES)
         && finite(entry.azimuth_deg)
         && finite(entry.elevation_deg)
         && finite(entry.skew_deg)
@@ -181,8 +192,8 @@ pub async fn record(database: &Database, entry: NewEntry) -> Result<i64, RecordE
                     session,
                     "INSERT INTO alignment_log (id, recorded_at, device, satellite, azimuth_deg, \
                      elevation_deg, skew_deg, notes, spectrum_snr_db, spectrum_channel_power_dbfs, \
-                     spectrum_level, decoder_channel_error_rate_percent, decoder_signal_level_dbfs) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     spectrum_level, decoder_channel_error_rate_percent, decoder_signal_level_dbfs, \
+                     gain) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     &[
                         DbValue::Integer(id),
                         DbValue::Integer(micros_from_time(entry.recorded_at)),
@@ -197,6 +208,7 @@ pub async fn record(database: &Database, entry: NewEntry) -> Result<i64, RecordE
                         level,
                         error_rate,
                         input_level,
+                        optional_text(entry.gain.as_ref()),
                     ],
                 )?;
                 Ok(Some(id))
@@ -209,7 +221,7 @@ pub async fn record(database: &Database, entry: NewEntry) -> Result<i64, RecordE
 const SELECT: &str = "SELECT id, recorded_at, device, satellite, azimuth_deg, elevation_deg, \
                       skew_deg, notes, spectrum_snr_db, spectrum_channel_power_dbfs, \
                       spectrum_level, decoder_channel_error_rate_percent, \
-                      decoder_signal_level_dbfs FROM alignment_log";
+                      decoder_signal_level_dbfs, gain FROM alignment_log";
 
 fn entry_of(row: &[DbValue]) -> Option<Entry> {
     let text = |i: usize| row.get(i).and_then(DbValue::as_str).map(str::to_owned);
@@ -241,6 +253,7 @@ fn entry_of(row: &[DbValue]) -> Option<Entry> {
             notes: text(7).unwrap_or_default(),
             spectrum,
             decoder,
+            gain: text(13),
         },
     })
 }

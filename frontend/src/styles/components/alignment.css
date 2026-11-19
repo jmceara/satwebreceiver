@@ -19,3 +19,57 @@
 .alignment-table thead th { color: var(--text-muted); font-weight: 600; }
 .alignment-notes { overflow-wrap: anywhere; max-width: 24em; }
 .alignment-compare { display: flex; flex-direction: column; gap: var(--space-2); }
+
+/* Field mode of the alignment signal (task 260): one hand, sun or rain. Phone width first; very large
+ * values; the word and the percentage carry the meaning, the colour only repeats it. */
+.field { display: flex; flex-direction: column; gap: var(--space-4); max-width: 34rem; margin: 0 auto; min-width: 0; }
+.field-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.field-title { margin: 0; font-size: 18px; font-weight: 700; }
+.field-label { color: var(--text-muted); font-size: 14px; font-weight: 600; }
+.field-note { margin: 0; color: var(--text-muted); font-size: 14px; }
+.field-quality { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
+.field-percent { font-family: var(--font-mono); font-size: clamp(72px, 26vw, 128px); font-weight: 800; line-height: 1; color: var(--text); }
+.field-word { font-size: clamp(24px, 8vw, 36px); font-weight: 800; letter-spacing: .04em; color: var(--text); }
+.field-word-weak { color: var(--acc-error-fg); }
+.field-word-fair { color: var(--acc-attention-fg); }
+.field-word-good, .field-word-excellent { color: var(--acc-success-fg); }
+.field-bar { position: relative; width: 100%; height: 48px; border: 2px solid var(--text); border-radius: var(--radius); background: var(--surface-2); overflow: hidden; }
+.field-bar-fill { height: 100%; background: var(--text-muted); }
+.field-fill-weak { background: var(--acc-error); }
+.field-fill-fair { background: var(--acc-attention); }
+.field-fill-good, .field-fill-excellent { background: var(--acc-success); }
+.field-bar-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); transform: translateX(-1px); }
+.field-source { margin: 0; font-size: 15px; font-weight: 600; }
+.field-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.field-tile { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-3); border: 2px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); text-align: center; min-width: 0; }
+.field-tile-value { font-family: var(--font-mono); font-size: clamp(36px, 12vw, 52px); font-weight: 800; line-height: 1.05; }
+.field-ok { color: var(--acc-success-fg); }
+.field-bad { color: var(--acc-error-fg); }
+.field-trend { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: 18px; font-weight: 700; }
+.field-trend-word { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 22px; }
+.field-trend-rising { color: var(--acc-success-fg); }
+.field-trend-falling { color: var(--acc-error-fg); }
+.field-gain { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 2px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.field-gain-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); }
+.field-gain-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 76px; gap: var(--space-2); align-items: stretch; }
+.field-gain-button {
+  min-height: 76px; display: flex; align-items: center; justify-content: center;
+  border: 3px solid var(--text); border-radius: var(--radius-lg); background: var(--surface-2); color: var(--text);
+  font-size: 40px; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.field-gain-button svg { width: 40px; height: 40px; }
+.field-gain-button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.field-gain-button[aria-disabled="true"] { border-style: dashed; color: var(--text-muted); border-color: var(--text-muted); cursor: not-allowed; }
+.field-gain-value { display: flex; flex-direction: column; justify-content: center; text-align: center; min-width: 0; }
+.field-gain-current { font-family: var(--font-mono); font-size: clamp(28px, 9vw, 40px); font-weight: 800; }
+.field-range { position: relative; height: 10px; margin: var(--space-2) 0 var(--space-1); border-radius: var(--radius-pill); background: var(--surface-3); }
+.field-range i { position: absolute; top: -5px; width: 8px; height: 20px; border-radius: var(--radius-pill); background: var(--text); transform: translateX(-4px); }
+.field-range-labels { display: flex; justify-content: space-between; gap: var(--space-2); color: var(--text-muted); font-size: 14px; font-weight: 600; }
+.field-message { margin: 0; min-height: 2.6em; font-size: 15px; font-weight: 600; }
+.field-warn { color: var(--acc-attention-fg); }
+.field-gain-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.field-record { display: flex; flex-direction: column; gap: var(--space-2); }
+.field-options { display: flex; flex-direction: column; gap: var(--space-3); }
+.field-thresholds summary { cursor: pointer; font-weight: 600; }
+.field-thresholds { display: flex; flex-direction: column; gap: var(--space-3); }
+.field-threshold-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--space-2); }
