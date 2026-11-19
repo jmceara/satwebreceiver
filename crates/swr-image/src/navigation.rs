@@ -397,6 +397,26 @@ impl Navigation {
     }
 }
 
+impl swr_image_proc::Georeference for Navigation {
+    fn to_pixel(&self, latitude: f64, longitude: f64) -> Option<(f64, f64)> {
+        Navigation::to_pixel(
+            self,
+            GeoPoint {
+                latitude,
+                longitude,
+            },
+        )
+    }
+
+    fn size(&self) -> (u32, u32) {
+        Navigation::size(self)
+    }
+
+    fn key(&self) -> String {
+        format!("{self:?}")
+    }
+}
+
 /// A longitude in \[-180, 180).
 fn normalize_longitude(degrees: f64) -> f64 {
     (degrees + 180.0).rem_euclid(360.0) - 180.0

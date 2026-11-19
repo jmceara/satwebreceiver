@@ -11,7 +11,7 @@ use super::*;
 use crate::navigation::{GeoPoint, Navigation, NavigationLookup, NavigationSource};
 
 /// The navigation headers of the real full disk (segment 0), as the plugin writes them.
-const FULL_DISK: &str = "lrit.segment.start_column=0\nlrit.segment.start_line=0\n\
+pub(super) const FULL_DISK: &str = "lrit.segment.start_column=0\nlrit.segment.start_line=0\n\
     lrit.navigation.projection=geos(-75.0)\nlrit.navigation.column_scaling=20425338\n\
     lrit.navigation.line_scaling=20425338\nlrit.navigation.column_offset=2711\n\
     lrit.navigation.line_offset=2711\n\
@@ -68,7 +68,7 @@ fn real_full_disk() -> Option<crate::rendition::Image> {
     Some(crate::rendition::decode::decode(bytes).unwrap())
 }
 
-fn full_disk_navigation() -> Navigation {
+pub(super) fn full_disk_navigation() -> Navigation {
     let record = crate::extract::Record::parse(&format!(
         "format=swr-product-record/1\nimage.columns=5424\nimage.lines=5424\n{FULL_DISK}"
     ))
@@ -119,7 +119,7 @@ fn ext_the_limb_of_the_real_full_disk_is_where_the_navigation_puts_it() {
 /// navigation must put each within 3 pixels of that (6 km at nadir): the precision of reading a coast
 /// on 2 km pixels. On 2026-11-18 the largest difference was 1.8 pixels (Cabo San Lucas). Florida,
 /// Yucatán, Cuba, Cape Horn and the Valdés peninsula were under cloud and are not used.
-const LANDMARKS: &[(&str, f64, f64, f64, f64)] = &[
+pub(super) const LANDMARKS: &[(&str, f64, f64, f64, f64)] = &[
     // (name, latitude, longitude, column on the image, line on the image)
     ("Cabo San Lucas, tip of Baja California", 22.88, -109.91, 1108.5, 1534.0),
     ("Punta Pariñas, westernmost point of South America", -4.68, -81.33, 2364.0, 2969.0),

@@ -13,6 +13,7 @@
 
 use std::sync::Arc;
 
+use crate::georef::{GeoRef, Georeference};
 use crate::scale::ValueScale;
 
 /// Most pixels an image can have (36 Mpx: a 5424 x 5424 full disk is 29.4 Mpx). It bounds the memory
@@ -41,6 +42,7 @@ pub struct Image {
     samples: Vec<u16>,
     scale: Option<Arc<ValueScale>>,
     fill: Option<u16>,
+    georef: Option<GeoRef>,
 }
 
 impl Image {
@@ -70,6 +72,7 @@ impl Image {
             samples,
             scale: None,
             fill: None,
+            georef: None,
         })
     }
 
@@ -106,6 +109,7 @@ impl Image {
             samples,
             scale: None,
             fill: None,
+            georef: None,
         })
     }
 
@@ -150,6 +154,22 @@ impl Image {
     #[must_use]
     pub fn with_fill(mut self, fill: Option<u16>) -> Self {
         self.fill = fill.filter(|f| !self.is_color() && *f <= self.max_value());
+        self
+    }
+
+    /// Where the pixels of this image are on the Earth (task 246), when it is known and no operation moved
+    /// a pixel since. See [`Georeference`]: its pixels are those of the full-size original.
+    #[must_use]
+    pub fn georeference(&self) -> Option<&Arc<dyn Georeference>> {
+        self.georef.as_ref().map(GeoRef::get)
+    }
+
+    /// The same image with `georeference` as its georeference. Ignored for a colour image.
+    #[must_use]
+    pub fn with_georeference(mut self, georeference: Option<Arc<dyn Georeference>>) -> Self {
+        if !self.is_color() {
+            self.georef = georeference.map(GeoRef::new);
+        }
         self
     }
 
@@ -273,6 +293,7 @@ impl Image {
             samples: out,
             scale: self.scale.clone(),
             fill: self.fill,
+            georef: self.georef.clone(),
         }
     }
 
@@ -286,6 +307,7 @@ impl Image {
             samples,
             scale: None,
             fill: None,
+            georef: None,
         }
     }
 

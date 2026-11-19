@@ -118,6 +118,10 @@ export const PANEL_MODES = {
   retention: 'advanced',
   /** The counters of the automatic colour images of task 252 (Configuration → Images). */
   colourImages: 'simple',
+  /** The map layers of the Image Viewer (task 246): three switches, off by default. */
+  mapLayers: 'simple',
+  /** The graticule spacing of the map layers. */
+  mapGridStep: 'advanced',
 } as const satisfies Record<string, InterfaceMode>;
 
 export type PanelId = keyof typeof PANEL_MODES;

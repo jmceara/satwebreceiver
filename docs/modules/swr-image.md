@@ -583,6 +583,18 @@ incomplete and the capture has no channel 15 of it, so the blend uses channel 13
 5.9 s (release build, Windows x86_64; 5 424 x 5 424, 42 to 47 MB of PNG, dominated by the encoding); the pictures were looked at: the layer shows the cold tops in colour over the
 false colour, and the day/night merge shows the false colour everywhere except the northern polar rim, where the sun is below the horizon (northern winter), with a smooth twilight.
 
+## Map layers (task 246)
+
+The Image Manager attaches the **native navigation** (task 245) to an original it decodes for an enhancement as its georeference (`enhance::georeference_of`, only when the record's navigation is that of an image of
+the decoded size), so the `overlay` operation of a chain finds the lines of the map in the pixels of the image; a crop, a rotation or a flip drops it. For the viewer, `ImageIndex::overlay(product, layers, grid_step)` (`overlay.rs`)
+projects the layers through `swr_image_proc::map::projected` (cached per navigation), simplifies them to within 0.3 pixels and cuts them to the image plus 16 pixels (a region image does not carry the lines of the whole disk), and
+answers `OverlayLookup::Ready(OverlayGeometry)`, `NotGeoreferenced(reason)` (no record, no navigation, or **a derived version**: its pixels may have moved, and a version made by the `overlay` step has the lines in its pixels already) or
+`NotAnImage`. The credit of the data (`MAP_CREDIT`) travels with the answer. Nothing is stored and the image is never touched.
+
+Tests (`tests/overlay.rs`): the borders layer within 1.5 pixels of the four coastline landmarks read on the real full disk (limit 3) and the lake shore; every point on the disk; simplified lines inside the image and a graticule with more lines for a finer step;
+the layers of an original, a derived version and an image without navigation, and a text; the overlay previewed and stored as a version (white lines never darken, the same chain again is the same version, the original byte for byte), refused without navigation and after a crop.
+The ignored test `measure_the_overlay_on_the_real_full_disk` measures the real full disk (set `SWR_OVERLAY_DIR`).
+
 ## Easy mode of the colour images (task 252)
 
 `auto_colour` (`swr_image::auto_colour`): the runner that makes the false colour and the enhanced infrared images by itself. It is

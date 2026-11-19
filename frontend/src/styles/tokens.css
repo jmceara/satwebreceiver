@@ -81,6 +81,17 @@
   /* Areas of an image that were not received (task 094): a neutral fill and the line of its hatch. */
   --missing-fill: #CBD2DE;
   --missing-line: #5B6472;
+
+  /*
+   * Map lines over an image (task 246): drawn over the picture, not over a surface, so the same in both themes. Each line is
+   * stroked twice: a wider, partly transparent halo (--map-halo) under the line, so a white line reads on a bright cloud and a
+   * dark one is never needed on a dark sea. The contrast of every line with the halo is at least 7:1 (tokens are checked in
+   * modules/image-viewer/mapDraw.test.ts).
+   */
+  --map-halo: #0B0E14;
+  --map-borders: #FFFFFF;
+  --map-states: #FFD66B;
+  --map-grid: #8FD3FF;
 }
 
 :root[data-theme="dark"] {

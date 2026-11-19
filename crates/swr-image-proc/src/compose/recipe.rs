@@ -507,6 +507,9 @@ pub(crate) enum Kind {
     /// not in `finish`, where it would act on each colour channel on its own and shift the colours
     /// (the colour path of CLAHE works on the luma, see `Clahe::apply_luminance`).
     Adaptive,
+    /// Is defined on the Earth and needs the georeference of the image it gets (the map overlay): a
+    /// source of a composition is not georeferenced, so it is refused everywhere in a recipe.
+    Positional,
     /// Moves the pixels, all of them the same way.
     Geometric,
     /// Makes a colour image.
@@ -529,6 +532,7 @@ pub(crate) fn kind_of(id: &str, registry: &Registry) -> Kind {
         "sharpen" | "median" | "gaussian" | "bilateral" => Kind::Neighbourhood,
         "equalize" | "percentile_stretch" => Kind::Statistical,
         "clahe" => Kind::Adaptive,
+        "overlay" => Kind::Positional,
         "crop" | "rotate" | "flip" => Kind::Geometric,
         _ => Kind::Unclassified,
     }
@@ -582,6 +586,13 @@ fn read_chain(
                     format!(
                         "`{id}` on one channel would move it against the others: put it in `finish`"
                     ),
+                ));
+            }
+            Kind::Positional => {
+                return Err(RecipeError::new(
+                    path,
+                    "positional_in_composition",
+                    format!("`{id}` needs to know where the pixels are on the Earth, which a composition does not"),
                 ));
             }
             Kind::Adaptive if usage == Use::Finish => {
@@ -658,6 +669,10 @@ fn chain_error(error: &ChainError, base: &str) -> RecipeError {
                     "the unit of the table is not the unit of the values".to_owned(),
                 ),
                 OperationError::InvalidTable(m) => ("invalid_table", (*m).to_owned()),
+                OperationError::NoGeoreference => (
+                    "no_georeference",
+                    "the step needs the navigation of the image".to_owned(),
+                ),
                 OperationError::Cancelled => ("cancelled", "the step was cancelled".to_owned()),
             };
             RecipeError::new(format!("{base}[{step}]"), code, message)

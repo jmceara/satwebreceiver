@@ -62,6 +62,8 @@ The Simple mode opens the Configuration page on its first section, Interface.
 | Storage | `productsDir`, `minFreeMib`, `keepOnlyImages` (the *Keep only images* switch, task 255) | `retentionIntervalMinutes`; the retention policy editor (task 171; its simple form is task 257); the list of kinds to store, `keepOriginalImageFiles`, `keepEmwinText`, `keepEmwinGraphics`, `keepTextMessages`, `keepDcsFiles`, `keepOtherFiles` (one group of checkboxes, `KeptKindsField`, locked while *Keep only images* is on; task 255) |
 | Images | `colourFalseColour`, `colourInfrared`, `colourRegionFd`, `colourRegionM1`, `colourRegionM2`; the colour images panel (task 252); `discardIncomplete` (the *Keep only complete images* switch, task 256) | `thumbnailSize`, `previewMaxSide`, `tileSize`, `jpegQuality`, `tilesKeepDays`, `animationMaxFrames`, `colourWaitMinutes`, `minimumCompletePercent` (*Least share of segments received*, task 256) |
 
+**Panels of the viewer (task 246).** The *Map layers* card of the Image Viewer (`mapLayers`: the switches for the borders and coastlines, the states and provinces and the graticule) is a **Simple** panel: it is off by default and is the only way to see the map over a colour image. The step of the graticule (`mapGridStep`, 5, 10, 15 or 30 degrees) is **Advanced** and a hint says so in Simple mode.
+
 The switch of task 256 is in the Images section, where the other options about what is made of an image are, and not in Storage
 beside *Keep only images*: its option is `images.discardIncomplete` and the section form is generated from the option's section. The
 simple form of task 257 (retention) adds its row here.

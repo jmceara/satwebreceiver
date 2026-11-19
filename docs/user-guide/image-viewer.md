@@ -254,6 +254,14 @@ zoom and pan apart, and the screen says why. The images are aligned **by pixel p
 shown at the same place, whatever area of the Earth each covers. An incomplete image keeps its marked areas that were not received. Comparing never
 creates or changes an image, and the address of the comparison can be copied or reloaded.
 
+## Map layers (task 246)
+
+Over an original image of a GOES-R satellite the viewer can draw **country borders with coastlines and lakes**, the **lines of states and provinces** and a **latitude and longitude grid** (every 5, 10, 15 or 30 degrees), from the *Map layers* control. They
+are **drawn over the picture, never in it**: they follow zoom and pan, stay thin and sharp when you zoom, and are not part of what you download. They are off by default and the choice is kept in the address, so a reload or the back button
+brings them back. The lines are placed with the same navigation as the latitude and longitude of *Value under the cursor* and agree with the coasts to within a few pixels (the data is a 1:50 000 000 map and the navigation is accurate to about one pixel), so
+they are a guide, not a survey. The map data is Natural Earth, public domain, and is credited while a layer is on. An image with **no navigation**, and a **derived version**, show no layers and say why; to put the lines into a saved picture use the
+*Map overlay* step of the Image Enhancement screen on the original.
+
 ## Not available yet
 
 Comparing a whole series of images and a difference image between two images are added by later versions.

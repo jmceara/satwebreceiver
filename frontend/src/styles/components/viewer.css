@@ -138,3 +138,14 @@
 .pixel-swatch-colour { display: block; width: 100%; height: 100%; }
 .pixel-note { margin: 0; font-size: 13px; color: var(--text); }
 .pixel-source { margin: var(--space-3) 0 0; font-size: 12px; color: var(--text-muted); }
+
+/* Map layers (task 246): the lines are a canvas over the stage, in screen pixels, under the view transform of the picture; it never takes the pointer. */
+.viewer-map { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.map-layers { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.map-switches { display: flex; flex-direction: column; gap: var(--space-1); }
+.map-switches .switch { min-height: 44px; align-self: flex-start; }
+.map-step { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.map-step-label { font-size: 14px; font-weight: 600; color: var(--text); }
+.map-step .input { width: auto; min-width: 8ch; min-height: 44px; }
+.map-credit, .map-note { margin: 0; font-size: 12.5px; color: var(--text-muted); }
+.map-credit { color: var(--text); }

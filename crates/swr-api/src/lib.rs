@@ -24,6 +24,7 @@ mod json;
 mod limits;
 mod middleware;
 mod monitor;
+mod overlay;
 mod pipelines;
 mod platform;
 mod plugins;

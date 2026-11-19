@@ -101,6 +101,9 @@ fn chain_failure(error: &ChainError) -> ApiFailure {
                 OperationError::UnitMismatch => {
                     "The unit of the table is not the unit of the values of the image."
                 }
+                OperationError::NoGeoreference => {
+                    "This step needs the navigation of the image: the image has none, or an earlier step moved its pixels (crop, rotate or flip)."
+                }
             },
         ),
     };

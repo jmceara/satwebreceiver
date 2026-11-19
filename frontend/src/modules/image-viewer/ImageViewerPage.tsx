@@ -8,6 +8,7 @@ import { api, socket } from '../../api';
 import { getEnhancements } from '../../api/enhancement';
 import { isProductsChanged } from '../../api/guards';
 import type { SocketClient } from '../../api/socket';
+import { getOverlay, type OverlayApi } from '../../api/overlay';
 import { imageUrl, previewUrl } from '../../api/products';
 import { isApiClientError } from '../../api/errors';
 import type { ApiClient } from '../../api/client';
@@ -28,6 +29,7 @@ import { MissingAreasLegend, MissingAreasOverlay } from '../../components/Missin
 import { useViewTransform, type ViewController } from '../../components/useViewTransform';
 import { ZoomControls } from '../../components/ZoomControls';
 import { useI18n } from '../../i18n/useI18n';
+import { AdvancedOnly } from '../../shared/interfaceMode';
 import { PageHeader } from '../../layout/PageHeader';
 import { DerivedNotice } from './DerivedNotice';
 import { ListingNavigation, type NavigationFocus, type NeighborsState } from './ListingNavigation';
@@ -38,9 +40,14 @@ import { enhancementLink } from '../image-enhancement/address';
 import { galleryParams } from '../image-gallery/galleryView';
 import { listingParams, viewerSearch } from './listing';
 import { type ChannelLookup, useChannelLookup } from '../product-catalog/useCatalog';
+import { MapLayersCard } from './MapLayersCard';
+import { MapLinesCanvas } from './MapLinesCanvas';
+import { prepareLayers } from './mapDraw';
+import { GRID_STEP_PARAM, LAYERS_PARAM, readSelection, shownLayers, writeSelection, type MapSelection } from './mapLayers';
 import { MetadataPanel, type MetadataApi } from './MetadataPanel';
 import { PixelReadout, type PixelApi } from './PixelReadout';
 import { createPointerStore } from './pointerStore';
+import { useMapOverlay } from './useMapOverlay';
 import { useVersionChannels, type VersionListApi } from './useVersionChannels';
 import { ProductInfoPanel } from './ProductInfoPanel';
 
@@ -53,6 +60,8 @@ export interface ViewerServices {
     Partial<Pick<ApiClient, 'getCatalog' | 'getProductMetadata' | 'getProductHistory' | 'getProductCoverage' | 'getProductExports' | 'getProducts' | 'getProductPixel'>> & {
       /** The derived versions of a product: tells whether a version is a colour image (task 251). */
       readonly getEnhancements?: VersionListApi | undefined;
+      /** The map lines of an image in its own pixels (task 246); without it the viewer offers no map layers. */
+      readonly getOverlay?: OverlayApi | undefined;
     };
   /** The channel of the index changes: an image in reception is refreshed when its notice arrives (task 094). */
   readonly socket?: Pick<SocketClient, 'subscribe'> | undefined;
@@ -62,7 +71,13 @@ export interface ViewerServices {
   readonly retryDelayMs?: number | undefined;
 }
 
-const APPLICATION_SERVICES: ViewerServices = { api: { ...api, getEnhancements: (id, options) => getEnhancements(api, id, options) }, socket };
+const APPLICATION_SERVICES: ViewerServices = { api: {
+    ...api,
+    getEnhancements: (id, options) => getEnhancements(api, id, options),
+    getOverlay: (id, layers, step, options) => getOverlay(api, id, layers, step, options),
+  },
+  socket,
+};
 
 /** The least time between two refreshes of an image in reception, in milliseconds: a secondary update that never runs faster. */
 export const LIVE_REFRESH_MS = 2_000;
@@ -152,7 +167,7 @@ interface ProductProps {
 
 function Product({ id, back, services, view, neighbors, go, focus, onFocused, channelOf }: ProductProps) {
   const { t, formatDateTime, formatNumber } = useI18n();
-  const [context] = useSearchParams();
+  const [context, setContext] = useSearchParams();
   const navigate = useNavigate();
   const [picking, setPicking] = useState(false);
   const getProducts = services.api.getProducts;
@@ -212,6 +227,34 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
   const colour = version.channels > 1;
   const readable = (calibration !== null || navigation !== null || colour) && pixelApi !== null;
   const [pointer] = useState(createPointerStore);
+  // The map layers (task 246): the selection is in the address; the lines are asked of the server only once a layer is on.
+  const layersParam = context.get(LAYERS_PARAM);
+  const stepParam = context.get(GRID_STEP_PARAM);
+  const selection = useMemo(() => readSelection(layersParam, stepParam), [layersParam, stepParam]);
+  const changeSelection = useCallback(
+    (next: MapSelection) => {
+      setContext((current) => writeSelection(current, next));
+    },
+    [setContext],
+  );
+  const getMapOverlay = services.api.getOverlay;
+  const wantsMap = getMapOverlay !== undefined && loadedProduct?.media === 'image';
+  const mapDerived = derivedFrom !== undefined;
+  const map = useMapOverlay(getMapOverlay, id, selection, wantsMap && !mapDerived);
+  const mapAnswer = map.state.status === 'ready' ? map.state.overlay : map.state.status === 'loading' ? map.state.previous : null;
+  const imageWidth = view.image?.width ?? null;
+  const imageHeight = view.image?.height ?? null;
+  const mapPrepared = useMemo(
+    () =>
+      mapAnswer === null || !mapAnswer.georeferenced || imageWidth === null || imageHeight === null
+        ? []
+        : prepareLayers(mapAnswer.layers, mapAnswer, { width: imageWidth, height: imageHeight }),
+    [mapAnswer, imageWidth, imageHeight],
+  );
+  const mapDrawn = useMemo(() => {
+    const shown = shownLayers(mapAnswer, selection).map((layer) => layer.id);
+    return mapPrepared.filter((layer) => shown.includes(layer.id));
+  }, [mapAnswer, mapPrepared, selection]);
   const { reload: reloadProduct } = request;
   const { reload: reloadCoverage } = coverageRequest;
   const liveSocket = services.socket;
@@ -296,6 +339,11 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
                   ) : undefined
                 }
                 alt={describe(product, t, when)}
+                stageOverlay={
+                  mapDrawn.length > 0 && view.image !== null ? (
+                    <MapLinesCanvas layers={mapDrawn} view={view.view} area={view.area} image={view.image} />
+                  ) : undefined
+                }
                 onPointer={readable && !awaitingCoverage ? pointer.set : undefined}
                 fetcher={services.fetcher}
                 retryDelayMs={services.retryDelayMs}
@@ -371,6 +419,11 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
             )}
           </CardBody>
         </Card>
+        {wantsMap && (
+          <AdvancedOnly panel="mapLayers">
+            <MapLayersCard selection={selection} onChange={changeSelection} state={map.state} derived={mapDerived} onRetry={map.retry} />
+          </AdvancedOnly>
+        )}
         {readable && (
           <PixelReadout id={product.id} api={pixelApi} calibration={colour ? null : calibration} colour={colour} pointer={pointer} />
         )}

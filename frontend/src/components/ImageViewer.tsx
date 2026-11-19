@@ -67,6 +67,11 @@ export interface ImageViewerProps {
    * tiles, so nothing of the picture shows through it; without one it sits over the picture.
    */
   readonly overlay?: ReactNode;
+  /**
+   * A layer drawn over everything in the area, in screen pixels, not moved by the view: it follows the view itself
+   * (task 246: the map lines are vectors drawn under the same transform, crisp at every zoom). It takes no pointer.
+   */
+  readonly stageOverlay?: ReactNode;
   /** Changes when the image may have changed on the server: it is loaded again, keeping the view (task 094). */
   readonly revision?: number | undefined;
   /** Extension point of tasks 172: a second picture drawn over the first (comparison). */
@@ -210,6 +215,7 @@ export function ImageViewer({
   fallbackSrc,
   navigation,
   overlay,
+  stageOverlay,
   revision,
   secondImage,
   toolbar,
@@ -423,6 +429,7 @@ export function ImageViewer({
             <div className="viewer-overlay">{overlay}</div>
           </div>
         )}
+        {content.status === 'ready' && stageOverlay}
         {content.status === 'ready' && pyramid.status === 'waiting' && (
           <p className="viewer-note" role="status">
             {t('viewer.zoom.tilesWaiting')}

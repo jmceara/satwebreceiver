@@ -252,7 +252,7 @@ async fn the_operations_are_listed_with_the_descriptors_the_forms_are_built_from
         [
             "invert", "crop", "rotate", "flip", "levels", "brightness", "contrast", "gamma", "sharpen",
             "median", "gaussian", "bilateral",
-            "equalize", "percentile_stretch", "clahe", "stretch", "lut", "colormap", "gradient"
+            "equalize", "percentile_stretch", "clahe", "overlay", "stretch", "lut", "colormap", "gradient"
         ]
     );
     assert_eq!(

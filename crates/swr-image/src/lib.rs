@@ -21,6 +21,7 @@ pub mod history;
 mod manager;
 pub mod metadata;
 pub mod navigation;
+pub mod overlay;
 pub mod pixel;
 pub mod recipe_library;
 pub mod reindex;

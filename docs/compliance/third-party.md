@@ -46,6 +46,18 @@ the SHA-256 of every source PNG is printed by the script). Credit in `false_colo
 | `strip_split_difference.rgb` | SatDump `resources/lut/cal/abi_split_difference.png` | SatDump contributors | GPL-3.0 | Compatible with GPL-3.0-or-later; the 256 colours of the first row copied |
 | `table_usradioguy.rgb`, `curve_usradioguy.bin` | SatDump `resources/lut/goes/abi/usradioguycustomlut.png`; `usradioguy_goes16_ch02_curve.png` from usradioguy.com | Carl Reinemann | No license statement | Owner exception of 2026-11-18, with credit |
 
+## Map data (task 246)
+
+The map lines of `swr-image-proc` (`crates/swr-image-proc/data/map_lines.swrmap`, 309 114 octets), made by `crates/swr-image-proc/tools/generate_map_data.py` from two Natural Earth shapefiles downloaded on 2026-11-19 from the
+official CDN (`https://naciscdn.org/naturalearth/50m/cultural/`, with the permission of the project owner): `ne_50m_admin_0_countries_lakes.zip` (817 467 octets, SHA-256 `ae7b7424af667f980e730dbcdc6bc776398e04904a616b0c0dd33558c06be13d`) and
+`ne_50m_admin_1_states_provinces_lakes.zip` (921 268 octets, SHA-256 `2506a9fad6b5de40d6fe096e341d32ced112d58ac5dd3eb85b907bb16942e6bc`), version 5.1.1, scale 1:50 000 000. Only the geometry was read.
+
+| Data | Source | Author | License found | Status |
+|---|---|---|---|---|
+| `map_lines.swrmap` (borders, coastlines, lakes; state and province lines) | Natural Earth, *Admin 0 - Countries* and *Admin 1 - States, Provinces* with lakes, version 5.1.1 | Tom Patterson, Nathaniel Vaughn Kelso and the Natural Earth contributors | Public domain (terms of use, <https://www.naturalearthdata.com/about/terms-of-use/>: no permission is needed and crediting is not required) | Used; credited in the interface (`MAP_CREDIT`) and in `THIRD-PARTY-NOTICES.md` |
+
+The data is 309 KB in the binary and about 3.7 MB decoded on first use, a size that fits every hardware profile; no new dependency was added (the decoder and the drawing are written for the project, [standards.md](../development/standards.md#dependencies)). The source files were not kept in the repository.
+
 ## Image enhancement tables (task 103)
 
 The built-in lookup tables, colour maps and gradients of `swr-image-proc` ([../modules/swr-image-proc.md](../modules/swr-image-proc.md#tables-task-103)).

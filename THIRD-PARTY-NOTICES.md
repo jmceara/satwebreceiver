@@ -50,6 +50,12 @@ Details: [docs/compliance/third-party.md](docs/compliance/third-party.md#false-c
 - **Goestools** (Pieter Noordhuis, BSD-2-Clause): the lookup semantics (`Image::generateFalseColor`, `remap`, `fillSides`) were
   read to reproduce the behaviour; no code was copied.
 
+### Map data (task 246)
+
+The map lines (`crates/swr-image-proc/data/map_lines.swrmap`) are made from **Natural Earth** 1:50 000 000 *Admin 0 - Countries* and *Admin 1 - States, Provinces* (with lakes), version 5.1.1
+(<https://www.naturalearthdata.com/>): public domain, Tom Patterson, Nathaniel Vaughn Kelso and the Natural Earth contributors. Details:
+[docs/compliance/third-party.md](docs/compliance/third-party.md#map-data-task-246).
+
 ### JPEG encoder (`jpeg-encoder`)
 
 The image previews and zoom tiles are encoded with the `jpeg-encoder` crate, (MIT OR Apache-2.0) AND IJG. This software

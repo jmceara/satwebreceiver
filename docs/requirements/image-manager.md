@@ -70,6 +70,9 @@ Enhanced and coloured products (owner request of 2026-11-18; reference
   elevation of each pixel (from the navigation of task 245, a twilight band of 0 to 8 degrees by default, a pixel off the disk is night), stored as a derived version linked to
   **every source**, with the rules of the RGB composition for the sources and the same refusals (the slot and the reason); the built-in recipes are labelled visual enhancements,
   not calibrated products; no night underlay (no license-confirmed data).
+- Map layers over native-projection images (task 246): country borders with coastlines and lakes, state and province lines and a latitude and longitude graticule (Natural Earth 1:50 000 000, public domain,
+  packaged with the program, never fetched at run time), as a toggleable vector layer of the viewer that never touches the image and as an `overlay` step that burns them into derived versions; they need the native navigation of the
+  image and are refused honestly without it. (Superseded text follows.)
 - Map borders over native-projection images, as a viewer layer and burned into derived versions
   (task 246); a colour legend and caption, as a viewer overlay and as an optional band appended below
   derived and exported images (task 248).

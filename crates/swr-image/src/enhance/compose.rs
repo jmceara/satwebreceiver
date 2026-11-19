@@ -175,6 +175,7 @@ fn step_failure(stage: Stage, step: usize, error: OperationError) -> Composition
         OperationError::Cancelled => "The step was cancelled.".to_owned(),
         OperationError::ColourInput
         | OperationError::NoCalibration
+        | OperationError::NoGeoreference
         | OperationError::UnitMismatch => "The step cannot be applied to this image.".to_owned(),
     };
     CompositionError::Step { field, message }

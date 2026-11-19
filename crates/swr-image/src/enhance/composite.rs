@@ -158,6 +158,7 @@ fn step_message(error: OperationError) -> String {
         OperationError::Cancelled => "The step was cancelled.".to_owned(),
         OperationError::ColourInput
         | OperationError::NoCalibration
+        | OperationError::NoGeoreference
         | OperationError::UnitMismatch => "The step cannot be applied to this image.".to_owned(),
     }
 }

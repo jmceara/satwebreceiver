@@ -45,6 +45,9 @@ pub enum OperationError {
     UnitMismatch,
     /// The table of the step cannot be read (it is empty, malformed or over the limits).
     InvalidTable(&'static str),
+    /// The step needs to know where the pixels are on the Earth (the map overlay) and the image has no
+    /// georeference: it is not georeferenced, or an earlier step moved its pixels (crop, rotate, flip).
+    NoGeoreference,
     /// The caller cancelled while the step was running; no image is made.
     Cancelled,
 }

@@ -24,6 +24,7 @@ const KNOWN: Readonly<Record<string, TranslationKey>> = {
 /** Messages the server continues after a fixed opening; the opening identifies them. */
 const KNOWN_PREFIXES: readonly (readonly [string, TranslationKey])[] = [
   ['This step needs the physical values of the pixels', 'imageEnhancement.serverProblems.needsPhysicalValues'],
+  ['This step needs the navigation of the image', 'imageEnhancement.serverProblems.needsNavigation'],
 ];
 
 /**

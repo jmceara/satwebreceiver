@@ -30,6 +30,7 @@ mod composite;
 mod enhance;
 mod metadata_history;
 mod navigation;
+mod overlay;
 mod pixel;
 
 /// 2023-11-14T22:13:20Z.

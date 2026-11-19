@@ -494,6 +494,37 @@
       "offDisk": "Fora do disco: este pixel mostra o espaço, não a Terra.",
       "locationSource": "Latitude e longitude são as do centro do pixel na projeção geoestacionária nativa da imagem, a partir dos seus cabeçalhos de navegação."
     },
+    "map": {
+      "title": "Camadas de mapa",
+      "subtitle": "Fronteiras de países, limites de estados e uma grade de latitude e longitude, desenhados sobre a imagem. A imagem em si não é alterada.",
+      "group": "Camadas de mapa",
+      "layer": {
+        "borders": "Fronteiras e costas",
+        "states": "Estados e províncias",
+        "grid": "Grade de coordenadas"
+      },
+      "layerHelp": {
+        "borders": "Fronteiras de países, com costas e lagos.",
+        "states": "Limites de estados e províncias.",
+        "grid": "Linhas de latitude e longitude."
+      },
+      "step": "Espaçamento da grade",
+      "stepValue": "{degrees}°",
+      "stepHint": "O espaçamento da grade pode ser alterado no modo Avançado.",
+      "loading": "Carregando as linhas do mapa…",
+      "credit": "Dados do mapa: {credit}",
+      "creditDefault": "Natural Earth, domínio público",
+      "note": "Um auxílio visual: as linhas vêm de dados de mapa públicos simplificados e são aproximadas, não uma medição. Elas não fazem parte da imagem e não vão nos downloads nem nas exportações. Para mantê-las numa imagem, adicione o passo de sobreposição em Image Enhancement.",
+      "unavailableTitle": "As camadas de mapa não estão disponíveis para esta imagem",
+      "reason": {
+        "derived": "Esta é uma versão aprimorada, que não tem navegação própria. Abra a original recebida para ver as camadas de mapa, ou adicione o passo de sobreposição ao aprimorar.",
+        "noRecord": "A imagem não tem registro de navegação, então o mapa não pode ser colocado sobre ela.",
+        "projection": "A imagem não está na projeção geoestacionária normalizada, então o mapa não pode ser colocado sobre ela.",
+        "incomplete": "O registro de navegação da imagem está incompleto ou não pode ser usado, então o mapa não pode ser colocado sobre ela.",
+        "size": "O tamanho da imagem não é conhecido, então o mapa não pode ser colocado sobre ela.",
+        "other": "O mapa não pode ser colocado sobre esta imagem: {reason}"
+      }
+    },
     "incompleteUnknownText": "Esta imagem não foi recebida por completo, mas o produto não informa quais partes faltam. Ela é mostrada como foi armazenada, sem marcações.",
     "missing": {
       "group": "Áreas não recebidas",
@@ -2334,7 +2365,8 @@
       "blackBelowWhite": "O ponto preto deve ficar abaixo do ponto branco.",
       "pointsTooClose": "Os pontos preto e branco estão a menos de um nível de distância nesta profundidade de bits.",
       "marginsLeaveImage": "As margens de cada lado devem deixar parte da imagem.",
-      "needsPhysicalValues": "Este passo precisa dos valores físicos dos pixels, e esta imagem não os tem."
+      "needsPhysicalValues": "Este passo precisa dos valores físicos dos pixels, e esta imagem não os tem.",
+      "needsNavigation": "Este passo precisa da navegação da imagem: a imagem não tem, ou um passo anterior moveu seus pixels (corte, rotação ou espelhamento)."
     },
     "chain": {
       "title": "Cadeia de operações",
@@ -2558,6 +2590,26 @@
           "tilesX": "Blocos na largura",
           "tilesY": "Blocos na altura",
           "clipLimit": "Limite de corte"
+        }
+      },
+      "overlay": {
+        "name": "Sobreposição de mapa",
+        "description": "Grava as linhas do mapa (fronteiras, estados e uma grade de latitude e longitude) na imagem. Precisa de uma imagem com navegação geoestacionária nativa e deve vir antes de qualquer corte, rotação ou espelhamento. A largura é em pixels da imagem em tamanho original. Um auxílio visual, não uma medição.",
+        "parameters": {
+          "borders": "Fronteiras e costas",
+          "states": "Estados e províncias",
+          "grid": "Grade de coordenadas",
+          "gridStep": "Espaçamento da grade",
+          "colour": "Cor das linhas",
+          "width": "Largura das linhas (imagem em tamanho original)",
+          "opacity": "Opacidade"
+        },
+        "choices": {
+          "colour": {
+            "white": "Branco",
+            "black": "Preto",
+            "gray": "Cinza"
+          }
         }
       },
       "stretch": {

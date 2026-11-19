@@ -23,8 +23,10 @@ pub mod compose;
 pub mod composite;
 pub mod false_colour;
 pub mod format;
+mod georef;
 mod image;
 mod kernels;
+pub mod map;
 mod operation;
 pub mod operations;
 mod param;
@@ -36,6 +38,7 @@ pub use compose::{
     ComposeError, Inputs, Mismatch, ROLES, Recipe, RecipeError, Role, SCAN_TOLERANCE_SECONDS,
     SourceFacts, match_sources,
 };
+pub use georef::{GeoRef, Georeference};
 pub use image::{Image, ImageError, MAX_PIXELS};
 pub use operation::{BitDepthRule, ChannelRule, Control, Info, Operation, OperationError};
 pub use param::{

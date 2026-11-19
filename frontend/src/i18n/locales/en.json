@@ -494,6 +494,37 @@
       "offDisk": "Off the disk: this pixel shows space, not the Earth.",
       "locationSource": "Latitude and longitude are those of the centre of the pixel in the native geostationary projection of the image, from its navigation headers."
     },
+    "map": {
+      "title": "Map layers",
+      "subtitle": "Country borders, state lines and a latitude and longitude grid, drawn over the picture. The picture itself is not changed.",
+      "group": "Map layers",
+      "layer": {
+        "borders": "Borders and coastlines",
+        "states": "States and provinces",
+        "grid": "Graticule"
+      },
+      "layerHelp": {
+        "borders": "Country borders, with coastlines and lakes.",
+        "states": "State and province lines.",
+        "grid": "Lines of latitude and longitude."
+      },
+      "step": "Graticule spacing",
+      "stepValue": "{degrees}°",
+      "stepHint": "The spacing of the graticule can be changed in the Advanced mode.",
+      "loading": "Loading the map lines…",
+      "credit": "Map data: {credit}",
+      "creditDefault": "Natural Earth, public domain",
+      "note": "A visual aid: the lines come from simplified public map data and are approximate, not a measurement. They are not part of the image and are not in downloads or exports. To keep them in a picture, add the overlay step in Image Enhancement.",
+      "unavailableTitle": "Map layers are not available for this image",
+      "reason": {
+        "derived": "This is an enhanced version, which has no navigation of its own. Open the received original to see the map layers, or add the overlay step when enhancing.",
+        "noRecord": "The image has no navigation record, so the map cannot be placed on it.",
+        "projection": "The image is not in the normalized geostationary projection, so the map cannot be placed on it.",
+        "incomplete": "The navigation record of the image is incomplete or cannot be used, so the map cannot be placed on it.",
+        "size": "The size of the image is not known, so the map cannot be placed on it.",
+        "other": "The map cannot be placed on this image: {reason}"
+      }
+    },
     "incompleteUnknownText": "This image was not received completely, but the product does not say which parts are missing. It is shown as stored, with nothing marked.",
     "missing": {
       "group": "Areas not received",
@@ -2334,7 +2365,8 @@
       "blackBelowWhite": "The black point must be below the white point.",
       "pointsTooClose": "The black and white points are closer than one level at this bit depth.",
       "marginsLeaveImage": "The margins of each side must leave part of the image.",
-      "needsPhysicalValues": "This step needs the physical values of the pixels, and this image has none."
+      "needsPhysicalValues": "This step needs the physical values of the pixels, and this image has none.",
+      "needsNavigation": "This step needs the navigation of the image: the image has none, or an earlier step moved its pixels (crop, rotate or flip)."
     },
     "chain": {
       "title": "Chain of operations",
@@ -2558,6 +2590,26 @@
           "tilesX": "Tiles across",
           "tilesY": "Tiles down",
           "clipLimit": "Clip limit"
+        }
+      },
+      "overlay": {
+        "name": "Map overlay",
+        "description": "Burns the map lines (borders, states and a latitude and longitude grid) into the picture. It needs an image with a native geostationary navigation and must come before any crop, rotate or flip. The width is in pixels of the full-size image. A visual aid, not a measurement.",
+        "parameters": {
+          "borders": "Borders and coastlines",
+          "states": "States and provinces",
+          "grid": "Graticule",
+          "gridStep": "Graticule spacing",
+          "colour": "Line colour",
+          "width": "Line width (full-size image)",
+          "opacity": "Opacity"
+        },
+        "choices": {
+          "colour": {
+            "white": "White",
+            "black": "Black",
+            "gray": "Gray"
+          }
         }
       },
       "stretch": {

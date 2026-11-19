@@ -20,6 +20,7 @@ use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
 use crate::{image_tables, image_tables2d};
 use crate::monitor;
+use crate::overlay;
 use crate::pipelines;
 use crate::platform;
 use crate::plugins;
@@ -190,6 +191,7 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(composite::COMPOSITES_RESOLVE_PATH, post(composite::resolve))
         .route(composite::COMPOSITES_PREVIEW_PATH, post(composite::preview))
         .route(composite::COMPOSITES_PATH, post(composite::save))
+        .route(overlay::PRODUCT_OVERLAY_PATH, get(overlay::overlay))
         .route(export::PRODUCT_EXPORTS_PATH, get(export::list))
         .route(export::PRODUCT_DOWNLOAD_PATH, get(export::download_original))
         .route(export::PRODUCT_VERSION_DOWNLOAD_PATH, get(export::download_version))

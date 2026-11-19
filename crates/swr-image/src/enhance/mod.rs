@@ -424,7 +424,29 @@ fn load_original(shared: &Shared, product: &IndexedProduct) -> Result<Image, Enh
     let image = load_file(&(shared.directories)(product.area).join(&product.path), false)?;
     let scale = scale_of(shared, product, image.bits());
     let fill = fill_of(shared, product);
-    Ok(image.with_scale(scale).with_fill(fill))
+    let georeference = georeference_of(shared, product, (image.width(), image.height()));
+    Ok(image
+        .with_scale(scale)
+        .with_fill(fill)
+        .with_georeference(georeference))
+}
+
+/// The native navigation of `product` (task 245) as the georeference of its image (task 246), when its
+/// record has one **and** it is the navigation of an image of this size (a record that says another size
+/// does not describe these pixels).
+fn georeference_of(
+    shared: &Shared,
+    product: &IndexedProduct,
+    size: (u32, u32),
+) -> Option<Arc<dyn swr_image_proc::Georeference>> {
+    let file = (shared.directories)(product.area).join(&product.path);
+    let (record, _) = load_record(&file);
+    match crate::navigation::Navigation::from_record(record.as_ref()?) {
+        crate::navigation::NavigationLookup::Georeferenced(navigation) if navigation.size() == size => {
+            Some(Arc::new(navigation))
+        }
+        _ => None,
+    }
 }
 
 /// The count that stands for "no data" in `product` when it is an incomplete image whose lines

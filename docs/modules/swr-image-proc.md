@@ -111,6 +111,7 @@ same for the same chain; the Image Manager names a derived version with a short 
 | `percentile_stretch` | `low` 0 % to 100 % (hundredths, default 2) and `high` 0 % to 100 % (default 98), `low` below `high` | Linear stretch between two percentiles of the valid samples (task 099): `lo` is the smallest count whose cumulative share reaches `low` (at least one sample), `hi` the same for `high`; at or below `lo` becomes 0, at or above `hi` becomes `max`, linear between and rounded to the nearest. `lo` equal to `hi` leaves the image as it is |
 
 | `clahe` | `tilesX` and `tilesY` 1 to 64 (default 8), `clipLimit` 1.00 to 40.00 (hundredths, default 3.00) | Contrast limited adaptive histogram equalization (task 100, [CLAHE](#clahe-task-100)): the histogram of every tile is clipped and equalized and each pixel is mapped by the bilinear mix of the four nearest tile mappings, at the transmitted bit depth, in place, with a working memory that does not grow with the image |
+| `overlay` | `borders`, `states`, `grid` (booleans), `gridStep` 1 to 30 degrees, `colour` `white` \| `black` \| `gray`, `width` 0.3 to 10.0 px, `opacity` 0 to 100 % | Burns the map lines into a georeferenced grayscale image (task 246, [Map overlays](#map-overlays-task-246)); refused without a georeference |
 | `stretch` | `from`, `to`: values in thousandths of the unit of the image (default 0 and 1 000) | Linear stretch in physical units read from the scale of the image (task 105, [False colour](#false-colour-task-105)); needs the scale; drops it |
 | `lut` | `preset`: `custom` or a curve of the catalog (default `identity`); `custom`: a lookup table as text | Every sample is replaced by the entry of a one-dimensional table, **spread over the input range** (linear between entries) and **scaled to the output range**, so the same table serves 8, 10 and 16 bits and the image keeps the bit depth it was transmitted with. Built once per call as one entry per count (`build_lut`, `apply_lut`). Gray in, gray out |
 | `colormap` | `preset`: `custom` or a map of the catalog (default `viridis`); `custom`: colours as text | A single channel becomes an **8-bit RGB** image: each sample looks up a list of colours spread evenly over the input range of its bit depth. The input is not read as a physical value |
@@ -394,10 +395,48 @@ Tests: `composite/tests.rs`, 17 unit tests (exact pixels of blend, alpha, layer 
 elevation, the grid on a linear field and off the disk, every refusal of the recipe and of the matching with its field and code, the examples valid and
 round-tripping).
 
+## Map overlays (task 246)
+
+Country borders with coastlines and lakes, the lines of states and provinces and a latitude and longitude graticule over an image in its
+native projection: as vectors for the viewer and as the `overlay` operation that burns them into a derived version. Nothing is fetched at run time.
+
+- **Data** (`map`, `data/map_lines.swrmap`, 309 114 octets, made by `tools/generate_map_data.py`): the lines of the Natural Earth 1:50 000 000 shapefiles
+  *Admin 0 - Countries* and *Admin 1 - States, Provinces*, both **with the lakes cut out** (public domain, version 5.1.1, downloaded on 2026-11-19 from
+  `naciscdn.org/naturalearth/50m/cultural/`; SHA-256 of the two `.shp` in the script output; credit in [third-party.md](../compliance/third-party.md#map-data-task-246)).
+  The rings of the polygons become lines: every edge is kept once (a border shared by two countries is written once), the artificial edges of the cut
+  at the antimeridian and along the South Pole are dropped, and the second layer keeps only the edges the first one does not have, so the states layer is
+  the internal lines and a toggle never draws a coastline twice. Layer 1 has 2 062 polylines of 83 464 points, layer 2 has 1 803 of 19 665. The format (documented in the
+  script) is a magic, then per layer polylines of zigzag-varint deltas in thousandths of a degree; `map::data()` decodes it once, refuses a damaged file (no read beyond the end) and a test
+  decodes the packaged file. The graticule (`Layer::Grid`) is generated: the parallels and meridians that are multiples of 1 to 30 degrees, a point every degree.
+- **Georeference** (`Georeference`, attached to an `Image`): `to_pixel(latitude, longitude)` in the pixels of the **full-size** original (`None` beyond the limb), `size()`
+  and a `key()` for caches. `swr-image` implements it with the native navigation of task 245 and attaches it to the original it decodes only when the record's navigation is
+  that of an image of that size. It is kept by the operations that keep the pixels (those that change counts, and the reduction for a preview, which then works in
+  proportion), and **dropped by crop, rotate and flip** and by a colour result, as the scale of the counts is dropped by an operation that changes them.
+- **Projection** (`map::project`): a line is sampled every half degree (a straight edge of the data is a curve on the image), each sample goes through the georeference, a run **ends on the limb**
+  (found by bisection, 18 steps) where the line leaves the disk and a new one starts where it comes back. `map::projected` keeps the result of the last 12 (navigation, layer, step) in
+  a process-wide cache keyed by `Georeference::key`, so the same satellite, region and navigation share the work. `simplify` (Douglas-Peucker) and `clip_to_view` prepare the vectors of the viewer.
+- **Drawing** (`map::draw`): an anti-aliased stroke of any width, the coverage of a pixel `clamp(width / 2 + 1 / 2 - distance, 0, 1)` from the distance of its centre to the segment, blended at an
+  opacity with integers (`new = (old * (D - a) + target * a + D / 2) / D`). A line is drawn in stretches of at most 96 points with one coverage buffer of the stretch (the largest coverage of its segments,
+  so a joint is not drawn twice), so the memory is that of a stretch. Pixels equal to the fill count of an incomplete image are not drawn on and a result is never the fill count.
+- **Operation `overlay`** (version 1, grayscale in and out): `borders` (default on), `states`, `grid` (off), `gridStep` 1 to 30 degrees (10), `colour` `white` | `black` | `gray` (the maximum, the minimum or
+  the middle of the scale), `width` 0.3 to 10.0 px (tenths, 1.0) **in pixels of the full-size image** (a reduced preview draws the proportional width), `opacity` 0 to 100 % (100). At least one layer is needed.
+  An image with no georeference, or whose pixels an earlier step moved, is refused with the new `OperationError::NoGeoreference` (`no_georeference` in a recipe). In a composition it is `Kind::Positional`: refused
+  everywhere (`positional_in_composition`), because a source of a composition is not georeferenced. **Limits:** it takes a grayscale image, so lines cannot be burned into a colour result such as the false colour (the chain
+  has no step after a colour step; the lines are available over any image as the viewer layer), and the colour of the lines is white, black or gray.
+- **Accuracy.** That of the navigation (about one pixel, task 245) and of the 1:50 000 000 data (a few kilometres, 1 to 3 pixels at 2 km).
+
+Measured (Windows x86_64, release build): on the real GOES-19 full disk of 2026-11-14 (channel 13, 5 424 x 5 424, 8 bits) through the Image Manager the burn-in of borders and states is a preview at 2 048 px in 0.61 s and a stored
+version in 2.1 s (decode, projection, drawing, encode, write); the viewer layers (3 layers, 27 735 points after simplification to 0.3 px) are made in 7 ms once projected. **Landmarks:** four coastline points read by eye on that image (task 245) are
+within 1.5 pixels of the borders layer (tolerance 3); the lake is a shore within 20 pixels of its centre.
+
+Tests: `map/tests.rs` (24: the packaged data decoded and checked, a damaged file refused, coastline vertices near known points, the graticule, the cut at the limb with its ends on it and two runs for a line that leaves and returns, a long edge following its curve, the cache returning the same
+`Arc` per navigation, simplification, clipping to the view, exact pixels of a one-pixel line, a line between rows, opacity, a wide line, a diagonal, the scale of a reduction, the fill, and the operation: layers, colours, grid step, determinism, refusals, a crop dropping the georeference, a reduced preview
+in proportion, the composition rule).
+
 ## Registry
 
 `Registry::standard()` lists the operations of the build in the order the interface shows them: `invert`, `crop`, `rotate`,
-`flip`, `levels`, `brightness`, `contrast`, `gamma`, `sharpen`, `median`, `gaussian`, `bilateral`, `equalize`, `percentile_stretch`, `clahe`, `stretch`, `lut`, `colormap`, `gradient`. `get(id)` and `infos()`. A later task adds an operation by adding it to the list in `registry.rs` and
+`flip`, `levels`, `brightness`, `contrast`, `gamma`, `sharpen`, `median`, `gaussian`, `bilateral`, `equalize`, `percentile_stretch`, `clahe`, `overlay`, `stretch`, `lut`, `colormap`, `gradient`. `get(id)` and `infos()`. A later task adds an operation by adding it to the list in `registry.rs` and
 writing its unit in `operations/`; the API, the forms of the interface and the stored chains need no change.
 
 ## Errors
