@@ -22,10 +22,10 @@
 
 /* Field mode of the alignment signal (task 260): one hand, sun or rain. Phone width first; very large
  * values; the word and the percentage carry the meaning, the colour only repeats it. */
-.field { display: flex; flex-direction: column; gap: var(--space-4); max-width: 34rem; margin: 0 auto; min-width: 0; }
+.field-mode { display: flex; flex-direction: column; gap: var(--space-4); max-width: 34rem; margin: 0 auto; min-width: 0; }
 .field-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .field-title { margin: 0; font-size: 18px; font-weight: 700; }
-.field-label { color: var(--text-muted); font-size: 14px; font-weight: 600; }
+.field-mode-label { color: var(--text-muted); font-size: 14px; font-weight: 600; }
 .field-note { margin: 0; color: var(--text-muted); font-size: 14px; }
 .field-quality { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
 .field-percent { font-family: var(--font-mono); font-size: clamp(72px, 26vw, 128px); font-weight: 800; line-height: 1; color: var(--text); }

@@ -510,7 +510,7 @@ logic (trend with a 0.5 dB threshold over the latest values against the ones bef
 minus the first, a missing value is not compared) and deletes (after a confirmation) the entries of the alignment log; the positions are the operator's, the readings are the server's. Contract:
 [swr-api.md](swr-api.md#antenna-alignment).
 
-**Field mode (task 260).** A view of the Signal page (*Field mode*, back with *Full page*; `SignalPage` takes `initialField` to open in it) for a phone in one hand. `FieldSignal` shows the quality score of
+**Field mode (task 260).** A view of the Signal page (*Field mode*, back with *Full page*; `SignalPage` takes `initialField` to open in it) for a phone in one hand. Its styles (`alignment.css`) use the root class `.field-mode` and `.field-mode-label`, never `.field` or `.field-label`, which belong to the shared form component `Field` (task 265: the shared names had centred and capped every form). The shared button row `.form-actions` wraps, and a button alone wider than the line breaks its label. `FieldSignal` shows the quality score of
 `fieldQuality.ts` very large with its word and a bar (a `meter` with the thresholds marked), the Viterbi figure (`viterbiPerFrame`: the decoder's channel error rate times the 16 384 channel symbols of a GOES
 HRIT frame, as Goestools counts it; goal below 500) and the spectrum SNR, each with its source; trend (threshold 2 points) and best of the session over the scores; *Record position* (the server stores the
 gain with the entry); opt-in tone (200 to 1 200 Hz over 0 to 100 %) and vibration (a pulse when the word improves), both off; the screen kept on with the Screen Wake Lock API (asked again when the page

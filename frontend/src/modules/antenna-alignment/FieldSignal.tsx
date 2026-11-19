@@ -191,7 +191,7 @@ export function FieldSignal({ services, device, signal, synchronized, failed, to
   const snr = signal?.spectrum.state === 'measuring' ? signal.spectrum.snrDb : null;
 
   return (
-    <div className="field" data-testid="field-mode">
+    <div className="field-mode" data-testid="field-mode">
       <div className="field-top">
         <h2 className="field-title">{t('antennaAlignment.field.title')}</h2>
         <Button variant="secondary" onClick={onExit}>
@@ -200,7 +200,7 @@ export function FieldSignal({ services, device, signal, synchronized, failed, to
       </div>
 
       <section className="field-quality" aria-labelledby="field-quality-label">
-        <div id="field-quality-label" className="field-label">
+        <div id="field-quality-label" className="field-mode-label">
           {t('antennaAlignment.field.quality')}
         </div>
         <div className={`field-percent field-word-${word ?? 'none'}`} data-testid="field-percent">
@@ -237,31 +237,31 @@ export function FieldSignal({ services, device, signal, synchronized, failed, to
 
       <div className="field-tiles">
         <section className="field-tile" aria-labelledby="field-viterbi-label">
-          <div id="field-viterbi-label" className="field-label">
+          <div id="field-viterbi-label" className="field-mode-label">
             {t('antennaAlignment.field.viterbi', { goal: formatNumber(VITERBI_GOAL) })}
           </div>
           <div className={`field-tile-value${viterbi === null ? '' : viterbi < VITERBI_GOAL ? ' field-ok' : ' field-bad'}`} data-testid="field-viterbi">
             {viterbi === null ? MISSING_VALUE : formatNumber(viterbi)}
           </div>
-          <div className="field-label">
+          <div className="field-mode-label">
             {viterbi === null
               ? t('antennaAlignment.field.viterbiNone')
               : viterbi < VITERBI_GOAL
                 ? t('antennaAlignment.field.viterbiGood')
                 : t('antennaAlignment.field.viterbiHigh')}
           </div>
-          <div className="field-label">{t('antennaAlignment.field.viterbiSource')}</div>
+          <div className="field-mode-label">{t('antennaAlignment.field.viterbiSource')}</div>
         </section>
         <section className="field-tile" aria-labelledby="field-snr-label">
-          <div id="field-snr-label" className="field-label">
+          <div id="field-snr-label" className="field-mode-label">
             {t('antennaAlignment.field.snr')}
           </div>
           <div className="field-tile-value" data-testid="field-snr">
             {snr === null ? MISSING_VALUE : formatNumber(snr, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}
           </div>
-          <div className="field-label">{t('antennaAlignment.field.snrSource')}</div>
+          <div className="field-mode-label">{t('antennaAlignment.field.snrSource')}</div>
           {snr === null && signal !== null && signal.spectrum.state !== 'measuring' && (
-            <div className="field-label">{t(`antennaAlignment.signal.spectrumState.${signal.spectrum.state}`)}</div>
+            <div className="field-mode-label">{t(`antennaAlignment.signal.spectrumState.${signal.spectrum.state}`)}</div>
           )}
         </section>
       </div>
@@ -278,7 +278,7 @@ export function FieldSignal({ services, device, signal, synchronized, failed, to
 
       {device === null ? (
         <section className="field-gain">
-          <div className="field-label">{t('antennaAlignment.field.gain.title')}</div>
+          <div className="field-mode-label">{t('antennaAlignment.field.gain.title')}</div>
           <p className="field-message">{t('antennaAlignment.field.gain.lock.noDevice')}</p>
         </section>
       ) : (
@@ -413,10 +413,10 @@ export function ReceiverPanel({ services, device }: { readonly services: Pick<Fi
   return (
     <section className="field-gain" aria-labelledby="field-gain-label" data-testid="field-gain">
       <div className="field-gain-head">
-        <span id="field-gain-label" className="field-label">
+        <span id="field-gain-label" className="field-mode-label">
           {t('antennaAlignment.field.gain.title')}
         </span>
-        {control !== null && <span className="field-label">{controlName}</span>}
+        {control !== null && <span className="field-mode-label">{controlName}</span>}
       </div>
       {stages.length > 1 && (
         <Field label={t('antennaAlignment.field.gain.stageChoice')}>
@@ -519,7 +519,7 @@ function ReceiverSwitches({ live }: { readonly live: LiveGainState }) {
   limits.push(...(biasTee?.limitations ?? []));
   return (
     <div className="field-switches" role="group" aria-labelledby="field-switches-label" data-testid="field-switches">
-      <span id="field-switches-label" className="field-label">
+      <span id="field-switches-label" className="field-mode-label">
         {t('antennaAlignment.field.switches.title')}
       </span>
       <SwitchRow
@@ -594,7 +594,7 @@ function SwitchRow({ testId, label, help, unsupported, state, pending, onChange 
   if (state.supported === false) {
     return (
       <div className="field-switch" data-testid={testId}>
-        <span className="field-label">{label}</span>
+        <span className="field-mode-label">{label}</span>
         <UnsupportedValue id={`${testId}-unsupported`} />
         <p className="field-note">{unsupported}</p>
       </div>
