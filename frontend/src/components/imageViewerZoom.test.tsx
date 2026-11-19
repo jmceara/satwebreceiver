@@ -424,6 +424,37 @@ describe('resolution on demand', () => {
     expect(TILE_CACHE_SIZE).toBe(64);
   });
 
+  it('keeps the pyramid after zooming out and in again, without asking the server again', async () => {
+    const { source, getTilesManifest, loadTile } = tileSource();
+    const { user } = await show(<Harness tiles={source} />, 2048);
+    await user.click(screen.getByRole('button', { name: 'Actual size (100 %)' }));
+    await waitFor(() => {
+      expect(loadTile).toHaveBeenCalled();
+    });
+    await user.click(screen.getByRole('button', { name: 'Fit to window' }));
+    await user.click(screen.getByRole('button', { name: 'Actual size (100 %)' }));
+    await settle();
+    expect(getTilesManifest).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('viewer-tiles')).toBeInTheDocument();
+  });
+
+  it('asks again for a tile that failed to load', async () => {
+    const getTilesManifest = vi.fn(() => Promise.resolve(manifest));
+    const loadTile = vi
+      .fn<(url: string) => Promise<CanvasImageSource>>()
+      .mockRejectedValueOnce(new Error('aborted'))
+      .mockResolvedValue({ width: 512, height: 512 } as unknown as CanvasImageSource);
+    const { user } = await show(<Harness tiles={{ id: ID, api: { getTilesManifest }, loadTile }} />, 2048);
+    await user.click(screen.getByRole('button', { name: 'Actual size (100 %)' }));
+    await waitFor(
+      () => {
+        const urls = loadTile.mock.calls.map((call) => call[0]);
+        expect(urls.length).toBeGreaterThan(new Set(urls).size);
+      },
+      { timeout: 3000 },
+    );
+  });
+
   it('draws a coarser level at a smaller zoom', async () => {
     const { source, loadTile } = tileSource();
     const { user } = await show(<Harness tiles={source} />, 1000);

@@ -13,6 +13,10 @@ export const TILE_CACHE_SIZE = 64;
 /** Wait before a pyramid that is not ready is asked for again, in milliseconds. */
 export const TILES_RETRY_MS = 2_000;
 
+/** Times a tile is asked for before it is given up, and the wait between tries in milliseconds. */
+export const TILE_MAX_ATTEMPTS = 4;
+export const TILE_RETRY_MS = 500;
+
 /** Loads one tile into something a canvas can draw. */
 export type TileLoader = (url: string) => Promise<CanvasImageSource>;
 
@@ -56,15 +60,22 @@ export function useTiles(
   const [tick, setTick] = useState(0);
   const id = source?.id;
   const api = source?.api;
+  /** The product whose pyramid is held in `state`. */
+  const readyFor = useRef<string | null>(null);
 
   useEffect(() => {
+    if (readyFor.current !== null && readyFor.current !== id) readyFor.current = null;
     if (!wanted || api === undefined || id === undefined) return undefined;
+    // A pyramid already known for this product is kept: zooming out and in again must not drop it
+    // (and with it the tiles drawn) nor ask the server again.
+    if (readyFor.current === id) return undefined;
     const controller = new AbortController();
     let timer: number | undefined;
     api.getTilesManifest(id, { signal: controller.signal }).then(
       (manifest) => {
         if (controller.signal.aborted) return;
         const matches = original === null || (manifest.width === original.width && manifest.height === original.height);
+        readyFor.current = matches ? id : null;
         setState(matches ? { status: 'ready', manifest } : { status: 'none' });
       },
       (error: unknown) => {
@@ -113,6 +124,8 @@ function createTileDrawer(canvas: HTMLCanvasElement, first: DrawInput): TileDraw
   let latest = first;
   let frame: number | null = null;
   let disposed = false;
+  const failures = new Map<string, number>();
+  let retryTimer: number | undefined;
 
   const draw = () => {
     frame = null;
@@ -145,12 +158,22 @@ function createTileDrawer(canvas: HTMLCanvasElement, first: DrawInput): TileDraw
         cache.set(key, { state: 'loading' });
         load(tileUrl(source.id, tile.z, tile.x, tile.y)).then(
           (image) => {
-            if (disposed || !cache.has(key)) return;
+            if (disposed) return;
+            // Kept even if the entry was evicted while loading: the tile is still the one asked for.
             cache.set(key, { state: 'ready', image });
             schedule();
           },
           () => {
-            if (cache.has(key)) cache.set(key, { state: 'failed' });
+            if (disposed) return;
+            const attempts = (failures.get(key) ?? 0) + 1;
+            failures.set(key, attempts);
+            if (attempts >= TILE_MAX_ATTEMPTS) {
+              cache.set(key, { state: 'failed' });
+              return;
+            }
+            // Forgotten, so the next draw asks for it again; a failure is not final at the first try.
+            cache.delete(key);
+            retryTimer = window.setTimeout(schedule, TILE_RETRY_MS * attempts);
           },
         );
       } else if (entry.state === 'ready') {
@@ -174,6 +197,7 @@ function createTileDrawer(canvas: HTMLCanvasElement, first: DrawInput): TileDraw
       disposed = true;
       if (frame !== null) window.cancelAnimationFrame(frame);
       frame = null;
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
       cache.clear();
     },
   };
