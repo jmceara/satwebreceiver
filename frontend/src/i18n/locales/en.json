@@ -2213,6 +2213,24 @@
         "lost": "Samples lost",
         "overruns": "Buffer overruns"
       }
+    },
+    "settings": {
+      "title": "Receiver setting changes",
+      "help": "The gain, the AGC and the Bias-T at the start of each reception and each change made while it ran. A change made during a reception is a dashed line on the charts.",
+      "none": "No receiver setting was recorded in this range.",
+      "on": "on",
+      "off": "off",
+      "unreadable": "a value this screen cannot show",
+      "atStart": "at the start: {value}",
+      "changed": "changed from {previous} to {value}",
+      "reception": "reception {id}",
+      "noActor": "operator (no sign-in yet)",
+      "truncated": "More changes were recorded in this range than are listed. Choose a shorter range.",
+      "setting": {
+        "gain": "Gain",
+        "agc": "AGC",
+        "biasTee": "Bias-T"
+      }
     }
   },
   "receptionHistory": {
@@ -3503,6 +3521,7 @@
       "bandNow": "Measuring {center} MHz, {width} kHz wide.",
       "bandRefused": "The band was not changed",
       "readoutTitle": "Signal",
+      "receiverTitle": "Receiver gain, AGC and Bias-T",
       "spectrumSource": "Spectrum estimate",
       "decoderSource": "Decoder",
       "calculated": "Calculated estimate",
@@ -3652,9 +3671,30 @@
           "capabilitiesUnknown": "The receiver's limits are not known yet, so the gain cannot be changed here. Connect it in the SDR Manager.",
           "noGain": "This receiver declares no gain the station can set.",
           "notConfigured": "This receiver was never configured. Set its first settings in the SDR Manager.",
-          "pipeline": "Locked: the pipeline {pipeline} is receiving with this device and the station refuses settings changes while it runs. Stop it in the Pipeline Manager to change the gain.",
-          "agc": "Locked: automatic gain control is on. Turn it off in the SDR Manager to set the gain by hand.",
+          "pipeline": "Locked: the pipeline {pipeline} is receiving with this device and the station does not let the gain change under it now. Stop it in the Pipeline Manager to change the gain.",
+          "agc": "Locked: automatic gain control is on. Switch the AGC off to set the gain by hand.",
           "streaming": "Locked: this receiver's driver does not accept a gain change while receiving. Stop the stream in the SDR Manager and change it there."
+        },
+        "receiving": "Applies to the running reception of {pipeline} and is recorded with it. The value shown is the one the receiver reports."
+      },
+      "switches": {
+        "title": "AGC and Bias-T",
+        "agc": "Automatic gain control (AGC)",
+        "agcHelp": "On: the receiver sets its gain itself and the gain buttons are locked. Put back when you leave this page, unless you choose Keep this gain.",
+        "agcUnsupported": "This receiver has no AGC.",
+        "biasTee": "Bias-T (power to the antenna LNA)",
+        "biasTeeHelp": "Feeds DC power to the LNA through the antenna cable. Off cuts the LNA and the signal with it. This page never switches it on its own: it stays as you leave it.",
+        "biasTeeUnsupported": "This receiver has no Bias-T the station can switch.",
+        "unknown": "The receiver does not report this state now.",
+        "receiving": "Applies to the running reception of {pipeline} and is recorded with it.",
+        "refused": "The setting was not changed",
+        "lock": {
+          "noDevice": "No receiver is chosen.",
+          "notOpen": "The receiver is not open. Connect it in the SDR Manager.",
+          "capabilitiesUnknown": "The receiver's capabilities are not known yet. Connect it in the SDR Manager.",
+          "notConfigured": "This receiver was never configured. Set its first settings in the SDR Manager.",
+          "streaming": "Locked: this receiver's driver does not accept this change while receiving.",
+          "pipeline": "Locked: the pipeline {pipeline} is receiving with this device and the station does not let this setting change under it now."
         }
       }
     }
@@ -3718,6 +3758,8 @@
       "firstHelp": "This receiver was never configured. The first request needs the frequency, the sample rate and the gain together; the values offered are the nearest it accepts to a starting point. Nothing is sent until you press Apply.",
       "ownedTitle": "Settings are locked",
       "ownedText": "The pipeline {pipeline} is using this receiver, so its settings cannot change here. Stop the pipeline to change them.",
+      "ownedLiveTitle": "Receiving: only gain, AGC and Bias-T can change",
+      "ownedLiveText": "The pipeline {pipeline} is receiving from this receiver. Its frequency, sample rate and bandwidth stay as the pipeline needs them; the gain, the AGC and the Bias-T can change when the receiver allows it, and a change applies to the running reception and is recorded with it.",
       "outOfRange": "The receiver does not accept this value.",
       "noRuntime": "This receiver cannot change this setting while it receives.",
       "apply": "Apply",

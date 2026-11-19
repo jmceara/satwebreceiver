@@ -27,11 +27,12 @@ use swr_core::{
     ThreadManager, bounded,
 };
 use swr_device::{
-    AcquisitionSettings, ConnectionManager, ConnectionSettings, DeviceId, DeviceManager,
-    DiscoverySettings, DriverSource,
+    AcquisitionSettings, ConnectionError, ConnectionManager, ConnectionSettings, ConsumerClass,
+    DeviceId, DeviceManager, DiscoverySettings, DriverSource, SubscriberSpec,
 };
 use swr_pipeline::{
-    InstanceManager, InstanceSpec, Pipelines, StageRegistry, StageValues, validate,
+    InstanceManager, InstanceSpec, Pipelines, StageRegistry, StageValues, State as PipelineState,
+    validate,
 };
 use swr_plugin::testing::TestPlugin;
 use swr_plugin::{
@@ -870,15 +871,6 @@ fn definition() -> PipelineDescriptor {
 /// A pipeline manager with one instance reading `source`, over a synthetic source: the pipeline
 /// is real, the receiver behind it is not, so the test sets the ownership without a reception.
 fn pipelines_reading(source: &str) -> InstanceManager {
-    let mut builder = RegistryBuilder::new(
-        Box::new(|d| validate(d).map(|_| ()).map_err(|_| "invalid".to_owned())),
-        PlatformTarget::current(),
-    );
-    let plugin =
-        TestPlugin::new("catalog").with(|m| m.available_pipelines = Some(vec![definition()]));
-    builder
-        .register(&plugin)
-        .unwrap_or_else(|e| panic!("{e:?}"));
     let keep: Arc<Mutex<Vec<swr_core::Sender<IqBlock>>>> = Arc::default();
     let pipelines = Pipelines::new(
         ThreadManager::new(),
@@ -891,6 +883,47 @@ fn pipelines_reading(source: &str) -> InstanceManager {
             })
         }),
     );
+    pipelines_over(source, pipelines)
+}
+
+/// A pipeline manager with one instance that receives from the device itself: a processing
+/// subscription of the acquisition and the stream started, as the application binds a source.
+fn pipelines_receiving(connections: &ConnectionManager, source: &str) -> InstanceManager {
+    let connections = connections.clone();
+    let pipelines = Pipelines::new(
+        ThreadManager::new(),
+        Arc::new(move |device: &str| {
+            let connections = connections.clone();
+            let device = device.to_owned();
+            Box::new(move || {
+                let id = DeviceId::parse(&device).unwrap();
+                let receiver = connections
+                    .subscribe(
+                        &id,
+                        &SubscriberSpec::new("pipeline", ConsumerClass::Processing, 64),
+                    )
+                    .map_err(|e| Box::new(swr_core::Error::from(e)))?;
+                match connections.start_stream(&id) {
+                    Ok(()) | Err(ConnectionError::StreamBusy) => {}
+                    Err(error) => return Err(Box::new(swr_core::Error::from(error))),
+                }
+                Ok(receiver)
+            })
+        }),
+    );
+    pipelines_over(source, pipelines)
+}
+
+fn pipelines_over(source: &str, pipelines: Pipelines) -> InstanceManager {
+    let mut builder = RegistryBuilder::new(
+        Box::new(|d| validate(d).map(|_| ()).map_err(|_| "invalid".to_owned())),
+        PlatformTarget::current(),
+    );
+    let plugin =
+        TestPlugin::new("catalog").with(|m| m.available_pipelines = Some(vec![definition()]));
+    builder
+        .register(&plugin)
+        .unwrap_or_else(|e| panic!("{e:?}"));
     let manager = InstanceManager::new(
         Arc::new(builder.build(Arc::new(NoActivity))),
         StageRegistry::with_catalog(),
@@ -913,7 +946,7 @@ fn pipelines_reading(source: &str) -> InstanceManager {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_device_a_running_pipeline_reads_is_not_commanded_and_the_refusal_names_it() {
+async fn a_device_a_running_pipeline_reads_keeps_its_tuning_and_the_refusal_names_it() {
     let connections = connections();
     let (_unit, id) = unit("ctl-owned", Profile::Full);
     let pipelines = pipelines_reading(id.as_str());
@@ -943,11 +976,27 @@ async fn a_device_a_running_pipeline_reads_is_not_commanded_and_the_refusal_name
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 
-    // Every command that would change the device under the pipeline is refused, with the owner.
-    for request in [
-        json!({"frequencyHz": 145_800_000}),
-        json!({"gain": {"overallDb": 5.0}}),
-        json!({"biasTee": true}),
+    // The interface is told which settings may change under the pipeline (ADR-029).
+    let (_, detail) = get(&rig, &id, "").await;
+    assert_eq!(
+        detail["device"]["availability"]["owner"]["liveSettings"],
+        json!(["gain", "agc", "biasTee"])
+    );
+
+    // What the pipeline was built for is refused, with the owner and each refused field; a live
+    // field in the same request does not make it pass, and nothing of it is applied.
+    for (request, refused) in [
+        (json!({"frequencyHz": 145_800_000}), vec!["frequencyHz"]),
+        (json!({"sampleRateSps": 1_000_000}), vec!["sampleRateSps"]),
+        (json!({"bandwidthHz": null}), vec!["bandwidthHz"]),
+        (
+            json!({"gain": {"overallDb": 5.0}, "frequencyHz": 145_800_000}),
+            vec!["frequencyHz"],
+        ),
+        (
+            json!({"biasTee": true, "sampleRateSps": 1_000_000, "bandwidthHz": 1_000_000}),
+            vec!["sampleRateSps", "bandwidthHz"],
+        ),
     ] {
         let (status, body) = put(&rig, &id, request.clone()).await;
         assert_eq!(status, StatusCode::CONFLICT, "{request}: {body}");
@@ -959,7 +1008,12 @@ async fn a_device_a_running_pipeline_reads_is_not_commanded_and_the_refusal_name
                 .contains("`main`"),
             "{body}"
         );
+        let named: Vec<String> = fields(&body).into_iter().map(|(field, _)| field).collect();
+        assert_eq!(named, refused, "{request}: {body}");
     }
+    let (_, status) = get(&rig, &id, "/status").await;
+    assert_eq!(status["settings"]["gain"]["overallDb"], 20.0);
+    assert_eq!(status["biasTee"]["enabled"], false);
     let (status, body) = post(&rig, &id, "/disconnect").await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"]["code"], "api.device_owned_by_pipeline");
@@ -981,6 +1035,177 @@ async fn a_device_a_running_pipeline_reads_is_not_commanded_and_the_refusal_name
     assert_eq!(body["status"]["settings"]["frequencyHz"], 145_800_000);
     let (status, _) = post(&rig, &id, "/disconnect").await;
     assert_eq!(status, StatusCode::OK);
+    rig.connections.shutdown(Duration::from_secs(10));
+}
+
+/// A rig whose pipeline instance `main` receives from `id` itself, started and receiving: the
+/// device streams, the pipeline holds it and a first block has arrived.
+async fn receiving_rig(name: &str, profile: Profile, start: Value) -> (Rig, InstalledUnit, DeviceId, InstanceManager) {
+    let connections = connections();
+    let (unit, id) = unit(name, profile);
+    let pipelines = pipelines_receiving(&connections, id.as_str());
+    let context = base_context()
+        .with_config(config_with(&[]))
+        .with_sdr(SdrServices::new(connections.clone()))
+        .with_pipelines(pipelines.clone());
+    let rig = Rig {
+        app: router(context),
+        connections,
+    };
+    connected(&rig, &id).await;
+    let (status, body) = put(&rig, &id, start).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let started = pipelines.clone();
+    tokio::task::spawn_blocking(move || started.start("main").unwrap())
+        .await
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let (_, detail) = get(&rig, &id, "").await;
+        let running = matches!(
+            pipelines.view("main").unwrap().state,
+            PipelineState::Running | PipelineState::Warning(_)
+        );
+        if running
+            && detail["device"]["availability"]["owner"]["pipeline"] == "main"
+            && detail["status"]["state"]["lifecycle"] == "streaming"
+            && detail["status"]["stream"]["samples"].as_u64().unwrap_or(0) > 0
+        {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{detail}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    (rig, unit, id, pipelines)
+}
+
+/// The instance is receiving and has not stopped, failed or restarted since `since`: every
+/// transition of the pipeline after it is between `Running` and `Warning` (a warning such as
+/// dropped input of a slow debug build is not a restart).
+fn still_receiving(pipelines: &InstanceManager, since: std::time::SystemTime) {
+    let view = pipelines.view("main").unwrap();
+    let receiving = |state: &PipelineState| {
+        matches!(state, PipelineState::Running | PipelineState::Warning(_))
+    };
+    assert!(receiving(&view.state), "{:?}", view.state);
+    for transition in view
+        .history
+        .iter()
+        .filter(|t| t.stage.is_none() && t.time >= since)
+    {
+        assert!(
+            receiving(&transition.previous) && receiving(&transition.next),
+            "the instance left the reception: {transition:?}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn under_a_receiving_pipeline_the_gain_the_agc_and_the_bias_tee_change_live() {
+    let (rig, _unit, id, pipelines) = receiving_rig("ctl-live", Profile::Full, full_start()).await;
+    let before = std::time::SystemTime::now();
+    let (_, status) = get(&rig, &id, "/status").await;
+    let blocks_before = status["stream"]["blocks"].as_u64().unwrap();
+
+    // The gain: accepted, applied and read back.
+    let (status, body) = put(&rig, &id, json!({"gain": {"overallDb": 30.0}})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"]["settings"]["gain"]["overallDb"], 30.0);
+
+    // The AGC on: the gain is no longer offered and a gain alone is refused with the reason.
+    let (status, body) = put(&rig, &id, json!({"agc": {"mode": "auto"}})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"]["settings"]["agc"], json!({"mode": "auto"}));
+    assert_eq!(
+        body["device"]["availability"]["owner"]["liveSettings"],
+        json!(["agc", "biasTee"])
+    );
+    let (status, body) = put(&rig, &id, json!({"gain": {"overallDb": 10.0}})).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "api.device_owned_by_pipeline");
+    assert_eq!(fields(&body), [("gain".to_owned(), "api.device_owned_by_pipeline".to_owned())]);
+    assert!(body["error"]["fields"][0]["message"].as_str().unwrap().contains("AGC"));
+    // The AGC off and a gain in one request.
+    let (status, body) = put(
+        &rig,
+        &id,
+        json!({"agc": {"mode": null}, "gain": {"overallDb": 10.0}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"]["settings"]["agc"], json!({"mode": null}));
+    assert_eq!(body["status"]["settings"]["gain"]["overallDb"], 10.0);
+
+    // The Bias-T, under its policy: switched, read back, the choice stored, and off again.
+    let (status, body) = put(&rig, &id, json!({"biasTee": true})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"]["biasTee"]["enabled"], true);
+    assert_eq!(body["status"]["biasTee"]["storedChoice"], true);
+    let (status, body) = put(&rig, &id, json!({"biasTee": false})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"]["biasTee"]["enabled"], false);
+
+    // The tuning did not change, the stream kept running with nothing lost, and the instance
+    // was neither stopped nor restarted.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        let (_, status) = get(&rig, &id, "/status").await;
+        if status["stream"]["blocks"].as_u64().unwrap() > blocks_before + 10 {
+            assert_eq!(status["state"]["lifecycle"], "streaming");
+            assert_eq!(status["settings"]["frequencyHz"], 137_100_000);
+            assert_eq!(status["settings"]["sampleRateSps"], 2_000_000);
+            let stream = &status["stream"];
+            assert_eq!(stream["samplesLost"], 0, "{stream}");
+            assert_eq!(stream["discontinuities"], 0, "{stream}");
+            assert_eq!(stream["interruptions"], 0, "{stream}");
+            assert_eq!(stream["retunes"], 0, "{stream}");
+            break;
+        }
+        assert!(Instant::now() < deadline, "{status}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    still_receiving(&pipelines, before);
+    let stopped = pipelines.clone();
+    tokio::task::spawn_blocking(move || stopped.stop("main").unwrap())
+        .await
+        .unwrap();
+    rig.connections.shutdown(Duration::from_secs(10));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn under_a_receiving_pipeline_a_unit_that_cannot_change_while_streaming_is_refused() {
+    let (rig, _unit, id, pipelines) =
+        receiving_rig("ctl-live-min", Profile::Minimal, minimal_start()).await;
+    let before = std::time::SystemTime::now();
+    let (_, detail) = get(&rig, &id, "").await;
+    assert_eq!(
+        detail["device"]["availability"]["owner"]["liveSettings"],
+        json!([])
+    );
+    // The gain stage does not change while streaming on this unit; it has no AGC and no Bias-T.
+    for (request, field, reason) in [
+        (
+            json!({"gain": {"stages": [{"stage": "tuner", "db": 30.0}]}}),
+            "gain",
+            "while it streams",
+        ),
+        (json!({"agc": {"mode": "auto"}}), "agc", "no AGC"),
+        (json!({"biasTee": true}), "biasTee", "no Bias-T"),
+    ] {
+        let (status, body) = put(&rig, &id, request.clone()).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{request}: {body}");
+        assert_eq!(body["error"]["code"], "api.device_owned_by_pipeline");
+        assert_eq!(body["error"]["fields"][0]["field"], field);
+        let message = body["error"]["fields"][0]["message"].as_str().unwrap();
+        assert!(message.contains(reason) && message.contains("`main`"), "{message}");
+    }
+    let (_, status) = get(&rig, &id, "/status").await;
+    assert_eq!(status["settings"]["gain"]["stages"][0]["db"], 20.0);
+    still_receiving(&pipelines, before);
+    let stopped = pipelines.clone();
+    tokio::task::spawn_blocking(move || stopped.stop("main").unwrap())
+        .await
+        .unwrap();
     rig.connections.shutdown(Duration::from_secs(10));
 }
 

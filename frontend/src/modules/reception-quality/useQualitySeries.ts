@@ -10,7 +10,7 @@ import type { QualityValue } from './charts';
 
 /** What the screen needs from the application. */
 export interface QualityServices {
-  readonly api: Pick<ApiClient, 'getQualityMeasurements' | 'getQualitySeries'>;
+  readonly api: Pick<ApiClient, 'getQualityMeasurements' | 'getQualitySeries' | 'getReceptionSettingChanges'>;
   readonly socket: Pick<SocketClient, 'subscribeMonitor'>;
 }
 

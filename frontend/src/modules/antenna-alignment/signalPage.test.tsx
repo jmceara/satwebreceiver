@@ -102,7 +102,8 @@ function harness(options: { list?: SdrDeviceList; signal?: AlignmentSignal; log?
   const api = {
     getSdrDevices: vi.fn(() => Promise.resolve(options.list ?? listOf(device()))),
     rescanSdrDevices: vi.fn(),
-    getSdrCapabilities: vi.fn(),
+    // The receiver panel of task 262 reads the device; these tests are about the signal, not the receiver.
+    getSdrCapabilities: vi.fn(() => Promise.reject(new Error('not read in these tests'))),
     probeSdrDevice: vi.fn(),
     getSatellites: vi.fn(() => Promise.resolve(NO_SATELLITES)),
     getSignalQuality: vi.fn(() => Promise.resolve({ ...QUALITY, band: state.band ? QUALITY.band : null })),
@@ -125,7 +126,7 @@ function harness(options: { list?: SdrDeviceList; signal?: AlignmentSignal; log?
       state.log = state.log.filter((e) => e.id !== id);
       return Promise.resolve({ deleted: id });
     }),
-    getSdrDeviceStatus: vi.fn(),
+    getSdrDeviceStatus: vi.fn(() => Promise.reject(new Error('not read in these tests'))),
     changeSdrSettings: vi.fn(),
   };
   const subscriptions: Harness['subscriptions'] = [];

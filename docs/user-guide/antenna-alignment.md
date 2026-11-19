@@ -74,9 +74,26 @@ The **−** and **+** buttons change the gain of the running receiver by the rec
 current value. Hold a button to repeat. The value shown is the one the receiver reports after the change. At a limit the button is shown dashed and the page says so.
 For a receiver whose gain is set by stage you choose the stage; a preset moves its index.
 
-The buttons are **locked**, with the reason, when the receiver is not open, was never configured, its automatic gain control is on, its driver does not accept
-a gain change while receiving (stop the stream in the SDR Manager and change it there), or a **pipeline is receiving with it**: the station refuses every settings
-change of a device a running pipeline reads, so trying gains while the decoder runs is not possible yet. Stop the pipeline in the Pipeline Manager to change the gain.
+**While a reception decodes.** When a pipeline is receiving with the receiver, the gain still changes live: the page says *Applies to the running reception of …*,
+the reception keeps running on the same frequency, and the decoder figures (Viterbi, quality) show the effect. Each change is recorded with the reception and listed on
+the [Reception Quality](reception-quality.md#receiver-setting-changes) screen. The frequency, the sample rate and the bandwidth of the receiver stay as the pipeline needs
+them; change those in the SDR Manager after stopping the pipeline.
+
+The buttons are **locked**, with the reason, when the receiver is not open, was never configured, its automatic gain control is on (switch the AGC off below), or
+its driver does not accept a gain change while receiving (stop the stream in the SDR Manager and change it there).
+
+### AGC and Bias-T
+
+Below the gain, two switches, shown only for what the receiver has (otherwise *Unsupported*):
+
+- **Automatic gain control (AGC).** On, the receiver sets its own gain and the gain buttons are locked. Like the gain, the AGC you try is put back when you leave the
+  field mode, unless you press **Keep this gain**.
+- **Bias-T (power to the antenna LNA).** Feeds DC power to the LNA through the antenna cable. Switching it on asks for a confirmation and shows the limits the receiver
+  declares (voltage, current, port). Switching it off cuts the LNA, and the signal with it. The page **never switches the Bias-T on its own**: it stays as you leave it,
+  also when you leave the page.
+
+Both work while a reception decodes, like the gain, when the receiver's driver accepts the change while receiving; otherwise the switch is locked with the reason.
+The same controls are on the full Signal tab, in the *Receiver gain, AGC and Bias-T* card.
 
 **Restore previous** goes back to the gain before your last change. A gain you try is put back to the one the receiver had when you opened the field mode when you leave it,
 unless you press **Keep this gain**. The station saves every gain it applies, so if the page cannot send the old one back (you close the browser or the connection drops),

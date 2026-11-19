@@ -35,6 +35,11 @@ interface TimeSeriesChartProps {
   readonly yRange?: readonly [number | null, number | null] | undefined;
   /** Accessible name of the chart, already translated. */
   readonly label: string;
+  /**
+   * Instants marked by a dashed vertical line, seconds since the epoch (task 262: a receiver setting
+   * change). The page lists them in text as well; the line alone carries no information.
+   */
+  readonly markers?: readonly number[] | undefined;
 }
 
 /** A single point has no width: its axis shows a minute around it instead of years. */
@@ -77,6 +82,29 @@ interface BuildInput {
   readonly yRange: readonly [number | null, number | null] | undefined;
   /** Resolves a token to a colour. */
   readonly color: (token: string) => string;
+  /** Instants to mark, seconds since the epoch. */
+  readonly markers?: readonly number[] | undefined;
+}
+
+/** Draws a dashed vertical line at each marker inside the plotted range. */
+function drawMarkers(plot: uPlot, markers: readonly number[], stroke: string): void {
+  const { ctx, bbox } = plot;
+  const min = plot.scales['x']?.min;
+  const max = plot.scales['x']?.max;
+  if (min === undefined || max === undefined) return;
+  ctx.save();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = Math.max(1, uPlot.pxRatio);
+  ctx.setLineDash([4 * uPlot.pxRatio, 3 * uPlot.pxRatio]);
+  for (const time of markers) {
+    if (time < min || time > max) continue;
+    const x = Math.round(plot.valToPos(time, 'x', true));
+    ctx.beginPath();
+    ctx.moveTo(x, bbox.top);
+    ctx.lineTo(x, bbox.top + bbox.height);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function legendValue(unit: string) {
@@ -85,7 +113,7 @@ function legendValue(unit: string) {
 }
 
 /** The options of the plot, pure: the colours come in through `color`. */
-export function buildOptions({ series, width, height, yRange, color }: BuildInput): uPlot.Options {
+export function buildOptions({ series, width, height, yRange, color, markers }: BuildInput): uPlot.Options {
   const axisText = color('--text-muted');
   const grid = color('--border');
   const drawn: uPlot.Series[] = [{ label: 'UTC', value: (_plot, value) => formatUtc(value) }];
@@ -122,6 +150,16 @@ export function buildOptions({ series, width, height, yRange, color }: BuildInpu
       { stroke: axisText, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid, width: 1 }, size: 56 },
     ],
   };
+  if (markers !== undefined && markers.length > 0) {
+    const stroke = color('--acc-attention');
+    options.hooks = {
+      draw: [
+        (plot) => {
+          drawMarkers(plot, markers, stroke);
+        },
+      ],
+    };
+  }
   if (yRange !== undefined && (yRange[0] !== null || yRange[1] !== null)) {
     const [low, high] = yRange;
     options.scales = {
@@ -143,7 +181,7 @@ export function buildOptions({ series, width, height, yRange, color }: BuildInpu
  * The legend sits below the plot and wraps, so it never overflows a narrow screen; touching the plot
  * moves the cursor and shows the values of that instant in the legend.
  */
-export function TimeSeriesChart({ series, data, height = DEFAULT_CHART_HEIGHT, yRange, label }: TimeSeriesChartProps) {
+export function TimeSeriesChart({ series, data, height = DEFAULT_CHART_HEIGHT, yRange, label, markers }: TimeSeriesChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   const latest = useRef<ChartData>(data);
@@ -172,7 +210,7 @@ export function TimeSeriesChart({ series, data, height = DEFAULT_CHART_HEIGHT, y
     const element = host.current;
     if (element === null) return undefined;
     const created = new uPlot(
-      buildOptions({ series, width: element.clientWidth || FALLBACK_WIDTH, height, yRange, color: readToken }),
+      buildOptions({ series, width: element.clientWidth || FALLBACK_WIDTH, height, yRange, color: readToken, markers }),
       latest.current as uPlot.AlignedData,
       element,
     );
@@ -191,7 +229,9 @@ export function TimeSeriesChart({ series, data, height = DEFAULT_CHART_HEIGHT, y
       created.destroy();
       plot.current = null;
     };
-  }, [series, height, yRange, themeVersion]);
+  }, [series, height, yRange, themeVersion, markers]);
 
-  return <div className="ts-chart" ref={host} role="group" aria-label={label} data-points={data[0]?.length ?? 0} />;
+  return (
+    <div className="ts-chart" ref={host} role="group" aria-label={label} data-points={data[0]?.length ?? 0} data-markers={markers?.length ?? 0} />
+  );
 }

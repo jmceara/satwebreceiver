@@ -127,7 +127,9 @@ instance (its run number changed) closes the old record and opens another. A dro
 runs it samples the signal indicator every 2 s and writes the statistics at the **checkpoint interval**: ten monitoring intervals of the profile, kept
 between 10 and 120 s, never per block or per packet. Writes go through the blocking operations of
 [swr-storage](../modules/swr-storage.md#reception-history); a database that does not answer is logged (the first failure and one in a hundred) and
-never stops a reception. At shutdown it writes one last checkpoint for the receptions still open and leaves them open: the next start closes them as
+never stops a reception. Since task 262 it also drains a bounded subscription (64) to the device events: each `SettingsChanged` of a device that an
+open reception reads writes the gain, AGC or Bias-T that changed ([swr-storage](../modules/swr-storage.md#reception-setting-changes)), with the
+time it was drained (within the 200 ms loop); a dropped event is counted and logged once. At shutdown it writes one last checkpoint for the receptions still open and leaves them open: the next start closes them as
 `interrupted` with those values. It is listed before the pipeline service, so that it stops after the pipelines and records how they ended, and after the
 database service, so that it stops before the database.
 

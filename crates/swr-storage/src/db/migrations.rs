@@ -166,6 +166,14 @@ pub const MIGRATIONS: &[Migration] = &[
             include_str!("migrations/sqlite/0013_alignment_gain.sql"),
         )],
     },
+    Migration {
+        number: 14,
+        name: "reception_setting_changes",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("migrations/sqlite/0014_reception_setting_changes.sql"),
+        )],
+    },
 ];
 
 /// Newest schema version this application knows.
@@ -334,7 +342,7 @@ mod tests {
     #[test]
     fn the_migrations_of_this_version_are_complete_for_every_implemented_backend() {
         assert_eq!(check_sets(MIGRATIONS, IMPLEMENTED), Ok(()));
-        assert_eq!(latest(), 13);
+        assert_eq!(latest(), 14);
     }
 
     /// A registered second backend without its script fails the check.

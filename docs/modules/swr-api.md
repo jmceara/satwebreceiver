@@ -248,8 +248,10 @@ are task 159, [below](#sdr-device-control). Contract version: `/api/v1`; both ta
 reconnected), `error` (the last open failed, or the unit was lost: `reason` has the driver's code) or `disconnected`
 (configured, not detected: `manufacturer`, `model` and `lifecycle` are `null`, the station keeps no description of a
 unit it does not see). `lifecycle` and `standardState` are those of the device manager; `owner` is
-`{"pipeline": "<instance name>"}` when a pipeline instance that is initializing, running or in warning reads the
-device, otherwise `null`.
+`{"pipeline": "<instance name>", "liveSettings": [...]}` when a pipeline instance that is initializing, running or in
+warning reads the device, otherwise `null`. `liveSettings` (task 262, additive) is the subset of `gain`, `agc`,
+`biasTee` that may change now under the pipeline ([below](#sdr-device-control), [ADR-029](../architecture/decisions/ADR-029-live-gain-of-a-pipeline-owned-device.md)); `[]` when none
+may, and absent from a server before task 262 (an interface reads it as none).
 
 `capabilities` is the contract of the driver as JSON: `revision`; `frequencies`, `sampleRates` and `bandwidths`
 (`null`: not settable) as accepted-values sets `{"kind": "list", "values": [...]}` or `{"kind": "ranges", "ranges":
@@ -344,9 +346,29 @@ accepts, at most 8 values listed); the first one is the error itself.
 | `sdr.unsupported` | 422 | The unit lacks the feature (bandwidth, AGC, Bias-T, an overall gain or a preset it does not have) |
 | `sdr.out_of_range` | 400 | A value outside what the unit accepts; the message lists what it accepts |
 | `sdr.invalid_state` | 409 | A setting that cannot change while the stream runs (the unit's `streamingChanges`) |
-| `api.device_owned_by_pipeline` | 409 | A running pipeline instance reads the device: disconnect and every settings change are refused, and the message names the pipeline. No stage of the plugin contract declares a device parameter adjustable at run time yet, so there is no exception; stopping the pipeline lifts the refusal. Reading is never refused |
+| `api.device_owned_by_pipeline` | 409 | A running pipeline instance reads the device and the request asks for what it does not allow ([live settings](#live-settings-under-a-pipeline)): disconnect, frequency, sample rate, bandwidth, or a gain, AGC or Bias-T change the rule refuses now. The request is refused whole; the message names the pipeline and `fields` has one entry per refused field with the reason. Stopping the pipeline lifts the refusal. Reading is never refused |
 | `api.field_required` | 400 | A device that was never configured lacks `frequencyHz`, `sampleRateSps` or `gain` |
 | `device.not_connected` | 409 | The device is not open (also a settings change on a detected device) |
+
+#### Live settings under a pipeline
+
+Task 262, [ADR-029](../architecture/decisions/ADR-029-live-gain-of-a-pipeline-owned-device.md) (`src/sdr/live.rs`). While a pipeline instance reads a device, the settings request
+accepts `gain`, `agc` and `biasTee`, alone or together, and nothing else: a request with `frequencyHz`, `sampleRateSps` or
+`bandwidthHz` is refused whole (the pipeline was built for them), and so are disconnect and the first configuration. Each
+live field is checked on its own, from the capabilities the open device reports and the settings applied:
+
+| Field | Allowed when |
+|---|---|
+| `gain` | The unit has a gain that can be set, its driver declares `streamingChanges.gain`, and the AGC applied **after** the request is off (`{"agc": {"mode": null}, "gain": ...}` in one request is accepted) |
+| `agc` | The unit declares AGC modes and its driver declares `streamingChanges.agc` |
+| `biasTee` | The unit has a controllable Bias-T and its driver declares `streamingChanges.biasTee`; then the unchanged [Bias-T policy](swr-device.md#bias-t-policy) applies (operator command, stored choice, audit) |
+
+A refused field is a `fields` entry of `409 api.device_owned_by_pipeline` with the reason (`it stays as the pipeline was
+built for`, `the AGC is on and sets the gain itself`, `the receiver does not accept ... while it streams`, `the receiver
+has no ...`). An allowed request takes the validated path of every other change (HAL validation, the device's worker,
+the command timeout), so the acquisition never waits for it; the pipeline instance is not told and not restarted. The
+same rule gives `owner.liveSettings`. Every applied change is recorded with the reception
+([reception history](#reception-history), `setting-changes`).
 | `device.already_connected`, `device.limit_reached` | 409 | Connect of an open device; no place left among `sdr.maxConnectedDevices` |
 | `device.reconnecting`, `device.queue_full` | 503 | The device is being reconnected; it has too many pending commands |
 | `device.not_responding` | 503 | The device did not answer within the timeout; for connect, the device becomes connected when the open finishes |
@@ -630,6 +652,7 @@ with one `fields` entry for each problem (field codes `reception.invalid_filter`
 | `GET /api/v1/receptions/facets` | `{satellites: [..], pipelines: [..]}`: the values present in the history, sorted (the filters offer them). No parameter |
 | `GET /api/v1/receptions/{id}` | `{reception, now}`. Unknown: `404 reception.not_found`; an identifier that is not plain text of at most 64 characters: `400 reception.invalid_identifier`. No parameter |
 | `GET /api/v1/receptions/{id}/products` | The products the reception received, in the shape and with the filters, sort and paging of `GET /api/v1/products` (the items carry the identifier of the reception in `reception`); same errors as the detail |
+| `GET /api/v1/receptions/setting-changes` | Task 262 (times are read to the whole second, as by every reception resource; `to` is exclusive, so a client that wants the current second rounds `to` up) ([ADR-029](../architecture/decisions/ADR-029-live-gain-of-a-pipeline-owned-device.md)). The receiver gain, AGC and Bias-T recorded with the receptions, oldest first: `{items: [{reception, seq, changedAt, setting, previous, value, actor}], total, offset, limit, from, to}`. `setting` is `gain`, `agc` or `biasTee`; `previous` and `value` are in the form of the SDR status (`settings.gain`, `{"mode"}`, a boolean), `previous` is `null` for the value in effect when the reception opened; `actor` is `null` while the station has no sign-in. Query: `from` and `to` (RFC 3339 in UTC; `to` defaults to now, `from` to one hour before it; at most 31 days apart, `reception.range_too_long`), `reception` (one identifier), `limit` (1 to 1 000, default 500), `offset` |
 
 A **reception** is `{id, instance, startedAt, endedAt, endedAtIsCheckpoint, inProgress, endReason, endDetail, lastCheckpointAt, satellite, satelliteVersion, plugin,
 pluginVersion, pipeline, pipelineVersion, source: {kind, playback, id, model, serial}, frequencyHz, sampleRateHz, statistics, productCount}`. `endReason` is

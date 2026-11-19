@@ -8,6 +8,7 @@ import { presentApiError } from '../../api/present';
 import type { AlignmentSignal, SdrAppliedGain, SdrDevice } from '../../api/types';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Field } from '../../components/Field';
 import { Icon } from '../../components/Icon';
 import { Input } from '../../components/Input';
@@ -15,6 +16,7 @@ import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import { MISSING_VALUE } from '../../components/Value';
 import { useI18n } from '../../i18n/useI18n';
+import { UnsupportedValue } from '../configuration/SdrDeviceForm';
 import type { TonePlayer, TonePlayerFactory } from './alignmentTone';
 import {
   VITERBI_GOAL,
@@ -28,8 +30,9 @@ import {
   type QualityWord,
 } from './fieldQuality';
 import { CONTINUOUS_STEP_DB, nextValue, positionOf, type GainControl } from './liveGain';
+import type { LiveSwitch } from './liveSwitches';
 import { HISTORY_LIMIT, bestOf, trendOf, type Trend } from './signal';
-import { useLiveGain, type LiveGainServices } from './useLiveGain';
+import { useLiveGain, type LiveGainServices, type LiveGainState } from './useLiveGain';
 
 /** What the field mode needs from the application. */
 export interface FieldServices extends LiveGainServices {
@@ -279,7 +282,7 @@ export function FieldSignal({ services, device, signal, synchronized, failed, to
           <p className="field-message">{t('antennaAlignment.field.gain.lock.noDevice')}</p>
         </section>
       ) : (
-        <GainPanel key={device.id} services={services} device={device} />
+        <ReceiverPanel key={device.id} services={services} device={device} />
       )}
 
       <RecordButton services={services} device={device} />
@@ -335,8 +338,12 @@ function controlValue(control: GainControl, value: number, formatNumber: (value:
   return control.unit === 'dB' ? `${formatNumber(value, { maximumFractionDigits: 2 })} dB` : formatNumber(value);
 }
 
-/** The live gain: minus and plus within the receiver's limits, with the reason when they are locked. */
-function GainPanel({ services, device }: { readonly services: FieldServices; readonly device: SdrDevice }) {
+/**
+ * The receiver controls of the Signal tab: the live gain (minus and plus within the receiver's limits)
+ * and, since task 262, the AGC and Bias-T switches, each with the reason when it is locked. While a
+ * pipeline receives, what the station lets change applies to the running reception (ADR-029).
+ */
+export function ReceiverPanel({ services, device }: { readonly services: Pick<FieldServices, 'api' | 'socket'>; readonly device: SdrDevice }) {
   const i18n = useI18n();
   const { t, formatNumber } = i18n;
   const live = useLiveGain(services, device);
@@ -391,7 +398,8 @@ function GainPanel({ services, device }: { readonly services: FieldServices; rea
   } else if (atMin) {
     warn = true;
     message = t('antennaAlignment.field.gain.atMin');
-  } else message = t('antennaAlignment.field.gain.live');
+  } else if (pipeline !== null) message = t('antennaAlignment.field.gain.receiving', { pipeline });
+  else message = t('antennaAlignment.field.gain.live');
 
   const controlName =
     control === null
@@ -472,7 +480,7 @@ function GainPanel({ services, device }: { readonly services: FieldServices; rea
         <p className="field-note">{t('antennaAlignment.field.gain.continuous', { step: formatNumber(CONTINUOUS_STEP_DB) })}</p>
       )}
       {live.error !== null && (
-        <Alert tone="error" title={t('antennaAlignment.field.gain.refused')}>
+        <Alert tone="error" title={live.errorOf === 'switch' ? t('antennaAlignment.field.switches.refused') : t('antennaAlignment.field.gain.refused')}>
           {presentApiError(live.error, i18n).message}
         </Alert>
       )}
@@ -495,7 +503,120 @@ function GainPanel({ services, device }: { readonly services: FieldServices; rea
           </p>
         </>
       )}
+      {live.phase === 'ready' && <ReceiverSwitches live={live} />}
     </section>
+  );
+}
+
+/** The AGC and Bias-T switches, drawn from the capabilities of the open device (task 262). */
+function ReceiverSwitches({ live }: { readonly live: LiveGainState }) {
+  const { t, formatNumber } = useI18n();
+  const [confirmBias, setConfirmBias] = useState(false);
+  const biasTee = live.capabilities?.biasTee ?? null;
+  const limits: string[] = [];
+  if (biasTee?.voltageMv != null) limits.push(t('sdr.form.biasVoltage', { volts: formatNumber(biasTee.voltageMv / 1000) }));
+  if (biasTee?.maxCurrentMa != null) limits.push(t('sdr.form.biasCurrent', { milliamps: formatNumber(biasTee.maxCurrentMa) }));
+  limits.push(...(biasTee?.limitations ?? []));
+  return (
+    <div className="field-switches" role="group" aria-labelledby="field-switches-label" data-testid="field-switches">
+      <span id="field-switches-label" className="field-label">
+        {t('antennaAlignment.field.switches.title')}
+      </span>
+      <SwitchRow
+        testId="field-agc"
+        label={t('antennaAlignment.field.switches.agc')}
+        help={t('antennaAlignment.field.switches.agcHelp')}
+        unsupported={t('antennaAlignment.field.switches.agcUnsupported')}
+        state={live.agc}
+        pending={live.pending}
+        onChange={(on) => {
+          live.setAgc(on);
+        }}
+      />
+      <SwitchRow
+        testId="field-bias"
+        label={t('antennaAlignment.field.switches.biasTee')}
+        help={t('antennaAlignment.field.switches.biasTeeHelp')}
+        unsupported={t('antennaAlignment.field.switches.biasTeeUnsupported')}
+        state={live.biasTee}
+        pending={live.pending}
+        onChange={(on) => {
+          // Switching on powers the antenna input: the same confirmation as the SDR Manager.
+          if (on) setConfirmBias(true);
+          else live.setBiasTee(false);
+        }}
+      />
+      <ConfirmDialog
+        open={confirmBias}
+        tone="danger"
+        title={t('sdr.form.biasConfirmTitle')}
+        message={
+          <>
+            <p>{t('sdr.form.biasConfirmText')}</p>
+            {limits.length > 0 && (
+              <ul data-testid="field-bias-limits">
+                {limits.map((limit) => (
+                  <li key={limit}>{limit}</li>
+                ))}
+              </ul>
+            )}
+            <p>{t('sdr.form.biasConfirmCheck')}</p>
+          </>
+        }
+        confirmLabel={t('sdr.form.biasConfirmYes')}
+        cancelLabel={t('common.cancel')}
+        closeLabel={t('common.close')}
+        onCancel={() => {
+          setConfirmBias(false);
+        }}
+        onConfirm={() => {
+          setConfirmBias(false);
+          live.setBiasTee(true);
+        }}
+      />
+    </div>
+  );
+}
+
+interface SwitchRowProps {
+  readonly testId: string;
+  readonly label: string;
+  readonly help: string;
+  readonly unsupported: string;
+  readonly state: LiveSwitch;
+  readonly pending: boolean;
+  readonly onChange: (on: boolean) => void;
+}
+
+/** One switch: `Unsupported` without the feature, the state the device reports, the reason of a lock. */
+function SwitchRow({ testId, label, help, unsupported, state, pending, onChange }: SwitchRowProps) {
+  const { t } = useI18n();
+  if (state.supported === false) {
+    return (
+      <div className="field-switch" data-testid={testId}>
+        <span className="field-label">{label}</span>
+        <UnsupportedValue id={`${testId}-unsupported`} />
+        <p className="field-note">{unsupported}</p>
+      </div>
+    );
+  }
+  let note: string | null = null;
+  if (state.lock !== null) note = t(`antennaAlignment.field.switches.lock.${state.lock}`, { pipeline: state.pipeline ?? '' });
+  else if (state.on === null) note = t('antennaAlignment.field.switches.unknown');
+  else if (state.pipeline !== null) note = t('antennaAlignment.field.switches.receiving', { pipeline: state.pipeline });
+  return (
+    <div className="field-switch" data-testid={testId}>
+      <Switch
+        label={label}
+        help={help}
+        checked={state.on === true}
+        disabled={state.lock !== null || state.on === null || pending}
+        onChange={(event) => {
+          onChange(event.target.checked);
+        }}
+      />
+      {note !== null && <p className={`field-note${state.lock === null ? '' : ' field-warn'}`}>{note}</p>}
+    </div>
   );
 }
 

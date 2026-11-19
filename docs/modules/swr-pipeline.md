@@ -241,7 +241,10 @@ injects the sample rate of a source (`RateProbe`) and the persistence of changed
   Without a factory such a pipeline is refused (`pipeline.sink_missing`).
 - **Source ownership.** One pipeline per source (`Pipelines::create`). A second instance on the same source is
   refused with `pipeline.source_in_use` naming the instance that holds it. The device itself is opened only by
-  `swr-device`; the instance holds its processing subscription.
+  `swr-device`; the instance holds its processing subscription. While it runs, the device's gain, AGC and Bias-T may
+  change through the SDR control of the API ([ADR-029](../architecture/decisions/ADR-029-live-gain-of-a-pipeline-owned-device.md), task 262); the instance is not
+  told and not restarted (the samples keep their rate and format), and the change is recorded with its reception by the
+  composition root. Frequency, sample rate and bandwidth stay as the source preparer set them.
 - **Stop and restart.** `stop` stops the pipeline within `DEFAULT_STOP_DEADLINE` and removes it from `Pipelines`,
   which frees the source; the history of the run is kept and the state is `Stopped`. `restart` is a stop and a
   start, so a changed definition or a non-live parameter takes effect. Stopping a stopped instance is a

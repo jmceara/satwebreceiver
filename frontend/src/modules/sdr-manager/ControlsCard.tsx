@@ -82,10 +82,15 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
   const db = (value: number) => t('sdr.units.db', { value: formatNumber(value) });
 
   const locked = owner !== null;
+  // While a pipeline receives, the station lets only these change (ADR-029, task 262).
+  const live: readonly string[] = owner?.liveSettings ?? [];
+  const ownerHolds = (setting: 'gain' | 'agc' | 'biasTee') => locked && !live.includes(setting);
   // While receiving, a setting the unit cannot change on the fly is shown, disabled, with the reason.
   const frozen = (allowed: boolean) => streaming && !allowed;
   const request = changesOf(draft, applied, capabilities);
   const pendingChanges = request !== null && Object.keys(request).length > 0;
+  // Under a pipeline a change is sent only when every field of it may change now.
+  const ownerRefuses = locked && request !== null && Object.keys(request).some((field) => !live.includes(field));
   const frequencyBad = draft.frequencyHz === null || !setAccepts(capabilities.frequencies, draft.frequencyHz);
   const rateBad = draft.sampleRateSps === null || !setAccepts(capabilities.sampleRates, draft.sampleRateSps);
   const first = applied === null;
@@ -103,8 +108,10 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
         <div className="sdrm-controls">
           <p className="sdrm-note">{first ? t('sdrManager.controls.firstHelp') : t('sdrManager.controls.help')}</p>
           {locked && (
-            <Alert tone="attention" title={t('sdrManager.controls.ownedTitle')}>
-              {t('sdrManager.controls.ownedText', { pipeline: owner.pipeline })}
+            <Alert tone="attention" title={live.length > 0 ? t('sdrManager.controls.ownedLiveTitle') : t('sdrManager.controls.ownedTitle')}>
+              {live.length > 0
+                ? t('sdrManager.controls.ownedLiveText', { pipeline: owner.pipeline })
+                : t('sdrManager.controls.ownedText', { pipeline: owner.pipeline })}
             </Alert>
           )}
           <form
@@ -117,7 +124,7 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
               }
             }}
           >
-            <fieldset className="sdrm-fieldset" aria-label={t('sdrManager.controls.group')} disabled={locked || change.pending}>
+            <fieldset className="sdrm-fieldset" aria-label={t('sdrManager.controls.group')} disabled={change.pending}>
               <FormGrid>
                 <Field
                   label={t('sdr.form.frequency')}
@@ -125,7 +132,7 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
                   error={frequencyBad ? t('sdrManager.controls.outOfRange') : undefined}
                 >
                   {(control) => (
-                    <Freezable off={frozen(runtime.frequency)}>
+                    <Freezable off={locked || frozen(runtime.frequency)}>
                       <FrequencyInput
                         id={control.id}
                         aria-describedby={control['aria-describedby']}
@@ -150,7 +157,7 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
                   error={rateBad ? t('sdrManager.controls.outOfRange') : undefined}
                 >
                   {(control) => (
-                    <Freezable off={frozen(runtime.sampleRate)}>
+                    <Freezable off={locked || frozen(runtime.sampleRate)}>
                       <ValueSetControl
                         id={control.id}
                         set={capabilities.sampleRates}
@@ -179,7 +186,7 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
                     capabilities.bandwidths === null ? (
                       <UnsupportedValue id={control.id} />
                     ) : (
-                      <Freezable off={frozen(runtime.bandwidth)}>
+                      <Freezable off={locked || frozen(runtime.bandwidth)}>
                         <ValueSetControl
                           id={control.id}
                           set={capabilities.bandwidths}
@@ -196,7 +203,7 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
                     )
                   }
                 </Field>
-                <fieldset className="sdrm-inner" disabled={frozen(runtime.gain)}>
+                <fieldset className="sdrm-inner" disabled={ownerHolds('gain') || frozen(runtime.gain)}>
                   {draft.gain === null && (
                     <Field label={t('sdr.form.gain')} help={t('sdr.form.gainUnsupported')} wide>
                       {(control) => <UnsupportedValue id={control.id} />}
@@ -215,7 +222,7 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
                   )}
                   {frozen(runtime.gain) && <p className="sdrm-note">{t('sdrManager.controls.noRuntime')}</p>}
                 </fieldset>
-                <fieldset className="sdrm-inner" disabled={frozen(runtime.agc)}>
+                <fieldset className="sdrm-inner" disabled={ownerHolds('agc') || frozen(runtime.agc)}>
                   <AgcControl
                     modes={capabilities.agcModes}
                     value={draft.agc}
@@ -233,7 +240,7 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
                 <Button
                   type="submit"
                   variant="primary"
-                  disabled={locked || change.pending || !pendingChanges || frequencyBad || rateBad}
+                  disabled={ownerRefuses || change.pending || !pendingChanges || frequencyBad || rateBad}
                 >
                   {change.pending ? t('sdrManager.controls.applying') : first ? t('sdrManager.controls.applyFirst') : t('sdrManager.controls.apply')}
                 </Button>
@@ -278,7 +285,7 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
                   label={t('sdr.form.biasSwitch')}
                   help={t('sdrManager.bias.help')}
                   checked={status.biasTee?.enabled === true}
-                  disabled={locked || bias.pending || frozen(runtime.biasTee)}
+                  disabled={ownerHolds('biasTee') || bias.pending || frozen(runtime.biasTee)}
                   onChange={(event) => {
                     if (event.target.checked) {
                       setConfirmBias(true);

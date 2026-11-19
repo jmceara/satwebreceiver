@@ -11,6 +11,13 @@
 //! on the recorder's own thread, outside the reception path; `swr-pipeline` and the plugins know
 //! nothing of storage. The products of a reception are linked by the sink, which writes the
 //! identifier of the reception in progress ([`ReceptionLinks`]) into the reference of every file.
+//!
+//! Since task 262 (ADR-029) the recorder also follows the settings applied to each device
+//! (`ConnectionEvent::SettingsChanged`, on its own bounded subscription) and, while a reception of
+//! that device is open, writes each change of the gain, the AGC or the Bias-T with the reception
+//! (`swr_storage::setting_changes`); the values in effect when the reception opens are its first
+//! rows. A dropped device event is counted and logged; the next change is recorded against the
+//! last value known.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -22,11 +29,14 @@ use swr_core::{
     EventBus, Service, ServiceError, ShutdownSignal, StopToken, Subscription, ThreadHandle,
     ThreadManager, ThreadRole, ThreadSpec,
 };
+use swr_device::ConnectionEvent;
 use swr_pipeline::{InstanceChange, InstanceManager, State, Transition};
+use swr_sdr_hal::contract::DeviceSettings;
 use swr_storage::db::Database;
 use swr_storage::receptions::{
     self, EndReason, NewReception, Quality, ReceptionEvent, SourceKind, Statistics,
 };
+use swr_storage::setting_changes::{self, NewChange, Setting};
 
 /// How often the loop looks at the queues and the clock.
 const LOOP_INTERVAL: Duration = Duration::from_millis(200);
@@ -36,6 +46,9 @@ const RECONCILE_INTERVAL: Duration = Duration::from_secs(2);
 const SAMPLE_INTERVAL: Duration = Duration::from_secs(2);
 /// Notices of the instance manager waiting for the recorder; the oldest is dropped when full.
 const NOTICE_QUEUE: usize = 64;
+/// Events of the device manager waiting for the recorder (task 262); the oldest is dropped when
+/// full. A hold-to-repeat gain button sends at most five changes a second.
+const DEVICE_QUEUE: usize = 64;
 /// The shortest and the longest checkpoint interval.
 const CHECKPOINT_MIN: Duration = Duration::from_secs(10);
 const CHECKPOINT_MAX: Duration = Duration::from_secs(120);
@@ -103,6 +116,19 @@ pub trait Observer: Send + Sync + 'static {
     fn acquisition(&self, instance: &str) -> Option<Acquisition>;
     /// The signal indicator of `instance` now: its identifier and value.
     fn quality(&self, instance: &str) -> Option<(String, f64)>;
+    /// The device `instance` reads and the settings applied to it now (task 262); `None` for a
+    /// source that is not a device, or a device that is not open or not configured.
+    fn applied(&self, _instance: &str) -> Option<(String, DeviceSettings)> {
+        None
+    }
+}
+
+/// The live settings of ADR-029 in `settings`, each with its stored name and value.
+fn live_values(settings: &DeviceSettings) -> Vec<(Setting, String)> {
+    swr_api::live_setting_values(settings)
+        .into_iter()
+        .filter_map(|(name, value)| Setting::from_name(name).map(|setting| (setting, value)))
+        .collect()
 }
 
 #[derive(Debug)]
@@ -137,6 +163,9 @@ impl Accumulator {
 struct Active {
     id: String,
     run: Option<u64>,
+    /// The device the reception reads, and the last gain, AGC and Bias-T recorded for it.
+    device: Option<String>,
+    settings: Vec<(Setting, String)>,
     baseline: Option<Acquisition>,
     quality: Option<Accumulator>,
     last: Statistics,
@@ -151,6 +180,11 @@ pub struct RecorderStatus {
     pub dropped_notices: AtomicU64,
     /// Writes to the history that failed.
     pub failed_writes: AtomicU64,
+    /// Events of the device manager dropped because the queue was full (task 262): a setting
+    /// change may be missing from the history.
+    pub dropped_device_events: AtomicU64,
+    /// Setting changes not stored because their reception holds its bound of rows.
+    pub refused_setting_changes: AtomicU64,
 }
 
 /// The recorder: its state machine, with no thread of its own.
@@ -272,11 +306,30 @@ impl<O: Observer> Recorder<O> {
             return;
         }
         let counters = self.observer.counters(&item.name);
+        let applied = self.observer.applied(&item.name);
+        let settings = applied
+            .as_ref()
+            .map(|(_, settings)| live_values(settings))
+            .unwrap_or_default();
+        let start: Vec<NewChange> = settings
+            .iter()
+            .map(|(setting, value)| NewChange {
+                reception: id.clone(),
+                at: item.since,
+                setting: *setting,
+                previous: None,
+                value: value.clone(),
+                actor: None,
+            })
+            .collect();
+        self.store_changes(&start);
         self.active.insert(
             item.name.clone(),
             Active {
                 id: id.clone(),
                 run: counters.run,
+                device: applied.map(|(device, _)| device),
+                settings,
                 baseline: self.observer.acquisition(&item.name),
                 quality: None,
                 last: Statistics::default(),
@@ -368,6 +421,62 @@ impl<O: Observer> Recorder<O> {
         }
     }
 
+    /// Stores setting changes and counts the ones a reception's bound refused.
+    fn store_changes(&self, changes: &[NewChange]) {
+        match setting_changes::record_blocking(&self.database, changes) {
+            Ok(stored) => {
+                let refused = changes.len().saturating_sub(stored);
+                if refused > 0 {
+                    let before = self
+                        .status
+                        .refused_setting_changes
+                        .fetch_add(refused as u64, Ordering::Relaxed);
+                    if before == 0 {
+                        swr_logging::storage!(
+                            warn,
+                            limit = setting_changes::MAX_PER_RECEPTION,
+                            "a reception holds its most setting changes; later changes are not recorded"
+                        );
+                    }
+                }
+            }
+            Err(error) => self.failed(&error),
+        }
+    }
+
+    /// The settings applied to `device` changed (task 262): each open reception of that device
+    /// records the gain, AGC and Bias-T that differ from the last ones it recorded, at `at`, with
+    /// the value before. A device no open reception reads is ignored.
+    pub fn settings_applied(&mut self, device: &str, settings: &DeviceSettings, at: SystemTime) {
+        let values = live_values(settings);
+        let mut changes = Vec::new();
+        for active in self.active.values_mut() {
+            if active.device.as_deref() != Some(device) {
+                continue;
+            }
+            for (setting, value) in &values {
+                let previous = active
+                    .settings
+                    .iter()
+                    .find(|(s, _)| s == setting)
+                    .map(|(_, v)| v.clone());
+                if previous.as_ref() == Some(value) {
+                    continue;
+                }
+                changes.push(NewChange {
+                    reception: active.id.clone(),
+                    at,
+                    setting: *setting,
+                    previous,
+                    value: value.clone(),
+                    actor: None,
+                });
+            }
+            active.settings.clone_from(&values);
+        }
+        self.store_changes(&changes);
+    }
+
     /// Writes the statistics of the reception of `name` now.
     pub fn checkpoint(&mut self, name: &str, wall: SystemTime) {
         let stats = self.statistics(name);
@@ -401,15 +510,18 @@ struct Parts {
     recorder: Recorder<AppObserver>,
     changes: Subscription<InstanceChange>,
     transitions: Subscription<Transition>,
+    devices: Subscription<ConnectionEvent>,
 }
 
 impl ReceptionRecorderService {
-    /// A recorder over the instance manager. It subscribes at once, so that nothing published
-    /// before the thread starts is missed.
+    /// A recorder over the instance manager and the device events of `connections`. It
+    /// subscribes at once, so that nothing published before the thread starts is missed.
     #[must_use]
+    #[allow(clippy::too_many_arguments)] // the modules the composition root wires together
     pub fn new(
         database: Database,
         instances: &InstanceManager,
+        connections: &swr_device::ConnectionManager,
         observer: Arc<AppObserver>,
         links: Arc<ReceptionLinks>,
         events: EventBus<ReceptionEvent>,
@@ -421,6 +533,7 @@ impl ReceptionRecorderService {
                 recorder: Recorder::new(database, observer, links, events, interval),
                 changes: instances.changes().subscribe(NOTICE_QUEUE),
                 transitions: instances.transitions().subscribe(NOTICE_QUEUE),
+                devices: connections.events().subscribe(DEVICE_QUEUE),
             }),
             threads: threads.clone(),
             handle: None,
@@ -433,6 +546,7 @@ fn run(parts: Parts, stop: &StopToken) {
         mut recorder,
         changes,
         transitions,
+        devices,
     } = parts;
     let closed = recorder.recover();
     if closed > 0 {
@@ -444,6 +558,7 @@ fn run(parts: Parts, stop: &StopToken) {
     }
     let status = recorder.status();
     let mut seen_drops = 0;
+    let mut seen_device_drops = 0;
     let mut last_reconcile = Instant::now()
         .checked_sub(RECONCILE_INTERVAL)
         .unwrap_or_else(Instant::now);
@@ -467,6 +582,26 @@ fn run(parts: Parts, stop: &StopToken) {
         if woken || now.duration_since(last_reconcile) >= RECONCILE_INTERVAL || stopping {
             recorder.reconcile(now);
             last_reconcile = now;
+        }
+        // After the reconciliation, so a reception that opened now records the changes that
+        // follow its start values.
+        while let Some(delivery) = devices.try_recv() {
+            if let ConnectionEvent::SettingsChanged { id, settings } = &delivery.event {
+                recorder.settings_applied(id.as_str(), settings.as_ref(), SystemTime::now());
+            }
+        }
+        let device_drops = devices.dropped_total();
+        if device_drops > seen_device_drops {
+            let before = status
+                .dropped_device_events
+                .fetch_add(device_drops - seen_device_drops, Ordering::Relaxed);
+            seen_device_drops = device_drops;
+            if before == 0 {
+                swr_logging::storage!(
+                    warn,
+                    "device events were dropped; a receiver setting change may be missing from the reception history"
+                );
+            }
         }
         recorder.tick(now, SystemTime::now());
         if stopping {
@@ -708,6 +843,13 @@ impl Observer for AppObserver {
         }
         frame.mer_db.map(|mer| ("mer_db".to_owned(), mer))
     }
+
+    fn applied(&self, instance: &str) -> Option<(String, DeviceSettings)> {
+        let view = self.view(instance)?;
+        let id = swr_device::DeviceId::parse(&view.spec.source)?;
+        let settings = self.connections.status(&id)?.settings?;
+        Some((view.spec.source, settings))
+    }
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a sample rate is positive and far below 2^63
@@ -732,6 +874,7 @@ mod tests {
         counters: Mutex<Counters>,
         acquisition: Mutex<Option<Acquisition>>,
         quality: Mutex<Option<(String, f64)>>,
+        applied: Mutex<Option<(String, DeviceSettings)>>,
     }
 
     impl Observer for World {
@@ -769,6 +912,9 @@ mod tests {
         }
         fn quality(&self, _: &str) -> Option<(String, f64)> {
             self.quality.lock().unwrap().clone()
+        }
+        fn applied(&self, _: &str) -> Option<(String, DeviceSettings)> {
+            self.applied.lock().unwrap().clone()
         }
     }
 
@@ -841,6 +987,123 @@ mod tests {
                 ..Statistics::default()
             },
         }
+    }
+
+    fn device_settings(gain_db: f32, agc: bool, bias_tee: bool) -> DeviceSettings {
+        use swr_sdr_hal::contract::{
+            AgcSetting, Decibels, GainMode, Hertz, SampleFormat, SamplesPerSecond,
+        };
+        DeviceSettings {
+            frequency: Hertz(1_694_100_000),
+            sample_rate: SamplesPerSecond(2_048_000),
+            bandwidth: None,
+            gain: GainMode::Overall(Decibels(gain_db)),
+            agc: if agc {
+                AgcSetting::Mode("auto".to_owned())
+            } else {
+                AgcSetting::Off
+            },
+            bias_tee,
+            format: SampleFormat::Cu8,
+            device_settings: Vec::new(),
+        }
+    }
+
+    fn changes_of(f: &Fixture, reception: &str) -> Vec<(Setting, Option<String>, String, SystemTime)> {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(setting_changes::list(
+                &f.database,
+                &setting_changes::ChangeQuery {
+                    from: UNIX_EPOCH,
+                    to: at(1_000_000),
+                    reception: Some(reception.to_owned()),
+                    limit: 100,
+                    offset: 0,
+                },
+            ))
+            .unwrap()
+            .items
+            .into_iter()
+            .map(|row| {
+                let c = row.change;
+                (c.setting, c.previous, c.value, c.at)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_reception_records_its_start_settings_and_each_live_change_of_its_device() {
+        let f = fixture();
+        let mut recorder = recorder(&f);
+        let origin = Instant::now();
+        *f.world.counters.lock().unwrap() = counters(1);
+        *f.world.applied.lock().unwrap() =
+            Some(("rtlsdr:sn:1".to_owned(), device_settings(20.0, false, false)));
+        f.world.set("main", Condition::Running, 10);
+        recorder.reconcile(origin);
+        let id = f.links.current("main");
+        // The values at the start, with no previous value, at the start of the reception.
+        assert_eq!(
+            changes_of(&f, &id),
+            [
+                (Setting::Gain, None, r#"{"overallDb":20.0}"#.to_owned(), at(10)),
+                (Setting::Agc, None, r#"{"mode":null}"#.to_owned(), at(10)),
+                (Setting::BiasTee, None, "false".to_owned(), at(10)),
+            ]
+        );
+
+        // A gain change of the device: one row with the value before.
+        recorder.settings_applied("rtlsdr:sn:1", &device_settings(30.0, false, false), at(20));
+        // The same settings again (a reconnection re-applies them), and another device: nothing.
+        recorder.settings_applied("rtlsdr:sn:1", &device_settings(30.0, false, false), at(21));
+        recorder.settings_applied("airspy:sn:2", &device_settings(5.0, true, true), at(22));
+        // The AGC and the Bias-T in one application: two rows.
+        recorder.settings_applied("rtlsdr:sn:1", &device_settings(30.0, true, true), at(30));
+        let rows = changes_of(&f, &id);
+        assert_eq!(rows.len(), 6, "{rows:?}");
+        assert_eq!(
+            rows[3],
+            (
+                Setting::Gain,
+                Some(r#"{"overallDb":20.0}"#.to_owned()),
+                r#"{"overallDb":30.0}"#.to_owned(),
+                at(20)
+            )
+        );
+        assert_eq!(
+            rows[4],
+            (
+                Setting::Agc,
+                Some(r#"{"mode":null}"#.to_owned()),
+                r#"{"mode":"auto"}"#.to_owned(),
+                at(30)
+            )
+        );
+        assert_eq!(
+            rows[5],
+            (Setting::BiasTee, Some("false".to_owned()), "true".to_owned(), at(30))
+        );
+
+        // Once the reception closed, a change of the device is no longer recorded with it.
+        f.world.set("main", Condition::Ended(EndReason::Stopped, None), 40);
+        recorder.reconcile(origin);
+        recorder.settings_applied("rtlsdr:sn:1", &device_settings(10.0, false, false), at(50));
+        assert_eq!(changes_of(&f, &id).len(), 6);
+        assert_eq!(recorder.status().refused_setting_changes.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn a_source_that_is_not_a_device_records_no_setting() {
+        let f = fixture();
+        let mut recorder = recorder(&f);
+        *f.world.counters.lock().unwrap() = counters(1);
+        f.world.set("replay", Condition::Running, 10);
+        recorder.reconcile(Instant::now());
+        let id = f.links.current("replay");
+        recorder.settings_applied("rtlsdr:sn:1", &device_settings(30.0, false, false), at(20));
+        assert!(changes_of(&f, &id).is_empty());
     }
 
     #[test]

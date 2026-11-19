@@ -11,6 +11,7 @@ import { TestProviders } from '../../test/providers';
 import { CHARTS, chartData, currentOf, namesOf, ratesOf } from './charts';
 import { LIVE_BUFFER_POINTS, maxPointsFor, type QualityServices } from './useQualitySeries';
 import { ReceptionQualityPage } from './ReceptionQualityPage';
+import { markersOf, valueText } from './settingChanges';
 
 // uPlot draws on a canvas, which jsdom does not have: the constructor records what it is given.
 const plots = vi.hoisted(() => [] as { data: unknown; destroyed: boolean }[]);
@@ -81,6 +82,9 @@ interface Harness {
 }
 
 function harness(measurements: QualityMeasurements = MEASUREMENTS): Harness {
+  const getReceptionSettingChanges = vi.fn(() =>
+    Promise.resolve({ items: [], total: 0, offset: 0, limit: 1000, from: stamp(NOW - 3_600_000), to: stamp(NOW) }),
+  );
   const getQualitySeries = vi.fn((query: QualitySeriesQuery) =>
     Promise.resolve({
       bucketMinutes: 1,
@@ -95,6 +99,7 @@ function harness(measurements: QualityMeasurements = MEASUREMENTS): Harness {
       api: {
         getQualityMeasurements: vi.fn(() => Promise.resolve(measurements)),
         getQualitySeries: getQualitySeries,
+        getReceptionSettingChanges: getReceptionSettingChanges,
       },
       socket: {
         subscribeMonitor: (next) => {
@@ -262,6 +267,7 @@ describe('the cards', () => {
       'Packets lost',
       'Signal-to-noise ratio',
       'Sample loss and buffer overruns',
+      'Receiver setting changes',
     ]);
     // Lock and SNR have nothing published: the standard state, no chart.
     expect(screen.getAllByText('Not Implemented')).toHaveLength(2);
@@ -372,4 +378,57 @@ describe('accessibility', () => {
       expect(await accessibilityViolations(document.body)).toEqual([]);
     });
   }
+});
+
+describe('receiver setting changes (task 262)', () => {
+  const CHANGES = {
+    items: [
+      { reception: 'r1', seq: 1, changedAt: stamp(NOW - 50 * 60_000), setting: 'gain', previous: null, value: { overallDb: 20 }, actor: null },
+      { reception: 'r1', seq: 2, changedAt: stamp(NOW - 50 * 60_000), setting: 'biasTee', previous: null, value: false, actor: null },
+      { reception: 'r1', seq: 3, changedAt: stamp(NOW - 20 * 60_000), setting: 'gain', previous: { overallDb: 20 }, value: { overallDb: 30.5 }, actor: null },
+      { reception: 'r1', seq: 4, changedAt: stamp(NOW - 10 * 60_000), setting: 'agc', previous: { mode: null }, value: { mode: 'auto' }, actor: null },
+    ],
+    total: 4,
+    offset: 0,
+    limit: 1000,
+    from: stamp(NOW - 3_600_000),
+    to: stamp(NOW),
+  } as const;
+
+  function withChanges(): Harness {
+    const h = harness();
+    (h.services.api as { getReceptionSettingChanges: unknown }).getReceptionSettingChanges = vi.fn(() => Promise.resolve(CHANGES));
+    return h;
+  }
+
+  it('lists the start values and each change in words, and marks the changes on the charts', async () => {
+    await open(withChanges(), '/reception-quality?range=1h');
+    const card = screen.getByTestId('quality-setting-changes');
+    expect(within(card).getByText(/at the start: 20 dB/)).toBeInTheDocument();
+    expect(within(card).getByText(/at the start: off/)).toBeInTheDocument();
+    expect(within(card).getByText(/changed from 20 dB to 30.5 dB/)).toBeInTheDocument();
+    expect(within(card).getByText(/changed from off to auto/)).toBeInTheDocument();
+    expect(within(card).getAllByText(/operator \(no sign-in yet\)/)).toHaveLength(4);
+    // The two changes made during the reception are marked; the start values are not.
+    const charts = document.querySelectorAll('.ts-chart');
+    expect(charts.length).toBeGreaterThan(0);
+    for (const chart of charts) expect(chart.getAttribute('data-markers')).toBe('2');
+  });
+
+  it('says so when no setting was recorded', async () => {
+    await open(harness(), '/reception-quality?range=1h');
+    expect(screen.getByText('No receiver setting was recorded in this range.')).toBeInTheDocument();
+  });
+
+  it('turns every recorded form of a value into words and leaves an unknown one out', () => {
+    const words = { on: 'on', off: 'off', db: (value: number) => `${String(value)} dB` };
+    expect(valueText('gain', { overallDb: 12 }, words)).toBe('12 dB');
+    expect(valueText('gain', { preset: 'linearity', index: 5 }, words)).toBe('linearity 5');
+    expect(valueText('gain', { stages: [{ stage: 'lna', db: 12, index: null }, { stage: 'vga', db: null, index: 4 }] }, words)).toBe('lna 12 dB, vga #4');
+    expect(valueText('agc', { mode: null }, words)).toBe('off');
+    expect(valueText('biasTee', true, words)).toBe('on');
+    expect(valueText('gain', 'garbage', words)).toBeNull();
+    expect(valueText('biasTee', { mode: 'x' }, words)).toBeNull();
+    expect(markersOf(CHANGES.items)).toEqual([Math.floor((NOW - 20 * 60_000) / 1000), Math.floor((NOW - 10 * 60_000) / 1000)]);
+  });
 });

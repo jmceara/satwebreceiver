@@ -365,6 +365,46 @@ describe('SDR Manager: Bias-T and the owner pipeline', () => {
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
   });
 
+  it('under a pipeline that lets them change, unlocks only the gain, the AGC and the Bias-T (task 262)', async () => {
+    const user = userEvent.setup();
+    const owned = device({
+      availability: {
+        state: 'owned',
+        lifecycle: 'streaming',
+        standardState: 'Running',
+        reason: null,
+        owner: { pipeline: 'goes-main', liveSettings: ['gain', 'agc', 'biasTee'] },
+      },
+    });
+    const h = harness({ list: listOf(owned) });
+    renderPage(h);
+    await openDetails(user);
+    expect(await screen.findByText('Receiving: only gain, AGC and Bias-T can change')).toBeInTheDocument();
+    expect(screen.getByLabelText('Center frequency')).toBeDisabled();
+    expect(screen.getByLabelText('Sample rate')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Disconnect Simulated receiver' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'Automatic gain control' })).toBeEnabled();
+    expect(screen.getByRole('switch', { name: 'Power the antenna input (Bias-T)' })).toBeEnabled();
+    // A change of the AGC alone is sent, and only it.
+    await user.click(screen.getByRole('switch', { name: 'Automatic gain control' }));
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => {
+      expect(h.api.changeSdrSettings).toHaveBeenCalledWith(DEVICE_ID, { agc: { mode: 'auto' } });
+    });
+  });
+
+  it('under a pipeline that lets nothing change, keeps the gain, the AGC and the Bias-T locked too', async () => {
+    const user = userEvent.setup();
+    const owned = device({
+      availability: { state: 'owned', lifecycle: 'streaming', standardState: 'Running', reason: null, owner: { pipeline: 'goes-main', liveSettings: [] } },
+    });
+    renderPage(harness({ list: listOf(owned) }));
+    await openDetails(user);
+    expect(await screen.findByText('Settings are locked')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Automatic gain control' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'Power the antenna input (Bias-T)' })).toBeDisabled();
+  });
+
   it('disables a setting the receiver cannot change while it receives, and says so', async () => {
     const user = userEvent.setup();
     const streaming = device({

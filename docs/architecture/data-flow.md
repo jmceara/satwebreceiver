@@ -58,7 +58,9 @@ WEB INTERFACE (REST for queries, WebSocket for real time)
    records the error, exposes the state and tries to recover
    ([../modules/swr-pipeline.md](../modules/swr-pipeline.md#error-management)).
 9. **One owner per device.** The Device Manager centralizes access; there is no concurrent reading
-   of the same SDR.
+   of the same SDR. A setting changed while a pipeline receives (gain, AGC, Bias-T,
+   [ADR-029](decisions/ADR-029-live-gain-of-a-pipeline-owned-device.md)) goes through the device's command worker, bounded by the command
+   timeout; the acquisition thread never waits for it.
 10. **Derived products are made on events and never delay reception.** The rules of automatic enhanced products
     ([ADR-027](decisions/ADR-027-automatic-derived-products.md), [../modules/swr-image.md](../modules/swr-image.md#automatic-enhanced-products-task-249);
     task 252 started them as an easy mode) run from the events of the image index, after the product is stored and indexed, and on a

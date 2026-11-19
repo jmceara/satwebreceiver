@@ -236,6 +236,20 @@ recorder publishes. The history **cannot be rebuilt from the files** ([ADR-006](
 of every backup: the logical export covers every table, and a test exports it. Who writes it: the recorder of the composition root
 ([Reception history recorder](../architecture/threading.md#reception-history-recorder) and [the user guide](../user-guide/reception-history.md)).
 
+## Reception setting changes
+
+Migration 14, `0014_reception_setting_changes.sql` (task 262, [ADR-029](../architecture/decisions/ADR-029-live-gain-of-a-pipeline-owned-device.md); PostgreSQL and MariaDB scripts come with tasks 235 and 236).
+`src/setting_changes.rs`, table `reception_setting_changes(reception, seq, changed_at, setting, previous, value, actor, PRIMARY KEY (reception, seq))` and an index on
+`changed_at`: the receiver gain, AGC and Bias-T applied while a reception was open. `setting` is `gain`, `agc` or `biasTee`; `previous` and `value` are compact JSON text
+the writer produces (the store bounds them, 1 to `MAX_VALUE_BYTES` = 2 048 bytes); the values in effect when the reception opened are its first rows with `previous`
+`NULL`; `actor` is `NULL` until authentication exists. `seq` is assigned inside the writing transaction (the largest of the reception plus one).
+
+Operations: `record_blocking` (one transaction; a change beyond `MAX_PER_RECEPTION` = 10 000 rows of its reception is not written and the count of what was written
+is returned, so the caller counts the rest; an invalid text refuses the whole batch with `InvalidRequest`) and `list` (asynchronous: `[from, to)`, optionally one
+reception, oldest first, ties by reception and `seq`, paged, at most 1 000). Part of the reception history, so part of every backup and of the logical export.
+Who writes it: the recorder of the composition root ([app.md](app.md#product-output), [threading.md](../architecture/threading.md#reception-history-recorder)); who reads
+it: [swr-api.md](swr-api.md#reception-history). Tests: `tests/setting_changes.rs` and the fixture `tests/data/db/sqlite/v0014.sqlite` of the migration tests.
+
 ## Quality history
 
 Migration 9, `0009_quality_history.sql` (task 226; PostgreSQL and MariaDB scripts come with tasks 235 and 236 and must pass the same repository tests; the SQLite script is `WITHOUT ROWID`, an engine detail the other scripts replace with their own primary key).
@@ -432,7 +446,7 @@ version, and `in_use`, set while a process has the store open). Migration 3 (`pr
 table of file references ([Database reference](#database-reference-and-the-product-stored-event)). Every other table comes with its
 consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001` to `v0004`)
 (written once by the ignored test `write_the_fixture_of_the_current_version`; `v0007` adds the retention history,
-task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226; `v0010` the processing history, task 106; `v0011` the rule of a derived version, task 249; `v0012` the alignment log, task 114; `v0013` the gain of an alignment entry, task 260). Migration 10 (`processing_history`, task 106) creates the [processing history](#processing-history). Migration 11 (`product_rule`, task 249) adds the nullable `product_index.rule` (the rule of automatic enhanced products that made a derived version) and the index `(rule, product_time)`. Migration 12 (`alignment_log`, task 114) creates the [alignment log](#alignment-log); migration 13 (`alignment_gain`, task 260) adds its `gain` column.
+task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226; `v0010` the processing history, task 106; `v0011` the rule of a derived version, task 249; `v0012` the alignment log, task 114; `v0013` the gain of an alignment entry, task 260; `v0014` the receiver setting changes of a reception, task 262). Migration 10 (`processing_history`, task 106) creates the [processing history](#processing-history). Migration 11 (`product_rule`, task 249) adds the nullable `product_index.rule` (the rule of automatic enhanced products that made a derived version) and the index `(rule, product_time)`. Migration 12 (`alignment_log`, task 114) creates the [alignment log](#alignment-log); migration 13 (`alignment_gain`, task 260) adds its `gain` column.
 
 ### Opening
 

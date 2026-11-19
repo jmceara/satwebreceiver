@@ -174,6 +174,9 @@ unexpected disconnection, centralized management without concurrent access
 - Stored settings of the device (`sdr.devices.<id>.settings`) are applied when it opens, Bias-T off, and
   then the operator's Bias-T choice (`sdr.devices.<id>.biasTee`, off unless the operator set it). A refused
   value is logged and the device opens with its defaults.
+- A device a pipeline reads takes the commands the API lets through ([ADR-029](../architecture/decisions/ADR-029-live-gain-of-a-pipeline-owned-device.md), task 262:
+  gain, AGC and Bias-T) on the same worker, with the same timeout and the same events; this crate has no rule of its own
+  about pipelines, and every applied setting publishes `SettingsChanged`, which the reception history follows.
 - The Bias-T has one policy, owned by this crate ([below](#bias-t-policy)): nothing switches it on except an
   operator command or the choice an operator command stored.
 

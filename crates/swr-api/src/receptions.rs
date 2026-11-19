@@ -3,14 +3,15 @@
 //! The reception history resources (task 170): the paged list of the receptions with filters and
 //! sort, the values the filters offer, one reception with its statistics, and its products; and
 //! the `receptions.history` channel, which says that a reception opened, was checkpointed or
-//! closed.
+//! closed. Since task 262 (ADR-029), the receiver setting changes of the receptions: the gain, the
+//! AGC and the Bias-T at the start of each reception and each change during it.
 //!
 //! Times are UTC with an explicit zone (`Z`). A statistic the pipeline did not provide is `null`,
 //! never `0`. A reception left open by a crash is `interrupted`, its end is the last checkpoint
 //! (`endedAtIsCheckpoint`) and `null` when there was none. Every query parameter has an explicit
 //! type and limit; an unknown or malformed one is refused.
 
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;
@@ -23,6 +24,7 @@ use swr_storage::receptions::{
     self, EndFilter, MAX_FILTER_VALUES, MAX_PAGE, MAX_TEXT_BYTES, Quality, Reception,
     ReceptionEvent, ReceptionQuery, SourceKind, Statistics,
 };
+use swr_storage::setting_changes::{self, Change, ChangeQuery};
 
 use crate::error::ApiError;
 use crate::products::database_failure;
@@ -38,6 +40,15 @@ pub const RECEPTIONS_FACETS_PATH: &str = "/api/v1/receptions/facets";
 pub const RECEPTION_PATH: &str = "/api/v1/receptions/{id}";
 /// Path of the products of one reception.
 pub const RECEPTION_PRODUCTS_PATH: &str = "/api/v1/receptions/{id}/products";
+/// Path of the receiver setting changes of the receptions (task 262).
+pub const RECEPTION_SETTING_CHANGES_PATH: &str = "/api/v1/receptions/setting-changes";
+
+/// Rows of a page of setting changes when the request names none, and the most it may ask for.
+const DEFAULT_CHANGES_LIMIT: u32 = 500;
+/// The default range of the setting changes, ending at `to`.
+const DEFAULT_CHANGES_RANGE: Duration = Duration::from_secs(3_600);
+/// The longest range of the setting changes (the longest range of the Reception Quality charts).
+const MAX_CHANGES_RANGE: Duration = Duration::from_secs(31 * 86_400);
 
 /// Page size when the request names none.
 const DEFAULT_LIMIT: u32 = 50;
@@ -206,6 +217,89 @@ fn parse_query(raw: Option<&str>) -> Result<ReceptionQuery, ApiFailure> {
     Ok(query)
 }
 
+/// The query of the setting changes: `from` and `to` (RFC 3339 in UTC; `to` defaults to now and
+/// `from` to one hour before it, at most 31 days apart), `reception`, `limit` (1 to 1 000, default
+/// 500) and `offset`.
+fn parse_changes_query(raw: Option<&str>, now: SystemTime) -> Result<ChangeQuery, ApiFailure> {
+    let mut from = None;
+    let mut to = None;
+    let mut query = ChangeQuery {
+        from: now,
+        to: now,
+        reception: None,
+        limit: DEFAULT_CHANGES_LIMIT,
+        offset: 0,
+    };
+    let mut problems: Vec<(&str, &'static str, &str)> = Vec::new();
+    for (name, value) in parameters(raw)? {
+        let value = value.as_str();
+        match name.as_str() {
+            "from" | "to" => match parse_utc_timestamp(value) {
+                Some(time) if name == "from" => from = Some(time),
+                Some(time) => to = Some(time),
+                None => problems.push((
+                    if name == "from" { "from" } else { "to" },
+                    "reception.invalid_time",
+                    "Use an RFC 3339 time in UTC, such as 2026-11-14T12:00:00Z.",
+                )),
+            },
+            "reception" => {
+                if is_valid_id(value) {
+                    query.reception = Some(value.to_owned());
+                } else {
+                    problems.push((
+                        "reception",
+                        "reception.invalid_identifier",
+                        "A reception identifier is plain text of at most 64 characters.",
+                    ));
+                }
+            }
+            "limit" => match value.parse::<u32>() {
+                Ok(limit) if (1..=setting_changes::MAX_PAGE).contains(&limit) => {
+                    query.limit = limit;
+                }
+                _ => problems.push((
+                    "limit",
+                    "reception.invalid_page",
+                    "Use a number from 1 to 1000.",
+                )),
+            },
+            "offset" => match value.parse::<u64>() {
+                Ok(n) if n <= MAX_OFFSET => query.offset = n,
+                _ => problems.push(("offset", "reception.invalid_page", "Use a whole number.")),
+            },
+            _ => problems.push((
+                "query",
+                "reception.unknown_parameter",
+                "A parameter of the query is not known.",
+            )),
+        }
+    }
+    query.to = to.unwrap_or(now);
+    query.from = from.unwrap_or_else(|| {
+        query
+            .to
+            .checked_sub(DEFAULT_CHANGES_RANGE)
+            .unwrap_or(SystemTime::UNIX_EPOCH)
+    });
+    match query.to.duration_since(query.from) {
+        Ok(range) if range > MAX_CHANGES_RANGE => problems.push((
+            "from",
+            "reception.range_too_long",
+            "The range is at most 31 days.",
+        )),
+        Ok(range) if range.is_zero() => {
+            problems.push(("to", "reception.invalid_time", "to must be after from."));
+        }
+        Err(_) => problems.push(("to", "reception.invalid_time", "to must be after from.")),
+        Ok(_) => {}
+    }
+    if !problems.is_empty() {
+        return Err(invalid(problems));
+    }
+    Ok(query)
+}
+
 // ---- the bodies --------------------------------------------------------------------------------
 
 #[derive(Debug, Serialize)]
@@ -364,6 +458,75 @@ pub(crate) async fn list(
             offset: query.offset,
             limit: query.limit,
             now: format_time(SystemTime::now()),
+        },
+    ))
+}
+
+/// One setting change. `previous` and `value` are in the form of the SDR status (`gain` as
+/// `settings.gain`, `agc` as `{"mode"}`, `biasTee` as a boolean); `previous` is `null` for the value
+/// in effect when the reception opened. `actor` is `null` while the station has no sign-in.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SettingChangeBody {
+    reception: String,
+    seq: i64,
+    changed_at: String,
+    setting: &'static str,
+    previous: Option<serde_json::Value>,
+    value: serde_json::Value,
+    actor: Option<String>,
+}
+
+impl From<&Change> for SettingChangeBody {
+    fn from(row: &Change) -> Self {
+        // The values were written as JSON by the recorder; text that is not is served as text.
+        let json = |text: &str| {
+            serde_json::from_str(text).unwrap_or_else(|_| serde_json::Value::String(text.to_owned()))
+        };
+        let c = &row.change;
+        Self {
+            reception: c.reception.clone(),
+            seq: row.seq,
+            changed_at: format_time(c.at),
+            setting: c.setting.name(),
+            previous: c.previous.as_deref().map(json),
+            value: json(&c.value),
+            actor: c.actor.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SettingChangesBody {
+    items: Vec<SettingChangeBody>,
+    total: u64,
+    offset: u64,
+    limit: u32,
+    from: String,
+    to: String,
+}
+
+/// `GET /api/v1/receptions/setting-changes`: the gain, AGC and Bias-T recorded with the receptions
+/// in `[from, to)`, oldest first, optionally of one reception; one page.
+pub(crate) async fn setting_changes(
+    State(context): State<ApiContext>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, ApiFailure> {
+    let services = services(&context)?;
+    let query = parse_changes_query(raw.as_deref(), SystemTime::now())?;
+    let page = setting_changes::list(&services.database, &query)
+        .await
+        .map_err(database_failure)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &SettingChangesBody {
+            items: page.items.iter().map(SettingChangeBody::from).collect(),
+            total: page.total,
+            offset: query.offset,
+            limit: query.limit,
+            from: format_time(query.from),
+            to: format_time(query.to),
         },
     ))
 }
@@ -623,6 +786,34 @@ mod tests {
         shutdown.trigger();
         task.await.unwrap();
         drop(threads);
+    }
+
+    #[test]
+    fn a_setting_changes_query_has_defaults_and_bounds() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let q = parse_changes_query(None, now).unwrap();
+        assert_eq!(q.to, now);
+        assert_eq!(q.from, now - Duration::from_secs(3_600));
+        assert_eq!(q.limit, 500);
+        let q = parse_changes_query(
+            Some("from=2026-11-01T00:00:00Z&to=2026-11-02T00:00:00Z&reception=r-1&limit=10&offset=5"),
+            now,
+        )
+        .unwrap();
+        assert_eq!(q.reception.as_deref(), Some("r-1"));
+        assert_eq!((q.limit, q.offset), (10, 5));
+        for bad in [
+            "from=2026-10-01T00:00:00Z&to=2026-11-02T00:00:00Z",
+            "from=2026-11-02T00:00:00Z&to=2026-11-01T00:00:00Z",
+            "reception=a%20b",
+            "limit=0",
+            "limit=1001",
+            "setting=gain",
+            "from=yesterday",
+        ] {
+            let failure = parse_changes_query(Some(bad), now).unwrap_err();
+            assert_eq!(failure.error().code(), "reception.invalid_query", "{bad}");
+        }
     }
 
     #[test]

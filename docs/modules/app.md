@@ -132,7 +132,7 @@ index to; `RetentionService` writes every `RetentionEvent` to the `Storage` log 
 and stops the retention before the index, the store and the database. The retention gets the lossless compactor of
 `swr-image` (`ImageCompactor`, task 223) in its options: this is the one place the two crates meet. The Web API gets it through `ApiContext::with_retention`. **Reception history (task 170).** `ReceptionLinks` (`products.rs`) gives the identifier of the
 reception in progress of each instance; the sink writes it into `stored_files.reception`, and `reception_history.rs` opens the
-record with the same identifier. The recorder (`Recorder`, run by `ReceptionRecorderService` on the thread `swr-receptions`)
+record with the same identifier. Since task 262 the recorder also follows the device events and writes the gain, AGC and Bias-T changes of each open reception (`swr_storage::setting_changes`, values rendered by `swr_api::live_setting_values` in the form of the SDR status; [ADR-029](../architecture/decisions/ADR-029-live-gain-of-a-pipeline-owned-device.md)). The recorder (`Recorder`, run by `ReceptionRecorderService` on the thread `swr-receptions`)
 reads the instances through the `Observer` trait (`AppObserver` over the instance manager, the pipelines, the device manager, the
 plugins, the satellite manager and the constellation); the rules are in
 [threading.md](../architecture/threading.md#reception-history-recorder) and the tables in

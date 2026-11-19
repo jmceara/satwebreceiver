@@ -33,7 +33,7 @@ import { DEFAULT_BAND_WIDTH_HZ, bandAround, parseNumber, widthAccepted } from '.
 import { useCommand } from '../spectrum/useCommand';
 import { AlignmentLog } from './AlignmentLog';
 import { browserTonePlayer, type TonePlayer, type TonePlayerFactory } from './alignmentTone';
-import { FieldSignal, type FieldDevice } from './FieldSignal';
+import { FieldSignal, ReceiverPanel, type FieldDevice } from './FieldSignal';
 import { bestOf, toneFor, trendOf, type Trend } from './signal';
 import { useAlignmentSignal } from './useAlignmentSignal';
 
@@ -264,6 +264,15 @@ export function SignalPage({ services = APPLICATION_SERVICES, tone = browserTone
           </Card>
 
           <HistoryCard history={history} />
+
+          {deviceId !== null && (
+            <Card>
+              <CardHeader title={t('antennaAlignment.signal.receiverTitle')} />
+              <CardBody>
+                <ReceiverPanel key={device.id} services={services} device={device} />
+              </CardBody>
+            </Card>
+          )}
         </>
       )}
       <AlignmentLog services={services} device={deviceId} />

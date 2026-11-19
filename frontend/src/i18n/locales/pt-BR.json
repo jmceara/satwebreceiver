@@ -2213,6 +2213,24 @@
         "lost": "Amostras perdidas",
         "overruns": "Estouros de buffer"
       }
+    },
+    "settings": {
+      "title": "Mudanças de configuração do receptor",
+      "help": "O ganho, o AGC e o Bias-T no início de cada recepção e cada mudança feita durante ela. Uma mudança feita durante uma recepção é uma linha tracejada nos gráficos.",
+      "none": "Nenhuma configuração do receptor foi registrada neste período.",
+      "on": "ligado",
+      "off": "desligado",
+      "unreadable": "um valor que esta tela não consegue mostrar",
+      "atStart": "no início: {value}",
+      "changed": "mudou de {previous} para {value}",
+      "reception": "recepção {id}",
+      "noActor": "operador (sem login ainda)",
+      "truncated": "Há mais mudanças registradas neste período do que as listadas. Escolha um período menor.",
+      "setting": {
+        "gain": "Ganho",
+        "agc": "AGC",
+        "biasTee": "Bias-T"
+      }
     }
   },
   "receptionHistory": {
@@ -3503,6 +3521,7 @@
       "bandNow": "Medindo {center} MHz, com {width} kHz de largura.",
       "bandRefused": "A faixa não foi alterada",
       "readoutTitle": "Sinal",
+      "receiverTitle": "Ganho, AGC e Bias-T do receptor",
       "spectrumSource": "Estimativa do espectro",
       "decoderSource": "Decodificador",
       "calculated": "Estimativa calculada",
@@ -3652,9 +3671,30 @@
           "capabilitiesUnknown": "Os limites do receptor ainda não são conhecidos, então o ganho não pode ser alterado aqui. Conecte-o no Gerenciador de SDR.",
           "noGain": "Este receptor não declara um ganho que a estação possa ajustar.",
           "notConfigured": "Este receptor nunca foi configurado. Defina as primeiras configurações no Gerenciador de SDR.",
-          "pipeline": "Bloqueado: o pipeline {pipeline} está recebendo com este dispositivo e a estação recusa mudanças de configuração enquanto ele roda. Pare-o no Gerenciador de Pipelines para alterar o ganho.",
-          "agc": "Bloqueado: o controle automático de ganho está ligado. Desligue-o no Gerenciador de SDR para ajustar o ganho manualmente.",
+          "pipeline": "Bloqueado: o pipeline {pipeline} está recebendo com este dispositivo e a estação não permite mudar o ganho agora. Pare-o no Gerenciador de Pipelines para alterar o ganho.",
+          "agc": "Bloqueado: o controle automático de ganho está ligado. Desligue o AGC para ajustar o ganho manualmente.",
           "streaming": "Bloqueado: o driver deste receptor não aceita mudança de ganho durante a recepção. Pare o fluxo no Gerenciador de SDR e altere lá."
+        },
+        "receiving": "Vale para a recepção em andamento de {pipeline} e fica registrado com ela. O valor mostrado é o que o receptor informa."
+      },
+      "switches": {
+        "title": "AGC e Bias-T",
+        "agc": "Controle automático de ganho (AGC)",
+        "agcHelp": "Ligado: o receptor ajusta o próprio ganho e os botões de ganho ficam bloqueados. Desfeito quando você sai desta página, a menos que escolha Manter este ganho.",
+        "agcUnsupported": "Este receptor não tem AGC.",
+        "biasTee": "Bias-T (alimentação do LNA da antena)",
+        "biasTeeHelp": "Envia alimentação contínua ao LNA pelo cabo da antena. Desligado corta o LNA e o sinal junto. Esta página nunca o liga ou desliga sozinha: ele fica como você deixar.",
+        "biasTeeUnsupported": "Este receptor não tem Bias-T que a estação possa ligar.",
+        "unknown": "O receptor não informa este estado agora.",
+        "receiving": "Vale para a recepção em andamento de {pipeline} e fica registrado com ela.",
+        "refused": "A configuração não foi alterada",
+        "lock": {
+          "noDevice": "Nenhum receptor escolhido.",
+          "notOpen": "O receptor não está aberto. Conecte-o no Gerenciador de SDR.",
+          "capabilitiesUnknown": "As capacidades do receptor ainda não são conhecidas. Conecte-o no Gerenciador de SDR.",
+          "notConfigured": "Este receptor nunca foi configurado. Defina as primeiras configurações no Gerenciador de SDR.",
+          "streaming": "Bloqueado: o driver deste receptor não aceita esta mudança durante a recepção.",
+          "pipeline": "Bloqueado: o pipeline {pipeline} está recebendo com este dispositivo e a estação não permite mudar esta configuração agora."
         }
       }
     }
@@ -3718,6 +3758,8 @@
       "firstHelp": "Este receptor nunca foi configurado. O primeiro pedido precisa da frequência, da taxa de amostragem e do ganho juntos; os valores oferecidos são os mais próximos de um ponto de partida que ele aceita. Nada é enviado até você pressionar Aplicar.",
       "ownedTitle": "As configurações estão bloqueadas",
       "ownedText": "O pipeline {pipeline} está usando este receptor, então suas configurações não podem mudar aqui. Pare o pipeline para alterá-las.",
+      "ownedLiveTitle": "Recebendo: só ganho, AGC e Bias-T podem mudar",
+      "ownedLiveText": "O pipeline {pipeline} está recebendo deste receptor. A frequência, a taxa de amostragem e a largura de banda ficam como o pipeline precisa; o ganho, o AGC e o Bias-T podem mudar quando o receptor permite, e a mudança vale para a recepção em andamento e fica registrada com ela.",
       "outOfRange": "O receptor não aceita este valor.",
       "noRuntime": "Este receptor não consegue mudar esta configuração enquanto recebe.",
       "apply": "Aplicar",

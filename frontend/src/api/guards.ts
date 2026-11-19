@@ -42,6 +42,8 @@ import type {
   Reception,
   ReceptionDetail,
   ReceptionFacets,
+  ReceptionSettingChange,
+  ReceptionSettingChanges,
   ReceptionList,
   ReceptionsChanged,
   TilesManifest,
@@ -1458,8 +1460,15 @@ function isSdrAvailability(value: unknown): value is SdrAvailability {
     isTextOrNull(value['lifecycle']) &&
     (value['standardState'] === null || isStandardState(value['standardState'])) &&
     (value['reason'] === null || isSdrReason(value['reason'])) &&
-    (owner === null || (isObject(owner) && isText(owner['pipeline'])))
+    (owner === null || (isObject(owner) && isText(owner['pipeline']) && isLiveSettings(owner['liveSettings'])))
   );
+}
+
+const LIVE_SETTINGS: readonly string[] = ['gain', 'agc', 'biasTee'];
+
+/** `liveSettings` of an owner: absent (an older server), or a list of known settings. */
+function isLiveSettings(value: unknown): boolean {
+  return value === undefined || (Array.isArray(value) && value.every((item) => isText(item) && LIVE_SETTINGS.includes(item)));
 }
 
 function isSdrDevice(value: unknown): value is SdrDevice {
@@ -1822,6 +1831,36 @@ export function isReceptionDetail(value: unknown): value is ReceptionDetail {
 }
 
 /** Whether a parsed body has the shape of `GET /api/v1/receptions/facets`. */
+const RECEPTION_SETTINGS: readonly string[] = ['gain', 'agc', 'biasTee'];
+
+function isReceptionSettingChange(value: unknown): value is ReceptionSettingChange {
+  return (
+    isObject(value) &&
+    isText(value['reception']) &&
+    typeof value['seq'] === 'number' &&
+    isText(value['changedAt']) &&
+    isText(value['setting']) &&
+    RECEPTION_SETTINGS.includes(value['setting']) &&
+    'previous' in value &&
+    'value' in value &&
+    isTextOrNull(value['actor'])
+  );
+}
+
+/** `GET /api/v1/receptions/setting-changes` (task 262). */
+export function isReceptionSettingChanges(value: unknown): value is ReceptionSettingChanges {
+  return (
+    isObject(value) &&
+    Array.isArray(value['items']) &&
+    value['items'].every(isReceptionSettingChange) &&
+    isCount(value['total']) &&
+    isCount(value['offset']) &&
+    isCount(value['limit']) &&
+    isText(value['from']) &&
+    isText(value['to'])
+  );
+}
+
 export function isReceptionFacets(value: unknown): value is ReceptionFacets {
   return (
     isObject(value) &&

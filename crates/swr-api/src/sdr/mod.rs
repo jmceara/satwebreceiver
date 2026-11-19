@@ -11,6 +11,7 @@
 
 mod body;
 mod control;
+mod live;
 mod publish;
 mod quality;
 mod rescan;
@@ -41,6 +42,7 @@ pub use rescan::DEFAULT_MIN_RESCAN_INTERVAL;
 use rescan::RescanGuard;
 pub use spectrum::SDR_SPECTRUM_PATH;
 pub(crate) use spectrum::{get as spectrum_get, put as spectrum_put};
+pub use status::live_setting_values;
 pub(crate) use status::publish as publish_status;
 
 /// Path of the device list.

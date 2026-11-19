@@ -234,6 +234,9 @@ Common rules of the setters and `configure`: a value outside the capabilities is
 `Unsupported` (switching off an absent Bias-T included); a change not listed in
 `Capabilities::streaming_changes` is refused with `InvalidState` while a stream runs. The HAL enforces
 these rules for every driver before a command reaches it ([capability detection](#capability-detection)).
+`streaming_changes.gain`, `.agc` and `.bias_tee` also decide whether the station lets that setting change while a
+pipeline reads the device ([ADR-029](../architecture/decisions/ADR-029-live-gain-of-a-pipeline-owned-device.md), task 262): a driver's declaration is therefore a
+promise that the change neither stops nor corrupts the stream.
 
 ### Types
 

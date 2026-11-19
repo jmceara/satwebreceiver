@@ -287,6 +287,7 @@ async fn without_the_history_the_resources_are_not_implemented() {
         RECEPTIONS_FACETS_PATH,
         "/api/v1/receptions/a",
         "/api/v1/receptions/a/products",
+        "/api/v1/receptions/setting-changes",
     ] {
         let (status, body) = get(&app, path).await;
         assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{path}");
@@ -481,5 +482,57 @@ async fn the_products_of_a_reception_are_the_products_with_its_identifier() {
     assert_eq!(body["error"]["code"], "reception.not_found");
     let (status, _) = get(app, "/api/v1/receptions/a/products?limit=0").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_setting_changes_are_served_oldest_first_with_their_values_as_json() {
+    use swr_storage::setting_changes::{self, NewChange, Setting};
+    let station = station();
+    station.fill();
+    let row = |reception: &str, second: u64, setting: Setting, previous: Option<&str>, value: &str| {
+        NewChange {
+            reception: reception.to_owned(),
+            at: at(second),
+            setting,
+            previous: previous.map(str::to_owned),
+            value: value.to_owned(),
+            actor: None,
+        }
+    };
+    setting_changes::record_blocking(
+        &station.database,
+        &[
+            row("c", 2_000, Setting::Gain, None, r#"{"overallDb":20.0}"#),
+            row("c", 2_000, Setting::BiasTee, None, "false"),
+            row("c", 2_060, Setting::Gain, Some(r#"{"overallDb":20.0}"#), r#"{"overallDb":30.0}"#),
+            row("a", 10, Setting::Agc, None, r#"{"mode":null}"#),
+        ],
+    )
+    .unwrap();
+    let app = &station.app;
+    let path = "/api/v1/receptions/setting-changes?from=2023-11-14T22:13:20Z&to=2023-11-14T23:13:20Z";
+    let (status, body) = get(app, path).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["total"], 4);
+    let items = body["items"].as_array().unwrap();
+    assert_eq!(items[0]["reception"], "a");
+    assert_eq!(items[0]["setting"], "agc");
+    assert_eq!(items[0]["value"], serde_json::json!({"mode": null}));
+    assert!(items[0]["previous"].is_null());
+    assert_eq!(items[3]["setting"], "gain");
+    assert_eq!(items[3]["previous"], serde_json::json!({"overallDb": 20.0}));
+    assert_eq!(items[3]["value"], serde_json::json!({"overallDb": 30.0}));
+    assert_eq!(items[3]["changedAt"], "2023-11-14T22:47:40.000Z");
+    assert!(items[3]["actor"].is_null());
+    assert_eq!(items[2]["value"], false);
+    // One reception, and a page.
+    let (_, body) = get(app, &format!("{path}&reception=c&limit=1&offset=1")).await;
+    assert_eq!(body["total"], 3);
+    assert_eq!(body["items"][0]["setting"], "biasTee");
+    // Refusals in the standard format.
+    let (status, body) = get(app, "/api/v1/receptions/setting-changes?setting=gain").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "reception.invalid_query");
     station.stop();
 }

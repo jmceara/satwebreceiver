@@ -539,9 +539,15 @@ export interface SdrAvailability {
   lifecycle: string | null;
   standardState: StandardStateName | null;
   reason: SdrReason | null;
-  /** The pipeline instance that reads the device while it starts or runs. */
-  owner: { pipeline: string } | null;
+  /**
+   * The pipeline instance that reads the device while it starts or runs, and the settings that may
+   * change now while it does (ADR-029, task 262; absent from an older server, read as none).
+   */
+  owner: { pipeline: string; liveSettings?: SdrLiveSetting[] } | null;
 }
+
+/** A setting a running pipeline lets change (ADR-029). */
+export type SdrLiveSetting = 'gain' | 'agc' | 'biasTee';
 
 /** Where the capabilities of a device come from, as the list says it. */
 export type SdrCapabilitiesState = 'live' | 'lastKnown' | 'unknown';
@@ -1869,6 +1875,44 @@ export interface ReceptionList {
 export interface ReceptionDetail {
   readonly reception: Reception;
   readonly now: string;
+}
+
+/** A receiver setting a reception records (task 262, ADR-029). */
+export type ReceptionSetting = 'gain' | 'agc' | 'biasTee';
+
+/**
+ * One receiver setting change of a reception (`GET /api/v1/receptions/setting-changes`, task 262).
+ * `previous` and `value` are in the form of the SDR status: `gain` as `settings.gain`, `agc` as
+ * `{mode}`, `biasTee` a boolean; `previous` is `null` for the value in effect when the reception
+ * opened. `actor` is `null` while the station has no sign-in.
+ */
+export interface ReceptionSettingChange {
+  readonly reception: string;
+  readonly seq: number;
+  /** UTC, RFC 3339. */
+  readonly changedAt: string;
+  readonly setting: ReceptionSetting;
+  readonly previous: unknown;
+  readonly value: unknown;
+  readonly actor: string | null;
+}
+
+/** `GET /api/v1/receptions/setting-changes`: one page, oldest first. */
+export interface ReceptionSettingChanges {
+  readonly items: readonly ReceptionSettingChange[];
+  readonly total: number;
+  readonly offset: number;
+  readonly limit: number;
+  readonly from: string;
+  readonly to: string;
+}
+
+/** The query of the setting changes: a range, optionally one reception. */
+export interface ReceptionSettingChangesQuery {
+  readonly from: string;
+  readonly to: string;
+  readonly reception?: string;
+  readonly limit?: number;
 }
 
 /** `GET /api/v1/receptions/facets`. */

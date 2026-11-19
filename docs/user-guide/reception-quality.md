@@ -59,6 +59,13 @@ based figure), so the card says *Not Implemented*.
 start. These are not about the signal but about your computer or the USB link: if the lines rise, the computer is too
 busy or the receiver cable or port is struggling. Close other programs, use a USB 3 port or lower the sample rate.
 
+## Receiver setting changes
+
+Below the charts, **Receiver setting changes** lists, for the chosen range, the gain, the AGC and the Bias-T each reception started with
+and every change made while it ran (from the field mode, the Signal tab or the SDR Manager), with the time in UTC and the reception. A change
+made during a reception is also a **dashed line** on every chart, so you can see whether the Viterbi rate or the frames changed when the gain
+did. Who made the change is shown as *operator (no sign-in yet)* until the station has sign-in.
+
 ## Reading the charts together
 
 - **Viterbi and Reed-Solomon rise while the offset stays calm:** the signal weakened. Point the dish again or adjust
@@ -66,4 +73,5 @@ busy or the receiver cable or port is struggling. Close other programs, use a US
 - **Everything is steady but valid frames fall:** look at sample loss and overruns first.
 - **A single dip in all charts:** something passed through the beam or the cable moved; if it repeats at the same
   time, look for interference.
-- **Before and after a change:** use the same range (for example 1 hour) and compare the level the charts settle at.
+- **Before and after a change:** use the same range (for example 1 hour) and compare the level the charts settle at. A gain, AGC or Bias-T
+  change is a dashed line on the charts and is listed under them.

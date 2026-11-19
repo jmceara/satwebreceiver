@@ -67,7 +67,7 @@ the API and the generated forms of the interface (task 074).
 
 | Item | Meaning |
 |---|---|
-| `ParameterDescriptor` | `key` (lowercase letters, digits, `_`), `kind`, `unit`, `default`, `description_key` (`stage.<kind>.<key>`), `live` (may change while running; otherwise a restart is needed); builders `unit`, `live`, `described_by` |
+| `ParameterDescriptor` | `key` (lowercase letters, digits, `_`), `kind`, `unit`, `default`, `description_key` (`stage.<kind>.<key>`), `live` (may change while running; otherwise a restart is needed); builders `unit`, `live`, `described_by`. Stage parameters only: the receiver gain, AGC and Bias-T a pipeline tolerates while running are a station rule, not a stage declaration ([ADR-029](../architecture/decisions/ADR-029-live-gain-of-a-pipeline-owned-device.md), task 262; the contract is unchanged) |
 | `ParameterKind` | `Integer { min, max, step }`, `Float { min, max }` (finite), `Boolean`, `Enumeration(names)`, `Text { max_len }` (at most 256 bytes, printable) |
 | `check_value`, `check_descriptors`, `resolve` | One value against its descriptor; the descriptors themselves (valid unique keys, defaults inside their limits); the values given for a stage, unknown keys refused and defaults filled in, into a `ParameterSet` (`get`, `float`, `integer`, `values`) |
 | `ParameterIssue` | `Unknown`, `WrongType`, `OutOfRange` (range or step), `NotAChoice`, `InvalidText`, `InvalidDescriptor`, each naming the parameter, with a code `pipeline.*` |

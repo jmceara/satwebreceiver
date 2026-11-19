@@ -35,6 +35,7 @@ import {
   isProductHistory,
   isReceptionDetail,
   isReceptionFacets,
+  isReceptionSettingChanges,
   isQualityMeasurements,
   isQualitySeriesAnswer,
   isReceptionList,
@@ -100,6 +101,8 @@ import type {
   ProductList,
   ReceptionDetail,
   ReceptionFacets,
+  ReceptionSettingChanges,
+  ReceptionSettingChangesQuery,
   QualityMeasurements,
   QualitySeriesAnswer,
   QualitySeriesQuery,
@@ -339,6 +342,11 @@ export interface ApiClient {
   ) => Promise<QualitySeriesAnswer>;
   /** `GET /api/v1/receptions/facets`: the satellites and the pipelines that appear in the history. */
   getReceptionFacets: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<ReceptionFacets>;
+  /** `GET /api/v1/receptions/setting-changes` (task 262): the gain, AGC and Bias-T recorded with the receptions. */
+  getReceptionSettingChanges: (
+    query: ReceptionSettingChangesQuery,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ReceptionSettingChanges>;
   /** `GET /api/v1/receptions/{id}`: one reception with its statistics; `reception.not_found` (404). */
   getReception: (id: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<ReceptionDetail>;
   /** `GET /api/v1/receptions/{id}/products`: the products of a reception, in the shape of the product list. */
@@ -654,6 +662,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return request(`/api/v1/quality/series?${params.toString()}`, isQualitySeriesAnswer, requestOptions);
     },
     getReceptionFacets: (requestOptions) => request('/api/v1/receptions/facets', isReceptionFacets, requestOptions),
+    getReceptionSettingChanges: (query, requestOptions) => {
+      const params = new URLSearchParams({ from: query.from, to: query.to });
+      if (query.reception !== undefined) params.set('reception', query.reception);
+      if (query.limit !== undefined) params.set('limit', String(query.limit));
+      return request(`/api/v1/receptions/setting-changes?${params.toString()}`, isReceptionSettingChanges, requestOptions);
+    },
     getReception: (id, requestOptions) =>
       request(`/api/v1/receptions/${encodeURIComponent(id)}`, isReceptionDetail, requestOptions),
     getReceptionProducts: (id, page, requestOptions) =>

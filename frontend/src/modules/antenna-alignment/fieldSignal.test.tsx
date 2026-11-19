@@ -16,11 +16,13 @@ import type {
   SdrDevice,
   SdrDeviceStatus,
   SdrGainModel,
+  SdrLiveSetting,
   SdrSettingsRequest,
   SignalQualityInfo,
 } from '../../api/types';
 import { signalOf } from '../../test/alignmentFixtures';
 import { TestProviders } from '../../test/providers';
+import { accessibilityViolations } from '../../test/axe';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import type { FieldDevice } from './FieldSignal';
 import { SignalPage, type SignalServices } from './SignalPage';
@@ -34,7 +36,7 @@ const ID = 'simulated:sn:field';
 const STEPPED: SdrGainModel = { stages: [], overall: { kind: 'ranges', ranges: [{ min: 0, max: 45, step: 0.5 }] }, presets: [] };
 const LIST: SdrGainModel = { stages: [], overall: { kind: 'list', values: [0, 10, 20, 30, 40] }, presets: [] };
 
-function device(owner: { pipeline: string } | null = null): SdrDevice {
+function device(owner: { pipeline: string; liveSettings?: SdrLiveSetting[] } | null = null): SdrDevice {
   return {
     id: ID,
     driver: 'simulated',
@@ -51,15 +53,17 @@ function device(owner: { pipeline: string } | null = null): SdrDevice {
   };
 }
 
-function capabilities(gain: SdrGainModel, gainWhileStreaming = true): SdrCapabilities {
+function capabilities(gain: SdrGainModel, gainWhileStreaming = true, biasTee = false, agcModes: string[] = ['auto']): SdrCapabilities {
   return {
     revision: 1,
     frequencies: { kind: 'ranges', ranges: [{ min: 1, max: 2, step: null }] },
     sampleRates: { kind: 'list', values: [1] },
     bandwidths: null,
     gain,
-    agcModes: ['auto'],
-    biasTee: { supported: false, readback: null, voltageMv: null, maxCurrentMa: null, limitations: [] },
+    agcModes,
+    biasTee: biasTee
+      ? { supported: true, readback: true, voltageMv: 4500, maxCurrentMa: 50, limitations: ['Shared with the LNA port.'] }
+      : { supported: false, readback: null, voltageMv: null, maxCurrentMa: null, limitations: [] },
     temperatureSensor: false,
     formats: [{ format: 'cu8', resolutionBits: 8 }],
     streamingChanges: { frequency: true, sampleRate: false, bandwidth: false, gain: gainWhileStreaming, agc: true, biasTee: true },
@@ -82,7 +86,11 @@ interface Options {
   readonly gainWhileStreaming?: boolean;
   readonly applied?: SdrAppliedGain;
   readonly agc?: string | null;
-  readonly owner?: { pipeline: string } | null;
+  readonly owner?: { pipeline: string; liveSettings?: SdrLiveSetting[] } | null;
+  /** The receiver has a Bias-T (task 262). */
+  readonly biasTee?: boolean;
+  /** The AGC modes it declares; `['auto']` by default. */
+  readonly agcModes?: string[];
   /** The signal of each poll. */
   readonly signal?: () => AlignmentSignal;
   /** What the device applies for a request (its resolution); the request itself by default. */
@@ -90,17 +98,21 @@ interface Options {
 }
 
 function harness(options: Options = {}) {
-  const state: { gain: SdrAppliedGain; agc: string | null } = { gain: options.applied ?? { overallDb: 30 }, agc: options.agc ?? null };
+  const state: { gain: SdrAppliedGain; agc: string | null; bias: boolean } = { gain: options.applied ?? { overallDb: 30 }, agc: options.agc ?? null, bias: false };
   const statusOf = (): SdrDeviceStatus => ({
     device: ID,
     state: { lifecycle: 'streaming', standardState: 'Running', reason: null },
     settings: { frequencyHz: 1_694_100_000, sampleRateSps: 2_400_000, bandwidthHz: null, gain: state.gain, agc: { mode: state.agc } },
+    biasTee:
+      options.biasTee === true
+        ? { support: 'supported', enabled: state.bias, provenance: 'read_back', storedChoice: state.bias }
+        : { support: 'unsupported', enabled: null, provenance: null, storedChoice: null },
   });
   const answer: SdrCapabilitiesAnswer = {
     device: ID,
     source: 'live',
     observedAt: null,
-    capabilities: capabilities(options.gain ?? STEPPED, options.gainWhileStreaming ?? true),
+    capabilities: capabilities(options.gain ?? STEPPED, options.gainWhileStreaming ?? true, options.biasTee ?? false, options.agcModes ?? ['auto']),
   };
   const api = {
     getSdrDevices: vi.fn(() => Promise.resolve({ revision: 1, lastScan: null, scanIntervalSeconds: 3, devices: [device(options.owner ?? null)], drivers: [] })),
@@ -133,6 +145,8 @@ function harness(options: Options = {}) {
     getSdrDeviceStatus: vi.fn(() => Promise.resolve(statusOf())),
     changeSdrSettings: vi.fn((_id: string, changes: SdrSettingsRequest): Promise<SdrDeviceStatus> => {
       const gain = changes.gain;
+      if (changes.agc !== undefined) state.agc = changes.agc.mode;
+      if (changes.biasTee !== undefined) state.bias = changes.biasTee;
       if (gain !== undefined && 'overallDb' in gain) state.gain = { overallDb: (options.resolve ?? ((v) => v))(gain.overallDb) };
       else if (gain !== undefined && 'preset' in gain) state.gain = gain;
       return Promise.resolve(statusOf());
@@ -475,5 +489,167 @@ describe('the live gain', () => {
     await ready();
     expect(screen.getByTestId('gain-value')).toHaveTextContent('30 dB');
     expect(screen.getByTestId('gain-persistence')).toHaveTextContent(/put back when you leave/);
+  });
+});
+
+describe('while a pipeline receives (task 262)', () => {
+  const ALL: SdrLiveSetting[] = ['gain', 'agc', 'biasTee'];
+
+  it('changes the gain live when the station allows it and says it applies to the running reception', async () => {
+    const h = harness({ owner: { pipeline: 'goes-19-hrit', liveSettings: ALL } });
+    render(page(h));
+    await ready();
+    expect(screen.getByTestId('gain-message')).toHaveTextContent('Applies to the running reception of goes-19-hrit');
+    press('gain-up');
+    await waitFor(() => {
+      expect(screen.getByTestId('gain-value')).toHaveTextContent('30.5 dB');
+    });
+    expect(h.api.changeSdrSettings).toHaveBeenCalledWith(ID, { gain: { overallDb: 30.5 } });
+  });
+
+  it('stays locked when the station leaves the gain out, and for a driver that refuses it while receiving', async () => {
+    const without = harness({ owner: { pipeline: 'goes-19-hrit', liveSettings: ['agc'] } });
+    const view = render(page(without));
+    await ready();
+    expect(screen.getByTestId('gain-message')).toHaveTextContent(/pipeline goes-19-hrit/);
+    press('gain-up');
+    expect(without.api.changeSdrSettings).not.toHaveBeenCalled();
+    view.unmount();
+    const driver = harness({ owner: { pipeline: 'goes-19-hrit', liveSettings: [] }, gainWhileStreaming: false });
+    render(page(driver));
+    await ready();
+    expect(screen.getByTestId('gain-message')).toHaveTextContent(/does not accept a gain change while receiving/);
+    press('gain-up');
+    expect(driver.api.changeSdrSettings).not.toHaveBeenCalled();
+  });
+
+  it('locks a switch the station does not let change under the pipeline, with the reason', async () => {
+    const h = harness({ owner: { pipeline: 'goes-19-hrit', liveSettings: ['gain'] }, biasTee: true });
+    render(page(h));
+    await ready();
+    const agc = screen.getByRole('switch', { name: 'Automatic gain control (AGC)' });
+    const bias = screen.getByRole('switch', { name: 'Bias-T (power to the antenna LNA)' });
+    expect(agc).toBeDisabled();
+    expect(bias).toBeDisabled();
+    expect(screen.getByTestId('field-agc')).toHaveTextContent(/pipeline goes-19-hrit/);
+    expect(screen.getByTestId('field-bias')).toHaveTextContent(/pipeline goes-19-hrit/);
+  });
+});
+
+describe('the AGC and Bias-T switches (task 262)', () => {
+  it('shows Unsupported for a receiver without the feature and sends nothing', async () => {
+    const h = harness({ agcModes: [], biasTee: false });
+    render(page(h));
+    await ready();
+    expect(screen.getByTestId('field-agc')).toHaveTextContent('Unsupported');
+    expect(screen.getByTestId('field-agc')).toHaveTextContent('This receiver has no AGC.');
+    expect(screen.getByTestId('field-bias')).toHaveTextContent('Unsupported');
+    expect(screen.queryByRole('switch', { name: /Bias-T/ })).toBeNull();
+  });
+
+  it('switches the AGC with the first declared mode, locks the gain while it is on, and reads back the state', async () => {
+    const h = harness();
+    render(page(h));
+    await ready();
+    const agc = screen.getByRole('switch', { name: 'Automatic gain control (AGC)' });
+    expect(agc).not.toBeChecked();
+    await userEvent.click(agc);
+    expect(h.api.changeSdrSettings).toHaveBeenLastCalledWith(ID, { agc: { mode: 'auto' } });
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: 'Automatic gain control (AGC)' })).toBeChecked();
+    });
+    expect(screen.getByTestId('gain-message')).toHaveTextContent(/automatic gain control is on/);
+    await userEvent.click(screen.getByRole('switch', { name: 'Automatic gain control (AGC)' }));
+    expect(h.api.changeSdrSettings).toHaveBeenLastCalledWith(ID, { agc: { mode: null } });
+  });
+
+  it('asks before powering the antenna input, with the limits the driver declares, and sends nothing on cancel', async () => {
+    const h = harness({ biasTee: true });
+    render(page(h));
+    await ready();
+    await userEvent.click(screen.getByRole('switch', { name: 'Bias-T (power to the antenna LNA)' }));
+    expect(screen.getByText('Power the antenna input?')).toBeInTheDocument();
+    expect(screen.getByTestId('field-bias-limits')).toHaveTextContent('Output: 4.5 V.');
+    expect(screen.getByTestId('field-bias-limits')).toHaveTextContent('At most 50 mA.');
+    expect(screen.getByTestId('field-bias-limits')).toHaveTextContent('Shared with the LNA port.');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(h.api.changeSdrSettings).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('switch', { name: 'Bias-T (power to the antenna LNA)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Switch it on' }));
+    expect(h.api.changeSdrSettings).toHaveBeenLastCalledWith(ID, { biasTee: true });
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: 'Bias-T (power to the antenna LNA)' })).toBeChecked();
+    });
+    // Switching off needs no confirmation.
+    await userEvent.click(screen.getByRole('switch', { name: 'Bias-T (power to the antenna LNA)' }));
+    expect(h.api.changeSdrSettings).toHaveBeenLastCalledWith(ID, { biasTee: false });
+  });
+
+  it('puts the AGC back when leaving, never the Bias-T', async () => {
+    const h = harness({ biasTee: true });
+    const view = render(page(h));
+    await ready();
+    await userEvent.click(screen.getByRole('switch', { name: 'Bias-T (power to the antenna LNA)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Switch it on' }));
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: 'Bias-T (power to the antenna LNA)' })).toBeChecked();
+    });
+    await userEvent.click(screen.getByRole('switch', { name: 'Automatic gain control (AGC)' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('gain-persistence')).toHaveTextContent('Leaving this page puts back');
+    });
+    view.unmount();
+    // The AGC goes back off (the configured state); the gain is unchanged, and the Bias-T stays on.
+    expect(h.api.changeSdrSettings).toHaveBeenLastCalledWith(ID, { agc: { mode: null } });
+    expect(h.state.bias).toBe(true);
+  });
+
+  it('shows a refusal of a switch with its reason', async () => {
+    const h = harness({ biasTee: true });
+    h.api.changeSdrSettings.mockImplementationOnce(() =>
+      Promise.reject(
+        new ApiClientError({ kind: 'api', code: 'api.device_owned_by_pipeline', message: 'The SDR device is read by the pipeline `main`.', status: 409, errorClass: 'conflict', requestId: 'r' }),
+      ),
+    );
+    render(page(h));
+    await ready();
+    await userEvent.click(screen.getByRole('switch', { name: 'Automatic gain control (AGC)' }));
+    expect(await screen.findByText('The setting was not changed')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Automatic gain control (AGC)' })).not.toBeChecked();
+  });
+
+  it('is in Brazilian Portuguese', async () => {
+    render(page(harness({ biasTee: true, owner: { pipeline: 'goes-19-hrit', liveSettings: ['gain', 'agc', 'biasTee'] } }), 'pt-BR'));
+    await ready();
+    expect(screen.getByRole('switch', { name: 'Controle automático de ganho (AGC)' })).toBeInTheDocument();
+    expect(screen.getByTestId('field-bias')).toHaveTextContent('Vale para a recepção em andamento de goes-19-hrit');
+  });
+
+  it('has no accessibility violations in either theme with both switches', async () => {
+    // The switches appear once the receiver was read, so each theme waits for them before the check.
+    for (const theme of ['light', 'dark'] as const) {
+      document.documentElement.dataset.theme = theme;
+      const view = render(page(harness({ biasTee: true, owner: { pipeline: 'goes-19-hrit', liveSettings: ['gain', 'agc', 'biasTee'] } })));
+      await ready();
+      expect(screen.getByTestId('field-switches')).toBeInTheDocument();
+      expect(await accessibilityViolations(document.body), theme).toEqual([]);
+      view.unmount();
+    }
+    delete document.documentElement.dataset.theme;
+  });
+});
+
+describe('the full Signal page (task 262)', () => {
+  it('has the same receiver panel, with the gain and both switches', async () => {
+    const h = harness({ biasTee: true });
+    render(
+      <TestProviders>
+        <SignalPage services={h.services} tone={() => null} fieldDevice={NO_BROWSER} />
+      </TestProviders>,
+    );
+    expect(await screen.findByText('Receiver gain, AGC and Bias-T')).toBeInTheDocument();
+    await ready();
+    expect(screen.getByRole('switch', { name: 'Automatic gain control (AGC)' })).toBeEnabled();
+    expect(screen.getByRole('switch', { name: 'Bias-T (power to the antenna LNA)' })).toBeEnabled();
   });
 });

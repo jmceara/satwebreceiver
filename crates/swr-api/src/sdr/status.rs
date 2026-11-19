@@ -294,6 +294,20 @@ pub(crate) fn applied_gain(connections: &ConnectionManager, id: &DeviceId) -> Op
     serde_json::to_string(&SettingsBody::from(settings).gain).ok()
 }
 
+/// The live settings of ADR-029 in `settings` (task 262), each as compact JSON in the form of the
+/// status: `gain` as `settings.gain`, `agc` as `settings.agc` (`{"mode": …}`), `biasTee` as
+/// `true` or `false`, in that order. What the reception history keeps for each change.
+#[must_use]
+pub fn live_setting_values(settings: &DeviceSettings) -> [(&'static str, String); 3] {
+    let body = SettingsBody::from(settings);
+    let json = |value: serde_json::Result<String>| value.unwrap_or_else(|_| "null".to_owned());
+    [
+        (super::live::GAIN, json(serde_json::to_string(&body.gain))),
+        (super::live::AGC, json(serde_json::to_string(&body.agc))),
+        (super::live::BIAS_TEE, body.bias_tee.to_string()),
+    ]
+}
+
 /// The status of a device the device manager knows, detected or owned. `lifecycle` and the
 /// state come from the manager; a device that is neither detected nor owned has no state.
 pub(crate) fn status_body(connections: &ConnectionManager, id: &DeviceId) -> StatusBody {

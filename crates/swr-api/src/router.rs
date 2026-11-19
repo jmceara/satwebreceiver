@@ -177,6 +177,10 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(quality::QUALITY_SERIES_PATH, get(quality::series))
         .route(receptions::RECEPTIONS_PATH, get(receptions::list))
         .route(receptions::RECEPTIONS_FACETS_PATH, get(receptions::facets))
+        .route(
+            receptions::RECEPTION_SETTING_CHANGES_PATH,
+            get(receptions::setting_changes),
+        )
         .route(receptions::RECEPTION_PATH, get(receptions::detail))
         .route(receptions::RECEPTION_PRODUCTS_PATH, get(receptions::products))
         .route(products::PRODUCTS_PATH, get(products::list))

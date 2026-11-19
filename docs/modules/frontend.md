@@ -523,13 +523,27 @@ Score (`qualityOf`): with a decoder, 100 % at 100 Viterbi corrections per frame 
 **Live gain.** `liveGain.ts` derives the control from the capabilities of the open device and the gain it reports as applied: the overall gain, one named stage (in dB or as an index; a choice when the
 receiver applies several) or the index of a preset, with its minimum, maximum and step. `nextValue` moves to the next value the receiver accepts (the neighbour in a list, the next point of a stepped
 range, 1 dB on a continuous range without a declared step, stated on screen) and is `null` at a limit. Locks, each with its reason and where to change it: no receiver, not open, capabilities unknown, no
-settable gain, never configured, a running pipeline reads the device (the API refuses every settings change then), AGC on, streaming with a driver that does not accept a gain change while streaming.
+settable gain, never configured, AGC on, streaming with a driver that does not accept a gain change while streaming, and a running pipeline that does not let the gain change now (task 262: the
+device's `owner.liveSettings` lacks `gain`, or the server predates ADR-029). With the gain in `liveSettings` the buttons work under the pipeline and the message says the change applies to its running
+reception.
 `useLiveGain` sends one `PUT /api/v1/sdr/devices/{id}/settings` at a time (hold to repeat: first step at once, then after 450 ms and every 200 ms after each answer, at most five a second); the value shown
 is the one the device answers with, a refusal shows the API's reason and reads the status again. Its own readings (the first read and each answer) are the authority: a push of `sdr.status` is ignored while a
 command is in flight and for 2 s after a reading (the channel publishes at most once per interface interval and repeats its latest message on subscription, so it can be older than the answer).
 *Restore previous* sends the gain before the latest change; *Keep this gain* keeps the applied one; otherwise leaving the field mode or the page (unmount, `pagehide`) sends the gain it opened with
 back, and a page opened next waits for that restore before reading the device. The device manager saves every applied setting, so a tried gain the page could not send back (browser closed, connection
 lost) stays saved; the page says so. Tests: `liveGain.test.ts`, `fieldQuality.test.ts`, `fieldSignal.test.tsx`, and the browser test `e2e/antenna-field.spec.ts` (real binary, simulated receiver).
+
+**AGC and Bias-T switches (task 262, [ADR-029](../architecture/decisions/ADR-029-live-gain-of-a-pipeline-owned-device.md)).** `ReceiverPanel` (`FieldSignal.tsx`) is the gain panel of the
+field mode and of the full Signal tab (card *Receiver gain, AGC and Bias-T*), with `ReceiverSwitches` below the gain. `liveSwitches.ts` derives each switch from the capabilities and the status:
+`Unsupported` without the feature (no AGC mode, no controllable Bias-T), the state the device reports (`settings.agc`, `status.biasTee.enabled`), and the lock with its reason (not open, capabilities
+unknown, never configured, a driver that refuses the change while streaming, a pipeline whose `liveSettings` lacks it). `useLiveGain` sends the switch commands on the same one-at-a-time path
+(`{agc: {mode}}` with the first declared mode, `{biasTee}`), keeps the AGC it opened with and puts it back on leaving with the gain (the AGC first; with the configured AGC on no gain is sent back),
+and never sends the Bias-T on its own. Switching the Bias-T on asks for the confirmation of the SDR Manager with the driver's declared limits. The SDR Manager (`ControlsCard`) keeps frequency, sample
+rate, bandwidth and disconnect locked under a pipeline and unlocks the gain, AGC and Bias-T controls named in `liveSettings`; Apply is refused while the change holds a field the pipeline does not allow.
+The Reception Quality screen reads `GET /api/v1/receptions/setting-changes` for its range (`settingChanges.ts`, refreshed every 30 s on Live), lists the start values and changes in words, and passes
+the instants of the changes to `TimeSeriesChart` (`markers`: a dashed vertical line drawn by a uPlot draw hook). Tests: `liveSwitches.test.ts`, `liveGain.test.ts`, `fieldSignal.test.tsx` (switches,
+confirmation, restore, refusal, pipeline, Brazilian Portuguese, axe in both themes), `sdrManager.test.tsx`, `receptionQuality.test.tsx`, and the browser test `e2e/antenna-live-gain.spec.ts`
+(real binary, a GOES HRIT instance receiving from the simulated receiver).
 
 ## Pipeline Manager module
 

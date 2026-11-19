@@ -1,8 +1,8 @@
 # ADR-029 — Live gain, AGC and Bias-T of a device a running pipeline reads
 
-- **Status:** Proposed (written by task 262; revision 2 of 2026-11-19 after the owner asked for the AGC and the
-  Bias-T as live settings with their own buttons on the antenna alignment screen; waits for the owner's
-  approval before any implementation)
+- **Status:** Accepted (approved by the project owner in chat on 2026-11-19, revision 2). Written by task 262;
+  revision 2 of 2026-11-19 after the owner asked for the AGC and the Bias-T as live settings with their own
+  buttons on the antenna alignment screen.
 - **Date:** 2026-11-19
 - **Related:** task 262, task 260 (field mode and live gain), task 159 (SDR device control), task 044 (Bias-T
   policy, control HW-1 of the [security baseline](../../security/baseline.md#hardware)),

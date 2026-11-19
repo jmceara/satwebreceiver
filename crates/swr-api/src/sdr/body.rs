@@ -74,6 +74,9 @@ pub(crate) struct AvailabilityBody {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OwnerBody {
     pub(crate) pipeline: String,
+    /// The settings that may change now while the pipeline reads the device (ADR-029): a subset
+    /// of `gain`, `agc`, `biasTee`; empty when none may.
+    pub(crate) live_settings: Vec<&'static str>,
 }
 
 /// One device of the list.
@@ -152,6 +155,7 @@ pub(crate) fn owner_of(id: &str, pipelines: &[InstanceView]) -> Option<OwnerBody
         })
         .map(|view| OwnerBody {
             pipeline: view.spec.name.clone(),
+            live_settings: Vec::new(),
         })
 }
 
@@ -195,7 +199,10 @@ fn detected(sources: &ListSources<'_>, entry: &DeviceEntry) -> DeviceBody {
             lifecycle: Some(lifecycle.as_str()),
             standard_state: Some(standard.name()),
             reason: state.as_ref().and_then(reason_body),
-            owner: owner_of(id.as_str(), sources.pipelines),
+            owner: owner_of(id.as_str(), sources.pipelines).map(|owner| OwnerBody {
+                live_settings: super::live::of_device(sources.connections, id),
+                ..owner
+            }),
         },
         capabilities: capabilities_source(sources, id, open),
     }

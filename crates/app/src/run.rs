@@ -684,6 +684,7 @@ fn services(
     let reception_recorder = crate::reception_history::ReceptionRecorderService::new(
         database.clone(),
         &instances,
+        &connections,
         Arc::new(crate::reception_history::AppObserver::new(
             instances.clone(),
             pipelines.clone(),

@@ -2,10 +2,10 @@
 
 import { describe, expect, it } from 'vitest';
 
-import type { SdrAppliedGain, SdrCapabilities, SdrDevice, SdrDeviceStatus, SdrGainModel } from '../../api/types';
+import type { SdrAppliedGain, SdrCapabilities, SdrDevice, SdrDeviceStatus, SdrGainModel, SdrLiveSetting } from '../../api/types';
 import { CONTINUOUS_STEP_DB, liveGainOf, nextValue, positionOf, requestFor, requestOfApplied, sameGain, type GainControl } from './liveGain';
 
-function device(lifecycle: string | null = 'streaming', owner: { pipeline: string } | null = null): SdrDevice {
+function device(lifecycle: string | null = 'streaming', owner: { pipeline: string; liveSettings?: SdrLiveSetting[] } | null = null): SdrDevice {
   return {
     id: 'simulated:sn:a',
     driver: 'simulated',
@@ -152,6 +152,16 @@ describe('the buttons are locked with a reason', () => {
     const owned = liveGainOf(device('streaming', { pipeline: 'goes-19' }), status(applied), caps);
     expect(owned.lock).toBe('pipeline');
     expect(owned.pipeline).toBe('goes-19');
+  });
+
+  it('not while a pipeline receives when the station lets the gain change (ADR-029), still with the AGC and the driver', () => {
+    const live = device('streaming', { pipeline: 'goes-19', liveSettings: ['gain', 'agc', 'biasTee'] });
+    const free = liveGainOf(live, status(applied), caps);
+    expect(free.lock).toBeNull();
+    expect(free.pipeline).toBe('goes-19');
+    expect(liveGainOf(live, status(applied, 'auto'), caps).lock).toBe('agc');
+    expect(liveGainOf(live, status(applied), capabilities(LIST, false)).lock).toBe('streaming');
+    expect(liveGainOf(device('streaming', { pipeline: 'goes-19', liveSettings: ['agc'] }), status(applied), caps).lock).toBe('pipeline');
   });
 });
 

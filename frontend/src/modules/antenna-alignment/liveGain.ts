@@ -7,7 +7,8 @@ import { gainModes, setMaximum, setMinimum, setStep } from '../configuration/sdr
  * The live gain of the field mode (task 260): which gain control of the running receiver the minus
  * and plus buttons move, its limits and its step, all taken from the capabilities the open device
  * declares and the gain it reports as applied. Nothing is assumed: a receiver without a declared
- * gain, or one whose capabilities were never read, has no control.
+ * gain, or one whose capabilities were never read, has no control. Since task 262 (ADR-029) the gain
+ * may also change while a pipeline receives, when the device's `owner.liveSettings` allows it.
  */
 
 /** Why the buttons cannot change the gain now. */
@@ -22,7 +23,10 @@ export type GainLock =
   | 'noGain'
   /** It was never configured: the SDR Manager sets its first settings. */
   | 'notConfigured'
-  /** A running pipeline reads it: the station refuses every settings change until it stops. */
+  /**
+   * A running pipeline reads it and the station does not let the gain change under it now (a server
+   * before ADR-029 that names no live setting, or one that leaves the gain out).
+   */
   | 'pipeline'
   /** Its automatic gain control is on. */
   | 'agc'
@@ -55,7 +59,10 @@ export interface LiveGain {
   readonly lock: GainLock | null;
   /** The stages the operator may choose from, when the receiver applies its gain by stage. */
   readonly stages: readonly string[];
-  /** The pipeline that holds the device, for the `pipeline` lock. */
+  /**
+   * The pipeline that holds the device: with no lock the change applies to its running reception
+   * (ADR-029); with the `pipeline` lock it is the reason.
+   */
   readonly pipeline: string | null;
 }
 
@@ -129,11 +136,12 @@ export function liveGainOf(
   }
   if (control === null) return nothing('noGain');
 
-  const pipeline = device.availability.owner?.pipeline ?? null;
+  const owner = device.availability.owner;
+  const pipeline = owner?.pipeline ?? null;
   let lock: GainLock | null = null;
-  if (pipeline !== null) lock = 'pipeline';
-  else if ((settings.agc?.mode ?? null) !== null) lock = 'agc';
+  if ((settings.agc?.mode ?? null) !== null) lock = 'agc';
   else if (lifecycle === 'streaming' && !capabilities.streamingChanges.gain) lock = 'streaming';
+  else if (pipeline !== null && !(owner?.liveSettings ?? []).includes('gain')) lock = 'pipeline';
   return { control, lock, stages, pipeline };
 }
 

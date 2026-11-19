@@ -8,7 +8,7 @@
 //! ([`layout`]), the disk-space guard ([`guard`]) and the database reference of every stored file
 //! ([`files`]); and the database store ([`db`], task 154): the backend-neutral contract, the SQLite
 //! backend, versioned migrations, integrity check, snapshots and the database threads. The image
-//! index repository ([`index`], task 088) holds the product index table and [`renditions`] (task 219) the access times of the zoom tiles; the retention ([`retention`], task 171) is the only deleter of received files and, with [`compaction`] (task 223), the only one that stores an original again as a smaller lossless file. The reception history ([`receptions`], task 170) holds one record for each run of a pipeline.
+//! index repository ([`index`], task 088) holds the product index table and [`renditions`] (task 219) the access times of the zoom tiles; the retention ([`retention`], task 171) is the only deleter of received files and, with [`compaction`] (task 223), the only one that stores an original again as a smaller lossless file. The reception history ([`receptions`], task 170) holds one record for each run of a pipeline, and [`setting_changes`] (task 262) the gain, AGC and Bias-T applied during each run.
 
 pub mod alignment;
 pub mod cache;
@@ -29,6 +29,7 @@ pub mod read;
 pub mod receptions;
 pub mod renditions;
 pub mod retention;
+pub mod setting_changes;
 
 pub use error::{ERROR_CODES, StorageError};
 pub use files::ProductRemoved;

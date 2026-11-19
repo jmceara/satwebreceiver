@@ -21,6 +21,7 @@ import type { ChartSeries } from '../../components/TimeSeriesChart';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { CHARTS, type ChartDef, chartData, currentOf, namesOf } from './charts';
+import { changeTime, markersOf, useSettingChanges, valueText, type SettingChangesState } from './settingChanges';
 import { type QualityServices, rangeOf, RANGES, type SeriesState, useQualitySeries } from './useQualitySeries';
 
 // The plotting library is loaded when the first chart is drawn, not with the rest of the interface.
@@ -37,6 +38,8 @@ interface ChartCardProps {
   readonly state: SeriesState;
   readonly measurements: readonly QualityMeasurement[];
   readonly stale: boolean;
+  /** Receiver setting changes in the range, seconds (task 262). */
+  readonly markers: readonly number[];
 }
 
 /** Provenance of the value shown: the one of the monitor, `calculated` for a rate computed here. */
@@ -45,7 +48,7 @@ function provenanceOf(def: ChartDef, measurement: QualityMeasurement | undefined
   return measurement?.provenance ?? 'calculated';
 }
 
-function ChartCard({ def, state, measurements, stale }: ChartCardProps) {
+function ChartCard({ def, state, measurements, stale, markers }: ChartCardProps) {
   const { t, language } = useI18n();
   const series = useMemo<readonly ChartSeries[]>(
     () =>
@@ -91,12 +94,57 @@ function ChartCard({ def, state, measurements, stale }: ChartCardProps) {
             )}
             {state.status === 'ready' && data.length > 0 && (
               <Suspense fallback={<LoadingIndicator />}>
-                <TimeSeriesChart series={series} data={data} label={title} yRange={def.yRange} />
+                <TimeSeriesChart series={series} data={data} label={title} yRange={def.yRange} markers={markers} />
               </Suspense>
             )}
             {def.noteKey !== undefined && <p className="quality-note">{t(def.noteKey)}</p>}
           </>
         )}
+      </CardBody>
+    </Card>
+  );
+}
+
+/** The receiver setting changes of the range, in text: the dashed lines of the charts (task 262). */
+function SettingChangesCard({ changes }: { readonly changes: SettingChangesState }) {
+  const { t, formatNumber } = useI18n();
+  const words = {
+    on: t('receptionQuality.settings.on'),
+    off: t('receptionQuality.settings.off'),
+    db: (value: number) => t('sdr.units.db', { value: formatNumber(value) }),
+  };
+  const shown = (setting: Parameters<typeof valueText>[0], value: unknown) =>
+    valueText(setting, value, words) ?? t('receptionQuality.settings.unreadable');
+  return (
+    <Card className="quality-card" data-testid="quality-setting-changes">
+      <CardHeader title={t('receptionQuality.settings.title')} subtitle={t('receptionQuality.settings.help')} level={2} />
+      <CardBody>
+        {changes.status === 'loading' && <LoadingIndicator />}
+        {changes.status === 'error' && <ErrorBlock error={changes.error} onRetry={changes.reload} />}
+        {changes.status === 'ready' && changes.items.length === 0 && (
+          <p className="quality-empty">{t('receptionQuality.settings.none')}</p>
+        )}
+        {changes.status === 'ready' && changes.items.length > 0 && (
+          <ul className="quality-changes">
+            {changes.items.map((item) => (
+              <li key={`${item.reception}-${String(item.seq)}`}>
+                <span className="quality-change-time">{changeTime(item.changedAt)}</span>{' '}
+                <strong>{t(`receptionQuality.settings.setting.${item.setting}`)}</strong>{' '}
+                {item.previous === null
+                  ? t('receptionQuality.settings.atStart', { value: shown(item.setting, item.value) })
+                  : t('receptionQuality.settings.changed', {
+                      previous: shown(item.setting, item.previous),
+                      value: shown(item.setting, item.value),
+                    })}{' '}
+                <span className="quality-note">
+                  {t('receptionQuality.settings.reception', { id: item.reception })}
+                  {item.actor === null ? ` - ${t('receptionQuality.settings.noActor')}` : ` - ${item.actor}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {changes.truncated && <p className="quality-note">{t('receptionQuality.settings.truncated')}</p>}
       </CardBody>
     </Card>
   );
@@ -130,6 +178,8 @@ export function ReceptionQualityPage({ services = APPLICATION_SERVICES }: { read
   const [gridRef, width] = useWidth();
   const names = useMemo(() => namesOf(CHARTS), []);
   const state = useQualitySeries(services, range, names, width);
+  const changes = useSettingChanges(services.api, range);
+  const markers = useMemo(() => markersOf(changes.items), [changes.items]);
 
   const keepDays = measurements.data?.keepDays;
   const items = useMemo<readonly TabItem[]>(
@@ -195,9 +245,17 @@ export function ReceptionQualityPage({ services = APPLICATION_SERVICES }: { read
               {selected === 'live' && <p className="quality-bucket">{t('receptionQuality.liveNote')}</p>}
               <div className="quality-grid" ref={gridRef}>
                 {CHARTS.map((def) => (
-                  <ChartCard key={def.id} def={def} state={state} measurements={measurements.data?.measurements ?? []} stale={selected === 'live' && stale} />
+                  <ChartCard
+                    key={def.id}
+                    def={def}
+                    state={state}
+                    measurements={measurements.data?.measurements ?? []}
+                    stale={selected === 'live' && stale}
+                    markers={markers}
+                  />
                 ))}
               </div>
+              <SettingChangesCard changes={changes} />
             </>
           )}
         </TabPanel>

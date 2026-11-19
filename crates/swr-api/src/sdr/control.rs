@@ -8,10 +8,11 @@
 //! timeout; a device that does not answer is `503 device.not_responding`, never an open-ended
 //! request). Two checks come before a command reaches the device:
 //!
-//! - **Ownership.** A device that a running pipeline instance reads is not commanded: the
-//!   pipeline tuned it for its transmission and a change would corrupt the reception. No stage
-//!   of the plugin contract declares a device parameter adjustable at run time yet, so the
-//!   refusal names the pipeline and has no exception (`409 api.device_owned_by_pipeline`).
+//! - **Ownership.** A device that a running pipeline instance reads keeps the frequency, the
+//!   sample rate and the bandwidth the pipeline was built for, and is not disconnected: the
+//!   refusal names the pipeline (`409 api.device_owned_by_pipeline`). The gain, the AGC and the
+//!   Bias-T may change under the rule of [`super::live`] (ADR-029, task 262); a request with
+//!   any other field is refused whole, naming the pipeline and each refused field.
 //! - **Capabilities.** The values are validated against the capabilities the open device
 //!   reports and the state of its stream, with the rules of the HAL, before anything is applied:
 //!   the refusal names each field with what the device accepts, and nothing is changed.
@@ -32,6 +33,7 @@ use swr_sdr_hal::contract::{
 };
 
 use super::body::{DeviceBody, ListSources, device_body, owner_of};
+use super::live;
 use super::status::{StatusBody, status_body};
 use super::{SdrServices, device_id, failure, internal, known, services};
 use crate::error::ApiError;
@@ -140,16 +142,86 @@ fn owned_failure(pipeline: &str) -> ApiFailure {
     ))
 }
 
-/// Refuses a command on a device that a pipeline instance that is starting or running reads.
-fn refuse_when_owned(context: &ApiContext, id: &DeviceId) -> Result<(), ApiFailure> {
+/// The refusal of a settings change on a device a running pipeline reads: names the pipeline and,
+/// in `fields`, each refused field with the reason (ADR-029).
+fn owned_change_failure(pipeline: &str, refused: &[(&'static str, &'static str)]) -> ApiFailure {
+    let error = ApiError::DeviceOwnedByPipeline;
+    let listed = refused
+        .iter()
+        .map(|(field, reason)| format!("{field}: {reason}"))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let mut core = swr_core::Error::new(
+        "api",
+        error.code(),
+        error.class(),
+        format!(
+            "The SDR device is read by the pipeline `{pipeline}`: while it runs only the gain, the \
+             AGC and the Bias-T can change, when the receiver accepts them while streaming. \
+             Refused: {listed}."
+        ),
+    );
+    for (field, reason) in refused {
+        core = core.with_field(FieldError {
+            field: (*field).to_owned(),
+            code: error.code(),
+            message: format!("Read by the pipeline `{pipeline}`: {reason}."),
+        });
+    }
+    ApiFailure::from(core)
+}
+
+/// The pipeline instance, starting or running, that reads the device.
+fn owner(context: &ApiContext, id: &DeviceId) -> Option<String> {
     let pipelines = context
         .pipelines()
         .map(swr_pipeline::InstanceManager::views)
         .unwrap_or_default();
-    match owner_of(id.as_str(), &pipelines) {
-        Some(owner) => Err(owned_failure(&owner.pipeline)),
+    owner_of(id.as_str(), &pipelines).map(|owner| owner.pipeline)
+}
+
+/// Refuses a command on a device that a pipeline instance that is starting or running reads.
+fn refuse_when_owned(context: &ApiContext, id: &DeviceId) -> Result<(), ApiFailure> {
+    match owner(context, id) {
+        Some(pipeline) => Err(owned_failure(&pipeline)),
         None => Ok(()),
     }
+}
+
+/// The fields of a change of a device a pipeline reads that the rule of ADR-029 refuses, with
+/// the reason: frequency, sample rate and bandwidth always; the gain, the AGC and the Bias-T when
+/// the receiver does not have them or does not accept them while streaming, and the gain while
+/// the AGC applied after the request is on.
+fn live_refusals(
+    change: &Change,
+    caps: &Capabilities,
+    applied: &DeviceSettings,
+) -> Vec<(&'static str, &'static str)> {
+    const FIXED: &str = "it stays as the pipeline was built for";
+    let mut refused = Vec::new();
+    if change.frequency.is_some() {
+        refused.push(("frequencyHz", FIXED));
+    }
+    if change.sample_rate.is_some() {
+        refused.push(("sampleRateSps", FIXED));
+    }
+    if change.bandwidth.is_some() {
+        refused.push(("bandwidthHz", FIXED));
+    }
+    let agc_after = change.agc.as_ref().unwrap_or(&applied.agc);
+    for (present, field) in [
+        (change.gain.is_some(), live::GAIN),
+        (change.agc.is_some(), live::AGC),
+        (change.bias_tee.is_some(), live::BIAS_TEE),
+    ] {
+        if let Some(reason) = present
+            .then(|| live::refusal(field, caps, agc_after))
+            .flatten()
+        {
+            refused.push((field, reason));
+        }
+    }
+    refused
 }
 
 /// `POST /api/v1/sdr/devices/{id}/connect`: opens a detected device and owns it (the settings
@@ -651,13 +723,31 @@ fn change_settings(
     if !known(context, services, id) {
         return Err(detail_failure());
     }
-    refuse_when_owned(context, id)?;
+    let pipeline = owner(context, id);
     let connections = services.connections();
-    let caps = connections.capabilities(id).map_err(failure)?;
+    let caps = match connections.capabilities(id) {
+        Ok(caps) => caps,
+        // A device a pipeline reads is open; any failure here is the ownership refusal.
+        Err(_) if pipeline.is_some() => {
+            return Err(owned_failure(pipeline.as_deref().unwrap_or_default()));
+        }
+        Err(error) => return Err(failure(error)),
+    };
     let snapshot = connections.status(id).ok_or_else(|| {
         // The device was released between the two reads.
         failure(ConnectionError::NotConnected)
     })?;
+    if let Some(pipeline) = &pipeline {
+        // A device a pipeline reads was configured for it; one that was not is not configured
+        // under the pipeline.
+        let Some(applied) = snapshot.settings.as_ref() else {
+            return Err(owned_failure(pipeline));
+        };
+        let refused = live_refusals(change, &caps, applied);
+        if !refused.is_empty() {
+            return Err(owned_change_failure(pipeline, &refused));
+        }
+    }
     if snapshot.settings.is_none() {
         first_configuration(connections, id, &caps, change)?;
     } else {
@@ -676,8 +766,10 @@ fn change_settings(
 /// `{"stages": [{"stage", "db" | "index"}]}` or `{"preset", "index"}`), "agc"? (`{"mode"}`, `null`
 /// for off), "biasTee"?}`: changes the given settings of the open device and answers with the
 /// detail after the change. A device that was never configured needs `frequencyHz`,
-/// `sampleRateSps` and `gain` (the others take their neutral value). Errors: `404
-/// device.not_listed`, `409 api.device_owned_by_pipeline` (names the pipeline), `409
+/// `sampleRateSps` and `gain` (the others take their neutral value). While a pipeline reads the
+/// device, only `gain`, `agc` and `biasTee` are accepted, under the rule of [`super::live`]
+/// (ADR-029). Errors: `404 device.not_listed`, `409 api.device_owned_by_pipeline` (names the
+/// pipeline and, in `fields`, each refused field with the reason), `409
 /// device.not_connected`, `503 device.reconnecting`, the refusals of the device with one entry
 /// of `fields` per setting (`422 sdr.unsupported`, `400 sdr.out_of_range` with what it accepts,
 /// `409 sdr.invalid_state` for a setting that cannot change while streaming), `400
@@ -825,6 +917,25 @@ mod tests {
         let set = ValueSet::List((0..20).map(|n| SamplesPerSecond(n * 1000)).collect());
         let text = set_text(&set);
         assert!(text.ends_with("and 12 more"), "{text}");
+    }
+
+    #[test]
+    fn a_change_under_a_pipeline_names_the_pipeline_and_each_refused_field() {
+        let failure = owned_change_failure(
+            "main",
+            &[
+                ("frequencyHz", "it stays as the pipeline was built for"),
+                ("gain", "the AGC is on and sets the gain itself"),
+            ],
+        );
+        assert_eq!(failure.status(), StatusCode::CONFLICT);
+        assert_eq!(failure.error().code(), "api.device_owned_by_pipeline");
+        assert!(failure.error().message().contains("`main`"));
+        let fields = failure.error().fields();
+        assert_eq!(fields.len(), 2);
+        assert_eq!(fields[0].field, "frequencyHz");
+        assert_eq!(fields[1].field, "gain");
+        assert!(fields[1].message.contains("AGC"));
     }
 
     #[test]
