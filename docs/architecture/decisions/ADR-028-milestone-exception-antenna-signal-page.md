@@ -2,7 +2,8 @@
 
 - **Status:** Accepted (approved by the project owner in chat on 2026-11-19)
 - **Date:** 2026-11-19
-- **Related:** [ADR-010](ADR-010-milestone-ordered-execution.md) (milestone-ordered execution), tasks 107, 114, 160, 260 and 259.
+- **Related:** [ADR-010](ADR-010-milestone-ordered-execution.md) (milestone-ordered execution), tasks 107, 114, 160, 260, 259 and 262.
+- **Amended:** 2026-11-19, task 262 added on the owner's order in chat (see [Amendment](#amendment-2026-11-19-task-262)).
 
 ## Context
 
@@ -51,3 +52,10 @@ its own tests and its own closing steps.
   expose the phone sensor page without the security baseline. That needs its own ADR and a recorded
   justification (AGENTS.md section 4, Security).
 - Keep the strict milestone order. Rejected by the owner, who needs the signal page first.
+
+## Amendment 2026-11-19: task 262
+
+The owner ordered task 262 (Live Gain While a Pipeline Receives, M7, the follow-up of task 260) to be
+executed now. It joins this exception after task 260, which is completed. Its own decision record,
+[ADR-029](ADR-029-live-gain-of-a-pipeline-owned-device.md), must be approved by the owner before the task
+implements anything. Nothing else changes: task 259, 124 and 119 keep their place.

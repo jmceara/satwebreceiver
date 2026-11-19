@@ -33,7 +33,8 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-025](ADR-025-product-storage-policy.md) | Product storage policy: names sanitized, repeats idempotent, file first and reference after, a space guard that drops instead of holding, paths relative to the area | Accepted |
 | [ADR-026](ADR-026-global-interface-mode.md) | One global Simple / Advanced interface mode, its only switch in Configuration → General, and a mode registry of every module, section, panel and option; advanced screens keep their address under a banner | Accepted |
 | [ADR-027](ADR-027-automatic-derived-products.md) | Automatic derived products: rules in the configuration run on index events and back-fills below reception and storage, a bounded queue that drops and counts, outputs listed with their rule as product lines of their own | Accepted |
-| [ADR-028](ADR-028-milestone-exception-antenna-signal-page.md) | Milestone exception: tasks 107, 160, 114 and 260 start before their milestones close, so the signal and gain page comes first; the compass page (259, needs 124) is unchanged | Accepted |
+| [ADR-028](ADR-028-milestone-exception-antenna-signal-page.md) | Milestone exception: tasks 107, 160, 114 and 260 start before their milestones close, so the signal and gain page comes first; the compass page (259, needs 124) is unchanged; amended for task 262 | Accepted |
+| [ADR-029](ADR-029-live-gain-of-a-pipeline-owned-device.md) | Live gain of a device a running pipeline reads: gain only, a station rule in the SDR control path, recorded with the reception; every other setting stays refused | Proposed — owner's approval pending (task 262) |
 
 ## How to create an ADR
 
