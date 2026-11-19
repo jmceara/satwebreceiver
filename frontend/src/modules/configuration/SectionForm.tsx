@@ -371,6 +371,7 @@ export function SectionForm({
       case 'enhancementRules':
       case 'qualityHistory':
       case 'station':
+      case 'antennaUnit':
         // Structured kinds are handled by their editors above; none is ever edited as text.
         return null;
       case 'boolean':

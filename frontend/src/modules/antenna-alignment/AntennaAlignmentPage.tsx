@@ -12,6 +12,7 @@ import { TabPanel } from '../../components/TabPanel';
 import { Tabs, type TabItem } from '../../components/Tabs';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
+import { AntennaPage } from './AntennaPage';
 import { SignalPage, type SignalServices } from './SignalPage';
 import { StationPage, type LocationService, type StationApi } from './StationPage';
 import type { TonePlayerFactory } from './alignmentTone';
@@ -20,7 +21,6 @@ const ID_PREFIX = 'antenna-alignment';
 
 /** The pages of later tasks: each says it is not delivered and simulates nothing. */
 const LATER_PAGES = [
-  { id: 'antenna', icon: Radio },
   { id: 'pointing', icon: Crosshair },
   { id: 'assistant', icon: Wand },
 ] as const;
@@ -45,7 +45,7 @@ export function AntennaAlignmentPage({
   const items: TabItem[] = [
     { id: 'station', label: t('antennaAlignment.tabs.station'), icon: MapPin },
     ...ORDER.map((id) => {
-      const icon = id === 'signal' ? Compass : (LATER_PAGES.find((page) => page.id === id)?.icon ?? Compass);
+      const icon = id === 'antenna' ? Radio : id === 'signal' ? Compass : (LATER_PAGES.find((page) => page.id === id)?.icon ?? Compass);
       return { id, label: t(`antennaAlignment.tabs.${id}`), icon };
     }),
   ];
@@ -55,6 +55,9 @@ export function AntennaAlignmentPage({
       <Tabs label={t('antennaAlignment.tabsLabel')} idPrefix={ID_PREFIX} items={items} selected={selected} onSelect={setSelected} />
       <TabPanel idPrefix={ID_PREFIX} id="station" selected={selected === 'station'}>
         {location === undefined ? <StationPage api={services} /> : <StationPage api={services} location={location} />}
+      </TabPanel>
+      <TabPanel idPrefix={ID_PREFIX} id="antenna" selected={selected === 'antenna'}>
+        <AntennaPage api={services} />
       </TabPanel>
       <TabPanel idPrefix={ID_PREFIX} id="signal" selected={selected === 'signal'}>
         {/* Mounted only while its tab is shown: the signal is read only while the page is open. */}

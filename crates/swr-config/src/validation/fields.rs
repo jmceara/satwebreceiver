@@ -100,6 +100,7 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
             super::monitoring::check_quality_history(field, value, report);
         }
         FieldKind::Station => super::antenna::check_station(field, value, report),
+        FieldKind::AntennaUnit => super::antenna_unit::check_antenna_unit(field, value, report),
     }
 }
 
@@ -532,6 +533,9 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
     let mut antenna = Antenna::default();
     if let Some(value) = lookup(document, "antenna.station") {
         antenna.station = crate::schema::station_from_value(value)?;
+    }
+    if let Some(value) = lookup(document, "antenna.antenna") {
+        antenna.unit = crate::schema::antenna_unit_from_value(value)?;
     }
     let mut interface = Interface::default();
     if let Some(value) = text("interface.language") {

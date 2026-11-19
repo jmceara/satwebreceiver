@@ -330,6 +330,7 @@ const CONFIG_KIND_TYPES = [
   'enhancementRules',
   'qualityHistory',
   'station',
+  'antennaUnit',
 ];
 
 function isNumberOrNull(value: unknown): value is number | null {

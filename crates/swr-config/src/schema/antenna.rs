@@ -2,7 +2,7 @@
 
 //! `antenna` section (task 107): the station record. A station is **registered** only when its
 //! latitude and longitude are both present; nothing is invented, so the default is an empty
-//! object. Antenna data joins the section with task 108.
+//! object. The antenna record (task 108) is in `antenna_unit`.
 
 use serde::{Serialize, Serializer};
 use serde_json::Value;
@@ -148,6 +148,9 @@ impl Station {
 pub struct Antenna {
     /// The station record.
     pub station: Station,
+    /// The antenna record (task 108).
+    #[serde(rename = "antenna")]
+    pub unit: super::antenna_unit::AntennaUnit,
 }
 
 impl Antenna {
@@ -197,7 +200,7 @@ mod tests {
     fn the_default_is_an_empty_object_and_no_location() {
         assert_eq!(
             serde_json::to_value(Antenna::default()).unwrap(),
-            serde_json::json!({ "station": {} })
+            serde_json::json!({ "station": {}, "antenna": {} })
         );
         assert!(Antenna::default().station_location().is_none());
     }
@@ -233,7 +236,8 @@ mod tests {
         let text = format!(
             "{station:?} {:?}",
             Antenna {
-                station: station.clone()
+                station: station.clone(),
+                ..Antenna::default()
             }
         );
         assert!(text.contains("registered: true"), "{text}");

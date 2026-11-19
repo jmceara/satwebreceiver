@@ -7,6 +7,7 @@
 mod database;
 mod enhancement;
 mod antenna;
+mod antenna_unit;
 mod general;
 mod images;
 mod interface;
@@ -44,6 +45,12 @@ pub use antenna::{
     StationLocation, is_time_zone_name,
 };
 pub(crate) use antenna::station_from_value;
+pub(crate) use antenna_unit::antenna_unit_from_value;
+pub use antenna_unit::{
+    ANTENNA_TYPES, AntennaUnit, FRONT_END_KINDS, FrontEndItem, MAX_ANTENNA_DIMENSION_M,
+    MAX_ANTENNA_NOTES_CHARS, MAX_ANTENNA_TEXT_CHARS, MAX_FRONT_END_ITEMS,
+    MIN_ANTENNA_DIMENSION_M, MOUNTS, POLARIZATIONS,
+};
 pub use general::{DEFAULT_DATA_DIR, General, LogLevel};
 pub use interface::{Interface, InterfaceLanguage};
 pub use network::{DEFAULT_PORT, Network};

@@ -1,8 +1,8 @@
 # Antenna Alignment
 
 **Antenna Alignment** (menu *Reception*) collects the tools that help point a dish. It is in the menu in
-both the Simple and the Advanced mode, with every page. Today the **Station**
-and **Signal** pages exist. The tabs *Antenna*, *Pointing* and *Assistant* say **Not Implemented**: they are shown so
+both the Simple and the Advanced mode, with every page. Today the **Station**,
+**Antenna** and **Signal** pages exist. The tabs *Pointing* and *Assistant* say **Not Implemented**: they are shown so
 you can see what is coming, and nothing on them is simulated.
 
 ## Registering the station
@@ -35,6 +35,21 @@ has no location service, the page says so.
 
 **Remove station** (after a confirmation) deletes the stored location. The pointing tools then have no location
 until you register a station again.
+
+## Registering the antenna
+
+Open the **Antenna** tab and fill in what you know; every field is optional and nothing is assumed.
+
+- **Antenna type** (parabolic dish, grid, patch or helix feed, other) and **Mount** (fixed, polar, azimuth and elevation).
+- **Dish diameter**, or **width** and **height** for other shapes, in meters.
+- **Feed** and **Polarization**. Linear is what GOES uses; right-hand circular (RHCP) is what NOAA APT and Meteor LRPT use.
+- **Front end**: the elements after the antenna in signal order (LNA, filter, cable), each with a short description.
+- **Notes**.
+
+Press **Save antenna**. For a dish with a diameter the page shows the **beamwidth** at the frequency you type (it starts at
+1694.1 MHz, GOES-R HRIT). It is an **estimate**, 70 × wavelength ÷ diameter in degrees: the real beamwidth depends on the feed,
+the blockage and the dish surface, so confirm it on the Signal page. A bigger dish or a higher frequency means a narrower beam
+and a finer alignment.
 
 ## Watching the signal while you aim
 

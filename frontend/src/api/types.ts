@@ -184,7 +184,8 @@ export type ConfigFieldKind =
         | 'retentionPolicies'
         | 'enhancementRules'
         | 'qualityHistory'
-        | 'station';
+        | 'station'
+        | 'antennaUnit';
     }
   | { type: 'enumeration'; values: string[] };
 

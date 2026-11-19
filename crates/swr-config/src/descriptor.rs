@@ -88,6 +88,10 @@ pub enum FieldKind {
     /// `longitude`, `altitudeM`, `altitudeReference`, `timeZone` and `notes`; a station is
     /// registered when it has both coordinates. Edited by the Antenna Alignment module.
     Station,
+    /// The antenna record (task 108): an object with the optional keys `type`, `diameterM`,
+    /// `widthM`, `heightM`, `feed`, `polarization`, `mount`, `frontEnd` (a list of objects with a
+    /// `kind` and a `description`) and `notes`. Edited by the Antenna Alignment module.
+    AntennaUnit,
 }
 
 impl FieldKind {
@@ -112,6 +116,7 @@ impl FieldKind {
                 | Self::EnhancementRules
                 | Self::QualityHistory
                 | Self::Station
+                | Self::AntennaUnit
         )
     }
 }
@@ -862,6 +867,15 @@ const SPECS: &[Spec] = &[
         max_length: Some(crate::schema::MAX_STATION_NOTES_CHARS),
         items: Some(map(text(16), ENTRY)),
         ..Spec::new("antenna.station", FieldKind::Station, "config.antenna.station")
+    },
+    Spec {
+        // Equipment data for the alignment page: a change applies at once. The object is edited
+        // as a whole, by the Antenna Alignment module.
+        restart_required: false,
+        max_items: Some(9),
+        max_length: Some(crate::schema::MAX_ANTENNA_NOTES_CHARS),
+        items: Some(map(text(16), ENTRY)),
+        ..Spec::new("antenna.antenna", FieldKind::AntennaUnit, "config.antenna.antenna")
     },
     // The database options (task 154, ADR-024) are read once, when the store opens at startup: a
     // change applies at the next start and never moves data.

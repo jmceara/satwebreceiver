@@ -493,8 +493,8 @@ clock times of the time scale.
 
 ## Antenna Alignment module (task 107)
 
-`src/modules/antenna-alignment/`: `AntennaAlignmentPage` (tabs *Station*, *Antenna*, *Pointing*, *Signal*, *Assistant*; every tab but the first shows the `Not Implemented` state and simulates nothing until its
-task), `StationPage` (the registration form: it loads `GET /api/v1/config`, and saves the whole `antenna` section with `PUT /api/v1/config/sections/antenna` and the revision it loaded; a conflict asks to reload, a
+`src/modules/antenna-alignment/`: `AntennaAlignmentPage` (tabs *Station*, *Antenna*, *Pointing*, *Signal*, *Assistant*; *Pointing* and *Assistant* show the `Not Implemented` state and simulate nothing until their
+task), `AntennaPage` (task 108: the antenna form and the front-end chain; it saves the whole `antenna` section with the station kept as stored, shows the beamwidth of a dish labelled *Estimate* for a frequency typed on the page), `antennaModel.ts` (the form to the `antenna.antenna` object with the limits of the server and `estimateBeamwidthDeg`; tests in `antennaPage.test.tsx`), `StationPage` (the registration form: it loads `GET /api/v1/config`, and saves the whole `antenna` section with `PUT /api/v1/config/sections/antenna` and the revision it loaded; a conflict asks to reload, a
 problem of the server is shown at its field with the translated code; removing the station asks for a confirmation), `stationModel.ts` (the form to the `antenna.station` object with the limits of the server, an
 empty form saves `{}`, one coordinate without the other is refused) and `dms.ts` (degrees, minutes and seconds: `formatDms` and `parseCoordinate`, which refuses text that is not a coordinate of the axis and never
 guesses). **Browser geolocation** is an explicit action (*Use this device's location*): nothing asks the browser for a position until the button is pressed, the values only fill the form, and a refusal or a

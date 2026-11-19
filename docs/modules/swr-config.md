@@ -533,6 +533,21 @@ period ([app.md](app.md#quality-history)). Additive: the schema version stays 1 
 keeps the object as it is (like the retention policies): it is changed in the file. Tests: `tests/validation.rs` (defaults, the limits and the type of each key, a partial object), `tests/loader.rs` and the unit tests of
 the module.
 
+## Antenna record (task 108)
+
+`antenna.antenna` (`AntennaUnit`, `src/schema/antenna_unit.rs`; rules in `src/validation/antenna_unit.rs`): the antenna record, an object edited as a whole (`FieldKind::AntennaUnit`, a map kind) whose keys are
+all optional and nothing is invented (the default is `{}`): `type` (`dish`, `grid`, `patchHelix`, `other`), `diameterM`, `widthM` and `heightM` (meters, 0.01 to 30), `feed` (free text, up to 64 characters),
+`polarization`, `mount` (`fixed`, `polar`, `azEl`), `frontEnd` (up to 12 objects in signal order from the antenna, each with a `kind`: `lna`, `filter`, `cable` or `other`, and an optional `description` of up to 64
+characters) and `notes` (up to 500 characters). Every problem is reported at its own path (`antenna.antenna.diameterM`, `antenna.antenna.frontEnd.0.kind`, …). Read from the file only; `restart_required: false`.
+The record holds no location, so it is not personal data; it sits in the same `antenna` section as the station, and the Antenna page saves the whole section with the station kept as stored.
+
+**Polarization** is an enumeration: `linear` (what GOES uses), `rhcp` and `lhcp` (right-hand and left-hand circular; NOAA APT and Meteor LRPT are right-hand circular) and `dual` (a feed with both senses).
+
+**Beamwidth estimate.** It is not stored and not computed by the server: the Antenna page calculates the half-power beamwidth of a dish as `HPBW ≈ 70 · λ / D` degrees (`λ = c / f`, `D` the diameter), for a
+frequency typed on the page (it starts at 1694.1 MHz, GOES-R HRIT), and always shows it labelled *Estimate*. The factor 70 is the usual figure for a typical feed illumination (real values lie roughly between 65 and 75); the
+formula ignores the feed, the blockage and the surface, and no estimate is shown for any type but a dish with a diameter (`estimateBeamwidthDeg` in `frontend/src/modules/antenna-alignment/antennaModel.ts`).
+Additive: the schema version stays 1 and no migration step is needed. Tests: the unit tests of the two files, `cargo test -p swr-api --test config` (the schema sample) and `antennaPage.test.tsx`.
+
 ## Antenna options (task 107)
 
 `antenna.station` (`Station`, `src/schema/antenna.rs`; the section is no longer reserved): the station record, an object edited as a whole (`FieldKind::Station`, a map kind) whose keys are all
