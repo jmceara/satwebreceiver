@@ -95,6 +95,10 @@ import type {
   SdrGainStage,
   SdrReason,
   SdrRescan,
+  AlignmentEntry,
+  AlignmentLog,
+  AlignmentMetric,
+  AlignmentSignal,
   SdrDeviceStatus,
   SdrStatusChanged,
   SignalQualityInfo,
@@ -1880,4 +1884,82 @@ export function isQualitySeriesAnswer(value: unknown): value is QualitySeriesAns
         isObject(item) && isText(item['name']) && isTextOrNull(item['unit']) && Array.isArray(item['points']) && item['points'].every(isQualityPoint),
     )
   );
+}
+
+// ---- antenna alignment (task 114) --------------------------------------------------------------
+
+function isAlignmentMetric(value: unknown): value is AlignmentMetric {
+  return (
+    isObject(value) &&
+    (value['value'] === null || isFiniteNumber(value['value'])) &&
+    isTextOrNull(value['provenance']) &&
+    isTextOrNull(value['sampledAt'])
+  );
+}
+
+/** Whether a parsed body has the shape of the alignment signal. */
+export function isAlignmentSignal(value: unknown): value is AlignmentSignal {
+  if (!isObject(value) || !isText(value['time']) || !isCount(value['minIntervalMs']) || !isText(value['degradation'])) {
+    return false;
+  }
+  const { spectrum, decoder } = value;
+  return (
+    isObject(spectrum) &&
+    isText(spectrum['state']) &&
+    isText(spectrum['provenance']) &&
+    isTextOrNull(spectrum['device']) &&
+    isTextOrNull(spectrum['measuredAt']) &&
+    isNumberOrNull(spectrum['snrDb']) &&
+    isNumberOrNull(spectrum['channelPowerDbfs']) &&
+    isTextOrNull(spectrum['level']) &&
+    isObject(decoder) &&
+    isText(decoder['state']) &&
+    isAlignmentMetric(decoder['channelErrorRatePercent']) &&
+    isAlignmentMetric(decoder['signalLevelDbfs']) &&
+    isAlignmentMetric(decoder['framesSynchronized']) &&
+    isAlignmentMetric(decoder['syncLosses'])
+  );
+}
+
+function isAlignmentEntry(value: unknown): value is AlignmentEntry {
+  if (!isObject(value) || !isCount(value['id']) || !isText(value['recordedAt']) || !isText(value['notes'])) return false;
+  const { spectrum, decoder } = value;
+  return (
+    isTextOrNull(value['device']) &&
+    isTextOrNull(value['satellite']) &&
+    isNumberOrNull(value['azimuthDeg']) &&
+    isNumberOrNull(value['elevationDeg']) &&
+    isNumberOrNull(value['skewDeg']) &&
+    (spectrum === null ||
+      (isObject(spectrum) &&
+        isFiniteNumber(spectrum['snrDb']) &&
+        isFiniteNumber(spectrum['channelPowerDbfs']) &&
+        isText(spectrum['level']) &&
+        isText(spectrum['provenance']))) &&
+    (decoder === null ||
+      (isObject(decoder) &&
+        isNumberOrNull(decoder['channelErrorRatePercent']) &&
+        isNumberOrNull(decoder['signalLevelDbfs']) &&
+        isText(decoder['provenance'])))
+  );
+}
+
+/** Whether a parsed body is one entry of the alignment log. */
+export function isAlignmentEntryBody(value: unknown): value is AlignmentEntry {
+  return isAlignmentEntry(value);
+}
+
+/** Whether a parsed body has the shape of the alignment log. */
+export function isAlignmentLog(value: unknown): value is AlignmentLog {
+  return (
+    isObject(value) &&
+    isCount(value['limit']) &&
+    Array.isArray(value['entries']) &&
+    value['entries'].every(isAlignmentEntry)
+  );
+}
+
+/** Whether a parsed body is the answer of a delete of an alignment entry. */
+export function isAlignmentDeleted(value: unknown): value is { deleted: number } {
+  return isObject(value) && isCount(value['deleted']);
 }

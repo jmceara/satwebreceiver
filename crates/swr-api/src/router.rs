@@ -33,6 +33,7 @@ use crate::satellites;
 use crate::sdr;
 use crate::export;
 use crate::products;
+use crate::alignment;
 use crate::quality;
 use crate::receptions;
 use crate::retention;
@@ -166,6 +167,12 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
             delete(enhanced_products::cancel_backfill),
         )
         .route(catalog::CATALOG_PATH, get(catalog::list))
+        .route(alignment::ALIGNMENT_SIGNAL_PATH, get(alignment::signal))
+        .route(
+            alignment::ALIGNMENT_LOG_PATH,
+            get(alignment::log).post(alignment::record),
+        )
+        .route(alignment::ALIGNMENT_LOG_ENTRY_PATH, delete(alignment::remove))
         .route(quality::QUALITY_MEASUREMENTS_PATH, get(quality::measurements))
         .route(quality::QUALITY_SERIES_PATH, get(quality::series))
         .route(receptions::RECEPTIONS_PATH, get(receptions::list))

@@ -254,6 +254,19 @@ of the bucket** (`NULL` when that minute had no value) and the sums of `samples`
 This is **operational history, not received products**: it is not in the backup set ([app.md](app.md#quality-history)); the logical export covers every table. Measured size: [storage.md](../operations/storage.md#reception-quality-history).
 Who writes it: the recorder of the composition root ([app.md](app.md#quality-history)); who reads it: [swr-api.md](swr-api.md#reception-quality-history).
 
+## Alignment log
+
+Migration 12, `0012_alignment_log.sql` (task 114). `src/alignment.rs`, table `alignment_log(id, recorded_at, device, satellite, azimuth_deg, elevation_deg, skew_deg, notes,
+spectrum_snr_db, spectrum_channel_power_dbfs, spectrum_level, decoder_channel_error_rate_percent, decoder_signal_level_dbfs)`: the readings an operator records while aligning an antenna.
+The positions are what the operator entered (any may be absent, stored as `NULL`, never as zero); the signal columns are the readings the station took at that moment, the two
+sources kept apart (the spectrum estimate: SNR, channel power and level of the band; the decoder: the channel error rate and the input level, both estimates). The station location is not
+stored here. `id` is assigned inside the writing transaction (the largest plus one: the store contract has no sequences) and `recorded_at` is microseconds since the epoch, UTC.
+
+Operations: `record` (asynchronous; refuses with `RecordError::Full` when the log holds `MAX_ENTRIES` = 1 000 entries, so nothing is dropped silently, and with `InvalidRequest` for a text
+over its limit, an empty or over-long identifier or a value that is not finite), `list` (newest first) and `delete` (`false` for an identifier that does not exist). Operator data that cannot
+be rebuilt, so it is part of every backup and of the logical export. Tests: `tests/alignment.rs` and the fixture `tests/data/db/sqlite/v0012.sqlite` of the migration tests.
+Who serves it: [swr-api.md](swr-api.md#antenna-alignment).
+
 ## Product index
 
 `src/index.rs`, table `product_index` (migration 3, `0003_product_index.sql`; PostgreSQL and MariaDB scripts come with tasks 235 and 236 and
@@ -416,7 +429,7 @@ version, and `in_use`, set while a process has the store open). Migration 3 (`pr
 table of file references ([Database reference](#database-reference-and-the-product-stored-event)). Every other table comes with its
 consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001` to `v0004`)
 (written once by the ignored test `write_the_fixture_of_the_current_version`; `v0007` adds the retention history,
-task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226; `v0010` the processing history, task 106; `v0011` the rule of a derived version, task 249). Migration 10 (`processing_history`, task 106) creates the [processing history](#processing-history). Migration 11 (`product_rule`, task 249) adds the nullable `product_index.rule` (the rule of automatic enhanced products that made a derived version) and the index `(rule, product_time)`.
+task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226; `v0010` the processing history, task 106; `v0011` the rule of a derived version, task 249; `v0012` the alignment log, task 114). Migration 10 (`processing_history`, task 106) creates the [processing history](#processing-history). Migration 11 (`product_rule`, task 249) adds the nullable `product_index.rule` (the rule of automatic enhanced products that made a derived version) and the index `(rule, product_time)`. Migration 12 (`alignment_log`, task 114) creates the [alignment log](#alignment-log).
 
 ### Opening
 

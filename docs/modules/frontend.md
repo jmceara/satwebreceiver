@@ -501,6 +501,15 @@ guesses). **Browser geolocation** is an explicit action (*Use this device's loca
 browser without the service is said in words. The page takes its location service as a property so tests use a fake one. Tests: `dms.test.ts`, `stationPage.test.tsx` (model, save, wrong values, removal,
 conflict, geolocation, Brazilian Portuguese, `axe` in both themes).
 
+**Signal page (task 114).** `SignalPage` (mounted only while its tab is shown, so nothing is read once it is left): the receiver and band selection (`BandCard`: the downlink of the selected profile or a typed
+frequency and width, through `PUT /api/v1/sdr/devices/{id}/signal-quality`), the readout (`Readout`: the SNR of the spectrum estimate with its level, trend, best value of the session and channel power, labelled
+*Calculated estimate*; the decoder values labelled *Estimate*, with a synchronization state from the growth of the frame counter), the history chart of the SNR and the opt-in tone (`alignmentTone.ts`, a sine
+oscillator started by the switch itself, 200 to 1 200 Hz over 0 to 30 dB, silence for no value). `useAlignmentSignal` reads `GET /api/v1/antenna/alignment/signal` at the interval the answer names, stops when the
+page is hidden or closed, backs off when a reading fails and keeps the spectrum measuring with a `spectrum.frames` subscription of 16 bins and 4 frames a second whose frames it ignores. `signal.ts` holds the pure
+logic (trend with a 0.5 dB threshold over the latest values against the ones before, best value, history limit of 300, tone pitch, synchronization). `AlignmentLog` records, lists, compares (two entries, the second
+minus the first, a missing value is not compared) and deletes (after a confirmation) the entries of the alignment log; the positions are the operator's, the readings are the server's. Contract:
+[swr-api.md](swr-api.md#antenna-alignment).
+
 ## Pipeline Manager module
 
 Task 074. `PipelineManagerPage` (`src/modules/pipeline-manager/`) takes `services` (`{ api, socket }`, the

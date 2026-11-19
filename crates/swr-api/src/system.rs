@@ -151,6 +151,7 @@ struct Inner {
     images: Option<crate::products::ImageServices>,
     receptions: Option<crate::receptions::ReceptionServices>,
     quality: Option<crate::quality::QualityServices>,
+    alignment: Option<crate::alignment::AlignmentServices>,
     retention: Option<swr_storage::retention::Retention>,
     products: Option<swr_image::AutoProducts>,
     catalogs: Arc<swr_image::CatalogSet>,
@@ -202,6 +203,7 @@ impl ApiContext {
                 images: None,
                 receptions: None,
                 quality: None,
+                alignment: None,
                 retention: None,
                 products: None,
                 catalogs: Arc::new(swr_image::CatalogSet::new()),
@@ -403,6 +405,17 @@ impl ApiContext {
 
     pub(crate) fn quality(&self) -> Option<&crate::quality::QualityServices> {
         self.inner.quality.as_ref()
+    }
+
+    /// The same with the antenna alignment log (task 114): the alignment log resources. Without it
+    /// they answer `api.not_implemented`; the alignment signal resource needs no store.
+    #[must_use]
+    pub fn with_alignment(self, database: swr_storage::db::Database) -> Self {
+        self.rebuild(|inner| inner.alignment = Some(crate::alignment::AlignmentServices { database }))
+    }
+
+    pub(crate) fn alignment(&self) -> Option<&crate::alignment::AlignmentServices> {
+        self.inner.alignment.as_ref()
     }
 
     /// The same with the retention (task 171): the retention resources. Without it they answer

@@ -28,7 +28,7 @@ Available:
 | [reception-history.md](reception-history.md) | Reception History: the receptions the station recorded, how each one ended, its statistics and products, and what an interrupted reception means |
 | [reception-quality.md](reception-quality.md) | Reception Quality: the charts of the reception over time, what each one means for the dish pointing and the gain, and which figures the station does not publish |
 | [enhanced-products.md](enhanced-products.md) | Enhanced products: the colour images the station makes by itself like Goestools (the master switch, the rules, editing, back-fill, where they appear) |
-| [antenna-alignment.md](antenna-alignment.md) | Antenna Alignment: registering the station (latitude, longitude in decimal degrees or degrees, minutes and seconds, altitude, time zone), using the device's location on request, and what the other pages will be |
+| [antenna-alignment.md](antenna-alignment.md) | Antenna Alignment: registering the station (latitude, longitude in decimal degrees or degrees, minutes and seconds, altitude, time zone), using the device's location on request, watching the signal while aiming (spectrum estimate, decoder values, trend, history, optional tone), the alignment log, and what the other pages will be |
 | [sdr-configuration.md](sdr-configuration.md) | Finding the receivers (Refresh), configuring each one from its capabilities without typing JSON, and the Bias-T safety rules (live control follows with task 160) |
 
 Planned:

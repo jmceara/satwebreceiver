@@ -17,6 +17,10 @@ import {
   isSdrCapabilitiesAnswer,
   isSdrDeviceDetail,
   isSdrDeviceStatus,
+  isAlignmentDeleted,
+  isAlignmentEntryBody,
+  isAlignmentLog,
+  isAlignmentSignal,
   isSignalQualityInfo,
   isSpectrumInfo,
   isSdrDeviceList,
@@ -65,6 +69,10 @@ import type {
   PipelineDetail,
   PipelineList,
   PipelineParameterChange,
+  AlignmentEntry,
+  AlignmentEntryRequest,
+  AlignmentLog,
+  AlignmentSignal,
   SdrCapabilitiesAnswer,
   SdrDeviceList,
   SdrRescan,
@@ -394,6 +402,20 @@ export interface ApiClient {
     changes: Partial<SpectrumConfig>,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<SpectrumInfo>;
+  /** `GET /api/v1/antenna/alignment/signal`: the spectrum estimate and the decoder metrics, each labelled (task 114). */
+  getAlignmentSignal: (
+    device: string | null,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<AlignmentSignal>;
+  /** `GET /api/v1/antenna/alignment/log`: the recorded readings, newest first. */
+  getAlignmentLog: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AlignmentLog>;
+  /** `POST /api/v1/antenna/alignment/log`: records the positions entered with the readings the server reads now. */
+  recordAlignment: (
+    entry: AlignmentEntryRequest,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<AlignmentEntry>;
+  /** `DELETE /api/v1/antenna/alignment/log/{id}`: removes an entry. */
+  deleteAlignmentEntry: (id: number, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ deleted: number }>;
   /** `GET /api/v1/sdr/devices/{id}/signal-quality`: the selected band, the thresholds and the latest measurement. */
   getSignalQuality: (
     id: string,
@@ -674,6 +696,17 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         method: 'PUT',
         body: changes,
       }),
+    getAlignmentSignal: (device, requestOptions) =>
+      request(
+        `/api/v1/antenna/alignment/signal${device === null ? '' : `?device=${encodeURIComponent(device)}`}`,
+        isAlignmentSignal,
+        requestOptions,
+      ),
+    getAlignmentLog: (requestOptions) => request('/api/v1/antenna/alignment/log', isAlignmentLog, requestOptions),
+    recordAlignment: (entry, requestOptions) =>
+      request('/api/v1/antenna/alignment/log', isAlignmentEntryBody, { ...requestOptions, method: 'POST', body: entry }),
+    deleteAlignmentEntry: (id, requestOptions) =>
+      request(`/api/v1/antenna/alignment/log/${String(id)}`, isAlignmentDeleted, { ...requestOptions, method: 'DELETE' }),
     getSignalQuality: (id, requestOptions) =>
       request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/signal-quality`, isSignalQualityInfo, requestOptions),
     setQualityBand: (id, band, requestOptions) =>

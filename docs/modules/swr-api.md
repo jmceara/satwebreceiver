@@ -639,6 +639,31 @@ never invented). `source.playback` is true for an IQ file played back. `statisti
 imagesReceived, sampleLoss, bufferOverruns, quality}` with `quality` `{indicator, samples, min, avg, max}` or `null` (today the indicator is `mer_db`, in dB,
 of the GOES HRIT demodulator). Read-only, computed by the database at each request.
 
+### Antenna alignment
+
+Task 114 (`crates/swr-api/src/alignment.rs`). The signal an operator watches while moving an antenna, and the log of the positions and readings recorded while doing it. Contract version: `/api/v1`, additive.
+
+| Resource | Answer |
+|---|---|
+| `GET /api/v1/antenna/alignment/signal?device=<id>` | `time`; `minIntervalMs`; `degradation`; `spectrum` (`state` `measuring`, `waiting`, `noBand`, `noDevice` or `notImplemented`, `provenance` always `calculated`, `device`, `measuredAt`, `snrDb`, `channelPowerDbfs`, `level`); `decoder` (`state` `available` or `unavailable`, and `channelErrorRatePercent`, `signalLevelDbfs`, `framesSynchronized`, `syncLosses`, each `{value, provenance, sampledAt}`) |
+| `GET /api/v1/antenna/alignment/log` | `limit` (1 000) and `entries`, newest first |
+| `POST /api/v1/antenna/alignment/log` | Body `{device?, satellite?, azimuthDeg?, elevationDeg?, skewDeg?, notes?}`; `201` with the entry |
+| `DELETE /api/v1/antenna/alignment/log/{id}` | `{deleted}`; `404 alignment.entry_not_found` |
+
+**Signal.** One answer combines the two sources and labels each. The **spectrum estimate** is the measurement of the band selected for the device with `PUT /api/v1/sdr/devices/{id}/signal-quality` ([Spectrum](#spectrum), task 055),
+calculated from its averaged spectrum; the server measures only while somebody watches the device (a `spectrum.frames` subscription), so the page keeps one of the smallest width and rate. The **decoder** values are the monitor
+measurements `pipeline.channel_error_rate_percent` and `pipeline.signal_level_dbfs` (estimates of the demodulator) and the counters `pipeline.frames_synchronized` and `pipeline.sync_losses`, each with the provenance the monitor
+gives it; a counter that grows between two readings means the decoder is synchronized. A source with nothing says why (`state`) and carries `null` values: **nothing is filled in and nothing is zero**. `device` is the only query
+parameter (at most 256 bytes); anything else, an empty or a repeated one is `400 alignment.invalid_query`. The resource needs no store.
+
+**Rate.** `minIntervalMs` is the shortest interval the page should read the signal at: half the `interfaceUpdateIntervalMs` of the performance profile, never below 250 ms, then stretched by the degradation level as operational information
+(twice when reduced, four times when minimal). It is higher than the rate of the other state channels and bounded by the platform, and only the page that is open and in front reads it.
+
+**Log.** `501 api.not_implemented` without the store. The operator enters the positions and notes; the readings stored with an entry are the ones **the server reads at that moment** (the same two sources, a source that has none leaves
+its part `null`), never values sent by the client: a body with any other field is `400 api.malformed_body`. Ranges: azimuth 0 to 360, elevation -90 to 90, skew -180 to 180 degrees, notes at most 2 000 bytes, identifiers 1 to 256 bytes; each
+field outside them is an entry of `fields` of `400 alignment.invalid_entry` (`alignment.out_of_range`, `alignment.too_long`, `alignment.invalid_name`). A full log is `409 alignment.log_full`. The station location is not part of an entry.
+Storage: [swr-storage.md](swr-storage.md#alignment-log). Contract test `crates/swr-api/tests/alignment.rs`; the `measuring` state needs a running tap and is covered by the browser test `frontend/e2e/antenna-signal.spec.ts`.
+
 ### Reception quality history
 
 Task 226 (`501 api.not_implemented` without the history; `crates/swr-api/src/quality.rs`). The per-minute aggregates of the reception and pipeline measurements

@@ -1146,6 +1146,7 @@ fn api_server(
     let (reception_database, reception_events) = resources.receptions;
     let context = context
         .with_receptions(reception_database, reception_events)
+        .with_alignment(resources.quality.clone())
         .with_quality(resources.quality);
     let context = match resources.images {
         Some((index, database)) => context.with_images(index, database),

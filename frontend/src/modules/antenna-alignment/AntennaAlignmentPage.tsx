@@ -12,7 +12,9 @@ import { TabPanel } from '../../components/TabPanel';
 import { Tabs, type TabItem } from '../../components/Tabs';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
+import { SignalPage, type SignalServices } from './SignalPage';
 import { StationPage, type LocationService, type StationApi } from './StationPage';
+import type { TonePlayerFactory } from './alignmentTone';
 
 const ID_PREFIX = 'antenna-alignment';
 
@@ -20,23 +22,32 @@ const ID_PREFIX = 'antenna-alignment';
 const LATER_PAGES = [
   { id: 'antenna', icon: Radio },
   { id: 'pointing', icon: Crosshair },
-  { id: 'signal', icon: Compass },
   { id: 'assistant', icon: Wand },
 ] as const;
+
+/** The tabs after the Station, in menu order; the Signal page is delivered (task 114), the others are not. */
+const ORDER = ['antenna', 'pointing', 'signal', 'assistant'] as const;
 
 /** The Antenna Alignment module: the Station page (task 107) and the pages that follow. */
 export function AntennaAlignmentPage({
   services = api,
   location,
+  signal,
+  tone,
 }: {
   readonly services?: StationApi;
   readonly location?: LocationService | null;
+  readonly signal?: SignalServices;
+  readonly tone?: TonePlayerFactory;
 }) {
   const { t } = useI18n();
   const [selected, setSelected] = useState('station');
   const items: TabItem[] = [
     { id: 'station', label: t('antennaAlignment.tabs.station'), icon: MapPin },
-    ...LATER_PAGES.map(({ id, icon }) => ({ id, label: t(`antennaAlignment.tabs.${id}`), icon })),
+    ...ORDER.map((id) => {
+      const icon = id === 'signal' ? Compass : (LATER_PAGES.find((page) => page.id === id)?.icon ?? Compass);
+      return { id, label: t(`antennaAlignment.tabs.${id}`), icon };
+    }),
   ];
   return (
     <>
@@ -44,6 +55,10 @@ export function AntennaAlignmentPage({
       <Tabs label={t('antennaAlignment.tabsLabel')} idPrefix={ID_PREFIX} items={items} selected={selected} onSelect={setSelected} />
       <TabPanel idPrefix={ID_PREFIX} id="station" selected={selected === 'station'}>
         {location === undefined ? <StationPage api={services} /> : <StationPage api={services} location={location} />}
+      </TabPanel>
+      <TabPanel idPrefix={ID_PREFIX} id="signal" selected={selected === 'signal'}>
+        {/* Mounted only while its tab is shown: the signal is read only while the page is open. */}
+        {selected === 'signal' && <SignalPage {...(signal === undefined ? {} : { services: signal })} {...(tone === undefined ? {} : { tone })} />}
       </TabPanel>
       {LATER_PAGES.map(({ id, icon }) => (
         <TabPanel key={id} idPrefix={ID_PREFIX} id={id} selected={selected === id}>

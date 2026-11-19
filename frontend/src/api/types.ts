@@ -1706,6 +1706,79 @@ export interface SignalQualityInfo {
   measurement: SignalQualityMeasurement | null;
 }
 
+// ---- antenna alignment (task 114) -----------------------------------------------------------
+
+/** State of the spectrum source of the alignment signal. */
+export type AlignmentSpectrumState = 'measuring' | 'waiting' | 'noBand' | 'noDevice' | 'notImplemented';
+
+/** One value of the decoder, with where the monitor says it comes from. */
+export interface AlignmentMetric {
+  value: number | null;
+  /** `measured`, `calculated` or `estimate`; `null` without a value. */
+  provenance: string | null;
+  sampledAt: string | null;
+}
+
+/** Body of `GET /api/v1/antenna/alignment/signal`: the two sources of the signal, each labelled. */
+export interface AlignmentSignal {
+  time: string;
+  /** The shortest interval, milliseconds, the page should poll at. */
+  minIntervalMs: number;
+  degradation: string;
+  spectrum: {
+    state: AlignmentSpectrumState;
+    /** Always `calculated`: the values come from the spectrum, not from the hardware. */
+    provenance: string;
+    device: string | null;
+    measuredAt: string | null;
+    snrDb: number | null;
+    channelPowerDbfs: number | null;
+    level: QualityLevelName | null;
+  };
+  decoder: {
+    state: 'available' | 'unavailable';
+    channelErrorRatePercent: AlignmentMetric;
+    signalLevelDbfs: AlignmentMetric;
+    /** Cumulative counter of the frame synchronizer: a count that grows between readings means it is synchronized. */
+    framesSynchronized: AlignmentMetric;
+    syncLosses: AlignmentMetric;
+  };
+}
+
+/** The level of the quality indicator of the spectrum. */
+export type QualityLevelName = 'none' | 'weak' | 'usable' | 'good';
+
+/** One entry of the alignment log. */
+export interface AlignmentEntry {
+  id: number;
+  recordedAt: string;
+  device: string | null;
+  satellite: string | null;
+  azimuthDeg: number | null;
+  elevationDeg: number | null;
+  skewDeg: number | null;
+  notes: string;
+  spectrum: { provenance: string; snrDb: number; channelPowerDbfs: number; level: string } | null;
+  decoder: { provenance: string; channelErrorRatePercent: number | null; signalLevelDbfs: number | null } | null;
+}
+
+/** Body of `GET /api/v1/antenna/alignment/log`. */
+export interface AlignmentLog {
+  limit: number;
+  /** Newest first. */
+  entries: AlignmentEntry[];
+}
+
+/** Body of `POST /api/v1/antenna/alignment/log`: what the operator enters; the readings are the server's. */
+export interface AlignmentEntryRequest {
+  device?: string;
+  satellite?: string;
+  azimuthDeg?: number;
+  elevationDeg?: number;
+  skewDeg?: number;
+  notes?: string;
+}
+
 /** Name of the binary channel that carries the spectrum frames (task 048). */
 export const SPECTRUM_CHANNEL = 'spectrum.frames';
 
