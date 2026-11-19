@@ -111,7 +111,7 @@ function NumberBox({ id, label, value, accepts, onChange, describedBy, invalid, 
 }
 
 /** The accepted values of a set as text, with a unit: a list, or its ranges with their steps. */
-function describeSet(set: SdrValueSet, show: (value: number) => string): string {
+export function describeSet(set: SdrValueSet, show: (value: number) => string): string {
   if (set.kind === 'list') return set.values.map(show).join(', ');
   return set.ranges
     .map((range) => {
@@ -446,7 +446,7 @@ function CapabilitiesNotice({
 }
 
 /** A setting the receiver does not have: shown as such, never hidden and never simulated. */
-function UnsupportedValue({ id }: { readonly id: string }) {
+export function UnsupportedValue({ id }: { readonly id: string }) {
   const { t } = useI18n();
   return (
     <span id={id} className="sdr-unsupported">
@@ -468,7 +468,7 @@ interface ValueSetControlProps {
 }
 
 /** A discrete list is a select; ranges are a number (the accepted values are in the help). */
-function ValueSetControl({ id, set, value, show, optional, describedBy, invalid, onChange }: ValueSetControlProps) {
+export function ValueSetControl({ id, set, value, show, optional, describedBy, invalid, onChange }: ValueSetControlProps) {
   const { t } = useI18n();
   if (set.kind === 'list') {
     return (

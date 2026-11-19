@@ -37,7 +37,7 @@ Planned:
 |---|---|---|
 | `getting-started.md` (installation and initial configuration parts) | Installation of packaged versions and initial configuration | Phases 3 and 10 |
 | `dashboard.md` (resources, SDR and processing blocks) | The blocks that are `Not Implemented` today | Phases 3, 4 and 7 |
-| `sdr-configuration.md` (live connection, frequency and gain parts) | Live control of a running receiver in the SDR Manager; detection, the device form and the Bias-T safety note exist already | Phase 4 |
+| `sdr-configuration.md` | Detection, the device form, the SDR Manager (connect, disconnect and settings of a receiver) and the Bias-T safety note | Phase 4 (task 160 done) |
 | `image-management.md` | Viewing and processing of images (the gallery is in `image-gallery.md`) | Phases 9–10 |
 | `administration.md` | Administration and troubleshooting | Phase 12 |
 

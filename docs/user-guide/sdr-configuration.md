@@ -56,6 +56,25 @@ edit it: the form uses what the receiver supported when the station last read it
 says so, or shows only the startup and reconnection options when it never read it. **Remove** deletes its settings
 after a confirmation; the receiver itself is not touched.
 
+## SDR Manager
+
+The **SDR Manager** (menu *Reception*) lists the receivers the station detected. For each one you can:
+
+- **Details** — shows the status (state, manufacturer, masked serial, firmware, the pipeline that uses it, temperature
+  and lost samples when the receiver reports them) and what the receiver supports (frequency, sample rates,
+  bandwidth, gain stages, AGC, Bias-T), as its driver reported it. Nothing is guessed from the model: a receiver whose
+  capabilities were never read says so and offers no control until you read them from the device.
+- **Connect** and **Disconnect** — open and release the receiver. A receiver a pipeline is using cannot be
+  disconnected or changed here: the screen names the pipeline, and stopping it lifts the refusal.
+- **Settings** — frequency, sample rate, bandwidth, gain and AGC of an open receiver. Each control shows the unit and the
+  range the receiver accepts. A feature the receiver does not have is shown as **Unsupported**. A setting the receiver
+  cannot change while it is receiving is disabled and says so. The station answers each refusal with its reason.
+  A receiver that was never configured needs its first configuration (frequency, sample rate and gain together);
+  the values offered are a starting point, and nothing is sent until you press **Apply**.
+- **Bias-T** — see below. Switching it on asks for a confirmation; switching it off does not.
+
+Values that are not known appear as an em dash, never as zero. Simulated receivers are labelled *Simulated*.
+
 ## Bias-T safety
 
 Some receivers can send a small DC voltage up the antenna cable to power an amplifier (LNA) or an active

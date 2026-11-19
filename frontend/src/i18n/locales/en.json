@@ -3484,5 +3484,80 @@
       "removeTitle": "Remove the station?",
       "removeText": "The stored location is deleted from the configuration. The pointing calculations will have no location until a station is registered again."
     }
+  },
+  "sdrManager": {
+    "intro": "The receivers the station detected, what each one supports and its settings. Only what the receiver reports it can do is offered; the rest says Unsupported.",
+    "actions": {
+      "details": "Details",
+      "detailsOf": "Details of {name}",
+      "connect": "Connect",
+      "connecting": "Connecting…",
+      "connectOf": "Connect {name}",
+      "disconnect": "Disconnect",
+      "disconnecting": "Disconnecting…",
+      "disconnectOf": "Disconnect {name}",
+      "ownedNote": "The pipeline {pipeline} is using this receiver: stop it to disconnect.",
+      "refusedTitle": "The station refused the command"
+    },
+    "detail": {
+      "title": "{name}"
+    },
+    "status": {
+      "title": "Status",
+      "state": "State",
+      "manufacturer": "Manufacturer",
+      "serial": "Serial (masked)",
+      "firmware": "Firmware",
+      "owner": "Used by",
+      "noOwner": "No pipeline",
+      "temperature": "Temperature",
+      "sampleLoss": "Lost samples",
+      "lastError": "Last error: {error}",
+      "lossCount": "{origin}: {events} events, {samples} samples",
+      "loss": {
+        "reportedByLibrary": "Reported by the driver library",
+        "detectedByDriver": "Detected by the driver of the station",
+        "notObservable": "This receiver cannot count lost samples"
+      }
+    },
+    "capabilities": {
+      "title": "Capabilities",
+      "unknownTitle": "The capabilities are not known",
+      "unknown": "The receiver never reported them, so the controls are not offered. Nothing is guessed from the model.",
+      "source": {
+        "live": "Reported now by the open receiver.",
+        "probed": "Read by probing the receiver.",
+        "lastKnown": "The last known capabilities of this receiver; they are read again when it opens.",
+        "unknown": "The capabilities were never read."
+      },
+      "overall": "Overall: {values}",
+      "stageDb": "{stage}: {values}",
+      "stageIndex": "{stage}: index 0 to {max}",
+      "preset": "Preset {preset}: index 0 to {max}",
+      "biasSupported": "Supported",
+      "temperatureSensor": "Temperature sensor",
+      "present": "Present"
+    },
+    "controls": {
+      "title": "Settings",
+      "help": "The values shown are the ones the receiver reports as applied. Change them and press Apply.",
+      "firstHelp": "This receiver was never configured. The first request needs the frequency, the sample rate and the gain together; the values offered are the nearest it accepts to a starting point. Nothing is sent until you press Apply.",
+      "ownedTitle": "Settings are locked",
+      "ownedText": "The pipeline {pipeline} is using this receiver, so its settings cannot change here. Stop the pipeline to change them.",
+      "outOfRange": "The receiver does not accept this value.",
+      "noRuntime": "This receiver cannot change this setting while it receives.",
+      "apply": "Apply",
+      "applyFirst": "Apply the first configuration",
+      "applying": "Applying…",
+      "reset": "Reset",
+      "refusedTitle": "The receiver was not changed",
+      "connectFirst": "Connect the receiver to see its settings and change them.",
+      "group": "Receiver settings"
+    },
+    "bias": {
+      "help": "Off by default. Switching it on asks for confirmation.",
+      "refusedTitle": "The Bias-T was not changed"
+    },
+    "listTitle": "Receivers"
   }
 }

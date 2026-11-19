@@ -372,6 +372,11 @@ export interface ApiClient {
     id: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<SdrDeviceStatus>;
+  /** `POST /api/v1/sdr/devices/{id}/disconnect`: stops the stream and releases the device; answers with its status. */
+  disconnectSdrDevice: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SdrDeviceStatus>;
   /** `PUT /api/v1/sdr/devices/{id}/settings`: changes settings of the open device. */
   changeSdrSettings: (
     id: string,
@@ -647,6 +652,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/status`, isSdrDeviceStatus, requestOptions),
     connectSdrDevice: (id, requestOptions) =>
       request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/connect`, isSdrDeviceDetail, {
+        ...requestOptions,
+        method: 'POST',
+      }).then((detail) => detail.status),
+    disconnectSdrDevice: (id, requestOptions) =>
+      request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/disconnect`, isSdrDeviceDetail, {
         ...requestOptions,
         method: 'POST',
       }).then((detail) => detail.status),

@@ -3484,5 +3484,80 @@
       "removeTitle": "Remover a estação?",
       "removeText": "A localização guardada é apagada da configuração. Os cálculos de apontamento ficarão sem localização até uma estação ser registrada de novo."
     }
+  },
+  "sdrManager": {
+    "intro": "Os receptores que a estação detectou, o que cada um suporta e suas configurações. Só é oferecido o que o receptor informa poder fazer; o resto aparece como Unsupported.",
+    "actions": {
+      "details": "Detalhes",
+      "detailsOf": "Detalhes de {name}",
+      "connect": "Conectar",
+      "connecting": "Conectando…",
+      "connectOf": "Conectar {name}",
+      "disconnect": "Desconectar",
+      "disconnecting": "Desconectando…",
+      "disconnectOf": "Desconectar {name}",
+      "ownedNote": "O pipeline {pipeline} está usando este receptor: pare-o para desconectar.",
+      "refusedTitle": "A estação recusou o comando"
+    },
+    "detail": {
+      "title": "{name}"
+    },
+    "status": {
+      "title": "Estado",
+      "state": "Estado",
+      "manufacturer": "Fabricante",
+      "serial": "Série (mascarada)",
+      "firmware": "Firmware",
+      "owner": "Usado por",
+      "noOwner": "Nenhum pipeline",
+      "temperature": "Temperatura",
+      "sampleLoss": "Amostras perdidas",
+      "lastError": "Último erro: {error}",
+      "lossCount": "{origin}: {events} eventos, {samples} amostras",
+      "loss": {
+        "reportedByLibrary": "Informado pela biblioteca do driver",
+        "detectedByDriver": "Detectado pelo driver da estação",
+        "notObservable": "Este receptor não consegue contar amostras perdidas"
+      }
+    },
+    "capabilities": {
+      "title": "Capacidades",
+      "unknownTitle": "As capacidades não são conhecidas",
+      "unknown": "O receptor nunca as informou, então os controles não são oferecidos. Nada é presumido pelo modelo.",
+      "source": {
+        "live": "Informadas agora pelo receptor aberto.",
+        "probed": "Lidas por sondagem do receptor.",
+        "lastKnown": "As últimas capacidades conhecidas deste receptor; são lidas de novo quando ele abre.",
+        "unknown": "As capacidades nunca foram lidas."
+      },
+      "overall": "Total: {values}",
+      "stageDb": "{stage}: {values}",
+      "stageIndex": "{stage}: índice 0 a {max}",
+      "preset": "Predefinição {preset}: índice 0 a {max}",
+      "biasSupported": "Suportado",
+      "temperatureSensor": "Sensor de temperatura",
+      "present": "Presente"
+    },
+    "controls": {
+      "title": "Configurações",
+      "help": "Os valores mostrados são os que o receptor informa como aplicados. Altere-os e pressione Aplicar.",
+      "firstHelp": "Este receptor nunca foi configurado. O primeiro pedido precisa da frequência, da taxa de amostragem e do ganho juntos; os valores oferecidos são os mais próximos de um ponto de partida que ele aceita. Nada é enviado até você pressionar Aplicar.",
+      "ownedTitle": "As configurações estão bloqueadas",
+      "ownedText": "O pipeline {pipeline} está usando este receptor, então suas configurações não podem mudar aqui. Pare o pipeline para alterá-las.",
+      "outOfRange": "O receptor não aceita este valor.",
+      "noRuntime": "Este receptor não consegue mudar esta configuração enquanto recebe.",
+      "apply": "Aplicar",
+      "applyFirst": "Aplicar a primeira configuração",
+      "applying": "Aplicando…",
+      "reset": "Restaurar",
+      "refusedTitle": "O receptor não foi alterado",
+      "connectFirst": "Conecte o receptor para ver e alterar suas configurações.",
+      "group": "Configurações do receptor"
+    },
+    "bias": {
+      "help": "Desligado por padrão. Ligar pede confirmação.",
+      "refusedTitle": "O Bias-T não foi alterado"
+    },
+    "listTitle": "Receptores"
   }
 }

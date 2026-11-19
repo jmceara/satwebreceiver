@@ -1573,6 +1573,36 @@ export interface SdrDeviceStatus {
   state: { lifecycle: string | null; standardState: StandardStateName | null; reason: SdrReason | null };
   /** `null` while the device is not open or was never configured. */
   settings: SdrAppliedSettings | null;
+  /** The Bias-T as the status reports it; absent from an older server. */
+  biasTee?: SdrBiasTeeStatus;
+  /** Temperature sensor of the unit; absent from an older server. */
+  temperature?: SdrTemperature;
+  /** Counters of the driver; `null` until the driver's status was read or when the unit cannot count. */
+  sampleLoss?: SdrSampleLoss[] | null;
+  /** Last error of a device operation since it was opened; absent from an older server. */
+  lastError?: string | null;
+}
+
+/** Bias-T of the status: whether the unit supports it, its state and where the state comes from. */
+export interface SdrBiasTeeStatus {
+  support: 'supported' | 'unsupported' | 'unknown';
+  enabled: boolean | null;
+  /** `read_back`: the unit reported it; `commanded`: the last command, not a measurement. */
+  provenance: string | null;
+  storedChoice: boolean | null;
+}
+
+/** Temperature of the unit: `supported` is `null` while its capabilities were never read. */
+export interface SdrTemperature {
+  supported: boolean | null;
+  valueC: number | null;
+}
+
+/** One counter of lost samples, with the origin that says how it was obtained. */
+export interface SdrSampleLoss {
+  origin: 'reportedByLibrary' | 'detectedByDriver' | 'notObservable';
+  events: number;
+  samples: number;
 }
 
 /** Data of the `sdr.status` channel. */
@@ -1595,6 +1625,8 @@ export interface SdrSettingsRequest {
   gain?: SdrGainRequest;
   /** The AGC mode of the capabilities, or `null` for off. */
   agc?: { mode: string | null };
+  /** The operator's explicit decision about the Bias-T; stored and applied again on connect. */
+  biasTee?: boolean;
 }
 
 /** FFT configuration of a device's spectrum (task 048). */

@@ -31,6 +31,7 @@
 @import './components/reception-history.css';
 @import './components/charts.css';
 @import './components/sdr.css';
+@import './components/sdr-manager.css';
 @import './components/spectrum.css';
 @import './components/tabs.css';
 @import './components/modal.css';

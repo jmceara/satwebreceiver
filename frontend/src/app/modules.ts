@@ -112,7 +112,8 @@ function entry(
 export const MODULES: readonly ModuleEntry[] = [
   // The dashboard is delivered (task 023): its general information is real; its other blocks say so.
   { ...entry('dashboard', '/', 'modules.dashboard', LayoutDashboard, 'top', 1), state: 'available' },
-  entry('sdr-manager', '/sdr-manager', 'modules.sdrManager', Radio, 'reception', 1),
+  // Delivered (task 160): the detected devices, their capabilities, status and the controls the driver supports.
+  { ...entry('sdr-manager', '/sdr-manager', 'modules.sdrManager', Radio, 'reception', 1), state: 'available' },
   // Delivered (task 049): the live spectrum of a connected receiver; with no receiver it says so.
   {
     ...entry('spectrum-analyzer', '/spectrum-analyzer', 'modules.spectrumAnalyzer', AudioWaveform, 'reception', 2),

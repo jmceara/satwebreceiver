@@ -120,6 +120,16 @@ describe('the SDR control and spectrum requests', () => {
     expect(change?.[1]?.body).toBe('{"frequencyHz":137912500}');
   });
 
+  it('disconnects with POST and answers with the status, and sends the Bias-T decision in the settings', async () => {
+    const { client, fetchMock } = clientAnswering({ device: { id: 'd' }, status: STATUS });
+    await expect(client.disconnectSdrDevice('simulated:sn:demo')).resolves.toEqual(STATUS);
+    await client.changeSdrSettings('d', { biasTee: true });
+    const [disconnect, change] = fetchMock.mock.calls;
+    expect(disconnect?.[0]).toBe('/api/v1/sdr/devices/simulated%3Asn%3Ademo/disconnect');
+    expect(disconnect?.[1]?.method).toBe('POST');
+    expect(change?.[1]?.body).toBe('{"biasTee":true}');
+  });
+
   it('reads and changes the spectrum configuration', async () => {
     const { client, fetchMock } = clientAnswering(SPECTRUM);
     await client.getSpectrum('d');
