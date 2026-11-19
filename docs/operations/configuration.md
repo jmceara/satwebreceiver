@@ -38,7 +38,7 @@ yields it. The complete default document, as the application writes it:
   "sdr": { "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false,
     "maxConnectedDevices": 1, "devices": {} },
   "satellites": {}, "antenna": {}, "pipelines": {},
-  "processing": {}, "storage": { "productsDir": "products", "minFreeMib": 512, "keepOnlyImages": true, "retentionPolicies": {}, "retentionIntervalMinutes": 60 }, "images": { "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85, "tilesKeepDays": 7, "animationMaxFrames": 96 }, "monitoring": {},
+  "processing": {}, "storage": { "productsDir": "products", "minFreeMib": 512, "keepOnlyImages": true, "retentionPolicies": {}, "retentionIntervalMinutes": 60 }, "images": { "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85, "tilesKeepDays": 7, "animationMaxFrames": 96, "animationFfmpegPath": "", "animationMaxExportMib": 200 }, "monitoring": {},
   "plugins": { "goesHritStoreLritFiles": true }
 }
 ```
@@ -107,6 +107,8 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `images.jpegQuality` | `85` | none (only the file, or the Configuration page) | Integer 50 to 95: the JPEG quality of previews and zoom tiles. The originals are never changed | no | no |
 | `images.tilesKeepDays` | `7` | none (only the file, or the Configuration page) | Integer 1 to 365 (days): the zoom tiles of an image are deleted when nobody asked for them for this long, and made again on the next request. Previews and thumbnails are kept | no | no |
 | `images.animationMaxFrames` | `96` | none (only the file, or the Configuration page) | Integer 10 to 300: the most frames an image animation loads; when the range holds more, the newest ones are used. Each frame is a preview kept in the browser while the animation runs, so a phone does better with fewer | no | no |
+| `images.animationFfmpegPath` | empty | none (only the file, or the Configuration page) | The absolute path of the `ffmpeg` program that makes the MP4 export of an image animation (for example `/usr/bin/ffmpeg` or `C:\Tools\ffmpeg\bin\ffmpeg.exe`); empty means none and MP4 is shown as unsupported. The program is not part of the software: see [animation-export.md](animation-export.md). A relative path or one with `..` is refused | no | no |
+| `images.animationMaxExportMib` | `200` | none (only the file, or the Configuration page) | Integer 1 to 2 048 (MiB): the largest file an animation export may make; a larger one is stopped and nothing is stored | no | no |
 | `images.colourFalseColour` | `false` | none (only the file, or the Configuration page) | `true` or `false`: make the false colour image (channels 02 and 13 of one scan) by itself as scans arrive, stored as an *Enhanced* version. Applies to the next image that arrives | no | no |
 | `images.colourInfrared` | `false` | none (only the file, or the Configuration page) | `true` or `false`: make the enhanced infrared images (channels 07, 08, 09, 13, 14 and 15 through their Goestools gradients) by itself. Applies to the next image that arrives | no | no |
 | `images.colourRegionFd`, `images.colourRegionM1`, `images.colourRegionM2` | `true` | none (only the file, or the Configuration page) | `true` or `false` each: the regions (full disk, mesoscale 1 and 2) the colour images are made for | no | no |

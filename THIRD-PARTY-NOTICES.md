@@ -61,6 +61,16 @@ The map lines (`crates/swr-image-proc/data/map_lines.swrmap`) are made from **Na
 The image previews and zoom tiles are encoded with the `jpeg-encoder` crate, (MIT OR Apache-2.0) AND IJG. This software
 is based in part on the work of the Independent JPEG Group.
 
+### Animated GIF and JPEG decoding (`gif`, `zune-jpeg`)
+
+The animation export writes GIF files with the `gif` crate (MIT OR Apache-2.0, with `weezl`, MIT OR Apache-2.0) and
+reads the image previews back with the `zune-jpeg` crate (MIT OR Apache-2.0 OR Zlib, with `zune-core`).
+
+### Optional external program (`ffmpeg`)
+
+The MP4 export uses an `ffmpeg` program that the operator installs separately. It is not included in this software and not
+linked; see [docs/compliance/third-party.md](docs/compliance/third-party.md#optional-external-program-ffmpeg-task-222).
+
 ### Visual theme (`fearp/laravel-fearp-theme`)
 
 Design tokens and component styles in `frontend/src/styles/` are derived from the theme package of

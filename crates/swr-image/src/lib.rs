@@ -7,6 +7,7 @@
 //! arrival and removal, the cancellable re-indexing from the files ([`reindex`]) and the service
 //! that runs them ([`ImageIndex`]). The queries are [`swr_storage::index`].
 
+pub mod animation;
 pub mod auto_products;
 pub mod calibration;
 pub mod catalog;
@@ -81,6 +82,15 @@ pub const ERROR_CODES: &[&str] = &[
     "image.rule_not_found",
     "image.backfill_running",
     "image.backfill_not_running",
+    // Animation export (task 222).
+    "image.invalid_export",
+    "image.export_busy",
+    "image.export_not_found",
+    "image.export_unsupported",
+    "image.export_no_frames",
+    "image.export_too_large",
+    "image.export_failed",
+    "image.export_unavailable",
     // Codes of the fields of an invalid query (`image.invalid_query`).
     "image.invalid_filter",
     "image.invalid_time",

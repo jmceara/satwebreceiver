@@ -17,6 +17,7 @@
 //! platform. Parameters that are positions are fractions of the image, not pixels, so a chain means
 //! the same on the reduced image of a preview and on the full image of the final version.
 
+pub mod animation;
 pub mod catalog;
 mod chain;
 pub mod compose;

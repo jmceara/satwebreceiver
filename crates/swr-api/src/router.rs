@@ -10,6 +10,7 @@ use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 
+use crate::animations;
 use crate::assets;
 use crate::catalog;
 use crate::config;
@@ -100,6 +101,18 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
             get(sdr::quality_get)
                 .put(sdr::quality_put)
                 .delete(sdr::quality_delete),
+        )
+        .route(
+            animations::ANIMATION_EXPORTS_PATH,
+            post(animations::create),
+        )
+        .route(
+            animations::ANIMATION_EXPORT_PATH,
+            get(animations::status).delete(animations::cancel),
+        )
+        .route(
+            animations::ANIMATION_CAPABILITIES_PATH,
+            get(animations::capabilities),
         )
         .route(plugins::PLUGINS_PATH, get(plugins::list))
         .route(plugins::PLUGIN_PATH, get(plugins::detail))

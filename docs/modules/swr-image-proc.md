@@ -477,6 +477,24 @@ number formatting, caption templates (`legend.rs`); the glyph table (`font.rs`);
 for byte, band dimensions that follow the image, the visible step in the bar, a gray 10-bit image, the visual-enhancement note, template
 checks, the follow-a-colour-step rule of a chain (`annotate.rs`).
 
+## Animation export, the pure part (task 222)
+
+`animation/` holds what an exported animation needs that is pure (nothing here reads a file, spawns a thread or a process
+or looks at the clock; the reading of the frames, the MP4 program, the job queue and the storage are the Image Manager's,
+[swr-image.md](swr-image.md#animation-export-task-222)). The task listed `job.rs`, `gif.rs`, `mp4.rs` and `frames.rs`
+here; the MP4 process and the frame reader are in `swr-image` because this crate promises no process and no file.
+
+| Module | What it holds |
+|---|---|
+| `job` | `Format` (`gif`, `mp4`), `Output` (`format`, `fps` 1 to 20, `max_side` from 256 to the preview side, `dwell_last_ms` 0 to 2 000) and its `validate` (the member at fault is named), `fitted` (the frame size at `max_side`: the proportion kept, never enlarged), `MAX_QUEUED_JOBS` (4) |
+| `palette` | `Histogram` (the colours of sampled frames at 5 bits per channel) and `Palette`: the 256 grays for a single-channel frame, or a **median cut** to at most 256 colours for a colour one, one global palette for the whole animation, applied **without dithering**: the same colour is the same index in every frame, so a still area never flickers, and the build is deterministic. The error is at most 4 levels per channel from the 5-bit cell plus the palette's own: measured on a smooth gradient a mean of at most 8 and a worst case of at most 32 levels of 255 (the test bound) |
+| `gif` | `GifWriter` over the `gif` crate (0.14.2): a global palette, every frame the whole picture, an infinite loop (`NETSCAPE2.0`), the delay of a frame from the speed (`round(100 / fps)` hundredths, at least 2: browsers show 0 and 1 as 10) plus the hold of the last frame, a counter of the octets written so a caller stops an export that grows too large between two frames, and `AnimationError` |
+
+The palette method was evaluated for size and flicker (task text): **one global palette** from up to 8 evenly spaced
+frames (16 384 pixels of each) was chosen over per-frame palettes (a larger file, one table per frame, and a colour that
+changes index from frame to frame) and over NeuQuant (slow, order dependent). A single-channel image keeps its 256 gray
+levels exactly. Tests: `animation::` in this crate (13).
+
 ## Registry
 
 `Registry::standard()` lists the operations of the build in the order the interface shows them: `invert`, `crop`, `rotate`,

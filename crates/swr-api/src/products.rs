@@ -175,7 +175,7 @@ pub(crate) fn parameters(raw: Option<&str>) -> Result<Vec<(String, String)>, Api
 }
 
 /// A text filter: not empty, plain, bounded.
-fn text(value: &str) -> Option<String> {
+pub(crate) fn text(value: &str) -> Option<String> {
     (!value.is_empty() && value.len() <= MAX_FILTER_BYTES && !value.chars().any(char::is_control))
         .then(|| value.to_owned())
 }

@@ -668,6 +668,42 @@
     },
     {
       "affectsReception": false,
+      "default": "",
+      "descriptionKey": "config.images.animationFfmpegPath",
+      "environment": null,
+      "items": null,
+      "key": "images.animationFfmpegPath",
+      "kind": {
+        "type": "text"
+      },
+      "maxItems": null,
+      "maxLength": 4096,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 200,
+      "descriptionKey": "config.images.animationMaxExportMib",
+      "environment": null,
+      "items": null,
+      "key": "images.animationMaxExportMib",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 2048,
+      "minimum": 1,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "MiB"
+    },
+    {
+      "affectsReception": false,
       "default": false,
       "descriptionKey": "config.images.colourFalseColour",
       "environment": null,

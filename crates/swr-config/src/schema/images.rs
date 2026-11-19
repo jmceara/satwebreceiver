@@ -47,6 +47,15 @@ pub const MIN_ANIMATION_MAX_FRAMES: u32 = 10;
 /// Most accepted frames.
 pub const MAX_ANIMATION_MAX_FRAMES: u32 = 300;
 
+/// Default largest exported animation file, in MiB (task 222).
+pub const DEFAULT_ANIMATION_MAX_EXPORT_MIB: u32 = 200;
+/// Smallest accepted size, in MiB.
+pub const MIN_ANIMATION_MAX_EXPORT_MIB: u32 = 1;
+/// Largest accepted size, in MiB.
+pub const MAX_ANIMATION_MAX_EXPORT_MIB: u32 = 2048;
+/// Most octets of the path of the `ffmpeg` program.
+pub const MAX_FFMPEG_PATH_BYTES: usize = 4096;
+
 /// Default minutes the easy mode waits for the second channel of a scan (task 252).
 pub const DEFAULT_COLOUR_WAIT_MINUTES: u32 = 5;
 /// Fewest accepted minutes.
@@ -82,6 +91,11 @@ pub struct Images {
     pub tiles_keep_days: u32,
     /// Most frames the series of an image animation returns; the newest ones when more match.
     pub animation_max_frames: u32,
+    /// Task 222: the absolute path of an external `ffmpeg` program that makes the MP4 export;
+    /// empty (the default) means none, and MP4 is then `Unsupported`.
+    pub animation_ffmpeg_path: String,
+    /// Task 222: the largest exported animation file, in MiB; a larger export is aborted.
+    pub animation_max_export_mib: u32,
     /// Easy mode (task 252): produce the false colour image (channels 02 and 13 of one scan) by
     /// itself as scans arrive. Off by default.
     pub colour_false_colour: bool,
@@ -152,6 +166,8 @@ impl Default for Images {
             jpeg_quality: DEFAULT_JPEG_QUALITY,
             tiles_keep_days: DEFAULT_TILES_KEEP_DAYS,
             animation_max_frames: DEFAULT_ANIMATION_MAX_FRAMES,
+            animation_ffmpeg_path: String::new(),
+            animation_max_export_mib: DEFAULT_ANIMATION_MAX_EXPORT_MIB,
             colour_false_colour: false,
             colour_infrared: false,
             colour_region_fd: true,
@@ -187,6 +203,8 @@ mod tests {
                 "jpegQuality": 85,
                 "tilesKeepDays": 7,
                 "animationMaxFrames": 96,
+                "animationFfmpegPath": "",
+                "animationMaxExportMib": 200,
                 "colourFalseColour": false,
                 "colourInfrared": false,
                 "colourRegionFd": true,
@@ -207,6 +225,10 @@ mod tests {
         );
         assert!(
             (MIN_ANIMATION_MAX_FRAMES..=MAX_ANIMATION_MAX_FRAMES).contains(&DEFAULT_ANIMATION_MAX_FRAMES)
+        );
+        assert!(
+            (MIN_ANIMATION_MAX_EXPORT_MIB..=MAX_ANIMATION_MAX_EXPORT_MIB)
+                .contains(&DEFAULT_ANIMATION_MAX_EXPORT_MIB)
         );
         assert!((MIN_THUMBNAIL_SIZE..=MAX_THUMBNAIL_SIZE).contains(&DEFAULT_THUMBNAIL_SIZE));
         assert!((MIN_PREVIEW_MAX_SIDE..=MAX_PREVIEW_MAX_SIDE).contains(&DEFAULT_PREVIEW_MAX_SIDE));

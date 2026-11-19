@@ -65,3 +65,26 @@ or ask the administrator for fewer frames (`images.animationMaxFrames`) or small
 
 With no image of the product in the range, the page says so: choose a longer range or another product. Exporting an
 animation as a file is not available yet.
+
+## Export
+
+The **Export** button of the controls saves the animation you are looking at as a file: an **animated GIF** (always) or an **MP4** video (when the
+administrator installed the `ffmpeg` program; otherwise the option is disabled and says why, see
+[../operations/animation-export.md](../operations/animation-export.md)).
+
+1. Press *Export*. The dialog shows how many frames will be exported (at least two are needed): the frames of the range you chose.
+2. Choose the **format**, the **size** (the longest side in pixels, up to the size of the previews), the **speed** (1 to 20 frames per second) and
+   how long the **last frame is held** (0 to 2 seconds).
+3. Press *Start export*. The export is a background job: a bar shows the frames done, you can close the dialog or leave the page and the job goes on,
+   and you can *Cancel* it. One export runs at a time and four more may wait; when the queue is full the dialog says to try again later.
+4. When it is done, *Download* saves the file, and the product is listed in the Image Gallery as an **animation** with the settings it was made with.
+
+What to know:
+
+- The file is made from the **previews** of the images, reduced to the size you chose; the originals are not changed. A frame whose preview cannot be
+  read is **left out** and the dialog says how many; it is never replaced by another image.
+- A **GIF of a single-channel image** keeps its 256 gray levels. A colour animation (enhanced or false colour images) uses **one palette of up to 256
+  colours** for the whole file, without dithering, so it can show banding in smooth gradients; MP4 keeps the colours better and is much smaller.
+- The same request gives the same file (it is not stored twice).
+- A file larger than the limit of the station (200 MiB by default) is stopped and nothing is stored.
+- Jobs are remembered only until the station restarts; the files they made stay.

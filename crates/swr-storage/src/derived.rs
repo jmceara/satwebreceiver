@@ -164,21 +164,172 @@ pub fn store_blocking(
     Err(DerivedError::NameTaken)
 }
 
+/// A derived version that is already a complete file (task 222: an animation too large to hold in
+/// memory), written by the caller next to the derived area on the same volume.
+#[derive(Clone, Copy, Debug)]
+pub struct NewDerivedFile<'a> {
+    /// The identifier of the original (`stored_files.id`).
+    pub parent_id: &'a str,
+    /// The reference of the original, for the satellite, the time and the reception it keeps.
+    pub parent: &'a FileReference,
+    /// The product type of the derived file.
+    pub kind: &'a str,
+    /// The plugin column: what made it.
+    pub maker: &'a str,
+    /// The file name; sanitized here.
+    pub name: &'a str,
+    /// The finished file. It is moved into the derived area (copied when the volumes differ) and
+    /// is gone from here afterwards, also when the same version was already stored.
+    pub source: &'a Path,
+    /// When it is stored.
+    pub now: SystemTime,
+}
+
+/// [`store_blocking`] for a finished file instead of bytes in memory: the same place, the same
+/// numbering of a name taken by other content, the same read-only mark and reference. The checksum
+/// is read in blocks, so the memory does not grow with the file.
+///
+/// # Errors
+///
+/// [`DerivedError`]. The source is left where it is when the write fails.
+pub fn store_file_blocking(
+    database: &Database,
+    directory: &Path,
+    new: &NewDerivedFile<'_>,
+) -> Result<StoredDerived, DerivedError> {
+    let satellite = new.parent.satellite.as_deref().map_or_else(
+        || NO_SATELLITE.to_owned(),
+        |s| layout::sanitize_component(s, MAX_COMPONENT_BYTES),
+    );
+    let kind = layout::sanitize_component(new.kind, MAX_COMPONENT_BYTES);
+    let folder =
+        layout::product_directory(&satellite, layout::civil(new.parent.product_time), &kind);
+    let name = layout::sanitize_name(new.name);
+    let size = fs::metadata(new.source)
+        .map_err(|e| DerivedError::Io(e.kind()))?
+        .len();
+    let checksum = files::checksum_of_file(new.source).map_err(|e| DerivedError::Io(e.kind()))?;
+    let parts = Parts {
+        parent_id: new.parent_id,
+        parent: new.parent,
+        kind: new.kind,
+        maker: new.maker,
+        now: new.now,
+    };
+
+    for attempt in 0..=MAX_NUMBERED {
+        let candidate = if attempt == 0 {
+            name.clone()
+        } else {
+            layout::numbered(&name, attempt)
+        };
+        let relative = layout::portable_path(&folder.join(&candidate));
+        let target = directory.join(&relative);
+        match fs::metadata(&target) {
+            Ok(metadata) if metadata.is_file() => {
+                let same = metadata.len() == size
+                    && files::checksum_of_file(&target).is_ok_and(|c| c == checksum);
+                if !same {
+                    continue;
+                }
+                let reference = reference_from(&parts, &relative, size, &checksum);
+                files::record_blocking(database, &reference)?;
+                let _ = fs::remove_file(new.source);
+                return Ok(StoredDerived {
+                    id: reference.id(),
+                    reference,
+                    created: false,
+                });
+            }
+            Ok(_) => continue,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(DerivedError::Io(error.kind())),
+        }
+        if count_blocking(database, new.parent_id)? >= u64::from(MAX_DERIVED) {
+            return Err(DerivedError::TooMany);
+        }
+        move_in(new.source, &target).map_err(|e| DerivedError::Io(e.kind()))?;
+        let reference = reference_from(&parts, &relative, size, &checksum);
+        files::record_blocking(database, &reference)?;
+        return Ok(StoredDerived {
+            id: reference.id(),
+            reference,
+            created: true,
+        });
+    }
+    Err(DerivedError::NameTaken)
+}
+
+/// Moves the finished file `source` to `target` (renamed, or copied through a hidden partial file
+/// when the volumes differ) and marks it read-only (best effort).
+fn move_in(source: &Path, target: &Path) -> std::io::Result<()> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+    fs::create_dir_all(parent)?;
+    if fs::rename(source, target).is_err() {
+        let partial = parent.join(format!(
+            ".{}-{}{PARTIAL_SUFFIX}",
+            std::process::id(),
+            SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        let copied = fs::copy(source, &partial).and_then(|_| {
+            fs::File::open(&partial)?.sync_all()?;
+            fs::rename(&partial, target)
+        });
+        if let Err(error) = copied {
+            let _ = fs::remove_file(&partial);
+            return Err(error);
+        }
+        let _ = fs::remove_file(source);
+    }
+    if let Ok(metadata) = fs::metadata(target) {
+        let mut permissions = metadata.permissions();
+        permissions.set_readonly(true);
+        let _ = fs::set_permissions(target, permissions);
+    }
+    Ok(())
+}
+
 fn reference_for(new: &NewDerived<'_>, relative: &str, checksum: &str) -> FileReference {
+    reference_from(
+        &Parts {
+            parent_id: new.parent_id,
+            parent: new.parent,
+            kind: new.kind,
+            maker: new.maker,
+            now: new.now,
+        },
+        relative,
+        new.bytes.len() as u64,
+        checksum,
+    )
+}
+
+/// What a reference of a derived file takes from the request, whatever the content came as.
+struct Parts<'a> {
+    parent_id: &'a str,
+    parent: &'a FileReference,
+    kind: &'a str,
+    maker: &'a str,
+    now: SystemTime,
+}
+
+fn reference_from(parts: &Parts<'_>, relative: &str, size: u64, checksum: &str) -> FileReference {
     FileReference {
         area: Area::Derived,
         path: relative.to_owned(),
-        size: new.bytes.len() as u64,
+        size,
         checksum: checksum.to_owned(),
         layout_version: LAYOUT_VERSION,
-        satellite: new.parent.satellite.clone(),
-        plugin: new.maker.to_owned(),
-        product_type: layout::sanitize_component(new.kind, MAX_COMPONENT_BYTES),
-        product_time: new.parent.product_time,
-        time_from_reception: new.parent.time_from_reception,
-        stored_at: new.now,
-        reception: new.parent.reception.clone(),
-        parent_id: Some(new.parent_id.to_owned()),
+        satellite: parts.parent.satellite.clone(),
+        plugin: parts.maker.to_owned(),
+        product_type: layout::sanitize_component(parts.kind, MAX_COMPONENT_BYTES),
+        product_time: parts.parent.product_time,
+        time_from_reception: parts.parent.time_from_reception,
+        stored_at: parts.now,
+        reception: parts.parent.reception.clone(),
+        parent_id: Some(parts.parent_id.to_owned()),
     }
 }
 
@@ -527,5 +678,75 @@ mod tests {
         ));
         // The same version as one already stored is still found.
         assert!(!station.store("v3.png", b"content 3").unwrap().created);
+    }
+
+    fn store_file(station: &Station, name: &str, bytes: &[u8]) -> (StoredDerived, std::path::PathBuf) {
+        let source = station.dir.path().join(format!("{name}.partial-source"));
+        fs::write(&source, bytes).unwrap();
+        let stored = store_file_blocking(
+            &station.database,
+            &station.directory(),
+            &NewDerivedFile {
+                parent_id: &station.parent.id(),
+                parent: &station.parent,
+                kind: "animation",
+                maker: "swr-image",
+                name,
+                source: &source,
+                now: SystemTime::UNIX_EPOCH + Duration::from_mins(28_333_350),
+            },
+        )
+        .unwrap();
+        (stored, source)
+    }
+
+    #[test]
+    fn a_finished_file_is_moved_into_the_derived_area_and_referenced() {
+        let station = Station::new();
+        let (stored, source) = store_file(&station, "day.gif", b"GIF89a-bytes");
+        assert!(stored.created);
+        assert!(!source.exists(), "the source is moved, not copied");
+        let reference = &stored.reference;
+        assert_eq!(reference.area, Area::Derived);
+        assert_eq!(reference.path, "goes-19/2023/11/14/animation/day.gif");
+        assert_eq!(reference.size, 12);
+        assert_eq!(reference.checksum, checksum_of(b"GIF89a-bytes"));
+        assert_eq!(reference.parent_id.as_deref(), Some(station.parent.id().as_str()));
+        assert_eq!(fs::read(station.directory().join(&reference.path)).unwrap(), b"GIF89a-bytes");
+        assert!(is_derived_of_blocking(&station.database, &stored.id, &station.parent.id()).unwrap());
+    }
+
+    #[test]
+    fn the_same_finished_file_is_the_same_version_and_other_content_is_numbered() {
+        let station = Station::new();
+        let (first, _) = store_file(&station, "day.gif", b"one");
+        let (again, source) = store_file(&station, "day.gif", b"one");
+        assert!(!again.created);
+        assert_eq!(again.id, first.id);
+        assert!(!source.exists(), "a repeated source is removed");
+        let (other, _) = store_file(&station, "day.gif", b"two");
+        assert!(other.created);
+        assert_ne!(other.id, first.id);
+        assert_eq!(other.reference.path, "goes-19/2023/11/14/animation/day~1.gif");
+    }
+
+    #[test]
+    fn a_missing_source_is_an_error_and_stores_nothing() {
+        let station = Station::new();
+        let result = store_file_blocking(
+            &station.database,
+            &station.directory(),
+            &NewDerivedFile {
+                parent_id: &station.parent.id(),
+                parent: &station.parent,
+                kind: "animation",
+                maker: "swr-image",
+                name: "x.gif",
+                source: &station.dir.path().join("missing"),
+                now: SystemTime::UNIX_EPOCH,
+            },
+        );
+        assert!(matches!(result, Err(DerivedError::Io(_))));
+        assert_eq!(count_blocking(&station.database, &station.parent.id()).unwrap(), 0);
     }
 }

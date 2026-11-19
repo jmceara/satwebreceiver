@@ -718,6 +718,29 @@ const SPECS: &[Spec] = &[
             "config.images.animationMaxFrames",
         )
     },
+    Spec {
+        // Read when an export is asked for and when the Configuration page asks what MP4 needs
+        // (task 222): the program is probed again when the path changes.
+        restart_required: false,
+        max_length: Some(crate::schema::MAX_FFMPEG_PATH_BYTES),
+        ..Spec::new(
+            "images.animationFfmpegPath",
+            FieldKind::Text,
+            "config.images.animationFfmpegPath",
+        )
+    },
+    Spec {
+        // Read by the export job at each file it writes (task 222).
+        restart_required: false,
+        minimum: Some(crate::schema::MIN_ANIMATION_MAX_EXPORT_MIB.cast_signed() as i64),
+        maximum: Some(crate::schema::MAX_ANIMATION_MAX_EXPORT_MIB.cast_signed() as i64),
+        unit: Some("MiB"),
+        ..Spec::new(
+            "images.animationMaxExportMib",
+            FieldKind::Integer,
+            "config.images.animationMaxExportMib",
+        )
+    },
     // The easy mode of the colour images (task 252) is read by the runner at each event: a
     // change applies to the next image that arrives.
     Spec {

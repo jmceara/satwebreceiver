@@ -153,6 +153,7 @@ pub(crate) struct Shared {
     pub(crate) renditions: Renditions,
     pub(crate) history: History,
     pub(crate) enhancer: crate::enhance::Enhancer,
+    pub(crate) animations: crate::animation::Exports,
     pub(crate) reindex: Mutex<Option<Reindex>>,
     stopped: AtomicBool,
 }
@@ -209,6 +210,7 @@ impl ImageIndex {
                 renditions: Renditions::new(options.renditions, workers),
                 history: History::new(QUEUE_CAPACITY),
                 enhancer: crate::enhance::Enhancer::default(),
+                animations: crate::animation::Exports::default(),
                 reindex: Mutex::new(None),
                 stopped: AtomicBool::new(false),
             }),
@@ -249,6 +251,18 @@ impl ImageIndex {
                 ThreadSpec::new("swr-image-enhance", ThreadRole::LowPriority),
                 move |stop| {
                     crate::enhance::run(&shared, stop);
+                    Ok(())
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        lock(&index.shared.thumbnail_workers).push(handle);
+        // The animation export (task 222): one thread, one job at a time, at low priority.
+        let exporter = index.clone();
+        let handle = threads
+            .spawn(
+                ThreadSpec::new("swr-image-animation", ThreadRole::LowPriority),
+                move |stop| {
+                    crate::animation::run(&exporter, stop);
                     Ok(())
                 },
             )
@@ -358,6 +372,7 @@ impl ImageIndex {
     pub fn shutdown(&self) -> bool {
         self.shared.stopped.store(true, Ordering::Release);
         self.shared.enhancer.stop();
+        self.shared.animations.stop();
         let mut ended = true;
         if let Some(job) = lock(&self.shared.reindex).as_ref() {
             ended &= job.stop(JOIN_DEADLINE);

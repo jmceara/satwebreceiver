@@ -61,6 +61,42 @@ pub fn product_settings(configuration: &ConfigManager) -> ProductSettings {
     }
 }
 
+/// The settings of the animation export the configuration holds now (task 222).
+#[must_use]
+pub fn animation_settings(configuration: &ConfigManager) -> swr_image::animation::Settings {
+    let snapshot = configuration.snapshot();
+    let images = &snapshot.settings().images;
+    swr_image::animation::Settings {
+        ffmpeg_path: images.animation_ffmpeg_path.clone(),
+        max_export_bytes: u64::from(images.animation_max_export_mib) * 1024 * 1024,
+        preview_max_side: images.preview_max_side,
+    }
+}
+
+/// Probes the MP4 program of the configuration on a short-lived thread (at most five seconds) and
+/// logs what it found: nothing is logged above debug level when none is configured.
+fn probe_animation_encoder(index: &ImageIndex) {
+    if index.animation_settings().ffmpeg_path.trim().is_empty() {
+        swr_logging::image!(debug, "no ffmpeg program is configured: MP4 export is unsupported");
+        return;
+    }
+    let index = index.clone();
+    let _ = std::thread::Builder::new()
+        .name("swr-animation-probe".to_owned())
+        .spawn(move || {
+            let support = index.animation_refresh_capabilities().mp4;
+            match (support.available, support.encoder, support.reason) {
+                (true, Some(encoder), _) => {
+                    swr_logging::image!(info, %encoder, "the MP4 export program works");
+                }
+                (_, _, reason) => {
+                    let reason = reason.unwrap_or_default();
+                    swr_logging::image!(warn, %reason, "the MP4 export program cannot be used");
+                }
+            }
+        });
+}
+
 /// Starts the index over `database` and `store`. `data_dir` is the data root the derived and cache
 /// areas live in; the products directory is read from the store each time, because it can change.
 #[must_use]
@@ -112,6 +148,14 @@ pub fn start(
     ) {
         Ok(index) => {
             let events = index.events().subscribe(EVENT_QUEUE);
+            // The animation export (task 222) reads its settings at each request. The MP4 program,
+            // when one is configured, is probed once now (a bounded `-version` run) so the state
+            // of MP4 is in the log from the start; a change of the path is probed when asked.
+            let animation_configuration = Arc::clone(configuration);
+            index.set_animation_settings(Arc::new(move || {
+                animation_settings(&animation_configuration)
+            }));
+            probe_animation_encoder(&index);
             // The automatic enhanced products (task 249): off unless the configuration says so; the
             // runner reads the settings at each event, so a change applies at once.
             let colour = match AutoProducts::start(

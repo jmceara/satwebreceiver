@@ -61,6 +61,10 @@ miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-
 jpeg-encoder = { version = "=0.7.1", default-features = false, features = ["std"] }
 # Lossless WebP of the storage compaction (swr-image, task 223): pure Rust, `forbid(unsafe_code)`, MIT OR Apache-2.0; two small dependencies (byteorder-lite, quick-error).
 image-webp = { version = "=0.2.4", default-features = false }
+# Animated GIF of the animation export (swr-image-proc, task 222): pure Rust, `std` only (the NeuQuant quantizer, `color_quant`, is not used: the palettes are built here).
+gif = { version = "=0.14.2", default-features = false, features = ["std"] }
+# JPEG decoding of the previews the animation export reads back (swr-image, task 222): no `x86` or `neon` feature, so only safe scalar code is built.
+zune-jpeg = { version = "=0.5.15", default-features = false, features = ["std"] }
 # Metadata database (swr-storage, task 154, ADR-024): bundled SQLite 3.54.1, one version on every platform.
 rusqlite = { version = "=0.41.1", features = ["bundled"] }
 rust-embed = { version = "=8.13.0", features = ["debug-embed", "mime-guess"] }

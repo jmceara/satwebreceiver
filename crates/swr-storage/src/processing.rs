@@ -43,7 +43,7 @@ static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 pub struct NewProcessing<'a> {
     /// The identifier of the derived version.
     pub derived_id: &'a str,
-    /// `chain`, `composition` or `composite`.
+    /// `chain`, `composition`, `composite` or `animation`.
     pub kind: &'a str,
     /// The chain as JSON text (`[]` for a version made by a recipe).
     pub chain: &'a str,

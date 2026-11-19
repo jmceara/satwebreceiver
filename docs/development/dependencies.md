@@ -52,6 +52,8 @@ Rows marked "later phase" are pinned now and added by the task named.
 | `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | Raw DEFLATE of the EMWIN ZIP members in `swr-plugin-goes-hrit` (task 084); the ZIP structure, limits and CRC-32 are the project's own code. Also the zlib stream of the PNG images of task 085 (`deflate::core`), whose PNG writer is the project's own code; and the zlib stream of the gallery thumbnails in `swr-image` (task 089), whose PNG decoder and encoder are the project's own code (no image library was added) | `with-alloc` (the default set, listed explicitly). Adds `adler2` 2.0.1 (0BSD OR MIT OR Apache-2.0) |
 | `jpeg-encoder` | 0.7.1 | (MIT OR Apache-2.0) AND IJG | JPEG of the image renditions in `swr-image` (task 219): previews and zoom tiles, one-component baseline | `std` only (default features off; the `simd` feature, the only one with `unsafe` code, is not used). No dependency |
 | `image-webp` | 0.2.4 | MIT OR Apache-2.0 | Lossless WebP of the storage compaction in `swr-image` (task 223): encoding of an image original again and the decoding that verifies it, and the reading of a compacted original by the renditions | None (the crate has no features besides a benchmark one). Adds `byteorder-lite` 0.1.0 (Unlicense OR MIT) and `quick-error` 2.0.1 (MIT/Apache-2.0) |
+| `gif` | 0.14.2 | MIT OR Apache-2.0 | Animated GIF of the animation export in `swr-image-proc` (task 222): the encoder only (the global palette, the frames, the loop extension); the decoder is used by the tests | `std` only (default features off: `color_quant`, the NeuQuant quantizer, is not used: the palettes are the project's own, `animation/palette.rs`). Adds `weezl` 0.1.12 (MIT OR Apache-2.0), the LZW coder |
+| `zune-jpeg` | 0.5.15 | MIT OR Apache-2.0 OR Zlib | JPEG decoding of the previews that the animation export reads back, in `swr-image` (task 222): the decoder paired with the `jpeg-encoder` that writes them | `std` only (default features off: the `x86` and `neon` features, the only ones with platform intrinsics, are not used, so only scalar code is built). Adds `zune-core` 0.5.3 (same license) |
 
 ### Evaluation
 
@@ -141,6 +143,27 @@ bounded. 6. `#![forbid(unsafe_code)]` in the crate and in `byteorder-lite`, pure
 targets build the same code (only Windows x86_64 was run in this task). Not adopted: the `webp` crate (a binding to the C
 `libwebp`: a C toolchain and a native library on three targets, and it would encode lossy too) and the whole `image` crate
 (many codecs and a large graph for one format). `Cargo.lock` gains three packages.
+
+Task 222 notes (animated GIF and JPEG decoding for the animation export, evaluation of `standards.md#dependencies`, read on
+crates.io and in the crate sources 2026-11-19): `gif` 0.14.2 and `zune-jpeg` 0.5.15. **`gif`:** 1. License `MIT OR
+Apache-2.0`, in the accepted list; its only dependency, `weezl`, has the same. 2. Maintenance: the crate of the `image-rs`
+organization (the `image` crate's GIF codec), release 0.14.2 the latest of the 0.14 line, about 100 million downloads.
+3. No advisory known to this evaluation; `cargo deny` is not installed on the development host, so the license and
+advisory check runs in CI first. 4. Memory: it writes each frame through an LZW coder with a bounded buffer; the animation
+holds one frame and one held-back frame in memory, not the file. 5. Platform: `#![forbid(unsafe_code)]`-style pure Rust
+with no platform code; the three targets build the same code (only Windows x86_64 was run in this task). Not adopted: a
+GIF writer of the project's own (the LZW coder is small but its edge cases are not worth owning) and `color_quant`
+(NeuQuant takes seconds on a 768-pixel frame and its palette depends on the order of the pixels, so it flickers between
+frames; the palette of a colour animation is a median cut over a histogram, deterministic and global). **`zune-jpeg`:**
+1. License `MIT OR Apache-2.0 OR Zlib`, all in the accepted list. 2. The previews are JPEG files that `jpeg-encoder` writes
+(task 219) and no decoder was in the project; the export needs a frame from a preview of 2 048 pixels (milliseconds) instead
+of decoding a full original (a 5424 x 5424 image takes 0.35 s and 118 MiB, too much for a Raspberry Pi 3). 3. Maintenance:
+active, many releases, about 40 million downloads; 0.5.15 is the latest stable of the 0.5 line (release candidates exist and
+are not used). 4. Its SIMD paths are `unsafe` because of intrinsics; they are behind the `x86` and `neon` features, which
+are off, so the workspace builds only the scalar code. 5. Output colour space is chosen explicitly (luma for a
+single-component JPEG, RGB otherwise). Not adopted: `jpeg-decoder` (the older crate that `zune-jpeg` replaces; its default
+features bring `rayon`) and the whole `image` crate (many codecs and a large graph for one decoder). `Cargo.lock` gains four
+packages (`gif`, `weezl`, `zune-jpeg`, `zune-core`).
 
 Task 096 notes (image enhancement): no new crate. The new `swr-image-proc` crate depends on `swr-core` and `serde_json` (already in the graph: a chain is JSON); `swr-image` and `swr-api` gain a dependency on it (the table of `modules.md` and `crates/app/tests/dependency_direction.rs` were updated). The PNG writer of the derived versions is the project's own code over `miniz_oxide`, like the thumbnails'. `Cargo.lock` gains one package (the workspace member).
 

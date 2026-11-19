@@ -926,6 +926,75 @@ start and at the end; the end limited by `now`; an empty range; no repeat time; 
 of one product: the half-open range, the order, the one row beyond the limit, products with no channel and region, other channels, regions,
 satellites and media left out).
 
+## Animation export (task 222)
+
+`animation/` (`mod.rs`, `job.rs`, `frames.rs`, `mp4.rs`) exports the animation of a series as an **animated GIF** (always
+available) or an **MP4** (when a working external `ffmpeg` is configured) by a **background job**, and stores the result as a
+derived product. The pure parts (palette, GIF writer, limits) are in [swr-image-proc.md](swr-image-proc.md#animation-export-the-pure-part-task-222).
+
+- **Jobs.** `ImageIndex::animation_submit(Request)` queues a job (`Request`: the series as asked, the frame identifiers
+  oldest first, and the `Output`); the output is validated against its limits and the preview size, an MP4 against the
+  program (`SubmitError::Unsupported` with the reason), and the queue against its bound: **one job runs, four wait**, the
+  next is `SubmitError::Busy`. One thread, `swr-image-animation`, at low priority, runs them one at a time. A job is
+  `queued`, `running` (with `frames_done` of `frames_total`), `done` (with the product), `failed` (with a stable code and a
+  reason) or `cancelled`; `animation_cancel` removes a waiting job at once and tells a running one to stop (it ends at its next
+  frame, or at once for MP4 because the encoder is killed). Jobs live in memory (the last 32 finished ones are kept) and
+  their identifiers are decimal numbers valid until the station restarts; the products they made remain. Every change and every
+  frame is published on `animation_events()` (lossy, bounded per subscriber; the API relays it as the `animation.export`
+  channel).
+- **Frames.** Only the **previews** of the products are read (task 219; the originals never), decoded one at a time:
+  `zune-jpeg` for the JPEG preview (the decoder paired with `jpeg-encoder`, recorded in
+  [../development/dependencies.md](../development/dependencies.md)), the project's own reader for a PNG preview (a colour image
+  with alpha), then reduced to the size of the animation with `rendition::downscale::resize` (called, not copied). A preview
+  that is not made yet is waited for up to 60 s. The size and the kind (grayscale or colour) of the animation are those of the first
+  readable frame; a frame that cannot be read, has another size or another kind of picture is **left out and counted**
+  (`frames_skipped`, with its identifier and the reason in the record), **never replaced** by another frame; with no readable frame
+  the job fails with `image.export_no_frames`. The memory is one decoded frame, the frame held back to give the last frame its
+  hold, and the palette histogram (128 KiB).
+- **GIF.** A grayscale animation uses the 256 gray levels (the pixels are exactly those of the previews); a colour one a global
+  palette from a histogram of up to eight evenly spaced frames, no dithering, no local palettes, so the same colour is the same
+  index in every frame. The last frame lasts `dwellLastMs` longer.
+- **MP4.** `mp4.rs` runs the configured program as a **separate process** with an **argument vector** (no shell, nothing a user
+  typed: the numbers are validated integers and the output is a path this code made): `-hide_banner -loglevel error -f rawvideo
+  -pix_fmt gray|rgb24 -s <W>x<H> -r <fps> -i - -vf pad=ceil(iw/2)*2:ceil(ih/2)*2 -c:v libx264 -pix_fmt yuv420p -crf 23 -movflags
+  +faststart -f mp4 -y <partial file>` (`-f mp4` is added to the vector of the task text because the temporary file has no
+  extension). The frames go to its standard input; the last frame is repeated for the hold. Its standard error is read to the end
+  and the first 64 KiB are kept; on a failure the last lines are the job's reason and are never more than 300 characters. A
+  watchdog thread **kills** the program when the job is cancelled (even while a write is blocked) or after **10 minutes**.
+  `check_path` accepts only an absolute path to an existing file; `probe` runs `<program> -version` with a 5 s limit and keeps its
+  first line (the encoder name recorded with the product). On Windows no console window is created.
+- **Limits.** A file larger than `images.animationMaxExportMib` (default 200 MiB) aborts the job (a GIF between two frames, an
+  MP4 when the program ends) and the temporary file is removed on every way out (a guard removes it).
+- **Storage.** The file is written to a hidden partial file in the derived area and moved into place by
+  `swr_storage::derived::store_file_blocking` (new in this task: the checksum is read in blocks and the file is renamed, so the
+  memory does not grow with the file; the same name and content are the same version, other content under a taken name is
+  numbered). The product is `animation` (`.gif` or `.mp4`) in `derived/<satellite>/<date>/animation/`, named
+  `<first frame>_anim-<digest of its parameters>.<ext>`, so **the same request makes the same file**. Its `parent_id` is its first
+  frame; it is indexed as an image product of type `animation` with the format, the size and the satellite, channel, region and time of
+  the first frame, so the gallery lists it and the export mechanism of task 095 downloads it
+  (`GET /api/v1/products/{id}/download`, `image/gif` or `video/mp4`; also as a derived version of its first frame). The
+  processing record (`kind` `animation`, [swr-storage.md](swr-storage.md)) holds the parameters (series, format, fps, size,
+  dwell, the encoder name and version, the palette, the identifiers of **every** frame made, the frames left out) and the parents:
+  the record keeps **16 parents at most** (the first, the last and evenly spaced ones between, roles `first`, `frame`, `last`),
+  so the complete list is in the parameters. The metadata fields `animation.*` repeat them, and a `derived_created` entry is
+  appended to the history of the first frame and of the animation. The originals are never touched.
+- **Thumbnail.** The gallery card of an animation has no thumbnail picture: the thumbnail reader reads PNG, and a GIF or an MP4 is
+  `Unsupported` there (stated, not faked). It is downloaded, not opened in the Image Viewer.
+
+Errors added to `ERROR_CODES`: `image.invalid_export`, `image.export_busy`, `image.export_not_found`, `image.export_unsupported`,
+`image.export_no_frames`, `image.export_too_large`, `image.export_failed`, `image.export_unavailable`.
+
+Tests (`tests/animation.rs`, `animation::mp4`, `animation::frames`): the GIF of grayscale frames decoded back with the `gif` decoder
+(count, delays, hold, the pixels of the previews); a colour GIF (one palette, at most 256 colours, no local palette, mean error
+within 12 levels of the preview); the same request gives the same product; frames gone or not images left out and counted; no
+readable frame fails; an output over the limit aborts and leaves no partial file (GIF and MP4); the request limits; MP4
+unsupported without a program or with one that fails `-version`; the exact argument vector and the octets of standard input
+(`W x H x frames x bytes per pixel`, with the hold) with a **stand-in program the tests build with `rustc`** (it records its
+arguments and input and writes a fixed output; modes `ok`, `fail`, `hang`, `big`, `noversion`, `silent`); a failing program's
+message and the bounded capture; the kill at the time limit and on cancel; one job running, four waiting and the sixth refused;
+cancellation of a waiting and of a running job; the progress events. **No test needs a real `ffmpeg`;** a run with one is a manual
+step ([../operations/animation-export.md](../operations/animation-export.md)).
+
 ## Errors
 
 `image.*` ([ERROR_CODES](../../crates/swr-image/src/lib.rs)): `image.invalid_query` (with the field codes

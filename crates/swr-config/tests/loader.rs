@@ -905,3 +905,24 @@ fn the_quality_history_options_come_from_the_file_or_their_defaults() {
         assert!(from_file(bad).is_err(), "{bad}");
     }
 }
+
+/// Task 222: the export options come from the file or their defaults.
+#[test]
+fn the_animation_export_options_come_from_the_file_or_their_defaults() {
+    let defaults = from_file(r#"{ "images": {} }"#).unwrap();
+    assert_eq!(defaults.settings.images.animation_ffmpeg_path, "");
+    assert_eq!(defaults.settings.images.animation_max_export_mib, 200);
+    for key in ["images.animationFfmpegPath", "images.animationMaxExportMib"] {
+        assert!(defaults.origins.contains(&(key, Origin::Default)), "{key}");
+    }
+    let loaded = from_file(
+        r#"{ "images": { "animationFfmpegPath": "/usr/bin/ffmpeg", "animationMaxExportMib": 64 } }"#,
+    )
+    .unwrap();
+    assert_eq!(loaded.settings.images.animation_ffmpeg_path, "/usr/bin/ffmpeg");
+    assert_eq!(loaded.settings.images.animation_max_export_mib, 64);
+    for key in ["images.animationFfmpegPath", "images.animationMaxExportMib"] {
+        assert!(loaded.origins.contains(&(key, Origin::File)), "{key}");
+    }
+    assert!(from_file(r#"{ "images": { "animationMaxExportMib": 0 } }"#).is_err());
+}

@@ -1583,6 +1583,7 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
         json!({
             "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85,
             "tilesKeepDays": 7, "animationMaxFrames": 96,
+            "animationFfmpegPath": "", "animationMaxExportMib": 200,
             "colourFalseColour": false, "colourInfrared": false, "colourRegionFd": true,
             "colourRegionM1": true, "colourRegionM2": true, "colourWaitMinutes": 5,
             "discardIncomplete": false, "minimumCompletePercent": 100,
@@ -1608,6 +1609,7 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
         ("jpegQuality", vec![50, 85, 95]),
         ("tilesKeepDays", vec![1, 7, 365]),
         ("animationMaxFrames", vec![10, 96, 300]),
+        ("animationMaxExportMib", vec![1, 200, 2048]),
     ] {
         for value in good {
             assert!(
@@ -1622,6 +1624,8 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
         ("jpegQuality", vec![json!(49), json!(96), json!(100), json!(true)]),
         ("tilesKeepDays", vec![json!(0), json!(366), json!(-7), json!(null)]),
         ("animationMaxFrames", vec![json!(9), json!(301), json!(0), json!(96.5), json!("96")]),
+        ("animationMaxExportMib", vec![json!(0), json!(2049), json!(-1), json!("200"), json!(null)]),
+        ("animationFfmpegPath", vec![json!(5), json!(true), json!("a\u{0}b"), json!("x".repeat(4097))]),
     ] {
         for value in bad {
             let report = report_of(&json!({ "images": { key: value } }));
@@ -1825,4 +1829,24 @@ fn the_enhancement_rules_follow_the_easy_mode_and_are_validated() {
         code_at(&report, "images.enhancementRules.bad.recipe.type"),
         issue_code::NOT_ALLOWED_VALUE
     );
+}
+
+/// Task 222: the program of the MP4 export is empty (none) or an absolute path without `..`.
+#[test]
+fn the_ffmpeg_path_of_the_animation_export_is_empty_or_absolute() {
+    let none = validator().validate(&json!({ "images": { "animationFfmpegPath": "" } })).unwrap();
+    assert_eq!(none.settings.images.animation_ffmpeg_path, "");
+    let (absolute, relative) = if cfg!(windows) {
+        (r"C:\Tools\ffmpeg\bin\ffmpeg.exe", r"ffmpeg\ffmpeg.exe")
+    } else {
+        ("/usr/bin/ffmpeg", "bin/ffmpeg")
+    };
+    let valid = validator()
+        .validate(&json!({ "images": { "animationFfmpegPath": absolute } }))
+        .unwrap();
+    assert_eq!(valid.settings.images.animation_ffmpeg_path, absolute);
+    for bad in [relative, "ffmpeg", "/usr/../bin/ffmpeg"] {
+        let report = report_of(&json!({ "images": { "animationFfmpegPath": bad } }));
+        assert!(report.at("images.animationFfmpegPath").is_some(), "{bad}");
+    }
 }

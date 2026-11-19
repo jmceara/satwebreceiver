@@ -34,6 +34,18 @@ The React components, tests and the theme function are original to this project,
 | SoapySDR (`pothosware/SoapySDR`), optional | Repository license (verified in task 001, not re-read) | BSL-1.0 | Dynamic | None for binaries; device modules have their own licenses, checked when one is supported |
 | SQLite (bundled by `rusqlite`) | Recorded in task 003, not re-read | Public domain | Static | None |
 
+## Optional external program: ffmpeg (task 222)
+
+The MP4 export of the animation module (task 222) runs an `ffmpeg` executable that the **operator installs and names** in
+the configuration (`images.animationFfmpegPath`). It is not part of this project, is **not distributed** with it and is
+not linked: it is started as a **separate process** with a fixed argument vector (no shell), the frames written to its
+standard input and the video read back from a file, so no code of it is incorporated and no license obligation of
+`ffmpeg` passes to this software. The license of the program is the one of the build the operator chose (LGPL-2.1-or-later
+or GPL-2.0-or-later, and GPL-3.0 where the build includes `libx264`); that is the operator's relationship with the
+distributor of that build, and a station that never names a program has none. The way to install it per platform is in
+[../operations/animation-export.md](../operations/animation-export.md). Without a working program MP4 is `Unsupported`
+with the reason, never simulated.
+
 ## False colour tables (task 105)
 
 Binary data of `crates/swr-image-proc/data/` made by `tools/generate_false_colour.py` (alpha dropped, nothing else changed;

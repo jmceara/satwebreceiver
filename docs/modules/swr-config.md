@@ -435,6 +435,15 @@ series resource reads it at each request. The task named it `Images.animation.ma
 section because the configuration has no nested option. Additive; the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`,
 the schema sample of the API.
 
+`images.animationFfmpegPath` (`String`, default empty, `FieldKind::Text` up to `MAX_FFMPEG_PATH_BYTES` = 4 096 bytes, task 222): the **absolute path** of
+the external `ffmpeg` program that makes the MP4 export; empty means none and MP4 is `Unsupported`. The field rule is the text rule (no control
+characters); the cross-field rule `check_ffmpeg_path` refuses a path that is not absolute or has a `..` part (`config.path_forbidden`, reasons
+`not_absolute` and `traversal`), so what runs never depends on the search path or on the directory the station started from. Whether the file exists and
+works is **not** validated here: the export probes it (`-version`, 5 seconds) and reports the reason, so the validation stays free of the file system.
+`images.animationMaxExportMib` (`u32`, default `DEFAULT_ANIMATION_MAX_EXPORT_MIB` = 200, 1 to 2 048, `MiB`): the largest exported animation file; a larger
+export is aborted. Both are read at each request (`restart_required: false`), from the file only, additive, the schema version stays 1. Tests:
+`tests/loader.rs`, `tests/validation.rs`, the schema sample of the API.
+
 **Easy mode of the colour images (task 252).** `images.colourFalseColour` and `images.colourInfrared` (`bool`, default `false`: the false colour
 of channels 02 and 13, and the enhanced infrared images, are made by themselves when a scan completes), `images.colourRegionFd`,
 `images.colourRegionM1` and `images.colourRegionM2` (`bool`, default `true`: the regions `FD`, `M1` and `M2`) and

@@ -10,6 +10,7 @@
 //! binary, and the WebSocket endpoint with its channels (`system.status` first).
 
 mod access;
+mod animations;
 mod assets;
 mod catalog;
 mod compose;
@@ -45,6 +46,7 @@ mod system;
 mod ws;
 
 pub use access::{AccessPolicy, ListenPlan, UNAUTHENTICATED_REMOTE_REASON, client_allowed, plan};
+pub use animations::{ANIMATION_CAPABILITIES_PATH, ANIMATION_EXPORT_PATH, ANIMATION_EXPORTS_PATH};
 pub use assets::{Asset, AssetSource, EmbeddedAssets};
 pub use catalog::CATALOG_PATH;
 pub use config::{
@@ -98,7 +100,7 @@ pub use system::{
     ApiContext, Clock, SystemClock, SystemInfo, SystemStatus, SystemStatusData, format_time,
 };
 pub use ws::{
-    BINARY_FORMAT_VERSION, BINARY_FORMAT_VERSION_1, BINARY_FORMAT_VERSION_2, BINARY_HEADER_LEN,
+    ANIMATION_EXPORT_CHANNEL, BINARY_FORMAT_VERSION, BINARY_FORMAT_VERSION_1, BINARY_FORMAT_VERSION_2, BINARY_HEADER_LEN,
     BinaryHeader, CONSTELLATION_CHANNEL, CONSTELLATION_FULL_SCALE, CONSTELLATION_INTERVAL,
     CONSTELLATION_MAX_MESSAGE_BYTES, CONSTELLATION_MAX_POINTS, ChannelRegistry, ChannelSpec,
     ClientMessage, ConstellationFrame, ConstellationSource, DEFAULT_WIDTH, DecodedSpectrum,

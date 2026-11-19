@@ -26,8 +26,27 @@ pub(crate) fn check(
     check_products_dir(&settings.storage.products_dir, context, report);
     check_database(&settings.database, report);
     check_tile_size(settings.images.tile_size, report);
+    check_ffmpeg_path(&settings.images.animation_ffmpeg_path, report);
     super::retention::check_contradictions(&settings.storage.retention_policies, report);
     check_remote_access(settings, report);
+}
+
+/// The program of the MP4 export (task 222) is named by an absolute path, so what runs never
+/// depends on the search path or on the directory the station was started from. Empty means none;
+/// whether the file exists and works is told by the probe of the export, not by the validation.
+fn check_ffmpeg_path(path: &str, report: &mut ValidationReport) {
+    let text = path.trim();
+    if text.is_empty() {
+        return;
+    }
+    let absolute = std::path::Path::new(text).is_absolute();
+    let traversal = text.split(['/', '\\']).any(|part| part == "..");
+    if !absolute || traversal {
+        report.push(
+            ValidationIssue::error("images.animationFfmpegPath", code::PATH_FORBIDDEN)
+                .with("reason", if traversal { "traversal" } else { "not_absolute" }),
+        );
+    }
 }
 
 /// The tile size is one of the accepted sizes (the field rule only bounds it).

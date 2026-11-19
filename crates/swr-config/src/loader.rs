@@ -502,6 +502,20 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     let frames = image_number("animationMaxFrames");
     settings.images.animation_max_frames = frames.unwrap_or(defaults.images.animation_max_frames);
     origins.push(("images.animationMaxFrames", origin(frames.is_some())));
+    // The animation export (task 222): an older file has neither key and loads with the defaults
+    // (no ffmpeg program, 200 MiB).
+    let ffmpeg = images
+        .and_then(|s| s.get("animationFfmpegPath"))
+        .and_then(Value::as_str);
+    settings.images.animation_ffmpeg_path = ffmpeg.map_or_else(
+        || defaults.images.animation_ffmpeg_path.clone(),
+        str::to_owned,
+    );
+    origins.push(("images.animationFfmpegPath", origin(ffmpeg.is_some())));
+    let export = image_number("animationMaxExportMib");
+    settings.images.animation_max_export_mib =
+        export.unwrap_or(defaults.images.animation_max_export_mib);
+    origins.push(("images.animationMaxExportMib", origin(export.is_some())));
     // The easy mode of the colour images (task 252): an older file has none of these keys and
     // loads with the defaults (everything off).
     let image_flag = |name: &str| images.and_then(|s| s.get(name)).and_then(Value::as_bool);

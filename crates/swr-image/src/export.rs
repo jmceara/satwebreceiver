@@ -108,6 +108,7 @@ pub fn content_type_of(format: &str) -> &'static str {
         "webp" => "image/webp",
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
+        "mp4" => "video/mp4",
         "txt" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
