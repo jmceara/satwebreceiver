@@ -13,6 +13,7 @@ import {
   type AnimationExportSeries,
   type SeriesFrame,
 } from '../../api/types';
+import { COMPOSITION_CAPABILITIES } from '../../test/animationFixtures';
 import { accessibilityViolations } from '../../test/axe';
 import { fakeSocketClient, TestProviders } from '../../test/providers';
 import styles from '../../styles/components/animation.css?raw';
@@ -59,12 +60,14 @@ const GIF_ONLY: AnimationCapabilities = {
   gif: true,
   mp4: { state: 'unsupported', reason: 'No encoder program is set.', encoder: null },
   limits: LIMITS,
+  composition: COMPOSITION_CAPABILITIES,
 };
 
 const WITH_MP4: AnimationCapabilities = {
   gif: true,
   mp4: { state: 'available', reason: null, encoder: 'ffmpeg 7.1' },
   limits: LIMITS,
+  composition: COMPOSITION_CAPABILITIES,
 };
 
 function job(changes: Partial<AnimationExportJob> = {}): AnimationExportJob {

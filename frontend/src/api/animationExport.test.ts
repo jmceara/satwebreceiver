@@ -5,7 +5,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from './client';
 import { ApiClientError } from './errors';
 import { isAnimationCapabilities, isAnimationExportCancelled, isAnimationExportJob } from './guards';
-import type { AnimationCapabilities, AnimationExportJob, AnimationExportRequest } from './types';
+import type {
+  AnimationCapabilities,
+  AnimationCompositionRequest,
+  AnimationExportJob,
+  AnimationExportRequest,
+} from './types';
 
 // Synthetic bodies of the shape of the animation export endpoints (the backend contract tests are
 // crates/swr-api/tests/animations.rs).
@@ -21,6 +26,23 @@ const CAPABILITIES: AnimationCapabilities = {
     defaultDwellLastMs: 1000,
     maxFrames: 300,
     maxExportBytes: 209_715_200,
+  },
+  composition: {
+    layouts: [
+      { id: 'side', panels: 2 },
+      { id: 'grid2x2', panels: 4 },
+      { id: 'grid3x3', panels: 9 },
+    ],
+    transitionStyles: ['crossfade', 'wipe'],
+    sheetFormats: ['png', 'jpeg'],
+    maxPanels: 9,
+    holdMs: { min: 0, max: 5000 },
+    transitionMs: { min: 100, max: 5000 },
+    defaultHoldMs: 800,
+    defaultTransitionMs: 1000,
+    maxSide: { min: 128, max: 1024 },
+    maxOutputFrames: 900,
+    toleranceSeconds: 60,
   },
 };
 
@@ -59,11 +81,31 @@ describe('the guards of the animation export', () => {
     expect(isAnimationCapabilities({ gif: true, mp4: CAPABILITIES.mp4 })).toBe(false);
   });
 
+  it('refuse capabilities whose composition part is missing or not the documented shape', () => {
+    const { composition, ...withoutComposition } = CAPABILITIES;
+    expect(isAnimationCapabilities(withoutComposition)).toBe(false);
+    const broken = (changes: Record<string, unknown>) => isAnimationCapabilities({ ...CAPABILITIES, composition: { ...composition, ...changes } });
+    expect(broken({})).toBe(true);
+    expect(broken({ layouts: [{ id: 'side' }] })).toBe(false);
+    expect(broken({ layouts: 'side' })).toBe(false);
+    expect(broken({ transitionStyles: [1] })).toBe(false);
+    expect(broken({ sheetFormats: undefined })).toBe(false);
+    expect(broken({ holdMs: { min: 9, max: 1 } })).toBe(false);
+    expect(broken({ transitionMs: { min: 100 } })).toBe(false);
+    expect(broken({ maxSide: undefined })).toBe(false);
+    expect(broken({ toleranceSeconds: -1 })).toBe(false);
+    expect(broken({ maxOutputFrames: 'many' })).toBe(false);
+    expect(broken({ defaultHoldMs: 0.5 })).toBe(false);
+  });
+
   it('accept a job in every state, with or without its file and error', () => {
     for (const state of ['queued', 'running', 'done', 'failed', 'cancelled'] as const) {
       expect(isAnimationExportJob({ ...JOB, state })).toBe(true);
     }
     expect(isAnimationExportJob({ ...JOB, format: 'mp4', state: 'done', productId: 'a'.repeat(32) })).toBe(true);
+    // The job of a contact sheet has the format of the picture.
+    expect(isAnimationExportJob({ ...JOB, format: 'png', state: 'done', productId: 'a'.repeat(32) })).toBe(true);
+    expect(isAnimationExportJob({ ...JOB, format: 'jpeg' })).toBe(true);
     expect(isAnimationExportJob({ ...JOB, state: 'failed', error: { code: 'image.export_failed', message: 'x' } })).toBe(true);
   });
 
@@ -177,3 +219,55 @@ describe('the requests of the animation export', () => {
     });
   });
 });
+
+describe('the requests of the compositions', () => {
+  const line = { satellite: 'sat-1', productType: 'image-abi', channel: '13', region: 'Full Disk' };
+  const range = { from: '2026-11-16T00:00:00Z', to: '2026-11-16T13:00:31Z' };
+  const bodies: Record<string, AnimationCompositionRequest> = {
+    panels: { kind: 'panels', range, lines: [line, { ...line, channel: '2', label: 'Visible' }], layout: 'side', fps: 6, maxSide: 768, format: 'gif', dwellLastMs: 1000 },
+    transition: {
+      kind: 'transition',
+      range,
+      lines: [line, { ...line, channel: '2' }],
+      transition: { style: 'wipe', holdMs: 800, transitionMs: 1000 },
+      fps: 8,
+      maxSide: 768,
+      format: 'mp4',
+    },
+    contactSheet: { kind: 'contactSheet', productIds: ['a'.repeat(32), 'b'.repeat(32)], labels: ['IR', null], maxSide: 768, format: 'png' },
+  };
+
+  it.each(Object.keys(bodies))('creates a %s job with POST /api/v1/animations/compositions and the body as given', async (kind) => {
+    const fetchMock = answer(202, { ...JOB, state: 'queued', framesDone: 0, format: kind === 'contactSheet' ? 'png' : 'gif' });
+    const client = createApiClient({ fetch: fetchMock });
+    const body = bodies[kind] as AnimationCompositionRequest;
+    await expect(client.createAnimationComposition(body)).resolves.toMatchObject({ id: 'job-1', state: 'queued' });
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe('/api/v1/animations/compositions');
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(init?.body as string)).toEqual(body);
+    expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/json');
+  });
+
+  it('turns the refusals into errors with their code, status and the member at fault', async () => {
+    const refusal = (status: number, code: string, fields?: unknown[]) =>
+      answer(status, { error: { code, class: 'x', message: 'refused', requestId: 'req-1', ...(fields !== undefined && { fields }) } });
+    const body = bodies['panels'] as AnimationCompositionRequest;
+    const invalid = createApiClient({
+      fetch: refusal(400, 'image.invalid_export', [{ field: 'lines[1].satellite', code: 'image.invalid_export', message: 'The satellite is empty.' }]),
+    });
+    const error: unknown = await invalid.createAnimationComposition(body).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect((error as ApiClientError).fields).toEqual([{ field: 'lines[1].satellite', code: 'image.invalid_export', message: 'The satellite is empty.' }]);
+    for (const [status, code] of [[422, 'image.export_unsupported'], [429, 'image.export_busy'], [501, 'image.index_unavailable']] as const) {
+      const client = createApiClient({ fetch: refusal(status, code) });
+      await expect(client.createAnimationComposition(body)).rejects.toMatchObject({ kind: 'api', status, code });
+    }
+  });
+
+  it('refuses an answer that is not a job as malformed', async () => {
+    const client = createApiClient({ fetch: answer(202, { id: 'job-1' }) });
+    await expect(client.createAnimationComposition(bodies['contactSheet'] as AnimationCompositionRequest)).rejects.toMatchObject({ kind: 'malformed' });
+  });
+});
+

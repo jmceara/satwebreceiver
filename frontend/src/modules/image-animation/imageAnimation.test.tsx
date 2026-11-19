@@ -13,6 +13,7 @@ import type {
   SatelliteList,
   SeriesFrame,
 } from '../../api/types';
+import { COMPOSITION_CAPABILITIES } from '../../test/animationFixtures';
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import styles from '../../styles/components/animation.css?raw';
@@ -127,6 +128,7 @@ const EXPORT_CAPABILITIES: AnimationCapabilities = {
     maxFrames: 300,
     maxExportBytes: 209_715_200,
   },
+  composition: COMPOSITION_CAPABILITIES,
 };
 
 interface Harness {

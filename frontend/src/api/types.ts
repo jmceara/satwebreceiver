@@ -1254,6 +1254,32 @@ export interface AnimationLimits {
   readonly maxExportBytes: number;
 }
 
+/** One layout of a multi-panel animation and how many panels it holds (task 250). */
+export interface CompositionLayoutInfo {
+  readonly id: string;
+  readonly panels: number;
+}
+
+/** What the server accepts for a comparison animation or a contact sheet (task 250). */
+export interface CompositionCapabilities {
+  readonly layouts: readonly CompositionLayoutInfo[];
+  readonly transitionStyles: readonly string[];
+  /** The formats of a contact sheet. */
+  readonly sheetFormats: readonly string[];
+  /** The most pictures of a contact sheet and panels of the biggest layout. */
+  readonly maxPanels: number;
+  readonly holdMs: AnimationLimitRange;
+  readonly transitionMs: AnimationLimitRange;
+  readonly defaultHoldMs: number;
+  readonly defaultTransitionMs: number;
+  /** Capped by the hardware profile of the station: it, not the one of the export limits, is the size of a composition. */
+  readonly maxSide: AnimationLimitRange;
+  /** The most frames a transition animation has. */
+  readonly maxOutputFrames: number;
+  /** How far, in seconds, the frame of one line may be from the scan of the first line to be matched to it. */
+  readonly toleranceSeconds: number;
+}
+
 /** `GET /api/v1/animations/capabilities`: the formats the server can make and its limits. */
 export interface AnimationCapabilities {
   /** GIF is made by the server itself and is always available. */
@@ -1266,9 +1292,12 @@ export interface AnimationCapabilities {
     readonly encoder: string | null;
   };
   readonly limits: AnimationLimits;
+  readonly composition: CompositionCapabilities;
 }
 
 export type AnimationExportFormat = 'gif' | 'mp4';
+/** The format of a job: an animation is a GIF or an MP4, a contact sheet a PNG or a JPEG. */
+export type AnimationJobFormat = AnimationExportFormat | 'png' | 'jpeg';
 
 /** The series an export is made from; a product without a channel or region leaves it out or empty. */
 export interface AnimationExportSeries {
@@ -1294,13 +1323,82 @@ export interface AnimationExportRequest {
   readonly dwellLastMs?: number | undefined;
 }
 
+/** One product line of a composition: the product type, channel and region (and the rule of automatic enhanced products) of a series. */
+export interface CompositionLine {
+  readonly satellite: string;
+  readonly productType: string;
+  /** Omitted for a product that has no channel. */
+  readonly channel?: string | undefined;
+  /** Omitted for a product that has no region. */
+  readonly region?: string | undefined;
+  readonly rule?: string | undefined;
+  /** Text shown on the panel, at most 64 bytes. */
+  readonly label?: string | undefined;
+}
+
+export type CompositionLayout = 'side' | 'grid2x2' | 'grid3x3';
+export type TransitionStyle = 'crossfade' | 'wipe';
+export type SheetFormat = 'png' | 'jpeg';
+
+/** The time range of a composition: RFC 3339 UTC, `to` excluded, at most seven days. */
+export interface CompositionRange {
+  readonly from: string;
+  readonly to: string;
+}
+
+/** Several lines side by side or in a grid, one animation (task 250). */
+export interface PanelsCompositionRequest {
+  readonly kind: 'panels';
+  readonly range: CompositionRange;
+  readonly lines: readonly CompositionLine[];
+  readonly layout: CompositionLayout;
+  readonly fps?: number | undefined;
+  readonly maxSide?: number | undefined;
+  readonly format?: AnimationExportFormat | undefined;
+  readonly dwellLastMs?: number | undefined;
+}
+
+/** Two lines, the first changing into the second once for every scan (task 250). */
+export interface TransitionCompositionRequest {
+  readonly kind: 'transition';
+  readonly range: CompositionRange;
+  readonly lines: readonly [CompositionLine, CompositionLine];
+  readonly transition?:
+    | {
+        readonly style?: TransitionStyle | undefined;
+        readonly holdMs?: number | undefined;
+        readonly transitionMs?: number | undefined;
+      }
+    | undefined;
+  readonly fps?: number | undefined;
+  readonly maxSide?: number | undefined;
+  readonly format?: AnimationExportFormat | undefined;
+}
+
+/** Renditions of one scan on one picture (task 250). */
+export interface ContactSheetCompositionRequest {
+  readonly kind: 'contactSheet';
+  /** Two to nine products of one scan, in the order they are shown. */
+  readonly productIds: readonly string[];
+  /** One for each product, `null` for none. */
+  readonly labels?: readonly (string | null)[] | undefined;
+  readonly maxSide?: number | undefined;
+  readonly format?: SheetFormat | undefined;
+}
+
+/** Body of `POST /api/v1/animations/compositions`, a union tagged by `kind`. */
+export type AnimationCompositionRequest =
+  | PanelsCompositionRequest
+  | TransitionCompositionRequest
+  | ContactSheetCompositionRequest;
+
 export type AnimationExportState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
-/** An animation export job: the answer of the export endpoints and the message of `animation.export`. */
+/** An animation export or composition job: the answer of the job endpoints and the message of `animation.export`. */
 export interface AnimationExportJob {
   readonly id: string;
   readonly state: AnimationExportState;
-  readonly format: AnimationExportFormat;
+  readonly format: AnimationJobFormat;
   readonly framesDone: number;
   readonly framesTotal: number;
   readonly framesSkipped: number;

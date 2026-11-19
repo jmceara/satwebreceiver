@@ -6,6 +6,7 @@ import type {
   AnimationExportJob,
   AnimationLimitRange,
   AnimationLimits,
+  CompositionCapabilities,
   CatalogChannel,
   CatalogKind,
   LocalizedText,
@@ -868,6 +869,26 @@ function isAnimationLimits(value: unknown): value is AnimationLimits {
   );
 }
 
+function isCompositionCapabilities(value: unknown): value is CompositionCapabilities {
+  return (
+    isObject(value) &&
+    Array.isArray(value['layouts']) &&
+    value['layouts'].every((layout) => isObject(layout) && isText(layout['id']) && isCount(layout['panels'])) &&
+    Array.isArray(value['transitionStyles']) &&
+    value['transitionStyles'].every(isText) &&
+    Array.isArray(value['sheetFormats']) &&
+    value['sheetFormats'].every(isText) &&
+    isCount(value['maxPanels']) &&
+    isLimitRange(value['holdMs']) &&
+    isLimitRange(value['transitionMs']) &&
+    isCount(value['defaultHoldMs']) &&
+    isCount(value['defaultTransitionMs']) &&
+    isLimitRange(value['maxSide']) &&
+    isCount(value['maxOutputFrames']) &&
+    isCount(value['toleranceSeconds'])
+  );
+}
+
 /** Whether a parsed body has the shape of `GET /api/v1/animations/capabilities`. */
 export function isAnimationCapabilities(value: unknown): value is AnimationCapabilities {
   if (!isObject(value) || typeof value['gif'] !== 'boolean') return false;
@@ -877,7 +898,8 @@ export function isAnimationCapabilities(value: unknown): value is AnimationCapab
     (mp4['state'] === 'available' || mp4['state'] === 'unsupported') &&
     isTextOrNull(mp4['reason']) &&
     isTextOrNull(mp4['encoder']) &&
-    isAnimationLimits(value['limits'])
+    isAnimationLimits(value['limits']) &&
+    isCompositionCapabilities(value['composition'])
   );
 }
 
@@ -892,7 +914,7 @@ export function isAnimationExportJob(value: unknown): value is AnimationExportJo
       value['state'] === 'done' ||
       value['state'] === 'failed' ||
       value['state'] === 'cancelled') &&
-    (value['format'] === 'gif' || value['format'] === 'mp4') &&
+    (value['format'] === 'gif' || value['format'] === 'mp4' || value['format'] === 'png' || value['format'] === 'jpeg') &&
     isCount(value['framesDone']) &&
     isCount(value['framesTotal']) &&
     isCount(value['framesSkipped']) &&

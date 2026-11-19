@@ -51,6 +51,7 @@ import {
 } from './guards';
 import type {
   AnimationCapabilities,
+  AnimationCompositionRequest,
   AnimationExportCancelled,
   AnimationExportJob,
   AnimationExportRequest,
@@ -249,6 +250,15 @@ export interface ApiClient {
    */
   createAnimationExport: (
     body: AnimationExportRequest,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<AnimationExportJob>;
+  /**
+   * `POST /api/v1/animations/compositions` (202): queues a multi-panel animation, a transition animation or a
+   * contact sheet (task 250); the job is read and stopped like an export. `image.invalid_export` (400, the member
+   * at fault in `fields`), `image.export_unsupported` (422), `image.export_busy` (429).
+   */
+  createAnimationComposition: (
+    body: AnimationCompositionRequest,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<AnimationExportJob>;
   /** `GET /api/v1/animations/exports/{id}`: one export job; `image.export_not_found` (404). */
@@ -549,6 +559,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request('/api/v1/animations/capabilities', isAnimationCapabilities, requestOptions),
     createAnimationExport: (body, requestOptions) =>
       request('/api/v1/animations/exports', isAnimationExportJob, { ...requestOptions, method: 'POST', body }),
+    createAnimationComposition: (body, requestOptions) =>
+      request('/api/v1/animations/compositions', isAnimationExportJob, { ...requestOptions, method: 'POST', body }),
     getAnimationExport: (id, requestOptions) =>
       request(`/api/v1/animations/exports/${encodeURIComponent(id)}`, isAnimationExportJob, requestOptions),
     cancelAnimationExport: (id, requestOptions) =>
