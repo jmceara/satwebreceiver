@@ -2,6 +2,9 @@
 
 import { ApiClientError, CLIENT_ERROR_CODES } from './errors';
 import {
+  isAnimationCapabilities,
+  isAnimationExportCancelled,
+  isAnimationExportJob,
   isApiErrorBody,
   isConfigDocument,
   isConfigSaved,
@@ -47,6 +50,10 @@ import {
   isSystemInfo,
 } from './guards';
 import type {
+  AnimationCapabilities,
+  AnimationExportCancelled,
+  AnimationExportJob,
+  AnimationExportRequest,
   ConfigDocument,
   ConfigSaved,
   ConfigSchema,
@@ -232,6 +239,28 @@ export interface ApiClient {
     query: SeriesQuery,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<ProductSeries>;
+  /** `GET /api/v1/animations/capabilities`: the animation formats the server can make and its limits (task 222). */
+  getAnimationCapabilities: (
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<AnimationCapabilities>;
+  /**
+   * `POST /api/v1/animations/exports` (202): queues the export of a series as an animation.
+   * `image.invalid_export` (400), `image.export_unsupported` (422), `image.export_busy` (429).
+   */
+  createAnimationExport: (
+    body: AnimationExportRequest,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<AnimationExportJob>;
+  /** `GET /api/v1/animations/exports/{id}`: one export job; `image.export_not_found` (404). */
+  getAnimationExport: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<AnimationExportJob>;
+  /** `DELETE /api/v1/animations/exports/{id}`: stops a queued job or asks a running one to stop. */
+  cancelAnimationExport: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<AnimationExportCancelled>;
   /** `GET /api/v1/products/{id}`: one product, or `image.product_not_found` (404). */
   getProduct: (
     id: string,
@@ -516,6 +545,17 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (query.rule !== undefined && query.rule !== null) parameters.set('rule', query.rule);
       return request(`/api/v1/products/series?${parameters.toString()}`, isProductSeries, requestOptions);
     },
+    getAnimationCapabilities: (requestOptions) =>
+      request('/api/v1/animations/capabilities', isAnimationCapabilities, requestOptions),
+    createAnimationExport: (body, requestOptions) =>
+      request('/api/v1/animations/exports', isAnimationExportJob, { ...requestOptions, method: 'POST', body }),
+    getAnimationExport: (id, requestOptions) =>
+      request(`/api/v1/animations/exports/${encodeURIComponent(id)}`, isAnimationExportJob, requestOptions),
+    cancelAnimationExport: (id, requestOptions) =>
+      request(`/api/v1/animations/exports/${encodeURIComponent(id)}`, isAnimationExportCancelled, {
+        ...requestOptions,
+        method: 'DELETE',
+      }),
     getProduct: (id, requestOptions) =>
       request(`/api/v1/products/${encodeURIComponent(id)}`, isProductDetail, requestOptions),
     getProductNeighbors: (id, listing, requestOptions) => {

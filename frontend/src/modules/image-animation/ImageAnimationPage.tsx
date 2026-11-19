@@ -4,8 +4,14 @@ import { Film, RotateCw, Satellite as SatelliteIcon, SquareDashed } from 'lucide
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
-import { api } from '../../api';
-import type { CatalogSatellite, LatestProduct, ProductCatalog, ProductSeries } from '../../api/types';
+import { api, socket } from '../../api';
+import type {
+  AnimationExportSeries,
+  CatalogSatellite,
+  LatestProduct,
+  ProductCatalog,
+  ProductSeries,
+} from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
@@ -21,6 +27,8 @@ import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { localized } from '../product-catalog/catalogSearch';
 import { AnimationPlayer } from './AnimationPlayer';
+import { ExportDialog } from './ExportDialog';
+import { exportSeriesOf } from './exportRequest';
 import { DEFAULT_DWELL_MS, isIncompleteStatus, usePlayback } from './playback';
 import { PlayerControls } from './PlayerControls';
 import { RangePicker, type RangeChoice } from './RangePicker';
@@ -41,7 +49,7 @@ import {
 import { Timeline } from './Timeline';
 import { type AnimationServices, useFramePreloader, useSeries } from './useSeries';
 
-const APPLICATION_SERVICES: AnimationServices = { api };
+const APPLICATION_SERVICES: AnimationServices = { api, socket };
 
 /** Whether the person asked the system for less motion: then the animation waits for the play button. */
 function prefersReducedMotion(): boolean {
@@ -58,6 +66,8 @@ function isFieldTarget(target: EventTarget | null): boolean {
 
 interface PlayerViewProps {
   readonly series: ProductSeries;
+  /** The series as the export names it. */
+  readonly exportSeries: AnimationExportSeries;
   readonly params: AnimationParams;
   readonly services: AnimationServices;
   readonly onFps: (fps: number) => void;
@@ -69,12 +79,22 @@ interface PlayerViewProps {
  * all loaded, or when asked), and answers the keyboard and the touch gestures. It is made again for
  * every new series (a `key`), so nothing of the previous one is kept.
  */
-function PlayerView({ series, params, services, onFps, onMode }: PlayerViewProps) {
+function PlayerView({ series, exportSeries, params, services, onFps, onMode }: PlayerViewProps) {
   const { t, formatNumber } = useI18n();
   const { frames, gaps } = series;
   const preload = useFramePreloader(frames, services);
   const [dwellMs, setDwellMs] = useState(DEFAULT_DWELL_MS);
   const [skipIncomplete, setSkipIncomplete] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  // The frames the export takes are the ones the player shows: without the incomplete ones when they are skipped.
+  const exportFrames = useMemo(
+    () => (skipIncomplete ? frames.filter((candidate) => !isIncompleteStatus(candidate.status)) : frames),
+    [frames, skipIncomplete],
+  );
+  const exportServices = useMemo(
+    () => ({ api: services.api, socket: services.socket, pollMs: services.exportPollMs }),
+    [services.api, services.socket, services.exportPollMs],
+  );
   const { stateOf, bitmapOf, progress } = preload;
   const usable = useCallback(
     (position: number) => {
@@ -100,7 +120,8 @@ function PlayerView({ series, params, services, onFps, onMode }: PlayerViewProps
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isFieldTarget(event.target)) return;
+      // The keys belong to the export dialog while it is open.
+      if (exporting || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isFieldTarget(event.target)) return;
       const onControl = event.target instanceof HTMLElement && ['BUTTON', 'A'].includes(event.target.tagName);
       switch (event.key) {
         case ' ':
@@ -136,7 +157,7 @@ function PlayerView({ series, params, services, onFps, onMode }: PlayerViewProps
     return () => {
       document.removeEventListener('keydown', onKey);
     };
-  }, [toggle, step, seek, onFps, fps, frames.length]);
+  }, [toggle, step, seek, onFps, fps, frames.length, exporting]);
 
   const frame = frames[playback.index];
   if (frame === undefined) return null;
@@ -191,6 +212,20 @@ function PlayerView({ series, params, services, onFps, onMode }: PlayerViewProps
         onMode={onMode}
         onDwell={setDwellMs}
         onSkipIncomplete={setSkipIncomplete}
+        onExport={() => {
+          setExporting(true);
+        }}
+      />
+      <ExportDialog
+        open={exporting}
+        onClose={() => {
+          setExporting(false);
+        }}
+        services={exportServices}
+        series={exportSeries}
+        frames={exportFrames}
+        fps={params.fps}
+        dwellMs={dwellMs}
       />
     </>
   );
@@ -260,6 +295,8 @@ export function ImageAnimationPage({ services = APPLICATION_SERVICES }: { readon
   const rangeChoice: RangeChoice = { range: params.range, from: params.from, to: params.to };
   const resolved = resolveRange(rangeChoice, new Date());
   const series = useSeries(services.api, resolved.ok ? product : null, rangeChoice);
+  const exportSeries =
+    product !== null && resolved.ok ? exportSeriesOf(product, resolved.from, resolved.to) : null;
 
   const update = useCallback(
     (changes: Partial<AnimationParams>) => {
@@ -333,7 +370,7 @@ export function ImageAnimationPage({ services = APPLICATION_SERVICES }: { readon
     body = <ErrorBlock error={series.state.error} onRetry={series.reload} />;
   } else if (series.state.status !== 'ready') {
     body = <LoadingIndicator />;
-  } else if (series.state.series.frames.length === 0) {
+  } else if (series.state.series.frames.length === 0 || exportSeries === null) {
     body = (
       <EmptyState icon={Film} title={t('imageAnimation.emptyTitle')}>
         {t('imageAnimation.emptyText')}
@@ -351,6 +388,7 @@ export function ImageAnimationPage({ services = APPLICATION_SERVICES }: { readon
         <PlayerView
           key={`${loaded.frames[0]?.id ?? ''}-${loaded.frames[loaded.frames.length - 1]?.id ?? ''}-${String(loaded.frames.length)}`}
           series={loaded}
+          exportSeries={exportSeries}
           params={params}
           services={services}
           onFps={(fps) => {

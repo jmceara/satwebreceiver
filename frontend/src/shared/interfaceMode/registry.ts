@@ -99,6 +99,8 @@ export const FIELD_MODES: {
     jpegQuality: 'advanced',
     tilesKeepDays: 'advanced',
     animationMaxFrames: 'advanced',
+    animationFfmpegPath: 'advanced',
+    animationMaxExportMib: 'advanced',
     // The master switch of the automatic enhanced products (task 249) and their rules, edited by their panel.
     enhancedProducts: 'simple',
     enhancementRules: 'advanced',

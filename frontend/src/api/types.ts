@@ -1231,6 +1231,92 @@ export interface SeriesQuery {
   readonly rule?: string | null | undefined;
 }
 
+/** Name of the channel that carries the progress of animation exports (task 222). */
+export const ANIMATION_EXPORT_CHANNEL = 'animation.export';
+
+/** A closed range of whole numbers the server accepts. */
+export interface AnimationLimitRange {
+  readonly min: number;
+  readonly max: number;
+}
+
+/** What the server accepts for an animation export (task 222). */
+export interface AnimationLimits {
+  readonly fps: AnimationLimitRange;
+  readonly maxSide: AnimationLimitRange;
+  readonly dwellLastMs: AnimationLimitRange;
+  readonly defaultFps: number;
+  readonly defaultMaxSide: number;
+  readonly defaultDwellLastMs: number;
+  /** The most frames one export takes. */
+  readonly maxFrames: number;
+  /** The largest file an export may make, in bytes. */
+  readonly maxExportBytes: number;
+}
+
+/** `GET /api/v1/animations/capabilities`: the formats the server can make and its limits. */
+export interface AnimationCapabilities {
+  /** GIF is made by the server itself and is always available. */
+  readonly gif: boolean;
+  readonly mp4: {
+    readonly state: 'available' | 'unsupported';
+    /** Why MP4 is not available; `null` when it is. */
+    readonly reason: string | null;
+    /** The encoder the server uses; `null` when there is none. */
+    readonly encoder: string | null;
+  };
+  readonly limits: AnimationLimits;
+}
+
+export type AnimationExportFormat = 'gif' | 'mp4';
+
+/** The series an export is made from; a product without a channel or region leaves it out or empty. */
+export interface AnimationExportSeries {
+  readonly satellite: string;
+  readonly productType: string;
+  readonly channel?: string | undefined;
+  readonly region?: string | undefined;
+  readonly rule?: string | undefined;
+  /** RFC 3339 UTC, included. */
+  readonly from: string;
+  /** RFC 3339 UTC, excluded. */
+  readonly to: string;
+}
+
+/** Body of `POST /api/v1/animations/exports`. */
+export interface AnimationExportRequest {
+  readonly series: AnimationExportSeries;
+  /** The frames to export, oldest first; absent: every frame of the series. */
+  readonly frameIds?: readonly string[] | undefined;
+  readonly fps?: number | undefined;
+  readonly maxSide?: number | undefined;
+  readonly format?: AnimationExportFormat | undefined;
+  readonly dwellLastMs?: number | undefined;
+}
+
+export type AnimationExportState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+
+/** An animation export job: the answer of the export endpoints and the message of `animation.export`. */
+export interface AnimationExportJob {
+  readonly id: string;
+  readonly state: AnimationExportState;
+  readonly format: AnimationExportFormat;
+  readonly framesDone: number;
+  readonly framesTotal: number;
+  readonly framesSkipped: number;
+  /** The product the finished animation was stored as; `null` until `done`. */
+  readonly productId: string | null;
+  readonly error: { readonly code: string; readonly message: string } | null;
+  /** RFC 3339, UTC. */
+  readonly queuedAt: string;
+}
+
+/** What `DELETE /api/v1/animations/exports/{id}` did: stopped it, asked a running one to stop, or found it finished. */
+export interface AnimationExportCancelled {
+  readonly outcome: 'cancelled' | 'requested' | 'finished';
+  readonly job: AnimationExportJob;
+}
+
 /** A notice of the `products.indexed` channel. */
 export interface ProductsChanged {
   readonly event: 'indexed' | 'updated' | 'removed' | 'reindexed';

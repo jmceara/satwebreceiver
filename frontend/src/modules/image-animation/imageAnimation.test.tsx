@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vite
 
 import { ApiClientError } from '../../api/errors';
 import type {
+  AnimationCapabilities,
   LatestProduct,
   ProductCatalog,
   ProductSeries,
@@ -113,8 +114,24 @@ const CATALOG: ProductCatalog = {
   ],
 };
 
+const EXPORT_CAPABILITIES: AnimationCapabilities = {
+  gif: true,
+  mp4: { state: 'unsupported', reason: 'No encoder program is set.', encoder: null },
+  limits: {
+    fps: { min: 1, max: 30 },
+    maxSide: { min: 128, max: 1920 },
+    dwellLastMs: { min: 0, max: 10_000 },
+    defaultFps: 6,
+    defaultMaxSide: 720,
+    defaultDwellLastMs: 1000,
+    maxFrames: 300,
+    maxExportBytes: 209_715_200,
+  },
+};
+
 interface Harness {
   readonly services: AnimationServices;
+  readonly createAnimationExport: ReturnType<typeof vi.fn>;
   readonly getProductSeries: ReturnType<typeof vi.fn>;
   readonly getLatestProducts: ReturnType<typeof vi.fn>;
   readonly fetcher: Mock<(url: string) => Promise<Response>>;
@@ -124,6 +141,19 @@ interface Harness {
 function harness(series: ProductSeries | Error = fiveFrames(), items: readonly LatestProduct[] = ITEMS): Harness {
   const getProductSeries = vi.fn(() => (series instanceof Error ? Promise.reject(series) : Promise.resolve(series)));
   const getLatestProducts = vi.fn((satellite: string) => Promise.resolve({ satellite, items }));
+  const createAnimationExport = vi.fn(() =>
+    Promise.resolve({
+      id: 'job-1',
+      state: 'queued' as const,
+      format: 'gif' as const,
+      framesDone: 0,
+      framesTotal: 5,
+      framesSkipped: 0,
+      productId: null,
+      error: null,
+      queuedAt: '2026-11-16T13:00:31Z',
+    }),
+  );
   let closed = 0;
   const fetcher = vi.fn((url: string) =>
     Promise.resolve({ url, status: 200, ok: true, blob: () => Promise.resolve(new Blob(['x'])) } as unknown as Response),
@@ -144,11 +174,16 @@ function harness(series: ProductSeries | Error = fiveFrames(), items: readonly L
         getLatestProducts,
         getProductSeries,
         getCatalog: vi.fn(() => Promise.resolve(CATALOG)),
+        getAnimationCapabilities: vi.fn(() => Promise.resolve(EXPORT_CAPABILITIES)),
+        createAnimationExport,
+        getAnimationExport: vi.fn(() => Promise.reject(new Error('not read in these tests'))),
+        cancelAnimationExport: vi.fn(() => Promise.reject(new Error('not cancelled in these tests'))),
       },
       fetcher,
       decode,
       retryDelayMs: 10_000,
     },
+    createAnimationExport,
     getProductSeries,
     getLatestProducts,
     fetcher,
@@ -595,6 +630,74 @@ describe('the timeline', () => {
     await open(harness({ ...fiveFrames(), truncated: true }));
     expect(screen.getByText('Only the newest frames are shown')).toBeInTheDocument();
     expect(screen.getByText(/The newest 5 are shown/)).toBeInTheDocument();
+  });
+});
+
+describe('the export of the animation', () => {
+  it('opens from the controls with the speed and the pause of the player, and the frames shown', async () => {
+    const h = harness();
+    await open(h, `${ADDRESS}&fps=9`);
+    pause();
+    fireEvent.change(screen.getByLabelText('Pause on the last frame'), { target: { value: '2000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Export animation' }));
+    await settle();
+    const dialog = screen.getByRole('dialog', { name: 'Export animation' });
+    expect(within(dialog).getByText('5 frames will be exported.')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/^Speed/)).toHaveValue(9);
+    expect(within(dialog).getByLabelText(/^Pause on the last frame/)).toHaveValue(2);
+    expect(within(dialog).getByLabelText('Format')).toHaveValue('gif');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start export' }));
+    await settle();
+    expect(h.createAnimationExport).toHaveBeenCalledWith({
+      series: {
+        satellite: 'sat-1',
+        productType: 'image-abi',
+        channel: '13',
+        region: 'Full Disk',
+        from: '2026-11-16T00:00:00Z',
+        to: '2026-11-16T13:00:31Z',
+      },
+      frameIds: [0, 1, 2, 3, 4].map(id),
+      fps: 9,
+      maxSide: 720,
+      format: 'gif',
+      dwellLastMs: 2000,
+    });
+  });
+
+  it('leaves out the incomplete frames when the player skips them', async () => {
+    const h = harness(fiveFrames(['complete', 'incomplete', 'complete', 'complete', 'complete']));
+    await open(h);
+    pause();
+    fireEvent.click(screen.getByRole('switch', { name: 'Skip incomplete frames' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export animation' }));
+    await settle();
+    expect(screen.getByText('4 frames will be exported.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Start export' }));
+    await settle();
+    expect(h.createAnimationExport).toHaveBeenCalledWith(
+      expect.objectContaining({ frameIds: [0, 2, 3, 4].map(id) }),
+    );
+  });
+
+  it('leaves the keys of the player alone while the dialog is open', async () => {
+    const h = harness();
+    await open(h);
+    pause();
+    const before = position();
+    fireEvent.click(screen.getByRole('button', { name: 'Export animation' }));
+    await settle();
+    const dialog = screen.getByRole('dialog');
+    fireEvent.keyDown(dialog, { key: 'ArrowRight' });
+    const [closeButton] = within(dialog).getAllByRole('button', { name: 'Close' });
+    fireEvent.keyDown(closeButton as HTMLElement, { key: 'ArrowRight' });
+    fireEvent.keyDown(document.body, { key: '+' });
+    // Closed, the player answers its keys again.
+    fireEvent.click(closeButton as HTMLElement);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(position()).toBe(before);
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(position()).toBe(before + 1);
   });
 });
 

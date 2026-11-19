@@ -50,6 +50,8 @@ function document(): ConfigDocument {
         jpegQuality: 85,
         tilesKeepDays: 7,
         animationMaxFrames: 240,
+        animationFfmpegPath: '',
+        animationMaxExportMib: 200,
         colourFalseColour: true,
         colourInfrared: false,
         colourRegionFd: true,

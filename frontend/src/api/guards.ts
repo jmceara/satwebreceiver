@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type {
+  AnimationCapabilities,
+  AnimationExportCancelled,
+  AnimationExportJob,
+  AnimationLimitRange,
+  AnimationLimits,
   CatalogChannel,
   CatalogKind,
   LocalizedText,
@@ -842,6 +847,67 @@ export function isProductSeries(value: unknown): value is ProductSeries {
     Array.isArray(value['gaps']) &&
     value['gaps'].every(isSeriesGap) &&
     typeof value['truncated'] === 'boolean'
+  );
+}
+
+function isLimitRange(value: unknown): value is AnimationLimitRange {
+  return isObject(value) && isCount(value['min']) && isCount(value['max']) && value['min'] <= value['max'];
+}
+
+function isAnimationLimits(value: unknown): value is AnimationLimits {
+  return (
+    isObject(value) &&
+    isLimitRange(value['fps']) &&
+    isLimitRange(value['maxSide']) &&
+    isLimitRange(value['dwellLastMs']) &&
+    isCount(value['defaultFps']) &&
+    isCount(value['defaultMaxSide']) &&
+    isCount(value['defaultDwellLastMs']) &&
+    isCount(value['maxFrames']) &&
+    isCount(value['maxExportBytes'])
+  );
+}
+
+/** Whether a parsed body has the shape of `GET /api/v1/animations/capabilities`. */
+export function isAnimationCapabilities(value: unknown): value is AnimationCapabilities {
+  if (!isObject(value) || typeof value['gif'] !== 'boolean') return false;
+  const mp4 = value['mp4'];
+  return (
+    isObject(mp4) &&
+    (mp4['state'] === 'available' || mp4['state'] === 'unsupported') &&
+    isTextOrNull(mp4['reason']) &&
+    isTextOrNull(mp4['encoder']) &&
+    isAnimationLimits(value['limits'])
+  );
+}
+
+/** Whether a parsed body, or a message of `animation.export`, has the shape of an export job. */
+export function isAnimationExportJob(value: unknown): value is AnimationExportJob {
+  if (!isObject(value)) return false;
+  const error = value['error'];
+  return (
+    isText(value['id']) &&
+    (value['state'] === 'queued' ||
+      value['state'] === 'running' ||
+      value['state'] === 'done' ||
+      value['state'] === 'failed' ||
+      value['state'] === 'cancelled') &&
+    (value['format'] === 'gif' || value['format'] === 'mp4') &&
+    isCount(value['framesDone']) &&
+    isCount(value['framesTotal']) &&
+    isCount(value['framesSkipped']) &&
+    isTextOrNull(value['productId']) &&
+    (error === null || (isObject(error) && isText(error['code']) && isText(error['message']))) &&
+    isText(value['queuedAt'])
+  );
+}
+
+/** Whether a parsed body has the shape of the answer of `DELETE /api/v1/animations/exports/{id}`. */
+export function isAnimationExportCancelled(value: unknown): value is AnimationExportCancelled {
+  return (
+    isObject(value) &&
+    (value['outcome'] === 'cancelled' || value['outcome'] === 'requested' || value['outcome'] === 'finished') &&
+    isAnimationExportJob(value['job'])
   );
 }
 

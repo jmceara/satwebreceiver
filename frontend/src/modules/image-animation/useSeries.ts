@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 
 import type { ApiClient } from '../../api/client';
+import type { SocketClient } from '../../api/socket';
 import type { ProductSeries, SeriesFrame } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { FramePreloader, type FrameProgress, type FrameState, type PreloaderOptions } from './framePreloader';
@@ -14,7 +15,15 @@ export const MAX_ANIMATION_FRAMES = 300;
 /** What the module needs from the application. */
 export interface AnimationServices {
   readonly api: Pick<ApiClient, 'getLatestProducts' | 'getProductSeries' | 'getSatellites'> &
+    Pick<
+      ApiClient,
+      'getAnimationCapabilities' | 'createAnimationExport' | 'getAnimationExport' | 'cancelAnimationExport'
+    > &
     Partial<Pick<ApiClient, 'getCatalog'>>;
+  /** The live channel of the export progress (task 222); without it the job is read every two seconds. */
+  readonly socket?: Pick<SocketClient, 'subscribe'> | undefined;
+  /** Replaces the two seconds between two readings of an export job (tests). */
+  readonly exportPollMs?: number | undefined;
   /** Replaces `fetch` for the previews (tests). */
   readonly fetcher?: PreloaderOptions['fetcher'];
   /** Replaces `createImageBitmap` (tests). */
