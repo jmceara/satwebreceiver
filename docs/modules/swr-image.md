@@ -270,8 +270,40 @@ its count is the fill value, not a measurement. `PixelLookup`: `Ready`, `NotAnIm
 decode a full disk of 5 424 x 5 424 on a Raspberry Pi was not measured; it is paid once per image looked at.
 
 **Limit: pixels outside the disk.** The count of a pixel of the space around the Earth is read like any other: in the stored full disk of channel 13 of
-2026-11-14 the corners are count 0, which the table calls 340.35 K, the same as the warmest ground; the readout does not know the disk. Telling the disk from
-space needs the navigation of task 245.
+2026-11-14 the corners are count 0, which the table calls 340.35 K, the same as the warmest ground. The navigation ([below](#native-navigation)) tells the
+disk from space: the API adds `onDisk` to the pixel.
+
+## Native navigation
+
+Task 245, `src/navigation.rs`; the rules of the headers are [LRIT-IMG-15](../protocols/lrit.md#image-products); the viewer is in
+[image-viewer.md](../user-guide/image-viewer.md#value-under-the-cursor). Reprojection, region cropping and other product types are task 187; drawing
+borders on the image is task 246.
+
+**Model** (`Navigation::from_record`, pure). From the record of the image: the projection name `geos(<longitude>)` (any case), CFAC, LFAC, COFF and LOFF of
+the navigation record plus the start column and line of the segment the headers came from, `image.columns` and `image.lines`, and from the ancillary text the
+sweep axis, the ellipsoid, the satellite height and the GOES-R fixed grid. The scan angle of pixel `i` is `origin + i * step` (0-based, a whole number is the
+centre of a pixel, `y` north positive); the fixed grid gives origin and step when it agrees with the record within one pixel and 0.1 % of scale
+(`NavigationSource::FixedGrid`), the record alone gives them otherwise (`NavigationRecord`, half a pixel off on an even full disk). Missing ellipsoid or height
+values default to GRS80 and 35 786 023 m (GOES-R PUG); values out of the Earth's range, an unknown sweep axis (absent from the text, and the image is not of
+GOES-16 to GOES-19), another projection, a zero scaling factor, a missing field or a size out of 1 to 65 535 give
+`NavigationLookup::NotGeoreferenced(reason)`: the image has no location and none is guessed.
+
+**Functions.** `to_geographic(column, line)`: the geodetic latitude and longitude (degrees, longitude in \[-180, 180)) where the line of sight meets the
+GRS80 ellipsoid (the nearer root of the quadratic of the GOES-R PUG), or `None` off the disk. `to_pixel(point)`: the fractional column and line where a
+point is seen, `None` when it is behind the limb; the pixel may be outside a sector (`contains`). Both sweep axes are written (`x` for GOES-R, `y` for the
+CGMS convention). `sun_elevation(point, time)`: the geometric elevation of the centre of the Sun seen from the centre of the Earth, without refraction, from
+the low-precision formulas of the Astronomical Almanac (Michalsky 1988): about 0.01° between 1950 and 2050; near the horizon refraction lifts the visible Sun
+by about 0.5°, which is not added.
+
+**Through the index.** `ImageIndex::navigation(&product)` reads the record file of the product (so products stored before this task are navigated with no
+re-index; nothing is stored); a product that is not an image or has no record is not georeferenced. A derived version has no record file, so it is not
+georeferenced either (a rotated or cropped version would not keep the grid).
+
+**Accuracy.** The formulas reproduce the worked example of the GOES-R PUG to 10⁻⁵°; pixel → ground → pixel returns the same pixel to 10⁻⁶ over the disk. On the
+real GOES-19 full disk of channel 13 of 2026-11-14 17:00:20 UTC, the edge of the disk in the image is within **1 pixel** of the computed limb on 334 lines,
+and five landmarks read by eye on the image (Cabo San Lucas, Punta Pariñas, Cap-Vert, the centre of Lake Titicaca, the Brazilian coast at 5.48° S) are within
+**2 pixels** of where the navigation puts them; the documented tolerance is **3 pixels** (6 km at nadir, more toward the limb), the precision of reading a coast
+on 2 km pixels.
 
 ## Incomplete images
 
@@ -845,6 +877,14 @@ the record, a product without a function or with a broken one has none, the coun
 the image, lines not received, a 16-bit original and a text file refused, the original kept for the next pixel and released after two minutes or by another
 product). Contract tests in `crates/swr-api/tests/products.rs` (see [swr-api.md](swr-api.md#tests)). Verified on Windows x86_64 only; no real Level 2+ product
 (`ACHT`, `TPW`) was available to the parser; the full-disk decoding time was not measured on a Raspberry Pi.
+
+Task 245: `src/navigation.rs` unit tests (the worked example of the GOES-R PUG both ways, the sub-satellite point at the centre of the full disk, pixel →
+ground → pixel over the whole disk, the corners and the limb, a point behind the Earth, a mesoscale sector placed by its offsets and found at the same ground
+point in the full disk, a later segment counted from its start line, the record alone half a pixel from the fixed grid, a fixed grid that disagrees ignored,
+both sweep axes, the 4 km GOES-18 relay, every refusal, the sun elevation against the example of the NREL Solar Position Algorithm and the sub-solar point of
+2026-11-14 17:00 UTC), all on the headers of the real files of task 200; `src/tests/navigation.rs` through the real store, database and index, the five
+landmarks read on the real full disk, and the ignored test of the limb on the reconstructed real full disk (`SWR_NAVIGATION_IMAGE` or
+`samples/gallery-demo/png/`, not in the repository). Verified on Windows x86_64 only.
 
 <a id="tests-task-096"></a>
 Task 096: `src/enhance/png.rs` (every depth, 2 to 16 bits, comes back from the readers of the project unchanged; a smooth image compresses; the chain in a `tEXt` chunk the readers skip) and

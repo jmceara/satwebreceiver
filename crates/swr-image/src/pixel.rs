@@ -25,6 +25,7 @@ use swr_storage::index::{IndexedProduct, Media};
 
 use crate::calibration::{Calibration, CalibrationError};
 use crate::manager::load_record;
+use crate::navigation::{Navigation, NavigationLookup};
 use crate::rendition::{Image, RenditionError, decode, row_mask_of};
 use crate::thumbnails::MAX_ORIGINAL_BYTES;
 
@@ -116,6 +117,21 @@ impl crate::ImageIndex {
         let file = (self.shared.directories)(product.area).join(&product.path);
         let (record, _) = load_record(&file);
         record.as_ref().map_or(Ok(None), Calibration::from_record)
+    }
+
+    /// The navigation of `product` (task 245), from the navigation record and the ancillary text of
+    /// its record: not georeferenced when it is not an image, has no record or nothing usable in it.
+    /// Reads the record file: meant for a thread that may block.
+    #[must_use]
+    pub fn navigation(&self, product: &IndexedProduct) -> NavigationLookup {
+        if product.entry.media != Media::Image {
+            return NavigationLookup::NotGeoreferenced("the product is not an image");
+        }
+        let file = (self.shared.directories)(product.area).join(&product.path);
+        match load_record(&file).0 {
+            Some(record) => Navigation::from_record(&record),
+            None => NavigationLookup::NotGeoreferenced("the image has no record"),
+        }
     }
 
     /// The pixel at (`x`, `y`) of the original of `product`, as transmitted. The original is decoded

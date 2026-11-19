@@ -28,6 +28,7 @@ mod colour;
 mod compose;
 mod enhance;
 mod metadata_history;
+mod navigation;
 mod pixel;
 
 /// 2023-11-14T22:13:20Z.

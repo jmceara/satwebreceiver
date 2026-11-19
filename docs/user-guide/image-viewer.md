@@ -66,13 +66,25 @@ What the card does not do:
 - A line of an incomplete image that was never received says *Not received* instead of showing a temperature: the
   count of such a line is the fill value, not a measurement.
 - It reads **8-bit** originals; for any other depth the card says that the values of the pixels cannot be read.
-- It does not know where the Earth ends: the black space around the disk is read like any other pixel (in a real
-  channel 13 full disk its count is 0, which is 340.35 K). Telling the disk from space needs the geographic
-  navigation that a later version adds.
+- The black space around the disk is read like any other pixel (in a real channel 13 full disk its count is 0,
+  which is 340.35 K); for an image with navigation the card says the pixel is *off the disk* (see below).
 - It follows the pointer only; there is no keyboard equivalent yet.
 
 The first value read for an image takes a moment (the server decodes the original once and keeps it for two
 minutes); the next ones follow the pointer.
+
+### Latitude and longitude
+
+A GOES-R image (GOES-19 or a relayed GOES-18 full disk, a mesoscale sector) carries its **navigation**: the
+geostationary projection it was made in. For such an image the card also shows the **latitude** and **longitude** of
+the centre of the pixel under the pointer, with N or S and E or W (in Portuguese N or S and L or O), to three decimals
+(about 100 m; a pixel is 2 km wide under the satellite and wider toward the edge of the disk). A pixel of the space
+around the Earth says *Off the disk* instead. The position comes from the image's own navigation headers, in its own
+projection: nothing is reprojected or estimated. On a real full disk the coordinates match known coastlines within
+about 2 pixels.
+
+An image without navigation (an NWS image, an enhanced version, an image stored without its record) shows no
+latitude or longitude. The card appears for an image that has a navigation even if it has no image data function.
 
 ### A colour version
 

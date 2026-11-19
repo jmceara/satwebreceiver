@@ -481,7 +481,18 @@
       "rgbValue": "{r}, {g}, {b}",
       "alpha": "Opacidade",
       "alphaValue": "{alpha} de 255 ({percent})",
-      "colourSource": "A cor é o pixel da versão colorida guardada. Uma cor não é uma medição: não tem contagem nem valor físico. Somente com o ponteiro."
+      "colourSource": "A cor é o pixel da versão colorida guardada. Uma cor não é uma medição: não tem contagem nem valor físico. Somente com o ponteiro.",
+      "latitude": "Latitude",
+      "longitude": "Longitude",
+      "degrees": "{value}° {hemisphere}",
+      "hemisphere": {
+        "north": "N",
+        "south": "S",
+        "east": "L",
+        "west": "O"
+      },
+      "offDisk": "Fora do disco: este pixel mostra o espaço, não a Terra.",
+      "locationSource": "Latitude e longitude são as do centro do pixel na projeção geoestacionária nativa da imagem, a partir dos seus cabeçalhos de navegação."
     },
     "incompleteUnknownText": "Esta imagem não foi recebida por completo, mas o produto não informa quais partes faltam. Ela é mostrada como foi armazenada, sem marcações.",
     "missing": {

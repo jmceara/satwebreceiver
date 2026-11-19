@@ -1972,3 +1972,98 @@ async fn an_original_that_is_not_eight_bits_or_not_an_image_has_no_pixel_readout
     );
     station.stop();
 }
+
+// ---- native navigation (task 245) --------------------------------------------------------------
+
+/// The calibrated image of task 244 with a navigation record that puts its pixel (9, 5) at the
+/// sub-satellite point of GOES-19 (0°, 75° W), 2 km pixels, or, with `column_offset` far from the
+/// image, every pixel off the disk.
+fn navigated(name: &str, column_offset: i32) -> StoredProduct {
+    let mut product = calibrated(name, Some(CH13_FUNCTION));
+    let _ = write!(
+        product.record,
+        "lrit.navigation.projection=geos(-75.0)\nlrit.navigation.column_scaling=20425338\n\
+         lrit.navigation.line_scaling=20425338\nlrit.navigation.column_offset={column_offset}\n\
+         lrit.navigation.line_offset=5\nlrit.ancillary=Satellite = G19;sweep_angle_axis = x\n"
+    );
+    product
+}
+
+#[tokio::test]
+async fn the_metadata_carries_the_navigation_of_a_georeferenced_image_and_null_otherwise() {
+    let station = station();
+    station.offer(navigated("a.png", 9));
+    let mut plain = calibrated("b.png", Some(CH13_FUNCTION));
+    plain.product_time = plain.product_time.map(|t| t + Duration::from_secs(60));
+    station.offer(plain);
+    station.offer(words("t.txt", 2));
+    wait("indexed", || station.index.status().indexed == 3);
+    let (_, list) = get(&station.app, PRODUCTS_PATH).await;
+    let mut navigated = 0;
+    for item in list["items"].as_array().unwrap() {
+        let id = item["id"].as_str().unwrap();
+        let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{id}/metadata")).await;
+        assert_eq!(status, StatusCode::OK);
+        let n = &body["navigation"];
+        if n.is_null() {
+            assert_eq!(n, &Value::Null, "{item}");
+        } else {
+            navigated += 1;
+            assert_eq!(n["projection"], "geos(-75.0)");
+            assert_eq!(n["subSatelliteLongitude"], -75.0);
+            assert_eq!(n["sweepAxis"], "x");
+            assert_eq!(n["source"], "navigation_record");
+            assert_eq!(n["semiMajorAxisM"], 6_378_137.0);
+            assert_eq!(n["perspectivePointHeightM"], 35_786_023.0);
+            let step = n["columnStepRad"].as_f64().unwrap();
+            assert!((step - 5.6e-5).abs() < 1e-8, "{step}");
+            assert!((n["lineStepRad"].as_f64().unwrap() + step).abs() < 1e-12);
+            assert!((n["columnOriginRad"].as_f64().unwrap() + 9.0 * step).abs() < 1e-12);
+        }
+    }
+    assert_eq!(navigated, 1, "only the image with a navigation record is georeferenced");
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_pixel_of_a_georeferenced_image_says_where_it_is_on_earth() {
+    let station = station();
+    station.offer(navigated("a.png", 9));
+    wait("indexed", || station.index.status().indexed == 1);
+    let id = first_id(&station).await;
+    let pixel = format!("{PRODUCTS_PATH}/{id}/pixel");
+    let (status, body) = get(&station.app, &format!("{pixel}?x=9&y=5")).await;
+    assert_eq!(status, StatusCode::OK);
+    // (9 * 7 + 5 * 13) % 256: the count of the pixel is unchanged.
+    assert_eq!(body["count"].as_u64(), Some(128));
+    let l = &body["location"];
+    assert_eq!(l["onDisk"], true);
+    assert!(l["latitude"].as_f64().unwrap().abs() < 1e-9, "{l}");
+    assert!((l["longitude"].as_f64().unwrap() + 75.0).abs() < 1e-9, "{l}");
+    assert!(l["sunElevation"].as_f64().unwrap().abs() <= 90.0, "{l}");
+    // One column east is 5.6e-5 rad of scan angle: about 2 km, 0.0185° of longitude at nadir.
+    let (_, east) = get(&station.app, &format!("{pixel}?x=10&y=5")).await;
+    let longitude = east["location"]["longitude"].as_f64().unwrap();
+    assert!((longitude + 75.0 - 0.0185).abs() < 0.001, "{longitude}");
+    // A line further down is further south.
+    let (_, south) = get(&station.app, &format!("{pixel}?x=9&y=6")).await;
+    assert!(south["location"]["latitude"].as_f64().unwrap() < 0.0);
+    station.stop();
+}
+
+#[tokio::test]
+async fn a_pixel_off_the_disk_has_no_ground_point_and_a_plain_image_no_location() {
+    let station = station();
+    station.offer(navigated("a.png", 9 + 3000));
+    wait("indexed", || station.index.status().indexed == 1);
+    let id = first_id(&station).await;
+    let (status, body) = get(&station.app, &format!("{PRODUCTS_PATH}/{id}/pixel?x=0&y=0")).await;
+    assert_eq!(status, StatusCode::OK);
+    let mut keys: Vec<&str> = body["location"].as_object().unwrap().keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["onDisk"]);
+    assert_eq!(body["location"]["onDisk"], false);
+    station.stop();
+    // Without navigation the answer has no location at all (checked with its keys by the test of
+    // task 244 above).
+}

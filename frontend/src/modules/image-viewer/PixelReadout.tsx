@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 import type { ApiClient } from '../../api/client';
 import { isApiClientError } from '../../api/errors';
-import type { ProductCalibration, ProductPixel } from '../../api/types';
+import type { PixelLocation, ProductCalibration, ProductPixel } from '../../api/types';
 import { Card } from '../../components/Card';
 import { CardBody } from '../../components/CardBody';
 import { CardHeader } from '../../components/CardHeader';
@@ -30,6 +30,11 @@ interface ReadoutProps {
   readonly api: PixelApi;
   /** The calibration of a grayscale image; `null` for a colour version, whose pixel is a colour and has no value. */
   readonly calibration: ProductCalibration | null;
+  /**
+   * The image is a colour version. By default a missing calibration means one; a grayscale image with a navigation
+   * but no calibration (task 245) passes `false`.
+   */
+  readonly colour?: boolean;
   /** Where the pointer is over the original image; `null` pixel when it is not over it. */
   readonly pointer: PointerStore;
 }
@@ -44,8 +49,12 @@ interface ReadoutProps {
  * For a colour version (task 251; `calibration` is `null`) it shows the colour of the pixel instead: a swatch, its
  * `#rrggbb` text, the red, green and blue samples and, for an image with transparency, the opacity. A colour is
  * not a measurement: there is no count and no value, and none is invented.
+ *
+ * For a georeferenced image (task 245) it adds the latitude and longitude of the centre of the pixel, from the
+ * native navigation the server computes, or says the pixel is off the disk. An image without navigation shows no
+ * location: none is guessed.
  */
-export function PixelReadout({ id, api, calibration, pointer }: ReadoutProps) {
+export function PixelReadout({ id, api, calibration, colour = calibration === null, pointer }: ReadoutProps) {
   const { t, formatNumber } = useI18n();
   const point = usePointedPixel(pointer);
   const [read, setRead] = useState<Read>({ status: 'idle' });
@@ -73,7 +82,7 @@ export function PixelReadout({ id, api, calibration, pointer }: ReadoutProps) {
   }, [getProductPixel, id, x, y]);
 
   const shown = read.status === 'ready' ? read.pixel : null;
-  const source = calibration === null ? 'viewer.pixel.colourSource' : 'viewer.pixel.source';
+  const source = colour ? 'viewer.pixel.colourSource' : calibration === null ? null : 'viewer.pixel.source';
   return (
     <Card>
       <CardHeader title={t('viewer.pixel.title')} level={2} />
@@ -97,11 +106,48 @@ export function PixelReadout({ id, api, calibration, pointer }: ReadoutProps) {
             ) : (
               calibration !== null && <CountRows pixel={shown} calibration={calibration} />
             )}
+            {shown.location !== undefined && <LocationRows location={shown.location} />}
           </dl>
         )}
-        <p className="pixel-source">{t(source)}</p>
+        {source !== null && <p className="pixel-source">{t(source)}</p>}
+        {shown?.location !== undefined && <p className="pixel-source">{t('viewer.pixel.locationSource')}</p>}
       </CardBody>
     </Card>
+  );
+}
+
+/** Decimal places of a latitude or longitude: 0.001° is about 110 m, finer than a 2 km pixel needs. */
+const DEGREE_DIGITS = 3;
+
+/** The rows of the ground point of a pixel: latitude and longitude with their hemisphere, or off the disk. */
+function LocationRows({ location }: { readonly location: PixelLocation }) {
+  const { t, formatNumber } = useI18n();
+  if (!location.onDisk) {
+    return (
+      <div className="pixel-row">
+        <dt>{t('viewer.pixel.latitude')}</dt>
+        <dd className="pixel-value">
+          <span>{t('viewer.pixel.offDisk')}</span>
+        </dd>
+      </div>
+    );
+  }
+  const degrees = (value: number, positive: 'north' | 'east', negative: 'south' | 'west') =>
+    t('viewer.pixel.degrees', {
+      value: formatNumber(Math.abs(value), { minimumFractionDigits: DEGREE_DIGITS, maximumFractionDigits: DEGREE_DIGITS }),
+      hemisphere: t(`viewer.pixel.hemisphere.${value < 0 ? negative : positive}`),
+    });
+  return (
+    <>
+      <div className="pixel-row">
+        <dt>{t('viewer.pixel.latitude')}</dt>
+        <dd className="pixel-value">{degrees(location.latitude, 'north', 'south')}</dd>
+      </div>
+      <div className="pixel-row">
+        <dt>{t('viewer.pixel.longitude')}</dt>
+        <dd className="pixel-value">{degrees(location.longitude, 'east', 'west')}</dd>
+      </div>
+    </>
   );
 }
 

@@ -1193,6 +1193,77 @@ struct MetadataBody {
     derived_versions: Vec<DerivedBody>,
     /// `null` when the product has no usable image data function: it has no physical value.
     calibration: Option<CalibrationBody>,
+    /// `null` when the product is not georeferenced (no usable navigation): nothing is guessed.
+    navigation: Option<NavigationBody>,
+}
+
+/// The native geostationary navigation of an image (task 245), from its navigation record and the
+/// GOES-R fixed grid of its ancillary text. Pixel coordinates are 0-based, a whole number is the
+/// centre of a pixel; the scan angle of a pixel is `origin + index * step`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NavigationBody {
+    /// The projection name of the navigation record, e.g. `geos(-75.0)`.
+    projection: String,
+    /// Degrees east.
+    sub_satellite_longitude: f64,
+    /// `x` (GOES-R) or `y`.
+    sweep_axis: &'static str,
+    /// `fixed_grid` or `navigation_record`.
+    source: &'static str,
+    /// Scan angle of the centre of column 0, radians, east positive.
+    column_origin_rad: f64,
+    /// Scan angle of one column, radians.
+    column_step_rad: f64,
+    /// Scan angle of the centre of line 0, radians, north positive.
+    line_origin_rad: f64,
+    /// Scan angle of one line, radians (negative: lines go south).
+    line_step_rad: f64,
+    semi_major_axis_m: f64,
+    semi_minor_axis_m: f64,
+    /// Height of the satellite above the equator.
+    perspective_point_height_m: f64,
+}
+
+impl NavigationBody {
+    fn of(n: &swr_image::Navigation) -> Self {
+        let (column_origin_rad, column_step_rad) = n.column_angles();
+        let (line_origin_rad, line_step_rad) = n.line_angles();
+        let (semi_major_axis_m, semi_minor_axis_m, perspective_point_height_m) = n.ellipsoid();
+        Self {
+            projection: n.projection().to_owned(),
+            sub_satellite_longitude: n.sub_longitude(),
+            sweep_axis: n.sweep().name(),
+            source: n.source().name(),
+            column_origin_rad,
+            column_step_rad,
+            line_origin_rad,
+            line_step_rad,
+            semi_major_axis_m,
+            semi_minor_axis_m,
+            perspective_point_height_m,
+        }
+    }
+}
+
+/// The navigation of `product` (task 245), `None` when it is not georeferenced. Reads the record on
+/// a thread that may block.
+async fn navigation_of(
+    services: &ImageServices,
+    product: &IndexedProduct,
+) -> Option<swr_image::Navigation> {
+    if product.entry.media != Media::Image {
+        return None;
+    }
+    let index = services.index.clone();
+    let for_index = product.clone();
+    match tokio::task::spawn_blocking(move || index.navigation(&for_index))
+        .await
+        .ok()?
+    {
+        swr_image::NavigationLookup::Georeferenced(n) => Some(n),
+        swr_image::NavigationLookup::NotGeoreferenced(_) => None,
+    }
 }
 
 /// The calibration of `product` for the metadata: none for what is not an image, has no image data
@@ -1267,11 +1338,16 @@ pub(crate) async fn metadata(
         .await
         .map_err(database_failure)?;
     let calibration = calibration_of(services, &product, &fields).await;
+    let navigation = navigation_of(services, &product)
+        .await
+        .as_ref()
+        .map(NavigationBody::of);
     let e: &IndexEntry = &product.entry;
     Ok(json_response(
         StatusCode::OK,
         &MetadataBody {
             calibration,
+            navigation,
             id: e.id.clone(),
             product: MetadataProductBody {
                 satellite: e.satellite.clone(),
@@ -1340,6 +1416,47 @@ struct PixelBody {
     /// image only.
     #[serde(skip_serializing_if = "Option::is_none")]
     color: Option<Vec<u8>>,
+    /// Where the pixel is on Earth (task 245); absent when the product is not georeferenced.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    location: Option<LocationBody>,
+}
+
+/// The ground point of a pixel in the native navigation of its image.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LocationBody {
+    /// `false` when the line of sight of the pixel misses the Earth (space around the disk): then
+    /// there is no latitude, longitude or sun elevation.
+    on_disk: bool,
+    /// Degrees, geodetic, north positive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    latitude: Option<f64>,
+    /// Degrees, east positive, -180 to 180.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    longitude: Option<f64>,
+    /// Geometric elevation of the Sun at the image time, degrees, without refraction; absent when
+    /// the product has no time of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sun_elevation: Option<f64>,
+}
+
+impl LocationBody {
+    fn of(n: &swr_image::Navigation, x: u32, y: u32, time: Option<std::time::SystemTime>) -> Self {
+        match n.to_geographic(f64::from(x), f64::from(y)) {
+            None => Self {
+                on_disk: false,
+                latitude: None,
+                longitude: None,
+                sun_elevation: None,
+            },
+            Some(p) => Self {
+                on_disk: true,
+                latitude: Some(p.latitude),
+                longitude: Some(p.longitude),
+                sun_elevation: time.map(|t| swr_image::navigation::sun_elevation(p, t)),
+            },
+        }
+    }
 }
 
 /// A pixel coordinate of the query: decimal digits only, at most 8, so a request cannot ask for
@@ -1353,7 +1470,9 @@ fn pixel_coordinate(value: &str) -> Option<u32> {
 /// `GET /api/v1/products/{id}/pixel?x=<column>&y=<line>`: the count of one pixel of the **original**
 /// (task 244), 0 for the first column and line. For a colour version (task 251) the answer has no
 /// `count`: it has `channels` (3 or 4) and `color`, the `[r, g, b]` or `[r, g, b, a]` of the pixel;
-/// a colour is not a measurement and has no physical value. The renditions the viewer draws are not the
+/// a colour is not a measurement and has no physical value. A georeferenced image (task 245) adds
+/// `location`: `onDisk`, and on the disk the `latitude`, `longitude` and `sunElevation` of the
+/// centre of the pixel in the native navigation of the image. The renditions the viewer draws are not the
 /// transmitted counts, so the readout of a physical value asks the server, which decodes the
 /// original once and keeps it for a short while. Both parameters are required and nothing else is
 /// accepted (`400 image.invalid_query`); a pixel outside the image is `400 image.pixel_out_of_range`;
@@ -1402,11 +1521,20 @@ pub(crate) async fn pixel(
     let services = services(&context)?;
     let index = services.index.clone();
     let for_index = product.clone();
-    let found = tokio::task::spawn_blocking(move || index.pixel(&for_index, x, y))
-        .await
-        .map_err(|_| ApiFailure::api(ApiError::Internal))?;
+    let (found, navigation) = tokio::task::spawn_blocking(move || {
+        (index.pixel(&for_index, x, y), index.navigation(&for_index))
+    })
+    .await
+    .map_err(|_| ApiFailure::api(ApiError::Internal))?;
+    let time = (!product.entry.time_from_reception).then_some(product.entry.product_time);
     let error = match found {
         swr_image::PixelLookup::Ready(p) => {
+            let location = match &navigation {
+                swr_image::NavigationLookup::Georeferenced(n) => {
+                    Some(LocationBody::of(n, p.x, p.y, time))
+                }
+                swr_image::NavigationLookup::NotGeoreferenced(_) => None,
+            };
             return Ok(json_response(
                 StatusCode::OK,
                 &PixelBody {
@@ -1419,6 +1547,7 @@ pub(crate) async fn pixel(
                     color: p
                         .colour
                         .map(|colour| colour[..usize::from(p.channels)].to_vec()),
+                    location,
                 },
             ));
         }

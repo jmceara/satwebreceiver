@@ -5,8 +5,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiClientError } from '../../api/errors';
-import { isProductCalibration, isProductMetadata, isProductPixel } from '../../api/guards';
-import type { ColourPixel, ProductCalibration, ProductDetail, ProductPixel } from '../../api/types';
+import { isPixelLocation, isProductCalibration, isProductMetadata, isProductNavigation, isProductPixel } from '../../api/guards';
+import type { ColourPixel, PixelLocation, ProductCalibration, ProductDetail, ProductNavigation, ProductPixel } from '../../api/types';
 import { pixelAtPoint } from '../../components/viewTransform';
 import { accessibilityViolations } from '../../test/axe';
 import { TestProviders } from '../../test/providers';
@@ -487,7 +487,12 @@ interface Screen {
   readonly getProductPixel: ReturnType<typeof vi.fn<NonNullable<ViewerServices['api']['getProductPixel']>>>;
 }
 
-async function openScreen(found: ProductDetail, withValues: ProductCalibration | null | 'absent', pixels = true): Promise<Screen> {
+async function openScreen(
+  found: ProductDetail,
+  withValues: ProductCalibration | null | 'absent',
+  pixels = true,
+  navigationOf?: ProductNavigation,
+): Promise<Screen> {
   const getProductMetadata = vi.fn<NonNullable<ViewerServices['api']['getProductMetadata']>>(() =>
     Promise.resolve({
       id: found.id,
@@ -501,9 +506,12 @@ async function openScreen(found: ProductDetail, withValues: ProductCalibration |
       sourceHeaders: [],
       derivedVersions: [],
       ...(withValues === 'absent' ? {} : { calibration: withValues }),
+      ...(navigationOf === undefined ? {} : { navigation: navigationOf }),
     }),
   );
-  const getProductPixel = vi.fn<NonNullable<ViewerServices['api']['getProductPixel']>>((_id, x, y) => Promise.resolve(pixel(x, y, 255)));
+  const getProductPixel = vi.fn<NonNullable<ViewerServices['api']['getProductPixel']>>((_id, x, y) =>
+    Promise.resolve({ ...pixel(x, y, 255), ...(navigationOf === undefined ? {} : { location: LIMA }) }),
+  );
   const services: ViewerServices = {
     api: {
       getProduct: () => Promise.resolve(found),
@@ -560,5 +568,158 @@ describe('the Image Viewer with physical values', () => {
     const text = await openScreen(product({ media: 'other', format: 'txt' }), calibration());
     expect(screen.queryByRole('heading', { name: 'Value under the cursor' })).toBeNull();
     expect(text.getProductMetadata).not.toHaveBeenCalled();
+  });
+});
+
+// ---- latitude and longitude (task 245) -----------------------------------------------------------
+
+/** The navigation of the real GOES-19 full disk of 2026-11-14 (fixed grid of its ancillary text). */
+const FULL_DISK: ProductNavigation = {
+  projection: 'geos(-75.0)',
+  subSatelliteLongitude: -75,
+  sweepAxis: 'x',
+  source: 'fixed_grid',
+  columnOriginRad: -0.151843995,
+  columnStepRad: 0.000056,
+  lineOriginRad: 0.151843995,
+  lineStepRad: -0.000056,
+  semiMajorAxisM: 6378137,
+  semiMinorAxisM: 6356752.31414,
+  perspectivePointHeightM: 35786023,
+};
+
+/** A ground point south and west of the equator and Greenwich (Lima, as the server would send it). */
+const LIMA: PixelLocation = { onDisk: true, latitude: -12.0464, longitude: -77.0428, sunElevation: 61.2 };
+
+const located = (x: number, y: number, location: PixelLocation): ProductPixel => ({ ...pixel(x, y, 120), location });
+
+describe('the readout of a georeferenced image', () => {
+  it('adds the latitude and longitude of the pixel with their hemispheres, and says where they come from', async () => {
+    const h = api((x, y) => Promise.resolve(located(x, y, LIMA)));
+    const { pointer } = show(h.api, calibration());
+    act(() => {
+      pointer.set({ x: 2600, y: 2950 });
+    });
+    await afterSettle();
+    expect(row('Latitude')).toHaveTextContent(/^12\.046° S$/);
+    expect(row('Longitude')).toHaveTextContent(/^77\.043° W$/);
+    expect(row('Count')).toHaveTextContent('120');
+    expect(screen.getByText(/native geostationary projection of the image/)).toBeInTheDocument();
+    // North and east of the origins.
+    h.getProductPixel.mockImplementation((_id, x, y) => Promise.resolve(located(x, y, { onDisk: true, latitude: 14.72, longitude: 17.5 })));
+    act(() => {
+      pointer.set({ x: 5088, y: 1971 });
+    });
+    await afterSettle();
+    expect(row('Latitude')).toHaveTextContent('14.720° N');
+    expect(row('Longitude')).toHaveTextContent('17.500° E');
+  });
+
+  it('says a pixel off the disk shows space, with no latitude or longitude', async () => {
+    const h = api((x, y) => Promise.resolve(located(x, y, { onDisk: false })));
+    const { pointer } = show(h.api, calibration());
+    act(() => {
+      pointer.set({ x: 0, y: 0 });
+    });
+    await afterSettle();
+    expect(row('Latitude')).toHaveTextContent('Off the disk: this pixel shows space, not the Earth.');
+    expect(screen.queryByText('Longitude', { selector: 'dt' })).toBeNull();
+  });
+
+  it('shows no location for an image the server does not georeference', async () => {
+    const h = api((x, y) => Promise.resolve(pixel(x, y, 255)));
+    const { pointer } = show(h.api, calibration());
+    act(() => {
+      pointer.set({ x: 3, y: 4 });
+    });
+    await afterSettle();
+    expect(screen.queryByText('Latitude', { selector: 'dt' })).toBeNull();
+    expect(screen.queryByText(/native geostationary projection/)).toBeNull();
+  });
+
+  it('is in Brazilian Portuguese with L and O for east and west', async () => {
+    const h = api((x, y) => Promise.resolve(located(x, y, LIMA)));
+    const { pointer } = show(h.api, calibration(), 'pt-BR');
+    act(() => {
+      pointer.set({ x: 2600, y: 2950 });
+    });
+    await afterSettle();
+    expect(row('Latitude')).toHaveTextContent('12,046° S');
+    expect(row('Longitude')).toHaveTextContent('77,043° O');
+    h.getProductPixel.mockImplementation((_id, x, y) => Promise.resolve(located(x, y, { onDisk: false })));
+    act(() => {
+      pointer.set({ x: 0, y: 0 });
+    });
+    await afterSettle();
+    expect(row('Latitude')).toHaveTextContent('Fora do disco');
+  });
+
+  it('has no accessibility violation', async () => {
+    const h = api((x, y) => Promise.resolve(located(x, y, LIMA)));
+    const { pointer, container } = show(h.api, calibration());
+    act(() => {
+      pointer.set({ x: 3, y: 4 });
+    });
+    await afterSettle();
+    expect(await accessibilityViolations(container)).toEqual([]);
+  });
+});
+
+describe('the guards of the navigation and of the location', () => {
+  it('accept the shapes the server sends', () => {
+    expect(isProductNavigation(FULL_DISK)).toBe(true);
+    expect(isProductNavigation({ ...FULL_DISK, source: 'navigation_record', sweepAxis: 'y' })).toBe(true);
+    expect(isPixelLocation(LIMA)).toBe(true);
+    expect(isPixelLocation({ onDisk: true, latitude: 1, longitude: 2 })).toBe(true);
+    expect(isPixelLocation({ onDisk: false })).toBe(true);
+    expect(isProductPixel(located(1, 2, LIMA))).toBe(true);
+  });
+
+  it('refuse what is not a navigation or a location', () => {
+    expect(isProductNavigation({ ...FULL_DISK, sweepAxis: 'z' })).toBe(false);
+    expect(isProductNavigation({ ...FULL_DISK, source: 'guess' })).toBe(false);
+    expect(isProductNavigation({ ...FULL_DISK, columnStepRad: 'x' })).toBe(false);
+    expect(isPixelLocation({ onDisk: true, latitude: 91, longitude: 0 })).toBe(false);
+    expect(isPixelLocation({ onDisk: true, latitude: 0, longitude: 181 })).toBe(false);
+    expect(isPixelLocation({ onDisk: true, latitude: 0 })).toBe(false);
+    expect(isPixelLocation({ onDisk: false, latitude: 0, longitude: 0 })).toBe(false);
+    expect(isPixelLocation({ onDisk: true, latitude: 0, longitude: 0, sunElevation: 120 })).toBe(false);
+    expect(isProductPixel({ ...pixel(1, 2, 3), location: { onDisk: 'yes' } })).toBe(false);
+  });
+
+  it('keep a metadata answer valid with a navigation, with null and without the field', () => {
+    const base = {
+      id: ID,
+      product: {
+        satellite: null, channel: null, region: null, productType: 'image-abi', format: 'png', status: 'complete',
+        time: '2026-11-14T12:05:00.000Z', timeFromReception: false, widthPx: 1, heightPx: 1, bitDepth: 8,
+      },
+      file: { format: 'png', sizeBytes: 1, checksum: 'c', checksumAlgorithm: 'sha256', path: null, storedAt: '2026-11-14T12:05:00.000Z' },
+      reception: { reception: null, status: 'complete', plugin: 'goes-hrit' },
+      sourceHeaders: [],
+      derivedVersions: [],
+    };
+    expect(isProductMetadata({ ...base, navigation: null })).toBe(true);
+    expect(isProductMetadata({ ...base, navigation: FULL_DISK })).toBe(true);
+    expect(isProductMetadata({ ...base, navigation: { ...FULL_DISK, projection: 7 } })).toBe(false);
+  });
+});
+
+describe('the Image Viewer with a navigation', () => {
+  beforeEach(() => {
+    let next = 0;
+    Object.defineProperty(URL, 'createObjectURL', { value: () => `blob:test/${String((next += 1))}`, configurable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: () => undefined, configurable: true });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(URL, 'createObjectURL');
+    Reflect.deleteProperty(URL, 'revokeObjectURL');
+  });
+
+  it('offers the readout for an image with a navigation and no calibration, without the text of a colour version', async () => {
+    await openScreen(product(), null, true, FULL_DISK);
+    expect(screen.getByRole('heading', { level: 2, name: 'Value under the cursor' })).toBeInTheDocument();
+    expect(screen.queryByText(/A colour is not a measurement/)).toBeNull();
   });
 });

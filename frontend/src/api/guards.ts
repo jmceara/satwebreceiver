@@ -19,7 +19,9 @@ import type {
   ProductHistory,
   ProductCalibration,
   ProductMetadata,
+  ProductNavigation,
   ProductPixel,
+  PixelLocation,
   ProductStatus,
   SourceHeader,
   Facet,
@@ -942,6 +944,44 @@ export function isProductCalibration(value: unknown): value is ProductCalibratio
   );
 }
 
+/** Whether a value has the shape of the navigation of `GET /api/v1/products/{id}/metadata` (task 245). */
+export function isProductNavigation(value: unknown): value is ProductNavigation {
+  if (!isObject(value)) return false;
+  const numbers = [
+    'subSatelliteLongitude',
+    'columnOriginRad',
+    'columnStepRad',
+    'lineOriginRad',
+    'lineStepRad',
+    'semiMajorAxisM',
+    'semiMinorAxisM',
+    'perspectivePointHeightM',
+  ];
+  return (
+    isText(value['projection']) &&
+    (value['sweepAxis'] === 'x' || value['sweepAxis'] === 'y') &&
+    (value['source'] === 'fixed_grid' || value['source'] === 'navigation_record') &&
+    numbers.every((key) => isFiniteNumber(value[key]))
+  );
+}
+
+/** Whether a value has the shape of the location of a pixel (task 245). */
+export function isPixelLocation(value: unknown): value is PixelLocation {
+  if (!isObject(value)) return false;
+  if (value['onDisk'] === false) return value['latitude'] === undefined && value['longitude'] === undefined;
+  const latitude = value['latitude'];
+  const longitude = value['longitude'];
+  const sun = value['sunElevation'];
+  return (
+    value['onDisk'] === true &&
+    isFiniteNumber(latitude) &&
+    Math.abs(latitude) <= 90 &&
+    isFiniteNumber(longitude) &&
+    Math.abs(longitude) <= 180 &&
+    (sun === undefined || (isFiniteNumber(sun) && Math.abs(sun) <= 90))
+  );
+}
+
 /** Whether a value is a channel sample of a colour pixel: a whole number from 0 to 255. */
 function isSample(value: unknown): value is number {
   return isCount(value) && value <= 255;
@@ -957,7 +997,8 @@ export function isProductPixel(value: unknown): value is ProductPixel {
     !isText(value['id']) ||
     !isCount(value['x']) ||
     !isCount(value['y']) ||
-    typeof value['received'] !== 'boolean'
+    typeof value['received'] !== 'boolean' ||
+    (value['location'] !== undefined && !isPixelLocation(value['location']))
   ) {
     return false;
   }
@@ -1013,7 +1054,8 @@ export function isProductMetadata(value: unknown): value is ProductMetadata {
       (item: unknown) =>
         isObject(item) && isText(item['id']) && isText(item['kind']) && isCount(item['sizeBytes']) && isText(item['createdAt']),
     ) &&
-    (value['calibration'] === undefined || value['calibration'] === null || isProductCalibration(value['calibration']))
+    (value['calibration'] === undefined || value['calibration'] === null || isProductCalibration(value['calibration'])) &&
+    (value['navigation'] === undefined || value['navigation'] === null || isProductNavigation(value['navigation']))
   );
 }
 

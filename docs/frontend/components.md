@@ -707,6 +707,11 @@ used icons are bundled, no CDN.
   card shows the answer's `color` (`channels` 3 or 4) as a swatch over a checkerboard (`.pixel-swatch`), its `#rrggbb` text, the red, green and blue samples and, with 4
   channels, the opacity; the answer has no count and the card shows no count, value or Celsius. The guard `isProductPixel` accepts the grayscale shape (`count`) or the colour shape
   (`channels` and `color`, no `count`) and nothing in between.
+  Task 245: when the answer carries `location` the card adds *Latitude* and *Longitude* (`LocationRows`: three decimals, the hemisphere letter from
+  `viewer.pixel.hemisphere.*`, N/S/E/W in English and N/S/L/O in Portuguese) and a note on where they come from, or *Off the disk* for `onDisk: false`; an answer
+  without `location` shows none. The page reads `calibration` and `navigation` from one metadata request and offers the card for a calibration, a navigation or a
+  colour version; the prop `colour` (default: no calibration) chooses the source note, so an image with a navigation and no calibration does not get the colour
+  note. Guards `isProductNavigation` and `isPixelLocation`.
 - **`pointerStore.ts`**: the pointer moves many times a second and only the card needs it, so the pixel under it is kept in a small external store
   (`useSyncExternalStore`), not in the state of the page: a movement re-renders the card, not the viewer, its tiles or its panels.
 

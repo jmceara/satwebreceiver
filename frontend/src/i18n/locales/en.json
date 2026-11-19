@@ -481,7 +481,18 @@
       "rgbValue": "{r}, {g}, {b}",
       "alpha": "Opacity",
       "alphaValue": "{alpha} of 255 ({percent})",
-      "colourSource": "The colour is the pixel of the stored colour version. A colour is not a measurement: it has no count and no physical value. Pointer only."
+      "colourSource": "The colour is the pixel of the stored colour version. A colour is not a measurement: it has no count and no physical value. Pointer only.",
+      "latitude": "Latitude",
+      "longitude": "Longitude",
+      "degrees": "{value}° {hemisphere}",
+      "hemisphere": {
+        "north": "N",
+        "south": "S",
+        "east": "E",
+        "west": "W"
+      },
+      "offDisk": "Off the disk: this pixel shows space, not the Earth.",
+      "locationSource": "Latitude and longitude are those of the centre of the pixel in the native geostationary projection of the image, from its navigation headers."
     },
     "incompleteUnknownText": "This image was not received completely, but the product does not say which parts are missing. It is shown as stored, with nothing marked.",
     "missing": {

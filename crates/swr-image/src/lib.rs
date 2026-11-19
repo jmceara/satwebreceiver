@@ -20,6 +20,7 @@ pub mod extract;
 pub mod history;
 mod manager;
 pub mod metadata;
+pub mod navigation;
 pub mod pixel;
 pub mod recipe_library;
 pub mod reindex;
@@ -90,6 +91,7 @@ pub use auto_colour::{
 };
 pub use calibration::{Calibration, CalibrationError, Direction, Quantity};
 pub use catalog::{Catalog, CatalogSet};
+pub use navigation::{GeoPoint, Navigation, NavigationLookup, NavigationSource, Sweep};
 pub use pixel::{Pixel, PixelLookup};
 pub use history::HistoryRefused;
 pub use content::{Content, ContentPlan, DISPLAY_SIDES, Variant};

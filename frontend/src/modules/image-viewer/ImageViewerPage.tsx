@@ -11,7 +11,7 @@ import type { SocketClient } from '../../api/socket';
 import { imageUrl, previewUrl } from '../../api/products';
 import { isApiClientError } from '../../api/errors';
 import type { ApiClient } from '../../api/client';
-import { PRODUCTS_CHANNEL, type ProductCalibration, type ProductCoverage, type ProductDetail } from '../../api/types';
+import { PRODUCTS_CHANNEL, type ProductCalibration, type ProductCoverage, type ProductDetail, type ProductNavigation } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
@@ -68,6 +68,14 @@ const APPLICATION_SERVICES: ViewerServices = { api: { ...api, getEnhancements: (
 export const LIVE_REFRESH_MS = 2_000;
 /** The size the viewer asks the partial rendition at: one of the sizes the server offers. */
 const PARTIAL_SIDE = 2048;
+
+/** What the readout under the pointer is made of, from the metadata of an image (tasks 244 and 245). */
+interface ReadoutSources {
+  readonly calibration: ProductCalibration | null;
+  readonly navigation: ProductNavigation | null;
+}
+
+const NO_READOUT: ReadoutSources = { calibration: null, navigation: null };
 const IDENTIFIER = /^[0-9a-f]{32}$/;
 
 /** The gallery address that keeps the page, its size, the filters and the organization the viewer was reached from. */
@@ -179,23 +187,30 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
   );
   const coverageRequest = useRequest(loadCoverage);
   const coverage = wantsCoverage ? coverageRequest.data : null;
-  // The physical value of the counts (task 244): read from the metadata once the product is known to be an
-  // image; the value under the pointer is offered only where the product has a calibration.
+  // The physical value of the counts (task 244) and the navigation (task 245): read from the metadata once the
+  // product is known to be an image; the readout under the pointer is offered only where the product has a
+  // calibration, a navigation or colour.
   const getMetadata = services.api.getProductMetadata;
   const getPixel = services.api.getProductPixel;
   const pixelApi = useMemo<PixelApi | null>(() => (getPixel === undefined ? null : { getProductPixel: getPixel }), [getPixel]);
-  const wantsCalibration = getMetadata !== undefined && pixelApi !== null && loadedProduct?.media === 'image';
-  const loadCalibration = useCallback(
-    (signal: AbortSignal): Promise<ProductCalibration | null> =>
-      wantsCalibration ? getMetadata(id, { signal }).then((metadata) => metadata.calibration ?? null) : Promise.resolve(null),
-    [wantsCalibration, getMetadata, id],
+  const wantsReadout = getMetadata !== undefined && pixelApi !== null && loadedProduct?.media === 'image';
+  const loadReadout = useCallback(
+    (signal: AbortSignal): Promise<ReadoutSources> =>
+      wantsReadout
+        ? getMetadata(id, { signal }).then((metadata) => ({
+            calibration: metadata.calibration ?? null,
+            navigation: metadata.navigation ?? null,
+          }))
+        : Promise.resolve(NO_READOUT),
+    [wantsReadout, getMetadata, id],
   );
-  const calibrationRequest = useRequest(loadCalibration);
-  const calibration = wantsCalibration ? calibrationRequest.data : null;
+  const readoutRequest = useRequest(loadReadout);
+  const sources = (wantsReadout ? readoutRequest.data : null) ?? NO_READOUT;
+  const { calibration, navigation } = sources;
   // A colour version (task 251) has no calibration: its pixel is read as a colour, and nothing can be enhanced from it.
   const version = useVersionChannels(services.api.getEnhancements, loadedProduct ?? undefined);
   const colour = version.channels > 1;
-  const readable = (calibration !== null || colour) && pixelApi !== null;
+  const readable = (calibration !== null || navigation !== null || colour) && pixelApi !== null;
   const [pointer] = useState(createPointerStore);
   const { reload: reloadProduct } = request;
   const { reload: reloadCoverage } = coverageRequest;
@@ -356,7 +371,9 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
             )}
           </CardBody>
         </Card>
-        {readable && <PixelReadout id={product.id} api={pixelApi} calibration={colour ? null : calibration} pointer={pointer} />}
+        {readable && (
+          <PixelReadout id={product.id} api={pixelApi} calibration={colour ? null : calibration} colour={colour} pointer={pointer} />
+        )}
         {coverage !== null && gaps.length > 0 && (
           <MissingAreasLegend
             regions={gaps}

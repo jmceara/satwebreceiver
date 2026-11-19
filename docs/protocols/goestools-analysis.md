@@ -342,7 +342,7 @@ Base of the compatibility matrix of task 086. Status: **planned** (task), **defe
 | Image data function, LUT, gradients (`goesproc`) | Partly done — 085 stores the image data function verbatim; applying it (task 244), LUT and gradients (task 103): M6 |
 | False color composite (`goesproc`) | Planned — M6 (Phase 10, tasks 103, 105, 247; automatic production task 249; reference [goes-imagery-enhancements.md](goes-imagery-enhancements.md)) |
 | Crop and remap (`goesproc`) | Deferred — M6 (image enhancement) |
-| Map overlays (`goesproc`) | Planned — M6 (task 246, native projection, after navigation task 245) |
+| Map overlays (`goesproc`) | Planned — M6 (task 246, native projection; the navigation of task 245 is done) |
 | PNG/JPEG output, JSON side file (`goesproc`) | Done — 085: lossless PNG at the bit depth transmitted and the product record in place of the JSON side file; no JPEG (lossy) |
 | NWS text with AWIPS names (`goesproc`) | Done — 169 (text, GTS and administrative messages; verified on synthetic files, the recording has none); NWS images are image files, task 085 (delivered as the GIF received) |
 | Administrative messages (`goesproc` `other`) | Done — 169 (`text-admin`); checked on a real message by task 210 (goesproc skips it: no time in its annotation) |

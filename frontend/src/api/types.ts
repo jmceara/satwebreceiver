@@ -991,6 +991,43 @@ export interface ProductCalibration {
   readonly values: readonly (number | null)[];
 }
 
+/**
+ * The native geostationary navigation of an image (task 245), from its navigation record and the GOES-R fixed grid
+ * of its ancillary text. Absent (`null`) when the image is not georeferenced: nothing is guessed.
+ */
+export interface ProductNavigation {
+  /** The projection name of the navigation record, e.g. `geos(-75.0)`. */
+  readonly projection: string;
+  /** Degrees east. */
+  readonly subSatelliteLongitude: number;
+  readonly sweepAxis: 'x' | 'y';
+  /** Where the pixel angles come from. */
+  readonly source: 'fixed_grid' | 'navigation_record';
+  readonly columnOriginRad: number;
+  readonly columnStepRad: number;
+  readonly lineOriginRad: number;
+  readonly lineStepRad: number;
+  readonly semiMajorAxisM: number;
+  readonly semiMinorAxisM: number;
+  readonly perspectivePointHeightM: number;
+}
+
+/**
+ * Where a pixel of a georeferenced image is on Earth (task 245). Off the disk (space around the Earth) there is no
+ * ground point.
+ */
+export type PixelLocation =
+  | {
+      readonly onDisk: true;
+      /** Degrees, geodetic, north positive. */
+      readonly latitude: number;
+      /** Degrees, east positive, -180 to 180. */
+      readonly longitude: number;
+      /** Geometric elevation of the Sun at the image time, degrees; absent when the product has no time of its own. */
+      readonly sunElevation?: number;
+    }
+  | { readonly onDisk: false };
+
 /** What every answer of `GET /api/v1/products/{id}/pixel` carries. */
 interface ProductPixelBase {
   readonly id: string;
@@ -998,6 +1035,8 @@ interface ProductPixelBase {
   readonly y: number;
   /** `false` for a line that was never received: the count is the fill value, not a measurement. */
   readonly received: boolean;
+  /** Where the pixel is on Earth (task 245); absent when the product is not georeferenced. */
+  readonly location?: PixelLocation;
 }
 
 /** The count of one pixel of a grayscale image: the original as transmitted (task 244). */
@@ -1060,6 +1099,8 @@ export interface ProductMetadata {
   }[];
   /** The physical value of the counts (task 244); `null` or absent when the product has none. */
   readonly calibration?: ProductCalibration | null;
+  /** The native navigation (task 245); `null` or absent when the image is not georeferenced. */
+  readonly navigation?: ProductNavigation | null;
 }
 
 /** One event in the history of a product (task 093). The set of types is open. */
