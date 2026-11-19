@@ -352,6 +352,34 @@ fn storage_from_document(document: &Map<String, Value>) -> Option<Storage> {
     if let Some(value) = lookup(document, "storage.retentionIntervalMinutes") {
         storage.retention_interval_minutes = value.as_u64()?;
     }
+    if let Some(value) = lookup(document, "storage.keepOnlyImages") {
+        storage.keep_only_images = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "storage.keepOriginalImageFiles") {
+        storage.keep_original_image_files = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "storage.keepEmwinText") {
+        storage.keep_emwin_text = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "storage.keepEmwinGraphics") {
+        storage.keep_emwin_graphics = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "storage.keepTextMessages") {
+        storage.keep_text_messages = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "storage.keepDcsFiles") {
+        storage.keep_dcs_files = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "storage.keepOtherFiles") {
+        storage.keep_other_files = value.as_bool()?;
+    }
+    let store = match lookup(document, "plugins.goesHritStoreLritFiles") {
+        Some(value) => value.as_bool()?,
+        None => Plugins::default().goes_hrit_store_lrit_files,
+    };
+    storage.follow_store_lrit_files(store, |name| {
+        lookup(document, &format!("storage.{name}")).is_some()
+    });
     Some(storage)
 }
 

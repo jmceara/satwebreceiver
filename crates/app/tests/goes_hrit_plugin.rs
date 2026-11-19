@@ -54,7 +54,7 @@ use swr_monitor::Provenance;
 use swr_pipeline::{InstanceManager, Pipelines, ProductSink, Refused, StageRegistry, StateKind};
 use swr_plugin::{BuildContext, KnownCounters, Output, PluginState, Stage, WellKnown, resolve};
 use swr_plugin_goes_hrit::protocol::{SYMBOL_RATE, VCDU_OCTETS};
-use swr_plugin_goes_hrit::{PIPELINE_ID, PLUGIN_ID, Reports};
+use swr_plugin_goes_hrit::{PIPELINE_ID, PLUGIN_ID, Reports, Selection, StoredKind};
 use swr_satellite::{Catalog, SatelliteManager};
 use swr_sdr_hal::contract::{
     AgcSetting, DeviceSetting, DeviceSettings, GainMode, Hertz, SamplesPerSecond, SettingValue,
@@ -244,7 +244,7 @@ fn the_reference_vcdus_give_the_expected_stored_products_and_counters() {
         PLUGIN_ID,
         Some(SATELLITE),
         "reception",
-        true,
+        None,
         Arc::clone(&sink_counters),
     );
     for unit in units.clone() {
@@ -377,7 +377,12 @@ fn the_reference_vcdus_give_the_expected_stored_products_and_counters() {
         PLUGIN_ID,
         None,
         "reception",
-        false,
+        // What `plugins.goesHritStoreLritFiles` off kept before task 255.
+        Some(Selection::of([
+            StoredKind::EmwinText,
+            StoredKind::EmwinGraphics,
+            StoredKind::TextMessages,
+        ])),
         Arc::clone(&sink_counters),
     );
     for unit in units {
@@ -422,7 +427,7 @@ fn the_product_sink_never_waits_for_a_slow_or_failing_store() {
         PLUGIN_ID,
         Some(SATELLITE),
         "reception",
-        true,
+        None,
         Arc::clone(&counters),
     );
     let mut refusals = 0_u64;
@@ -469,7 +474,7 @@ fn the_product_sink_never_waits_for_a_slow_or_failing_store() {
         PLUGIN_ID,
         Some(SATELLITE),
         "reception",
-        true,
+        None,
         Arc::clone(&counters),
     );
     let started = Instant::now();

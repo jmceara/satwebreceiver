@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `storage` section (tasks 233, 087 and 171): where the received products are written, how much
-//! free space the volume must keep, and the retention policies with the interval of their
-//! scheduled evaluation.
+//! `storage` section (tasks 233, 087, 171 and 255): where the received products are written, how
+//! much free space the volume must keep, which kinds of product are stored, and the retention
+//! policies with the interval of their scheduled evaluation.
 //!
 //! The data root is `general.dataDir` (restart required, and a change never moves files); the
 //! products directory is resolved against it.
@@ -24,6 +24,7 @@ pub const DEFAULT_MIN_FREE_MIB: u64 = 512;
 pub const MAX_MIN_FREE_MIB: u64 = 1 << 30;
 
 /// `storage` section.
+#[allow(clippy::struct_excessive_bools)] // each kind stored is an independent choice
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Storage {
@@ -35,6 +36,55 @@ pub struct Storage {
     pub retention_policies: BTreeMap<String, RetentionPolicy>,
     /// Interval of the scheduled evaluation of the enabled policies, in minutes.
     pub retention_interval_minutes: u64,
+    /// Store the satellite images only (task 255; default `true`): every other kind is dropped
+    /// before it is decoded, and the `keep*` choices below are not read.
+    pub keep_only_images: bool,
+    /// With `keep_only_images` off: store the original files of the images. Absent from the file:
+    /// the value of `plugins.goesHritStoreLritFiles` (its compatibility alias).
+    pub keep_original_image_files: bool,
+    /// With `keep_only_images` off: store the EMWIN text products.
+    pub keep_emwin_text: bool,
+    /// With `keep_only_images` off: store the EMWIN graphics (weather charts).
+    pub keep_emwin_graphics: bool,
+    /// With `keep_only_images` off: store the text messages and their renditions.
+    pub keep_text_messages: bool,
+    /// With `keep_only_images` off: store the DCS files. Absent from the file: the value of
+    /// `plugins.goesHritStoreLritFiles`.
+    pub keep_dcs_files: bool,
+    /// With `keep_only_images` off: store the other files (unknown kinds). Absent from the file:
+    /// the value of `plugins.goesHritStoreLritFiles`.
+    pub keep_other_files: bool,
+}
+
+/// The kinds of product a reception stores (task 255), plugin-neutral: the composition root turns
+/// them into the choice of each plugin. Satellite images are always stored.
+#[allow(clippy::struct_excessive_bools)] // each kind is an independent choice
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeptKinds {
+    /// The original files of the images.
+    pub original_image_files: bool,
+    /// EMWIN text products.
+    pub emwin_text: bool,
+    /// EMWIN graphics.
+    pub emwin_graphics: bool,
+    /// Text messages and their renditions.
+    pub text_messages: bool,
+    /// DCS files.
+    pub dcs_files: bool,
+    /// Every other kind.
+    pub other_files: bool,
+}
+
+impl KeptKinds {
+    /// The images only.
+    pub const IMAGES_ONLY: Self = Self {
+        original_image_files: false,
+        emwin_text: false,
+        emwin_graphics: false,
+        text_messages: false,
+        dcs_files: false,
+        other_files: false,
+    };
 }
 
 impl Default for Storage {
@@ -44,6 +94,13 @@ impl Default for Storage {
             min_free_mib: DEFAULT_MIN_FREE_MIB,
             retention_policies: BTreeMap::new(),
             retention_interval_minutes: DEFAULT_RETENTION_INTERVAL_MINUTES,
+            keep_only_images: true,
+            keep_original_image_files: true,
+            keep_emwin_text: true,
+            keep_emwin_graphics: true,
+            keep_text_messages: true,
+            keep_dcs_files: true,
+            keep_other_files: true,
         }
     }
 }
@@ -61,6 +118,39 @@ impl Storage {
     pub fn min_free_bytes(&self) -> u64 {
         self.min_free_mib.saturating_mul(1 << 20)
     }
+
+    /// The kinds stored: the images only when `keep_only_images` is on (it wins over every other
+    /// choice), otherwise the `keep*` choices.
+    #[must_use]
+    pub fn kept_kinds(&self) -> KeptKinds {
+        if self.keep_only_images {
+            return KeptKinds::IMAGES_ONLY;
+        }
+        KeptKinds {
+            original_image_files: self.keep_original_image_files,
+            emwin_text: self.keep_emwin_text,
+            emwin_graphics: self.keep_emwin_graphics,
+            text_messages: self.keep_text_messages,
+            dcs_files: self.keep_dcs_files,
+            other_files: self.keep_other_files,
+        }
+    }
+
+    /// Sets the choices that follow `plugins.goesHritStoreLritFiles` when the file does not give
+    /// them (task 255): the original image files, the DCS files and the other files, which that
+    /// option stored or dropped before the choices existed. `present` tells whether the document
+    /// has the option, by its name in the section.
+    pub(crate) fn follow_store_lrit_files(&mut self, store: bool, present: impl Fn(&str) -> bool) {
+        if !present("keepOriginalImageFiles") {
+            self.keep_original_image_files = store;
+        }
+        if !present("keepDcsFiles") {
+            self.keep_dcs_files = store;
+        }
+        if !present("keepOtherFiles") {
+            self.keep_other_files = store;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -73,7 +163,10 @@ mod tests {
             serde_json::to_value(Storage::default()).unwrap(),
             serde_json::json!({
                 "productsDir": "products", "minFreeMib": 512,
-                "retentionPolicies": {}, "retentionIntervalMinutes": 60
+                "retentionPolicies": {}, "retentionIntervalMinutes": 60,
+                "keepOnlyImages": true, "keepOriginalImageFiles": true, "keepEmwinText": true,
+                "keepEmwinGraphics": true, "keepTextMessages": true, "keepDcsFiles": true,
+                "keepOtherFiles": true
             })
         );
         let data = Path::new("/srv/swr");
@@ -92,6 +185,40 @@ mod tests {
             ..Storage::default()
         };
         assert_eq!(storage.resolved_products_dir(Path::new("data")), absolute);
+    }
+
+    #[test]
+    fn keep_only_images_is_the_default_and_wins_over_every_choice() {
+        let storage = Storage::default();
+        assert!(storage.keep_only_images);
+        assert_eq!(storage.kept_kinds(), KeptKinds::IMAGES_ONLY);
+        let advanced = Storage {
+            keep_only_images: false,
+            keep_emwin_graphics: false,
+            keep_dcs_files: false,
+            ..Storage::default()
+        };
+        assert_eq!(
+            advanced.kept_kinds(),
+            KeptKinds {
+                original_image_files: true,
+                emwin_text: true,
+                emwin_graphics: false,
+                text_messages: true,
+                dcs_files: false,
+                other_files: true,
+            }
+        );
+    }
+
+    #[test]
+    fn the_old_option_decides_the_choices_the_file_does_not_give() {
+        let mut storage = Storage::default();
+        storage.follow_store_lrit_files(false, |name| name == "keepDcsFiles");
+        assert!(!storage.keep_original_image_files);
+        assert!(storage.keep_dcs_files, "given by the file: kept");
+        assert!(!storage.keep_other_files);
+        assert!(storage.keep_emwin_text && storage.keep_text_messages);
     }
 
     #[test]

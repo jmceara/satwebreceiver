@@ -8,8 +8,8 @@
 //! it as a **lossless PNG** ([`crate::png`]) at the bit depth transmitted, with its product record
 //! ([`crate::product`]). Every image file is also forwarded unchanged as an `lrit-image` unit (the
 //! LRIT file as the stage delivered it before this handler existed), so the original files stay
-//! available and the sink's `plugins.goesHritStoreLritFiles` setting still decides whether they are
-//! stored.
+//! available when the reception stores them ([`crate::selection`], task 255: not with
+//! `storage.keepOnlyImages`, the default); otherwise they are counted and never copied.
 //!
 //! Nothing is adjusted: pixel values are written as transmitted; the calibration table (image data
 //! function), the navigation record and the ancillary text are copied verbatim into the record, never
@@ -38,6 +38,7 @@ use crate::lrit::{
 };
 use crate::png::{encode_gray, png_depth, sample_octets};
 use crate::product::{Product, ProductRecord, ProductStatus, push_product, stem};
+use crate::selection::{Selection, StoredKind};
 use crate::report::Published;
 use crate::text::{PRODUCT_NWS, time_stamp_rfc3339};
 
@@ -568,6 +569,8 @@ pub struct ImageStatus {
     pub encoding_failures: u64,
     /// Original image files forwarded unchanged.
     pub originals_forwarded: u64,
+    /// Original image files not forwarded: the reception does not store them (task 255).
+    pub originals_not_stored: u64,
     /// Units the output refused or that could not be built.
     pub output_failures: u64,
     /// Images in assembly at the last publication.
@@ -598,6 +601,8 @@ pub struct ImageHandler {
     open: Vec<OpenImage>,
     sequence: u64,
     touched: u64,
+    /// Whether the original files are forwarded (task 255).
+    originals: bool,
 }
 
 impl ImageHandler {
@@ -617,6 +622,7 @@ impl ImageHandler {
             open: Vec::new(),
             sequence: 0,
             touched: 0,
+            originals: true,
         }
     }
 
@@ -653,8 +659,13 @@ impl ImageHandler {
         self.status.segments_discarded += 1;
     }
 
-    /// Forwards the file as it was delivered (`lrit-image`).
+    /// Forwards the file as it was delivered (`lrit-image`), when the reception stores the
+    /// original files; otherwise counts it, without copying it.
     fn forward(&mut self, file: &ReconstructedFile, output: &mut Output) -> usize {
+        if !self.originals {
+            self.status.originals_not_stored += 1;
+            return 0;
+        }
         let content = file.content();
         let unit = FileUnit::with_bound(content.len().max(1))
             .ok()
@@ -1156,6 +1167,10 @@ impl ProductHandler for ImageHandler {
         if self.limits.max_open == 0 {
             self.max_open = profile_max_open_images(profile);
         }
+    }
+
+    fn set_selection(&mut self, selection: Selection) {
+        self.originals = selection.keeps(StoredKind::OriginalImages);
     }
 
     fn handle(&mut self, file: &ReconstructedFile, output: &mut Output) -> usize {

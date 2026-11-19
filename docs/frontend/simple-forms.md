@@ -59,8 +59,7 @@ The Simple mode opens the Configuration page on its first section, Interface.
 | Section | Simple | Advanced |
 |---|---|---|
 | Interface | `language`; the *Advanced mode* switch | — |
-| Storage | `productsDir`, `minFreeMib` | `retentionIntervalMinutes`; the retention policy editor (task 171; its simple form is task 257) |
+| Storage | `productsDir`, `minFreeMib`, `keepOnlyImages` (the *Keep only images* switch, task 255) | `retentionIntervalMinutes`; the retention policy editor (task 171; its simple form is task 257); the list of kinds to store, `keepOriginalImageFiles`, `keepEmwinText`, `keepEmwinGraphics`, `keepTextMessages`, `keepDcsFiles`, `keepOtherFiles` (one group of checkboxes, `KeptKindsField`, locked while *Keep only images* is on; task 255) |
 | Images | `colourFalseColour`, `colourInfrared`, `colourRegionFd`, `colourRegionM1`, `colourRegionM2`; the colour images panel (task 252) | `thumbnailSize`, `previewMaxSide`, `tileSize`, `jpegQuality`, `tilesKeepDays`, `animationMaxFrames`, `colourWaitMinutes` |
 
-The simple forms of tasks 255 (keep only images), 256 (incomplete images) and 257 (retention) add their
-rows here.
+The simple forms of tasks 256 (incomplete images) and 257 (retention) add their rows here.

@@ -64,6 +64,12 @@ WEB INTERFACE (REST for queries, WebSocket for real time)
     index, after the product is stored and indexed, never from the reception path. It runs on a low-priority thread of its own behind a
     bounded subscription and the bounded enhancement queue; a full queue **drops the job and counts it**, a scan waiting for its second
     channel is bounded in number and in time, and a producer never blocks. Acquisition, storage and the interface do not depend on it.
+11. **What will not be stored is dropped at the earliest safe point.** When the station does not keep a kind of product
+    (`storage.keepOnlyImages`, task 255), the plugin drops it where it can first tell, with no new queue: a virtual channel that
+    carries only such kinds is not reassembled into packets (its frames are counted), and a file of such a class is discarded
+    right after its headers are read, before any fill, decompression, decoding, record or database work
+    ([../modules/swr-plugin-goes-hrit.md](../modules/swr-plugin-goes-hrit.md#images-only-reception)). Acquisition,
+    demodulation and frame decoding are unchanged; the drop is a branch that costs less than the work it removes.
 
 ## Controlled degradation
 

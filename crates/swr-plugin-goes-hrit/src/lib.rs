@@ -9,7 +9,7 @@
 //! the EMWIN handler ([`emwin`], task 084) with the shared product output ([`product`]), the text
 //! and message handler ([`text`], task 169) with the raw delivery of the kinds whose content format
 //! is not documented ([`unhandled`]), the image handler ([`image`], task 085) with its lossless PNG
-//! encoder ([`png`]), and the plugin metadata, its pipeline definition and its stage factories ([`plugin`], task 168),
+//! encoder ([`png`]), the choice of the kinds stored ([`selection`], task 255), and the plugin metadata, its pipeline definition and its stage factories ([`plugin`], task 168),
 //! which the composition root registers.
 
 pub mod decompression;
@@ -27,10 +27,12 @@ pub mod png;
 pub mod product;
 pub mod protocol;
 pub mod report;
+pub mod selection;
 pub mod text;
 pub mod unhandled;
 
-pub use plugin::{GoesHritPlugin, PIPELINE_ID, Reports, stage_factories};
+pub use plugin::{GoesHritPlugin, PIPELINE_ID, Reports, stage_factories, stage_factories_with};
+pub use selection::{Selection, SelectionSource, StoredKind};
 
 /// Plugin identifier, also the prefix of its stage kinds (`goes-hrit.<stage>`).
 pub const PLUGIN_ID: &str = "goes-hrit";

@@ -35,6 +35,12 @@ engines *postgresql* and *mariadb* are listed for a later version: choosing one 
 not available in this version*. The server fields (host, port, name, user, TLS, CA file, time limit) apply to
 those engines only. A change takes effect after a restart and never moves the records already kept.
 
+**Storage** has the switch **Keep only images**, on by default: the station stores the satellite images
+(and the images made from them) and nothing else; weather texts, charts, DCS and other files are dropped
+as they arrive. Files already stored are not deleted. In the Advanced mode, **Kinds to store** lists the
+other kinds with a checkbox each, locked while the switch is on
+([goes-hrit-reception.md](goes-hrit-reception.md#4-where-the-products-are)).
+
 **Reception** is where you set up a reception: choose the receiver, the satellite and the folder of the
 products, and the station does the rest ([goes-hrit-reception.md](goes-hrit-reception.md#2-set-up-the-reception)).
 In the Advanced mode the **SDR** and **Pipelines** sections are listed too, where every option of the

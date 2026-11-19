@@ -467,9 +467,21 @@ period ([app.md](app.md#quality-history)). Additive: the schema version stays 1 
 keeps the object as it is (like the retention policies): it is changed in the file. Tests: `tests/validation.rs` (defaults, the limits and the type of each key, a partial object), `tests/loader.rs` and the unit tests of
 the module.
 
+## Kinds stored (task 255)
+
+`storage.keepOnlyImages` (`bool`, default `true`) and the choices `keepOriginalImageFiles`, `keepEmwinText`,
+`keepEmwinGraphics`, `keepTextMessages`, `keepDcsFiles`, `keepOtherFiles` (`bool`, default `true`), in `Storage`
+(`src/schema/storage.rs`). `Storage::kept_kinds()` gives the plugin-neutral `KeptKinds` (the images only when
+`keepOnlyImages` is on, which wins over everything). **Alias rule**: `keepOriginalImageFiles`, `keepDcsFiles` and
+`keepOtherFiles` absent from the document take the value of `plugins.goesHritStoreLritFiles`
+(`Storage::follow_store_lrit_files`, applied by the loader and by the validation of a candidate document); a value
+in the document wins. Descriptors: booleans, `restart_required: false` (read when a pipeline instance is built).
+Change of default: an absent `keepOnlyImages` means `true`. Additive: the schema version stays 1. Tests:
+`tests/loader.rs`, `tests/validation.rs`, the unit tests of the module.
+
 ## Plugin options (task 168)
 
-`plugins.goesHritStoreLritFiles` (`bool`, default `true`; the files that are not decoded: images, DCS and other kinds), in `Plugins` (`src/schema/plugins.rs`; the section is
+`plugins.goesHritStoreLritFiles` (`bool`, default `true`; since task 255 the compatibility alias of three choices of [Kinds stored](#kinds-stored-task-255)), in `Plugins` (`src/schema/plugins.rs`; the section is
 no longer reserved). An option of this section is named after its plugin, and the plugin declares the same
 parameter in its metadata (`configurationParameters`, key `store_lrit_files`). Read from the file only; the
 validation checks the type from the descriptor. `restart_required: false`: the composition root reads it when a

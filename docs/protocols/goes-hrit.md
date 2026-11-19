@@ -169,6 +169,12 @@ lists for GOES-19: 0 (administrative text), 1, 2, 7, 8, 9, 13, 14, 15, 17, 20, 2
 administration)** and 32; it does not list 16 or 60. Channel 30 is not in S3's table; like any channel, it is
 stored when it appears.
 
+**Images-only reception (task 255).** The plugin's table of channels that carry no image (`CHANNELS` of
+`crates/swr-plugin-goes-hrit/src/selection.rs`) takes rows 0, 20, 21, 22 and 32 of this table, each verified on the
+recordings ([inventory](goes-hrit-compatibility.md#virtual-channel-inventory)). When the station keeps none of their
+kinds those channels are not reassembled; every other channel, 30 and the unknown ones included, is judged file by file
+from the headers, never from the channel ([what is dropped](../modules/swr-plugin-goes-hrit.md#images-only-reception)).
+
 ## Packets
 
 M_PDU and source packets (S1 §7 and §8.2).

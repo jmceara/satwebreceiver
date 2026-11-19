@@ -633,7 +633,10 @@
     "storageBackups": "Configuration backups",
     "storageDatabase": "Database",
     "storageRecordings": "IQ recordings",
-    "storageProducts": "Products"
+    "storageProducts": "Products",
+    "notStored": "Not stored (images only)",
+    "notStoredHelp": "Files the station dropped on purpose because their kind is not kept (Configuration → Storage). Not a failure.",
+    "vcdusSkipped": "Frames not reassembled (images only)"
   },
   "meter": {
     "warning": "warning level reached",
@@ -911,6 +914,12 @@
       "openAdvanced": "Open in advanced mode",
       "openAdvancedNamed": "Open the reception {name} in advanced mode",
       "noSatellite": "none"
+    },
+    "keptKinds": {
+      "title": "Kinds to store",
+      "help": "Satellite images are always stored. The kinds not checked are dropped as they arrive, before they are decoded. Applies when a reception starts.",
+      "imagesOnly": "Keep only images is on: only the satellite images are stored. Turn it off to choose the other kinds.",
+      "images": "Satellite images (always stored)"
     }
   },
   "configLabel": {
@@ -949,7 +958,14 @@
       "productsDir": "Products directory",
       "minFreeMib": "Minimum free space",
       "retentionPolicies": "Retention policies",
-      "retentionIntervalMinutes": "Retention evaluation interval"
+      "retentionIntervalMinutes": "Retention evaluation interval",
+      "keepOnlyImages": "Keep only images",
+      "keepOriginalImageFiles": "Original image files",
+      "keepEmwinText": "EMWIN text",
+      "keepEmwinGraphics": "EMWIN graphics",
+      "keepTextMessages": "Text messages",
+      "keepDcsFiles": "DCS files",
+      "keepOtherFiles": "Other files"
     },
     "images": {
       "thumbnailSize": "Thumbnail size",
@@ -977,7 +993,7 @@
       "connectTimeoutSeconds": "Connection time limit"
     },
     "plugins": {
-      "goesHritStoreLritFiles": "GOES HRIT: store unprocessed LRIT files"
+      "goesHritStoreLritFiles": "GOES HRIT: store original files (compatibility)"
     }
   },
   "config": {
@@ -1016,7 +1032,14 @@
       "productsDir": "Where the received products are written: a full path, or a folder name inside the data directory. Applies when a reception starts and no other is running; products already written stay in the previous folder.",
       "minFreeMib": "Free space the volume of the products must keep, in MiB. Below it new products are not stored (reception goes on, nothing is deleted). Applies when a reception starts; 0 turns the guard off.",
       "retentionPolicies": "The retention policies; edited in the Retention policies panel below.",
-      "retentionIntervalMinutes": "How often the enabled retention policies are evaluated, in minutes."
+      "retentionIntervalMinutes": "How often the enabled retention policies are evaluated, in minutes.",
+      "keepOnlyImages": "Stores the satellite images and the images made from them, nothing else: weather texts, charts, DCS and other files are dropped as they arrive, before they are decoded. Already stored files are not deleted; see the retention policies of this section. Applies when a reception starts.",
+      "keepOriginalImageFiles": "The LRIT files the images were assembled from, as received.",
+      "keepEmwinText": "Weather bulletins and forecasts of the EMWIN service.",
+      "keepEmwinGraphics": "Weather charts of the EMWIN service (not satellite images).",
+      "keepTextMessages": "Administrative and NWS messages, with their readable copy.",
+      "keepDcsFiles": "Data collection system files, stored as received.",
+      "keepOtherFiles": "Files of kinds the station does not decode, stored as received."
     },
     "images": {
       "thumbnailSize": "Longer side of a gallery thumbnail, in pixels. Applies to the thumbnails made from now on.",
@@ -1044,7 +1067,7 @@
       "connectTimeoutSeconds": "How long one attempt to reach the server may take, in seconds. Only for a server engine."
     },
     "plugins": {
-      "goesHritStoreLritFiles": "Stores, as received, the original LRIT files of the images (the images themselves are always stored, as PNG) and the files no handler decodes (DCS and other files). Off, they are counted and not written. Applies when a pipeline instance starts."
+      "goesHritStoreLritFiles": "Older name of the Storage choices Original image files, DCS files and Other files: read only when the configuration file does not set them, as files written before those choices have it. Use Configuration → Storage. Keep only images wins over it."
     }
   },
   "configIssue": {

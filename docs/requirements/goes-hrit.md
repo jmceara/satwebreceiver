@@ -28,6 +28,9 @@ Every virtual channel of the HRIT stream (imagery of every band and region, rela
 satellites, Level 2 products, graphics, EMWIN, administrative text, DCS) ends as a stored product,
 decoded when the format is known and stored as received otherwise; a virtual channel the decoder
 does not know is never dropped ([../protocols/goes-hrit.md](../protocols/goes-hrit.md#virtual-channels-of-the-goes-r-hrit-broadcast)).
+Since task 255 (owner order of 2026-11-18) this holds when the station keeps every kind: by default it keeps the
+satellite images only (`storage.keepOnlyImages`), and the other kinds are received and dropped before decoding,
+counted, never stored ([../modules/swr-plugin-goes-hrit.md](../modules/swr-plugin-goes-hrit.md#images-only-reception)).
 Task 086 verifies it with an inventory test.
 
 The HRIT broadcast carries only part of the 16 ABI bands (in the table of 2026-03-11: bands 2, 7, 8,

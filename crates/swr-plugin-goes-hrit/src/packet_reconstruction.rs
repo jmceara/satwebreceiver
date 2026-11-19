@@ -12,7 +12,9 @@
 //! packet of a known stream that fails its CRC becomes a **loss marker**: a packet unit with an
 //! empty payload, its `channel` and `application`, `gap.missing = 1` and `discontinuity`. A link
 //! discontinuity on the input is carried to the next output (stage contract). Idle packets,
-//! partial packets, packets failing their CRC and invalid headers are counted, never forwarded.
+//! partial packets, packets failing their CRC and invalid headers are counted, never forwarded. The
+//! VCDUs of a virtual channel that carries no kind the reception stores are counted and not
+//! reassembled ([`crate::selection`], task 255).
 //! Statistics: the [`PacketReport`] cell once per reporting interval and the well-known counters
 //! `packets_received` and `packets_lost`.
 
@@ -36,6 +38,7 @@ use crate::protocol::{
     NO_HEADER_POINTER, PACKET_TYPE, PACKET_VERSION, VCDU_OCTETS, frame_symbols,
 };
 use crate::report::{Pacer, Published, StreamClock};
+use crate::selection::{self, Selection, SelectionSource};
 
 /// Stage kind.
 pub const KIND: &str = "goes-hrit.packet_reconstruction";
@@ -49,6 +52,9 @@ pub struct PacketStatus {
     pub totals: PacketCounters,
     /// Per packet stream (virtual channel, APID), in order of first sight.
     pub streams: Vec<StreamCounters>,
+    /// VCDUs of the virtual channels not reassembled because the reception stores none of their
+    /// kinds (task 255), counted and dropped before the packet extractor.
+    pub vcdus_skipped: u64,
 }
 
 /// The statistics cell of a packet reconstruction stage.
@@ -75,6 +81,7 @@ pub struct PacketReconstructionFactory {
     frame_rate: f64,
     parameters: Vec<ParameterDescriptor>,
     report: Arc<PacketReport>,
+    selection: SelectionSource,
 }
 
 impl PacketReconstructionFactory {
@@ -103,7 +110,17 @@ impl PacketReconstructionFactory {
                 integer("max_streams", 4096, DEFAULT_MAX_STREAMS, "streams"),
             ],
             report,
+            selection: selection::fixed(Selection::EVERYTHING),
         }
+    }
+
+    /// The stages read the kinds the reception stores from `source` when they are built, and skip
+    /// the virtual channels that carry none of them ([`Selection::skips_channel`], task 255);
+    /// without it every channel is reassembled.
+    #[must_use]
+    pub fn with_selection(mut self, source: SelectionSource) -> Self {
+        self.selection = source;
+        self
     }
 }
 
@@ -160,7 +177,9 @@ impl StageFactory for PacketReconstructionFactory {
             status: PacketStatus {
                 totals: PacketCounters::default(),
                 streams: Vec::with_capacity(get("max_streams")),
+                vcdus_skipped: 0,
             },
+            skipped_channels: (self.selection)().skipped_channels(),
             extractor,
             counters: StageCounters::default(),
             sequence: 0,
@@ -175,6 +194,8 @@ struct PacketStage {
     info: StageInfo,
     extractor: PacketExtractor,
     status: PacketStatus,
+    /// Virtual channels not reassembled (bit `n` for channel `n`).
+    skipped_channels: u64,
     counters: StageCounters,
     sequence: u64,
     clock: StreamClock,
@@ -255,6 +276,13 @@ impl Stage for PacketStage {
         }
         let time = self.clock.time(header.time);
         let channel = data[1] & 0x3F;
+        if self.skipped_channels & (1_u64 << channel) != 0 {
+            self.status.vcdus_skipped += 1;
+            if self.pacer.tick(time) {
+                self.publish();
+            }
+            return Outcome::Processed;
+        }
         let gap = header.gap.map(|g| ZoneGap { missing: g.missing });
         debug_assert_eq!(data.len() - PRIMARY_HEADER_OCTETS, MPDU_OCTETS);
         let sequence = &mut self.sequence;
@@ -308,6 +336,7 @@ impl Stage for PacketStage {
 
     fn reset(&mut self) {
         self.extractor.reset();
+        self.status.vcdus_skipped = 0;
         self.counters = StageCounters::default();
         self.sequence = 0;
         self.clock.reset();

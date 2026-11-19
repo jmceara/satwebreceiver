@@ -856,7 +856,11 @@ fn reception(
     let plugins = crate::plugins::registry(pipelines);
     let reports = crate::goes_hrit::reports(platform.profile());
     let mut stages = swr_pipeline::StageRegistry::with_catalog();
-    crate::goes_hrit::register_stages(&mut stages, &reports);
+    crate::goes_hrit::register_stages_with(
+        &mut stages,
+        &reports,
+        &crate::goes_hrit::selection_source(Arc::clone(configuration)),
+    );
     let telemetry = Arc::clone(&reports.telemetry);
     if let Err(error) = monitor.register(Box::new(crate::goes_hrit::GoesHritSource::new(
         reports,

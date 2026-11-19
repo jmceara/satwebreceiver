@@ -74,7 +74,7 @@ pub use retention::{
     RetentionPolicy, is_product_type,
 };
 pub(crate) use retention::policies_from_value;
-pub use storage::{MAX_MIN_FREE_MIB, Storage};
+pub use storage::{KeptKinds, MAX_MIN_FREE_MIB, Storage};
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments
 /// it and adds a migration step; an additive option with a default does not.

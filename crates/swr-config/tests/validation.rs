@@ -1214,6 +1214,75 @@ fn the_plugin_option_is_a_boolean_and_round_trips() {
     );
 }
 
+/// Task 255: what is stored, through the validation gate of a candidate document: images only by
+/// default, the choices are booleans, and the old option decides the choices the document does
+/// not give.
+#[test]
+fn keep_only_images_defaults_to_on_and_the_old_option_is_an_alias() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    assert!(defaults.settings.storage.keep_only_images);
+    assert_eq!(
+        defaults.settings.storage.kept_kinds(),
+        swr_config::KeptKinds::IMAGES_ONLY
+    );
+
+    // The switch off: every kind, as before the task.
+    let off = validator()
+        .validate(&json!({ "storage": { "keepOnlyImages": false } }))
+        .unwrap();
+    let kinds = off.settings.storage.kept_kinds();
+    assert!(kinds.original_image_files && kinds.emwin_text && kinds.dcs_files);
+
+    // The old option off decides the original image files, the DCS files and the other files.
+    let alias = validator()
+        .validate(&json!({
+            "storage": { "keepOnlyImages": false },
+            "plugins": { "goesHritStoreLritFiles": false }
+        }))
+        .unwrap();
+    let kinds = alias.settings.storage.kept_kinds();
+    assert!(!kinds.original_image_files && !kinds.dcs_files && !kinds.other_files);
+    assert!(kinds.emwin_text && kinds.emwin_graphics && kinds.text_messages);
+
+    // A choice given in the document wins over the old option.
+    let given = validator()
+        .validate(&json!({
+            "storage": { "keepOnlyImages": false, "keepDcsFiles": true },
+            "plugins": { "goesHritStoreLritFiles": false }
+        }))
+        .unwrap();
+    assert!(given.settings.storage.kept_kinds().dcs_files);
+
+    // Both on: keep only images wins.
+    let both = validator()
+        .validate(&json!({
+            "storage": { "keepOnlyImages": true },
+            "plugins": { "goesHritStoreLritFiles": true }
+        }))
+        .unwrap();
+    assert_eq!(
+        both.settings.storage.kept_kinds(),
+        swr_config::KeptKinds::IMAGES_ONLY
+    );
+
+    for key in [
+        "keepOnlyImages",
+        "keepOriginalImageFiles",
+        "keepEmwinText",
+        "keepEmwinGraphics",
+        "keepTextMessages",
+        "keepDcsFiles",
+        "keepOtherFiles",
+    ] {
+        let report = report_of(&json!({ "storage": { key: "yes" } }));
+        assert_eq!(
+            code_at(&report, &format!("storage.{key}")),
+            issue_code::INVALID_TYPE,
+            "{key}"
+        );
+    }
+}
+
 /// Task 233: `storage.productsDir` through the validation gate of a candidate document.
 #[test]
 fn the_products_directory_defaults_to_products_and_accepts_relative_and_absolute_paths() {
@@ -1226,7 +1295,10 @@ fn the_products_directory_defaults_to_products_and_accepts_relative_and_absolute
         defaults.settings.to_value().unwrap()["storage"],
         json!({
             "productsDir": "products", "minFreeMib": 512,
-            "retentionPolicies": {}, "retentionIntervalMinutes": 60
+            "retentionPolicies": {}, "retentionIntervalMinutes": 60,
+            "keepOnlyImages": true, "keepOriginalImageFiles": true, "keepEmwinText": true,
+            "keepEmwinGraphics": true, "keepTextMessages": true, "keepDcsFiles": true,
+            "keepOtherFiles": true
         })
     );
     let relative = validator()

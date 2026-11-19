@@ -17,6 +17,8 @@ use swr_decoder::lrit::{LritError, LritHeaders, text};
 use swr_decoder::transport::{AssembledFile, MissingPart};
 use swr_plugin::Output;
 
+use crate::selection::Selection;
+
 /// [LRIT-0-3] `file_type_code` of image files: 0. Confirmed (S1 Table 4-2).
 pub const FILE_TYPE_IMAGE: u8 = 0;
 /// [LRIT-0-3] `file_type_code` of GTS messages: 1. Confirmed (S1 Table 4-2).
@@ -352,6 +354,11 @@ pub trait ProductHandler: Send {
     /// The performance profile of the station, given once when the stage is built, before
     /// [`Self::max_outputs`] is read.
     fn set_profile(&mut self, _profile: ProfileId) {}
+
+    /// The kinds the reception stores (task 255), given once when the stage is built. A handler
+    /// whose products are of several kinds writes only those `selection` keeps, and counts the
+    /// others; the default keeps everything it makes.
+    fn set_selection(&mut self, _selection: Selection) {}
 
     /// Handles one file; returns the units written.
     fn handle(&mut self, file: &ReconstructedFile, output: &mut Output) -> usize;

@@ -4,7 +4,9 @@
 //! packets of `goes-hrit.packet_reconstruction` into files with the assembler of `swr-decoder`
 //! ([`swr_decoder::transport`]), parses their headers ([`swr_decoder::lrit`] and
 //! [`crate::lrit`]), applies the recovery rule to incomplete files, classifies them and hands each
-//! one to the product handler of its kind ([`ProductHandler`]); a file of a kind without a handler
+//! one to the product handler of its kind ([`ProductHandler`]); a file whose class yields no kind the
+//! reception stores is counted and discarded as soon as its headers are read, before any fill,
+//! decompression or decoding ([`crate::selection`], task 255); a file of a kind without a handler
 //! is forwarded as a file unit (the LRIT file as transmitted, or its decompressed copy, type
 //! `lrit-<kind>`) and counted as unhandled. Rice-compressed images are decompressed packet by
 //! packet ([`crate::decompression`], task 202).
@@ -29,13 +31,14 @@ use crate::decompression::{
     Compression, Outcome as Decompression, RiceSetup, compression, decompress,
 };
 use crate::lrit::{
-    ProductHandler, RECORD_HEADER_STRUCTURE, ReconstructedFile, Recovery, classify, file_name,
-    recovery,
+    ProductHandler, ProductKind, RECORD_HEADER_STRUCTURE, ReconstructedFile, Recovery, classify,
+    file_name, recovery,
 };
 use crate::protocol::{
     CRC_OCTETS, MAX_PACKET_OCTETS, PACKET_HEADER_OCTETS, TRANSPORT_HEADER_OCTETS,
 };
 use crate::report::{Pacer, Published, StreamClock};
+use crate::selection::{self, Selection, SelectionSource};
 
 /// Stage kind.
 pub const KIND: &str = "goes-hrit.file_reconstruction";
@@ -87,6 +90,10 @@ pub struct FileStatus {
     pub unknown_records: u64,
     /// Files open at the last publication.
     pub open_files: u64,
+    /// Files discarded right after their headers were read because the reception stores none of
+    /// the kinds their class yields (task 255), per class (order of [`ProductKind::ALL`]). Not
+    /// counted as delivered, reconstructed or lost.
+    pub not_stored: [u64; 5],
 }
 
 /// The statistics cell of a file reconstruction stage.
@@ -118,6 +125,7 @@ pub struct FileReconstructionFactory {
     parameters: Vec<ParameterDescriptor>,
     handlers: Vec<HandlerBuilder>,
     report: Arc<FileReport>,
+    selection: SelectionSource,
 }
 
 impl FileReconstructionFactory {
@@ -147,7 +155,16 @@ impl FileReconstructionFactory {
             ],
             handlers: Vec::new(),
             report,
+            selection: selection::fixed(Selection::EVERYTHING),
         }
+    }
+
+    /// The stages read the kinds the reception stores from `source` when they are built (task
+    /// 255); without it every kind is stored.
+    #[must_use]
+    pub fn with_selection(mut self, source: SelectionSource) -> Self {
+        self.selection = source;
+        self
     }
 
     /// Registers the handler of one product kind (the last one registered for a kind wins).
@@ -194,10 +211,12 @@ impl StageFactory for FileReconstructionFactory {
                     code: "goes_hrit.stage_build_failed",
                     message: format!("file reconstruction: {e}"),
                 })?;
+        let selection = (self.selection)();
         let mut handlers: [Option<Box<dyn ProductHandler>>; 5] = Default::default();
         for builder in &self.handlers {
             let mut handler = builder();
             handler.set_profile(context.profile.id());
+            handler.set_selection(selection);
             let index = handler.kind().index();
             handlers[index] = Some(handler);
         }
@@ -241,6 +260,7 @@ impl StageFactory for FileReconstructionFactory {
             assembler,
             context: Delivery {
                 handlers,
+                selection,
                 fill_missing,
                 max_file_octets,
                 status: FileStatus::default(),
@@ -258,6 +278,7 @@ impl StageFactory for FileReconstructionFactory {
 
 struct Delivery {
     handlers: [Option<Box<dyn ProductHandler>>; 5],
+    selection: Selection,
     fill_missing: bool,
     max_file_octets: usize,
     status: FileStatus,
@@ -271,16 +292,30 @@ fn known_record(t: u8) -> bool {
 }
 
 impl Delivery {
-    /// One closed file: a Rice-compressed image is decompressed (its own recovery rule);
-    /// anything else goes through the recovery rule of uncompressed files.
+    /// One closed file: a file whose class yields no kind the reception stores is counted and
+    /// discarded at once (task 255); a Rice-compressed image is decompressed (its own recovery
+    /// rule); anything else goes through the recovery rule of uncompressed files.
     fn deliver(&mut self, file: &AssembledFile<'_>, output: &mut Output) {
-        if let Ok(headers) = LritHeaders::parse(file.data)
-            && let Compression::Rice(setup) = compression(&headers, self.max_file_octets)
-        {
-            self.deliver_rice(file, &headers, &setup, output);
-            return;
+        if let Ok(headers) = LritHeaders::parse(file.data) {
+            if self.drops(classify(&headers)) {
+                return;
+            }
+            if let Compression::Rice(setup) = compression(&headers, self.max_file_octets) {
+                self.deliver_rice(file, &headers, &setup, output);
+                return;
+            }
         }
         self.deliver_plain(file, output);
+    }
+
+    /// Whether a file of `class` is discarded because the reception stores none of its kinds;
+    /// counts it.
+    fn drops(&mut self, class: ProductKind) -> bool {
+        if self.selection.keeps_class(class) {
+            return false;
+        }
+        self.status.not_stored[class.index()] += 1;
+        true
     }
 
     /// A Rice-compressed image: decompressed packet by packet, holes filled when recovery is on.
@@ -362,6 +397,10 @@ impl Delivery {
             return;
         };
         let kind = classify(&headers);
+        // Headers that parse only once the fill is in place: the raw file could not be judged.
+        if self.drops(kind) {
+            return;
+        }
         let compressed = compression(&headers, self.max_file_octets) != Compression::None;
         self.count_unknown(&headers);
         if compressed {

@@ -633,7 +633,10 @@
     "storageBackups": "Backups da configuração",
     "storageDatabase": "Banco de dados",
     "storageRecordings": "Gravações de IQ",
-    "storageProducts": "Produtos"
+    "storageProducts": "Produtos",
+    "notStored": "Não armazenados (apenas imagens)",
+    "notStoredHelp": "Arquivos que a estação descartou de propósito porque o tipo não é mantido (Configuração → Armazenamento). Não é uma falha.",
+    "vcdusSkipped": "Quadros não remontados (apenas imagens)"
   },
   "meter": {
     "warning": "nível de aviso atingido",
@@ -911,6 +914,12 @@
       "openAdvanced": "Abrir no modo avançado",
       "openAdvancedNamed": "Abrir a recepção {name} no modo avançado",
       "noSatellite": "nenhum"
+    },
+    "keptKinds": {
+      "title": "Tipos a armazenar",
+      "help": "As imagens de satélite são sempre armazenadas. Os tipos não marcados são descartados ao chegar, antes de serem decodificados. Vale quando uma recepção começa.",
+      "imagesOnly": "Manter apenas imagens está ligado: só as imagens de satélite são armazenadas. Desligue para escolher os outros tipos.",
+      "images": "Imagens de satélite (sempre armazenadas)"
     }
   },
   "configLabel": {
@@ -949,7 +958,14 @@
       "productsDir": "Pasta dos produtos",
       "minFreeMib": "Espaço livre mínimo",
       "retentionPolicies": "Políticas de retenção",
-      "retentionIntervalMinutes": "Intervalo de avaliação da retenção"
+      "retentionIntervalMinutes": "Intervalo de avaliação da retenção",
+      "keepOnlyImages": "Manter apenas imagens",
+      "keepOriginalImageFiles": "Arquivos originais das imagens",
+      "keepEmwinText": "Textos EMWIN",
+      "keepEmwinGraphics": "Gráficos EMWIN",
+      "keepTextMessages": "Mensagens de texto",
+      "keepDcsFiles": "Arquivos DCS",
+      "keepOtherFiles": "Outros arquivos"
     },
     "images": {
       "thumbnailSize": "Tamanho da miniatura",
@@ -977,7 +993,7 @@
       "connectTimeoutSeconds": "Tempo limite de conexão"
     },
     "plugins": {
-      "goesHritStoreLritFiles": "GOES HRIT: armazenar arquivos LRIT não processados"
+      "goesHritStoreLritFiles": "GOES HRIT: armazenar arquivos originais (compatibilidade)"
     }
   },
   "config": {
@@ -1016,7 +1032,14 @@
       "productsDir": "Onde os produtos recebidos são gravados: um caminho completo ou o nome de uma pasta dentro do diretório de dados. Vale quando uma recepção começa e nenhuma outra está em andamento; os produtos já gravados ficam na pasta anterior.",
       "minFreeMib": "Espaço livre que o volume dos produtos deve manter, em MiB. Abaixo dele os novos produtos não são gravados (a recepção continua e nada é apagado). Vale quando uma recepção começa; 0 desliga a proteção.",
       "retentionPolicies": "As políticas de retenção; editadas no painel Políticas de retenção abaixo.",
-      "retentionIntervalMinutes": "A cada quantos minutos as políticas de retenção habilitadas são avaliadas."
+      "retentionIntervalMinutes": "A cada quantos minutos as políticas de retenção habilitadas são avaliadas.",
+      "keepOnlyImages": "Armazena as imagens de satélite e as imagens feitas a partir delas, nada mais: textos meteorológicos, gráficos, DCS e outros arquivos são descartados ao chegar, antes de serem decodificados. Os arquivos já armazenados não são apagados; veja as políticas de retenção desta seção. Vale quando uma recepção começa.",
+      "keepOriginalImageFiles": "Os arquivos LRIT de que as imagens foram montadas, como recebidos.",
+      "keepEmwinText": "Boletins e previsões meteorológicas do serviço EMWIN.",
+      "keepEmwinGraphics": "Cartas meteorológicas do serviço EMWIN (não são imagens de satélite).",
+      "keepTextMessages": "Mensagens administrativas e do NWS, com sua cópia legível.",
+      "keepDcsFiles": "Arquivos do sistema de coleta de dados, armazenados como recebidos.",
+      "keepOtherFiles": "Arquivos de tipos que a estação não decodifica, armazenados como recebidos."
     },
     "images": {
       "thumbnailSize": "Lado maior da miniatura da galeria, em pixels. Vale para as miniaturas feitas a partir de agora.",
@@ -1044,7 +1067,7 @@
       "connectTimeoutSeconds": "Quanto tempo uma tentativa de alcançar o servidor pode levar, em segundos. Só para um mecanismo servidor."
     },
     "plugins": {
-      "goesHritStoreLritFiles": "Armazena, como recebidos, os arquivos LRIT originais das imagens (as imagens em si são sempre armazenadas, em PNG) e os arquivos que nenhum tratador decodifica (DCS e outros arquivos). Desligado, eles são contados e não são gravados. Vale quando uma instância de pipeline é iniciada."
+      "goesHritStoreLritFiles": "Nome antigo das escolhas Arquivos originais das imagens, Arquivos DCS e Outros arquivos de Armazenamento: lido apenas quando o arquivo de configuração não as define, como nos arquivos gravados antes dessas escolhas. Use Configuração → Armazenamento. Manter apenas imagens prevalece sobre ele."
     }
   },
   "configIssue": {

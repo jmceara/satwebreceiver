@@ -28,6 +28,7 @@ use crate::image::{ImageHandler, ImageLimits, ImageReport};
 use crate::lrit::ProductKind;
 use crate::packet_reconstruction::{self, PacketReconstructionFactory, PacketReport};
 use crate::protocol::{HritCoding, HritSignal};
+use crate::selection::{self, Selection, SelectionSource};
 use crate::text::{TextHandler, TextLimits, TextReport};
 use crate::unhandled::{UnhandledHandler, UnhandledReport};
 
@@ -37,7 +38,10 @@ pub const PIPELINE_ID: &str = "goes-hrit-reception";
 pub const PROTOCOL: &str = crate::PLUGIN_ID;
 /// Version of the plugin.
 pub const VERSION: Version = Version::new(0, 1, 0);
-/// Key of the plugin parameter that keeps the LRIT files no handler processed.
+/// Key of the plugin parameter that keeps the original image files (`lrit-image`) and, when the
+/// configuration does not choose them one by one, the DCS files and the files of other kinds
+/// (`plugins.goesHritStoreLritFiles`, an alias since task 255 of the *original image files* choice
+/// of `storage`).
 pub const STORE_LRIT_FILES: &str = "store_lrit_files";
 
 /// What the plugin does today. DCS files and the kinds the classification does not name are
@@ -333,9 +337,21 @@ impl Reports {
 /// The factory of every stage kind of the plugin (`goes-hrit.*`), publishing into `reports`: the
 /// six demodulator stages, frame synchronization, error correction, frame decoding, packet
 /// reconstruction and file reconstruction with the product handlers that exist (EMWIN, text, images, and
-/// the raw delivery of DCS and the other kinds).
+/// the raw delivery of DCS and the other kinds). Every kind is stored; see
+/// [`stage_factories_with`].
 #[must_use]
 pub fn stage_factories(reports: &Reports) -> Vec<Arc<dyn StageFactory>> {
+    stage_factories_with(reports, &selection::fixed(Selection::EVERYTHING))
+}
+
+/// [`stage_factories`] whose packet and file reconstruction stages read, when they are built, the
+/// kinds the reception stores from `selection` (task 255): what yields none of them is dropped at
+/// the virtual channel or at the file class, before it is decoded.
+#[must_use]
+pub fn stage_factories_with(
+    reports: &Reports,
+    selection: &SelectionSource,
+) -> Vec<Arc<dyn StageFactory>> {
     let signal = HritSignal::GOES_R;
     let coding = HritCoding::GOES_R;
     let mut factories = demod::factories(&signal, &reports.telemetry);
@@ -353,12 +369,13 @@ pub fn stage_factories(reports: &Reports) -> Vec<Arc<dyn StageFactory>> {
         &signal,
         Arc::clone(&reports.frames),
     )));
-    factories.push(Arc::new(PacketReconstructionFactory::new(
-        &signal,
-        Arc::clone(&reports.packets),
-    )));
+    factories.push(Arc::new(
+        PacketReconstructionFactory::new(&signal, Arc::clone(&reports.packets))
+            .with_selection(Arc::clone(selection)),
+    ));
     factories.push(Arc::new(
         FileReconstructionFactory::new(Arc::clone(&reports.files))
+            .with_selection(Arc::clone(selection))
             .with_handler(EmwinHandler::builder(
                 EmwinLimits::default(),
                 Arc::clone(&reports.emwin),

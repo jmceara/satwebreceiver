@@ -128,6 +128,9 @@ of reception ([how files are stored](../operations/storage.md)). Each product ha
 `key=value` per line (type, size, completeness, originating file, time of reception, satellite) that later
 versions use to index the products.
 
+With the default **Keep only images** (see *What is stored* below), only the `image-*` folders appear; the
+others are there when you choose their kinds in the Advanced mode.
+
 | Folder (`<type>`) | Content |
 |---|---|
 | `emwin-text` | EMWIN text bulletins (`.TXT`), ready to read |
@@ -191,9 +194,16 @@ keeps writing to the old folder until it is stopped. **Products already received
 previous folder, and you can move them yourself while no reception is running. The Dashboard shows the free space
 of the disk of the folder that was in force when the application started.
 
-To stop storing the original LRIT files of the images and the files that are not decoded (DCS and other files), turn off **GOES HRIT: store unprocessed LRIT files** in
-**Configuration**, section Plugins (`plugins.goesHritStoreLritFiles`); it applies the next time the instance
-starts.
+**What is stored.** By default the station keeps **only the satellite images** (switch **Keep only images**
+in **Configuration**, section Storage, on). Weather texts, EMWIN charts, administrative messages, DCS files and
+the original LRIT files are received and dropped as they arrive, before they are decoded: nothing of them is
+written. The Dashboard counts them as *Not stored (images only)*; that is not a failure. To keep some of them,
+turn on the Advanced mode (Configuration → Interface), turn **Keep only images** off and check the kinds you want
+in **Kinds to store**. A change applies the next time a reception starts; files already stored are never deleted
+by the switch. **Upgrading from an earlier version:** a station that stored everything stores only the images
+after its next reception start; turn the switch off to keep the previous behaviour. The old option
+**GOES HRIT: store original files (compatibility)** of the section Plugins is read only by configuration files
+that do not set the kinds.
 
 ## Not available in this version
 

@@ -127,7 +127,7 @@ impl Chain {
             PLUGIN_ID,
             Some(SATELLITE),
             "reception",
-            true,
+            None,
             Arc::new(SinkCounters::default()),
         ));
         Self {

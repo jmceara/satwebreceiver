@@ -80,6 +80,14 @@ export const FIELD_MODES: {
     // The policy editor with every selector; its simple form is task 257.
     retentionPolicies: 'advanced',
     retentionIntervalMinutes: 'advanced',
+    // What is stored (task 255): one switch in the Simple mode, the list of kinds in the Advanced.
+    keepOnlyImages: 'simple',
+    keepOriginalImageFiles: 'advanced',
+    keepEmwinText: 'advanced',
+    keepEmwinGraphics: 'advanced',
+    keepTextMessages: 'advanced',
+    keepDcsFiles: 'advanced',
+    keepOtherFiles: 'advanced',
   },
   images: {
     thumbnailSize: 'advanced',

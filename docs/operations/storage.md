@@ -38,6 +38,20 @@ root). The other areas stay in the data root. Products already written are not m
 the folder where they were, and you can move them yourself while no reception is running. The database stores
 paths **relative to the area**, so a moved folder only needs the option updated.
 
+## What is stored
+
+By default the station stores **the satellite images only** (`storage.keepOnlyImages`, task 255; the *Keep only
+images* switch of Configuration → Storage): the `image-abi`, `image-nws` and `image-other` products, and everything
+the image tasks make from them (thumbnails, renditions, enhanced, false colour and composed versions). The other
+kinds of the broadcast (EMWIN text and graphics, text messages, DCS, other files, the original LRIT files of the
+images) are dropped by the plugin as they arrive, **before they are decoded**: they cost no write, no record and no
+database row, and the products folder of a new station has no `emwin-*`, `text-*`, `unhandled-*` or `lrit-image`
+folder. They are counted, not lost: the Dashboard shows *Not stored (images only)*
+([where and how](../modules/swr-plugin-goes-hrit.md#images-only-reception)). The Advanced mode turns the switch off
+and chooses the kinds one by one ([configuration](configuration.md#options)). A change applies when a reception starts.
+What was stored before stays: the switch never deletes or hides a file; the retention policies do
+([retention.md](retention.md)).
+
 ## Cache and renditions
 
 Everything in `cache/` is made from the originals and can be deleted at any time, with the application running or

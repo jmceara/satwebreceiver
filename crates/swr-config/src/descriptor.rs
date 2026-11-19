@@ -543,6 +543,76 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read when a pipeline instance is built (task 255): a change applies at its next start;
+        // a running reception keeps what it stores.
+        restart_required: false,
+        ..Spec::new(
+            "storage.keepOnlyImages",
+            FieldKind::Boolean,
+            "config.storage.keepOnlyImages",
+        )
+    },
+    Spec {
+        // Read when a pipeline instance is built (task 255): a change applies at its next start;
+        // a running reception keeps what it stores.
+        restart_required: false,
+        ..Spec::new(
+            "storage.keepOriginalImageFiles",
+            FieldKind::Boolean,
+            "config.storage.keepOriginalImageFiles",
+        )
+    },
+    Spec {
+        // Read when a pipeline instance is built (task 255): a change applies at its next start;
+        // a running reception keeps what it stores.
+        restart_required: false,
+        ..Spec::new(
+            "storage.keepEmwinText",
+            FieldKind::Boolean,
+            "config.storage.keepEmwinText",
+        )
+    },
+    Spec {
+        // Read when a pipeline instance is built (task 255): a change applies at its next start;
+        // a running reception keeps what it stores.
+        restart_required: false,
+        ..Spec::new(
+            "storage.keepEmwinGraphics",
+            FieldKind::Boolean,
+            "config.storage.keepEmwinGraphics",
+        )
+    },
+    Spec {
+        // Read when a pipeline instance is built (task 255): a change applies at its next start;
+        // a running reception keeps what it stores.
+        restart_required: false,
+        ..Spec::new(
+            "storage.keepTextMessages",
+            FieldKind::Boolean,
+            "config.storage.keepTextMessages",
+        )
+    },
+    Spec {
+        // Read when a pipeline instance is built (task 255): a change applies at its next start;
+        // a running reception keeps what it stores.
+        restart_required: false,
+        ..Spec::new(
+            "storage.keepDcsFiles",
+            FieldKind::Boolean,
+            "config.storage.keepDcsFiles",
+        )
+    },
+    Spec {
+        // Read when a pipeline instance is built (task 255): a change applies at its next start;
+        // a running reception keeps what it stores.
+        restart_required: false,
+        ..Spec::new(
+            "storage.keepOtherFiles",
+            FieldKind::Boolean,
+            "config.storage.keepOtherFiles",
+        )
+    },
+    Spec {
         // Read by the retention at each evaluation (task 171): a change applies to the next run.
         // Edited through the retention commands, which create a policy disabled and enable it
         // only after its preview.

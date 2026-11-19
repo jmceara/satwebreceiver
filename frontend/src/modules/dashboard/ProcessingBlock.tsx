@@ -39,6 +39,12 @@ const FIELDS: readonly (readonly [string, TranslationKey])[] = [
   ['pipeline.recoveries', 'dashboard.recoveries'],
 ];
 const FIELD_NAMES = new Set(FIELDS.map(([name]) => name));
+/**
+ * What a plugin drops on purpose because its kind is not kept (task 255, `storage.keepOnlyImages`):
+ * one tile with their sum, never shown as a failure.
+ */
+const SKIPPED_PREFIX = 'pipeline.products_skipped.';
+const VCDUS_SKIPPED = 'pipeline.vcdus_skipped';
 
 /** The tone a measurement takes from the thresholds it declares. */
 function toneOf(measurement: Measurement): 'info' | 'attention' | 'error' {
@@ -79,7 +85,16 @@ export function ProcessingBlock({ services }: { readonly services: ProcessingSer
 
   const { stale } = monitor;
   const all = monitor.snapshot.measurements.filter((m) => m.name.startsWith('pipeline.'));
-  const extra = all.filter((m) => !FIELD_NAMES.has(m.name) && m.name !== 'pipeline.running');
+  const skipped = all.filter((m) => m.name.startsWith(SKIPPED_PREFIX) && typeof m.value === 'number');
+  const notStored = skipped.reduce((sum, m) => sum + (typeof m.value === 'number' ? m.value : 0), 0);
+  const vcdusSkipped = all.find((m) => m.name === VCDUS_SKIPPED);
+  const extra = all.filter(
+    (m) =>
+      !FIELD_NAMES.has(m.name) &&
+      m.name !== 'pipeline.running' &&
+      !m.name.startsWith(SKIPPED_PREFIX) &&
+      m.name !== VCDUS_SKIPPED,
+  );
 
   return (
     <div className="processing">
@@ -118,6 +133,16 @@ export function ProcessingBlock({ services }: { readonly services: ProcessingSer
             </StatTile>
           );
         })}
+        {skipped.length > 0 && (
+          <StatTile label={t('dashboard.notStored')} tone="info">
+            <span title={t('dashboard.notStoredHelp')}>{notStored}</span>
+          </StatTile>
+        )}
+        {vcdusSkipped !== undefined && (
+          <StatTile label={t('dashboard.vcdusSkipped')} tone="info">
+            <MeasurementValue measurement={vcdusSkipped} stale={stale} />
+          </StatTile>
+        )}
         {extra.map((m) => (
           <StatTile key={m.name} label={m.name.slice('pipeline.'.length).replaceAll('_', ' ')} tone={toneOf(m)}>
             <MeasurementValue measurement={m} stale={stale} />

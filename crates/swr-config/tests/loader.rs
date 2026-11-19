@@ -636,6 +636,52 @@ fn sdr_options_outside_their_limits_are_refused() {
     }
 }
 
+/// Task 255: what is stored comes from the file only; images only when the file says nothing (an
+/// upgraded station stops storing the other kinds), and the old option decides the choices the
+/// file does not give.
+#[test]
+fn keep_only_images_defaults_to_on_and_the_old_option_is_read_as_its_alias() {
+    let defaults = run(None, &CommandLine::default(), &Environment::default()).unwrap();
+    assert!(defaults.settings.storage.keep_only_images);
+    assert!(
+        defaults
+            .origins
+            .contains(&("storage.keepOnlyImages", Origin::Default))
+    );
+    // A file written before the option: images only.
+    let upgraded = from_file(r#"{ "plugins": { "goesHritStoreLritFiles": true } }"#).unwrap();
+    assert!(upgraded.settings.storage.keep_only_images);
+    assert_eq!(
+        upgraded.settings.storage.kept_kinds(),
+        swr_config::KeptKinds::IMAGES_ONLY
+    );
+
+    let advanced = from_file(
+        r#"{ "storage": { "keepOnlyImages": false, "keepEmwinGraphics": false },
+             "plugins": { "goesHritStoreLritFiles": false } }"#,
+    )
+    .unwrap();
+    assert!(
+        advanced
+            .origins
+            .contains(&("storage.keepOnlyImages", Origin::File))
+    );
+    let kinds = advanced.settings.storage.kept_kinds();
+    assert!(!kinds.emwin_graphics, "given by the file");
+    assert!(kinds.emwin_text && kinds.text_messages, "defaults");
+    assert!(
+        !kinds.original_image_files && !kinds.dcs_files && !kinds.other_files,
+        "from the old option"
+    );
+    let given = from_file(
+        r#"{ "storage": { "keepOnlyImages": false, "keepOriginalImageFiles": true },
+             "plugins": { "goesHritStoreLritFiles": false } }"#,
+    )
+    .unwrap();
+    assert!(given.settings.storage.kept_kinds().original_image_files);
+    assert!(from_file(r#"{ "storage": { "keepOnlyImages": "no" } }"#).is_err());
+}
+
 /// Task 168: the `plugins` section.
 #[test]
 fn the_plugin_option_defaults_to_on_and_comes_from_the_file_only() {

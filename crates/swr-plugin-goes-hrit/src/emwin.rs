@@ -21,6 +21,7 @@ use swr_plugin::Output;
 use crate::file_reconstruction::HandlerBuilder;
 use crate::lrit::{ProductHandler, ProductKind, ReconstructedFile, noaa_header};
 use crate::product::{Product, ProductRecord, ProductStatus, push_product, source_record, stem};
+use crate::selection::{Selection, StoredKind};
 use crate::report::Published;
 
 /// [EMWIN-ID-06] `noaa_specific_compression` of an uncompressed EMWIN file. Implementation only.
@@ -885,6 +886,10 @@ pub struct EmwinStatus {
     pub unparsed_names: u64,
     /// Units the output refused or that could not be built.
     pub output_failures: u64,
+    /// Products made and not delivered because the reception does not store their kind, per kind
+    /// (order of [`EmwinKind::ALL`]; task 255). A file whose every kind is dropped never reaches
+    /// the handler: it is counted by the file reconstruction stage.
+    pub not_stored: [u64; 3],
 }
 
 /// The statistics cell of the EMWIN handler.
@@ -896,6 +901,18 @@ pub struct EmwinHandler {
     report: Arc<EmwinReport>,
     status: EmwinStatus,
     sequence: u64,
+    /// Kinds delivered (order of [`EmwinKind::ALL`]; task 255).
+    keep: [bool; 3],
+}
+
+/// The stored kind of an EMWIN product kind ([`crate::selection::PRODUCT_TYPES`]).
+#[must_use]
+pub fn stored_kind(kind: EmwinKind) -> StoredKind {
+    match kind {
+        EmwinKind::Text => StoredKind::EmwinText,
+        EmwinKind::Graphic => StoredKind::EmwinGraphics,
+        EmwinKind::Unknown => StoredKind::Other,
+    }
 }
 
 impl EmwinHandler {
@@ -907,6 +924,7 @@ impl EmwinHandler {
             report,
             status: EmwinStatus::default(),
             sequence: 0,
+            keep: [true; 3],
         }
     }
 
@@ -934,6 +952,10 @@ impl ProductHandler for EmwinHandler {
         self.limits.max_entry_octets
     }
 
+    fn set_selection(&mut self, selection: Selection) {
+        self.keep = EmwinKind::ALL.map(|k| selection.keeps(stored_kind(k)));
+    }
+
     fn handle(&mut self, file: &ReconstructedFile, output: &mut Output) -> usize {
         let x = extract(file, &self.limits);
         let s = &mut self.status;
@@ -947,6 +969,10 @@ impl ProductHandler for EmwinHandler {
         s.unsafe_entry_names += x.unsafe_names;
         let mut written = 0;
         for p in &x.products {
+            if !self.keep[p.kind.index()] {
+                s.not_stored[p.kind.index()] += 1;
+                continue;
+            }
             s.products[p.kind.index()] += 1;
             if p.product.status != ProductStatus::Complete {
                 s.products_incomplete += 1;

@@ -4,14 +4,22 @@
 //! stage registry, publishing into one set of report cells created with the monitoring interval
 //! of the profile, and its estimates and statistics become monitoring measurements. The plugin
 //! value itself is registered in `crate::plugins`. Nothing of the plugin is known to the Pipeline
-//! Engine, the API or the interface beyond what its metadata declares.
+//! Engine, the API or the interface beyond what its metadata declares. The kinds the station
+//! stores (`storage.keepOnlyImages` and its choices, task 255) become the plugin's selection, read
+//! by its stages when a pipeline instance is built.
 
+use std::sync::Arc;
+
+use swr_config::{ConfigManager, KeptKinds};
 use swr_core::{Parameter, PerformanceProfile};
 use swr_monitor::{
     IntervalGroup, MeasurementSource, MeasurementSpec, Reading, SourceFailure, Value,
 };
 use swr_pipeline::{Pipelines, StageRegistry};
-use swr_plugin_goes_hrit::{PIPELINE_ID, Reports, stage_factories};
+use swr_plugin_goes_hrit::lrit::ProductKind;
+use swr_plugin_goes_hrit::{
+    PIPELINE_ID, Reports, Selection, SelectionSource, StoredKind, stage_factories_with,
+};
 
 /// **Estimate**: mean input level before gain control.
 pub const SIGNAL_LEVEL: &str = "pipeline.signal_level_dbfs";
@@ -30,6 +38,20 @@ pub const RS_CORRECTED: &str = "pipeline.rs_octets_corrected";
 pub const FILES_UNHANDLED: &str = "pipeline.files_unhandled";
 /// EMWIN products extracted.
 pub const EMWIN_PRODUCTS: &str = "pipeline.emwin_products";
+/// EMWIN files and products not stored because their kind is not kept (task 255): not an error,
+/// not a loss.
+pub const SKIPPED_EMWIN: &str = "pipeline.products_skipped.emwin";
+/// Text message files not stored because their kind is not kept.
+pub const SKIPPED_TEXT: &str = "pipeline.products_skipped.text";
+/// DCS files not stored because their kind is not kept.
+pub const SKIPPED_DCS: &str = "pipeline.products_skipped.dcs";
+/// Files of a class the classification does not name, not stored because the other kinds are
+/// not kept.
+pub const SKIPPED_UNKNOWN: &str = "pipeline.products_skipped.unknown";
+/// Original image files not stored (the images made from them are).
+pub const SKIPPED_ORIGINAL_IMAGES: &str = "pipeline.products_skipped.original_images";
+/// VCDUs of the virtual channels not reassembled because none of their kinds is kept.
+pub const VCDUS_SKIPPED: &str = "pipeline.vcdus_skipped";
 /// Spacecraft identifier of the last valid frame (data of the stream, never used to decide).
 pub const SPACECRAFT_ID: &str = "pipeline.spacecraft_id";
 
@@ -39,10 +61,47 @@ pub fn reports(profile: &PerformanceProfile) -> Reports {
     Reports::new(profile.duration(Parameter::MonitoringIntervalMs))
 }
 
-/// Registers the plugin's stage factories in `registry`. A factory the registry refuses is
-/// logged: the pipeline is then `Not Implemented` at its first build, never replaced.
+/// The plugin's selection of the kinds `kinds` names (images always).
+#[must_use]
+pub fn selection_of(kinds: KeptKinds) -> Selection {
+    let chosen = [
+        (kinds.original_image_files, StoredKind::OriginalImages),
+        (kinds.emwin_text, StoredKind::EmwinText),
+        (kinds.emwin_graphics, StoredKind::EmwinGraphics),
+        (kinds.text_messages, StoredKind::TextMessages),
+        (kinds.dcs_files, StoredKind::Dcs),
+        (kinds.other_files, StoredKind::Other),
+    ];
+    Selection::of(chosen.into_iter().filter(|(on, _)| *on).map(|(_, k)| k))
+}
+
+/// The selection the configuration names now, read by the stages when an instance is built: a
+/// saved change applies at the next instance start.
+#[must_use]
+pub fn selection_source(configuration: Arc<ConfigManager>) -> SelectionSource {
+    Arc::new(move || selection_of(configuration.snapshot().settings().storage.kept_kinds()))
+}
+
+/// Registers the plugin's stage factories in `registry`, storing every kind (the tests that
+/// compare with the reference outputs). See [`register_stages_with`].
+#[allow(dead_code)] // the application registers with its configuration; the tests use this one
 pub fn register_stages(registry: &mut StageRegistry, reports: &Reports) {
-    for factory in stage_factories(reports) {
+    register_stages_with(
+        registry,
+        reports,
+        &swr_plugin_goes_hrit::selection::fixed(Selection::EVERYTHING),
+    );
+}
+
+/// Registers the plugin's stage factories in `registry`, their stages reading the kinds stored
+/// from `selection` when they are built. A factory the registry refuses is logged: the pipeline is
+/// then `Not Implemented` at its first build, never replaced.
+pub fn register_stages_with(
+    registry: &mut StageRegistry,
+    reports: &Reports,
+    selection: &SelectionSource,
+) {
+    for factory in stage_factories_with(reports, selection) {
         let kind = factory.kind().to_owned();
         if let Err(error) = registry.register(factory) {
             swr_logging::system!(
@@ -76,7 +135,7 @@ impl GoesHritSource {
     }
 }
 
-const NAMES: [&str; 8] = [
+const NAMES: [&str; 14] = [
     SIGNAL_LEVEL,
     CARRIER_OFFSET,
     CHANNEL_ERROR_RATE,
@@ -85,6 +144,12 @@ const NAMES: [&str; 8] = [
     FILES_UNHANDLED,
     EMWIN_PRODUCTS,
     SPACECRAFT_ID,
+    SKIPPED_EMWIN,
+    SKIPPED_TEXT,
+    SKIPPED_DCS,
+    SKIPPED_UNKNOWN,
+    SKIPPED_ORIGINAL_IMAGES,
+    VCDUS_SKIPPED,
 ];
 
 /// The readings of `reports`.
@@ -136,6 +201,33 @@ pub fn readings(reports: &Reports) -> Vec<Reading> {
             SPACECRAFT_ID,
             frames.and_then(|f| f.link.spacecraft_id).map(u64::from),
         ),
+        count(
+            SKIPPED_EMWIN,
+            files.map(|f| {
+                f.not_stored[ProductKind::Emwin.index()]
+                    + emwin.map_or(0, |e| e.not_stored.iter().sum())
+            }),
+        ),
+        count(
+            SKIPPED_TEXT,
+            files.map(|f| f.not_stored[ProductKind::Text.index()]),
+        ),
+        count(
+            SKIPPED_DCS,
+            files.map(|f| f.not_stored[ProductKind::Dcs.index()]),
+        ),
+        count(
+            SKIPPED_UNKNOWN,
+            files.map(|f| f.not_stored[ProductKind::Other.index()]),
+        ),
+        count(
+            SKIPPED_ORIGINAL_IMAGES,
+            reports.images.snapshot().map(|i| i.originals_not_stored),
+        ),
+        count(
+            VCDUS_SKIPPED,
+            reports.packets.snapshot().map(|p| p.vcdus_skipped),
+        ),
     ]
 }
 
@@ -158,6 +250,12 @@ impl MeasurementSource for GoesHritSource {
             MeasurementSpec::new(FILES_UNHANDLED, "files", false),
             MeasurementSpec::new(EMWIN_PRODUCTS, "products", false),
             MeasurementSpec::new(SPACECRAFT_ID, "id", false),
+            MeasurementSpec::new(SKIPPED_EMWIN, "products", false),
+            MeasurementSpec::new(SKIPPED_TEXT, "files", false),
+            MeasurementSpec::new(SKIPPED_DCS, "files", false),
+            MeasurementSpec::new(SKIPPED_UNKNOWN, "files", false),
+            MeasurementSpec::new(SKIPPED_ORIGINAL_IMAGES, "files", false),
+            MeasurementSpec::new(VCDUS_SKIPPED, "frames", false),
         ]
     }
 
@@ -214,6 +312,41 @@ mod tests {
         for stage in swr_plugin_goes_hrit::plugin::pipeline().stages {
             assert!(registry.factory(&stage.kind).is_some(), "{}", stage.kind);
         }
+    }
+
+    #[test]
+    fn the_configured_kinds_become_the_plugin_selection() {
+        assert_eq!(selection_of(KeptKinds::IMAGES_ONLY), Selection::IMAGES_ONLY);
+        let every = KeptKinds {
+            original_image_files: true,
+            emwin_text: true,
+            emwin_graphics: true,
+            text_messages: true,
+            dcs_files: true,
+            other_files: true,
+        };
+        assert_eq!(selection_of(every), Selection::EVERYTHING);
+        let graphics = selection_of(KeptKinds {
+            emwin_graphics: true,
+            ..KeptKinds::IMAGES_ONLY
+        });
+        assert!(graphics.keeps(StoredKind::EmwinGraphics));
+        assert!(!graphics.keeps(StoredKind::EmwinText));
+        // The default configuration stores the images only, and a saved change is read by the
+        // next build.
+        let manager = Arc::new(ConfigManager::with_validator(
+            swr_config::Settings::default(),
+            swr_core::EventBus::new(),
+            swr_config::Validator::default(),
+        ));
+        let source = selection_source(Arc::clone(&manager));
+        assert_eq!(source(), Selection::IMAGES_ONLY);
+        let mut settings = manager.snapshot().settings().clone();
+        settings.storage.keep_only_images = false;
+        manager
+            .apply(manager.snapshot().revision(), settings)
+            .unwrap();
+        assert_eq!(source(), Selection::EVERYTHING);
     }
 
     #[test]

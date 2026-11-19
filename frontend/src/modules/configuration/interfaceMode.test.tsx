@@ -23,6 +23,16 @@ beforeEach(() => {
 });
 
 const RETENTION_POLICIES = { 'old-images': { enabled: false } };
+/** What is stored (task 255), as the server sends it: images only, every kind chosen underneath. */
+const KEPT = {
+  keepOnlyImages: true,
+  keepOriginalImageFiles: true,
+  keepEmwinText: true,
+  keepEmwinGraphics: true,
+  keepTextMessages: true,
+  keepDcsFiles: true,
+  keepOtherFiles: true,
+};
 
 function document(): ConfigDocument {
   return {
@@ -32,7 +42,7 @@ function document(): ConfigDocument {
       general: { dataDir: 'data', logLevel: 'information' },
       network: { listenAddress: '127.0.0.1', port: 8790, allowedClientNetworks: [], allowUnauthenticatedRemote: false },
       interface: { language: 'en' },
-      storage: { productsDir: 'products', minFreeMib: 512, retentionPolicies: RETENTION_POLICIES, retentionIntervalMinutes: 60 },
+      storage: { productsDir: 'products', minFreeMib: 512, retentionPolicies: RETENTION_POLICIES, retentionIntervalMinutes: 60, ...KEPT },
       images: {
         thumbnailSize: 256,
         previewMaxSide: 2048,
@@ -153,7 +163,13 @@ describe('the Configuration page in the Simple mode', () => {
     expect(screen.getByRole('textbox', { name: /Products directory/ })).toHaveValue('products');
     expect(screen.getByRole('textbox', { name: /Minimum free space/ })).toHaveValue('512');
     expect(screen.queryByRole('textbox', { name: /Retention evaluation interval/ })).toBeNull();
-    expect(screen.getByText('1 more option of this section is shown in the Advanced mode (Configuration, Interface).')).toBeInTheDocument();
+    // Task 255: one switch, on by default, with its sentence; the list of kinds is advanced.
+    const keep = screen.getByRole('switch', { name: 'Keep only images' });
+    expect(keep).toBeChecked();
+    expect(keep).toHaveAccessibleDescription(/Already stored files are not deleted/);
+    expect(screen.queryByRole('group', { name: 'Kinds to store' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /EMWIN text/ })).toBeNull();
+    expect(screen.getByText('7 more options of this section are shown in the Advanced mode (Configuration, Interface).')).toBeInTheDocument();
     // The retention policy editor is advanced: it is named, not shown, and not read.
     expect(screen.getByText('The retention policies are edited in the Advanced mode (Configuration, Interface).')).toBeInTheDocument();
     expect(h.getRetention).not.toHaveBeenCalled();
@@ -170,7 +186,19 @@ describe('the Configuration page in the Simple mode', () => {
       minFreeMib: 512,
       retentionPolicies: RETENTION_POLICIES,
       retentionIntervalMinutes: 60,
+      ...KEPT,
     });
+  });
+
+  it('turns Keep only images off and keeps the hidden choices of kinds as they were', async () => {
+    const h = harness();
+    await open(h);
+    await go('Storage');
+    fireEvent.click(screen.getByRole('switch', { name: 'Keep only images' }));
+    await go('Save');
+    await settle();
+    const [, values] = h.save.mock.calls[0] ?? [];
+    expect(values).toMatchObject({ ...KEPT, keepOnlyImages: false });
   });
 
   it('shows a hidden option when the server finds a problem in it, so no error is hidden', async () => {
@@ -222,6 +250,39 @@ describe('the Configuration page in the Advanced mode', () => {
     expect(h.getRetention).toHaveBeenCalled();
     await go('Images');
     expect(screen.getByRole('textbox', { name: /JPEG quality/ })).toHaveValue('85');
+  });
+
+  it('shows the kinds to store as a list of checkboxes that Keep only images locks', async () => {
+    const h = harness();
+    await open(h, { mode: 'advanced', initialSection: 'storage' });
+    const list = screen.getByRole('group', { name: 'Kinds to store' });
+    const images = within(list).getByRole('checkbox', { name: 'Satellite images (always stored)' });
+    expect(images).toBeChecked();
+    expect(images).toBeDisabled();
+    const kinds = ['Original image files', 'EMWIN text', 'EMWIN graphics', 'Text messages', 'DCS files', 'Other files'];
+    for (const kind of kinds) {
+      const box = within(list).getByRole('checkbox', { name: new RegExp(`^${kind}`) });
+      // Keep only images is on: nothing else is stored, so nothing is shown checked or can change.
+      expect(box).not.toBeChecked();
+      expect(box).toBeDisabled();
+    }
+    expect(within(list).getByText(/Keep only images is on/)).toBeInTheDocument();
+    // No switch for the kinds: they are only in the list.
+    expect(screen.queryByRole('switch', { name: 'EMWIN text' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Keep only images' }));
+    for (const kind of kinds) {
+      const box = within(list).getByRole('checkbox', { name: new RegExp(`^${kind}`) });
+      expect(box).toBeEnabled();
+      expect(box).toBeChecked();
+    }
+    fireEvent.click(within(list).getByRole('checkbox', { name: /^EMWIN graphics/ }));
+    fireEvent.click(within(list).getByRole('checkbox', { name: /^DCS files/ }));
+    await go('Save');
+    await settle();
+    const [section, values] = h.save.mock.calls[0] ?? [];
+    expect(section).toBe('storage');
+    expect(values).toMatchObject({ ...KEPT, keepOnlyImages: false, keepEmwinGraphics: false, keepDcsFiles: false });
   });
 });
 

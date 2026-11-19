@@ -21,14 +21,16 @@ use swr_monitor::{
     IntervalGroup, MeasurementSource, MeasurementSpec, Reading, SourceFailure, Value,
 };
 use swr_pipeline::{InstanceError, InstanceSpec, ProductSink, Refused, SinkFactory};
-use swr_plugin_goes_hrit::product::{RECORD_FORMAT, RECORD_KIND, RECORD_SUFFIX, UNHANDLED_PREFIX};
+use swr_plugin_goes_hrit::Selection;
+use swr_plugin_goes_hrit::product::{RECORD_FORMAT, RECORD_KIND, RECORD_SUFFIX};
 use swr_storage::products::utc_timestamp;
 use swr_storage::{ProductStore, StoreEvent, StoredProduct};
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
-/// Prefix of the product type of a file delivered as received, with no handler and no record
-/// (`lrit-<kind>`, `docs/modules/swr-plugin-goes-hrit.md#file-reconstruction`).
+/// Prefix of the product type of a file delivered as received, with no record built by its
+/// handler (`lrit-<kind>`, `docs/modules/swr-plugin-goes-hrit.md#file-reconstruction`): the sink
+/// builds one.
 pub const RAW_PREFIX: &str = "lrit-";
 /// Products a sink keeps when the store refuses them, before it refuses the pipeline.
 const HELD_LIMIT: usize = 2;
@@ -98,7 +100,8 @@ impl ReceptionLinks {
 pub struct SinkCounters {
     /// Products handed to the store.
     pub delivered: AtomicU64,
-    /// Files with no handler not stored because the configuration says so.
+    /// Products not stored because their kind is not kept (task 255), when they reach the sink:
+    /// the plugin drops them before; this is the last check, by product type.
     pub skipped: AtomicU64,
     /// Records that followed no product, and units that are not files.
     pub orphans: AtomicU64,
@@ -113,8 +116,8 @@ pub struct StoreSink {
     store: ProductStore,
     plugin: String,
     satellite: Option<String>,
-    /// Whether files with no handler are stored.
-    store_raw: bool,
+    /// The kinds stored, for a plugin that has a selection (GOES HRIT); `None` stores everything.
+    keep: Option<Selection>,
     /// The reception (pipeline instance) the products come from.
     reception: String,
     /// The identifiers of the receptions in progress (task 170); without it the instance name is
@@ -122,8 +125,8 @@ pub struct StoreSink {
     links: Option<Arc<ReceptionLinks>>,
     /// A product waiting for its record, the next unit.
     pending: Option<FileUnit>,
-    /// The name of a product not stored (a kind delivered raw while `store_raw` is off) whose
-    /// record is the next unit and is dropped with it.
+    /// The name of a product not stored (a kind `keep` does not keep) whose record is the next
+    /// unit and is dropped with it.
     skipped: Option<String>,
     /// Products the store refused, offered again before anything else.
     held: Vec<StoredProduct>,
@@ -138,7 +141,7 @@ impl StoreSink {
         plugin: &str,
         satellite: Option<&str>,
         reception: &str,
-        store_raw: bool,
+        keep: Option<Selection>,
         counters: Arc<SinkCounters>,
     ) -> Self {
         counters.active.fetch_add(1, Ordering::AcqRel);
@@ -148,7 +151,7 @@ impl StoreSink {
             satellite: satellite.map(str::to_owned),
             reception: reception.to_owned(),
             links: None,
-            store_raw,
+            keep,
             pending: None,
             skipped: None,
             held: Vec::with_capacity(HELD_LIMIT),
@@ -262,15 +265,11 @@ impl ProductSink for StoreSink {
         if let Some(previous) = self.pending.take() {
             self.submit(&previous, None);
         }
-        if file.kind().starts_with(RAW_PREFIX) {
-            if self.store_raw {
-                self.submit(&file, None);
-            } else {
-                self.counters.skipped.fetch_add(1, Ordering::Relaxed);
-            }
-        } else if file.kind().starts_with(UNHANDLED_PREFIX) && !self.store_raw {
+        if self.keep.is_some_and(|keep| !keep.keeps_type(file.kind())) {
             self.counters.skipped.fetch_add(1, Ordering::Relaxed);
             self.skipped = Some(file.name().to_owned());
+        } else if file.kind().starts_with(RAW_PREFIX) {
+            self.submit(&file, None);
         } else {
             self.pending = Some(file);
         }
@@ -347,9 +346,10 @@ fn follow_products_directory(
     true
 }
 
-/// The sink of each pipeline instance: its products go to `store`. Whether the files with no
-/// handler are stored is read from the configuration when the instance is built
-/// (`plugins.goesHritStoreLritFiles` for the GOES HRIT plugin; other plugins store them). The
+/// The sink of each pipeline instance: its products go to `store`. The kinds stored are read from
+/// the configuration when the instance is built (`storage.keepOnlyImages` and its choices, task
+/// 255, for the GOES HRIT plugin, whose stages drop the other kinds before decoding them; the sink
+/// checks the product type once more; other plugins store everything), and logged once. The
 /// products directory (`storage.productsDir`, relative to `data_dir`) is read when the instance
 /// is built too, and applied when no other reception is running.
 ///
@@ -365,18 +365,18 @@ pub fn sink_factory(
     Arc::new(
         move |spec: &InstanceSpec| -> Result<Box<dyn ProductSink>, InstanceError> {
             follow_products_directory(&store, &data_dir, &configuration, &counters);
-            let store_raw = spec.plugin != swr_plugin_goes_hrit::PLUGIN_ID
-                || configuration
-                    .snapshot()
-                    .settings()
-                    .plugins
-                    .goes_hrit_store_lrit_files;
+            let keep = (spec.plugin == swr_plugin_goes_hrit::PLUGIN_ID).then(|| {
+                crate::goes_hrit::selection_of(
+                    configuration.snapshot().settings().storage.kept_kinds(),
+                )
+            });
+            log_kept(&spec.name, keep);
             let sink = StoreSink::new(
                 store.clone(),
                 &spec.plugin,
                 spec.satellite.as_deref(),
                 &spec.name,
-                store_raw,
+                keep,
                 Arc::clone(&counters),
             );
             Ok(Box::new(match &links {
@@ -385,6 +385,30 @@ pub fn sink_factory(
             }))
         },
     )
+}
+
+/// Says once, when a reception starts, what it stores.
+fn log_kept(instance: &str, keep: Option<Selection>) {
+    let Some(keep) = keep else { return };
+    if keep.images_only() {
+        swr_logging::pipeline!(
+            info,
+            instance,
+            "images only: products that are not satellite images are not stored (storage.keepOnlyImages)"
+        );
+    } else if keep != Selection::EVERYTHING {
+        let kinds: Vec<&str> = swr_plugin_goes_hrit::StoredKind::ALL
+            .into_iter()
+            .filter(|&k| keep.keeps(k))
+            .map(swr_plugin_goes_hrit::StoredKind::name)
+            .collect();
+        swr_logging::pipeline!(
+            info,
+            instance,
+            kinds = kinds.join(",").as_str(),
+            "only the chosen kinds of product are stored"
+        );
+    }
 }
 
 /// The log entry of a store event: its severity (`true` for a warning) and its text. Never a

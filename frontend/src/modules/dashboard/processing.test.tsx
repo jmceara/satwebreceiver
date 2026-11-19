@@ -117,6 +117,35 @@ describe('Processing block', () => {
     expect(tile('Last reception')).toHaveTextContent('—');
   });
 
+  it('shows what was not stored on purpose as one informative tile, never as a failure', async () => {
+    await show(
+      services(
+        [instance('main', 'Running')],
+        [
+          ...RUNNING,
+          m('pipeline.products_skipped.emwin', 'products', 912),
+          m('pipeline.products_skipped.dcs', 'files', 613),
+          m('pipeline.products_skipped.text', 'files', 0),
+          m('pipeline.products_skipped.unknown', 'files', null),
+          m('pipeline.products_skipped.original_images', 'files', 196),
+          m('pipeline.vcdus_skipped', 'frames', 19_235),
+        ],
+      ),
+    );
+    const notStored = tile('Not stored (images only)');
+    expect(notStored).toHaveTextContent('1721');
+    expect(within(notStored).getByTitle(/Not a failure/)).toBeInTheDocument();
+    expect(tile('Frames not reassembled (images only)')).toHaveTextContent('19,235');
+    // Not repeated as raw counters.
+    expect(screen.queryByText('products skipped.emwin')).toBeNull();
+    expect(screen.queryByText('vcdus skipped')).toBeNull();
+  });
+
+  it('shows no not-stored tile when the plugin declares no such counter', async () => {
+    await show(services([instance('main', 'Running')], RUNNING));
+    expect(screen.queryByText('Not stored (images only)')).toBeNull();
+  });
+
   it('shows a stopped instance without invented values', async () => {
     await show(services([instance('main', 'Stopped', null)], []));
     expect(tile('State')).toHaveTextContent('Stopped');

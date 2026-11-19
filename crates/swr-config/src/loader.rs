@@ -336,6 +336,97 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         },
     ));
 
+    // What is stored (task 255): only from the file. Three choices that the file does not give
+    // follow `plugins.goesHritStoreLritFiles`, which decided them before the choices existed.
+    let value = storage
+        .and_then(|s| s.get("keepOnlyImages"))
+        .and_then(Value::as_bool);
+    settings.storage.keep_only_images = value.unwrap_or(defaults.storage.keep_only_images);
+    origins.push((
+        "storage.keepOnlyImages",
+        if value.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+    let value = storage
+        .and_then(|s| s.get("keepOriginalImageFiles"))
+        .and_then(Value::as_bool);
+    settings.storage.keep_original_image_files = value.unwrap_or(defaults.storage.keep_original_image_files);
+    origins.push((
+        "storage.keepOriginalImageFiles",
+        if value.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+    let value = storage
+        .and_then(|s| s.get("keepEmwinText"))
+        .and_then(Value::as_bool);
+    settings.storage.keep_emwin_text = value.unwrap_or(defaults.storage.keep_emwin_text);
+    origins.push((
+        "storage.keepEmwinText",
+        if value.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+    let value = storage
+        .and_then(|s| s.get("keepEmwinGraphics"))
+        .and_then(Value::as_bool);
+    settings.storage.keep_emwin_graphics = value.unwrap_or(defaults.storage.keep_emwin_graphics);
+    origins.push((
+        "storage.keepEmwinGraphics",
+        if value.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+    let value = storage
+        .and_then(|s| s.get("keepTextMessages"))
+        .and_then(Value::as_bool);
+    settings.storage.keep_text_messages = value.unwrap_or(defaults.storage.keep_text_messages);
+    origins.push((
+        "storage.keepTextMessages",
+        if value.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+    let value = storage
+        .and_then(|s| s.get("keepDcsFiles"))
+        .and_then(Value::as_bool);
+    settings.storage.keep_dcs_files = value.unwrap_or(defaults.storage.keep_dcs_files);
+    origins.push((
+        "storage.keepDcsFiles",
+        if value.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+    let value = storage
+        .and_then(|s| s.get("keepOtherFiles"))
+        .and_then(Value::as_bool);
+    settings.storage.keep_other_files = value.unwrap_or(defaults.storage.keep_other_files);
+    origins.push((
+        "storage.keepOtherFiles",
+        if value.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+    settings.storage.follow_store_lrit_files(
+        settings.plugins.goes_hrit_store_lrit_files,
+        |name| storage.and_then(|s| s.get(name)).is_some_and(Value::is_boolean),
+    );
+
     // The retention policies and their interval (task 171): only from the file; their shape was
     // checked with the whole document. Without the key nothing is ever deleted.
     let policies = storage

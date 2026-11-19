@@ -943,6 +943,96 @@ cargo test -p satwebreceiver --release --test goes_hrit_transport -- --ignored -
 **Not verified:** a Raspberry Pi (time and memory), live reception, GOES-16, a CONUS region, real images of a bit
 depth other than 8 (none on the broadcast; synthetic only), a channel value that is not a number on real data.
 
+## Images-only reception
+
+Task 255. `src/selection.rs`. The station stores the satellite images only unless the configuration says otherwise
+(`storage.keepOnlyImages`, default `true`, and the Advanced choices of kinds, [configuration.md](../operations/configuration.md#options)).
+What is not kept is **dropped at the earliest safe point of the reception, before it is decoded**, never stored and
+removed later. The plugin receives the choice as a `Selection` (the images always, plus the kinds chosen) through a
+`SelectionSource` that its packet and file reconstruction stages read **when they are built**: the composition root
+gives one that reads the configuration ([app.md](app.md#reception)), so a change applies at the next instance start.
+`stage_factories` (no selection) keeps every kind; `stage_factories_with` takes the source. The plugin contract gains
+nothing: the metadata keeps its one parameter, `store_lrit_files`.
+
+**Kinds** (`StoredKind`, the list a person chooses from) and the product types of each, the table
+`PRODUCT_TYPES` (pure; a type it does not know has no kind and is never stored while a kind is dropped):
+
+| Kind | Product types | Kept with images only |
+|---|---|---|
+| Satellite images | `image-abi`, `image-nws`, `image-other` | always (not removable) |
+| Original image files | `lrit-image` | no |
+| EMWIN text | `emwin-text` | no |
+| EMWIN graphics | `emwin-graphic` (weather charts, not satellite images) | no |
+| Text messages | `text-nws`, `text-gts`, `text-admin`, `text-rendition`, `lrit-text` | no |
+| DCS | `unhandled-dcs`, `lrit-dcs` | no |
+| Other files | `unhandled-other`, `emwin-unknown`, `lrit-emwin`, `lrit-other` | no |
+
+The `lrit-<class>` types other than `lrit-image` exist only for a class with no handler registered, which never
+happens with the handlers of the plugin. The derived products the image tasks make (thumbnails, renditions, tiles,
+enhanced, false colour and composed versions) are not reception products and are not affected.
+
+**Where each kind is dropped.**
+
+1. **Virtual channel** (`CHANNELS`, packet reconstruction): channels that carry only non-image data in the
+   operational table of [goes-hrit.md](../protocols/goes-hrit.md#virtual-channels-of-the-goes-r-hrit-broadcast), each
+   row checked on the recordings: 0 (text messages), 20, 21 and 22 (EMWIN: text, graphics, unknown kinds), 32 (DCS).
+   When the selection keeps none of a channel's kinds, its VCDUs are counted (`PacketStatus::vcdus_skipped`) and given
+   to no extractor: no packet, no file, no memory. Channel 30 (DCS administration, in no recording) and every channel
+   no table lists are never skipped; nor are the image channels (1–17, 25, 60) or 24 (NHC charts, delivered as
+   `image-nws`).
+2. **File class** (`FILE_CLASSES`, file reconstruction): right after the headers of a closed file are read, its
+   class ([`classify`](#file-reconstruction): NOAA product id, then file type code) decides. A class whose kinds are all
+   dropped is counted (`FileStatus::not_stored`, per class) and discarded: no fill of missing parts, no Rice
+   decompression, no EMWIN parsing, no ZIP extraction, no text decoding, no rendition, no product record, nothing
+   reaches the sink, the store or the database. A class the classification does not name (`Other`) is **not** an
+   image: dropped with images only. A file whose headers parse only once the fill is in place is judged there, still
+   before any handler.
+3. **Inside a handler**, only for what the class cannot tell: the image handler does not forward the original file
+   when `OriginalImages` is not kept (`ImageStatus::originals_not_stored`, never copied); the EMWIN handler, when only
+   some EMWIN kinds are kept (Advanced mode), delivers those and counts the others (`EmwinStatus::not_stored`, per
+   EMWIN kind).
+4. **Sink** (composition root): the product type is checked once more with `Selection::keeps_type`; with the plugin's
+   drops in place nothing reaches it (the counter `skipped` stays 0 in every test).
+
+The image path (the image channels, the image class, decompression, assembly) is untouched, and a drop is a branch in
+the existing path: no queue, no allocation. Acquisition, demodulation, synchronization, error correction and frame
+decoding are unchanged ([data-flow.md](../architecture/data-flow.md#rules), rule 11).
+
+**Counters, not losses.** Measurements of the composition root (`crates/app/src/goes_hrit.rs`):
+`pipeline.products_skipped.emwin` (EMWIN files dropped by class plus EMWIN products not delivered),
+`pipeline.products_skipped.text`, `pipeline.products_skipped.dcs`, `pipeline.products_skipped.unknown` (files of the
+unnamed class), `pipeline.products_skipped.original_images` and `pipeline.vcdus_skipped`. None is an error or part of
+`pipeline.products_lost`; the Dashboard shows their sum as *Not stored (images only)*. A dropped file is not counted
+in `files_reconstructed`; the packets of a skipped channel are not in `packets_received`. The log says once per
+reception start what is stored.
+
+**Nothing is held for the automatic products.** The automatic colour images (task 252) and the compositions (task 104)
+start from the image index, whose rows of media *image* are the `image-*` products; no image runner reads an EMWIN file,
+a text, a DCS file or an original LRIT file (`swr-image` names none of those types outside a test of the index), so the
+dropped kinds are discarded at once. Checked on the capture: with images only, the automatic false colour is made
+(4 versions) from the stored channel images (`ext_the_automatic_false_colour_is_made_from_an_images_only_store`).
+
+**Measured on the 40-minute capture** (`goes19-hrit-vcdu-long`, 135 782 VCDUs, frame decoding, packet and file
+reconstruction on one thread, release build, Windows x86_64):
+
+| Run | Products stored | By type | Time in the stages |
+|---|---|---|---|
+| Every kind (`keepOnlyImages` off) | 1 751 | `emwin-text` 847, `emwin-graphic` 65, `unhandled-dcs` 613, `lrit-image` 196, `image-abi` 24, `image-nws` 6 | 29.30 s |
+| Images only (default) | 30 | `image-abi` 24, `image-nws` 6 | 24.96 s |
+
+With images only: 19 235 VCDUs not reassembled (channels 20, 21, 22, 32), 196 original image files not copied,
+no file left to drop by class, 1 721 products and their records not written; the 30 images are those of the run with
+every kind, byte for byte. With every kind the 912 EMWIN products equal goesproc's by name and SHA-256 (as before the
+task). Most of the remaining time is the decoding of the images, which both runs do.
+
+Tests: `src/selection.rs` (the tables: every delivered type has a kind, an unknown type is not an image, images only,
+everything, partial choices, images not removable); `crates/app/tests/goes_hrit_images_only.rs` (in CI: the
+known VCDUs with images only reach neither the sink nor the store, its write hook or its database; the same VCDUs
+moved to unlisted channels are dropped file by file and the counts per class equal the files of the run with every
+kind; EMWIN graphics only; every kind stores the same bytes as the stages without a selection. External: the
+measurement above and the automatic false colour); `crates/app/src/goes_hrit.rs` (the configured kinds become the
+selection; a saved change is read by the next build).
+
 ## Product catalog
 
 Task 218. `catalog/goes-r-hrit.json` (format `swr-product-catalog/1`, the contract is in [swr-image.md](swr-image.md#product-catalog)) describes what
@@ -982,7 +1072,7 @@ sample source and the product output are injected.
 | `supportedSatellites` | Given to `GoesHritPlugin::new` by the composition root: the built-in profiles that declare a transmission for the protocol (`crates/app/src/plugins.rs`, `satellites_of`; today `goes-16`, `goes-18`, `goes-19`). The crate names no satellite (`crates/swr-satellite/tests/goes_profiles.rs` enforces it) |
 | `capabilities` | `demodulation`, `frame-synchronization`, `error-correction`, `frame-decoding`, `packet-reconstruction`, `file-reconstruction`, `emwin-products`, `text-messages`, `incomplete-file-recovery`, `rice-decompression`, `image-products` |
 | `hardwareRequirements` | From the parameter set: `min_sample_rate` = `MIN_SAMPLES_PER_SYMBOL × SYMBOL_RATE` (1 854 000 samples/s), `min_bandwidth_hz` = `SYMBOL_RATE × (1 + ROLL_OFF)` (1 205 100 Hz); no platform constraint |
-| `configurationParameters` | `store_lrit_files` (boolean, default true): the `plugins.goesHritStoreLritFiles` option ([configuration.md](../operations/configuration.md)) |
+| `configurationParameters` | `store_lrit_files` (boolean, default true): the `plugins.goesHritStoreLritFiles` option, since task 255 the compatibility alias of three choices of the kinds stored ([configuration.md](../operations/configuration.md), [Images-only reception](#images-only-reception)) |
 | `availablePipelines` | `goes-hrit-reception` |
 | `outputFormats` | `emwin-text`, `emwin-graphic`, `emwin-unknown`, `text-nws`, `text-gts`, `text-admin`, `text-rendition`, `image-abi`, `image-nws`, `image-other`, `unhandled-dcs`, `unhandled-other`, `lrit-image`, `product-record` |
 | `dependencies` | none |

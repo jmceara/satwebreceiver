@@ -136,6 +136,10 @@ product are not counted. In CI: `goes19-hrit-vcdu-nominal` (channels 20, 22, 32)
 stream on channel 45, which no table lists, carrying a file of unknown type: stored as received
 (`unhandled-other`, the file byte for byte). External: the 40-minute capture of task 200.
 
+The inventory runs with every kind stored (`storage.keepOnlyImages` off). With the default, images only (task 255),
+channels 0, 20, 21, 22 and 32 are not reassembled and only the `image-*` rows are stored
+(`crates/app/tests/goes_hrit_images_only.rs`; [the drop](../modules/swr-plugin-goes-hrit.md#images-only-reception)).
+
 Task 210 added the 10 minutes of VCDUs kept by the text capture (`goes19-hrit-text-admin`, external; channels 0, 1,
 14, 15, 20, 21, 22, 25, 32, every one stored): the rows of channels 0 and 25 come from it.
 

@@ -31,6 +31,7 @@ import {
   type ParseReason,
 } from './fieldModel';
 import { issueMessage } from './issueMessage';
+import { KEEP_ONLY_IMAGES_KEY, KeptKindsField, isKeptKind } from './KeptKindsField';
 import { PipelineInstancesEditor, type InstanceApi } from './PipelineInstancesEditor';
 import type { InstanceRow } from './pipelineInstances';
 import { PlaybackFilesEditor } from './PlaybackFilesEditor';
@@ -388,6 +389,24 @@ export function SectionForm({
           // The retention policies are edited by their panel; the form keeps them as they are.
           if (editorOf(field) === 'retention') return null;
           if (shown !== undefined && !shown(field.key) && errors[field.key] === undefined) return null;
+          // The kinds stored (task 255) are one list of checkboxes, at the place of the first one.
+          if (isKeptKind(field.key)) {
+            const kinds = fields.filter(
+              (kind) => isKeptKind(kind.key) && (shown === undefined || shown(kind.key) || errors[kind.key] !== undefined),
+            );
+            if (kinds[0]?.key !== field.key) return null;
+            return (
+              <KeptKindsField
+                key="kept-kinds"
+                fields={kinds}
+                checked={(key) => drafts[key] === true}
+                onChange={(key, value) => {
+                  setDraft(key, value);
+                }}
+                imagesOnly={drafts[KEEP_ONLY_IMAGES_KEY] === true}
+              />
+            );
+          }
           const flag = field.affectsReception
             ? ({ kind: 'reception', text: t('configuration.affectsReception') } as const)
             : field.restartRequired
