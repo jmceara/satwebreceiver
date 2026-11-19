@@ -216,6 +216,7 @@ pub fn extract(
             .or_else(|| dimension(record, "image.png_bit_depth")),
         reception: attribute(reference.reception.as_deref()),
         indexed_at: now,
+        rule: None,
     }
 }
 

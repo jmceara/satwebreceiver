@@ -78,7 +78,14 @@ Enhanced and coloured products (owner request of 2026-11-18; reference
   derived and exported images (task 248).
 - Enhanced products are produced **automatically** from rules the operator enables, edits and adds,
   with defaults equal in effect to the owner's Goestools configuration; they are listed next to the
-  originals, which are never changed (task 249).
+  originals, which are never changed (task 249). Delivered: a master switch (*Colour images like Goestools*, off by
+  default) and rules in the configuration (selectors by satellite, region, channel and Level 2+ product code; a chain, a
+  built-in composition or composite; map layers, legend, the wait of a rule of several channels), run on the arrival of a
+  complete original and on a back-fill the operator asks for, below reception and storage (a full queue drops and counts);
+  each output is listed with its rule as a product line of its own (gallery filter and grouping, Latest Images, animation
+  series) and a changed rule replaces its output; retention can select the outputs of one rule
+  ([ADR-027](../architecture/decisions/ADR-027-automatic-derived-products.md), [enhanced-products.md](../user-guide/enhanced-products.md)).
+  The outputs are PNG (no JPEG output, the decision of task 252); the lossless compaction does not apply to them.
 - Comparison animations (multi-panel, transitions) and contact sheets (task 250); colour animation
   export (task 222).
 

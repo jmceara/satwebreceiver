@@ -182,6 +182,7 @@ export type ConfigFieldKind =
         | 'sdrPlaybackFiles'
         | 'pipelineInstances'
         | 'retentionPolicies'
+        | 'enhancementRules'
         | 'qualityHistory';
     }
   | { type: 'enumeration'; values: string[] };
@@ -736,6 +737,11 @@ export interface ProductItem {
    * product type is `enhanced`); absent for a received product.
    */
   readonly derivedFrom?: string | undefined;
+  /**
+   * The rule of automatic enhanced products that made this derived version (task 249): each rule is a product line of
+   * its own. Absent for a received product and a version made by hand.
+   */
+  readonly rule?: string | undefined;
   readonly sizeBytes: number;
   readonly indexedAt: string;
   /** What was received of a product that is incomplete or in progress (task 094); absent for the others. */
@@ -808,7 +814,7 @@ export const SORT_KEYS = ['time', 'satellite', 'channel', 'region', 'type', 'for
 export type SortKey = (typeof SORT_KEYS)[number];
 
 /** The criteria a list can be grouped by (task 092). */
-export const GROUP_KEYS = ['date', 'satellite', 'channel', 'region', 'type', 'format', 'status'] as const;
+export const GROUP_KEYS = ['date', 'satellite', 'channel', 'region', 'type', 'format', 'status', 'rule'] as const;
 export type GroupKey = (typeof GROUP_KEYS)[number];
 
 /** One group of a grouped list: its value (`null` where the criterion is unknown) and how many products it holds. */
@@ -924,6 +930,8 @@ export interface ProductFacets {
   readonly type: Facet;
   readonly format: Facet;
   readonly status: Facet;
+  /** The rules of automatic enhanced products (task 249); absent from an older server. */
+  readonly rule?: Facet | undefined;
   /** UTC; `null` when no product matches. */
   readonly earliest: string | null;
   readonly latest: string | null;
@@ -1175,6 +1183,8 @@ export interface LatestProduct {
   readonly status: ProductStatus;
   readonly width: number | null;
   readonly height: number | null;
+  /** The rule of automatic enhanced products that made it (task 249): each rule is a line of its own. */
+  readonly rule?: string | undefined;
 }
 
 /** `GET /api/v1/products/latest?satellite=<id>`: at most 200 rows. */
@@ -1217,6 +1227,8 @@ export interface SeriesQuery {
   readonly from: string;
   /** RFC 3339 UTC, excluded. */
   readonly to: string;
+  /** The rule whose outputs form the series (task 249); `null` or absent: the products no rule made. */
+  readonly rule?: string | null | undefined;
 }
 
 /** A notice of the `products.indexed` channel. */
@@ -1237,6 +1249,8 @@ export interface ProductFilters {
   readonly type?: readonly string[];
   readonly format?: readonly string[];
   readonly status?: readonly ProductStatus[];
+  /** The rules of automatic enhanced products (task 249). */
+  readonly rule?: readonly string[];
   readonly from?: string;
   readonly to?: string;
   readonly timeFrom?: string;

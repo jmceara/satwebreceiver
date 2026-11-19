@@ -29,9 +29,9 @@ import {
   sectionShown,
   useInterfaceMode,
 } from '../../shared/interfaceMode';
-import type { MonitorServices } from '../dashboard/useMonitor';
-import { ColourImagesPanel } from './ColourImagesPanel';
-import { editorOf } from './fieldModel';
+import type { EnhancedProductsApi } from '../../api/enhancedProducts';
+import { EnhancedProductsPanel } from './EnhancedProductsPanel';
+import { keptHidden } from './fieldModel';
 import { RetentionPanel } from './RetentionPanel';
 import { RECEPTION_SECTION } from './receptionMode';
 import { SectionForm, type SectionApi } from './SectionForm';
@@ -50,15 +50,15 @@ export function ConfigurationPage({
   api = applicationApi,
   socket = applicationSocket,
   retention,
-  monitor,
+  enhancedProducts,
   initialSection,
   newReception = false,
 }: {
   readonly api?: ConfigurationApi;
   /** The retention resources of the Storage section (task 171); the application's by default. */
   readonly retention?: RetentionApi | undefined;
-  /** The monitoring the colour images panel reads its counters from; the application's by default. */
-  readonly monitor?: MonitorServices | undefined;
+  /** The automatic enhanced products resources of the Images section (task 249); the application's by default. */
+  readonly enhancedProducts?: EnhancedProductsApi | undefined;
   readonly socket?: Pick<SocketClient, 'subscribe'>;
   /** The section to open first (the Pipeline Manager sends the operator to `pipelines`). */
   readonly initialSection?: string | undefined;
@@ -122,7 +122,7 @@ export function ConfigurationPage({
   const fields = allFields.filter((field) => field.key.startsWith(`${current}.`));
   // In a section of the Simple mode, its advanced options are kept and saved but not shown.
   const hiddenFields = currentShown
-    ? fields.filter((field) => !fieldShown(mode, field.key) && editorOf(field) !== 'retention').length
+    ? fields.filter((field) => !fieldShown(mode, field.key) && !keptHidden(field)).length
     : 0;
 
   // Several sections can be saved one after the other (the simple setup): each result builds on the last.
@@ -272,8 +272,8 @@ export function ConfigurationPage({
               </AdvancedOnly>
             )}
             {current === 'images' && (
-              <AdvancedOnly panel="colourImages">
-                <ColourImagesPanel settings={document.settings} monitor={monitor} />
+              <AdvancedOnly panel="enhancedProducts">
+                <EnhancedProductsPanel api={enhancedProducts} onChanged={reload} />
               </AdvancedOnly>
             )}
           </CardBody>

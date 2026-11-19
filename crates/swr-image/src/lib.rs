@@ -7,7 +7,7 @@
 //! arrival and removal, the cancellable re-indexing from the files ([`reindex`]) and the service
 //! that runs them ([`ImageIndex`]). The queries are [`swr_storage::index`].
 
-pub mod auto_colour;
+pub mod auto_products;
 pub mod calibration;
 pub mod catalog;
 mod colour;
@@ -26,6 +26,7 @@ pub mod pixel;
 pub mod processing;
 pub mod recipe_library;
 pub mod reindex;
+pub mod rules;
 pub mod rendition;
 pub mod series;
 pub mod table2d;
@@ -75,6 +76,11 @@ pub const ERROR_CODES: &[&str] = &[
     "image.recipe_library_full",
     "image.recipe_exists",
     "image.recipes_unavailable",
+    // Automatic enhanced products (task 249).
+    "image.invalid_rule",
+    "image.rule_not_found",
+    "image.backfill_running",
+    "image.backfill_not_running",
     // Codes of the fields of an invalid query (`image.invalid_query`).
     "image.invalid_filter",
     "image.invalid_time",
@@ -91,8 +97,9 @@ pub const ERROR_CODES: &[&str] = &[
     "image.products_directory_incomplete",
 ];
 
-pub use auto_colour::{
-    AutoColour, ColourEvent, ColourSettings, ColourSettingsSource, ColourStatus,
+pub use auto_products::{
+    AutoProducts, BackfillCount, BackfillRefused, BackfillStatus, ProductEvent, ProductSettings,
+    ProductSettingsSource, ProductStatus, RuleStatus,
 };
 pub use calibration::{Calibration, CalibrationError, Direction, Quantity};
 pub use catalog::{Catalog, CatalogSet};
@@ -101,7 +108,8 @@ pub use pixel::{Pixel, PixelLookup};
 pub use history::HistoryRefused;
 pub use content::{Content, ContentPlan, DISPLAY_SIDES, Variant};
 pub use enhance::{
-    EnhanceError, EnhanceStatus, EnhancedPreview, Enhancement, LegendView, SavedEnhancement,
+    EnhanceError, EnhanceStatus, EnhancedPreview, Enhancement, LegendView, Output, RuleTag,
+    SavedEnhancement,
 };
 pub use coverage::{Coverage, Region, RegionKind, RowMask};
 pub use manager::{Directories, ImageIndex, IndexEvent, IndexStatus, ReindexRefused};

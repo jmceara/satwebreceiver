@@ -97,6 +97,7 @@ impl Operation for GradientMap {
             .map(|made| {
                 made.with_legend(Some(Arc::new(legend)))
                     .with_facts(image.facts().cloned())
+                    .with_georeference(image.georeference().cloned())
             })
             .map_err(|_| OperationError::EmptyResult)
     }

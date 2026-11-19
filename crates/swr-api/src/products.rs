@@ -81,8 +81,8 @@ const ID_LENGTH: usize = 32;
 /// Most parameters a query string can have (the known ones are fewer).
 const MAX_PARAMETERS: usize = 160;
 /// The parameters that may be repeated, once per value (a multi-select filter, task 092).
-const MULTI_VALUED: [&str; 8] = [
-    "satellite", "channel", "region", "type", "format", "status", "pipeline", "end",
+const MULTI_VALUED: [&str; 9] = [
+    "satellite", "channel", "region", "type", "format", "status", "pipeline", "end", "rule",
 ];
 
 /// The image index and its database, for the product resources.
@@ -180,7 +180,7 @@ fn text(value: &str) -> Option<String> {
         .then(|| value.to_owned())
 }
 
-fn time_of(value: &str) -> Option<SystemTime> {
+pub(crate) fn time_of(value: &str) -> Option<SystemTime> {
     // RFC 3339 in UTC, with `Z`, to the second or with a fraction of a second.
     parse_utc_timestamp(value)
 }
@@ -210,12 +210,13 @@ pub(crate) fn parse_query(raw: Option<&str>) -> Result<IndexQuery, ApiFailure> {
     for (name, value) in parameters(raw)? {
         let value = value.as_str();
         match name.as_str() {
-            "satellite" | "channel" | "region" | "type" | "format" => {
+            "satellite" | "channel" | "region" | "type" | "format" | "rule" => {
                 let field = match name.as_str() {
                     "satellite" => "satellite",
                     "channel" => "channel",
                     "region" => "region",
                     "type" => "type",
+                    "rule" => "rule",
                     _ => "format",
                 };
                 let Some(filter) = text(value) else {
@@ -231,6 +232,7 @@ pub(crate) fn parse_query(raw: Option<&str>) -> Result<IndexQuery, ApiFailure> {
                     "channel" => &mut query.channel,
                     "region" => &mut query.region,
                     "type" => &mut query.product_type,
+                    "rule" => &mut query.rule,
                     _ => &mut query.format,
                 };
                 if !values.contains(&filter) {
@@ -346,6 +348,7 @@ pub(crate) fn parse_query(raw: Option<&str>) -> Result<IndexQuery, ApiFailure> {
         ("type", query.product_type.len()),
         ("format", query.format.len()),
         ("status", query.status.len()),
+        ("rule", query.rule.len()),
     ] {
         if count > MAX_FILTER_VALUES {
             problems.push((field, "image.invalid_filter", "A filter takes at most 20 values."));
@@ -393,6 +396,10 @@ struct ProductBody {
     /// first; `derivedFrom` is the primary one (the red source). Absent for any other product.
     #[serde(skip_serializing_if = "Option::is_none")]
     derived_from_all: Option<Vec<ParentRef>>,
+    /// The rule of automatic enhanced products that made this derived version (task 249); absent for
+    /// a received product and a version made by hand.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rule: Option<String>,
     size_bytes: u64,
     indexed_at: String,
     /// What was received of a product that is not complete (task 094); absent for the others.
@@ -512,6 +519,7 @@ impl From<&IndexedProduct> for ProductBody {
             relayed_via: relayed_via(e.satellite.as_deref(), product.reception_satellite.as_deref()),
             derived_from: product.parent_id.clone(),
             derived_from_all: None,
+            rule: e.rule.clone(),
             size_bytes: product.size,
             indexed_at: format_time(e.indexed_at),
             completeness: None,
@@ -634,6 +642,8 @@ struct FacetsBody {
     product_type: FacetBody,
     format: FacetBody,
     status: FacetBody,
+    /// The rules of automatic enhanced products (task 249).
+    rule: FacetBody,
     /// UTC; `null` with no product.
     earliest: Option<String>,
     latest: Option<String>,
@@ -688,6 +698,7 @@ pub(crate) async fn facets(
             product_type: found.product_type.into(),
             format: found.format.into(),
             status: found.status.into(),
+            rule: found.rule.into(),
             earliest: found.earliest.map(format_time),
             latest: found.latest.map(format_time),
         },
@@ -744,6 +755,9 @@ struct LatestBody {
     status: &'static str,
     width: Option<u32>,
     height: Option<u32>,
+    /// The rule of automatic enhanced products that made it (task 249): each rule is a line of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rule: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -818,6 +832,7 @@ pub(crate) async fn latest(
             status: e.status.name(),
             width: e.width,
             height: e.height,
+            rule: e.rule,
         })
         .collect();
     Ok(json_response(
@@ -855,14 +870,24 @@ struct SeriesBody {
 }
 
 /// The parameters of a series request, in the order of [`SERIES_PARAMETERS`].
-const SERIES_PARAMETERS: [&str; 6] = ["satellite", "productType", "channel", "region", "from", "to"];
+const SERIES_PARAMETERS: [&str; 7] = [
+    "satellite",
+    "productType",
+    "channel",
+    "region",
+    "from",
+    "to",
+    "rule",
+];
 
-/// `GET /api/v1/products/series?satellite&productType&channel&region&from&to` (task 221): the
+/// `GET /api/v1/products/series?satellite&productType&channel&region&from&to[&rule]` (task 221): the
 /// image products of one satellite, product type, channel and region with the product time in
 /// `[from, to)`, oldest first, and the gaps between them (`swr_image::series`). Every parameter is
 /// required and `from` must be before `to`, at most seven days later. An empty `channel` or
 /// `region` selects the products that have none. At most `images.animationMaxFrames` frames are
-/// returned: the newest ones, with `truncated` set, when more match.
+/// returned: the newest ones, with `truncated` set, when more match. `rule` (task 249, optional)
+/// names the rule of automatic enhanced products whose outputs form the series; without it (or empty)
+/// the series holds the products no rule made, so each rule is a product line of its own.
 #[allow(clippy::too_many_lines, reason = "one block per documented parameter")]
 pub(crate) async fn series(
     State(context): State<ApiContext>,
@@ -870,7 +895,7 @@ pub(crate) async fn series(
 ) -> Result<Response, ApiFailure> {
     use swr_image::series::{MAX_RANGE, gaps, keep_newest};
     let services = services(&context)?;
-    let mut given: [Option<String>; 6] = Default::default();
+    let mut given: [Option<String>; 7] = Default::default();
     let mut problems: Vec<(&str, &'static str, &str)> = Vec::new();
     for (name, value) in parameters(raw.as_deref())? {
         match SERIES_PARAMETERS.iter().position(|known| *known == name) {
@@ -930,6 +955,20 @@ pub(crate) async fn series(
     };
     let from = moment(4);
     let to = moment(5);
+    let rule = match given[6].as_deref() {
+        None | Some("") => None,
+        Some(value) => {
+            let checked = text(value);
+            if checked.is_none() {
+                problems.push((
+                    "rule",
+                    "image.invalid_filter",
+                    "A filter is plain text of 1 to 128 bytes.",
+                ));
+            }
+            checked
+        }
+    };
     if let (Some(from), Some(to)) = (from, to) {
         match to.duration_since(from) {
             Ok(span) if span.is_zero() => {
@@ -964,6 +1003,7 @@ pub(crate) async fn series(
         product_type,
         channel,
         region,
+        rule,
     };
     let rows = index::series(&services.database, &key, from, to, max_frames)
         .await

@@ -10,7 +10,10 @@ use std::sync::Arc;
 
 use swr_config::ConfigManager;
 use swr_core::{EventBus, Service, ServiceError, ShutdownSignal, Subscription, ThreadManager};
-use swr_image::{AutoColour, ColourEvent, ColourSettings, ColourStatus, ImageIndex, IndexEvent};
+use swr_image::rules::Rule;
+use swr_image::{
+    AutoProducts, ImageIndex, IndexEvent, ProductEvent, ProductSettings, ProductStatus,
+};
 use swr_monitor::{
     IntervalGroup, MeasurementSource, MeasurementSpec, Reading, SourceFailure, Value,
 };
@@ -24,42 +27,37 @@ use tokio::task::JoinHandle;
 const QUEUE_CAPACITY: usize = 256;
 /// Index events waiting for the log.
 const EVENT_QUEUE: usize = 64;
-/// Colour image events waiting for the log.
+/// Events of the automatic enhanced products waiting for the log.
 const COLOUR_EVENT_QUEUE: usize = 64;
 
-/// Scans of the easy mode waiting for their second channel now (task 252).
+// The measurements keep the names of the easy mode of task 252, which the rules of task 249 absorb.
+/// Scans waiting for the other channels of a rule now.
 pub const COLOUR_WAITING: &str = "images.colour.waiting";
-/// Colour images the easy mode stored.
+/// Products the rules stored.
 pub const COLOUR_DONE: &str = "images.colour.done";
-/// Jobs of the easy mode that found their image already stored.
+/// Jobs that found their product already stored.
 pub const COLOUR_SKIPPED: &str = "images.colour.skipped";
-/// Scans the easy mode gave up because the second channel did not complete in time.
+/// Scans given up because a channel did not complete in time.
 pub const COLOUR_GIVEN_UP: &str = "images.colour.given_up";
-/// Jobs of the easy mode that ended in an error.
+/// Jobs that ended in an error.
 pub const COLOUR_FAILED: &str = "images.colour.failed";
-/// Jobs and scans the easy mode dropped because a queue was full.
+/// Jobs and scans dropped because a queue was full.
 pub const COLOUR_DROPPED: &str = "images.colour.dropped";
 
-/// The settings of the easy mode the configuration holds now (task 252).
+/// The settings of the automatic enhanced products the configuration holds now (task 249): the
+/// master switch and every rule, read as the Image Manager reads them. A rule the Image Manager cannot
+/// read (the configuration checked its shape, so this does not happen) is left out.
 #[must_use]
-pub fn colour_settings(configuration: &ConfigManager) -> ColourSettings {
+pub fn product_settings(configuration: &ConfigManager) -> ProductSettings {
     let snapshot = configuration.snapshot();
     let images = &snapshot.settings().images;
-    let mut regions = Vec::new();
-    for (enabled, name) in [
-        (images.colour_region_fd, "FD"),
-        (images.colour_region_m1, "M1"),
-        (images.colour_region_m2, "M2"),
-    ] {
-        if enabled {
-            regions.push(name.to_owned());
-        }
-    }
-    ColourSettings {
-        false_colour: images.colour_false_colour,
-        infrared: images.colour_infrared,
-        regions,
-        wait: std::time::Duration::from_secs(u64::from(images.colour_wait_minutes) * 60),
+    ProductSettings {
+        enabled: images.enhanced_products,
+        rules: images
+            .enhancement_rules
+            .iter()
+            .filter_map(|(id, rule)| Rule::from_value(id, &rule.to_value()).ok())
+            .collect(),
     }
 }
 
@@ -114,16 +112,16 @@ pub fn start(
     ) {
         Ok(index) => {
             let events = index.events().subscribe(EVENT_QUEUE);
-            // The easy mode of the colour images (task 252): off unless the configuration says so;
-            // the runner reads the settings at each event, so a change applies at once.
-            let colour = match AutoColour::start(
+            // The automatic enhanced products (task 249): off unless the configuration says so; the
+            // runner reads the settings at each event, so a change applies at once.
+            let colour = match AutoProducts::start(
                 &index,
-                Arc::new(move || colour_settings(&colour_configuration)),
+                Arc::new(move || product_settings(&colour_configuration)),
                 threads,
             ) {
                 Ok(colour) => Some(colour),
                 Err(error) => {
-                    swr_logging::image!(warn, %error, "the colour image runner could not start");
+                    swr_logging::image!(warn, %error, "the enhanced products runner could not start");
                     None
                 }
             };
@@ -149,8 +147,8 @@ pub fn start(
 pub struct ImageService {
     index: ImageIndex,
     events: Option<Subscription<IndexEvent>>,
-    colour: Option<AutoColour>,
-    colour_events: Option<Subscription<ColourEvent>>,
+    colour: Option<AutoProducts>,
+    colour_events: Option<Subscription<ProductEvent>>,
     task: Option<(Handle, JoinHandle<()>)>,
 }
 
@@ -161,16 +159,22 @@ impl ImageService {
         self.index.clone()
     }
 
-    /// The counters of the easy mode of the colour images as monitoring measurements; `None` when
-    /// the runner did not start.
+    /// The counters of the automatic enhanced products as monitoring measurements; `None` when the
+    /// runner did not start.
     #[must_use]
     pub fn colour_source(&self) -> Option<ColourSource> {
         self.colour.clone().map(ColourSource)
     }
+
+    /// The runner of the automatic enhanced products, for the Web API (task 249).
+    #[must_use]
+    pub fn products(&self) -> Option<AutoProducts> {
+        self.colour.clone()
+    }
 }
 
-/// The easy mode of the colour images as monitoring measurements (task 252).
-pub struct ColourSource(AutoColour);
+/// The automatic enhanced products as monitoring measurements (task 249; task 252 named them).
+pub struct ColourSource(AutoProducts);
 
 impl MeasurementSource for ColourSource {
     fn id(&self) -> &'static str {
@@ -193,7 +197,7 @@ impl MeasurementSource for ColourSource {
     }
 
     fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
-        let ColourStatus {
+        let ProductStatus {
             waiting,
             done,
             skipped,
@@ -213,26 +217,50 @@ impl MeasurementSource for ColourSource {
     }
 }
 
-/// The log entry of an event of the easy mode: whether it is a warning, and its text (never a
-/// path); `None` for the event that is not worth a line.
+/// The log entry of an event of the automatic enhanced products: whether it is a warning, and its
+/// text (never a path); `None` for the event that is not worth a line.
 #[must_use]
-pub fn describe_colour(event: &ColourEvent) -> Option<(bool, String)> {
+pub fn describe_colour(event: &ProductEvent) -> Option<(bool, String)> {
     match event {
-        ColourEvent::Made { product, .. } => Some((false, format!("a {product} image was made"))),
-        ColourEvent::AlreadyStored { .. } => None,
-        ColourEvent::GivenUp { reason, .. } => {
-            Some((true, format!("a colour image scan was given up: {reason}")))
+        ProductEvent::Made { rule, .. } => {
+            Some((false, format!("the rule {rule} made an enhanced product")))
         }
-        ColourEvent::Dropped { reason } => {
-            Some((true, format!("colour image work was dropped: {reason}")))
-        }
-        ColourEvent::Failed { product, reason } => Some((
-            true,
-            format!("a {product} image could not be made: {reason}"),
+        ProductEvent::AlreadyStored { .. } => None,
+        ProductEvent::Replaced { rule, count } => Some((
+            false,
+            format!("the rule {rule} changed: {count} earlier output(s) replaced"),
         )),
-        ColourEvent::NotCombined { reason } => {
-            Some((false, format!("a scan was not combined: {reason}")))
+        ProductEvent::GivenUp { rule, reason, .. } => Some((
+            true,
+            format!("the rule {rule} gave a scan up: {reason}"),
+        )),
+        ProductEvent::Dropped { reason } => {
+            Some((true, format!("enhanced product work was dropped: {reason}")))
         }
+        ProductEvent::Failed { rule, reason } => Some((
+            true,
+            format!("the rule {rule} could not make a product: {reason}"),
+        )),
+        ProductEvent::NotCombined { rule, reason } => Some((
+            false,
+            format!("the rule {rule} did not combine a scan: {reason}"),
+        )),
+        ProductEvent::Invalid { rule, reason } => {
+            Some((true, format!("the rule {rule} cannot run: {reason}")))
+        }
+        ProductEvent::BackfillEnded { status } => Some((
+            false,
+            format!(
+                "the back-fill of the rule {} {}: {} of {} originals worked on, {} made, {} skipped, {} failed",
+                status.rule,
+                if status.cancelled { "was cancelled" } else { "ended" },
+                status.processed,
+                status.total,
+                status.made,
+                status.skipped,
+                status.failed
+            ),
+        )),
     }
 }
 
@@ -329,11 +357,11 @@ impl Service for ImageService {
     }
 
     fn stop(&mut self) {
-        // The easy mode first: it uses the index.
+        // The runner of the rules first: it uses the index.
         if let Some(colour) = &self.colour
             && !colour.shutdown()
         {
-            swr_logging::image!(warn, "the colour image runner did not stop in time");
+            swr_logging::image!(warn, "the enhanced products runner did not stop in time");
         }
         if !self.index.shutdown() {
             swr_logging::image!(warn, "the image index threads did not stop in time");

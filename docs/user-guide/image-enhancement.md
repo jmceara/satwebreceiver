@@ -228,35 +228,11 @@ The screen finds the channels each recipe needs in the scan of the image you ope
 **Save composite** stores the picture as a new version linked to **every source image**; it is listed under each of them, and saving the same recipe on the same files again says
 *Already stored*. The originals are never changed. There is no night underlay with city lights: the night side is the infrared alone.
 
-## Automatic colour images (task 252)
+## Automatic colour images
 
-**Configuration → Images** has an *easy mode*: the station makes the coloured images by itself as scans arrive, with no channel, recipe
-or gradient to choose. It is **off** until you switch it on, because it uses processor time and disk space.
-
-- **False colour images (easy mode):** the Goestools *FC* image. When channel 02 and channel 13 of the same scan are both complete,
-  the station stores the false colour (the wx-star table and the channel 02 curve) as an *Enhanced* version beside the originals.
-  If the other channel does not complete within the wait (*Minutes to wait for the second channel*, 5 by default, 1 to 60), the scan
-  is given up and the log says which channel was missing.
-- **Enhanced infrared images (easy mode):** channels 07, 08, 09, 13, 14 and 15, each through its Goestools gradient. A channel with
-  no calibration cannot be coloured by a gradient in kelvin: it is counted as failed and nothing is invented.
-- **Regions:** full disk, mesoscale 1 and mesoscale 2, all on by default. Only scans of the regions that are on are made.
-
-What to know:
-
-- Each image is a *derived version*: it is listed in the Image Gallery with the product type *Enhanced*, in Latest Images, and opens in
-  the Image Viewer. The false colour is linked to its channel 02 and channel 13 originals. The originals are never changed.
-- It applies to **scans that arrive after you switch it on**. Images already stored are not made again; use *Image Enhancement* for
-  those. A scan that is received twice, or a scan whose result is already stored, is not stored twice (it is counted as *already stored*).
-- The image is stored as a **lossless PNG**; the gallery and the viewer show a JPEG preview of it. (Goestools writes JPEG; a stored JPEG
-  could not be read by the thumbnail, preview and zoom paths of this version, so the lossless file is kept.)
-- **Map borders are not drawn yet.** A colour image is a picture to look at, a visual enhancement and not a calibrated measurement.
-- It never slows reception: the work runs at low priority, one image at a time, and when its queue is full the job is **dropped and
-  counted** (*Jobs dropped because the queue was full*).
-- The counters (scans waiting, images made, already stored, scans given up, jobs that failed, jobs dropped) are on the same page and in
-  the System Monitor as `images.colour.*`. They count since the application started.
-
-The *False colour (FC)* card of the Product Catalog says `Not Implemented` until the satellite has an *Enhanced* version, then shows
-how many there are and links to them. To choose the channels, the table or the gradient yourself, use the manual screens above.
+The station can make the coloured images by itself as images arrive, from rules, with no channel, recipe or gradient to choose: see
+[Enhanced products](enhanced-products.md) (Configuration → Images, *Colour images like Goestools*). Use the screens above to make one
+version by hand with your own choices.
 
 ## Compare with the original
 

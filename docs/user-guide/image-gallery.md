@@ -25,8 +25,8 @@ gallery is an example, and with no images it says so.
 
 ## Filters
 
-The bar above the grid narrows the images by **satellite**, **channel**, **region**, **product type**, **format** and
-**reception status**, by a **date range** and by a **time of day**. Open a criterion (for example *Channel*) and tick one or
+The bar above the grid narrows the images by **satellite**, **channel**, **region**, **product type**, **format**,
+**reception status** and **rule** (the rule of the [enhanced products](enhanced-products.md) that made a product), by a **date range** and by a **time of day**. Open a criterion (for example *Channel*) and tick one or
 more values: an image is shown when it has **any** of the ticked values of a criterion, and it must satisfy **every**
 criterion you use. Next to each value is the number of images that have it **under your other filters**, so you can see what
 a choice would leave before making it. The values are the ones your images actually have; nothing is listed that was not

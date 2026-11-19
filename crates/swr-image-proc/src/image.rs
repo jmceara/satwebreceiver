@@ -171,12 +171,12 @@ impl Image {
         self.georef.as_ref().map(GeoRef::get)
     }
 
-    /// The same image with `georeference` as its georeference. Ignored for a colour image.
+    /// The same image with `georeference` as its georeference. A colour image made pixel for pixel
+    /// from a georeferenced one (a gradient, a colour map, a composition of one scan) keeps it (task
+    /// 249), so the map overlay can follow a colour step.
     #[must_use]
     pub fn with_georeference(mut self, georeference: Option<Arc<dyn Georeference>>) -> Self {
-        if !self.is_color() {
-            self.georef = georeference.map(GeoRef::new);
-        }
+        self.georef = georeference.map(GeoRef::new);
         self
     }
 

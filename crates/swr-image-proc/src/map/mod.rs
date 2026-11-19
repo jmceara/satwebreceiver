@@ -29,7 +29,7 @@ mod project;
 
 use std::sync::OnceLock;
 
-pub use draw::{Stroke, draw};
+pub use draw::{Stroke, draw, draw_color};
 pub use project::{Polyline, clip_to_view, project, projected, simplify};
 
 /// The packaged lines.

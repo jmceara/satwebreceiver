@@ -326,6 +326,8 @@ export interface PreviewMeta {
   readonly reduced: boolean;
   /** Channels of the picture: 1 gray, 3 colour, 4 colour with transparency. */
   readonly channels: number;
+  /** The product the picture was made from, when the server names it (the preview of a rule, task 249). */
+  readonly productId?: string | undefined;
 }
 
 /** Whether any step of `chain` makes a colour image (nothing can follow it; the result is stored as a colour version). */
@@ -452,6 +454,7 @@ export async function postPicture(
         reduced: response.headers.get('X-Image-Reduced') === 'true',
         // A server that does not say makes a gray picture.
         channels: numberHeader(response, 'X-Image-Channels') || 1,
+        productId: response.headers.get('X-Product-Id') ?? undefined,
       },
     };
   }

@@ -49,14 +49,15 @@ describe('the mode registry', () => {
       'storage',
       'images',
     ]);
-    expect(PANEL_MODES).toEqual({ interfaceMode: 'simple', retention: 'advanced', colourImages: 'simple', mapLayers: 'simple', mapGridStep: 'advanced', processingHistory: 'advanced' });
+    expect(PANEL_MODES).toEqual({ interfaceMode: 'simple', retention: 'advanced', enhancedProducts: 'simple', mapLayers: 'simple', mapGridStep: 'advanced', processingHistory: 'advanced' });
   });
 
   it('reads an option by its key, an unknown section or option as advanced', () => {
     expect(fieldMode('storage.productsDir')).toBe('simple');
     expect(fieldMode('storage.minFreeMib')).toBe('simple');
     expect(fieldMode('storage.retentionIntervalMinutes')).toBe('advanced');
-    expect(fieldMode('images.colourFalseColour')).toBe('simple');
+    expect(fieldMode('images.enhancedProducts')).toBe('simple');
+    expect(fieldMode('images.colourFalseColour')).toBe('advanced');
     expect(fieldMode('images.jpegQuality')).toBe('advanced');
     expect(fieldMode('interface.language')).toBe('simple');
     // An option of an advanced section is advanced with it.

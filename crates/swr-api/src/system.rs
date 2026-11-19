@@ -152,6 +152,7 @@ struct Inner {
     receptions: Option<crate::receptions::ReceptionServices>,
     quality: Option<crate::quality::QualityServices>,
     retention: Option<swr_storage::retention::Retention>,
+    products: Option<swr_image::AutoProducts>,
     catalogs: Arc<swr_image::CatalogSet>,
     constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
 }
@@ -202,6 +203,7 @@ impl ApiContext {
                 receptions: None,
                 quality: None,
                 retention: None,
+                products: None,
                 catalogs: Arc::new(swr_image::CatalogSet::new()),
                 constellation: None,
             }),
@@ -412,6 +414,18 @@ impl ApiContext {
 
     pub(crate) fn retention(&self) -> Option<&swr_storage::retention::Retention> {
         self.inner.retention.as_ref()
+    }
+
+    /// The same with the runner of the automatic enhanced products (task 249): its state, its
+    /// counters and the back-fill. Without it the rules can still be read and edited (they are
+    /// configuration), and the state and the back-fill answer `api.not_implemented`.
+    #[must_use]
+    pub fn with_enhanced_products(self, runner: swr_image::AutoProducts) -> Self {
+        self.rebuild(|inner| inner.products = Some(runner))
+    }
+
+    pub(crate) fn enhanced_products(&self) -> Option<&swr_image::AutoProducts> {
+        self.inner.products.as_ref()
     }
 
     pub(crate) fn receptions(&self) -> Option<&crate::receptions::ReceptionServices> {

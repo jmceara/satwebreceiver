@@ -48,9 +48,8 @@ use swr_storage::metadata::{self, MetadataField};
 
 use super::compose::{Resolution, Sibling, facts_of, run, short, stored_failure};
 use super::{
-    EnhanceError, EnhancedPreview, KIND, MAKER, PREVIEW_SIDES, PREVIEW_WAIT, SAVE_WAIT,
-    SavedEnhancement, Working, image_of, index_version, picture, png, read_bytes,
-    scale_of,
+    EnhanceError, EnhancedPreview, KIND, MAKER, Output, PREVIEW_SIDES, PREVIEW_WAIT, SAVE_WAIT,
+    SavedEnhancement, Working, image_of, index_version, picture, png, read_bytes, scale_of,
 };
 use crate::manager::{Shared, load_record};
 use crate::navigation::{GeoPoint, Navigation, NavigationLookup, sun_elevation};
@@ -430,6 +429,7 @@ fn save(
     working: &mut Working,
     sources: &CompositeSources,
     recipe: &CompositeRecipe,
+    output: &Output,
 ) -> Result<SavedComposite, MixError> {
     working.source = None;
     working.composed.clear();
@@ -460,10 +460,12 @@ fn save(
     };
     let full = primary_full(primary_product);
     let result = mix(shared, recipe, primary_product, full, &cancelled, &mut load)?;
+    let all: Vec<&IndexedProduct> = sources.parts.iter().map(|(_, product)| product).collect();
+    let result = output.finish(shared, result, &all)?;
 
     let canonical = recipe.canonical();
     let recipe_digest = recipe_digest(recipe);
-    let digest = version_digest(recipe, sources);
+    let digest = output.digest(version_digest(recipe, sources));
     let bytes = png::encode_with(&result, png::RECIPE_KEYWORD, Some(&canonical));
     let name = composite_name(&primary_product.path, &digest);
     let now = SystemTime::now();
@@ -485,20 +487,23 @@ fn save(
     let described = metadata::list_blocking(&shared.database, &stored.id)
         .is_ok_and(|fields| !fields.is_empty());
     if stored.created || !described {
-        let fields = fields_of(sources, recipe, &result, &digest, &recipe_digest, now);
+        let mut fields = fields_of(sources, recipe, &result, &digest, &recipe_digest, now);
+        fields.extend(output.fields());
         derived::set_metadata_blocking(&shared.database, &stored.id, &fields)
             .map_err(|_| EnhanceError::NotStored("the metadata could not be stored"))?;
     }
     // Listed beside its primary source, with no channel of its own (it is several).
     let mut listed = primary_product.clone();
     listed.entry.channel = None;
-    index_version(shared, &listed, &stored.id, &result, &primary, now)?;
+    let rule = output.rule.as_ref().map(|rule| rule.id.as_str());
+    index_version(shared, &listed, &stored.id, &result, &primary, rule, now)?;
     let slots: Vec<(String, String)> = sources
         .parts
         .iter()
         .map(|(slot, product)| (slot.label().to_owned(), product.entry.id.clone()))
         .collect();
-    crate::processing::record_recipe(shared, COMPOSITE, &recipe.to_json(), &slots, &stored.id, now)?;
+    let recorded = output.recorded(recipe.to_json());
+    crate::processing::record_recipe(shared, COMPOSITE, &recorded, &slots, &stored.id, now)?;
     if stored.created {
         record_history(shared, sources, &stored.id, &digest, &recipe_digest, now);
     }
@@ -824,11 +829,25 @@ impl crate::ImageIndex {
         sources: &CompositeSources,
         recipe: &CompositeRecipe,
     ) -> Result<SavedComposite, MixError> {
+        self.composite_save_with(sources, recipe, &Output::default())
+    }
+
+    /// [`composite_save`](Self::composite_save) finished and labelled by `output` (task 249).
+    ///
+    /// # Errors
+    ///
+    /// [`MixError`].
+    pub fn composite_save_with(
+        &self,
+        sources: &CompositeSources,
+        recipe: &CompositeRecipe,
+        output: &Output,
+    ) -> Result<SavedComposite, MixError> {
         check(sources, recipe)?;
-        let (sources, recipe) = (sources.clone(), recipe.clone());
+        let (sources, recipe, output) = (sources.clone(), recipe.clone(), output.clone());
         let enhancer = &self.shared.enhancer;
         let result = enhancer.submit(SAVE_WAIT, move |shared, working| {
-            Ok(save(shared, working, &sources, &recipe))
+            Ok(save(shared, working, &sources, &recipe, &output))
         });
         let flat = result.map_err(MixError::from).and_then(|inner| inner);
         match &flat {

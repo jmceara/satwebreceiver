@@ -79,6 +79,7 @@ impl Operation for ColorMap {
             .map(|made| {
                 made.with_legend(legend.map(Arc::new))
                     .with_facts(image.facts().cloned())
+                    .with_georeference(image.georeference().cloned())
             })
             .map_err(|_| OperationError::EmptyResult)
     }

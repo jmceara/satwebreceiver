@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Map overlay (task 246): country borders, coastlines and lakes, the lines of states and provinces and
-//! a latitude and longitude grid burned into a grayscale image in its native projection.
+//! a latitude and longitude grid burned into an image in its native projection. Since task 249 the
+//! image may be a colour one (a gradient, a colour map, a composition): the step can follow a colour
+//! step, so the coloured products of the automatic rules carry their borders; `white`, `black` and
+//! `gray` are then 255, 0 and 128 in each colour channel, and the alpha of an RGBA image is made opaque
+//! under the line.
 //!
 //! The lines come from the packaged Natural Earth data ([`crate::map`]) and are projected through the
 //! georeference of the image ([`crate::Image::georeference`], the native navigation of task 245): the
@@ -20,7 +24,7 @@
 
 use crate::image::Image;
 use crate::map::{self, Layer, Stroke};
-use crate::operation::{Operation, OperationError};
+use crate::operation::{ChannelRule, Operation, OperationError};
 use crate::param::{ParamDescriptor, ParamKind, Params, SCALE_PERCENT, SCALE_PERCENT_MAX};
 
 /// Tenths of a pixel per pixel of stroke width.
@@ -45,6 +49,10 @@ impl Operation for Overlay {
 
     fn version(&self) -> u32 {
         1
+    }
+
+    fn channels(&self) -> ChannelRule {
+        ChannelRule::Any
     }
 
     fn parameters(&self) -> Vec<ParamDescriptor> {
@@ -104,9 +112,6 @@ impl Operation for Overlay {
 
     fn apply(&self, mut image: Image, params: &Params) -> Result<Image, OperationError> {
         self.check(params)?;
-        if image.is_color() {
-            return Err(OperationError::ColourInput);
-        }
         let Some(georef) = image.georeference().cloned() else {
             return Err(OperationError::NoGeoreference);
         };
@@ -136,11 +141,22 @@ impl Operation for Overlay {
             (Layer::States, params.boolean("states")),
             (Layer::Grid, params.boolean("grid")),
         ];
+        let channels = usize::from(image.channels());
+        let colour: u16 = match params.choice("colour") {
+            "black" => 0,
+            "gray" => 128,
+            _ => 255,
+        };
         let samples = image.samples_mut();
         for (layer, on) in layers {
             if on {
                 let lines = map::projected(&georef, layer, step);
-                map::draw(samples, (width, height), &lines, scale, stroke, no_data);
+                if channels == 1 {
+                    map::draw(samples, (width, height), &lines, scale, stroke, no_data);
+                } else {
+                    let target = [colour; 3];
+                    map::draw_color(samples, (width, height), channels, target, &lines, scale, stroke);
+                }
             }
         }
         Ok(image.with_fill(no_data).with_georeference(Some(georef)))

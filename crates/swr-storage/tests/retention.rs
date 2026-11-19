@@ -204,6 +204,7 @@ fn policy(area: RetentionArea, criterion: RetentionCriterion) -> RetentionPolicy
         area,
         satellite: None,
         product_type: None,
+        rule: None,
         criterion,
     }
 }
@@ -367,6 +368,58 @@ fn selectors_by_satellite_product_type_and_area_narrow_the_target() {
     );
     let all: BTreeSet<String> = preview_ids(&retention, "p").into_iter().collect();
     assert_eq!(all, BTreeSet::from([goes, other, text, derived]));
+}
+
+/// Task 249: a policy of the derived area can select the versions one rule of automatic enhanced
+/// products made (the rule of their index row); the versions of another rule and those made by hand
+/// are left alone.
+#[test]
+fn a_rule_selector_narrows_the_derived_versions_to_one_rule() {
+    let station = Station::new();
+    let derived = |name: &str| File {
+        area: Area::Derived,
+        path: format!("goes-19/{name}"),
+        ..product(name, 30, 10)
+    };
+    let fc = station.put(derived("fc.png"));
+    let ir = station.put(derived("ir.png"));
+    let manual = station.put(derived("manual.png"));
+    for (id, rule) in [(&fc, Some("fc")), (&ir, Some("ch13-enhanced")), (&manual, None)] {
+        let entry = swr_storage::index::IndexEntry {
+            id: id.clone(),
+            satellite: Some("goes-19".to_owned()),
+            channel: None,
+            region: Some("FD".to_owned()),
+            product_type: "enhanced".to_owned(),
+            format: Some("png".to_owned()),
+            status: swr_storage::index::ReceptionStatus::Complete,
+            media: swr_storage::index::Media::Image,
+            product_time: SystemTime::now() - DAY * 30,
+            time_from_reception: false,
+            width: None,
+            height: None,
+            bit_depth: None,
+            reception: None,
+            indexed_at: SystemTime::now(),
+            rule: rule.map(str::to_owned),
+        };
+        swr_storage::index::upsert_blocking(&station.database, &entry).unwrap();
+    }
+    let retention = station.retention();
+    let mut by_rule = policy(RetentionArea::Derived, RetentionCriterion::MaxAgeDays(1));
+    by_rule.rule = Some("fc".to_owned());
+    station.set("p", by_rule);
+    assert_eq!(preview_ids(&retention, "p"), [fc.clone()]);
+    let digest = swr_storage::retention::policy_digest(
+        "p",
+        &policy(RetentionArea::Derived, RetentionCriterion::MaxAgeDays(1)),
+    );
+    let mut with_rule = policy(RetentionArea::Derived, RetentionCriterion::MaxAgeDays(1));
+    with_rule.rule = Some("fc".to_owned());
+    assert_ne!(swr_storage::retention::policy_digest("p", &with_rule), digest);
+    station.set("p", policy(RetentionArea::Derived, RetentionCriterion::MaxAgeDays(1)));
+    let all: BTreeSet<String> = preview_ids(&retention, "p").into_iter().collect();
+    assert_eq!(all, BTreeSet::from([fc, ir, manual]));
 }
 
 #[test]

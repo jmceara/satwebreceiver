@@ -129,6 +129,9 @@ pub struct IndexEntry {
     pub reception: Option<String>,
     /// When the row was written.
     pub indexed_at: SystemTime,
+    /// The rule of automatic enhanced products that made this derived version (task 249): each rule
+    /// is a product line of its own. `None` for a received product and a version made by hand.
+    pub rule: Option<String>,
 }
 
 /// An index row with the file it describes.
@@ -250,6 +253,8 @@ pub enum GroupKey {
     Format,
     /// Reception status.
     Status,
+    /// The rule of automatic enhanced products that made the version (task 249).
+    Rule,
 }
 
 impl GroupKey {
@@ -264,6 +269,7 @@ impl GroupKey {
             Self::ProductType => "type",
             Self::Format => "format",
             Self::Status => "status",
+            Self::Rule => "rule",
         }
     }
 
@@ -278,6 +284,7 @@ impl GroupKey {
             Self::ProductType,
             Self::Format,
             Self::Status,
+            Self::Rule,
         ]
         .into_iter()
         .find(|key| key.name() == name)
@@ -294,6 +301,7 @@ impl GroupKey {
             Self::ProductType => "i.product_type",
             Self::Format => "i.format",
             Self::Status => "i.reception_status",
+            Self::Rule => "i.rule",
         }
     }
 }
@@ -314,6 +322,8 @@ pub struct IndexQuery {
     pub format: Vec<String>,
     /// Reception status is one of.
     pub status: Vec<ReceptionStatus>,
+    /// Made by one of these rules of automatic enhanced products (task 249).
+    pub rule: Vec<String>,
     /// Media equals.
     pub media: Option<Media>,
     /// Received by this reception (task 170).
@@ -347,6 +357,7 @@ impl Default for IndexQuery {
             product_type: Vec::new(),
             format: Vec::new(),
             status: Vec::new(),
+            rule: Vec::new(),
             media: None,
             reception: None,
             from: None,
@@ -387,13 +398,14 @@ const ENTRY_COLUMNS: &[&str] = &[
     "bit_depth",
     "reception",
     "indexed_at",
+    "rule",
 ];
 
 /// Selected from `product_index i JOIN stored_files s`: the entry, then the file and the satellite of
 /// the reception that stored it.
 const SELECT: &str = "SELECT i.id, i.satellite, i.channel, i.region, i.product_type, i.format, \
     i.reception_status, i.media, i.product_time, i.time_from_reception, i.width, i.height, \
-    i.bit_depth, i.reception, i.indexed_at, s.area, s.path, s.size_bytes, s.checksum, s.plugin, \
+    i.bit_depth, i.reception, i.indexed_at, i.rule, s.area, s.path, s.size_bytes, s.checksum, s.plugin, \
     s.received_checksum, s.satellite, s.parent_id FROM product_index i JOIN stored_files s ON s.id = i.id";
 
 fn optional_text(value: Option<&String>) -> DbValue {
@@ -422,6 +434,7 @@ impl IndexEntry {
             optional_number(self.bit_depth),
             optional_text(self.reception.as_ref()),
             DbValue::from_time(self.indexed_at),
+            optional_text(self.rule.as_ref()),
         ]
     }
 
@@ -453,23 +466,24 @@ impl IndexEntry {
             bit_depth: number(12),
             reception: text(13),
             indexed_at: time_from_micros(integer(14)?),
+            rule: text(15),
         })
     }
 }
 
 impl IndexedProduct {
     fn from_row(row: &[DbValue]) -> Option<Self> {
-        let size = row.get(17).and_then(DbValue::as_i64)?;
+        let size = row.get(18).and_then(DbValue::as_i64)?;
         Some(Self {
             entry: IndexEntry::from_row(row)?,
-            area: Area::from_name(row.get(15)?.as_str()?)?,
-            path: row.get(16)?.as_str()?.to_owned(),
+            area: Area::from_name(row.get(16)?.as_str()?)?,
+            path: row.get(17)?.as_str()?.to_owned(),
             size: u64::try_from(size).ok()?,
-            checksum: row.get(18)?.as_str()?.to_owned(),
-            plugin: row.get(19)?.as_str()?.to_owned(),
-            received_checksum: row.get(20).and_then(DbValue::as_str).map(str::to_owned),
-            reception_satellite: row.get(21).and_then(DbValue::as_str).map(str::to_owned),
-            parent_id: row.get(22).and_then(DbValue::as_str).map(str::to_owned),
+            checksum: row.get(19)?.as_str()?.to_owned(),
+            plugin: row.get(20)?.as_str()?.to_owned(),
+            received_checksum: row.get(21).and_then(DbValue::as_str).map(str::to_owned),
+            reception_satellite: row.get(22).and_then(DbValue::as_str).map(str::to_owned),
+            parent_id: row.get(23).and_then(DbValue::as_str).map(str::to_owned),
         })
     }
 }
@@ -724,6 +738,79 @@ pub fn originals_between_blocking(
     })
 }
 
+/// The derived versions made by the rule `rule` whose primary parent is `parent_id` (task 249: the
+/// outputs a re-run of the rule replaces), in identifier order. For a dedicated thread.
+///
+/// # Errors
+///
+/// The database error.
+pub fn rule_versions_blocking(
+    database: &Database,
+    rule: &str,
+    parent_id: &str,
+) -> Result<Vec<String>, DbError> {
+    let params = vec![DbValue::text(rule.to_owned()), DbValue::text(parent_id.to_owned())];
+    database.read_blocking(move |session| {
+        let rows = query(
+            session,
+            "SELECT i.id FROM product_index i JOIN stored_files s ON s.id = i.id \
+             WHERE i.rule = ? AND s.parent_id = ? ORDER BY i.id",
+            &params,
+        )?;
+        Ok(rows
+            .rows
+            .iter()
+            .filter_map(|row| Some(row.first()?.as_str()?.to_owned()))
+            .collect())
+    })
+}
+
+/// The image originals (not a derived version) whose product time is in `[from, to]`, oldest first,
+/// after the position `after` (the time and identifier of the last row of the previous page), at
+/// most `limit` (task 249: the walk of a back-fill). For a dedicated thread.
+///
+/// # Errors
+///
+/// The database error.
+pub fn originals_in_range_blocking(
+    database: &Database,
+    from: SystemTime,
+    to: SystemTime,
+    after: Option<(SystemTime, String)>,
+    limit: u32,
+) -> Result<Vec<IndexedProduct>, DbError> {
+    let mut clauses = vec![
+        "i.media = ?".to_owned(),
+        "s.parent_id IS NULL".to_owned(),
+        "i.product_time >= ?".to_owned(),
+        "i.product_time <= ?".to_owned(),
+    ];
+    let mut params = vec![
+        DbValue::text(Media::Image.name()),
+        DbValue::from_time(from),
+        DbValue::from_time(to),
+    ];
+    if let Some((time, id)) = after {
+        clauses.push("(i.product_time > ? OR (i.product_time = ? AND i.id > ?))".to_owned());
+        params.push(DbValue::from_time(time));
+        params.push(DbValue::from_time(time));
+        params.push(DbValue::text(id));
+    }
+    params.extend(page_params(limit.clamp(1, MAX_PAGE), 0));
+    let sql = format!(
+        "{SELECT} WHERE {} ORDER BY i.product_time, i.id{PAGE}",
+        clauses.join(" AND ")
+    );
+    database.read_blocking(move |session| {
+        let rows = query(session, &sql, &params)?;
+        Ok(rows
+            .rows
+            .iter()
+            .filter_map(|row| IndexedProduct::from_row(row))
+            .collect())
+    })
+}
+
 /// How many rows the index holds.
 ///
 /// # Errors
@@ -758,6 +845,8 @@ pub enum Criterion {
     Format,
     /// Reception status.
     Status,
+    /// The rule of automatic enhanced products (task 249).
+    Rule,
 }
 
 impl Criterion {
@@ -769,6 +858,7 @@ impl Criterion {
             Self::ProductType => "i.product_type",
             Self::Format => "i.format",
             Self::Status => "i.reception_status",
+            Self::Rule => "i.rule",
         }
     }
 }
@@ -807,6 +897,9 @@ fn conditions_without(q: &IndexQuery, skip: Option<Criterion>) -> (String, Vec<D
     if wanted(Criterion::Status) {
         let statuses = q.status.iter().map(|s| DbValue::text(s.name())).collect();
         any_of("i.reception_status", statuses, &mut clauses, &mut params);
+    }
+    if wanted(Criterion::Rule) {
+        any_of("i.rule", texts(&q.rule), &mut clauses, &mut params);
     }
     if let Some(media) = q.media {
         clauses.push("i.media = ?".to_owned());
@@ -910,6 +1003,8 @@ pub struct Facets {
     pub format: Facet,
     /// Reception statuses.
     pub status: Facet,
+    /// Rules of automatic enhanced products (task 249).
+    pub rule: Facet,
     /// The earliest product time under the criteria and the media; `None` with no product.
     pub earliest: Option<SystemTime>,
     /// The latest product time.
@@ -933,13 +1028,14 @@ pub async fn facets(database: &Database, q: &IndexQuery) -> Result<Facets, DbErr
     database
         .read(move |session| {
             let mut result = Facets::default();
-            let slots: [(Criterion, &mut Facet); 6] = [
+            let slots: [(Criterion, &mut Facet); 7] = [
                 (Criterion::Satellite, &mut result.satellite),
                 (Criterion::Channel, &mut result.channel),
                 (Criterion::Region, &mut result.region),
                 (Criterion::ProductType, &mut result.product_type),
                 (Criterion::Format, &mut result.format),
                 (Criterion::Status, &mut result.status),
+                (Criterion::Rule, &mut result.rule),
             ];
             for (criterion, facet) in slots {
                 let (clause, mut params) = conditions_without(&q, Some(criterion));
@@ -1071,7 +1167,7 @@ pub async fn latest_per_product(
             let rows = query(
                 session,
                 &format!(
-                    "SELECT n.id, n.satellite, n.channel, n.region, n.product_type, n.format,                      n.reception_status, n.media, n.product_time, n.time_from_reception, n.width,                      n.height, n.bit_depth, n.reception, n.indexed_at FROM (                     SELECT i.*, ROW_NUMBER() OVER (PARTITION BY i.product_type, i.channel, i.region                      ORDER BY i.product_time DESC, i.id DESC) AS rn FROM product_index i                      WHERE lower(i.satellite) = ? AND i.media = ?) n WHERE n.rn = 1                      ORDER BY n.product_type, n.channel, n.region{PAGE}"
+                    "SELECT n.id, n.satellite, n.channel, n.region, n.product_type, n.format,                      n.reception_status, n.media, n.product_time, n.time_from_reception, n.width,                      n.height, n.bit_depth, n.reception, n.indexed_at, n.rule FROM (                     SELECT i.*, ROW_NUMBER() OVER (PARTITION BY i.product_type, i.channel, i.region, i.rule                      ORDER BY i.product_time DESC, i.id DESC) AS rn FROM product_index i                      WHERE lower(i.satellite) = ? AND i.media = ?) n WHERE n.rn = 1                      ORDER BY n.product_type, n.channel, n.region, n.rule{PAGE}"
                 ),
                 &{
                     let mut params = vec![
@@ -1103,6 +1199,8 @@ pub struct SeriesKey {
     pub channel: Option<String>,
     /// Region; `None` for the products with no region.
     pub region: Option<String>,
+    /// The rule of automatic enhanced products (task 249); `None` for the products no rule made.
+    pub rule: Option<String>,
 }
 
 /// The image products of one series with the product time in `[from, to)`, oldest first (task 221):
@@ -1133,7 +1231,11 @@ pub async fn series(
         DbValue::from_time(from),
         DbValue::from_time(to),
     ];
-    for (column, value) in [("i.channel", &key.channel), ("i.region", &key.region)] {
+    for (column, value) in [
+        ("i.channel", &key.channel),
+        ("i.region", &key.region),
+        ("i.rule", &key.rule),
+    ] {
         match value {
             Some(value) => {
                 clauses.push(format!("{column} = ?"));
@@ -1148,7 +1250,7 @@ pub async fn series(
     let sql = format!(
         "SELECT i.id, i.satellite, i.channel, i.region, i.product_type, i.format, \
          i.reception_status, i.media, i.product_time, i.time_from_reception, i.width, i.height, \
-         i.bit_depth, i.reception, i.indexed_at FROM product_index i WHERE {} \
+         i.bit_depth, i.reception, i.indexed_at, i.rule FROM product_index i WHERE {} \
          ORDER BY i.product_time DESC, i.id DESC{PAGE}",
         clauses.join(" AND ")
     );

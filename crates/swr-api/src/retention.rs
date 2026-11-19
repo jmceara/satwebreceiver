@@ -152,6 +152,7 @@ fn definition(entry: &Map<String, Value>) -> Map<String, Value> {
     map.entry("action").or_insert_with(|| Value::from("delete"));
     map.entry("satellite").or_insert(Value::Null);
     map.entry("productType").or_insert(Value::Null);
+    map.entry("rule").or_insert(Value::Null);
     map
 }
 

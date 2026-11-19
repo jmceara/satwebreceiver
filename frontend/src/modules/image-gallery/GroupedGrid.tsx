@@ -26,6 +26,8 @@ export function groupValueOf(item: ProductItem, by: GroupKey): string | null {
       return item.format;
     case 'status':
       return item.status;
+    case 'rule':
+      return item.rule ?? null;
   }
 }
 

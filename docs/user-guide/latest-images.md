@@ -9,7 +9,7 @@ The [Image Gallery](image-gallery.md) is the place to browse everything by time.
 - **Satellite.** The satellite the Satellite Manager has selected is shown first; choose another from the list.
 - **Sections.** One section per kind of product (for example *ABI imagery*), in the order of the
   [Product Catalog](product-catalog.md).
-- **Cards.** One card per channel and region. It shows the preview, the channel number and short name, the region,
+- **Cards.** One card per channel and region, and one per rule of the [enhanced products](enhanced-products.md) (*Rule fc*, the false colour). It shows the preview, the channel number and short name, the region,
   the time of the image in **UTC**, how long ago that was ("12 minutes ago"), and the reception status
   (*Complete*, *Incomplete*, *In progress*). Ages refresh every 30 seconds and stop refreshing while the browser tab
   is hidden.

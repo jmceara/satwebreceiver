@@ -24,7 +24,7 @@ use crate::reindex::ReindexState;
 use crate::{ImageIndex, IndexEvent, ThumbnailLookup};
 
 mod annotate;
-mod auto_colour;
+mod auto_products;
 mod colour;
 mod compose;
 mod composite;
@@ -428,6 +428,7 @@ fn populate(station: &Station) {
             bit_depth: None,
             reception: None,
             indexed_at: time,
+            rule: None,
         };
         assert_eq!(index::upsert_blocking(&station.database, &entry).unwrap(), Upsert::Inserted);
     }
@@ -1107,6 +1108,7 @@ fn insert_product(
         bit_depth: None,
         reception: None,
         indexed_at: time,
+        rule: None,
     };
     index::upsert_blocking(&station.database, &entry).unwrap();
 }
@@ -1188,6 +1190,7 @@ fn a_series_is_one_product_in_a_range_oldest_first_and_bounded_to_the_newest_row
         product_type: kind.to_owned(),
         channel: channel.map(str::to_owned),
         region: region.map(str::to_owned),
+        rule: None,
     };
     let rt = runtime();
     let times = |rows: &[IndexEntry]| rows.iter().map(|e| e.product_time).collect::<Vec<_>>();
@@ -1346,6 +1349,7 @@ fn put(station: &Station, name: &str, channel: &str, seconds: u64) {
         bit_depth: None,
         reception: None,
         indexed_at: time,
+        rule: None,
     };
     index::upsert_blocking(&station.database, &entry).unwrap();
 }

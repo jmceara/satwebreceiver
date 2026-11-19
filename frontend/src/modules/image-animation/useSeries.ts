@@ -6,7 +6,7 @@ import type { ApiClient } from '../../api/client';
 import type { ProductSeries, SeriesFrame } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { FramePreloader, type FrameProgress, type FrameState, type PreloaderOptions } from './framePreloader';
-import { type AnimationParams, resolveRange, toApiTime } from './series';
+import { type AnimationParams, resolveRange, splitKind, toApiTime } from './series';
 
 /** The most frames the server returns (`images.animationMaxFrames` allows up to this). */
 export const MAX_ANIMATION_FRAMES = 300;
@@ -50,7 +50,10 @@ export function useSeries(
 ): { readonly state: SeriesState; readonly reload: () => void } {
   const { getProductSeries } = api;
   const satellite = product?.satellite ?? null;
-  const productType = product?.productType ?? null;
+  // The kind of an animation names the rule of automatic enhanced products after the product type (task 249).
+  const kind = product?.productType ?? null;
+  const productType = kind === null ? null : splitKind(kind).productType;
+  const rule = kind === null ? null : splitKind(kind).rule;
   const channel = product?.channel ?? null;
   const region = product?.region ?? null;
   const { range: rangeId, from, to } = range;
@@ -60,11 +63,19 @@ export function useSeries(
       const resolved = resolveRange({ range: rangeId, from, to }, new Date());
       if (!resolved.ok) return Promise.resolve(null);
       return getProductSeries(
-        { satellite, productType, channel, region, from: toApiTime(resolved.from), to: toApiTime(resolved.to) },
+        {
+          satellite,
+          productType,
+          channel,
+          region,
+          from: toApiTime(resolved.from),
+          to: toApiTime(resolved.to),
+          ...(rule !== null && { rule }),
+        },
         { signal },
       );
     },
-    [getProductSeries, satellite, productType, channel, region, rangeId, from, to],
+    [getProductSeries, satellite, productType, channel, region, rule, rangeId, from, to],
   );
   const request = useRequest(load);
   const { reload } = request;

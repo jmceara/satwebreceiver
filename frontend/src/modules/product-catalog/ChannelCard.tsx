@@ -25,6 +25,23 @@ export function galleryLink(
   return `${GALLERY_PATH}?${params.toString()}`;
 }
 
+/** The gallery address of the outputs of some rules of automatic enhanced products (task 249). */
+export function ruleGalleryLink(satellite: string, rules: readonly string[]): string {
+  const params = new URLSearchParams({ satellite });
+  for (const rule of rules) params.append('rule', rule);
+  return `${GALLERY_PATH}?${params.toString()}`;
+}
+
+/** What the station does about the false colour of a satellite (task 249). */
+export interface FalseColourInfo {
+  /** The master switch is on and a false colour rule that can run is on. */
+  readonly enabled: boolean;
+  /** The rules whose outputs are false colour. */
+  readonly rules: readonly string[];
+  /** The false colour images of the satellite in the index. */
+  readonly count: number;
+}
+
 function Latest({ latest }: { readonly latest: string | null }) {
   const { t, formatDateTime } = useI18n();
   return (
@@ -129,13 +146,19 @@ export function ChannelCard({ satellite, channel }: { readonly satellite: string
 export function ColourProductCard({
   satellite,
   enhanced,
+  falseColour,
 }: {
   readonly satellite: string;
   /** The `enhanced` product kind of the satellite, when the index has one. */
   readonly enhanced?: CatalogKind | undefined;
+  /** What the rules of automatic enhanced products do about it; `null` or absent while it is not known. */
+  readonly falseColour?: FalseColourInfo | null | undefined;
 }) {
   const { t, formatNumber } = useI18n();
-  const made = enhanced !== undefined && enhanced.count > 0;
+  const known = falseColour !== null && falseColour !== undefined;
+  const made = known ? falseColour.count > 0 : enhanced !== undefined && enhanced.count > 0;
+  // The false colour exists since task 252; it runs when its rule is on (task 249).
+  const state = known && falseColour.enabled ? 'Running' : 'Available';
   return (
     <li className="catalog-item">
       <Card>
@@ -147,7 +170,17 @@ export function ColourProductCard({
               <dt>{t('productCatalog.colourFcSources')}</dt>
               <dd className="value">{t('productCatalog.colourFcChannels')}</dd>
             </div>
-            {made && (
+            {made && known && (
+              <div className="catalog-fact">
+                <dt>{t('productCatalog.colourFcMadeLabel')}</dt>
+                <dd className="value">
+                  <Link className="catalog-link" to={ruleGalleryLink(satellite, falseColour.rules)}>
+                    {t('productCatalog.colourFcImages', { count: formatNumber(falseColour.count) })}
+                  </Link>
+                </dd>
+              </div>
+            )}
+            {made && !known && enhanced !== undefined && (
               <div className="catalog-fact">
                 <dt>{t('productCatalog.colourFcMadeLabel')}</dt>
                 <dd className="value">
@@ -158,7 +191,8 @@ export function ColourProductCard({
               </div>
             )}
           </dl>
-          <StateBadge state={made ? 'Available' : 'Not Implemented'} />
+          <p className="field-help">{known && falseColour.enabled ? t('productCatalog.colourFcOn') : t('productCatalog.colourFcOff')}</p>
+          <StateBadge state={state} />
         </CardBody>
       </Card>
     </li>

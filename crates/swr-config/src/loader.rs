@@ -532,6 +532,20 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     settings.images.minimum_complete_percent =
         floor.unwrap_or(defaults.images.minimum_complete_percent);
     origins.push(("images.minimumCompletePercent", origin(floor.is_some())));
+    // The automatic enhanced products (task 249): without the keys, the master switch and the
+    // default rules follow the switches of the easy mode of task 252, so an upgraded station keeps
+    // making what it made. Their shape was checked with the whole document.
+    let flag = image_flag("enhancedProducts");
+    settings.images.enhanced_products = flag.unwrap_or_else(|| settings.images.easy_mode_on());
+    origins.push(("images.enhancedProducts", origin(flag.is_some())));
+    let rules = images
+        .and_then(|s| s.get("enhancementRules"))
+        .and_then(crate::schema::rules_from_value);
+    settings.images.enhancement_rules = match rules.clone() {
+        Some(rules) => rules,
+        None => settings.images.following_rules(),
+    };
+    origins.push(("images.enhancementRules", origin(rules.is_some())));
 
     // The `monitoring` section (task 226): only from the file; its shape was checked with the
     // whole document.

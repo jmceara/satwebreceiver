@@ -251,6 +251,7 @@ impl Station {
                 bit_depth: image.depth,
                 reception: image.reception.clone(),
                 indexed_at: now,
+                rule: None,
             },
         )
         .unwrap();
@@ -342,6 +343,7 @@ fn compaction_policy(days: u64) -> RetentionPolicy {
         area: RetentionArea::Products,
         satellite: None,
         product_type: None,
+        rule: None,
         criterion: RetentionCriterion::MaxAgeDays(days),
     }
 }

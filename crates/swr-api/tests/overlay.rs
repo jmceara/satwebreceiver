@@ -425,7 +425,8 @@ async fn the_overlay_step_is_listed_and_burned_into_a_stored_version() {
     let id = only_product(&station, disk(true)).await;
     let (_, operations) = json_of(&station.app, Method::GET, "/api/v1/image-operations", None).await;
     let overlay = operations["operations"].as_array().unwrap().iter().find(|o| o["id"] == "overlay").unwrap();
-    assert_eq!(overlay["channels"], "gray");
+    // Since task 249 the overlay can follow a colour step.
+    assert_eq!(overlay["channels"], "any");
     let names: Vec<&str> = overlay["parameters"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["borders", "states", "grid", "gridStep", "colour", "width", "opacity"]);
     let (status, saved) = json_of(

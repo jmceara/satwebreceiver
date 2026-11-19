@@ -777,6 +777,527 @@
     {
       "affectsReception": false,
       "default": false,
+      "descriptionKey": "config.images.enhancedProducts",
+      "environment": null,
+      "items": null,
+      "key": "images.enhancedProducts",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": {
+        "ch07-enhanced": {
+          "channels": [
+            "7"
+          ],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Channel 07 enhanced",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "steps": [
+              {
+                "id": "gradient",
+                "parameters": {
+                  "preset": "goestools-ch07"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        },
+        "ch08-enhanced": {
+          "channels": [
+            "8"
+          ],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Channel 08 enhanced",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "steps": [
+              {
+                "id": "gradient",
+                "parameters": {
+                  "preset": "goestools-wv"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        },
+        "ch09-enhanced": {
+          "channels": [
+            "9"
+          ],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Channel 09 enhanced",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "steps": [
+              {
+                "id": "gradient",
+                "parameters": {
+                  "preset": "goestools-wv"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        },
+        "ch13-enhanced": {
+          "channels": [
+            "13"
+          ],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Channel 13 enhanced",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "steps": [
+              {
+                "id": "gradient",
+                "parameters": {
+                  "preset": "goestools-ir"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        },
+        "ch14-enhanced": {
+          "channels": [
+            "14"
+          ],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Channel 14 enhanced",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "steps": [
+              {
+                "id": "gradient",
+                "parameters": {
+                  "preset": "goestools-ir"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        },
+        "ch15-enhanced": {
+          "channels": [
+            "15"
+          ],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Channel 15 enhanced",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "steps": [
+              {
+                "id": "gradient",
+                "parameters": {
+                  "preset": "goestools-ir"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        },
+        "fc": {
+          "channels": [],
+          "enabled": true,
+          "kind": "false-colour",
+          "legend": false,
+          "name": "False colour (FC)",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "example": "false-colour-fc",
+            "type": "composition"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        },
+        "l2-acha": {
+          "channels": [],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Level 2+ cloud top height (ACHA)",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [
+            "ACHA"
+          ],
+          "recipe": {
+            "steps": [
+              {
+                "id": "gradient",
+                "parameters": {
+                  "preset": "l2-acha"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        },
+        "l2-acht": {
+          "channels": [],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Level 2+ cloud top temperature (ACHT)",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [
+            "ACHT"
+          ],
+          "recipe": {
+            "steps": [
+              {
+                "id": "gradient",
+                "parameters": {
+                  "preset": "l2-acht"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        },
+        "l2-dsi": {
+          "channels": [],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Level 2+ CAPE (DSI)",
+          "overlay": {
+            "borders": true,
+            "colour": "black",
+            "grid": false,
+            "states": true
+          },
+          "products": [
+            "DSI"
+          ],
+          "recipe": {
+            "steps": [
+              {
+                "id": "gradient",
+                "parameters": {
+                  "preset": "l2-dsi-cape"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        },
+        "l2-lst": {
+          "channels": [],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Level 2+ land surface temperature (LST)",
+          "overlay": {
+            "borders": true,
+            "colour": "black",
+            "grid": false,
+            "states": true
+          },
+          "products": [
+            "LST"
+          ],
+          "recipe": {
+            "steps": [
+              {
+                "id": "gradient",
+                "parameters": {
+                  "preset": "l2-lst"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        },
+        "l2-rrqpe": {
+          "channels": [],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Level 2+ rainfall rate (RRQPE)",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [
+            "RRQPE"
+          ],
+          "recipe": {
+            "steps": [
+              {
+                "id": "gradient",
+                "parameters": {
+                  "preset": "l2-rrqpe"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        },
+        "l2-sst": {
+          "channels": [],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Level 2+ sea surface temperature (SST)",
+          "overlay": {
+            "borders": true,
+            "colour": "black",
+            "grid": false,
+            "states": true
+          },
+          "products": [
+            "SST"
+          ],
+          "recipe": {
+            "steps": [
+              {
+                "id": "gradient",
+                "parameters": {
+                  "preset": "l2-sst"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        },
+        "l2-tpw": {
+          "channels": [],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Level 2+ total precipitable water (TPW)",
+          "overlay": {
+            "borders": true,
+            "colour": "black",
+            "grid": false,
+            "states": true
+          },
+          "products": [
+            "TPW"
+          ],
+          "recipe": {
+            "steps": [
+              {
+                "id": "gradient",
+                "parameters": {
+                  "preset": "l2-tpw"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD",
+            "M1",
+            "M2"
+          ],
+          "satellites": [],
+          "waitMinutes": 5
+        }
+      },
+      "descriptionKey": "config.images.enhancementRules",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": null,
+          "kind": "identifier",
+          "maxLength": 64,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "images.enhancementRules",
+      "kind": {
+        "type": "enhancementRules"
+      },
+      "maxItems": 32,
+      "maxLength": 64,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": false,
       "descriptionKey": "config.images.discardIncomplete",
       "environment": null,
       "items": null,

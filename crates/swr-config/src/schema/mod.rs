@@ -5,6 +5,7 @@
 //! (`docs/operations/configuration.md`).
 
 mod database;
+mod enhancement;
 mod general;
 mod images;
 mod interface;
@@ -28,6 +29,14 @@ pub use database::{
     DatabaseBackend, MAX_CONNECT_TIMEOUT_SECONDS, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES,
     MIN_CONNECT_TIMEOUT_SECONDS, TlsMode, is_database_identifier,
 };
+pub use enhancement::{
+    DEFAULT_REGIONS, DEFAULT_RULE_WAIT_MINUTES, EnhancementRule,
+    MAX_ENHANCEMENT_RULES, MAX_RECIPE_ID_BYTES, MAX_RULE_NAME_BYTES, MAX_RULE_STEPS,
+    MAX_RULE_WAIT_MINUTES, MAX_SELECTOR_BYTES, MAX_SELECTOR_VALUES, MIN_RULE_WAIT_MINUTES,
+    OVERLAY_COLOURS, OVERLAY_KEYS, RULE_KEYS, RuleKind, RuleOverlay, RuleRecipe, default_rules,
+    default_rules_following,
+};
+pub(crate) use enhancement::rules_from_value;
 pub use general::{DEFAULT_DATA_DIR, General, LogLevel};
 pub use interface::{Interface, InterfaceLanguage};
 pub use network::{DEFAULT_PORT, Network};

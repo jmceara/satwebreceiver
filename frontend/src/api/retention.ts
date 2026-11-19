@@ -24,6 +24,8 @@ export interface RetentionPolicy {
   readonly area: RetentionArea;
   readonly satellite: string | null;
   readonly productType: string | null;
+  /** The derived versions of one rule of automatic enhanced products (task 249); absent: any. */
+  readonly rule?: string | undefined;
   readonly maxAgeDays?: number;
   readonly maxTotalMib?: number;
   readonly maxFiles?: number;
@@ -37,6 +39,8 @@ export interface RetentionPolicyDraft {
   readonly area: RetentionArea;
   readonly satellite: string | null;
   readonly productType: string | null;
+  /** The derived versions of one rule of automatic enhanced products (task 249); `null`: any. */
+  readonly rule?: string | null | undefined;
   readonly criterion: CriterionKey;
   readonly limit: number;
 }
@@ -138,6 +142,7 @@ export function isRetentionPolicy(value: unknown): value is RetentionPolicy {
     (RETENTION_AREAS as readonly unknown[]).includes(value['area']) &&
     isTextOrNull(value['satellite']) &&
     isTextOrNull(value['productType']) &&
+    (value['rule'] === undefined || isText(value['rule'])) &&
     criteria.length === 1 &&
     criteria.every((key) => isCount(value[key])) &&
     isText(value['digest'])
@@ -272,6 +277,7 @@ export function retentionApi(client: Pick<ApiClient, 'request'>): RetentionApi {
           area: draft.area,
           satellite: draft.satellite,
           productType: draft.productType,
+          ...(draft.rule !== undefined && draft.rule !== null && { rule: draft.rule }),
           [draft.criterion]: draft.limit,
         },
       }),

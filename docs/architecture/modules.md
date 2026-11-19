@@ -129,7 +129,11 @@ write a derived version with its parameters recorded; image worker jobs. Receive
 
 **`swr-image`** — Provides: index of images and products (from stored product descriptors), query
 by satellite, channel, time and completeness; thumbnails; access to originals and derived
-versions. Receives: product stored events. Events: image indexed.
+versions; the automatic enhanced products (task 249): rules read from the configuration through a
+settings source the composition root gives (the crate does not depend on `swr-config`), run on its
+own index events and on back-fills ([ADR-027](decisions/ADR-027-automatic-derived-products.md)).
+Receives: product stored events. Events: image indexed; enhanced product events (made, given up,
+dropped, failed, back-fill ended) for the Image log category.
 
 **`swr-auth`** — Provides: users, password hashing, sessions, permission checks (milestone M4).
 Receives: credential storage from `swr-storage`, policy from `swr-config`. Events: security

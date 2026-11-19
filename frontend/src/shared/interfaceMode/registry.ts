@@ -96,12 +96,15 @@ export const FIELD_MODES: {
     jpegQuality: 'advanced',
     tilesKeepDays: 'advanced',
     animationMaxFrames: 'advanced',
-    // The automatic colour images of task 252.
-    colourFalseColour: 'simple',
-    colourInfrared: 'simple',
-    colourRegionFd: 'simple',
-    colourRegionM1: 'simple',
-    colourRegionM2: 'simple',
+    // The master switch of the automatic enhanced products (task 249) and their rules, edited by their panel.
+    enhancedProducts: 'simple',
+    enhancementRules: 'advanced',
+    // The switches of task 252, compatibility aliases the form keeps and never shows since task 249.
+    colourFalseColour: 'advanced',
+    colourInfrared: 'advanced',
+    colourRegionFd: 'advanced',
+    colourRegionM1: 'advanced',
+    colourRegionM2: 'advanced',
     colourWaitMinutes: 'advanced',
     // Discarding the images that did not arrive whole (task 256): the switch in the Simple mode,
     // the least share of segments in the Advanced.
@@ -116,8 +119,9 @@ export const PANEL_MODES = {
   interfaceMode: 'simple',
   /** The retention policy editor of task 171 (Configuration → Storage). */
   retention: 'advanced',
-  /** The counters of the automatic colour images of task 252 (Configuration → Images). */
-  colourImages: 'simple',
+  /** The automatic enhanced products of task 249 (Configuration → Images): the state and the rules on or off; their
+   * editor, the back-fill and the reset show in the Advanced mode only. */
+  enhancedProducts: 'simple',
   /** The map layers of the Image Viewer (task 246): three switches, off by default. */
   mapLayers: 'simple',
   /** The graticule spacing of the map layers. */

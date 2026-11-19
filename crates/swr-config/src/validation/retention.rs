@@ -21,13 +21,14 @@ use crate::schema::{
 };
 
 /// The keys an entry may have.
-const ENTRY_KEYS: [&str; 9] = [
+const ENTRY_KEYS: [&str; 10] = [
     "name",
     "enabled",
     "action",
     "area",
     "satellite",
     "productType",
+    "rule",
     "maxAgeDays",
     "maxTotalMib",
     "maxFiles",
@@ -120,6 +121,8 @@ pub(crate) fn check_entry(path: &str, value: &Value, report: &mut ValidationRepo
         "product_type",
         report,
     );
+    // Task 249: the derived versions of one rule of automatic enhanced products.
+    selector(path, entry.get("rule"), "rule", is_identifier, "identifier", report);
     let present: Vec<&str> = CRITERION_KEYS
         .iter()
         .copied()
@@ -373,6 +376,7 @@ mod tests {
             area: RetentionArea::Products,
             satellite: None,
             product_type: None,
+            rule: None,
             criterion: RetentionCriterion::MaxFiles(10),
         }
     }

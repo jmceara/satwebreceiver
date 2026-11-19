@@ -185,6 +185,9 @@ pub struct RetentionPolicy {
     pub satellite: Option<String>,
     /// Only the files of this product type, when set.
     pub product_type: Option<String>,
+    /// Only the derived versions made by this rule of automatic enhanced products (task 249), when
+    /// set.
+    pub rule: Option<String>,
     /// The criterion.
     pub criterion: RetentionCriterion,
 }
@@ -206,6 +209,9 @@ impl RetentionPolicy {
             "productType".to_owned(),
             self.product_type.clone().map_or(Value::Null, Value::from),
         );
+        if let Some(rule) = &self.rule {
+            map.insert("rule".to_owned(), Value::from(rule.clone()));
+        }
         map.insert(
             self.criterion.key().to_owned(),
             Value::from(self.criterion.limit()),
@@ -221,6 +227,7 @@ impl RetentionPolicy {
             && self.area == other.area
             && self.satellite == other.satellite
             && self.product_type == other.product_type
+            && self.rule == other.rule
             && self.criterion.key() == other.criterion.key()
     }
 }
@@ -281,6 +288,7 @@ fn policy_from_value(entry: &Map<String, Value>) -> Option<RetentionPolicy> {
         area: RetentionArea::parse(entry.get("area")?.as_str()?)?,
         satellite: optional_text("satellite")?,
         product_type: optional_text("productType")?,
+        rule: optional_text("rule")?,
         criterion: RetentionCriterion::from_key(key, limit.as_u64()?)?,
     })
 }
@@ -354,6 +362,7 @@ mod tests {
             area: RetentionArea::Products,
             satellite: None,
             product_type: None,
+            rule: None,
             criterion: RetentionCriterion::MaxFiles(10),
         };
         let other_limit = RetentionPolicy {
@@ -371,6 +380,24 @@ mod tests {
             ..other_limit
         };
         assert!(!base.contradicts(&other_target));
+        let other_rule = RetentionPolicy {
+            rule: Some("fc".to_owned()),
+            ..base.clone()
+        };
+        assert!(!base.contradicts(&other_rule));
+    }
+
+    #[test]
+    fn a_rule_selector_round_trips_and_is_written_only_when_set() {
+        let value = serde_json::json!({
+            "fc": {
+                "name": "False colour", "enabled": false, "action": "delete", "area": "derived",
+                "satellite": null, "productType": "enhanced", "rule": "fc", "maxAgeDays": 7
+            }
+        });
+        let policies = policies_from_value(&value).unwrap();
+        assert_eq!(policies["fc"].rule.as_deref(), Some("fc"));
+        assert_eq!(serde_json::to_value(&policies).unwrap(), value);
     }
 
     #[test]

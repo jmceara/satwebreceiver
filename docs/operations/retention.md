@@ -43,6 +43,7 @@ at most 32 policies):
 | `action` | `delete` (absent is `delete`), or `compactLossless` ([below](#lossless-compaction); area `products` and criterion `maxAgeDays` only). `reduce` (task 224) is reserved and refused as not implemented |
 | `area` | `products` (received originals), `derived` (derived versions) or `all` |
 | `satellite`, `productType` | Optional selectors: only the files of that satellite profile or product type (`null` or absent: all) |
+| `rule` | Optional (task 249): only the derived versions one rule of automatic enhanced products made, by the identifier of the rule (for example `fc`); absent: every file. Meaningful with the area `derived` or `all` |
 | one of `maxAgeDays` (1–36 500), `maxTotalMib` (1–2^30), `maxFiles` (1–10^9) | The criterion: files whose product time is older than the age; the oldest files beyond the total size of the target; the oldest files beyond the number of files of the target |
 
 Two policies with the same action, area, selectors and kind of criterion contradict each other and are refused

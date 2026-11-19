@@ -51,6 +51,7 @@ interface FormState {
   readonly area: RetentionArea;
   readonly satellite: string;
   readonly productType: string;
+  readonly rule: string;
   readonly criterion: CriterionKey;
   readonly limit: string;
 }
@@ -62,6 +63,7 @@ const EMPTY: FormState = {
   area: 'products',
   satellite: '',
   productType: '',
+  rule: '',
   criterion: 'maxAgeDays',
   limit: '30',
 };
@@ -75,6 +77,7 @@ function formOf(policy: RetentionPolicy): FormState {
     area: policy.area,
     satellite: policy.satellite ?? '',
     productType: policy.productType ?? '',
+    rule: policy.rule ?? '',
     criterion: key,
     limit: String(limit),
   };
@@ -132,6 +135,7 @@ export function RetentionPanel({
       t(`retention.area.${policy.area}`),
       policy.satellite ?? t('retention.anySatellite'),
       policy.productType ?? t('retention.anyType'),
+      ...(policy.rule !== undefined ? [t('retention.ofRule', { rule: policy.rule })] : []),
     ].join(' · ');
   const describeCriterion = (policy: RetentionPolicy) => {
     const { key, limit } = criterionOf(policy);
@@ -204,6 +208,8 @@ export function RetentionPanel({
         area: form.area,
         satellite: form.satellite.trim() === '' ? null : form.satellite.trim(),
         productType: form.productType.trim() === '' ? null : form.productType.trim(),
+        // A rule selects derived versions (task 249): it has no meaning for the received products.
+        ...(form.area !== 'products' && form.rule.trim() !== '' && { rule: form.rule.trim() }),
         criterion: form.criterion,
         limit,
       });
@@ -543,6 +549,20 @@ export function RetentionPanel({
                   />
                 )}
               </Field>
+              {editing.form.area !== 'products' && (
+                <Field label={t('retention.form.rule')} help={t('retention.form.ruleHelp')} error={formErrors['rule']}>
+                  {(control) => (
+                    <Input
+                      {...control}
+                      type="text"
+                      value={editing.form.rule}
+                      onChange={(event) => {
+                        setForm({ rule: event.target.value });
+                      }}
+                    />
+                  )}
+                </Field>
+              )}
               <Field label={t('retention.form.criterion')}>
                 {(control) => (
                   <Select

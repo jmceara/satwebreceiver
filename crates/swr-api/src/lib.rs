@@ -35,6 +35,7 @@ mod receptions;
 mod recordings;
 mod response;
 mod retention;
+mod enhanced_products;
 mod router;
 mod satellites;
 mod sdr;

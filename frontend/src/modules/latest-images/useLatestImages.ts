@@ -26,9 +26,9 @@ export const MAX_LATEST_CARDS = 200;
 /** How often the relative ages are refreshed, in milliseconds. */
 export const AGE_REFRESH_MS = 30_000;
 
-/** The identity of a card: one per product kind, channel and region. */
-export function cardKey(product: Pick<LatestProduct, 'productType' | 'channel' | 'region'>): string {
-  return JSON.stringify([product.productType, product.channel, product.region]);
+/** The identity of a card: one per product kind, channel, region and rule of automatic enhanced products (task 249). */
+export function cardKey(product: Pick<LatestProduct, 'productType' | 'channel' | 'region' | 'rule'>): string {
+  return JSON.stringify([product.productType, product.channel, product.region, product.rule ?? null]);
 }
 
 /** The card of an indexed product, in the shape of the endpoint. */
@@ -43,6 +43,7 @@ export function latestOf(detail: ProductDetail): LatestProduct {
     status: detail.status,
     width: detail.widthPx,
     height: detail.heightPx,
+    ...(detail.rule !== undefined && { rule: detail.rule }),
   };
 }
 

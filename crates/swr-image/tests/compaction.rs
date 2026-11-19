@@ -468,6 +468,7 @@ fn a_real_image_is_compacted_with_identical_pixels_and_every_reader_follows() {
         area: RetentionArea::Products,
         satellite: None,
         product_type: None,
+        rule: None,
         criterion: RetentionCriterion::MaxAgeDays(30),
     });
     let events = station.events.subscribe(32);
@@ -585,6 +586,7 @@ fn an_image_that_does_not_shrink_enough_is_kept_as_received() {
         area: RetentionArea::Products,
         satellite: None,
         product_type: None,
+        rule: None,
         criterion: RetentionCriterion::MaxAgeDays(30),
     });
     let record = retention
@@ -658,6 +660,7 @@ fn a_colour_image_is_left_as_stored_by_the_compaction() {
         area: RetentionArea::Products,
         satellite: None,
         product_type: None,
+        rule: None,
         criterion: RetentionCriterion::MaxAgeDays(30),
     });
     let record = retention

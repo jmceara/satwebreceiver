@@ -35,6 +35,7 @@ import {
   regionsOf,
   resolveRange,
   resolveSelection,
+  splitKind,
   toSearchParams,
 } from './series';
 import { Timeline } from './Timeline';
@@ -301,8 +302,11 @@ export function ImageAnimationPage({ services = APPLICATION_SERVICES }: { readon
   }
   const catalogSatellite = catalog?.satellites.find((s) => s.id.toLowerCase() === satellite.toLowerCase()) ?? null;
   const kindName = (id: string): string => {
-    const kind = catalogSatellite?.productKinds.find((k) => k.id === id);
-    return kind?.described === true ? localized(kind.name, language) : id;
+    // The outputs of a rule of automatic enhanced products are a kind of their own (task 249).
+    const { productType, rule } = splitKind(id);
+    if (rule !== null) return t('imageAnimation.ruleKind', { rule });
+    const kind = catalogSatellite?.productKinds.find((k) => k.id === productType);
+    return kind?.described === true ? localized(kind.name, language) : productType;
   };
   const none = t('imageAnimation.none');
   const channels = selection === null ? [] : channelsOf(items, selection.productType);

@@ -19,6 +19,7 @@ import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
 import {
   editorOf,
+  keptHidden,
   fromDraft,
   locateDetail,
   locateProblem,
@@ -366,6 +367,7 @@ export function SectionForm({
       case 'sdrPlaybackFiles':
       case 'pipelineInstances':
       case 'retentionPolicies':
+      case 'enhancementRules':
       case 'qualityHistory':
         // Structured kinds are handled by their editors above; none is ever edited as text.
         return null;
@@ -387,7 +389,7 @@ export function SectionForm({
       <FormGrid>
         {fields.map((field) => {
           // The retention policies are edited by their panel; the form keeps them as they are.
-          if (editorOf(field) === 'retention') return null;
+          if (keptHidden(field)) return null;
           if (shown !== undefined && !shown(field.key) && errors[field.key] === undefined) return null;
           // The kinds stored (task 255) are one list of checkboxes, at the place of the first one.
           if (isKeptKind(field.key)) {

@@ -109,8 +109,13 @@ export function ProductInfoPanel({
             )}
             {isAbiImage && (
               <Fact label={t('viewer.info.colourProduct')}>
-                <StateBadge state="Not Implemented" />
+                <StateBadge state="Available" />
                 <span className="value">{t('viewer.info.colourProductText')}</span>
+              </Fact>
+            )}
+            {product.rule !== undefined && (
+              <Fact label={t('viewer.info.rule')}>
+                <span className="value">{t('viewer.info.ruleText', { rule: product.rule })}</span>
               </Fact>
             )}
             <Fact label={t('viewer.info.format')}>

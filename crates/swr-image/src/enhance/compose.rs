@@ -52,9 +52,9 @@ use swr_storage::layout;
 use swr_storage::metadata::{self, MetadataField};
 
 use super::{
-    EnhanceError, EnhancedPreview, KEEP, KIND, MAKER, PREVIEW_SIDES, PREVIEW_WAIT, SAVE_WAIT,
-    SavedEnhancement, Working, image_of, index_version, load_file, lock, picture, png, read_bytes,
-    scale_of,
+    EnhanceError, EnhancedPreview, KEEP, KIND, MAKER, Output, PREVIEW_SIDES, PREVIEW_WAIT,
+    SAVE_WAIT, SavedEnhancement, Working, image_of, index_version, load_file, lock, picture, png,
+    read_bytes, scale_of,
 };
 use crate::manager::Shared;
 
@@ -444,6 +444,7 @@ fn save(
     working: &mut Working,
     sources: &Sources,
     recipe: &Recipe,
+    output: &Output,
 ) -> Result<SavedComposition, CompositionError> {
     // The reduced originals of a preview are not the originals: free their memory first.
     working.source = None;
@@ -478,10 +479,15 @@ fn save(
         Ok(image)
     })?;
     let grid = grid_of(&sizes).unwrap_or((result.width(), result.height()));
+    let result = output.finish(
+        shared,
+        result,
+        &[&sources.red, &sources.green, &sources.blue],
+    )?;
 
     let canonical = recipe.canonical();
     let recipe_digest = recipe_digest(recipe);
-    let digest = version_digest(recipe, sources);
+    let digest = output.digest(version_digest(recipe, sources));
     // What is written in the file is what the recipe does, so a renamed recipe is the same bytes.
     let bytes = png::encode_with(&result, png::RECIPE_KEYWORD, Some(&canonical));
     let name = composition_name(&sources.red.path, &digest);
@@ -505,21 +511,24 @@ fn save(
     let described = metadata::list_blocking(&shared.database, &stored.id)
         .is_ok_and(|fields| !fields.is_empty());
     if stored.created || !described {
-        let fields = fields_of(sources, recipe, &result, &digest, &recipe_digest, grid, now);
+        let mut fields = fields_of(sources, recipe, &result, &digest, &recipe_digest, grid, now);
+        fields.extend(output.fields());
         derived::set_metadata_blocking(&shared.database, &stored.id, &fields)
             .map_err(|_| EnhanceError::NotStored("the metadata could not be stored"))?;
     }
     // The version is listed beside its red source, with a channel of its own: none (it is three).
     let mut listed = sources.red.clone();
     listed.entry.channel = None;
-    index_version(shared, &listed, &stored.id, &result, &primary, now)?;
+    let rule = output.rule.as_ref().map(|rule| rule.id.as_str());
+    index_version(shared, &listed, &stored.id, &result, &primary, rule, now)?;
 
     let parents = parents_of_sources(sources, recipe);
     let roles: Vec<(String, String)> = ROLES
         .into_iter()
         .map(|role| (role.id().to_owned(), sources.get(role).entry.id.clone()))
         .collect();
-    crate::processing::record_recipe(shared, COMPOSITION, &recipe.to_json(), &roles, &stored.id, now)?;
+    let recorded = output.recorded(recipe.to_json());
+    crate::processing::record_recipe(shared, COMPOSITION, &recorded, &roles, &stored.id, now)?;
     if stored.created {
         record_history(shared, sources, &stored.id, &digest, &recipe_digest, now);
     }
@@ -971,11 +980,26 @@ impl crate::ImageIndex {
         sources: &Sources,
         recipe: &Recipe,
     ) -> Result<SavedComposition, CompositionError> {
+        self.compose_save_with(sources, recipe, &Output::default())
+    }
+
+    /// [`compose_save`](Self::compose_save) finished and labelled by `output` (task 249: the map
+    /// overlay and legend of a rule, and the rule).
+    ///
+    /// # Errors
+    ///
+    /// [`CompositionError`].
+    pub fn compose_save_with(
+        &self,
+        sources: &Sources,
+        recipe: &Recipe,
+        output: &Output,
+    ) -> Result<SavedComposition, CompositionError> {
         check(sources, recipe)?;
-        let (sources, recipe) = (sources.clone(), recipe.clone());
+        let (sources, recipe, output) = (sources.clone(), recipe.clone(), output.clone());
         let enhancer = &self.shared.enhancer;
         let result = enhancer.submit(SAVE_WAIT, move |shared, working| {
-            Ok(save(shared, working, &sources, &recipe))
+            Ok(save(shared, working, &sources, &recipe, &output))
         });
         let flat = result
             .map_err(CompositionError::from)

@@ -15,7 +15,7 @@ import { ThumbnailCard } from '../../components/ThumbnailCard';
 import type { ProductDetail, ProductItem } from '../../api/types';
 import { ProductInfoPanel } from '../image-viewer/ProductInfoPanel';
 import { ChannelInfo } from './ChannelInfo';
-import { ProductCatalogPage } from './ProductCatalogPage';
+import { ProductCatalogPage, type FalseColourSource } from './ProductCatalogPage';
 import type { CatalogApi } from './useCatalog';
 
 // Synthetic data of the shape of GET /api/v1/catalog (the backend contract test is
@@ -87,8 +87,11 @@ const settle = () =>
     await Promise.resolve();
   });
 
-async function open(api: CatalogApi, language?: 'pt-BR') {
-  const router = createMemoryRouter([{ path: '/product-catalog', element: <ProductCatalogPage api={api} /> }, { path: '*', element: <p>elsewhere</p> }], {
+/** What the rules do about the false colour (task 249): unknown unless a test says, as when the server does not answer. */
+const UNKNOWN_FALSE_COLOUR: FalseColourSource = () => Promise.reject(new Error('not known'));
+
+async function open(api: CatalogApi, language?: 'pt-BR', falseColour: FalseColourSource = UNKNOWN_FALSE_COLOUR) {
+  const router = createMemoryRouter([{ path: '/product-catalog', element: <ProductCatalogPage api={api} falseColour={falseColour} /> }, { path: '*', element: <p>elsewhere</p> }], {
     initialEntries: ['/product-catalog'],
   });
   render(
@@ -141,15 +144,26 @@ describe('the Product Catalog page', () => {
     expect(none.querySelector('time')).toBeNull();
   });
 
-  it('shows the false colour product as Not Implemented, with the channels it is built from, and never as a product with images', async () => {
+  it('shows the false colour product as Available and not made while its rule is off, with the channels it is built from (task 249)', async () => {
     const h = harness({ satellites: [satellite('sat-1', 2)] });
-    await open(h.api);
+    await open(h.api, undefined, () => Promise.resolve({ enabled: false, rules: ['fc'], count: 0 }));
     expect(screen.getByRole('heading', { level: 2, name: 'Colour products' })).toBeInTheDocument();
     const card = screen.getByRole('heading', { level: 3, name: 'False colour (FC)' }).closest('li') as HTMLElement;
-    expect(within(card).getByText('Not Implemented')).toBeInTheDocument();
+    expect(within(card).getByText('Available')).toBeInTheDocument();
+    expect(within(card).queryByText('Not Implemented')).toBeNull();
+    expect(within(card).getByText(/turn on Colour images like Goestools/)).toBeInTheDocument();
     expect(within(card).getByText('Channels 02 and 13')).toBeInTheDocument();
     expect(within(card).queryByRole('link')).toBeNull();
     expect(within(card).queryByText('Images stored')).toBeNull();
+  });
+
+  it('shows the false colour product as Running with a link to the outputs of its rules when it is on (task 249)', async () => {
+    const h = harness({ satellites: [satellite('sat-1', 2)] });
+    await open(h.api, undefined, () => Promise.resolve({ enabled: true, rules: ['fc', 'fc-m1'], count: 5 }));
+    const card = screen.getByRole('heading', { level: 3, name: 'False colour (FC)' }).closest('li') as HTMLElement;
+    expect(within(card).getByText('Running')).toBeInTheDocument();
+    const link = within(card).getByRole('link', { name: '5 false colour images of this satellite' });
+    expect(link.getAttribute('href')).toBe('/image-gallery?satellite=sat-1&rule=fc&rule=fc-m1');
   });
 
   it('shows the false colour product as Available, with a link, once the satellite has enhanced versions (task 252)', async () => {
@@ -242,7 +256,7 @@ describe('the Product Catalog page', () => {
 
   it('has no accessibility violation in either theme', async () => {
     const h = harness({ satellites: [satellite('sat-1', 2)] });
-    const router = createMemoryRouter([{ path: '/product-catalog', element: <ProductCatalogPage api={h.api} /> }], {
+    const router = createMemoryRouter([{ path: '/product-catalog', element: <ProductCatalogPage api={h.api} falseColour={UNKNOWN_FALSE_COLOUR} /> }], {
       initialEntries: ['/product-catalog'],
     });
     await expectAccessibleInBothThemes(

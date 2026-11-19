@@ -1,0 +1,502 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The rules of automatic enhanced products (task 249) in the `images` section: the master switch
+//! `images.enhancedProducts` and the map `images.enhancementRules` (rule identifier → rule). Each
+//! rule selects products (satellites, regions, channels, Level 2+ product codes), names a recipe (an
+//! operation chain on one channel, a built-in composition such as the false colour, or a built-in
+//! composite such as a blend) and options (map overlay, legend band, the wait of a rule of several
+//! channels).
+//!
+//! This crate checks the **shape** of a rule (the keys, the types, the lists and their limits, the
+//! names of the kinds, recipe types and colours). Whether the operations of a chain exist with
+//! valid parameters and whether a named composition or composite is built in is checked by the
+//! Image Manager, which knows the operations (`swr-image::rules`): the API refuses such a rule
+//! before it is saved and the runner reports it, never runs it.
+//!
+//! **Defaults and the easy mode of task 252.** Without `enhancementRules` in the file the default
+//! set is used ([`default_rules`]): the enhanced infrared images of channels 07, 08, 09, 13, 14 and
+//! 15 (the Goestools gradients), the false colour of the full disk and the two mesoscale regions,
+//! and the Level 2+ products in colour, all with the borders (the owner's `goesproc` configuration,
+//! whose handlers are those of the GOES-R satellites). The default rules take any satellite: no
+//! crate but `swr-satellite` names one, and the images with these channels and regions are those of
+//! the GOES-R imagery the broadcast carries. Without `enhancedProducts` the master switch follows the old
+//! switches: it is on when `colourFalseColour` or `colourInfrared` is on. When one of them is on and
+//! the file has no rules, the default rules follow them too (the false colour rules on the regions
+//! that were on when `colourFalseColour` was; the infrared rules when `colourInfrared` was; the
+//! Level 2+ rules off, as the easy mode never made them), so an upgraded station keeps making what it
+//! made. The old switches are compatibility aliases from then on: once the rules are in the file
+//! they decide.
+
+use std::collections::BTreeMap;
+
+use serde::{Serialize, Serializer};
+use serde_json::{Map, Value, json};
+
+/// Most rules.
+pub const MAX_ENHANCEMENT_RULES: usize = 32;
+/// Longest rule name, in bytes.
+pub const MAX_RULE_NAME_BYTES: usize = 64;
+/// Most values of one selector list.
+pub const MAX_SELECTOR_VALUES: usize = 16;
+/// Longest value of a selector, in bytes.
+pub const MAX_SELECTOR_BYTES: usize = 32;
+/// Most steps of the chain of a rule (the limit of an operation chain).
+pub const MAX_RULE_STEPS: usize = 16;
+/// Longest identifier of a built-in recipe, in bytes.
+pub const MAX_RECIPE_ID_BYTES: usize = 64;
+/// Default minutes a rule of several channels waits for the other channels of a scan.
+pub const DEFAULT_RULE_WAIT_MINUTES: u32 = 5;
+/// Fewest accepted minutes.
+pub const MIN_RULE_WAIT_MINUTES: u32 = 1;
+/// Most accepted minutes.
+pub const MAX_RULE_WAIT_MINUTES: u32 = 60;
+/// The keys a rule may have.
+pub const RULE_KEYS: [&str; 12] = [
+    "name",
+    "enabled",
+    "kind",
+    "satellites",
+    "regions",
+    "channels",
+    "products",
+    "recipe",
+    "overlay",
+    "legend",
+    "waitMinutes",
+    "description",
+];
+/// The keys of an overlay.
+pub const OVERLAY_KEYS: [&str; 4] = ["borders", "states", "grid", "colour"];
+/// The colours of the overlay lines.
+pub const OVERLAY_COLOURS: [&str; 3] = ["white", "black", "gray"];
+/// The regions of the default rules.
+pub const DEFAULT_REGIONS: [&str; 3] = ["FD", "M1", "M2"];
+
+/// The product kind of the outputs of a rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuleKind {
+    /// One channel through a chain (a gradient, a colour table).
+    Enhanced,
+    /// The false colour of two channels of one scan.
+    FalseColour,
+    /// A blend, a layer or a day/night merge of two renditions of one scan.
+    Composite,
+}
+
+impl RuleKind {
+    /// The accepted names.
+    pub const NAMES: [&'static str; 3] = ["enhanced", "false-colour", "composite"];
+
+    /// The name written in the file.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Enhanced => "enhanced",
+            Self::FalseColour => "false-colour",
+            Self::Composite => "composite",
+        }
+    }
+
+    /// The kind with this name.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "enhanced" => Some(Self::Enhanced),
+            "false-colour" => Some(Self::FalseColour),
+            "composite" => Some(Self::Composite),
+            _ => None,
+        }
+    }
+}
+
+/// What a rule makes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RuleRecipe {
+    /// An operation chain on each selected product (`{"type": "chain", "steps": [...]}`): the steps
+    /// as the enhancement API writes them.
+    Chain(Vec<Value>),
+    /// A built-in composition of several channels of one scan (`{"type": "composition", "example":
+    /// "false-colour-fc"}`).
+    Composition(String),
+    /// A built-in composite of two renditions of one scan (`{"type": "composite", "example": ...}`).
+    Composite(String),
+}
+
+impl RuleRecipe {
+    /// The accepted `type` names.
+    pub const TYPES: [&'static str; 3] = ["chain", "composition", "composite"];
+
+    /// The recipe as written in the file.
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        match self {
+            Self::Chain(steps) => json!({"type": "chain", "steps": steps}),
+            Self::Composition(id) => json!({"type": "composition", "example": id}),
+            Self::Composite(id) => json!({"type": "composite", "example": id}),
+        }
+    }
+
+    fn from_value(value: &Value) -> Option<Self> {
+        let map = value.as_object()?;
+        match map.get("type")?.as_str()? {
+            "chain" => Some(Self::Chain(map.get("steps")?.as_array()?.clone())),
+            "composition" => Some(Self::Composition(map.get("example")?.as_str()?.to_owned())),
+            "composite" => Some(Self::Composite(map.get("example")?.as_str()?.to_owned())),
+            _ => None,
+        }
+    }
+}
+
+/// The map layers a rule burns into its outputs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleOverlay {
+    /// Country borders, coastlines and lakes.
+    pub borders: bool,
+    /// State and province lines.
+    pub states: bool,
+    /// A latitude and longitude grid.
+    pub grid: bool,
+    /// `white`, `black` or `gray`.
+    pub colour: String,
+}
+
+impl RuleOverlay {
+    fn to_value(&self) -> Value {
+        json!({
+            "borders": self.borders,
+            "states": self.states,
+            "grid": self.grid,
+            "colour": self.colour,
+        })
+    }
+
+    fn from_value(value: &Value) -> Option<Self> {
+        let map = value.as_object()?;
+        let flag = |key: &str| match map.get(key) {
+            None => Some(false),
+            Some(value) => value.as_bool(),
+        };
+        Some(Self {
+            borders: flag("borders")?,
+            states: flag("states")?,
+            grid: flag("grid")?,
+            colour: match map.get("colour") {
+                None => "white".to_owned(),
+                Some(value) => value.as_str()?.to_owned(),
+            },
+        })
+    }
+}
+
+/// One rule; its identifier is its key in `images.enhancementRules`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnhancementRule {
+    /// Name shown to the operator.
+    pub name: String,
+    /// Whether the rule runs (with the master switch on).
+    pub enabled: bool,
+    /// The product kind of its outputs.
+    pub kind: RuleKind,
+    /// Only products of these satellites (profile identifiers, `goes-19`); empty: any.
+    pub satellites: Vec<String>,
+    /// Only products of these regions (`FD`, `M1`, `M2`); empty: any.
+    pub regions: Vec<String>,
+    /// For a chain: only these channels (`13`); empty: any. Not used by a recipe of several
+    /// channels, whose channels are those of the recipe.
+    pub channels: Vec<String>,
+    /// For a chain: only these Level 2+ product codes (`ACHT`, the `image.product` of the record);
+    /// empty: any.
+    pub products: Vec<String>,
+    /// What it makes.
+    pub recipe: RuleRecipe,
+    /// The map layers burned into its outputs; `None`: no overlay.
+    pub overlay: Option<RuleOverlay>,
+    /// Whether the outputs carry the legend and caption band (task 248).
+    pub legend: bool,
+    /// Minutes a rule of several channels waits for the other channels of a scan.
+    pub wait_minutes: u32,
+    /// An optional note for the operator.
+    pub description: Option<String>,
+}
+
+impl EnhancementRule {
+    /// The rule as written in the file.
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        let mut map = Map::new();
+        map.insert("name".to_owned(), Value::from(self.name.clone()));
+        map.insert("enabled".to_owned(), Value::Bool(self.enabled));
+        map.insert("kind".to_owned(), Value::from(self.kind.name()));
+        for (key, list) in [
+            ("satellites", &self.satellites),
+            ("regions", &self.regions),
+            ("channels", &self.channels),
+            ("products", &self.products),
+        ] {
+            map.insert(key.to_owned(), Value::from(list.clone()));
+        }
+        map.insert("recipe".to_owned(), self.recipe.to_value());
+        map.insert(
+            "overlay".to_owned(),
+            self.overlay
+                .as_ref()
+                .map_or(Value::Null, RuleOverlay::to_value),
+        );
+        map.insert("legend".to_owned(), Value::Bool(self.legend));
+        map.insert("waitMinutes".to_owned(), Value::from(self.wait_minutes));
+        if let Some(description) = &self.description {
+            map.insert("description".to_owned(), Value::from(description.clone()));
+        }
+        Value::Object(map)
+    }
+}
+
+impl Serialize for EnhancementRule {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.to_value().serialize(serializer)
+    }
+}
+
+/// The rules of `images.enhancementRules` from a value that passed validation; `None` when it does
+/// not have the expected shape.
+pub(crate) fn rules_from_value(value: &Value) -> Option<BTreeMap<String, EnhancementRule>> {
+    value
+        .as_object()?
+        .iter()
+        .map(|(id, entry)| Some((id.clone(), rule_from_value(entry.as_object()?)?)))
+        .collect()
+}
+
+/// One rule from an object that passed validation.
+fn rule_from_value(entry: &Map<String, Value>) -> Option<EnhancementRule> {
+    let list = |key: &str| -> Option<Vec<String>> {
+        match entry.get(key) {
+            None | Some(Value::Null) => Some(Vec::new()),
+            Some(Value::Array(items)) => items
+                .iter()
+                .map(|item| item.as_str().map(str::to_owned))
+                .collect(),
+            Some(_) => None,
+        }
+    };
+    Some(EnhancementRule {
+        name: entry.get("name")?.as_str()?.to_owned(),
+        enabled: match entry.get("enabled") {
+            None => false,
+            Some(value) => value.as_bool()?,
+        },
+        kind: RuleKind::parse(entry.get("kind")?.as_str()?)?,
+        satellites: list("satellites")?,
+        regions: list("regions")?,
+        channels: list("channels")?,
+        products: list("products")?,
+        recipe: RuleRecipe::from_value(entry.get("recipe")?)?,
+        overlay: match entry.get("overlay") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(RuleOverlay::from_value(value)?),
+        },
+        legend: match entry.get("legend") {
+            None => false,
+            Some(value) => value.as_bool()?,
+        },
+        wait_minutes: match entry.get("waitMinutes") {
+            None => DEFAULT_RULE_WAIT_MINUTES,
+            Some(value) => u32::try_from(value.as_u64()?).ok()?,
+        },
+        description: match entry.get("description") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(value.as_str()?.to_owned()),
+        },
+    })
+}
+
+fn owned(items: &[&str]) -> Vec<String> {
+    items.iter().map(|item| (*item).to_owned()).collect()
+}
+
+fn overlay(colour: &str) -> RuleOverlay {
+    RuleOverlay {
+        borders: true,
+        states: true,
+        grid: false,
+        colour: colour.to_owned(),
+    }
+}
+
+fn gradient(preset: &str) -> RuleRecipe {
+    RuleRecipe::Chain(vec![
+        json!({"id": "gradient", "parameters": {"preset": preset}}),
+    ])
+}
+
+/// The default rule set, equal in effect to the owner's Goestools configuration
+/// (`goes_config_samples/goesproc-goesr.conf`) and the Level 2+ colouring of `GOESnoncmip.conf`,
+/// every rule enabled (the master switch decides whether any runs). Borders and state lines on all of
+/// them, as the `[[handler.map]]` entries of that configuration; on the Level 2+ products in the
+/// colour that file uses (black on SST, LST, DSI and TPW; white on RRQPE, ACHT and ACHA).
+#[must_use]
+pub fn default_rules() -> BTreeMap<String, EnhancementRule> {
+    let mut rules = BTreeMap::new();
+    let base = |name: &str, kind: RuleKind, recipe: RuleRecipe| EnhancementRule {
+        name: name.to_owned(),
+        enabled: true,
+        kind,
+        satellites: Vec::new(),
+        regions: owned(&DEFAULT_REGIONS),
+        channels: Vec::new(),
+        products: Vec::new(),
+        recipe,
+        overlay: Some(overlay("white")),
+        legend: false,
+        wait_minutes: DEFAULT_RULE_WAIT_MINUTES,
+        description: None,
+    };
+    for (channel, preset) in [
+        ("07", "goestools-ch07"),
+        ("08", "goestools-wv"),
+        ("09", "goestools-wv"),
+        ("13", "goestools-ir"),
+        ("14", "goestools-ir"),
+        ("15", "goestools-ir"),
+    ] {
+        let number = channel.trim_start_matches('0');
+        rules.insert(
+            format!("ch{channel}-enhanced"),
+            EnhancementRule {
+                channels: vec![number.to_owned()],
+                ..base(
+                    &format!("Channel {channel} enhanced"),
+                    RuleKind::Enhanced,
+                    gradient(preset),
+                )
+            },
+        );
+    }
+    rules.insert(
+        "fc".to_owned(),
+        base(
+            "False colour (FC)",
+            RuleKind::FalseColour,
+            RuleRecipe::Composition("false-colour-fc".to_owned()),
+        ),
+    );
+    for (product, preset, colour, label) in [
+        ("SST", "l2-sst", "black", "sea surface temperature"),
+        ("LST", "l2-lst", "black", "land surface temperature"),
+        ("DSI", "l2-dsi-cape", "black", "CAPE"),
+        ("TPW", "l2-tpw", "black", "total precipitable water"),
+        ("RRQPE", "l2-rrqpe", "white", "rainfall rate"),
+        ("ACHT", "l2-acht", "white", "cloud top temperature"),
+        ("ACHA", "l2-acha", "white", "cloud top height"),
+    ] {
+        rules.insert(
+            format!("l2-{}", product.to_ascii_lowercase()),
+            EnhancementRule {
+                products: vec![product.to_owned()],
+                overlay: Some(overlay(colour)),
+                ..base(
+                    &format!("Level 2+ {label} ({product})"),
+                    RuleKind::Enhanced,
+                    gradient(preset),
+                )
+            },
+        );
+    }
+    rules
+}
+
+/// The default rule set following the switches of the easy mode of task 252 (see the module):
+/// every default rule enabled when neither switch is on, else only what the easy mode made.
+#[must_use]
+pub fn default_rules_following(
+    false_colour: bool,
+    infrared: bool,
+    regions: [bool; 3],
+    wait_minutes: u32,
+) -> BTreeMap<String, EnhancementRule> {
+    let mut rules = default_rules();
+    if !(false_colour || infrared) {
+        return rules;
+    }
+    let kept: Vec<String> = DEFAULT_REGIONS
+        .iter()
+        .zip(regions)
+        .filter(|(_, on)| *on)
+        .map(|(region, _)| (*region).to_owned())
+        .collect();
+    for (id, rule) in &mut rules {
+        rule.enabled = match rule.kind {
+            RuleKind::FalseColour => false_colour,
+            RuleKind::Enhanced if id.starts_with("ch") => infrared,
+            _ => false,
+        };
+        if rule.kind != RuleKind::Enhanced || id.starts_with("ch") {
+            rule.regions.clone_from(&kept);
+        }
+        if rule.kind == RuleKind::FalseColour {
+            rule.wait_minutes = wait_minutes;
+        }
+    }
+    rules
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_default_set_round_trips_and_mirrors_the_goestools_configuration() {
+        let rules = default_rules();
+        assert_eq!(rules.len(), 14);
+        let value = serde_json::to_value(&rules).unwrap();
+        assert_eq!(rules_from_value(&value).unwrap(), rules);
+        let ch13 = &rules["ch13-enhanced"];
+        assert_eq!(ch13.channels, ["13"]);
+        assert_eq!(ch13.recipe, gradient("goestools-ir"));
+        assert!(ch13.overlay.as_ref().is_some_and(|o| o.borders && o.states));
+        assert_eq!(rules["ch08-enhanced"].recipe, gradient("goestools-wv"));
+        assert_eq!(
+            rules["fc"].recipe,
+            RuleRecipe::Composition("false-colour-fc".to_owned())
+        );
+        assert_eq!(rules["fc"].regions, ["FD", "M1", "M2"]);
+        assert_eq!(rules["l2-acht"].products, ["ACHT"]);
+        assert_eq!(rules["l2-sst"].overlay.as_ref().unwrap().colour, "black");
+        assert!(rules.values().all(|rule| rule.enabled));
+    }
+
+    #[test]
+    fn the_defaults_follow_the_switches_of_the_easy_mode() {
+        assert_eq!(
+            default_rules_following(false, false, [true; 3], 5),
+            default_rules()
+        );
+        let rules = default_rules_following(true, false, [true, false, true], 9);
+        assert!(rules["fc"].enabled);
+        assert_eq!(rules["fc"].regions, ["FD", "M2"]);
+        assert_eq!(rules["fc"].wait_minutes, 9);
+        assert!(!rules["ch13-enhanced"].enabled);
+        assert!(!rules["l2-acht"].enabled);
+        let rules = default_rules_following(false, true, [true; 3], 5);
+        assert!(!rules["fc"].enabled);
+        assert!(rules["ch07-enhanced"].enabled && rules["ch15-enhanced"].enabled);
+    }
+
+    #[test]
+    fn a_minimal_rule_takes_the_defaults_of_its_options() {
+        let value = json!({"a": {"name": "A", "kind": "enhanced",
+            "recipe": {"type": "chain", "steps": [{"id": "invert"}]}}});
+        let rules = rules_from_value(&value).unwrap();
+        let rule = &rules["a"];
+        assert!(!rule.enabled);
+        assert!(rule.satellites.is_empty() && rule.overlay.is_none() && !rule.legend);
+        assert_eq!(rule.wait_minutes, DEFAULT_RULE_WAIT_MINUTES);
+        for bad in [
+            json!({"a": {"name": "A", "kind": "other", "recipe": {"type": "chain", "steps": []}}}),
+            json!({"a": {"name": "A", "kind": "enhanced", "recipe": {"type": "nothing"}}}),
+            json!({"a": {"name": "A", "kind": "enhanced"}}),
+        ] {
+            assert_eq!(rules_from_value(&bad), None, "{bad}");
+        }
+    }
+}

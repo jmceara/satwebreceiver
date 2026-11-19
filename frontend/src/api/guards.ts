@@ -314,6 +314,7 @@ const CONFIG_KIND_TYPES = [
   'sdrPlaybackFiles',
   'pipelineInstances',
   'retentionPolicies',
+  'enhancementRules',
   'qualityHistory',
 ];
 
@@ -648,6 +649,7 @@ function isProductItem(value: unknown): value is ProductItem {
     isTextOrNull(value['reception']) &&
     (value['relayedVia'] === undefined || isText(value['relayedVia'])) &&
     (value['derivedFrom'] === undefined || isText(value['derivedFrom'])) &&
+    (value['rule'] === undefined || isText(value['rule'])) &&
     isFiniteNumber(value['sizeBytes']) &&
     isText(value['indexedAt']) &&
     (value['completeness'] === undefined || isCompleteness(value['completeness']))
@@ -803,7 +805,8 @@ function isLatestProduct(value: unknown): value is LatestProduct {
     isText(value['time']) &&
     isProductStatusName(value['status']) &&
     isCountOrNull(value['width']) &&
-    isCountOrNull(value['height'])
+    isCountOrNull(value['height']) &&
+    (value['rule'] === undefined || isText(value['rule']))
   );
 }
 
@@ -866,6 +869,7 @@ export function isProductFacets(value: unknown): value is ProductFacets {
   return (
     isObject(value) &&
     ['satellite', 'channel', 'region', 'type', 'format', 'status'].every((key) => isFacet(value[key])) &&
+    (value['rule'] === undefined || isFacet(value['rule'])) &&
     isTextOrNull(value['earliest']) &&
     isTextOrNull(value['latest'])
   );

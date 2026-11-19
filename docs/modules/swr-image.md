@@ -44,9 +44,10 @@ Table `product_index` (migration 3, `0003_product_index.sql`), one row per store
 | `width`, `height`, `bit_depth` | Nullable |
 | `reception` | The pipeline instance, when known |
 | `indexed_at` | When the row was written |
+| `rule` | Migration 11 (task 249): the rule of automatic enhanced products that made a derived version, so each rule is a product line of its own; `NULL` for a received product and a version made by hand. Only named: a rule removed from the configuration leaves its versions listed |
 
 Database indexes: `product_time`, `(media, product_time)` and one `(criterion, product_time)` index for the
-satellite, channel, region, product type, format and reception status.
+satellite, channel, region, product type, format, reception status and rule.
 
 ## Extraction
 
@@ -171,8 +172,8 @@ from fixed fragments with one placeholder per value; the REST layer allows at mo
 
 ### Facets and groups (task 092)
 
-`index::facets(&Database, &IndexQuery)` returns, for each of satellite, channel, region, product type, format and reception
-status, the distinct non-empty values present in the index with their counts (`GROUP BY` in the database, at most
+`index::facets(&Database, &IndexQuery)` returns, for each of satellite, channel, region, product type, format, reception
+status and rule (task 249), the distinct non-empty values present in the index with their counts (`GROUP BY` in the database, at most
 `MAX_FACET_VALUES` = 200 per criterion, the most frequent first, `truncated` when there are more), each computed **under every
 other filter** (a criterion's own filter is left out); and the earliest and latest product time under the criteria and the media
 (not under the date range or the time of day). A product with no value for a criterion (unknown) is in no facet: it can be seen
@@ -629,44 +630,84 @@ parent, the time and the software version (the same chain once, another chain an
 chain is applied again to another original (a new version with the same chain), refused with its step when an operation version is gone (a record written by an older release) and with no record; a deleted version
 removes its file and rows and leaves both originals byte for byte as they were.
 
-## Easy mode of the colour images (task 252)
+## Automatic enhanced products (task 249)
 
-`auto_colour` (`swr_image::auto_colour`): the runner that makes the false colour and the enhanced infrared images by itself. It is
-[`AutoColour`](../../crates/swr-image/src/auto_colour.rs), started by the composition root over an `ImageIndex`
-(`AutoColour::start(&index, settings, &threads)`), with one low-priority thread (`swr-image-colour`), a bounded subscription to the index
-events (64) and a `ColourSettingsSource` it calls at each event, so the switches apply to the next image and nothing is cached.
+`auto_products` and `rules` ([ADR-027](../architecture/decisions/ADR-027-automatic-derived-products.md)): the station makes coloured
+products by itself as images arrive, from **rules**, the way Goestools' `goesproc` does. Task 252 started it as an easy mode with two
+switches (`auto_colour`); task 249 replaced that runner with the rules, and the switches became the defaults of the rules (see
+[swr-config.md](swr-config.md#automatic-enhanced-products)).
 
-- **Trigger.** An event, not polling: `IndexEvent::Indexed` and `IndexEvent::Updated` (an image that completes is an update of its row;
-  `change_status` publishes it too). A re-indexing publishes neither, so products found on disk are **not** back-filled (out of scope:
-  task 249). Only a **complete original image** counts (no parent, product type not `enhanced`, status `complete`, with a satellite, a
-  region and a channel) of a region that is on. Both switches off return before the index is read.
-- **False colour.** The recipe is the built-in example `false-colour-fc` of task 105. `ImageIndex::resolve_recipe` matches the scan with
-  the rules of task 104 (`scan_siblings`, tolerance `SCAN_TOLERANCE_SECONDS` = 60 s, complete originals only); with both channels
-  found `compose_save` stores it. A channel that is missing, or present but incomplete, puts the scan in a **waiting table** (at most
-  `MAX_WAITING` = 16 scans, one entry per satellite, region and scan within the tolerance, each with its deadline); the arrival or
-  completion of the other channel is another event, which finds the pair and removes the entry. A scan whose deadline passes is **given up**
-  (`ColourEvent::GivenUp` names the channel and the wait; counter `given_up`), and the table is forgotten when the switch is turned off. A
-  scan that cannot be combined for another reason (another satellite, a scan too far apart) is reported as `NotCombined`, never stored.
-  The same sources give the same version name, so a repeated event ends in `AlreadyStored` (counter `skipped`) and writes nothing.
-- **Infrared.** One channel is enough: `INFRARED_GRADIENTS` maps 7 to `goestools-ch07`, 8 and 9 to `goestools-wv` and 13, 14 and 15 to
-  `goestools-ir` (task 103); the chain `gradient` is stored with `enhance_save`. A channel with no image data function fails with the
-  reason of the operation (counter `failed`).
+**Rules** (`swr_image::rules`). A rule arrives as the JSON the configuration writes; `Rule::from_value(id, &value)` reads it and
+`Rule::prepare()` checks it against the operations and the built-in recipes of the build, giving a `Prepared` rule or a `RuleError` that
+names the member at fault (`recipe.steps` with `step 2: unknown operation`, `recipe.example` with `unknown recipe`). The work of a rule is:
+
+- `Work::Chain`: an operation chain on one product (a gradient, a colour map, any steps), with the **finish** of the rule appended: the
+  `overlay` step (borders, states, grid, colour) and the `annotate` step (legend and caption band) when the rule asks for them.
+- `Work::Composition`: a built-in composition of task 104/105 by identifier (`false-colour-fc`), and `Work::Composite`: a built-in composite
+  of task 247 (`fc-ir-cold-tops-blend`); their finish is a chain applied **after** the combination (`enhance::Output::post`), with the
+  georeference of the source whose navigation describes an image of the result's size and the caption facts of the first source.
+
+`Rule::selects(attributes, channels)`: the satellite and the region among those listed (an empty list selects any value; compared without
+regard to case); for a chain rule the channel (`same_channel`: `07` is `7`) and the Level 2+ product code (`image.product` of the record,
+`ImageIndex::product_code`) too; a rule of several channels is triggered by an original of one of its channels.
+
+**Runner** (`swr_image::auto_products::AutoProducts`), started by the composition root over an `ImageIndex`
+(`AutoProducts::start(&index, settings, &threads)`), one low-priority thread (`swr-image-rules`), a bounded subscription to the index events
+(64) and a `ProductSettingsSource` (`{enabled, rules}`) it calls at each event, so a change of the configuration applies to the next image.
+
+- **Trigger.** `IndexEvent::Indexed` and `IndexEvent::Updated` of a **complete original image** (no parent, product type not `enhanced`,
+  status `complete`, media `image`). The master switch off returns before the index is read. Each enabled rule is prepared again only when
+  it changed; a rule that cannot run is reported once per version of it (`ProductEvent::Invalid`, `RuleStatus::last_error`), never run.
+- **A chain rule** is stored with `ImageIndex::enhance_save_as(product, chain, Some(&tag))`.
+- **A rule of several channels** resolves the scan (`resolve_recipe` / `resolve_composite`, the rules of task 104, tolerance 60 s). A channel
+  missing or incomplete puts the scan in a **waiting table** (at most `MAX_WAITING` = 16 scans, one entry per rule, satellite, region and scan
+  within the tolerance, each with the wait of its rule, 1 to 60 minutes); the arrival or completion of the channel is another event. A scan
+  whose deadline passes is **given up** (`ProductEvent::GivenUp` names the rule, the channel and the wait). Another satellite or a scan too far
+  apart is `NotCombined`, never stored. With every source found, `compose_save_with` / `composite_save_with` store it with the finish and the
+  tag.
+- **Idempotent; a changed rule replaces.** The same rule on the same sources is the same file (its name is a digest of the work, the finish
+  and the sources): `AlreadyStored` (counter `skipped`). When a rule stores a **new** version, the versions it made before from the same
+  primary source (`ImageIndex::rule_versions`, `swr_storage::index::rule_versions_blocking`) are deleted with their file and rows
+  (`processing_delete`; `RuleStatus::replaced`, `ProductEvent::Replaced`).
+- **Labelled.** The index row of an output has product type `enhanced` and `rule` = the identifier of the rule; its metadata has
+  `enhance.rule`, `enhance.rule_kind` (`enhanced`, `false-colour`, `composite`) and, for a version of several sources, `enhance.post` (the
+  finish chain); the processing history records the chain with its finish, or the recipe with the finish under `post`.
+- **Back-fill.** `backfill_count(rule, from, to)` counts the originals of `[from, to]` (at most `MAX_BACKFILL_RANGE` = 31 days, walked in
+  pages of 100, at most `MAX_BACKFILL_SCAN` = 20 000 originals: `truncated` beyond) the rule selects, each scan once for a rule of several
+  channels (only the originals of its first channel). `start_backfill` starts one (refused while one runs, for an unknown rule, a rule that
+  cannot run or a bad range), whether the rule is enabled or not and whatever the master switch says; the thread does one original
+  between two looks at the live events and does not wait for a missing channel (the scan is skipped). `cancel_backfill` stops it after the
+  original it works on. `backfill()` gives the state (`total`, `processed`, `made`, `skipped`, `failed`, `running`, `cancelled`);
+  `ProductEvent::BackfillEnded` reports the end. It never starts by itself.
 - **Bounded, never in the way.** The jobs go through the shared enhancement queue of task 096 (8 jobs). A full queue returns
-  `EnhanceError::Busy` at once: the job is **dropped and counted** (`dropped`; also counted: an event the subscription lost, and a scan that finds the waiting table full). Nothing on the reception path calls the runner; it only reads events. It works one image at a time on its own
-  thread, so a slow image delays only the next colour image.
-- **Counters and log.** `AutoColour::status()` (`waiting`, `done`, `skipped`, `given_up`, `failed`, `dropped`, memory only) is published
-  by the composition root as the monitor measurements `images.colour.waiting`, `.done`, `.skipped`, `.given_up`, `.failed` and
-  `.dropped` (`app::images::ColourSource`) and the events are logged in the `Image` category (a made image at info, the others at warn).
-- **File format (decision).** The stored derived version is a lossless **PNG**, not a JPEG: the thumbnail, preview and tile paths decode PNG
-  only (`rendition/decode.rs`), and a JPEG decoder would be a new dependency; the gallery and the viewer serve a JPEG preview at
-  `images.jpegQuality`. No lossy re-encode of an original is ever made. The task's `jpg` output format and JPEG quality are therefore not
-  options (see [swr-config.md](swr-config.md)).
-- **Measured** (Windows x86_64, release build, `measure_the_automatic_false_colour`, synthetic smooth images): channel 13 at 2712 x
-  2712 and channel 02 at 5424 x 5424, 8 bits; from the offer of the second channel to the stored version **1.10 s** (it includes
-  indexing and the decoding of the second channel), a 5424 x 5424 x 3 version; the whole test process peaked at **264 MiB** working set
-  and used 1.7 s of processor time. A real full disk decodes about 0.3 s slower per channel. **Not measured** on a Raspberry Pi,
-  on Linux or with real channels; the switch is never on by default, its hint says it uses processor time and disk space, and no
-  per-profile warning exists until a Raspberry Pi is measured.
+  `EnhanceError::Busy` at once: the job is **dropped and counted** (`dropped`; also counted: an event the subscription lost, and a scan
+  that finds the waiting table full). Nothing on the reception path calls the runner.
+- **Counters and log.** `status()` (`waiting`, `done`, `skipped`, `given_up`, `failed`, `dropped`) is published by the composition root as
+  the monitor measurements `images.colour.*` (the names of task 252 are kept; `app::images::ColourSource`); `rule_status()` gives per rule
+  `done`, `skipped`, `failed`, `given_up`, `replaced`, `last_error`, `last_made`. The events are logged in the `Image` category.
+- **Overlay on colour (swr-image-proc).** Since task 249 the `overlay` operation accepts a colour image (`ChannelRule::Any`; white, black
+  and gray are 255, 0 and 128 in each channel, the alpha of an RGBA image made opaque under the line) and the colour operations
+  (`gradient`, `colormap`) keep the georeference of their source, so a chain can draw the borders after a gradient.
+- **File format.** PNG (the decision of task 252 stands: the thumbnail, preview and tile paths decode PNG only and a JPEG decoder is a new
+  dependency); the gallery and the viewer serve a JPEG preview. The `jpg` output format and its quality are therefore not rule options.
+- **Measured** (Windows x86_64, Intel Core i7-7700K, release build, the ignored acceptance test
+  `ext_the_default_rules_make_their_products_from_the_capture` over the 40-minute capture `goes19-hrit-vcdu-long`): the 30 images of the
+  capture gave **22 outputs**, all with borders, none failed, the originals unchanged: the enhanced infrared images of every channel 07, 08,
+  09, 13, 14 and 15 received complete (5, 2, 2, 6, 1, 1) and the false colour of the five scans with both channels (FD, two M1, two M2);
+  the GOES-18 full disk relayed with channel 13 only was given up after the wait. One run of each default rule on the real GOES-19 full
+  disk (5424 x 5424, decoding, chain or composition, borders, encoding): ch07 **4.4 s**, ch08 **2.7 s**, ch09 **2.7 s**, ch13 **3.9 s**,
+  ch14 **4.1 s**, ch15 **3.9 s**, false colour **4.9 s**; the whole test process (which also decoded the capture and made the thumbnails
+  and renditions) peaked at **616 MiB** working set. The capture has no Level 2+ product: the Level 2+ rules are covered by the tests with
+  synthetic records only. **Not measured** on a Raspberry Pi or Linux; the master switch is off by default on every profile.
+
+Tests: `src/rules.rs` (a chain rule with its finish in one chain; the false colour needs channels 2 and 13 with its finish apart; an unknown
+operation, recipe or parameter refused with its member; the selection lists; every default rule of the configuration prepares) and
+`src/tests/auto_products.rs` through the real store, database, index and workers (the false colour in either order, linked to its three
+parents, labelled with its rule; a repeated event already stored; an incomplete original then completed; another region or a scan 120 s
+apart not combined; a scan given up with the reason; a region, a rule or the master switch off; disabling a rule stops its outputs; the
+infrared gradient stored and failing without a calibration; a Level 2+ rule by its product code; a changed rule replaces its output; a
+rule that cannot run reported once; a back-fill counted, run and refused; each rule a product line of its own in the latest images, the
+series, the list filter and the facet; the borders burned into a chain and a composition output; a full queue dropping the job).
 
 ## Thumbnails
 
@@ -856,16 +897,18 @@ returned `described: false` with its raw id. A catalog is never required: withou
 ### Latest per product (task 220)
 
 `swr_storage::index::latest_per_product(&Database, satellite)` returns, for one satellite (compared without regard to case), the newest
-indexed row with `media = image` of each `(product_type, channel, region)` (an unknown channel or region is one value of its own), chosen
-by `ROW_NUMBER() OVER (PARTITION BY product_type, channel, region ORDER BY product_time DESC, id DESC) = 1`, in the order of those
-three columns and at most `MAX_LATEST_ROWS` (200). Products of other satellites and non-image products are never returned. It is served
+indexed row with `media = image` of each `(product_type, channel, region, rule)` (an unknown channel or region is one value of its own;
+since task 249 the outputs of each rule of automatic enhanced products are a line of their own), chosen
+by `ROW_NUMBER() OVER (PARTITION BY product_type, channel, region, rule ORDER BY product_time DESC, id DESC) = 1`, in the order of those
+columns and at most `MAX_LATEST_ROWS` (200). Products of other satellites and non-image products are never returned. It is served
 by `GET /api/v1/products/latest` ([swr-api.md](swr-api.md#products)); the Latest Images page compares the age of each row with
 `nominalRepeatMinutes` of the product kind (the catalog above) to flag a stale product.
 
 ### Series (task 221)
 
 `swr_storage::index::series(&Database, &SeriesKey, from, to, max_frames)` returns the `media = image` rows of one product, that is the same
-satellite (without regard to case), product type, channel and region (a `None` channel or region matches the rows that have none), with
+satellite (without regard to case), product type, channel, region and rule of automatic enhanced products (task 249; a `None` channel,
+region or rule matches the rows that have none), with
 `from <= product_time < to`, **oldest first**, taking the newest `max_frames + 1` rows: the one beyond the limit tells the caller that rows were
 left out. `swr_image::series` holds the pure rules: `keep_newest(rows, max)` cuts the list to the newest `max` rows and says whether it cut;
 `gaps(frames, from, to, now, repeat_minutes)` lists the intervals in which frames should have arrived and did not. With a nominal repeat time

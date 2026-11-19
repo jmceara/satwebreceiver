@@ -8,7 +8,7 @@ use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::Method;
 use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 
 use crate::assets;
 use crate::catalog;
@@ -34,6 +34,7 @@ use crate::products;
 use crate::quality;
 use crate::receptions;
 use crate::retention;
+use crate::enhanced_products;
 use crate::storage;
 use crate::system::{self, ApiContext};
 use crate::ws;
@@ -118,6 +119,34 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(retention::RETENTION_DISABLE_PATH, post(retention::disable))
         .route(retention::RETENTION_RUN_PATH, post(retention::run))
         .route(retention::RETENTION_RUNS_PATH, get(retention::runs))
+        .route(
+            enhanced_products::ENHANCED_PRODUCTS_PATH,
+            get(enhanced_products::state),
+        )
+        .route(
+            enhanced_products::ENHANCED_PRODUCTS_ENABLED_PATH,
+            put(enhanced_products::set_enabled),
+        )
+        .route(
+            enhanced_products::ENHANCED_PRODUCTS_RULE_PATH,
+            put(enhanced_products::save_rule).delete(enhanced_products::remove_rule),
+        )
+        .route(
+            enhanced_products::ENHANCED_PRODUCTS_RESET_PATH,
+            post(enhanced_products::reset),
+        )
+        .route(
+            enhanced_products::ENHANCED_PRODUCTS_PREVIEW_PATH,
+            post(enhanced_products::preview),
+        )
+        .route(
+            enhanced_products::ENHANCED_PRODUCTS_BACKFILL_PATH,
+            get(enhanced_products::backfill_count).post(enhanced_products::start_backfill),
+        )
+        .route(
+            enhanced_products::ENHANCED_PRODUCTS_BACKFILL_CANCEL_PATH,
+            delete(enhanced_products::cancel_backfill),
+        )
         .route(catalog::CATALOG_PATH, get(catalog::list))
         .route(quality::QUALITY_MEASUREMENTS_PATH, get(quality::measurements))
         .route(quality::QUALITY_SERIES_PATH, get(quality::series))

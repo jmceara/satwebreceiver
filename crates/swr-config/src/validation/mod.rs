@@ -11,6 +11,7 @@
 //! cross-field rules on the typed document, then the validators registered by higher layers.
 
 mod cross_field;
+mod enhancement;
 mod errors;
 mod fields;
 mod monitoring;

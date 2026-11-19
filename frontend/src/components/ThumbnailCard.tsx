@@ -168,6 +168,7 @@ export function ThumbnailCard({ product, to, channelName = null, exportApi, sele
           <span className="thumb-meta">
             <span className="thumb-type">{typeLabel(product.productType)}</span>
             {product.derivedFrom !== undefined && <Badge tone="identity">{t('gallery.enhancedBadge')}</Badge>}
+            {product.rule !== undefined && <Badge tone="info">{t('gallery.ruleBadge', { rule: product.rule })}</Badge>}
             <Badge tone={STATUS_TONE[product.status]}>{t(`gallery.status.${product.status}`)}</Badge>
           </span>
           {received !== null && <span className="thumb-completeness">{received}</span>}

@@ -1575,14 +1575,18 @@ fn a_server_backend_is_not_implemented_and_needs_its_connection_options() {
 #[test]
 fn the_rendition_options_have_defaults_ranges_and_types() {
     let defaults = validator().validate(&json!({})).unwrap();
+    let mut images = defaults.settings.to_value().unwrap()["images"].clone();
+    let rules = images.as_object_mut().unwrap().remove("enhancementRules").unwrap();
+    assert_eq!(rules, serde_json::to_value(swr_config::default_rules()).unwrap());
     assert_eq!(
-        defaults.settings.to_value().unwrap()["images"],
+        images,
         json!({
             "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85,
             "tilesKeepDays": 7, "animationMaxFrames": 96,
             "colourFalseColour": false, "colourInfrared": false, "colourRegionFd": true,
             "colourRegionM1": true, "colourRegionM2": true, "colourWaitMinutes": 5,
-            "discardIncomplete": false, "minimumCompletePercent": 100
+            "discardIncomplete": false, "minimumCompletePercent": 100,
+            "enhancedProducts": false
         })
     );
     let valid = validator()
@@ -1788,4 +1792,37 @@ fn the_quality_history_options_have_defaults_limits_and_types() {
     assert_eq!(code_at(&report, "monitoring.qualityHistory"), "config.invalid_type");
     let report = report_of(&json!({ "monitoring": { "history": {} } }));
     assert!(report.at("monitoring.history").is_some());
+}
+
+/// Task 249: without the keys, the master switch and the rules of automatic enhanced products follow
+/// the switches of the easy mode of task 252; with them, the file decides; an invalid rule is refused
+/// with its path.
+#[test]
+fn the_enhancement_rules_follow_the_easy_mode_and_are_validated() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    assert!(!defaults.settings.images.enhanced_products);
+    assert_eq!(defaults.settings.images.enhancement_rules, swr_config::default_rules());
+    let legacy = validator()
+        .validate(&json!({ "images": { "colourFalseColour": true, "colourRegionM1": false } }))
+        .unwrap();
+    let images = &legacy.settings.images;
+    assert!(images.enhanced_products, "the easy mode was on: the master switch follows it");
+    assert!(images.enhancement_rules["fc"].enabled);
+    assert_eq!(images.enhancement_rules["fc"].regions, ["FD", "M2"]);
+    assert!(!images.enhancement_rules["ch13-enhanced"].enabled);
+    let given = validator()
+        .validate(&json!({ "images": { "colourFalseColour": true, "enhancedProducts": false,
+            "enhancementRules": { "mine": { "name": "Mine", "enabled": true, "kind": "enhanced",
+                "channels": ["13"], "recipe": { "type": "chain", "steps": [ { "id": "invert" } ] } } } } }))
+        .unwrap();
+    let images = &given.settings.images;
+    assert!(!images.enhanced_products);
+    assert_eq!(images.enhancement_rules.len(), 1);
+    assert_eq!(images.enhancement_rules["mine"].channels, ["13"]);
+    let report = report_of(&json!({ "images": { "enhancementRules": { "bad": {
+        "name": "Bad", "kind": "enhanced", "recipe": { "type": "nothing" } } } } }));
+    assert_eq!(
+        code_at(&report, "images.enhancementRules.bad.recipe.type"),
+        issue_code::NOT_ALLOWED_VALUE
+    );
 }

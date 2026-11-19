@@ -395,7 +395,7 @@ fn an_image_without_a_georeference_or_with_moved_pixels_is_refused() {
         crate::operations::Overlay.apply(crop, &params(&json!({}))),
         Err(OperationError::NoGeoreference)
     );
-    // A change of the counts keeps it, a reduction keeps it, a colour image takes none.
+    // A change of the counts keeps it, a reduction keeps it, and so does a colour image (task 249).
     let inverted = crate::operations::Invert
         .apply(
             georeferenced.clone(),
@@ -405,7 +405,53 @@ fn an_image_without_a_georeference_or_with_moved_pixels_is_refused() {
     assert!(inverted.georeference().is_some());
     assert!(georeferenced.reduced(16).georeference().is_some());
     let colour = Image::new_color(2, 2, 3, vec![0; 12]).unwrap();
-    assert!(colour.with_georeference(Some(globe(2, "c"))).georeference().is_none());
+    assert!(colour.with_georeference(Some(globe(2, "c"))).georeference().is_some());
+}
+
+/// Task 249: the borders are burned into a colour image (RGB and RGBA) after a colour step, in the
+/// colour chosen, the alpha made opaque under the line, the pixels away from the lines unchanged.
+#[test]
+fn the_borders_are_drawn_on_a_colour_image() {
+    clear_cache();
+    for channels in [3_u8, 4] {
+        let side = 400_u32;
+        let cells = (side * side) as usize * usize::from(channels);
+        let samples: Vec<u16> = (0..cells)
+            .map(|i| if channels == 4 && i % 4 == 3 { 0 } else { 40 })
+            .collect();
+        let image = Image::new_color(side, side, channels, samples)
+            .unwrap()
+            .with_georeference(Some(globe(side, "colour")));
+        let out = crate::operations::Overlay
+            .apply(image.clone(), &params(&json!({"colour": "white"})))
+            .unwrap();
+        assert_eq!(out.channels(), channels);
+        let pixels = out.samples().chunks(usize::from(channels));
+        let drawn: Vec<&[u16]> = pixels.filter(|p| p[0] > 40).collect();
+        assert!(!drawn.is_empty(), "{channels} channels");
+        assert!(drawn.iter().all(|p| p[0] == p[1] && p[1] == p[2]));
+        assert!(drawn.iter().any(|p| p[0] >= 250));
+        if channels == 4 {
+            assert!(drawn.iter().all(|p| p[3] > 0));
+        }
+        let unchanged = out
+            .samples()
+            .iter()
+            .zip(image.samples())
+            .filter(|(a, b)| a == b)
+            .count();
+        assert!(unchanged > cells / 2);
+        let black = crate::operations::Overlay
+            .apply(image, &params(&json!({"colour": "black"})))
+            .unwrap();
+        assert!(black.samples().chunks(usize::from(channels)).any(|p| p[0] == 0));
+    }
+    // A chain may now put the overlay after a gradient: the gradient keeps the georeference.
+    let chain = crate::Chain::from_json(
+        &json!([{"id": "gradient", "parameters": {"preset": "goestools-ir"}}, {"id": "overlay"}]),
+        &crate::Registry::standard(),
+    );
+    assert!(chain.is_ok(), "{chain:?}");
 }
 
 #[test]

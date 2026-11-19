@@ -17,8 +17,8 @@ use crate::overlay::{OverlayLookup, project_navigation};
 use crate::thumbnail::tests::encode_test_png;
 
 /// The side of the test images: a full disk of 60 pixels (0.3 degrees a pixel).
-const SIDE: u32 = 60;
-const NAVIGATION: &str = "lrit.segment.start_column=0\nlrit.segment.start_line=0\n\
+pub(super) const SIDE: u32 = 60;
+pub(super) const NAVIGATION: &str = "lrit.segment.start_column=0\nlrit.segment.start_line=0\n\
     lrit.navigation.projection=geos(-75.0)\nlrit.navigation.column_scaling=218453\n\
     lrit.navigation.line_scaling=218453\nlrit.navigation.column_offset=30\n\
     lrit.navigation.line_offset=30\n";
@@ -28,7 +28,7 @@ fn chain(value: &serde_json::Value) -> swr_image_proc::Chain {
 }
 
 /// A 60-pixel full disk with its navigation, or the same without it.
-fn disk(name: &str, navigated: bool) -> StoredProduct {
+pub(super) fn disk(name: &str, navigated: bool) -> StoredProduct {
     let mut product = image(name, 0, "13", "FD", "complete");
     product.bytes = encode_test_png(SIDE, SIDE, 8, 0, 0, |x, y| u32::try_from(60 + (x + y) % 40).unwrap(), |_| 0);
     product.record = product

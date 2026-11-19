@@ -27,6 +27,7 @@ Available:
 | [product-catalog.md](product-catalog.md) | The Product Catalog: what each channel and product kind is, the counts and times from your images, searching, and where the descriptions come from |
 | [reception-history.md](reception-history.md) | Reception History: the receptions the station recorded, how each one ended, its statistics and products, and what an interrupted reception means |
 | [reception-quality.md](reception-quality.md) | Reception Quality: the charts of the reception over time, what each one means for the dish pointing and the gain, and which figures the station does not publish |
+| [enhanced-products.md](enhanced-products.md) | Enhanced products: the colour images the station makes by itself like Goestools (the master switch, the rules, editing, back-fill, where they appear) |
 | [sdr-configuration.md](sdr-configuration.md) | Finding the receivers (Refresh), configuring each one from its capabilities without typing JSON, and the Bias-T safety rules (live control follows with task 160) |
 
 Planned:

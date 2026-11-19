@@ -7,7 +7,8 @@ and on a phone with touch. The pictures are the previews of the stored images; t
 ## Choosing what to play
 
 - **Product.** Choose the satellite, the product kind, the channel and the region. Only combinations your station has
-  received are offered. You can also start from the **Animate** button of a card in [Latest Images](latest-images.md)
+  received are offered. The products of each rule of the [enhanced products](enhanced-products.md) are a product kind of
+  their own (*Enhanced products: fc* plays the false colour). You can also start from the **Animate** button of a card in [Latest Images](latest-images.md)
   or from the toolbar of the [Image Viewer](image-viewer.md): both open the animation of that product over today.
 - **Range.** *Today (UTC)* and *Today (local time)* run from 00:00 in that clock to now; the last 3, 6, 12 and 24 hours end
   now. *Custom* takes a day or a start and an end, in **UTC**, of up to 7 days. Choose *Refresh* to load the images that

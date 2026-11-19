@@ -75,6 +75,12 @@ pub enum FieldKind {
     /// one criterion of `maxAgeDays`, `maxTotalMib`, `maxFiles`); shape and limits in
     /// `docs/operations/retention.md`. Edited by the retention panel through its own commands.
     RetentionPolicies,
+    /// Rules of automatic enhanced products (task 249): an object whose keys are rule identifiers
+    /// and whose values are objects (`name`, `enabled`, `kind`, `satellites`, `regions`,
+    /// `channels`, `products`, `recipe`, `overlay`, `legend`, `waitMinutes`, `description`); shape
+    /// and limits in `docs/modules/swr-config.md`. Edited by the enhanced products panel through
+    /// its own commands.
+    EnhancementRules,
     /// The reception quality history (task 226): an object with the keys `enabled`, `prefixes`
     /// and `keepDays`; shape and limits in `docs/operations/configuration.md`.
     QualityHistory,
@@ -99,6 +105,7 @@ impl FieldKind {
                 | Self::SdrPlaybackFiles
                 | Self::PipelineInstances
                 | Self::RetentionPolicies
+                | Self::EnhancementRules
                 | Self::QualityHistory
         )
     }
@@ -764,6 +771,27 @@ const SPECS: &[Spec] = &[
             "config.images.colourWaitMinutes",
         )
     },
+    // The automatic enhanced products (task 249) are read by the runner at each event: a change
+    // applies to the next image that arrives. The rules are edited through their own commands.
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.enhancedProducts",
+            FieldKind::Boolean,
+            "config.images.enhancedProducts",
+        )
+    },
+    Spec {
+        restart_required: false,
+        max_items: Some(crate::schema::MAX_ENHANCEMENT_RULES),
+        max_length: Some(crate::MAX_IDENTIFIER_BYTES),
+        items: Some(map(identifier(None), ENTRY)),
+        ..Spec::new(
+            "images.enhancementRules",
+            FieldKind::EnhancementRules,
+            "config.images.enhancementRules",
+        )
+    },
     // Read when a pipeline instance is built (task 256), like the kinds stored: a change applies
     // at its next start; a running reception keeps what it does.
     Spec {
@@ -1201,6 +1229,7 @@ mod tests {
             "sdr.playbackFiles",
             "pipelines.instances",
             "storage.retentionPolicies",
+            "images.enhancementRules",
         ] {
             assert_eq!(
                 super::field(key).unwrap().items.unwrap().value.kind,

@@ -443,13 +443,60 @@ channel). All are `FieldKind::Boolean` or `Integer`, read from the file only, `r
 them at each image that arrives (`app::images::colour_settings`), so a change applies to the next one. A file written before the task has
 none of the keys and loads with the defaults, that is, everything off; the schema version stays 1 (additive). The task named an output
 format (`jpg` or `png`) and a JPEG quality: they are **not options**, because the derived versions are stored as lossless PNG (a JPEG cannot
-be read back by the thumbnail, preview and tile paths without a new dependency, see [swr-image.md](swr-image.md#easy-mode-of-the-colour-images-task-252))
+be read back by the thumbnail, preview and tile paths without a new dependency, see [swr-image.md](swr-image.md#automatic-enhanced-products-task-249))
 and the preview is served at `images.jpegQuality`. The regions are three switches and not a list because the configuration has no
 string-list option. Mapping to the rules of the later task 249: `colourFalseColour` is the rule *false colour of FD, M1, M2 from channels 2
 and 13* and `colourInfrared` the six rules *channel N through its Goestools gradient*; each region switch removes that region from every
 rule; `colourWaitMinutes` is the wait of a multi-channel rule. Tests: `tests/validation.rs`
 (`the_colour_images_easy_mode_is_off_by_default_and_validated`: defaults, an older file, types and the 1 to 60 range), the schema sample of
-the API.
+the API. **Since task 249 these six options are compatibility aliases** (see [Automatic enhanced products](#automatic-enhanced-products)):
+they are still read and validated, the configuration screen keeps them without showing them, and they decide only what a file without the
+new keys gets.
+
+### Automatic enhanced products
+
+Task 249 ([ADR-027](../architecture/decisions/ADR-027-automatic-derived-products.md)), in `schema/enhancement.rs` and
+`validation/enhancement.rs`. Additive: the schema version stays 1.
+
+- `images.enhancedProducts` (`bool`, `FieldKind::Boolean`, Simple mode, label *Colour images like Goestools*): the master switch. **Off by
+  default on every hardware profile** (the cost was measured on Windows x86_64 only, [swr-image.md](swr-image.md#automatic-enhanced-products-task-249)).
+  Without the key it follows the switches of task 252: on when `colourFalseColour` or `colourInfrared` is on.
+- `images.enhancementRules` (`FieldKind::EnhancementRules`, a map of at most `MAX_ENHANCEMENT_RULES` = 32 entries keyed by an identifier,
+  item metadata `entry`; edited through `/api/v1/images/enhanced-products`, never as a field of the form). A rule:
+
+  | Key | Type and limits |
+  |---|---|
+  | `name` | Text, 1 to 64 bytes, no control character (required) |
+  | `enabled` | `bool`, default `false` |
+  | `kind` | `enhanced`, `false-colour` or `composite`: the product kind of the outputs (required) |
+  | `satellites`, `regions`, `channels`, `products` | Lists of at most 16 selector values (letters, digits, `.`, `_`, `-`, at most 32 bytes); empty or absent: any value. `channels` and `products` (Level 2+ product codes, `ACHT`) apply to a chain rule |
+  | `recipe` | `{"type": "chain", "steps": [...]}` (1 to 16 steps, each an object with a text `id`, an optional `version` and `parameters`), `{"type": "composition", "example": <id>}` or `{"type": "composite", "example": <id>}` (required) |
+  | `overlay` | `null` or `{"borders", "states", "grid": bool, "colour": "white" | "black" | "gray"}` |
+  | `legend` | `bool`, default `false`: the legend and caption band of task 248 |
+  | `waitMinutes` | `u32`, 1 to 60, default `DEFAULT_RULE_WAIT_MINUTES` = 5: the wait of a rule of several channels |
+  | `description` | Optional text, at most 200 bytes |
+
+  Only the **shape** is checked here (unknown keys, types, limits, names); whether the operations of a chain and the built-in recipe exist
+  is checked by the Image Manager (`swr_image::rules`), which the API calls before it saves a rule. Issues name the member
+  (`images.enhancementRules.<id>.recipe.type`, `config.not_allowed_value`).
+- **Defaults** (`default_rules()`): the owner's Goestools configuration (`goes_config_samples/goesproc-goesr.conf`) and the Level 2+
+  colouring of `GOESnoncmip.conf`, for any satellite (no crate but `swr-satellite` names one; the images with these channels are the GOES-R
+  imagery the broadcast carries), regions `FD`, `M1`, `M2`, every rule enabled, borders and state
+  lines on all: `ch07-enhanced` (`goestools-ch07`), `ch08-enhanced` and `ch09-enhanced` (`goestools-wv`), `ch13-enhanced`, `ch14-enhanced`
+  and `ch15-enhanced` (`goestools-ir`), `fc` (composition `false-colour-fc`), and `l2-sst`, `l2-lst`, `l2-dsi`, `l2-tpw` (borders black),
+  `l2-rrqpe`, `l2-acht`, `l2-acha` (borders white), each through its `l2-*` gradient.
+- **Following the easy mode.** A file without `enhancementRules` gets `Images::following_rules()`: the defaults, unless `colourFalseColour`
+  or `colourInfrared` is on; then the false colour rule is enabled as `colourFalseColour` was, on the regions that were on, with
+  `colourWaitMinutes` as its wait, the six infrared rules as `colourInfrared` was, and the Level 2+ rules off (the easy mode never made
+  them). Both the loader and the validation of a document apply it, so the first save writes the migrated rules.
+- **Output format.** No `format` or JPEG quality option: the outputs are PNG (the decision of task 252).
+
+Tests: `schema/enhancement.rs` (the defaults round-trip and mirror the Goestools configuration; following the easy mode; a minimal rule),
+`validation/enhancement.rs` (the defaults are valid; invalid rules with their paths and codes; too many rules or selector values),
+`tests/validation.rs` (`the_enhancement_rules_follow_the_easy_mode_and_are_validated`), the schema sample of the API.
+
+The retention policies (task 171) gained an optional `rule` selector (an identifier): the derived versions one rule made, through the
+`rule` of their index row. It is written only when set, so a file and the digest of a policy without it are unchanged.
 
 **Discarding incomplete images (task 256).** `images.discardIncomplete` (`bool`, default `false`: the documented behaviour, an incomplete
 image is stored filled and listed) and `images.minimumCompletePercent` (`u8`, default `DEFAULT_MINIMUM_COMPLETE_PERCENT` = 100, 1 to 100,

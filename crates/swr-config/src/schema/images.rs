@@ -4,7 +4,11 @@
 //! (task 219: the preview and the zoom tiles). More options join it with the tasks that implement
 //! them (enhancement).
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
+
+use super::enhancement::{EnhancementRule, default_rules, default_rules_following};
 
 /// Default length of the longer side of a thumbnail, in pixels.
 pub const DEFAULT_THUMBNAIL_SIZE: u32 = 256;
@@ -99,6 +103,12 @@ pub struct Images {
     /// With `discard_incomplete` on: the least share of segments received, in percent, an
     /// incomplete image needs to be kept (1 to 100; 100 keeps complete images only).
     pub minimum_complete_percent: u8,
+    /// Task 249: the master switch of the automatic enhanced products ("colour images like
+    /// Goestools"). Off by default; without the key it follows the switches of the easy mode.
+    pub enhanced_products: bool,
+    /// Task 249: the rules of automatic enhanced products, by identifier
+    /// (`schema::enhancement`). Without the key, the default set.
+    pub enhancement_rules: BTreeMap<String, EnhancementRule>,
 }
 
 impl Images {
@@ -108,6 +118,28 @@ impl Images {
     pub fn incomplete_floor(&self) -> Option<u8> {
         self.discard_incomplete
             .then_some(self.minimum_complete_percent)
+    }
+
+    /// Whether one of the switches of the easy mode of task 252 is on.
+    #[must_use]
+    pub fn easy_mode_on(&self) -> bool {
+        self.colour_false_colour || self.colour_infrared
+    }
+
+    /// The default rules as they follow the switches of the easy mode (task 249): what an older
+    /// file without `enhancementRules` gets.
+    #[must_use]
+    pub fn following_rules(&self) -> BTreeMap<String, EnhancementRule> {
+        default_rules_following(
+            self.colour_false_colour,
+            self.colour_infrared,
+            [
+                self.colour_region_fd,
+                self.colour_region_m1,
+                self.colour_region_m2,
+            ],
+            self.colour_wait_minutes,
+        )
     }
 }
 
@@ -128,6 +160,8 @@ impl Default for Images {
             colour_wait_minutes: DEFAULT_COLOUR_WAIT_MINUTES,
             discard_incomplete: false,
             minimum_complete_percent: DEFAULT_MINIMUM_COMPLETE_PERCENT,
+            enhanced_products: false,
+            enhancement_rules: default_rules(),
         }
     }
 }
@@ -138,8 +172,14 @@ mod tests {
 
     #[test]
     fn the_default_is_written_with_its_keys_and_inside_the_limits() {
+        let mut written = serde_json::to_value(Images::default()).unwrap();
+        let rules = written
+            .as_object_mut()
+            .and_then(|map| map.remove("enhancementRules"))
+            .unwrap();
+        assert_eq!(rules, serde_json::to_value(default_rules()).unwrap());
         assert_eq!(
-            serde_json::to_value(Images::default()).unwrap(),
+            written,
             serde_json::json!({
                 "thumbnailSize": 256,
                 "previewMaxSide": 2048,
@@ -154,7 +194,8 @@ mod tests {
                 "colourRegionM2": true,
                 "colourWaitMinutes": 5,
                 "discardIncomplete": false,
-                "minimumCompletePercent": 100
+                "minimumCompletePercent": 100,
+                "enhancedProducts": false
             })
         );
         assert!(

@@ -143,6 +143,98 @@ pub struct SavedEnhancement {
     pub digest: String,
 }
 
+/// The rule of automatic enhanced products (task 249) a version is made by: its identifier (the
+/// product line of the index) and the product kind of its outputs (`enhanced`, `false-colour`,
+/// `composite`), both written in the metadata (`enhance.rule`, `enhance.rule_kind`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleTag {
+    /// The identifier of the rule.
+    pub id: String,
+    /// The product kind of its outputs.
+    pub kind: String,
+}
+
+/// How a version of several sources is finished and labelled (task 249): `post` is a chain applied
+/// to the colour result (the map overlay and the legend band of a rule; it must accept a colour
+/// image), and `rule` the rule that makes it. The default is what the screens store: nothing more.
+#[derive(Clone, Debug, Default)]
+pub struct Output {
+    /// Steps applied to the result, with the georeference of the source of its size.
+    pub post: Option<Chain>,
+    /// The rule that makes the version.
+    pub rule: Option<RuleTag>,
+}
+
+impl Output {
+    /// The digest of the version with the post chain in it, so another overlay is another file.
+    pub(crate) fn digest(&self, digest: String) -> String {
+        match &self.post {
+            Some(post) if !post.is_empty() => {
+                checksum_of(format!("{digest}|{}", post.canonical()).as_bytes())[..digest.len().min(64)]
+                    .to_owned()
+            }
+            _ => digest,
+        }
+    }
+
+    /// The recipe as the processing history records it: with the post chain under `post`.
+    pub(crate) fn recorded(&self, mut recipe: Value) -> Value {
+        if let (Some(post), Some(map)) = (&self.post, recipe.as_object_mut())
+            && !post.is_empty()
+        {
+            map.insert("post".to_owned(), post.to_json());
+        }
+        recipe
+    }
+
+    /// The metadata fields of the rule.
+    pub(crate) fn fields(&self) -> Vec<MetadataField> {
+        let mut fields = Vec::new();
+        if let Some(rule) = &self.rule {
+            for (name, value) in [("rule", &rule.id), ("rule_kind", &rule.kind)] {
+                fields.push(MetadataField {
+                    name: format!("{FIELD_PREFIX}{name}"),
+                    value: value.clone(),
+                    flags: 0,
+                });
+            }
+        }
+        if let Some(post) = self.post.as_ref().filter(|post| !post.is_empty()) {
+            fields.push(MetadataField {
+                name: format!("{FIELD_PREFIX}post"),
+                value: post.to_json().to_string(),
+                flags: 0,
+            });
+        }
+        fields
+    }
+
+    /// Applies the post chain to `result`, a colour image of the scan of `sources`: the georeference
+    /// is that of the first source whose navigation describes an image of this size, the caption facts
+    /// those of the first source.
+    pub(crate) fn finish(
+        &self,
+        shared: &Shared,
+        result: Image,
+        sources: &[&IndexedProduct],
+    ) -> Result<Image, EnhanceError> {
+        let Some(post) = self.post.as_ref().filter(|post| !post.is_empty()) else {
+            return Ok(result);
+        };
+        let size = (result.width(), result.height());
+        let georeference = sources
+            .iter()
+            .find_map(|product| georeference_of(shared, product, size));
+        let facts = sources.first().map(|product| Arc::new(caption_facts(product)));
+        let image = result.with_georeference(georeference).with_facts(facts);
+        post.apply_until(image, &|| shared.enhancer.stopped.load(Ordering::Acquire))
+            .map_err(|error| match error {
+                ChainError::Cancelled => EnhanceError::Stopped,
+                error => EnhanceError::Chain(error),
+            })
+    }
+}
+
 /// A stored derived version with what its metadata says about how it was made.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Enhancement {
@@ -694,15 +786,35 @@ impl crate::ImageIndex {
         product: &IndexedProduct,
         chain: &Chain,
     ) -> Result<SavedEnhancement, EnhanceError> {
+        self.enhance_save_as(product, chain, None)
+    }
+
+    /// [`enhance_save`](Self::enhance_save) for a rule of automatic enhanced products (task 249):
+    /// the version is listed with the rule (its own product line) and its metadata names the rule and
+    /// the product kind.
+    ///
+    /// # Errors
+    ///
+    /// [`EnhanceError`].
+    pub fn enhance_save_as(
+        &self,
+        product: &IndexedProduct,
+        chain: &Chain,
+        rule: Option<&RuleTag>,
+    ) -> Result<SavedEnhancement, EnhanceError> {
         if chain.is_empty() {
             return Err(EnhanceError::Chain(ChainError::Empty));
         }
         let (product, chain) = (product.clone(), chain.clone());
+        let output = Output {
+            post: None,
+            rule: rule.cloned(),
+        };
         let enhancer = &self.shared.enhancer;
         let result = enhancer.submit(SAVE_WAIT, move |shared, working| {
             // The reduced original of a preview is not the original: free its memory first.
             working.source = None;
-            save(shared, &product, &chain)
+            save(shared, &product, &chain, &output)
         });
         match &result {
             Ok(saved) => {
@@ -787,6 +899,7 @@ fn save(
     shared: &Shared,
     product: &IndexedProduct,
     chain: &Chain,
+    output: &Output,
 ) -> Result<SavedEnhancement, EnhanceError> {
     let parent = files::find_blocking(&shared.database, product.area, &product.path)
         .map_err(|_| EnhanceError::NotStored("the database does not answer"))?
@@ -828,10 +941,12 @@ fn save(
         DerivedError::Io(_) => EnhanceError::NotStored("the file could not be written"),
         DerivedError::NameTaken => EnhanceError::NotStored("no free name for the file"),
     })?;
-    let fields = fields_of(product, chain, &result, &digest, now);
+    let mut fields = fields_of(product, chain, &result, &digest, now);
+    fields.extend(output.fields());
     derived::set_metadata_blocking(&shared.database, &stored.id, &fields)
         .map_err(|_| EnhanceError::NotStored("the metadata could not be stored"))?;
-    index_version(shared, product, &stored.id, &result, &parent, now)?;
+    let rule = output.rule.as_ref().map(|rule| rule.id.as_str());
+    index_version(shared, product, &stored.id, &result, &parent, rule, now)?;
     crate::processing::record_chain(shared, product, chain, &stored.id, now)?;
     if stored.created {
         let operations: Vec<&str> = chain.steps().iter().map(swr_image_proc::Step::id).collect();
@@ -874,6 +989,7 @@ fn index_version(
     id: &str,
     result: &Image,
     parent: &FileReference,
+    rule: Option<&str>,
     now: SystemTime,
 ) -> Result<(), EnhanceError> {
     let source = &product.entry;
@@ -893,6 +1009,7 @@ fn index_version(
         bit_depth: Some(u32::from(result.bits())),
         reception: parent.reception.clone(),
         indexed_at: now,
+        rule: rule.map(str::to_owned),
     };
     let (upsert, _) = index::upsert_detailed_blocking(&shared.database, &entry)
         .map_err(|_| EnhanceError::NotStored("the version could not be indexed"))?;

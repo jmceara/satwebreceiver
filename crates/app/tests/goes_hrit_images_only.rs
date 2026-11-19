@@ -52,7 +52,6 @@ use swr_core::{
     Service, ThreadManager, Unit,
 };
 use swr_decoder::frame::FrameHeader;
-use swr_monitor::MeasurementSource;
 use swr_pipeline::{ProductSink, Refused, StageRegistry};
 use swr_plugin::{BuildContext, Output, Stage, resolve};
 use swr_plugin_goes_hrit::lrit::ProductKind;
@@ -593,9 +592,14 @@ fn ext_the_long_capture_with_images_only_stores_the_images_and_counts_the_rest()
     );
 }
 
+/// Task 249 (the acceptance test): with the master switch on and the default rules, the capture yields,
+/// next to each original, the outputs of every default rule whose sources it carries (the enhanced
+/// infrared images, the false colour of each scan with channels 2 and 13, the Level 2+ products in
+/// colour), with the borders; the originals are byte for byte as they were stored.
 #[test]
 #[ignore = "external-data: goes19-hrit-vcdu-long"]
-fn ext_the_automatic_false_colour_is_made_from_an_images_only_store() {
+#[allow(clippy::too_many_lines, reason = "one acceptance run with its report")]
+fn ext_the_default_rules_make_their_products_from_the_capture() {
     let raw = std::fs::read(external_input("goes19-hrit-vcdu-long", "vcdu-capture.raw")).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let threads = ThreadManager::new();
@@ -611,8 +615,8 @@ fn ext_the_automatic_false_colour_is_made_from_an_images_only_store() {
         settings.storage.keep_only_images,
         "the default stores images only"
     );
-    settings.images.colour_false_colour = true;
-    settings.images.colour_infrared = false;
+    assert!(!settings.images.enhanced_products, "off by default");
+    settings.images.enhanced_products = true;
     let configuration = Arc::new(ConfigManager::with_validator(
         settings,
         EventBus::new(),
@@ -637,42 +641,196 @@ fn ext_the_automatic_false_colour_is_made_from_an_images_only_store() {
         &threads,
     )
     .unwrap();
-    let mut colour = service.colour_source().unwrap();
+    let runner = service.products().unwrap();
+    let index = service.index();
     let selection = goes_hrit::selection_source(Arc::clone(&configuration))();
     assert_eq!(selection, Selection::IMAGES_ONLY);
+    let started = Instant::now();
     let mut chain = Chain::new(selection, store);
     chain.vcdus(&raw);
     let done = chain.finish();
-    let value = |colour: &mut images::ColourSource, name: &str| {
-        colour
-            .sample()
-            .unwrap()
-            .into_iter()
-            .find(|r| r.name == name)
-            .and_then(|r| match r.value {
-                Some(swr_monitor::Value::Integer(v)) => Some(v),
-                _ => None,
-            })
-            .unwrap_or(0)
-    };
+    // The runner is done when nothing changed for a while and no scan waits.
     let deadline = Instant::now() + PATIENCE;
-    while value(&mut colour, images::COLOUR_DONE) == 0 {
-        assert!(
-            Instant::now() < deadline,
-            "no false colour: waiting {}, given up {}, failed {}",
-            value(&mut colour, images::COLOUR_WAITING),
-            value(&mut colour, images::COLOUR_GIVEN_UP),
-            value(&mut colour, images::COLOUR_FAILED)
-        );
-        std::thread::sleep(Duration::from_millis(200));
+    let mut last = (u64::MAX, Instant::now());
+    loop {
+        let status = runner.status();
+        let progress = status.done + status.skipped + status.failed + status.given_up;
+        if progress != last.0 {
+            last = (progress, Instant::now());
+        } else if status.waiting == 0 && last.1.elapsed() > Duration::from_secs(20) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the runner did not settle: {status:?}");
+        std::thread::sleep(Duration::from_millis(500));
     }
-    let made = value(&mut colour, images::COLOUR_DONE);
+    let elapsed = started.elapsed();
+    let status = runner.status();
+    let per_rule = runner.rule_status();
+
+    // What the capture carries, and what each default rule should have made from it.
+    let far = std::time::UNIX_EPOCH + Duration::from_secs(4_000_000_000);
+    let originals = index
+        .originals_in_range(std::time::UNIX_EPOCH, far, None, 200)
+        .unwrap();
+    let rules: Vec<swr_image::rules::Rule> = images::product_settings(&configuration).rules;
+    let mut expected: BTreeMap<String, u64> = BTreeMap::new();
+    let mut scans: BTreeMap<(String, String, String), Vec<String>> = BTreeMap::new();
+    for product in &originals {
+        let entry = &product.entry;
+        let code = index.product_code(product);
+        println!(
+            "original: {:?} {:?} {:?} {:?} {:?} {}x{}",
+            entry.satellite,
+            entry.region,
+            entry.channel,
+            code,
+            entry.status.name(),
+            entry.width.unwrap_or(0),
+            entry.height.unwrap_or(0)
+        );
+        if entry.status != swr_storage::index::ReceptionStatus::Complete {
+            continue;
+        }
+        let attributes = swr_image::rules::Attributes {
+            satellite: entry.satellite.as_deref(),
+            region: entry.region.as_deref(),
+            channel: entry.channel.as_deref(),
+            product: code.as_deref(),
+        };
+        for rule in &rules {
+            if matches!(rule.recipe, swr_image::rules::RecipeSpec::Chain(_))
+                && rule.selects(&attributes, &[])
+            {
+                *expected.entry(rule.id.clone()).or_default() += 1;
+            }
+        }
+        // A scan is identified to the minute (the channels of one scan are within seconds).
+        let stamp = swr_storage::layout::utc_timestamp(entry.product_time);
+        scans
+            .entry((
+                entry.satellite.clone().unwrap_or_default(),
+                entry.region.clone().unwrap_or_default(),
+                stamp.get(..16).unwrap_or_default().to_owned(),
+            ))
+            .or_default()
+            .push(entry.channel.clone().unwrap_or_default());
+    }
+    let fc_scans = scans
+        .values()
+        .filter(|channels| channels.iter().any(|c| c == "2") && channels.iter().any(|c| c == "13"))
+        .count() as u64;
+    if fc_scans > 0 {
+        expected.insert("fc".to_owned(), fc_scans);
+    }
     println!(
-        "false colour made from the images-only store: {made}; products stored {}",
-        done.store.status().written
+        "{} originals; {} products stored; runner {status:?}; {:.1} s",
+        originals.len(),
+        done.store.status().written,
+        elapsed.as_secs_f64()
     );
-    assert!(made >= 1);
-    assert_eq!(value(&mut colour, images::COLOUR_FAILED), 0);
+    for (id, rule) in &per_rule {
+        println!(
+            "rule {id}: done {} skipped {} failed {} given up {} last error {:?}",
+            rule.done, rule.skipped, rule.failed, rule.given_up, rule.last_error
+        );
+    }
+    println!("expected outputs: {expected:?}");
+    assert!(!expected.is_empty(), "the capture carries products the default rules select");
+    for (id, count) in &expected {
+        let made = per_rule.get(id).map_or(0, |r| r.done);
+        assert!(made >= *count, "rule {id}: {made} made, {count} expected ({per_rule:?})");
+    }
+    assert_eq!(status.failed, 0, "{per_rule:?}");
+    // Every output is listed with its rule and its borders were drawn.
+    let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    let query = swr_storage::index::IndexQuery {
+        product_type: vec!["enhanced".to_owned()],
+        limit: 200,
+        ..swr_storage::index::IndexQuery::default()
+    };
+    let listed = rt.block_on(swr_storage::index::list(&database, &query)).unwrap();
+    assert_eq!(listed.total, status.done);
+    for item in &listed.items {
+        assert!(item.entry.rule.is_some());
+        let fields = rt
+            .block_on(swr_storage::metadata::list(&database, &item.entry.id))
+            .unwrap();
+        let drawn = fields.iter().any(|f| {
+            (f.name == "enhance.post" || f.name.starts_with("enhance.step."))
+                && f.value.contains("overlay")
+        });
+        assert!(drawn, "{:?}: no overlay", item.entry.rule);
+    }
+    // The originals were not touched: their files still have the checksums of their references.
+    for product in &originals {
+        let bytes = std::fs::read(dir.path().join("products").join(&product.path))
+            .or_else(|_| std::fs::read(dir.path().join(&product.path)));
+        if let Ok(bytes) = bytes {
+            assert_eq!(swr_storage::files::checksum_of(&bytes), product.checksum);
+        }
+    }
+    // The cost of each default rule on the real full disk of the capture (5424 x 5424): the time of one
+    // run (decoding, the chain or the composition, the borders, the encoding; the version is found
+    // again, so nothing more is written), and the peak working set of the process at the end.
+    let full_disk = |channel: &str| {
+        originals.iter().find(|p| {
+            p.entry.region.as_deref() == Some("FD")
+                && p.entry.satellite.as_deref() == Some("goes-19")
+                && p.entry.channel.as_deref() == Some(channel)
+                && p.entry.status == swr_storage::index::ReceptionStatus::Complete
+        })
+    };
+    for rule in &rules {
+        let Ok(prepared) = rule.prepare() else { continue };
+        let started = Instant::now();
+        let outcome = match &prepared.work {
+            swr_image::rules::Work::Chain(chain) => {
+                let Some(channel) = rule.channels.first() else { continue };
+                let Some(product) = full_disk(channel) else { continue };
+                index.enhance_save_as(product, chain, None).map(|_| ()).map_err(|e| format!("{e:?}"))
+            }
+            swr_image::rules::Work::Composition(recipe) => {
+                let Some(anchor) = full_disk("13") else { continue };
+                let resolved = index.resolve_recipe(recipe, anchor).unwrap();
+                let found: Vec<_> = resolved
+                    .into_iter()
+                    .filter_map(|r| match r.resolution {
+                        swr_image::enhance::compose::Resolution::Found { product, .. } => Some(product),
+                        _ => None,
+                    })
+                    .collect();
+                let Ok([red, green, blue]) = <[_; 3]>::try_from(found) else { continue };
+                let sources = swr_image::enhance::compose::Sources { red, green, blue };
+                index
+                    .compose_save_with(&sources, recipe, &prepared.output)
+                    .map(|_| ())
+                    .map_err(|e| format!("{e:?}"))
+            }
+            swr_image::rules::Work::Composite(_) => continue,
+        };
+        println!(
+            "MEASURE rule {} on the full disk: {:.2} s ({outcome:?})",
+            rule.id,
+            started.elapsed().as_secs_f64()
+        );
+    }
+    #[cfg(windows)]
+    {
+        let pid = std::process::id();
+        if let Ok(out) = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                &format!("(Get-Process -Id {pid}).PeakWorkingSet64"),
+            ])
+            .output()
+        {
+            let text = String::from_utf8_lossy(&out.stdout);
+            if let Ok(bytes) = text.trim().parse::<u64>() {
+                println!("MEASURE peak working set of the test process: {} MiB", bytes >> 20);
+            }
+        }
+    }
     service.stop();
     assert!(done.store.shutdown(PATIENCE));
 }

@@ -103,7 +103,7 @@ import type {
 export function productQueryParams(query: ProductFilters & { readonly media?: 'image' | 'other' }): URLSearchParams {
   const params = new URLSearchParams();
   if (query.media !== undefined) params.set('media', query.media);
-  for (const key of ['satellite', 'channel', 'region', 'type', 'format', 'status'] as const) {
+  for (const key of ['satellite', 'channel', 'region', 'type', 'format', 'status', 'rule'] as const) {
     for (const value of query[key] ?? []) params.append(key, value);
   }
   for (const key of ['from', 'to', 'timeFrom', 'timeTo'] as const) {
@@ -513,6 +513,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         from: query.from,
         to: query.to,
       });
+      if (query.rule !== undefined && query.rule !== null) parameters.set('rule', query.rule);
       return request(`/api/v1/products/series?${parameters.toString()}`, isProductSeries, requestOptions);
     },
     getProduct: (id, requestOptions) =>

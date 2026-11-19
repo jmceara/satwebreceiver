@@ -113,6 +113,12 @@ pub fn policy_digest(id: &str, policy: &RetentionPolicy) -> String {
         policy.product_type.as_deref().unwrap_or(""),
         policy.criterion.describe()
     );
+    // The rule selector (task 249) is part of the digest only when set, so the digest of a policy
+    // written before it existed is unchanged.
+    let text = match &policy.rule {
+        Some(rule) => format!("{text}\nrule={rule}"),
+        None => text,
+    };
     checksum_of(text.as_bytes())[..32].to_owned()
 }
 
@@ -197,6 +203,11 @@ fn target(policy: &RetentionPolicy) -> (String, Vec<DbValue>) {
     if let Some(kind) = &policy.product_type {
         clauses.push("s.product_type = ?".to_owned());
         params.push(DbValue::text(kind.clone()));
+    }
+    // Task 249: the derived versions one rule of automatic enhanced products made.
+    if let Some(rule) = &policy.rule {
+        clauses.push("s.id IN (SELECT r.id FROM product_index r WHERE r.rule = ?)".to_owned());
+        params.push(DbValue::text(rule.clone()));
     }
     (clauses.join(" AND "), params)
 }
@@ -1792,6 +1803,7 @@ mod tests {
             area: RetentionArea::Products,
             satellite: None,
             product_type: None,
+            rule: None,
             criterion: RetentionCriterion::MaxFiles(10),
         };
         let digest = policy_digest("p", &policy);

@@ -411,18 +411,20 @@ native projection: as vectors for the viewer and as the `overlay` operation that
 - **Georeference** (`Georeference`, attached to an `Image`): `to_pixel(latitude, longitude)` in the pixels of the **full-size** original (`None` beyond the limb), `size()`
   and a `key()` for caches. `swr-image` implements it with the native navigation of task 245 and attaches it to the original it decodes only when the record's navigation is
   that of an image of that size. It is kept by the operations that keep the pixels (those that change counts, and the reduction for a preview, which then works in
-  proportion), and **dropped by crop, rotate and flip** and by a colour result, as the scale of the counts is dropped by an operation that changes them.
+  proportion), and **dropped by crop, rotate and flip**, as the scale of the counts is dropped by an operation that changes them. Since task 249 a colour result made pixel
+  for pixel (`gradient`, `colormap`) **keeps** it (`Image::with_georeference` accepts a colour image), so the borders can follow a colour step.
 - **Projection** (`map::project`): a line is sampled every half degree (a straight edge of the data is a curve on the image), each sample goes through the georeference, a run **ends on the limb**
   (found by bisection, 18 steps) where the line leaves the disk and a new one starts where it comes back. `map::projected` keeps the result of the last 12 (navigation, layer, step) in
   a process-wide cache keyed by `Georeference::key`, so the same satellite, region and navigation share the work. `simplify` (Douglas-Peucker) and `clip_to_view` prepare the vectors of the viewer.
 - **Drawing** (`map::draw`): an anti-aliased stroke of any width, the coverage of a pixel `clamp(width / 2 + 1 / 2 - distance, 0, 1)` from the distance of its centre to the segment, blended at an
   opacity with integers (`new = (old * (D - a) + target * a + D / 2) / D`). A line is drawn in stretches of at most 96 points with one coverage buffer of the stretch (the largest coverage of its segments,
   so a joint is not drawn twice), so the memory is that of a stretch. Pixels equal to the fill count of an incomplete image are not drawn on and a result is never the fill count.
-- **Operation `overlay`** (version 1, grayscale in and out): `borders` (default on), `states`, `grid` (off), `gridStep` 1 to 30 degrees (10), `colour` `white` | `black` | `gray` (the maximum, the minimum or
+- **Operation `overlay`** (version 1; since task 249 `ChannelRule::Any`: grayscale or colour in, the same kind out): `borders` (default on), `states`, `grid` (off), `gridStep` 1 to 30 degrees (10), `colour` `white` | `black` | `gray` (the maximum, the minimum or
   the middle of the scale), `width` 0.3 to 10.0 px (tenths, 1.0) **in pixels of the full-size image** (a reduced preview draws the proportional width), `opacity` 0 to 100 % (100). At least one layer is needed.
   An image with no georeference, or whose pixels an earlier step moved, is refused with the new `OperationError::NoGeoreference` (`no_georeference` in a recipe). In a composition it is `Kind::Positional`: refused
-  everywhere (`positional_in_composition`), because a source of a composition is not georeferenced. **Limits:** it takes a grayscale image, so lines cannot be burned into a colour result such as the false colour (the chain
-  has no step after a colour step; the lines are available over any image as the viewer layer), and the colour of the lines is white, black or gray.
+  everywhere (`positional_in_composition`), because a source of a composition is not georeferenced; the rules of task 249 draw the borders on a composition with a chain applied **after** it (the
+  georeference of the source of the result's size, [swr-image.md](swr-image.md#automatic-enhanced-products-task-249)). **Colour (task 249):** on an RGB or RGBA image `white`, `black` and `gray` are 255, 0 and 128 in
+  each colour channel (`map::draw_color`), the alpha of an RGBA image is blended towards opaque under the line, and no fill count applies. The colour of the lines is white, black or gray.
 - **Accuracy.** That of the navigation (about one pixel, task 245) and of the 1:50 000 000 data (a few kilometres, 1 to 3 pixels at 2 km).
 
 Measured (Windows x86_64, release build): on the real GOES-19 full disk of 2026-11-14 (channel 13, 5 424 x 5 424, 8 bits) through the Image Manager the burn-in of borders and states is a preview at 2 048 px in 0.61 s and a stored

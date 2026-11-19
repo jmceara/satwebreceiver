@@ -41,6 +41,13 @@ produces, for GOES-16, GOES-18 and GOES-19:
 | `himawari9/…` | images relayed from Himawari (origin `himawari8`) | Map overlays |
 | `nws/…`, `text/…` | NWS images and text, other text | Written as files |
 
+**Made by SatWebReceiver (task 249).** The default rules of the automatic enhanced products equal the `fc` and `chNN_enhanced`
+handlers above for GOES-16, GOES-18 and GOES-19, with the countries and the states and provinces burned in, and add the Level 2+
+products in colour of `GOESnoncmip.conf` with the border colour of that file; each output is a derived version listed with its rule
+next to its originals ([swr-config.md](../modules/swr-config.md#automatic-enhanced-products),
+[enhanced-products.md](../user-guide/enhanced-products.md)). The `chNN` handler (the originals with borders only) is the viewer's map
+layer, not a stored product; the Himawari, NWS and text handlers are not image rules. The output is PNG, not JPEG.
+
 Gradient semantics (`goesproc`): each point is `{ units, color }`; the pixel count is converted to
 physical units with the image data function, and the colour is linearly interpolated between the two
 neighbouring points (RGB, or HSV when configured). Two points very close together (238 and 237.999)

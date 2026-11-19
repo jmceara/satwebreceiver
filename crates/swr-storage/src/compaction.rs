@@ -951,6 +951,7 @@ mod tests {
                     bit_depth: Some(8),
                     reception: None,
                     indexed_at: now,
+                    rule: None,
                 },
             )
             .unwrap();

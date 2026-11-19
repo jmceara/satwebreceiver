@@ -59,11 +59,13 @@ WEB INTERFACE (REST for queries, WebSocket for real time)
    ([../modules/swr-pipeline.md](../modules/swr-pipeline.md#error-management)).
 9. **One owner per device.** The Device Manager centralizes access; there is no concurrent reading
    of the same SDR.
-10. **Derived products are made on events and never delay reception.** The easy mode of the colour images
-    ([../modules/swr-image.md](../modules/swr-image.md#easy-mode-of-the-colour-images-task-252)) starts from the events of the image
-    index, after the product is stored and indexed, never from the reception path. It runs on a low-priority thread of its own behind a
-    bounded subscription and the bounded enhancement queue; a full queue **drops the job and counts it**, a scan waiting for its second
-    channel is bounded in number and in time, and a producer never blocks. Acquisition, storage and the interface do not depend on it.
+10. **Derived products are made on events and never delay reception.** The rules of automatic enhanced products
+    ([ADR-027](decisions/ADR-027-automatic-derived-products.md), [../modules/swr-image.md](../modules/swr-image.md#automatic-enhanced-products-task-249);
+    task 252 started them as an easy mode) run from the events of the image index, after the product is stored and indexed, and on a
+    back-fill the operator asks for, never from the reception path. They run on a low-priority thread of their own behind a bounded
+    subscription and the bounded enhancement queue; a full queue **drops the job and counts it**, a scan waiting for the other channels
+    of a rule is bounded in number (16) and in time (the wait of the rule), a back-fill does one product between two looks at the live
+    events, and a producer never blocks. Acquisition, storage and the interface do not depend on them.
 11. **What will not be stored is dropped at the earliest safe point.** When the station does not keep a kind of product
     (`storage.keepOnlyImages`, task 255), the plugin drops it where it can first tell, with no new queue: a virtual channel that
     carries only such kinds is not reassembled into packets (its frames are counted), and a file of such a class is discarded

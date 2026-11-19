@@ -1,0 +1,905 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Automatic enhanced products (task 249; the easy mode of task 252 before it) through the real store,
+//! database, index and workers: a rule of several channels makes the false colour of a scan by itself
+//! when the second channel completes (in either order), once; an incomplete original, another region or
+//! a scan too far apart does not trigger; a scan whose channel does not come is given up with the
+//! reason; a master switch, a rule or a region that is off produces nothing; a chain rule stores its
+//! gradient for one channel and fails honestly without a calibration; a Level 2+ rule selects by its
+//! product code; a rule changed since replaces its output; a rule that cannot run is reported and never
+//! run; a back-fill counts, makes and reports its progress; each rule is a product line of its own; a
+//! full queue drops the job and counts it. The originals are compared before and after.
+
+use std::fmt::Write as _;
+use std::sync::Mutex;
+
+use serde_json::{Value, json};
+
+use super::*;
+use crate::auto_products::{AutoProducts, ProductEvent, ProductSettings, ProductStatus};
+use crate::rules::Rule;
+use crate::thumbnail::tests::encode_test_png;
+
+const CH13: &str = include_str!("../../tests/data/data-functions/ch13.txt");
+
+/// A short wait so that a scan is given up within a test.
+const SHORT_WAIT: Duration = Duration::from_millis(400);
+
+/// An original of channel `channel` of the scan `seconds` after the base time.
+fn scan_image(
+    channel: &str,
+    region: &str,
+    seconds: u64,
+    status: &str,
+    calibrated: bool,
+) -> StoredProduct {
+    let name = format!("c{channel}-{region}-{seconds}-{status}.png");
+    let mut product = image(&name, 0, channel, region, status);
+    let k = channel.len() * 61 + usize::from(channel.as_bytes()[0]);
+    product.bytes = encode_test_png(
+        40,
+        30,
+        8,
+        0,
+        0,
+        move |x, y| u32::try_from((x * 7 + y * 5 + k) % 256).unwrap(),
+        |_| 0,
+    );
+    let stamp = |s: u64| swr_storage::layout::utc_timestamp(UNIX_EPOCH + Duration::from_secs(s));
+    product.record = product
+        .record
+        .replace(&stamp(BASE_TIME), &stamp(BASE_TIME + seconds));
+    if calibrated {
+        let text = CH13.replace('\\', "\\\\").replace('\n', "\\x0A");
+        let _ = writeln!(product.record, "lrit.data_function={text}");
+    }
+    product.product_time = Some(UNIX_EPOCH + Duration::from_secs(BASE_TIME + seconds));
+    product.received = UNIX_EPOCH + Duration::from_secs(BASE_TIME + seconds + 30);
+    product
+}
+
+/// A Level 2+ product (no channel) with the product code `code`.
+fn level2(code: &str, seconds: u64) -> StoredProduct {
+    let mut product = scan_image("N/A", "FD", seconds, "complete", false);
+    product.name = format!("l2-{code}-{seconds}.png");
+    let _ = writeln!(product.record, "image.product={code}");
+    product
+}
+
+fn rule(id: &str, value: &Value) -> Rule {
+    Rule::from_value(id, value).unwrap()
+}
+
+/// The false colour rule, without an overlay (the test images have no navigation).
+fn fc_rule() -> Rule {
+    rule(
+        "fc",
+        &json!({"name": "False colour", "enabled": true, "kind": "false-colour",
+            "regions": ["FD", "M1", "M2"],
+            "recipe": {"type": "composition", "example": "false-colour-fc"}}),
+    )
+}
+
+/// The enhanced infrared rule of channel 13 (the Goestools gradient).
+fn ir_rule() -> Rule {
+    rule(
+        "ch13-enhanced",
+        &json!({"name": "Channel 13 enhanced", "enabled": true, "kind": "enhanced",
+            "channels": ["13"], "regions": ["FD"],
+            "recipe": {"type": "chain", "steps": [{"id": "gradient", "parameters": {"preset": "goestools-ir"}}]}}),
+    )
+}
+
+/// A chain rule on channel 13 with any chain.
+fn chain_rule(id: &str, steps: &Value) -> Rule {
+    rule(
+        id,
+        &json!({"name": id, "enabled": true, "kind": "enhanced", "channels": ["13"],
+            "recipe": {"type": "chain", "steps": steps}}),
+    )
+}
+
+fn settings(rules: Vec<Rule>) -> ProductSettings {
+    ProductSettings {
+        enabled: true,
+        rules,
+    }
+}
+
+struct Auto {
+    station: Station,
+    runner: AutoProducts,
+    events: Subscription<ProductEvent>,
+    settings: Arc<Mutex<ProductSettings>>,
+}
+
+impl Auto {
+    fn new(settings: ProductSettings) -> Self {
+        let station = station();
+        let settings = Arc::new(Mutex::new(settings));
+        let shared = Arc::clone(&settings);
+        let runner = AutoProducts::start(
+            &station.index,
+            Arc::new(move || shared.lock().unwrap().clone()),
+            &station.threads,
+        )
+        .unwrap();
+        let events = runner.events().subscribe(64);
+        Self {
+            station,
+            runner,
+            events,
+            settings,
+        }
+    }
+
+    fn status(&self) -> ProductStatus {
+        self.runner.status()
+    }
+
+    fn set(&self, settings: ProductSettings) {
+        *self.settings.lock().unwrap() = settings;
+    }
+
+    /// Offers the products and waits until all of them are indexed.
+    fn offer(&self, products: Vec<StoredProduct>) {
+        let before = self.station.all().len();
+        let count = products.len();
+        for product in products {
+            self.station.offer(product);
+        }
+        wait("the products are indexed", || {
+            self.station.all().len() >= before + count
+        });
+    }
+
+    fn enhanced(&self) -> Vec<IndexedProduct> {
+        self.station
+            .all()
+            .into_iter()
+            .filter(|p| p.entry.product_type == "enhanced")
+            .collect()
+    }
+
+    fn original_named(&self, name: &str) -> IndexedProduct {
+        self.station
+            .all()
+            .into_iter()
+            .find(|p| p.path.ends_with(name) && p.parent_id.is_none())
+            .unwrap()
+    }
+
+    /// Changes the row of `id` and changes it back: two update events of a complete image.
+    fn touch(&self, id: &str) {
+        assert!(
+            self.station
+                .index
+                .change_status(id, ReceptionStatus::Incomplete)
+                .unwrap()
+        );
+        assert!(
+            self.station
+                .index
+                .change_status(id, ReceptionStatus::Complete)
+                .unwrap()
+        );
+    }
+
+    fn drain(&self) -> Vec<ProductEvent> {
+        let mut out = Vec::new();
+        while let Some(delivery) = self.events.try_recv() {
+            out.push(delivery.event);
+        }
+        out
+    }
+
+    /// Lets the runner see what is queued, so that "nothing happened" is a finding and not a race.
+    fn settle() {
+        std::thread::sleep(Duration::from_millis(1_200));
+    }
+
+    fn stop(self) {
+        assert!(self.runner.shutdown());
+        self.station.stop();
+    }
+}
+
+fn originals_of(station: &Station) -> BTreeMap<String, String> {
+    files_of(&station.root)
+}
+
+#[test]
+fn the_false_colour_appears_by_itself_when_the_second_channel_completes_in_either_order() {
+    for order in [["13", "2"], ["2", "13"]] {
+        let auto = Auto::new(settings(vec![fc_rule()]));
+        auto.offer(vec![scan_image(order[0], "FD", 0, "complete", false)]);
+        Auto::settle();
+        assert!(
+            auto.enhanced().is_empty(),
+            "one channel makes nothing ({order:?})"
+        );
+        assert_eq!(auto.status().waiting, 1);
+
+        auto.offer(vec![scan_image(order[1], "FD", 20, "complete", false)]);
+        // The derived versions live in their own area: the products directory is what the
+        // originals are, and it is compared from here to the end.
+        let before = originals_of(&auto.station);
+        wait("the false colour is stored", || auto.status().done == 1);
+        let made = auto.enhanced();
+        assert_eq!(made.len(), 1, "{order:?}");
+        let status = auto.status();
+        assert_eq!((status.waiting, status.failed, status.dropped), (0, 0, 0));
+
+        // A colour version listed with its rule, linked to its sources.
+        assert_eq!(made[0].entry.bit_depth, Some(8));
+        assert_eq!(made[0].entry.rule.as_deref(), Some("fc"));
+        let channel_2 = auto.original_named(&format!(
+            "c2-FD-{}-complete.png",
+            if order[0] == "2" { 0 } else { 20 }
+        ));
+        let info = auto
+            .station
+            .index
+            .describe_composition(&made[0].entry.id)
+            .unwrap();
+        assert_eq!(info.parents.len(), 3);
+        assert!(info.parents.iter().all(|p| p.available));
+        assert!(
+            info.parents.iter().any(|p| p.id == channel_2.entry.id),
+            "channel 2 is a parent"
+        );
+        let fields =
+            swr_storage::metadata::list_blocking(&auto.station.database, &made[0].entry.id)
+                .unwrap();
+        let field = |name: &str| {
+            fields
+                .iter()
+                .find(|f| f.name == name)
+                .map(|f| f.value.clone())
+        };
+        assert_eq!(field("enhance.rule").as_deref(), Some("fc"));
+        assert_eq!(field("enhance.rule_kind").as_deref(), Some("false-colour"));
+        assert_eq!(auto.runner.rule_status()["fc"].done, 1);
+
+        // Nothing but the derived area changed: the originals are as they were.
+        assert_eq!(originals_of(&auto.station), before, "{order:?}");
+        auto.stop();
+    }
+}
+
+#[test]
+fn a_second_event_for_the_same_scan_is_already_stored_and_writes_nothing() {
+    let auto = Auto::new(settings(vec![fc_rule()]));
+    auto.offer(vec![
+        scan_image("13", "FD", 0, "complete", false),
+        scan_image("2", "FD", 10, "complete", false),
+    ]);
+    wait("the false colour is stored", || auto.status().done == 1);
+    let id = auto.original_named("c2-FD-10-complete.png").entry.id;
+    auto.touch(&id);
+    wait("the repeated scan is already stored", || {
+        auto.status().skipped >= 1
+    });
+    assert_eq!(auto.enhanced().len(), 1);
+    assert_eq!(auto.status().done, 1);
+    auto.stop();
+}
+
+#[test]
+fn an_incomplete_original_does_not_trigger_and_completing_it_does() {
+    let auto = Auto::new(settings(vec![fc_rule()]));
+    auto.offer(vec![
+        scan_image("13", "FD", 0, "incomplete", false),
+        scan_image("2", "FD", 10, "complete", false),
+    ]);
+    Auto::settle();
+    assert!(auto.enhanced().is_empty());
+    assert_eq!(auto.status().done, 0);
+    let id = auto.original_named("c13-FD-0-incomplete.png").entry.id;
+    assert!(
+        auto.station
+            .index
+            .change_status(&id, ReceptionStatus::Complete)
+            .unwrap()
+    );
+    wait("the false colour is stored", || auto.status().done == 1);
+    assert_eq!(auto.enhanced().len(), 1);
+    auto.stop();
+}
+
+#[test]
+fn another_region_or_a_scan_more_than_the_tolerance_apart_is_not_combined() {
+    let auto = Auto::new(settings(vec![fc_rule()]));
+    auto.offer(vec![
+        scan_image("13", "FD", 0, "complete", false),
+        scan_image("2", "M1", 5, "complete", false),
+        scan_image("2", "FD", 120, "complete", false),
+    ]);
+    Auto::settle();
+    assert!(auto.enhanced().is_empty());
+    assert_eq!(auto.status().done, 0);
+    // Three scans wait, each for its own channel.
+    assert_eq!(auto.status().waiting, 3);
+    auto.stop();
+}
+
+#[test]
+fn a_scan_whose_channel_does_not_come_is_given_up_with_the_reason() {
+    let mut fc = fc_rule();
+    fc.wait = SHORT_WAIT;
+    let auto = Auto::new(settings(vec![fc]));
+    auto.offer(vec![scan_image("13", "FD", 0, "complete", false)]);
+    wait("the scan is given up", || auto.status().given_up == 1);
+    let status = auto.status();
+    assert_eq!((status.waiting, status.done, status.failed), (0, 0, 0));
+    assert!(auto.enhanced().is_empty());
+    let reasons: Vec<(String, String, String)> = auto
+        .drain()
+        .into_iter()
+        .filter_map(|event| match event {
+            ProductEvent::GivenUp {
+                rule,
+                missing,
+                reason,
+            } => Some((rule, missing, reason)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(reasons.len(), 1);
+    assert_eq!((reasons[0].0.as_str(), reasons[0].1.as_str()), ("fc", "2"));
+    assert!(reasons[0].2.contains("channel 2") && reasons[0].2.contains("FD"));
+    let recorded = auto.runner.rule_status()["fc"].clone();
+    assert_eq!(recorded.given_up, 1);
+    assert!(recorded.last_error.unwrap().contains("did not complete"));
+    auto.stop();
+}
+
+#[test]
+fn a_region_a_rule_or_the_master_switch_that_is_off_produces_nothing() {
+    let mut fc = fc_rule();
+    fc.regions = vec!["M1".to_owned()];
+    let auto = Auto::new(settings(vec![fc]));
+    auto.offer(vec![
+        scan_image("13", "FD", 0, "complete", false),
+        scan_image("2", "FD", 10, "complete", false),
+    ]);
+    Auto::settle();
+    assert!(auto.enhanced().is_empty());
+    assert_eq!(auto.status(), ProductStatus::default());
+    auto.stop();
+
+    let mut disabled = ir_rule();
+    disabled.enabled = false;
+    for off in [
+        ProductSettings {
+            enabled: false,
+            rules: vec![fc_rule(), ir_rule()],
+        },
+        settings(vec![disabled]),
+    ] {
+        let auto = Auto::new(off);
+        auto.offer(vec![
+            scan_image("13", "FD", 0, "complete", true),
+            scan_image("2", "FD", 10, "complete", false),
+        ]);
+        Auto::settle();
+        assert!(auto.enhanced().is_empty());
+        assert_eq!(auto.status(), ProductStatus::default());
+        auto.stop();
+    }
+}
+
+#[test]
+fn disabling_a_rule_stops_its_outputs_and_the_others_go_on() {
+    let auto = Auto::new(settings(vec![
+        ir_rule(),
+        chain_rule("inverted", &json!([{"id": "invert"}])),
+    ]));
+    auto.offer(vec![scan_image("13", "FD", 0, "complete", true)]);
+    wait("both rules made their output", || auto.status().done == 2);
+    let mut ir = ir_rule();
+    ir.enabled = false;
+    auto.set(settings(vec![
+        ir,
+        chain_rule("inverted", &json!([{"id": "invert"}])),
+    ]));
+    auto.offer(vec![scan_image("13", "FD", 900, "complete", true)]);
+    wait("the enabled rule made its output", || {
+        auto.status().done == 3
+    });
+    Auto::settle();
+    assert_eq!(auto.status().done, 3);
+    let by_rule = |rule: &str| {
+        auto.enhanced()
+            .into_iter()
+            .filter(|p| p.entry.rule.as_deref() == Some(rule))
+            .count()
+    };
+    assert_eq!((by_rule("ch13-enhanced"), by_rule("inverted")), (1, 2));
+    auto.stop();
+}
+
+#[test]
+fn the_infrared_gradient_is_stored_for_one_calibrated_channel_and_fails_without_calibration() {
+    let mut any_channel = ir_rule();
+    any_channel.channels = vec!["13".to_owned(), "7".to_owned()];
+    let auto = Auto::new(settings(vec![any_channel]));
+    auto.offer(vec![scan_image("13", "FD", 0, "complete", true)]);
+    wait("the infrared image is stored", || auto.status().done == 1);
+    let made = auto.enhanced();
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].entry.rule.as_deref(), Some("ch13-enhanced"));
+    let reference =
+        swr_storage::files::find_blocking(&auto.station.database, made[0].area, &made[0].path)
+            .unwrap()
+            .unwrap();
+    let saved = auto
+        .station
+        .index
+        .describe_enhancement(&made[0].entry.id, &reference);
+    assert_eq!(saved.channels, 3);
+    let chain = saved.chain.unwrap();
+    assert_eq!(chain[0]["id"], "gradient");
+    assert_eq!(chain[0]["parameters"]["preset"], "goestools-ir");
+
+    // Channel 7 without an image data function: the gradient is refused, counted as failed, and no
+    // image is invented.
+    auto.offer(vec![scan_image("7", "FD", 0, "complete", false)]);
+    wait("the job fails", || auto.status().failed == 1);
+    assert_eq!(auto.enhanced().len(), 1);
+    assert!(
+        auto.runner.rule_status()["ch13-enhanced"]
+            .last_error
+            .is_some()
+    );
+    // A channel the rule does not select (channel 3 here) is no job at all.
+    auto.offer(vec![scan_image("3", "FD", 0, "complete", false)]);
+    Auto::settle();
+    let status = auto.status();
+    assert_eq!((status.done, status.failed), (1, 1));
+    auto.stop();
+}
+
+#[test]
+fn a_level_2_rule_selects_by_its_product_code() {
+    let acht = rule(
+        "l2-acht",
+        &json!({"name": "ACHT", "enabled": true, "kind": "enhanced", "products": ["ACHT"],
+            "recipe": {"type": "chain", "steps": [{"id": "invert"}]}}),
+    );
+    let auto = Auto::new(settings(vec![acht]));
+    auto.offer(vec![level2("ACHT", 0), level2("TPW", 0)]);
+    wait("the ACHT product is made", || auto.status().done == 1);
+    Auto::settle();
+    let made = auto.enhanced();
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].entry.channel, None);
+    let parent = auto.original_named("l2-ACHT-0.png");
+    assert_eq!(made[0].parent_id.as_deref(), Some(parent.entry.id.as_str()));
+    assert_eq!(
+        auto.station.index.product_code(&parent).as_deref(),
+        Some("ACHT")
+    );
+    auto.stop();
+}
+
+#[test]
+fn a_changed_rule_replaces_its_earlier_output_and_the_same_rule_is_idempotent() {
+    let auto = Auto::new(settings(vec![chain_rule(
+        "mine",
+        &json!([{"id": "invert"}]),
+    )]));
+    auto.offer(vec![scan_image("13", "FD", 0, "complete", false)]);
+    wait("the first output is stored", || auto.status().done == 1);
+    let original = auto.original_named("c13-FD-0-complete.png");
+    let first = auto.enhanced()[0].entry.id.clone();
+    // The same rule again: already stored, nothing written.
+    auto.touch(&original.entry.id);
+    wait("the repeated event is already stored", || {
+        auto.status().skipped >= 1
+    });
+    assert_eq!(auto.enhanced().len(), 1);
+
+    // The rule is changed: its new output replaces the old one, which is deleted with its rows.
+    auto.set(settings(vec![chain_rule(
+        "mine",
+        &json!([{"id": "gamma", "parameters": {"gamma": 150}}]),
+    )]));
+    auto.touch(&original.entry.id);
+    wait("the new output is stored", || auto.status().done == 2);
+    let made = auto.enhanced();
+    assert_eq!(made.len(), 1, "the earlier output was replaced");
+    assert_ne!(made[0].entry.id, first);
+    assert_eq!(
+        auto.station.index.rule_versions("mine", &original.entry.id),
+        [made[0].entry.id.clone()]
+    );
+    assert_eq!(auto.runner.rule_status()["mine"].replaced, 1);
+    assert!(
+        auto.drain()
+            .iter()
+            .any(|e| matches!(e, ProductEvent::Replaced { count: 1, .. }))
+    );
+    // The original is untouched.
+    assert_eq!(
+        auto.original_named("c13-FD-0-complete.png").checksum,
+        original.checksum
+    );
+    auto.stop();
+}
+
+#[test]
+fn a_rule_that_cannot_run_is_reported_once_and_never_run() {
+    let broken = chain_rule(
+        "broken",
+        &json!([{"id": "invert"}, {"id": "no-such-operation"}]),
+    );
+    let auto = Auto::new(settings(vec![
+        broken,
+        chain_rule("fine", &json!([{"id": "invert"}])),
+    ]));
+    auto.offer(vec![
+        scan_image("13", "FD", 0, "complete", false),
+        scan_image("13", "FD", 900, "complete", false),
+    ]);
+    wait("the valid rule ran twice", || auto.status().done == 2);
+    Auto::settle();
+    let invalid: Vec<String> = auto
+        .drain()
+        .into_iter()
+        .filter_map(|event| match event {
+            ProductEvent::Invalid { rule, reason } => Some(format!("{rule}: {reason}")),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(invalid.len(), 1, "{invalid:?}");
+    assert!(
+        invalid[0].starts_with("broken: recipe.steps"),
+        "{invalid:?}"
+    );
+    assert_eq!(auto.status().failed, 0);
+    assert!(auto.runner.rule_status()["broken"].last_error.is_some());
+    assert!(
+        auto.enhanced()
+            .iter()
+            .all(|p| p.entry.rule.as_deref() == Some("fine"))
+    );
+    auto.stop();
+}
+
+#[test]
+fn a_backfill_counts_makes_and_reports_its_progress() {
+    // The master switch is off: nothing is made on arrival, and the back-fill works anyway.
+    let fine = chain_rule("fine", &json!([{"id": "invert"}]));
+    let auto = Auto::new(ProductSettings {
+        enabled: false,
+        rules: vec![fine, fc_rule()],
+    });
+    auto.offer(vec![
+        scan_image("13", "FD", 0, "complete", false),
+        scan_image("2", "FD", 10, "complete", false),
+        scan_image("13", "FD", 900, "complete", false),
+        scan_image("13", "FD", 1_800, "incomplete", false),
+        scan_image("7", "FD", 0, "complete", false),
+    ]);
+    Auto::settle();
+    assert!(auto.enhanced().is_empty());
+    let from = UNIX_EPOCH + Duration::from_secs(BASE_TIME - 60);
+    let to = UNIX_EPOCH + Duration::from_secs(BASE_TIME + 3_600);
+    let count = auto.runner.backfill_count("fine", from, to).unwrap();
+    assert_eq!((count.count, count.truncated), (2, false));
+    // A rule of several channels counts each scan once (its first channel).
+    assert_eq!(auto.runner.backfill_count("fc", from, to).unwrap().count, 1);
+    let started = auto.runner.start_backfill("fine", from, to).unwrap();
+    assert_eq!((started.total, started.running), (2, true));
+    wait("the back-fill ends", || {
+        auto.runner.backfill().is_some_and(|b| !b.running)
+    });
+    let ended = auto.runner.backfill().unwrap();
+    assert_eq!(
+        (ended.processed, ended.made, ended.skipped, ended.failed),
+        (2, 2, 0, 0)
+    );
+    assert!(!ended.cancelled);
+    assert_eq!(auto.enhanced().len(), 2);
+    assert!(
+        auto.drain()
+            .iter()
+            .any(|e| matches!(e, ProductEvent::BackfillEnded { .. }))
+    );
+    // Again: everything is already stored.
+    auto.runner.start_backfill("fine", from, to).unwrap();
+    wait("the second back-fill ends", || {
+        auto.runner.backfill().is_some_and(|b| !b.running)
+    });
+    let again = auto.runner.backfill().unwrap();
+    assert_eq!((again.made, again.skipped), (0, 2));
+    // The false colour of the one complete scan.
+    auto.runner.start_backfill("fc", from, to).unwrap();
+    wait("the false colour back-fill ends", || {
+        auto.runner
+            .backfill()
+            .is_some_and(|b| !b.running && b.rule == "fc")
+    });
+    assert_eq!(auto.runner.backfill().unwrap().made, 1);
+    // Refusals.
+    use crate::auto_products::BackfillRefused;
+    assert_eq!(
+        auto.runner.start_backfill("nothing", from, to),
+        Err(BackfillRefused::UnknownRule)
+    );
+    assert_eq!(
+        auto.runner.start_backfill("fine", to, from),
+        Err(BackfillRefused::Range)
+    );
+    let far = to + Duration::from_hours(40 * 24);
+    assert_eq!(
+        auto.runner.backfill_count("fine", from, far),
+        Err(BackfillRefused::Range)
+    );
+    assert!(!auto.runner.cancel_backfill(), "nothing runs");
+    auto.stop();
+}
+
+#[test]
+fn each_rule_is_a_product_line_of_its_own() {
+    let auto = Auto::new(settings(vec![
+        chain_rule("first", &json!([{"id": "invert"}])),
+        chain_rule(
+            "second",
+            &json!([{"id": "gamma", "parameters": {"gamma": 150}}]),
+        ),
+    ]));
+    auto.offer(vec![
+        scan_image("13", "FD", 0, "complete", false),
+        scan_image("13", "FD", 900, "complete", false),
+    ]);
+    wait("both rules ran on both scans", || auto.status().done == 4);
+    let rt = runtime();
+    let latest = rt
+        .block_on(index::latest_per_product(&auto.station.database, "goes-19"))
+        .unwrap();
+    let lines: Vec<(String, Option<String>)> = latest
+        .iter()
+        .map(|e| (e.product_type.clone(), e.rule.clone()))
+        .collect();
+    assert!(lines.contains(&("enhanced".to_owned(), Some("first".to_owned()))));
+    assert!(lines.contains(&("enhanced".to_owned(), Some("second".to_owned()))));
+    assert!(lines.contains(&("image-abi".to_owned(), None)));
+    let key = |rule: Option<&str>| index::SeriesKey {
+        satellite: "goes-19".to_owned(),
+        product_type: "enhanced".to_owned(),
+        channel: Some("13".to_owned()),
+        region: Some("FD".to_owned()),
+        rule: rule.map(str::to_owned),
+    };
+    let from = UNIX_EPOCH + Duration::from_secs(BASE_TIME - 60);
+    let to = UNIX_EPOCH + Duration::from_secs(BASE_TIME + 3_600);
+    for (rule, frames) in [(Some("first"), 2), (Some("second"), 2), (None, 0)] {
+        let series = rt
+            .block_on(index::series(
+                &auto.station.database,
+                &key(rule),
+                from,
+                to,
+                10,
+            ))
+            .unwrap();
+        assert_eq!(series.len(), frames, "{rule:?}");
+    }
+    // The gallery filter and its facet.
+    let query = index::IndexQuery {
+        rule: vec!["second".to_owned()],
+        ..index::IndexQuery::default()
+    };
+    let page = rt
+        .block_on(index::list(&auto.station.database, &query))
+        .unwrap();
+    assert_eq!(page.total, 2);
+    let facets = rt
+        .block_on(index::facets(
+            &auto.station.database,
+            &index::IndexQuery::default(),
+        ))
+        .unwrap();
+    let values: Vec<(&str, u64)> = facets
+        .rule
+        .values
+        .iter()
+        .map(|v| (v.value.as_str(), v.count))
+        .collect();
+    assert_eq!(values, [("first", 2), ("second", 2)]);
+    auto.stop();
+}
+
+/// A navigated 60-pixel full disk of `channel` (the test disk of task 246), calibrated when asked.
+fn navigated(channel: &str, calibrated: bool) -> StoredProduct {
+    let mut product = super::overlay::disk(&format!("nav-{channel}.png"), true);
+    product.record = product
+        .record
+        .replace("image.channel=13", &format!("image.channel={channel}"));
+    if calibrated {
+        let text = CH13.replace('\\', "\\\\").replace('\n', "\\x0A");
+        let _ = writeln!(product.record, "lrit.data_function={text}");
+    }
+    product
+}
+
+/// The defaults of the configuration carry the borders: a chain rule draws them after its gradient,
+/// and a false colour rule after the composition (the georeference of the source of the same size),
+/// recorded in the metadata and in the processing history.
+#[test]
+fn the_borders_are_burned_into_the_coloured_outputs_of_the_rules() {
+    let overlay = json!({"borders": true, "states": false, "grid": true, "colour": "white"});
+    let ir = rule(
+        "ir",
+        &json!({"name": "IR", "enabled": true, "kind": "enhanced", "channels": ["13"],
+            "recipe": {"type": "chain", "steps": [{"id": "gradient", "parameters": {"preset": "goestools-ir"}}]},
+            "overlay": overlay}),
+    );
+    let fc = rule(
+        "fc",
+        &json!({"name": "FC", "enabled": true, "kind": "false-colour",
+            "recipe": {"type": "composition", "example": "false-colour-fc"}, "overlay": overlay}),
+    );
+    let auto = Auto::new(settings(vec![ir, fc]));
+    auto.offer(vec![navigated("13", true), navigated("2", false)]);
+    wait("both outputs are stored", || auto.status().done == 2);
+    let made = auto.enhanced();
+    let of = |rule: &str| {
+        made.iter()
+            .find(|p| p.entry.rule.as_deref() == Some(rule))
+            .unwrap()
+    };
+    let field = |id: &str, name: &str| {
+        swr_storage::metadata::list_blocking(&auto.station.database, id)
+            .unwrap()
+            .into_iter()
+            .find(|f| f.name == name)
+            .map(|f| f.value)
+    };
+    // The chain rule: the gradient and the overlay in one chain (the legend band needs a larger image).
+    let ir_version = of("ir");
+    let reference = swr_storage::files::find_blocking(
+        &auto.station.database,
+        ir_version.area,
+        &ir_version.path,
+    )
+    .unwrap()
+    .unwrap();
+    let described = auto
+        .station
+        .index
+        .describe_enhancement(&ir_version.entry.id, &reference);
+    let ids: Vec<String> = described
+        .chain
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|step| step["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ids, ["gradient", "overlay"]);
+    // The false colour: the post chain is recorded with the version and in its processing history.
+    let fc_version = of("fc");
+    assert_eq!(fc_version.entry.width, Some(super::overlay::SIDE));
+    let post = field(&fc_version.entry.id, "enhance.post").unwrap();
+    assert!(post.contains("overlay"), "{post}");
+    let history = auto
+        .station
+        .index
+        .processing_of(&fc_version.entry.id)
+        .unwrap();
+    assert_eq!(history.recipe.unwrap()["post"][0]["id"], "overlay");
+    // The same rule without the overlay is another file: the borders changed pixels.
+    let mut plain = fc_rule();
+    plain.id = "fc".to_owned();
+    auto.set(settings(vec![plain]));
+    let channel_2 = auto.original_named("nav-2.png");
+    auto.touch(&channel_2.entry.id);
+    wait("the false colour without borders replaces it", || {
+        auto.status().done == 3
+    });
+    let replaced = auto.enhanced();
+    let fc_now = replaced
+        .iter()
+        .find(|p| p.entry.rule.as_deref() == Some("fc"))
+        .unwrap();
+    assert_ne!(fc_now.entry.id, fc_version.entry.id);
+    assert_ne!(fc_now.checksum, fc_version.checksum);
+    auto.stop();
+}
+
+#[test]
+fn a_full_queue_drops_the_job_and_counts_it_and_reception_goes_on() {
+    let auto = Auto::new(settings(vec![fc_rule()]));
+    // The worker is held by a job and eight more wait: the queue is full.
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let index = auto.station.index.clone();
+    let holder = std::thread::spawn(move || {
+        index
+            .shared
+            .enhancer
+            .submit_hold_for_test(Duration::from_secs(30), started_tx, release_rx)
+    });
+    started_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    let mut waiters = Vec::new();
+    for _ in 0..crate::enhance::QUEUE_CAPACITY {
+        let index = auto.station.index.clone();
+        waiters.push(std::thread::spawn(move || {
+            index
+                .shared
+                .enhancer
+                .submit_for_test(Duration::from_secs(30))
+        }));
+    }
+    wait("the queue is full", || {
+        auto.station.index.enhance_status().queued == crate::enhance::QUEUE_CAPACITY
+    });
+
+    // The pair of a scan arrives: the job is dropped at once and the products are still indexed.
+    let started = Instant::now();
+    auto.offer(vec![
+        scan_image("13", "FD", 0, "complete", false),
+        scan_image("2", "FD", 10, "complete", false),
+    ]);
+    wait("the job is dropped and counted", || {
+        auto.status().dropped >= 1
+    });
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert_eq!(auto.status().done, 0);
+    assert!(auto.enhanced().is_empty());
+
+    release_tx.send(()).unwrap();
+    holder.join().unwrap().unwrap();
+    for waiter in waiters {
+        waiter.join().unwrap().unwrap();
+    }
+    auto.stop();
+}
+
+/// Measures the false colour rule on a real-size scan, end to end through the runner: channel 02 at
+/// 5424 x 5424 and channel 13 at 2712 x 2712 (the smaller source is enlarged), 8 bits. Prints the time
+/// from the arrival of the second channel to the stored version. Run in release mode:
+/// `cargo test --release -p swr-image --lib measure_the_automatic_false_colour -- --ignored --nocapture`.
+#[test]
+#[ignore = "builds two large images: run in release mode with --ignored --nocapture"]
+fn measure_the_automatic_false_colour() {
+    let auto = Auto::new(settings(vec![fc_rule()]));
+    for (channel, side, k) in [("13", 2_712_u32, 0_usize), ("2", 5_424, 1)] {
+        let mut product = image(&format!("full-{channel}.png"), 0, channel, "FD", "complete");
+        product.bytes = encode_test_png(
+            side,
+            side,
+            8,
+            0,
+            0,
+            move |x, y| u32::try_from((x * 7 + y * 5 + k * 61) % 256).unwrap(),
+            |_| 0,
+        );
+        println!(
+            "original {channel}: {side} x {side}, {} octets",
+            product.bytes.len()
+        );
+        if channel == "2" {
+            std::thread::sleep(Duration::from_secs(20));
+            println!("PHASE_START {:?}", std::time::SystemTime::now());
+        }
+        auto.station.offer(product);
+    }
+    let started = Instant::now();
+    wait("the false colour is stored", || auto.status().done == 1);
+    println!(
+        "false colour stored {:.2?} after the second channel was offered (includes its indexing)",
+        started.elapsed()
+    );
+    println!("PHASE_END {:?}", std::time::SystemTime::now());
+    let made = auto.enhanced();
+    assert_eq!(made.len(), 1);
+    println!(
+        "version: {:?} x {:?}",
+        made[0].entry.width, made[0].entry.height
+    );
+    auto.stop();
+}

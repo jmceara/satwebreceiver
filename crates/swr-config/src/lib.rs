@@ -69,6 +69,13 @@ pub use schema::{
     MIN_RETENTION_INTERVAL_MINUTES, RetentionAction, RetentionArea, RetentionCriterion,
     RetentionPolicy, is_product_type,
 };
+pub use schema::{
+    DEFAULT_REGIONS, DEFAULT_RULE_WAIT_MINUTES, EnhancementRule,
+    MAX_ENHANCEMENT_RULES, MAX_RECIPE_ID_BYTES, MAX_RULE_NAME_BYTES, MAX_RULE_STEPS,
+    MAX_RULE_WAIT_MINUTES, MAX_SELECTOR_BYTES, MAX_SELECTOR_VALUES, MIN_RULE_WAIT_MINUTES,
+    OVERLAY_COLOURS, OVERLAY_KEYS, RULE_KEYS, RuleKind, RuleOverlay, RuleRecipe, default_rules,
+    default_rules_following,
+};
 pub use settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
 pub use validation::{
     ISSUE_CODES, IssueSeverity, MAX_ISSUES, SectionValidator, Validated, ValidationContext,

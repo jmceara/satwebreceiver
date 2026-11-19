@@ -221,13 +221,14 @@ describe('the Image Viewer screen', () => {
     expect(screen.getByRole('img', { name: 'Nov 14, 2026, 12:05:00 UTC, Status unknown' })).toBeInTheDocument();
   });
 
-  it('states that an ABI image is a single channel in greyscale and that the colour product is Not Implemented (task 242)', async () => {
+  it('states that an ABI image is a single channel in greyscale and that the colour product is made by the rules (tasks 242, 249)', async () => {
     await open(harness(product({ channel: '13' })), `/image-viewer?product=${ID}`);
     expect(fact('Channel')).toHaveTextContent('13');
     expect(fact('Kind of image')).toHaveTextContent('A single channel, shown in greyscale. It is not a colour product.');
     const colour = fact('Colour product (FC)');
-    expect(within(colour).getByText('Not Implemented')).toBeInTheDocument();
+    expect(within(colour).getByText('Available')).toBeInTheDocument();
     expect(colour).toHaveTextContent('channels 02 and 13');
+    expect(colour).toHaveTextContent('rules of the enhanced products');
   });
 
   it('says that an image with no channel (a Level 2 product) is not a single-band image, and never invents a channel (task 242)', async () => {
@@ -235,7 +236,7 @@ describe('the Image Viewer screen', () => {
     expect(within(fact('Channel')).getByRole('img', { name: 'No value available' })).toBeInTheDocument();
     expect(fact('Kind of image')).toHaveTextContent('No ABI channel');
     expect(fact('Kind of image')).toHaveTextContent('not a colour product');
-    expect(within(fact('Colour product (FC)')).getByText('Not Implemented')).toBeInTheDocument();
+    expect(within(fact('Colour product (FC)')).getByText('Available')).toBeInTheDocument();
   });
 
   it('says that an image of another satellite was received through the satellite the station points at (task 243)', async () => {

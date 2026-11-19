@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The drawing of projected lines into a grayscale image (task 246): an anti-aliased stroke of any
-//! width, blended at an opacity.
+//! The drawing of projected lines into an image (task 246; colour images since task 249): an
+//! anti-aliased stroke of any width, blended at an opacity. A colour image (3 or 4 interleaved
+//! channels) is drawn on channel by channel with a target per channel; the alpha channel of an RGBA
+//! image is blended towards opaque, so a line over a transparent part is visible.
 //!
 //! The coverage of a pixel by a stroke of width `w` is `clamp(w / 2 + 1 / 2 - d, 0, 1)` where `d` is the
 //! distance from the centre of the pixel to the line (a linear ramp one pixel wide at the edge of the
@@ -35,13 +37,52 @@ pub struct Stroke {
 /// are not drawn on, and a blend never produces the fill count.
 pub fn draw(
     samples: &mut [u16],
-    (width, height): (usize, usize),
+    size: (usize, usize),
     lines: &[Polyline],
     scale: f32,
     stroke: Stroke,
     fill: Option<u16>,
 ) {
-    if width == 0 || height == 0 || stroke.opacity == 0 {
+    let targets = [stroke.target; 4];
+    draw_channels(samples, size, Paint { channels: 1, targets, fill }, lines, scale, stroke);
+}
+
+/// Draws `lines` into an 8-bit colour image of `channels` (3 or 4) interleaved channels: `target` is
+/// the colour of the line (the alpha channel, when there is one, is blended towards 255). The
+/// `target` of `stroke` is not used. See [`draw`].
+pub fn draw_color(
+    samples: &mut [u16],
+    size: (usize, usize),
+    channels: usize,
+    target: [u16; 3],
+    lines: &[Polyline],
+    scale: f32,
+    stroke: Stroke,
+) {
+    if !matches!(channels, 3 | 4) {
+        return;
+    }
+    let targets = [target[0], target[1], target[2], 255];
+    draw_channels(samples, size, Paint { channels, targets, fill: None }, lines, scale, stroke);
+}
+
+/// The channels of the image, the value each channel is drawn towards and the fill count (grayscale).
+#[derive(Clone, Copy)]
+struct Paint {
+    channels: usize,
+    targets: [u16; 4],
+    fill: Option<u16>,
+}
+
+fn draw_channels(
+    samples: &mut [u16],
+    (width, height): (usize, usize),
+    paint: Paint,
+    lines: &[Polyline],
+    scale: f32,
+    stroke: Stroke,
+) {
+    if width == 0 || height == 0 || stroke.opacity == 0 || samples.len() < width * height * paint.channels {
         return;
     }
     let half = (stroke.width / 2.0).max(0.1);
@@ -58,7 +99,7 @@ pub fn draw(
                 &mapped[start..=end],
                 half,
                 stroke,
-                fill,
+                paint,
                 &mut buffer,
             );
             start = end;
@@ -78,7 +119,7 @@ fn stretch(
     points: &[(f32, f32)],
     half: f32,
     stroke: Stroke,
-    fill: Option<u16>,
+    paint: Paint,
     buffer: &mut Vec<u8>,
 ) {
     let reach = half + 1.5;
@@ -134,6 +175,7 @@ fn stretch(
             }
         }
     }
+    let fill = paint.fill;
     for y in 0..h {
         let row = (y0 + y) * width + x0;
         for x in 0..w {
@@ -141,18 +183,21 @@ fn stretch(
             if coverage == 0 {
                 continue;
             }
-            let sample = &mut samples[row + x];
-            if fill == Some(*sample) {
-                continue;
-            }
             let alpha = coverage * u64::from(stroke.opacity);
-            let blended = (u64::from(*sample) * (DENOMINATOR - alpha)
-                + u64::from(stroke.target) * alpha
-                + DENOMINATOR / 2)
-                / DENOMINATOR;
-            let blended = u16::try_from(blended).unwrap_or(u16::MAX);
-            if fill != Some(blended) {
-                *sample = blended;
+            let first = (row + x) * paint.channels;
+            for (channel, target) in paint.targets.iter().enumerate().take(paint.channels) {
+                let sample = &mut samples[first + channel];
+                if fill == Some(*sample) {
+                    continue;
+                }
+                let blended = (u64::from(*sample) * (DENOMINATOR - alpha)
+                    + u64::from(*target) * alpha
+                    + DENOMINATOR / 2)
+                    / DENOMINATOR;
+                let blended = u16::try_from(blended).unwrap_or(u16::MAX);
+                if fill != Some(blended) {
+                    *sample = blended;
+                }
             }
         }
     }

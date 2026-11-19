@@ -774,7 +774,10 @@ fn services(
     let image_resources = images
         .as_ref()
         .map(|service| (service.index(), database.clone()));
-    // The counters of the easy mode of the colour images (task 252).
+    let product_rules = images
+        .as_ref()
+        .and_then(crate::images::ImageService::products);
+    // The counters of the automatic enhanced products (task 249; task 252 named them).
     if let Some(source) = images.as_ref().and_then(crate::images::ImageService::colour_source)
         && let Err(error) = monitor.register(Box::new(source))
     {
@@ -820,6 +823,7 @@ fn services(
                 constellation,
                 storage,
                 images: image_resources,
+                product_rules,
                 retention: retention_resource,
                 catalogs,
                 quality: database.clone(),
@@ -971,6 +975,8 @@ struct ApiResources {
     catalogs: Arc<swr_image::CatalogSet>,
     /// The image index and the database its queries read (task 088).
     images: Option<(swr_image::ImageIndex, swr_storage::db::Database)>,
+    /// The runner of the automatic enhanced products (task 249).
+    product_rules: Option<swr_image::AutoProducts>,
     /// The retention (task 171).
     retention: Option<swr_storage::retention::Retention>,
     /// The IQ recordings (task 064).
@@ -1143,6 +1149,10 @@ fn api_server(
         .with_quality(resources.quality);
     let context = match resources.images {
         Some((index, database)) => context.with_images(index, database),
+        None => context,
+    };
+    let context = match resources.product_rules {
+        Some(runner) => context.with_enhanced_products(runner),
         None => context,
     };
     let context = match resources.retention {

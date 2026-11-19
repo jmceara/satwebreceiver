@@ -142,6 +142,14 @@ pub const MIGRATIONS: &[Migration] = &[
             include_str!("migrations/sqlite/0010_processing_history.sql"),
         )],
     },
+    Migration {
+        number: 11,
+        name: "product_rule",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("migrations/sqlite/0011_product_rule.sql"),
+        )],
+    },
 ];
 
 /// Newest schema version this application knows.
@@ -310,7 +318,7 @@ mod tests {
     #[test]
     fn the_migrations_of_this_version_are_complete_for_every_implemented_backend() {
         assert_eq!(check_sets(MIGRATIONS, IMPLEMENTED), Ok(()));
-        assert_eq!(latest(), 10);
+        assert_eq!(latest(), 11);
     }
 
     /// A registered second backend without its script fails the check.

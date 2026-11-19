@@ -95,6 +95,7 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
         FieldKind::SdrPlaybackFiles => super::sdr::check_playback_files(field, value, report),
         FieldKind::PipelineInstances => super::pipelines::check_instances(field, value, report),
         FieldKind::RetentionPolicies => super::retention::check_policies(field, value, report),
+        FieldKind::EnhancementRules => super::enhancement::check_rules(field, value, report),
         FieldKind::QualityHistory => {
             super::monitoring::check_quality_history(field, value, report);
         }
@@ -428,6 +429,15 @@ fn images_from_document(document: &Map<String, Value>) -> Option<Images> {
     if let Some(value) = lookup(document, "images.minimumCompletePercent") {
         images.minimum_complete_percent = u8::try_from(value.as_u64()?).ok()?;
     }
+    // Task 249: without the keys, the master switch and the rules follow the easy mode.
+    images.enhanced_products = match lookup(document, "images.enhancedProducts") {
+        Some(value) => value.as_bool()?,
+        None => images.easy_mode_on(),
+    };
+    images.enhancement_rules = match lookup(document, "images.enhancementRules") {
+        Some(value) => crate::schema::rules_from_value(value)?,
+        None => images.following_rules(),
+    };
     Some(images)
 }
 

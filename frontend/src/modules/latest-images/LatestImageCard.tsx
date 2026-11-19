@@ -128,8 +128,13 @@ export function LatestImageCard({ product, channel, repeatMinutes, now }: Latest
     age < 1
       ? t('latestImages.justNow')
       : new Intl.RelativeTimeFormat(language, { numeric: 'always' }).format(-parts.value, parts.unit);
-  const channelText = product.channel === null ? t('latestImages.unknown') : t('latestImages.channel', { channel: product.channel });
-  const shortName = channel === null ? null : localized(channel.shortName, language);
+  const channelText =
+    product.rule !== undefined
+      ? t('latestImages.rule', { rule: product.rule })
+      : product.channel === null
+        ? t('latestImages.unknown')
+        : t('latestImages.channel', { channel: product.channel });
+  const shortName = channel === null || product.rule !== undefined ? null : localized(channel.shortName, language);
   const when = formatDateTime(new Date(product.time), 'utc');
   const name = [channelText, product.region ?? '', when].filter((p) => p !== '').join(', ');
   return (

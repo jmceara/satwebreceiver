@@ -11,7 +11,7 @@ import type { ConfigDocument, ConfigValidation } from '../../api/types';
 import { INTERFACE_MODE_KEY, type InterfaceMode } from '../../shared/interfaceMode';
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
-import type { MonitorServices } from '../dashboard/useMonitor';
+import type { EnhancedProductsApi, EnhancedProductsState } from '../../api/enhancedProducts';
 import { ConfigurationPage, type ConfigurationApi } from './ConfigurationPage';
 
 if (!isConfigSchema(schemaSample)) throw new Error('unexpected sample');
@@ -58,16 +58,35 @@ function document(): ConfigDocument {
         colourWaitMinutes: 10,
         discardIncomplete: false,
         minimumCompletePercent: 100,
+        enhancedProducts: true,
+        enhancementRules: {},
       },
     },
   };
 }
 
-const MONITOR: MonitorServices = {
-  api: {
-    getMonitorSnapshot: () => Promise.resolve({ sequence: 1, time: '2026-11-18T12:00:00Z', degradationLevel: 'normal', measurements: [] }),
-  },
-  socket: { subscribeMonitor: () => () => undefined },
+const PRODUCTS_STATE: EnhancedProductsState = {
+  enabled: true,
+  running: true,
+  counters: { waiting: 0, done: 3, skipped: 0, givenUp: 0, failed: 0, dropped: 0 },
+  backfill: null,
+  rules: [],
+  compositions: [],
+  composites: [],
+  maxRules: 32,
+  maxBackfillDays: 31,
+};
+
+const PRODUCTS: EnhancedProductsApi = {
+  getState: () => Promise.resolve(PRODUCTS_STATE),
+  setEnabled: () => Promise.resolve(PRODUCTS_STATE),
+  saveRule: () => Promise.reject(new Error('not used')),
+  removeRule: () => Promise.resolve(null),
+  reset: () => Promise.resolve(PRODUCTS_STATE),
+  preview: () => Promise.reject(new Error('not used')),
+  countBackfill: () => Promise.resolve({ count: 0, truncated: false }),
+  startBackfill: () => Promise.reject(new Error('not used')),
+  cancelBackfill: () => Promise.resolve(null),
 };
 
 function harness(validation?: ConfigValidation) {
@@ -117,7 +136,7 @@ function page(h: Harness, props: { initialSection?: string; mode?: InterfaceMode
   return (
     <TestProviders mode={props.mode}>
       <MemoryRouter>
-        <ConfigurationPage api={h.api} socket={NO_SOCKET} retention={h.retention} monitor={MONITOR} initialSection={props.initialSection} />
+        <ConfigurationPage api={h.api} socket={NO_SOCKET} retention={h.retention} enhancedProducts={PRODUCTS} initialSection={props.initialSection} />
       </MemoryRouter>
     </TestProviders>
   );
@@ -217,14 +236,16 @@ describe('the Configuration page in the Simple mode', () => {
     expect(h.save).not.toHaveBeenCalled();
   });
 
-  it('shows the automatic colour switches of Images and not the rendition options', async () => {
+  it('shows the master switch of the enhanced products in Images, not the old switches or the rendition options', async () => {
     await open(harness());
     await go('Images');
-    expect(screen.getByRole('switch', { name: 'False colour images (easy mode)' })).toBeChecked();
-    expect(screen.getByRole('switch', { name: 'Colour images of mesoscale 1' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Colour images like Goestools' })).toBeChecked();
+    // The switches of task 252 are compatibility aliases since task 249: kept, never shown.
+    expect(screen.queryByRole('switch', { name: 'False colour images (easy mode)' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Colour images of mesoscale 1' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: /JPEG quality/ })).toBeNull();
     expect(screen.queryByRole('textbox', { name: /Minutes to wait/ })).toBeNull();
-    expect(await screen.findByTestId('colour-images-counters')).toBeInTheDocument();
+    expect(await screen.findByTestId('enhanced-products-counters')).toBeInTheDocument();
   });
 
   it('shows the switch to keep only complete images, off, and keeps the hidden percentage when saving (task 256)', async () => {

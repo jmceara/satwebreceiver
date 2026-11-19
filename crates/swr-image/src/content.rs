@@ -269,6 +269,7 @@ mod tests {
             bit_depth: depth,
             reception: None,
             indexed_at: std::time::SystemTime::UNIX_EPOCH,
+            rule: None,
         }
     }
 

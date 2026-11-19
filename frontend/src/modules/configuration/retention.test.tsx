@@ -452,6 +452,42 @@ describe('RetentionPanel', () => {
     });
   });
 
+  it('selects the derived versions of one rule of the enhanced products (task 249)', async () => {
+    const save = vi.fn<RetentionApi['saveRetentionPolicy']>((id) =>
+      Promise.resolve({ id, name: 'Old FC', enabled: false, action: 'delete', area: 'derived', satellite: null, productType: null, rule: 'fc', maxAgeDays: 7, digest: 'd' }),
+    );
+    const api = { ...fakeApi({ ...STATUS, policies: [] }), saveRetentionPolicy: save };
+    render(
+      <TestProviders>
+        <RetentionPanel api={api} />
+      </TestProviders>,
+    );
+    await screen.findByText('No retention policy: every received file is kept.');
+    fireEvent.click(screen.getByRole('button', { name: 'Add policy' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New retention policy' });
+    // The rule only selects derived versions: the field appears with that area.
+    expect(within(dialog).queryByLabelText(/Rule of the enhanced products/)).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText('Files'), { target: { value: 'derived' } });
+    fireEvent.change(within(dialog).getByLabelText(/Identifier/), { target: { value: 'old-fc' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Old FC' } });
+    fireEvent.change(within(dialog).getByLabelText(/Rule of the enhanced products/), { target: { value: 'fc' } });
+    fireEvent.change(within(dialog).getByLabelText(/Maximum age \(days\)/), { target: { value: '7' } });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await Promise.resolve();
+    });
+    expect(save).toHaveBeenCalledWith('old-fc', {
+      name: 'Old FC',
+      action: 'delete',
+      area: 'derived',
+      satellite: null,
+      productType: null,
+      rule: 'fc',
+      criterion: 'maxAgeDays',
+      limit: 7,
+    });
+  });
+
   it('removes a policy after a confirmation that says no file is deleted', async () => {
     const api = fakeApi();
     await show(api);

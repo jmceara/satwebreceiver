@@ -104,7 +104,27 @@ const MAP_KINDS: readonly string[] = [
   'sdrPlaybackFiles',
   'pipelineInstances',
   'retentionPolicies',
+  'enhancementRules',
 ];
+
+/**
+ * The switches of the easy mode of task 252, kept in the file as compatibility aliases: since task 249 the rules of
+ * automatic enhanced products decide, so the form keeps their values and never shows them.
+ */
+export const COMPATIBILITY_KEYS: readonly string[] = [
+  'images.colourFalseColour',
+  'images.colourInfrared',
+  'images.colourRegionFd',
+  'images.colourRegionM1',
+  'images.colourRegionM2',
+  'images.colourWaitMinutes',
+];
+
+/** Whether the form keeps a field as it is without showing it: a field edited by its own panel, or a compatibility
+ * alias (task 249). */
+export function keptHidden(field: ConfigField): boolean {
+  return editorOf(field) === 'retention' || COMPATIBILITY_KEYS.includes(field.key);
+}
 
 /**
  * The editor of a field, from its kind and its item metadata: a list kind is a list of rows; a map
@@ -119,6 +139,8 @@ export function editorOf(field: ConfigField): Editor {
   if (field.kind.type === 'pipelineInstances') return 'pipelineInstances';
   // Edited by the retention panel through its own commands (task 171); the form keeps it as it is.
   if (field.kind.type === 'retentionPolicies') return 'retention';
+  // Edited by the enhanced products panel through its own commands (task 249), like the retention policies.
+  if (field.kind.type === 'enhancementRules') return 'retention';
   // The quality history object (task 226) has no editor yet: the form keeps it as it is, and the
   // configuration file is where it is changed (docs/operations/configuration.md).
   if (field.kind.type === 'qualityHistory') return 'retention';

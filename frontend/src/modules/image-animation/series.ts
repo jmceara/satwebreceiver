@@ -110,13 +110,30 @@ export function toSearchParams(params: AnimationParams): URLSearchParams {
   return search;
 }
 
+/**
+ * What separates the product type from the rule in the kind of an animation (task 249): the outputs of each rule of
+ * automatic enhanced products are a product line of their own, `enhanced#fc` for the rule `fc`.
+ */
+export const RULE_SEPARATOR = '#';
+
+/** The kind of a product in an animation: its product type, or its product type and its rule. */
+export function kindKey(product: { readonly productType: string; readonly rule?: string | undefined }): string {
+  return product.rule === undefined ? product.productType : `${product.productType}${RULE_SEPARATOR}${product.rule}`;
+}
+
+/** The product type and the rule (`null`: none) of the kind of an animation. */
+export function splitKind(kind: string): { readonly productType: string; readonly rule: string | null } {
+  const at = kind.indexOf(RULE_SEPARATOR);
+  return at < 0 ? { productType: kind, rule: null } : { productType: kind.slice(0, at), rule: kind.slice(at + 1) };
+}
+
 /** The address query of the animation of a product over today (UTC): what the "Animate" actions link to. */
 export function animationSearch(
-  product: Pick<LatestProduct, 'satellite' | 'productType' | 'channel' | 'region'>,
+  product: Pick<LatestProduct, 'satellite' | 'productType' | 'channel' | 'region' | 'rule'>,
 ): string {
   const search = toSearchParams({
     satellite: product.satellite,
-    productType: product.productType,
+    productType: kindKey(product),
     channel: product.channel,
     region: product.region,
     range: 'today-utc',
@@ -177,14 +194,14 @@ function distinct<T>(values: readonly T[]): readonly T[] {
   return values.filter((value, position) => values.indexOf(value) === position);
 }
 
-/** The product kinds of the products. */
+/** The product kinds of the products (a rule of automatic enhanced products is a kind of its own, task 249). */
 export function kindsOf(items: readonly LatestProduct[]): readonly string[] {
-  return distinct(items.map((item) => item.productType));
+  return distinct(items.map(kindKey));
 }
 
 /** The channels the products of a kind have (`null`: none). */
 export function channelsOf(items: readonly LatestProduct[], productType: string): readonly (string | null)[] {
-  return distinct(items.filter((item) => item.productType === productType).map((item) => item.channel));
+  return distinct(items.filter((item) => kindKey(item) === productType).map((item) => item.channel));
 }
 
 /** The regions the products of a kind and channel have (`null`: none). */
@@ -195,7 +212,7 @@ export function regionsOf(
 ): readonly (string | null)[] {
   return distinct(
     items
-      .filter((item) => item.productType === productType && sameValue(item.channel, channel))
+      .filter((item) => kindKey(item) === productType && sameValue(item.channel, channel))
       .map((item) => item.region),
   );
 }
@@ -214,16 +231,16 @@ export function resolveSelection(
   if (first === undefined) return null;
   const exact = items.find(
     (item) =>
-      item.productType === wanted.productType &&
+      kindKey(item) === wanted.productType &&
       sameValue(item.channel, wanted.channel) &&
       sameValue(item.region, wanted.region),
   );
   const ofChannel = items.find(
-    (item) => item.productType === wanted.productType && sameValue(item.channel, wanted.channel),
+    (item) => kindKey(item) === wanted.productType && sameValue(item.channel, wanted.channel),
   );
-  const ofKind = items.find((item) => item.productType === wanted.productType);
+  const ofKind = items.find((item) => kindKey(item) === wanted.productType);
   const chosen = exact ?? ofChannel ?? ofKind ?? first;
-  return { productType: chosen.productType, channel: chosen.channel, region: chosen.region };
+  return { productType: kindKey(chosen), channel: chosen.channel, region: chosen.region };
 }
 
 /** The positions, in `0..frames.length`, at which the gaps of a series lie: before the frame that follows the gap. */

@@ -16,7 +16,7 @@ import type { GroupKey, ProductFilters, ProductQuery, ProductStatus, SortKey } f
 import { GROUP_KEYS, SORT_KEYS } from '../../api/types';
 
 /** The criteria with a list of values (a multi-select). */
-export const FILTER_KEYS = ['satellite', 'channel', 'region', 'type', 'format', 'status'] as const;
+export const FILTER_KEYS = ['satellite', 'channel', 'region', 'type', 'format', 'status', 'rule'] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
 /** Most values one criterion holds; the same limit as the server. */
@@ -31,6 +31,8 @@ export interface GalleryFilters {
   readonly type: readonly string[];
   readonly format: readonly string[];
   readonly status: readonly ProductStatus[];
+  /** The rules of automatic enhanced products (task 249). */
+  readonly rule: readonly string[];
   /** First UTC day, `YYYY-MM-DD`. */
   readonly from: string | null;
   /** Last UTC day (included), `YYYY-MM-DD`. */
@@ -48,6 +50,7 @@ export const NO_FILTERS: GalleryFilters = {
   type: [],
   format: [],
   status: [],
+  rule: [],
   from: null,
   to: null,
   timeFrom: null,
@@ -159,6 +162,7 @@ export function parseFilters(params: URLSearchParams): GalleryFilters {
     type: values(params, 'type'),
     format: values(params, 'format'),
     status: values(params, 'status').filter((s): s is ProductStatus => (STATUSES as readonly string[]).includes(s)),
+    rule: values(params, 'rule'),
     from,
     to: from !== null && to !== null && to < from ? null : to,
     timeFrom,
@@ -264,6 +268,7 @@ export function apiFilters(filters: GalleryFilters): ProductFilters {
     ...(filters.type.length > 0 && { type: filters.type }),
     ...(filters.format.length > 0 && { format: filters.format }),
     ...(filters.status.length > 0 && { status: filters.status }),
+    ...(filters.rule.length > 0 && { rule: filters.rule }),
     ...(filters.from !== null && { from: `${filters.from}T00:00:00Z` }),
     ...(filters.to !== null && { to: `${nextDay(filters.to)}T00:00:00Z` }),
     ...(filters.timeFrom !== null && { timeFrom: filters.timeFrom }),

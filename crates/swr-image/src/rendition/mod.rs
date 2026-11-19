@@ -745,6 +745,7 @@ mod tests {
                 bit_depth: Some(8),
                 reception: None,
                 indexed_at: SystemTime::UNIX_EPOCH,
+                rule: None,
             },
             area: Area::Products,
             path: "a/b.png".to_owned(),

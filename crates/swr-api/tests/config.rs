@@ -168,6 +168,7 @@ async fn the_schema_describes_the_items_of_every_list_and_map_option() {
             "sdrPlaybackFiles",
             "pipelineInstances",
             "retentionPolicies",
+            "enhancementRules",
             "qualityHistory",
         ]
         .contains(&field["kind"]["type"].as_str().unwrap());

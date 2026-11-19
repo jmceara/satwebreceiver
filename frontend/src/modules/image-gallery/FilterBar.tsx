@@ -45,7 +45,7 @@ function useValueLabel(): (key: FilterKey, value: string) => string {
 }
 
 function facetOf(state: FacetsState, key: FilterKey): Facet | null {
-  return state.status === 'ready' ? state.facets[key] : null;
+  return state.status === 'ready' ? (state.facets[key] ?? null) : null;
 }
 
 interface Option {
