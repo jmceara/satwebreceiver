@@ -27,7 +27,9 @@
 }
 .section-nav-item:hover { background: var(--surface-2); color: var(--text); }
 .section-nav-item[aria-current="true"] { background: color-mix(in srgb, var(--acc-identity) 14%, transparent); color: var(--text); }
+/* On a narrow screen the menu becomes rows that wrap, so every section is visible and reachable without
+   a hidden horizontal scroll; an item never shrinks below its text, so labels cannot overlap. */
 @media (max-width: 720px) {
-  .section-nav { flex-direction: row; overflow-x: auto; }
-  .section-nav-item { white-space: nowrap; }
+  .section-nav { flex-direction: row; flex-wrap: wrap; }
+  .section-nav-item { flex: 0 0 auto; white-space: nowrap; }
 }

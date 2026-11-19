@@ -20,7 +20,7 @@ exist yet. Implemented components live in `frontend/src/components/` ([frontend.
 | Alert | `alert info\|success\|attention\|error` | Inline notice | Implemented (task 020): `Alert` |
 | Toast | `toast-stack`, `toast` | Action confirmation, transient error | Implemented (task 026): `ToastProvider`, `useToast` |
 | Modal and confirmation | `modal`, `modal-backdrop`, `confirm-*` | Create/edit; confirm destructive action | Implemented (task 020): `Modal`, `ConfirmDialog` |
-| Tabs | `tabs`, `tab`, `section-nav` | Sections of a screen (e.g., Configuration) | Implemented (task 020): `Tabs`, `TabPanel`, `SectionNav` |
+| Tabs | `tabs`, `tab`, `section-nav` | Sections of a screen (e.g., Configuration) | Implemented (task 020): `Tabs`, `TabPanel`, `SectionNav` (task 258: below 720 px the menu wraps into rows, its items never shrink) |
 | Stat tile | `stats`, `stat` | Dashboard numbers | Implemented (task 023): `StatTile`, `StatGrid` |
 | Meter | `meter`, `meter-head`, `meter-track`, `meter-fill`, `meter-detail` | CPU, memory, temperature usage | Implemented (task 032): `Meter`, `meterLevel` |
 | Data table | `table`, `table-toolbar`, `table-search`, `pager` | Listings (history, logs, images) | Planned (Phase 3) |

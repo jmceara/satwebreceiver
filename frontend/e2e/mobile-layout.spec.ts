@@ -96,6 +96,44 @@ for (const theme of THEMES) {
   });
 }
 
+test.describe('configuration menu on a 360 px touch screen', () => {
+  test('every section button is fully on screen and no two buttons overlap', async ({ page }) => {
+    // Advanced mode lists every section of Configuration, the longest menu.
+    await page.addInitScript(() => {
+      window.localStorage.setItem('swr.interfaceMode', 'advanced');
+    });
+    await page.goto('/configuration');
+    const nav = page.getByRole('navigation').filter({ has: page.locator('.section-nav-item') });
+    await expect(nav).toBeVisible();
+    const boxes = await nav.locator('.section-nav-item').evaluateAll((items) =>
+      items.map((item) => {
+        const box = item.getBoundingClientRect();
+        return {
+          name: item.textContent,
+          left: box.left,
+          right: box.right,
+          top: box.top,
+          bottom: box.bottom,
+          clipped: item.scrollWidth > item.clientWidth,
+        };
+      }),
+    );
+    expect(boxes.length).toBeGreaterThan(8);
+    const inner = await page.evaluate(() => window.innerWidth);
+    for (const box of boxes) {
+      expect(box.left, `${box.name} left edge`).toBeGreaterThanOrEqual(0);
+      expect(box.right, `${box.name} right edge`).toBeLessThanOrEqual(inner);
+      expect(box.clipped, `${box.name} text clipped`).toBe(false);
+    }
+    for (const [index, a] of boxes.entries()) {
+      for (const b of boxes.slice(index + 1)) {
+        const overlap = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        expect(overlap, `${a.name} overlaps ${b.name}`).toBe(false);
+      }
+    }
+  });
+});
+
 test.describe('installable web app', () => {
   test('serves a manifest with its fields, its icons and the links of the page', async ({ page, request }) => {
     await page.goto('/');
