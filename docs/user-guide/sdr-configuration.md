@@ -10,7 +10,7 @@ SDR screen (task 160).
 You do not need this page to receive a satellite: the simple setup (**Configuration → Reception**, see
 [GOES HRIT reception](goes-hrit-reception.md#2-set-up-the-reception)) chooses a receiver, adds it with settings the
 decoder accepts, and keeps the **Bias-T off** unless you switch on its one switch there, behind the same warning as
-below. To set every option of a receiver yourself, turn on **Advanced mode** in **Configuration → Interface**: the
+below. To set every option of a receiver yourself, turn on **Advanced mode** in **Configuration → General**: the
 **SDR** section appears.
 
 Open **Configuration → SDR** (advanced mode). The **Detected devices** panel lists every receiver the station sees, with its model,

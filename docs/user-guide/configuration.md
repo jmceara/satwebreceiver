@@ -8,11 +8,11 @@ configuration stays.
 
 The interface has two modes. **Simple**, the default, shows what you need to receive satellite images and
 look at them: the menu has the Dashboard, Latest Images, Image Gallery, Image Animation, Product Catalog and
-Configuration, and Configuration has the sections Interface, Reception, Storage and Images with their
+Configuration, and Configuration has the sections General, Interface, Reception, Storage and Images with their
 everyday options. **Advanced** shows every screen, section and option: the SDR and signal tools, the
 managers, the system screens, and the fine settings of storage and images.
 
-To change it, open **Configuration → Interface** and turn **Advanced mode** on or off. This is the only
+To change it, open **Configuration → General** and turn **Advanced mode** on or off. This is the only
 switch. Changing the mode never changes or loses a setting: an option you do not see in the Simple mode
 keeps its value and is saved as it is. If the station finds a problem in such an option when you save, the
 option appears with the message. The choice is remembered by this browser only; another browser, or
@@ -26,7 +26,7 @@ mode**.
 
 One entry per section on the left. In the Advanced mode: General, Network, Interface, Security, Reception,
 SDR, Satellites, Antenna, Pipelines, Processing, Storage, Database, Images, Monitoring and Plugins. In the
-Simple mode: Interface, Reception, Storage and Images; the page opens on Interface. A section whose options
+Simple mode: General, Interface, Reception, Storage and Images; the page opens on General. A section whose options
 do not exist yet says `Not Implemented`.
 
 **Database** chooses where the station keeps its records (metadata, histories, indexes; never the

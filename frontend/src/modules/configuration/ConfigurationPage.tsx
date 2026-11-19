@@ -31,6 +31,7 @@ import {
 } from '../../shared/interfaceMode';
 import type { EnhancedProductsApi } from '../../api/enhancedProducts';
 import { EnhancedProductsPanel } from './EnhancedProductsPanel';
+import { ActionsHostContext } from './actionsHost';
 import { keptHidden } from './fieldModel';
 import { RetentionPanel } from './RetentionPanel';
 import { RECEPTION_SECTION } from './receptionMode';
@@ -86,6 +87,8 @@ export function ConfigurationPage({
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState(false);
+  // The Save bar at the end of the card (see `FormActions`).
+  const [actionsHost, setActionsHost] = useState<HTMLElement | null>(null);
 
   const header = <PageHeader title={t('modules.configuration')} />;
   if (schema.data === null || config.data === null) {
@@ -216,8 +219,9 @@ export function ConfigurationPage({
         <Card>
           <CardHeader title={t(`configuration.section.${current}` as TranslationKey)} />
           <CardBody>
+            <ActionsHostContext.Provider value={actionsHost}>
             {!currentShown && <AdvancedScreenBanner />}
-            {current === 'interface' && (
+            {current === 'general' && (
               <AdvancedOnly panel="interfaceMode">
                 <InterfaceModeSwitch />
               </AdvancedOnly>
@@ -276,6 +280,8 @@ export function ConfigurationPage({
                 <EnhancedProductsPanel api={enhancedProducts} onChanged={reload} />
               </AdvancedOnly>
             )}
+            </ActionsHostContext.Provider>
+            <div ref={setActionsHost} className="config-actions" />
           </CardBody>
         </Card>
       </div>

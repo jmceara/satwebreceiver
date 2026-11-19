@@ -38,7 +38,7 @@ cannot be coloured by a gradient in kelvin: it is counted as failed and nothing 
 
 ## Editing rules (Advanced mode)
 
-Turn on **Advanced mode** (Configuration → Interface) to edit the rules:
+Turn on **Advanced mode** (Configuration → General) to edit the rules:
 
 - **Edit** a rule: its name, the product kind, what it makes (a **colour table** of the catalog, other **steps** written as in Image
   Enhancement, a built-in **composition** such as the false colour, or a built-in **composite** such as the blend of the false colour with

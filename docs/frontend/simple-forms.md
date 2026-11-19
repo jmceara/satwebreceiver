@@ -49,16 +49,17 @@ its task (173) decides its content.
 
 | Mode | Sections |
 |---|---|
-| Simple | Interface (language, the *Advanced mode* switch), Reception (the simple setup of task 234), Storage, Images |
-| Advanced | General, Network, Security, SDR, Satellites, Antenna, Pipelines, Processing, Database, Monitoring, Plugins |
+| Simple | General (the *Advanced mode* switch; its options are advanced), Interface (language), Reception (the simple setup of task 234), Storage, Images |
+| Advanced | Network, Security, SDR, Satellites, Antenna, Pipelines, Processing, Database, Monitoring, Plugins |
 
-The Simple mode opens the Configuration page on its first section, Interface.
+The Simple mode opens the Configuration page on its first section, General.
 
 ### Options and panels of the simple sections
 
 | Section | Simple | Advanced |
 |---|---|---|
-| Interface | `language`; the *Advanced mode* switch | — |
+| General | the *Advanced mode* switch | `dataDir`, `logLevel` |
+| Interface | `language` | — |
 | Storage | `productsDir`, `minFreeMib`, `keepOnlyImages` (the *Keep only images* switch, task 255) | `retentionIntervalMinutes`; the retention policy editor (task 171; its simple form is task 257); the list of kinds to store, `keepOriginalImageFiles`, `keepEmwinText`, `keepEmwinGraphics`, `keepTextMessages`, `keepDcsFiles`, `keepOtherFiles` (one group of checkboxes, `KeptKindsField`, locked while *Keep only images* is on; task 255) |
 | Images | `enhancedProducts` (the *Colour images like Goestools* master switch, task 249); the *Enhanced products* panel (state, counters, each rule switched on or off; its editor, preview, back-fill and reset in the Advanced mode); `discardIncomplete` (the *Keep only complete images* switch, task 256) | `thumbnailSize`, `previewMaxSide`, `tileSize`, `jpegQuality`, `tilesKeepDays`, `animationMaxFrames`, `animationFfmpegPath` (the *ffmpeg program* of the MP4 export, task 222), `animationMaxExportMib`, `enhancementRules` (edited by the panel), `minimumCompletePercent` (*Least share of segments received*, task 256). The switches of task 252 (`colourFalseColour`, `colourInfrared`, `colourRegion*`, `colourWaitMinutes`) are compatibility aliases since task 249: the form keeps them and shows them in no mode |
 

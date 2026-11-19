@@ -1,6 +1,6 @@
 # Creating a reception
 
-> This page describes the **Advanced mode** (turn on *Advanced mode* in **Configuration → Interface**). Most operators only need the simple
+> This page describes the **Advanced mode** (turn on *Advanced mode* in **Configuration → General**). Most operators only need the simple
 > setup: choose the receiver, the satellite and the products folder in **Configuration → Reception**
 > ([GOES HRIT reception](goes-hrit-reception.md#2-set-up-the-reception)).
 

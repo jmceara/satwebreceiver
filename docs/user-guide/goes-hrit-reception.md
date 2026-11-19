@@ -47,7 +47,7 @@ numbers:
 Press **Create the reception**. The station saves the settings and starts the reception by itself, connecting the
 receiver if it is not connected: no restart. The list **Your receptions** shows its state live, with **Start**, **Stop**
 and **Remove**. A reception edited in the advanced mode with non-default parameters, or fed by a playback file, is
-marked *Configured in advanced mode* with a link to it. The Advanced mode (**Advanced mode** in **Configuration → Interface**)
+marked *Configured in advanced mode* with a link to it. The Advanced mode (**Advanced mode** in **Configuration → General**)
 gives the SDR and Pipelines editors, which show the same reception, editable.
 
 ### Advanced: the reception instance (JSON or editors)
@@ -208,7 +208,7 @@ as incomplete. The switch applies the next time a reception starts and never del
 in **Configuration**, section Storage, on). Weather texts, EMWIN charts, administrative messages, DCS files and
 the original LRIT files are received and dropped as they arrive, before they are decoded: nothing of them is
 written. The Dashboard counts them as *Not stored (images only)*; that is not a failure. To keep some of them,
-turn on the Advanced mode (Configuration → Interface), turn **Keep only images** off and check the kinds you want
+turn on the Advanced mode (Configuration → General), turn **Keep only images** off and check the kinds you want
 in **Kinds to store**. A change applies the next time a reception starts; files already stored are never deleted
 by the switch. **Upgrading from an earlier version:** a station that stored everything stores only the images
 after its next reception start; turn the switch off to keep the previous behaviour. The old option

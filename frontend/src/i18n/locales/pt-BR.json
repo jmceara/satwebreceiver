@@ -68,9 +68,9 @@
     "bannerTitle": "Tela avançada",
     "bannerText": "Esta tela pertence ao modo avançado. Ela funciona normalmente; o menu só a mostra no modo avançado.",
     "turnOn": "Ligar o modo avançado",
-    "hiddenOptions_one": "Mais {count} opção desta seção aparece no modo avançado (Configuração, Interface).",
-    "hiddenOptions_other": "Mais {count} opções desta seção aparecem no modo avançado (Configuração, Interface).",
-    "retentionHint": "As políticas de retenção são editadas no modo avançado (Configuração, Interface)."
+    "hiddenOptions_one": "Mais {count} opção desta seção aparece no modo avançado (Configuração, Geral).",
+    "hiddenOptions_other": "Mais {count} opções desta seção aparecem no modo avançado (Configuração, Geral).",
+    "retentionHint": "As políticas de retenção são editadas no modo avançado (Configuração, Geral)."
   },
   "errors": {
     "unknown": "Algo deu errado. Tente novamente.",
@@ -2234,7 +2234,7 @@
     "resetText": "As regras voltam ao conjunto padrão, igual à configuração do Goestools: as imagens infravermelhas realçadas dos canais 07, 08, 09, 13, 14 e 15, a cor falsa e os produtos Level 2+ em cores, todos com fronteiras. Suas próprias regras são removidas; os produtos já feitos são mantidos. A chave geral não é alterada.",
     "resetDone": "As regras voltaram aos padrões.",
     "saved": "A regra foi salva. Vale para a próxima imagem que chegar.",
-    "advancedHint": "Mude para o modo Avançado (Configuração, Interface) para editar, adicionar ou reprocessar regras.",
+    "advancedHint": "Mude para o modo Avançado (Configuração, Geral) para editar, adicionar ou reprocessar regras.",
     "manual": "Abrir Realce de Imagens para realçar uma imagem manualmente",
     "form": {
       "newTitle": "Nova regra",

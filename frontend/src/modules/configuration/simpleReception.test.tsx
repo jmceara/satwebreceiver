@@ -201,7 +201,7 @@ describe('the interface mode on the reception setup', () => {
     try {
       await open();
       expect(screen.queryByRole('button', { name: 'SDR' })).toBeNull();
-      await press('Interface');
+      await press('General');
       fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
       await settle();
       expect(screen.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
@@ -223,7 +223,7 @@ describe('the interface mode on the reception setup', () => {
     // The Reception section has no mode switch: the only one is in the Interface section.
     expect(screen.queryByRole('switch', { name: 'Advanced mode' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Advanced' })).toBeNull();
-    await press('Interface');
+    await press('General');
     fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
     await settle();
     expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
@@ -329,7 +329,7 @@ describe('the simple flow', () => {
     expect(within(screen.getByRole('row', { name: /goes-19-rtlsdr/ })).getByText('Running')).toBeInTheDocument();
 
     // The advanced mode shows the same reception and receiver.
-    await press('Interface');
+    await press('General');
     fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
     await settle();
     await press('Pipelines');
@@ -589,7 +589,7 @@ describe('the texts', () => {
     await settle();
     expect(screen.getByRole('heading', { name: '4. Resumo' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Criar a recepção' })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Interface' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Geral' }));
     await settle();
     expect(screen.getByRole('switch', { name: 'Modo avançado' })).not.toBeChecked();
   });

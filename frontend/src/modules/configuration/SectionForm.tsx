@@ -32,6 +32,7 @@ import {
   type ParseReason,
 } from './fieldModel';
 import { issueMessage } from './issueMessage';
+import { FormActions } from './FormActions';
 import { KEEP_ONLY_IMAGES_KEY, KeptKindsField, isKeptKind } from './KeptKindsField';
 import { PipelineInstancesEditor, type InstanceApi } from './PipelineInstancesEditor';
 import type { InstanceRow } from './pipelineInstances';
@@ -380,7 +381,7 @@ export function SectionForm({
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
+    <form id={`config-form-${section}`} onSubmit={(event) => void submit(event)} noValidate>
       {formError !== null && (
         <Alert tone="error" title={t('configuration.notSaved')}>
           {formError}
@@ -480,11 +481,17 @@ export function SectionForm({
           );
         })}
       </FormGrid>
-      <div className="form-actions">
-        <Button type="submit" variant="primary" disabled={saving}>
-          {t('configuration.save')}
-        </Button>
-      </div>
+      {/* Nothing to save when the mode hides every option of the section (General in the Simple mode). */}
+      {fields.some(
+        (field) =>
+          !keptHidden(field) && (shown === undefined || shown(field.key) || errors[field.key] !== undefined),
+      ) && (
+        <FormActions>
+          <Button type="submit" form={`config-form-${section}`} variant="primary" disabled={saving}>
+            {t('configuration.save')}
+          </Button>
+        </FormActions>
+      )}
       <ConfirmDialog
         open={pending !== null}
         tone="neutral"

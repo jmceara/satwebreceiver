@@ -18,7 +18,7 @@ screen could be added without anyone deciding whether it is simple.
 - **The mode is global.** One mode for the whole interface: *Simple*, the default, shows what a
   person needs to receive and look at images; *Advanced* shows every setting, editor and tool. The
   Advanced mode is a superset of the Simple one (the simple *Reception* setup stays listed in it).
-- **One switch, one place.** The only switch, *Advanced mode*, is in *Configuration → Interface*.
+- **One switch, one place.** The only switch, *Advanced mode*, is in *Configuration → General* (amended 2026-11-19 on the owner's report: it was first placed in *Interface*; *General* is listed in both modes, with its options advanced).
   The switch of the Reception section is removed. A banner on an advanced screen and the
   *Configured in advanced mode* link of the simple setup may turn the mode on; they are actions
   that lead to it, not a second switch.

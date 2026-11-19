@@ -163,15 +163,19 @@ const sections = () =>
     .map((button) => button.textContent);
 
 describe('the Configuration page in the Simple mode', () => {
-  it('lists only the simple sections and opens on Interface, which holds the only switch of the mode', async () => {
+  it('lists only the simple sections and opens on General, which holds the only switch of the mode', async () => {
     await open(harness());
-    expect(sections()).toEqual(['Interface', 'Reception', 'Storage', 'Images']);
-    expect(screen.getByRole('heading', { name: 'Interface' })).toBeInTheDocument();
+    expect(sections()).toEqual(['General', 'Interface', 'Reception', 'Storage', 'Images']);
+    expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
     const toggle = screen.getByRole('switch', { name: 'Advanced mode' });
     expect(toggle).not.toBeChecked();
+    // Every option of General is advanced: no field and no Save button in the Simple mode.
+    expect(screen.queryByRole('textbox', { name: /Data directory/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    await go('Interface');
     expect(screen.getByRole('combobox', { name: /Interface language/ })).toBeInTheDocument();
     // The switch is in one place only.
-    for (const section of ['Storage', 'Images']) {
+    for (const section of ['Interface', 'Storage', 'Images']) {
       await go(section);
       expect(screen.queryByRole('switch', { name: 'Advanced mode' })).toBeNull();
     }
@@ -190,9 +194,9 @@ describe('the Configuration page in the Simple mode', () => {
     expect(keep).toHaveAccessibleDescription(/Already stored files are not deleted/);
     expect(screen.queryByRole('group', { name: 'Kinds to store' })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: /EMWIN text/ })).toBeNull();
-    expect(screen.getByText('7 more options of this section are shown in the Advanced mode (Configuration, Interface).')).toBeInTheDocument();
+    expect(screen.getByText('7 more options of this section are shown in the Advanced mode (Configuration, General).')).toBeInTheDocument();
     // The retention policy editor is advanced: it is named, not shown, and not read.
-    expect(screen.getByText('The retention policies are edited in the Advanced mode (Configuration, Interface).')).toBeInTheDocument();
+    expect(screen.getByText('The retention policies are edited in the Advanced mode (Configuration, General).')).toBeInTheDocument();
     expect(h.getRetention).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByRole('textbox', { name: /Products directory/ }), { target: { value: 'satellite-images' } });
@@ -270,7 +274,7 @@ describe('the Configuration page in the Simple mode', () => {
     await open(harness(), { initialSection: 'network' });
     expect(screen.getByText('Advanced screen')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /^Port/ })).toHaveValue('8790');
-    expect(sections()).toEqual(['Network', 'Interface', 'Reception', 'Storage', 'Images']);
+    expect(sections()).toEqual(['General', 'Network', 'Interface', 'Reception', 'Storage', 'Images']);
     await go('Turn on Advanced mode');
     expect(screen.queryByText('Advanced screen')).toBeNull();
     expect(sections()).toHaveLength(15);

@@ -44,7 +44,8 @@ export type ModuleId = keyof typeof MODULE_MODES;
 export type ConfigSectionId = keyof Catalog['configuration']['section'];
 
 export const SECTION_MODES: Readonly<Record<ConfigSectionId, InterfaceMode>> = {
-  general: 'advanced',
+  // The interface mode switch lives here; every option of the section is advanced.
+  general: 'simple',
   network: 'advanced',
   interface: 'simple',
   security: 'advanced',
@@ -69,10 +70,12 @@ type OptionsOf<S extends keyof Catalog['configLabel']> = keyof Catalog['configLa
  * option the server sends that is not listed here is treated as advanced (the test catches it).
  */
 export const FIELD_MODES: {
+  readonly general: Readonly<Record<OptionsOf<'general'>, InterfaceMode>>;
   readonly interface: Readonly<Record<OptionsOf<'interface'>, InterfaceMode>>;
   readonly storage: Readonly<Record<OptionsOf<'storage'>, InterfaceMode>>;
   readonly images: Readonly<Record<OptionsOf<'images'>, InterfaceMode>>;
 } = {
+  general: { dataDir: 'advanced', logLevel: 'advanced' },
   interface: { language: 'simple' },
   storage: {
     productsDir: 'simple',
@@ -115,7 +118,7 @@ export const FIELD_MODES: {
 
 /** Panels shown inside a Configuration section, beside or instead of its generated form. */
 export const PANEL_MODES = {
-  /** The interface mode switch itself (Configuration → Interface). */
+  /** The interface mode switch itself (Configuration → General). */
   interfaceMode: 'simple',
   /** The retention policy editor of task 171 (Configuration → Storage). */
   retention: 'advanced',

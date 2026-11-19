@@ -68,9 +68,9 @@
     "bannerTitle": "Advanced screen",
     "bannerText": "This screen belongs to the Advanced mode. It works normally; the menu lists it only in the Advanced mode.",
     "turnOn": "Turn on Advanced mode",
-    "hiddenOptions_one": "{count} more option of this section is shown in the Advanced mode (Configuration, Interface).",
-    "hiddenOptions_other": "{count} more options of this section are shown in the Advanced mode (Configuration, Interface).",
-    "retentionHint": "The retention policies are edited in the Advanced mode (Configuration, Interface)."
+    "hiddenOptions_one": "{count} more option of this section is shown in the Advanced mode (Configuration, General).",
+    "hiddenOptions_other": "{count} more options of this section are shown in the Advanced mode (Configuration, General).",
+    "retentionHint": "The retention policies are edited in the Advanced mode (Configuration, General)."
   },
   "errors": {
     "unknown": "Something went wrong. Try again.",
@@ -2234,7 +2234,7 @@
     "resetText": "The rules become the default set, equal to the Goestools configuration: the enhanced infrared images of channels 07, 08, 09, 13, 14 and 15, the false colour and the Level 2+ products in colour, all with borders. Your own rules are removed; the products already made are kept. The master switch is not changed.",
     "resetDone": "The rules are the defaults again.",
     "saved": "The rule was saved. It applies to the next image that arrives.",
-    "advancedHint": "Switch to the Advanced mode (Configuration, Interface) to edit, add or back-fill rules.",
+    "advancedHint": "Switch to the Advanced mode (Configuration, General) to edit, add or back-fill rules.",
     "manual": "Open Image Enhancement to enhance one image by hand",
     "form": {
       "newTitle": "New rule",

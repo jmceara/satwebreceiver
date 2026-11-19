@@ -23,4 +23,8 @@
 /* Configuration screen: the section menu beside the form. */
 .config-layout { display: grid; grid-template-columns: minmax(180px, 220px) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .form-actions { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-5); }
+/* The Save bar of a section: after every panel of the card, held at the bottom of the window while the card is on screen. */
+.config-actions { position: sticky; bottom: 0; z-index: 2; background: var(--surface); }
+.config-actions:empty { display: none; }
+.config-actions .form-actions { margin-top: 0; padding: var(--space-3) 0; border-top: 1px solid var(--border); }
 @media (max-width: 800px) { .config-layout { grid-template-columns: 1fr; } }

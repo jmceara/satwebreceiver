@@ -44,6 +44,7 @@ describe('the mode registry', () => {
 
   it('classifies the sections as recorded in docs/frontend/simple-forms.md', () => {
     expect(Object.keys(SECTION_MODES).filter((section) => SECTION_MODES[section as keyof typeof SECTION_MODES] === 'simple')).toEqual([
+      'general',
       'interface',
       'reception',
       'storage',
@@ -60,6 +61,10 @@ describe('the mode registry', () => {
     expect(fieldMode('images.colourFalseColour')).toBe('advanced');
     expect(fieldMode('images.jpegQuality')).toBe('advanced');
     expect(fieldMode('interface.language')).toBe('simple');
+    // General is listed in the Simple mode for the mode switch; its options stay advanced.
+    expect(sectionShown('simple', 'general')).toBe(true);
+    expect(fieldShown('simple', 'general.dataDir')).toBe(false);
+    expect(fieldShown('advanced', 'general.dataDir')).toBe(true);
     // An option of an advanced section is advanced with it.
     expect(fieldMode('network.port')).toBe('advanced');
     expect(fieldMode('storage.somethingNew')).toBe('advanced');
