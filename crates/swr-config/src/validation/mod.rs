@@ -16,6 +16,7 @@ mod errors;
 mod fields;
 mod antenna;
 mod antenna_unit;
+mod pointing;
 mod monitoring;
 mod pipelines;
 mod registry;

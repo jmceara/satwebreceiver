@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "goes-16",
   "name": "GOES-16 (GOES-R)",
   "operator": "NOAA (NESDIS) and NASA",
@@ -28,5 +28,10 @@
       },
       "polarization": "vertical"
     }
-  ]
+  ],
+  "noradId": {
+    "value": 41866,
+    "source": "Public satellite catalogs (SatNOGS DB db.satnogs.org/satellite/41866; in-the-sky.org spacecraft id 41866; KeepTrack keeptrack.space/satellite/41866): NORAD catalog number 41866",
+    "verifiedOn": "2026-11-19"
+  }
 }

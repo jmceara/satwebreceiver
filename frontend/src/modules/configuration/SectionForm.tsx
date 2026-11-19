@@ -372,6 +372,7 @@ export function SectionForm({
       case 'qualityHistory':
       case 'station':
       case 'antennaUnit':
+      case 'pointing':
         // Structured kinds are handled by their editors above; none is ever edited as text.
         return null;
       case 'boolean':

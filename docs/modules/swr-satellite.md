@@ -27,14 +27,15 @@ None. The profile files are embedded in the binary; the selection and the overri
 
 ## Profile contract
 
-A profile is a JSON file, `schemaVersion` 1 (`PROFILE_SCHEMA_VERSION`), at most 64 KiB, with no
+A profile is a JSON file, `schemaVersion` 2 (`PROFILE_SCHEMA_VERSION`; version 1 is still read, see
+[Schema versions](#schema-versions)), at most 64 KiB, with no
 unknown field. Every value checked against a technical source is a **verified value**:
 `{ "value": ..., "source": "...", "verifiedOn": "YYYY-MM-DD" }`. A verified value without a source or
 with a date that is not a calendar date makes the profile invalid ([requirements](../requirements/plugins-satellites.md#satellite-profiles)).
 
 | Field | Meaning |
 |---|---|
-| `schemaVersion` | Version of the file format; any other value is refused |
+| `schemaVersion` | Version of the file format, 1 or 2; any other value is refused |
 | `id` | Identifier, unique among profiles: lowercase letters, digits and hyphens, 1 to 64 characters |
 | `name`, `operator` | Display name; operator or agency (at most 256 characters) |
 | `profileVersion` | Version of the content, from 1; raised whenever a verified value changes |
@@ -42,6 +43,8 @@ with a date that is not a calendar date makes the profile invalid ([requirements
 | `orbit` | `{"type": "geostationary", "longitudeDegrees": <verified, -180 to 180>}` or `{"type": "other", "orbitalDataReference": <verified text>}` (the position comes from orbital data, Phase 11) |
 | `status` | Verified operational status: `transmitting`, `standby`, `not-transmitting` or `decommissioned` |
 | `transmissions` | 1 to 16 entries (below) |
+| `noradId` | Optional (version 2): the NORAD catalog number as a verified value, 1 to 999999999; it finds the orbital elements of the satellite (task 110). Absent when it is not verified |
+| `pointingNotes` | Optional (version 2): notes for pointing the antenna, up to 500 characters |
 
 A transmission: `id` (unique in the profile), `plugin` (identifier of the **protocol plugin**; the
 profile never copies protocol parameters), `frequencyHz` (verified, 1 MHz to 40 GHz),
@@ -52,6 +55,20 @@ satellite; the value is the plugin's).
 `parse_profile(text)` returns the profile or **every** reason it is not accepted, each naming the
 field (for example ``"`transmissions[0].frequencyHz.source` is required"``). `validate_profile` is the
 same check on a parsed value.
+
+## Schema versions
+
+Version 2 (task 109) adds `noradId` and `pointingNotes`, the data the Antenna Alignment module needs to
+point at a satellite; the orbit type and the nominal longitude were already in `orbit`. **Migration:** a
+version 1 file is read as a version 2 profile with neither field set (`Profile::schema_version` is 2
+after parsing, so nothing downstream sees two shapes); a version 1 file that carries `noradId` or
+`pointingNotes` is refused, and any version outside 1 to 2 is refused. The built-in files are version 2.
+There is no parallel list for pointing: the profiles stay the single source of verified data.
+
+**Operator-defined satellites for pointing only** are not profiles and have no transmission or plugin:
+they are stored in `antenna.pointing` ([swr-config](swr-config.md#pointing-record-task-109)), marked as
+the operator's own on the Satellite page, and an operator identifier that a built-in profile already has
+is never listed.
 
 ## Built-in profiles
 
@@ -75,6 +92,11 @@ GOES-R satellite is a new profile file and one line.
 | `goes-19` | GOES-East, operational since 2025-04-07 | 75.2° W | `transmitting` (OSPO status page: "Operational East"; active in the GOES-E column of the HRIT virtual channel table) | 1694.1 MHz, vertical |
 | `goes-18` | GOES-West | 137.0° W | `transmitting` ("Operational West"; active in the GOES-W column) | 1694.1 MHz, vertical |
 | `goes-16` | On-orbit spare ("On-Orbit Storage", backup) | 104.7° W as of June 2025, possibly out of date | `standby`: absent from the HRIT virtual channel table; transmission of HRIT **not confirmed** | 1694.1 MHz is the GOES-R series value; the page does not state it for GOES-16 itself |
+
+**NORAD catalog numbers** (task 109), verified on **2026-11-19** against public satellite catalogs
+(SatNOGS DB, in-the-sky.org, KeepTrack; the three agree): GOES-16 **41866**, GOES-18 **51850**, GOES-19
+**60133**. A catalog is a secondary source, not an agency publication; the number is only a key to the
+orbital elements and is not used for a calculation here.
 
 Sources: NOAA OSPO GOES status page (`ospo.noaa.gov/operations/goes/status.html`, updated
 2026-11-05) for role, longitude and status; NOAA OSPO HRIT/EMWIN page

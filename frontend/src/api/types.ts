@@ -185,7 +185,8 @@ export type ConfigFieldKind =
         | 'enhancementRules'
         | 'qualityHistory'
         | 'station'
-        | 'antennaUnit';
+        | 'antennaUnit'
+        | 'pointing';
     }
   | { type: 'enumeration'; values: string[] };
 
@@ -366,6 +367,10 @@ export interface SatelliteProfile {
   orbit: SatelliteOrbit;
   status: Verified<SatelliteStatus>;
   transmissions: SatelliteTransmission[];
+  /** NORAD catalog number (schema version 2), absent when it is not verified. */
+  noradId?: Verified<number>;
+  /** Notes for pointing the antenna (schema version 2). */
+  pointingNotes?: string;
 }
 
 /** A transmission with the frequency in effect; an operator override is identified. */

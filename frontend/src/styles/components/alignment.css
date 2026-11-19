@@ -73,3 +73,12 @@
 .field-thresholds summary { cursor: pointer; font-weight: 600; }
 .field-thresholds { display: flex; flex-direction: column; gap: var(--space-3); }
 .field-threshold-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--space-2); }
+
+/* Satellite selection (task 109): one card per satellite; the details wrap on a phone. */
+.satellite-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.satellite-list li { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.satellite-list h3 { margin: 0 0 var(--space-2); font-size: 16px; }
+.satellite-list dl { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-2); }
+.satellite-list dt { color: var(--text-muted); }
+.satellite-list dd { margin: 0; }
+@media (max-width: 480px) { .satellite-list dl { grid-template-columns: minmax(0, 1fr); } }

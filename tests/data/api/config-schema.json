@@ -1481,6 +1481,41 @@
     },
     {
       "affectsReception": false,
+      "default": {},
+      "descriptionKey": "config.antenna.pointing",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": null,
+          "kind": "text",
+          "maxLength": 16,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "antenna.pointing",
+      "kind": {
+        "type": "pointing"
+      },
+      "maxItems": 2,
+      "maxLength": 500,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
       "default": "sqlite",
       "descriptionKey": "config.database.backend",
       "environment": null,

@@ -2,7 +2,7 @@
 
 **Antenna Alignment** (menu *Reception*) collects the tools that help point a dish. It is in the menu in
 both the Simple and the Advanced mode, with every page. Today the **Station**,
-**Antenna** and **Signal** pages exist. The tabs *Pointing* and *Assistant* say **Not Implemented**: they are shown so
+**Antenna**, **Satellite** and **Signal** pages exist. The tabs *Pointing* and *Assistant* say **Not Implemented**: they are shown so
 you can see what is coming, and nothing on them is simulated.
 
 ## Registering the station
@@ -50,6 +50,18 @@ Press **Save antenna**. For a dish with a diameter the page shows the **beamwidt
 1694.1 MHz, GOES-R HRIT). It is an **estimate**, 70 × wavelength ÷ diameter in degrees: the real beamwidth depends on the feed,
 the blockage and the dish surface, so confirm it on the Signal page. A bigger dish or a higher frequency means a narrower beam
 and a finer alignment.
+
+## Choosing the satellite
+
+Open the **Satellite** tab. It lists the built-in satellites with the data that was checked against a technical source (longitude,
+NORAD catalog number, status), each with the source and the date of the check, and the satellites you define yourself.
+
+- Press **Point at this satellite** to choose it; the choice is kept. A satellite that is not transmitting is chosen only with a warning that says so.
+- With the station registered, each geostationary satellite shows whether it is **above the horizon** and its approximate elevation. A satellite **below the horizon** is flagged and cannot be received
+  from your station. The value is approximate (spherical Earth, station altitude ignored); the pointing angles come with the pointing calculations. Without a station, or for an orbit that needs orbital
+  elements, the page says it cannot tell and shows nothing instead.
+- **Define a satellite for pointing** adds your own (identifier, name, and either a longitude for a geostationary satellite or a NORAD number for another orbit, plus notes). These are marked
+  *Defined by you, pointing only*: there is no reception plugin for them, so they can be pointed at but not received. You can edit or remove them; a built-in identifier cannot be reused.
 
 ## Watching the signal while you aim
 

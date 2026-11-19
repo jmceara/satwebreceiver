@@ -541,6 +541,14 @@ all optional and nothing is invented (the default is `{}`): `type` (`dish`, `gri
 characters) and `notes` (up to 500 characters). Every problem is reported at its own path (`antenna.antenna.diameterM`, `antenna.antenna.frontEnd.0.kind`, …). Read from the file only; `restart_required: false`.
 The record holds no location, so it is not personal data; it sits in the same `antenna` section as the station, and the Antenna page saves the whole section with the station kept as stored.
 
+## Pointing record (task 109)
+
+`antenna.pointing` (`Pointing`, `src/schema/pointing.rs`; rules in `src/validation/pointing.rs`; `FieldKind::Pointing`, a map kind edited as a whole by the Satellite page): an object whose keys are optional
+(the default is `{}`): `target` (the identifier of the satellite to point at: a built-in profile or an operator satellite; whether it exists is decided by the page, so a target that disappeared is shown as no longer
+listed, not rejected) and `satellites` (up to 16 operator satellites for pointing only). Each has `id` (lowercase letters, digits and hyphens, unique in the list), `name` (up to 64 characters), `orbit`
+(`geostationary`, which requires `longitudeDegrees` from -180 to 180, or `other`, which requires `noradId`, 1 to 999999999) and optional `notes` (up to 500 characters). Every problem is reported at its own path
+(`antenna.pointing.satellites.0.noradId`). Read from the file only; `restart_required: false`. It sits in the same `antenna` section as the station and the antenna, which the page saves whole.
+
 **Polarization** is an enumeration: `linear` (what GOES uses), `rhcp` and `lhcp` (right-hand and left-hand circular; NOAA APT and Meteor LRPT are right-hand circular) and `dual` (a feed with both senses).
 
 **Beamwidth estimate.** It is not stored and not computed by the server: the Antenna page calculates the half-power beamwidth of a dish as `HPBW ≈ 70 · λ / D` degrees (`λ = c / f`, `D` the diameter), for a

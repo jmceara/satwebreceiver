@@ -581,6 +581,11 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         .and_then(crate::schema::antenna_unit_from_value);
     settings.antenna.unit = unit.clone().unwrap_or_default();
     origins.push(("antenna.antenna", origin(unit.is_some())));
+    let pointing = section(input.path, document.as_ref(), "antenna", &mut notes)?
+        .and_then(|s| s.get("pointing"))
+        .and_then(crate::schema::pointing_from_value);
+    settings.antenna.pointing = pointing.clone().unwrap_or_default();
+    origins.push(("antenna.pointing", origin(pointing.is_some())));
 
     settings.database = load_database(
         section(input.path, document.as_ref(), "database", &mut notes)?,

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "goes-19",
   "name": "GOES-19 (GOES-East)",
   "operator": "NOAA (NESDIS) and NASA",
@@ -28,5 +28,10 @@
       },
       "polarization": "vertical"
     }
-  ]
+  ],
+  "noradId": {
+    "value": 60133,
+    "source": "Public satellite catalogs (SatNOGS DB db.satnogs.org/satellite/60133; in-the-sky.org spacecraft id 60133; KeepTrack keeptrack.space/satellite/60133): NORAD catalog number 60133",
+    "verifiedOn": "2026-11-19"
+  }
 }

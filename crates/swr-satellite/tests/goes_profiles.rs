@@ -66,6 +66,18 @@ fn only_a_transmitting_satellite_is_suggested_and_the_spare_is_never_the_default
 }
 
 #[test]
+fn every_profile_carries_its_verified_norad_number_in_schema_version_two() {
+    let expected = [("goes-16", 41866), ("goes-18", 51850), ("goes-19", 60133)];
+    for profile in Catalog::builtin().profiles() {
+        assert_eq!(profile.schema_version, 2, "{}", profile.id);
+        let norad = profile.norad_id.as_ref().expect(&profile.id);
+        let want = expected.iter().find(|(id, _)| *id == profile.id).unwrap().1;
+        assert_eq!(norad.value, want, "{}", profile.id);
+        assert!(!norad.source.trim().is_empty() && norad.verified_on.starts_with("2026-"));
+    }
+}
+
+#[test]
 fn no_other_crate_names_a_satellite() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     // A test string in `swr-config` checks that `goes-19` is a valid identifier; it is not

@@ -331,6 +331,7 @@ const CONFIG_KIND_TYPES = [
   'qualityHistory',
   'station',
   'antennaUnit',
+  'pointing',
 ];
 
 function isNumberOrNull(value: unknown): value is number | null {
@@ -556,7 +557,9 @@ export function isSatelliteProfile(value: unknown): value is SatelliteProfile {
     isSatelliteOrbit(value['orbit']) &&
     isVerified(value['status'], isSatelliteStatus) &&
     Array.isArray(value['transmissions']) &&
-    value['transmissions'].every(isSatelliteTransmission)
+    value['transmissions'].every(isSatelliteTransmission) &&
+    (value['noradId'] === undefined || isVerified(value['noradId'], isFiniteNumber)) &&
+    (value['pointingNotes'] === undefined || typeof value['pointingNotes'] === 'string')
   );
 }
 

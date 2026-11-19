@@ -92,6 +92,11 @@ pub enum FieldKind {
     /// `widthM`, `heightM`, `feed`, `polarization`, `mount`, `frontEnd` (a list of objects with a
     /// `kind` and a `description`) and `notes`. Edited by the Antenna Alignment module.
     AntennaUnit,
+    /// The pointing record (task 109): an object with an optional `target` (the identifier of the
+    /// satellite to point at) and an optional `satellites` list of operator satellites (`id`,
+    /// `name`, `orbit`, `longitudeDegrees`, `noradId`, `notes`). Edited by the Antenna Alignment
+    /// module.
+    Pointing,
 }
 
 impl FieldKind {
@@ -117,6 +122,7 @@ impl FieldKind {
                 | Self::QualityHistory
                 | Self::Station
                 | Self::AntennaUnit
+                | Self::Pointing
         )
     }
 }
@@ -876,6 +882,15 @@ const SPECS: &[Spec] = &[
         max_length: Some(crate::schema::MAX_ANTENNA_NOTES_CHARS),
         items: Some(map(text(16), ENTRY)),
         ..Spec::new("antenna.antenna", FieldKind::AntennaUnit, "config.antenna.antenna")
+    },
+    Spec {
+        // The satellite to point at and the operator's own satellites: a change applies at once.
+        // The object is edited as a whole, by the Antenna Alignment module.
+        restart_required: false,
+        max_items: Some(2),
+        max_length: Some(crate::schema::MAX_POINTING_NOTES_CHARS),
+        items: Some(map(text(16), ENTRY)),
+        ..Spec::new("antenna.pointing", FieldKind::Pointing, "config.antenna.pointing")
     },
     // The database options (task 154, ADR-024) are read once, when the store opens at startup: a
     // change applies at the next start and never moves data.

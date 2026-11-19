@@ -26,7 +26,7 @@
       "type": "geostationary"
     },
     "profileVersion": 3,
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "status": {
       "source": "Synthetic test data, not a real publication",
       "value": "transmitting",

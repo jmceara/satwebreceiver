@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "goes-18",
   "name": "GOES-18 (GOES-West)",
   "operator": "NOAA (NESDIS) and NASA",
@@ -28,5 +28,10 @@
       },
       "polarization": "vertical"
     }
-  ]
+  ],
+  "noradId": {
+    "value": 51850,
+    "source": "Public satellite catalogs (SatNOGS DB db.satnogs.org/satellite/51850; in-the-sky.org spacecraft id 51850; KeepTrack keeptrack.space/satellite/51850): NORAD catalog number 51850",
+    "verifiedOn": "2026-11-19"
+  }
 }

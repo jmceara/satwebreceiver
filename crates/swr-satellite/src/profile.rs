@@ -11,8 +11,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use swr_config::{MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, is_identifier};
 
-/// Version of the profile file format this build reads.
-pub const PROFILE_SCHEMA_VERSION: u64 = 1;
+/// Version of the profile file format this build writes and migrates to.
+pub const PROFILE_SCHEMA_VERSION: u64 = 2;
+/// Oldest version of the profile file format this build still reads. A version 1 file (task 165)
+/// has no pointing fields; it is read as a version 2 profile with none of them set.
+pub const MIN_PROFILE_SCHEMA_VERSION: u64 = 1;
+/// Largest NORAD catalog number accepted (nine digits).
+pub const MAX_NORAD_ID: u32 = 999_999_999;
+/// Longest pointing notes, in characters.
+pub const MAX_POINTING_NOTES_CHARS: usize = 500;
 /// Largest profile file accepted, in bytes.
 pub const MAX_PROFILE_BYTES: usize = 64 * 1024;
 /// Most transmissions in one profile.
@@ -133,6 +140,13 @@ pub struct Profile {
     pub status: Verified<OperationalStatus>,
     /// Transmissions, at least one.
     pub transmissions: Vec<Transmission>,
+    /// NORAD catalog number, used to find the satellite's orbital elements (task 110). Added in
+    /// schema version 2; absent when it is not verified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub norad_id: Option<Verified<u32>>,
+    /// Notes for pointing the antenna at this satellite. Added in schema version 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointing_notes: Option<String>,
 }
 
 impl Profile {
@@ -155,17 +169,29 @@ pub fn parse(text: &str) -> Result<Profile, Vec<String>> {
     }
     let value: Value =
         serde_json::from_str(text).map_err(|e| vec![format!("not valid JSON: {e}")])?;
-    match value.get("schemaVersion").and_then(Value::as_u64) {
-        Some(PROFILE_SCHEMA_VERSION) => {}
+    let found = match value.get("schemaVersion").and_then(Value::as_u64) {
+        Some(found) if (MIN_PROFILE_SCHEMA_VERSION..=PROFILE_SCHEMA_VERSION).contains(&found) => {
+            found
+        }
         Some(found) => {
             return Err(vec![format!(
-                "`schemaVersion` {found} is not supported (this build reads {PROFILE_SCHEMA_VERSION})"
+                "`schemaVersion` {found} is not supported (this build reads \
+                 {MIN_PROFILE_SCHEMA_VERSION} to {PROFILE_SCHEMA_VERSION})"
             )]);
         }
         None => return Err(vec!["`schemaVersion` is required".to_owned()]),
+    };
+    let mut profile: Profile = serde_json::from_value(value).map_err(|e| vec![e.to_string()])?;
+    let mut reasons = validate(&profile);
+    // Migration: a version 1 file has no pointing fields and is read as version 2.
+    if found < PROFILE_SCHEMA_VERSION {
+        if profile.norad_id.is_some() || profile.pointing_notes.is_some() {
+            reasons.push(format!(
+                "`noradId` and `pointingNotes` need `schemaVersion` {PROFILE_SCHEMA_VERSION}"
+            ));
+        }
+        profile.schema_version = PROFILE_SCHEMA_VERSION;
     }
-    let profile: Profile = serde_json::from_value(value).map_err(|e| vec![e.to_string()])?;
-    let reasons = validate(&profile);
     if reasons.is_empty() {
         Ok(profile)
     } else {
@@ -261,6 +287,19 @@ pub fn validate(profile: &Profile) -> Vec<String> {
         }
     }
     verified_problems("status", &profile.status, &mut reasons);
+    if let Some(norad) = &profile.norad_id {
+        verified_problems("noradId", norad, &mut reasons);
+        if !(1..=MAX_NORAD_ID).contains(&norad.value) {
+            reasons.push(format!("`noradId.value` must be from 1 to {MAX_NORAD_ID}"));
+        }
+    }
+    if let Some(notes) = &profile.pointing_notes {
+        if notes.chars().count() > MAX_POINTING_NOTES_CHARS {
+            reasons.push(format!(
+                "`pointingNotes` is longer than {MAX_POINTING_NOTES_CHARS} characters"
+            ));
+        }
+    }
     if profile.transmissions.is_empty() {
         reasons.push("`transmissions` needs at least one entry".to_owned());
     }
@@ -357,7 +396,8 @@ mod tests {
 
     #[test]
     fn a_wrong_or_missing_schema_version_is_refused() {
-        assert!(reasons(|v| v["schemaVersion"] = Value::from(2)).contains("not supported"));
+        assert!(reasons(|v| v["schemaVersion"] = Value::from(3)).contains("not supported"));
+        assert!(reasons(|v| v["schemaVersion"] = Value::from(0)).contains("not supported"));
         assert!(
             reasons(|v| {
                 v.as_object_mut().unwrap().remove("schemaVersion");
@@ -428,6 +468,45 @@ mod tests {
             });
         });
         assert!(found.contains("orbitalDataReference.value"), "{found}");
+    }
+
+    #[test]
+    fn a_version_one_profile_is_migrated_to_version_two_without_pointing_fields() {
+        let profile = with(|v| v["schemaVersion"] = Value::from(1)).unwrap();
+        assert_eq!(profile.schema_version, PROFILE_SCHEMA_VERSION);
+        assert!(profile.norad_id.is_none());
+        assert!(profile.pointing_notes.is_none());
+        // A version 1 file cannot carry the version 2 fields.
+        let found = reasons(|v| {
+            v["schemaVersion"] = Value::from(1);
+            v["pointingNotes"] = Value::from("x");
+        });
+        assert!(found.contains("need `schemaVersion` 2"), "{found}");
+    }
+
+    #[test]
+    fn pointing_fields_are_verified_and_range_checked() {
+        let profile = with(|v| {
+            v["schemaVersion"] = Value::from(2);
+            v["noradId"] = serde_json::json!({
+                "value": 12345, "source": "Synthetic test source", "verifiedOn": "2026-01-15"
+            });
+            v["pointingNotes"] = Value::from("Clear view of the horizon needed");
+        })
+        .unwrap();
+        assert_eq!(profile.norad_id.as_ref().unwrap().value, 12345);
+        let value = serde_json::to_value(&profile).unwrap();
+        assert_eq!(value["noradId"]["value"], 12345);
+        assert_eq!(parse(&value.to_string()).unwrap(), profile);
+        let found = reasons(|v| {
+            v["noradId"] = serde_json::json!({
+                "value": 0, "source": "", "verifiedOn": "2026-01-15"
+            });
+        });
+        assert!(found.contains("`noradId.source` is required"), "{found}");
+        assert!(found.contains("`noradId.value` must be from 1"), "{found}");
+        let found = reasons(|v| v["pointingNotes"] = Value::from("x".repeat(501)));
+        assert!(found.contains("`pointingNotes` is longer"), "{found}");
     }
 
     #[test]
