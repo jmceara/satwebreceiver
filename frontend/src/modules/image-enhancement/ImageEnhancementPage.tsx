@@ -39,6 +39,7 @@ import {
 } from '../../api/imageTables';
 import { versionDownloadUrl } from '../../api/products';
 import type { ProductDetail } from '../../api/types';
+import { deleteDerivedVersion, getProcessingHistory, reapplyProcessing } from '../../api/processing';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
@@ -76,6 +77,7 @@ import { EMPTY_DRAFT, draftFromRecipe, stepCount, type Draft, type Origin } from
 import { HistogramPanel } from './HistogramPanel';
 import { PreviewPanel, type View } from './PreviewPanel';
 import { TablesPanel } from './TablesPanel';
+import { ProcessingHistory, type ProcessingHistoryApi } from './ProcessingHistory';
 import { ChainSummary, SavedVersions } from './SavedVersions';
 import { usePreview } from './usePreview';
 import { useNames } from './useNames';
@@ -94,6 +96,12 @@ export interface EnhancementServices {
     readonly getHistogram?:
       | ((id: string, chain: readonly ChainStep[], maxSide: number, bins: number, options?: { readonly signal?: AbortSignal }) => Promise<Histogram>)
       | undefined;
+    /** The processing history of an original, the re-application of a chain and the deletion of a derived version (task 106); without them the screen shows no history. */
+    readonly getProcessingHistory?: ProcessingHistoryApi['getProcessingHistory'] | undefined;
+    readonly reapplyProcessing?: ProcessingHistoryApi['reapplyProcessing'] | undefined;
+    readonly deleteDerivedVersion?: ProcessingHistoryApi['deleteDerivedVersion'] | undefined;
+    /** The list the image a chain is applied to is chosen from; without it the history offers no re-application. */
+    readonly getProducts?: ApiClient['getProducts'] | undefined;
   };
   /**
    * What the RGB composition needs (task 104). Without it the screen offers the operation chain only: a service that
@@ -125,6 +133,10 @@ const APPLICATION_SERVICES: EnhancementServices = {
     importImageTable: (table) => importImageTable(api, table),
     deleteImageTable: (id) => deleteImageTable(api, id),
     getHistogram: (id, chain, maxSide, bins, options) => getHistogram(api, id, chain, maxSide, bins, options),
+    getProcessingHistory: (id, options) => getProcessingHistory(api, id, options),
+    reapplyProcessing: (id, version) => reapplyProcessing(api, id, version),
+    deleteDerivedVersion: (id, version) => deleteDerivedVersion(api, id, version),
+    getProducts: (query, options) => api.getProducts(query, options),
   },
   composition: {
     getCompositions: (options) => fetchCompositions(api, options),
@@ -205,6 +217,19 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
     [services.api, product.id],
   );
   const versions = useRequest(loadVersions);
+  const { getProcessingHistory: readHistory, reapplyProcessing: reapplyChain, deleteDerivedVersion: removeVersion, getProducts } = services.api;
+  const historyApi: ProcessingHistoryApi | null = useMemo(
+    () =>
+      readHistory === undefined || reapplyChain === undefined || removeVersion === undefined
+        ? null
+        : { getProcessingHistory: readHistory, reapplyProcessing: reapplyChain, deleteDerivedVersion: removeVersion, getImageOperations: services.api.getImageOperations },
+    [readHistory, reapplyChain, removeVersion, services.api.getImageOperations],
+  );
+  const pickerApi = useMemo(() => (getProducts === undefined ? undefined : { getProducts }), [getProducts]);
+  const pickerBase = useMemo(
+    () => ({ id: product.id, satellite: product.satellite, channel: product.channel, region: product.region }),
+    [product.id, product.satellite, product.channel, product.region],
+  );
   const loadTables = useCallback((signal: AbortSignal) => services.api.getImageTables({ signal }), [services.api]);
   const tables = useRequest(loadTables);
   const tableServices = useMemo(
@@ -511,6 +536,16 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
           setNotice(loaded.skipped > 0 ? t('imageEnhancement.versions.skipped', { count: loaded.skipped }) : null);
         }}
       />
+      {historyApi !== null && (
+        <ProcessingHistory
+          productId={product.id}
+          api={historyApi}
+          pickerApi={pickerApi}
+          base={pickerBase}
+          viewerTo={viewerTo}
+          onChanged={versions.reload}
+        />
+      )}
     </div>
   );
 }

@@ -38,6 +38,9 @@ interface ImagePickerProps {
   readonly base: PickerBase;
   readonly onChoose: (product: ProductItem) => void;
   readonly onCancel: () => void;
+  /** The title and the introduction, when the picker is not used to choose a second image to compare with. */
+  readonly title?: string | undefined;
+  readonly intro?: string | undefined;
 }
 
 /** The list query of the picker: images, newest first, pre-filtered like the image they are compared with. */
@@ -118,7 +121,7 @@ function Choices({ api, base, restricted, page, onPage, onChoose }: {
  * the gallery and pre-filtered by the satellite, channel and region of the current image (the switch
  * lifts the filter). Choosing one returns it; cancelling returns nothing.
  */
-export function ImagePicker({ open, api, base, onChoose, onCancel }: ImagePickerProps) {
+export function ImagePicker({ open, api, base, onChoose, onCancel, title, intro }: ImagePickerProps) {
   const { t } = useI18n();
   const [restricted, setRestricted] = useState(true);
   const [page, setPage] = useState(1);
@@ -126,14 +129,14 @@ export function ImagePicker({ open, api, base, onChoose, onCancel }: ImagePicker
   return (
     <Modal
       open={open}
-      title={t('comparison.picker.title')}
+      title={title ?? t('comparison.picker.title')}
       closeLabel={t('common.close')}
       onClose={onCancel}
       size="large"
       footer={<Button onClick={onCancel}>{t('common.cancel')}</Button>}
     >
       <div className="picker">
-        <p className="gallery-selection-text">{t('comparison.picker.intro')}</p>
+        <p className="gallery-selection-text">{intro ?? t('comparison.picker.intro')}</p>
         {filterable && (
           <Switch
             label={t('comparison.picker.same')}

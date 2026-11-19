@@ -16,6 +16,7 @@ use crate::config;
 use crate::compose;
 use crate::composite;
 use crate::enhance;
+use crate::processing;
 use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
 use crate::{image_tables, image_tables2d};
@@ -162,6 +163,19 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .route(
             enhance::PRODUCT_ENHANCEMENTS_PATH,
             get(enhance::list).post(enhance::save),
+        )
+        .route(
+            processing::PRODUCT_DERIVED_PATH,
+            axum::routing::delete(processing::delete_derived),
+        )
+        .route(processing::PRODUCT_PROCESSING_PATH, get(processing::history))
+        .route(
+            processing::PRODUCT_PROCESSING_VERSION_PATH,
+            get(processing::version),
+        )
+        .route(
+            processing::PRODUCT_PROCESSING_REAPPLY_PATH,
+            post(processing::reapply),
         )
         .route(
             enhance::PRODUCT_ENHANCEMENT_PREVIEW_PATH,

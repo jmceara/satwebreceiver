@@ -64,6 +64,8 @@ The Simple mode opens the Configuration page on its first section, Interface.
 
 **Panels of the viewer (task 246).** The *Map layers* card of the Image Viewer (`mapLayers`: the switches for the borders and coastlines, the states and provinces and the graticule) is a **Simple** panel: it is off by default and is the only way to see the map over a colour image. The step of the graticule (`mapGridStep`, 5, 10, 15 or 30 degrees) is **Advanced** and a hint says so in Simple mode.
 
+**Processing history (task 106).** The *Processing history* card of the Image Viewer (`processingHistory`: the chain of each version with its operation versions, the re-application of a chain to another image and the deletion of derived versions) is an **Advanced** panel; the enhancement screen, which is Advanced, always shows it.
+
 The switch of task 256 is in the Images section, where the other options about what is made of an image are, and not in Storage
 beside *Keep only images*: its option is `images.discardIncomplete` and the section form is generated from the option's section. The
 simple form of task 257 (retention) adds its row here.

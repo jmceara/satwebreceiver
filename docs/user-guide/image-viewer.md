@@ -277,6 +277,14 @@ of the picture with the legend and the caption in a **band below the image** (th
 derived version and downloads it; asking twice does not store twice. A version that already has the band shows no overlay (the legend is in
 the picture).
 
+## Processing history (task 106)
+
+In the **Advanced** interface mode the viewer shows a **Processing history** card. For an original it lists every version made from it; for a
+version it shows the record of that version: when it was made (UTC), by which software version, each step with its operation version and
+values, and the originals it came from (a link opens each one, an original that was removed is marked). **Apply to another image…** applies
+the chain to an image you choose and stores a new version of it; **Delete version** removes a derived version after a confirmation and, in the
+viewer of that version, takes you back to its original. An original cannot be deleted here. See [Image Enhancement](image-enhancement.md#processing-history-task-106).
+
 ## Not available yet
 
 Comparing a whole series of images and a difference image between two images are added by later versions.

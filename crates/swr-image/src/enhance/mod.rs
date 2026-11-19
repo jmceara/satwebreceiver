@@ -832,6 +832,7 @@ fn save(
     derived::set_metadata_blocking(&shared.database, &stored.id, &fields)
         .map_err(|_| EnhanceError::NotStored("the metadata could not be stored"))?;
     index_version(shared, product, &stored.id, &result, &parent, now)?;
+    crate::processing::record_chain(shared, product, chain, &stored.id, now)?;
     if stored.created {
         let operations: Vec<&str> = chain.steps().iter().map(swr_image_proc::Step::id).collect();
         let detail = json!({

@@ -23,6 +23,7 @@ pub mod metadata;
 pub mod navigation;
 pub mod overlay;
 pub mod pixel;
+pub mod processing;
 pub mod recipe_library;
 pub mod reindex;
 pub mod rendition;
@@ -54,6 +55,9 @@ pub const ERROR_CODES: &[&str] = &[
     "image.invalid_coordinate",
     // Export (task 095).
     "image.version_not_found",
+    "image.not_a_chain",
+    "image.not_a_derived_version",
+    "image.version_in_use",
     "image.file_missing",
     "image.file_unreadable",
     "image.too_many_downloads",

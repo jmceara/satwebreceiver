@@ -493,6 +493,12 @@ fn save(
     let mut listed = primary_product.clone();
     listed.entry.channel = None;
     index_version(shared, &listed, &stored.id, &result, &primary, now)?;
+    let slots: Vec<(String, String)> = sources
+        .parts
+        .iter()
+        .map(|(slot, product)| (slot.label().to_owned(), product.entry.id.clone()))
+        .collect();
+    crate::processing::record_recipe(shared, COMPOSITE, &recipe.to_json(), &slots, &stored.id, now)?;
     if stored.created {
         record_history(shared, sources, &stored.id, &digest, &recipe_digest, now);
     }

@@ -161,6 +161,27 @@ record names the parent that is gone. `index::originals_between_blocking(databas
 satellite and region, oldest first. Tests: `derived::tests::the_derived_files_that_name_a_file_in_their_metadata_are_found_from_it` (each file once for two roles, other names, values and the original not found, no name); the range query through
 `swr-image` `tests/compose.rs` (siblings of a scan).
 
+## Processing history
+
+Migration 10, `0010_processing_history.sql` (task 106; the PostgreSQL and MariaDB scripts come with tasks 235 and 236 and must pass the same repository tests). `src/processing.rs`, tables
+`processing_history(derived_id PRIMARY KEY REFERENCES stored_files ON DELETE CASCADE, kind, chain, recipe, created_at, software_version)` and `processing_parents(derived_id, position, parent_id, role)`:
+how every derived version was made. `kind` is `chain`, `composition` or `composite`; `chain` is the JSON array of steps (`id`, `version`, every parameter) so a record can be read and applied
+again without the original it came from, `recipe` the recipe of a composition or composite, `created_at` microseconds in UTC and `software_version` the version of the application that made it.
+A parent row has a position and, for a composition or composite, the role or slot; it is **not a foreign key** (the lineage of a version whose original the retention removed can still be read),
+while the rows go with the derived version (`ON DELETE CASCADE`). The derived-parents question left open in [Derived versions](#derived-versions) (a table was considered and not made) is closed
+by this migration: the parents of a version are queryable here, `stored_files.parent_id` still holds the primary one.
+
+- `record_blocking(&Database, &NewProcessing)`: writes the record and its parents in one transaction; a second call for the same version keeps the first record (a version found again keeps how it
+  was first made); texts over 256 KiB or more than 16 parents are `InvalidRequest`.
+- `get_blocking`, `for_original_blocking`: the record of a version, and the records of the versions that name an original among their parents, oldest first.
+- `delete_derived_blocking(&Database, derived_directory, id)`: deletes a derived version, its file and its rows together. The file is moved aside, the rows (index row and reference, with
+  metadata, history, tile access and processing rows by cascade) are deleted in **one transaction**, and the file is unlinked only after the commit; a failed transaction puts the file back.
+  An original (no parent, or an area other than `derived`) is `DeleteError::NotDerived`, a version another version is made from is `HasDependants`, a path that is not plain is refused; there is no
+  operation on the products area in this module. Not covered: the cached thumbnails and renditions of the version are left to the cache policy.
+
+Tests (unit, through the real database): the record with its chain, parents, time and software version and the first record kept; a composition found from each of its parents with the roles and the
+recipe; deleting a derived version removes the file and the rows and leaves the originals; an original is refused. The migration tests (`db::tests`) cover the fixture `v0010.sqlite`.
+
 ## Cache
 
 `src/cache.rs` (tasks 089 and 219): the regenerable files of `<data>/cache/`, the thumbnails and the renditions. `thumbnail_path(cache, id, size)` builds
@@ -394,7 +415,7 @@ version, and `in_use`, set while a process has the store open). Migration 3 (`pr
 table of file references ([Database reference](#database-reference-and-the-product-stored-event)). Every other table comes with its
 consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001` to `v0004`)
 (written once by the ignored test `write_the_fixture_of_the_current_version`; `v0007` adds the retention history,
-task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226).
+task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226; `v0010` the processing history, task 106). Migration 10 (`processing_history`, task 106) creates the [processing history](#processing-history).
 
 ### Opening
 

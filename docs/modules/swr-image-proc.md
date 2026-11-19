@@ -25,7 +25,7 @@ None. It holds no state.
 `Available` (task 096): the contract, the chain, the registry and the operations invert, crop, rotate, flip, levels
 and gamma (task 098), and since task 103 the lookup table, colour map and gradient operations with their catalog
 ([Tables](#tables-task-103)). Tasks 097 and 099 to 105 add operations to the registry; task 106 records the processing
-history. Every operation takes a grayscale image (`ChannelRule::Gray` or `GrayToColor`); the colour map and the gradient
+history (kept by the Image Manager and the database, [swr-image.md](swr-image.md#processing-history-task-106); this crate supplies the chain JSON with the version of every operation that the record stores). Every operation takes a grayscale image (`ChannelRule::Gray` or `GrayToColor`); the colour map and the gradient
 are the only ones that make a colour image, so one of them ends a chain (except for the `annotate` band of task 248, which takes either kind). Since task 104 the crate also holds the pure engine
 of the **RGB composition** (`compose`: recipe, source matching, alignment, merge, examples;
 [RGB composition](#rgb-composition-task-104)); the Image Manager, the API and the screen that use it are the rest of task 104.

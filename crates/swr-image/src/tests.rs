@@ -29,6 +29,7 @@ mod colour;
 mod compose;
 mod composite;
 mod enhance;
+mod processing;
 mod metadata_history;
 mod navigation;
 mod overlay;

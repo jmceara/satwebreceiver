@@ -515,6 +515,11 @@ fn save(
     index_version(shared, &listed, &stored.id, &result, &primary, now)?;
 
     let parents = parents_of_sources(sources, recipe);
+    let roles: Vec<(String, String)> = ROLES
+        .into_iter()
+        .map(|role| (role.id().to_owned(), sources.get(role).entry.id.clone()))
+        .collect();
+    crate::processing::record_recipe(shared, COMPOSITION, &recipe.to_json(), &roles, &stored.id, now)?;
     if stored.created {
         record_history(shared, sources, &stored.id, &digest, &recipe_digest, now);
     }

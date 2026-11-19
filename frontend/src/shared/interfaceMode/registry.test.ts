@@ -49,7 +49,7 @@ describe('the mode registry', () => {
       'storage',
       'images',
     ]);
-    expect(PANEL_MODES).toEqual({ interfaceMode: 'simple', retention: 'advanced', colourImages: 'simple', mapLayers: 'simple', mapGridStep: 'advanced' });
+    expect(PANEL_MODES).toEqual({ interfaceMode: 'simple', retention: 'advanced', colourImages: 'simple', mapLayers: 'simple', mapGridStep: 'advanced', processingHistory: 'advanced' });
   });
 
   it('reads an option by its key, an unknown section or option as advanced', () => {

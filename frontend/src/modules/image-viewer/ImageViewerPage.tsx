@@ -5,7 +5,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api, socket } from '../../api';
-import { getEnhancements, getLegend, saveEnhancement } from '../../api/enhancement';
+import { getEnhancements, getImageOperations, getLegend, saveEnhancement } from '../../api/enhancement';
+import { deleteDerivedVersion, getProcessingHistory, reapplyProcessing } from '../../api/processing';
+import { ProcessingHistory, type ProcessingHistoryApi } from '../image-enhancement/ProcessingHistory';
 import { isProductsChanged } from '../../api/guards';
 import type { SocketClient } from '../../api/socket';
 import { getOverlay, type OverlayApi } from '../../api/overlay';
@@ -32,7 +34,7 @@ import { ZoomControls } from '../../components/ZoomControls';
 import { useI18n } from '../../i18n/useI18n';
 import { AdvancedOnly } from '../../shared/interfaceMode';
 import { PageHeader } from '../../layout/PageHeader';
-import { DerivedNotice } from './DerivedNotice';
+import { DerivedNotice, viewerLinkTo } from './DerivedNotice';
 import { ListingNavigation, type NavigationFocus, type NeighborsState } from './ListingNavigation';
 import { ANIMATION_PATH, animationSearch } from '../image-animation/series';
 import { comparisonLink } from '../image-comparison/comparison';
@@ -69,6 +71,11 @@ export interface ViewerServices {
       readonly saveEnhancement?: SaveApi | undefined;
       /** The map lines of an image in its own pixels (task 246); without it the viewer offers no map layers. */
       readonly getOverlay?: OverlayApi | undefined;
+      /** The processing history of an original, the re-application of a chain and the deletion of a derived version (task 106); without them the viewer shows no history. */
+      readonly getProcessingHistory?: ProcessingHistoryApi['getProcessingHistory'] | undefined;
+      readonly reapplyProcessing?: ProcessingHistoryApi['reapplyProcessing'] | undefined;
+      readonly deleteDerivedVersion?: ProcessingHistoryApi['deleteDerivedVersion'] | undefined;
+      readonly getImageOperations?: ProcessingHistoryApi['getImageOperations'] | undefined;
     };
   /** The channel of the index changes: an image in reception is refreshed when its notice arrives (task 094). */
   readonly socket?: Pick<SocketClient, 'subscribe'> | undefined;
@@ -86,6 +93,10 @@ const APPLICATION_SERVICES: ViewerServices = { api: {
     getLegend: (id, chain, maxTicks, options) => getLegend(api, id, chain, maxTicks, options),
     saveEnhancement: (id, chain) => saveEnhancement(api, id, chain),
     getOverlay: (id, layers, step, options) => getOverlay(api, id, layers, step, options),
+    getProcessingHistory: (id, options) => getProcessingHistory(api, id, options),
+    reapplyProcessing: (id, version) => reapplyProcessing(api, id, version),
+    deleteDerivedVersion: (id, version) => deleteDerivedVersion(api, id, version),
+    getImageOperations: (options) => getImageOperations(api, options),
   },
   socket,
 };
@@ -183,6 +194,14 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
   const [picking, setPicking] = useState(false);
   const getProducts = services.api.getProducts;
   const pickerApi = useMemo(() => (getProducts === undefined ? null : { getProducts }), [getProducts]);
+  const { getProcessingHistory: readHistory, reapplyProcessing: reapplyChain, deleteDerivedVersion: removeVersion, getImageOperations: readOperations } = services.api;
+  const historyApi = useMemo<ProcessingHistoryApi | null>(
+    () =>
+      readHistory === undefined || reapplyChain === undefined || removeVersion === undefined
+        ? null
+        : { getProcessingHistory: readHistory, reapplyProcessing: reapplyChain, deleteDerivedVersion: removeVersion, getImageOperations: readOperations },
+    [readHistory, reapplyChain, removeVersion, readOperations],
+  );
   const load = useCallback((signal: AbortSignal) => services.api.getProduct(id, { signal }), [services.api, id]);
   const request = useRequest(load);
   const [shown, setShown] = useState<{ readonly id: string; readonly image: LoadedImage } | null>(null);
@@ -493,6 +512,23 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
             colour={colour}
             parents={product.derivedFromAll}
           />
+        )}
+        {historyApi !== null && product.media === 'image' && (
+          <AdvancedOnly panel="processingHistory">
+            <ProcessingHistory
+              productId={product.derivedFrom ?? product.id}
+              only={product.derivedFrom === undefined ? undefined : product.id}
+              api={historyApi}
+              pickerApi={pickerApi ?? undefined}
+              base={{ id: product.id, satellite: product.satellite, channel: product.channel, region: product.region }}
+              viewerTo={(target) => viewerLinkTo(context, target)}
+              onDeleted={(deleted) => {
+                if (deleted === product.id && product.derivedFrom !== undefined) {
+                  void navigate(viewerLinkTo(context, product.derivedFrom));
+                }
+              }}
+            />
+          </AdvancedOnly>
         )}
         {product.status === 'incomplete' && product.derivedFrom === undefined && (
           <Alert tone="attention" title={t('viewer.incompleteTitle')}>

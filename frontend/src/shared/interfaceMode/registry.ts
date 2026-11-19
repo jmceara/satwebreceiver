@@ -122,6 +122,8 @@ export const PANEL_MODES = {
   mapLayers: 'simple',
   /** The graticule spacing of the map layers. */
   mapGridStep: 'advanced',
+  /** The processing history of the Image Viewer (task 106): the chains, their re-application and the deletion of versions. */
+  processingHistory: 'advanced',
 } as const satisfies Record<string, InterfaceMode>;
 
 export type PanelId = keyof typeof PANEL_MODES;

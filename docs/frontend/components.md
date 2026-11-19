@@ -695,6 +695,16 @@ The reference uses stroke SVG icons drawn on a 24×24 grid. For the React fronte
 [../development/dependencies.md](../development/dependencies.md)), imported per icon so only the
 used icons are bundled, no CDN.
 
+## Processing history (task 106)
+
+- **`ProcessingHistory`** (`modules/image-enhancement/ProcessingHistory.tsx`, data in `api/processing.ts`: `getProcessingHistory` for `GET /api/v1/products/{id}/processing`, `reapplyProcessing`,
+  `deleteDerivedVersion`, the guard `isProcessingHistory`): a `Card` with an ordered list of the versions made from an original, each with the date (`<time>`, UTC), a `Badge` for the kind, the software version, the steps
+  (`StepSummary` with the operation version, or the operation name alone while the descriptors load) or the recipe name, and the parents (a link, or an *Original removed* `Badge`). The actions are text buttons: **Apply to another
+  image…** (opens the `ImagePicker` with its own title and introduction, then `reapplyProcessing`; disabled with a note when the server no longer has an operation of the chain; absent for a recipe), **Delete version**
+  (a `ConfirmDialog`, focus on cancel, then `deleteDerivedVersion`). A result is an `Alert` (a link to the new version) and a refusal an `ErrorBlock` with the translated code. `only` shows one version (the viewer of a
+  derived version) and `onDeleted` lets the viewer leave a deleted version. The card is in the enhancement screen under *Saved versions* and in the viewer as the **Advanced** panel `processingHistory`
+  (`shared/interfaceMode/registry.ts`). Tests: `processingHistory.test.tsx` (the list, the empty state, apply, the unavailable chain, the confirmed deletion, the server refusal, axe and `pt-BR`) and `api/processing.test.ts`.
+
 ## Colour legend (task 248)
 
 - **`ColourLegend`** (`components/ColourLegend.tsx`, `styles/components/legend.css`, classes `colour-legend*`): the caption (satellite, product, region, time) and the colour bar with its ticks, from a `LegendAnswer`

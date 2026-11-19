@@ -284,13 +284,31 @@ the type *Enhanced* in the gallery filters to see only versions, or leave it out
 **Saved versions** lists what was made from this image, each with its chain, its picture, a download link and **Load chain
 into editor** to start from it.
 
+## Processing history (task 106)
+
+**Processing history** (under *Saved versions*) records how every version of this image was made: the date and time (UTC), the
+version of the software, every step with the **version of its operation** and its values, and the original or originals it came
+from (a composition lists all three, with their roles). The record is written when you save, so it stays true if a later
+release changes what an operation does: the history says which version made the picture.
+
+- **Apply to another image…** takes the chain of a version, asks which image to apply it to (the list starts with images of the
+  same satellite, channel and region) and stores the result as a new version of **that** image. If the chain uses an operation or
+  an operation version this server no longer has, the button is disabled and says why, and nothing is stored. A version made by an
+  RGB composition or a composite is not applied as a chain: use *Compose* with its recipe.
+- **Delete version** removes one derived version, its file and its record, after you confirm. Only derived versions can be
+  deleted this way: **an original is never deleted here**, and the originals a version was made from are not touched. A version that
+  was made from several originals is deleted once, and its entry disappears from the history of each. This cannot be undone; save
+  the chain again to make the version again.
+
+The same history is in the Image Viewer (Advanced mode, [Image Viewer](image-viewer.md#processing-history-task-106)).
+
 ## What a version is not
 
 - It has **no physical value**: after invert or levels the counts no longer mean kelvin, so the value under the cursor of
   the viewer is not offered for it (the original keeps it). For a colour version the card instead shows the **colour** of the
   pixel (see [Image Viewer](image-viewer.md#value-under-the-cursor)), never a count or a value.
 - It is not an original: it is not a reception product, its record is its chain, and it is removed together with its
-  original by the retention policies (deletion only happens there).
+  original by the retention policies, and you can delete it yourself under [Processing history](#processing-history-task-106).
 - A version whose entry in the gallery was lost with the database is listed again by saving the same chain again.
 - Only one channel (grayscale) images are enhanced by a chain; the result may be colour (above), but a colour version cannot be the
   start of another chain, nor a source of a composition. The RGB composition above merges three channels with the steps you choose;

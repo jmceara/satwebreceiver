@@ -1351,3 +1351,42 @@ fn a_recipe_finds_an_imported_table_and_one_that_is_missing_names_the_member() {
         ]
     );
 }
+
+#[test]
+fn a_composition_is_in_the_processing_history_of_each_of_its_three_originals() {
+    let station = station();
+    let products = index_all(&station, &scan());
+    let saved = station
+        .index
+        .compose_save(&trio(&products), &parse(&standard()))
+        .unwrap();
+    for product in &products {
+        let tree = station.index.processing_history(&product.entry.id);
+        assert_eq!(tree.len(), 1, "{}", product.path);
+        assert_eq!(tree[0].id, saved.version.id);
+        assert_eq!(tree[0].kind, "composition");
+        let parents: Vec<(&str, &str)> = tree[0]
+            .parents
+            .iter()
+            .map(|(role, id, present)| {
+                assert!(present);
+                (role.as_str(), id.as_str())
+            })
+            .collect();
+        let expected: Vec<(&str, &str)> = ["red", "green", "blue"]
+            .into_iter()
+            .zip(&products)
+            .map(|(role, p)| (role, p.entry.id.as_str()))
+            .collect();
+        assert_eq!(parents, expected);
+        assert_eq!(tree[0].recipe.as_ref().unwrap()["roles"]["green"]["channel"], "2");
+    }
+    // A recipe version is not a chain: it cannot be applied again as one.
+    assert_eq!(
+        station
+            .index
+            .processing_reapply(&saved.version.id, &products[0]),
+        Err(crate::processing::ReapplyError::NotAChain)
+    );
+    station.stop();
+}

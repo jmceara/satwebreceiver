@@ -109,6 +109,6 @@ of enhanced or reprojected series; temporal comparison; product export (post-1.0
 - Enhancement operations generate derived versions.
 - It is always possible to return to the original file, or, after compaction or reduction, to know
   exactly what was changed and with which parameters.
-- The parameters used in each processing run are recorded.
+- The parameters used in each processing run are recorded: the processing history of task 106 keeps, for every derived version, the chain with the version of every operation and every parameter (or the recipe and all of its parents), the date and the software version, in the database ([swr-storage.md](../modules/swr-storage.md#processing-history)); a chain can be applied again to another original, and a derived version (never an original) deleted.
 - Export (task 095, [swr-image.md](../modules/swr-image.md#export)): the original is downloaded byte for byte, with its checksum and algorithm; derived
   versions are listed and downloaded under their own names and labelled as derived; each download is logged and added to the history of the product.

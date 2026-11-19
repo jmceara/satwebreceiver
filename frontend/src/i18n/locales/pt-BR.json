@@ -158,6 +158,9 @@
       "too_many_versions": "Esta imagem já tem o máximo de versões derivadas que podem ser listadas.",
       "not_an_image": "Este produto não é uma imagem.",
       "version_not_found": "Esta imagem não tem essa versão.",
+      "not_a_chain": "Esta versão foi feita por uma receita, não por uma cadeia, então não pode ser aplicada assim.",
+      "not_a_derived_version": "Somente versões derivadas podem ser excluídas. Um original nunca é excluído aqui.",
+      "version_in_use": "Outra versão é feita a partir desta. Exclua aquela primeiro.",
       "invalid_table": "Não foi possível ler a tabela.",
       "table_exists": "Já existe uma tabela com este nome. Escolha outro nome.",
       "too_many_tables": "O máximo de tabelas importadas já está guardado. Apague uma antes.",
@@ -2469,6 +2472,33 @@
       "checksum": "Soma de verificação ({algorithm})",
       "unknown": "desconhecido",
       "colour": "Cor"
+    },
+    "history": {
+      "title": "Histórico de processamento",
+      "subtitle": "Cada versão feita a partir desta imagem, com as operações, suas versões e parâmetros, a data e a versão do software. Aplicar uma cadeia de novo nunca altera um original.",
+      "emptyTitle": "Nenhum processamento registrado",
+      "emptyText": "As versões feitas a partir desta imagem aparecem aqui depois de salvas.",
+      "kind": {
+        "chain": "Cadeia",
+        "composition": "Composição RGB",
+        "composite": "Composto"
+      },
+      "software": "Software {version}",
+      "operationVersion": "(versão da operação {version})",
+      "parents": "Originais",
+      "openOriginal": "Abrir o original",
+      "originalRemoved": "Original removido",
+      "notReapplicable": "Esta cadeia usa uma operação ou versão que este servidor não tem mais, então não pode ser aplicada de novo.",
+      "reapply": "Aplicar a outra imagem…",
+      "pickerTitle": "Aplicar a…",
+      "pickerIntro": "Escolha a imagem em que a cadeia será aplicada. Uma nova versão dessa imagem é salva.",
+      "applied": "A cadeia foi aplicada e uma nova versão foi salva.",
+      "appliedBefore": "Essa imagem já tinha uma versão feita por esta cadeia.",
+      "openApplied": "Abrir no visualizador",
+      "delete": "Excluir versão",
+      "deleted": "A versão foi excluída. Os originais não foram tocados.",
+      "confirmTitle": "Excluir esta versão?",
+      "confirmText": "O arquivo desta versão derivada e seu registro são excluídos. As imagens originais permanecem como estão. Isto não pode ser desfeito."
     },
     "versions": {
       "title": "Versões guardadas",

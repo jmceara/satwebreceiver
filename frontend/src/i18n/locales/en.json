@@ -158,6 +158,9 @@
       "too_many_versions": "This image already has the most derived versions it can list.",
       "not_an_image": "This product is not an image.",
       "version_not_found": "This image has no such version.",
+      "not_a_chain": "This version was made from a recipe, not a chain, so it cannot be applied this way.",
+      "not_a_derived_version": "Only derived versions can be deleted. An original is never deleted here.",
+      "version_in_use": "Another version is made from this one. Delete that one first.",
       "invalid_table": "The table could not be read.",
       "table_exists": "A table with this name already exists. Choose another name.",
       "too_many_tables": "The most imported tables are already kept. Delete one first.",
@@ -2469,6 +2472,33 @@
       "checksum": "Checksum ({algorithm})",
       "unknown": "unknown",
       "colour": "Colour"
+    },
+    "history": {
+      "title": "Processing history",
+      "subtitle": "Every version made from this image, with the operations, their versions and parameters, the date and the software version. Applying a chain again never changes an original.",
+      "emptyTitle": "No processing recorded",
+      "emptyText": "Versions made from this image appear here once you save them.",
+      "kind": {
+        "chain": "Chain",
+        "composition": "RGB composition",
+        "composite": "Composite"
+      },
+      "software": "Software {version}",
+      "operationVersion": "(operation version {version})",
+      "parents": "Originals",
+      "openOriginal": "Open the original",
+      "originalRemoved": "Original removed",
+      "notReapplicable": "This chain uses an operation or version that this server no longer has, so it cannot be applied again.",
+      "reapply": "Apply to another image…",
+      "pickerTitle": "Apply to…",
+      "pickerIntro": "Choose the image the chain is applied to. A new version of that image is stored.",
+      "applied": "The chain was applied and a new version was stored.",
+      "appliedBefore": "That image already had a version made by this chain.",
+      "openApplied": "Open it in the viewer",
+      "delete": "Delete version",
+      "deleted": "The version was deleted. The originals were not touched.",
+      "confirmTitle": "Delete this version?",
+      "confirmText": "The file of this derived version and its record are deleted. The original images stay as they are. This cannot be undone."
     },
     "versions": {
       "title": "Saved versions",

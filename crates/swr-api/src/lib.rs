@@ -26,6 +26,7 @@ mod middleware;
 mod monitor;
 mod overlay;
 mod pipelines;
+mod processing;
 mod platform;
 mod plugins;
 mod products;

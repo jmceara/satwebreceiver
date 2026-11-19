@@ -910,3 +910,147 @@ async fn a_chain_with_annotate_is_stored_with_the_band_below_the_image() {
     assert_eq!(body["version"]["heightPx"], 100);
     station.stop();
 }
+
+async fn ids_of(station: &Station) -> Vec<String> {
+    let (_, list) = json_of(&station.app, Method::GET, "/api/v1/products", None).await;
+    list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn the_processing_history_is_read_applied_again_and_deleted_without_touching_the_originals() {
+    let station = station();
+    station.offer(real_image("a.png", 40, 30));
+    station.offer(real_image("b.png", 40, 30));
+    wait("indexed", || station.index.status().indexed == 2);
+    let ids = ids_of(&station).await;
+    assert_eq!(ids.len(), 2);
+    let (first, second) = (&ids[0], &ids[1]);
+    let chain = json!([{"id": "levels", "parameters": {"blackPoint": 1000, "whitePoint": 9000}}, {"id": "flip"}]);
+    let (status, saved) = json_of(
+        &station.app,
+        Method::POST,
+        &format!("/api/v1/products/{first}/enhancements"),
+        Some(&json!({"chain": chain})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let version = saved["version"]["id"].as_str().unwrap().to_owned();
+
+    // The history of the original: the version with its chain, versions, parent and date.
+    let (status, history) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{first}/processing"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let items = history["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{history}");
+    assert_eq!(items[0]["id"], version);
+    assert_eq!(items[0]["kind"], "chain");
+    assert_eq!(items[0]["chain"][0]["id"], "levels");
+    assert_eq!(items[0]["chain"][0]["version"], 1);
+    assert_eq!(items[0]["chain"][0]["parameters"]["whitePoint"], 9000);
+    assert_eq!(items[0]["parents"][0]["id"], first.as_str());
+    assert_eq!(items[0]["parents"][0]["available"], true);
+    assert_eq!(items[0]["reapplicable"], true);
+    assert!(items[0]["createdAt"].is_string() && items[0]["softwareVersion"].is_string());
+    let (_, none) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{second}/processing"),
+        None,
+    )
+    .await;
+    assert!(none["items"].as_array().unwrap().is_empty());
+
+    // The chain of one version; it is not a version of the other original.
+    let (status, one) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{first}/processing/{version}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(one["chain"], items[0]["chain"]);
+    let (status, refused) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{second}/processing/{version}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+    assert_eq!(refused["error"]["code"], "image.version_not_found");
+
+    // Applied again to the other original: a new version, then the same one.
+    let again = format!("/api/v1/products/{second}/processing/{version}/reapply");
+    let (status, applied) = json_of(&station.app, Method::POST, &again, None).await;
+    assert_eq!(status, StatusCode::CREATED, "{applied}");
+    assert_ne!(applied["version"]["id"], version.as_str());
+    assert_eq!(applied["version"]["chain"], saved["version"]["chain"]);
+    let (status, _) = json_of(&station.app, Method::POST, &again, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let unknown = format!("/api/v1/products/{second}/processing/{}/reapply", "0".repeat(32));
+    let (status, refused) = json_of(&station.app, Method::POST, &unknown, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+
+    // Deleting: an original is refused, a derived version goes with its file and rows.
+    let before = bytes_of(
+        raw(&station.app, Method::GET, &format!("/api/v1/products/{first}/download"), None).await,
+    )
+    .await;
+    let (status, refused) = json_of(
+        &station.app,
+        Method::DELETE,
+        &format!("/api/v1/products/{first}/enhancements/{second}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"]["code"], "image.not_a_derived_version");
+    let delete = format!("/api/v1/products/{first}/enhancements/{version}");
+    let response = raw(&station.app, Method::DELETE, &delete, None).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let (status, _) = json_of(&station.app, Method::DELETE, &delete, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, history) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{first}/processing"),
+        None,
+    )
+    .await;
+    assert!(history["items"].as_array().unwrap().is_empty());
+    let (_, list) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{first}/enhancements"),
+        None,
+    )
+    .await;
+    assert!(list["items"].as_array().unwrap().is_empty());
+    // The version made on the other original and both originals are untouched.
+    let (_, other) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{second}/processing"),
+        None,
+    )
+    .await;
+    assert_eq!(other["items"].as_array().unwrap().len(), 1);
+    let after = bytes_of(
+        raw(&station.app, Method::GET, &format!("/api/v1/products/{first}/download"), None).await,
+    )
+    .await;
+    assert_eq!(before, after);
+    station.stop();
+}

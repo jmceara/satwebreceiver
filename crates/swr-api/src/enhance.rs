@@ -59,7 +59,7 @@ pub(crate) fn blocking_failed<T>(_: T) -> ApiFailure {
 }
 
 /// The failure of a chain that is not valid: every problem names its step and parameter.
-fn chain_failure(error: &ChainError) -> ApiFailure {
+pub(crate) fn chain_failure(error: &ChainError) -> ApiFailure {
     let (field, message): (String, &str) = match error {
         ChainError::Shape => (
             "chain".to_owned(),
