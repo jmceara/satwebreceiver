@@ -559,6 +559,36 @@
       "end-of-stream": "A recepção desta imagem terminou quando o fluxo terminou.",
       "unknown": "O motivo não é conhecido."
     },
+    "legend": {
+      "title": "Legenda de cores",
+      "toggle": "Legenda",
+      "toggleHelp": "Mostra ou oculta a escala de cores e a legenda sobre a imagem. Elas não fazem parte da imagem.",
+      "scaleIn": "Escala de cores em {unit}",
+      "scaleInCounts": "Escala de cores em contagens da imagem",
+      "tick": "{value} {unit}",
+      "tickCelsius": "{value} {unit} ({celsius} °C)",
+      "tickCounts": "{value}",
+      "hardStep": "As cores mudam bruscamente em {value} {unit}.",
+      "celsiusUnit": "°C",
+      "counts": "contagens",
+      "enhancement": "Realce visual: as cores não representam uma escala medida.",
+      "enhancementShort": "Realce visual",
+      "captionJoin": "{first} · {second}",
+      "field": {
+        "satellite": "Satélite",
+        "product": "Produto",
+        "channel": "Canal",
+        "region": "Região",
+        "time": "Hora",
+        "recipe": "Receita",
+        "station": "Estação"
+      },
+      "download": "Baixar com legenda",
+      "downloadHelp": "Cria uma cópia desta imagem com a legenda e a escala de cores em uma faixa abaixo dela e a baixa. A imagem em si não é alterada.",
+      "preparing": "Preparando a imagem com a legenda",
+      "failed": "Não foi possível criar a imagem com a legenda. Tente novamente.",
+      "stored": "A imagem com a legenda foi guardada como uma nova versão derivada."
+    },
     "derived": {
       "title": "Versão aprimorada",
       "of": "Versão aprimorada de {original}.",
@@ -2381,8 +2411,8 @@
       "moveDown": "Mover {name} para baixo",
       "resetStep": "Restaurar os valores padrão de {name}",
       "remove": "Remover {name}",
-      "afterColour": "Um passo que gera imagem colorida deve ser o último. Remova-o para adicionar mais passos.",
-      "makesColour": "Este passo gera uma imagem colorida: nenhum passo pode vir depois dele."
+      "afterColour": "Só o passo de legenda e título pode vir depois de um passo que gera imagem colorida. Remova o passo de cor para adicionar outros passos.",
+      "makesColour": "Este passo gera uma imagem colorida: só o passo de legenda e título pode vir depois dele."
     },
     "view": {
       "label": "O que mostrar",
@@ -2630,7 +2660,7 @@
       },
       "colormap": {
         "name": "Mapa de cores",
-        "description": "Colore cada nível de cinza com a entrada de uma tabela de cores. O resultado é uma imagem colorida: nenhum passo pode vir depois.",
+        "description": "Colore cada nível de cinza com a entrada de uma tabela de cores. O resultado é uma imagem colorida: só o passo de legenda e título pode vir depois.",
         "parameters": {
           "preset": "Tabela",
           "custom": "Texto da tabela"
@@ -2638,10 +2668,36 @@
       },
       "gradient": {
         "name": "Gradiente",
-        "description": "Colore o valor físico de cada pixel (por exemplo, uma temperatura de brilho) com um gradiente. Exige uma imagem com valores físicos. O resultado é uma imagem colorida: nenhum passo pode vir depois.",
+        "description": "Colore o valor físico de cada pixel (por exemplo, uma temperatura de brilho) com um gradiente. Exige uma imagem com valores físicos. O resultado é uma imagem colorida: só o passo de legenda e título pode vir depois.",
         "parameters": {
           "preset": "Tabela",
           "custom": "Texto da tabela"
+        }
+      },
+      "annotate": {
+        "name": "Faixa de legenda e título",
+        "description": "Acrescenta uma faixa abaixo (ou à direita) da imagem com o título e, para uma imagem colorida por um gradiente ou mapa de cores, a escala de cores com seus valores (e graus Celsius para kelvin). A faixa é acrescentada, nunca desenhada sobre a imagem, então nenhum dado é coberto. Pode vir depois de um passo de cor.",
+        "parameters": {
+          "position": "Posição da faixa",
+          "legend": "Escala de cores",
+          "caption": "Título",
+          "template": "Texto do título",
+          "style": "Cores da faixa",
+          "language": "Idioma da faixa"
+        },
+        "choices": {
+          "position": {
+            "bottom": "Abaixo da imagem",
+            "right": "À direita da imagem"
+          },
+          "style": {
+            "dark": "Escuro",
+            "light": "Claro"
+          },
+          "language": {
+            "en": "Inglês",
+            "pt-BR": "Português do Brasil"
+          }
         }
       }
     },

@@ -87,7 +87,7 @@ is later deleted from the library.
 
 ## Colour results
 
-A colour map or a gradient makes a **colour image**, and nothing can follow it in the chain. The preview shows it in colour and
+A colour map or a gradient makes a **colour image**, and only the legend and caption band can follow it in the chain. The preview shows it in colour and
 marks it *Colour result*.
 **A colour result can be saved** like any other chain: *Save as a new version* stores an 8-bit colour image (RGB, or RGBA when the
 table has transparent parts), listed in the Image Gallery with a colour thumbnail and opened in the Image Viewer with zoom, like a
@@ -98,6 +98,17 @@ A colour version is **a picture to look at, not a calibrated measurement**: the 
 counts and no physical value, and **it cannot be enhanced further**. In the Image Viewer the *Enhance* action of a colour version is
 disabled with the reason; enhance the original image instead (the version keeps its chain, and *Load chain into editor* copies it
 into the original's screen). The server refuses a chain that starts from a colour version.
+
+## Legend and caption band (task 248)
+
+*Legend and caption band* is the one step that can **follow a colour step**. It adds a band **below** (or **to the right of**) the picture with
+a caption and, for a picture coloured by a gradient or a colour map, the colour scale with its values (in kelvin and degrees Celsius for a
+temperature); the band is added, never drawn over the image, so no pixel of the picture changes. The caption text is a template with the
+fields `{satellite}`, `{product}`, `{channel}`, `{region}`, `{time}`, `{recipe}` and `{station}` (blank is *satellite, product, region,
+time*; `{recipe}` and `{station}` are empty for now). The band can be dark or light, and the words burned into it (and the decimal comma) are in English or Brazilian
+Portuguese, as chosen. A grayscale picture gets the caption only. The step is not part of the automatic colour products; the Image Viewer offers
+*Download with legend* instead ([Colour legend](image-viewer.md#colour-legend-task-248)). The text is drawn with a small built-in font, so a very
+unusual character shows as `?`.
 
 ## RGB composition
 

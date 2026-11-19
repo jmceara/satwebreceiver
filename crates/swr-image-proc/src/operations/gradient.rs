@@ -13,7 +13,10 @@
 
 use crate::catalog::{self, CUSTOM, GRADIENT_PRESETS};
 use crate::format::{Gradient, MAX_TEXT_BYTES};
+use std::sync::Arc;
+
 use crate::image::Image;
+use crate::legend::Legend;
 use crate::operation::{ChannelRule, Operation, OperationError};
 use crate::param::{ParamDescriptor, ParamKind, Params};
 use crate::scale::is_kelvin;
@@ -89,7 +92,12 @@ impl Operation for GradientMap {
             let color = table[usize::from(sample)];
             out.extend(color[..width].iter().map(|&c| u16::from(c)));
         }
+        let legend = Legend::from_gradient(&gradient, Some(scale.unit()));
         Image::new_color(image.width(), image.height(), channels, out)
+            .map(|made| {
+                made.with_legend(Some(Arc::new(legend)))
+                    .with_facts(image.facts().cloned())
+            })
             .map_err(|_| OperationError::EmptyResult)
     }
 }

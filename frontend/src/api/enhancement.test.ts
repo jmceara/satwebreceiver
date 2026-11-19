@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { isColourVersion, isEnhancementList, isSavedEnhancement } from './enhancement';
+import { annotateStep, getLegend, hasBand, isColourVersion, isEnhancementList, isLegendAnswer, isOperationList, isSavedEnhancement } from './enhancement';
 
 const version = (changes: Record<string, unknown> = {}) => ({
   id: 'ab'.repeat(16),
@@ -41,5 +41,52 @@ describe('the channels of a stored version (task 251)', () => {
     expect(isColourVersion({ channels: 1 })).toBe(false);
     expect(isColourVersion({ channels: 3 })).toBe(true);
     expect(isColourVersion({ channels: 4 })).toBe(true);
+  });
+});
+
+describe('the legend (task 248)', () => {
+  const answer = {
+    colour: true,
+    facts: { satellite: 'goes-19' },
+    legend: {
+      unit: 'K',
+      kelvin: true,
+      stops: [{ position: 0, color: '#ffffff', alpha: 255 }],
+      ticks: [{ text: '238', celsius: '-35', position: 0.4, hardStep: true }],
+    },
+  };
+
+  it('accepts the answer with a legend, with none, and refuses a damaged one', () => {
+    expect(isLegendAnswer(answer)).toBe(true);
+    expect(isLegendAnswer({ ...answer, legend: null })).toBe(true);
+    expect(isLegendAnswer({ ...answer, facts: { satellite: 3 } })).toBe(false);
+    expect(isLegendAnswer({ ...answer, legend: { ...answer.legend, ticks: [{ text: 1 }] } })).toBe(false);
+    expect(isLegendAnswer({ facts: {}, legend: null })).toBe(false);
+  });
+
+  it('asks the chain and the number of ticks of the original', async () => {
+    const calls: { path: string; body: unknown }[] = [];
+    const client = {
+      request: (path: string, guard: (value: unknown) => boolean, options?: { body?: unknown }) => {
+        calls.push({ path, body: options?.body });
+        return Promise.resolve(answer).then((value) => (guard(value) ? value : Promise.reject(new Error('guard'))));
+      },
+    };
+    const found = await getLegend(client as never, 'ab', [{ id: 'gradient', parameters: {} }], 5);
+    expect(found.legend?.unit).toBe('K');
+    expect(calls).toEqual([{ path: '/api/v1/products/ab/enhancements/legend', body: { chain: [{ id: 'gradient', parameters: {} }], maxTicks: 5 } }]);
+  });
+
+  it('knows the band step and builds it in the language of the interface', () => {
+    expect(hasBand([{ id: 'gradient' }, { id: 'annotate' }])).toBe(true);
+    expect(hasBand([{ id: 'gradient' }])).toBe(false);
+    expect(annotateStep('pt-BR').parameters).toEqual({ position: 'bottom', legend: true, caption: true, language: 'pt-BR' });
+    expect(annotateStep('fr').parameters['language']).toBe('en');
+  });
+
+  it('lets an operation take a gray or a colour image', () => {
+    const operation = { id: 'annotate', version: 1, bitDepth: 'preserved', channels: 'any', parameters: [] };
+    expect(isOperationList({ operations: [operation], maxSteps: 16, minPreviewSide: 64, maxPreviewSide: 2048 })).toBe(true);
+    expect(isOperationList({ operations: [{ ...operation, channels: 'rgb' }], maxSteps: 16, minPreviewSide: 64, maxPreviewSide: 2048 })).toBe(false);
   });
 });

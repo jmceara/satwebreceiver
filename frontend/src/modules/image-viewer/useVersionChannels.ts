@@ -2,7 +2,7 @@
 
 import { useCallback } from 'react';
 
-import type { EnhancementList } from '../../api/enhancement';
+import type { ChainStep, EnhancementList } from '../../api/enhancement';
 import type { ProductDetail } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 
@@ -14,6 +14,13 @@ export interface VersionChannels {
   readonly channels: 1 | 3 | 4;
   /** The answer is still on its way: a derived version whose channels are not known yet. */
   readonly pending: boolean;
+  /** The chain that made the version, when the server has it (task 248: the legend of its colours is that of its chain). */
+  readonly chain: readonly ChainStep[] | null;
+}
+
+interface Found {
+  readonly channels: 1 | 3 | 4;
+  readonly chain: readonly ChainStep[] | null;
 }
 
 /**
@@ -27,12 +34,17 @@ export function useVersionChannels(getEnhancements: VersionListApi | undefined, 
   const id = product?.id;
   const wants = getEnhancements !== undefined && original !== undefined && id !== undefined;
   const load = useCallback(
-    (signal: AbortSignal): Promise<1 | 3 | 4> =>
-      wants ? getEnhancements(original, { signal }).then((list) => list.items.find((version) => version.id === id)?.channels ?? 1) : Promise.resolve(1),
+    (signal: AbortSignal): Promise<Found> =>
+      wants
+        ? getEnhancements(original, { signal }).then((list) => {
+            const version = list.items.find((item) => item.id === id);
+            return { channels: version?.channels ?? 1, chain: version?.chain ?? null };
+          })
+        : Promise.resolve({ channels: 1, chain: null }),
     [wants, getEnhancements, original, id],
   );
   const request = useRequest(load);
-  if (!wants) return { channels: 1, pending: false };
-  if (request.status === 'success') return { channels: request.data, pending: false };
-  return { channels: 1, pending: request.status === 'loading' };
+  if (!wants) return { channels: 1, pending: false, chain: null };
+  if (request.status === 'success') return { channels: request.data.channels, pending: false, chain: request.data.chain };
+  return { channels: 1, pending: request.status === 'loading', chain: null };
 }

@@ -695,6 +695,22 @@ The reference uses stroke SVG icons drawn on a 24×24 grid. For the React fronte
 [../development/dependencies.md](../development/dependencies.md)), imported per icon so only the
 used icons are bundled, no CDN.
 
+## Colour legend (task 248)
+
+- **`ColourLegend`** (`components/ColourLegend.tsx`, `styles/components/legend.css`, classes `colour-legend*`): the caption (satellite, product, region, time) and the colour bar with its ticks, from a `LegendAnswer`
+  (`api/enhancement.ts`: `getLegend` for `POST /api/v1/products/{id}/enhancements/legend`, the guard `isLegendAnswer`, `hasBand`, `annotateStep`). The bar is a CSS `linear-gradient` of the stops the server sends
+  (`barBackground`: two stops at one place are a hard step, a transparent stop becomes `rgb(... / alpha)`); it is `aria-hidden` and **every value is text**: a `figure` named *Colour legend*, an ordered list named
+  *Colour scale in K* whose items carry the value, the unit and the Celsius value for a screen reader, a sentence for the hard step and a description list of the caption fields (localised, `viewer.legend.*`). With
+  `legend === null` (a colour picture with no scale) only the caption and the *Visual enhancement* note show. `placement="overlay"` positions it over the stage (`pointer-events: none`, `min(30rem, 100% - 2 space)` wide,
+  smaller type under 480 px); the colours of the bar are the data, the frame and text use the tokens of both themes.
+- **In the viewer**: `useVersionChannels` also returns the chain of the version; `useVersionLegend` asks the legend of that chain on the version's original (5 ticks, so they fit a 360 px picture) only for a colour version
+  without the band; the legend is passed as the `stageOverlay` of `ImageViewer`, with a *Legend* toggle (`aria-pressed`) in its toolbar. `useDownloadWithLegend` stores the chain plus `annotateStep(language)` with
+  `saveEnhancement` and starts the download of that version (`versionDownloadUrl`; `startDownload`, replaceable in tests), with *Preparing* while it works and an error line if it fails. A service that cannot answer
+  gives no legend and no download, never an invented scale.
+- **In the chain editor**: `OperationChannels` has `any` (the annotate step); a step that makes a colour image closes the chain except for an `any` operation. Tests: `components/colourLegend.test.tsx`
+  (text values, hard step, counts, caption only, both languages, axe in both themes, the 360 px and token rules of the stylesheet), `modules/image-viewer/legendViewer.test.tsx` (overlay, toggle, download with legend,
+  failure, grayscale, band already burned in, server cannot answer), `api/enhancement.test.ts`, `modules/image-enhancement/colourTables.test.tsx` (the band follows a colour step).
+
 ## Physical values (task 244)
 
 - **`ImageViewer` `onPointer`**: optional callback with the pixel of the **original** under the pointer (`{x, y}`, from 0) as it moves or is pressed, and `null` when

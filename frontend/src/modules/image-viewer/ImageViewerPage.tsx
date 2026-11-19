@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ArrowLeft, Columns2, Film, ImageOff, Sparkles } from 'lucide-react';
+import { ArrowLeft, Columns2, Download, Film, ImageOff, Palette, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api, socket } from '../../api';
-import { getEnhancements } from '../../api/enhancement';
+import { getEnhancements, getLegend, saveEnhancement } from '../../api/enhancement';
 import { isProductsChanged } from '../../api/guards';
 import type { SocketClient } from '../../api/socket';
 import { getOverlay, type OverlayApi } from '../../api/overlay';
@@ -17,6 +17,7 @@ import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { ColourLegend } from '../../components/ColourLegend';
 import { CardBody } from '../../components/CardBody';
 import { completenessText, reasonKeys } from '../../components/completeness';
 import { EmptyState } from '../../components/EmptyState';
@@ -48,7 +49,9 @@ import { MetadataPanel, type MetadataApi } from './MetadataPanel';
 import { PixelReadout, type PixelApi } from './PixelReadout';
 import { createPointerStore } from './pointerStore';
 import { useMapOverlay } from './useMapOverlay';
+import { useDownloadWithLegend, type SaveApi } from './useDownloadWithLegend';
 import { useVersionChannels, type VersionListApi } from './useVersionChannels';
+import { useVersionLegend, type LegendApi } from './useVersionLegend';
 import { ProductInfoPanel } from './ProductInfoPanel';
 
 /** Where the gallery is. */
@@ -60,11 +63,17 @@ export interface ViewerServices {
     Partial<Pick<ApiClient, 'getCatalog' | 'getProductMetadata' | 'getProductHistory' | 'getProductCoverage' | 'getProductExports' | 'getProducts' | 'getProductPixel'>> & {
       /** The derived versions of a product: tells whether a version is a colour image (task 251). */
       readonly getEnhancements?: VersionListApi | undefined;
+      /** The legend and the caption facts of a colour version (task 248); without it the viewer shows no legend. */
+      readonly getLegend?: LegendApi | undefined;
+      /** Stores a chain as a derived version: the "Download with legend" action (task 248). */
+      readonly saveEnhancement?: SaveApi | undefined;
       /** The map lines of an image in its own pixels (task 246); without it the viewer offers no map layers. */
       readonly getOverlay?: OverlayApi | undefined;
     };
   /** The channel of the index changes: an image in reception is refreshed when its notice arrives (task 094). */
   readonly socket?: Pick<SocketClient, 'subscribe'> | undefined;
+  /** Starts a download from an address (tests replace it: a browser follows a link). */
+  readonly startDownload?: ((url: string) => void) | undefined;
   /** Replaces `fetch` for the image (tests). */
   readonly fetcher?: typeof fetch | undefined;
   /** Replaces the wait before a rendition that is not ready is asked for again (tests). */
@@ -74,6 +83,8 @@ export interface ViewerServices {
 const APPLICATION_SERVICES: ViewerServices = { api: {
     ...api,
     getEnhancements: (id, options) => getEnhancements(api, id, options),
+    getLegend: (id, chain, maxTicks, options) => getLegend(api, id, chain, maxTicks, options),
+    saveEnhancement: (id, chain) => saveEnhancement(api, id, chain),
     getOverlay: (id, layers, step, options) => getOverlay(api, id, layers, step, options),
   },
   socket,
@@ -166,7 +177,7 @@ interface ProductProps {
 }
 
 function Product({ id, back, services, view, neighbors, go, focus, onFocused, channelOf }: ProductProps) {
-  const { t, formatDateTime, formatNumber } = useI18n();
+  const { t, formatDateTime, formatNumber, language } = useI18n();
   const [context, setContext] = useSearchParams();
   const navigate = useNavigate();
   const [picking, setPicking] = useState(false);
@@ -225,6 +236,10 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
   // A colour version (task 251) has no calibration: its pixel is read as a colour, and nothing can be enhanced from it.
   const version = useVersionChannels(services.api.getEnhancements, loadedProduct ?? undefined);
   const colour = version.channels > 1;
+  // The legend of the colours (task 248): an overlay the viewer can hide, never part of the image; and its download.
+  const legend = useVersionLegend(services.api.getLegend, derivedFrom, version.chain, colour);
+  const [legendOn, setLegendOn] = useState(true);
+  const withLegend = useDownloadWithLegend(services.api.saveEnhancement, derivedFrom, version.chain, language, services.startDownload);
   const readable = (calibration !== null || navigation !== null || colour) && pixelApi !== null;
   const [pointer] = useState(createPointerStore);
   // The map layers (task 246): the selection is in the address; the lines are asked of the server only once a layer is on.
@@ -340,9 +355,12 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
                 }
                 alt={describe(product, t, when)}
                 stageOverlay={
-                  mapDrawn.length > 0 && view.image !== null ? (
-                    <MapLinesCanvas layers={mapDrawn} view={view.view} area={view.area} image={view.image} />
-                  ) : undefined
+                  <>
+                    {mapDrawn.length > 0 && view.image !== null && (
+                      <MapLinesCanvas layers={mapDrawn} view={view.view} area={view.area} image={view.image} />
+                    )}
+                    {legend !== null && legendOn && <ColourLegend legend={legend.legend} facts={legend.facts} placement="overlay" />}
+                  </>
                 }
                 onPointer={readable && !awaitingCoverage ? pointer.set : undefined}
                 fetcher={services.fetcher}
@@ -377,6 +395,32 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
                       >
                         <Icon icon={Columns2} />
                         {t('comparison.compareWith')}
+                      </Button>
+                    )}
+                    {legend !== null && (
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        aria-pressed={legendOn}
+                        title={t('viewer.legend.toggleHelp')}
+                        onClick={() => {
+                          setLegendOn((on) => !on);
+                        }}
+                      >
+                        <Icon icon={Palette} />
+                        {t('viewer.legend.toggle')}
+                      </Button>
+                    )}
+                    {legend !== null && withLegend.run !== null && (
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        disabled={withLegend.state === 'busy'}
+                        title={t('viewer.legend.downloadHelp')}
+                        onClick={withLegend.run}
+                      >
+                        <Icon icon={Download} />
+                        {withLegend.state === 'busy' ? t('viewer.legend.preparing') : t('viewer.legend.download')}
                       </Button>
                     )}
                     {colour ? (
@@ -419,6 +463,9 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
             )}
           </CardBody>
         </Card>
+        {withLegend.state === 'failed' && (
+          <Alert tone="error">{t('viewer.legend.failed')}</Alert>
+        )}
         {wantsMap && (
           <AdvancedOnly panel="mapLayers">
             <MapLayersCard selection={selection} onChange={changeSelection} state={map.state} derived={mapDerived} onRetry={map.retry} />

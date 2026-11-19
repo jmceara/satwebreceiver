@@ -73,8 +73,17 @@ const NOTE: OperationInfo = {
   parameters: [{ name: 'label', type: 'text', maxLength: 10, unit: '' }],
 };
 
+// The legend and caption band (task 248): it takes a gray or a colour image, so it can follow a colour step.
+const ANNOTATE: OperationInfo = {
+  id: 'annotate',
+  version: 1,
+  bitDepth: 'preserved',
+  channels: 'any',
+  parameters: [{ name: 'legend', type: 'boolean', default: true, unit: '' }],
+};
+
 const OPERATIONS: OperationList = {
-  operations: [INVERT, LUT, COLORMAP, GRADIENT, NOTE],
+  operations: [INVERT, LUT, COLORMAP, GRADIENT, NOTE, ANNOTATE],
   maxSteps: 16,
   minPreviewSide: 64,
   maxPreviewSide: 2048,
@@ -552,12 +561,18 @@ describe('a colour result', () => {
     await addStep(user, 'Gradient');
     const add = screen.getByRole('button', { name: 'Add step' });
     expect(add).toBeDisabled();
-    const hint = screen.getByText('A step that makes a colour image must be the last. Remove it to add more steps.');
+    const hint = screen.getByText('Only the legend and caption step can follow a step that makes a colour image. Remove the colour step to add other steps.');
     expect(add).toHaveAccessibleDescription(hint.textContent);
-    expect(screen.getByText('This step makes a colour image: no step can follow it.')).toBeInTheDocument();
+    expect(screen.getByText('This step makes a colour image: only the legend and caption step can follow it.')).toBeInTheDocument();
+    // The legend and caption band takes a colour image: it can follow the colour step (task 248).
+    await user.selectOptions(screen.getByLabelText('Operation'), 'Legend and caption band');
+    expect(screen.getByRole('button', { name: 'Add step' })).toBeEnabled();
+    expect(screen.queryByText(/Only the legend and caption step can follow/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Add step' }));
+    expect(screen.getByRole('button', { name: 'Remove Legend and caption band' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove Legend and caption band' }));
     await user.click(screen.getByRole('button', { name: 'Remove Gradient' }));
     expect(screen.getByRole('button', { name: 'Add step' })).toBeEnabled();
-    expect(screen.queryByText(/must be the last/)).toBeNull();
   });
 });
 

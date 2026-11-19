@@ -252,7 +252,7 @@ async fn the_operations_are_listed_with_the_descriptors_the_forms_are_built_from
         [
             "invert", "crop", "rotate", "flip", "levels", "brightness", "contrast", "gamma", "sharpen",
             "median", "gaussian", "bilateral",
-            "equalize", "percentile_stretch", "clahe", "overlay", "stretch", "lut", "colormap", "gradient"
+            "equalize", "percentile_stretch", "clahe", "overlay", "stretch", "lut", "colormap", "gradient", "annotate"
         ]
     );
     assert_eq!(
@@ -819,5 +819,94 @@ async fn a_stored_version_is_listed_in_the_gallery_and_downloaded_as_a_derived_f
     // The enhancement metadata is its source headers.
     let (_, metadata) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{version}/metadata"), None).await;
     assert!(metadata.to_string().contains("enhance.parent"));
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_legend_of_a_colour_map_chain_is_served_and_a_grayscale_chain_has_none() {
+    let station = station();
+    station.offer(real_image("legend.png", 120, 100));
+    wait("indexed", || station.index.status().indexed == 1);
+    let id = only_id(&station).await;
+    let path = format!("/api/v1/products/{id}/enhancements/legend");
+    let (status, body) = json_of(
+        &station.app,
+        Method::POST,
+        &path,
+        Some(&json!({"chain": [{"id": "colormap", "parameters": {"preset": "viridis"}}, {"id": "annotate"}], "maxTicks": 5})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["colour"], true);
+    // No image data function: the colours stand for counts, 0 to 255.
+    assert_eq!(body["legend"]["unit"], "");
+    assert_eq!(body["legend"]["kelvin"], false);
+    assert!(body["legend"]["stops"].as_array().unwrap().len() >= 2);
+    assert_eq!(body["legend"]["stops"][0]["color"], "#440154");
+    let ticks = body["legend"]["ticks"].as_array().unwrap();
+    assert!(!ticks.is_empty() && ticks.len() <= 5);
+    assert_eq!(body["facts"]["satellite"], "goes-19");
+    assert_eq!(body["facts"]["channel"], "C13");
+    assert!(body["facts"]["time"].as_str().unwrap().ends_with(" UTC"));
+    // A grayscale chain has no legend.
+    let (status, body) = json_of(
+        &station.app,
+        Method::POST,
+        &path,
+        Some(&json!({"chain": [{"id": "invert"}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["colour"], false);
+    assert!(body["legend"].is_null());
+    // What is wrong is named.
+    let (status, body) = json_of(
+        &station.app,
+        Method::POST,
+        &path,
+        Some(&json!({"chain": [], "maxTicks": 40})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["fields"][0]["field"], "maxTicks");
+    let (status, _) = json_of(
+        &station.app,
+        Method::POST,
+        &path,
+        Some(&json!({"chain": [{"id": "nope"}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    station.stop();
+}
+
+#[tokio::test]
+async fn a_chain_with_annotate_is_stored_with_the_band_below_the_image() {
+    let station = station();
+    station.offer(real_image("band.png", 200, 100));
+    wait("indexed", || station.index.status().indexed == 1);
+    let id = only_id(&station).await;
+    let path = format!("/api/v1/products/{id}/enhancements");
+    let (status, body) = json_of(
+        &station.app,
+        Method::POST,
+        &path,
+        Some(&json!({"chain": [{"id": "colormap"}, {"id": "annotate", "parameters": {"language": "pt-BR"}}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["version"]["widthPx"], 200);
+    assert!(body["version"]["heightPx"].as_u64().unwrap() > 100);
+    // Annotate takes the legend only from a colour step: on a bare image it is the caption alone.
+    let (status, body) = json_of(
+        &station.app,
+        Method::POST,
+        &path,
+        Some(&json!({"chain": [{"id": "annotate", "parameters": {"position": "right"}}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert!(body["version"]["widthPx"].as_u64().unwrap() > 200);
+    assert_eq!(body["version"]["heightPx"], 100);
     station.stop();
 }

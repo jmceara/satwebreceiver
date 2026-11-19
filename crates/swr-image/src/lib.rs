@@ -96,7 +96,9 @@ pub use navigation::{GeoPoint, Navigation, NavigationLookup, NavigationSource, S
 pub use pixel::{Pixel, PixelLookup};
 pub use history::HistoryRefused;
 pub use content::{Content, ContentPlan, DISPLAY_SIDES, Variant};
-pub use enhance::{EnhanceError, EnhanceStatus, EnhancedPreview, Enhancement, SavedEnhancement};
+pub use enhance::{
+    EnhanceError, EnhanceStatus, EnhancedPreview, Enhancement, LegendView, SavedEnhancement,
+};
 pub use coverage::{Coverage, Region, RegionKind, RowMask};
 pub use manager::{Directories, ImageIndex, IndexEvent, IndexStatus, ReindexRefused};
 pub use rendition::{

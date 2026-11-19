@@ -110,6 +110,18 @@ pub struct EnhancedPreview {
     pub reduced: bool,
 }
 
+/// What the legend and the caption of a picture are made of (task 248).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LegendView {
+    /// The legend of the colours, when a gradient or a colour map made them.
+    pub legend: Option<swr_image_proc::Legend>,
+    /// The values a caption can use.
+    pub facts: Option<swr_image_proc::Facts>,
+}
+
+/// The side of the reduction of the original the legend is read from.
+const LEGEND_SIDE: u32 = 256;
+
 /// A derived version that was stored.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SavedEnhancement {
@@ -428,7 +440,27 @@ fn load_original(shared: &Shared, product: &IndexedProduct) -> Result<Image, Enh
     Ok(image
         .with_scale(scale)
         .with_fill(fill)
-        .with_georeference(georeference))
+        .with_georeference(georeference)
+        .with_facts(Some(Arc::new(caption_facts(product)))))
+}
+
+/// The values a caption can use (task 248), from the index row of `product`: the satellite, the
+/// product type, the channel, the region and the time in UTC to the minute. The recipe and the
+/// station name are not known to the index and are left out (a caption field with no value is empty).
+fn caption_facts(product: &IndexedProduct) -> swr_image_proc::Facts {
+    let entry = &product.entry;
+    let stamp = swr_storage::layout::utc_timestamp(entry.product_time);
+    let time = stamp
+        .get(..16)
+        .map(|minute| format!("{} UTC", minute.replace('T', " ")))
+        .unwrap_or_default();
+    swr_image_proc::Facts::new([
+        ("satellite".to_owned(), entry.satellite.clone().unwrap_or_default()),
+        ("product".to_owned(), entry.product_type.clone()),
+        ("channel".to_owned(), entry.channel.clone().unwrap_or_default()),
+        ("region".to_owned(), entry.region.clone().unwrap_or_default()),
+        ("time".to_owned(), time),
+    ])
 }
 
 /// The native navigation of `product` (task 245) as the georeference of its image (task 246), when its
@@ -567,6 +599,52 @@ impl crate::ImageIndex {
             Err(_) => enhancer.failed.fetch_add(1, Ordering::Relaxed),
         };
         result
+    }
+
+    /// The legend and the caption facts of the result of `chain` on `product` (task 248): what the
+    /// colours of the picture mean and the values a caption can use. The chain (without its
+    /// `annotate` steps, which only add the band) runs on a small reduction of the original, so the
+    /// legend is the one of the gradient or colour map the chain ends in, never a copy of it. The
+    /// legend is `None` for a chain that makes no gradient or colour map picture.
+    /// Blocks until the worker has answered.
+    ///
+    /// # Errors
+    ///
+    /// [`EnhanceError`].
+    pub fn enhance_legend(
+        &self,
+        product: &IndexedProduct,
+        chain: &Value,
+    ) -> Result<LegendView, EnhanceError> {
+        let steps: Vec<Value> = chain
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter(|step| step.get("id").and_then(Value::as_str) != Some("annotate"))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        let chain = Chain::from_json(&Value::Array(steps), &Registry::standard())
+            .map_err(EnhanceError::Chain)?;
+        let product = product.clone();
+        self.shared
+            .enhancer
+            .submit(PREVIEW_WAIT, move |shared, working| {
+                let source = working.source_for(shared, &product, LEGEND_SIDE)?;
+                let image = if chain.is_empty() {
+                    source.image.clone()
+                } else {
+                    chain
+                        .apply(source.image.clone())
+                        .map_err(EnhanceError::Chain)?
+                };
+                Ok(LegendView {
+                    legend: image.legend().map(|l| (**l).clone()),
+                    facts: image.facts().map(|f| (**f).clone()),
+                })
+            })
     }
 
     /// The histogram of the result of `chain` on `product`, made on the original reduced to at most

@@ -140,9 +140,10 @@ impl Chain {
             .map_err(|error| ChainError::Parameter { step, error })?;
             // An operation takes a grayscale image: after a step that makes a colour image there is
             // nothing left that can follow it.
-            if steps
-                .iter()
-                .any(|s| s.operation.channels() == ChannelRule::GrayToColor)
+            if operation.channels() != ChannelRule::Any
+                && steps
+                    .iter()
+                    .any(|s| s.operation.channels() == ChannelRule::GrayToColor)
             {
                 return Err(ChainError::Operation {
                     step,
@@ -239,7 +240,7 @@ impl Chain {
             if cancelled() {
                 return Err(ChainError::Cancelled);
             }
-            if image.is_color() {
+            if image.is_color() && item.operation.channels() != ChannelRule::Any {
                 return Err(ChainError::Operation {
                     step,
                     error: OperationError::ColourInput,

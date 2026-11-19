@@ -26,7 +26,7 @@ None. It holds no state.
 and gamma (task 098), and since task 103 the lookup table, colour map and gradient operations with their catalog
 ([Tables](#tables-task-103)). Tasks 097 and 099 to 105 add operations to the registry; task 106 records the processing
 history. Every operation takes a grayscale image (`ChannelRule::Gray` or `GrayToColor`); the colour map and the gradient
-are the only ones that make a colour image, so one of them ends a chain. Since task 104 the crate also holds the pure engine
+are the only ones that make a colour image, so one of them ends a chain (except for the `annotate` band of task 248, which takes either kind). Since task 104 the crate also holds the pure engine
 of the **RGB composition** (`compose`: recipe, source matching, alignment, merge, examples;
 [RGB composition](#rgb-composition-task-104)); the Image Manager, the API and the screen that use it are the rest of task 104.
 
@@ -57,7 +57,7 @@ pub trait Operation: Send + Sync {
     fn version(&self) -> u32;               // a change of behaviour is a new version
     fn parameters(&self) -> Vec<ParamDescriptor>;
     fn bit_depth(&self) -> BitDepthRule;    // Preserved
-    fn channels(&self) -> ChannelRule;      // Gray, or GrayToColor for the colour map and the gradient
+    fn channels(&self) -> ChannelRule;      // Gray, GrayToColor for the colour map and the gradient, Any for annotate
     fn check(&self, params: &Params) -> Result<(), OperationError>;   // parameters that only make sense together
     fn apply(&self, image: Image, params: &Params) -> Result<Image, OperationError>;
 }
@@ -433,10 +433,52 @@ Tests: `map/tests.rs` (24: the packaged data decoded and checked, a damaged file
 `Arc` per navigation, simplification, clipping to the view, exact pixels of a one-pixel line, a line between rows, opacity, a wide line, a diagonal, the scale of a reduction, the fill, and the operation: layers, colours, grid step, determinism, refusals, a crop dropping the georeference, a reduced preview
 in proportion, the composition rule).
 
+## Legend and caption band (task 248)
+
+A colour picture is read through its legend, so the crate makes one. `legend.rs` holds the **`Legend`** (a `Gradient` with the range it
+covers and its unit), the **`Facts`** (the values a caption can use: `satellite`, `product`, `channel`, `region`, `time`, `recipe`,
+`station`; a field the image does not have is empty) and the **nice ticks**. Both ride on the `Image`: `Image::legend()` is set by the
+`gradient` operation (from its stops, in the unit of the gradient) and by the `colormap` operation (from its colour list spread over the
+counts, in the unit and values of the scale of the image when it has one, else in counts), on a colour image only; `Image::facts()` is
+attached by the Image Manager to the original it decodes and is kept by every step that keeps the counts. A legend therefore comes from
+**the definition that made the colours**, never from a second copy.
+
+**Ticks** (`Legend::ticks(max)`): at most `max` (2 to 12) values at 1, 2, 2.5 or 5 times a power of ten in thousandths of the unit,
+integer arithmetic only, with the number of decimals the step needs; a temperature in kelvin also carries its value in degrees Celsius
+(rounded as the step allows, never `-0`). A **hard step** (two stops a thousandth of the unit apart or less with different colours,
+as the 238 K step of the Goestools gradient: 237.999 K cyan, 238 K grey) is a tick of its own, drawn longer, and a nice value that would
+sit on top of it is left out; `Legend::hard_steps()` lists them. The bar is drawn from `Legend::color_over`, so the step is a step.
+
+**`annotate`** (`operations/annotate.rs`, version 1) appends a **band below** (`position` `bottom`) or **to the right of** (`right`) the
+image and never draws over it: the pixels of the image are the first rows (or the first part of every row) of the result, byte for byte.
+Its channel rule is `ChannelRule::Any` (JSON `any`): it takes a grayscale or a colour image and gives the same kind, so it is the one
+step that can follow a colour step (`Chain::from_json` and `Chain::apply` allow it; any other step after a colour step is still
+`ColourInput`), and it keeps the bit depth of a grayscale image (the band uses the dark or light level of the depth). Parameters: `legend`
+(boolean, default on), `caption` (boolean, default on), `template` (text of at most 240 octets, lines with `{field}`; empty is
+`{satellite} {product} {region} {time}`; an unknown field or an open brace is refused when the chain is checked), `style` (`dark` or
+`light`) and `language` (`en` or `pt-BR`: the burned-in words, the decimal comma and the visual-enhancement note). A **grayscale** image has
+no legend (its band is the caption); a **colour image with no legend** (a composition, a two-dimensional false-colour table) gets the
+caption and the line *Visual enhancement*, never a scale; when neither a legend nor a caption line remains the step is refused. The size of
+the text follows the size of the image (the width of a bottom band, the height of a right band, from 1 to 8 pixels per font unit), so the
+preview of a reduced image shows a band of proportional, not identical, size. An image narrower (bottom) or shorter (right) than 96 pixels
+is refused. The result has no scale, fill, georeference or legend (the band changed the size, and the legend is in the picture).
+A composition recipe refuses the step like the map overlay (it is a presentation step, `Kind::Positional`).
+
+**The font** (`font.rs`): a 5 x 7 pixel bitmap font drawn for the project (original work, GPL-3.0-or-later, no third-party glyphs):
+printable ASCII, the degree sign and the accented letters of Portuguese, Spanish, French and German as the base letter with a mark
+(acute, grave, circumflex, tilde, diaeresis, cedilla); any other character is `?`. It needs no rasterizer and **no dependency**
+([dependencies.md](../development/dependencies.md), [licensing.md](../compliance/licensing.md#inventory)); the same octets come out on
+every platform. Only one font is shipped.
+
+Tests: the ticks and the 238 K hard step of the Goestools channel 13 gradient, the colour map legends over counts and over a scale,
+number formatting, caption templates (`legend.rs`); the glyph table (`font.rs`); the band below and to the right with the image area byte
+for byte, band dimensions that follow the image, the visible step in the bar, a gray 10-bit image, the visual-enhancement note, template
+checks, the follow-a-colour-step rule of a chain (`annotate.rs`).
+
 ## Registry
 
 `Registry::standard()` lists the operations of the build in the order the interface shows them: `invert`, `crop`, `rotate`,
-`flip`, `levels`, `brightness`, `contrast`, `gamma`, `sharpen`, `median`, `gaussian`, `bilateral`, `equalize`, `percentile_stretch`, `clahe`, `overlay`, `stretch`, `lut`, `colormap`, `gradient`. `get(id)` and `infos()`. A later task adds an operation by adding it to the list in `registry.rs` and
+`flip`, `levels`, `brightness`, `contrast`, `gamma`, `sharpen`, `median`, `gaussian`, `bilateral`, `equalize`, `percentile_stretch`, `clahe`, `overlay`, `stretch`, `lut`, `colormap`, `gradient`, `annotate`. `get(id)` and `infos()`. A later task adds an operation by adding it to the list in `registry.rs` and
 writing its unit in `operations/`; the API, the forms of the interface and the stored chains need no change.
 
 ## Errors

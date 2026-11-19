@@ -559,6 +559,36 @@
       "end-of-stream": "Reception of this image ended when the stream ended.",
       "unknown": "The reason is not known."
     },
+    "legend": {
+      "title": "Colour legend",
+      "toggle": "Legend",
+      "toggleHelp": "Show or hide the colour scale and the caption over the picture. They are not part of the image.",
+      "scaleIn": "Colour scale in {unit}",
+      "scaleInCounts": "Colour scale in counts of the image",
+      "tick": "{value} {unit}",
+      "tickCelsius": "{value} {unit} ({celsius} °C)",
+      "tickCounts": "{value}",
+      "hardStep": "The colours change abruptly at {value} {unit}.",
+      "celsiusUnit": "°C",
+      "counts": "counts",
+      "enhancement": "Visual enhancement: the colours do not stand for a measured scale.",
+      "enhancementShort": "Visual enhancement",
+      "captionJoin": "{first} · {second}",
+      "field": {
+        "satellite": "Satellite",
+        "product": "Product",
+        "channel": "Channel",
+        "region": "Region",
+        "time": "Time",
+        "recipe": "Recipe",
+        "station": "Station"
+      },
+      "download": "Download with legend",
+      "downloadHelp": "Makes a copy of this picture with the legend and the caption in a band below it, and downloads it. The image itself is not changed.",
+      "preparing": "Preparing the picture with the legend",
+      "failed": "The picture with the legend could not be made. Try again.",
+      "stored": "The picture with the legend was stored as a new derived version."
+    },
     "derived": {
       "title": "Enhanced version",
       "of": "Enhanced version of {original}.",
@@ -2381,8 +2411,8 @@
       "moveDown": "Move {name} down",
       "resetStep": "Reset {name} to its default values",
       "remove": "Remove {name}",
-      "afterColour": "A step that makes a colour image must be the last. Remove it to add more steps.",
-      "makesColour": "This step makes a colour image: no step can follow it."
+      "afterColour": "Only the legend and caption step can follow a step that makes a colour image. Remove the colour step to add other steps.",
+      "makesColour": "This step makes a colour image: only the legend and caption step can follow it."
     },
     "view": {
       "label": "What to show",
@@ -2630,7 +2660,7 @@
       },
       "colormap": {
         "name": "Colour map",
-        "description": "Colours each gray level with the entry of a colour table. The result is a colour image: no step can follow it.",
+        "description": "Colours each gray level with the entry of a colour table. The result is a colour image: only the legend and caption step can follow it.",
         "parameters": {
           "preset": "Table",
           "custom": "Table text"
@@ -2638,10 +2668,36 @@
       },
       "gradient": {
         "name": "Gradient",
-        "description": "Colours the physical value of each pixel (for example a brightness temperature) with a gradient. It needs an image with physical values. The result is a colour image: no step can follow it.",
+        "description": "Colours the physical value of each pixel (for example a brightness temperature) with a gradient. It needs an image with physical values. The result is a colour image: only the legend and caption step can follow it.",
         "parameters": {
           "preset": "Table",
           "custom": "Table text"
+        }
+      },
+      "annotate": {
+        "name": "Legend and caption band",
+        "description": "Adds a band below (or to the right of) the picture with the caption and, for a picture coloured by a gradient or a colour map, the colour scale with its values (and degrees Celsius for kelvin). The band is added, never drawn over the picture, so no data is covered. It can follow a colour step.",
+        "parameters": {
+          "position": "Band position",
+          "legend": "Colour scale",
+          "caption": "Caption",
+          "template": "Caption text",
+          "style": "Band colours",
+          "language": "Language of the band"
+        },
+        "choices": {
+          "position": {
+            "bottom": "Below the picture",
+            "right": "Right of the picture"
+          },
+          "style": {
+            "dark": "Dark",
+            "light": "Light"
+          },
+          "language": {
+            "en": "English",
+            "pt-BR": "Brazilian Portuguese"
+          }
         }
       }
     },

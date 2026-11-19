@@ -26,6 +26,9 @@ pub enum ChannelRule {
     /// One channel in, a colour image (RGB or RGBA, 8 bits) out. No operation takes a colour image,
     /// so one of these is the last step of a chain.
     GrayToColor,
+    /// A grayscale or a colour image in, the same kind out (the annotation band of task 248, which
+    /// can follow a step that made a colour image).
+    Any,
 }
 
 /// Why an operation could not produce an image.
@@ -88,6 +91,7 @@ impl Info {
             "channels": match self.channels {
                 ChannelRule::Gray => "gray",
                 ChannelRule::GrayToColor => "grayToColor",
+                ChannelRule::Any => "any",
             },
             "parameters": self.parameters.iter().map(descriptor_json).collect::<Vec<_>>(),
         })

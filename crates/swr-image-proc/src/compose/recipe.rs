@@ -508,7 +508,8 @@ pub(crate) enum Kind {
     /// (the colour path of CLAHE works on the luma, see `Clahe::apply_luminance`).
     Adaptive,
     /// Is defined on the Earth and needs the georeference of the image it gets (the map overlay): a
-    /// source of a composition is not georeferenced, so it is refused everywhere in a recipe.
+    /// source of a composition is not georeferenced, so it is refused everywhere in a recipe. The
+    /// annotation band (it changes the size of the image) is refused there for the same reason.
     Positional,
     /// Moves the pixels, all of them the same way.
     Geometric,
@@ -532,7 +533,7 @@ pub(crate) fn kind_of(id: &str, registry: &Registry) -> Kind {
         "sharpen" | "median" | "gaussian" | "bilateral" => Kind::Neighbourhood,
         "equalize" | "percentile_stretch" => Kind::Statistical,
         "clahe" => Kind::Adaptive,
-        "overlay" => Kind::Positional,
+        "overlay" | "annotate" => Kind::Positional,
         "crop" | "rotate" | "flip" => Kind::Geometric,
         _ => Kind::Unclassified,
     }

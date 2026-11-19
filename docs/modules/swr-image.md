@@ -595,6 +595,20 @@ Tests (`tests/overlay.rs`): the borders layer within 1.5 pixels of the four coas
 the layers of an original, a derived version and an image without navigation, and a text; the overlay previewed and stored as a version (white lines never darken, the same chain again is the same version, the original byte for byte), refused without navigation and after a crop.
 The ignored test `measure_the_overlay_on_the_real_full_disk` measures the real full disk (set `SWR_OVERLAY_DIR`).
 
+## Legend and caption (task 248)
+
+The Image Manager attaches the **caption facts** of the product to the original it decodes (`enhance::caption_facts`: satellite, product type,
+channel and region from the index row, and the time in UTC to the minute as `YYYY-MM-DD HH:MM UTC`), so the `annotate` step of a chain
+finds them. The **recipe** and the **station name** are not known to the index: those fields are empty (the configuration has no station
+name today, and a recipe is not passed through yet); a template that uses them simply shows nothing there.
+`ImageIndex::enhance_legend(product, chain)` runs the chain **without its `annotate` steps** on a 256-pixel reduction of the original and
+returns a `LegendView` (`legend: Option<Legend>`, `facts: Option<Facts>`): what the colours of the picture of the chain mean, for the
+overlay of the viewer; `None` when the chain makes no gradient or colour map picture. Nothing is stored. The download with the legend is not
+a separate store: the chain with `annotate` appended is saved with `enhance_save` like any other chain (the same chain is the same version).
+
+Tests (`tests/annotate.rs`): the legend of a channel 13 chain through the real store (unit `K`, the 238 K hard step as a tick, the facts of
+the product, no legend for a grayscale chain) and a chain with `annotate` stored with the band below the image.
+
 ## Easy mode of the colour images (task 252)
 
 `auto_colour` (`swr_image::auto_colour`): the runner that makes the false colour and the enhanced infrared images by itself. It is

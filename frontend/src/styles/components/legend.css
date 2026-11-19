@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Colour legend (task 248): the caption and the colour bar over a picture or in the page. Tokens only; the colours of the
+   bar are the data. The overlay takes no pointer, so it never gets in the way of panning, zooming or the pixel readout. */
+.colour-legend { margin: 0; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding: var(--space-2) var(--space-3); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; }
+.colour-legend-overlay { position: absolute; left: var(--space-2); bottom: var(--space-2); width: min(30rem, calc(100% - 2 * var(--space-2))); box-sizing: border-box; pointer-events: none; box-shadow: var(--shadow); }
+.colour-legend-caption { font: 700 12px var(--font-display); overflow-wrap: anywhere; }
+.colour-legend-note { margin: 0; color: var(--text-muted); }
+.colour-legend-bar { height: 12px; border: 1px solid var(--border); border-radius: 2px; }
+.colour-legend-ticks { position: relative; list-style: none; margin: 0; padding: 0; height: 3.2em; }
+.colour-legend-tick { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; white-space: nowrap; font-family: var(--font-mono); line-height: 1.3; }
+.colour-legend-tick::before { content: ''; display: block; width: 1px; height: 4px; margin-bottom: 1px; background: var(--text-muted); }
+.colour-legend-tick-step::before { height: 7px; width: 2px; background: var(--text); }
+.colour-legend-celsius { color: var(--text-muted); }
+.colour-legend-units { display: flex; justify-content: flex-end; gap: var(--space-2); margin: 0; color: var(--text-muted); font-family: var(--font-mono); }
+@media (max-width: 480px) { .colour-legend { padding: var(--space-1) var(--space-2); font-size: 11px; } }

@@ -3,6 +3,7 @@
 //! The operations of this version: invert, crop, rotate, flip, levels, brightness, contrast, gamma, sharpen, median, gaussian, bilateral, histogram equalization, percentile stretch, CLAHE, lookup table, colour map and gradient. Later tasks add theirs
 //! to the [`Registry`](crate::Registry); each one is a unit of this module with its own tests.
 
+mod annotate;
 mod brightness_contrast;
 mod clahe;
 mod colormap;
@@ -21,6 +22,7 @@ mod rotate;
 mod sharpen;
 mod stretch;
 
+pub use annotate::Annotate;
 pub use brightness_contrast::{Brightness, Contrast};
 pub use clahe::Clahe;
 pub use colormap::ColorMap;

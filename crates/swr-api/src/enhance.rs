@@ -36,6 +36,8 @@ pub const PRODUCT_ENHANCEMENT_PREVIEW_PATH: &str = "/api/v1/products/{id}/enhanc
 /// Path of the histogram of a chain (task 099).
 pub const PRODUCT_ENHANCEMENT_HISTOGRAM_PATH: &str =
     "/api/v1/products/{id}/enhancements/histogram";
+/// Path of the legend and the caption facts of a chain (task 248).
+pub const PRODUCT_ENHANCEMENT_LEGEND_PATH: &str = "/api/v1/products/{id}/enhancements/legend";
 /// Path of the picture of a stored version.
 pub const PRODUCT_ENHANCEMENT_IMAGE_PATH: &str =
     "/api/v1/products/{id}/enhancements/{version}/image";
@@ -319,6 +321,136 @@ pub(crate) async fn preview(
             .map_err(blocking_failed)?
             .map_err(|error| enhance_failure(error, &id))?;
     Ok(picture_response(picture, "enhancement-preview"))
+}
+
+// ---- the legend --------------------------------------------------------------------------------
+
+/// Ticks a legend has when the request does not say.
+const DEFAULT_LEGEND_TICKS: usize = 6;
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct LegendRequest {
+    chain: Value,
+    max_ticks: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StopBody {
+    /// Where the colour is on the bar, 0 to 1.
+    position: f64,
+    /// `#rrggbb`.
+    color: String,
+    /// 0 (transparent) to 255.
+    alpha: u8,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TickBody {
+    /// The value in the unit of the legend.
+    text: String,
+    /// The value in degrees Celsius, for a temperature in kelvin.
+    celsius: Option<String>,
+    /// Where it is on the bar, 0 to 1.
+    position: f64,
+    /// Whether it is the hard step of the gradient.
+    hard_step: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LegendBody {
+    /// The unit of the values; empty when the colours stand for counts.
+    unit: String,
+    /// Whether the values are temperatures in kelvin.
+    kelvin: bool,
+    /// The colours of the bar, from the low end to the high end.
+    stops: Vec<StopBody>,
+    ticks: Vec<TickBody>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LegendResponse {
+    /// `null` when the chain makes no gradient or colour map picture (a grayscale picture, or a
+    /// false-colour table in two dimensions: it gets a caption only).
+    legend: Option<LegendBody>,
+    /// The values a caption can use (`satellite`, `product`, `channel`, `region`, `time`, `recipe`,
+    /// `station`); a field the product does not have is left out.
+    facts: std::collections::BTreeMap<String, String>,
+    /// Whether the picture is a colour picture.
+    colour: bool,
+}
+
+fn legend_body(legend: &swr_image_proc::Legend, max_ticks: usize) -> LegendBody {
+    LegendBody {
+        unit: legend.unit().to_owned(),
+        kelvin: legend.is_kelvin(),
+        stops: legend
+            .bar_stops()
+            .into_iter()
+            .map(|(position, c)| StopBody {
+                position,
+                color: format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]),
+                alpha: c[3],
+            })
+            .collect(),
+        ticks: legend
+            .ticks(max_ticks)
+            .into_iter()
+            .map(|t| TickBody {
+                text: t.text,
+                celsius: t.celsius,
+                position: f64::from(t.position) / 1_000_000.0,
+                hard_step: t.hard_step,
+            })
+            .collect(),
+    }
+}
+
+/// `POST /api/v1/products/{id}/enhancements/legend`, body `{"chain": [...], "maxTicks": 6}`: what the
+/// colours of the picture of the chain mean (task 248): the colour stops of the bar and nice tick
+/// values in the unit of the values (and in degrees Celsius for kelvin), generated from the gradient
+/// or the colour map the chain ends in, and the values a caption can use. `legend` is `null` when
+/// the chain makes no such picture. The chain runs on a small reduction of the original; nothing is
+/// stored. `maxTicks` is 2 to 12.
+pub(crate) async fn legend(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    JsonBody(body): JsonBody<LegendRequest>,
+) -> Result<Response, ApiFailure> {
+    let max_ticks = body.max_ticks.unwrap_or(DEFAULT_LEGEND_TICKS);
+    if !(2..=12).contains(&max_ticks) {
+        return Err(invalid(vec![(
+            "maxTicks",
+            "image.invalid_ticks",
+            "Use from 2 to 12 ticks.",
+        )]));
+    }
+    ImageIndex::enhancement_chain(&body.chain).map_err(|e| chain_failure(&e))?;
+    let product = find(&context, &id).await?;
+    let index = services(&context)?.index.clone();
+    let chain = body.chain;
+    let view = tokio::task::spawn_blocking(move || index.enhance_legend(&product, &chain))
+        .await
+        .map_err(blocking_failed)?
+        .map_err(|error| enhance_failure(error, &id))?;
+    let mut facts = std::collections::BTreeMap::new();
+    for field in swr_image_proc::CAPTION_FIELDS {
+        if let Some(value) = view.facts.as_ref().and_then(|f| f.get(field)) {
+            facts.insert((*field).to_owned(), value.to_owned());
+        }
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &LegendResponse {
+            colour: view.legend.is_some(),
+            legend: view.legend.as_ref().map(|l| legend_body(l, max_ticks)),
+            facts,
+        },
+    ))
 }
 
 // ---- the histogram -----------------------------------------------------------------------------

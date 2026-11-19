@@ -14,6 +14,7 @@
 use std::sync::Arc;
 
 use crate::georef::{GeoRef, Georeference};
+use crate::legend::{Facts, Legend};
 use crate::scale::ValueScale;
 
 /// Most pixels an image can have (36 Mpx: a 5424 x 5424 full disk is 29.4 Mpx). It bounds the memory
@@ -43,6 +44,8 @@ pub struct Image {
     scale: Option<Arc<ValueScale>>,
     fill: Option<u16>,
     georef: Option<GeoRef>,
+    legend: Option<Arc<Legend>>,
+    facts: Option<Arc<Facts>>,
 }
 
 impl Image {
@@ -73,6 +76,8 @@ impl Image {
             scale: None,
             fill: None,
             georef: None,
+            legend: None,
+            facts: None,
         })
     }
 
@@ -110,6 +115,8 @@ impl Image {
             scale: None,
             fill: None,
             georef: None,
+            legend: None,
+            facts: None,
         })
     }
 
@@ -177,7 +184,37 @@ impl Image {
     /// `source` (geometry).
     #[must_use]
     pub(crate) fn with_scale_of(self, source: &Image) -> Self {
-        self.with_scale(source.scale.clone()).with_fill(source.fill)
+        self.with_scale(source.scale.clone())
+            .with_fill(source.fill)
+            .with_facts(source.facts.clone())
+    }
+
+    /// The legend of the colours of this image (task 248), when a gradient or a colour map made it.
+    #[must_use]
+    pub fn legend(&self) -> Option<&Arc<Legend>> {
+        self.legend.as_ref()
+    }
+
+    /// The same image with `legend` as its legend. Ignored for a grayscale image.
+    #[must_use]
+    pub fn with_legend(mut self, legend: Option<Arc<Legend>>) -> Self {
+        if self.is_color() {
+            self.legend = legend;
+        }
+        self
+    }
+
+    /// The values a caption can use (task 248): the satellite, the product, the time...
+    #[must_use]
+    pub fn facts(&self) -> Option<&Arc<Facts>> {
+        self.facts.as_ref()
+    }
+
+    /// The same image with `facts` as its caption facts.
+    #[must_use]
+    pub fn with_facts(mut self, facts: Option<Arc<Facts>>) -> Self {
+        self.facts = facts;
+        self
     }
 
     /// Width in pixels.
@@ -294,6 +331,8 @@ impl Image {
             scale: self.scale.clone(),
             fill: self.fill,
             georef: self.georef.clone(),
+            legend: self.legend.clone(),
+            facts: self.facts.clone(),
         }
     }
 
@@ -308,6 +347,8 @@ impl Image {
             scale: None,
             fill: None,
             georef: None,
+            legend: None,
+            facts: None,
         }
     }
 

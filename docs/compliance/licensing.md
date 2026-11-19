@@ -62,6 +62,7 @@ Licenses of references, native libraries and assets, verified in primary sources
 | Rust crates (160 in the verification build, plus `jpeg-encoder` since task 219 and `image-webp` with `byteorder-lite` and `quick-error` since task 223) | MIT, Apache-2.0, Unlicense, Zlib, BSD-2-Clause, BSD-3-Clause, BSL-1.0, Unicode-3.0, IJG | All compatible |
 | SQLite (bundled by `rusqlite`) | Public domain | Compiled into the binary |
 | Frontend runtime packages | MIT, ISC | Bundled into the embedded frontend |
+| Bitmap font of the annotation band (task 248) | GPL-3.0-or-later | Drawn for the project (5 x 7 pixel glyphs written in `crates/swr-image-proc/src/font.rs`); no third-party font, no rasterizer, no new dependency |
 | Fonts (Sora, Manrope, JetBrains Mono) | OFL-1.1 | License text shipped with the binary |
 | Reference theme `fearp/laravel-fearp-theme` | MIT (declared) | Holder recorded in [third-party.md](third-party.md#bundled-assets-frontend) |
 | Frontend development tools | MIT, Apache-2.0 | Not distributed |

@@ -252,6 +252,8 @@ Recorded candidates, not added to any manifest yet.
 | Native DSP libraries | — | — | 6 | Only with a measured gain ([ADR-004](../architecture/decisions/ADR-004-technology-stack.md)) |
 | SDR driver libraries | — | see [third-party](../compliance/third-party.md#native-libraries-linked-phase-4) | 4 | Licenses verified in task 009. Task 035 fixed the binding approach (hand-written minimal declarations; no `bindgen`, no `*-sys` crate, no `pkg-config` by default) and the linking policy ([swr-sdr-hal.md](../modules/swr-sdr-hal.md#binding-approach)); versions and packages are recorded by each driver task |
 
+Task 248 (colour legend and caption band) adds **no dependency**. Text is drawn with a 5 x 7 pixel bitmap font written for the project (`crates/swr-image-proc/src/font.rs`). The alternative evaluated was a font rasterizer (`fontdue`, `ab_glyph`) plus a shipped TrueType file with its own license, for glyphs of at most a few tens of pixels in a band of ticks, a unit and a caption; a bitmap font is deterministic, license-free and enough. Revisit if a language that needs more than the Latin glyphs is added.
+
 ## Verification
 
 Throwaway projects outside the repository, 2026-11-10:

@@ -262,6 +262,21 @@ brings them back. The lines are placed with the same navigation as the latitude 
 they are a guide, not a survey. The map data is Natural Earth, public domain, and is credited while a layer is on. An image with **no navigation**, and a **derived version**, show no layers and say why; to put the lines into a saved picture use the
 *Map overlay* step of the Image Enhancement screen on the original.
 
+## Colour legend (task 248)
+
+Over a **colour version** (a picture made by a gradient or a colour map in Image Enhancement) the viewer shows a **legend**: a colour bar
+with its values, in the unit of the data (for a temperature in kelvin, in degrees Celsius too, for example *238 K (-35 °C)*), and a line
+with the satellite, product, region and time. Where the colours change abruptly (the Goestools infrared gradient has a step at 238 K) the
+bar shows the step and the value is marked. The values are text, so a screen reader reads them; the colours alone carry nothing. The legend is
+generated from the same gradient that coloured the picture, so it cannot disagree with it. A colour made by a two-dimensional false-colour
+table has no scale: it shows the caption and *Visual enhancement*.
+
+The legend is **over the picture, never in it**: the *Legend* button hides and shows it (it is on by default, and it takes no clicks, so it
+does not get in the way of panning or the pixel readout). It adapts to a phone screen and to both themes. *Download with legend* makes a copy
+of the picture with the legend and the caption in a **band below the image** (the pixels of the image are not touched), stores it as a new
+derived version and downloads it; asking twice does not store twice. A version that already has the band shows no overlay (the legend is in
+the picture).
+
 ## Not available yet
 
 Comparing a whole series of images and a difference image between two images are added by later versions.

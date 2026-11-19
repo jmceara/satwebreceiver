@@ -7,7 +7,10 @@
 
 use crate::catalog::{self, COLORMAP_PRESETS, CUSTOM};
 use crate::format::{ColorList, MAX_TEXT_BYTES};
+use std::sync::Arc;
+
 use crate::image::Image;
+use crate::legend::Legend;
 use crate::operation::{ChannelRule, Operation, OperationError};
 use crate::param::{ParamDescriptor, ParamKind, Params};
 
@@ -71,7 +74,12 @@ impl Operation for ColorMap {
             let color = table[usize::from(sample)];
             out.extend(color.map(u16::from));
         }
+        let legend = Legend::from_colors(&colors, max, image.scale().map(|s| &**s)).ok();
         Image::new_color(image.width(), image.height(), 3, out)
+            .map(|made| {
+                made.with_legend(legend.map(Arc::new))
+                    .with_facts(image.facts().cloned())
+            })
             .map_err(|_| OperationError::EmptyResult)
     }
 }

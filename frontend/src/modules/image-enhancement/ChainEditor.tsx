@@ -67,7 +67,9 @@ export function ChainEditor({ operations, maxSteps, steps, onChange, nextKey, se
   const [chosen, setChosen] = useState(operations[0]?.id ?? '');
   const full = steps.length >= maxSteps;
   // A step that makes a colour image is the last: the server refuses a step after it.
-  const closed = makesColour(operations, steps);
+  const colourMade = makesColour(operations, steps);
+  // Only a step that takes a colour image (the annotation band of task 248) can follow it.
+  const closed = colourMade && operations.find((candidate) => candidate.id === chosen)?.channels !== 'any';
 
   const setValues = (index: number, changes: Readonly<Record<string, ParameterValue>>) => {
     onChange(steps.map((step, i) => (i === index ? { ...step, values: { ...step.values, ...changes } } : step)));

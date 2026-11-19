@@ -172,6 +172,10 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
             post(enhance::histogram),
         )
         .route(
+            enhance::PRODUCT_ENHANCEMENT_LEGEND_PATH,
+            post(enhance::legend),
+        )
+        .route(
             enhance::PRODUCT_ENHANCEMENT_IMAGE_PATH,
             get(enhance::picture),
         )
