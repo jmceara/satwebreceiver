@@ -166,8 +166,10 @@ rustls, one blocking `GET` per call with a global deadline (20 s), a limit on th
 `User-Agent` `SatWebReceiver`, and the certificates checked against the compiled-in Mozilla roots. Its errors carry no address. `OrbitalRefreshService` (name `orbital-refresh`, started before the API server) is one
 low-priority thread that every minute asks `ApiContext::orbital_refresh_due()` and, when it is due, calls `refresh_orbital_data("scheduled")` on the runtime; it never touches reception and a refresh that fails is logged
 (category `Network`). The API is given the client with `with_orbital`; the client is used only while `antenna.orbitalData.enabled` is on (default off). Tests (`orbital::tests`): the client against local plain-HTTP servers (a success, the
-request line, a 404 and a 503, a body over the limit, a body that is not text, a server that never answers, a redirect followed and a redirect loop, a closed port). **Not tested:** a real HTTPS exchange and the certificate check (they need a
-public server; the check is the library's).
+request line, a 404 and a 503, a body over the limit, a body that is not text, a server that never answers, a redirect followed and a redirect loop, a closed port). One real HTTPS request to the default source (CelesTrak, GOES-19) was made once on 2026-11-19 with the owner's
+go-ahead, by the ignored test `real_https_request_to_the_default_source_gives_elements_that_pass_the_checks`
+(`cargo test -p satwebreceiver -- --ignored real_https`): the handshake, the certificate check against the compiled-in
+roots and the parser all passed, the elements were about 12 hours old (Windows x86_64 only).
 
 Task 226 (owner decision of 2026-11-14, [dashboard.md](../requirements/dashboard.md#reception-quality-history)).
 The monitor keeps only a short in-memory ring per measurement ([swr-monitor.md](swr-monitor.md#history));

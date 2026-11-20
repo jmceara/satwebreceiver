@@ -322,4 +322,30 @@ mod tests {
             other => panic!("expected a network error or a timeout, got {other:?}"),
         }
     }
+
+    /// One real HTTPS request to the documented default source (CelesTrak, the elements of
+    /// GOES-19): the TLS handshake, the certificate check against the compiled-in roots and the
+    /// answer through the parser. Needs the network, so it is not part of the normal run:
+    /// `cargo test -p satwebreceiver -- --ignored real_https`.
+    #[test]
+    #[ignore = "needs the network and makes one real request to the default orbital source"]
+    fn real_https_request_to_the_default_source_gives_elements_that_pass_the_checks() {
+        let url =
+            swr_config::DEFAULT_SOURCE_URL.replace(swr_config::ORBITAL_NORAD_PLACEHOLDER, "60133");
+        let text = HttpFetcher.get(&url, FetchLimits::default()).unwrap();
+        let report = swr_satellite::parse_elements(
+            swr_satellite::ElementsFormat::OmmJson,
+            &text,
+            std::time::SystemTime::now(),
+        )
+        .unwrap();
+        assert!(report.rejected.is_empty(), "{:?}", report.rejected);
+        let elements = &report.accepted[0].elements;
+        assert_eq!(elements.norad_id(), 60133);
+        assert!(elements.is_geosynchronous());
+        eprintln!(
+            "epoch age: {:?}",
+            swr_satellite::epoch_age(elements.epoch(), std::time::SystemTime::now())
+        );
+    }
 }

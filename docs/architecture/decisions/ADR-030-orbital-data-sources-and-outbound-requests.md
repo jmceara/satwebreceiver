@@ -55,8 +55,8 @@ verification vectors.
 - The binary grows by the TLS stack (rustls, ring, webpki-roots); the build gains `ring` (C and assembly, built by the
   `cc` crate) on the three targets. Windows x86_64 builds and runs the tests here; Linux x86_64, Linux ARM64 and
   Raspberry Pi are not built by this task.
-- A real HTTPS request to a public source is exercised only when the operator turns the option on; the unit tests use
-  local plain-HTTP servers. The certificate check is the library's.
+- The unit tests use local plain-HTTP servers; one real HTTPS request to CelesTrak was made once (2026-11-19, owner's
+  go-ahead) through an ignored test and passed on Windows x86_64. The certificate check is the library's.
 - Later tasks 111, 112 and 208 read `OrbitalElements` and `Propagator`; they do not fetch.
 - The scheduled refresh is a low-priority thread that never touches reception; a failed refresh is logged and
   retried after at most an hour.
