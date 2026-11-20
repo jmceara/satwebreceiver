@@ -183,15 +183,18 @@ fn parse_norad(text: &str) -> Result<u64, ApiFailure> {
 // ---- what is tracked -------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
-struct Tracked {
-    id: String,
-    name: String,
-    kind: &'static str,
-    orbit: &'static str,
-    norad_id: Option<u64>,
+pub(crate) struct Tracked {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) kind: &'static str,
+    pub(crate) orbit: &'static str,
+    pub(crate) norad_id: Option<u64>,
+    /// Nominal longitude of a geostationary satellite, degrees east: the verified value of a
+    /// built-in profile or the operator's.
+    pub(crate) longitude_deg: Option<f64>,
 }
 
-fn tracked_satellites(context: &ApiContext) -> Vec<Tracked> {
+pub(crate) fn tracked_satellites(context: &ApiContext) -> Vec<Tracked> {
     let mut tracked = Vec::new();
     if let Some(satellites) = context.satellites() {
         for profile in satellites.catalog().profiles() {
@@ -204,6 +207,12 @@ fn tracked_satellites(context: &ApiContext) -> Vec<Tracked> {
                     swr_satellite::Orbit::Other { .. } => "other",
                 },
                 norad_id: profile.norad_id.as_ref().map(|n| u64::from(n.value)),
+                longitude_deg: match &profile.orbit {
+                    swr_satellite::Orbit::Geostationary { longitude_degrees } => {
+                        Some(longitude_degrees.value)
+                    }
+                    swr_satellite::Orbit::Other { .. } => None,
+                },
             });
         }
     }
@@ -223,6 +232,7 @@ fn tracked_satellites(context: &ApiContext) -> Vec<Tracked> {
                     "other"
                 },
                 norad_id: satellite.norad_id,
+                longitude_deg: satellite.longitude_degrees.map(|longitude| longitude.0),
             });
         }
     }
@@ -503,6 +513,26 @@ struct PositionBody {
     altitude_km: f64,
 }
 
+/// Decodes the percent escapes of a query value (`%3A` for the colons of a time, which a browser
+/// writes that way); `None` for a malformed escape or bytes that are not UTF-8. `+` stays a plus.
+pub(crate) fn percent_decode(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let pair = bytes.get(index + 1..index + 3)?;
+            let text = std::str::from_utf8(pair).ok()?;
+            out.push(u8::from_str_radix(text, 16).ok()?);
+            index += 3;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
 fn query_at(raw: Option<&str>) -> Result<Option<SystemTime>, ApiFailure> {
     let invalid = || {
         failure(
@@ -518,7 +548,8 @@ fn query_at(raw: Option<&str>) -> Result<Option<SystemTime>, ApiFailure> {
     for pair in raw.split('&') {
         match pair.split_once('=') {
             Some(("at", value)) => {
-                at = Some(parse_utc_timestamp(value).ok_or_else(invalid)?);
+                let value = percent_decode(value).ok_or_else(invalid)?;
+                at = Some(parse_utc_timestamp(&value).ok_or_else(invalid)?);
             }
             _ => return Err(invalid()),
         }
@@ -526,21 +557,22 @@ fn query_at(raw: Option<&str>) -> Result<Option<SystemTime>, ApiFailure> {
     Ok(at)
 }
 
-/// `GET /api/v1/antenna/orbital/{noradId}/position?at=<UTC time>`: the position at `at` (now when
-/// absent), with the epoch, the offset from it and the age flag.
-pub(crate) async fn position(
-    State(context): State<ApiContext>,
-    Path(norad): Path<String>,
-    RawQuery(query): RawQuery,
-) -> Result<Response, ApiFailure> {
-    let services = services(&context)?;
-    let id = parse_norad(&norad)?;
-    let at = query_at(query.as_deref())?.unwrap_or_else(SystemTime::now);
-    let stored = orbital::get(&services.database, id)
-        .await
-        .map_err(database_failure)?
-        .ok_or_else(|| not_found())?;
-    let now = SystemTime::now();
+/// Stored elements, read again, with the state they give at one instant.
+pub(crate) struct Loaded {
+    pub(crate) stored: Stored,
+    pub(crate) epoch: SystemTime,
+    /// How far the instant is from the epoch.
+    pub(crate) distance: Duration,
+    pub(crate) state: swr_satellite::State,
+}
+
+/// Reads the stored text again (it must still pass the checks against `now`) and propagates it to
+/// `at`; refuses an instant more than [`MAX_OFFSET`] from the epoch.
+pub(crate) fn propagate_stored(
+    stored: Stored,
+    at: SystemTime,
+    now: SystemTime,
+) -> Result<Loaded, ApiFailure> {
     let unreadable = |reason: RejectReason| {
         failure(
             ErrorClass::Conflict,
@@ -562,20 +594,47 @@ pub(crate) async fn position(
             "The time is more than 400 days from the epoch of the elements.",
         ));
     }
-    let propagator = Propagator::new(&elements).map_err(|error| {
+    let propagation = |error: swr_satellite::PropagationError| {
         failure(
             ErrorClass::Conflict,
             "orbital.propagation_failed",
             &error.to_string(),
         )
-    })?;
-    let state = propagator.at(at).map_err(|error| {
-        failure(
-            ErrorClass::Conflict,
-            "orbital.propagation_failed",
-            &error.to_string(),
-        )
-    })?;
+    };
+    let state = Propagator::new(&elements)
+        .map_err(propagation)?
+        .at(at)
+        .map_err(propagation)?;
+    Ok(Loaded {
+        stored,
+        epoch,
+        distance,
+        state,
+    })
+}
+
+/// `GET /api/v1/antenna/orbital/{noradId}/position?at=<UTC time>`: the position at `at` (now when
+/// absent), with the epoch, the offset from it and the age flag.
+pub(crate) async fn position(
+    State(context): State<ApiContext>,
+    Path(norad): Path<String>,
+    RawQuery(query): RawQuery,
+) -> Result<Response, ApiFailure> {
+    let services = services(&context)?;
+    let id = parse_norad(&norad)?;
+    let at = query_at(query.as_deref())?.unwrap_or_else(SystemTime::now);
+    let stored = orbital::get(&services.database, id)
+        .await
+        .map_err(database_failure)?
+        .ok_or_else(|| not_found())?;
+    let now = SystemTime::now();
+    let loaded = propagate_stored(stored, at, now)?;
+    let Loaded {
+        stored,
+        epoch,
+        distance,
+        state,
+    } = loaded;
     let warn = settings_of(&context).warn_days();
     let offset = at.duration_since(epoch).map_or_else(
         |before| -before.duration().as_secs_f64(),

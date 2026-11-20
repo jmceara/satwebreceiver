@@ -12,11 +12,17 @@ use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use super::sdr::{child, object};
 use crate::descriptor::FieldDescriptor;
 use crate::schema::{
-    MAX_POINTING_NAME_CHARS, MAX_POINTING_NORAD_ID, MAX_POINTING_NOTES_CHARS,
-    MAX_POINTING_SATELLITES, POINTING_ORBITS, is_identifier,
+    MAX_DECLINATION_DEG, MAX_DECLINATION_SOURCE_CHARS, MAX_POINTING_NAME_CHARS,
+    MAX_POINTING_NORAD_ID, MAX_POINTING_NOTES_CHARS, MAX_POINTING_SATELLITES, POINTING_ORBITS,
+    is_identifier,
 };
 
-const KEYS: [&str; 2] = ["target", "satellites"];
+const KEYS: [&str; 4] = [
+    "target",
+    "satellites",
+    "magneticDeclinationDeg",
+    "magneticDeclinationSource",
+];
 const SATELLITE_KEYS: [&str; 6] = [
     "id",
     "name",
@@ -38,6 +44,18 @@ pub(crate) fn check_pointing(
     };
     if let Some(target) = entry.get("target") {
         check_identifier(&child(path, "target"), target, report);
+    }
+    if let Some(declination) = entry.get("magneticDeclinationDeg") {
+        check_declination(&child(path, "magneticDeclinationDeg"), declination, report);
+    }
+    if let Some(source) = entry.get("magneticDeclinationSource") {
+        check_text(
+            &child(path, "magneticDeclinationSource"),
+            source,
+            MAX_DECLINATION_SOURCE_CHARS,
+            true,
+            report,
+        );
     }
     let Some(list) = entry.get("satellites") else {
         return;
@@ -181,6 +199,20 @@ fn check_longitude(path: &str, value: &Value, report: &mut ValidationReport) {
     }
 }
 
+fn check_declination(path: &str, value: &Value, report: &mut ValidationReport) {
+    let Some(number) = value.as_f64().filter(|_| value.is_number()) else {
+        report.push(wrong_type(path, "number", value));
+        return;
+    };
+    if !(-MAX_DECLINATION_DEG..=MAX_DECLINATION_DEG).contains(&number) {
+        report.push(
+            ValidationIssue::error(path, code::OUT_OF_RANGE)
+                .with("minimum", -MAX_DECLINATION_DEG)
+                .with("maximum", MAX_DECLINATION_DEG),
+        );
+    }
+}
+
 fn check_norad(path: &str, value: &Value, report: &mut ValidationReport) {
     let Some(number) = value.as_u64() else {
         report.push(wrong_type(path, "integer", value));
@@ -230,6 +262,37 @@ mod tests {
                 ]
             })),
             none
+        );
+    }
+
+    #[test]
+    fn the_magnetic_declination_is_a_bounded_number_with_a_source() {
+        let none: Vec<(String, &str)> = Vec::new();
+        assert_eq!(
+            issues(
+                &json!({ "magneticDeclinationDeg": -21.5, "magneticDeclinationSource": "NOAA" })
+            ),
+            none
+        );
+        assert_eq!(
+            issues(&json!({ "magneticDeclinationDeg": 181 })),
+            vec![(
+                "antenna.pointing.magneticDeclinationDeg".to_owned(),
+                code::OUT_OF_RANGE
+            )]
+        );
+        assert_eq!(
+            issues(&json!({ "magneticDeclinationDeg": "east", "magneticDeclinationSource": "" })),
+            vec![
+                (
+                    "antenna.pointing.magneticDeclinationDeg".to_owned(),
+                    code::INVALID_TYPE
+                ),
+                (
+                    "antenna.pointing.magneticDeclinationSource".to_owned(),
+                    code::REQUIRED
+                ),
+            ]
         );
     }
 

@@ -57,7 +57,7 @@ pub use orbital::{
 };
 pub(crate) use pointing::pointing_from_value;
 pub use pointing::{
-    MAX_POINTING_NAME_CHARS, MAX_POINTING_NORAD_ID, MAX_POINTING_NOTES_CHARS,
+    MAX_DECLINATION_DEG, MAX_DECLINATION_SOURCE_CHARS, MAX_POINTING_NAME_CHARS, MAX_POINTING_NORAD_ID, MAX_POINTING_NOTES_CHARS,
     MAX_POINTING_SATELLITES, POINTING_ORBITS, Pointing, PointingSatellite,
 };
 pub use antenna_unit::{

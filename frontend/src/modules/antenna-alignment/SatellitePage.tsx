@@ -29,6 +29,7 @@ import {
   candidates,
   fieldOfPath,
   formFromCandidate,
+  otherPointingKeys,
   pointingObject,
   readPointing,
   satelliteFromForm,
@@ -109,7 +110,7 @@ function SatelliteEditor({ api, revision: initialRevision, section: initialSecti
     setSaving(true);
     setMessage(null);
     try {
-      const values = { ...section, pointing };
+      const values = { ...section, pointing: { ...otherPointingKeys(section.pointing), ...pointing } };
       const saved = await api.saveConfigSection('antenna', values, revision);
       setRevision(saved.revision);
       setSection(values);

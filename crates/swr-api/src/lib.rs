@@ -34,6 +34,7 @@ mod plugins;
 mod products;
 mod alignment;
 mod orbital;
+mod pointing;
 mod quality;
 mod receptions;
 mod recordings;
@@ -80,6 +81,7 @@ pub use products::{
     PRODUCTS_FACETS_PATH, PRODUCTS_LATEST_PATH, PRODUCTS_SERIES_PATH, PRODUCTS_STATUS_PATH,
 };
 pub use alignment::{ALIGNMENT_LOG_ENTRY_PATH, ALIGNMENT_LOG_PATH, ALIGNMENT_SIGNAL_PATH};
+pub use pointing::POINTING_PATH;
 pub use orbital::{
     MAX_REQUESTS as ORBITAL_MAX_REQUESTS, ORBITAL_ELEMENTS_PATH, ORBITAL_PATH, ORBITAL_POSITION_PATH,
     ORBITAL_REFRESH_PATH, ORBITAL_UPLOAD_PATH,

@@ -552,6 +552,10 @@ page keeps it as it is. Tests: `schema/orbital.rs` and `validation/orbital.rs`.
 
 ## Pointing record (task 109)
 
+Since task 111 the record also holds `magneticDeclinationDeg` (a number from -180 to 180, east positive) and `magneticDeclinationSource` (up to 100 characters, the text of where the operator read it): the
+declination used for the magnetic azimuth. No model is built in; the Satellite page keeps both when it saves the target and the operator satellites.
+
+
 `antenna.pointing` (`Pointing`, `src/schema/pointing.rs`; rules in `src/validation/pointing.rs`; `FieldKind::Pointing`, a map kind edited as a whole by the Satellite page): an object whose keys are optional
 (the default is `{}`): `target` (the identifier of the satellite to point at: a built-in profile or an operator satellite; whether it exists is decided by the page, so a target that disappeared is shown as no longer
 listed, not rejected) and `satellites` (up to 16 operator satellites for pointing only). Each has `id` (lowercase letters, digits and hyphens, unique in the list), `name` (up to 64 characters), `orbit`

@@ -17,6 +17,7 @@ import {
   candidates,
   fieldOfPath,
   geostationaryElevationDeg,
+  otherPointingKeys,
   pointingObject,
   readPointing,
   satelliteFromForm,
@@ -167,6 +168,11 @@ describe('the satellite model', () => {
   it('stores nothing for an empty record and maps server paths to fields', () => {
     expect(pointingObject(null, [])).toEqual({});
     expect(pointingObject('a', [{ id: 'a' }])).toEqual({ target: 'a', satellites: [{ id: 'a' }] });
+    // The declination of task 111 is kept when the page saves; the target and the satellites are not "other".
+    expect(
+      otherPointingKeys({ target: 'a', satellites: [], magneticDeclinationDeg: -21.5, magneticDeclinationSource: 'NOAA' }),
+    ).toEqual({ magneticDeclinationDeg: -21.5, magneticDeclinationSource: 'NOAA' });
+    expect(otherPointingKeys(null)).toEqual({});
     expect(fieldOfPath('antenna.pointing.satellites.0.noradId')).toBe('norad');
     expect(fieldOfPath('antenna.pointing.satellites.2.longitudeDegrees')).toBe('longitude');
     expect(fieldOfPath('antenna.pointing.satellites.1.id')).toBe('id');

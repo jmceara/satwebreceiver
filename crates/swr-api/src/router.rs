@@ -35,6 +35,7 @@ use crate::export;
 use crate::products;
 use crate::alignment;
 use crate::orbital;
+use crate::pointing;
 use crate::quality;
 use crate::receptions;
 use crate::retention;
@@ -174,6 +175,7 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
             get(alignment::log).post(alignment::record),
         )
         .route(alignment::ALIGNMENT_LOG_ENTRY_PATH, delete(alignment::remove))
+        .route(pointing::POINTING_PATH, get(pointing::current))
         .route(orbital::ORBITAL_PATH, get(orbital::overview))
         .route(orbital::ORBITAL_REFRESH_PATH, post(orbital::refresh))
         .route(orbital::ORBITAL_UPLOAD_PATH, post(orbital::upload))

@@ -198,7 +198,34 @@ the propagation against the **official verification vectors** of "Revisiting Spa
 which uses the deep space resonance code) to 1e-6 km in position and 1e-9 km/s in velocity, the sidereal time of Vallado's example 3-5, the sub-satellite point of a geostationary satellite and the geodetic
 conversion; the age threshold; the URL expansion and the error codes. `cargo test -p swr-satellite`.
 
+## Pointing geometry
+
+Tasks 111 and 112 (`src/pointing/`). **Pure** double-precision code: no file, database or network; the HTTP resource is
+[swr-api.md](swr-api.md#pointing). Every angle is in degrees, every length in kilometers, azimuth from **true north, clockwise** (east is 90).
+
+| Function | What it does | Reference |
+|---|---|---|
+| `geodetic_to_ecef_km(lat, lon, height)` | WGS84 geodetic to Earth-fixed coordinates: `N = a / sqrt(1 - e2 sin^2 lat)`, `x = (N + h) cos lat cos lon`, `y = (N + h) cos lat sin lon`, `z = (N (1 - e2) + h) sin lat`, with `a` = 6378.137 km and `f` = 1/298.257223563 | NIMA TR8350.2 (WGS84), Vallado, *Fundamentals of Astrodynamics and Applications*, section 3.2 |
+| `geostationary_ecef_km(longitude)` | The nominal position: on the equator at `GEO_RADIUS_KM` = 42 164.17 km, the radius of a circular orbit with a period of one sidereal day (86 164.0905 s) | Kepler's third law with mu = 398 600.4418 km^3/s^2; the test recomputes it |
+| `topocentric(station, ecef)` | The vector from the station to the satellite in the local frame: `east = -sin lon dx + cos lon dy`, `north = -sin lat cos lon dx - sin lat sin lon dy + cos lat dz`, `up = cos lat cos lon dx + cos lat sin lon dy + sin lat dz` (`up` is the **ellipsoid normal**) | Vallado, section 4.4 (the SEZ and ENU frames) |
+| `Topocentric::azimuth_deg()` | `atan2(east, north)` in [0, 360); `None` when the horizontal distance is under 1 mm, that is when the satellite is at the zenith | |
+| `Topocentric::range_km()` | The slant range, `sqrt(east^2 + north^2 + up^2)`: the "estimated distance" of the specification | |
+| `magnetic_azimuth_deg(true, declination)` | `true - declination`, wrapped: what a magnetic compass reads. The declination is positive when magnetic north lies **east** of true north | Standard convention (NOAA/NCEI) |
+
+**Station height.** The registered height is taken as a height above the ellipsoid. A height above mean sea level differs from it by the geoid undulation (at most about 110 m), which moves an angle to a
+geostationary satellite by less than a thousandth of a degree and the range by that many meters: below any antenna beamwidth, so the height reference is not converted.
+
+**Magnetic declination.** **No model is built in.** The World Magnetic Model is a public work of NOAA/NCEI and the British Geological Survey, but its coefficients change every five years and this task did not
+download them; the operator enters the declination read from a source (a calculator, a map) in `antenna.pointing.magneticDeclinationDeg` with the text of the source in `magneticDeclinationSource`, and both are shown
+with the result. Without a declination there is no magnetic azimuth: nothing is guessed.
+
+**Tolerances and tests.** Exact (1e-9 degrees, 1e-6 km): a station on the equator (due east or west; the range is the third side of the triangle of the Earth's equatorial radius, the orbit radius and the angle
+between them), a station straight under the satellite (the range is the height of the orbit, the azimuth is undefined), stations on the satellite's meridian (due south in the north, due north in the south),
+the height of the station, the declination arithmetic and its wrapping. Against the **closed form for a spherical Earth** (`A = 180 - atan(tan d / sin phi)` in the northern hemisphere, `atan(tan d / sin |phi|)`
+east and `360 -` it west in the southern hemisphere, with `d` the satellite longitude minus the station longitude) for nine station and satellite pairs in both hemispheres, east and west of the satellite: within
+**0.25 degrees** (the flattening of the ellipsoid moves the angle by under 0.1 degree). `cargo test -p swr-satellite`.
+
 ## Not delivered
 
-Pipelines that consume the selection (Phase 7); the pointing calculations (azimuth and elevation, tasks 111 and 112) and
-the pass prediction (task 208), which read the orbital data above; the protocol parameters, which belong to the plugins.
+Pipelines that consume the selection (Phase 7); the display of the angles (task 113); the pass prediction (task 208), which reads the
+orbital data above; the protocol parameters, which belong to the plugins.

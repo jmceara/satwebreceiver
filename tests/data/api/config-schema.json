@@ -1506,7 +1506,7 @@
       "kind": {
         "type": "pointing"
       },
-      "maxItems": 2,
+      "maxItems": 4,
       "maxLength": 500,
       "maximum": null,
       "minimum": null,

@@ -893,7 +893,7 @@ const SPECS: &[Spec] = &[
         // The satellite to point at and the operator's own satellites: a change applies at once.
         // The object is edited as a whole, by the Antenna Alignment module.
         restart_required: false,
-        max_items: Some(2),
+        max_items: Some(4),
         max_length: Some(crate::schema::MAX_POINTING_NOTES_CHARS),
         items: Some(map(text(16), ENTRY)),
         ..Spec::new("antenna.pointing", FieldKind::Pointing, "config.antenna.pointing")

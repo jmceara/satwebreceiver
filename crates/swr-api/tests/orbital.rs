@@ -172,6 +172,7 @@ fn fixture(orbital: OrbitalData, fetcher: Option<Arc<Stub>>) -> Fixture {
             norad_id: Some(25544),
             notes: None,
         }],
+        ..swr_config::Pointing::default()
     };
     let config = Arc::new(ConfigManager::new(settings, EventBus::new()));
     let context = base_context()

@@ -662,6 +662,21 @@ never invented). `source.playback` is true for an IQ file played back. `statisti
 imagesReceived, sampleLoss, bufferOverruns, quality}` with `quality` `{indicator, samples, min, avg, max}` or `null` (today the indicator is `mer_db`, in dB,
 of the GOES HRIT demodulator). Read-only, computed by the database at each request.
 
+### Pointing
+
+Tasks 111 and 112 (`crates/swr-api/src/pointing.rs`). The angles from the registered station to a tracked satellite, at an instant. Contract version: `/api/v1`, additive.
+
+| Resource | Answer |
+|---|---|
+| `GET /api/v1/antenna/pointing?satellite=<id>&at=<UTC time>&source=auto\|nominal\|orbital` | `satellite` (`id`, `name`, `kind`, `orbit`, `noradId`), `time`, `position` (`source` `nominal` or `orbital`, `nominalLongitudeDeg`, and for an orbital position its `elements`: `noradId`, `epoch`, `ageSeconds` from the epoch to `time`, `ageState`, `warnAfterDays`, `source`, `fetchedAt`), `azimuth` (`defined`, `trueDeg`, `magneticDeg`), `magneticDeclination` (`deg`, `source`) or `null`, `rangeKm`, `warnings` |
+
+`satellite` defaults to the target of `antenna.pointing`, `at` to now (a UTC time, percent escapes allowed), `source` to `auto`: the position SGP4 gives from the stored orbital elements when there are some
+([Orbital data](#orbital-data)), else the nominal longitude of a geostationary satellite; `nominal` and `orbital` force one. A satellite in another orbit with no stored elements is
+`409 pointing.no_position`, nothing is invented. Errors: `409 pointing.station_not_registered`, `409 pointing.no_target`, `404 pointing.unknown_satellite`, `409 pointing.no_orbital_elements`,
+`400 pointing.invalid_query` (an unknown or repeated parameter, a malformed value), and the `orbital.*` refusals of an unreadable set of elements or a time more than 400 days from the epoch. `warnings` holds
+`pointing.elements_old` when the elements are older than `antenna.orbitalData.warnAfterDays` at `time`. The location of the station is **never part of the answer**. `501 api.not_implemented` without the configuration.
+Tests: `crates/swr-api/tests/pointing.rs`.
+
 ### Orbital data
 
 Task 110 (`crates/swr-api/src/orbital.rs`, [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)). The orbital elements (TLE or OMM) kept for the satellites the station knows, their age, the refresh from the configured

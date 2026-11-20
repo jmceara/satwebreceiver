@@ -223,6 +223,15 @@ export function pointingObject(target: string | null, satellites: readonly Recor
   return pointing;
 }
 
+/**
+ * The keys of a stored `antenna.pointing` other than the target and the satellites (the magnetic
+ * declination and its source, task 111), which this page does not edit and must not lose when it saves.
+ */
+export function otherPointingKeys(pointing: unknown): Record<string, unknown> {
+  if (!isRecord(pointing)) return {};
+  return Object.fromEntries(Object.entries(pointing).filter(([key]) => key !== 'target' && key !== 'satellites'));
+}
+
 /** The stored object of an operator satellite (what `satelliteFromForm` makes), for a candidate read back. */
 export function storedSatellite(candidate: PointingCandidate): Record<string, unknown> {
   const satellite: Record<string, unknown> = { id: candidate.id, name: candidate.name, orbit: candidate.orbit };

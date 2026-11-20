@@ -15,6 +15,7 @@ mod error;
 mod manager;
 mod orbit;
 mod overrides;
+mod pointing;
 mod profile;
 mod selection;
 
@@ -30,6 +31,10 @@ pub use orbit::{
 pub use overrides::{
     EffectiveTransmission, IgnoredOverride, IgnoredReason, effective_transmissions,
     ignored_overrides,
+};
+pub use pointing::{
+    GEO_RADIUS_KM, Topocentric, WGS84_A_KM, WGS84_F, geodetic_to_ecef_km, geostationary_ecef_km,
+    magnetic_azimuth_deg, normalize_degrees, topocentric,
 };
 pub use profile::{
     MAX_NORAD_ID, MAX_POINTING_NOTES_CHARS, MAX_PROFILE_BYTES, MAX_TEXT_CHARS, MAX_TRANSMISSIONS,

@@ -19,6 +19,10 @@ pub const MAX_POINTING_SATELLITES: usize = 16;
 pub const MAX_POINTING_NAME_CHARS: usize = 64;
 /// Longest notes, in characters.
 pub const MAX_POINTING_NOTES_CHARS: usize = 500;
+/// Longest source text of the magnetic declination, in characters.
+pub const MAX_DECLINATION_SOURCE_CHARS: usize = 100;
+/// Largest magnetic declination magnitude accepted, in degrees.
+pub const MAX_DECLINATION_DEG: f64 = 180.0;
 /// Largest NORAD catalog number (nine digits).
 pub const MAX_POINTING_NORAD_ID: u64 = 999_999_999;
 
@@ -53,6 +57,13 @@ pub struct Pointing {
     /// The operator's satellites.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub satellites: Vec<PointingSatellite>,
+    /// Magnetic declination at the station, degrees, east positive (task 111): the angle from true
+    /// north to magnetic north, as the operator read it from a source. No model is built in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub magnetic_declination_deg: Option<Real>,
+    /// Where the operator took the declination from (a calculator and its date, a map).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub magnetic_declination_source: Option<String>,
 }
 
 /// The `pointing` object of a document that passed the field rules; `None` when a value cannot be
@@ -93,7 +104,20 @@ pub(crate) fn pointing_from_value(value: &Value) -> Option<Pointing> {
             })
             .collect::<Option<Vec<_>>>()?,
     };
-    Some(Pointing { target, satellites })
+    let magnetic_declination_deg = match object.get("magneticDeclinationDeg") {
+        None => None,
+        Some(v) => Some(Real(v.as_f64()?)),
+    };
+    let magnetic_declination_source = match object.get("magneticDeclinationSource") {
+        None => None,
+        Some(v) => Some(v.as_str()?.to_owned()),
+    };
+    Some(Pointing {
+        target,
+        satellites,
+        magnetic_declination_deg,
+        magnetic_declination_source,
+    })
 }
 
 #[cfg(test)]
@@ -113,6 +137,18 @@ mod tests {
         let pointing = pointing_from_value(&value).unwrap();
         assert_eq!(serde_json::to_value(&pointing).unwrap(), value);
         assert_eq!(pointing.satellites.len(), 2);
+    }
+
+    #[test]
+    fn the_declination_is_read_and_written_with_its_source() {
+        let value = serde_json::json!({
+            "magneticDeclinationDeg": -21.5,
+            "magneticDeclinationSource": "NOAA calculator, 2026-11-19"
+        });
+        let pointing = pointing_from_value(&value).unwrap();
+        assert_eq!(pointing.magnetic_declination_deg, Some(Real(-21.5)));
+        assert_eq!(serde_json::to_value(&pointing).unwrap(), value);
+        assert!(pointing_from_value(&serde_json::json!({ "magneticDeclinationDeg": "x" })).is_none());
     }
 
     #[test]
