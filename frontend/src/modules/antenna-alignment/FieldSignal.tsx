@@ -34,6 +34,7 @@ import { CONTINUOUS_STEP_DB, nextValue, positionOf, type GainControl } from './l
 import type { LiveSwitch } from './liveSwitches';
 import { HISTORY_LIMIT, bestOf, trendOf, type Trend } from './signal';
 import { useLiveGain, type LiveGainServices, type LiveGainState } from './useLiveGain';
+import { browserWakeRequest, useWakeLock, type WakeRequest } from './useWakeLock';
 
 /** What the field mode needs from the application. */
 export interface FieldServices extends LiveGainServices {
@@ -56,59 +57,17 @@ export function toneForPercent(percent: number | null): number | null {
 /** The browser features the field mode uses; tests give their own. */
 export interface FieldDevice {
   /** Asks the screen to stay on; `null` when the browser cannot. */
-  readonly wakeLock: (() => Promise<{ release: () => Promise<void> }>) | null;
+  readonly wakeLock: WakeRequest;
   /** Vibrates; `null` when the browser cannot. */
   readonly vibrate: ((ms: number) => void) | null;
 }
 
 function browserDevice(): FieldDevice {
-  const nav: (Navigator & { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } }) | undefined =
-    typeof navigator === 'undefined' ? undefined : navigator;
-  const lock = nav?.wakeLock;
+  const nav = typeof navigator === 'undefined' ? undefined : navigator;
   return {
-    wakeLock: lock === undefined ? null : () => lock.request('screen'),
+    wakeLock: browserWakeRequest(),
     vibrate: nav !== undefined && typeof nav.vibrate === 'function' ? (ms) => nav.vibrate(ms) : null,
   };
-}
-
-type WakeState = 'on' | 'unsupported' | 'refused' | 'pending';
-
-/** Keeps the screen on while the field mode is shown and the page is in front. */
-function useWakeLock(request: FieldDevice['wakeLock']): WakeState {
-  const [state, setState] = useState<WakeState>(request === null ? 'unsupported' : 'pending');
-  useEffect(() => {
-    if (request === null) return undefined;
-    let sentinel: { release: () => Promise<void> } | null = null;
-    let active = true;
-    const acquire = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      request().then(
-        (lock) => {
-          if (!active) {
-            void lock.release().catch(() => undefined);
-            return;
-          }
-          sentinel = lock;
-          setState('on');
-        },
-        () => {
-          if (active) setState('refused');
-        },
-      );
-    };
-    // The browser drops the lock when the page is hidden; it is asked again when the page returns.
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') acquire();
-    };
-    acquire();
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      active = false;
-      document.removeEventListener('visibilitychange', onVisible);
-      if (sentinel !== null) void sentinel.release().catch(() => undefined);
-    };
-  }, [request]);
-  return state;
 }
 
 export interface FieldSignalProps {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Compass, Crosshair, MapPin, Orbit, Radio, Satellite, Wand } from 'lucide-react';
+import { Compass, Crosshair, MapPin, Orbit, Radio, Satellite, Smartphone, Wand } from 'lucide-react';
 import { useState } from 'react';
 
 import { api } from '../../api';
@@ -14,6 +14,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { AntennaPage } from './AntennaPage';
 import { OrbitPage, type OrbitApi } from './OrbitPage';
+import { PhoneAlignment, type PhoneApi, type PhoneDevice } from './PhoneAlignment';
 import { PointingPage, type PointingApi } from './PointingPage';
 import { SatellitePage, type SatelliteApi } from './SatellitePage';
 import { SignalPage, type SignalServices } from './SignalPage';
@@ -30,11 +31,12 @@ const TAB_ICONS = {
   satellite: Satellite,
   orbit: Orbit,
   pointing: Crosshair,
+  phone: Smartphone,
   signal: Compass,
 } as const;
 
-/** The tabs after the Station, in menu order; the Orbit page is delivered (task 110), the Pointing page (task 113) and the Signal page (task 114), the assistant is not. */
-const ORDER = ['antenna', 'satellite', 'orbit', 'pointing', 'signal', 'assistant'] as const;
+/** The tabs after the Station, in menu order; the Orbit page is delivered (task 110), the Pointing page (task 113), the Phone page (task 259) and the Signal page (task 114), the assistant is not. */
+const ORDER = ['antenna', 'satellite', 'orbit', 'pointing', 'phone', 'signal', 'assistant'] as const;
 
 /** The Antenna Alignment module: the Station page (task 107) and the pages that follow. */
 export function AntennaAlignmentPage({
@@ -42,6 +44,8 @@ export function AntennaAlignmentPage({
   satelliteServices = api,
   orbitServices = api,
   pointingServices = api,
+  phoneServices = api,
+  phoneDevice,
   location,
   signal,
   tone,
@@ -53,6 +57,10 @@ export function AntennaAlignmentPage({
   readonly orbitServices?: OrbitApi;
   /** The services of the Pointing page: the configuration, the tracked satellites and their profiles, and the angles. */
   readonly pointingServices?: PointingApi;
+  /** The services of the Phone page: the pointing services, the station save and the orbital refresh. */
+  readonly phoneServices?: PhoneApi;
+  /** The sensors, the location and the wake lock of the browser; tests give their own. */
+  readonly phoneDevice?: PhoneDevice;
   readonly location?: LocationService | null;
   readonly signal?: SignalServices;
   readonly tone?: TonePlayerFactory;
@@ -88,6 +96,12 @@ export function AntennaAlignmentPage({
       <TabPanel idPrefix={ID_PREFIX} id="pointing" selected={selected === 'pointing'}>
         {/* Mounted only while its tab is shown: the angles are read, and polled when asked, only while the page is open. */}
         {selected === 'pointing' && <PointingPage api={pointingServices} onOpenTab={setSelected} />}
+      </TabPanel>
+      <TabPanel idPrefix={ID_PREFIX} id="phone" selected={selected === 'phone'}>
+        {/* Mounted only while its tab is shown: the sensors and the screen lock run only while the page is open. */}
+        {selected === 'phone' && (
+          <PhoneAlignment api={phoneServices} onOpenTab={setSelected} {...(phoneDevice === undefined ? {} : { device: phoneDevice })} />
+        )}
       </TabPanel>
       <TabPanel idPrefix={ID_PREFIX} id="signal" selected={selected === 'signal'}>
         {/* Mounted only while its tab is shown: the signal is read only while the page is open. */}

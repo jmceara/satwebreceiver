@@ -230,7 +230,7 @@ function PointingView({ api, section, overview, profiles, onOpenTab }: ViewProps
 }
 
 /** The answer of the API that stops the page: translated by code, with a link to the tab where it is fixed. */
-function PointingFailure({ error, onOpenTab }: { readonly error: unknown; readonly onOpenTab: ((tab: PointingTab) => void) | undefined }) {
+export function PointingFailure({ error, onOpenTab }: { readonly error: unknown; readonly onOpenTab: ((tab: PointingTab) => void) | undefined }) {
   const i18n = useI18n();
   const { t } = i18n;
   const presented = presentApiError(error, i18n);

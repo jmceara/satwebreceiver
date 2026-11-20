@@ -894,6 +894,24 @@
         "rightHandCircular": "right-hand circular",
         "leftHandCircular": "left-hand circular"
       }
+    },
+    "dial": {
+      "ariaNoHeading": "Heading dial. No heading reading.",
+      "ariaHeading": "Heading dial. Heading {value} degrees.",
+      "ariaNoTarget": "No target.",
+      "ariaTarget": "Target {value} degrees.",
+      "ariaOn": "On target.",
+      "ariaRight": "Turn right {value} degrees.",
+      "ariaLeft": "Turn left {value} degrees.",
+      "noHeading": "—",
+      "degrees": "{value}°",
+      "on": "ON TARGET"
+    },
+    "tilt": {
+      "ariaNone": "Tilt gauge. No tilt reading.",
+      "ariaTilt": "Tilt gauge. Tilt {value} degrees.",
+      "ariaNoTarget": "No target.",
+      "ariaTarget": "Target {value} degrees."
     }
   },
   "configuration": {
@@ -3659,7 +3677,8 @@
       "orbit": "Orbit",
       "pointing": "Pointing",
       "signal": "Signal",
-      "assistant": "Alignment assistant"
+      "assistant": "Alignment assistant",
+      "phone": "Phone"
     },
     "notImplemented": "This page is not delivered yet. Nothing is simulated here.",
     "station": {
@@ -4339,6 +4358,134 @@
           "streaming": "Locked: this receiver's driver does not accept this change while receiving.",
           "pipeline": "Locked: the pipeline {pipeline} is receiving with this device and the station does not let this setting change under it now."
         }
+      }
+    },
+    "phone": {
+      "title": "Phone coarse alignment",
+      "intro": "Point the antenna roughly at the satellite with a phone. Detect your location, choose the satellite, then rest the phone on the antenna: its compass and tilt sensors show where the antenna points now against where it must point. The fine adjustment is made by the signal, on the Signal tab.",
+      "estimateNote": "Every angle on this page is calculated, an estimate: nothing here is a measurement of the real satellite. The sensor readings are an aid, not a measurement.",
+      "wakeOn": "The screen is kept on while this page is open.",
+      "wakeOff": "This browser could not keep the screen on: it may turn off while you work.",
+      "location": {
+        "title": "Location",
+        "noneText": "No location is stored. The angles need one and never assume it.",
+        "detect": "Detect my location",
+        "detecting": "Detecting…",
+        "manual": "Enter it by hand",
+        "manualHint": "You can type the location on the Station tab.",
+        "failedTitle": "The location was not detected",
+        "reasonDenied": "The browser was not allowed to read the location. Allow it for this site in the browser settings, then try again.",
+        "reasonUnavailable": "The phone could not find its position (no GPS or network position).",
+        "reasonTimeout": "Finding the position took too long. Go outdoors or wait a moment, then try again.",
+        "reasonInsecure": "The browser gives the location only on a secure page (HTTPS). Open this page over HTTPS.",
+        "reasonUnsupported": "This browser cannot give a location.",
+        "foundTitle": "Location found by this phone",
+        "accuracy": "Accuracy: about {value} m.",
+        "accuracyNone": "The browser did not say how accurate it is.",
+        "confirmText": "Nothing is saved or used until you confirm it. Confirming stores it as the station of this system.",
+        "use": "Use as my station",
+        "discard": "Discard",
+        "saved": "The station was saved from the phone location.",
+        "saveFailed": "The station was not saved.",
+        "conflict": "The configuration changed elsewhere. Reload the page and try again."
+      },
+      "target": {
+        "title": "Satellite and angles",
+        "azimuthMagnetic": "Azimuth to point at (magnetic, what a compass reads)",
+        "azimuthTrue": "Azimuth (true)",
+        "elevation": "Elevation",
+        "elevationNote": "Tilt above the horizon.",
+        "none": "—",
+        "declinationUsed": "Estimate, declination {value}° ({source}).",
+        "declinationBrowser": "Estimate, declination {value}° typed in this browser.",
+        "declinationMissing": "No declination is known, so there is no magnetic azimuth. Enter it in the calibration below.",
+        "toleranceEstimate": "Tolerance ±{half}° from a half-power beamwidth of {beamwidth}° (an estimate).",
+        "toleranceFallback": "No beamwidth estimate (a dish diameter and a known frequency are needed), so ±{value}° is used as the tolerance.",
+        "estimates": "The angles are calculated from the station and the orbital data; the satellite is not measured."
+      },
+      "orbit": {
+        "title": "Orbital data",
+        "age": "The orbital elements are {age} old.",
+        "nominal": "No orbital elements for this satellite: the nominal longitude of its profile is used (an estimate).",
+        "noAngles": "No angles yet, so no data age.",
+        "update": "Update orbital data",
+        "upload": "Upload a file"
+      },
+      "sensors": {
+        "title": "Phone sensors",
+        "start": "Start sensors",
+        "stop": "Stop sensors",
+        "unavailableTitle": "The sensors are not available",
+        "statusInsecure": "The browser gives its sensors only on a secure page (HTTPS). Open this page over HTTPS to use them; the target angles above still work.",
+        "statusUnsupported": "This browser has no orientation sensor. The target angles above still work.",
+        "statusIdle": "The sensors are off. Press Start sensors.",
+        "statusIdlePermission": "The sensors are off. Press Start sensors; the phone will ask for permission.",
+        "statusRequesting": "Waiting for the permission…",
+        "statusDenied": "The permission to use the motion sensors was refused. Allow it for this site in the browser settings and press Start sensors again. The target angles above still work.",
+        "statusWaiting": "Waiting for the first reading…",
+        "statusLive": "Reading the sensors.",
+        "statusNoData": "The browser sent no sensor reading. This phone may have no compass or gyroscope, or the page may not be allowed to use them. The target angles above still work.",
+        "relative": "This phone gives a relative orientation only, with no reference to magnetic north: the tilt is shown, the heading is not.",
+        "absolute": "The heading is measured from magnetic north.",
+        "accuracy": "Compass accuracy reported: about {value}° ({word}).",
+        "accuracyNone": "This platform does not report the compass accuracy.",
+        "headingTitle": "Heading",
+        "tiltTitle": "Tilt",
+        "needDeclination": "Enter the magnetic declination in the calibration to get a magnetic target.",
+        "noHeading": "No heading yet.",
+        "noTilt": "No tilt yet.",
+        "turnOn": "ON TARGET",
+        "turnRight": "Turn right {value}°",
+        "turnLeft": "Turn left {value}°",
+        "liftOn": "ON TARGET",
+        "liftRaise": "Raise {value}°",
+        "liftLower": "Lower {value}°",
+        "toSignal": "Go to signal"
+      },
+      "calibration": {
+        "title": "Calibration",
+        "intro": "Three steps, kept in this browser: the compass, the declination and the way the phone lies on the antenna.",
+        "compassTitle": "1. Compass",
+        "compassText": "Draw a figure 8 in the air with the phone, turning the wrist, for about ten seconds, away from metal.",
+        "qualityNeedSensor": "Start the sensors to see the compass quality.",
+        "qualityNone": "This platform does not report the compass quality: do the figure 8 and trust the reading only as an aid.",
+        "quality": "Compass accuracy reported: about {value}° ({word}).",
+        "qualityWords": {
+          "good": "good",
+          "fair": "fair",
+          "poor": "poor",
+          "unknown": "unknown"
+        },
+        "compassConfirm": "I drew the figure 8",
+        "compassDone": "Figure 8 done",
+        "declinationTitle": "2. Declination",
+        "declinationServer": "Magnetic declination used: {value}° east positive ({source}).",
+        "declinationNone": "The configuration has no magnetic declination, so the magnetic azimuth cannot be calculated by the server.",
+        "declinationLabel": "Declination typed here (degrees, east positive)",
+        "declinationHelp": "Look it up for your place and date: the program has no magnetic model. Kept in this browser only.",
+        "declinationInvalid": "Type a number from -90 to 90.",
+        "declinationCheck": "Check that the declination matches your place and the date; a wrong value turns every magnetic azimuth by the same amount.",
+        "mountTitle": "3. Mounting",
+        "mountText": "Lay the phone flat on the antenna, with one edge pointing along the boresight (the direction the dish looks at).",
+        "edgeLabel": "Edge of the phone along the boresight",
+        "edges": {
+          "top": "Top edge (where the camera is)",
+          "bottom": "Bottom edge",
+          "left": "Left edge",
+          "right": "Right edge"
+        },
+        "levelText": "Then put the phone on a level reference (a spirit-levelled surface) and press the button to take its tilt as zero.",
+        "levelSet": "Zero the tilt here",
+        "levelValue": "Tilt zero: {value}° is removed from every reading.",
+        "levelNone": "No tilt zero is set.",
+        "stored": "These offsets stay in this browser. Nothing is sent to the server.",
+        "reset": "Reset the calibration"
+      },
+      "limits": {
+        "title": "Limits of this method",
+        "metal": "The metal of a dish, a tripod or a mast disturbs the magnetic sensor: near them the heading can be wrong by many degrees. Read the heading with the phone as far from metal as the mounting allows and compare it with a known direction.",
+        "aid": "The sensor reading is an aid, not a measurement. The final adjustment is made by the received signal, on the Signal tab.",
+        "https": "The location and the sensors work only on a secure page (HTTPS)."
       }
     }
   },

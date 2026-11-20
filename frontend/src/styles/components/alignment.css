@@ -132,3 +132,18 @@
   body:has(.pointing-summary) .pointing-summary, body:has(.pointing-summary) .pointing-fact dt, body:has(.pointing-summary) .field-note { color: black; }
   body:has(.pointing-summary) .pointing-fact { break-inside: avoid; }
 }
+
+/* Phone coarse alignment (task 259): one column, large readouts, the dials stack on a phone and sit side by side on a wide screen. */
+.phone-page { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.phone-subheading { margin: var(--space-4) 0 var(--space-2); font-size: 14px; font-weight: 600; }
+.phone-readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
+.phone-readout { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.phone-readout-label { color: var(--text-muted); font-size: 13px; }
+.phone-readout-value { font-family: var(--font-mono); font-size: clamp(28px, 9vw, 44px); font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
+.phone-readout-note { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.phone-dials { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-5); margin: var(--space-3) 0; }
+.phone-dial { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); min-width: 0; }
+.phone-dial .phone-subheading { align-self: flex-start; margin-top: 0; }
+.phone-instruction { margin: 0; font-size: 20px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+.phone-found { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-3); margin: var(--space-3) 0; }
+.phone-found-value { margin: 0; font-family: var(--font-mono); font-size: 18px; overflow-wrap: anywhere; }

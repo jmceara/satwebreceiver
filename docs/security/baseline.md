@@ -78,7 +78,7 @@ that milestone touching the area implements it, and later tasks may not regress 
 | OPS-4 | Logs never contain passwords, tokens, session identifiers or secrets | M1 |
 | OPS-5 | Backups and recovery after failures ([../requirements/backup.md](../requirements/backup.md)) | M4 |
 | OPS-6 | Received files are never deleted without an explicit, configured retention policy | M1 |
-| OPS-7 | The station location (`antenna.station`) is personal data: never logged above debug level (the `Debug` output of the record only says whether it is registered) and never copied unmasked into a diagnostic bundle ([station record](../modules/swr-config.md#antenna-options-task-107)) | M7 (task 107); the bundle itself is not built yet |
+| OPS-7 | The station location (`antenna.station`) is personal data: never logged above debug level (the `Debug` output of the record only says whether it is registered) and never copied unmasked into a diagnostic bundle ([station record](../modules/swr-config.md#antenna-options-task-107)) | M7 (task 107); the bundle itself is not built yet. The phone page (task 259) keeps a detected position in memory only until the operator confirms it, never writes it to the log or to the browser storage, and stores only the calibration offsets in the browser |
 
 ## Hardware
 

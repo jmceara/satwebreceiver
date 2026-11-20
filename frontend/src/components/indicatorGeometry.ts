@@ -14,6 +14,12 @@ export function normalizeDegrees(value: number): number {
   return wrapped < 0 ? wrapped + 360 : wrapped;
 }
 
+/** The shortest signed turn from `from` to `to`, in (-180, 180]; positive is clockwise. */
+export function shortestTurnDegrees(from: number, to: number): number {
+  const delta = normalizeDegrees(to - from);
+  return delta > 180 ? delta - 360 : delta;
+}
+
 export interface Point {
   readonly x: number;
   readonly y: number;

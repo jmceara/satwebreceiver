@@ -723,6 +723,18 @@ and green (`--acc-error`, `--acc-attention`, `--acc-success` and their `-fg` tex
 Space), `aria-disabled` with a dashed border at a limit or when locked, the message under them says why; the current value has `aria-live="polite"` and a range marker between the min and max labels.
 Styles: `styles/components/alignment.css` (`.field-*`). Behaviour: [modules/frontend.md](../modules/frontend.md#antenna-alignment-module-task-107).
 
+## Phone heading dial and tilt gauge (task 259)
+
+Two more indicators in `components/`, reusable by the alignment assistant (task 115) and the rotator integration (task 184). Same rules as the pointing indicators: plain numbers in, an SVG with a `viewBox`,
+`role="img"` with the values in words, tokens only (`styles/components/indicators.css`), colour never alone.
+
+| Component | What it draws |
+|---|---|
+| `HeadingDial` | A 360 degree dial that **turns** so the current heading is always at the top (a fixed pointer), with N, E, S and W, the **target** as a solid mark with a dashed line and a tolerance band, a thick **turn arc** from the heading to the target the short way (never drawn on target), and the heading and the state in the middle: *ON TARGET* or the degrees to turn with an arrow. No heading draws the target alone; no target draws the heading alone |
+| `TiltGauge` | A quarter dial from the horizon to the zenith with a thick square-ended needle at the tilt, a thin dashed target line and a tolerance band; a tilt below the horizon keeps the needle on the dial and the page writes the value |
+
+`indicatorGeometry.ts` gained `shortestTurnDegrees`. Tests: `components/phoneIndicators.test.tsx`. The page that uses them: [modules/frontend.md](../modules/frontend.md#antenna-alignment-module-task-107).
+
 ## Icons
 
 The reference uses stroke SVG icons drawn on a 24×24 grid. For the React frontend, use

@@ -126,6 +126,28 @@ The receiver must be connected and configured in the SDR Manager; the page says 
 - **Tone.** Off by default. Switch it on to hear the signal: a higher pitch is a stronger signal and silence means no value. Your browser plays it only after you switch it on,
   and it stops when you switch it off or leave the page.
 
+## Phone coarse alignment
+
+Open the **Phone** tab on the phone you will rest on the antenna. It is for the first, rough aiming; the fine adjustment is made by the signal ([Field mode](#field-mode-aiming-with-a-phone)).
+Everything on it works over **HTTPS**: browsers give the location and the sensors only to a secure page, and say so when they refuse.
+
+1. **Location.** *Detect my location* asks the phone for its position and shows it with the accuracy the phone reports. **Nothing is saved or used until you press *Use as my station***; *Discard*
+   forgets it. When the phone cannot (permission refused, no GPS, too slow, no HTTPS) the page says which and offers the Station tab to type it. No location is ever assumed.
+2. **Satellite and angles.** Choose the satellite. The page shows the **magnetic azimuth** to point at (what a compass reads), the true azimuth and the elevation, each an estimate, with the declination used and where it
+   comes from. Without a declination in the configuration there is no magnetic azimuth: type one in the calibration (kept in this browser only).
+3. **Orbital data.** The age of the orbital elements the angles use, with a warning when they are old. A satellite with no elements is aimed at the nominal longitude of its profile, and the page says so.
+   *Update orbital data* fetches fresh elements, **only when you enabled the network on the Orbit tab**; otherwise it says so and *Upload a file* opens the Orbit tab.
+4. **Sensors.** Press *Start sensors* (some phones ask for permission then). The dial turns so the **heading of the antenna** is at the top, the target is a mark with a tolerance band, and a
+   plain instruction says *Turn right 12°*, *Turn left* or *ON TARGET*; the tilt gauge says *Raise* or *Lower* the same way. The tolerance is half the beamwidth estimate of your dish; without a dish
+   diameter it is ±3°, and the page says so. A phone that gives no heading (a relative sensor) shows the tilt only and says why; a browser with no sensor shows the target angles only.
+5. **Calibration** (kept in this browser, never sent to the server; *Reset the calibration* clears it):
+   - *Compass:* draw a figure 8 in the air. The phone's own accuracy is shown when the platform reports it (iOS does, Android does not: then the page says it gives none).
+   - *Declination:* check it matches your place and date; the program has no magnetic model.
+   - *Mounting:* lay the phone on the antenna with one edge along the boresight and pick that edge; put the phone on a level surface and press *Zero the tilt here*.
+
+**Limits.** The metal of a dish, a tripod or a mast disturbs the magnetic sensor and the heading can be wrong by many degrees near it; the readings are an aid, not a measurement. The screen is
+kept on while the page is open, if the browser allows it. This page has not been checked on a real phone yet: see the task log.
+
 ## Field mode: aiming with a phone
 
 Press **Field mode** on the Signal tab when you hold the phone in one hand and turn the antenna with the other. **Full page** goes back.

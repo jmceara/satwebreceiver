@@ -34,3 +34,17 @@
 .indicator-note { margin: 0; color: var(--text-muted); font-size: 13px; text-align: center; overflow-wrap: anywhere; }
 .indicator-value { margin: 0; font-family: var(--font-mono); font-size: 20px; font-weight: 700; }
 .indicator-skew-state { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
+
+/* Phone heading dial and tilt gauge (task 259): the target is a solid mark with a dashed line and a band, the turn arc a thick
+   round-ended arc, the pointer a fixed white-on-dial triangle; the state is also written in the middle of the dial. */
+.indicator-dial-phone .indicator-svg, .indicator-tilt .indicator-svg { max-width: 340px; }
+.dial-pointer { fill: var(--text); stroke: var(--surface); stroke-width: 1.5; stroke-linejoin: round; }
+.dial-centre { fill: var(--surface); stroke: var(--border); stroke-width: 2; }
+.dial-heading { fill: var(--text); font-family: var(--font-mono); font-size: 26px; font-weight: 700; }
+.dial-state { fill: var(--acc-attention-fg); font-family: var(--font-body); font-size: 13px; font-weight: 700; }
+.dial-state-on { fill: var(--acc-success-fg); }
+.dial-target { fill: var(--acc-success-solid); stroke: var(--surface); stroke-width: 1.5; stroke-linejoin: round; }
+.dial-target-line { stroke: var(--acc-success-fg); stroke-width: 2; stroke-dasharray: 5 5; }
+.dial-turn { fill: none; stroke: var(--acc-attention-fg); stroke-width: 9; stroke-linecap: round; opacity: 0.85; }
+.tilt-needle { stroke: var(--acc-info-fg); stroke-width: 7; stroke-linecap: butt; }
+.tilt-needle-on { stroke: var(--acc-success-fg); }
