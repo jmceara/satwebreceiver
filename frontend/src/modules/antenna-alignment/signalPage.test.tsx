@@ -229,6 +229,25 @@ describe('the alignment signal readout', () => {
   });
 });
 
+describe('the alignment log of the page', () => {
+  it('is shown under the signal, and left out when the alignment assistant shows it in its own step', async () => {
+    const shown = render(
+      <TestProviders>
+        <SignalPage services={harness().services} tone={() => null} />
+      </TestProviders>,
+    );
+    expect(await screen.findByRole('heading', { name: /Alignment log/ })).toBeInTheDocument();
+    shown.unmount();
+    render(
+      <TestProviders>
+        <SignalPage services={harness().services} tone={() => null} hideLog />
+      </TestProviders>,
+    );
+    await screen.findByRole('heading', { name: /Spectrum estimate/ });
+    expect(screen.queryByRole('heading', { name: /Alignment log/ })).toBeNull();
+  });
+});
+
 describe('the rate and the history', () => {
   it('asks again at the interval the server names, and stops when the page closes', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: false });

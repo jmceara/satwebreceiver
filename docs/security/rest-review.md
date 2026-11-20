@@ -238,6 +238,9 @@ Every route of the registry, with its access and section. Path parameters are op
 | `GET` | `/api/v1/antenna/alignment/log` | `antenna.view` | — | [Antenna](#antenna) |
 | `POST` | `/api/v1/antenna/alignment/log` | `antenna.manage` | — | [Antenna](#antenna) |
 | `DELETE` | `/api/v1/antenna/alignment/log/{id}` | `antenna.manage` | `id` | [Antenna](#antenna) |
+| `GET` | `/api/v1/antenna/alignment/assistant` | `antenna.view` | — | [Antenna](#antenna) |
+| `PUT` | `/api/v1/antenna/alignment/assistant` | `antenna.manage` | — | [Antenna](#antenna) |
+| `DELETE` | `/api/v1/antenna/alignment/assistant` | `antenna.manage` | — | [Antenna](#antenna) |
 | `GET` | `/api/v1/antenna/pointing` | `antenna.view` | — | [Antenna](#antenna) |
 | `GET` | `/api/v1/quality/measurements` | `receptions.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
 | `GET` | `/api/v1/quality/series` | `receptions.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |

@@ -3680,7 +3680,6 @@
       "assistant": "Assistente de alinhamento",
       "phone": "Celular"
     },
-    "notImplemented": "Esta página ainda não foi entregue. Nada é simulado aqui.",
     "station": {
       "title": "Estação",
       "statusRegistered": "Registrada",
@@ -4486,6 +4485,146 @@
         "metal": "O metal de um prato, de um tripé ou de um mastro perturba o sensor magnético: perto deles o rumo pode errar muitos graus. Leia o rumo com o celular o mais longe do metal que a montagem permitir e compare com uma direção conhecida.",
         "aid": "A leitura do sensor é um auxílio, não uma medição. O ajuste final é feito pelo sinal recebido, na aba Sinal.",
         "https": "A localização e os sensores só funcionam em página segura (HTTPS)."
+      }
+    },
+    "assistant": {
+      "title": "Assistente de alinhamento",
+      "intro": "Um caminho guiado pelos oito passos do alinhamento de uma antena. Cada passo usa uma página que você já conhece; o ponto em que você está é guardado pela estação, então dá para fechar o navegador ou continuar em outro celular.",
+      "viewOnly": "Sua conta pode ver o assistente, mas não guardar o seu ponto nem registrar posições: os passos avançam só nesta tela.",
+      "start": "Iniciar o assistente",
+      "progress": "Passo {step} de {total}",
+      "stepsLabel": "Passos do assistente",
+      "current": "(passo atual)",
+      "back": "Voltar",
+      "next": "Avançar",
+      "satelliteHelp": "O satélite com o qual você vai alinhar. Ele é guardado com o seu ponto no assistente; o alvo salvo na aba Satélite não muda.",
+      "openSatellite": "Abrir a aba Satélite",
+      "openStation": "Abrir a aba Estação",
+      "openPhone": "Detectar com o celular",
+      "recheck": "Verificar de novo",
+      "recalculate": "Calcular de novo",
+      "openOrbit": "Abrir a aba Órbita",
+      "openPhonePointing": "Abrir a página de apontamento do celular",
+      "openField": "Abrir o modo de sinal em campo",
+      "blocked": {
+        "satellite": "Escolha um satélite para continuar.",
+        "location": "Registre a localização da estação para continuar: os ângulos precisam dela e ela nunca é presumida.",
+        "pointing": "O apontamento ainda não foi calculado. Corrija o que as verificações dizem e calcule de novo.",
+        "notVisible": "O satélite não é visível desta estação, então não há para onde apontar."
+      },
+      "steps": {
+        "satellite": {
+          "title": "1. Selecionar o satélite",
+          "text": "Escolha o satélite com o qual a antena será alinhada."
+        },
+        "location": {
+          "title": "2. Confirmar a localização",
+          "text": "A localização da estação é necessária para todos os ângulos. O assistente verifica se há uma registrada; nunca a mostra nem a presume."
+        },
+        "pointing": {
+          "title": "3. Calcular o apontamento",
+          "text": "Os ângulos são calculados para o satélite e a estação. Estas verificações dizem se o resultado pode ser usado."
+        },
+        "angles": {
+          "title": "4. Ver os ângulos",
+          "text": "O azimute, a elevação e a inclinação (skew) para apontar, calculados, com a idade dos dados orbitais."
+        },
+        "signal": {
+          "title": "5. Monitorar o sinal",
+          "text": "Gire a antena devagar e observe o sinal. As verificações do receptor dizem se há um sinal para observar."
+        },
+        "record": {
+          "title": "6. Registrar as mudanças",
+          "text": "Registre cada posição que parecer boa. A estação junta o sinal que lê naquele momento."
+        },
+        "compare": {
+          "title": "7. Comparar os resultados",
+          "text": "As posições registradas desde que o assistente começou, com a qualidade de cada uma."
+        },
+        "best": {
+          "title": "8. O melhor alinhamento",
+          "text": "A posição com a melhor qualidade registrada. Salvar o resumo acrescenta uma linha ao registro de alinhamento e encerra a sessão."
+        }
+      },
+      "checks": {
+        "label": "Verificações",
+        "receiverLabel": "Verificações do receptor",
+        "receiverUnread": "Os receptores não puderam ser lidos, então o estado do receptor não é conhecido.",
+        "states": {
+          "ok": "OK",
+          "info": "Nota",
+          "warning": "Atenção",
+          "blocked": "Bloqueado"
+        },
+        "station": {
+          "name": "Localização da estação",
+          "registered": "Há uma localização registrada.",
+          "none": "Nenhuma localização registrada. Registre-a na aba Estação ou detecte-a com o celular."
+        },
+        "visible": {
+          "name": "Satélite visível",
+          "unknown": "Não se sabe até o apontamento ser calculado.",
+          "visible": "O satélite está acima do horizonte e da máscara de elevação.",
+          "belowHorizon": "O satélite está abaixo do horizonte desta estação.",
+          "belowMask": "O satélite está abaixo da máscara de elevação de {mask}°.",
+          "low": "O satélite está visível, mas baixo (abaixo de {threshold}°): obstáculos podem bloqueá-lo."
+        },
+        "orbital": {
+          "name": "Dados orbitais",
+          "unknown": "Não se sabe até o apontamento ser calculado.",
+          "missing": "Este satélite não tem elementos orbitais. Carregue-os na aba Órbita.",
+          "nominal": "Usa-se a longitude nominal do perfil do satélite (estimativa); não são necessários elementos orbitais.",
+          "fresh": "Os elementos orbitais são recentes.",
+          "old": "Os elementos orbitais têm mais de {days} dias. Atualize-os na aba Órbita."
+        },
+        "receiver": {
+          "name": "Receptor",
+          "noDevice": "Nenhum receptor foi detectado. Conecte um no Gerenciador de SDR.",
+          "notOpen": "Há um receptor detectado, mas não aberto. Abra-o no Gerenciador de SDR.",
+          "tuned": "O receptor está aberto e sintonizado em {mhz} MHz.",
+          "pipeline": "O receptor está aberto e um pipeline está decodificando com ele.",
+          "spectrum": "O receptor está aberto e uma faixa está selecionada no seu espectro.",
+          "notTuned": "O receptor está aberto, mas sem frequência nem faixa aplicada: sintonize-o no Gerenciador de SDR ou selecione uma faixa no Espectro."
+        },
+        "biasTee": {
+          "name": "Bias-T",
+          "unknown": "O estado do Bias-T não é conhecido.",
+          "unsupported": "Este receptor não tem Bias-T.",
+          "off": "O Bias-T está desligado.",
+          "on": "O Bias-T está ligado: ele envia alimentação CC pelo cabo da antena.",
+          "note": "O Bias-T alimenta o amplificador junto à antena pelo cabo. Nunca o ligue com um cabo ou dispositivo que não suporte tensão CC. O assistente só mostra o estado e nunca o altera."
+        }
+      },
+      "results": {
+        "caption": "Posições registradas nesta sessão, da mais recente para a mais antiga",
+        "emptyTitle": "Nada registrado ainda",
+        "emptyText": "Registre uma posição no passo 6 e ela aparece aqui com a sua qualidade.",
+        "qualityColumn": "Qualidade",
+        "quality": "{percent} % {word} ({source})",
+        "sources": {
+          "decoder": "decodificador",
+          "spectrum": "estimativa do espectro"
+        },
+        "bestBadge": "Melhor",
+        "note": "A qualidade é um indicador para comparar posições, não uma medição calibrada. Uma posição sem leitura não tem qualidade e nunca é a melhor."
+      },
+      "best": {
+        "none": "Nenhuma posição registrada tem leitura de qualidade, então ainda não há melhor alinhamento. Volte e registre posições com sinal.",
+        "summaryHelp": "O resumo é uma entrada no registro de alinhamento com a melhor posição e a sua qualidade. As leituras que essa entrada traz foram tomadas quando você a salva, não na melhor posição.",
+        "summaryNote": "Melhor alinhamento de {count} registrados: azimute {azimuth}°, elevação {elevation}°, inclinação {skew}°, qualidade {quality} %.",
+        "saveAndFinish": "Salvar o resumo e concluir",
+        "finish": "Concluir sem resumo"
+      },
+      "done": {
+        "title": "Alinhamento concluído",
+        "text": "Este alinhamento está concluído. A melhor posição encontrada está abaixo.",
+        "review": "Rever os passos",
+        "again": "Iniciar um novo alinhamento"
+      },
+      "live": {
+        "reading": "Leitura agora: {percent} % {word} ({source}). Uma posição registrada agora leva esta leitura.",
+        "none": "Sem leitura agora (nenhuma faixa é medida e nenhum decodificador roda): uma posição registrada agora não tem qualidade e não pode ser a melhor. Selecione uma faixa no passo 5.",
+        "noReceiver": "Nenhum receptor está aberto: uma posição registrada agora não tem leitura, então não pode ser classificada."
       }
     }
   },

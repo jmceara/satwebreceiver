@@ -86,6 +86,8 @@ interface SignalPageProps {
   readonly tone?: TonePlayerFactory;
   /** Opens in the field mode (task 260). */
   readonly initialField?: boolean;
+  /** Leaves the alignment log out: the alignment assistant (task 115) shows it in its own step. */
+  readonly hideLog?: boolean;
   /** The wake lock and vibration of the field mode (tests give their own). */
   readonly fieldDevice?: FieldDevice;
 }
@@ -98,7 +100,7 @@ interface SignalPageProps {
  * pipeline; a source that has nothing says so, and nothing is shown for it. The page reads the
  * signal only while it is open.
  */
-export function SignalPage({ services = APPLICATION_SERVICES, tone = browserTonePlayer, initialField = false, fieldDevice }: SignalPageProps) {
+export function SignalPage({ services = APPLICATION_SERVICES, tone = browserTonePlayer, initialField = false, hideLog = false, fieldDevice }: SignalPageProps) {
   const i18n = useI18n();
   const { t, formatNumber } = i18n;
   const devices = useSdrDevices(services);
@@ -278,7 +280,7 @@ export function SignalPage({ services = APPLICATION_SERVICES, tone = browserTone
           )}
         </>
       )}
-      <AlignmentLog services={services} device={deviceId} />
+      {!hideLog && <AlignmentLog services={services} device={deviceId} />}
       <p className="alignment-note">
         {signal === null ? '' : t('antennaAlignment.signal.rate', { ms: formatNumber(signal.minIntervalMs) })}
       </p>

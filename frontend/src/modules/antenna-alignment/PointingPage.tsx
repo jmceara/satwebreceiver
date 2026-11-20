@@ -40,10 +40,12 @@ interface PageProps {
   readonly api: PointingApi;
   /** Opens another tab of the module (the Station, Satellite or Orbit tab) when the answer says something must be set there. */
   readonly onOpenTab?: ((tab: PointingTab) => void) | undefined;
+  /** The satellite to show first (the alignment assistant's choice); the saved target when absent. */
+  readonly satellite?: string | undefined;
 }
 
 /** The Pointing page: where to point the registered antenna at a satellite, drawn and written (task 113). */
-export function PointingPage({ api, onOpenTab }: PageProps) {
+export function PointingPage({ api, onOpenTab, satellite }: PageProps) {
   const loadConfig = useCallback((signal: AbortSignal) => api.getConfig({ signal }), [api]);
   const loadOverview = useCallback((signal: AbortSignal) => api.getOrbital({ signal }), [api]);
   const loadProfiles = useCallback((signal: AbortSignal) => api.getSatellites({ signal }), [api]);
@@ -70,6 +72,7 @@ export function PointingPage({ api, onOpenTab }: PageProps) {
       overview={overview.data}
       profiles={profiles.data?.profiles ?? []}
       onOpenTab={onOpenTab}
+      initial={satellite}
     />
   );
 }
@@ -81,13 +84,14 @@ interface ViewProps {
   readonly overview: OrbitalOverview;
   readonly profiles: readonly SatelliteProfileView[];
   readonly onOpenTab: ((tab: PointingTab) => void) | undefined;
+  readonly initial: string | undefined;
 }
 
-function PointingView({ api, section, overview, profiles, onOpenTab }: ViewProps) {
+function PointingView({ api, section, overview, profiles, onOpenTab, initial }: ViewProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const target = readPointing(section.pointing).target;
-  const [viewing, setViewing] = useState(target ?? '');
+  const [viewing, setViewing] = useState(initial ?? target ?? '');
   const [timeText, setTimeText] = useState('');
   // The last valid time: a half-typed time does not send a request.
   const [appliedAt, setAppliedAt] = useState<string | undefined>(undefined);

@@ -148,6 +148,30 @@ Everything on it works over **HTTPS**: browsers give the location and the sensor
 **Limits.** The metal of a dish, a tripod or a mast disturbs the magnetic sensor and the heading can be wrong by many degrees near it; the readings are an aid, not a measurement. The screen is
 kept on while the page is open, if the browser allows it. This page has not been checked on a real phone yet: see the task log.
 
+## Alignment assistant
+
+The **Assistant** tab walks you through the eight steps of aligning an antenna, using the pages you already know. Your place is kept **by the station**: close the browser, or continue on
+another phone, and the assistant resumes at the same step with the same satellite. There is one session at a time. An account that can only look can move through the steps but its place is not
+kept, and it cannot record or finish.
+
+1. **Select the satellite.** The satellite is kept with your place; the target saved on the *Satellite* tab does not change.
+2. **Confirm the location.** The assistant checks that a station location is registered (on the Station tab, or detected with the phone). It never shows or assumes the location.
+3. **Calculate the pointing.** The angles are calculated and the **checks** say whether they can be used: the station is registered, the satellite is **visible** (a satellite below the horizon or the
+   elevation mask blocks the step), and the **orbital data** are fresh (old elements are a warning, no elements is blocking, and the nominal longitude of a geostationary profile is a note).
+4. **View the angles.** On a computer the Pointing page appears in the step. On a phone the step opens the **Phone** page.
+5. **Monitor the signal.** The receiver checks say whether the receiver is **open and tuned** (a frequency applied, a pipeline decoding with it, or a band selected on its spectrum) and show the
+   **Bias-T** state with its safety note: the Bias-T sends DC power up the cable, so never switch it on with a cable or device that cannot take it. The assistant only **reads** the Bias-T and never
+   changes it. On a computer the Signal page appears in the step; on a phone the step opens the **field mode**.
+6. **Record the changes.** The alignment log appears with the satellite filled in, and above it the reading a position recorded now would carry (the page keeps the spectrum of the receiver measuring, as the Signal page does). Without a measured band or a running decoder a position has **no reading**, so it has no quality and cannot be the best: select a band in step 5 first. Record each position that looks good.
+7. **Compare the results.** A table of the positions recorded since the assistant started, for the chosen satellite, newest first. Each has a **quality**: the decoder figure when the entry has one,
+   otherwise the SNR estimate of the spectrum, on the scale of the field mode. It is an indicator to compare positions, not a calibrated measurement; an entry with no reading has no quality and is
+   never the best.
+8. **The best alignment.** The position with the highest quality (the most recent of equal ones), with its notes. *Save the summary and finish* adds one entry to the alignment log (the best
+   angles, with the text starting `[assistant]`) and ends the session; the readings that entry carries are those taken when you save it, not at the best position. Summaries are not counted as
+   recorded positions the next time. With nothing to rank, *Finish without a summary* ends it.
+
+After finishing you can **review the steps** or **start a new alignment**.
+
 ## Field mode: aiming with a phone
 
 Press **Field mode** on the Signal tab when you hold the phone in one hand and turn the antenna with the other. **Full page** goes back.

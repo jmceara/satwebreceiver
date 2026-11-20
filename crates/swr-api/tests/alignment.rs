@@ -20,7 +20,7 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use swr_api::{
-    ALIGNMENT_LOG_PATH, ALIGNMENT_SIGNAL_PATH, AccessPolicy, ApiContext, Asset, AssetSource,
+    ALIGNMENT_ASSISTANT_PATH, ALIGNMENT_LOG_PATH, ALIGNMENT_SIGNAL_PATH, AccessPolicy, ApiContext, Asset, AssetSource,
     SystemStatus, router,
 };
 use swr_core::{
@@ -389,4 +389,92 @@ async fn the_log_is_not_implemented_without_its_store_but_the_signal_still_answe
     assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
     let (status, _) = send(&app, Method::GET, ALIGNMENT_SIGNAL_PATH, None).await;
     assert_eq!(status, StatusCode::OK);
+    // The assistant state needs the store too.
+    let (status, _) = send(&app, Method::GET, ALIGNMENT_ASSISTANT_PATH, None).await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+}
+
+#[tokio::test]
+async fn the_assistant_has_no_session_until_one_is_stored_and_resumes_it() {
+    let f = fixture(false);
+    let (status, body) = send(&f.app, Method::GET, ALIGNMENT_ASSISTANT_PATH, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["session"], Value::Null);
+
+    let (status, body) = send(
+        &f.app,
+        Method::PUT,
+        ALIGNMENT_ASSISTANT_PATH,
+        Some(json!({"step": 2, "satellite": "goes-19"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["session"]["step"], 2);
+    assert_eq!(body["session"]["satellite"], "goes-19");
+    assert_eq!(body["session"]["completedAt"], Value::Null);
+    let started = body["session"]["startedAt"].clone();
+
+    // Another browser reads the same state; a later step keeps the start of the session.
+    let (_, body) = send(
+        &f.app,
+        Method::PUT,
+        ALIGNMENT_ASSISTANT_PATH,
+        Some(json!({"step": 5, "satellite": "goes-19"})),
+    )
+    .await;
+    assert_eq!(body["session"]["startedAt"], started);
+    let (_, body) = send(&f.app, Method::GET, ALIGNMENT_ASSISTANT_PATH, None).await;
+    assert_eq!(body["session"]["step"], 5);
+}
+
+#[tokio::test]
+async fn the_assistant_completes_clears_and_validates_the_step_and_the_satellite() {
+    let f = fixture(false);
+    let (_, body) = send(
+        &f.app,
+        Method::PUT,
+        ALIGNMENT_ASSISTANT_PATH,
+        Some(json!({"step": 8, "completed": true})),
+    )
+    .await;
+    assert!(body["session"]["completedAt"].is_string());
+    assert_eq!(body["session"]["satellite"], Value::Null);
+
+    let (status, body) = send(&f.app, Method::DELETE, ALIGNMENT_ASSISTANT_PATH, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["cleared"], true);
+    let (_, body) = send(&f.app, Method::DELETE, ALIGNMENT_ASSISTANT_PATH, None).await;
+    assert_eq!(body["cleared"], false);
+    let (_, body) = send(&f.app, Method::GET, ALIGNMENT_ASSISTANT_PATH, None).await;
+    assert_eq!(body["session"], Value::Null);
+
+    for bad in [json!({"step": 0}), json!({"step": 9}), json!({"step": -1})] {
+        let (status, body) = send(&f.app, Method::PUT, ALIGNMENT_ASSISTANT_PATH, Some(bad)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "alignment.invalid_assistant");
+        assert_eq!(body["error"]["fields"][0]["field"], "step");
+        assert_eq!(body["error"]["fields"][0]["code"], "alignment.out_of_range");
+    }
+    let (status, body) = send(
+        &f.app,
+        Method::PUT,
+        ALIGNMENT_ASSISTANT_PATH,
+        Some(json!({"step": 1, "satellite": ""})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["fields"][0]["field"], "satellite");
+    // A field the server does not know, and a missing step, are malformed.
+    let (status, _) = send(
+        &f.app,
+        Method::PUT,
+        ALIGNMENT_ASSISTANT_PATH,
+        Some(json!({"step": 1, "location": "x"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = send(&f.app, Method::PUT, ALIGNMENT_ASSISTANT_PATH, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (_, body) = send(&f.app, Method::GET, ALIGNMENT_ASSISTANT_PATH, None).await;
+    assert_eq!(body["session"], Value::Null, "a refused update writes nothing");
 }

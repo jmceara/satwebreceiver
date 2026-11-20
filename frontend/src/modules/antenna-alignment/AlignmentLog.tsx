@@ -80,6 +80,8 @@ interface AlignmentLogProps {
   readonly services: AlignmentLogServices;
   /** The device the readings are taken with. */
   readonly device: string | null;
+  /** The satellite a new entry starts with (the alignment assistant's choice); empty when absent. */
+  readonly defaultSatellite?: string;
 }
 
 /**
@@ -87,13 +89,14 @@ interface AlignmentLogProps {
  * moment (the spectrum estimate and the decoder metrics, each labelled), a list that can be deleted
  * from, and a comparison of two entries.
  */
-export function AlignmentLog({ services, device }: AlignmentLogProps) {
+export function AlignmentLog({ services, device, defaultSatellite = '' }: AlignmentLogProps) {
   const i18n = useI18n();
   const { t, formatNumber, formatDateTime } = i18n;
   const { api } = services;
   const load = useCallback((signal: AbortSignal) => api.getAlignmentLog({ signal }), [api]);
   const log = useRequest(load);
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const emptyDraft: Draft = { ...EMPTY_DRAFT, satellite: defaultSatellite };
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [chosen, setChosen] = useState<readonly number[]>([]);
   const [removing, setRemoving] = useState<AlignmentEntry | null>(null);
   const canManage = useCan('antenna.manage');
@@ -133,7 +136,7 @@ export function AlignmentLog({ services, device }: AlignmentLogProps) {
               if (!valid) return;
               void record.run(requestOf(draft, device)).then((answer) => {
                 if (answer !== null) {
-                  setDraft(EMPTY_DRAFT);
+                  setDraft(emptyDraft);
                   log.reload();
                 }
               });

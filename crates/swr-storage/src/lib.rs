@@ -11,6 +11,7 @@
 //! index repository ([`index`], task 088) holds the product index table and [`renditions`] (task 219) the access times of the zoom tiles; the retention ([`retention`], task 171) is the only deleter of received files and, with [`compaction`] (task 223), the only one that stores an original again as a smaller lossless file. The reception history ([`receptions`], task 170) holds one record for each run of a pipeline, and [`setting_changes`] (task 262) the gain, AGC and Bias-T applied during each run.
 
 pub mod alignment;
+pub mod assistant;
 pub mod orbital;
 pub mod cache;
 pub mod compaction;

@@ -90,12 +90,10 @@ describe('the station model', () => {
 });
 
 describe('the Station page', () => {
-  it('says that no station is registered and keeps the later pages Not Implemented', async () => {
+  it('says that no station is registered', async () => {
     await open(harness());
     expect(screen.getByTestId('station-status').textContent).toContain(en('antennaAlignment.station.statusNone'));
     expect(screen.queryByRole('button', { name: en('antennaAlignment.station.clear') })).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: en('antennaAlignment.tabs.pointing') }));
-    expect(screen.getAllByText('Not Implemented').length).toBeGreaterThan(0);
   });
 
   it('saves the station in the antenna section with the revision it loaded', async () => {

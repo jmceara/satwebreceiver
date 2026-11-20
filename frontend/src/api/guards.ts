@@ -124,6 +124,7 @@ import type {
   SdrReason,
   SdrRescan,
   AlignmentEntry,
+  AlignmentAssistant,
   AlignmentLog,
   AlignmentMetric,
   AlignmentSignal,
@@ -2047,6 +2048,26 @@ export function isAlignmentLog(value: unknown): value is AlignmentLog {
     Array.isArray(value['entries']) &&
     value['entries'].every(isAlignmentEntry)
   );
+}
+
+/** Whether a parsed body is the state of the alignment assistant. */
+export function isAlignmentAssistant(value: unknown): value is AlignmentAssistant {
+  if (!isObject(value) || !('session' in value)) return false;
+  const session = value['session'];
+  return (
+    session === null ||
+    (isObject(session) &&
+      isText(session['startedAt']) &&
+      isText(session['updatedAt']) &&
+      isCount(session['step']) &&
+      isTextOrNull(session['satellite']) &&
+      isTextOrNull(session['completedAt']))
+  );
+}
+
+/** Whether a parsed body is the answer of a clear of the alignment assistant. */
+export function isAlignmentAssistantCleared(value: unknown): value is { cleared: boolean } {
+  return isObject(value) && typeof value['cleared'] === 'boolean';
 }
 
 /** Whether a parsed body is the answer of a delete of an alignment entry. */

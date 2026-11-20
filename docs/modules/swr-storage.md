@@ -295,6 +295,12 @@ Migration 13, `0013_alignment_gain.sql` (task 260), adds the nullable `gain` col
 API writes and reads (the store only bounds it: 1 to `MAX_GAIN_BYTES` = 2 048 bytes, `InvalidRequest` otherwise). Entries recorded before keep `NULL`. Fixture `v0013.sqlite`.
 Who serves it: [swr-api.md](swr-api.md#antenna-alignment).
 
+Migration 16, `0016_alignment_assistant.sql` (task 115). `src/assistant.rs`, table `alignment_assistant(id, started_at, updated_at, step, satellite, completed_at)` with `id` always 1 (`CHECK`), so there is
+one session at a time, and `step` from 1 to 8 (`CHECK`). It keeps where the operator is in the alignment assistant: no location, no reading and no secret. Operations: `get`, `put` (an `Update` of the step, the satellite and
+whether it is complete, at a given time: it starts the session when there is none, keeps `started_at` and the first `completed_at`, and an update that is not complete reopens it; `InvalidRequest` for a step outside 1 to 8 or an
+empty or over-long satellite identifier, and nothing is written) and `clear` (`false` when there was none). Small operator state, part of every backup and of the logical export. Tests: `tests/assistant.rs` and the fixture
+`tests/data/db/sqlite/v0016.sqlite` of the migration tests.
+
 ## Product index
 
 `src/index.rs`, table `product_index` (migration 3, `0003_product_index.sql`; PostgreSQL and MariaDB scripts come with tasks 235 and 236 and
@@ -457,7 +463,7 @@ version, and `in_use`, set while a process has the store open). Migration 3 (`pr
 table of file references ([Database reference](#database-reference-and-the-product-stored-event)). Every other table comes with its
 consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001` to `v0004`)
 (written once by the ignored test `write_the_fixture_of_the_current_version`; `v0007` adds the retention history,
-task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226; `v0010` the processing history, task 106; `v0011` the rule of a derived version, task 249; `v0012` the alignment log, task 114; `v0013` the gain of an alignment entry, task 260; `v0014` the receiver setting changes of a reception, task 262; `v0015` the orbital elements, task 110). Migration 10 (`processing_history`, task 106) creates the [processing history](#processing-history). Migration 11 (`product_rule`, task 249) adds the nullable `product_index.rule` (the rule of automatic enhanced products that made a derived version) and the index `(rule, product_time)`. Migration 12 (`alignment_log`, task 114) creates the [alignment log](#alignment-log); migration 13 (`alignment_gain`, task 260) adds its `gain` column.
+task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226; `v0010` the processing history, task 106; `v0011` the rule of a derived version, task 249; `v0012` the alignment log, task 114; `v0013` the gain of an alignment entry, task 260; `v0014` the receiver setting changes of a reception, task 262; `v0015` the orbital elements, task 110; `v0016` the alignment assistant state, task 115). Migration 10 (`processing_history`, task 106) creates the [processing history](#processing-history). Migration 11 (`product_rule`, task 249) adds the nullable `product_index.rule` (the rule of automatic enhanced products that made a derived version) and the index `(rule, product_time)`. Migration 12 (`alignment_log`, task 114) creates the [alignment log](#alignment-log); migration 13 (`alignment_gain`, task 260) adds its `gain` column. Migration 16 (`alignment_assistant`, task 115) creates the state of the alignment assistant.
 
 ### Opening
 

@@ -21,6 +21,11 @@
 //! Since task 260 an entry also keeps `gain`: the receiver gain the named device reports as
 //! applied at that moment (the form of `settings.gain` of the SDR status), read by the server like
 //! the readings; `null` without a device, or while it is not open or not configured.
+//!
+//! **Assistant.** `GET`, `PUT` and `DELETE` on `/api/v1/antenna/alignment/assistant` (task 115):
+//! the step of the eight-step assistant the operator is on and the satellite chosen, kept by the
+//! server so the session resumes from another browser. One session at a time; no location, no
+//! reading and no secret is part of it.
 
 use std::time::{Duration, SystemTime};
 
@@ -30,6 +35,7 @@ use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use swr_core::{ErrorClass, Priority, Treatment};
 use swr_monitor::Value;
+use swr_storage::assistant::{self, Session, Update};
 use swr_storage::alignment::{
     self, DecoderReading, Entry, MAX_ENTRIES, MAX_NAME_BYTES, MAX_NOTES_BYTES, NewEntry,
     RecordError, SpectrumReading,
@@ -46,6 +52,8 @@ use crate::system::{ApiContext, format_time};
 pub const ALIGNMENT_SIGNAL_PATH: &str = "/api/v1/antenna/alignment/signal";
 /// Path of the alignment log.
 pub const ALIGNMENT_LOG_PATH: &str = "/api/v1/antenna/alignment/log";
+/// Path of the state of the alignment assistant.
+pub const ALIGNMENT_ASSISTANT_PATH: &str = "/api/v1/antenna/alignment/assistant";
 /// Path of one entry of the alignment log.
 pub const ALIGNMENT_LOG_ENTRY_PATH: &str = "/api/v1/antenna/alignment/log/{id}";
 
@@ -519,4 +527,119 @@ pub(crate) async fn remove(
     } else {
         Err(not_found())
     }
+}
+
+// ---- the assistant ---------------------------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionBody {
+    started_at: String,
+    updated_at: String,
+    /// The step the operator is on, 1 to 8.
+    step: u8,
+    satellite: Option<String>,
+    /// When the session was completed; `null` while it is open.
+    completed_at: Option<String>,
+}
+
+impl From<Session> for SessionBody {
+    fn from(session: Session) -> Self {
+        Self {
+            started_at: format_time(session.started_at),
+            updated_at: format_time(session.updated_at),
+            step: session.step,
+            satellite: session.satellite,
+            completed_at: session.completed_at.map(format_time),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct AssistantBody {
+    /// The session, or `null` when there is none.
+    session: Option<SessionBody>,
+}
+
+/// `GET /api/v1/antenna/alignment/assistant`: the session, or `{"session": null}`.
+pub(crate) async fn assistant_get(State(context): State<ApiContext>) -> Result<Response, ApiFailure> {
+    let services = services(&context)?;
+    let session = assistant::get(&services.database)
+        .await
+        .map_err(database_failure)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &AssistantBody {
+            session: session.map(SessionBody::from),
+        },
+    ))
+}
+
+/// Body of the update: where the operator is.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct AssistantRequest {
+    step: i64,
+    satellite: Option<String>,
+    #[serde(default)]
+    completed: bool,
+}
+
+/// `PUT /api/v1/antenna/alignment/assistant`: stores the step and the satellite; starts the session
+/// when there is none. `400 alignment.invalid_assistant` for a step outside 1 to 8 or a bad name.
+pub(crate) async fn assistant_put(
+    State(context): State<ApiContext>,
+    JsonBody(request): JsonBody<AssistantRequest>,
+) -> Result<Response, ApiFailure> {
+    let services = services(&context)?;
+    let mut problems: Vec<(&str, &'static str, &str)> = Vec::new();
+    let step = u8::try_from(request.step)
+        .ok()
+        .filter(|step| (1..=assistant::STEPS).contains(step));
+    if step.is_none() {
+        problems.push(("step", "alignment.out_of_range", "The step is from 1 to 8."));
+    }
+    if request
+        .satellite
+        .as_ref()
+        .is_some_and(|name| name.is_empty() || name.len() > MAX_NAME_BYTES)
+    {
+        problems.push((
+            "satellite",
+            "alignment.invalid_name",
+            "The identifier is 1 to 256 bytes.",
+        ));
+    }
+    let Some(step) = step.filter(|_| problems.is_empty()) else {
+        return Err(invalid("alignment.invalid_assistant", &problems));
+    };
+    let session = assistant::put(
+        &services.database,
+        Update {
+            step,
+            satellite: request.satellite,
+            completed: request.completed,
+        },
+        SystemTime::now(),
+    )
+    .await
+    .map_err(database_failure)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &AssistantBody {
+            session: Some(SessionBody::from(session)),
+        },
+    ))
+}
+
+/// `DELETE /api/v1/antenna/alignment/assistant`: forgets the session; `{"cleared": false}` when there was none.
+pub(crate) async fn assistant_clear(State(context): State<ApiContext>) -> Result<Response, ApiFailure> {
+    let services = services(&context)?;
+    let cleared = assistant::clear(&services.database)
+        .await
+        .map_err(database_failure)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &serde_json::json!({ "cleared": cleared }),
+    ))
 }

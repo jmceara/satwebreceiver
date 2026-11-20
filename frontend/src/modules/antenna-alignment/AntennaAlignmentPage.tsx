@@ -4,14 +4,11 @@ import { Compass, Crosshair, MapPin, Orbit, Radio, Satellite, Smartphone, Wand }
 import { useState } from 'react';
 
 import { api } from '../../api';
-import { Card } from '../../components/Card';
-import { CardBody } from '../../components/CardBody';
-import { EmptyState } from '../../components/EmptyState';
-import { StateBadge } from '../../components/StateBadge';
 import { TabPanel } from '../../components/TabPanel';
 import { Tabs, type TabItem } from '../../components/Tabs';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
+import { AlignmentAssistant, type AssistantApi } from './AlignmentAssistant';
 import { AntennaPage } from './AntennaPage';
 import { OrbitPage, type OrbitApi } from './OrbitPage';
 import { PhoneAlignment, type PhoneApi, type PhoneDevice } from './PhoneAlignment';
@@ -23,9 +20,6 @@ import type { TonePlayerFactory } from './alignmentTone';
 
 const ID_PREFIX = 'antenna-alignment';
 
-/** The pages of later tasks: each says it is not delivered and simulates nothing. */
-const LATER_PAGES = [{ id: 'assistant', icon: Wand }] as const;
-
 const TAB_ICONS = {
   antenna: Radio,
   satellite: Satellite,
@@ -33,9 +27,10 @@ const TAB_ICONS = {
   pointing: Crosshair,
   phone: Smartphone,
   signal: Compass,
+  assistant: Wand,
 } as const;
 
-/** The tabs after the Station, in menu order; the Orbit page is delivered (task 110), the Pointing page (task 113), the Phone page (task 259) and the Signal page (task 114), the assistant is not. */
+/** The tabs after the Station, in menu order; the Orbit page is delivered (task 110), the Pointing page (task 113), the Phone page (task 259), the Signal page (task 114) and the Assistant (task 115). */
 const ORDER = ['antenna', 'satellite', 'orbit', 'pointing', 'phone', 'signal', 'assistant'] as const;
 
 /** The Antenna Alignment module: the Station page (task 107) and the pages that follow. */
@@ -46,6 +41,8 @@ export function AntennaAlignmentPage({
   pointingServices = api,
   phoneServices = api,
   phoneDevice,
+  assistantServices = api,
+  assistantCompact,
   location,
   signal,
   tone,
@@ -61,24 +58,34 @@ export function AntennaAlignmentPage({
   readonly phoneServices?: PhoneApi;
   /** The sensors, the location and the wake lock of the browser; tests give their own. */
   readonly phoneDevice?: PhoneDevice;
+  /** The services of the Assistant: the pointing, signal, receiver and log services and its own state. */
+  readonly assistantServices?: AssistantApi;
+  /** Forces the phone layout of the Assistant (or the wide one); the screen decides when absent. */
+  readonly assistantCompact?: boolean;
   readonly location?: LocationService | null;
   readonly signal?: SignalServices;
   readonly tone?: TonePlayerFactory;
 }) {
   const { t } = useI18n();
   const [selected, setSelected] = useState('station');
+  /** Whether the Signal tab opens in the field mode (asked by the assistant on a phone). */
+  const [signalField, setSignalField] = useState(false);
+  const select = (id: string) => {
+    setSignalField(false);
+    setSelected(id);
+  };
   const items: TabItem[] = [
     { id: 'station', label: t('antennaAlignment.tabs.station'), icon: MapPin },
     ...ORDER.map((id) => ({
       id,
       label: t(`antennaAlignment.tabs.${id}`),
-      icon: id === 'assistant' ? Wand : TAB_ICONS[id],
+      icon: TAB_ICONS[id],
     })),
   ];
   return (
     <>
       <PageHeader title={t('modules.antennaAlignment')} />
-      <Tabs label={t('antennaAlignment.tabsLabel')} idPrefix={ID_PREFIX} items={items} selected={selected} onSelect={setSelected} />
+      <Tabs label={t('antennaAlignment.tabsLabel')} idPrefix={ID_PREFIX} items={items} selected={selected} onSelect={select} />
       <TabPanel idPrefix={ID_PREFIX} id="station" selected={selected === 'station'}>
         {location === undefined ? <StationPage api={services} /> : <StationPage api={services} location={location} />}
       </TabPanel>
@@ -105,19 +112,27 @@ export function AntennaAlignmentPage({
       </TabPanel>
       <TabPanel idPrefix={ID_PREFIX} id="signal" selected={selected === 'signal'}>
         {/* Mounted only while its tab is shown: the signal is read only while the page is open. */}
-        {selected === 'signal' && <SignalPage {...(signal === undefined ? {} : { services: signal })} {...(tone === undefined ? {} : { tone })} />}
+        {selected === 'signal' && (
+          <SignalPage {...(signal === undefined ? {} : { services: signal })} {...(tone === undefined ? {} : { tone })} initialField={signalField} />
+        )}
       </TabPanel>
-      {LATER_PAGES.map(({ id, icon }) => (
-        <TabPanel key={id} idPrefix={ID_PREFIX} id={id} selected={selected === id}>
-          <Card>
-            <CardBody>
-              <EmptyState icon={icon} title={t(`antennaAlignment.tabs.${id}`)} badge={<StateBadge state="Not Implemented" />}>
-                {t('antennaAlignment.notImplemented')}
-              </EmptyState>
-            </CardBody>
-          </Card>
-        </TabPanel>
-      ))}
+      <TabPanel idPrefix={ID_PREFIX} id="assistant" selected={selected === 'assistant'}>
+        {/* Mounted only while its tab is shown: its place is read from the station when it is opened. */}
+        {selected === 'assistant' && (
+          <AlignmentAssistant
+            api={assistantServices}
+            {...(signal === undefined ? {} : { signal })}
+            {...(tone === undefined ? {} : { tone })}
+            {...(signal === undefined ? {} : { live: signal })}
+            {...(assistantCompact === undefined ? {} : { compact: assistantCompact })}
+            onOpenTab={setSelected}
+            onOpenField={() => {
+              setSignalField(true);
+              setSelected('signal');
+            }}
+          />
+        )}
+      </TabPanel>
     </>
   );
 }

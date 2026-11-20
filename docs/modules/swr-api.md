@@ -819,6 +819,9 @@ Task 114 (`crates/swr-api/src/alignment.rs`). The signal an operator watches whi
 | `GET /api/v1/antenna/alignment/log` | `limit` (1 000) and `entries`, newest first |
 | `POST /api/v1/antenna/alignment/log` | Body `{device?, satellite?, azimuthDeg?, elevationDeg?, skewDeg?, notes?}`; `201` with the entry. Since task 260 each entry has `gain` (additive) |
 | `DELETE /api/v1/antenna/alignment/log/{id}` | `{deleted}`; `404 alignment.entry_not_found` |
+| `GET /api/v1/antenna/alignment/assistant` | `session`: `null` when there is none, else `startedAt`, `updatedAt`, `step` (1 to 8), `satellite` (`null` until chosen) and `completedAt` (`null` while open). Since task 115 |
+| `PUT /api/v1/antenna/alignment/assistant` | Body `{step, satellite?, completed?}`; the same answer. Starts the session when there is none, keeps its `startedAt`, keeps the first `completedAt`, and reopens a completed session when `completed` is false. `400 alignment.invalid_assistant` with `fields` (`step`: `alignment.out_of_range`, 1 to 8; `satellite`: `alignment.invalid_name`, 1 to 256 bytes); an unknown field or a missing step is `400 api.malformed_body` |
+| `DELETE /api/v1/antenna/alignment/assistant` | `{cleared}`: `false` when there was no session |
 
 **Signal.** One answer combines the two sources and labels each. The **spectrum estimate** is the measurement of the band selected for the device with `PUT /api/v1/sdr/devices/{id}/signal-quality` ([Spectrum](#spectrum), task 055),
 calculated from its averaged spectrum; the server measures only while somebody watches the device (a `spectrum.frames` subscription), so the page keeps one of the smallest width and rate. The **decoder** values are the monitor
@@ -832,6 +835,10 @@ parameter (at most 256 bytes); anything else, an empty or a repeated one is `400
 **Log.** `501 api.not_implemented` without the store. The operator enters the positions and notes; the readings stored with an entry are the ones **the server reads at that moment** (the same two sources, a source that has none leaves
 its part `null`), never values sent by the client: a body with any other field is `400 api.malformed_body`. Ranges: azimuth 0 to 360, elevation -90 to 90, skew -180 to 180 degrees, notes at most 2 000 bytes, identifiers 1 to 256 bytes; each
 field outside them is an entry of `fields` of `400 alignment.invalid_entry` (`alignment.out_of_range`, `alignment.too_long`, `alignment.invalid_name`). A full log is `409 alignment.log_full`. The station location is not part of an entry.
+
+**Assistant state** (task 115, additive; `501 api.not_implemented` without the store; `antenna.view` to read, `antenna.manage` to change). The place of the eight-step alignment assistant, so a session resumes from another
+browser: one session at a time, kept in the table `alignment_assistant`. It holds the step, the satellite profile chosen and the times, **no location, no reading and no secret**; the positions the operator records are the
+entries of the log. Contract tests in `crates/swr-api/tests/alignment.rs` (no session, start and resume, the start kept by later steps, completion, clear, the step and satellite limits, unknown field, without the store).
 
 **Gain of an entry** (task 260, additive). Each entry has `gain`: the receiver gain the named device reports as applied when the entry is recorded, in the form of `settings.gain` of the
 [SDR status](#sdr-device-control) (`{"overallDb"}`, `{"stages": [{"stage", "db", "index"}]}` or `{"preset", "index"}`), read by the server from the last status snapshot of the device (it never waits for

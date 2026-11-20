@@ -54,6 +54,16 @@ function clampPercent(value: number): number {
   return Math.round(Math.min(100, Math.max(0, value)));
 }
 
+/** The score, whole percent, of a Viterbi count per frame (decoder source). */
+export function decoderPercent(viterbi: number): number {
+  return clampPercent((100 * (VITERBI_WORST - viterbi)) / (VITERBI_WORST - VITERBI_BEST));
+}
+
+/** The score, whole percent, of the SNR estimate in decibels (spectrum source). */
+export function spectrumPercent(snrDb: number): number {
+  return clampPercent((100 * (snrDb - SNR_WORST_DB)) / (SNR_BEST_DB - SNR_WORST_DB));
+}
+
 /** Goestools' figure for a channel error rate in percent: Viterbi corrections per frame; `null` without a rate. */
 export function viterbiPerFrame(errorRatePercent: number | null): number | null {
   if (errorRatePercent === null || !Number.isFinite(errorRatePercent)) return null;
@@ -72,12 +82,12 @@ export function qualityOf(
   if (signal === null) return null;
   const viterbi = viterbiPerFrame(signal.decoder.channelErrorRatePercent.value);
   if (signal.decoder.state === 'available' && viterbi !== null) {
-    const percent = clampPercent((100 * (VITERBI_WORST - viterbi)) / (VITERBI_WORST - VITERBI_BEST));
+    const percent = decoderPercent(viterbi);
     return { percent: synchronized === false ? Math.min(percent, Math.max(0, thresholds.fair - 1)) : percent, source: 'decoder' };
   }
   const { spectrum } = signal;
   if (spectrum.state === 'measuring' && spectrum.snrDb !== null && Number.isFinite(spectrum.snrDb)) {
-    return { percent: clampPercent((100 * (spectrum.snrDb - SNR_WORST_DB)) / (SNR_BEST_DB - SNR_WORST_DB)), source: 'spectrum' };
+    return { percent: spectrumPercent(spectrum.snrDb), source: 'spectrum' };
   }
   return null;
 }

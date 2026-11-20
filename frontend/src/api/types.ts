@@ -1797,6 +1797,30 @@ export interface AlignmentEntryRequest {
   notes?: string;
 }
 
+/** The session of the alignment assistant, kept by the server so it resumes from another browser (task 115). */
+export interface AlignmentAssistantSession {
+  startedAt: string;
+  updatedAt: string;
+  /** The step the operator is on, 1 to 8. */
+  step: number;
+  /** The satellite profile chosen in the first step. */
+  satellite: string | null;
+  /** When the session was completed; `null` while it is open. */
+  completedAt: string | null;
+}
+
+/** Body of `GET` and `PUT /api/v1/antenna/alignment/assistant`: the session, or `null` when there is none. */
+export interface AlignmentAssistant {
+  session: AlignmentAssistantSession | null;
+}
+
+/** Body of `PUT /api/v1/antenna/alignment/assistant`. */
+export interface AlignmentAssistantRequest {
+  step: number;
+  satellite?: string | null;
+  completed?: boolean;
+}
+
 /** Name of the binary channel that carries the spectrum frames (task 048). */
 export const SPECTRUM_CHANNEL = 'spectrum.frames';
 

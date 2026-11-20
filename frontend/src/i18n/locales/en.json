@@ -3680,7 +3680,6 @@
       "assistant": "Alignment assistant",
       "phone": "Phone"
     },
-    "notImplemented": "This page is not delivered yet. Nothing is simulated here.",
     "station": {
       "title": "Station",
       "statusRegistered": "Registered",
@@ -4486,6 +4485,146 @@
         "metal": "The metal of a dish, a tripod or a mast disturbs the magnetic sensor: near them the heading can be wrong by many degrees. Read the heading with the phone as far from metal as the mounting allows and compare it with a known direction.",
         "aid": "The sensor reading is an aid, not a measurement. The final adjustment is made by the received signal, on the Signal tab.",
         "https": "The location and the sensors work only on a secure page (HTTPS)."
+      }
+    },
+    "assistant": {
+      "title": "Alignment assistant",
+      "intro": "A guided path through the eight steps of aligning an antenna. Each step uses a page you already know; your place is kept by the station, so you can close the browser or continue on another phone.",
+      "viewOnly": "Your account can look at the assistant but not keep your place or record positions: the steps move on this screen only.",
+      "start": "Start the assistant",
+      "progress": "Step {step} of {total}",
+      "stepsLabel": "Steps of the assistant",
+      "current": "(current step)",
+      "back": "Back",
+      "next": "Next",
+      "satelliteHelp": "The satellite you will align to. It is kept with your place in the assistant; the target saved on the Satellite tab does not change.",
+      "openSatellite": "Open the Satellite tab",
+      "openStation": "Open the Station tab",
+      "openPhone": "Detect with the phone",
+      "recheck": "Check again",
+      "recalculate": "Calculate again",
+      "openOrbit": "Open the Orbit tab",
+      "openPhonePointing": "Open the phone pointing page",
+      "openField": "Open the field signal mode",
+      "blocked": {
+        "satellite": "Choose a satellite to go on.",
+        "location": "Register the station location to go on: the angles need it and it is never assumed.",
+        "pointing": "The pointing is not calculated yet. Fix what the checks say, then calculate again.",
+        "notVisible": "The satellite is not visible from this station, so there is nothing to point at."
+      },
+      "steps": {
+        "satellite": {
+          "title": "1. Select the satellite",
+          "text": "Choose the satellite the antenna will be aligned to."
+        },
+        "location": {
+          "title": "2. Confirm the location",
+          "text": "The station location is needed for every angle. The assistant checks that one is registered; it never shows or assumes it."
+        },
+        "pointing": {
+          "title": "3. Calculate the pointing",
+          "text": "The angles are calculated for the satellite and the station. These checks say whether the result can be used."
+        },
+        "angles": {
+          "title": "4. View the angles",
+          "text": "The azimuth, the elevation and the skew to point at, calculated, with the age of the orbital data."
+        },
+        "signal": {
+          "title": "5. Monitor the signal",
+          "text": "Turn the antenna slowly and watch the signal. The receiver checks say whether there is a signal to watch."
+        },
+        "record": {
+          "title": "6. Record the changes",
+          "text": "Record each position that looks good. The station adds the signal it reads at that moment."
+        },
+        "compare": {
+          "title": "7. Compare the results",
+          "text": "The positions recorded since the assistant started, with the quality of each."
+        },
+        "best": {
+          "title": "8. The best alignment",
+          "text": "The position with the best recorded quality. Saving the summary adds a line to the alignment log and ends the session."
+        }
+      },
+      "checks": {
+        "label": "Checks",
+        "receiverLabel": "Receiver checks",
+        "receiverUnread": "The receivers could not be read, so the state of the receiver is not known.",
+        "states": {
+          "ok": "OK",
+          "info": "Note",
+          "warning": "Attention",
+          "blocked": "Blocked"
+        },
+        "station": {
+          "name": "Station location",
+          "registered": "A location is registered.",
+          "none": "No location is registered. Register it on the Station tab or detect it with the phone."
+        },
+        "visible": {
+          "name": "Satellite visible",
+          "unknown": "Not known until the pointing is calculated.",
+          "visible": "The satellite is above the horizon and the elevation mask.",
+          "belowHorizon": "The satellite is below the horizon of this station.",
+          "belowMask": "The satellite is below the elevation mask of {mask}°.",
+          "low": "The satellite is visible but low (under {threshold}°): obstacles can block it."
+        },
+        "orbital": {
+          "name": "Orbital data",
+          "unknown": "Not known until the pointing is calculated.",
+          "missing": "This satellite has no orbital elements. Load them on the Orbit tab.",
+          "nominal": "The nominal longitude of the satellite profile is used (an estimate); no orbital elements are needed.",
+          "fresh": "The orbital elements are recent.",
+          "old": "The orbital elements are older than {days} days. Update them on the Orbit tab."
+        },
+        "receiver": {
+          "name": "Receiver",
+          "noDevice": "No receiver is detected. Connect one in the SDR Manager.",
+          "notOpen": "A receiver is detected but not open. Open it in the SDR Manager.",
+          "tuned": "The receiver is open and tuned to {mhz} MHz.",
+          "pipeline": "The receiver is open and a pipeline is decoding with it.",
+          "spectrum": "The receiver is open and a band is selected on its spectrum.",
+          "notTuned": "The receiver is open but no frequency or band is applied: tune it in the SDR Manager or select a band in the Spectrum."
+        },
+        "biasTee": {
+          "name": "Bias-T",
+          "unknown": "The state of the Bias-T is not known.",
+          "unsupported": "This receiver has no Bias-T.",
+          "off": "The Bias-T is off.",
+          "on": "The Bias-T is on: it sends DC power up the antenna cable.",
+          "note": "The Bias-T powers the amplifier at the antenna through the cable. Never switch it on with a cable or a device that cannot take DC voltage. The assistant only shows its state and never changes it."
+        }
+      },
+      "results": {
+        "caption": "Positions recorded in this session, newest first",
+        "emptyTitle": "Nothing recorded yet",
+        "emptyText": "Record a position in step 6 and it appears here with its quality.",
+        "qualityColumn": "Quality",
+        "quality": "{percent} % {word} ({source})",
+        "sources": {
+          "decoder": "decoder",
+          "spectrum": "spectrum estimate"
+        },
+        "bestBadge": "Best",
+        "note": "The quality is an indicator to compare positions, not a calibrated measurement. A position with no reading has no quality and is never the best."
+      },
+      "best": {
+        "none": "No recorded position has a quality reading, so there is no best alignment yet. Go back and record positions with a signal.",
+        "summaryHelp": "The summary is one entry in the alignment log with the best position and its quality. The readings that entry carries were taken when you save it, not at the best position.",
+        "summaryNote": "Best alignment of {count} recorded: azimuth {azimuth}°, elevation {elevation}°, skew {skew}°, quality {quality} %.",
+        "saveAndFinish": "Save the summary and finish",
+        "finish": "Finish without a summary"
+      },
+      "done": {
+        "title": "Alignment finished",
+        "text": "This alignment is finished. The best position found is below.",
+        "review": "Review the steps",
+        "again": "Start a new alignment"
+      },
+      "live": {
+        "reading": "Reading now: {percent} % {word} ({source}). A position recorded now carries this reading.",
+        "none": "No reading now (no band is measured and no decoder runs): a position recorded now has no quality and cannot be the best. Select a band in step 5.",
+        "noReceiver": "No receiver is open: a position recorded now has no reading, so it cannot be ranked."
       }
     }
   },

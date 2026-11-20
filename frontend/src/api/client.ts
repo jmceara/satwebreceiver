@@ -33,6 +33,8 @@ import {
   isSdrDeviceStatus,
   isAlignmentDeleted,
   isAlignmentEntryBody,
+  isAlignmentAssistant,
+  isAlignmentAssistantCleared,
   isAlignmentLog,
   isAlignmentSignal,
   isSignalQualityInfo,
@@ -95,6 +97,8 @@ import type {
   PipelineParameterChange,
   AlignmentEntry,
   AlignmentEntryRequest,
+  AlignmentAssistant,
+  AlignmentAssistantRequest,
   AlignmentLog,
   AlignmentSignal,
   SdrCapabilitiesAnswer,
@@ -515,6 +519,15 @@ export interface ApiClient {
     entry: AlignmentEntryRequest,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<AlignmentEntry>;
+  /** `GET /api/v1/antenna/alignment/assistant`: the session of the alignment assistant, or none (task 115). */
+  getAlignmentAssistant: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AlignmentAssistant>;
+  /** `PUT /api/v1/antenna/alignment/assistant`: stores the step and the satellite; starts the session when there is none. */
+  putAlignmentAssistant: (
+    state: AlignmentAssistantRequest,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<AlignmentAssistant>;
+  /** `DELETE /api/v1/antenna/alignment/assistant`: forgets the session. */
+  clearAlignmentAssistant: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ cleared: boolean }>;
   /** `DELETE /api/v1/antenna/alignment/log/{id}`: removes an entry. */
   deleteAlignmentEntry: (id: number, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ deleted: number }>;
   /** `GET /api/v1/antenna/orbital`: the fetch settings and state, and the orbital elements of each tracked satellite (task 110). */
@@ -895,6 +908,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     getAlignmentLog: (requestOptions) => request('/api/v1/antenna/alignment/log', isAlignmentLog, requestOptions),
     recordAlignment: (entry, requestOptions) =>
       request('/api/v1/antenna/alignment/log', isAlignmentEntryBody, { ...requestOptions, method: 'POST', body: entry }),
+    getAlignmentAssistant: (requestOptions) =>
+      request('/api/v1/antenna/alignment/assistant', isAlignmentAssistant, requestOptions),
+    putAlignmentAssistant: (state, requestOptions) =>
+      request('/api/v1/antenna/alignment/assistant', isAlignmentAssistant, { ...requestOptions, method: 'PUT', body: state }),
+    clearAlignmentAssistant: (requestOptions) =>
+      request('/api/v1/antenna/alignment/assistant', isAlignmentAssistantCleared, { ...requestOptions, method: 'DELETE' }),
     deleteAlignmentEntry: (id, requestOptions) =>
       request(`/api/v1/antenna/alignment/log/${String(id)}`, isAlignmentDeleted, { ...requestOptions, method: 'DELETE' }),
     getOrbital: (requestOptions) => request('/api/v1/antenna/orbital', isOrbitalOverview, requestOptions),

@@ -146,15 +146,11 @@ describe('the pointing model', () => {
 });
 
 describe('the Pointing tab', () => {
-  it('is a real tab: the angles are read once when it opens, for the saved target; the assistant stays a placeholder', async () => {
+  it('is a real tab: the angles are read once when it opens, for the saved target', async () => {
     const h = harness();
     await open(h);
     expect(h.getPointing).toHaveBeenCalledTimes(1);
     expect(h.getPointing.mock.calls[0]?.[0]).toEqual({ satellite: 'example-geo-1' });
-    expect(within(panel()).queryByText(en('antennaAlignment.notImplemented'))).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: en('antennaAlignment.tabs.assistant') }));
-    expect(within(panel()).getByText(en('antennaAlignment.notImplemented'))).toBeInTheDocument();
-    expect(within(panel()).getByText('Not Implemented')).toBeInTheDocument();
   });
 
   it('shows the angles for a visible geostationary satellite with the nominal position, as calculated values', async () => {

@@ -215,6 +215,9 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `GET` | `/api/v1/antenna/alignment/log` | `antenna.view` |
 | `POST` | `/api/v1/antenna/alignment/log` | `antenna.manage` |
 | `DELETE` | `/api/v1/antenna/alignment/log/{id}` | `antenna.manage` |
+| `GET` | `/api/v1/antenna/alignment/assistant` | `antenna.view` |
+| `PUT` | `/api/v1/antenna/alignment/assistant` | `antenna.manage` |
+| `DELETE` | `/api/v1/antenna/alignment/assistant` | `antenna.manage` |
 | `GET` | `/api/v1/antenna/pointing` | `antenna.view` |
 | `GET` | `/api/v1/quality/measurements` | `receptions.view` |
 | `GET` | `/api/v1/quality/series` | `receptions.view` |

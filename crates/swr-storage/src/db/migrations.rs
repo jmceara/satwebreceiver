@@ -182,6 +182,14 @@ pub const MIGRATIONS: &[Migration] = &[
             include_str!("migrations/sqlite/0015_orbital_elements.sql"),
         )],
     },
+    Migration {
+        number: 16,
+        name: "alignment_assistant",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("migrations/sqlite/0016_alignment_assistant.sql"),
+        )],
+    },
 ];
 
 /// The migrations of the credential store (`auth.sqlite`, task 116, ADR-015), a separate set
@@ -379,7 +387,7 @@ mod tests {
     #[test]
     fn the_migrations_of_this_version_are_complete_for_every_implemented_backend() {
         assert_eq!(check_sets(MIGRATIONS, IMPLEMENTED), Ok(()));
-        assert_eq!(latest(), 15);
+        assert_eq!(latest(), 16);
     }
 
     /// A registered second backend without its script fails the check.
