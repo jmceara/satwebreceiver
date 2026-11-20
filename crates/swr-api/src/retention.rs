@@ -14,7 +14,8 @@ use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use swr_config::{
-    ConfigError, ConfigManager, RetentionPolicy, ValidationReport, retention_enabling_issues,
+    ConfigError, ConfigManager, RetentionPolicy, ValidationReport, normalize_policy_entry,
+    retention_enabling_issues,
 };
 use swr_storage::retention::{
     Candidate, MAX_PREVIEW_PAGE, MAX_RUNS_PAGE, Retention, RetentionError, RunRecord, policy_digest,
@@ -40,6 +41,8 @@ pub const RETENTION_DISABLE_PATH: &str = "/api/v1/storage/retention/policies/{id
 pub const RETENTION_RUN_PATH: &str = "/api/v1/storage/retention/policies/{id}/run";
 /// Path of the run history.
 pub const RETENTION_RUNS_PATH: &str = "/api/v1/storage/retention/runs";
+/// Path of the product types the retention form offers (task 257).
+pub const RETENTION_PRODUCT_TYPES_PATH: &str = "/api/v1/storage/retention/product-types";
 
 const DEFAULT_LIMIT: u32 = 50;
 
@@ -141,24 +144,27 @@ fn change_policies(
         .map_err(|error: ConfigError| ApiFailure::from(swr_core::Error::from(error)))
 }
 
-/// The options of a policy that decide what it selects: everything but the name and the flag,
-/// with the defaults of the absent ones.
+/// The options of a policy that decide what it selects: everything but the name, the flag and the
+/// schedule (how often a policy runs is not what it selects), with the defaults of the absent
+/// ones. The entry is read in the new shape or in the one before task 257.
 fn definition(entry: &Map<String, Value>) -> Map<String, Value> {
-    let mut map: Map<String, Value> = entry
-        .iter()
-        .filter(|(key, _)| !matches!(key.as_str(), "name" | "enabled"))
-        .map(|(key, value)| (key.clone(), value.clone()))
+    let mut map: Map<String, Value> = normalize_policy_entry(entry)
+        .into_iter()
+        .filter(|(key, _)| !matches!(key.as_str(), "name" | "enabled" | "schedule"))
         .collect();
     map.entry("action").or_insert_with(|| Value::from("delete"));
-    map.entry("satellite").or_insert(Value::Null);
-    map.entry("productType").or_insert(Value::Null);
+    for key in ["satellites", "productTypes", "statuses"] {
+        map.entry(key).or_insert_with(|| Value::Array(Vec::new()));
+    }
     map.entry("rule").or_insert(Value::Null);
     map
 }
 
 /// `PUT /api/v1/storage/retention/policies/{id}`: saves a policy (`name`, `action`, `area`,
-/// `satellite`, `productType` and one criterion). A new policy is saved disabled; a policy whose
-/// selection changed is disabled again; the name alone keeps the flag.
+/// `satellites`, `productTypes`, `statuses`, one criterion and optionally `schedule`; the shape
+/// before task 257, with `satellite`, `productType` and `maxAgeDays`, is accepted and written back
+/// in the new one). A new policy is saved disabled; a policy whose selection changed is disabled
+/// again; the name or the schedule alone keeps the flag.
 pub(crate) async fn save(
     State(context): State<ApiContext>,
     Path(id): Path<String>,
@@ -173,6 +179,7 @@ pub(crate) async fn save(
     if entry.remove("enabled").is_some() {
         return Err(failure(RetentionError::InvalidRequest));
     }
+    let mut entry = normalize_policy_entry(&entry);
     let current = manager
         .snapshot()
         .settings()
@@ -492,6 +499,72 @@ pub(crate) async fn runs(
     Ok(json_response(StatusCode::OK, &body))
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProductTypeBody {
+    product_type: String,
+    /// `images` or `other`.
+    group: &'static str,
+    /// Files of this type in the store (`0` for a type that can be delivered but is not stored).
+    count: u64,
+    /// Their size from the references, in octets.
+    bytes: u64,
+    /// Whether the receiving plugin can deliver it.
+    deliverable: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct ProductTypesBody {
+    items: Vec<ProductTypeBody>,
+}
+
+/// `GET /api/v1/storage/retention/product-types`: the product types a policy can name: those in
+/// the store, with their counts, and those the receiving plugin can deliver, grouped as images and
+/// other; never a type that cannot exist. Only reads.
+pub(crate) async fn product_types(
+    State(context): State<ApiContext>,
+) -> Result<Response, ApiFailure> {
+    let retention = retention(&context)?;
+    let stored = swr_storage::retention::stored_types(retention.database())
+        .await
+        .map_err(|error| failure(RetentionError::Database(error)))?;
+    let mut by_name: std::collections::BTreeMap<String, ProductTypeBody> = context
+        .product_types()
+        .iter()
+        .map(|info| {
+            (
+                info.product_type.clone(),
+                ProductTypeBody {
+                    product_type: info.product_type.clone(),
+                    group: if info.image { "images" } else { "other" },
+                    count: 0,
+                    bytes: 0,
+                    deliverable: true,
+                },
+            )
+        })
+        .collect();
+    for found in stored {
+        let entry = by_name
+            .entry(found.product_type.clone())
+            .or_insert_with(|| ProductTypeBody {
+                product_type: found.product_type.clone(),
+                // A type only the store knows is an image when the index says so; unknown is
+                // never guessed to be an image.
+                group: if found.image { "images" } else { "other" },
+                count: 0,
+                bytes: 0,
+                deliverable: false,
+            });
+        entry.count = found.count;
+        entry.bytes = found.bytes;
+    }
+    let body = ProductTypesBody {
+        items: by_name.into_values().collect(),
+    };
+    Ok(json_response(StatusCode::OK, &body))
+}
+
 /// The issues of a save of the `storage` section through the configuration resources: a new
 /// policy saved enabled, or a disabled one enabled, is refused (`config.retention_enable_requires_preview`).
 pub(crate) fn check_section_save(
@@ -541,6 +614,17 @@ mod tests {
         assert_eq!(
             definition(a.as_object().unwrap()),
             definition(b.as_object().unwrap())
+        );
+        // The shape before task 257 and the new one say the same thing; the schedule is not part
+        // of what a policy selects.
+        let old = serde_json::json!({ "name": "O", "area": "all", "satellite": "goes-19",
+                                      "maxAgeDays": 2 });
+        let new = serde_json::json!({ "name": "N", "area": "all", "satellites": ["goes-19"],
+                                      "maxAge": { "value": 2, "unit": "days" },
+                                      "schedule": { "every": 10, "unit": "minutes" } });
+        assert_eq!(
+            definition(old.as_object().unwrap()),
+            definition(new.as_object().unwrap())
         );
         let c = serde_json::json!({ "name": "A", "area": "all", "maxFiles": 4 });
         assert_ne!(

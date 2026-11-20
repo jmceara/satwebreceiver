@@ -161,6 +161,9 @@ const NO_RETENTION: RetentionApi = {
   enableRetentionPolicy: () => Promise.reject(new Error('not used by this test')),
   disableRetentionPolicy: () => Promise.reject(new Error('not used by this test')),
   runRetentionPolicy: () => Promise.reject(new Error('not used by this test')),
+  getRetentionProductTypes: () => Promise.resolve({ items: [] }),
+  getRetentionSatellites: () => Promise.resolve({ profiles: [] } as never),
+  getRetentionRules: () => Promise.resolve({ rules: [] } as never),
 };
 
 const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });

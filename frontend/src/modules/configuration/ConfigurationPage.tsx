@@ -35,9 +35,16 @@ import { EnhancedProductsPanel } from './EnhancedProductsPanel';
 import { ActionsHostContext } from './actionsHost';
 import { keptHidden } from './fieldModel';
 import { RetentionPanel } from './RetentionPanel';
+import { SimpleRetentionPanel } from './SimpleRetentionPanel';
 import { RECEPTION_SECTION } from './receptionMode';
 import { SectionForm, type SectionApi } from './SectionForm';
 import { SimpleReceptionSetup, type SimpleSetupApi } from './SimpleReceptionSetup';
+
+/** `storage.keepOnlyImages` in the settings the page holds (task 255). */
+function keepsOnlyImages(settings: Record<string, unknown>): boolean {
+  const storage = settings['storage'];
+  return typeof storage === 'object' && storage !== null && (storage as Record<string, unknown>)['keepOnlyImages'] === true;
+}
 
 export type ConfigurationApi = SectionApi &
   SimpleSetupApi &
@@ -270,6 +277,13 @@ export function ConfigurationPage({
                 onConflict={() => {
                   setConflict(true);
                 }}
+              />
+            )}
+            {current === 'storage' && mode === 'simple' && (
+              <SimpleRetentionPanel
+                api={retention}
+                onChanged={reload}
+                keepOnlyImages={keepsOnlyImages(document.settings)}
               />
             )}
             {current === 'storage' && (

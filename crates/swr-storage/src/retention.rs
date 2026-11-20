@@ -105,16 +105,20 @@ impl PolicySet {
 /// needs it back, so the operator confirms the preview of this exact policy.
 #[must_use]
 pub fn policy_digest(id: &str, policy: &RetentionPolicy) -> String {
+    // The selectors are sets, written in order (the policy keeps them sorted), so the same files
+    // always give the same digest. The schedule is not part of it: how often a policy runs does
+    // not change what it selects.
+    let statuses: Vec<&str> = policy.statuses.iter().map(|status| status.name()).collect();
     let text = format!(
-        "{id}\n{}\n{}\n{}\n{}\n{}",
+        "{id}\n{}\n{}\n{}\n{}\n{}\n{}",
         policy.action.name(),
         policy.area.name(),
-        policy.satellite.as_deref().unwrap_or(""),
-        policy.product_type.as_deref().unwrap_or(""),
+        policy.satellites.join(","),
+        policy.product_types.join(","),
+        statuses.join(","),
         policy.criterion.describe()
     );
-    // The rule selector (task 249) is part of the digest only when set, so the digest of a policy
-    // written before it existed is unchanged.
+    // The rule selector (task 249) is part of the digest only when set.
     let text = match &policy.rule {
         Some(rule) => format!("{text}\nrule={rule}"),
         None => text,
@@ -196,13 +200,31 @@ fn target(policy: &RetentionPolicy) -> (String, Vec<DbValue>) {
         RetentionArea::All => "s.area IN ('products', 'derived')".to_owned(),
     }];
     let mut params = Vec::new();
-    if let Some(satellite) = &policy.satellite {
-        clauses.push("s.satellite = ?".to_owned());
-        params.push(DbValue::text(satellite.clone()));
+    // A set widens the filter (`IN`), it does not add a second path: empty selects all.
+    for (column, values) in [
+        ("s.satellite", &policy.satellites),
+        ("s.product_type", &policy.product_types),
+    ] {
+        if !values.is_empty() {
+            let marks = vec!["?"; values.len()].join(", ");
+            clauses.push(format!("{column} IN ({marks})"));
+            params.extend(values.iter().cloned().map(DbValue::text));
+        }
     }
-    if let Some(kind) = &policy.product_type {
-        clauses.push("s.product_type = ?".to_owned());
-        params.push(DbValue::text(kind.clone()));
+    // Task 257: by reception status, as the index records it. A file the index does not know
+    // (an EMWIN file, a text) has no status and is never selected by one; a product still in
+    // progress is protected below whatever the policy says.
+    if !policy.statuses.is_empty() {
+        let marks = vec!["?"; policy.statuses.len()].join(", ");
+        clauses.push(format!(
+            "s.id IN (SELECT i.id FROM product_index i WHERE i.reception_status IN ({marks}))"
+        ));
+        params.extend(
+            policy
+                .statuses
+                .iter()
+                .map(|status| DbValue::text(status.name().to_owned())),
+        );
     }
     // Task 249: the derived versions one rule of automatic enhanced products made.
     if let Some(rule) = &policy.rule {
@@ -262,9 +284,8 @@ pub fn evaluate_blocking(
         .collect();
         let mut cutoff = None;
         let mut excess = match policy.criterion {
-            RetentionCriterion::MaxAgeDays(days) => {
-                let age = Duration::from_secs(days.saturating_mul(86_400));
-                cutoff = Some(now.checked_sub(age).unwrap_or(UNIX_EPOCH));
+            RetentionCriterion::MaxAge(period) => {
+                cutoff = Some(now.checked_sub(period.duration()).unwrap_or(UNIX_EPOCH));
                 Excess::Unbounded
             }
             RetentionCriterion::MaxFiles(limit) => {
@@ -549,6 +570,58 @@ pub async fn runs(database: &Database, limit: u32, offset: u64) -> Result<RunPag
                     .collect(),
                 total,
             })
+        })
+        .await
+}
+
+/// A product type present in the store (task 257): what the retention form offers to choose from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredType {
+    /// The product type.
+    pub product_type: String,
+    /// How many files of it are stored (products and derived versions).
+    pub count: u64,
+    /// Their size, from the references, in octets.
+    pub bytes: u64,
+    /// Whether the index knows a file of this type as an image.
+    pub image: bool,
+}
+
+/// The product types present in the store with their counts and sizes, by name. Only reads; the
+/// protected and in-progress files are counted too (they are in the store).
+///
+/// # Errors
+///
+/// The database error.
+pub async fn stored_types(database: &Database) -> Result<Vec<StoredType>, DbError> {
+    database
+        .read(move |session| {
+            let rows = query(
+                session,
+                "SELECT s.product_type, count(*), sum(s.size_bytes), \
+                 max(CASE WHEN p.media = 'image' THEN 1 ELSE 0 END) \
+                 FROM stored_files s LEFT JOIN product_index p ON p.id = s.id \
+                 WHERE s.area IN ('products', 'derived') AND s.product_type <> '' \
+                 GROUP BY s.product_type ORDER BY s.product_type",
+                &[],
+            )?;
+            Ok(rows
+                .rows
+                .iter()
+                .filter_map(|row| {
+                    let integer = |i: usize| {
+                        row.get(i)
+                            .and_then(DbValue::as_i64)
+                            .and_then(|n| u64::try_from(n).ok())
+                    };
+                    Some(StoredType {
+                        product_type: row.first()?.as_str()?.to_owned(),
+                        count: integer(1)?,
+                        bytes: integer(2).unwrap_or(0),
+                        image: integer(3) == Some(1),
+                    })
+                })
+                .collect())
         })
         .await
 }
@@ -1106,28 +1179,72 @@ fn scheduler(shared: &Arc<Shared>, stop: &StopToken) {
         shared: Arc::clone(shared),
         thread: Arc::new(Mutex::new(None)),
     };
-    let mut due = SystemTime::now() + (shared.options.policies)().interval;
-    *lock(&shared.next_run) = Some(due);
+    let mut timetable = Timetable::default();
     while !stop.is_stopped() && !shared.stopped.load(Ordering::Acquire) {
         if let Some(id) = lock(&shared.requested).take() {
             let _ = retention.run_now_blocking(&id, Trigger::Manual, stop);
         }
-        let now = SystemTime::now();
-        if now >= due {
-            let set = (shared.options.policies)();
-            let ids: Vec<String> = set.enabled().map(|(id, _)| id.clone()).collect();
-            for id in ids {
-                if stop.is_stopped() {
-                    break;
-                }
-                let _ = retention.run_now_blocking(&id, Trigger::Scheduled, stop);
+        let set = (shared.options.policies)();
+        for id in timetable.due(&set, SystemTime::now()) {
+            if stop.is_stopped() {
+                break;
             }
-            due = SystemTime::now() + (shared.options.policies)().interval;
-            *lock(&shared.next_run) = Some(due);
+            let _ = retention.run_now_blocking(&id, Trigger::Scheduled, stop);
+            timetable.ran(&id, SystemTime::now());
         }
+        *lock(&shared.next_run) = timetable.next(&set);
         if stop.wait_timeout(TICK) {
             break;
         }
+    }
+}
+
+/// When each enabled policy runs next (task 257): every policy at its own interval, counted from
+/// the moment the scheduler first saw it enabled, or from its last scheduled run. A policy that is
+/// disabled or removed is forgotten, so enabling it again starts a new count. A policy without a
+/// schedule of its own uses the interval of the configuration.
+#[derive(Debug, Default)]
+struct Timetable {
+    /// By policy: the start of the current count.
+    anchors: std::collections::HashMap<String, SystemTime>,
+}
+
+impl Timetable {
+    fn interval(set: &PolicySet, policy: &RetentionPolicy) -> Duration {
+        policy.schedule.map_or(set.interval, swr_config::Period::duration)
+    }
+
+    /// The enabled policies whose interval elapsed at `now`, in identifier order.
+    fn due(&mut self, set: &PolicySet, now: SystemTime) -> Vec<String> {
+        self.anchors
+            .retain(|id, _| set.policies.get(id).is_some_and(|policy| policy.enabled));
+        set.enabled()
+            .filter(|(id, policy)| {
+                let anchor = *self.anchors.entry((*id).clone()).or_insert(now);
+                anchor
+                    .checked_add(Self::interval(set, policy))
+                    .is_none_or(|due| due <= now)
+            })
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// A scheduled run of `id` ended at `at`: the next count starts there.
+    fn ran(&mut self, id: &str, at: SystemTime) {
+        if let Some(anchor) = self.anchors.get_mut(id) {
+            *anchor = at;
+        }
+    }
+
+    /// The earliest next run of any enabled policy; `None` when none is enabled.
+    fn next(&self, set: &PolicySet) -> Option<SystemTime> {
+        set.enabled()
+            .filter_map(|(id, policy)| {
+                self.anchors
+                    .get(id)?
+                    .checked_add(Self::interval(set, policy))
+            })
+            .min()
     }
 }
 
@@ -1801,10 +1918,12 @@ mod tests {
             enabled: false,
             action: RetentionAction::Delete,
             area: RetentionArea::Products,
-            satellite: None,
-            product_type: None,
+            satellites: Vec::new(),
+            product_types: Vec::new(),
+            statuses: Vec::new(),
             rule: None,
             criterion: RetentionCriterion::MaxFiles(10),
+            schedule: None,
         };
         let digest = policy_digest("p", &policy);
         assert_eq!(digest.len(), 32);
@@ -1820,6 +1939,112 @@ mod tests {
         };
         assert_ne!(policy_digest("p", &other), digest);
         assert_ne!(policy_digest("q", &policy), digest);
+        // The sets and the status are part of what it selects; the schedule is not.
+        for changed in [
+            RetentionPolicy {
+                satellites: vec!["goes-19".to_owned()],
+                ..policy.clone()
+            },
+            RetentionPolicy {
+                satellites: vec!["goes-18".to_owned(), "goes-19".to_owned()],
+                ..policy.clone()
+            },
+            RetentionPolicy {
+                product_types: vec!["emwin-text".to_owned()],
+                ..policy.clone()
+            },
+            RetentionPolicy {
+                statuses: vec![swr_config::RetentionStatus::Incomplete],
+                ..policy.clone()
+            },
+        ] {
+            assert_ne!(policy_digest("p", &changed), digest, "{changed:?}");
+        }
+        let rescheduled = RetentionPolicy {
+            schedule: Some(swr_config::Period::new(5, swr_config::PeriodUnit::Minutes)),
+            ..policy.clone()
+        };
+        assert_eq!(policy_digest("p", &rescheduled), digest);
+    }
+
+    fn timed_set(entries: &[(&str, bool, Option<swr_config::Period>)], interval: Duration) -> PolicySet {
+        let policy = |enabled, schedule| RetentionPolicy {
+            name: "p".to_owned(),
+            enabled,
+            action: RetentionAction::Delete,
+            area: RetentionArea::Products,
+            satellites: Vec::new(),
+            product_types: Vec::new(),
+            statuses: Vec::new(),
+            rule: None,
+            criterion: RetentionCriterion::MaxFiles(10),
+            schedule,
+        };
+        PolicySet {
+            policies: entries
+                .iter()
+                .map(|(id, enabled, schedule)| ((*id).to_owned(), policy(*enabled, *schedule)))
+                .collect(),
+            interval,
+        }
+    }
+
+    #[test]
+    fn each_policy_runs_at_its_own_interval() {
+        use swr_config::{Period, PeriodUnit};
+        let hour = Duration::from_secs(3600);
+        let set = timed_set(
+            &[
+                ("default", true, None),
+                ("often", true, Some(Period::new(5, PeriodUnit::Minutes))),
+                ("daily", true, Some(Period::new(1, PeriodUnit::Days))),
+                ("off", false, Some(Period::new(5, PeriodUnit::Minutes))),
+            ],
+            hour,
+        );
+        let start = UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let mut table = Timetable::default();
+        // The first sight starts the count: nothing runs at once.
+        assert!(table.due(&set, start).is_empty());
+        assert_eq!(table.next(&set), Some(start + Duration::from_secs(300)));
+        let minute = |n: u64| start + Duration::from_secs(60 * n);
+        assert!(table.due(&set, minute(4)).is_empty());
+        assert_eq!(table.due(&set, minute(5)), ["often"]);
+        table.ran("often", minute(5));
+        assert!(table.due(&set, minute(9)).is_empty());
+        assert_eq!(table.due(&set, minute(10)), ["often"]);
+        table.ran("often", minute(10));
+        // The policy without a schedule follows the interval of the configuration.
+        assert_eq!(table.due(&set, minute(60)), ["default", "often"]);
+        table.ran("default", minute(60));
+        table.ran("often", minute(60));
+        // `often` was due at minute 65 and was not recorded as run: still due.
+        assert_eq!(table.due(&set, minute(119)), ["often"]);
+        assert_eq!(table.due(&set, minute(60 * 24)), ["daily", "default", "often"]);
+        // A disabled policy never runs and is forgotten.
+        assert!(!table.due(&set, minute(60 * 48)).contains(&"off".to_owned()));
+    }
+
+    #[test]
+    fn a_policy_enabled_again_starts_a_new_count() {
+        use swr_config::{Period, PeriodUnit};
+        let on = timed_set(&[("p", true, Some(Period::new(10, PeriodUnit::Minutes)))], Duration::ZERO);
+        let off = timed_set(&[("p", false, Some(Period::new(10, PeriodUnit::Minutes)))], Duration::ZERO);
+        let start = UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let mut table = Timetable::default();
+        assert!(table.due(&on, start).is_empty());
+        assert!(table.due(&off, start + Duration::from_secs(900)).is_empty());
+        assert_eq!(table.next(&off), None);
+        // Enabled again long after the first count: it must wait its own interval.
+        assert!(table.due(&on, start + Duration::from_secs(1200)).is_empty());
+        assert_eq!(table.due(&on, start + Duration::from_secs(1800)), ["p"]);
+    }
+
+    #[test]
+    fn a_zero_interval_runs_a_policy_at_every_look() {
+        let set = timed_set(&[("p", true, None)], Duration::ZERO);
+        let mut table = Timetable::default();
+        assert_eq!(table.due(&set, UNIX_EPOCH + Duration::from_secs(5)), ["p"]);
     }
 
     #[test]

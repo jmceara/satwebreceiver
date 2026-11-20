@@ -7,12 +7,14 @@ import { ApiClientError } from '../../api/errors';
 import {
   isRetentionPolicy,
   isRetentionPreview,
+  isRetentionProductTypes,
   isRetentionRuns,
   isRetentionStatus,
   retentionApi,
   type RetentionApi,
   type RetentionPolicy,
   type RetentionPreview,
+  type RetentionProductTypes,
   type RetentionRuns,
   type RetentionStatus,
 } from '../../api/retention';
@@ -29,9 +31,10 @@ const POLICY: RetentionPolicy = {
   enabled: false,
   action: 'delete',
   area: 'products',
-  satellite: 'goes-19',
-  productType: null,
-  maxAgeDays: 30,
+  satellites: ['goes-19'],
+  productTypes: [],
+  statuses: [],
+  maxAge: { value: 30, unit: 'days' },
   digest: 'd1',
 };
 
@@ -51,9 +54,10 @@ const COMPACTION: RetentionPolicy = {
   enabled: false,
   action: 'compactLossless',
   area: 'products',
-  satellite: null,
-  productType: 'image-abi',
-  maxAgeDays: 30,
+  satellites: [],
+  productTypes: ['image-abi'],
+  statuses: [],
+  maxAge: { value: 30, unit: 'days' },
   digest: 'c1',
 };
 
@@ -105,7 +109,7 @@ const RUNS: RetentionRuns = {
       policyId: 'old-images',
       policyName: 'Old images',
       action: 'delete',
-      criterion: 'maxAgeDays=30',
+      criterion: 'maxAge=30 days',
       trigger: 'manual',
       startedAt: '2026-11-17T10:00:00.000Z',
       endedAt: '2026-11-17T10:00:02.000Z',
@@ -121,7 +125,7 @@ const RUNS: RetentionRuns = {
       policyId: 'compact-old',
       policyName: 'Compact old images',
       action: 'compactLossless',
-      criterion: 'maxAgeDays=30',
+      criterion: 'maxAge=30 days',
       trigger: 'scheduled',
       startedAt: '2026-11-16T10:00:00.000Z',
       endedAt: '2026-11-16T10:05:00.000Z',
@@ -135,6 +139,22 @@ const RUNS: RetentionRuns = {
   ],
   total: 2,
   nextCursor: null,
+};
+
+export const SATELLITES = {
+  profiles: [
+    { profile: { id: 'goes-18', name: 'GOES-18' } },
+    { profile: { id: 'goes-19', name: 'GOES-19' } },
+  ],
+} as never;
+
+export const TYPES: RetentionProductTypes = {
+  items: [
+    { productType: 'image-abi', group: 'images', count: 120, bytes: 5_000_000, deliverable: true },
+    { productType: 'lrit-image', group: 'images', count: 0, bytes: 0, deliverable: true },
+    { productType: 'emwin-text', group: 'other', count: 40, bytes: 80_000, deliverable: true },
+    { productType: 'unhandled-dcs', group: 'other', count: 3, bytes: 3_000, deliverable: true },
+  ],
 };
 
 function fakeApi(status: RetentionStatus = STATUS): RetentionApi & { readonly calls: Record<string, ReturnType<typeof vi.fn>> } {
@@ -156,6 +176,9 @@ function fakeApi(status: RetentionStatus = STATUS): RetentionApi & { readonly ca
     runRetentionPolicy: calls.run,
     removeRetentionPolicy: calls.remove,
     previewRetentionPolicy: calls.preview,
+    getRetentionProductTypes: () => Promise.resolve(TYPES),
+    getRetentionSatellites: () => Promise.resolve(SATELLITES),
+    getRetentionRules: () => Promise.resolve({ rules: [{ id: 'fc', name: 'False colour' }] } as never),
   };
 }
 
@@ -174,6 +197,13 @@ describe('retention api', () => {
     expect(isRetentionPreview(PREVIEW)).toBe(true);
     expect(isRetentionRuns(RUNS)).toBe(true);
     expect(isRetentionPolicy({ ...POLICY, maxFiles: 3 })).toBe(false);
+    // The shape before task 257 is not what the server sends any more.
+    expect(isRetentionPolicy({ ...POLICY, satellites: undefined, satellite: 'goes-19' })).toBe(false);
+    expect(isRetentionPolicy({ ...POLICY, maxAge: { value: 30, unit: 'years' } })).toBe(false);
+    expect(isRetentionPolicy({ ...POLICY, schedule: { every: 30, unit: 'minutes' } })).toBe(true);
+    expect(isRetentionPolicy({ ...POLICY, statuses: ['lost'] })).toBe(false);
+    expect(isRetentionProductTypes(TYPES)).toBe(true);
+    expect(isRetentionProductTypes({ items: [{ productType: 'x', group: 'weird', count: 0, bytes: 0, deliverable: true }] })).toBe(false);
     expect(isRetentionPolicy({ ...POLICY, area: 'tmp' })).toBe(false);
     expect(isRetentionPreview({ ...PREVIEW, count: -1 })).toBe(false);
     expect(isRetentionPolicy(COMPACTION)).toBe(true);
@@ -191,14 +221,25 @@ describe('retention api', () => {
       name: 'Old images',
       action: 'delete',
       area: 'products',
-      satellite: null,
-      productType: 'image',
+      satellites: ['goes-18', 'goes-19'],
+      productTypes: ['image-abi'],
+      statuses: ['incomplete'],
       criterion: 'maxFiles',
       limit: 10,
+      schedule: { every: 30, unit: 'minutes' },
     });
     expect(request).toHaveBeenLastCalledWith('/api/v1/storage/retention/policies/old-images', expect.any(Function), {
       method: 'PUT',
-      body: { name: 'Old images', action: 'delete', area: 'products', satellite: null, productType: 'image', maxFiles: 10 },
+      body: {
+        name: 'Old images',
+        action: 'delete',
+        area: 'products',
+        satellites: ['goes-18', 'goes-19'],
+        productTypes: ['image-abi'],
+        statuses: ['incomplete'],
+        maxFiles: 10,
+        schedule: { every: 30, unit: 'minutes' },
+      },
     });
     await api.enableRetentionPolicy('old-images', 'd1');
     expect(request).toHaveBeenLastCalledWith('/api/v1/storage/retention/policies/old-images/enable', expect.any(Function), {
@@ -210,14 +251,24 @@ describe('retention api', () => {
       name: 'Compact old images',
       action: 'compactLossless',
       area: 'products',
-      satellite: null,
-      productType: 'image-abi',
-      criterion: 'maxAgeDays',
+      satellites: [],
+      productTypes: ['image-abi'],
+      statuses: [],
+      criterion: 'maxAge',
       limit: 30,
+      unit: 'days',
     });
     expect(request).toHaveBeenLastCalledWith('/api/v1/storage/retention/policies/compact-old', expect.any(Function), {
       method: 'PUT',
-      body: { name: 'Compact old images', action: 'compactLossless', area: 'products', satellite: null, productType: 'image-abi', maxAgeDays: 30 },
+      body: {
+        name: 'Compact old images',
+        action: 'compactLossless',
+        area: 'products',
+        satellites: [],
+        productTypes: ['image-abi'],
+        statuses: [],
+        maxAge: { value: 30, unit: 'days' },
+      },
     });
   });
 
@@ -250,7 +301,9 @@ describe('RetentionPanel', () => {
     await show(fakeApi());
     const policies = screen.getByRole('table', { name: 'Retention policies' });
     const row = within(policies).getByRole('row', { name: /Old images/ });
-    expect(within(row).getByText('Received products · goes-19 · any product type')).toBeTruthy();
+    // The satellite is named by its profile once the lists are loaded.
+    expect(await within(row).findByText('Received products · GOES-19 · any product type')).toBeTruthy();
+    expect(within(row).getByText(/Checked every 1 hour/)).toBeTruthy();
     expect(within(row).getByText('the last 30 days')).toBeTruthy();
     expect(within(row).getByText('Disabled')).toBeTruthy();
     // A disabled policy cannot be run.
@@ -351,10 +404,13 @@ describe('RetentionPanel', () => {
       name: 'Cap',
       action: 'delete',
       area: 'products',
-      satellite: null,
-      productType: null,
+      satellites: [],
+      productTypes: [],
+      statuses: [],
       criterion: 'maxFiles',
       limit: 5,
+      unit: 'days',
+      schedule: { every: 1, unit: 'hours' },
     });
     expect(await within(dialog).findByText('The number is outside the accepted range ({minimum} to {maximum}).')).toBeTruthy();
   });
@@ -371,7 +427,7 @@ describe('RetentionPanel', () => {
     expect(within(run).getByText('40')).toBeTruthy();
     expect(within(run).getByText('2 MiB')).toBeTruthy();
     expect(within(run).getByText('7')).toBeTruthy();
-    expect(within(run).getByText(/Compact \(lossless\) · maxAgeDays=30/)).toBeTruthy();
+    expect(within(run).getByText(/Compact \(lossless\) · maxAge=30 days/)).toBeTruthy();
   });
 
   it('shows the preview of a compaction with its estimate before it can be enabled or run', async () => {
@@ -428,7 +484,9 @@ describe('RetentionPanel', () => {
     expect(within(dialog).getByLabelText<HTMLSelectElement>('Files').value).toBe('products');
     const criterion = within(dialog).getByLabelText<HTMLSelectElement>('Criterion');
     expect(criterion.disabled).toBe(true);
-    expect(criterion.value).toBe('maxAgeDays');
+    expect(criterion.value).toBe('maxAge');
+    // The status is a matter of deletion: a compaction does not offer it.
+    expect(within(dialog).queryByRole('group', { name: /^Status/ })).toBeNull();
     expect(within(dialog).getByText(/Compact stores each received image again as lossless WebP/)).toBeTruthy();
     // Going back to a deletion releases both again.
     fireEvent.change(action, { target: { value: 'delete' } });
@@ -437,7 +495,7 @@ describe('RetentionPanel', () => {
     fireEvent.change(action, { target: { value: 'compactLossless' } });
     fireEvent.change(within(dialog).getByLabelText(/Identifier/), { target: { value: 'compact-old' } });
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Compact old images' } });
-    fireEvent.change(within(dialog).getByLabelText(/Maximum age \(days\)/), { target: { value: '30' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Maximum age/), { target: { value: '30' } });
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
       await Promise.resolve();
@@ -446,16 +504,19 @@ describe('RetentionPanel', () => {
       name: 'Compact old images',
       action: 'compactLossless',
       area: 'products',
-      satellite: null,
-      productType: null,
-      criterion: 'maxAgeDays',
+      satellites: [],
+      productTypes: [],
+      statuses: [],
+      criterion: 'maxAge',
       limit: 30,
+      unit: 'days',
+      schedule: { every: 1, unit: 'hours' },
     });
   });
 
   it('selects the derived versions of one rule of the enhanced products (task 249)', async () => {
     const save = vi.fn<RetentionApi['saveRetentionPolicy']>((id) =>
-      Promise.resolve({ id, name: 'Old FC', enabled: false, action: 'delete', area: 'derived', satellite: null, productType: null, rule: 'fc', maxAgeDays: 7, digest: 'd' }),
+      Promise.resolve({ id, name: 'Old FC', enabled: false, action: 'delete', area: 'derived', satellites: [], productTypes: [], statuses: [], rule: 'fc', maxAge: { value: 7, unit: 'days' }, digest: 'd' }),
     );
     const api = { ...fakeApi({ ...STATUS, policies: [] }), saveRetentionPolicy: save };
     render(
@@ -471,8 +532,10 @@ describe('RetentionPanel', () => {
     fireEvent.change(within(dialog).getByLabelText('Files'), { target: { value: 'derived' } });
     fireEvent.change(within(dialog).getByLabelText(/Identifier/), { target: { value: 'old-fc' } });
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Old FC' } });
+    // The rule is chosen from the rules of the enhanced products, never typed.
+    await within(dialog).findByRole('option', { name: 'False colour' });
     fireEvent.change(within(dialog).getByLabelText(/Rule of the enhanced products/), { target: { value: 'fc' } });
-    fireEvent.change(within(dialog).getByLabelText(/Maximum age \(days\)/), { target: { value: '7' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Maximum age/), { target: { value: '7' } });
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
       await Promise.resolve();
@@ -481,11 +544,14 @@ describe('RetentionPanel', () => {
       name: 'Old FC',
       action: 'delete',
       area: 'derived',
-      satellite: null,
-      productType: null,
+      satellites: [],
+      productTypes: [],
+      statuses: [],
       rule: 'fc',
-      criterion: 'maxAgeDays',
+      criterion: 'maxAge',
       limit: 7,
+      unit: 'days',
+      schedule: { every: 1, unit: 'hours' },
     });
   });
 
@@ -522,7 +588,8 @@ describe('RetentionPanel', () => {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
       });
-      expect(fetch).toHaveBeenCalledTimes(2);
+      // The state, the runs, and the three lists of the editor (satellites, product types, rules).
+      expect(fetch).toHaveBeenCalledTimes(5);
     } finally {
       vi.unstubAllGlobals();
     }

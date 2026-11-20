@@ -121,7 +121,11 @@ impl Station {
             satellite: file.satellite.clone(),
             plugin: "goes-hrit".to_owned(),
             product_type: file.kind.clone(),
-            product_time: now - DAY * file.age_days,
+            product_time: file
+                .minutes_old
+                .map_or(now - DAY * file.age_days, |minutes| {
+                    now - Duration::from_secs(minutes * 60)
+                }),
             time_from_reception: false,
             stored_at: file.stored_at.unwrap_or(now - DAY),
             reception: file.reception.clone(),
@@ -180,6 +184,8 @@ struct File {
     reception: Option<String>,
     parent: Option<String>,
     stored_at: Option<SystemTime>,
+    /// An age in minutes, for a test of the age units: replaces `age_days` when set.
+    minutes_old: Option<u64>,
 }
 
 fn product(name: &str, age_days: u32, size: u64) -> File {
@@ -193,6 +199,7 @@ fn product(name: &str, age_days: u32, size: u64) -> File {
         reception: None,
         parent: None,
         stored_at: None,
+        minutes_old: None,
     }
 }
 
@@ -202,10 +209,12 @@ fn policy(area: RetentionArea, criterion: RetentionCriterion) -> RetentionPolicy
         enabled: true,
         action: RetentionAction::Delete,
         area,
-        satellite: None,
-        product_type: None,
+        satellites: Vec::new(),
+        product_types: Vec::new(),
+        statuses: Vec::new(),
         rule: None,
         criterion,
+        schedule: None,
     }
 }
 
@@ -291,7 +300,7 @@ fn each_criterion_selects_exactly_the_expected_files_oldest_first() {
 
     station.set(
         "age",
-        policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(25)),
+        policy(RetentionArea::Products, RetentionCriterion::days(25)),
     );
     assert_eq!(preview_ids(&retention, "age"), ids[..3]);
 
@@ -349,28 +358,221 @@ fn selectors_by_satellite_product_type_and_area_narrow_the_target() {
         ..product("d.png", 30, 10)
     });
     let retention = station.retention();
-    let mut by_satellite = policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(1));
-    by_satellite.satellite = Some("goes-18".to_owned());
+    let mut by_satellite = policy(RetentionArea::Products, RetentionCriterion::days(1));
+    by_satellite.satellites = vec!["goes-18".to_owned()];
     station.set("p", by_satellite);
     assert_eq!(preview_ids(&retention, "p"), [other.clone()]);
-    let mut by_type = policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(1));
-    by_type.product_type = Some("emwin-text".to_owned());
+    let mut by_type = policy(RetentionArea::Products, RetentionCriterion::days(1));
+    by_type.product_types = vec!["emwin-text".to_owned()];
     station.set("p", by_type);
     assert_eq!(preview_ids(&retention, "p"), [text.clone()]);
     station.set(
         "p",
-        policy(RetentionArea::Derived, RetentionCriterion::MaxAgeDays(1)),
+        policy(RetentionArea::Derived, RetentionCriterion::days(1)),
     );
     assert_eq!(preview_ids(&retention, "p"), [derived.clone()]);
     station.set(
         "p",
-        policy(RetentionArea::All, RetentionCriterion::MaxAgeDays(1)),
+        policy(RetentionArea::All, RetentionCriterion::days(1)),
     );
     let all: BTreeSet<String> = preview_ids(&retention, "p").into_iter().collect();
     assert_eq!(all, BTreeSet::from([goes, other, text, derived]));
 }
 
-/// Task 249: a policy of the derived area can select the versions one rule of automatic enhanced
+//// Task 257: a policy names several satellites and several product types (empty means all): it
+/// selects exactly the files of those sets, and a file of the same type for another satellite, or of
+/// the same satellite in another type, is left alone.
+#[test]
+fn a_policy_over_two_satellites_and_two_types_selects_exactly_those_files() {
+    let station = Station::new();
+    let mut ids = BTreeMap::new();
+    for (satellite, kind) in [
+        ("goes-18", "emwin-text"),
+        ("goes-18", "unhandled-dcs"),
+        ("goes-18", "image-abi"),
+        ("goes-19", "emwin-text"),
+        ("goes-19", "unhandled-dcs"),
+        ("goes-19", "image-abi"),
+        ("goes-16", "emwin-text"),
+        ("goes-16", "unhandled-dcs"),
+    ] {
+        let name = format!("{satellite}-{kind}");
+        let id = station.put(File {
+            satellite: Some(satellite.to_owned()),
+            kind: kind.to_owned(),
+            path: format!("{satellite}/2026/11/01/{kind}/{name}"),
+            ..product(&name, 30, 10)
+        });
+        ids.insert(name, id);
+    }
+    let retention = station.retention();
+    let mut by_sets = policy(RetentionArea::Products, RetentionCriterion::days(1));
+    by_sets.satellites = vec!["goes-18".to_owned(), "goes-19".to_owned()];
+    by_sets.product_types = vec!["emwin-text".to_owned(), "unhandled-dcs".to_owned()];
+    station.set("p", by_sets.clone());
+    let found: BTreeSet<String> = preview_ids(&retention, "p").into_iter().collect();
+    let expected: BTreeSet<String> = [
+        "goes-18-emwin-text",
+        "goes-18-unhandled-dcs",
+        "goes-19-emwin-text",
+        "goes-19-unhandled-dcs",
+    ]
+    .iter()
+    .map(|name| ids[*name].clone())
+    .collect();
+    assert_eq!(found, expected);
+    // Only the types: every satellite, including the one the other policy did not name.
+    by_sets.satellites.clear();
+    station.set("p", by_sets);
+    assert_eq!(preview_ids(&retention, "p").len(), 6);
+    // Nothing named: everything of the area.
+    station.set(
+        "p",
+        policy(RetentionArea::Products, RetentionCriterion::days(1)),
+    );
+    assert_eq!(preview_ids(&retention, "p").len(), 8);
+}
+
+fn index_status(station: &Station, id: &str, status: swr_storage::index::ReceptionStatus) {
+    let entry = swr_storage::index::IndexEntry {
+        id: id.to_owned(),
+        satellite: Some("goes-19".to_owned()),
+        channel: None,
+        region: Some("FD".to_owned()),
+        product_type: "image-abi".to_owned(),
+        format: Some("png".to_owned()),
+        status,
+        media: swr_storage::index::Media::Image,
+        product_time: SystemTime::now() - DAY * 30,
+        time_from_reception: false,
+        width: None,
+        height: None,
+        bit_depth: None,
+        reception: None,
+        indexed_at: SystemTime::now(),
+        rule: None,
+    };
+    swr_storage::index::upsert_blocking(&station.database, &entry).unwrap();
+}
+
+/// Task 257: a policy can select by reception status (delete the incomplete images already
+/// stored). A product still in progress is never selected, a file the index does not know has no
+/// status and is not selected by one, and a policy without the selector is unchanged.
+#[test]
+fn a_status_policy_selects_incomplete_images_and_never_an_in_progress_product() {
+    use swr_config::RetentionStatus;
+    use swr_storage::index::ReceptionStatus;
+    let station = Station::new();
+    let complete = station.put(product("complete.png", 30, 10));
+    let incomplete = station.put(product("incomplete.png", 30, 10));
+    let live = station.put(product("live.png", 30, 10));
+    let unknown_to_the_index = station.put(File {
+        kind: "emwin-text".to_owned(),
+        path: "goes-19/2026/11/01/emwin-text/t.txt".to_owned(),
+        ..product("t.txt", 30, 10)
+    });
+    index_status(&station, &complete, ReceptionStatus::Complete);
+    index_status(&station, &incomplete, ReceptionStatus::Incomplete);
+    index_status(&station, &live, ReceptionStatus::InProgress);
+    let retention = station.retention();
+
+    let mut only_incomplete = policy(RetentionArea::Products, RetentionCriterion::days(1));
+    only_incomplete.statuses = vec![RetentionStatus::Incomplete];
+    station.set("p", only_incomplete);
+    assert_eq!(preview_ids(&retention, "p"), [incomplete.clone()]);
+
+    // Both statuses: still not the product in progress, nor the file without a status.
+    let mut both = policy(RetentionArea::Products, RetentionCriterion::days(1));
+    both.statuses = vec![RetentionStatus::Complete, RetentionStatus::Incomplete];
+    station.set("p", both);
+    let found: BTreeSet<String> = preview_ids(&retention, "p").into_iter().collect();
+    assert_eq!(found, BTreeSet::from([complete.clone(), incomplete.clone()]));
+
+    // Without a status the policy sees every file that is not protected, the text included.
+    station.set(
+        "p",
+        policy(RetentionArea::Products, RetentionCriterion::days(1)),
+    );
+    let all: BTreeSet<String> = preview_ids(&retention, "p").into_iter().collect();
+    assert_eq!(
+        all,
+        BTreeSet::from([complete, incomplete, unknown_to_the_index])
+    );
+    assert!(!all.contains(&live));
+}
+
+/// Task 257: a maximum age in minutes, hours or weeks cuts at its own time.
+#[test]
+fn the_age_units_cut_at_their_own_time() {
+    use swr_config::{Period, PeriodUnit};
+    let station = Station::new();
+    let make = |name: &str, minutes_old: u64| {
+        station.put(File {
+            minutes_old: Some(minutes_old),
+            ..product(name, 0, 10)
+        })
+    };
+    let ten_minutes = make("a.png", 10);
+    let three_hours = make("b.png", 180);
+    let two_weeks = make("c.png", 14 * 24 * 60);
+    let retention = station.retention();
+    for (period, expected) in [
+        (
+            Period::new(5, PeriodUnit::Minutes),
+            vec![&ten_minutes, &three_hours, &two_weeks],
+        ),
+        (
+            Period::new(1, PeriodUnit::Hours),
+            vec![&three_hours, &two_weeks],
+        ),
+        (Period::new(12, PeriodUnit::Hours), vec![&two_weeks]),
+        (Period::new(1, PeriodUnit::Weeks), vec![&two_weeks]),
+        (Period::new(3, PeriodUnit::Weeks), vec![]),
+    ] {
+        station.set(
+            "p",
+            policy(RetentionArea::Products, RetentionCriterion::MaxAge(period)),
+        );
+        let found: BTreeSet<String> = preview_ids(&retention, "p").into_iter().collect();
+        let expected: BTreeSet<String> = expected.into_iter().cloned().collect();
+        assert_eq!(found, expected, "{}", period.describe());
+    }
+}
+
+/// Task 257: the types the form offers are the types in the store, with their counts and sizes;
+/// a type the index knows as an image is marked.
+#[test]
+fn the_types_in_the_store_are_listed_with_counts_and_sizes() {
+    use swr_storage::index::ReceptionStatus;
+    let station = Station::new();
+    let first = station.put(product("a.png", 3, 10));
+    station.put(product("b.png", 3, 20));
+    station.put(File {
+        kind: "emwin-text".to_owned(),
+        path: "goes-19/2026/11/01/emwin-text/t.txt".to_owned(),
+        ..product("t.txt", 3, 5)
+    });
+    index_status(&station, &first, ReceptionStatus::Complete);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let types = runtime
+        .block_on(retention::stored_types(&station.database))
+        .unwrap();
+    let summary: Vec<(String, u64, u64, bool)> = types
+        .into_iter()
+        .map(|t| (t.product_type, t.count, t.bytes, t.image))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("emwin-text".to_owned(), 1, 5, false),
+            ("image".to_owned(), 2, 30, true),
+        ]
+    );
+}
+
+// Task 249: a policy of the derived area can select the versions one rule of automatic enhanced
 /// products made (the rule of their index row); the versions of another rule and those made by hand
 /// are left alone.
 #[test]
@@ -406,18 +608,18 @@ fn a_rule_selector_narrows_the_derived_versions_to_one_rule() {
         swr_storage::index::upsert_blocking(&station.database, &entry).unwrap();
     }
     let retention = station.retention();
-    let mut by_rule = policy(RetentionArea::Derived, RetentionCriterion::MaxAgeDays(1));
+    let mut by_rule = policy(RetentionArea::Derived, RetentionCriterion::days(1));
     by_rule.rule = Some("fc".to_owned());
     station.set("p", by_rule);
     assert_eq!(preview_ids(&retention, "p"), [fc.clone()]);
     let digest = swr_storage::retention::policy_digest(
         "p",
-        &policy(RetentionArea::Derived, RetentionCriterion::MaxAgeDays(1)),
+        &policy(RetentionArea::Derived, RetentionCriterion::days(1)),
     );
-    let mut with_rule = policy(RetentionArea::Derived, RetentionCriterion::MaxAgeDays(1));
+    let mut with_rule = policy(RetentionArea::Derived, RetentionCriterion::days(1));
     with_rule.rule = Some("fc".to_owned());
     assert_ne!(swr_storage::retention::policy_digest("p", &with_rule), digest);
-    station.set("p", policy(RetentionArea::Derived, RetentionCriterion::MaxAgeDays(1)));
+    station.set("p", policy(RetentionArea::Derived, RetentionCriterion::days(1)));
     let all: BTreeSet<String> = preview_ids(&retention, "p").into_iter().collect();
     assert_eq!(all, BTreeSet::from([fc, ir, manual]));
 }
@@ -522,7 +724,7 @@ fn protected_files_are_never_candidates() {
     });
     station.set(
         "age",
-        policy(RetentionArea::All, RetentionCriterion::MaxAgeDays(1)),
+        policy(RetentionArea::All, RetentionCriterion::days(1)),
     );
     let retention = station.retention();
     assert_eq!(preview_ids(&retention, "age"), [old.clone()]);
@@ -557,7 +759,7 @@ fn dependants_and_cache_files_go_with_their_original_and_the_index_is_told() {
 
     station.set(
         "age",
-        policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(7)),
+        policy(RetentionArea::Products, RetentionCriterion::days(7)),
     );
     let retention = station.retention();
     let (_, evaluation) = retention.preview_blocking("age", 0, 10).unwrap();
@@ -631,7 +833,7 @@ fn an_interrupted_run_is_closed_at_start_and_the_next_run_finishes_safely() {
     let other = station.put(product("other.png", 30, 10));
     station.set(
         "age",
-        policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(1)),
+        policy(RetentionArea::Products, RetentionCriterion::days(1)),
     );
     // The process ends during a run: the run record is written, the thread dies before its first
     // batch is recorded (a panic stands for the crash) ...
@@ -693,7 +895,7 @@ fn a_stopped_run_removes_nothing_more_and_is_recorded() {
     station.put(product("a.png", 30, 10));
     station.set(
         "age",
-        policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(1)),
+        policy(RetentionArea::Products, RetentionCriterion::days(1)),
     );
     let events = station.events.subscribe(8);
     let stopper = StopToken::new();
@@ -719,7 +921,7 @@ fn disabling_a_policy_stops_the_run_at_the_batch_boundary_and_a_disabled_policy_
     }
     station.set(
         "age",
-        policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(1)),
+        policy(RetentionArea::Products, RetentionCriterion::days(1)),
     );
     let policies = Arc::clone(&station.policies);
     let calls = Arc::new(Mutex::new(0_u32));
@@ -768,7 +970,7 @@ fn the_retention_history_is_part_of_the_logical_export() {
     station.put(product("a.png", 30, 10));
     station.set(
         "age",
-        policy(RetentionArea::Products, RetentionCriterion::MaxAgeDays(1)),
+        policy(RetentionArea::Products, RetentionCriterion::days(1)),
     );
     run(&station.retention(), "age");
     let runtime = tokio::runtime::Builder::new_current_thread()

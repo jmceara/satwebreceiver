@@ -1221,6 +1221,21 @@ fn api_server(
         Some(retention) => context.with_retention(retention),
         None => context,
     };
+    // The product types the retention form offers beside those in the store (task 257): the ones
+    // the receiving plugin delivers, the images (and the original image files) apart from the rest.
+    let context = context.with_product_types(
+        swr_plugin_goes_hrit::selection::PRODUCT_TYPES
+            .iter()
+            .map(|(product_type, kind)| swr_api::ProductTypeInfo {
+                product_type: (*product_type).to_owned(),
+                image: matches!(
+                    kind,
+                    swr_plugin_goes_hrit::StoredKind::Images
+                        | swr_plugin_goes_hrit::StoredKind::OriginalImages
+                ),
+            })
+            .collect(),
+    );
     let context = match resources.auth {
         Some(auth) => context.with_auth(auth),
         None => context,

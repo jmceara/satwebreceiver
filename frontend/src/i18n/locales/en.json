@@ -107,7 +107,7 @@
     "turnOn": "Turn on Advanced mode",
     "hiddenOptions_one": "{count} more option of this section is shown in the Advanced mode (Configuration, General).",
     "hiddenOptions_other": "{count} more options of this section are shown in the Advanced mode (Configuration, General).",
-    "retentionHint": "The retention policies are edited in the Advanced mode (Configuration, General)."
+    "retentionHint": "More retention rules (several satellites and types, ages from minutes to weeks, schedules, size and count limits) are edited in the Advanced mode (Configuration, General)."
   },
   "errors": {
     "unknown": "Something went wrong. Try again.",
@@ -1325,7 +1325,7 @@
       "minFreeMib": "Free space the volume of the products must keep, in MiB. Below it new products are not stored (reception goes on, nothing is deleted). Applies when a reception starts; 0 turns the guard off.",
       "retentionPolicies": "The retention policies; edited in the Retention policies panel below.",
       "retentionIntervalMinutes": "How often the enabled retention policies are evaluated, in minutes.",
-      "keepOnlyImages": "Stores the satellite images and the images made from them, nothing else: weather texts, charts, DCS and other files are dropped as they arrive, before they are decoded. Already stored files are not deleted; see the retention policies of this section. Applies when a reception starts.",
+      "keepOnlyImages": "Stores the satellite images and the images made from them, nothing else: weather texts, charts, DCS and other files are dropped as they arrive, before they are decoded. Already stored files are not deleted; to clean them, use Delete files that are not images in Cleaning up stored files, below. Applies when a reception starts.",
       "keepOriginalImageFiles": "The LRIT files the images were assembled from, as received.",
       "keepEmwinText": "Weather bulletins and forecasts of the EMWIN service.",
       "keepEmwinGraphics": "Weather charts of the EMWIN service (not satellite images).",
@@ -2747,20 +2747,22 @@
       "all": "Products and derived versions"
     },
     "criteria": {
-      "maxAgeDays": "Maximum age",
       "maxTotalMib": "Maximum total size",
-      "maxFiles": "Maximum number of files"
+      "maxFiles": "Maximum number of files",
+      "maxAge": "Maximum age"
     },
     "limits": {
-      "maxAgeDays": "Maximum age (days)",
-      "maxTotalMib": "Maximum total size (MiB)",
-      "maxFiles": "Maximum number of files"
+      "maxTotalMib": "Maximum total size",
+      "maxFiles": "Maximum number of files",
+      "maxAge": "Maximum age"
     },
     "criterionText": {
-      "maxAgeDays": "the last {limit} days",
-      "maxTotalMib": "at most {limit} MiB",
+      "maxTotalMib": "at most {limit}",
       "maxFiles": "at most {limit} files",
-      "compactAge": "images older than {limit} days"
+      "compactAge": "images older than {count} {unit}",
+      "maxAge": "the last {count} {unit}",
+      "maxFiles_one": "at most {count} file",
+      "maxFiles_other": "at most {count} files"
     },
     "form": {
       "newTitle": "New retention policy",
@@ -2773,17 +2775,39 @@
       "name": "Name",
       "nameRequired": "Give the policy a name.",
       "area": "Files",
-      "satellite": "Satellite",
-      "satelliteHelp": "Satellite profile identifier, for example goes-19. Empty: every satellite.",
-      "productType": "Product type",
-      "productTypeHelp": "As in the folder of the products, for example abi-image. Empty: every type.",
       "rule": "Rule of the enhanced products",
       "ruleHelp": "Only the versions one rule of the enhanced products made, by its identifier (for example fc). Empty: every version.",
       "criterion": "Criterion",
       "limitInvalid": "Enter a whole number of at least 1.",
       "action": "Action",
       "deleteHelp": "Delete removes the files the policy selects.",
-      "compactHelp": "Compact stores each received image again as lossless WebP, only when the pixels are verified identical and the file is at least 2 % smaller. It applies to received products, by age."
+      "compactHelp": "Compact stores each received image again as lossless WebP, only when the pixels are verified identical and the file is at least 2 % smaller. It applies to received products, by age.",
+      "choices": "Choices",
+      "ageRange": "The age must be between 5 minutes and 100 years.",
+      "scheduleRange": "Enter a whole number: the schedule is between 5 minutes and 52 weeks.",
+      "satellites": "Satellites",
+      "satellitesHelp": "Choose the satellites; none chosen is all of them.",
+      "allSatellites": "All satellites",
+      "noSatellites": "No satellite profile is available.",
+      "productTypes": "Product types",
+      "productTypesHelp": "The types in the store and the types the receiver can deliver; none chosen is all of them.",
+      "allTypes": "All types",
+      "noTypes": "No product type is known yet.",
+      "typeCount_one": "{count} file stored",
+      "typeCount_other": "{count} files stored",
+      "typeNotListed": "not in the store now",
+      "statuses": "Status",
+      "statusesHelp": "A product still being received, or whose status is unknown, is never selected.",
+      "allStatuses": "Any status",
+      "allRules": "All rules",
+      "ageUnit": "Age unit",
+      "sizeUnit": "Size unit",
+      "every": "Check every",
+      "everyHelp": "How often the policy looks for files to act on: from 5 minutes to 52 weeks.",
+      "everyUnit": "Check period",
+      "inWords": "In words:",
+      "choicesFailed": "The lists could not be loaded",
+      "choicesFailedText": "The satellites or product types are not available now. What the policy already names is kept; try again later to change it."
     },
     "preview": {
       "enableTitle": "Enable {name}",
@@ -2823,7 +2847,105 @@
       "delete": "Delete",
       "compactLossless": "Compact (lossless)"
     },
-    "skipped": "Left as received"
+    "skipped": "Left as received",
+    "units": {
+      "minutes_one": "minute",
+      "minutes_other": "minutes",
+      "hours_one": "hour",
+      "hours_other": "hours",
+      "days_one": "day",
+      "days_other": "days",
+      "weeks_one": "week",
+      "weeks_other": "weeks"
+    },
+    "unitPlural": {
+      "minutes": "Minutes",
+      "hours": "Hours",
+      "days": "Days",
+      "weeks": "Weeks"
+    },
+    "statusNames": {
+      "complete": "complete",
+      "incomplete": "incomplete"
+    },
+    "typeGroups": {
+      "images": "Images",
+      "other": "Other files"
+    },
+    "typeNames": {
+      "imageAbi": "ABI images",
+      "imageNws": "NWS images",
+      "imageOther": "Other images",
+      "lritImage": "Original image files",
+      "emwinText": "EMWIN text",
+      "emwinGraphic": "EMWIN graphics",
+      "emwinUnknown": "EMWIN other",
+      "textNws": "NWS messages",
+      "textGts": "GTS messages",
+      "textAdmin": "Administrative messages",
+      "textRendition": "Text renditions",
+      "dcs": "DCS",
+      "otherFile": "Other files",
+      "lritEmwin": "EMWIN files as received",
+      "lritText": "Text files as received",
+      "lritDcs": "DCS files as received",
+      "lritOther": "Other files as received"
+    },
+    "checkedEvery": "Checked every {count} {unit}",
+    "sentence": {
+      "verb": {
+        "delete": "Delete",
+        "compactLossless": "Compact (lossless)"
+      },
+      "area": {
+        "products": "received files",
+        "derived": "derived versions",
+        "all": "received files and derived versions"
+      },
+      "anySatellite": " of any satellite",
+      "satellites": " of {list}",
+      "anyType": ", any type",
+      "types": ", types {list}",
+      "statuses": ", only {list}",
+      "rule": ", made by the rule {rule}",
+      "maxAge": ", older than {count} {unit}",
+      "maxTotalMib": ", beyond the newest {size}",
+      "maxFiles_one": ", beyond the newest {count} file",
+      "maxFiles_other": ", beyond the newest {count} files",
+      "schedule": ", checked every {count} {unit}"
+    },
+    "simple": {
+      "title": "Cleaning up stored files",
+      "intro": "Nothing is deleted until you confirm what a choice would delete. Each choice is an ordinary retention policy, listed in the Advanced mode.",
+      "keepOnlyImagesNote": "New files that are not images are no longer stored; this cleans what was stored before.",
+      "nonImages": "Delete files that are not images",
+      "nonImagesHelp_one": "Removes the stored files of {count} kind that is not an image (text, EMWIN, DCS and the like), of any age.",
+      "nonImagesHelp_other": "Removes the stored files of {count} kinds that are not images (text, EMWIN, DCS and the like), of any age.",
+      "incomplete": "Delete incomplete images",
+      "incompleteHelp": "Removes the images that arrived with parts missing. Images still being received are never touched.",
+      "oldImages": "Delete received images older than",
+      "oldImagesHelp": "Removes the received images, and the versions made from them, older than this.",
+      "sizeCap": "Keep at most",
+      "sizeCapHelp": "When the received files are larger than this, the oldest are removed until they fit.",
+      "olderThan": "Older than",
+      "ageNumber": "Number of days or weeks",
+      "ageUnit": "Days or weeks",
+      "atMost": "At most",
+      "sizeNumber": "Number of GiB",
+      "noTypes": "No kind of file that is not an image is known yet.",
+      "wouldDelete_one": "This would delete {count} file ({size}).",
+      "wouldDelete_other": "This would delete {count} files ({size}).",
+      "nothing": "There is nothing to delete now.",
+      "confirmHelp": "Delete now removes these files once and leaves the choice off. Keep deleting automatically removes them and checks again every hour.",
+      "deleteNow": "Delete now",
+      "keepDeleting": "Keep deleting automatically",
+      "automatic": "The choice is on: it is checked every hour.",
+      "deleted_one": "Deleted {count} file ({size}).",
+      "deleted_other": "Deleted {count} files ({size}).",
+      "stillRunning": "The deletion is still running. The choice stays on until you switch it off.",
+      "isOn": "On: checked every hour. Switch it off to change it.",
+      "viewOnly": "Changing what is deleted needs the permission to manage the storage."
+    }
   },
   "comparison": {
     "intro": "Two images from the index, compared. Nothing is computed between them and no image is changed.",

@@ -127,7 +127,17 @@ fn station() -> Station {
     let app = router(
         base()
             .with_config(ConfigServices::new(Arc::clone(&manager), None))
-            .with_retention(retention.clone()),
+            .with_retention(retention.clone())
+            .with_product_types(vec![
+                swr_api::ProductTypeInfo {
+                    product_type: "image-abi".to_owned(),
+                    image: true,
+                },
+                swr_api::ProductTypeInfo {
+                    product_type: "emwin-text".to_owned(),
+                    image: false,
+                },
+            ]),
     );
     Station {
         _dir: dir,
@@ -556,4 +566,155 @@ async fn a_compaction_policy_is_validated_previewed_with_an_estimate_and_run() {
         .send(Method::GET, "/api/v1/storage/retention", None)
         .await;
     assert_eq!(status_body["compactionVerifyFailed"], 0);
+}
+
+/// Task 257: the policy has sets, a status, an age with a unit and its own schedule; the shape
+/// before it is still accepted and is written back in the new one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_policy_has_sets_a_unit_age_and_a_schedule_and_the_old_shape_is_still_accepted() {
+    let station = station();
+    let old_images = station.put("old.png", 40);
+
+    let new_shape = json!({
+        "name": "Text and DCS", "area": "products",
+        "satellites": ["goes-19", "goes-18"], "productTypes": ["emwin-text", "unhandled-dcs"],
+        "statuses": [], "maxAge": { "value": 12, "unit": "hours" },
+        "schedule": { "every": 30, "unit": "minutes" }
+    });
+    let (status, body) = station
+        .send(Method::PUT, POLICY, Some(new_shape.clone()))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["satellites"], json!(["goes-18", "goes-19"]));
+    assert_eq!(body["productTypes"], json!(["emwin-text", "unhandled-dcs"]));
+    assert_eq!(body["maxAge"], json!({ "value": 12, "unit": "hours" }));
+    assert_eq!(body["schedule"], json!({ "every": 30, "unit": "minutes" }));
+    assert_eq!(body["enabled"], false);
+    assert!(body.get("maxAgeDays").is_none() && body.get("satellite").is_none());
+
+    // Enable it through its preview, as always.
+    let (_, preview) = station
+        .send(Method::GET, &format!("{POLICY}/preview"), None)
+        .await;
+    let digest = preview["digest"].as_str().unwrap().to_owned();
+    let (status, body) = station
+        .send(
+            Method::POST,
+            &format!("{POLICY}/enable"),
+            Some(json!({ "digest": digest })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["enabled"], true);
+
+    // Only the schedule and the name changed: what it selects did not, so it stays enabled.
+    let rescheduled = json!({
+        "name": "Text and DCS, often", "area": "products",
+        "satellites": ["goes-19", "goes-18"], "productTypes": ["unhandled-dcs", "emwin-text"],
+        "maxAge": { "value": 12, "unit": "hours" }, "schedule": { "every": 1, "unit": "hours" }
+    });
+    let (status, body) = station.send(Method::PUT, POLICY, Some(rescheduled)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["enabled"], true, "the schedule is not what it selects");
+    assert_eq!(body["schedule"], json!({ "every": 1, "unit": "hours" }));
+
+    // A change of status is a change of what it selects: disabled again.
+    let with_status = json!({
+        "name": "Text and DCS", "area": "products",
+        "satellites": ["goes-19", "goes-18"], "productTypes": ["unhandled-dcs", "emwin-text"],
+        "statuses": ["incomplete"], "maxAge": { "value": 12, "unit": "hours" }
+    });
+    let (status, body) = station.send(Method::PUT, POLICY, Some(with_status)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["enabled"], false);
+    assert!(body.get("schedule").is_none(), "a policy without a schedule has none");
+
+    // The shape before task 257 is accepted and written back in the new one.
+    let old_shape = json!({
+        "name": "Old", "area": "products", "satellite": "goes-19", "productType": "image",
+        "maxAgeDays": 30
+    });
+    let (status, body) = station
+        .send(
+            Method::PUT,
+            "/api/v1/storage/retention/policies/legacy",
+            Some(old_shape),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["satellites"], json!(["goes-19"]));
+    assert_eq!(body["productTypes"], json!(["image"]));
+    assert_eq!(body["maxAge"], json!({ "value": 30, "unit": "days" }));
+    assert!(body.get("maxAgeDays").is_none());
+    let (_, preview) = station
+        .send(
+            Method::GET,
+            "/api/v1/storage/retention/policies/legacy/preview",
+            None,
+        )
+        .await;
+    assert_eq!(preview["items"][0]["id"], old_images.as_str());
+
+    // The bounds are the server's, at their field.
+    for (entry, field) in [
+        (
+            json!({ "name": "B", "area": "all", "maxAge": { "value": 4, "unit": "minutes" } }),
+            "storage.retentionPolicies.bad.maxAge",
+        ),
+        (
+            json!({ "name": "B", "area": "all", "maxFiles": 1,
+                    "schedule": { "every": 53, "unit": "weeks" } }),
+            "storage.retentionPolicies.bad.schedule",
+        ),
+        (
+            json!({ "name": "B", "area": "all", "maxFiles": 1, "statuses": ["in_progress"] }),
+            "storage.retentionPolicies.bad.statuses",
+        ),
+    ] {
+        let (status, body) = station
+            .send(
+                Method::PUT,
+                "/api/v1/storage/retention/policies/bad",
+                Some(entry),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{field}");
+        assert_eq!(body["error"]["fields"][0]["field"], field);
+    }
+}
+
+/// Task 257: the form lists the types in the store and the types the plugin can deliver, grouped,
+/// and never a type that cannot exist.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_product_types_are_those_of_the_store_and_the_plugin() {
+    let station = station();
+    station.put_image("a.png", 3);
+    station.put_image("b.png", 3);
+    let (status, body) = station
+        .send(Method::GET, "/api/v1/storage/retention/product-types", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let items = body["items"].as_array().unwrap();
+    let find = |name: &str| items.iter().find(|item| item["productType"] == name).cloned();
+    // In the store, the index knows it as an image, and the plugin does not deliver it.
+    let stored = find("image").unwrap();
+    assert_eq!(
+        (stored["count"].clone(), stored["group"].clone(), stored["deliverable"].clone()),
+        (json!(2), json!("images"), json!(false))
+    );
+    // Deliverable and not stored: offered with a count of zero, in its group.
+    let text = find("emwin-text").unwrap();
+    assert_eq!(
+        (text["count"].clone(), text["group"].clone(), text["deliverable"].clone()),
+        (json!(0), json!("other"), json!(true))
+    );
+    assert_eq!(find("image-abi").unwrap()["group"], "images");
+    assert!(find("not-a-type").is_none());
+    let names: Vec<&str> = items
+        .iter()
+        .map(|item| item["productType"].as_str().unwrap())
+        .collect();
+    let mut sorted = names.clone();
+    sorted.sort_unstable();
+    assert_eq!(names, sorted, "listed by name");
 }

@@ -1,7 +1,7 @@
 # Retention of received files
 
 How the station deletes received files, how it stores image originals again in a smaller lossless form, and the
-guarantees around both (tasks 171 and 223). Requirement:
+guarantees around both (tasks 171, 223 and 257). Requirement:
 [../requirements/backup.md](../requirements/backup.md#retention); security rule OPS-6 of
 [../security/baseline.md](../security/baseline.md). Implementation: [swr-storage](../modules/swr-storage.md#retention);
 configuration schema: [swr-config](../modules/swr-config.md#storage-options-task-233); endpoints:
@@ -15,7 +15,8 @@ configuration schema: [swr-config](../modules/swr-config.md#storage-options-task
 - A policy is **created disabled** and is **enabled only by the enable command**, which needs the digest of the
   policy's preview: the interface shows the preview and asks for confirmation first. Saving the `storage` section with a
   new policy enabled, or with a disabled one switched on, is refused (`config.retention_enable_requires_preview`). A
-  change of what a policy selects (area, selectors, action or criterion) disables it again; renaming it does not.
+  change of what a policy selects (area, selectors, action or criterion) disables it again; renaming it or changing its
+  schedule does not.
 - **Preview and run use one evaluation.** A run evaluates the policy again before every batch of 50 files and never
   uses a list a client sent, so it removes exactly what the preview of the same store lists.
 - Every removal is **audited**: one `Storage` log line (area and path relative to the area, size, policy, criterion)
@@ -29,9 +30,11 @@ at most 32 policies):
 
 ```json
 "retentionPolicies": {
-  "old-images": {
-    "name": "Old images", "enabled": false, "action": "delete", "area": "products",
-    "satellite": "goes-19", "productType": null, "maxAgeDays": 30
+  "old-text": {
+    "name": "Old text and DCS", "enabled": false, "action": "delete", "area": "products",
+    "satellites": ["goes-18", "goes-19"], "productTypes": ["emwin-text", "unhandled-dcs"], "statuses": [],
+    "maxAge": { "value": 12, "unit": "hours" },
+    "schedule": { "every": 30, "unit": "minutes" }
   }
 }
 ```
@@ -40,15 +43,68 @@ at most 32 policies):
 |---|---|
 | `name` | Shown to the operator, 1 to 64 bytes |
 | `enabled` | Whether the policy runs; absent is `false` |
-| `action` | `delete` (absent is `delete`), or `compactLossless` ([below](#lossless-compaction); area `products` and criterion `maxAgeDays` only). `reduce` (task 224) is reserved and refused as not implemented |
+| `action` | `delete` (absent is `delete`), or `compactLossless` ([below](#lossless-compaction); area `products`, criterion `maxAge` and no `statuses` only). `reduce` (task 224) is reserved and refused as not implemented |
 | `area` | `products` (received originals), `derived` (derived versions) or `all` |
-| `satellite`, `productType` | Optional selectors: only the files of that satellite profile or product type (`null` or absent: all) |
+| `satellites`, `productTypes` | Selector **sets** (task 257): only the files of those satellite profiles or product types; empty or absent selects all. At most 64 each; kept sorted without repeats |
+| `statuses` | Selector set of the reception status in the image index: `complete`, `incomplete`; empty or absent selects any. A file the index does not know (an EMWIN file, a text, a DCS file) has no status and is **never selected by a status policy**; a product `in_progress` is never selected whatever the policy says. Not available to a compaction |
 | `rule` | Optional (task 249): only the derived versions one rule of automatic enhanced products made, by the identifier of the rule (for example `fc`); absent: every file. Meaningful with the area `derived` or `all` |
-| one of `maxAgeDays` (1–36 500), `maxTotalMib` (1–2^30), `maxFiles` (1–10^9) | The criterion: files whose product time is older than the age; the oldest files beyond the total size of the target; the oldest files beyond the number of files of the target |
+| one of `maxAge`, `maxTotalMib` (1–2^30), `maxFiles` (1–10^9) | The criterion: files whose product time is older than the age; the oldest files beyond the total size of the target; the oldest files beyond the number of files of the target. `maxAge` is `{ "value": N, "unit": "minutes" \| "hours" \| "days" \| "weeks" }`, from **5 minutes** to 100 years (36 500 days) |
+| `schedule` | Optional: how often **this** policy runs, `{ "every": N, "unit": "minutes" \| "hours" \| "days" \| "weeks" }`, from 5 minutes to 52 weeks. Absent: every `storage.retentionIntervalMinutes` |
 
-Two policies with the same action, area, selectors and kind of criterion contradict each other and are refused
-(`config.retention_conflict`). `storage.retentionIntervalMinutes` (5 to 10 080, default 60) is the interval of the
-scheduled evaluation. Both options apply without a restart.
+Two policies with the same action, area, selector sets, status set and kind of criterion contradict each other and are
+refused (`config.retention_conflict`); the sets must be equal for that, so a policy over one satellite and another over
+two do not contradict each other. `storage.retentionIntervalMinutes` (5 to 10 080, default 60) is the interval of a
+policy that has no `schedule`. Both options apply without a restart.
+
+### Shapes before task 257
+
+A file or a request in the earlier shape still loads: `satellite` and `productType` (one text or `null`) are read as
+one-element sets, and `maxAgeDays` (1–36 500) as `maxAge` in days. The configuration is **written in the new shape**
+(saving rewrites it), the API accepts both shapes in a save and always answers in the new one, and a request that
+mixes the old and the new key of one selector, or two criteria, is refused. The policy digest of the preview changed
+with the shape (it is made from the sets, the statuses and the criterion in words): a preview shown before the update
+must be made again. No database change is needed: the policies live in the configuration, and the run history keeps the
+criterion text it recorded (`maxAgeDays=30` for an old run, `maxAge=30 days` for a new one).
+
+### Schedule of each policy
+
+The scheduler thread keeps, for every enabled policy, the time its count started: when it first saw the policy enabled,
+or when its last scheduled run ended. The policy runs when its own interval has elapsed since then (a policy without a
+`schedule` uses `storage.retentionIntervalMinutes`). Disabling or removing a policy forgets its count, so enabling it
+again starts a new one. A manual run does not move the count. The state resource's `nextRun` is the earliest of the
+enabled policies (`null` when none is enabled).
+
+### Product types of the form
+
+`GET /api/v1/storage/retention/product-types` (permission `config.view`) lists what the form offers, never typed:
+`{ items: [{ productType, group, count, bytes, deliverable }] }` by name. It is the union of the types present in the
+store (products and derived versions, with their counts and sizes from the references) and the types the receiving
+plugin can deliver (`swr_plugin_goes_hrit::selection::PRODUCT_TYPES`, which holds every type of the plugin's
+`OUTPUT_FORMATS` that is a stored file and classifies it). `group` is `images` for the satellite images and the original
+image files (`image-abi`, `image-nws`, `image-other`, `lrit-image`) and `other` for everything else; a type only the
+store knows is `images` when the image index records one of its files as an image, never guessed otherwise.
+
+## Ready choices of the Simple mode
+
+The Simple mode of Configuration → Storage shows four choices, each with a switch (task 257). A choice is an **ordinary
+policy** saved under a fixed identifier, listed and editable in the Advanced mode; the Simple mode keeps no rule of its
+own. Every choice is saved disabled and enabled only after its preview, like any policy.
+
+| Choice | Identifier | Policy |
+|---|---|---|
+| Delete files that are not images | `simple-non-images` | area `products`, `productTypes` = the types of the group `other`, `maxAge` 5 minutes ("any age": the shortest the server accepts; what is stored in the last 10 minutes is protected anyway) |
+| Delete incomplete images | `simple-incomplete-images` | area `products`, `productTypes` = the types of the group `images`, `statuses` `incomplete`, `maxAge` 5 minutes |
+| Delete received images older than N days or weeks | `simple-old-images` | area `products`, `productTypes` = the image types, `maxAge` N days or weeks |
+| Keep at most N GiB | `simple-size-cap` | area `products`, all types, `maxTotalMib` = N × 1024 |
+
+Switching a choice on saves the policy and asks for its preview (*This would delete N files (X)*). Nothing is deleted
+until a button confirms it: **Delete now** enables the policy with the digest of the preview, requests a run, waits for
+that run to end in the history, and switches the policy off again (a one-time cleaning); **Keep deleting
+automatically** enables it with the same digest and requests the run, and the policy stays enabled at the default
+interval. When nothing is selected only the second button is offered. A choice that is on locks its numbers: switch it off
+to change them. The list of non-image types is the types present at the time plus those the plugin can deliver, so it
+also covers files that arrive later while *Keep only images* is off. With `storage.keepOnlyImages` on (task 255) the form
+says *New files that are not images are no longer stored; this cleans what was stored before.*
 
 ## What a policy selects
 
@@ -69,8 +125,8 @@ handled, so a failure never makes the run remove a newer file instead.
 
 ## A run
 
-On the `swr-retention` thread (low priority), at the interval for every enabled policy and on demand for one enabled
-policy (the run command needs the digest of the preview). Between batches it waits while the product store has
+On the `swr-retention` thread (low priority), at the interval of each enabled policy ([schedule](#schedule-of-each-policy))
+and on demand for one enabled policy (the run command needs the digest of the preview). Between batches it waits while the product store has
 products queued (writes come first), and it stops at the batch boundary when the policy is disabled or changed or the
 application stops. For each file: its derived versions first, then its metadata record (`<name>.record`), the file
 (read-only originals are made writable first), then in one transaction the index row, the reference (its metadata,
@@ -94,13 +150,14 @@ after checking that its decoded pixels are identical. No pixel is lost; the file
 "retentionPolicies": {
   "compact-old-images": {
     "name": "Compact images older than 30 days", "enabled": false, "action": "compactLossless",
-    "area": "products", "satellite": null, "productType": "image-abi", "maxAgeDays": 30
+    "area": "products", "satellites": [], "productTypes": ["image-abi"], "statuses": [],
+    "maxAge": { "value": 30, "unit": "days" }
   }
 }
 ```
 
 The policy takes the same fields as any other, with two restrictions the validation enforces: the area is `products`
-and the criterion is a **maximum age** (1 day or more). It is created disabled and enabled only after its preview,
+and the criterion is a **maximum age** (5 minutes or more), with no status. It is created disabled and enabled only after its preview,
 exactly like a deletion.
 
 **What it selects.** The same evaluation as every action (oldest first, protected files never selected), and from those

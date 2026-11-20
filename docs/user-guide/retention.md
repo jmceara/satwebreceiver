@@ -4,32 +4,63 @@ The station keeps every file it receives until you decide otherwise. A **retenti
 for you, for example "keep the GOES-19 images of the last 30 days", or stores old images again in a smaller form
 without losing a pixel ([compacting images](#compacting-images)). Removed files cannot be recovered.
 
-Where: **Configuration → Storage**, panel **Retention policies**, in the Advanced mode (turn on **Advanced mode** in
-**Configuration → General**; see [configuration.md](configuration.md#simple-and-advanced-mode)). Technical reference:
-[../operations/retention.md](../operations/retention.md).
+Where: **Configuration → Storage**. The **Simple mode** shows four ready choices ([below](#the-ready-choices-simple-mode)); the
+**Advanced mode** (turn on **Advanced mode** in **Configuration → General**; see
+[configuration.md](configuration.md#simple-and-advanced-mode)) shows the full panel **Retention policies**. Technical
+reference: [../operations/retention.md](../operations/retention.md).
 
-## Creating a policy
+## The ready choices (Simple mode)
+
+**Cleaning up stored files** has a switch for each choice. Nothing is typed except a number.
+
+| Choice | What it removes |
+|---|---|
+| **Delete files that are not images** | The stored files that are not satellite images: text, EMWIN, DCS and the like, of any age. With *Keep only images* on, new files of these kinds are no longer stored; this cleans what was stored before |
+| **Delete incomplete images** | The images that arrived with parts missing. An image still being received is never touched |
+| **Delete received images older than** *N* days or weeks | The received images (and the versions made from them) older than that |
+| **Keep at most** *N* GiB | The oldest received files, until what is left fits in that size |
+
+Switching a choice on **deletes nothing**. The station shows *This would delete N files (X)* and waits:
+
+- **Delete now** removes those files once and switches the choice off again.
+- **Keep deleting automatically** removes them and keeps checking every hour.
+- **Cancel** leaves everything as it was.
+
+A choice that is on shows *On: checked every hour*; switch it off to change its number. Each choice is an ordinary
+retention policy: the Advanced mode lists it (as *Delete files that are not images* and so on) and can change it.
+Removed files cannot be recovered.
+
+## Creating a policy (Advanced mode)
 
 1. Select **Add policy**.
 2. Give it an identifier (lowercase letters, digits and hyphens; it cannot be changed later) and a name.
 3. Choose the **action**: *Delete*, or *Compact (lossless)* ([below](#compacting-images)).
-4. Choose the files: *Received products*, *Derived versions* or both, and optionally one satellite (for example
-   `goes-19`) and one product type (as in the folder of the products, for example `image-abi`).
-5. Choose what to keep: a **maximum age** in days, a **maximum total size** in MiB, or a **maximum number of files**.
-   The oldest files beyond the limit are the ones removed.
-6. Select **Save**. The policy is saved **disabled**: nothing is removed yet.
+4. Choose the files: *Received products*, *Derived versions* or both. Then tick the **satellites** (from your satellite
+   profiles) and the **product types** (the types in your store with how many files each has, and the types the
+   receiver can deliver, grouped as *Images* and *Other files*); each list starts with **All**, and ticking nothing means
+   all. Tick **Status** *complete* or *incomplete* to act only on those images (an image still being received is never
+   selected, and files that have no status, such as text, are not selected by it).
+5. Choose what to keep: a **maximum age** (a number and *Minutes*, *Hours*, *Days* or *Weeks*, from 5 minutes), a **maximum
+   total size** (a number and *MiB*, *GiB* or *TiB*), or a **maximum number of files**. The oldest files beyond the limit
+   are the ones removed.
+6. Choose how often it is checked: **Check every** a number of minutes, hours, days or weeks (from 5 minutes to 52 weeks;
+   it starts at the interval of the section, 1 hour by default).
+7. Read the sentence under the form: it says in plain words what the policy does, for example *Delete received files of
+   GOES-19 and GOES-18, types EMWIN text and DCS, older than 12 hours, checked every 1 hour.*
+8. Select **Save**. The policy is saved **disabled**: nothing is removed yet.
 
-Two policies cannot set the same kind of limit on the same files.
+Two policies cannot set the same kind of limit on exactly the same files. Policies made before this version keep working:
+their single satellite and product type appear ticked in the lists, and saving them stores the new form.
 
 ## Enabling a policy
 
 Select **Enable…**. A window lists the files the policy would remove now, oldest first, with how many and how much
 space. A file that is no longer on disk is shown as *Unavailable (missing)*. Check the list, then select **Enable the
-policy**. From then on the policy runs at every scheduled evaluation (every 60 minutes by default: *Retention
-evaluation interval* in the same section).
+policy**. From then on the policy runs at its own schedule (*Check every*; every 60 minutes for a policy that has none:
+*Retention evaluation interval* in the same section).
 
-If you change what a policy selects (its files or its limit), it is disabled again and you review its preview before
-enabling it. Renaming it keeps it enabled.
+If you change what a policy selects (its files, status or limit), it is disabled again and you review its preview before
+enabling it. Renaming it or changing how often it is checked keeps it enabled.
 
 ## Running a policy now
 
@@ -42,7 +73,7 @@ the errors.
 An image you received is stored as a PNG. **Compact (lossless)** stores it again as lossless WebP, which is often a
 little smaller, **without changing a pixel**: before replacing a file the station decodes the new one and compares
 every pixel with the original, and it keeps the original if anything differs or if the new file is not at least 2 %
-smaller. It applies to *Received products*, by **maximum age** only (the editor fixes both), and only to images of 8 bits
+smaller. It applies to *Received products*, by **maximum age** only (the editor fixes both and offers no status), and only to images of 8 bits
 or fewer; other products and 10-bit images are left as they are.
 
 The window of **Enable…** and **Run now…** lists the images and how large they are now, and shows an **estimated
@@ -54,11 +85,14 @@ sizes before and after). A compaction cannot be undone, but no pixel is lost.
 
 ## Examples
 
+*Delete the incomplete images already stored.* Simple mode: switch on **Delete incomplete images**, check the preview,
+**Delete now**. Advanced mode: a policy with **Status** *incomplete* and a maximum age of 5 minutes.
+
 *Compact the images older than 30 days.* Add a policy: action **Compact (lossless)**, product type `image-abi`
 (optional), maximum age **30** days. Save, **Enable…**, check the estimate and the list, **Enable the policy**.
 
 *Delete the LRIT/HRIT files older than 7 days.* Add a policy: action **Delete**, files *Received products*, product
-type `lrit-image` (the original LRIT files of the images, kept only if **GOES HRIT: store unprocessed LRIT files** is on),
+type *Original image files* (the original LRIT files of the images, kept only if **GOES HRIT: store unprocessed LRIT files** is on),
 **Maximum age** 7 days. Save, **Enable…** and check the list: those files are deleted for good, the images made from them
 are not touched. Two policies can coexist when they select different files or different kinds of limit.
 

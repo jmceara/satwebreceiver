@@ -162,6 +162,11 @@ pub fn api_routes() -> Routes {
         .post(retention::RETENTION_DISABLE_PATH, P::StorageManage, retention::disable)
         .post(retention::RETENTION_RUN_PATH, P::RetentionRun, retention::run)
         .get(retention::RETENTION_RUNS_PATH, P::ConfigView, retention::runs)
+        .get(
+            retention::RETENTION_PRODUCT_TYPES_PATH,
+            P::ConfigView,
+            retention::product_types,
+        )
         .merge(image_routes())
         .get(ws::WS_PATH, Access::Authenticated, ws::upgrade)
 }

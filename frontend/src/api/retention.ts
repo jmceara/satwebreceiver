@@ -1,11 +1,47 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { ApiClient } from './client';
-import { STANDARD_STATE_NAMES, type StandardStateName } from './types';
+import { ENHANCED_PRODUCTS_BASE, isEnhancedProductsState, type EnhancedProductsState } from './enhancedProducts';
+import { isSatelliteList } from './guards';
+import { STANDARD_STATE_NAMES, type SatelliteList, type StandardStateName } from './types';
 
-/** The criterion keys of a retention policy; a policy has exactly one (task 171). */
-export const CRITERION_KEYS = ['maxAgeDays', 'maxTotalMib', 'maxFiles'] as const;
+/** The criterion keys of a retention policy; a policy has exactly one (task 171; the age has a unit since task 257). */
+export const CRITERION_KEYS = ['maxAge', 'maxTotalMib', 'maxFiles'] as const;
 export type CriterionKey = (typeof CRITERION_KEYS)[number];
+
+/** The units of a maximum age and of a schedule (task 257). */
+export const PERIOD_UNITS = ['minutes', 'hours', 'days', 'weeks'] as const;
+export type PeriodUnit = (typeof PERIOD_UNITS)[number];
+
+/** Minutes in one unit. */
+export const UNIT_MINUTES: Readonly<Record<PeriodUnit, number>> = {
+  minutes: 1,
+  hours: 60,
+  days: 1_440,
+  weeks: 10_080,
+};
+
+/** Bounds the server enforces, in minutes (`docs/operations/retention.md`). */
+export const MIN_AGE_MINUTES = 5;
+export const MAX_AGE_MINUTES = 36_500 * 1_440;
+export const MIN_SCHEDULE_MINUTES = 5;
+export const MAX_SCHEDULE_MINUTES = 52 * 10_080;
+
+/** The statuses a policy can select; a product in progress or of unknown status is never selected. */
+export const RETENTION_STATUSES = ['complete', 'incomplete'] as const;
+export type RetentionStatusName = (typeof RETENTION_STATUSES)[number];
+
+/** A maximum age. */
+export interface Age {
+  readonly value: number;
+  readonly unit: PeriodUnit;
+}
+
+/** How often a policy runs. */
+export interface Schedule {
+  readonly every: number;
+  readonly unit: PeriodUnit;
+}
 
 /** What a policy does to the files it selects (tasks 171 and 223). */
 export const RETENTION_ACTIONS = ['delete', 'compactLossless'] as const;
@@ -22,13 +58,19 @@ export interface RetentionPolicy {
   readonly enabled: boolean;
   readonly action: RetentionAction;
   readonly area: RetentionArea;
-  readonly satellite: string | null;
-  readonly productType: string | null;
+  /** Satellite profiles; empty: every satellite (task 257). */
+  readonly satellites: readonly string[];
+  /** Product types; empty: every type (task 257). */
+  readonly productTypes: readonly string[];
+  /** Reception statuses; empty: any status that is not in progress or unknown (task 257). */
+  readonly statuses: readonly RetentionStatusName[];
   /** The derived versions of one rule of automatic enhanced products (task 249); absent: any. */
   readonly rule?: string | undefined;
-  readonly maxAgeDays?: number;
+  readonly maxAge?: Age;
   readonly maxTotalMib?: number;
   readonly maxFiles?: number;
+  /** How often it runs; absent: the interval of the configuration. */
+  readonly schedule?: Schedule;
   readonly digest: string;
 }
 
@@ -37,12 +79,34 @@ export interface RetentionPolicyDraft {
   readonly name: string;
   readonly action: RetentionAction;
   readonly area: RetentionArea;
-  readonly satellite: string | null;
-  readonly productType: string | null;
+  readonly satellites: readonly string[];
+  readonly productTypes: readonly string[];
+  readonly statuses: readonly RetentionStatusName[];
   /** The derived versions of one rule of automatic enhanced products (task 249); `null`: any. */
   readonly rule?: string | null | undefined;
   readonly criterion: CriterionKey;
+  /** The number of the criterion: of `unit` for `maxAge`, MiB for `maxTotalMib`, files for `maxFiles`. */
   readonly limit: number;
+  /** The unit of a `maxAge`. */
+  readonly unit?: PeriodUnit | undefined;
+  /** How often it runs; `null`: the interval of the configuration. */
+  readonly schedule?: Schedule | null | undefined;
+}
+
+/** A product type the form offers: in the store, delivered by the plugin, or both (task 257). */
+export interface RetentionProductType {
+  readonly productType: string;
+  readonly group: 'images' | 'other';
+  /** Files of this type in the store. */
+  readonly count: number;
+  readonly bytes: number;
+  /** Whether the receiving plugin can deliver it. */
+  readonly deliverable: boolean;
+}
+
+/** `GET /api/v1/storage/retention/product-types`. */
+export interface RetentionProductTypes {
+  readonly items: readonly RetentionProductType[];
 }
 
 /** `GET /api/v1/storage/retention`. */
@@ -131,6 +195,12 @@ const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 const isCountOrNull = (value: unknown): value is number | null => value === null || isCount(value);
 
+const isUnit = (value: unknown): value is PeriodUnit => (PERIOD_UNITS as readonly unknown[]).includes(value);
+const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+const isAge = (value: unknown): value is Age => isObject(value) && isCount(value['value']) && isUnit(value['unit']);
+const isSchedule = (value: unknown): value is Schedule =>
+  isObject(value) && isCount(value['every']) && isUnit(value['unit']);
+
 export function isRetentionPolicy(value: unknown): value is RetentionPolicy {
   if (!isObject(value)) return false;
   const criteria = CRITERION_KEYS.filter((key) => key in value);
@@ -140,13 +210,31 @@ export function isRetentionPolicy(value: unknown): value is RetentionPolicy {
     typeof value['enabled'] === 'boolean' &&
     (RETENTION_ACTIONS as readonly unknown[]).includes(value['action']) &&
     (RETENTION_AREAS as readonly unknown[]).includes(value['area']) &&
-    isTextOrNull(value['satellite']) &&
-    isTextOrNull(value['productType']) &&
+    isTextList(value['satellites']) &&
+    isTextList(value['productTypes']) &&
+    Array.isArray(value['statuses']) &&
+    value['statuses'].every((status) => (RETENTION_STATUSES as readonly unknown[]).includes(status)) &&
     (value['rule'] === undefined || isText(value['rule'])) &&
     criteria.length === 1 &&
-    criteria.every((key) => isCount(value[key])) &&
+    criteria.every((key) => (key === 'maxAge' ? isAge(value[key]) : isCount(value[key]))) &&
+    (value['schedule'] === undefined || isSchedule(value['schedule'])) &&
     isText(value['digest'])
   );
+}
+
+function isProductType(value: unknown): value is RetentionProductType {
+  return (
+    isObject(value) &&
+    isText(value['productType']) &&
+    (value['group'] === 'images' || value['group'] === 'other') &&
+    isCount(value['count']) &&
+    isCount(value['bytes']) &&
+    typeof value['deliverable'] === 'boolean'
+  );
+}
+
+export function isRetentionProductTypes(value: unknown): value is RetentionProductTypes {
+  return isObject(value) && Array.isArray(value['items']) && value['items'].every(isProductType);
 }
 
 export function isRetentionStatus(value: unknown): value is RetentionStatus {
@@ -239,13 +327,16 @@ const isAccepted = (value: unknown): value is { requested: boolean } =>
   isObject(value) && value['requested'] === true;
 const isNothing = (value: unknown): value is null => value === null;
 
-/** The criterion of a stored policy. */
-export function criterionOf(policy: RetentionPolicy): { readonly key: CriterionKey; readonly limit: number } {
-  for (const key of CRITERION_KEYS) {
-    const limit = policy[key];
-    if (limit !== undefined) return { key, limit };
-  }
-  return { key: 'maxAgeDays', limit: 0 };
+/** The criterion of a stored policy: its number, and the unit of an age. */
+export function criterionOf(policy: RetentionPolicy): {
+  readonly key: CriterionKey;
+  readonly limit: number;
+  readonly unit: PeriodUnit | undefined;
+} {
+  if (policy.maxAge !== undefined) return { key: 'maxAge', limit: policy.maxAge.value, unit: policy.maxAge.unit };
+  if (policy.maxTotalMib !== undefined) return { key: 'maxTotalMib', limit: policy.maxTotalMib, unit: undefined };
+  if (policy.maxFiles !== undefined) return { key: 'maxFiles', limit: policy.maxFiles, unit: undefined };
+  return { key: 'maxAge', limit: 0, unit: 'days' };
 }
 
 /** The retention resources the interface uses. */
@@ -258,6 +349,12 @@ export interface RetentionApi {
   disableRetentionPolicy: (id: string) => Promise<RetentionPolicy>;
   runRetentionPolicy: (id: string, digest: string) => Promise<{ requested: boolean }>;
   getRetentionRuns: (limit: number, offset: number, options?: { signal?: AbortSignal }) => Promise<RetentionRuns>;
+  /** The product types a policy can name (task 257). */
+  getRetentionProductTypes: (options?: { signal?: AbortSignal }) => Promise<RetentionProductTypes>;
+  /** The satellite profiles a policy can name (task 257). */
+  getRetentionSatellites: (options?: { signal?: AbortSignal }) => Promise<SatelliteList>;
+  /** The rules of the enhanced products, whose derived versions a policy can name (task 249). */
+  getRetentionRules: (options?: { signal?: AbortSignal }) => Promise<EnhancedProductsState>;
 }
 
 const BASE = '/api/v1/storage/retention';
@@ -275,10 +372,13 @@ export function retentionApi(client: Pick<ApiClient, 'request'>): RetentionApi {
           name: draft.name,
           action: draft.action,
           area: draft.area,
-          satellite: draft.satellite,
-          productType: draft.productType,
+          satellites: draft.satellites,
+          productTypes: draft.productTypes,
+          statuses: draft.statuses,
           ...(draft.rule !== undefined && draft.rule !== null && { rule: draft.rule }),
-          [draft.criterion]: draft.limit,
+          [draft.criterion]:
+            draft.criterion === 'maxAge' ? { value: draft.limit, unit: draft.unit ?? 'days' } : draft.limit,
+          ...(draft.schedule !== undefined && draft.schedule !== null && { schedule: draft.schedule }),
         },
       }),
     removeRetentionPolicy: (id) => request(policyPath(id), isNothing, { method: 'DELETE' }),
@@ -292,5 +392,8 @@ export function retentionApi(client: Pick<ApiClient, 'request'>): RetentionApi {
       request(`${policyPath(id)}/run`, isAccepted, { method: 'POST', body: { digest } }),
     getRetentionRuns: (limit, offset, options) =>
       request(`${BASE}/runs?limit=${String(limit)}&cursor=${String(offset)}`, isRetentionRuns, options),
+    getRetentionProductTypes: (options) => request(`${BASE}/product-types`, isRetentionProductTypes, options),
+    getRetentionSatellites: (options) => request('/api/v1/satellites', isSatelliteList, options),
+    getRetentionRules: (options) => request(ENHANCED_PRODUCTS_BASE, isEnhancedProductsState, options),
   };
 }

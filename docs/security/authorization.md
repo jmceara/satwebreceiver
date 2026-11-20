@@ -234,6 +234,7 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `POST` | `/api/v1/storage/retention/policies/{id}/disable` | `storage.manage` |
 | `POST` | `/api/v1/storage/retention/policies/{id}/run` | `retention.run` |
 | `GET` | `/api/v1/storage/retention/runs` | `config.view` |
+| `GET` | `/api/v1/storage/retention/product-types` | `config.view` |
 | `POST` | `/api/v1/animations/exports` | `images.export` |
 | `POST` | `/api/v1/animations/compositions` | `images.export` |
 | `GET` | `/api/v1/animations/exports/{id}` | `images.export` |

@@ -71,8 +71,10 @@ pub enum FieldKind {
     /// and limits in `docs/operations/configuration.md`.
     PipelineInstances,
     /// Retention policies (task 171): an object whose keys are policy identifiers and whose
-    /// values are objects (`name`, `enabled`, `action`, `area`, `satellite`, `productType` and
-    /// one criterion of `maxAgeDays`, `maxTotalMib`, `maxFiles`); shape and limits in
+    /// values are objects (`name`, `enabled`, `action`, `area`, `satellites`, `productTypes`,
+    /// `statuses`, one criterion of `maxAge`, `maxTotalMib`, `maxFiles`, and an optional
+    /// `schedule`; the shape before task 257, with `satellite`, `productType` and `maxAgeDays`,
+    /// is still read); shape and limits in
     /// `docs/operations/retention.md`. Edited by the retention panel through its own commands.
     RetentionPolicies,
     /// Rules of automatic enhanced products (task 249): an object whose keys are rule identifiers

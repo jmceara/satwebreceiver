@@ -466,10 +466,12 @@ fn a_real_image_is_compacted_with_identical_pixels_and_every_reader_follows() {
         enabled: true,
         action: RetentionAction::CompactLossless,
         area: RetentionArea::Products,
-        satellite: None,
-        product_type: None,
+        satellites: Vec::new(),
+        product_types: Vec::new(),
+        statuses: Vec::new(),
         rule: None,
-        criterion: RetentionCriterion::MaxAgeDays(30),
+        criterion: RetentionCriterion::days(30),
+        schedule: None,
     });
     let events = station.events.subscribe(32);
     let record = retention
@@ -584,10 +586,12 @@ fn an_image_that_does_not_shrink_enough_is_kept_as_received() {
         enabled: true,
         action: RetentionAction::CompactLossless,
         area: RetentionArea::Products,
-        satellite: None,
-        product_type: None,
+        satellites: Vec::new(),
+        product_types: Vec::new(),
+        statuses: Vec::new(),
         rule: None,
-        criterion: RetentionCriterion::MaxAgeDays(30),
+        criterion: RetentionCriterion::days(30),
+        schedule: None,
     });
     let record = retention
         .run_now_blocking("compact", Trigger::Manual, &StopToken::new())
@@ -658,10 +662,12 @@ fn a_colour_image_is_left_as_stored_by_the_compaction() {
         enabled: true,
         action: RetentionAction::CompactLossless,
         area: RetentionArea::Products,
-        satellite: None,
-        product_type: None,
+        satellites: Vec::new(),
+        product_types: Vec::new(),
+        statuses: Vec::new(),
         rule: None,
-        criterion: RetentionCriterion::MaxAgeDays(30),
+        criterion: RetentionCriterion::days(30),
+        schedule: None,
     });
     let record = retention
         .run_now_blocking("compact", Trigger::Manual, &StopToken::new())

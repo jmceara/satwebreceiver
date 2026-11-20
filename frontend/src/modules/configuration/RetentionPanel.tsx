@@ -5,15 +5,9 @@ import { useCallback, useState } from 'react';
 import { api as applicationApi } from '../../api';
 import { isApiClientError } from '../../api/errors';
 import {
-  CRITERION_KEYS,
-  RETENTION_ACTIONS,
-  RETENTION_AREAS,
   criterionOf,
   retentionApi,
-  type CriterionKey,
-  type RetentionAction,
   type RetentionApi,
-  type RetentionArea,
   type RetentionPolicy,
   type RetentionPreview,
 } from '../../api/retention';
@@ -23,66 +17,24 @@ import { Alert } from '../../components/Alert';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { Field } from '../../components/Field';
-import { FormGrid } from '../../components/FormGrid';
-import { Input } from '../../components/Input';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { Modal } from '../../components/Modal';
-import { Select } from '../../components/Select';
 import { StateBadge } from '../../components/StateBadge';
 import { formatBytes } from '../../components/bytes';
 import { useToast } from '../../components/toastContext';
 import { useI18n } from '../../i18n/useI18n';
 import { issueMessage } from './issueMessage';
+import { RetentionPolicyForm } from './RetentionPolicyForm';
+import { draftOf, emptyForm, formOf, scheduleOfMinutes, typeLabel, type PolicyForm } from './retentionModel';
+import { useRetentionChoices } from './useRetentionChoices';
 
 /** Files the preview dialog lists. */
 export const PREVIEW_ROWS = 50;
 /** Runs the history table shows. */
 export const RUN_ROWS = 20;
 
-const IDENTIFIER = /^[a-z0-9][a-z0-9-]{0,63}$/;
-
 /** One instance for the application: a new one at each render would reload the panel forever. */
-const APPLICATION_RETENTION = retentionApi(applicationApi);
-
-interface FormState {
-  readonly id: string;
-  readonly name: string;
-  readonly action: RetentionAction;
-  readonly area: RetentionArea;
-  readonly satellite: string;
-  readonly productType: string;
-  readonly rule: string;
-  readonly criterion: CriterionKey;
-  readonly limit: string;
-}
-
-const EMPTY: FormState = {
-  id: '',
-  name: '',
-  action: 'delete',
-  area: 'products',
-  satellite: '',
-  productType: '',
-  rule: '',
-  criterion: 'maxAgeDays',
-  limit: '30',
-};
-
-function formOf(policy: RetentionPolicy): FormState {
-  const { key, limit } = criterionOf(policy);
-  return {
-    id: policy.id,
-    name: policy.name,
-    action: policy.action,
-    area: policy.area,
-    satellite: policy.satellite ?? '',
-    productType: policy.productType ?? '',
-    rule: policy.rule ?? '',
-    criterion: key,
-    limit: String(limit),
-  };
-}
+export const APPLICATION_RETENTION = retentionApi(applicationApi);
 
 /** What the preview dialog confirms. */
 type Confirming = { readonly kind: 'enable' | 'run'; readonly policy: RetentionPolicy };
@@ -90,7 +42,8 @@ type Confirming = { readonly kind: 'enable' | 'run'; readonly policy: RetentionP
 /**
  * The retention policies of the Storage section (task 171): the list, the editor, enabling and
  * running a policy only through a dialog that shows its preview, and the history of the runs.
- * Every rule is the server's; it saves a new or changed policy disabled.
+ * Every rule is the server's; it saves a new or changed policy disabled. The editor offers only
+ * lists, drop-downs and numbers (task 257).
  */
 export function RetentionPanel({
   api = APPLICATION_RETENTION,
@@ -106,7 +59,8 @@ export function RetentionPanel({
   const loadRuns = useCallback((signal: AbortSignal) => api.getRetentionRuns(RUN_ROWS, 0, { signal }), [api]);
   const status = useRequest(loadStatus);
   const runs = useRequest(loadRuns);
-  const [editing, setEditing] = useState<{ readonly form: FormState; readonly isNew: boolean } | null>(null);
+  const choices = useRetentionChoices(api);
+  const [editing, setEditing] = useState<{ readonly form: PolicyForm; readonly isNew: boolean } | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [preview, setPreview] = useState<RetentionPreview | null>(null);
@@ -130,19 +84,40 @@ export function RetentionPanel({
   };
   const bytes = (value: number) => formatBytes(value, formatNumber);
   const time = (value: string) => formatDateTime(new Date(value), 'utc');
+  const defaultMinutes = status.data?.intervalMinutes ?? 60;
 
+  const satelliteName = (id: string) => choices.satellites.find((item) => item.id === id)?.name ?? id;
   const describeTarget = (policy: RetentionPolicy) =>
     [
       t(`retention.area.${policy.area}`),
-      policy.satellite ?? t('retention.anySatellite'),
-      policy.productType ?? t('retention.anyType'),
+      policy.satellites.length === 0 ? t('retention.anySatellite') : policy.satellites.map(satelliteName).join(', '),
+      policy.productTypes.length === 0
+        ? t('retention.anyType')
+        : policy.productTypes.map((type) => typeLabel(t, type)).join(', '),
+      ...(policy.statuses.length > 0 ? [policy.statuses.map((status) => t(`retention.statusNames.${status}`)).join(', ')] : []),
       ...(policy.rule !== undefined ? [t('retention.ofRule', { rule: policy.rule })] : []),
     ].join(' · ');
   const describeCriterion = (policy: RetentionPolicy) => {
-    const { key, limit } = criterionOf(policy);
+    const { key, limit, unit } = criterionOf(policy);
     // A compaction is a matter of age: it acts on what is older, where a deletion keeps what is newer.
-    if (policy.action === 'compactLossless') return t('retention.criterionText.compactAge', { limit: formatNumber(limit) });
-    return t(`retention.criterionText.${key}`, { limit: formatNumber(limit) });
+    if (policy.action === 'compactLossless') {
+      return t('retention.criterionText.compactAge', {
+        count: limit,
+        unit: t(`retention.units.${unit ?? 'days'}`, { count: limit }),
+      });
+    }
+    if (key === 'maxAge') {
+      return t('retention.criterionText.maxAge', { count: limit, unit: t(`retention.units.${unit ?? 'days'}`, { count: limit }) });
+    }
+    if (key === 'maxTotalMib') return t('retention.criterionText.maxTotalMib', { limit: bytes(limit * 1_048_576) });
+    return t('retention.criterionText.maxFiles', { count: limit });
+  };
+  const describeSchedule = (policy: RetentionPolicy) => {
+    const schedule = policy.schedule ?? scheduleOfMinutes(defaultMinutes);
+    return t('retention.checkedEvery', {
+      count: schedule.every,
+      unit: t(`retention.units.${schedule.unit}`, { count: schedule.every }),
+    });
   };
 
   const openConfirm = async (kind: Confirming['kind'], policy: RetentionPolicy) => {
@@ -192,28 +167,15 @@ export function RetentionPanel({
   const save = async () => {
     if (editing === null) return;
     const { form } = editing;
-    const problems: Record<string, string> = {};
-    if (!IDENTIFIER.test(form.id)) problems['id'] = t('retention.form.idInvalid');
-    if (form.name.trim() === '') problems['name'] = t('retention.form.nameRequired');
-    const limit = Number(form.limit.trim());
-    if (!/^\d+$/.test(form.limit.trim()) || !Number.isSafeInteger(limit) || limit < 1) {
-      problems[form.criterion] = t('retention.form.limitInvalid');
+    const { draft, problems } = draftOf(form, editing.isNew);
+    if (draft === null) {
+      setFormErrors(Object.fromEntries(Object.entries(problems).map(([field, problem]) => [field, t(`retention.form.${problem}`)])));
+      return;
     }
-    setFormErrors(problems);
-    if (Object.keys(problems).length > 0) return;
+    setFormErrors({});
     setBusy(true);
     try {
-      await api.saveRetentionPolicy(form.id, {
-        name: form.name.trim(),
-        action: form.action,
-        area: form.area,
-        satellite: form.satellite.trim() === '' ? null : form.satellite.trim(),
-        productType: form.productType.trim() === '' ? null : form.productType.trim(),
-        // A rule selects derived versions (task 249): it has no meaning for the received products.
-        ...(form.area !== 'products' && form.rule.trim() !== '' && { rule: form.rule.trim() }),
-        criterion: form.criterion,
-        limit,
-      });
+      await api.saveRetentionPolicy(form.id, draft);
       toasts.notify({ role: 'success', message: t('retention.saved') });
       setEditing(null);
       changed();
@@ -222,8 +184,10 @@ export function RetentionPanel({
         const prefix = `storage.retentionPolicies.${form.id}`;
         const byField: Record<string, string> = {};
         for (const field of error.fields) {
-          const option = field.field.startsWith(`${prefix}.`) ? field.field.slice(prefix.length + 1) : 'form';
-          byField[option === 'criterion' ? form.criterion : option] ??= issueMessage({ code: field.code }, t, field.message);
+          const rest = field.field.startsWith(`${prefix}.`) ? field.field.slice(prefix.length + 1) : 'form';
+          // `maxAge.unit` and `schedule.every` are shown at the field that holds them.
+          const first = rest.split('.')[0] ?? 'form';
+          byField[first === 'criterion' ? form.criterion : first] ??= issueMessage({ code: field.code }, t, field.message);
         }
         setFormErrors(byField);
       } else {
@@ -248,14 +212,9 @@ export function RetentionPanel({
   };
 
   const data = status.data;
-  const setForm = (change: Partial<FormState>) => {
+  const setForm = (change: Partial<PolicyForm>) => {
     setEditing((current) => (current === null ? null : { ...current, form: { ...current.form, ...change } }));
   };
-  // A compaction acts on the received products and only by age: the editor offers nothing else.
-  const changeAction = (action: RetentionAction) => {
-    setForm(action === 'compactLossless' ? { action, area: 'products', criterion: 'maxAgeDays' } : { action });
-  };
-  const compacting = editing?.form.action === 'compactLossless';
 
   return (
     <section className="retention" aria-labelledby="retention-title">
@@ -301,7 +260,10 @@ export function RetentionPanel({
                       <th scope="row">{policy.name}</th>
                       <td>{t(`retention.actionNames.${policy.action}`)}</td>
                       <td>{describeTarget(policy)}</td>
-                      <td>{describeCriterion(policy)}</td>
+                      <td>
+                        {describeCriterion(policy)}
+                        <span className="field-help retention-schedule"> · {describeSchedule(policy)}</span>
+                      </td>
                       <td>
                         <Badge tone={policy.enabled ? 'success' : 'info'}>
                           {policy.enabled ? t('retention.on') : t('retention.off')}
@@ -314,7 +276,7 @@ export function RetentionPanel({
                             aria-label={t('retention.editPolicy', { name: policy.name })}
                             onClick={() => {
                               setFormErrors({});
-                              setEditing({ form: formOf(policy), isNew: false });
+                              setEditing({ form: formOf(policy, defaultMinutes), isNew: false });
                             }}
                           >
                             {t('common.edit')}
@@ -370,7 +332,7 @@ export function RetentionPanel({
               <Button
                 onClick={() => {
                   setFormErrors({});
-                  setEditing({ form: EMPTY, isNew: true });
+                  setEditing({ form: emptyForm(defaultMinutes), isNew: true });
                 }}
               >
                 {t('retention.add')}
@@ -468,146 +430,16 @@ export function RetentionPanel({
         {editing !== null && (
           <>
             <p className="field-help">{t('retention.form.savedDisabled')}</p>
-            {formErrors['form'] !== undefined && <Alert tone="error" title={t('retention.form.notSaved')}>{formErrors['form']}</Alert>}
-            <FormGrid>
-              <Field label={t('retention.form.id')} help={t('retention.form.idHelp')} error={formErrors['id']} required>
-                {(control) => (
-                  <Input
-                    {...control}
-                    type="text"
-                    value={editing.form.id}
-                    readOnly={!editing.isNew}
-                    onChange={(event) => {
-                      setForm({ id: event.target.value });
-                    }}
-                  />
-                )}
-              </Field>
-              <Field label={t('retention.form.name')} error={formErrors['name']} required>
-                {(control) => (
-                  <Input
-                    {...control}
-                    type="text"
-                    value={editing.form.name}
-                    onChange={(event) => {
-                      setForm({ name: event.target.value });
-                    }}
-                  />
-                )}
-              </Field>
-              <Field
-                label={t('retention.form.action')}
-                help={compacting ? t('retention.form.compactHelp') : t('retention.form.deleteHelp')}
-                error={formErrors['action']}
-              >
-                {(control) => (
-                  <Select
-                    {...control}
-                    value={editing.form.action}
-                    onChange={(event) => {
-                      changeAction(event.target.value as RetentionAction);
-                    }}
-                  >
-                    {RETENTION_ACTIONS.map((action) => (
-                      <option key={action} value={action}>
-                        {t(`retention.actionNames.${action}`)}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-              <Field label={t('retention.form.area')} error={formErrors['area']}>
-                {(control) => (
-                  <Select
-                    {...control}
-                    disabled={compacting}
-                    value={editing.form.area}
-                    onChange={(event) => {
-                      setForm({ area: event.target.value as RetentionArea });
-                    }}
-                  >
-                    {RETENTION_AREAS.map((area) => (
-                      <option key={area} value={area}>
-                        {t(`retention.area.${area}`)}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-              <Field label={t('retention.form.satellite')} help={t('retention.form.satelliteHelp')} error={formErrors['satellite']}>
-                {(control) => (
-                  <Input
-                    {...control}
-                    type="text"
-                    value={editing.form.satellite}
-                    onChange={(event) => {
-                      setForm({ satellite: event.target.value });
-                    }}
-                  />
-                )}
-              </Field>
-              <Field label={t('retention.form.productType')} help={t('retention.form.productTypeHelp')} error={formErrors['productType']}>
-                {(control) => (
-                  <Input
-                    {...control}
-                    type="text"
-                    value={editing.form.productType}
-                    onChange={(event) => {
-                      setForm({ productType: event.target.value });
-                    }}
-                  />
-                )}
-              </Field>
-              {editing.form.area !== 'products' && (
-                <Field label={t('retention.form.rule')} help={t('retention.form.ruleHelp')} error={formErrors['rule']}>
-                  {(control) => (
-                    <Input
-                      {...control}
-                      type="text"
-                      value={editing.form.rule}
-                      onChange={(event) => {
-                        setForm({ rule: event.target.value });
-                      }}
-                    />
-                  )}
-                </Field>
-              )}
-              <Field label={t('retention.form.criterion')}>
-                {(control) => (
-                  <Select
-                    {...control}
-                    disabled={compacting}
-                    value={editing.form.criterion}
-                    onChange={(event) => {
-                      setForm({ criterion: event.target.value as CriterionKey });
-                    }}
-                  >
-                    {CRITERION_KEYS.map((key) => (
-                      <option key={key} value={key}>
-                        {t(`retention.criteria.${key}`)}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-              <Field
-                label={t(`retention.limits.${editing.form.criterion}`)}
-                error={formErrors[editing.form.criterion]}
-                required
-              >
-                {(control) => (
-                  <Input
-                    {...control}
-                    type="text"
-                    inputMode="numeric"
-                    value={editing.form.limit}
-                    onChange={(event) => {
-                      setForm({ limit: event.target.value });
-                    }}
-                  />
-                )}
-              </Field>
-            </FormGrid>
+            <RetentionPolicyForm
+              form={editing.form}
+              isNew={editing.isNew}
+              errors={formErrors}
+              onChange={setForm}
+              satellites={choices.satellites}
+              types={choices.types}
+              rules={choices.rules}
+              choicesFailed={choices.failed}
+            />
           </>
         )}
       </Modal>

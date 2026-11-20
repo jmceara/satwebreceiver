@@ -341,10 +341,12 @@ fn compaction_policy(days: u64) -> RetentionPolicy {
         enabled: true,
         action: RetentionAction::CompactLossless,
         area: RetentionArea::Products,
-        satellite: None,
-        product_type: None,
+        satellites: Vec::new(),
+        product_types: Vec::new(),
+        statuses: Vec::new(),
         rule: None,
-        criterion: RetentionCriterion::MaxAgeDays(days),
+        criterion: RetentionCriterion::days(days),
+        schedule: None,
     }
 }
 

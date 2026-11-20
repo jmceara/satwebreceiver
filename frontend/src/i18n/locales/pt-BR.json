@@ -107,7 +107,7 @@
     "turnOn": "Ligar o modo avançado",
     "hiddenOptions_one": "Mais {count} opção desta seção aparece no modo avançado (Configuração, Geral).",
     "hiddenOptions_other": "Mais {count} opções desta seção aparecem no modo avançado (Configuração, Geral).",
-    "retentionHint": "As políticas de retenção são editadas no modo avançado (Configuração, Geral)."
+    "retentionHint": "Mais regras de retenção (vários satélites e tipos, idades de minutos a semanas, agendamentos, limites de tamanho e de quantidade) são editadas no modo avançado (Configuração, Geral)."
   },
   "errors": {
     "unknown": "Algo deu errado. Tente novamente.",
@@ -1325,7 +1325,7 @@
       "minFreeMib": "Espaço livre que o volume dos produtos deve manter, em MiB. Abaixo dele os novos produtos não são gravados (a recepção continua e nada é apagado). Vale quando uma recepção começa; 0 desliga a proteção.",
       "retentionPolicies": "As políticas de retenção; editadas no painel Políticas de retenção abaixo.",
       "retentionIntervalMinutes": "A cada quantos minutos as políticas de retenção habilitadas são avaliadas.",
-      "keepOnlyImages": "Armazena as imagens de satélite e as imagens feitas a partir delas, nada mais: textos meteorológicos, gráficos, DCS e outros arquivos são descartados ao chegar, antes de serem decodificados. Os arquivos já armazenados não são apagados; veja as políticas de retenção desta seção. Vale quando uma recepção começa.",
+      "keepOnlyImages": "Armazena as imagens de satélite e as imagens feitas a partir delas, nada mais: textos meteorológicos, gráficos, DCS e outros arquivos são descartados ao chegar, antes de serem decodificados. Os arquivos já armazenados não são apagados; para limpá-los, use Apagar arquivos que não são imagens em Limpeza dos arquivos armazenados, abaixo. Vale quando uma recepção começa.",
       "keepOriginalImageFiles": "Os arquivos LRIT de que as imagens foram montadas, como recebidos.",
       "keepEmwinText": "Boletins e previsões meteorológicas do serviço EMWIN.",
       "keepEmwinGraphics": "Cartas meteorológicas do serviço EMWIN (não são imagens de satélite).",
@@ -2747,20 +2747,22 @@
       "all": "Produtos e versões derivadas"
     },
     "criteria": {
-      "maxAgeDays": "Idade máxima",
       "maxTotalMib": "Tamanho total máximo",
-      "maxFiles": "Número máximo de arquivos"
+      "maxFiles": "Número máximo de arquivos",
+      "maxAge": "Idade máxima"
     },
     "limits": {
-      "maxAgeDays": "Idade máxima (dias)",
-      "maxTotalMib": "Tamanho total máximo (MiB)",
-      "maxFiles": "Número máximo de arquivos"
+      "maxTotalMib": "Tamanho total máximo",
+      "maxFiles": "Número máximo de arquivos",
+      "maxAge": "Idade máxima"
     },
     "criterionText": {
-      "maxAgeDays": "os últimos {limit} dias",
-      "maxTotalMib": "no máximo {limit} MiB",
+      "maxTotalMib": "no máximo {limit}",
       "maxFiles": "no máximo {limit} arquivos",
-      "compactAge": "imagens com mais de {limit} dias"
+      "compactAge": "imagens com mais de {count} {unit}",
+      "maxAge": "os últimos {count} {unit}",
+      "maxFiles_one": "no máximo {count} arquivo",
+      "maxFiles_other": "no máximo {count} arquivos"
     },
     "form": {
       "newTitle": "Nova política de retenção",
@@ -2773,17 +2775,39 @@
       "name": "Nome",
       "nameRequired": "Dê um nome à política.",
       "area": "Arquivos",
-      "satellite": "Satélite",
-      "satelliteHelp": "Identificador do perfil de satélite, por exemplo goes-19. Vazio: todos os satélites.",
-      "productType": "Tipo de produto",
-      "productTypeHelp": "Como na pasta dos produtos, por exemplo abi-image. Vazio: todos os tipos.",
       "rule": "Regra dos produtos realçados",
       "ruleHelp": "Só as versões feitas por uma regra dos produtos realçados, pelo identificador (por exemplo fc). Vazio: todas as versões.",
       "criterion": "Critério",
       "limitInvalid": "Informe um número inteiro de pelo menos 1.",
       "action": "Ação",
       "deleteHelp": "Apagar remove os arquivos que a política seleciona.",
-      "compactHelp": "Compactar guarda cada imagem recebida de novo como WebP sem perdas, só quando os pixels são verificados idênticos e o arquivo fica pelo menos 2 % menor. Aplica-se aos produtos recebidos, por idade."
+      "compactHelp": "Compactar guarda cada imagem recebida de novo como WebP sem perdas, só quando os pixels são verificados idênticos e o arquivo fica pelo menos 2 % menor. Aplica-se aos produtos recebidos, por idade.",
+      "choices": "Opções",
+      "ageRange": "A idade deve estar entre 5 minutos e 100 anos.",
+      "scheduleRange": "Digite um número inteiro: o agendamento vai de 5 minutos a 52 semanas.",
+      "satellites": "Satélites",
+      "satellitesHelp": "Escolha os satélites; nenhum escolhido significa todos.",
+      "allSatellites": "Todos os satélites",
+      "noSatellites": "Nenhum perfil de satélite está disponível.",
+      "productTypes": "Tipos de produto",
+      "productTypesHelp": "Os tipos que estão no armazenamento e os que o receptor pode entregar; nenhum escolhido significa todos.",
+      "allTypes": "Todos os tipos",
+      "noTypes": "Nenhum tipo de produto é conhecido ainda.",
+      "typeCount_one": "{count} arquivo armazenado",
+      "typeCount_other": "{count} arquivos armazenados",
+      "typeNotListed": "não está no armazenamento agora",
+      "statuses": "Situação",
+      "statusesHelp": "Um produto ainda em recepção, ou de situação desconhecida, nunca é selecionado.",
+      "allStatuses": "Qualquer situação",
+      "allRules": "Todas as regras",
+      "ageUnit": "Unidade da idade",
+      "sizeUnit": "Unidade do tamanho",
+      "every": "Verificar a cada",
+      "everyHelp": "Com que frequência a política procura arquivos para tratar: de 5 minutos a 52 semanas.",
+      "everyUnit": "Período da verificação",
+      "inWords": "Em palavras:",
+      "choicesFailed": "As listas não puderam ser carregadas",
+      "choicesFailedText": "Os satélites ou os tipos de produto não estão disponíveis agora. O que a política já nomeia é mantido; tente de novo mais tarde para mudar."
     },
     "preview": {
       "enableTitle": "Habilitar {name}",
@@ -2823,7 +2847,105 @@
       "delete": "Apagar",
       "compactLossless": "Compactar (sem perdas)"
     },
-    "skipped": "Mantidos como recebidos"
+    "skipped": "Mantidos como recebidos",
+    "units": {
+      "minutes_one": "minuto",
+      "minutes_other": "minutos",
+      "hours_one": "hora",
+      "hours_other": "horas",
+      "days_one": "dia",
+      "days_other": "dias",
+      "weeks_one": "semana",
+      "weeks_other": "semanas"
+    },
+    "unitPlural": {
+      "minutes": "Minutos",
+      "hours": "Horas",
+      "days": "Dias",
+      "weeks": "Semanas"
+    },
+    "statusNames": {
+      "complete": "completos",
+      "incomplete": "incompletos"
+    },
+    "typeGroups": {
+      "images": "Imagens",
+      "other": "Outros arquivos"
+    },
+    "typeNames": {
+      "imageAbi": "Imagens ABI",
+      "imageNws": "Imagens NWS",
+      "imageOther": "Outras imagens",
+      "lritImage": "Arquivos originais das imagens",
+      "emwinText": "Texto EMWIN",
+      "emwinGraphic": "Gráficos EMWIN",
+      "emwinUnknown": "Outros EMWIN",
+      "textNws": "Mensagens NWS",
+      "textGts": "Mensagens GTS",
+      "textAdmin": "Mensagens administrativas",
+      "textRendition": "Versões de texto",
+      "dcs": "DCS",
+      "otherFile": "Outros arquivos",
+      "lritEmwin": "Arquivos EMWIN como recebidos",
+      "lritText": "Arquivos de texto como recebidos",
+      "lritDcs": "Arquivos DCS como recebidos",
+      "lritOther": "Outros arquivos como recebidos"
+    },
+    "checkedEvery": "Verificada a cada {count} {unit}",
+    "sentence": {
+      "verb": {
+        "delete": "Apagar",
+        "compactLossless": "Compactar (sem perdas)"
+      },
+      "area": {
+        "products": "os arquivos recebidos",
+        "derived": "as versões derivadas",
+        "all": "os arquivos recebidos e as versões derivadas"
+      },
+      "anySatellite": " de qualquer satélite",
+      "satellites": " de {list}",
+      "anyType": ", de qualquer tipo",
+      "types": ", dos tipos {list}",
+      "statuses": ", somente os {list}",
+      "rule": ", feitas pela regra {rule}",
+      "maxAge": ", com mais de {count} {unit}",
+      "maxTotalMib": ", além dos {size} mais recentes",
+      "maxFiles_one": ", além de {count} arquivo (o mais recente)",
+      "maxFiles_other": ", além dos {count} arquivos mais recentes",
+      "schedule": ", verificando a cada {count} {unit}"
+    },
+    "simple": {
+      "title": "Limpeza dos arquivos armazenados",
+      "intro": "Nada é apagado até você confirmar o que uma opção apagaria. Cada opção é uma política de retenção comum, listada no modo avançado.",
+      "keepOnlyImagesNote": "Os novos arquivos que não são imagens deixam de ser armazenados; isto limpa o que foi armazenado antes.",
+      "nonImages": "Apagar arquivos que não são imagens",
+      "nonImagesHelp_one": "Remove os arquivos armazenados de {count} tipo que não é imagem (texto, EMWIN, DCS e semelhantes), de qualquer idade.",
+      "nonImagesHelp_other": "Remove os arquivos armazenados de {count} tipos que não são imagens (texto, EMWIN, DCS e semelhantes), de qualquer idade.",
+      "incomplete": "Apagar imagens incompletas",
+      "incompleteHelp": "Remove as imagens que chegaram com partes faltando. Imagens ainda em recepção nunca são tocadas.",
+      "oldImages": "Apagar imagens recebidas com mais de",
+      "oldImagesHelp": "Remove as imagens recebidas, e as versões feitas a partir delas, mais antigas que isto.",
+      "sizeCap": "Manter no máximo",
+      "sizeCapHelp": "Quando os arquivos recebidos passam deste tamanho, os mais antigos são removidos até caberem.",
+      "olderThan": "Mais de",
+      "ageNumber": "Número de dias ou semanas",
+      "ageUnit": "Dias ou semanas",
+      "atMost": "No máximo",
+      "sizeNumber": "Número de GiB",
+      "noTypes": "Nenhum tipo de arquivo que não seja imagem é conhecido ainda.",
+      "wouldDelete_one": "Isto apagaria {count} arquivo ({size}).",
+      "wouldDelete_other": "Isto apagaria {count} arquivos ({size}).",
+      "nothing": "Não há nada para apagar agora.",
+      "confirmHelp": "Apagar agora remove estes arquivos uma vez e deixa a opção desligada. Continuar apagando automaticamente remove-os e verifica de novo a cada hora.",
+      "deleteNow": "Apagar agora",
+      "keepDeleting": "Continuar apagando automaticamente",
+      "automatic": "A opção está ligada: é verificada a cada hora.",
+      "deleted_one": "{count} arquivo apagado ({size}).",
+      "deleted_other": "{count} arquivos apagados ({size}).",
+      "stillRunning": "A exclusão ainda está em andamento. A opção continua ligada até você desligá-la.",
+      "isOn": "Ligada: verificada a cada hora. Desligue para mudar.",
+      "viewOnly": "Mudar o que é apagado exige a permissão de gerenciar o armazenamento."
+    }
   },
   "comparison": {
     "intro": "Duas imagens do índice, comparadas. Nada é calculado entre elas e nenhuma imagem é alterada.",

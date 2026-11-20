@@ -109,8 +109,11 @@ pub use retention::{
     CRITERION_KEYS, DEFAULT_RETENTION_INTERVAL_MINUTES, MAX_POLICY_NAME_BYTES,
     MAX_PRODUCT_TYPE_BYTES, MAX_RETENTION_AGE_DAYS, MAX_RETENTION_FILES,
     MAX_RETENTION_INTERVAL_MINUTES, MAX_RETENTION_POLICIES, MAX_RETENTION_TOTAL_MIB,
-    MIN_RETENTION_INTERVAL_MINUTES, RetentionAction, RetentionArea, RetentionCriterion,
-    RetentionPolicy, is_product_type,
+    LEGACY_AGE_KEY, MAX_POLICY_SELECTORS, MAX_RETENTION_AGE_MINUTES,
+    MAX_RETENTION_SCHEDULE_MINUTES, MIN_RETENTION_AGE_MINUTES, MIN_RETENTION_INTERVAL_MINUTES,
+    MIN_RETENTION_SCHEDULE_MINUTES, Period, PeriodUnit, RetentionAction, RetentionArea,
+    RetentionCriterion, RetentionPolicy, RetentionStatus, is_product_type,
+    normalize_policy_entry,
 };
 pub(crate) use retention::policies_from_value;
 pub use security::{

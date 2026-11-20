@@ -16,22 +16,31 @@ use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use super::sdr::{boolean, child, integer, object, required};
 use crate::descriptor::FieldDescriptor;
 use crate::schema::{
-    CRITERION_KEYS, MAX_POLICY_NAME_BYTES, RetentionAction, RetentionArea, RetentionCriterion,
-    RetentionPolicy, Storage, is_identifier, is_product_type,
+    CRITERION_KEYS, LEGACY_AGE_KEY, MAX_POLICY_NAME_BYTES, MAX_POLICY_SELECTORS,
+    MAX_RETENTION_AGE_DAYS, MAX_RETENTION_AGE_MINUTES, MAX_RETENTION_SCHEDULE_MINUTES,
+    MIN_RETENTION_AGE_MINUTES, MIN_RETENTION_SCHEDULE_MINUTES, Period, PeriodUnit,
+    RetentionAction, RetentionArea, RetentionCriterion, RetentionPolicy, RetentionStatus, Storage,
+    is_identifier, is_product_type,
 };
 
-/// The keys an entry may have.
-const ENTRY_KEYS: [&str; 10] = [
+/// The keys an entry may have (`satellite`, `productType` and `maxAgeDays` are the shape before
+/// task 257, still read).
+const ENTRY_KEYS: [&str; 15] = [
     "name",
     "enabled",
     "action",
     "area",
     "satellite",
+    "satellites",
     "productType",
+    "productTypes",
+    "statuses",
     "rule",
+    "maxAge",
     "maxAgeDays",
     "maxTotalMib",
     "maxFiles",
+    "schedule",
 ];
 
 /// `storage.retentionPolicies`.
@@ -61,6 +70,7 @@ pub(crate) fn check_policies(
 }
 
 /// One policy, at `path`.
+#[allow(clippy::too_many_lines)] // one entry, its fields checked in the order of the file
 pub(crate) fn check_entry(path: &str, value: &Value, report: &mut ValidationReport) {
     let Some(entry) = object(path, value, &ENTRY_KEYS, report) else {
         return;
@@ -121,11 +131,30 @@ pub(crate) fn check_entry(path: &str, value: &Value, report: &mut ValidationRepo
         "product_type",
         report,
     );
+    // Task 257: the selectors are sets; the single selectors above are the shape before it.
+    selector_list(
+        path,
+        entry,
+        ("satellites", "satellite"),
+        is_identifier,
+        "identifier",
+        report,
+    );
+    selector_list(
+        path,
+        entry,
+        ("productTypes", "productType"),
+        is_product_type,
+        "product_type",
+        report,
+    );
+    check_statuses(path, entry.get("statuses"), report);
     // Task 249: the derived versions of one rule of automatic enhanced products.
     selector(path, entry.get("rule"), "rule", is_identifier, "identifier", report);
     let present: Vec<&str> = CRITERION_KEYS
         .iter()
         .copied()
+        .chain([LEGACY_AGE_KEY])
         .filter(|key| entry.contains_key(*key))
         .collect();
     if present.len() != 1 {
@@ -137,11 +166,43 @@ pub(crate) fn check_entry(path: &str, value: &Value, report: &mut ValidationRepo
         );
     }
     for key in &present {
-        if let (Some(value), Some((min, max))) = (entry.get(*key), RetentionCriterion::bounds(key))
-        {
-            // Zero and negative limits are outside the range.
-            let _ = integer(&child(path, key), value, min, max, report);
+        let Some(value) = entry.get(*key) else {
+            continue;
+        };
+        match *key {
+            "maxAge" => check_period(
+                &child(path, key),
+                value,
+                "value",
+                (MIN_RETENTION_AGE_MINUTES, MAX_RETENTION_AGE_MINUTES),
+                Period::is_valid_age,
+                report,
+            ),
+            LEGACY_AGE_KEY => {
+                let _ = integer(&child(path, key), value, 1, MAX_RETENTION_AGE_DAYS, report);
+            }
+            _ => {
+                if let Some((min, max)) = RetentionCriterion::bounds(key) {
+                    // Zero and negative limits are outside the range.
+                    let _ = integer(&child(path, key), value, min, max, report);
+                }
+            }
         }
+    }
+    if let Some(schedule) = entry.get("schedule")
+        && !schedule.is_null()
+    {
+        check_period(
+            &child(path, "schedule"),
+            schedule,
+            "every",
+            (
+                MIN_RETENTION_SCHEDULE_MINUTES,
+                MAX_RETENTION_SCHEDULE_MINUTES,
+            ),
+            Period::is_valid_schedule,
+            report,
+        );
     }
     // The compaction acts on received images and is a matter of age (ADR-021 item 3).
     if entry.get("action").and_then(Value::as_str) == Some("compactLossless") {
@@ -155,12 +216,136 @@ pub(crate) fn check_entry(path: &str, value: &Value, report: &mut ValidationRepo
                     .with("allowed", ["products"].as_slice()),
             );
         }
-        for key in present.iter().filter(|key| **key != "maxAgeDays") {
+        for key in present
+            .iter()
+            .filter(|key| !matches!(**key, "maxAge" | LEGACY_AGE_KEY))
+        {
             report.push(
                 ValidationIssue::error(child(path, key), code::NOT_ALLOWED_VALUE)
-                    .with("allowed", ["maxAgeDays"].as_slice()),
+                    .with("allowed", ["maxAge"].as_slice()),
             );
         }
+        if !entry
+            .get("statuses")
+            .and_then(Value::as_array)
+            .is_none_or(Vec::is_empty)
+        {
+            // A compaction acts on the pixels of an image; the status is a matter of deletion.
+            report.push(
+                ValidationIssue::error(child(path, "statuses"), code::NOT_ALLOWED_VALUE)
+                    .with("allowed", Vec::<String>::new()),
+            );
+        }
+    }
+}
+
+/// `{ "<count_key>": n, "unit": name }` at `path`, with its length in minutes inside `limits`.
+fn check_period(
+    path: &str,
+    value: &Value,
+    count_key: &str,
+    limits: (u64, u64),
+    valid: fn(Period) -> bool,
+    report: &mut ValidationReport,
+) {
+    let allowed = [count_key, "unit"];
+    let Some(map) = object(path, value, &allowed, report) else {
+        return;
+    };
+    let count = required(path, map, count_key, "integer", report)
+        .and_then(|count| integer(&child(path, count_key), count, 1, u64::MAX >> 1, report));
+    let unit = required(path, map, "unit", "string", report).and_then(|unit| {
+        let at = child(path, "unit");
+        match unit.as_str() {
+            None => {
+                report.push(wrong_type(&at, "string", unit));
+                None
+            }
+            Some(text) => {
+                let parsed = PeriodUnit::parse(text);
+                if parsed.is_none() {
+                    report.push(
+                        ValidationIssue::error(at, code::NOT_ALLOWED_VALUE)
+                            .with("allowed", PeriodUnit::NAMES.as_slice()),
+                    );
+                }
+                parsed
+            }
+        }
+    });
+    if let (Some(count), Some(unit)) = (count, unit)
+        && !valid(Period::new(count, unit))
+    {
+        report.push(
+            ValidationIssue::error(path, code::OUT_OF_RANGE)
+                .with("minimumMinutes", limits.0)
+                .with("maximumMinutes", limits.1),
+        );
+    }
+}
+
+/// `statuses`: a list of the names a policy can select.
+fn check_statuses(path: &str, value: Option<&Value>, report: &mut ValidationReport) {
+    let at = child(path, "statuses");
+    match value {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(items)) => {
+            if items.len() > RetentionStatus::NAMES.len() {
+                report.push(
+                    ValidationIssue::error(at.clone(), code::TOO_MANY_ITEMS)
+                        .with("maxItems", RetentionStatus::NAMES.len()),
+                );
+            }
+            for item in items {
+                match item.as_str() {
+                    None => report.push(wrong_type(&at, "string", item)),
+                    Some(text) if RetentionStatus::parse(text).is_some() => {}
+                    Some(_) => report.push(
+                        ValidationIssue::error(at.clone(), code::NOT_ALLOWED_VALUE)
+                            .with("allowed", RetentionStatus::NAMES.as_slice()),
+                    ),
+                }
+            }
+        }
+        Some(other) => report.push(wrong_type(&at, "array", other)),
+    }
+}
+
+/// A selector set (`satellites`, `productTypes`): a bounded list of valid texts, not mixed with
+/// the single selector of the shape before task 257.
+fn selector_list(
+    path: &str,
+    entry: &serde_json::Map<String, Value>,
+    (key, single): (&str, &str),
+    valid: fn(&str) -> bool,
+    format: &str,
+    report: &mut ValidationReport,
+) {
+    let at = child(path, key);
+    match entry.get(key) {
+        None | Some(Value::Null) => return,
+        Some(Value::Array(items)) => {
+            if items.len() > MAX_POLICY_SELECTORS {
+                report.push(
+                    ValidationIssue::error(at.clone(), code::TOO_MANY_ITEMS)
+                        .with("maxItems", MAX_POLICY_SELECTORS),
+                );
+            }
+            for item in items {
+                match item {
+                    Value::String(text) if valid(text) => {}
+                    Value::String(_) => report.push(
+                        ValidationIssue::error(at.clone(), code::INVALID_FORMAT)
+                            .with("format", format),
+                    ),
+                    other => report.push(wrong_type(&at, "string", other)),
+                }
+            }
+        }
+        Some(other) => report.push(wrong_type(&at, "array", other)),
+    }
+    if entry.get(single).is_some_and(|value| !value.is_null()) {
+        report.push(ValidationIssue::error(at, code::DUPLICATE_ENTRY).with("other", single));
     }
 }
 
@@ -368,16 +553,96 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_new_shape_is_valid_and_its_bounds_are_checked() {
+        let ok = serde_json::json!({
+            "a": { "name": "A", "area": "products", "satellites": ["goes-18", "goes-19"],
+                   "productTypes": ["emwin-text", "unhandled-dcs"], "statuses": ["incomplete"],
+                   "maxAge": { "value": 12, "unit": "hours" },
+                   "schedule": { "every": 1, "unit": "hours" } },
+            "b": { "name": "B", "area": "all", "satellites": [], "productTypes": [],
+                   "maxAge": { "value": 5, "unit": "minutes" },
+                   "schedule": { "every": 52, "unit": "weeks" } }
+        });
+        assert_eq!(issues(&ok), Vec::new());
+        let bad = serde_json::json!({
+            "a": { "name": "A", "area": "all", "maxAge": { "value": 4, "unit": "minutes" } },
+            "b": { "name": "B", "area": "all", "maxAge": { "value": 5300, "unit": "weeks" } },
+            "c": { "name": "C", "area": "all", "maxAge": { "value": 1, "unit": "years" } },
+            "d": { "name": "D", "area": "all", "maxAge": { "unit": "days" } },
+            "e": { "name": "E", "area": "all", "maxFiles": 1,
+                   "schedule": { "every": 4, "unit": "minutes" } },
+            "f": { "name": "F", "area": "all", "maxFiles": 1,
+                   "schedule": { "every": 53, "unit": "weeks" } },
+            "g": { "name": "G", "area": "all", "maxFiles": 1, "statuses": ["lost"],
+                   "satellites": "goes-19", "productTypes": ["../x"] },
+            "h": { "name": "H", "area": "all", "maxFiles": 1, "satellite": "a", "satellites": ["a"] },
+            "i": { "name": "I", "area": "all", "maxAge": { "value": 1, "unit": "days" }, "maxAgeDays": 1 }
+        });
+        let found = issues(&bad);
+        for (path, issue) in [
+            ("storage.retentionPolicies.a.maxAge", code::OUT_OF_RANGE),
+            ("storage.retentionPolicies.b.maxAge", code::OUT_OF_RANGE),
+            ("storage.retentionPolicies.c.maxAge.unit", code::NOT_ALLOWED_VALUE),
+            ("storage.retentionPolicies.d.maxAge.value", code::INVALID_TYPE),
+            ("storage.retentionPolicies.e.schedule", code::OUT_OF_RANGE),
+            ("storage.retentionPolicies.f.schedule", code::OUT_OF_RANGE),
+            ("storage.retentionPolicies.g.statuses", code::NOT_ALLOWED_VALUE),
+            ("storage.retentionPolicies.g.satellites", code::INVALID_TYPE),
+            ("storage.retentionPolicies.g.productTypes", code::INVALID_FORMAT),
+            ("storage.retentionPolicies.h.satellites", code::DUPLICATE_ENTRY),
+            ("storage.retentionPolicies.i.criterion", code::REQUIRED),
+        ] {
+            assert!(
+                found.iter().any(|(p, c)| p == path && *c == issue),
+                "{path} {issue} in {found:?}"
+            );
+        }
+        assert_eq!(found.len(), 11, "{found:?}");
+    }
+
+    #[test]
+    fn the_selector_sets_are_bounded() {
+        let many: Vec<String> = (0..=MAX_POLICY_SELECTORS).map(|i| format!("s{i}")).collect();
+        let value = serde_json::json!({
+            "a": { "name": "A", "area": "all", "maxFiles": 1, "satellites": many }
+        });
+        assert_eq!(
+            issues(&value),
+            [(
+                "storage.retentionPolicies.a.satellites".to_owned(),
+                code::TOO_MANY_ITEMS
+            )]
+        );
+    }
+
+    #[test]
+    fn a_compaction_selects_no_status() {
+        let value = serde_json::json!({
+            "c": { "name": "C", "action": "compactLossless", "area": "products",
+                   "statuses": ["incomplete"], "maxAge": { "value": 2, "unit": "weeks" } }
+        });
+        assert_eq!(
+            issues(&value),
+            [(
+                "storage.retentionPolicies.c.statuses".to_owned(),
+                code::NOT_ALLOWED_VALUE
+            )]
+        );
+    }
+
     fn policy(enabled: bool) -> RetentionPolicy {
         RetentionPolicy {
             name: "p".to_owned(),
             enabled,
             action: RetentionAction::Delete,
             area: RetentionArea::Products,
-            satellite: None,
-            product_type: None,
+            satellites: Vec::new(),
+            product_types: Vec::new(),
+            statuses: Vec::new(),
             rule: None,
             criterion: RetentionCriterion::MaxFiles(10),
+            schedule: None,
         }
     }
 
@@ -395,7 +660,7 @@ mod tests {
         policies.insert(
             "c".to_owned(),
             RetentionPolicy {
-                criterion: RetentionCriterion::MaxAgeDays(9),
+                criterion: RetentionCriterion::days(9),
                 ..policy(false)
             },
         );

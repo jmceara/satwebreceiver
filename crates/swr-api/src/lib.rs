@@ -133,7 +133,8 @@ pub use users::{
     USER_SESSIONS_REVOKE_PATH, USERS_PATH,
 };
 pub use system::{
-    ApiContext, Clock, SystemClock, SystemInfo, SystemStatus, SystemStatusData, format_time,
+    ApiContext, Clock, ProductTypeInfo, SystemClock, SystemInfo, SystemStatus, SystemStatusData,
+    format_time,
 };
 pub use ws::{
     ANIMATION_EXPORT_CHANNEL, BINARY_FORMAT_VERSION, BINARY_FORMAT_VERSION_1, BINARY_FORMAT_VERSION_2, BINARY_HEADER_LEN,

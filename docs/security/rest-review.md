@@ -257,6 +257,7 @@ Every route of the registry, with its access and section. Path parameters are op
 | `POST` | `/api/v1/storage/retention/policies/{id}/disable` | `storage.manage` | `id` | [Retention](#retention) |
 | `POST` | `/api/v1/storage/retention/policies/{id}/run` | `retention.run` | `id` | [Retention](#retention) |
 | `GET` | `/api/v1/storage/retention/runs` | `config.view` | — | [Retention](#retention) |
+| `GET` | `/api/v1/storage/retention/product-types` | `config.view` | — | [Retention](#retention) |
 | `POST` | `/api/v1/animations/exports` | `images.export` | — | [Animations and comparisons](#animations-and-comparisons) |
 | `POST` | `/api/v1/animations/compositions` | `images.export` | — | [Animations and comparisons](#animations-and-comparisons) |
 | `GET` | `/api/v1/animations/exports/{id}` | `images.export` | `id` | [Animations and comparisons](#animations-and-comparisons) |

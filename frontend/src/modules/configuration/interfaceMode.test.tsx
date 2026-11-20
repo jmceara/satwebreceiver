@@ -126,6 +126,9 @@ function harness(validation?: ConfigValidation) {
     enableRetentionPolicy: unused,
     disableRetentionPolicy: unused,
     runRetentionPolicy: unused,
+    getRetentionProductTypes: () => Promise.resolve({ items: [] }),
+    getRetentionSatellites: () => Promise.resolve({ profiles: [] } as never),
+    getRetentionRules: () => Promise.resolve({ rules: [] } as never),
   };
   return { api, save, retention, getRetention };
 }
@@ -197,9 +200,10 @@ describe('the Configuration page in the Simple mode', () => {
     expect(screen.queryByRole('group', { name: 'Kinds to store' })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: /EMWIN text/ })).toBeNull();
     expect(screen.getByText('7 more options of this section are shown in the Advanced mode (Configuration, General).')).toBeInTheDocument();
-    // The retention policy editor is advanced: it is named, not shown, and not read.
-    expect(screen.getByText('The retention policies are edited in the Advanced mode (Configuration, General).')).toBeInTheDocument();
-    expect(h.getRetention).not.toHaveBeenCalled();
+    // The retention policy editor is advanced: it is named, not shown. The Simple mode shows its ready choices (task 257).
+    expect(screen.getByText(/More retention rules .* are edited in the Advanced mode \(Configuration, General\)\./)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cleaning up stored files' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Retention policies' })).toBeNull();
 
     fireEvent.change(screen.getByRole('textbox', { name: /Products directory/ }), { target: { value: 'satellite-images' } });
     await go('Save');

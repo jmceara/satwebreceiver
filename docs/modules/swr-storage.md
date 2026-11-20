@@ -317,7 +317,7 @@ retention publishes for every file it removes. The `*_blocking` operations are f
 
 - **Evaluation** (`evaluate_blocking(database, policy, now, failed, offset, limit)`), the one function the preview and the
   run share: a keyset walk (1 000 rows a query, on a reader thread) of the references of the target (area, satellite,
-  product type, and the derived versions of one rule of automatic enhanced products through `product_index.rule`, task 249) oldest first (product time, identifier); `maxAgeDays` selects the files before the cutoff, `maxFiles`
+  product type sets as `IN (...)` filters, the reception status set through a sub-select of `product_index`, and the derived versions of one rule of automatic enhanced products through `product_index.rule`, task 249) oldest first (product time, identifier); `maxAge` selects the files before the cutoff (`now - period`, task 257), `maxFiles`
   and `maxTotalMib` the oldest ones until the excess over the limit (computed over the whole target, protected files
   included) is covered. Protected, never candidates: stored less than `IN_FLIGHT_GRACE` (10 min) ago, a reception in
   progress (`receptions.end_reason IS NULL`), `product_index.reception_status = 'in_progress'`, a path that is not
@@ -325,9 +325,10 @@ retention publishes for every file it removes. The `*_blocking` operations are f
   handled. Returns `Evaluation { count, total_bytes, items }` with the derived versions of each item counted;
   `stat_candidates` fills the size on disk (`None` when missing, never estimated).
 - **Digest** (`policy_digest`): the first 32 hexadecimal characters of SHA-256 of the identifier, action, area,
-  selectors and criterion (the rule selector only when set, so the digest of a policy without it is unchanged). The preview returns it; enabling and running need it back (`check_digest`, `request_run`).
-- **Run** (`Retention`, thread `swr-retention`, `LowPriority`): the scheduler runs the enabled policies every
-  `retentionIntervalMinutes` and one requested policy at a time (`request_run`; `Busy` while one runs or waits). A run
+  selector sets, status set and criterion in words (the rule selector only when set; the schedule is not part of it, since how often a policy runs is not what it selects). The preview returns it; enabling and running need it back (`check_digest`, `request_run`).
+- **Run** (`Retention`, thread `swr-retention`, `LowPriority`): the scheduler runs each enabled policy at its own
+  interval (its `schedule`, else `retentionIntervalMinutes`; the `Timetable` counts from the first time it saw the
+  policy enabled or from its last scheduled run, and forgets a policy that is disabled), and one requested policy at a time (`request_run`; `Busy` while one runs or waits). A run
   writes its `retention_runs` row first (no row, no removal), then loops: wait while `busy()` (the store has products
   queued), stop when the thread stops or the policy is disabled or its digest changed (outcome `stopped`), evaluate the
   first `BATCH` (50) again, remove them, update the counters; `completed` when nothing is selected, `error` after
@@ -341,6 +342,8 @@ retention publishes for every file it removes. The `*_blocking` operations are f
   transaction deletes the index row and the reference (metadata, history and tile access cascade) and inserts the
   `retention_removals` row; then `cache::remove_renditions` and `cache::remove_thumbnails`; then `ProductRemoved` and
   `RetentionEvent::Removed`. A failure records a `failed` row and publishes `RemovalFailed`; the reference stays.
+- **Stored types** (`stored_types(database)`, task 257): the product types in the store with counts, sizes and whether the
+  image index knows one of their files as an image; read-only, behind `GET /api/v1/storage/retention/product-types`.
 - **History** (migration 7, `0007_retention.sql`): `retention_runs` (`id`, policy identifier and name, action,
   criterion `key=limit`, `run_trigger` `scheduled` | `manual`, `started_at`, `ended_at`, `outcome` `completed` |
   `stopped` | `error` | `interrupted` (`NULL` while running), `outcome_detail`, `files_removed`, `bytes_released`,

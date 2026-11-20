@@ -120,6 +120,16 @@ fn attach_spectrum(inner: &Inner) {
     }
 }
 
+/// A product type the receiving plugin can deliver, as the retention form lists it (task 257).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProductTypeInfo {
+    /// The product type, as it is stored and selected.
+    pub product_type: String,
+    /// Whether it is a satellite image (including the original image files); otherwise it is
+    /// another kind of file.
+    pub image: bool,
+}
+
 /// Everything the handlers need. Cheap to clone.
 #[derive(Clone)]
 pub struct ApiContext {
@@ -154,6 +164,7 @@ struct Inner {
     alignment: Option<crate::alignment::AlignmentServices>,
     orbital: Option<crate::orbital::OrbitalServices>,
     retention: Option<swr_storage::retention::Retention>,
+    product_types: Arc<Vec<ProductTypeInfo>>,
     products: Option<swr_image::AutoProducts>,
     catalogs: Arc<swr_image::CatalogSet>,
     constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
@@ -209,6 +220,7 @@ impl ApiContext {
                 alignment: None,
                 orbital: None,
                 retention: None,
+                product_types: Arc::new(Vec::new()),
                 products: None,
                 catalogs: Arc::new(swr_image::CatalogSet::new()),
                 constellation: None,
@@ -475,6 +487,18 @@ impl ApiContext {
 
     pub(crate) fn retention(&self) -> Option<&swr_storage::retention::Retention> {
         self.inner.retention.as_ref()
+    }
+
+    /// The same with the product types the receiving plugin can deliver (task 257), for the
+    /// retention form: it lists them with the types present in the store, grouped as images and
+    /// other.
+    #[must_use]
+    pub fn with_product_types(self, types: Vec<ProductTypeInfo>) -> Self {
+        self.rebuild(|inner| inner.product_types = Arc::new(types))
+    }
+
+    pub(crate) fn product_types(&self) -> &[ProductTypeInfo] {
+        &self.inner.product_types
     }
 
     /// The same with the runner of the automatic enhanced products (task 249): its state, its

@@ -279,7 +279,7 @@ renumber or reuse. Each issue is `{ path, code, params, severity }`; `path` is `
 | `config.not_power_of_two` | none | A number must be a power of two (profile overrides `blockSizeSamples` and `fftMaxSize`) |
 | `config.not_implemented` | none | The value names something this version does not have (a database server backend before tasks 235 and 236) |
 | `config.required` | `when` (`server_backend`, `exactly_one_criterion`) | The option must have a value in this combination (the host, name and user of a database server; exactly one criterion of a retention policy, with `allowed`) |
-| `config.retention_conflict` | `policy` | Two retention policies select the same files (area, satellite, product type) with the same action and the same kind of criterion; reported on the later one, naming the first |
+| `config.retention_conflict` | `policy` | Two retention policies select the same files (area, satellite set, product type set, status set, rule) with the same action and the same kind of criterion; reported on the later one, naming the first |
 | `config.retention_enable_requires_preview` | none | A saved document creates a retention policy enabled or enables a disabled one; only the enable command, after the preview, does that |
 
 Retired codes, never reused: `config.remote_requires_opt_in` and `config.no_client_networks` (the remote
@@ -425,18 +425,24 @@ the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`, the
 **Retention options (task 171).** `storage.retentionPolicies` (`BTreeMap<String, RetentionPolicy>`, at most
 `MAX_RETENTION_POLICIES` = 32, default `{}`: **no policy, nothing is ever deleted**; descriptor kind `retentionPolicies`, a map
 kind, `restart_required: false`) and `storage.retentionIntervalMinutes` (`u64`, default 60, 5 to 10 080, unit `min`,
-`restart_required: false`). `src/schema/retention.rs`: `RetentionPolicy { name, enabled, action, area, satellite, product_type,
-criterion }`, written flat as `{ "name", "enabled", "action", "area", "satellite", "productType", <criterion> }` (absent
-`enabled` is `false`, absent `action` is `delete`, `satellite` and `productType` `null` when unset); `RetentionAction` is
+`restart_required: false`). `src/schema/retention.rs`: `RetentionPolicy { name, enabled, action, area, satellites,
+product_types, statuses, rule, criterion, schedule }`, written flat as `{ "name", "enabled", "action", "area",
+"satellites", "productTypes", "statuses", ["rule",] <criterion>, ["schedule"] }` (absent `enabled` is `false`, absent
+`action` is `delete`, the three sets are lists, empty meaning all, sorted without repeats; task 257). The shape before
+task 257 (`satellite`, `productType`, `maxAgeDays`) is read and converted by `policy_from_value`, never written;
+`normalize_policy_entry` does the same for the entry of an API save; `RetentionAction` is
 `delete` or `compactLossless` (task 223: stores an image original again as lossless WebP, [retention.md](../operations/retention.md#lossless-compaction);
-the validation requires area `products` and criterion `maxAgeDays`, else `config.not_allowed_value` at the area or the
-criterion key); `reduce` (task 224) is reserved and refused with `config.not_implemented`;
-`RetentionArea` `products`, `derived`, `all`; `RetentionCriterion` exactly one of `maxAgeDays` (1 to 36 500), `maxTotalMib`
-(1 to 2^30) and `maxFiles` (1 to 10^9). Rules (`src/validation/retention.rs`): identifier keys, a name of 1 to 64 bytes
-without control characters, known area and action, a satellite selector that is an identifier and a product type selector
-that is a layout component (`is_product_type`), exactly one criterion (`config.required`, `when: exactly_one_criterion`),
+the validation requires area `products`, criterion `maxAge` and no status, else `config.not_allowed_value` at the area, the
+criterion key or `statuses`); `reduce` (task 224) is reserved and refused with `config.not_implemented`;
+`RetentionArea` `products`, `derived`, `all`; `RetentionCriterion` exactly one of `maxAge` (`Period { value, unit }`, units `minutes`, `hours`, `days`, `weeks`, from 5
+minutes to 36 500 days; `RetentionCriterion::days(n)` builds the old one), `maxTotalMib` (1 to 2^30) and `maxFiles` (1 to
+10^9); `schedule` is a `Period` too (`{ "every", "unit" }`, 5 minutes to 52 weeks); `RetentionStatus` `complete` or
+`incomplete`. Rules (`src/validation/retention.rs`): identifier keys, a name of 1 to 64 bytes
+without control characters, known area and action, satellite sets of identifiers and product type sets of layout components (`is_product_type`), at most
+`MAX_POLICY_SELECTORS` = 64 each and not mixed with the single key of the old shape (`config.duplicate_entry`), a status set,
+periods inside their bounds in minutes (`config.out_of_range` at the age or the schedule), exactly one criterion (`config.required`, `when: exactly_one_criterion`),
 limits in range (zero and negative refused), unknown keys refused; cross-field: two contradictory policies
-(`RetentionPolicy::contradicts`: same action, area, selectors and kind of criterion) are refused with
+(`RetentionPolicy::contradicts`: same action, area, selector sets, status set, rule and kind of criterion; the schedule is not part of it) are refused with
 `config.retention_conflict`. `retention_enabling_issues(current, candidate)` is the rule that needs the document in force
 (a pure function, called by the save path of the configuration API): a new policy must be disabled and a disabled policy
 cannot be enabled by saving the document (`config.retention_enable_requires_preview`); the retention commands of the API

@@ -125,6 +125,9 @@ export const PANEL_MODES = {
   interfaceMode: 'simple',
   /** The retention policy editor of task 171 (Configuration → Storage). */
   retention: 'advanced',
+  /** The ready retention choices of task 257 (Configuration → Storage): clean what is not an image, what is incomplete,
+   * what is old or beyond a size, each an ordinary policy confirmed through its preview. */
+  retentionSimple: 'simple',
   /** The automatic enhanced products of task 249 (Configuration → Images): the state and the rules on or off; their
    * editor, the back-fill and the reset show in the Advanced mode only. */
   enhancedProducts: 'simple',

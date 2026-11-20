@@ -1310,12 +1310,19 @@ fn retention_policies_default_to_none_and_are_validated_before_saving() {
     assert_eq!(typed.len(), 2);
     assert_eq!(
         typed["old"].criterion,
-        swr_config::RetentionCriterion::MaxAgeDays(30)
+        swr_config::RetentionCriterion::days(30)
     );
-    assert_eq!(
-        valid.settings.to_value().unwrap()["storage"]["retentionPolicies"],
-        policies
-    );
+    // The shape before task 257 is read and written in the new one (selector sets, `maxAge`).
+    let written = valid.settings.to_value().unwrap()["storage"]["retentionPolicies"].clone();
+    assert_eq!(written["old"]["satellites"], json!(["goes-19"]));
+    assert_eq!(written["old"]["productTypes"], json!(["image"]));
+    assert_eq!(written["old"]["maxAge"], json!({ "value": 30, "unit": "days" }));
+    assert_eq!(written["cap"]["satellites"], json!([]));
+    assert_eq!(written["cap"]["maxTotalMib"], json!(2048));
+    let again = validator()
+        .validate(&json!({ "storage": { "retentionPolicies": written } }))
+        .unwrap();
+    assert_eq!(again.settings.storage.retention_policies, *typed);
 
     for (entry, path) in [
         (json!({ "name": "A", "area": "all", "maxFiles": 0 }), "storage.retentionPolicies.a.maxFiles"),
