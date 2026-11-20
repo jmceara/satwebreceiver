@@ -449,6 +449,26 @@ cargo_args() {
     printf '%s\n' "${args[@]}"
 }
 
+# Sizes the Node heap from the memory of the machine (RAM + swap, minus a reserve for the system),
+# so the frontend build neither hits the default limit on small boards nor starves them.
+# A caller-provided NODE_OPTIONS with a heap setting is respected.
+node_heap_options() {
+    case "${NODE_OPTIONS:-}" in *max-old-space-size*) return 0 ;; esac
+    [ -r /proc/meminfo ] || return 0
+    local ram_mb swap_mb heap
+    ram_mb=$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)
+    swap_mb=$(awk '/^SwapTotal:/ {print int($2/1024)}' /proc/meminfo)
+    [ -n "$ram_mb" ] || return 0
+    heap=$((ram_mb + swap_mb - 300))
+    [ $heap -gt 4096 ] && heap=4096
+    [ $heap -lt 512 ] && heap=512
+    if [ $((ram_mb + swap_mb)) -lt 1800 ]; then
+        info "Warning: low memory (${ram_mb} MB RAM, ${swap_mb} MB swap); the frontend build may run out of memory. Add swap, for example: sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile" >&2
+    fi
+    export NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=$heap"
+    info "Node heap limit set to ${heap} MB"
+}
+
 frontend_build() {
     frontend_present || return 0
     local stamp="frontend/dist/.build-stamp"
@@ -457,6 +477,7 @@ frontend_build() {
         return 0
     fi
     info "Building the frontend"
+    node_heap_options
     (cd frontend && npm ci && npm run build)
     touch "$stamp"
 }
