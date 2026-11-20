@@ -26,7 +26,7 @@ yields it. The complete default document, as the application writes it:
 {
   "schemaVersion": 2,
   "general": { "dataDir": "data", "logLevel": "information" },
-  "network": { "listenAddress": "127.0.0.1", "port": 8790, "allowedHosts": [] },
+  "network": { "listenAddress": "0.0.0.0", "port": 8790, "allowedHosts": [] },
   "interface": {}, "security": { "sessionIdleMinutes": 480, "sessionLifetimeDays": 7 },
   "sdr": { "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false,
     "maxConnectedDevices": 1, "devices": {} },
@@ -73,7 +73,7 @@ option are also available to the program as field descriptors ([swr-config](../m
 |---|---|---|---|---|---|
 | `general.dataDir` | `data` | `SATWEBRECEIVER_DATA_DIR` (and `--data-dir`) | Non-empty path of at most 4096 bytes. A relative value in the file is relative to the file's directory; elsewhere to the working directory | yes | no |
 | `general.logLevel` | `information` | `SATWEBRECEIVER_GENERAL_LOG_LEVEL` | `error`, `warning`, `information`, `debug`, `trace` (any case) | yes | no |
-| `network.listenAddress` | `127.0.0.1` | `SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS` | IPv4 or IPv6 address (not a host name). Any address is valid in the file; the server listens on an address that is not a loopback address only while authentication is active ([network-security.md](../security/network-security.md#listening-and-remote-access)) | yes | no |
+| `network.listenAddress` | `0.0.0.0` | `SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS` | IPv4 or IPv6 address (not a host name). Any address is valid in the file and is always used ([ADR-031](../architecture/decisions/ADR-031-open-network-access-by-default.md), [network-security.md](../security/network-security.md#listening-and-remote-access)) | yes | no |
 | `network.port` | `8790` | `SATWEBRECEIVER_NETWORK_PORT` | Integer 1 to 65535 (a JSON number in the file) | yes | no |
 | `network.allowedHosts` | none | `SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS` | List of host names (letters, digits, hyphens and dots, at most 253 bytes each) accepted in the `Host` header besides `localhost` and the loopback addresses: a JSON array of texts in the file, comma-separated in the variable, at most 64 entries. Needed to reach the server by a name, for example `receiver.local` | yes | no |
 | `security.sessionIdleMinutes` | `480` | none (only the file, or the Configuration page) | Integer 15 to 1440 (minutes): a session not used for this long ends ([authentication.md](../security/authentication.md#sessions)). A value outside is rejected, so expiry cannot be turned off | yes | no |
@@ -181,10 +181,9 @@ The startup log and the API list the overrides in effect.
 local services). To use another one set `network.port` in the file or `SATWEBRECEIVER_NETWORK_PORT`;
 the configuration screen (task 034) will also change it, effective after a restart.
 
-The default address is local only. The file accepts any IP address in `network.listenAddress`; whether
-the server listens on an address that is not a loopback address is decided at startup: only while
-authentication is active, otherwise it falls back to the loopback address and says so in the log
-([network-security.md](../security/network-security.md#listening-and-remote-access)). To reach the
+The default address is `0.0.0.0` (every interface). The file accepts any IP address in
+`network.listenAddress` and the server always uses it ([ADR-031](../architecture/decisions/ADR-031-open-network-access-by-default.md),
+[network-security.md](../security/network-security.md#listening-and-remote-access)). To reach the
 server by a name, add the name to `allowedHosts`. Example:
 
 ```json

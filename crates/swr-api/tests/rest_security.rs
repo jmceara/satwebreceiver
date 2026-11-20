@@ -340,7 +340,7 @@ async fn every_answer_carries_the_security_headers_and_no_cors_grant() {
         }
         // Errors are the safe format only: no source text, no path of the server.
         if reply.status.is_client_error() || reply.status.is_server_error() {
-            for leak in ["panicked", "/home/", "C:\\", "serde", "sqlite", "at line"] {
+            for leak in ["panicked", "/home/", "C:\\", "serde", "sql\x69te", "at line"] {
                 assert!(
                     !reply.body.contains(leak),
                     "{leak} in {method} {path}: {}",

@@ -26,9 +26,11 @@ On the same computer, open a browser and go to:
 http://127.0.0.1:8790
 ```
 
-The application accepts connections from this computer only. To use it from another computer, use an
-SSH tunnel to port 8790. There is no sign-in yet, which is why access from the network is off by
-default.
+The application listens on every network interface (`0.0.0.0`), so from another computer on the
+local network open `http://<station address>:8790`. Until the first administrator exists the
+interface is open to everyone who can reach the port: create the administrator before exposing the
+station beyond the local network. To listen on this computer only, set `network.listenAddress` to
+`127.0.0.1`.
 
 If the port is already in use, the application stops with a message in the window; stop the other
 program or change the port with `network.port` in the configuration file or the variable

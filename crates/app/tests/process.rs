@@ -41,7 +41,7 @@ fn without_a_configuration_file_the_defaults_are_used_and_logged() {
     assert!(
         outcome
             .stdout
-            .contains("key=network.listenAddress value=127.0.0.1 origin=default")
+            .contains("key=network.listenAddress value=0.0.0.0 origin=default")
     );
     // The options of ADR-016 were removed by task 116.
     assert!(
@@ -120,7 +120,7 @@ fn a_malformed_configuration_is_preserved_and_the_station_starts_with_a_warning(
     assert_eq!(preserved.len(), 1);
     assert_eq!(fs::read(&preserved[0]).unwrap(), content);
     let main: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
-    assert_eq!(main["network"]["listenAddress"], "127.0.0.1");
+    assert_eq!(main["network"]["listenAddress"], "0.0.0.0");
     assert!(dir.path().join("satwebreceiver.recovery.json").exists());
     let log = fs::read_to_string(log_file(dir.path())).unwrap();
     assert!(
@@ -176,7 +176,7 @@ fn serves_the_api_on_the_configured_port_and_releases_it_on_stop() {
 fn a_port_already_in_use_ends_with_the_startup_exit_code() {
     const STARTUP_EXIT: i32 = 4;
     let dir = tempfile::tempdir().unwrap();
-    let holder = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let holder = std::net::TcpListener::bind(("0.0.0.0", 0)).unwrap();
     let port = holder.local_addr().unwrap().port().to_string();
     let output = command()
         .arg("--data-dir")
@@ -191,7 +191,7 @@ fn a_port_already_in_use_ends_with_the_startup_exit_code() {
 }
 
 #[test]
-fn a_non_loopback_address_without_an_administrator_is_served_on_loopback_with_a_warning() {
+fn a_non_loopback_address_without_an_administrator_is_served_as_configured() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = start(
         dir.path(),
@@ -208,19 +208,14 @@ fn a_non_loopback_address_without_an_administrator_is_served_on_loopback_with_a_
     let info = http_get(app.port, "/api/v1/system/info").unwrap();
     assert_eq!(info.status, 200, "{}", info.head);
     let value: serde_json::Value = serde_json::from_str(&info.body).unwrap();
-    assert_eq!(value["state"]["state"], "Warning");
-    assert_eq!(
-        value["state"]["reason"]["code"],
-        "network.remote_requires_authentication"
-    );
+    assert_eq!(value["state"]["state"], "Running");
     let session = http_get(app.port, "/api/v1/auth/session").unwrap();
     let session: serde_json::Value = serde_json::from_str(&session.body).unwrap();
     assert_eq!(session["authenticationActive"], false);
     let outcome = app.terminate();
     assert_eq!(outcome.status.code(), Some(0), "{}", outcome.stdout);
     assert!(
-        outcome.stdout.contains("[Security]")
-            && outcome.stdout.contains("listening on loopback only"),
+        !outcome.stdout.contains("listening on loopback only"),
         "{}",
         outcome.stdout
     );

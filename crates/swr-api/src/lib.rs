@@ -51,7 +51,7 @@ mod storage;
 mod system;
 mod ws;
 
-pub use access::{AccessPolicy, ListenPlan, REMOTE_REQUIRES_AUTHENTICATION_REASON, plan};
+pub use access::{AccessPolicy, ListenPlan, plan};
 pub use auth::{
     AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_EVERYWHERE_PATH,
     AUTH_SIGN_OUT_PATH, SECURE_SESSION_COOKIE, SESSION_COOKIE, SecureTransport,

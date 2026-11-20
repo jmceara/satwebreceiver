@@ -67,7 +67,7 @@
     },
     {
       "affectsReception": false,
-      "default": "127.0.0.1",
+      "default": "0.0.0.0",
       "descriptionKey": "config.network.listenAddress",
       "environment": "SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS",
       "items": null,

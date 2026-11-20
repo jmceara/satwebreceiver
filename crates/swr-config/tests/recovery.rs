@@ -177,7 +177,7 @@ fn without_a_valid_previous_copy_the_defaults_are_used() {
             let mut expected = Settings::default();
             expected.general.data_dir = station.dir.path().to_path_buf();
             assert_eq!(opened.settings, expected, "{case}");
-            assert!(opened.settings.network.listen_address.is_loopback());
+            assert!(opened.settings.network.listen_address.is_unspecified());
             assert_eq!(
                 fs::read_to_string(station.main()).unwrap(),
                 format!("{}\n", expected.to_json().unwrap()),

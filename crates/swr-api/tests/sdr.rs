@@ -649,8 +649,9 @@ async fn the_channel_publishes_plugged_and_removed_devices() {
         .with_config(config_with(&[]))
         .with_sdr(SdrServices::new(connections.clone()));
     let mut network = swr_config::Settings::default().network;
+    network.listen_address = std::net::Ipv4Addr::LOCALHOST.into();
     network.port = 0;
-    let mut server = ApiServer::new(plan(&network, false), context);
+    let mut server = ApiServer::new(plan(&network), context);
     let shutdown = ShutdownSignal::new();
     server.start(shutdown.clone()).unwrap();
     let addr = server.local_addr().unwrap();
@@ -713,8 +714,9 @@ async fn the_channel_follows_the_state_of_a_device() {
         .with_config(config_with(&[]))
         .with_sdr(SdrServices::new(connections.clone()));
     let mut network = swr_config::Settings::default().network;
+    network.listen_address = std::net::Ipv4Addr::LOCALHOST.into();
     network.port = 0;
-    let mut server = ApiServer::new(plan(&network, false), context);
+    let mut server = ApiServer::new(plan(&network), context);
     let shutdown = ShutdownSignal::new();
     server.start(shutdown.clone()).unwrap();
     let mut ws = connect(server.local_addr().unwrap()).await;

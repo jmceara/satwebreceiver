@@ -3,55 +3,33 @@
 //! Who may reach the server: the listen decision (NET-1, NET-2) and the `Host` and `Origin`
 //! checks (NET-3, NET-4) of `docs/security/network-security.md`.
 //!
-//! Task 116 ended the exception of ADR-016 (NET-8): a non-loopback address is used only while
-//! authentication is active (an enabled administrator exists); otherwise the server listens on
-//! the loopback address of the same family and starts in the `Warning` state with the reason
-//! [`REMOTE_REQUIRES_AUTHENTICATION_REASON`].
+//! The server listens on the configured address, which defaults to every interface
+//! (`0.0.0.0`): a station runs headless on the local network. Access control does not depend on
+//! the address: while no administrator exists the API is open, and the first-access flow creates
+//! one (`docs/security/authentication.md`).
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-
-use swr_core::{StandardState, StateReason};
-
-/// Code of the `Warning` reason when a non-loopback address was configured but authentication
-/// is not active, so the server listens on loopback only.
-pub const REMOTE_REQUIRES_AUTHENTICATION_REASON: &str = "network.remote_requires_authentication";
+use std::net::{IpAddr, SocketAddr};
 
 /// What the server listens on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListenPlan {
     address: SocketAddr,
-    /// The configured address that was not used, when the server fell back to loopback.
-    refused: Option<IpAddr>,
     access: AccessPolicy,
 }
 
-/// Decides the listen address and the access rules from the configuration and the
-/// authentication-active predicate.
+/// Decides the listen address and the access rules from the configuration.
 ///
-/// A loopback address is always used. Any other address is used only when
-/// `authentication_active`; otherwise the server falls back to `127.0.0.1` (or `::1` for an IPv6
-/// address) on the same port. While a non-loopback address is used, `Host` headers with an IP
-/// literal are accepted (DNS rebinding needs a name); a name must be in `network.allowedHosts`.
+/// The configured address is always used. While it is not a loopback address, `Host` headers with
+/// an IP literal are accepted (DNS rebinding needs a name); a name must be in
+/// `network.allowedHosts`.
 #[must_use]
-pub fn plan(network: &swr_config::Network, authentication_active: bool) -> ListenPlan {
-    let configured = network.listen_address;
-    let remote = !configured.is_loopback();
-    let (ip, refused) = if remote && !authentication_active {
-        let loopback = match configured {
-            IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::LOCALHOST),
-            IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::LOCALHOST),
-        };
-        (loopback, Some(configured))
-    } else {
-        (configured, None)
-    };
-    let serving_remote = remote && refused.is_none();
+pub fn plan(network: &swr_config::Network) -> ListenPlan {
+    let ip = network.listen_address;
     ListenPlan {
         address: SocketAddr::new(ip, network.port),
-        refused,
         access: AccessPolicy {
             allowed_hosts: network.allowed_hosts.clone(),
-            allow_ip_literals: serving_remote,
+            allow_ip_literals: !ip.is_loopback(),
             listen_ip: Some(ip).filter(|ip| !ip.is_unspecified()),
         },
     }
@@ -64,13 +42,6 @@ impl ListenPlan {
         self.address
     }
 
-    /// The configured non-loopback address that is not used because authentication is not
-    /// active; `None` when the configured address is used.
-    #[must_use]
-    pub fn refused_address(&self) -> Option<IpAddr> {
-        self.refused
-    }
-
     /// Whether the server listens on an address that is not a loopback address.
     #[must_use]
     pub fn remote(&self) -> bool {
@@ -81,21 +52,6 @@ impl ListenPlan {
     #[must_use]
     pub fn access(&self) -> &AccessPolicy {
         &self.access
-    }
-
-    /// State the system starts in because of this plan: `Warning` when the configured address
-    /// was replaced by loopback, `Running` otherwise.
-    #[must_use]
-    pub fn initial_state(&self) -> StandardState {
-        if self.refused.is_some() {
-            StandardState::Warning(StateReason::new(
-                REMOTE_REQUIRES_AUTHENTICATION_REASON,
-                "The configured listen address is not used until an administrator account exists; \
-                 the server listens on the local address only.",
-            ))
-        } else {
-            StandardState::Running
-        }
     }
 }
 
@@ -194,63 +150,24 @@ mod tests {
     }
 
     #[test]
-    fn default_configuration_listens_on_loopback() {
-        for active in [false, true] {
-            let plan = plan(&Settings::default().network, active);
-            assert_eq!(
-                plan.address().to_string(),
-                format!("127.0.0.1:{}", swr_config::DEFAULT_PORT)
-            );
-            assert!(!plan.remote());
-            assert!(plan.refused_address().is_none());
-            assert_eq!(plan.initial_state(), StandardState::Running);
-        }
-    }
-
-    #[test]
-    fn a_non_loopback_address_falls_back_to_loopback_until_authentication_is_active() {
-        for (address, fallback) in [
-            ("0.0.0.0", "127.0.0.1"),
-            ("192.168.1.20", "127.0.0.1"),
-            ("::", "::1"),
-            ("fe80::1", "::1"),
-        ] {
-            let configured = network(|n| n.listen_address = address.parse().unwrap());
-            let plan = plan(&configured, false);
-            assert_eq!(plan.address().ip().to_string(), fallback, "{address}");
-            assert_eq!(plan.address().port(), configured.port);
-            assert_eq!(plan.refused_address(), Some(address.parse().unwrap()));
-            assert!(!plan.remote());
-            let state = plan.initial_state();
-            assert_eq!(state.name(), "Warning");
-            assert_eq!(
-                state.reason().map(StateReason::code),
-                Some(REMOTE_REQUIRES_AUTHENTICATION_REASON)
-            );
-            assert!(
-                !plan.access().host_allowed("10.9.9.9"),
-                "no IP literal on loopback"
-            );
-        }
-        for address in ["127.0.0.1", "127.5.5.5", "::1"] {
-            let plan = plan(
-                &network(|n| n.listen_address = address.parse().unwrap()),
-                false,
-            );
-            assert_eq!(plan.address().ip().to_string(), address);
-            assert!(plan.refused_address().is_none());
-        }
-    }
-
-    #[test]
-    fn with_authentication_active_the_configured_address_is_used() {
-        let plan = plan(
-            &network(|n| n.listen_address = "0.0.0.0".parse().unwrap()),
-            true,
+    fn default_configuration_listens_on_every_interface() {
+        let plan = plan(&Settings::default().network);
+        assert_eq!(
+            plan.address().to_string(),
+            format!("0.0.0.0:{}", swr_config::DEFAULT_PORT)
         );
-        assert_eq!(plan.address().ip().to_string(), "0.0.0.0");
         assert!(plan.remote());
-        assert_eq!(plan.initial_state(), StandardState::Running);
+        assert!(plan.access().host_allowed("192.168.1.20:8790"));
+    }
+
+    #[test]
+    fn the_configured_address_is_always_used() {
+        for address in ["0.0.0.0", "192.168.1.20", "::", "127.0.0.1", "127.5.5.5", "::1"] {
+            let configured = network(|n| n.listen_address = address.parse().unwrap());
+            let plan = plan(&configured);
+            assert_eq!(plan.address().ip().to_string(), address);
+            assert_eq!(plan.address().port(), configured.port);
+        }
     }
 
     #[test]
@@ -296,7 +213,6 @@ mod tests {
                 n.listen_address = "192.168.1.20".parse().unwrap();
                 n.allowed_hosts = vec!["receiver.lan".to_owned()];
             }),
-            true,
         );
         let policy = plan.access();
         assert!(policy.host_allowed("receiver.lan:8787"));
@@ -314,7 +230,6 @@ mod tests {
             &network(|n| {
                 n.listen_address = "127.0.0.2".parse().unwrap();
             }),
-            false,
         );
         assert!(plan.access().host_allowed("127.0.0.2:8787"));
         assert!(!plan.access().host_allowed("10.0.0.1"));

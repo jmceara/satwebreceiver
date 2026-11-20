@@ -313,10 +313,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_listen_on_loopback() {
+    fn defaults_listen_on_every_interface() {
         let settings = Settings::default();
-        assert_eq!(settings.network.listen_address.to_string(), "127.0.0.1");
-        assert!(settings.network.listen_address.is_loopback());
+        assert_eq!(settings.network.listen_address.to_string(), "0.0.0.0");
+        assert!(settings.network.listen_address.is_unspecified());
         assert_eq!(settings.network.port, DEFAULT_PORT);
         assert_eq!(settings.network.allowed_hosts.len(), 0);
         assert_eq!(settings.general.log_level, LogLevel::Information);

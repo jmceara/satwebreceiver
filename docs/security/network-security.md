@@ -10,7 +10,7 @@ Controls: [baseline](baseline.md#network).
 | Milestone | Accepted listen addresses |
 |---|---|
 | M1–M3 (no authentication) | Loopback by default; another address only with the opt-in of [ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md) (`network.allowUnauthenticatedRemote`, client network list). Removed by task 116 |
-| Task 116 onward | Any address, when authentication is active (an enabled administrator exists, [authentication](authentication.md)). Otherwise the server listens on the loopback address of the same family on the configured port, the state is `Warning` (`network.remote_requires_authentication`) and the `Security` log names the configured address. A configuration that still carries the removed options is migrated by dropping them (schema version 2). Before an administrator exists, the zero-risk way to reach the station from another computer is an SSH tunnel (`ssh -L <port>:127.0.0.1:<port> <host>`) |
+| ADR-031 onward | The default is `0.0.0.0` and the configured address is always used. While no administrator exists the API is open to the network; the first administrator (task 173) activates authentication. Do not expose the station to the internet before that. To keep a station on loopback set `network.listenAddress` to `127.0.0.1` |
 
 On a non-loopback address the operator chooses one of:
 

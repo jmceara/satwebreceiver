@@ -308,8 +308,9 @@ async fn a_slow_client_gets_coalesced_snapshots_and_the_newest_value() {
         .unwrap();
     let context = context(monitor.clone());
     let mut network = swr_config::Settings::default().network;
+    network.listen_address = std::net::Ipv4Addr::LOCALHOST.into();
     network.port = 0;
-    let mut server = ApiServer::new(plan(&network, false), context.clone());
+    let mut server = ApiServer::new(plan(&network), context.clone());
     let shutdown = ShutdownSignal::new();
     server.start(shutdown.clone()).unwrap();
     let addr = server.local_addr().unwrap();

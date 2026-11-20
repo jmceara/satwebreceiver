@@ -41,7 +41,7 @@ fn missing_file_uses_defaults_and_says_so() {
     let loaded = run(None, &CommandLine::default(), &Environment::default()).unwrap();
     assert_eq!(
         loaded.settings.network.listen_address.to_string(),
-        "127.0.0.1"
+        "0.0.0.0"
     );
     assert_eq!(loaded.settings.network.port, DEFAULT_PORT);
     assert_eq!(loaded.settings.general.log_level, LogLevel::Information);
@@ -429,7 +429,7 @@ fn arbitrary_input_never_panics() {
 fn accepted_hosts_default_to_none() {
     let loaded = run(None, &CommandLine::default(), &Environment::default()).unwrap();
     let network = &loaded.settings.network;
-    assert!(network.listen_address.is_loopback());
+    assert!(network.listen_address.is_unspecified());
     assert_eq!(network.allowed_hosts.len(), 0);
 }
 

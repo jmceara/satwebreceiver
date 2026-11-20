@@ -1210,7 +1210,7 @@ mod tests {
         assert_eq!(overrides.default, serde_json::json!({}));
         assert!(overrides.restart_required);
         assert!(overrides.affects_reception);
-        assert_eq!(field("network.listenAddress").unwrap().default, "127.0.0.1");
+        assert_eq!(field("network.listenAddress").unwrap().default, "0.0.0.0");
         // Removed by schema version 2 (task 116).
         assert!(field("network.allowUnauthenticatedRemote").is_none());
         assert!(field("network.allowedClientNetworks").is_none());

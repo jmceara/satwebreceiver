@@ -56,7 +56,7 @@ fn an_absent_file_and_an_empty_object_give_the_complete_default_document() {
     .settings;
     assert_eq!(absent, Settings::default());
     assert_eq!(parse("{}"), Settings::default());
-    assert!(absent.network.listen_address.is_loopback());
+    assert!(absent.network.listen_address.is_unspecified());
     assert_eq!(absent.network.port, DEFAULT_PORT);
 }
 

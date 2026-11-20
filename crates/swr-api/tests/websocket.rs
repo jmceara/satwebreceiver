@@ -59,8 +59,9 @@ impl Harness {
 
     fn start_with(ws: WsLimits, customize: impl FnOnce(ApiContext) -> ApiContext) -> Self {
         let mut network = swr_config::Settings::default().network;
+    network.listen_address = std::net::Ipv4Addr::LOCALHOST.into();
         network.port = 0;
-        let plan = plan(&network, false);
+        let plan = plan(&network);
         let registry = ChannelRegistry::standard()
             .with_channel("test.one", DropPolicy::DropOldest, Permission::MonitorView)
             .with_channel("test.two", DropPolicy::DropOldest, Permission::MonitorView)

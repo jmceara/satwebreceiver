@@ -634,7 +634,7 @@ fn a_valid_candidate_is_applied_and_warnings_are_returned() {
     let revision = manager.snapshot().revision();
     let candidate = json!({
         "general": {"logLevel": "trace"},
-        "network": {"listenAddress": "0.0.0.0"}
+        "network": {"listenAddress": "127.0.0.1"}
     });
     let Applied::Changed {
         sections, warnings, ..

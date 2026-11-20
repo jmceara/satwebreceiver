@@ -36,6 +36,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-028](ADR-028-milestone-exception-antenna-signal-page.md) | Milestone exception: tasks 107, 160, 114 and 260 start before their milestones close, so the signal and gain page comes first; the compass page (259, needs 124) is unchanged; amended for task 262 | Accepted |
 | [ADR-029](ADR-029-live-gain-of-a-pipeline-owned-device.md) | Live gain, AGC and Bias-T of a device a running pipeline reads: a station rule in the SDR control path, recorded with the reception, switches on the antenna alignment screen; frequency, rate and bandwidth stay refused | Accepted (revision 2, 2026-11-19) |
 | [ADR-030](ADR-030-orbital-data-sources-and-outbound-requests.md) | Orbital data: configured sources, the network fetch off by default and the only outbound HTTP of the application (`ureq` with rustls), the latest elements per satellite in SQLite, SGP4 in the AFSPC mode checked against the official vectors | Accepted within task 110, TLS dependency pending the owner's review |
+| [ADR-031](ADR-031-open-network-access-by-default.md) | Listen on `0.0.0.0` by default and always use the configured address: no loopback fallback while no administrator exists | Accepted |
 
 ## How to create an ADR
 

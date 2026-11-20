@@ -14,9 +14,9 @@ pub const DEFAULT_PORT: u16 = 8790;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Network {
-    /// Listening address (an IP address, not a host name). Any address is accepted here; the
-    /// server listens on an address that is not a loopback address only while authentication is
-    /// active (`docs/security/network-security.md`).
+    /// Listening address (an IP address, not a host name). Defaults to every interface
+    /// (`0.0.0.0`), so a headless station is reachable on the local network
+    /// (`docs/security/network-security.md`).
     pub listen_address: IpAddr,
     /// Listening port, 1 to 65535.
     pub port: u16,
@@ -27,7 +27,7 @@ pub struct Network {
 impl Default for Network {
     fn default() -> Self {
         Self {
-            listen_address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+            listen_address: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
             port: DEFAULT_PORT,
             allowed_hosts: Vec::new(),
         }

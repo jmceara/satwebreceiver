@@ -641,9 +641,7 @@ fn services(
         runtime,
         swr_auth::SessionPolicy::from_config(&configuration.startup().security),
     );
-    let authentication_active = auth.as_ref().is_some_and(swr_auth::Authenticator::is_active);
-    let plan = swr_api::plan(&configuration.startup().network, authentication_active);
-    status.set(plan.initial_state(), now);
+    let plan = swr_api::plan(&configuration.startup().network);
     let connections = ConnectionManager::with_threads(
         devices.clone(),
         ConnectionSettings::from_config(&configuration.startup().sdr)
@@ -1149,15 +1147,6 @@ fn api_server(
             info,
             files = assets.len(),
             "web interface embedded in the binary"
-        );
-    }
-    if let Some(address) = plan.refused_address() {
-        swr_logging::security!(
-            warn,
-            configured = %address,
-            listening = %plan.address().ip(),
-            reason = swr_api::REMOTE_REQUIRES_AUTHENTICATION_REASON,
-            "network.listenAddress is not a loopback address and authentication is not active: listening on loopback only until an administrator exists (create-admin, then restart)"
         );
     }
     let context = ApiContext::new(

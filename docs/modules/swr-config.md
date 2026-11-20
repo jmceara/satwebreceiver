@@ -46,9 +46,9 @@ pre-migration files, recovery record, temporary files of a save
   version 2): they are ignored too, with a warning note that names the removed option and says that
   remote access now requires authentication; they never fail the load.
 - Default port 8790 (`DEFAULT_PORT`; 8787 until task 027, moved because it is often in use by other
-  local services); default address `127.0.0.1`.
+  local services); default address `0.0.0.0`.
 - The list setting `network.allowedHosts` is a JSON array of texts in the file and comma-separated texts in the environment; an empty list is valid, an empty entry is not, and the list has at most 64 entries. Host names are stored lowercase.
-- `network.listenAddress` accepts any IP address: the validation has no rule on loopback versus other addresses. Whether the server listens on an address that is not a loopback address is decided at startup by the application (authentication active), not by this crate ([network-security.md](../security/network-security.md#listening-and-remote-access)).
+- `network.listenAddress` accepts any IP address: the validation has no rule on loopback versus other addresses. The server always uses the configured address (ADR-031) ([network-security.md](../security/network-security.md#listening-and-remote-access)).
 - `Settings` is the whole document: one strongly typed structure per section (`General`, `Network`,
   `Interface`, `Security`, `Sdr`, `Satellites`, `Antenna`, `Pipelines`, `Processing`, `Storage`,
   `Images`, `Monitoring`, `Plugins`), each with `Default`. A section whose consumer does not exist is

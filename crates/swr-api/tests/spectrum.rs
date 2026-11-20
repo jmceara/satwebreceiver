@@ -417,8 +417,9 @@ async fn connect(addr: std::net::SocketAddr) -> Ws {
 
 fn serve(context: ApiContext) -> (ApiServer, ShutdownSignal, std::net::SocketAddr) {
     let mut network = Settings::default().network;
+    network.listen_address = std::net::Ipv4Addr::LOCALHOST.into();
     network.port = 0;
-    let mut server = ApiServer::new(plan(&network, false), context);
+    let mut server = ApiServer::new(plan(&network), context);
     let shutdown = ShutdownSignal::new();
     server.start(shutdown.clone()).unwrap();
     let addr = server.local_addr().unwrap();

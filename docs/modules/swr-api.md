@@ -31,13 +31,10 @@ hardening (119), rate limiting (121), HTTPS and proxy use (124), every other end
 `ApiServer` implements `swr_core::Service` and is started by the composition root after the other
 services, so it stops first.
 
-- **Listening.** `plan(&Network, authentication_active)` decides the address and the access rules
-  from the configuration ([configuration.md](../operations/configuration.md)) and the
-  authentication-active predicate of `swr-auth`. The default is `127.0.0.1:8790`. A listen address
-  that is not a loopback address is used only while authentication is active (NET-2, task 116);
-  otherwise the server listens on `127.0.0.1` (or `::1`) on the same port, the system state is
-  `Warning` with reason `network.remote_requires_authentication`, and the composition root writes a
-  `Security` entry naming the configured address. While a non-loopback address is used, `Host`
+- **Listening.** `plan(&Network)` decides the address and the access rules from the
+  configuration ([configuration.md](../operations/configuration.md)). The default is `0.0.0.0:8790`
+  and the configured address is always used (ADR-031; the loopback fallback of task 116 was
+  removed). While a non-loopback address is used, `Host`
   headers with an IP literal are accepted. The exception of ADR-016 (opt-in, client network list,
   NET-8) was removed by task 116. The server passes the client address to the handlers
   (`ConnectInfo`) for the security log.
@@ -1103,8 +1100,8 @@ Codes without a status are sent in `error` messages of the WebSocket, not in HTT
 - **Unit and socket tests** (`src/tests.rs` and per-module tests): every error class to its status and
   body; an injected internal error returns the generic message with no detail; JSON body reading,
   malformed and oversized bodies; request duration limit; listen rules; one test over a real loopback
-  socket on a free port; graceful stop with a request in flight; busy port; a non-loopback address
-  without authentication is served on loopback with the `Warning` state.
+  socket on a free port; graceful stop with a request in flight; busy port; the configured address is
+  always used.
 - **Authentication** (`tests/auth.rs`, task 116): the cookie and its attributes; identical status, code
   and message for an unknown user, a wrong password and a disabled user; empty and over-long fields
   refused by validation and unknown body fields refused; sign-out ends the session on the server (the
