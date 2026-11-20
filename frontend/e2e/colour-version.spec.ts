@@ -90,8 +90,8 @@ test.describe('Colour versions served by the real binary', () => {
     expect(colour?.channels).toBe(3);
     expect(colour?.bitDepth).toBe(8);
     expect([colour?.widthPx, colour?.heightPx]).toEqual([SOURCE.width, SOURCE.height]);
-    await expect(page.locator('li.enhance-version')).toHaveCount(1);
-    await expect(page.locator('li.enhance-version').getByText('RGB colour')).toBeVisible();
+    await expect(page.locator('ul.enhance-versions > li.enhance-version')).toHaveCount(1);
+    await expect(page.locator('ul.enhance-versions > li.enhance-version').getByText('RGB colour')).toBeVisible();
 
     // The same chain is the same version.
     await save.click();
@@ -162,6 +162,8 @@ test.describe('Colour versions served by the real binary', () => {
 
     // The pixel is a colour: red, green and blue, and no count or physical value.
     const stage = page.locator('.viewer-stage');
+    await expect(page.locator('.setup-banner')).toBeVisible();
+    await stage.scrollIntoViewIfNeeded();
     const box = await stage.boundingBox();
     expect(box).not.toBeNull();
     if (box === null) return;
@@ -218,6 +220,8 @@ test.describe('Colour versions served by the real binary', () => {
     // The original: its pixel has a count and a value, no colour.
     await page.goto(`/image-viewer?product=${original}`);
     await loaded(page.locator('.viewer-image'));
+    await expect(page.locator('.setup-banner')).toBeVisible();
+    await page.locator('.viewer-stage').scrollIntoViewIfNeeded();
     const box = await page.locator('.viewer-stage').boundingBox();
     expect(box).not.toBeNull();
     if (box === null) return;
@@ -251,6 +255,8 @@ test.describe('Colour versions served by the real binary', () => {
 
     await page.goto(`/image-viewer?product=${rgba?.id ?? ''}`);
     await loaded(page.locator('.viewer-image'));
+    await expect(page.locator('.setup-banner')).toBeVisible();
+    await page.locator('.viewer-stage').scrollIntoViewIfNeeded();
     const box = await page.locator('.viewer-stage').boundingBox();
     expect(box).not.toBeNull();
     if (box === null) return;

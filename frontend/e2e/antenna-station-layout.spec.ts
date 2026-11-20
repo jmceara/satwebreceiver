@@ -73,7 +73,7 @@ test('the Station form fits a 360 px phone: fields as wide as the form, buttons 
   await page.getByLabel('Latitude').fill('-23.5');
   await page.getByLabel('Longitude').fill('-46.6');
   await page.getByRole('button', { name: 'Save station' }).click();
-  await expect(page.locator('main form .form-actions > button')).toHaveCount(4);
+  await expect(page.locator('main form').first().locator('.form-actions > button')).toHaveCount(4);
   await expectUsable(page, 4);
 
   // The field mode keeps its own layout, centred and bounded.

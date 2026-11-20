@@ -11,6 +11,10 @@ import { expect, test } from './fixtures';
  * not readable here and the browser is on the loopback address.
  */
 
+// Creating the administrator turns authentication on for the whole server: a configuration of its own gives
+// this spec its own worker and server, so the specs that run after it still find an open station.
+test.use({ serverConfig: { schemaVersion: 1, general: { logLevel: 'information' } } });
+
 const ADMIN_PASSWORD = 'owner long password 1';
 const FIRST_PASSWORD = 'first long password 1';
 const OWN_PASSWORD = 'own long password 22';

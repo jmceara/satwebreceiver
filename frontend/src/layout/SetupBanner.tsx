@@ -19,10 +19,12 @@ export function SetupBanner() {
   return (
     <div className="setup-banner">
       <Alert tone="attention" title={t('layout.setupBanner.title')}>
-        {t('layout.setupBanner.text')}{' '}
-        {pathname !== '/administration' && (
-          <Link to="/administration">{t('layout.setupBanner.action')}</Link>
-        )}
+        <p>
+          {t('layout.setupBanner.text')}{' '}
+          {pathname !== '/administration' && (
+            <Link to="/administration">{t('layout.setupBanner.action')}</Link>
+          )}
+        </p>
       </Alert>
     </div>
   );

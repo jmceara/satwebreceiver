@@ -88,6 +88,10 @@ test.describe('Zoom and navigation served by the real binary', () => {
 
     await page.goto(`/image-viewer?product=${large.id}`);
     await expect(page.locator('.viewer-image')).toBeVisible({ timeout: 30_000 });
+    // The first-access notice of a station without an administrator pushes the page down when the
+    // session answer arrives: measure the area after it, scrolled into the window for the mouse.
+    await expect(page.locator('.setup-banner')).toBeVisible();
+    await page.locator('.viewer-stage').scrollIntoViewIfNeeded();
     const stage = await page.locator('.viewer-stage').boundingBox();
     expect(stage).not.toBeNull();
     if (stage === null) return;

@@ -322,7 +322,7 @@ test.describe('images on a 360 px touch screen', () => {
       await check('composition screen with missing roles');
       // The saved versions of the screen list both colour versions.
       await page.goto(`/image-enhancement?product=${idOf('13')}`);
-      await expect(page.locator('li.enhance-version')).toHaveCount(2);
+      await expect(page.locator('ul.enhance-versions > li.enhance-version')).toHaveCount(2);
       await check('saved versions');
 
       // A colour version and a composition in the viewer.

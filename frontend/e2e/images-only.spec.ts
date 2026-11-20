@@ -35,7 +35,7 @@ test('Keep only images is on by default, one switch in the Simple mode, the kind
   await expect(keep).toBeChecked();
   await expect(page.getByText(/Already stored files are not deleted/)).toBeVisible();
   await expect(page.getByRole('group', { name: 'Kinds to store' })).toHaveCount(0);
-  await expect(page.getByText('7 more options of this section are shown in the Advanced mode (Configuration, Interface).')).toBeVisible();
+  await expect(page.getByText('7 more options of this section are shown in the Advanced mode (Configuration, General).')).toBeVisible();
 
   // The Advanced mode: the list, locked while the switch is on.
   await page.evaluate(() => {

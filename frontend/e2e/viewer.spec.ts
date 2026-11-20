@@ -112,7 +112,7 @@ test.describe('Image Viewer served by the real binary', () => {
     await expect(cards).toHaveCount(onSecondPage);
   });
 
-  test('states the channel and that the image is a single channel, and shows the colour product as Not Implemented (task 242)', async ({
+  test('states the channel and that the image is a single channel, and shows the colour product as Available', async ({
     page,
     request,
     server,
@@ -137,19 +137,19 @@ test.describe('Image Viewer served by the real binary', () => {
       'A single channel, shown in greyscale. It is not a colour product.',
     );
     const colour = page.locator('.viewer-fact', { hasText: 'Colour product (FC)' }).locator('dd');
-    await expect(colour).toContainText('Not Implemented');
+    await expect(colour).toContainText('Available');
     await expect(colour).toContainText('channels 02 and 13');
 
     await page.goto(`/image-viewer?product=${withoutChannel.id}`);
     await expect(page.getByRole('heading', { name: 'Product information' })).toBeVisible();
     await expect(page.locator('.viewer-fact', { hasText: /^Channel/ }).locator('dd')).not.toContainText('N/A');
     await expect(page.locator('.viewer-fact', { hasText: 'Kind of image' }).locator('dd')).toContainText('No ABI channel');
-    await expect(page.locator('.viewer-fact', { hasText: 'Colour product (FC)' }).locator('dd')).toContainText('Not Implemented');
+    await expect(page.locator('.viewer-fact', { hasText: 'Colour product (FC)' }).locator('dd')).toContainText('Available');
 
     // The catalog lists the colour product as Not Implemented, with no image count.
     await page.goto('/product-catalog');
     const card = page.locator('.catalog-item', { has: page.getByRole('heading', { name: 'False colour (FC)' }) });
-    await expect(card).toContainText('Not Implemented');
+    await expect(card).toContainText('Available');
     await expect(card).toContainText('Channels 02 and 13');
     await expect(card).not.toContainText('Images stored');
   });

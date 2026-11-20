@@ -184,7 +184,7 @@ test.describe('RGB composition served by the real binary', () => {
     versionId = version?.id ?? '';
 
     // The saved versions of this screen show the sources by role and channel and offer the recipe, not a chain.
-    const card = page.locator(`li.enhance-version[data-version="${versionId}"]`);
+    const card = page.locator(`ul.enhance-versions > li.enhance-version[data-version="${versionId}"]`);
     await expect(card).toBeVisible();
     await expect(card.locator('ul[aria-label="Sources"] li[data-role]')).toHaveCount(3);
     await expect(card.getByText('RGB colour')).toBeVisible();
@@ -202,7 +202,7 @@ test.describe('RGB composition served by the real binary', () => {
     // It is listed under each of its three sources, with its picture.
     for (const name of ['scan-02.png', 'scan-07.png']) {
       await page.goto(`/image-enhancement?product=${ids[name] ?? ''}`);
-      await expect(page.locator(`li.enhance-version[data-version="${versionId}"]`)).toBeVisible();
+      await expect(page.locator(`ul.enhance-versions > li.enhance-version[data-version="${versionId}"]`)).toBeVisible();
       const picture = await request.get(`/api/v1/products/${ids[name] ?? ''}/enhancements/${versionId}/image`);
       expect(picture.status()).toBe(200);
     }
