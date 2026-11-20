@@ -116,8 +116,8 @@ and a password buffer is overwritten by the project's own `Password` type on dro
 adding `rand`. SHA-256 of the tokens uses `sha2`, already a workspace dependency. Six crates are new to the graph (listed
 in the table), all MIT OR Apache-2.0, a license already accepted, so `deny.toml` is unchanged. Hash time measured with
 the release profile on the verification host (Intel Core i7-7700K, Windows 11): 21.6 ms per hash or verification with
-the parameters of `authentication.md`; 357 ms with the `dev` profile (no optimization). Not measured on a Raspberry Pi 3
-(`swr-auth` test `hw_measure_the_hash_time_on_a_raspberry_pi_3`, requires real hardware).
+the parameters of `authentication.md`; 357 ms with the `dev` profile (no optimization). Measured on real hardware the same day: 195 ms on a
+Raspberry Pi 3 Model B+ and 90 ms on a Raspberry Pi 4 ([authentication](../security/authentication.md#implementation-state)).
 
 Task 084 notes (evaluation of `standards.md#dependencies`, read on crates.io and in the crate source
 2026-11-13): `miniz_oxide` 0.9.1 — MIT OR Zlib OR Apache-2.0; released 2026-03-13; maintained since 2017

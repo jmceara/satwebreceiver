@@ -88,11 +88,18 @@ screen: [navigation](../frontend/navigation.md#sign-in-gate).
   sign-out, password change, disabling and removal. Expiry, the client address and user agent of a
   session and the 60 s re-validation of the WebSocket are task 118; throttling is task 121;
   permissions are task 117 (until then any valid session passes).
-- **Hashing time.** With the default parameters a hash or verification takes about 22 ms on the
-  development computer (Windows x86-64, release build, 2026-11-20). The
-  Raspberry Pi 3 measurement (`hw_measure_the_hash_time_on_a_raspberry_pi_3`, ignored test of
-  `swr-auth`) requires real hardware and has not been run: the parameters stay at the OWASP minimum
-  until it is.
+- **Hashing time** with the default parameters (m=19456 KiB, t=2, p=1), one hash or verification,
+  release build, ignored tests `measure_the_hash_time_with_the_default_parameters` and
+  `hw_measure_the_hash_time_on_a_raspberry_pi_3` of `swr-auth`, three runs each, 2026-11-20:
+
+  | Host | Time | Conditions |
+  |---|---|---|
+  | Raspberry Pi 3 Model B+ (aarch64, 1 GB) | 195 ms | 61 °C, soft temperature limit active (`throttled=0x80008`): the slow case |
+  | Raspberry Pi 4 Model B (aarch64) | 90–93 ms | 45 °C, no throttling |
+  | Development computer (Intel Core i7-7700K, Windows 11) | 22 ms | — |
+
+  A sign-in on a Raspberry Pi 3 costs about 0.2 s and 19 MiB per hash, at most 2 at a time: the
+  parameters stay at the OWASP minimum on every profile. Raising them is a separate decision.
 
 ## Before M4
 
