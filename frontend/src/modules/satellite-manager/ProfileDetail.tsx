@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 
 import type { SatelliteProfileView, Verified } from '../../api/types';
+import { Can } from '../../app/permissions';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -57,9 +58,11 @@ export function ProfileDetail({ view, pipelineId, busy, onSelect }: ProfileDetai
         title={t('satellites.detailTitle', { name: profile.name })}
         subtitle={profile.id}
         actions={
-          <Button variant="primary" disabled={selectedHere || busy} onClick={onSelect}>
-            {t('satellites.select')}
-          </Button>
+          <Can permission="satellites.manage">
+            <Button variant="primary" disabled={selectedHere || busy} onClick={onSelect}>
+              {t('satellites.select')}
+            </Button>
+          </Can>
         }
       />
       <CardBody>

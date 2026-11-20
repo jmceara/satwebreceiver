@@ -18,6 +18,7 @@ import { Icon } from '../../components/Icon';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { formatBytes } from '../../components/bytes';
 import type { RequestResult } from '../../api/useRequest';
+import { Can } from '../../app/permissions';
 import { useI18n } from '../../i18n/useI18n';
 import { decimalsOf, toDisplay } from './chain';
 import { useRoleLabel } from './CompositionRoles';
@@ -178,34 +179,38 @@ function VersionCard({ productId, version, operations, names, onLoad, onLoadReci
           <Icon icon={ExternalLink} />
           {t('imageEnhancement.versions.openViewer')}
         </Link>
-        <a className="button button-secondary button-small" href={versionDownloadUrl(productId, version.id)} download>
-          <Icon icon={Download} />
-          {t('imageEnhancement.versions.download')}
-        </a>
-        {!composed && chain !== null && (
-          <Button
-            size="small"
-            variant="secondary"
-            onClick={() => {
-              onLoad(chain);
-            }}
-          >
-            <Icon icon={Upload} />
-            {t('imageEnhancement.versions.load')}
-          </Button>
-        )}
-        {recipe !== null && onLoadRecipe !== undefined && (
-          <Button
-            size="small"
-            variant="secondary"
-            onClick={() => {
-              onLoadRecipe(recipe);
-            }}
-          >
-            <Icon icon={Upload} />
-            {t('imageEnhancement.versions.loadRecipe')}
-          </Button>
-        )}
+        <Can permission="images.export">
+          <a className="button button-secondary button-small" href={versionDownloadUrl(productId, version.id)} download>
+            <Icon icon={Download} />
+            {t('imageEnhancement.versions.download')}
+          </a>
+        </Can>
+        <Can permission="images.process">
+          {!composed && chain !== null && (
+            <Button
+              size="small"
+              variant="secondary"
+              onClick={() => {
+                onLoad(chain);
+              }}
+            >
+              <Icon icon={Upload} />
+              {t('imageEnhancement.versions.load')}
+            </Button>
+          )}
+          {recipe !== null && onLoadRecipe !== undefined && (
+            <Button
+              size="small"
+              variant="secondary"
+              onClick={() => {
+                onLoadRecipe(recipe);
+              }}
+            >
+              <Icon icon={Upload} />
+              {t('imageEnhancement.versions.loadRecipe')}
+            </Button>
+          )}
+        </Can>
       </div>
       {picture && (
         <img

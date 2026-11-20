@@ -20,6 +20,7 @@ import {
 import { isApiClientError } from '../../api/errors';
 import { fetchImageTables, type BuiltinTable } from '../../api/imageTables';
 import { useRequest } from '../../api/useRequest';
+import { Can, useCan } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -199,6 +200,7 @@ export function EnhancedProductsPanel({
   const toasts = useToast();
   const { mode } = useInterfaceMode();
   const advanced = mode === 'advanced';
+  const canProcess = useCan('images.process');
   const load = useCallback((signal: AbortSignal) => api.getState({ signal }), [api]);
   const state = useRequest(load);
   const tableList = useRequest(tables);
@@ -449,7 +451,7 @@ export function EnhancedProductsPanel({
               {data.backfill.running && (
                 <progress max={Math.max(1, data.backfill.total)} value={data.backfill.processed} aria-label={t('enhancedProducts.backfill.progress')} />
               )}
-              {data.backfill.running && advanced && (
+              {data.backfill.running && advanced && canProcess && (
                 <Button variant="secondary" size="small" onClick={() => void cancelBackfill()}>
                   {t('enhancedProducts.backfill.cancel')}
                 </Button>
@@ -513,13 +515,15 @@ export function EnhancedProductsPanel({
                       </td>
                       <td>
                         <div className="playback-actions">
+                          <Can permission="images.process">
                           <Switch
                             label={t('enhancedProducts.enable', { name: rule.name })}
                             checked={rule.enabled}
                             disabled={busy}
                             onChange={() => void toggle(rule)}
                           />
-                          {advanced && (
+                          </Can>
+                          {advanced && canProcess && (
                             <>
                               <Button size="small" variant="secondary" onClick={() => { openEditor(formOf(rule.id, definitionOf(rule)), false); }}>
                                 {t('enhancedProducts.edit')}
@@ -560,7 +564,7 @@ export function EnhancedProductsPanel({
               </table>
             </div>
           )}
-          {advanced ? (
+          {advanced && canProcess ? (
             <div className="playback-actions">
               <Button
                 disabled={data.rules.length >= data.maxRules}
@@ -574,7 +578,7 @@ export function EnhancedProductsPanel({
                 {t('enhancedProducts.reset')}
               </Button>
             </div>
-          ) : (
+          ) : advanced ? null : (
             <p className="field-help">{t('enhancedProducts.advancedHint')}</p>
           )}
           <p>

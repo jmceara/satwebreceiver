@@ -9,6 +9,7 @@ import { presentApiError } from '../../api/present';
 import type { SocketClient } from '../../api/socket';
 import type { AlignmentSignal, SdrDevice, SatelliteList } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Badge, type Tone } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -269,7 +270,9 @@ export function SignalPage({ services = APPLICATION_SERVICES, tone = browserTone
             <Card>
               <CardHeader title={t('antennaAlignment.signal.receiverTitle')} />
               <CardBody>
-                <ReceiverPanel key={device.id} services={services} device={device} />
+                <Can permission="sdr.control">
+                  <ReceiverPanel key={device.id} services={services} device={device} />
+                </Can>
               </CardBody>
             </Card>
           )}
@@ -484,6 +487,7 @@ function BandCard({
           )}
         </Field>
       </div>
+      <Can permission="spectrum.control">
       <div className="alignment-actions">
         <Button
           variant="primary"
@@ -517,6 +521,7 @@ function BandCard({
           </Button>
         )}
       </div>
+      </Can>
       <p className="alignment-note">
         {band_ === null
           ? t('antennaAlignment.signal.noBand')

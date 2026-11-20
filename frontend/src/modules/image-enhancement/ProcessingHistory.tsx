@@ -8,6 +8,7 @@ import type { OperationList, SavedEnhancement } from '../../api/enhancement';
 import type { ProcessingEntry, ProcessingHistory as History_ } from '../../api/processing';
 import type { ProductItem } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -188,6 +189,7 @@ export function ProcessingHistory({ productId, api, only, pickerApi, base, viewe
               <Link className="button button-secondary button-small" to={viewerTo(entry.id)}>
                 {t('imageEnhancement.versions.openViewer')}
               </Link>
+              <Can permission="images.process">
               {entry.kind === 'chain' && pickerApi !== undefined && base !== undefined && (
                 <Button
                   size="small"
@@ -212,6 +214,7 @@ export function ProcessingHistory({ productId, api, only, pickerApi, base, viewe
                 <Icon icon={Trash2} />
                 {t('imageEnhancement.history.delete')}
               </Button>
+              </Can>
             </div>
           </li>
         ))}

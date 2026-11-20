@@ -7,6 +7,7 @@ import type { ApiClient } from '../../api/client';
 import { presentApiError } from '../../api/present';
 import type { AlignmentEntry, AlignmentEntryRequest } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
+import { useCan } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -95,6 +96,7 @@ export function AlignmentLog({ services, device }: AlignmentLogProps) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [chosen, setChosen] = useState<readonly number[]>([]);
   const [removing, setRemoving] = useState<AlignmentEntry | null>(null);
+  const canManage = useCan('antenna.manage');
   const record = useCommand((request: AlignmentEntryRequest) => api.recordAlignment(request));
   const remove = useCommand((id: number) => api.deleteAlignmentEntry(id));
 
@@ -124,6 +126,7 @@ export function AlignmentLog({ services, device }: AlignmentLogProps) {
       <CardBody>
         <div className="alignment-log">
           <p className="alignment-note">{t('antennaAlignment.log.help')}</p>
+          {canManage && (
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -188,6 +191,7 @@ export function AlignmentLog({ services, device }: AlignmentLogProps) {
               </Button>
             </div>
           </form>
+          )}
           {failure !== null && (
             <Alert tone="error" title={t('antennaAlignment.log.refused')}>
               {presentApiError(failure, i18n).message}
@@ -254,6 +258,7 @@ export function AlignmentLog({ services, device }: AlignmentLogProps) {
                         </td>
                         <td className="alignment-notes">{entry.notes === '' ? MISSING_VALUE : entry.notes}</td>
                         <td>
+                          {canManage && (
                           <IconButton
                             tone="danger"
                             label={t('antennaAlignment.log.deleteEntry', { time: time(entry) })}
@@ -263,6 +268,7 @@ export function AlignmentLog({ services, device }: AlignmentLogProps) {
                           >
                             <Icon icon={Trash2} />
                           </IconButton>
+                          )}
                         </td>
                       </tr>
                     );

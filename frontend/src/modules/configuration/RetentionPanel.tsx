@@ -18,6 +18,7 @@ import {
   type RetentionPreview,
 } from '../../api/retention';
 import { useRequest } from '../../api/useRequest';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -308,6 +309,7 @@ export function RetentionPanel({
                       </td>
                       <td>
                         <div className="sdr-card-actions">
+                          <Can permission="storage.manage">
                           <Button
                             aria-label={t('retention.editPolicy', { name: policy.name })}
                             onClick={() => {
@@ -334,6 +336,8 @@ export function RetentionPanel({
                               {t('retention.enable')}
                             </Button>
                           )}
+                          </Can>
+                          <Can permission="retention.run">
                           <Button
                             disabled={busy || !policy.enabled || data.runningPolicy !== null}
                             aria-label={t('retention.runPolicy', { name: policy.name })}
@@ -341,6 +345,8 @@ export function RetentionPanel({
                           >
                             {t('retention.run')}
                           </Button>
+                          </Can>
+                          <Can permission="storage.manage">
                           <Button
                             variant="danger"
                             aria-label={t('retention.removePolicy', { name: policy.name })}
@@ -350,6 +356,7 @@ export function RetentionPanel({
                           >
                             {t('common.delete')}
                           </Button>
+                          </Can>
                         </div>
                       </td>
                     </tr>
@@ -359,14 +366,16 @@ export function RetentionPanel({
             </div>
           )}
           <div className="structured-actions">
-            <Button
-              onClick={() => {
-                setFormErrors({});
-                setEditing({ form: EMPTY, isNew: true });
-              }}
-            >
-              {t('retention.add')}
-            </Button>
+            <Can permission="storage.manage">
+              <Button
+                onClick={() => {
+                  setFormErrors({});
+                  setEditing({ form: EMPTY, isNew: true });
+                }}
+              >
+                {t('retention.add')}
+              </Button>
+            </Can>
             <Button variant="ghost" onClick={refresh}>
               {t('retention.refresh')}
             </Button>

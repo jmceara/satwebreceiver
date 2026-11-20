@@ -7,6 +7,7 @@ import { isApiClientError } from '../../api/errors';
 import { presentApiError } from '../../api/present';
 import type { OrbitalOverview, OrbitalRefreshReport } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -180,6 +181,7 @@ function OrbitView({ api, revision: initialRevision, section: initialSection, ov
               </Button>
             </Alert>
           )}
+          <Can permission="config.change">
           <Switch
             label={t('antennaAlignment.orbit.source.switch')}
             help={t(enabled ? 'antennaAlignment.orbit.source.switchHelpOn' : 'antennaAlignment.orbit.source.switchHelpOff')}
@@ -189,6 +191,7 @@ function OrbitView({ api, revision: initialRevision, section: initialSection, ov
               void persist(event.target.checked);
             }}
           />
+          </Can>
           {saving && <p className="field-note">{t('antennaAlignment.orbit.source.saving')}</p>}
           {message !== null && <Alert tone={message.tone}>{message.text}</Alert>}
 
@@ -232,6 +235,7 @@ function OrbitView({ api, revision: initialRevision, section: initialSection, ov
               <StateBadge state="Running" /> <span>{t('antennaAlignment.orbit.refresh.running')}</span>
             </p>
           )}
+          <Can permission="satellites.manage">
           <div className="form-actions orbit-actions">
             <Button
               variant="primary"
@@ -242,6 +246,7 @@ function OrbitView({ api, revision: initialRevision, section: initialSection, ov
               {refresh.pending ? t('antennaAlignment.orbit.refresh.refreshing') : t('antennaAlignment.orbit.refresh.button')}
             </Button>
           </div>
+          </Can>
           {blocked !== null && (
             <p id="orbit-refresh-reason" className="field-note" data-testid="orbit-refresh-reason">
               {t(blockedKey[blocked])}
@@ -261,7 +266,9 @@ function OrbitView({ api, revision: initialRevision, section: initialSection, ov
         </CardBody>
       </Card>
 
-      <OrbitUpload api={api} onStored={onReloadOverview} />
+      <Can permission="satellites.manage">
+        <OrbitUpload api={api} onStored={onReloadOverview} />
+      </Can>
       <OrbitSatellites api={api} overview={overview} onChanged={onReloadOverview} />
     </div>
   );

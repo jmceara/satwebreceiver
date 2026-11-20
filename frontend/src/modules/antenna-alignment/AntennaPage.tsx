@@ -6,6 +6,7 @@ import { useCallback, useState, type SyntheticEvent } from 'react';
 import type { ApiClient } from '../../api/client';
 import { isApiClientError } from '../../api/errors';
 import { useRequest } from '../../api/useRequest';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -285,6 +286,7 @@ function AntennaEditor({ api, revision: initialRevision, section: initialSection
             </div>
           </fieldset>
 
+          <Can permission="config.change">
           <div className="form-actions">
             <Button variant="primary" type="submit" disabled={saving}>
               {saving ? t('antennaAlignment.antenna.saving') : t('antennaAlignment.antenna.save')}
@@ -302,6 +304,7 @@ function AntennaEditor({ api, revision: initialRevision, section: initialSection
               {t('antennaAlignment.antenna.revert')}
             </Button>
           </div>
+          </Can>
         </form>
 
         <section aria-labelledby="beamwidth-title" data-testid="beamwidth">

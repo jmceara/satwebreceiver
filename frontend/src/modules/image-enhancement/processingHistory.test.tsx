@@ -11,6 +11,7 @@ import type { ProcessingEntry } from '../../api/processing';
 import type { ProductItem, ProductList } from '../../api/types';
 import { accessibilityViolations } from '../../test/axe';
 import { installMatchMedia } from '../../test/matchMedia';
+import { PermissionsProvider } from '../../app/permissions';
 import { TestProviders } from '../../test/providers';
 import { ProcessingHistory, type ProcessingHistoryApi } from './ProcessingHistory';
 
@@ -209,5 +210,16 @@ describe('ProcessingHistory', () => {
     expect(screen.getByText('Histórico de processamento')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Excluir versão' })).toHaveLength(2);
     expect(await accessibilityViolations(container)).toEqual([]);
+  });
+});
+
+describe('ProcessingHistory permissions', () => {
+  it('lists the versions without the reapply and delete buttons to a user without images.process', async () => {
+    const h = harness([chainEntry(), composition]);
+    render(<PermissionsProvider granted={new Set(['images.view'])}>{h.ui()}</PermissionsProvider>);
+    await settle();
+    expect(rowsOf()).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Reapply/ })).toBeNull();
   });
 });

@@ -16,6 +16,7 @@ import type {
   SdrSettingsRequest,
   SdrStatusChanged,
 } from '../../api/types';
+import { PermissionsProvider } from '../../app/permissions';
 import { accessibilityViolations } from '../../test/axe';
 import { TestProviders } from '../../test/providers';
 import { SdrManagerPage } from './SdrManagerPage';
@@ -441,3 +442,29 @@ describe('SDR Manager: language', () => {
 
 // A type-only reference keeps the capabilities import honest if the fixture shape changes.
 export type _Capabilities = SdrCapabilities;
+
+describe('SDR Manager: permissions', () => {
+  it('shows the devices without the operate controls to a user who cannot control the SDR, and with them to one who can', async () => {
+    const h = harness({ list: listOf(CLOSED) });
+    const view = render(
+      <TestProviders>
+        <PermissionsProvider granted={new Set(['sdr.view'])}>
+          <SdrManagerPage services={h.services} />
+        </PermissionsProvider>
+      </TestProviders>,
+    );
+    expect(await screen.findByText('Simulated receiver')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Details of Simulated receiver' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect Simulated receiver' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Refresh/ })).toBeNull();
+    view.unmount();
+    render(
+      <TestProviders>
+        <PermissionsProvider granted={new Set(['sdr.view', 'sdr.control'])}>
+          <SdrManagerPage services={h.services} />
+        </PermissionsProvider>
+      </TestProviders>,
+    );
+    expect(await screen.findByRole('button', { name: 'Connect Simulated receiver' })).toBeInTheDocument();
+  });
+});

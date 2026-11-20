@@ -4,6 +4,7 @@ import { ChevronDown, Download } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 
 import type { ApiClient } from '../api/client';
+import { Can } from '../app/permissions';
 import { downloadUrl, versionDownloadUrl } from '../api/products';
 import type { DerivedExport, ProductExports } from '../api/types';
 import { useRequest } from '../api/useRequest';
@@ -152,7 +153,16 @@ interface ExportMenuProps {
  * downloads are links to the server, which streams the file; a file missing on disk is said so. Escape
  * closes the panel and returns the focus to the button, and so does leaving it with the keyboard.
  */
-export function ExportMenu({ id, api, name }: ExportMenuProps) {
+/** The download menu of a product; shown only to a user who may export files (`images.export`). */
+export function ExportMenu(props: ExportMenuProps) {
+  return (
+    <Can permission="images.export">
+      <ExportMenuBody {...props} />
+    </Can>
+  );
+}
+
+function ExportMenuBody({ id, api, name }: ExportMenuProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);

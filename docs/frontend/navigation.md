@@ -87,7 +87,10 @@ Task 116. Before the shell renders, the interface asks the server whether authen
 `permissions` of the session answer in `PermissionsProvider` (`app/permissions.tsx`). Every module of the registry has
 a permission; the menu shows only permitted items and hides a group with none; a module opened by its address
 without its permission shows the *No permission* state (`app/NoPermissionPage.tsx`, the empty-state component, both
-languages); `Can` and `useCan` render a control only with its permission. Outside a provider (component tests) every
+languages); `Can` and `useCan` render a control only with its permission, and every operate control of a module
+screen (non-`GET` route) is absent, not disabled, without the permission of its route in
+[authorization.md](../security/authorization.md#routes) (task 266); the values stay shown. A configuration-backed form
+(station, antenna, satellite targets) needs `config.change`, the permission of the save route. Outside a provider (component tests) every
 permission is granted, as on a server whose authentication is not active. Hiding is convenience only: the server
 enforces. The change of password and the account page are task 173.
 

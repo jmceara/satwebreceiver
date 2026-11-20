@@ -6,6 +6,7 @@ import type { ApiClient } from '../../api/client';
 import { isApiClientError } from '../../api/errors';
 import type { SatelliteList } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -334,6 +335,7 @@ function SatelliteEditor({ api, revision: initialRevision, section: initialSecti
                       </>
                     )}
                   </dl>
+                  <Can permission="config.change">
                   <div className="form-actions">
                     <Button
                       variant={isTarget ? 'secondary' : 'primary'}
@@ -364,6 +366,7 @@ function SatelliteEditor({ api, revision: initialRevision, section: initialSecti
                       </>
                     )}
                   </div>
+                  </Can>
                 </li>
               );
             })}
@@ -378,6 +381,7 @@ function SatelliteEditor({ api, revision: initialRevision, section: initialSecti
               : t('antennaAlignment.satellite.formTitleEdit', { name: form.name || editing })}
           </h3>
           <p className="field-note">{t('antennaAlignment.satellite.formHelp')}</p>
+          <Can permission="config.change">
           <form onSubmit={(event) => void submit(event)} noValidate>
             <FormGrid>
               <Field label={t('antennaAlignment.satellite.id')} help={t('antennaAlignment.satellite.idHelp')} error={problems.id}>
@@ -435,6 +439,7 @@ function SatelliteEditor({ api, revision: initialRevision, section: initialSecti
               )}
             </div>
           </form>
+          </Can>
         </section>
       </CardBody>
     </Card>

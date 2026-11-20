@@ -14,6 +14,7 @@ import type {
   SeriesFrame,
 } from '../../api/types';
 import { COMPOSITION_CAPABILITIES } from '../../test/animationFixtures';
+import { PermissionsProvider } from '../../app/permissions';
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import styles from '../../styles/components/animation.css?raw';
@@ -805,5 +806,24 @@ describe('the screen in Brazilian Portuguese, on a phone and in both themes', ()
     expect(styles).toContain('min-width: 0');
     expect(styles).not.toMatch(/(?<![-\w])width:\s*\d{3,}px/);
     expect(styles).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
+  });
+});
+
+describe('Image Animation permissions', () => {
+  it('plays the series without the export and compare buttons to a user without images.export', async () => {
+    const h = harness();
+    const router = createMemoryRouter([{ path: '/image-animation', element: <ImageAnimationPage services={h.services} /> }], {
+      initialEntries: [ADDRESS],
+    });
+    render(
+      <TestProviders>
+        <PermissionsProvider granted={new Set(['images.view'])}>
+          <RouterProvider router={router} />
+        </PermissionsProvider>
+      </TestProviders>,
+    );
+    await settle();
+    expect(playButton()).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Export animation' })).toBeNull();
   });
 });

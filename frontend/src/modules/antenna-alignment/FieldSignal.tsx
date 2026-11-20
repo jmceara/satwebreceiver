@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { ApiClient } from '../../api/client';
 import { presentApiError } from '../../api/present';
 import type { AlignmentSignal, SdrAppliedGain, SdrDevice } from '../../api/types';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -282,10 +283,14 @@ export function FieldSignal({ services, device, signal, synchronized, failed, to
           <p className="field-message">{t('antennaAlignment.field.gain.lock.noDevice')}</p>
         </section>
       ) : (
-        <ReceiverPanel key={device.id} services={services} device={device} />
+        <Can permission="sdr.control">
+          <ReceiverPanel key={device.id} services={services} device={device} />
+        </Can>
       )}
 
-      <RecordButton services={services} device={device} />
+      <Can permission="sdr.control">
+        <RecordButton services={services} device={device} />
+      </Can>
 
       <div className="field-options">
         <Switch

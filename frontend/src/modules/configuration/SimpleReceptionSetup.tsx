@@ -7,6 +7,7 @@ import { isApiClientError } from '../../api/errors';
 import type { SocketClient } from '../../api/socket';
 import type { ConfigSaved, PipelineSummary, PluginMetadata, SdrCapabilities, SdrDevice } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -600,6 +601,7 @@ function Summary({ api, device, choice, entries, instanceNames, nameMaxLength, f
         }}
       />
 
+      <Can permission="config.change">
       <div className="form-actions">
         <Button
           variant="primary"
@@ -611,6 +613,7 @@ function Summary({ api, device, choice, entries, instanceNames, nameMaxLength, f
           {saving ? t('configuration.simple.saving') : t('configuration.simple.confirm')}
         </Button>
       </div>
+      </Can>
 
       <ConfirmDialog
         open={confirmBias}
@@ -811,6 +814,7 @@ function Receptions({ api, pipelines, instances, onRemove, onOpenAdvanced }: Rec
                     </td>
                     <td>
                       <div className="sdr-card-actions">
+                        <Can permission="pipelines.control">
                         <Button
                           disabled={summary === undefined || active || busy === row.name}
                           aria-label={t('configuration.simple.startNamed', { name: row.name })}
@@ -825,6 +829,8 @@ function Receptions({ api, pipelines, instances, onRemove, onOpenAdvanced }: Rec
                         >
                           {t('configuration.simple.stop')}
                         </Button>
+                        </Can>
+                        <Can permission="config.change">
                         <Button
                           variant="danger"
                           aria-label={t('configuration.simple.removeNamed', { name: row.name })}
@@ -834,6 +840,7 @@ function Receptions({ api, pipelines, instances, onRemove, onOpenAdvanced }: Rec
                         >
                           {t('sdr.configured.remove')}
                         </Button>
+                        </Can>
                       </div>
                     </td>
                   </tr>

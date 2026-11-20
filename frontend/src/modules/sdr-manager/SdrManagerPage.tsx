@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import { api, socket } from '../../api';
+import { useCan } from '../../app/permissions';
 import { presentApiError } from '../../api/present';
 import type { SdrDevice } from '../../api/types';
 import { Alert } from '../../components/Alert';
@@ -37,6 +38,7 @@ function DeviceActions({ services, device, selected, onSelect, onChanged }: Devi
   const open = isOpen(device);
   const owner = device.availability.owner;
   const busy = connect.pending || disconnect.pending;
+  const canControl = useCan('sdr.control');
   const failure = connect.error ?? disconnect.error;
   const name = device.model ?? device.driver;
   return (
@@ -49,7 +51,7 @@ function DeviceActions({ services, device, selected, onSelect, onChanged }: Devi
       >
         {t('sdrManager.actions.details')}
       </Button>
-      {device.detected && !open && (
+      {canControl && device.detected && !open && (
         <Button
           disabled={busy || owner !== null}
           aria-label={t('sdrManager.actions.connectOf', { name })}
@@ -62,7 +64,7 @@ function DeviceActions({ services, device, selected, onSelect, onChanged }: Devi
           {connect.pending ? t('sdrManager.actions.connecting') : t('sdrManager.actions.connect')}
         </Button>
       )}
-      {open && (
+      {canControl && open && (
         <Button
           disabled={busy || owner !== null}
           aria-label={t('sdrManager.actions.disconnectOf', { name })}

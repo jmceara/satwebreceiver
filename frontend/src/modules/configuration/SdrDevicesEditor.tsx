@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { SdrCapabilitiesAnswer, SdrDevice } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
+import { useCan } from '../../app/permissions';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -119,7 +120,8 @@ function DeviceEditor({
   readonly onClose: () => void;
 }) {
   const { t } = useI18n();
-  const canProbe = device !== null && device.detected && device.availability.state === 'free';
+  const mayControl = useCan('sdr.control');
+  const canProbe = mayControl && device !== null && device.detected && device.availability.state === 'free';
   const capabilities = useCapabilities(services.api, id, canProbe);
   const title = device === null ? id : deviceTitle(device, t('sdr.card.unknownModel'));
   return (

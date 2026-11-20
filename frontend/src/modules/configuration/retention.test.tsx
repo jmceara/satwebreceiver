@@ -17,6 +17,7 @@ import {
   type RetentionStatus,
 } from '../../api/retention';
 import { accessibilityViolations } from '../../test/axe';
+import { PermissionsProvider } from '../../app/permissions';
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { editorOf, fromDraft, toDraft } from './fieldModel';
@@ -540,5 +541,36 @@ describe('RetentionPanel', () => {
     fireEvent.click(enable);
     const dialog = await screen.findByRole('dialog', { name: 'Enable Old images' });
     expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+});
+
+describe('retention permissions', () => {
+  it('shows the policies without the operate buttons to a user without storage.manage and retention.run', async () => {
+    const api = fakeApi();
+    render(
+      <TestProviders>
+        <PermissionsProvider granted={new Set(['config.view'])}>
+          <RetentionPanel api={api} />
+        </PermissionsProvider>
+      </TestProviders>,
+    );
+    await screen.findByRole('table', { name: 'Retention policies' });
+    expect(screen.queryByRole('button', { name: 'Add policy' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Run / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Delete / })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+  });
+
+  it('shows them to a user who holds the permissions', async () => {
+    const api = fakeApi();
+    render(
+      <TestProviders>
+        <PermissionsProvider granted={new Set(['config.view', 'storage.manage', 'retention.run'])}>
+          <RetentionPanel api={api} />
+        </PermissionsProvider>
+      </TestProviders>,
+    );
+    await screen.findByRole('table', { name: 'Retention policies' });
+    expect(screen.getByRole('button', { name: 'Add policy' })).toBeInTheDocument();
   });
 });

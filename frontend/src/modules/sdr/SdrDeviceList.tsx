@@ -4,6 +4,7 @@ import { RefreshCw, Usb } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { SdrDevice } from '../../api/types';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -92,6 +93,7 @@ export function SdrDeviceList({ devices, refreshing, outcome, onRefresh, lastSca
         <h3 id="sdr-detected-title" className="sdr-heading">
           {t('sdr.detected.title')}
         </h3>
+        <Can permission="sdr.control">
         <Button
           variant="secondary"
           onClick={onRefresh}
@@ -103,6 +105,7 @@ export function SdrDeviceList({ devices, refreshing, outcome, onRefresh, lastSca
           </span>
           {refreshing ? t('sdr.detected.refreshing') : t('sdr.detected.refresh')}
         </Button>
+        </Can>
       </div>
       <p className="sdr-last-scan">
         {lastScan === null ? t('sdr.detected.neverScanned') : t('sdr.detected.lastScan', { time: lastScan })}

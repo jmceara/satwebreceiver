@@ -15,6 +15,7 @@ import type {
   OrbitalRefreshReport,
   OrbitalUploadResult,
 } from '../../api/types';
+import { PermissionsProvider } from '../../app/permissions';
 import { CATALOGS } from '../../i18n/catalog';
 import { accessibilityViolations } from '../../test/axe';
 import { TestProviders } from '../../test/providers';
@@ -670,5 +671,32 @@ describe('languages and accessibility', () => {
       expect(await accessibilityViolations(document.body), theme).toEqual([]);
     }
     delete document.documentElement.dataset.theme;
+  });
+});
+
+describe('the orbit screen permissions', () => {
+  function openWith(h: ReturnType<typeof harness>, granted: readonly string[]) {
+    render(
+      <TestProviders>
+        <PermissionsProvider granted={new Set(granted)}>
+          <AntennaAlignmentPage services={h.api} satelliteServices={{ ...h.api, getSatellites: vi.fn() }} orbitServices={h.api} location={null} />
+        </PermissionsProvider>
+      </TestProviders>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: en('antennaAlignment.tabs.orbit') }));
+    return settle();
+  }
+
+  it('shows the elements without the refresh, upload and delete controls to a user without satellites.manage', async () => {
+    await openWith(harness(), ['antenna.view', 'satellites.view']);
+    expect(screen.queryByRole('button', { name: en('antennaAlignment.orbit.refresh.button') })).toBeNull();
+    expect(screen.queryByRole('button', { name: en('antennaAlignment.orbit.upload.button') })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull();
+  });
+
+  it('shows the refresh and upload controls to a user with satellites.manage', async () => {
+    await openWith(harness(), ['antenna.view', 'satellites.view', 'satellites.manage']);
+    expect(screen.getByRole('button', { name: en('antennaAlignment.orbit.refresh.button') })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: en('antennaAlignment.orbit.upload.button') })).toBeInTheDocument();
   });
 });

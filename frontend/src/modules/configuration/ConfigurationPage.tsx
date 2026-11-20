@@ -30,6 +30,7 @@ import {
   useInterfaceMode,
 } from '../../shared/interfaceMode';
 import type { EnhancedProductsApi } from '../../api/enhancedProducts';
+import { useCan } from '../../app/permissions';
 import { EnhancedProductsPanel } from './EnhancedProductsPanel';
 import { ActionsHostContext } from './actionsHost';
 import { keptHidden } from './fieldModel';
@@ -87,6 +88,7 @@ export function ConfigurationPage({
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState(false);
+  const mayRestart = useCan('system.restart');
   // The Save bar at the end of the card (see `FormActions`).
   const [actionsHost, setActionsHost] = useState<HTMLElement | null>(null);
 
@@ -166,7 +168,7 @@ export function ConfigurationPage({
     }
   };
 
-  const canRestart = restart.data?.available === true;
+  const canRestart = restart.data?.available === true && mayRestart;
 
   return (
     <>

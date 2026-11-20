@@ -10,6 +10,7 @@ import type { SocketClient } from '../../api/socket';
 import { isApiClientError } from '../../api/errors';
 import type { ProductCoverage, ProductDetail, ProductStatus } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
+import { Can } from '../../app/permissions';
 import { Badge, type Tone } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -356,7 +357,9 @@ export function ImageComparisonPage({ services = APPLICATION_SERVICES }: { reado
                 </Button>
               )}
               {compareServices !== null && (
-                <CompareInAnimation services={compareServices} a={productA} b={productB} />
+                <Can permission="images.export">
+                  <CompareInAnimation services={compareServices} a={productA} b={productB} />
+                </Can>
               )}
               {mode === 'side' && (
                 <Switch

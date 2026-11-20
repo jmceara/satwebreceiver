@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '../../api/errors';
 import type { ConfigDocument, ConfigSaved } from '../../api/types';
 import { CATALOGS } from '../../i18n/catalog';
+import { PermissionsProvider } from '../../app/permissions';
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { AntennaAlignmentPage } from './AntennaAlignmentPage';
@@ -181,5 +182,20 @@ describe('the Station page', () => {
         <AntennaAlignmentPage services={h.api} location={null} />
       </TestProviders>,
     );
+  });
+});
+
+describe('the station screen permissions', () => {
+  it('shows the stored station without the save button to a user without config.change', async () => {
+    const h = harness();
+    render(
+      <TestProviders>
+        <PermissionsProvider granted={new Set(['antenna.view'])}>
+          <AntennaAlignmentPage services={h.api} />
+        </PermissionsProvider>
+      </TestProviders>,
+    );
+    await settle();
+    expect(screen.queryByRole('button', { name: en('antennaAlignment.station.save') })).toBeNull();
   });
 });

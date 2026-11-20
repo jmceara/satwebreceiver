@@ -8,6 +8,7 @@ import { WaterfallHistory } from '../../components/waterfallPlot';
 import { presentApiError } from '../../api/present';
 import type { SdrDevice, SdrDeviceStatus, SpectrumConfig, SpectrumInfo } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
+import { useCan } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -120,6 +121,8 @@ export function AnalyzerCard({ services, device, status, onStatus, profileMarker
   );
   const capabilities = useRequest(loadCapabilities).data?.capabilities ?? null;
 
+  const canTune = useCan('sdr.control');
+  const canSpectrum = useCan('spectrum.control');
   const tune = useCommand((hertz: number) => api.changeSdrSettings(device.id, { frequencyHz: hertz }));
   const reconfigure = useCommand((change: Partial<SpectrumConfig>) => api.changeSpectrum(device.id, change));
   const [frequency, setFrequency] = useState<number | null>(settings?.frequencyHz ?? null);
@@ -292,13 +295,15 @@ export function AnalyzerCard({ services, device, status, onStatus, profileMarker
         centerHz={readout.centerHz ?? settings?.frequencyHz ?? null}
       />
 
-      <AverageCard
-        services={services}
-        deviceId={device.id}
-        spectrum={spectrum}
-        onChanged={setChanged}
-        noiseFloorDb={readout.noiseFloorDb}
-      />
+      {canSpectrum && (
+        <AverageCard
+          services={services}
+          deviceId={device.id}
+          spectrum={spectrum}
+          onChanged={setChanged}
+          noiseFloorDb={readout.noiseFloorDb}
+        />
+      )}
 
       <QualityCard
         services={services}
@@ -318,19 +323,22 @@ export function AnalyzerCard({ services, device, status, onStatus, profileMarker
         }}
       />
 
-      <GainCard
-        services={services}
-        device={device}
-        status={status}
-        onStatus={onStatus}
-        capabilities={capabilities}
-        nearFullScale={nearFullScale}
-      />
+      {canTune && (
+        <GainCard
+          services={services}
+          device={device}
+          status={status}
+          onStatus={onStatus}
+          capabilities={capabilities}
+          nearFullScale={nearFullScale}
+        />
+      )}
 
       <Card>
         <CardHeader title={t('spectrum.controls.title')} />
         <CardBody>
           <div className="spectrum-controls">
+            {canTune && (
             <form
               onSubmit={(event) => {
                 event.preventDefault();
@@ -366,13 +374,14 @@ export function AnalyzerCard({ services, device, status, onStatus, profileMarker
                 </Button>
               </div>
             </form>
+            )}
             {tune.error !== null && (
               <Alert tone="error" title={t('spectrum.controls.tuneRefused')}>
                 {presentApiError(tune.error, i18n).message}
               </Alert>
             )}
 
-            {spectrum !== null && (
+            {canSpectrum && spectrum !== null && (
               <div className="form-grid">
                 <Field label={t('spectrum.controls.fftSize')} help={t('spectrum.controls.fftHelp')}>
                   {(control) => (

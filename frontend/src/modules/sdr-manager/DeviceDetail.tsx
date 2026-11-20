@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react';
 
+import { useCan } from '../../app/permissions';
 import { presentApiError } from '../../api/present';
 import type { SdrCapabilities, SdrCapabilitiesSource, SdrDevice, SdrDeviceStatus, SdrSampleLoss } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
@@ -47,6 +48,7 @@ export function DeviceDetail({ services, device }: DeviceDetailProps) {
     [api, device.id, lifecycle],
   );
   const capabilities = useRequest(load);
+  const canControl = useCan('sdr.control');
   const probe = useCommand(() => api.probeSdrDevice(device.id));
   const [shown, known] = [capabilities.data, capabilities.data?.capabilities ?? null];
 
@@ -67,7 +69,7 @@ export function DeviceDetail({ services, device }: DeviceDetailProps) {
             <Alert tone="attention" title={t('sdrManager.capabilities.unknownTitle')}>
               {t('sdrManager.capabilities.unknown')}
             </Alert>
-            {device.detected && device.availability.owner === null && !isOpen(device) && (
+            {canControl && device.detected && device.availability.owner === null && !isOpen(device) && (
               <div className="sdrm-actions">
                 <Button
                   disabled={probe.pending}
@@ -88,7 +90,7 @@ export function DeviceDetail({ services, device }: DeviceDetailProps) {
       {capabilities.status === 'loading' && shown === null && <LoadingIndicator />}
       {known !== null && <CapabilitiesCard capabilities={known} source={shown?.source ?? 'unknown'} />}
 
-      {known !== null && status.status === 'ready' && isOpen(device) && (
+      {canControl && known !== null && status.status === 'ready' && isOpen(device) && (
         <ControlsCard
           services={services}
           device={device}
@@ -97,7 +99,7 @@ export function DeviceDetail({ services, device }: DeviceDetailProps) {
           onStatus={status.accept}
         />
       )}
-      {!isOpen(device) && device.detected && (
+      {canControl && !isOpen(device) && device.detected && (
         <Alert tone="info">{t('sdrManager.controls.connectFirst')}</Alert>
       )}
     </section>

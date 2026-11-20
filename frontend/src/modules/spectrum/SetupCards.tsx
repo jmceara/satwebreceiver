@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { presentApiError } from '../../api/present';
 import type { SdrDevice, SdrDeviceStatus } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -49,6 +50,7 @@ export function ConnectCard({
             {presentApiError(connect.error, i18n).message}
           </Alert>
         )}
+        <Can permission="sdr.control">
         <div className="spectrum-actions">
           <Button
             variant="primary"
@@ -60,6 +62,7 @@ export function ConnectCard({
             {connect.pending ? t('spectrum.connect.connecting') : t('spectrum.connect.button')}
           </Button>
         </div>
+        </Can>
       </CardBody>
     </Card>
   );

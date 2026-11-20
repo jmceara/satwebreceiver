@@ -21,6 +21,7 @@ import { isApiClientError } from '../../api/errors';
 import { versionDownloadUrl } from '../../api/products';
 import type { ProductDetail } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -341,9 +342,11 @@ export function CompositePanel(props: CompositePanelProps) {
                     <Icon icon={ExternalLink} />
                     {t('imageEnhancement.versions.openViewer')}
                   </Link>
+                  <Can permission="images.export">
                   <a className="button button-secondary button-small" href={versionDownloadUrl(product.id, result.version.id)} download>
                     {t('imageEnhancement.versions.download')}
                   </a>
+                  </Can>
                 </div>
               </Alert>
             )}

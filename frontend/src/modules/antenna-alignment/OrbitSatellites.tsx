@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { ApiClient } from '../../api/client';
 import { presentApiError } from '../../api/present';
 import type { OrbitalElements, OrbitalOverview, OrbitalPosition } from '../../api/types';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -242,6 +243,7 @@ function ElementsView({ api, elements, name, at, timeValid, onChanged }: Element
             {calculate.pending ? t('antennaAlignment.orbit.position.calculating') : t('antennaAlignment.orbit.position.button')}
           </Button>
         )}
+        <Can permission="satellites.manage">
         <Button
           variant="danger"
           disabled={remove.pending}
@@ -252,6 +254,7 @@ function ElementsView({ api, elements, name, at, timeValid, onChanged }: Element
         >
           {t('antennaAlignment.orbit.delete.button')}
         </Button>
+        </Can>
       </div>
       {failure !== null && (
         <Alert tone="error" title={t('antennaAlignment.orbit.position.failedTitle')}>

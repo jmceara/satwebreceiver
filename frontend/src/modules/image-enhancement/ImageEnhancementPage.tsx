@@ -41,6 +41,7 @@ import { versionDownloadUrl } from '../../api/products';
 import type { ProductDetail } from '../../api/types';
 import { deleteDerivedVersion, getProcessingHistory, reapplyProcessing } from '../../api/processing';
 import { useRequest } from '../../api/useRequest';
+import { Can, useCan } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -179,6 +180,7 @@ type SaveState =
 /** The editor, the preview and the saved versions of one product. */
 function Workspace({ services, product, operations }: WorkspaceProps) {
   const { t, formatNumber } = useI18n();
+  const canProcess = useCan('images.process');
   const names = useNames();
   const [context] = useSearchParams();
   const viewerTo = (id: string): To => viewerLinkTo(context, id);
@@ -400,9 +402,11 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
                     <Icon icon={ExternalLink} />
                     {t('imageEnhancement.versions.openViewer')}
                   </Link>
+                  <Can permission="images.export">
                   <a className="button button-secondary button-small" href={versionDownloadUrl(product.id, save.result.version.id)} download>
                     {t('imageEnhancement.versions.download')}
                   </a>
+                  </Can>
                 </div>
               </Alert>
             )}
@@ -423,7 +427,7 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
           </Link>
         </Alert>
       )}
-      {composition === undefined && composite === undefined ? (
+      {!canProcess ? null : composition === undefined && composite === undefined ? (
         chainColumns
       ) : (
         <>

@@ -10,6 +10,7 @@ import { isEnhancedProductsState } from '../../api/enhancedProducts';
 import { ApiClientError } from '../../api/errors';
 import type { BuiltinTable } from '../../api/imageTables';
 import type { InterfaceMode } from '../../shared/interfaceMode';
+import { PermissionsProvider } from '../../app/permissions';
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { EnhancedProductsPanel, utcOf } from './EnhancedProductsPanel';
@@ -273,5 +274,38 @@ describe('the enhanced products panel', () => {
     expect(utcOf('2026-11-19')).toBeNull();
     expect(isEnhancedProductsState(stateOf())).toBe(true);
     expect(isEnhancedProductsState({ ...stateOf(), rules: [{ id: 'x' }] })).toBe(false);
+  });
+});
+
+describe('enhanced products permissions', () => {
+  it('shows the rules without the switches and editing buttons to a user without images.process', async () => {
+    render(
+      wrap(
+        <PermissionsProvider granted={new Set(['config.view'])}>
+          <EnhancedProductsPanel api={services()} tables={() => Promise.resolve(TABLES)} />
+        </PermissionsProvider>,
+        'advanced',
+      ),
+    );
+    await settle();
+    const row = screen.getByTestId('enhanced-products-rules').querySelector('tr[data-rule="ch13-enhanced"]') as HTMLElement;
+    expect(row).not.toBeNull();
+    expect(within(row).queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(within(row).queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reset to defaults' })).toBeNull();
+  });
+
+  it('shows them to a user with images.process', async () => {
+    render(
+      wrap(
+        <PermissionsProvider granted={new Set(['config.view', 'images.process'])}>
+          <EnhancedProductsPanel api={services()} tables={() => Promise.resolve(TABLES)} />
+        </PermissionsProvider>,
+        'advanced',
+      ),
+    );
+    await settle();
+    const row = screen.getByTestId('enhanced-products-rules').querySelector('tr[data-rule="ch13-enhanced"]') as HTMLElement;
+    expect(within(row).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
   });
 });

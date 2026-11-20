@@ -13,6 +13,7 @@ import {
   isSatelliteSelected,
 } from '../../api/guards';
 import type { SatelliteList, SatelliteProfileView, SatelliteSelected } from '../../api/types';
+import { PermissionsProvider } from '../../app/permissions';
 import { CATALOGS } from '../../i18n/catalog';
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
@@ -293,5 +294,34 @@ describe('the Satellite Manager screen', () => {
         <SatelliteManagerPage api={harness().api} />
       </TestProviders>,
     );
+  });
+});
+
+describe('the Satellite Manager permissions', () => {
+  it('shows the profiles without the select button to a user who cannot manage satellites', async () => {
+    const h = harness();
+    render(
+      <TestProviders>
+        <PermissionsProvider granted={new Set(['satellites.view'])}>
+          <SatelliteManagerPage api={h.api} />
+        </PermissionsProvider>
+      </TestProviders>,
+    );
+    await settle();
+    expect(screen.getAllByRole('button').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Select as active satellite' })).toBeNull();
+  });
+
+  it('shows the select button to a user who can manage satellites', async () => {
+    const h = harness();
+    render(
+      <TestProviders>
+        <PermissionsProvider granted={new Set(['satellites.view', 'satellites.manage'])}>
+          <SatelliteManagerPage api={h.api} />
+        </PermissionsProvider>
+      </TestProviders>,
+    );
+    await settle();
+    expect(screen.getByRole('button', { name: 'Select as active satellite' })).toBeInTheDocument();
   });
 });

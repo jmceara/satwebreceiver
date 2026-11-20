@@ -20,6 +20,7 @@ import type {
 } from '../../api/types';
 import { CATALOGS } from '../../i18n/catalog';
 import { accessibilityViolations } from '../../test/axe';
+import { PermissionsProvider } from '../../app/permissions';
 import { TestProviders } from '../../test/providers';
 import { encodeFrame, toneBins } from '../../test/spectrumFixtures';
 import { SpectrumPage } from './SpectrumPage';
@@ -1148,5 +1149,23 @@ describe('the gain panel', () => {
     renderPage(harness({ status: gainStatus() }), 'pt-BR');
     expect(await screen.findByText('Ganho')).toBeInTheDocument();
     expect(await screen.findByRole('slider', { name: 'Ganho geral' })).toBeInTheDocument();
+  });
+});
+
+describe('Spectrum permissions', () => {
+  it('shows a closed receiver without the Connect button to a user without sdr.control', async () => {
+    const closed = device({
+      availability: { state: 'free', lifecycle: 'detected', standardState: 'Available', reason: null, owner: null },
+    });
+    const h = harness({ list: listOf(closed) });
+    render(
+      <TestProviders>
+        <PermissionsProvider granted={new Set(['spectrum.view'])}>
+          <SpectrumPage services={h.services} />
+        </PermissionsProvider>
+      </TestProviders>,
+    );
+    expect(await screen.findByText('The receiver is not connected')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
   });
 });

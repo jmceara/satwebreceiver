@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { api, socket } from '../../api';
 import type { SdrDevice } from '../../api/types';
+import { useCan } from '../../app/permissions';
 import { Card } from '../../components/Card';
 import { CardBody } from '../../components/CardBody';
 import { EmptyState } from '../../components/EmptyState';
@@ -46,11 +47,12 @@ function DeviceSection({
   readonly profileMarkers: readonly NamedMarker[] | undefined;
 }) {
   const open = isOpen(device);
+  const canControl = useCan('sdr.control');
   const status = useDeviceStatus(services, device.id, device.availability.lifecycle);
   if (!open) return <ConnectCard services={services} device={device} />;
   if (status.status === 'loading') return <LoadingIndicator />;
   if (status.status === 'error') return <ErrorBlock error={status.error} onRetry={status.reload} />;
-  if (status.value.settings === null) {
+  if (status.value.settings === null && canControl) {
     return <FirstConfigCard services={services} device={device} onConfigured={status.accept} />;
   }
   return (

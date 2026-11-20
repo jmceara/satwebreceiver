@@ -6,6 +6,7 @@ import { presentApiError } from '../../api/present';
 import type { FrameQuality, QualityLevel } from '../../api/spectrumFrame';
 import type { SignalQualityInfo } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Badge, type Tone } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -168,6 +169,7 @@ export function QualityCard({ services, deviceId, markers, profile, quality, liv
           {source.kind === 'markers' && bandBetweenMarkers(markers) === null && (
             <p className="spectrum-note">{t('spectrum.quality.needMarkers')}</p>
           )}
+          <Can permission="spectrum.control">
           <div className="marker-actions">
             <Button variant="primary" disabled={!canApply} onClick={apply}>
               {t('spectrum.quality.apply')}
@@ -176,6 +178,7 @@ export function QualityCard({ services, deviceId, markers, profile, quality, liv
               {t('spectrum.quality.clear')}
             </Button>
           </div>
+          </Can>
           {failure !== null && (
             <Alert tone="error" title={t('spectrum.quality.refused')}>
               {presentApiError(failure, i18n).message}

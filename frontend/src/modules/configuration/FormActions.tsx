@@ -3,6 +3,7 @@
 import { useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
+import { useCan } from '../../app/permissions';
 import { ActionsHostContext } from './actionsHost';
 
 /**
@@ -12,6 +13,8 @@ import { ActionsHostContext } from './actionsHost';
  */
 export function FormActions({ children }: { readonly children: ReactNode }) {
   const host = useContext(ActionsHostContext);
+  const canChange = useCan('config.change');
+  if (!canChange) return null;
   const bar = <div className="form-actions">{children}</div>;
   return host === null ? bar : createPortal(bar, host);
 }

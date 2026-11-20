@@ -18,6 +18,7 @@ import type {
   SatelliteList,
 } from '../../api/types';
 import type { RetentionApi } from '../../api/retention';
+import { PermissionsProvider } from '../../app/permissions';
 import { TestProviders } from '../../test/providers';
 import { INTERFACE_MODE_KEY } from '../../shared/interfaceMode';
 import { expectAccessibleInBothThemes } from '../../test/themes';
@@ -559,5 +560,22 @@ describe('the Configuration page', () => {
         <ConfigurationPage api={h.api} retention={NO_RETENTION} />
       </TestProviders>,
     );
+  });
+});
+
+describe('Configuration permissions', () => {
+  it('shows the values without the Save button to a user who cannot change the configuration', async () => {
+    const h = harness();
+    render(
+      <TestProviders>
+        <PermissionsProvider granted={new Set(['config.view'])}>
+          <ConfigurationPage api={h.api} socket={NO_SOCKET} retention={NO_RETENTION} />
+        </PermissionsProvider>
+      </TestProviders>,
+    );
+    await settle();
+    await go('Storage');
+    expect(screen.getByRole('textbox', { name: /Products directory/ })).toHaveValue('products');
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
 });

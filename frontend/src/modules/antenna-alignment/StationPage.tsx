@@ -6,6 +6,7 @@ import { useCallback, useState, type SyntheticEvent } from 'react';
 import type { ApiClient } from '../../api/client';
 import { isApiClientError } from '../../api/errors';
 import { useRequest } from '../../api/useRequest';
+import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -304,6 +305,7 @@ function StationEditor({ api, location, revision: initialRevision, section: init
             </Field>
           </FormGrid>
           <p className="field-note">{t('antennaAlignment.station.locateHelp')}</p>
+          <Can permission="config.change">
           <div className="form-actions">
             <Button variant="secondary" type="button" disabled={locating} onClick={locate}>
               <Icon icon={LocateFixed} />{' '}
@@ -335,6 +337,7 @@ function StationEditor({ api, location, revision: initialRevision, section: init
               </Button>
             )}
           </div>
+          </Can>
         </form>
         <p className="field-note">{t('antennaAlignment.station.privacy')}</p>
         <ConfirmDialog

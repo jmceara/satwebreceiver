@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight, Columns2, Download, Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { useId } from 'react';
 
+import { Can } from '../../app/permissions';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { Select } from '../../components/Select';
@@ -102,6 +103,7 @@ export function PlayerControls(props: PlayerControlsProps) {
             <Icon icon={SkipForward} />
           </IconButton>
         </div>
+        <Can permission="images.export">
         <div className="animation-buttons" role="group" aria-label={t('imageAnimation.export.group')}>
           <IconButton label={t('imageAnimation.export.open')} aria-haspopup="dialog" onClick={props.onExport}>
             <Icon icon={Download} />
@@ -110,6 +112,7 @@ export function PlayerControls(props: PlayerControlsProps) {
             <Icon icon={Columns2} />
           </IconButton>
         </div>
+        </Can>
       </div>
       <div className="animation-options">
         <div className="animation-option">
