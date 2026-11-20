@@ -23,6 +23,8 @@ pub const MAX_POINTING_NOTES_CHARS: usize = 500;
 pub const MAX_DECLINATION_SOURCE_CHARS: usize = 100;
 /// Largest magnetic declination magnitude accepted, in degrees.
 pub const MAX_DECLINATION_DEG: f64 = 180.0;
+/// Largest elevation mask, degrees.
+pub const MAX_ELEVATION_MASK_DEG: f64 = 60.0;
 /// Largest NORAD catalog number (nine digits).
 pub const MAX_POINTING_NORAD_ID: u64 = 999_999_999;
 
@@ -64,6 +66,27 @@ pub struct Pointing {
     /// Where the operator took the declination from (a calculator and its date, a map).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub magnetic_declination_source: Option<String>,
+    /// Elevation under which a satellite is not counted as visible, degrees from 0 to 60 (task
+    /// 112); absent means 0, the horizon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elevation_mask_deg: Option<Real>,
+    /// Whether the atmospheric refraction is added to the elevation (default: no).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refraction: Option<bool>,
+}
+
+impl Pointing {
+    /// The elevation mask in force, degrees (0 when none is set).
+    #[must_use]
+    pub fn elevation_mask(&self) -> f64 {
+        self.elevation_mask_deg.map_or(0.0, |mask| mask.0)
+    }
+
+    /// Whether the refraction correction is on (default: off).
+    #[must_use]
+    pub fn refraction_enabled(&self) -> bool {
+        self.refraction.unwrap_or(false)
+    }
 }
 
 /// The `pointing` object of a document that passed the field rules; `None` when a value cannot be
@@ -112,11 +135,21 @@ pub(crate) fn pointing_from_value(value: &Value) -> Option<Pointing> {
         None => None,
         Some(v) => Some(v.as_str()?.to_owned()),
     };
+    let elevation_mask_deg = match object.get("elevationMaskDeg") {
+        None => None,
+        Some(v) => Some(Real(v.as_f64()?)),
+    };
+    let refraction = match object.get("refraction") {
+        None => None,
+        Some(v) => Some(v.as_bool()?),
+    };
     Some(Pointing {
         target,
         satellites,
         magnetic_declination_deg,
         magnetic_declination_source,
+        elevation_mask_deg,
+        refraction,
     })
 }
 
@@ -149,6 +182,20 @@ mod tests {
         assert_eq!(pointing.magnetic_declination_deg, Some(Real(-21.5)));
         assert_eq!(serde_json::to_value(&pointing).unwrap(), value);
         assert!(pointing_from_value(&serde_json::json!({ "magneticDeclinationDeg": "x" })).is_none());
+    }
+
+    #[test]
+    fn the_mask_and_the_refraction_are_read_written_and_default_to_off() {
+        let value = serde_json::json!({ "elevationMaskDeg": 5.0, "refraction": true });
+        let pointing = pointing_from_value(&value).unwrap();
+        assert_eq!(pointing.elevation_mask(), 5.0);
+        assert!(pointing.refraction_enabled());
+        assert_eq!(serde_json::to_value(&pointing).unwrap(), value);
+        let none = Pointing::default();
+        assert_eq!(none.elevation_mask(), 0.0);
+        assert!(!none.refraction_enabled());
+        assert!(pointing_from_value(&serde_json::json!({ "refraction": "yes" })).is_none());
+        assert!(pointing_from_value(&serde_json::json!({ "elevationMaskDeg": "5" })).is_none());
     }
 
     #[test]

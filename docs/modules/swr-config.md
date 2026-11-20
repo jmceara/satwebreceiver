@@ -553,7 +553,7 @@ page keeps it as it is. Tests: `schema/orbital.rs` and `validation/orbital.rs`.
 ## Pointing record (task 109)
 
 Since task 111 the record also holds `magneticDeclinationDeg` (a number from -180 to 180, east positive) and `magneticDeclinationSource` (up to 100 characters, the text of where the operator read it): the
-declination used for the magnetic azimuth. No model is built in; the Satellite page keeps both when it saves the target and the operator satellites.
+declination used for the magnetic azimuth, `elevationMaskDeg` (0 to 60 degrees, default 0, the horizon) and `refraction` (boolean, default false, task 112): the elevation under which a satellite is not counted as visible and whether the atmospheric refraction is added to the elevation. No declination model is built in; the Satellite page keeps both when it saves the target and the operator satellites.
 
 
 `antenna.pointing` (`Pointing`, `src/schema/pointing.rs`; rules in `src/validation/pointing.rs`; `FieldKind::Pointing`, a map kind edited as a whole by the Satellite page): an object whose keys are optional

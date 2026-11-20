@@ -12,16 +12,18 @@ use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use super::sdr::{child, object};
 use crate::descriptor::FieldDescriptor;
 use crate::schema::{
-    MAX_DECLINATION_DEG, MAX_DECLINATION_SOURCE_CHARS, MAX_POINTING_NAME_CHARS,
+    MAX_DECLINATION_DEG, MAX_DECLINATION_SOURCE_CHARS, MAX_ELEVATION_MASK_DEG, MAX_POINTING_NAME_CHARS,
     MAX_POINTING_NORAD_ID, MAX_POINTING_NOTES_CHARS, MAX_POINTING_SATELLITES, POINTING_ORBITS,
     is_identifier,
 };
 
-const KEYS: [&str; 4] = [
+const KEYS: [&str; 6] = [
     "target",
     "satellites",
     "magneticDeclinationDeg",
     "magneticDeclinationSource",
+    "elevationMaskDeg",
+    "refraction",
 ];
 const SATELLITE_KEYS: [&str; 6] = [
     "id",
@@ -56,6 +58,14 @@ pub(crate) fn check_pointing(
             true,
             report,
         );
+    }
+    if let Some(mask) = entry.get("elevationMaskDeg") {
+        check_mask(&child(path, "elevationMaskDeg"), mask, report);
+    }
+    if let Some(refraction) = entry.get("refraction")
+        && !refraction.is_boolean()
+    {
+        report.push(wrong_type(&child(path, "refraction"), "boolean", refraction));
     }
     let Some(list) = entry.get("satellites") else {
         return;
@@ -213,6 +223,20 @@ fn check_declination(path: &str, value: &Value, report: &mut ValidationReport) {
     }
 }
 
+fn check_mask(path: &str, value: &Value, report: &mut ValidationReport) {
+    let Some(number) = value.as_f64().filter(|_| value.is_number()) else {
+        report.push(wrong_type(path, "number", value));
+        return;
+    };
+    if !(0.0..=MAX_ELEVATION_MASK_DEG).contains(&number) {
+        report.push(
+            ValidationIssue::error(path, code::OUT_OF_RANGE)
+                .with("minimum", 0)
+                .with("maximum", MAX_ELEVATION_MASK_DEG),
+        );
+    }
+}
+
 fn check_norad(path: &str, value: &Value, report: &mut ValidationReport) {
     let Some(number) = value.as_u64() else {
         report.push(wrong_type(path, "integer", value));
@@ -292,6 +316,28 @@ mod tests {
                     "antenna.pointing.magneticDeclinationSource".to_owned(),
                     code::REQUIRED
                 ),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_elevation_mask_is_bounded_and_the_refraction_is_a_boolean() {
+        let none: Vec<(String, &str)> = Vec::new();
+        assert_eq!(issues(&json!({ "elevationMaskDeg": 0, "refraction": false })), none);
+        assert_eq!(issues(&json!({ "elevationMaskDeg": 60.0, "refraction": true })), none);
+        assert_eq!(
+            issues(&json!({ "elevationMaskDeg": -1 })),
+            vec![("antenna.pointing.elevationMaskDeg".to_owned(), code::OUT_OF_RANGE)]
+        );
+        assert_eq!(
+            issues(&json!({ "elevationMaskDeg": 61 })),
+            vec![("antenna.pointing.elevationMaskDeg".to_owned(), code::OUT_OF_RANGE)]
+        );
+        assert_eq!(
+            issues(&json!({ "elevationMaskDeg": "5", "refraction": 1 })),
+            vec![
+                ("antenna.pointing.elevationMaskDeg".to_owned(), code::INVALID_TYPE),
+                ("antenna.pointing.refraction".to_owned(), code::INVALID_TYPE),
             ]
         );
     }

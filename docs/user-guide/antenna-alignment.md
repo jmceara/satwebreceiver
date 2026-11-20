@@ -77,6 +77,19 @@ replaces the stored one, the same one only refreshes when it was fetched, and an
 with the epoch, the offset from it and the age flag. It is an **approximation**: it is as good as the elements are recent. Dating it more than
 400 days from the epoch is refused.
 
+## Pointing angles (values only, for now)
+
+The station can already calculate the angles to a satellite: `GET /api/v1/antenna/pointing` (the *Pointing* tab that shows them comes with a later task).
+For the registered station and a satellite it gives the **true azimuth** (from true north, clockwise), the **magnetic azimuth** (what a compass reads, when you
+entered the declination), the **elevation**, the **distance**, whether the satellite is **visible** (above the horizon and above your elevation mask, with a warning below
+10 degrees) and, for a geostationary satellite with a linear polarization, the **skew** of the feed. Every value says where the position comes from: the nominal longitude of a geostationary
+satellite, or the orbital elements stored on the *Orbit* page, with their age.
+
+Three options of `antenna.pointing` in the configuration file tune it: `magneticDeclinationDeg` (east positive, with `magneticDeclinationSource`, the place you read it from; **the
+program has no magnetic model**: look it up for your location and date), `elevationMaskDeg` (0 to 60 degrees, default 0) and `refraction` (default `false`: when `true` the
+elevation includes the bending of the signal by the atmosphere, an approximation for standard weather). The skew is positive counter-clockwise seen from behind the dish looking at the satellite.
+No obstruction (trees, buildings) is modelled.
+
 ## Choosing the satellite
 
 Open the **Satellite** tab. It lists the built-in satellites with the data that was checked against a technical source (longitude,

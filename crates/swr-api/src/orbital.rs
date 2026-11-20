@@ -192,6 +192,10 @@ pub(crate) struct Tracked {
     /// Nominal longitude of a geostationary satellite, degrees east: the verified value of a
     /// built-in profile or the operator's.
     pub(crate) longitude_deg: Option<f64>,
+    /// The polarizations of the transmissions of a built-in profile (`horizontal`, `vertical`,
+    /// `rightHandCircular`, `leftHandCircular`); empty when the profile is the operator's, which
+    /// does not state one.
+    pub(crate) polarizations: Vec<&'static str>,
 }
 
 pub(crate) fn tracked_satellites(context: &ApiContext) -> Vec<Tracked> {
@@ -207,6 +211,16 @@ pub(crate) fn tracked_satellites(context: &ApiContext) -> Vec<Tracked> {
                     swr_satellite::Orbit::Other { .. } => "other",
                 },
                 norad_id: profile.norad_id.as_ref().map(|n| u64::from(n.value)),
+                polarizations: profile
+                    .transmissions
+                    .iter()
+                    .map(|t| match t.polarization {
+                        swr_satellite::Polarization::Horizontal => "horizontal",
+                        swr_satellite::Polarization::Vertical => "vertical",
+                        swr_satellite::Polarization::RightHandCircular => "rightHandCircular",
+                        swr_satellite::Polarization::LeftHandCircular => "leftHandCircular",
+                    })
+                    .collect(),
                 longitude_deg: match &profile.orbit {
                     swr_satellite::Orbit::Geostationary { longitude_degrees } => {
                         Some(longitude_degrees.value)
@@ -233,6 +247,7 @@ pub(crate) fn tracked_satellites(context: &ApiContext) -> Vec<Tracked> {
                 },
                 norad_id: satellite.norad_id,
                 longitude_deg: satellite.longitude_degrees.map(|longitude| longitude.0),
+                polarizations: Vec::new(),
             });
         }
     }

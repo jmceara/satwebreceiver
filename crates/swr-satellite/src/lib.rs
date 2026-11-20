@@ -33,8 +33,9 @@ pub use overrides::{
     ignored_overrides,
 };
 pub use pointing::{
-    GEO_RADIUS_KM, Topocentric, WGS84_A_KM, WGS84_F, geodetic_to_ecef_km, geostationary_ecef_km,
-    magnetic_azimuth_deg, normalize_degrees, topocentric,
+    GEO_RADIUS_KM, LOW_ELEVATION_WARNING_DEG, Topocentric, Visibility, WGS84_A_KM, WGS84_F, geodetic_to_ecef_km, geostationary_ecef_km,
+    is_low, magnetic_azimuth_deg, normalize_degrees, refraction_deg, skew_deg, topocentric,
+    visibility,
 };
 pub use profile::{
     MAX_NORAD_ID, MAX_POINTING_NOTES_CHARS, MAX_PROFILE_BYTES, MAX_TEXT_CHARS, MAX_TRANSMISSIONS,

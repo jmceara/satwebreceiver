@@ -64,7 +64,12 @@ fn tle(norad: u64, age_days: f64) -> String {
         fraction as u64
     );
     let id = format!("{norad:05}");
-    let line1 = format!("{}{id}{}{epoch}{}", &GEO_1[..2], &GEO_1[7..18], &GEO_1[32..68]);
+    let line1 = format!(
+        "{}{id}{}{epoch}{}",
+        &GEO_1[..2],
+        &GEO_1[7..18],
+        &GEO_1[32..68]
+    );
     let line2 = format!("{}{id}{}", &GEO_2[..2], &GEO_2[7..68]);
     format!(
         "SAT {norad}\n{line1}{}\n{line2}{}\n",
@@ -96,7 +101,12 @@ fn station(latitude: f64, longitude: f64) -> Station {
     }
 }
 
-fn operator(id: &str, orbit: &str, longitude: Option<f64>, norad: Option<u64>) -> PointingSatellite {
+fn operator(
+    id: &str,
+    orbit: &str,
+    longitude: Option<f64>,
+    norad: Option<u64>,
+) -> PointingSatellite {
     PointingSatellite {
         id: id.to_owned(),
         name: id.to_owned(),
@@ -139,7 +149,12 @@ fn fixture(settings: impl FnOnce(&mut Settings)) -> Fixture {
     }
 }
 
-async fn send(app: &Router, method: Method, path: &str, body: Option<Value>) -> (StatusCode, Value) {
+async fn send(
+    app: &Router,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
     let mut request = Request::builder()
         .method(method)
         .uri(path)
@@ -152,10 +167,19 @@ async fn send(app: &Router, method: Method, path: &str, body: Option<Value>) -> 
         }
         None => Body::empty(),
     };
-    let response = app.clone().oneshot(request.body(body).unwrap()).await.unwrap();
+    let response = app
+        .clone()
+        .oneshot(request.body(body).unwrap())
+        .await
+        .unwrap();
     let status = response.status();
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 22).await.unwrap();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 22)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 fn circular_difference(a: f64, b: f64) -> f64 {
@@ -166,7 +190,13 @@ fn circular_difference(a: f64, b: f64) -> f64 {
 #[tokio::test]
 async fn the_station_must_be_registered_the_satellite_named_and_known() {
     let f = fixture(|_| {});
-    let (status, body) = send(&f.app, Method::GET, &format!("{POINTING_PATH}?satellite=goes-16"), None).await;
+    let (status, body) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=goes-16"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"]["code"], "pointing.station_not_registered");
 
@@ -174,11 +204,30 @@ async fn the_station_must_be_registered_the_satellite_named_and_known() {
     let (status, body) = send(&f.app, Method::GET, POINTING_PATH, None).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"]["code"], "pointing.no_target");
-    let (status, body) = send(&f.app, Method::GET, &format!("{POINTING_PATH}?satellite=nope"), None).await;
+    let (status, body) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=nope"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert_eq!(body["error"]["code"], "pointing.unknown_satellite");
-    for query in ["?satellite=", "?source=sky", "?at=tomorrow", "?foo=1", "?satellite=a&satellite=b", "?at=2026-11-19T12%3A0"] {
-        let (status, body) = send(&f.app, Method::GET, &format!("{POINTING_PATH}{query}"), None).await;
+    for query in [
+        "?satellite=",
+        "?source=sky",
+        "?at=tomorrow",
+        "?foo=1",
+        "?satellite=a&satellite=b",
+        "?at=2026-11-19T12%3A0",
+    ] {
+        let (status, body) = send(
+            &f.app,
+            Method::GET,
+            &format!("{POINTING_PATH}{query}"),
+            None,
+        )
+        .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{query}: {body}");
         assert_eq!(body["error"]["code"], "pointing.invalid_query", "{query}");
     }
@@ -221,17 +270,35 @@ async fn the_magnetic_azimuth_applies_the_operators_declination_and_names_its_so
             ..Pointing::default()
         };
     });
-    let (_, body) = send(&f.app, Method::GET, &format!("{POINTING_PATH}?satellite=goes-19"), None).await;
+    let (_, body) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=goes-19"),
+        None,
+    )
+    .await;
     // True 270, declination -21.5 (magnetic north west of true north): the compass reads 291.5.
-    assert!((body["azimuth"]["magneticDeg"].as_f64().unwrap() - 291.5).abs() < 1e-6, "{body}");
+    assert!(
+        (body["azimuth"]["magneticDeg"].as_f64().unwrap() - 291.5).abs() < 1e-6,
+        "{body}"
+    );
     assert_eq!(body["magneticDeclination"]["deg"], -21.5);
-    assert_eq!(body["magneticDeclination"]["source"], "NOAA calculator, 2026-11-19");
+    assert_eq!(
+        body["magneticDeclination"]["source"],
+        "NOAA calculator, 2026-11-19"
+    );
 
     let f = fixture(|s| {
         s.antenna.station = station(0.0, -60.0);
         s.antenna.pointing.magnetic_declination_deg = Some(Real(12.0));
     });
-    let (_, body) = send(&f.app, Method::GET, &format!("{POINTING_PATH}?satellite=goes-19"), None).await;
+    let (_, body) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=goes-19"),
+        None,
+    )
+    .await;
     assert!((body["azimuth"]["magneticDeg"].as_f64().unwrap() - 258.0).abs() < 1e-6);
     assert_eq!(body["magneticDeclination"]["source"], "operator input");
 }
@@ -241,14 +308,27 @@ async fn the_azimuth_in_the_southern_hemisphere_agrees_with_the_closed_form() {
     // Sao Paulo area to an operator satellite at -75 degrees: north of west.
     let f = fixture(|s| {
         s.antenna.station = station(-23.5, -46.6);
-        s.antenna.pointing.satellites = vec![operator("geo-75w", "geostationary", Some(-75.0), None)];
+        s.antenna.pointing.satellites =
+            vec![operator("geo-75w", "geostationary", Some(-75.0), None)];
     });
-    let (status, body) = send(&f.app, Method::GET, &format!("{POINTING_PATH}?satellite=geo-75w"), None).await;
+    let (status, body) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=geo-75w"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let delta = -75.0_f64 - -46.6;
-    let spherical = 360.0 - (delta.abs().to_radians().tan() / 23.5_f64.to_radians().sin()).atan().to_degrees();
+    let spherical = 360.0
+        - (delta.abs().to_radians().tan() / 23.5_f64.to_radians().sin())
+            .atan()
+            .to_degrees();
     let azimuth = body["azimuth"]["trueDeg"].as_f64().unwrap();
-    assert!(circular_difference(azimuth, spherical) < 0.25, "{azimuth} vs {spherical}");
+    assert!(
+        circular_difference(azimuth, spherical) < 0.25,
+        "{azimuth} vs {spherical}"
+    );
     assert_eq!(body["satellite"]["kind"], "operator");
 }
 
@@ -259,7 +339,13 @@ async fn the_azimuth_is_absent_under_the_satellite() {
         s.antenna.pointing.satellites = vec![operator("above", "geostationary", Some(-75.0), None)];
         s.antenna.pointing.magnetic_declination_deg = Some(Real(5.0));
     });
-    let (status, body) = send(&f.app, Method::GET, &format!("{POINTING_PATH}?satellite=above"), None).await;
+    let (status, body) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=above"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["azimuth"]["defined"], false);
     assert!(body["azimuth"]["trueDeg"].is_null());
@@ -273,12 +359,30 @@ async fn another_orbit_needs_stored_elements_and_the_position_is_labelled_orbita
         s.antenna.station = station(45.0, -75.0);
         s.antenna.pointing.satellites = vec![operator("leo-1", "other", None, Some(25544))];
     });
-    let (status, body) = send(&f.app, Method::GET, &format!("{POINTING_PATH}?satellite=leo-1"), None).await;
+    let (status, body) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=leo-1"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"]["code"], "pointing.no_position");
-    let (_, body) = send(&f.app, Method::GET, &format!("{POINTING_PATH}?satellite=leo-1&source=orbital"), None).await;
+    let (_, body) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=leo-1&source=orbital"),
+        None,
+    )
+    .await;
     assert_eq!(body["error"]["code"], "pointing.no_orbital_elements");
-    let (_, body) = send(&f.app, Method::GET, &format!("{POINTING_PATH}?satellite=leo-1&source=nominal"), None).await;
+    let (_, body) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=leo-1&source=nominal"),
+        None,
+    )
+    .await;
     assert_eq!(body["error"]["code"], "pointing.no_position");
 
     let (status, _) = send(
@@ -289,7 +393,13 @@ async fn another_orbit_needs_stored_elements_and_the_position_is_labelled_orbita
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let (status, body) = send(&f.app, Method::GET, &format!("{POINTING_PATH}?satellite=leo-1"), None).await;
+    let (status, body) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=leo-1"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["position"]["source"], "orbital");
     assert!(body["position"]["nominalLongitudeDeg"].is_null());
@@ -312,13 +422,25 @@ async fn old_elements_are_flagged_and_a_built_in_geostationary_satellite_prefers
         Some(json!({ "format": "tle", "text": tle(60133, 10.0) })),
     )
     .await;
-    let (status, body) = send(&f.app, Method::GET, &format!("{POINTING_PATH}?satellite=goes-19"), None).await;
+    let (status, body) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=goes-19"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["position"]["source"], "orbital");
     assert_eq!(body["position"]["elements"]["ageState"], "warning");
     assert_eq!(body["warnings"], json!(["pointing.elements_old"]));
     // Nominal can still be asked for.
-    let (_, nominal) = send(&f.app, Method::GET, &format!("{POINTING_PATH}?satellite=goes-19&source=nominal"), None).await;
+    let (_, nominal) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=goes-19&source=nominal"),
+        None,
+    )
+    .await;
     assert_eq!(nominal["position"]["source"], "nominal");
     assert!(nominal["warnings"].as_array().unwrap().is_empty());
 }
@@ -367,4 +489,210 @@ async fn the_resource_needs_the_configuration() {
     );
     let (status, body) = send(&router(context), Method::GET, POINTING_PATH, None).await;
     assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{body}");
+}
+
+// ---- task 112: elevation, refraction, visibility and skew ---------------------------------------
+
+#[tokio::test]
+async fn the_elevation_of_a_satellite_on_the_equator_is_exact_and_geometric_by_default() {
+    let f = fixture(|s| {
+        s.antenna.station = station(0.0, -60.0);
+        s.antenna.pointing.satellites =
+            vec![operator("geo-90w", "geostationary", Some(-90.0), None)];
+    });
+    let (status, body) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=geo-90w"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // 30 degrees of arc on the equator: tan(el) = (cos 30 - a / R) / sin 30.
+    let expected = ((30.0_f64.to_radians().cos() - 6_378.137 / 42_164.17)
+        / 30.0_f64.to_radians().sin())
+    .atan()
+    .to_degrees();
+    let elevation = &body["elevation"];
+    assert!(
+        (elevation["geometricDeg"].as_f64().unwrap() - expected).abs() < 1e-6,
+        "{body}"
+    );
+    assert!(elevation["apparentDeg"].is_null());
+    assert_eq!(elevation["usedDeg"], elevation["geometricDeg"]);
+    assert_eq!(elevation["refraction"]["enabled"], false);
+    assert!(
+        elevation["refraction"]["model"]
+            .as_str()
+            .unwrap()
+            .contains("Saemundsson")
+    );
+    assert!(elevation["refraction"]["deg"].as_f64().unwrap() > 0.0);
+    assert_eq!(body["visibility"]["state"], "visible");
+    assert_eq!(body["visibility"]["maskDeg"], 0.0);
+    assert_eq!(body["visibility"]["lowElevationWarning"], false);
+    assert_eq!(body["visibility"]["lowElevationThresholdDeg"], 10.0);
+}
+
+#[tokio::test]
+async fn the_refraction_correction_is_applied_only_when_the_operator_turns_it_on() {
+    // A satellite 80 degrees of arc away is about 1.2 degrees above the horizon on the equator.
+    let off = fixture(|s| {
+        s.antenna.station = station(0.0, 0.0);
+        s.antenna.pointing.satellites = vec![operator("far", "geostationary", Some(80.0), None)];
+    });
+    let on = fixture(|s| {
+        s.antenna.station = station(0.0, 0.0);
+        s.antenna.pointing.satellites = vec![operator("far", "geostationary", Some(80.0), None)];
+        s.antenna.pointing.refraction = Some(true);
+    });
+    let (_, a) = send(
+        &off.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=far"),
+        None,
+    )
+    .await;
+    let (_, b) = send(
+        &on.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=far"),
+        None,
+    )
+    .await;
+    let geometric = a["elevation"]["geometricDeg"].as_f64().unwrap();
+    assert!((0.5..3.0).contains(&geometric), "{geometric}");
+    assert_eq!(
+        b["elevation"]["geometricDeg"],
+        a["elevation"]["geometricDeg"]
+    );
+    let correction = b["elevation"]["refraction"]["deg"].as_f64().unwrap();
+    assert!((0.2..0.5).contains(&correction), "{correction}");
+    assert_eq!(b["elevation"]["refraction"]["enabled"], true);
+    let apparent = b["elevation"]["apparentDeg"].as_f64().unwrap();
+    assert!((apparent - (geometric + correction)).abs() < 1e-9);
+    assert_eq!(b["elevation"]["usedDeg"].as_f64().unwrap(), apparent);
+    // Low: visible but under 10 degrees.
+    assert_eq!(b["visibility"]["lowElevationWarning"], true);
+}
+
+#[tokio::test]
+async fn the_visibility_has_three_states_and_follows_the_mask() {
+    let satellites = vec![
+        operator("near", "geostationary", Some(40.0), None),
+        operator("edge", "geostationary", Some(79.0), None),
+        operator("behind", "geostationary", Some(-170.0), None),
+    ];
+    let with_mask = |mask: Option<f64>| {
+        let satellites = satellites.clone();
+        fixture(move |s| {
+            s.antenna.station = station(0.0, 0.0);
+            s.antenna.pointing.satellites = satellites;
+            s.antenna.pointing.elevation_mask_deg = mask.map(Real);
+        })
+    };
+    let none = with_mask(None);
+    let masked = with_mask(Some(20.0));
+    let get = |f: &Fixture, id: &str| {
+        let path = format!("{POINTING_PATH}?satellite={id}");
+        let app = f.app.clone();
+        async move { send(&app, Method::GET, &path, None).await.1 }
+    };
+    assert_eq!(get(&none, "near").await["visibility"]["state"], "visible");
+    assert_eq!(get(&none, "edge").await["visibility"]["state"], "visible");
+    assert_eq!(
+        get(&none, "edge").await["visibility"]["lowElevationWarning"],
+        true
+    );
+    let behind = get(&none, "behind").await;
+    assert_eq!(behind["visibility"]["state"], "belowHorizon");
+    assert_eq!(behind["visibility"]["lowElevationWarning"], false);
+    assert!(behind["elevation"]["geometricDeg"].as_f64().unwrap() < 0.0);
+    // With a 20 degree mask the nearer one stays visible and the low one is under the mask.
+    assert_eq!(get(&masked, "near").await["visibility"]["state"], "visible");
+    let edge = get(&masked, "edge").await;
+    assert_eq!(edge["visibility"]["state"], "belowMask");
+    assert_eq!(edge["visibility"]["maskDeg"], 20.0);
+    assert_eq!(edge["visibility"]["lowElevationWarning"], false);
+    assert_eq!(
+        get(&masked, "behind").await["visibility"]["state"],
+        "belowHorizon"
+    );
+}
+
+#[tokio::test]
+async fn the_skew_is_given_for_a_geostationary_satellite_with_its_sign() {
+    let f = fixture(|s| s.antenna.station = station(45.0, 0.0));
+    // GOES-19 is far west of this station: a negative skew in the northern hemisphere, and the
+    // profile says the polarization is linear.
+    let (status, body) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=goes-19"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["skew"]["state"], "available");
+    assert!(body["skew"]["reason"].is_null());
+    assert!(body["skew"]["polarization"].is_string());
+    assert!(body["skew"]["deg"].as_f64().unwrap() < -20.0, "{body}");
+
+    // The closed form for an operator satellite east of the station: atan(sin d / tan phi).
+    let east = fixture(|s| {
+        s.antenna.station = station(45.0, 0.0);
+        s.antenna.pointing.satellites = vec![operator("e", "geostationary", Some(30.0), None)];
+    });
+    let (_, body) = send(
+        &east.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=e"),
+        None,
+    )
+    .await;
+    let closed = (30.0_f64.to_radians().sin() / 45.0_f64.to_radians().tan())
+        .atan()
+        .to_degrees();
+    let skew = body["skew"]["deg"].as_f64().unwrap();
+    assert!((skew - closed).abs() < 0.5, "{skew} vs {closed}");
+    assert!(body["skew"]["polarization"].is_null());
+}
+
+#[tokio::test]
+async fn the_skew_is_not_applicable_to_another_orbit_and_unavailable_at_the_zenith() {
+    let f = fixture(|s| {
+        s.antenna.station = station(0.0, -75.0);
+        s.antenna.pointing.satellites = vec![
+            operator("above", "geostationary", Some(-75.0), None),
+            operator("leo-1", "other", None, Some(25544)),
+        ];
+    });
+    let (_, above) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=above"),
+        None,
+    )
+    .await;
+    assert_eq!(above["skew"]["state"], "unavailable");
+    assert_eq!(above["skew"]["reason"], "atZenith");
+    assert!(above["skew"]["deg"].is_null());
+    assert!((above["elevation"]["geometricDeg"].as_f64().unwrap() - 90.0).abs() < 1e-6);
+    send(
+        &f.app,
+        Method::POST,
+        ORBITAL_UPLOAD_PATH,
+        Some(json!({ "format": "tle", "text": tle(25544, 0.5) })),
+    )
+    .await;
+    let (status, leo) = send(
+        &f.app,
+        Method::GET,
+        &format!("{POINTING_PATH}?satellite=leo-1"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{leo}");
+    assert_eq!(leo["skew"]["state"], "notApplicable");
+    assert_eq!(leo["skew"]["reason"], "notGeostationary");
 }

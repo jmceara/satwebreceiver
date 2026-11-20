@@ -15,7 +15,11 @@
 //!
 //! **What is returned.** The true azimuth (`null` and `defined: false` when the satellite is at the
 //! zenith), the magnetic azimuth when the operator entered a declination (with its value and
-//! source), and the slant range. The station location itself is never part of the answer.
+//! source), the slant range, the elevation (geometric, and apparent when the operator turned the
+//! refraction correction on: it is off by default and labelled with its model), the visibility
+//! against the elevation mask of `antenna.pointing.elevationMaskDeg` (default 0, the horizon) with
+//! a low-elevation warning under 10 degrees, and for a geostationary satellite the polarization
+//! skew of a linear feed. The station location itself is never part of the answer.
 
 use std::time::SystemTime;
 
@@ -24,7 +28,10 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use serde::Serialize;
 use swr_core::ErrorClass;
-use swr_satellite::{age_state, geostationary_ecef_km, magnetic_azimuth_deg, topocentric};
+use swr_satellite::{
+    LOW_ELEVATION_WARNING_DEG, age_state, geostationary_ecef_km, is_low, magnetic_azimuth_deg,
+    refraction_deg, skew_deg, topocentric, visibility,
+};
 use swr_storage::layout::parse_utc_timestamp;
 use swr_storage::orbital;
 
@@ -148,6 +155,54 @@ struct DeclinationBody {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct RefractionBody {
+    /// Whether the correction is added (`antenna.pointing.refraction`, default off).
+    enabled: bool,
+    /// The model, named: the correction is an approximation for standard weather.
+    model: &'static str,
+    /// The correction the model gives for this elevation, degrees, whether or not it is applied.
+    deg: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ElevationBody {
+    /// Above the local horizontal plane, no atmosphere; negative below the horizon.
+    geometric_deg: f64,
+    /// Geometric plus the refraction; `null` while the correction is off.
+    apparent_deg: Option<f64>,
+    /// The elevation the visibility is judged on: the apparent one with the refraction on.
+    used_deg: f64,
+    refraction: RefractionBody,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct VisibilityBody {
+    /// `visible`, `belowMask` or `belowHorizon`.
+    state: &'static str,
+    mask_deg: f64,
+    /// A visible satellite under `lowElevationThresholdDeg`.
+    low_elevation_warning: bool,
+    low_elevation_threshold_deg: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SkewBody {
+    /// `available`, `notApplicable` (`reason`: `notGeostationary` or `circularPolarization`) or
+    /// `unavailable` (`reason`: `atZenith`).
+    state: &'static str,
+    reason: Option<&'static str>,
+    /// Degrees in (-90, 90]; positive is counter-clockwise seen from behind the dish looking at the
+    /// satellite. The same rotation serves vertical and horizontal polarization.
+    deg: Option<f64>,
+    /// The linear polarization of the profile; `null` when it is not stated (an operator satellite).
+    polarization: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct PointingBody {
     satellite: SatelliteBody,
     time: String,
@@ -156,6 +211,9 @@ struct PointingBody {
     magnetic_declination: Option<DeclinationBody>,
     /// Straight-line distance from the station to the satellite, kilometers.
     range_km: f64,
+    elevation: ElevationBody,
+    visibility: VisibilityBody,
+    skew: SkewBody,
     /// Codes of what the reader should know: `pointing.elements_old`.
     warnings: Vec<&'static str>,
 }
@@ -259,6 +317,14 @@ pub(crate) async fn current(
     };
 
     let look = topocentric(&station, ecef);
+    let geometric = look.elevation_deg();
+    let refraction_on = antenna.pointing.refraction_enabled();
+    let correction = refraction_deg(geometric);
+    let apparent = refraction_on.then_some(geometric + correction);
+    let used = apparent.unwrap_or(geometric);
+    let mask = antenna.pointing.elevation_mask();
+    let visible = visibility(used, mask);
+    let skew = skew_of(satellite, &station, ecef);
     let declination = antenna
         .pointing
         .magnetic_declination_deg
@@ -290,7 +356,55 @@ pub(crate) async fn current(
                 .unwrap_or_else(|| "operator input".to_owned()),
         }),
         range_km: look.range_km(),
+        elevation: ElevationBody {
+            geometric_deg: geometric,
+            apparent_deg: apparent,
+            used_deg: used,
+            refraction: RefractionBody {
+                enabled: refraction_on,
+                model: "Saemundsson 1986, 1010 hPa, 10 C",
+                deg: correction,
+            },
+        },
+        visibility: VisibilityBody {
+            state: visible.name(),
+            mask_deg: mask,
+            low_elevation_warning: is_low(used, visible),
+            low_elevation_threshold_deg: LOW_ELEVATION_WARNING_DEG,
+        },
+        skew,
         warnings,
     };
     Ok(json_response(StatusCode::OK, &body))
+}
+
+/// The skew of a linear feed: only for a geostationary satellite (its polarization is referred to
+/// the equatorial plane) and not when every transmission of its profile is circular.
+fn skew_of(satellite: &Tracked, station: &swr_config::StationLocation, ecef: [f64; 3]) -> SkewBody {
+    let none = |state, reason| SkewBody {
+        state,
+        reason: Some(reason),
+        deg: None,
+        polarization: None,
+    };
+    if satellite.orbit != "geostationary" {
+        return none("notApplicable", "notGeostationary");
+    }
+    let linear = satellite
+        .polarizations
+        .iter()
+        .copied()
+        .find(|p| matches!(*p, "horizontal" | "vertical"));
+    if !satellite.polarizations.is_empty() && linear.is_none() {
+        return none("notApplicable", "circularPolarization");
+    }
+    match skew_deg(station, ecef) {
+        Some(deg) => SkewBody {
+            state: "available",
+            reason: None,
+            deg: Some(deg),
+            polarization: linear,
+        },
+        None => none("unavailable", "atZenith"),
+    }
 }

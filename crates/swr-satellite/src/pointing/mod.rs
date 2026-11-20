@@ -9,8 +9,15 @@
 //! Formulas and references are in [swr-satellite.md](../../../../docs/modules/swr-satellite.md#pointing-geometry).
 //! Every angle is in degrees, every length in kilometers, azimuth from **true north, clockwise**.
 
+mod elevation;
 mod geodesy;
+mod skew;
 mod topocentric;
 
+pub use elevation::{
+    LOW_ELEVATION_WARNING_DEG, Visibility, is_low, refraction_deg,
+    visibility,
+};
 pub use geodesy::{GEO_RADIUS_KM, WGS84_A_KM, WGS84_F, geodetic_to_ecef_km, geostationary_ecef_km};
+pub use skew::skew_deg;
 pub use topocentric::{Topocentric, magnetic_azimuth_deg, normalize_degrees, topocentric};
