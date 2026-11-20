@@ -125,7 +125,7 @@ pub(crate) fn database_failure(error: DbError) -> ApiFailure {
 
 /// The text of one percent-encoded query component, or `None` when it is not valid UTF-8 or the
 /// escapes are broken.
-fn decode(component: &str) -> Option<String> {
+pub(crate) fn decode(component: &str) -> Option<String> {
     let bytes = component.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

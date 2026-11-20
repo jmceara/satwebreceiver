@@ -52,6 +52,19 @@ pub fn level_name(level: Level) -> &'static str {
     }
 }
 
+/// Level with the given operator-facing name (the inverse of [`level_name`]).
+#[must_use]
+pub fn level_from_name(name: &str) -> Option<Level> {
+    match name {
+        "error" => Some(Level::ERROR),
+        "warning" => Some(Level::WARN),
+        "information" => Some(Level::INFO),
+        "debug" => Some(Level::DEBUG),
+        "trace" => Some(Level::TRACE),
+        _ => None,
+    }
+}
+
 pub(crate) fn truncate(text: &str, max_chars: usize) -> String {
     if text.chars().count() <= max_chars {
         return text.to_owned();

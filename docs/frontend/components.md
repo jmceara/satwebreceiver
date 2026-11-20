@@ -686,6 +686,17 @@ appended; when it is shown again the history is loaded again. A chart groups lin
 volumes) on one time axis; a gap is `null`. Tiles take their tone from the thresholds the monitor sends. Processing metrics list every `pipeline.*`
 measurement, or `Not Implemented` when there is none. Tests: `systemMonitor.test.tsx` (uPlot mocked), `e2e/system-monitor.spec.ts`.
 
+## Logs (task 156)
+
+`modules/logs/`: `LogFilters` (categories as `aria-pressed` toggle buttons, level select, search box applied 350 ms after the last keystroke, and for the history a
+range of UTC `datetime-local` values, read as UTC), `LogList` (a table of time, level badge, category and message; the message is a button that opens the fields of
+the entry), `LogsPage` (the two tabs, mounted only while selected, so the live subscription ends when the history is shown). `useLiveLogs` subscribes to `logs.entries`
+with the filter as `params` (`SocketClient.subscribe` takes optional parameters; a new filter is a new subscription and starts from an empty screen), keeps the
+latest 500 entries newest first (an entry already on screen is not added twice) and counts `skipped` entries and `dropped` messages; `useLogHistory` is a `useRequest` per
+query. Exports and the bundle are plain links with `download` to the resources (the browser sends the session cookie). `api/reportError.ts` sends the errors of the
+interface to `POST /api/v1/logs/frontend` (window `error`, `unhandledrejection` and the error boundary): five different reports per minute, the same message once, a failed
+report dropped. Tests: `logs.test.tsx`, `e2e/logs.spec.ts`.
+
 ## Reception Quality components (task 227)
 
 `modules/reception-quality`: `charts.ts` is the constant list of the eight charts, built from the coverage table of [app.md](../modules/app.md#coverage-of-the-requirement)

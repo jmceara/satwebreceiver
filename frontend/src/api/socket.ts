@@ -151,6 +151,7 @@ export interface SocketClient {
     channel: string,
     accept: (data: unknown) => data is T,
     subscriber: SocketSubscriber<T>,
+    params?: Readonly<Record<string, unknown>>,
   ) => () => void;
   /** Subscribes to `system.status`. */
   subscribeSystemStatus: (subscriber: SocketSubscriber<SystemStatusData>) => () => void;
@@ -167,6 +168,8 @@ interface Registered {
 
 interface ChannelEntry {
   registered: Set<Registered>;
+  /** Parameters of the subscription (the log filter); the first subscriber's are the ones in force. */
+  params?: Readonly<Record<string, unknown>> | undefined;
   /** Identifier of the subscribe request in flight or accepted; `null` when none was sent. */
   requestId: string | null;
   /** The last message of this connection; cleared when the connection is lost. */
@@ -239,7 +242,9 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
   /** Subscriptions are state: they are asked again on every new connection. */
   function requestSubscription(channel: string, entry: ChannelEntry): void {
     const id = nextId();
-    if (send({ type: 'subscribe', id, channel })) {
+    const message: Record<string, unknown> = { type: 'subscribe', id, channel };
+    if (entry.params !== undefined) message['params'] = entry.params;
+    if (send(message)) {
       entry.requestId = id;
     }
   }
@@ -462,6 +467,7 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
     channel: string,
     accept: (data: unknown) => data is T,
     subscriber: SocketSubscriber<T>,
+    params?: Readonly<Record<string, unknown>>,
   ): () => void {
     const registered: Registered = {
       accept,
@@ -473,7 +479,7 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
     let entry = channels.get(channel);
     const isNew = entry === undefined;
     if (entry === undefined) {
-      entry = { registered: new Set(), requestId: null, last: null };
+      entry = { registered: new Set(), params, requestId: null, last: null };
       channels.set(channel, entry);
     }
     entry.registered.add(registered);

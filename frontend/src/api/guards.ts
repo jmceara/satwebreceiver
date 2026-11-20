@@ -142,10 +142,13 @@ import type {
   ServerMessage,
   StandardStateName,
   StateInfo,
+  LogBatch,
+  LogEntry,
+  LogsPage,
   SystemInfo,
   SystemStatusData,
 } from './types';
-import { GROUP_KEYS, PROVENANCES, STANDARD_STATE_NAMES } from './types';
+import { GROUP_KEYS, LOG_CATEGORIES, LOG_LEVELS, PROVENANCES, STANDARD_STATE_NAMES } from './types';
 
 type Json = Record<string, unknown>;
 
@@ -2441,4 +2444,44 @@ export function isSessionList(value: unknown): value is SessionList {
 /** `DELETE /api/v1/sessions` and `DELETE /api/v1/users/{id}/sessions`. */
 export function isRevokedSessions(value: unknown): value is RevokedSessions {
   return isObject(value) && typeof value['revoked'] === 'number';
+}
+
+// ---- the logs (task 156) -----------------------------------------------------------------------------
+
+function isLogEntry(value: unknown): value is LogEntry {
+  return (
+    isObject(value) &&
+    isCount(value['seq']) &&
+    isText(value['time']) &&
+    LOG_LEVELS.some((level) => level === value['level']) &&
+    LOG_CATEGORIES.some((category) => category === value['category']) &&
+    isText(value['message']) &&
+    isObject(value['fields']) &&
+    Object.values(value['fields']).every(isText)
+  );
+}
+
+/** `GET /api/v1/logs`. */
+export function isLogsPage(value: unknown): value is LogsPage {
+  return (
+    isObject(value) &&
+    Array.isArray(value['entries']) &&
+    value['entries'].every(isLogEntry) &&
+    isCount(value['total']) &&
+    typeof value['complete'] === 'boolean' &&
+    typeof value['more'] === 'boolean' &&
+    isCount(value['offset']) &&
+    isCount(value['limit']) &&
+    (value['source'] === 'files' || value['source'] === 'memory')
+  );
+}
+
+/** A message of `logs.entries`. */
+export function isLogBatch(value: unknown): value is LogBatch {
+  return (
+    isObject(value) &&
+    Array.isArray(value['entries']) &&
+    value['entries'].every(isLogEntry) &&
+    isCount(value['skipped'])
+  );
 }

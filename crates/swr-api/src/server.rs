@@ -173,6 +173,12 @@ impl Service for ApiServer {
             &shutdown,
             self.context.monitor().degradation_state(),
         ));
+        // The log entries, filtered for each client, at most once per interface update interval.
+        background.extend(self.context.hub().start_logs(
+            &runtime,
+            &shutdown,
+            self.context.interface_update_interval(),
+        ));
         background.push(runtime.spawn(crate::ws::publish_system_status(
             self.context.clone(),
             shutdown.clone(),

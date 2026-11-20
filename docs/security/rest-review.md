@@ -85,6 +85,19 @@ Quality queries: every parameter typed and bounded, unknown, malformed or repeat
 `GET /storage/status` no longer carries absolute server paths: `dataRoot` is removed and `productsDirectory` is
 relative to the data directory (fixed in this review).
 
+### Logs
+
+`src/logs.rs`, `src/ws/logs.rs` (task 156). Read-only history, export and bundle from the rotated files, streamed and
+bounded (entries in memory, bytes produced, a five-second read budget). Queries typed and bounded: `from` and `to` in
+UTC with `Z`, `category` from the closed list, `level` from the closed list, `q` at most 128 plain characters,
+`limit` at most 500, `offset` at most 10 000; unknown, malformed or repeated parameters are refused
+(`400 logs.invalid_request`). The `Security` category is left out of every answer, of the bundle and of the live
+stream unless the requester holds `logs.security`. Every entry read from a file is redacted again before it leaves the
+process; the bundle also replaces the station record by whether one is registered and any configuration value under a
+sensitive name by whether it is set. The intake of the interface's errors needs a session, refuses unknown fields,
+bounds every text, removes control characters and the value after a sensitive name, cuts addresses at the query, and
+accepts at most 20 reports per minute for the whole application (`429 logs.report_rate_limited`).
+
 ### Pipelines, plugins and satellites
 
 `src/pipelines.rs`, `src/plugins.rs`, `src/satellites.rs`, `src/catalog.rs` (tasks 074, 164, 165, 218).
@@ -194,6 +207,10 @@ Every route of the registry, with its access and section. Path parameters are op
 | `GET` | `/api/v1/monitor/snapshot` | `monitor.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
 | `GET` | `/api/v1/monitor/history/{name}` | `monitor.view` | `name` | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
 | `GET` | `/api/v1/storage/status` | `monitor.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
+| `GET` | `/api/v1/logs` | `logs.view` | — | [Logs](#logs) |
+| `GET` | `/api/v1/logs/export` | `logs.view` | — | [Logs](#logs) |
+| `GET` | `/api/v1/logs/bundle` | `logs.view` | — | [Logs](#logs) |
+| `POST` | `/api/v1/logs/frontend` | `authenticated` | — | [Logs](#logs) |
 | `GET` | `/api/v1/config` | `config.view` | — | [System and configuration](#system-and-configuration) |
 | `GET` | `/api/v1/config/schema` | `config.view` | — | [System and configuration](#system-and-configuration) |
 | `POST` | `/api/v1/config/validate` | `config.view` | — | [System and configuration](#system-and-configuration) |

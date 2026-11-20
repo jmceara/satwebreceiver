@@ -27,6 +27,7 @@ use crate::processing;
 use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
 use crate::{image_tables, image_tables2d};
+use crate::logs;
 use crate::monitor;
 use crate::overlay;
 use crate::pipelines;
@@ -99,6 +100,10 @@ pub fn api_routes() -> Routes {
         .get(monitor::MONITOR_SNAPSHOT_PATH, P::MonitorView, monitor::snapshot)
         .get(monitor::MONITOR_HISTORY_PATH, P::MonitorView, monitor::history)
         .get(storage::STORAGE_STATUS_PATH, P::MonitorView, storage::status)
+        .get(logs::LOGS_PATH, P::LogsView, logs::list)
+        .get(logs::LOGS_EXPORT_PATH, P::LogsView, logs::export)
+        .get(logs::LOGS_BUNDLE_PATH, P::LogsView, logs::bundle)
+        .post(logs::LOGS_FRONTEND_PATH, Access::Authenticated, logs::frontend)
         .get(config::CONFIG_PATH, P::ConfigView, config::get_config)
         .get(config::CONFIG_SCHEMA_PATH, P::ConfigView, config::get_schema)
         .post(config::CONFIG_VALIDATE_PATH, P::ConfigView, config::validate)

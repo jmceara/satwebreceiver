@@ -2340,6 +2340,81 @@
       }
     }
   },
+  "logs": {
+    "intro": "O que o receptor gravou no seu registro: acompanhe em tempo real, consulte os arquivos salvos, pesquise e salve o que precisar. Os horários são UTC. Senhas, tokens e chaves nunca são registrados.",
+    "views": "Registro",
+    "tabs": {
+      "label": "Visões do registro",
+      "live": "Ao vivo",
+      "history": "Histórico"
+    },
+    "level": {
+      "error": "Erro",
+      "warning": "Aviso",
+      "information": "Informação",
+      "debug": "Depuração",
+      "trace": "Rastreio"
+    },
+    "filters": {
+      "label": "Filtrar o registro",
+      "categories": "Categorias (nenhuma marcada mostra todas)",
+      "level": "Nível e piores",
+      "anyLevel": "Todos os níveis",
+      "search": "Pesquisar",
+      "searchHelp": "Cada palavra deve aparecer na mensagem ou em um campo.",
+      "from": "De (UTC)",
+      "to": "Até (UTC)",
+      "clear": "Limpar filtros"
+    },
+    "table": {
+      "time": "Hora (UTC)",
+      "level": "Nível",
+      "category": "Categoria",
+      "message": "Mensagem"
+    },
+    "detail": {
+      "show": "Mostrar os detalhes da entrada de {time}",
+      "hide": "Ocultar os detalhes da entrada de {time}",
+      "noFields": "Esta entrada não tem campos.",
+      "origin": "Registrada em {time}, entrada {sequence} desta execução do aplicativo."
+    },
+    "live": {
+      "pause": "Pausar",
+      "resume": "Retomar",
+      "clear": "Limpar a tela",
+      "shown_one": "{count} entrada na tela",
+      "shown_other": "{count} entradas na tela",
+      "listLabel": "Entradas do registro ao vivo, as mais novas primeiro",
+      "emptyTitle": "Aguardando entradas",
+      "emptyText": "As entradas aparecem aqui conforme o receptor as grava, de acordo com os filtros acima. As anteriores estão no Histórico.",
+      "pausedTitle": "Pausado",
+      "pausedText": "{count} entradas chegaram durante a pausa e não são mostradas. Elas estão no Histórico.",
+      "lostTitle": "Algumas entradas não chegaram a esta tela",
+      "lostText": "{skipped} entradas e {dropped} mensagens se perderam entre o servidor e esta tela porque o registro foi mais rápido do que podia ser transportado. Elas estão no Histórico.",
+      "offlineTitle": "Conexão perdida",
+      "offlineText": "A tela está se reconectando. As entradas gravadas nesse intervalo estão no Histórico.",
+      "refusedTitle": "O registro ao vivo não está disponível",
+      "refusedText": "O servidor recusou a assinatura. Verifique suas permissões ou os filtros."
+    },
+    "history": {
+      "total_one": "{count} entrada corresponde",
+      "total_other": "{count} entradas correspondem",
+      "listLabel": "Histórico do registro, as mais novas primeiro",
+      "emptyTitle": "Nenhuma entrada corresponde",
+      "emptyText": "Mude os filtros ou o intervalo de horários. O registro guarda apenas os arquivos mais recentes.",
+      "incompleteTitle": "A pesquisa parou antes do fim",
+      "incompleteText": "A leitura dos arquivos demorou demais, então entradas mais antigas podem estar faltando. Reduza o intervalo de horários.",
+      "memoryTitle": "Apenas entradas recentes",
+      "memoryText": "Os arquivos de registro não estão sendo gravados, então só as últimas entradas mantidas na memória são pesquisadas."
+    },
+    "save": {
+      "title": "Salvar",
+      "note": "Uma exportação contém as entradas que correspondem aos filtros acima, das mais antigas para as mais novas, até {size}. O pacote de diagnóstico contém as últimas {entries} entradas, a versão, a plataforma e a configuração sem nenhum segredo; leia-o antes de compartilhar.",
+      "text": "Exportar como texto",
+      "jsonl": "Exportar como JSON Lines",
+      "bundle": "Pacote de diagnóstico"
+    }
+  },
   "systemMonitor": {
     "intro": "Todas as medições da estação com o histórico recente, vindas do monitor desta estação. Um valor que a estação não consegue medir aparece como um traço, uma estimativa é marcada como estimada, e nada aqui é amostra. O histórico fica na memória e é perdido quando a estação reinicia.",
     "system": "Sistema",

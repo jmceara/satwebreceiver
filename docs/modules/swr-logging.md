@@ -66,10 +66,31 @@ application keeps running with console output and one `System` error entry repor
 ## Recent-entries buffer
 
 `LogHandle::buffer()` returns the `RecentBuffer`: fixed capacity, oldest overwritten; each `Entry`
-has `seq` (from 1, +1 per entry), `timestamp`, `level`, `category`, `message`, `fields`. `latest(n)`,
-`after(seq, limit)` and `subscribe(capacity)`; a subscription is bounded and lossy (a subscriber that
-does not read loses the oldest pending entries, nothing blocks) with `try_next()` and an asynchronous
-`next()`. This is the data source of the Logs module (task 156).
+has `seq` (from 1, +1 per entry, restarting with every run of the application), `timestamp`, `level`,
+`category`, `message`, `fields`. `latest(n)`, `after(seq, limit)` and `subscribe(capacity)`; a
+subscription is bounded and lossy (a subscriber that does not read loses the oldest pending entries,
+nothing blocks; the gap in `seq` shows how many) with `try_next()` and an asynchronous `next()`. This
+is the live source of the Logs module (task 156).
+
+## Reading the files back (`swr_logging::query`, task 156)
+
+Read-only: the module never writes or rotates a file. Every read is streamed line by line (a file is
+never loaded whole; a line longer than 64 KiB, which the writer never produces, is skipped) and bounded.
+
+| Function | Result | Bounds |
+|---|---|---|
+| `files(directory)` | The log files, oldest first: `satwebreceiver.<n>.log` from the highest `n` down to 1, then `satwebreceiver.log`; a missing directory is no file | none |
+| `search(directory, filter, offset, limit, budget)` | A `Page`: the entries after the first `offset` matches, **newest first**, the number of matches (`total`), `more` and `complete` | `limit` 1 to 500, `offset` at most 10 000: memory holds at most `offset + limit` entries whatever the size of the history; `complete` is `false` when the time budget ended the read |
+| `latest(directory, filter, count, budget)` | The newest `count` matches, oldest first | `count` at most 5 000 |
+| `export(directory, filter, format, max_bytes, budget)` | The matches **oldest first** as the console lines (`Text`) or the stored JSON Lines, and whether more matched than fit (`truncated`) | `max_bytes`, `budget` |
+
+`Filter` selects by `from` and `to` (RFC 3339 in UTC with `Z`, inclusive; compared after padding the
+fraction, so `10:00:00Z` sorts before `10:00:00.5Z`), `categories` (empty means all), `min_level` (the
+least severe level wanted: `warning` selects errors and warnings), `text` (words separated by white space,
+**all** must appear, case-insensitive, each in the message, a field name or a field value) and
+`hide_security` (leaves the `Security` category out; the API sets it for a reader without `logs.security`).
+Every entry read from a file passes through the redaction again (`query::redacted`): a secret written by
+hand into a file, or by an older version, does not leave the process.
 
 ## What may be logged
 
@@ -94,9 +115,13 @@ metrics (task 066). Creating a log entry allocates, and must not happen per bloc
 
 `cargo test -p swr-logging`: categories and macros, level filtering, rotation and the storage bound,
 redaction in buffer, console line and file, buffer capacity, order, sequence reads and truncation,
-lossy subscription, full queue, unwritable directory, JSON Lines output.
+lossy subscription, full queue, unwritable directory, JSON Lines output; the query module over rotated
+sample files: the order across files, filters by level, category, text and time range, paging and the bound
+of memory, a spent time budget, bad and oversized lines, the size limit of an export and redaction of a
+stored secret.
 
 ## Not included
 
-Logs screen, REST/WebSocket exposure, filters, search, export (task 156); reading log settings from
-`satwebreceiver.json` (tasks 017 and 027); run-time level changes (task 034).
+The Logs screen and the REST and WebSocket exposure are in the Web API
+([swr-api.md](swr-api.md#logs-task-156)); reading log settings from `satwebreceiver.json` (tasks 017
+and 027); run-time level changes (task 034).

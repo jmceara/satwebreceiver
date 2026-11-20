@@ -36,6 +36,10 @@ pub const RECEPTIONS_CHANNEL: &str = "receptions.history";
 /// small notices, lossy and bounded per client.
 pub const ANIMATION_EXPORT_CHANNEL: &str = "animation.export";
 
+/// Name of the log channel: the entries as they are recorded, filtered for each client (task 156).
+/// A stream of batches, lossy and bounded per client.
+pub const LOGS_CHANNEL: &str = "logs.entries";
+
 /// Longest channel name, in characters.
 const MAX_CHANNEL_CHARS: usize = 64;
 /// Longest segment of a channel name, in characters.
@@ -143,7 +147,7 @@ pub struct ChannelRegistry {
 impl ChannelRegistry {
     /// The channels of this version: `system.status`, `monitor.snapshot`, `pipelines.state`,
     /// `sdr.devices`, `sdr.status`, `spectrum.frames`, `pipelines.constellation`,
-    /// `products.indexed`, `receptions.history` and `animation.export`.
+    /// `products.indexed`, `receptions.history`, `animation.export` and `logs.entries`.
     #[must_use]
     pub fn standard() -> Self {
         Self {
@@ -158,6 +162,7 @@ impl ChannelRegistry {
                 ChannelSpec::new(PRODUCTS_CHANNEL, DropPolicy::DropOldest, Permission::ImagesView),
                 ChannelSpec::new(RECEPTIONS_CHANNEL, DropPolicy::DropOldest, Permission::ReceptionsView),
                 ChannelSpec::new(ANIMATION_EXPORT_CHANNEL, DropPolicy::DropOldest, Permission::ImagesExport),
+                ChannelSpec::new(LOGS_CHANNEL, DropPolicy::DropOldest, Permission::LogsView),
             ],
         }
     }
@@ -237,7 +242,7 @@ mod tests {
     fn the_standard_registry_offers_the_system_status_monitor_pipeline_device_and_spectrum_channels()
      {
         let registry = ChannelRegistry::standard();
-        assert_eq!(registry.channels().len(), 10);
+        assert_eq!(registry.channels().len(), 11);
         assert!(registry.get(SDR_STATUS_CHANNEL).is_some());
         assert_eq!(
             registry.get(RECEPTIONS_CHANNEL).unwrap().policy(),
@@ -272,7 +277,7 @@ mod tests {
             .with_channel("test.log", DropPolicy::DropOldest, Permission::LogsView)
             .with_channel("test.log", DropPolicy::Latest, Permission::LogsView)
             .with_channel("Bad Name", DropPolicy::Latest, Permission::LogsView);
-        assert_eq!(registry.channels().len(), 11);
+        assert_eq!(registry.channels().len(), 12);
         assert_eq!(
             registry.get("test.log").unwrap().policy(),
             DropPolicy::DropOldest

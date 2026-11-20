@@ -120,6 +120,13 @@ fn attach_spectrum(inner: &Inner) {
     }
 }
 
+/// Gives the hub of the context the recent-entries buffer it serves the log channel from.
+fn attach_logs(inner: &Inner) {
+    if let Some(logs) = &inner.logs {
+        inner.hub.attach_logs(Arc::clone(&logs.buffer));
+    }
+}
+
 /// A product type the receiving plugin can deliver, as the retention form lists it (task 257).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProductTypeInfo {
@@ -170,6 +177,7 @@ struct Inner {
     constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
     auth: Option<swr_auth::Authenticator>,
     certificate: Option<crate::tls::Tls>,
+    logs: Option<crate::logs::LogServices>,
 }
 
 impl ApiContext {
@@ -226,6 +234,7 @@ impl ApiContext {
                 constellation: None,
                 auth: None,
                 certificate: None,
+                logs: None,
             }),
         }
     }
@@ -273,6 +282,7 @@ impl ApiContext {
             inner.limits = limits;
             inner.hub = Hub::new(inner.bus.clone(), inner.registry.clone(), limits.ws);
             attach_spectrum(inner);
+            attach_logs(inner);
         })
     }
 
@@ -283,6 +293,7 @@ impl ApiContext {
             inner.hub = Hub::new(inner.bus.clone(), registry.clone(), inner.limits.ws);
             inner.registry = registry;
             attach_spectrum(inner);
+            attach_logs(inner);
         })
     }
 
@@ -355,6 +366,22 @@ impl ApiContext {
     #[must_use]
     pub fn with_recordings(self, recordings: swr_dsp::recording::Recordings) -> Self {
         self.rebuild(|inner| inner.recordings = Some(recordings))
+    }
+
+    /// The same with the logging system (task 156): the log resources and the `logs.entries`
+    /// channel. `buffer` is the recent-entries buffer of the log handle; `directory` holds the log
+    /// files the history reads (`None` when file output is off: only the buffer is searched).
+    /// Without it they answer `api.not_implemented`.
+    #[must_use]
+    pub fn with_logs(self, buffer: Arc<swr_logging::RecentBuffer>, directory: Option<std::path::PathBuf>) -> Self {
+        self.rebuild(|inner| {
+            inner.logs = Some(crate::logs::LogServices::new(buffer, directory));
+            attach_logs(inner);
+        })
+    }
+
+    pub(crate) fn logs(&self) -> Option<&crate::logs::LogServices> {
+        self.inner.logs.as_ref()
     }
 
     /// The same with the spectrum service (task 048): the `spectrum.frames` channel and the

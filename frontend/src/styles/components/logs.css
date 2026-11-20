@@ -1,0 +1,52 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Logs (task 156): the filters, the live toolbar, the table of entries and the save section. Tokens only. */
+
+.logs-filters { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-4); }
+.logs-categories { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.logs-categories legend { padding: 0; margin-bottom: var(--space-1); font-size: 12px; color: var(--text-muted); }
+.logs-category { min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.logs-category.selected { background: var(--acc-info); border-color: var(--acc-info); color: var(--on-accent); }
+.logs-category:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+
+.logs-filter-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.logs-filter { display: flex; flex-direction: column; gap: var(--space-1); min-width: 9rem; }
+.logs-filter label { font-size: 12px; color: var(--text-muted); }
+.logs-filter .input { min-height: 44px; }
+.logs-search { flex: 1 1 16rem; }
+.logs-help { font-size: 12px; color: var(--text-muted); }
+
+.logs-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.logs-count { margin: 0 0 var(--space-2); color: var(--text-muted); font-size: 14px; }
+.logs-toolbar .logs-count { margin: 0; }
+.logs-note { margin: 0; color: var(--text-muted); font-size: 12px; }
+
+.logs-table-wrap { overflow-x: auto; }
+.logs-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.logs-table th, .logs-table td { text-align: left; vertical-align: top; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-soft); }
+.logs-table thead th { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.logs-time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.logs-message { width: 100%; }
+.logs-row { border-left: 3px solid transparent; }
+.logs-row.logs-error td:first-child { box-shadow: inset 3px 0 0 var(--acc-error); }
+.logs-row.logs-warning td:first-child { box-shadow: inset 3px 0 0 var(--acc-attention); }
+.logs-row.logs-information td:first-child { box-shadow: inset 3px 0 0 var(--acc-info); }
+.logs-row.logs-debug td:first-child, .logs-row.logs-trace td:first-child { box-shadow: inset 3px 0 0 var(--acc-identity); }
+.logs-expand { display: inline-flex; align-items: flex-start; gap: var(--space-1); min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.logs-expand:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+.logs-detail-row td { background: var(--surface-2); }
+.logs-detail { display: flex; flex-direction: column; gap: var(--space-2); }
+.logs-detail-message { margin: 0; overflow-wrap: anywhere; }
+.logs-fields { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); margin: 0; }
+.logs-fields dt { color: var(--text-muted); font-family: var(--font-mono); }
+.logs-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono); }
+
+.logs-save { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--border-soft); display: flex; flex-direction: column; gap: var(--space-2); }
+.logs-save h3 { margin: 0; font-size: 16px; }
+.logs-save-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+
+@media (max-width: 640px) {
+  .logs-filter { flex: 1 1 100%; }
+  .logs-fields { grid-template-columns: 1fr; gap: 0; }
+  .logs-fields dd { margin-bottom: var(--space-2); }
+}

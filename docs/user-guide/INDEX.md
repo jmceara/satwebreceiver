@@ -27,6 +27,7 @@ Available:
 | [image-viewer.md](image-viewer.md) | The Image Viewer: opening an image from the gallery, fit to the window, full screen and its keys, the product information, the metadata and history panel and what *display rendition* means |
 | [retention.md](retention.md) | Retention policies: keeping only recent files, the preview before enabling or running a policy, and the run history |
 | [product-catalog.md](product-catalog.md) | The Product Catalog: what each channel and product kind is, the counts and times from your images, searching, and where the descriptions come from |
+| [logs.md](logs.md) | Logs: following the log live, reading the history of the files, filtering by category and level, searching, exporting and the diagnostic bundle for a support request |
 | [reception-history.md](reception-history.md) | Reception History: the receptions the station recorded, how each one ended, its statistics and products, and what an interrupted reception means |
 | [reception-quality.md](reception-quality.md) | Reception Quality: the charts of the reception over time, what each one means for the dish pointing and the gain, and which figures the station does not publish |
 | [system-monitor.md](system-monitor.md) | System Monitor: the CPU, memory, temperature and storage of the station with their recent history, the degradation level, and what a dash or the estimated mark means |

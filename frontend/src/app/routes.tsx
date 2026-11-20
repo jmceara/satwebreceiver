@@ -23,6 +23,7 @@ import { PluginManagerPage } from '../modules/plugin-manager/PluginManagerPage';
 import { ProductCatalogPage } from '../modules/product-catalog/ProductCatalogPage';
 import { ReceptionHistoryPage } from '../modules/reception-history/ReceptionHistoryPage';
 import { ReceptionQualityPage } from '../modules/reception-quality/ReceptionQualityPage';
+import { LogsPage } from '../modules/logs/LogsPage';
 import { SystemMonitorPage } from '../modules/system-monitor/SystemMonitorPage';
 import { SatelliteManagerPage } from '../modules/satellite-manager/SatelliteManagerPage';
 import { SdrManagerPage } from '../modules/sdr-manager/SdrManagerPage';
@@ -88,6 +89,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'reception-history': () => <ReceptionHistoryPage />,
   'reception-quality': () => <ReceptionQualityPage />,
   'system-monitor': () => <SystemMonitorPage />,
+  logs: () => <LogsPage />,
   'sdr-manager': () => <SdrManagerPage />,
   'spectrum-analyzer': () => <SpectrumPage />,
   // The waterfall is fed by the same single subscription: it shares the screen of the analyzer.

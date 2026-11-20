@@ -121,6 +121,7 @@ against the channel's permission and refused with an `error` message `auth.forbi
 | `products.indexed` | `images.view` |
 | `receptions.history` | `receptions.view` |
 | `animation.export` | `images.export` |
+| `logs.entries` | `logs.view` (the `Security` category also needs `logs.security`) |
 
 ## Menu
 
@@ -171,6 +172,10 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `GET` | `/api/v1/monitor/snapshot` | `monitor.view` |
 | `GET` | `/api/v1/monitor/history/{name}` | `monitor.view` |
 | `GET` | `/api/v1/storage/status` | `monitor.view` |
+| `GET` | `/api/v1/logs` | `logs.view` |
+| `GET` | `/api/v1/logs/export` | `logs.view` |
+| `GET` | `/api/v1/logs/bundle` | `logs.view` |
+| `POST` | `/api/v1/logs/frontend` | `authenticated` |
 | `GET` | `/api/v1/config` | `config.view` |
 | `GET` | `/api/v1/config/schema` | `config.view` |
 | `POST` | `/api/v1/config/validate` | `config.view` |

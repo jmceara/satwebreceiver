@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088); the reception history resources and the `receptions.history` channel (task 170). HTTPS, the trusted proxies and the certificate resources (124). Not delivered: WebSocket security (120),
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088); the reception history resources and the `receptions.history` channel (task 170); the log resources and the `logs.entries` channel (task 156). HTTPS, the trusted proxies and the certificate resources (124). Not delivered: WebSocket security (120),
 rate limiting (121), every other endpoint and channel.
 
 ## Server
@@ -946,6 +946,27 @@ most once per `interfaceUpdateIntervalMs` of the profile (250 ms or more): sampl
 coalesce into one message, so the rate does not grow with the number of sources. A slow client has at
 most one pending `monitor.snapshot` message and receives the newest.
 
+### Logs (task 156)
+
+The history of the log files, the export, the diagnostic bundle and the intake of the interface's errors;
+the live stream is the `logs.entries` channel below. The data is read with `swr_logging::query`
+([swr-logging.md](swr-logging.md#reading-the-files-back-swr_loggingquery-task-156)): streamed, bounded and
+redacted again. Every resource needs `logs.view` (operator), except the intake (`authenticated`). The
+`Security` category is **left out of every answer** (history, export, bundle and stream) unless the requester
+holds `logs.security` (administrator); asking for it by name does not return it. Without the logging system
+(`ApiContext::with_logs`) the resources answer `501 api.not_implemented`. When file output is off the history
+and the export read the recent-entries buffer and say so (`source: "memory"`).
+
+| Resource | Behavior |
+|---|---|
+| `GET /api/v1/logs` | A page, newest first: `{entries: [{seq, time, level, category, message, fields}], total, complete, more, offset, limit, source, categories, levels}`. Query: `from`, `to` (RFC 3339 in UTC with `Z`), `category` (names, comma-separated), `level` (`error`, `warning`, `information`, `debug`, `trace`: the least severe wanted), `q` (words that must all appear, at most 128 plain characters), `offset` (at most 10 000), `limit` (1 to 500, default 100). Unknown, malformed or repeated parameters are `400 logs.invalid_request` naming the parameter in `fields`. `complete: false` means the read stopped after five seconds and older entries may be missing |
+| `GET /api/v1/logs/export` | The same filters (without `offset` and `limit`) plus `format` = `jsonl` (default, one JSON object per line as stored) or `text` (the console lines). Oldest first, at most 8 MiB; a download (`Content-Disposition: attachment; filename="satwebreceiver-logs-<UTC time>.jsonl"` or `.log`, `Cache-Control: no-store`). `X-Log-Entries` is the number of entries in it and `X-Log-Truncated` is `true` when more matched than fit |
+| `GET /api/v1/logs/bundle` | One `.tar` archive (ustar, written without a dependency) for a support request: `README.txt`; `info.json` (the system information, the platform and performance profile, the number of log entries and whether `Security` is included); `config.json` (the effective configuration: every field the schema marks secret replaced by `{"set": <bool>}`, the station record replaced by `{"registered": <bool>}` because its location is personal data, and any value under a name containing `password`, `passwd`, `token`, `secret`, `api_key` or `credential` replaced by whether it is set); `logs.jsonl` (the latest 2 000 entries, oldest first). Named `satwebreceiver-diagnostics-<UTC time>.tar` |
+| `POST /api/v1/logs/frontend` | `{level: "error" \| "warning" \| "information", message, component?, detail?, url?}` (unknown members are refused; the message at most 512 characters, the component 64, the detail 2 000 and the address 256). Written to the `Frontend` category with the fields `component`, `url` and `detail`; control characters are replaced by spaces, the value after a sensitive name (`token=...`, `"password": "..."`) is replaced by `[redacted]`, the address loses its query and fragment, and the log keeps the first 256 characters of the detail. `204`. At most **20 reports per minute for the whole application** (a fixed window); the next one is `429 logs.report_rate_limited`. A bad body is `400 logs.invalid_request` |
+
+The interface limits itself further (five different reports per minute, the same message once), see
+[../frontend/components.md](../frontend/components.md#logs-task-156).
+
 ## WebSocket
 
 Task 025. Message format and close codes: [api-conventions.md](../architecture/api-conventions.md#websocket).
@@ -1003,6 +1024,7 @@ refused (`api.ws_unknown_channel`). Channel names are a stable contract.
 | `sdr.status` | `{"event": "statusChanged", "devices": [...]}`: the status of every owned device ([SDR device control](#sdr-device-control)) | After each snapshot of an owned device and each change of a device, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `products.indexed` | `{"event": "indexed" \| "updated" \| "removed" \| "reindexed", "id": "<product id>" \| null}`: a notice that the index changed (task 088); the client reloads what it shows | One per change; a re-indexing sends one `reindexed` at its end | `DropOldest`, bounded per client, no snapshot |
 | `animation.export` | The job body of the export resources above (task 222): `{"id", "state", "format", "framesDone", "framesTotal", "framesSkipped", "productId", "error", "queuedAt"}` at every change of state and at every frame of a running job | One per change; one per frame while a job runs | `DropOldest`, bounded per client, no snapshot (the state of a job is always readable with `GET`) |
+| `logs.entries` | `{"entries": [<entry>, ...], "skipped": <n>}`: the entries of one batch that the filter of **this client** selects, oldest first, each as in the history resource. `skipped` is how many entries were recorded since the last message but could not be carried (the subscription of the publisher overflowed, or the message was full): it is `0` when nothing was lost. Subscribe with `params` `{"categories": ["SDR", ...], "level": "warning", "text": "words"}`, all optional and validated like the query of the history (anything else is `api.ws_malformed_message` naming `params`); the `Security` category is left out unless the client holds `logs.security`. Needs `logs.view` | At most one per interface update interval (250 ms or more) per client, whatever the rate of the log; at most 256 entries and 192 KiB per message | `DropOldest`, bounded per client; the `dropped` count of the message says how many messages the client lost. No snapshot: what was written before the subscription is in the history. One subscription per connection |
 | `receptions.history` | `{"event": "opened" \| "checkpointed" \| "closed", "id": "<reception id>"}`: a notice that a reception of the history opened, had its statistics written (every checkpoint interval, not for each block or packet) or ended (task 170); the client reloads what it shows | One per change | `DropOldest`, bounded per client, no snapshot |
 | `spectrum.frames` | Binary spectrum frames of one device, at the width and rate the client asked for ([Spectrum](#spectrum)) | At most the rate of the device's spectrum (`fftMaxFramesPerSecond` or less), lowered by `maxFps` and by degradation | `Latest` (latest frame wins), no snapshot, binary |
 | `system.status` | `{"state": {"state", "reason", "since"}, "uptimeSeconds"}`: the standard state of the system (the same object as `state` of `GET /api/v1/system/info`) and the uptime, from the same source | On every change of the state (at most one per `interfaceUpdateIntervalMs` of the profile, 250 ms or more, so at most 4 per second) and every 5 s otherwise (`status_interval`) | `Latest`, snapshot on subscription |
@@ -1132,6 +1154,8 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `api.device_owned_by_pipeline` | `conflict` | 409 | A command on an SDR device that a running pipeline instance reads (the message names the pipeline) |
 | `api.field_required` | `invalid_input` | 400 | A request without a field the operation needs (`fields` names them) |
 | `image.*` | various | various | The product resources: [swr-image.md](swr-image.md#errors) |
+| `logs.invalid_request` | `invalid_input` | 400 | A log query or an interface report that is not valid (`fields` names the parameter or member; the codes of the fields are `logs.invalid_value`, `logs.unknown_parameter`, `logs.repeated_parameter`, `logs.malformed_query` and `logs.too_many_parameters`) |
+| `logs.report_rate_limited` | `resource_limit_exceeded` | 429 | More than 20 reports of the interface in a minute |
 | `api.internal_error` | `internal` | 500 | Unexpected failure while serving a request |
 | `api.ws_handshake_invalid` | `invalid_input` | 400 | The request to `/api/v1/ws` is not a valid WebSocket upgrade |
 | `api.ws_connection_limit` | `temporarily_unavailable` | 503 | Connection limit reached, or the application is stopping |
@@ -1156,6 +1180,13 @@ Codes without a status are sent in `error` messages of the WebSocket, not in HTT
 
 `cargo test -p swr-api`:
 
+- **Logs** (`tests/logs.rs`, with the real logging system and its files): the history filters and pages what the
+  writer wrote (category, level, words in a field, order, `more`), bad parameters, the export in both formats with its
+  headers, the interface's reports (written to `Frontend`, no secret or query reaches the log, bad bodies, the
+  rate limit), the bundle (the four files, no secret, no station location), the `Security` category for the
+  operator and the administrator on every resource, `logs.view` for the viewer, and the live stream: filters
+  per client, refused parameters, a burst reported as `skipped`, the operator and the administrator on the
+  channel.
 - **Contract** (`tests/contract.rs`, router driven in-process): prefix and version; system information
   fields and types; absent values as `null`; the platform endpoint (description, every profile
   parameter inside its limits, overrides, degradation table, fallback with `null` values, `GET` only); each protocol error (404, 405, 413, 415, 421, 431, 403,

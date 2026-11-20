@@ -18,7 +18,7 @@ use swr_core::ShutdownSignal;
 
 use crate::limits::WsLimits;
 use crate::response::RequestId;
-use crate::ws::channels::SPECTRUM_CHANNEL;
+use crate::ws::channels::{LOGS_CHANNEL, SPECTRUM_CHANNEL};
 use crate::ws::hub::Client;
 use crate::ws::protocol::{
     ClientMessage, FieldProblem, Rejected, WsError, parse_client_message, render_error,
@@ -278,6 +278,15 @@ impl Connection {
                         .subscribe_spectrum(params.as_ref())
                         .await
                         .map(|binary_id| render_subscribed_binary(&id, &channel, binary_id))
+                } else if channel == LOGS_CHANNEL {
+                    // The filter of the log stream; `Security` entries need `logs.security`.
+                    let hide_security = !self
+                        .subject
+                        .granted
+                        .contains(swr_auth::Permission::LogsSecurity);
+                    self.client
+                        .subscribe_logs(params.as_ref(), hide_security)
+                        .map(|()| render_subscribed(&id, &channel))
                 } else if params.is_some() {
                     // The other channels take no parameters.
                     Err(WsError::MalformedMessage(vec![FieldProblem::invalid(

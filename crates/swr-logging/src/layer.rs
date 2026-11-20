@@ -28,7 +28,7 @@ const SENSITIVE_NAMES: [&str; 6] = [
     "credential",
 ];
 
-fn is_sensitive_name(name: &str) -> bool {
+pub(crate) fn is_sensitive_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     SENSITIVE_NAMES.iter().any(|s| lower.contains(s))
 }

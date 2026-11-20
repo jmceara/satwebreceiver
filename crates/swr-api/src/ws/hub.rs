@@ -19,7 +19,8 @@ use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
 use crate::limits::WsLimits;
-use crate::ws::channels::{ChannelRegistry, DropPolicy, SPECTRUM_CHANNEL};
+use crate::ws::channels::{ChannelRegistry, DropPolicy, LOGS_CHANNEL, SPECTRUM_CHANNEL};
+use crate::ws::logs::{self, LogRoutes};
 use crate::ws::protocol::{FieldProblem, WsError};
 use crate::ws::queue::ClientQueue;
 use crate::ws::spectrum::{
@@ -54,6 +55,8 @@ struct Inner {
     shutdown: OnceLock<ShutdownSignal>,
     /// The spectrum channel's routes, once the spectrum service is attached (task 048).
     spectrum: OnceLock<SpectrumRoutes>,
+    /// The log channel's routes, once the recent-entries buffer is attached (task 156).
+    logs: OnceLock<LogRoutes>,
 }
 
 #[derive(Default)]
@@ -88,6 +91,7 @@ impl Hub {
                 next_client: AtomicU64::new(1),
                 shutdown: OnceLock::new(),
                 spectrum: OnceLock::new(),
+                logs: OnceLock::new(),
             }),
         }
     }
@@ -97,6 +101,26 @@ impl Hub {
     /// them). Without it a subscription is refused as not implemented. Attached once.
     pub fn attach_spectrum(&self, service: Spectrum) {
         let _ = self.inner.spectrum.set(SpectrumRoutes::new(service));
+    }
+
+    /// Serves the log channel from the recent-entries buffer of the logging system
+    /// ([`Hub::start_logs`] forwards the entries). Without it a subscription is refused as not
+    /// implemented. Attached once.
+    pub fn attach_logs(&self, buffer: Arc<swr_logging::RecentBuffer>) {
+        let _ = self.inner.logs.set(LogRoutes::new(buffer));
+    }
+
+    /// Starts forwarding the log entries to the clients, one batch per client at most once per
+    /// `interval`, until `shutdown` is triggered. `None` without an attached buffer.
+    #[must_use]
+    pub fn start_logs(
+        &self,
+        runtime: &Handle,
+        shutdown: &ShutdownSignal,
+        interval: Duration,
+    ) -> Option<JoinHandle<()>> {
+        let routes = self.inner.logs.get()?.clone();
+        Some(runtime.spawn(logs::run(routes, shutdown.clone(), interval)))
     }
 
     /// Starts forwarding the spectrum frames to the clients until `shutdown` is triggered; the
@@ -422,6 +446,46 @@ impl Client {
         Ok(binary_id)
     }
 
+    /// Subscribes to the log channel with the filter its parameters describe. The `Security`
+    /// category is left out when `hide_security` (the subject lacks `logs.security`).
+    pub(crate) fn subscribe_logs(
+        &self,
+        params: Option<&Map<String, Value>>,
+        hide_security: bool,
+    ) -> Result<(), WsError> {
+        let hub = &self.hub;
+        let routes = hub.logs.get().ok_or_else(|| {
+            WsError::refused(&swr_core::Error::from(
+                crate::error::ApiError::NotImplemented,
+            ))
+        })?;
+        let spec = hub
+            .registry
+            .get(LOGS_CHANNEL)
+            .ok_or(WsError::UnknownChannel)?;
+        let filter = logs::parse_params(params, hide_security)?;
+        let mut state = hub.lock();
+        let entry = state
+            .clients
+            .get_mut(&self.id)
+            .ok_or(WsError::NotSubscribed)?;
+        if entry.subscriptions.contains(LOGS_CHANNEL) {
+            return Err(WsError::AlreadySubscribed);
+        }
+        if entry.subscriptions.len() >= hub.limits.max_subscriptions {
+            return Err(WsError::SubscriptionLimit);
+        }
+        entry.subscriptions.insert(Arc::clone(spec.name()));
+        entry.queue.add_channel(spec.name());
+        routes.add(
+            self.id,
+            Arc::clone(&entry.queue),
+            Arc::clone(spec.name()),
+            &filter,
+        );
+        Ok(())
+    }
+
     /// Unsubscribes from a channel; what was queued for it is discarded.
     pub(crate) fn unsubscribe(&self, channel: &str) -> Result<(), WsError> {
         let mut state = self.hub.lock();
@@ -436,6 +500,11 @@ impl Client {
         drop(state);
         if channel == SPECTRUM_CHANNEL
             && let Some(routes) = self.hub.spectrum.get()
+        {
+            routes.remove(self.id);
+        }
+        if channel == LOGS_CHANNEL
+            && let Some(routes) = self.hub.logs.get()
         {
             routes.remove(self.id);
         }
@@ -458,6 +527,9 @@ impl Drop for Client {
         // the spectrum channel, with its lease on the tap, goes with it.
         let removed = self.hub.lock().clients.remove(&self.id).is_some();
         if let Some(routes) = self.hub.spectrum.get() {
+            routes.remove(self.id);
+        }
+        if let Some(routes) = self.hub.logs.get() {
             routes.remove(self.id);
         }
         if removed {

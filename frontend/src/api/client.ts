@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { ApiClientError, CLIENT_ERROR_CODES } from './errors';
+import { logsQueryString } from './logs';
 import {
   isOrbitalDeleted,
   isOrbitalElements,
@@ -18,6 +19,7 @@ import {
   isSessionList,
   isUserCreated,
   isUserList,
+  isLogsPage,
   isNoContent,
   isSignedIn,
   isConfigDocument,
@@ -153,6 +155,9 @@ import type {
   SignedIn,
   SignInRequest,
   SystemInfo,
+  FrontendReport,
+  LogsPage,
+  LogsQuery,
 } from './types';
 
 /** The filters of a product query as query parameters: a criterion with several values repeats its name. */
@@ -588,6 +593,13 @@ export interface ApiClient {
     name: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<MonitorHistory>;
+  /** `GET /api/v1/logs`: a page of the history, newest first (task 156). */
+  getLogs: (query: LogsQuery, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<LogsPage>;
+  /** `POST /api/v1/logs/frontend`: reports an error of the interface; `null` when accepted. */
+  reportFrontendError: (
+    report: FrontendReport,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<null>;
 }
 
 export function createApiClient(options: ApiClientOptions = {}): ApiClient {
@@ -987,6 +999,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }),
     getMonitorSnapshot: (requestOptions) =>
       request('/api/v1/monitor/snapshot', isMonitorSnapshot, requestOptions),
+    getLogs: (query, requestOptions) =>
+      request(`/api/v1/logs${logsQueryString(query)}`, isLogsPage, requestOptions),
+    reportFrontendError: (report, requestOptions) =>
+      request('/api/v1/logs/frontend', isNoContent, { ...requestOptions, method: 'POST', body: report }),
     getMonitorHistory: (name, requestOptions) =>
       request(
         `/api/v1/monitor/history/${encodeURIComponent(name)}`,

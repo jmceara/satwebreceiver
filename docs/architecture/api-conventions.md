@@ -221,6 +221,10 @@ per client, no snapshot; data in [swr-api.md](../modules/swr-api.md#products).
 `receptions.history` (task 170): `opened`, `checkpointed` and `closed` notices of the reception history; `DropOldest`, bounded per client, no
 snapshot; data in [swr-api.md](../modules/swr-api.md#reception-history).
 
+`logs.entries` (task 156): the log entries as they are recorded, in batches, filtered on the server for each client by the `params` of its
+subscription (`categories`, `level`, `text`; the second channel with parameters, after `spectrum.frames`); `DropOldest`, bounded per client, no
+snapshot; data and limits in [swr-api.md](../modules/swr-api.md#logs-task-156).
+
 #### `system.status`
 
 `system.status` (task 025): system state and uptime from the same source as

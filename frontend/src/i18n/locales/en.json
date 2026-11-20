@@ -2340,6 +2340,81 @@
       }
     }
   },
+  "logs": {
+    "intro": "What the receiver wrote to its log: follow it as it happens, look back through the saved files, search, and save what you need. Times are UTC. Passwords, tokens and keys are never logged.",
+    "views": "Log",
+    "tabs": {
+      "label": "Log views",
+      "live": "Live",
+      "history": "History"
+    },
+    "level": {
+      "error": "Error",
+      "warning": "Warning",
+      "information": "Information",
+      "debug": "Debug",
+      "trace": "Trace"
+    },
+    "filters": {
+      "label": "Filter the log",
+      "categories": "Categories (none selected shows all)",
+      "level": "Level and worse",
+      "anyLevel": "Every level",
+      "search": "Search",
+      "searchHelp": "Every word must appear in the message or in a field.",
+      "from": "From (UTC)",
+      "to": "To (UTC)",
+      "clear": "Clear filters"
+    },
+    "table": {
+      "time": "Time (UTC)",
+      "level": "Level",
+      "category": "Category",
+      "message": "Message"
+    },
+    "detail": {
+      "show": "Show the details of the entry at {time}",
+      "hide": "Hide the details of the entry at {time}",
+      "noFields": "This entry has no fields.",
+      "origin": "Recorded at {time}, entry {sequence} of this run of the application."
+    },
+    "live": {
+      "pause": "Pause",
+      "resume": "Resume",
+      "clear": "Clear the screen",
+      "shown_one": "{count} entry on screen",
+      "shown_other": "{count} entries on screen",
+      "listLabel": "Live log entries, newest first",
+      "emptyTitle": "Waiting for entries",
+      "emptyText": "Entries appear here as the receiver writes them, under the filters above. Earlier entries are in the History.",
+      "pausedTitle": "Paused",
+      "pausedText": "{count} entries arrived while paused and are not shown. They are in the History.",
+      "lostTitle": "Some entries did not reach this screen",
+      "lostText": "{skipped} entries and {dropped} messages were lost between the server and this screen because the log was faster than it could be carried. They are in the History.",
+      "offlineTitle": "Connection lost",
+      "offlineText": "The screen is reconnecting. Entries written meanwhile are in the History.",
+      "refusedTitle": "The live log is not available",
+      "refusedText": "The server refused the subscription. Check your permissions or the filters."
+    },
+    "history": {
+      "total_one": "{count} entry matches",
+      "total_other": "{count} entries match",
+      "listLabel": "Log history, newest first",
+      "emptyTitle": "No entries match",
+      "emptyText": "Change the filters or the range of times. The log keeps only the latest files.",
+      "incompleteTitle": "The search stopped early",
+      "incompleteText": "Reading the files took too long, so older entries may be missing. Narrow the range of times.",
+      "memoryTitle": "Only recent entries",
+      "memoryText": "Log files are not being written, so only the latest entries kept in memory are searched."
+    },
+    "save": {
+      "title": "Save",
+      "note": "An export holds the entries that match the filters above, oldest first, up to {size}. The diagnostic bundle holds the latest {entries} entries, the version, the platform and the configuration with every secret removed; read it before you share it.",
+      "text": "Export as text",
+      "jsonl": "Export as JSON lines",
+      "bundle": "Diagnostic bundle"
+    }
+  },
   "systemMonitor": {
     "intro": "Every measurement of the station with its recent history, from the monitor of this station. A value the station cannot measure is shown as a dash, an estimate is marked as estimated, and nothing here is a sample. The history is kept in memory and is lost when the station restarts.",
     "system": "System",

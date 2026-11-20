@@ -2,6 +2,7 @@
 
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
+import { reportInterfaceError } from '../api/reportError';
 import { useI18n } from '../i18n/useI18n';
 import { Alert } from './Alert';
 import { Button } from './Button';
@@ -31,7 +32,8 @@ interface ErrorBoundaryState {
 
 /**
  * Catches an unexpected rendering failure of a screen and offers to render it again, so the shell
- * (menu, top bar) stays usable. The failure goes to the browser console, never to the screen.
+ * (menu, top bar) stays usable. The failure goes to the browser console and to the server log
+ * (the `Frontend` category), never to the screen.
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   override state: ErrorBoundaryState = { failed: false, resetKey: this.props.resetKey };
@@ -49,6 +51,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('A screen failed to render', error, info.componentStack);
+    reportInterfaceError(error, 'ErrorBoundary');
   }
 
   override render(): ReactNode {

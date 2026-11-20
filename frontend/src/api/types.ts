@@ -2392,3 +2392,88 @@ export interface SessionList {
 export interface RevokedSessions {
   revoked: number;
 }
+
+// ---- the logs (task 156) -----------------------------------------------------------------------------
+
+/** Name of the channel with the log entries as they are recorded, filtered for the client (task 156). */
+export const LOGS_CHANNEL = 'logs.entries';
+
+/** The levels of a log entry, the most severe first. */
+export const LOG_LEVELS = ['error', 'warning', 'information', 'debug', 'trace'] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
+/** The categories of a log entry. */
+export const LOG_CATEGORIES = [
+  'System',
+  'SDR',
+  'Acquisition',
+  'Processing',
+  'Decoder',
+  'Satellite',
+  'Pipeline',
+  'Storage',
+  'Image',
+  'Network',
+  'Security',
+  'Frontend',
+] as const;
+export type LogCategory = (typeof LOG_CATEGORIES)[number];
+
+/** One log entry; the fields are text, already redacted by the server. */
+export interface LogEntry {
+  readonly seq: number;
+  /** UTC, RFC 3339. */
+  readonly time: string;
+  readonly level: LogLevel;
+  readonly category: LogCategory;
+  readonly message: string;
+  readonly fields: Readonly<Record<string, string>>;
+}
+
+/** A page of `GET /api/v1/logs`, newest entry first. */
+export interface LogsPage {
+  readonly entries: readonly LogEntry[];
+  /** Entries that matched; all of them when `complete`. */
+  readonly total: number;
+  /** `false` when the time budget ended the read before the oldest file. */
+  readonly complete: boolean;
+  /** Whether older entries follow this page. */
+  readonly more: boolean;
+  readonly offset: number;
+  readonly limit: number;
+  /** `files`, or `memory` when file output is off and only the recent entries are searched. */
+  readonly source: 'files' | 'memory';
+}
+
+/** A message of `logs.entries`: the entries a client's filter selects, oldest first. */
+export interface LogBatch {
+  readonly entries: readonly LogEntry[];
+  /** Entries the server could not carry between the last message and this one. */
+  readonly skipped: number;
+}
+
+/** What the history and the stream are filtered by. Absent members select everything. */
+export interface LogsFilter {
+  readonly categories?: readonly LogCategory[] | undefined;
+  /** The least severe level wanted. */
+  readonly level?: LogLevel | undefined;
+  /** Words that must all appear. */
+  readonly text?: string | undefined;
+}
+
+/** The query of the history and the export; times are UTC with `Z`. */
+export interface LogsQuery extends LogsFilter {
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
+  readonly offset?: number | undefined;
+  readonly limit?: number | undefined;
+}
+
+/** An error the interface reports to the server (`POST /api/v1/logs/frontend`). */
+export interface FrontendReport {
+  readonly level: 'error' | 'warning' | 'information';
+  readonly message: string;
+  readonly component?: string | undefined;
+  readonly detail?: string | undefined;
+  readonly url?: string | undefined;
+}

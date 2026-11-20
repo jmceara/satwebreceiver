@@ -14,6 +14,7 @@ mod category;
 mod error;
 mod layer;
 mod macros;
+pub mod query;
 mod settings;
 mod writer;
 
@@ -22,7 +23,7 @@ pub use tracing as __tracing;
 
 pub use buffer::{
     Entry, MAX_FIELD_CHARS, MAX_FIELDS, MAX_MESSAGE_CHARS, RecentBuffer, Subscription, TRUNCATED,
-    level_name,
+    level_from_name, level_name,
 };
 pub use category::Category;
 pub use error::{ERROR_CODES, LoggingError};

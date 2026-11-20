@@ -239,7 +239,7 @@ fn serve(options: &Options) -> ExitStatus {
         &configuration.startup().processing.profile_overrides,
     );
     report_platform(&platform);
-    let status = start(&paths, platform, &configuration);
+    let status = start(&paths, platform, &configuration, logging.buffer());
     if !logging.shutdown(LOG_FLUSH_TIMEOUT) {
         let _ = writeln!(std::io::stderr(), "error: log writer did not stop in time");
     }
@@ -490,7 +490,12 @@ fn startup_failure(message: &str) -> ExitStatus {
     ExitStatus::Startup
 }
 
-fn start(paths: &Paths, platform: Platform, configuration: &Arc<ConfigManager>) -> ExitStatus {
+fn start(
+    paths: &Paths,
+    platform: Platform,
+    configuration: &Arc<ConfigManager>,
+    logs: Arc<swr_logging::RecentBuffer>,
+) -> ExitStatus {
     banner(paths);
     let runtime = match build_runtime(&platform) {
         Ok(runtime) => runtime,
@@ -521,7 +526,7 @@ fn start(paths: &Paths, platform: Platform, configuration: &Arc<ConfigManager>) 
             return ExitStatus::Startup;
         }
     };
-    let services = services(paths, platform, configuration, catalogs, plan, runtime.handle());
+    let services = services(paths, platform, configuration, catalogs, plan, runtime.handle(), logs);
     let status = runtime.block_on(supervise(services));
     runtime.shutdown_timeout(RUNTIME_GRACE);
     status
@@ -614,6 +619,7 @@ fn services(
     catalogs: Arc<swr_image::CatalogSet>,
     plan: ListenPlan,
     runtime: &tokio::runtime::Handle,
+    logs: Arc<swr_logging::RecentBuffer>,
 ) -> Vec<Box<dyn Service>> {
     let now = SystemTime::now();
     // The state of the listen plan is set once the authentication-active predicate is read.
@@ -873,6 +879,7 @@ fn services(
             configuration,
             orbital_threads,
             ApiResources {
+                logs: (logs, paths.data_dir.join(LOG_DIR)),
                 recordings,
                 spectrum,
                 plugins,
@@ -1030,6 +1037,8 @@ fn product_store(
 
 /// The services of the reception side the Web API reads.
 struct ApiResources {
+    /// The recent entries of the logging system and the directory of its files (task 156).
+    logs: (Arc<swr_logging::RecentBuffer>, std::path::PathBuf),
     /// The authentication service (task 116); `None` when the credential store is not usable.
     auth: Option<swr_auth::Authenticator>,
     /// The product catalogs of the plugins (task 218).
@@ -1183,6 +1192,7 @@ fn api_server(
         EventBus::new(),
     )
     .with_monitor(monitor)
+    .with_logs(resources.logs.0, Some(resources.logs.1))
     .with_recordings(resources.recordings)
     .with_spectrum(resources.spectrum)
     // No service manager is integrated yet (packaging, milestone 10), so no restart control:

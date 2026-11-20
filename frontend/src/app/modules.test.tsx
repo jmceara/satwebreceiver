@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { CATALOGS } from '../i18n/catalog';
 import { GROUPS, MODULES, entriesOfGroup, visibleModules, type ModuleEntry } from './modules';
+import { ModulePage } from './ModulePage';
 import { PERMISSIONS } from './permissions';
 import { routes } from './routes';
 import { MODULE_MODES, type InterfaceMode } from '../shared/interfaceMode';
@@ -67,7 +68,7 @@ describe('module registry', () => {
     ]);
   });
 
-  it('gives every module the Not Implemented state except the delivered ones: dashboard, SDR manager, spectrum analyzer, waterfall, antenna alignment, reception history, satellite manager, plugin manager, pipeline manager, latest images, image gallery, image viewer, image animation, product catalog, image enhancement, system monitor, configuration and administration', () => {
+  it('has every module delivered: none is left in the Not Implemented state (task 156 delivered the last one, logs)', () => {
     expect(MODULES.filter((m) => m.state !== 'notImplemented').map((m) => [m.id, m.state])).toEqual([
       ['dashboard', 'available'],
       ['sdr-manager', 'available'],
@@ -87,6 +88,7 @@ describe('module registry', () => {
       ['product-catalog', 'available'],
       ['image-enhancement', 'available'],
       ['system-monitor', 'available'],
+      ['logs', 'available'],
       ['configuration', 'available'],
       ['administration', 'available'],
     ]);
@@ -179,9 +181,9 @@ describe('interface mode', () => {
     const menu = screen.getByRole('navigation', { name: 'Main menu' });
     expect(menu).not.toHaveTextContent('Logs');
     expect(screen.getByText('Advanced screen')).toBeInTheDocument();
-    // The screen itself is there, with its state: nothing is hidden or redirected.
+    // The screen itself is there, with its tabs: nothing is hidden or redirected.
     expect(screen.getByRole('heading', { level: 1, name: 'Logs' })).toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveTextContent('Not Implemented');
+    expect(screen.getByRole('tab', { name: 'Live' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Turn on Advanced mode' }));
     // The menu lists it now, and its group opens because it holds the current page.
     expect(await within(menu).findByRole('link', { name: 'Logs' })).toHaveAttribute('aria-current', 'page');
@@ -222,19 +224,22 @@ describe('routes', () => {
     expect(paths.sort()).toEqual([...MODULES.map((m) => m.path), '/account', '/*'].sort());
   });
 
-  it.each(MODULES.filter((m) => m.state === 'notImplemented').map((m) => [m.id, m] as const))('opens the Not Implemented screen of %s', (_id, module) => {
-    renderAt(module.path);
+  it('shows the Not Implemented screen of a module that has no delivered screen', () => {
+    // Every module of the registry is delivered now: the screen is checked with one that is not.
+    const module: ModuleEntry = { ...(MODULES[0] as ModuleEntry), labelKey: 'modules.logs', state: 'notImplemented' };
+    render(
+      <TestProviders>
+        <ModulePage module={module} />
+      </TestProviders>,
+    );
     const name = CATALOGS.en.get(module.labelKey) as string;
     expect(screen.getByRole('heading', { level: 1, name })).toBeInTheDocument();
-    const main = screen.getByRole('main');
-    expect(main).toHaveTextContent('Not Implemented');
-    expect(main).toHaveTextContent('This module is not available in this version.');
+    expect(screen.getByText('This module is not available in this version.')).toBeInTheDocument();
     // The empty state and the standard state badge of task 026.
-    expect(main.querySelector('.empty-state')).not.toBeNull();
+    expect(document.querySelector('.empty-state')).not.toBeNull();
     expect(screen.getByText('Not Implemented')).toHaveClass('badge', 'dashed');
-    expect(document.title).toBe(`${name} · SatWebReceiver`);
     // Nothing of the future module is simulated: a header and one card, no fields or charts.
-    expect(main.querySelectorAll('input, select, textarea, canvas, table')).toHaveLength(0);
+    expect(document.querySelectorAll('input, select, textarea, canvas, table')).toHaveLength(0);
   });
 
   it('builds the breadcrumb from the registry', () => {
