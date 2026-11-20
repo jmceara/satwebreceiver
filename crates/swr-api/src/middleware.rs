@@ -149,7 +149,7 @@ fn security_headers(headers: &mut HeaderMap, api: bool, hsts: bool) {
         ("cross-origin-resource-policy", "same-origin"),
         (
             "permissions-policy",
-            "camera=(), microphone=(), geolocation=(), usb=()",
+            "camera=(), microphone=(), geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self), usb=()",
         ),
     ];
     for (name, value) in FIXED {
@@ -437,6 +437,12 @@ mod tests {
             "permissions-policy",
         ] {
             assert!(map.contains_key(name), "{name}");
+        }
+        // The station page asks the browser for the position and the alignment page for the sensors:
+        // `geolocation=()` would refuse them without ever showing the permission prompt.
+        let policy = map["permissions-policy"].to_str().unwrap();
+        for feature in ["geolocation", "accelerometer", "gyroscope", "magnetometer"] {
+            assert!(policy.contains(&format!("{feature}=(self)")), "{feature}: {policy}");
         }
         assert_eq!(map["cache-control"], "no-store");
         assert!(

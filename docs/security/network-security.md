@@ -167,7 +167,7 @@ On every response, from M1:
 | `X-Frame-Options` | `DENY` |
 | `Cross-Origin-Opener-Policy` | `same-origin` |
 | `Cross-Origin-Resource-Policy` | `same-origin` |
-| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), usb=()` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self), usb=()` |
 | `Cache-Control` | `no-store` on `/api/`, except a handler that serves a validated private resource and sets its own (the product thumbnails, `private, max-age=300` with an `ETag`; the renditions and the image content, `private, max-age=86400` with an `ETag`); hashed static assets are cacheable |
 | `Strict-Transport-Security` | `max-age=31536000` when the request is HTTPS through a trusted proxy that says so, or native HTTPS with the operator's certificate; never over plain HTTP and never with the generated certificate ([Native HTTPS](#native-https)) |
 
