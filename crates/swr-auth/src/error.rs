@@ -20,6 +20,10 @@ pub const ERROR_CODES: &[&str] = &[
     "auth.user_not_found",
     "auth.session_not_found",
     "auth.last_administrator",
+    "auth.password_change_required",
+    "auth.setup_required",
+    "auth.setup_closed",
+    "auth.setup_code_invalid",
     "auth.busy",
     "auth.unavailable",
     "auth.failed",
@@ -32,6 +36,7 @@ pub const FIELD_CODES: &[&str] = &[
     "auth.password_too_short",
     "auth.password_too_long",
     "auth.password_same_as_user_name",
+    "auth.invalid_role",
 ];
 
 /// A problem of one input field: the field name of the API and the code of the problem.
@@ -87,6 +92,20 @@ pub enum AuthError {
     /// The operation would leave no enabled administrator.
     #[error("the last enabled administrator cannot be disabled, removed or demoted")]
     LastAdministrator,
+    /// The user must choose a new password before anything else (an administrator set or reset
+    /// it, task 173).
+    #[error("the password must be changed first")]
+    PasswordChangeRequired,
+    /// No administrator exists yet: the first one is created by the first-access flow, which
+    /// the operation needs to wait for.
+    #[error("the first administrator has not been created")]
+    SetupRequired,
+    /// The first-access flow is over: an administrator exists.
+    #[error("the first-access setup is closed")]
+    SetupClosed,
+    /// The setup code is missing, wrong, expired or used up.
+    #[error("the setup code is not valid")]
+    SetupCodeInvalid,
     /// Too many password hashes are waiting; nothing was done.
     #[error("the password hashing queue is full")]
     Busy,
@@ -114,6 +133,10 @@ impl AuthError {
             Self::UserNotFound => "auth.user_not_found",
             Self::SessionNotFound => "auth.session_not_found",
             Self::LastAdministrator => "auth.last_administrator",
+            Self::PasswordChangeRequired => "auth.password_change_required",
+            Self::SetupRequired => "auth.setup_required",
+            Self::SetupClosed => "auth.setup_closed",
+            Self::SetupCodeInvalid => "auth.setup_code_invalid",
             Self::Busy => "auth.busy",
             Self::Unavailable => "auth.unavailable",
             Self::Failed(_) => "auth.failed",
@@ -129,8 +152,13 @@ impl AuthError {
             | Self::PasswordPolicy { .. }
             | Self::InvalidUserName => ErrorClass::InvalidInput,
             Self::SignInFailed { .. } | Self::NotAuthenticated => ErrorClass::NotAuthenticated,
-            Self::Forbidden => ErrorClass::NotPermitted,
-            Self::UserExists | Self::LastAdministrator => ErrorClass::Conflict,
+            Self::Forbidden | Self::PasswordChangeRequired | Self::SetupCodeInvalid => {
+                ErrorClass::NotPermitted
+            }
+            Self::UserExists
+            | Self::LastAdministrator
+            | Self::SetupRequired
+            | Self::SetupClosed => ErrorClass::Conflict,
             Self::UserNotFound | Self::SessionNotFound => ErrorClass::NotFound,
             Self::Busy | Self::Unavailable => ErrorClass::TemporarilyUnavailable,
             Self::Failed(_) => ErrorClass::Internal,
@@ -157,6 +185,12 @@ impl AuthError {
             Self::LastAdministrator => {
                 "The last enabled administrator cannot be disabled, removed or demoted."
             }
+            Self::PasswordChangeRequired => "Choose a new password to continue.",
+            Self::SetupRequired => "Create the first administrator before managing users.",
+            Self::SetupClosed => "The first administrator already exists.",
+            Self::SetupCodeInvalid => {
+                "The setup code is not valid. Use the code printed in the log at start-up."
+            }
             Self::Busy => "Too many sign-in attempts are being checked. Try again in a moment.",
             Self::Unavailable => "The credential store is not available.",
             Self::Failed(_) => "Authentication failed because of an internal error.",
@@ -170,6 +204,7 @@ impl AuthError {
             "auth.password_too_short" => "The password must have at least 12 characters.",
             "auth.password_too_long" => "The password must have at most 128 characters.",
             "auth.password_same_as_user_name" => "The password must differ from the user name.",
+            "auth.invalid_role" => "The role must be viewer, operator or admin.",
             _ => "The value is not valid.",
         };
         let field = |name: &str, code: &'static str| FieldError {
@@ -238,6 +273,10 @@ mod tests {
             AuthError::UserNotFound,
             AuthError::SessionNotFound,
             AuthError::LastAdministrator,
+            AuthError::PasswordChangeRequired,
+            AuthError::SetupRequired,
+            AuthError::SetupClosed,
+            AuthError::SetupCodeInvalid,
             AuthError::Busy,
             AuthError::Unavailable,
             AuthError::Failed("x"),

@@ -10,6 +10,8 @@
 //! - **Decision.** One layer resolves the [`Subject`] (unrestricted while authentication is not
 //!   active, anonymous without a valid session, the user otherwise) and calls the single decision
 //!   function [`swr_auth::authorize`]. No endpoint compares role names.
+//! - **Password change required** (task 173). A user whose password an administrator set or reset
+//!   may only change it (and sign out): every other request answers `403 auth.password_change_required`.
 //! - **Errors.** Anonymous → `401 auth.not_authenticated`; signed in without the permission →
 //!   `403 auth.forbidden`. An unknown API path or method needs a session too, so neither error
 //!   reveals whether a resource exists.
@@ -30,7 +32,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, delete, get, post, put};
 use swr_auth::{AuthError, Permission, Principal, SessionToken, Subject, authorize};
 
-use crate::auth::{SecureTransport, clear_cookie, has_session_cookie, token_of};
+use crate::auth::{
+    AUTH_PASSWORD_PATH, AUTH_SIGN_OUT_EVERYWHERE_PATH, SecureTransport, clear_cookie,
+    has_session_cookie, token_of,
+};
 use crate::middleware::is_api_path;
 use crate::response::ApiFailure;
 use crate::system::ApiContext;
@@ -269,6 +274,18 @@ pub(crate) async fn enforce(
         return response;
     }
     if let Some(principal) = principal {
+        // A user whose password an administrator set may only change it (task 173).
+        if principal.must_change_password
+            && !(matched.as_deref() == Some(AUTH_PASSWORD_PATH)
+                || matched.as_deref() == Some(AUTH_SIGN_OUT_EVERYWHERE_PATH))
+        {
+            log_denial(
+                Some(principal.name.as_str()),
+                "password change",
+                &format!("{} {}", request.method(), request.uri().path()),
+            );
+            return failure(AuthError::PasswordChangeRequired);
+        }
         request.extensions_mut().insert(principal);
     }
     next.run(request).await

@@ -10,6 +10,7 @@ Available:
 |---|---|
 | [getting-started.md](getting-started.md) | Starting the application and opening the interface |
 | [dashboard.md](dashboard.md) | How to read the Dashboard |
+| [administration.md](administration.md) | Creating the first administrator (from the station, or with the setup code of the log), adding and managing users and roles, resetting passwords, seeing and ending sessions, and the Account page |
 | [configuration.md](configuration.md) | Changing the settings of the station in the interface |
 | [satellite-manager.md](satellite-manager.md) | Satellite profiles, their sources and dates, and selecting the active satellite |
 | [plugin-manager.md](plugin-manager.md) | The protocol plugins of this version, their state and what each one declares |

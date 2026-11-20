@@ -7,6 +7,8 @@ import type { RouteHandle } from '../layout/pageMeta';
 import { AppLayout } from './AppLayout';
 import { ModulePage } from './ModulePage';
 import { PermissionGate } from './NoPermissionPage';
+import { AccountPage } from '../modules/account/AccountPage';
+import { AdministrationPage } from '../modules/administration/AdministrationPage';
 import { AntennaAlignmentPage } from '../modules/antenna-alignment/AntennaAlignmentPage';
 import { ConfigurationPage } from '../modules/configuration/ConfigurationPage';
 import { DashboardPage } from '../modules/dashboard/DashboardPage';
@@ -69,6 +71,7 @@ const WATERFALL_VIEW = 'waterfall';
 /** The delivered screen of a module, by registry id; a module absent here shows the `Not Implemented` page. */
 const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   dashboard: () => <DashboardPage />,
+  administration: () => <AdministrationPage />,
   configuration: () => <ConfigurationRoute />,
   'satellite-manager': () => <SatelliteManagerPage />,
   'antenna-alignment': () => <AntennaAlignmentPage />,
@@ -102,6 +105,20 @@ function moduleRoute(module: ModuleEntry): RouteObject {
   return module.path === '/' ? { index: true, element, handle } : { path: module.path.slice(1), element, handle };
 }
 
+/**
+ * The Account page (task 173) is not a module: every signed-in user has one, and it is reached from
+ * the account item of the menu, so it has no registry entry, no menu item and no permission.
+ */
+const accountHandle: RouteHandle = {
+  page: {
+    titleKey: 'pages.accountTitle',
+    crumbs: [
+      { labelKey: 'modules.dashboard', to: '/' },
+      { labelKey: 'pages.accountTitle' },
+    ],
+  },
+};
+
 const notFoundHandle: RouteHandle = {
   page: { titleKey: 'pages.notFoundTitle', crumbs: [{ labelKey: 'pages.notFoundTitle' }] },
 };
@@ -113,6 +130,9 @@ const notFoundHandle: RouteHandle = {
 export const routes: RouteObject[] = [
   {
     element: <AppLayout />,
-    children: [...MODULES.map(moduleRoute), { path: '*', element: <NotFoundPage />, handle: notFoundHandle }],
+    children: [
+      ...MODULES.map(moduleRoute),
+      { path: 'account', element: <AccountPage />, handle: accountHandle },
+      { path: '*', element: <NotFoundPage />, handle: notFoundHandle }],
   },
 ];

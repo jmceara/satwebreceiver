@@ -65,6 +65,9 @@ pub struct User {
     pub created_at: SystemTime,
     /// Last successful sign-in.
     pub last_sign_in_at: Option<SystemTime>,
+    /// Whether the user must choose a new password before anything else: an administrator set
+    /// or reset it.
+    pub must_change_password: bool,
 }
 
 /// Checks the form of a new user name.

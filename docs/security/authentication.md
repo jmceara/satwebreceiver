@@ -1,6 +1,6 @@
 # Authentication and authorization
 
-Decisions the API design depends on. Implemented in milestone M4 (tasks 116–118, 120, 173); state:
+Decisions the API design depends on. Implemented in milestone M4 (tasks 116–118, 120, 173); first access: task 173; state:
 [Implementation state](#implementation-state). Controls: [baseline](baseline.md#sessions-and-credentials).
 Storage: [ADR-015](../architecture/decisions/ADR-015-credential-storage.md).
 
@@ -20,15 +20,39 @@ last administrator cannot be removed, disabled or demoted.
 
 ## First access
 
-1. At start-up, when the credential store has no administrator, the server enters the **setup**
-   state and generates a one-time **setup token** (128-bit random, base32).
-2. The token is written to `setup-token` in the data directory (owner-only permissions) and printed
-   on the console. It is never written to the log.
-3. The first-access screen asks for the token, a user name and a password; the server creates the
-   `admin` user, deletes the token file and leaves the setup state.
-4. While in setup, every other endpoint except system information answers `401`.
+Task 173, [ADR-031](../architecture/decisions/ADR-031-open-network-access-by-default.md). A new
+installation listens on every interface and is **open** (no sign-in) until its first administrator
+exists; creating that administrator activates authentication.
 
-Whoever can read a file on the host can create the administrator; nobody on the network can.
+1. While no enabled administrator exists, the interface shows a notice on every page and the
+   Administration page offers the **first-access form**: user name, password (twice) and, when
+   needed, the setup code. The session answer says `setup: {open, codeRequired}`.
+2. **From the station itself** (the peer address is loopback and the request carries none of
+   `Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Real-IP`) no code is
+   needed. A reverse proxy on the same host would otherwise make every remote client look local, so a
+   forwarded request is never local.
+3. **From anywhere else** the form needs the **one-time setup code**. At start-up, while no
+   administrator exists, the server generates it (125 random bits, five groups of five characters of
+   the base32 alphabet, for example `ABCDE-FGHIJ-KLMNO-PQRST-UVWXY`) and prints it **once** in the log
+   (`Security` category, level `warn`, so it also reaches the console). The server keeps only its
+   SHA-256 and the expiry, in memory: the text is never stored and never logged again. The code
+   expires after one hour, is used up by the administrator it creates, and is withdrawn after five
+   wrong guesses. An expired or withdrawn code is replaced by a new one, printed once, at the next
+   periodic check (every 15 minutes), so the station is never left without a way in. A restart issues
+   a new code.
+4. `POST /api/v1/auth/setup` creates the administrator (role `admin`, no forced password change),
+   signs it in (session cookie) and closes the flow; afterwards it answers `409 auth.setup_closed`.
+   Wrong, missing or expired code: `403 auth.setup_code_invalid`. The password follows the
+   [policy](#passwords); the failures of the policy do not use the code up.
+5. The administration resources (users, sessions) answer `409 auth.setup_required` while no
+   administrator exists: the first one is created only through this flow, so the code cannot be
+   bypassed.
+6. The command `satwebreceiver create-admin --user <name>` ([app](../modules/app.md#authentication))
+   remains for someone with a shell on the host.
+
+While the flow is open the rest of the API is open too (ADR-031): anyone who can reach the port can
+use the station, so it must not be exposed to the internet before the first administrator exists. The
+setup code protects the creation of the administrator, not the open state itself.
 
 ## Passwords
 
@@ -78,6 +102,21 @@ Whoever can read a file on the host can create the administrator; nobody on the 
 - CSRF: `SameSite=Strict`, the `Origin` check and the JSON content-type requirement
   ([network-security](network-security.md)); no separate CSRF token.
 
+## Users and passwords of others
+
+Task 173. An administrator creates users, changes their role, disables, enables and removes them,
+resets their password and ends their sessions ([authorization](authorization.md#routes);
+interface: [user guide](../user-guide/administration.md)).
+
+- A password an administrator sets (a new user, a reset) is **temporary**: the user has
+  `mustChangePassword` until they change it. While it is set, every request except the password
+  change, the sign-out (and its "everywhere" form) and the session answer is refused with
+  `403 auth.password_change_required`, the WebSocket handshake included, and the interface shows
+  only the change screen. The user's own change clears the flag (the stored flag survives a re-hash).
+- A reset ends every session of the user (`password_changed`). A role change, disabling or removal
+  ends them too (task 118). The last enabled administrator cannot be disabled, demoted or removed.
+- Credential store migration 3 adds the `must_change_password` column.
+
 ## WebSocket
 
 - The handshake (`GET /api/v1/ws`) requires a valid session cookie and an allowed `Origin`;
@@ -97,14 +136,16 @@ screen: [navigation](../frontend/navigation.md#sign-in-gate).
 
 - **User names** are 3 to 32 ASCII letters, digits, `.`, `-` and `_`, starting with a letter or a
   digit, unique without regard to case; the name keeps the case it was entered with.
-- **Local use without sign-in.** Authentication is active once an enabled administrator exists.
-  Until then nothing is checked and the server listens on loopback only, whatever
-  `network.listenAddress` says; once it is active every request except the public list of
-  [swr-api](../modules/swr-api.md#authentication) needs a session, from loopback too.
-- **First administrator.** Until the first-access flow above (task 173) exists, the administrator is
-  created on the host with `satwebreceiver create-admin --user <name>`, the password read from
-  standard input ([app](../modules/app.md#authentication)). Only someone with a shell on the host can
-  do it; there is no default account or password.
+- **Use without sign-in.** Authentication is active once an enabled administrator exists. Until
+  then nothing is checked and the API is open to every client that can reach the port, from any
+  address ([ADR-031](../architecture/decisions/ADR-031-open-network-access-by-default.md): the server
+  listens on `network.listenAddress`, `0.0.0.0` by default, with no fallback to loopback). Once it is
+  active every request except the public list of [swr-api](../modules/swr-api.md#authentication)
+  needs a session, from loopback too.
+- **First administrator.** The [first-access flow](#first-access) (task 173): from the station itself
+  or with the setup code of the log. `satwebreceiver create-admin --user <name>` also creates one on
+  the host, the password read from standard input ([app](../modules/app.md#authentication)). There is
+  no default account or password.
 - **Sessions** follow the rules above (task 118: expiry, renewal, every invalidation cause, limits,
   purge, the cookie per transport and the session-ended event; contract in
   [swr-auth](../modules/swr-auth.md#sessions-sessionrs-task-118)). The 60 s re-validation of the
@@ -128,4 +169,5 @@ screen: [navigation](../frontend/navigation.md#sign-in-gate).
 Milestones M1–M3 had no authentication. The server was reachable on loopback, and on the local
 network only with the explicit opt-in of
 [ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md), removed by task 116
+and replaced by [ADR-031](../architecture/decisions/ADR-031-open-network-access-by-default.md)
 ([network-security](network-security.md#listening-and-remote-access)).

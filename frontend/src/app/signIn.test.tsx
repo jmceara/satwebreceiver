@@ -10,6 +10,7 @@ import type { SignedIn } from '../api/types';
 import { I18nProvider } from '../i18n/I18nProvider';
 import type { Language } from '../i18n/language';
 import { accessibilityViolations } from '../test/axe';
+import { clientExtras, sessionExtras } from '../test/sessionStub';
 import { SessionContext, type Session, type SessionClient } from './session';
 import { SessionProvider } from './SessionProvider';
 import { PASSWORD_MAX_LENGTH, SignInScreen, USER_NAME_MAX_LENGTH, validateSignIn } from './SignInScreen';
@@ -26,6 +27,7 @@ function fakeClient(signIn: SessionClient['signIn'] = () => Promise.resolve(SIGN
     signIn: vi.fn<SessionClient['signIn']>(signIn),
     signOut: vi.fn<SessionClient['signOut']>(() => Promise.resolve(null)),
     signOutEverywhere: vi.fn<SessionClient['signOutEverywhere']>(() => Promise.resolve(null)),
+    ...clientExtras(),
   };
 }
 
@@ -190,6 +192,7 @@ describe('the sign-in screen', () => {
       signIn: () => Promise.reject(apiError(401, 'auth.sign_in_failed', 'not_authenticated')),
       signOut: () => Promise.resolve(),
       signOutEverywhere: () => Promise.resolve(),
+      ...sessionExtras(),
     };
     for (const theme of ['light', 'dark'] as const) {
       document.documentElement.dataset.theme = theme;

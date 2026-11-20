@@ -67,7 +67,7 @@ describe('module registry', () => {
     ]);
   });
 
-  it('gives every module the Not Implemented state except the delivered ones: dashboard, SDR manager, spectrum analyzer, waterfall, antenna alignment, reception history, satellite manager, plugin manager, pipeline manager, latest images, image gallery, image viewer, image animation, product catalog, image enhancement and configuration', () => {
+  it('gives every module the Not Implemented state except the delivered ones: dashboard, SDR manager, spectrum analyzer, waterfall, antenna alignment, reception history, satellite manager, plugin manager, pipeline manager, latest images, image gallery, image viewer, image animation, product catalog, image enhancement, configuration and administration', () => {
     expect(MODULES.filter((m) => m.state !== 'notImplemented').map((m) => [m.id, m.state])).toEqual([
       ['dashboard', 'available'],
       ['sdr-manager', 'available'],
@@ -87,6 +87,7 @@ describe('module registry', () => {
       ['product-catalog', 'available'],
       ['image-enhancement', 'available'],
       ['configuration', 'available'],
+      ['administration', 'available'],
     ]);
   });
 
@@ -158,6 +159,8 @@ describe('interface mode', () => {
       'image-animation',
       'product-catalog',
       'configuration',
+      // Task 173: securing the station and its users is not an advanced task.
+      'administration',
     ]);
     expect(visibleModules(MODULES, ALL, 'advanced')).toHaveLength(19);
   });
@@ -212,10 +215,10 @@ describe('routes', () => {
     );
   }
 
-  it('are generated from the registry: one per module plus the not found route, nothing else', () => {
+  it('are generated from the registry: one per module plus the account page and the not found route, nothing else', () => {
     const children = routes[0]?.children ?? [];
     const paths = children.map((c) => (c.index === true ? '/' : `/${c.path ?? ''}`));
-    expect(paths.sort()).toEqual([...MODULES.map((m) => m.path), '/*'].sort());
+    expect(paths.sort()).toEqual([...MODULES.map((m) => m.path), '/account', '/*'].sort());
   });
 
   it.each(MODULES.filter((m) => m.state === 'notImplemented').map((m) => [m.id, m] as const))('opens the Not Implemented screen of %s', (_id, module) => {

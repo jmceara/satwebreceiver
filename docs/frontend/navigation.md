@@ -54,7 +54,7 @@ and is updated by the task that delivers the module.
 | System | identity | System Monitor | `/system-monitor` | 3 | Not Implemented |
 | System | identity | Logs | `/logs` | 3 | Not Implemented |
 | System | identity | Configuration | `/configuration` | 3 | Available (task 034); sections without options show `Not Implemented`. The reception setup is simple by default (task 234, [ADR-023](../architecture/decisions/ADR-023-simple-and-advanced-configuration.md)): one *Reception* section (receiver, satellite, products folder, summary, the receptions with *Start*, *Stop* and *Remove*). The interface mode (task 254, [ADR-026](../architecture/decisions/ADR-026-global-interface-mode.md)) decides the sections listed: the Simple mode lists *Interface*, *Reception*, *Storage* and *Images* and opens on *Interface*, which holds the only *Advanced mode* switch; the Advanced mode lists every section, *SDR* and *Pipelines* included. The choice is kept per browser (`swr.interfaceMode`) and changes nothing on the station |
-| System | identity | Administration | `/administration` | 12 | Not Implemented |
+| System | identity | Administration | `/administration` | 12 | Available (task 173, simple): in the menu of users with `administration.view` (administrators). While no administrator exists the page is the **first-access form** ([below](#first-access-and-administration)); afterwards two tabs, *Users* (list, add, role, disable and enable, reset password, end sessions, delete) and *Sessions* (live sessions, end one or every other one). With no credential store it says Administration is not available |
 
 Routes are generated from the module registry (`frontend/src/app/modules.ts`); paths are lowercase English,
 hyphen-separated and stable once published here. Any other path shows the "Page not found" screen inside
@@ -95,7 +95,39 @@ screen (non-`GET` route) is absent, not disabled, without the permission of its 
 [authorization.md](../security/authorization.md#routes) (task 266); the values stay shown. A configuration-backed form
 (station, antenna, satellite targets) needs `config.change`, the permission of the save route. Outside a provider (component tests) every
 permission is granted, as on a server whose authentication is not active. Hiding is convenience only: the server
-enforces. The change of password and the account page are task 173.
+enforces. The change of password and the account page are task 173 ([first access and administration](#first-access-and-administration)).
+
+## First access and administration
+
+Task 173 ([authentication.md](../security/authentication.md#first-access), user guide:
+[administration.md](../user-guide/administration.md)).
+
+- **Notice while no administrator exists.** Every page of the shell shows an attention notice, *No administrator
+  exists yet*, with the link *Create the administrator* to `/administration` (`layout/SetupBanner.tsx`), because the
+  station is open to everyone who can reach it (ADR-031). It disappears once an administrator exists. The
+  interface itself stays usable; nothing is blocked.
+- **First-access form** (`FirstAccessPanel`, the Administration page while `setup.open`). Fields: *Setup code*
+  (only when the session answer says `codeRequired`: the request does not come from the station itself), *User name*,
+  *Password* and *Repeat the password*, with the rules next to the fields and the checks of the server made before the
+  request. A wrong or expired code is said at its field; any failure clears the passwords. On success the new
+  administrator is signed in, the notice goes and the page becomes the users administration.
+- **Users tab.** A table of the users: name (with *You* on the own row), role (a select; changing it asks first, because the
+  user's sessions end), state (*Enabled* or *Disabled*, and *Must change password*), last sign-in, live sessions and
+  the actions *Disable*/*Enable* (asks), *Reset password* (a dialog: the temporary password twice; the user must choose
+  a new one), *End sessions* (asks; disabled with no session) and *Delete* (asks; cannot be undone). *Add user*
+  opens the dialog: user name, role (with what it can do), first password twice and *Must choose a new password at
+  the first sign-in* (on by default). The server's refusals, such as the last administrator, are shown as an error
+  notification in the language of the interface. The controls need `users.manage` and are not rendered without it.
+- **Sessions tab.** A table of the live sessions: user, device (the user-agent summary), address, signed-in time, last use
+  and the latest end (UTC, with the zone), *This session* on the caller's own, and *End session* (asks; disabled for the
+  own session, which *Sign out* ends). *End every other session* asks and says how many end.
+- **Forced password change.** A user whose password an administrator set sees, after signing in, the screen *Choose a new
+  password* (current password, new password twice, *Sign out*) instead of the interface; no module renders and the server
+  refuses every other request until it is done.
+- **Account page** (`/account`, `modules/account/AccountPage.tsx`). Not a module: it has no registry entry, menu item or
+  permission; the user name in the account item of the rail footer links to it. It shows the user name and role,
+  *Sign out*, *Sign out everywhere* and *Change password* (current, new, repeat; every other session of the user ends and
+  this one continues). While authentication is not active it says there is no account and links to the first access.
 
 ## Installable web app
 

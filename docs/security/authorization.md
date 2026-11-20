@@ -20,9 +20,16 @@ function) and `swr-api::authorization` (route declarations, enforcement layer).
   have needs a session before it answers `404`/`405`, so neither error reveals whether a resource
   exists.
 - **Authentication not active** (no enabled administrator yet): the subject is *unrestricted* and
-  every permission is granted; the server then listens on loopback only
-  ([authentication.md](authentication.md#implementation-state)). This lives in the decision
-  function (`Subject::Unrestricted`), nowhere else.
+  every permission is granted, for every client that can reach the port
+  ([ADR-031](../architecture/decisions/ADR-031-open-network-access-by-default.md),
+  [authentication.md](authentication.md#first-access)). This lives in the decision function
+  (`Subject::Unrestricted`), nowhere else. The administration resources of task 173 are the one
+  exception: they answer `409 auth.setup_required` until the first administrator exists, so the
+  first-access code cannot be bypassed.
+- **Password change required** (task 173). A signed-in user whose password an administrator set may
+  only change it (`PUT /api/v1/auth/password`), sign out and read the session answer; every other
+  request, the WebSocket handshake included, is refused with `403 auth.password_change_required`
+  (class `not_permitted`). The interface shows only the change screen.
 - **Interface.** The session answer (`GET /api/v1/auth/session`) carries `permissions`: every name
   while authentication is not active, none without a session, the role's otherwise. The menu hides
   items (and empty groups) without permission; a route opened directly shows the *No permission*
@@ -90,6 +97,7 @@ pipeline and satellite endpoints.
 | Interface files and client routes (paths outside `/api/`) | The sign-in screen must load |
 | `GET /api/v1/system/info` | Name, version and state for the sign-in and first-access screens; nothing sensitive |
 | `GET /api/v1/auth/session` | Whether authentication is active and who is signed in |
+| `POST /api/v1/auth/setup` | Creates the first administrator while none exists; from loopback or with the one-time setup code |
 | `POST /api/v1/auth/sign-in` | Creates the session |
 | `POST /api/v1/auth/sign-out` | Ends the session of the request's own cookie |
 
@@ -129,7 +137,8 @@ against the channel's permission and refused with an `error` message `auth.forbi
 | System Monitor | `monitor.view` |
 | Logs | `logs.view` |
 | Configuration | `config.view` |
-| Administration | `administration.view` |
+| Administration | `administration.view` (the first-access form is the same page, shown while no administrator exists) |
+| Account page (`/account`) | none: every signed-in user has one; reached from the account item of the menu footer |
 
 ## Routes
 
@@ -139,10 +148,21 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 |---|---|---|
 | `GET` | `/api/v1/system/info` | `public` |
 | `GET` | `/api/v1/auth/session` | `public` |
+| `POST` | `/api/v1/auth/setup` | `public` |
 | `POST` | `/api/v1/auth/sign-in` | `public` |
 | `POST` | `/api/v1/auth/sign-out` | `public` |
 | `PUT` | `/api/v1/auth/password` | `authenticated` |
 | `POST` | `/api/v1/auth/sign-out-everywhere` | `authenticated` |
+| `GET` | `/api/v1/users` | `administration.view` |
+| `POST` | `/api/v1/users` | `users.manage` |
+| `PUT` | `/api/v1/users/{id}/role` | `users.manage` |
+| `PUT` | `/api/v1/users/{id}/enabled` | `users.manage` |
+| `PUT` | `/api/v1/users/{id}/password` | `users.manage` |
+| `DELETE` | `/api/v1/users/{id}` | `users.manage` |
+| `DELETE` | `/api/v1/users/{id}/sessions` | `users.manage` |
+| `GET` | `/api/v1/sessions` | `administration.view` |
+| `DELETE` | `/api/v1/sessions` | `users.manage` |
+| `DELETE` | `/api/v1/sessions/{id}` | `users.manage` |
 | `GET` | `/api/v1/system/platform` | `monitor.view` |
 | `GET` | `/api/v1/monitor/snapshot` | `monitor.view` |
 | `GET` | `/api/v1/monitor/history/{name}` | `monitor.view` |

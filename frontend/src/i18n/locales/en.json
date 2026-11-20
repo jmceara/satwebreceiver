@@ -21,7 +21,12 @@
     "themeDark": "Dark",
     "switchToLight": "Switch to the light theme",
     "switchToDark": "Switch to the dark theme",
-    "version": "Version {version}"
+    "version": "Version {version}",
+    "setupBanner": {
+      "title": "No administrator exists yet",
+      "text": "Anyone who can reach this station can use it and change its settings. Create the first administrator to require a sign-in.",
+      "action": "Create the administrator"
+    }
   },
   "session": {
     "signIn": {
@@ -42,12 +47,17 @@
       "signOut": "Sign out",
       "signOutFailed": "Could not sign out. {reason}",
       "signOutEverywhere": "Sign out everywhere",
-      "signOutEverywhereFailed": "Could not sign out of every session. {reason}"
+      "signOutEverywhereFailed": "Could not sign out of every session. {reason}",
+      "open": "Open your account page"
     },
     "role": {
       "viewer": "Viewer",
       "operator": "Operator",
       "admin": "Administrator"
+    },
+    "passwordChange": {
+      "title": "Choose a new password",
+      "intro": "An administrator set the password of {name}. Choose your own password to continue."
     }
   },
   "groups": {
@@ -255,7 +265,18 @@
       "password_too_long": "The new password must have at most 128 characters.",
       "password_same_as_user_name": "The new password cannot be the user name.",
       "required": "This value is required.",
-      "too_long": "This value is too long."
+      "too_long": "This value is too long.",
+      "forbidden": "You do not have permission to do this.",
+      "invalid_user_name": "The user name must have 3 to 32 letters, digits, dots, hyphens or underscores, starting with a letter or a digit.",
+      "user_exists": "A user with this name exists.",
+      "user_not_found": "The user does not exist.",
+      "session_not_found": "The session does not exist or has already ended.",
+      "last_administrator": "The last enabled administrator cannot be disabled, demoted or removed. Add another administrator first.",
+      "password_change_required": "Choose a new password to continue.",
+      "setup_required": "Create the first administrator before managing users.",
+      "setup_closed": "The first administrator already exists. Sign in.",
+      "setup_code_invalid": "The setup code is not valid. Check the log of the station for the current one.",
+      "invalid_role": "The role must be viewer, operator or administrator."
     },
     "network": {
       "remote_requires_authentication": "The configured listening address is not local, but no administrator exists yet, so the station listens on this computer only. Create an administrator to allow access from other devices."
@@ -266,7 +287,8 @@
     "noPermissionTitle": "No permission",
     "noPermission": "Your account does not have permission to use this module. An administrator can change your role.",
     "notFoundTitle": "Page not found",
-    "notFoundText": "There is no page at this address."
+    "notFoundText": "There is no page at this address.",
+    "accountTitle": "Account"
   },
   "errorClasses": {
     "invalid_input": "Some of the data is not valid. Check the fields and try again.",
@@ -4357,5 +4379,148 @@
       "refusedTitle": "The Bias-T was not changed"
     },
     "listTitle": "Receivers"
+  },
+  "password": {
+    "label": "Password",
+    "current": "Current password",
+    "new": "New password",
+    "confirm": "Repeat the password",
+    "rules": "{min} to {max} characters, different from the user name.",
+    "submit": "Change password",
+    "submitting": "Changing…",
+    "required": "Enter a password.",
+    "tooShort": "The password must have at least {min} characters.",
+    "tooLong": "The password must have at most {max} characters.",
+    "sameAsUserName": "The password must differ from the user name.",
+    "mismatch": "The two passwords are not the same.",
+    "currentRequired": "Enter your current password.",
+    "currentIncorrect": "The current password is not correct."
+  },
+  "account": {
+    "intro": "Your sign-in, your password and your sessions.",
+    "noneTitle": "No account in use",
+    "noneText": "Authentication is not active: this station has no administrator, so nobody signs in. Create the first administrator to require a sign-in.",
+    "secure": "Create the administrator",
+    "yourAccount": "Your account",
+    "userName": "User name",
+    "role": "Role",
+    "signOutEverywhereHelp": "Sign out everywhere ends every session of your account, on every device.",
+    "changePassword": "Change password",
+    "changePasswordHelp": "Every other session of your account ends; this one continues.",
+    "passwordChanged": "Your password was changed."
+  },
+  "administration": {
+    "intro": "The first administrator, the users and their roles, and the active sessions.",
+    "tabsLabel": "Administration sections",
+    "tabs": {
+      "users": "Users",
+      "sessions": "Sessions"
+    },
+    "unavailableTitle": "Administration is not available",
+    "unavailableText": "The credential store of this station could not be used, so there are no users to manage. See the security log of the station.",
+    "userName": {
+      "label": "User name",
+      "help": "3 to 32 letters, digits, dots, hyphens or underscores, starting with a letter or a digit.",
+      "required": "Enter a user name.",
+      "invalid": "Use 3 to 32 letters, digits, dots, hyphens or underscores, starting with a letter or a digit.",
+      "exists": "A user with this name exists."
+    },
+    "roleHelp": {
+      "viewer": "Sees the dashboard, images, history and status. Changes nothing.",
+      "operator": "Also controls reception, processing and export.",
+      "admin": "Everything, including users, security and configuration."
+    },
+    "firstAccess": {
+      "title": "Create the first administrator",
+      "subtitle": "Authentication starts when the administrator exists.",
+      "openTitle": "This station is open",
+      "openText": "Until an administrator exists, anyone who can reach this station can use it. Do not expose it to the internet before creating one.",
+      "introRemote": "You are not on the station itself. Enter the one-time setup code the station printed in its log at start-up, then choose the administrator.",
+      "introLocal": "You are on the station itself, so no setup code is needed. Choose the administrator.",
+      "code": "Setup code",
+      "codeHelp": "Five groups of five characters, as printed in the log. It works once, expires after an hour, and a new one is printed if it expires.",
+      "codeRequired": "Enter the setup code.",
+      "codeInvalid": "The setup code is not valid. Check the log of the station for the current one.",
+      "submit": "Create the administrator",
+      "submitting": "Creating…"
+    },
+    "users": {
+      "title": "Users",
+      "subtitle": "Each user has one role. The station always keeps one enabled administrator.",
+      "caption": "Users of the station",
+      "add": "Add user",
+      "name": "User",
+      "role": "Role",
+      "status": "State",
+      "lastSignIn": "Last sign-in",
+      "sessions": "Sessions",
+      "actions": "Actions",
+      "you": "You",
+      "roleOf": "Role of {name}",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "mustChangeBadge": "Must change password",
+      "never": "Never",
+      "disable": "Disable",
+      "enable": "Enable",
+      "reset": "Reset password",
+      "revoke": "End sessions",
+      "disableUser": "Disable {name}",
+      "enableUser": "Enable {name}",
+      "resetUser": "Reset the password of {name}",
+      "revokeUser": "End the sessions of {name}",
+      "deleteUser": "Delete {name}",
+      "newTitle": "Add user",
+      "create": "Add user",
+      "initialPassword": "First password",
+      "mustChange": "Must choose a new password at the first sign-in",
+      "mustChangeHelp": "You give the user this password, so they should replace it. Keep it on unless the user already knows it should stay.",
+      "resetTitle": "Reset the password of {name}",
+      "resetHelp": "{name} is signed out everywhere and must choose a new password at the next sign-in. Give {name} the temporary password.",
+      "temporaryPassword": "Temporary password",
+      "created": "User {name} was added.",
+      "resetDone": "The password of {name} was reset.",
+      "deleted": "User {name} was deleted.",
+      "disabledDone": "User {name} was disabled and signed out.",
+      "enabledDone": "User {name} was enabled.",
+      "revokedDone": "Every session of {name} ended.",
+      "roleDone": "{name} is now {role}; their sessions ended.",
+      "deleteTitle": "Delete {name}?",
+      "deleteText": "{name} and every session of {name} are removed. This cannot be undone.",
+      "disableTitle": "Disable {name}?",
+      "disableText": "{name} cannot sign in until enabled again, and every session of {name} ends now.",
+      "revokeTitle": "End the sessions of {name}?",
+      "revokeText": "Every device where {name} is signed in is signed out at its next request.",
+      "revokeConfirm": "End sessions",
+      "roleTitle": "Change the role of {name}?",
+      "roleText": "{name} becomes {role}. Every session of {name} ends and {name} signs in again."
+    },
+    "sessions": {
+      "title": "Active sessions",
+      "subtitle": "Who is signed in, from where, and until when. A session that ends sends its user to the sign-in screen.",
+      "caption": "Active sessions",
+      "user": "User",
+      "device": "Device",
+      "address": "Address",
+      "signedIn": "Signed in",
+      "lastUsed": "Last used",
+      "expires": "Ends at the latest",
+      "current": "This session",
+      "currentHelp": "This is your own session; use Sign out to end it.",
+      "unknownDevice": "Unknown",
+      "revoke": "End session",
+      "revokeSession": "End the session of {name} from {address}",
+      "revokeOthers": "End every other session",
+      "emptyTitle": "No active session",
+      "emptyText": "Nobody is signed in.",
+      "revokedOne": "The session of {name} ended.",
+      "revokedOthers": "Every other session ended.",
+      "revokeTitle": "End this session?",
+      "revokeText": "{name} is signed out of {address} at the next request.",
+      "revokeOthersTitle": "End every other session?",
+      "revokeOthersText_one": "{count} other session ends. Your own session stays.",
+      "revokeOthersText_other": "{count} other sessions end. Your own session stays.",
+      "revokeConfirm": "End session"
+    }
   }
 }

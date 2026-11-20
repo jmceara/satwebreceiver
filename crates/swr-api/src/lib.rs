@@ -49,11 +49,12 @@ mod sdr;
 mod server;
 mod storage;
 mod system;
+mod users;
 mod ws;
 
 pub use access::{AccessPolicy, ListenPlan, plan};
 pub use auth::{
-    AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_EVERYWHERE_PATH,
+    AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SETUP_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_EVERYWHERE_PATH,
     AUTH_SIGN_OUT_PATH, SECURE_SESSION_COOKIE, SESSION_COOKIE, SecureTransport,
 };
 pub use authorization::{
@@ -120,6 +121,10 @@ pub use sdr::{
 };
 pub use server::ApiServer;
 pub use storage::STORAGE_STATUS_PATH;
+pub use users::{
+    SESSION_PATH, SESSIONS_PATH, USER_ENABLED_PATH, USER_PASSWORD_PATH, USER_PATH, USER_ROLE_PATH,
+    USER_SESSIONS_REVOKE_PATH, USERS_PATH,
+};
 pub use system::{
     ApiContext, Clock, SystemClock, SystemInfo, SystemStatus, SystemStatusData, format_time,
 };

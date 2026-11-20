@@ -55,6 +55,7 @@ fn user(name: &str, role: &str) -> NewUser {
         enabled: true,
         password_hash: Sensitive::new("$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA".to_owned()),
         created_at: SystemTime::now(),
+        must_change_password: false,
     }
 }
 
@@ -70,7 +71,7 @@ fn the_credential_store_is_a_separate_owner_only_file() {
     assert!(path.exists());
     assert_eq!(
         store.database.info().schema_version,
-        Some(2),
+        Some(3),
         "own migration set"
     );
     let rt = runtime();
@@ -391,4 +392,28 @@ fn the_number_of_sessions_is_bounded_by_removing_revoked_then_oldest() {
             .unwrap()
             .is_some()
     );
+}
+
+#[test]
+fn a_reset_sets_the_change_flag_and_a_re_hash_keeps_it() {
+    let store = open();
+    let rt = runtime();
+    let id = rt
+        .block_on(create_user(&store.database, user("someone", "viewer")))
+        .unwrap();
+    let flag = |store: &Store| {
+        rt.block_on(user_by_id(&store.database, id))
+            .unwrap()
+            .unwrap()
+            .must_change_password
+    };
+    assert!(!flag(&store));
+    let hash = || Sensitive::new("$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$bmV3".to_owned());
+    assert!(rt.block_on(set_password(&store.database, id, hash(), true)).unwrap());
+    assert!(flag(&store));
+    assert!(rt.block_on(set_password_hash(&store.database, id, hash())).unwrap());
+    assert!(flag(&store), "a re-hash keeps the flag");
+    assert!(rt.block_on(set_password(&store.database, id, hash(), false)).unwrap());
+    assert!(!flag(&store));
+    assert!(!rt.block_on(set_password(&store.database, id + 99, hash(), false)).unwrap());
 }

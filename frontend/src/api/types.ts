@@ -2258,6 +2258,15 @@ export type UserRole = 'viewer' | 'operator' | 'admin';
 export interface SessionUser {
   name: string;
   role: UserRole;
+  /** An administrator set the password: the user must choose a new one before anything else (task 173). */
+  mustChangePassword?: boolean | undefined;
+}
+
+/** The first-access flow (task 173): open while no enabled administrator exists. */
+export interface SetupState {
+  open: boolean;
+  /** The request does not come from the station itself: the one-time setup code from the log is needed. */
+  codeRequired: boolean;
 }
 
 /**
@@ -2272,6 +2281,16 @@ export interface AuthSession {
    * active, none without a session, the role's otherwise. Convenience only: the server enforces.
    */
   permissions: string[];
+  /** Present only while the first-access flow is open. */
+  setup?: SetupState | undefined;
+}
+
+/** Body of `POST /api/v1/auth/setup` (task 173): creates the first administrator and signs it in. */
+export interface SetupRequest {
+  userName: string;
+  password: string;
+  /** The one-time code printed in the log at start-up; not needed from the station itself. */
+  setupCode?: string | undefined;
 }
 
 /** Body of `POST /api/v1/auth/sign-in`. The password is sent once and never kept by the client. */
@@ -2291,4 +2310,61 @@ export interface SignedIn {
 export interface PasswordChangeRequest {
   currentPassword: string;
   newPassword: string;
+}
+
+/** A user as the administration lists it (task 173). Never carries a password or a hash. */
+export interface UserSummary {
+  id: number;
+  name: string;
+  role: UserRole;
+  enabled: boolean;
+  /** RFC 3339, UTC. */
+  createdAt: string;
+  lastSignInAt: string | null;
+  mustChangePassword: boolean;
+  /** Live sessions. */
+  sessions: number;
+}
+
+/** `GET /api/v1/users`. */
+export interface UserList {
+  users: UserSummary[];
+  /** The roles that can be assigned. */
+  roles: UserRole[];
+}
+
+/** Body of `POST /api/v1/users`. */
+export interface NewUserRequest {
+  userName: string;
+  role: UserRole;
+  /** The password the user starts with; the administrator hands it over. */
+  password: string;
+  /** The user must choose their own password at the first sign-in (the server's default). */
+  mustChangePassword: boolean;
+}
+
+/** A live session as the administration lists it. Never carries the token. */
+export interface SessionSummary {
+  id: number;
+  userId: number;
+  userName: string;
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
+  /** Address of the client at sign-in. */
+  clientAddress: string;
+  /** Summary of the user agent at sign-in (the device). */
+  userAgent: string;
+  /** The session of this very request. */
+  current: boolean;
+}
+
+/** `GET /api/v1/sessions`. */
+export interface SessionList {
+  sessions: SessionSummary[];
+}
+
+/** Answer of a revocation of several sessions. */
+export interface RevokedSessions {
+  revoked: number;
 }

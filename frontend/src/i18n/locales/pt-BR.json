@@ -21,7 +21,12 @@
     "themeDark": "Escuro",
     "switchToLight": "Mudar para o tema claro",
     "switchToDark": "Mudar para o tema escuro",
-    "version": "Versão {version}"
+    "version": "Versão {version}",
+    "setupBanner": {
+      "title": "Ainda não existe administrador",
+      "text": "Qualquer pessoa que alcance esta estação pode usá-la e alterar suas configurações. Crie o primeiro administrador para exigir login.",
+      "action": "Criar o administrador"
+    }
   },
   "session": {
     "signIn": {
@@ -42,12 +47,17 @@
       "signOut": "Sair",
       "signOutFailed": "Não foi possível sair. {reason}",
       "signOutEverywhere": "Sair de todas as sessões",
-      "signOutEverywhereFailed": "Não foi possível sair de todas as sessões. {reason}"
+      "signOutEverywhereFailed": "Não foi possível sair de todas as sessões. {reason}",
+      "open": "Abrir a página da sua conta"
     },
     "role": {
       "viewer": "Observador",
       "operator": "Operador",
       "admin": "Administrador"
+    },
+    "passwordChange": {
+      "title": "Escolha uma nova senha",
+      "intro": "Um administrador definiu a senha de {name}. Escolha a sua própria senha para continuar."
     }
   },
   "groups": {
@@ -255,7 +265,18 @@
       "password_too_long": "A nova senha deve ter no máximo 128 caracteres.",
       "password_same_as_user_name": "A nova senha não pode ser o nome de usuário.",
       "required": "Este valor é obrigatório.",
-      "too_long": "Este valor é longo demais."
+      "too_long": "Este valor é longo demais.",
+      "forbidden": "Você não tem permissão para fazer isto.",
+      "invalid_user_name": "O nome de usuário deve ter de 3 a 32 letras, dígitos, pontos, hífens ou sublinhados, começando por letra ou dígito.",
+      "user_exists": "Já existe um usuário com este nome.",
+      "user_not_found": "O usuário não existe.",
+      "session_not_found": "A sessão não existe ou já foi encerrada.",
+      "last_administrator": "O último administrador habilitado não pode ser desabilitado, rebaixado ou removido. Adicione outro administrador antes.",
+      "password_change_required": "Escolha uma nova senha para continuar.",
+      "setup_required": "Crie o primeiro administrador antes de gerenciar usuários.",
+      "setup_closed": "O primeiro administrador já existe. Faça login.",
+      "setup_code_invalid": "O código de configuração não é válido. Veja no log da estação o código atual.",
+      "invalid_role": "O perfil deve ser visualizador, operador ou administrador."
     },
     "network": {
       "remote_requires_authentication": "O endereço de escuta configurado não é local, mas ainda não existe um administrador, então a estação escuta somente neste computador. Crie um administrador para permitir o acesso de outros dispositivos."
@@ -266,7 +287,8 @@
     "noPermissionTitle": "Sem permissão",
     "noPermission": "Sua conta não tem permissão para usar este módulo. Um administrador pode alterar o seu papel.",
     "notFoundTitle": "Página não encontrada",
-    "notFoundText": "Não existe página neste endereço."
+    "notFoundText": "Não existe página neste endereço.",
+    "accountTitle": "Conta"
   },
   "errorClasses": {
     "invalid_input": "Alguns dados não são válidos. Verifique os campos e tente novamente.",
@@ -4357,5 +4379,148 @@
       "refusedTitle": "O Bias-T não foi alterado"
     },
     "listTitle": "Receptores"
+  },
+  "password": {
+    "label": "Senha",
+    "current": "Senha atual",
+    "new": "Nova senha",
+    "confirm": "Repita a senha",
+    "rules": "De {min} a {max} caracteres, diferente do nome de usuário.",
+    "submit": "Alterar senha",
+    "submitting": "Alterando…",
+    "required": "Informe uma senha.",
+    "tooShort": "A senha deve ter pelo menos {min} caracteres.",
+    "tooLong": "A senha deve ter no máximo {max} caracteres.",
+    "sameAsUserName": "A senha deve ser diferente do nome de usuário.",
+    "mismatch": "As duas senhas não são iguais.",
+    "currentRequired": "Informe a senha atual.",
+    "currentIncorrect": "A senha atual não está correta."
+  },
+  "account": {
+    "intro": "Seu login, sua senha e suas sessões.",
+    "noneTitle": "Nenhuma conta em uso",
+    "noneText": "A autenticação não está ativa: esta estação não tem administrador, então ninguém faz login. Crie o primeiro administrador para exigir login.",
+    "secure": "Criar o administrador",
+    "yourAccount": "Sua conta",
+    "userName": "Nome de usuário",
+    "role": "Perfil",
+    "signOutEverywhereHelp": "Sair de todos os lugares encerra todas as sessões da sua conta, em todos os dispositivos.",
+    "changePassword": "Alterar senha",
+    "changePasswordHelp": "As demais sessões da sua conta são encerradas; esta continua.",
+    "passwordChanged": "Sua senha foi alterada."
+  },
+  "administration": {
+    "intro": "O primeiro administrador, os usuários e seus perfis, e as sessões ativas.",
+    "tabsLabel": "Seções da administração",
+    "tabs": {
+      "users": "Usuários",
+      "sessions": "Sessões"
+    },
+    "unavailableTitle": "A administração não está disponível",
+    "unavailableText": "O armazenamento de credenciais desta estação não pôde ser usado, então não há usuários para gerenciar. Veja o log de segurança da estação.",
+    "userName": {
+      "label": "Nome de usuário",
+      "help": "De 3 a 32 letras, dígitos, pontos, hífens ou sublinhados, começando por letra ou dígito.",
+      "required": "Informe um nome de usuário.",
+      "invalid": "Use de 3 a 32 letras, dígitos, pontos, hífens ou sublinhados, começando por letra ou dígito.",
+      "exists": "Já existe um usuário com este nome."
+    },
+    "roleHelp": {
+      "viewer": "Vê o painel, as imagens, o histórico e o estado. Não altera nada.",
+      "operator": "Também controla a recepção, o processamento e a exportação.",
+      "admin": "Tudo, incluindo usuários, segurança e configuração."
+    },
+    "firstAccess": {
+      "title": "Criar o primeiro administrador",
+      "subtitle": "A autenticação começa quando o administrador existe.",
+      "openTitle": "Esta estação está aberta",
+      "openText": "Enquanto não existir administrador, qualquer pessoa que alcance esta estação pode usá-la. Não a exponha à internet antes de criar um.",
+      "introRemote": "Você não está na própria estação. Informe o código de configuração de uso único que a estação imprimiu no log ao iniciar e depois escolha o administrador.",
+      "introLocal": "Você está na própria estação, então não é preciso código de configuração. Escolha o administrador.",
+      "code": "Código de configuração",
+      "codeHelp": "Cinco grupos de cinco caracteres, como impresso no log. Funciona uma vez, expira em uma hora e um novo é impresso se expirar.",
+      "codeRequired": "Informe o código de configuração.",
+      "codeInvalid": "O código de configuração não é válido. Veja no log da estação o código atual.",
+      "submit": "Criar o administrador",
+      "submitting": "Criando…"
+    },
+    "users": {
+      "title": "Usuários",
+      "subtitle": "Cada usuário tem um perfil. A estação sempre mantém um administrador habilitado.",
+      "caption": "Usuários da estação",
+      "add": "Adicionar usuário",
+      "name": "Usuário",
+      "role": "Perfil",
+      "status": "Estado",
+      "lastSignIn": "Último login",
+      "sessions": "Sessões",
+      "actions": "Ações",
+      "you": "Você",
+      "roleOf": "Perfil de {name}",
+      "enabled": "Habilitado",
+      "disabled": "Desabilitado",
+      "mustChangeBadge": "Deve alterar a senha",
+      "never": "Nunca",
+      "disable": "Desabilitar",
+      "enable": "Habilitar",
+      "reset": "Redefinir senha",
+      "revoke": "Encerrar sessões",
+      "disableUser": "Desabilitar {name}",
+      "enableUser": "Habilitar {name}",
+      "resetUser": "Redefinir a senha de {name}",
+      "revokeUser": "Encerrar as sessões de {name}",
+      "deleteUser": "Excluir {name}",
+      "newTitle": "Adicionar usuário",
+      "create": "Adicionar usuário",
+      "initialPassword": "Primeira senha",
+      "mustChange": "Deve escolher uma nova senha no primeiro login",
+      "mustChangeHelp": "Você entrega esta senha ao usuário, então ele deve trocá-la. Mantenha ativado, a menos que o usuário já saiba que ela deve permanecer.",
+      "resetTitle": "Redefinir a senha de {name}",
+      "resetHelp": "{name} sai de todos os lugares e deve escolher uma nova senha no próximo login. Entregue a {name} a senha temporária.",
+      "temporaryPassword": "Senha temporária",
+      "created": "O usuário {name} foi adicionado.",
+      "resetDone": "A senha de {name} foi redefinida.",
+      "deleted": "O usuário {name} foi excluído.",
+      "disabledDone": "O usuário {name} foi desabilitado e desconectado.",
+      "enabledDone": "O usuário {name} foi habilitado.",
+      "revokedDone": "Todas as sessões de {name} foram encerradas.",
+      "roleDone": "{name} agora é {role}; as sessões foram encerradas.",
+      "deleteTitle": "Excluir {name}?",
+      "deleteText": "{name} e todas as sessões de {name} são removidos. Isto não pode ser desfeito.",
+      "disableTitle": "Desabilitar {name}?",
+      "disableText": "{name} não poderá fazer login até ser habilitado de novo, e todas as sessões de {name} terminam agora.",
+      "revokeTitle": "Encerrar as sessões de {name}?",
+      "revokeText": "Todo dispositivo em que {name} está conectado é desconectado na próxima requisição.",
+      "revokeConfirm": "Encerrar sessões",
+      "roleTitle": "Alterar o perfil de {name}?",
+      "roleText": "{name} passa a ser {role}. Todas as sessões de {name} terminam e {name} faz login de novo."
+    },
+    "sessions": {
+      "title": "Sessões ativas",
+      "subtitle": "Quem está conectado, de onde e até quando. Uma sessão encerrada leva seu usuário à tela de login.",
+      "caption": "Sessões ativas",
+      "user": "Usuário",
+      "device": "Dispositivo",
+      "address": "Endereço",
+      "signedIn": "Login em",
+      "lastUsed": "Último uso",
+      "expires": "Termina, no máximo, em",
+      "current": "Esta sessão",
+      "currentHelp": "Esta é a sua própria sessão; use Sair para encerrá-la.",
+      "unknownDevice": "Desconhecido",
+      "revoke": "Encerrar sessão",
+      "revokeSession": "Encerrar a sessão de {name} em {address}",
+      "revokeOthers": "Encerrar todas as outras sessões",
+      "emptyTitle": "Nenhuma sessão ativa",
+      "emptyText": "Ninguém está conectado.",
+      "revokedOne": "A sessão de {name} foi encerrada.",
+      "revokedOthers": "Todas as outras sessões foram encerradas.",
+      "revokeTitle": "Encerrar esta sessão?",
+      "revokeText": "{name} é desconectado de {address} na próxima requisição.",
+      "revokeOthersTitle": "Encerrar todas as outras sessões?",
+      "revokeOthersText_one": "{count} outra sessão termina. Sua própria sessão continua.",
+      "revokeOthersText_other": "{count} outras sessões terminam. Sua própria sessão continua.",
+      "revokeConfirm": "Encerrar sessão"
+    }
   }
 }

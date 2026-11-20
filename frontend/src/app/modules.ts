@@ -190,7 +190,8 @@ export const MODULES: readonly ModuleEntry[] = [
   entry('logs', '/logs', 'modules.logs', ScrollText, 'system', 2),
   // Delivered (task 034): the sections with no editable option say so inside the page.
   { ...entry('configuration', '/configuration', 'modules.configuration', Settings, 'system', 3), state: 'available' },
-  entry('administration', '/administration', 'modules.administration', ShieldCheck, 'system', 4),
+  // Delivered (task 173): the first administrator, users, roles and sessions; in the menu of administrators only.
+  { ...entry('administration', '/administration', 'modules.administration', ShieldCheck, 'system', 4), state: 'available' },
 ];
 
 /**

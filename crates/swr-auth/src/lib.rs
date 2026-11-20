@@ -10,7 +10,9 @@
 //! the authentication-active predicate. Task 117 adds authorization: the permission catalog, the
 //! role → permission table and the decision function [`authorize`]. Task 118 completes the
 //! session life cycle ([`session`]): expiry, renewal, revocation, limits, purge and the
-//! session-ended event. Contract: `docs/modules/swr-auth.md`.
+//! session-ended event. Task 173 adds the first-access flow ([`setup`]: the one-time setup code and the
+//! creation of the first administrator), the administrator's password reset and the revocation of
+//! every session. Contract: `docs/modules/swr-auth.md`.
 
 mod error;
 pub mod password;
@@ -18,6 +20,7 @@ pub mod permission;
 mod pool;
 mod service;
 pub mod session;
+pub mod setup;
 pub mod token;
 pub mod user;
 
@@ -26,12 +29,14 @@ pub use password::{HashParams, Password};
 pub use permission::{Permission, PermissionSet, Subject, authorize};
 pub use pool::{DEFAULT_QUEUE, DEFAULT_WORKERS, HashPool};
 pub use service::{
-    AuthOptions, Authenticator, Principal, PurgeReport, SignedIn, check_sign_in_input,
+    AuthOptions, Authenticator, Principal, PurgeReport, SetupRequest, SignedIn,
+    check_sign_in_input,
 };
 pub use session::{
     ClientInfo, Clock, EndCause, SessionCheck, SessionEnded, SessionInfo, SessionPolicy,
     SystemClock,
 };
+pub use setup::{SETUP_CODE_VALIDITY, SetupCode};
 pub use token::SessionToken;
 pub use user::{Role, User};
 

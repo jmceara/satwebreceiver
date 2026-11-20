@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 
 import { api } from '../api';
 import { onSessionEnded } from '../api/sessionEvents';
-import type { SessionUser, SignInRequest } from '../api/types';
+import type { PasswordChangeRequest, SessionUser, SetupRequest, SetupState, SignInRequest } from '../api/types';
 import { ErrorBlock } from '../components/ErrorBlock';
 import { LoadingIndicator } from '../components/LoadingIndicator';
+import { PasswordChangeScreen } from './PasswordChangeScreen';
 import { PermissionsProvider } from './permissions';
 import { SessionContext, type Session, type SessionClient } from './session';
 import { SignInScreen } from './SignInScreen';
@@ -21,6 +22,8 @@ type SessionState =
       readonly ended: boolean;
       /** The permission names of the session answer (task 117). */
       readonly permissions: readonly string[];
+      /** The first-access flow while it is open (task 173). */
+      readonly setup: SetupState | null;
       /**
        * The user whose session ended while the interface was open (task 118). Their page stays
        * mounted, hidden, until someone signs in: the same user gets it back as it was.
@@ -64,6 +67,7 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
           user: session.user,
           ended: false,
           permissions: session.permissions,
+          setup: session.setup?.open === true ? session.setup : null,
           kept: null,
           generation: 0,
         });
@@ -105,11 +109,43 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
           user: answer.user,
           ended: false,
           permissions: answer.permissions,
+          setup: null,
           kept: null,
           // Another user, or nobody kept: the page starts afresh.
           generation: same ? generation : generation + 1,
         };
       });
+    },
+    [client],
+  );
+
+  const setupAdministrator = useCallback(
+    async (request: SetupRequest) => {
+      const answer = await client.setupAdministrator(request);
+      // The page in use stays: the same person goes on, now signed in as the new administrator.
+      setState((previous) => ({
+        status: 'ready',
+        authenticationActive: true,
+        user: answer.user,
+        ended: false,
+        permissions: answer.permissions,
+        setup: null,
+        kept: null,
+        generation: previous.status === 'ready' ? previous.generation : 0,
+      }));
+    },
+    [client],
+  );
+
+  const changePassword = useCallback(
+    async (change: PasswordChangeRequest) => {
+      await client.changePassword(change);
+      // The server renewed the session and cleared the obligation.
+      setState((previous) =>
+        previous.status === 'ready' && previous.user !== null
+          ? { ...previous, user: { ...previous.user, mustChangePassword: false } }
+          : previous,
+      );
     },
     [client],
   );
@@ -144,12 +180,15 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
             authenticationActive: state.authenticationActive,
             user: state.user,
             ended: state.ended,
+            setup: state.setup,
+            setupAdministrator,
+            changePassword,
             signIn,
             signOut,
             signOutEverywhere,
           }
         : null,
-    [state, signIn, signOut, signOutEverywhere],
+    [state, signIn, signOut, signOutEverywhere, setupAdministrator, changePassword],
   );
 
   const permissions = state.status === 'ready' ? state.permissions : null;
@@ -172,11 +211,13 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
     );
   }
   const signInNeeded = value.authenticationActive && value.user === null;
+  const passwordChangeNeeded = value.user?.mustChangePassword === true;
   const keepPage = signInNeeded && state.kept !== null;
   return (
     <SessionContext.Provider value={value}>
       {signInNeeded && <SignInScreen />}
-      {(!signInNeeded || keepPage) && (
+      {passwordChangeNeeded && <PasswordChangeScreen />}
+      {((!signInNeeded && !passwordChangeNeeded) || keepPage) && (
         <div key={state.generation} className="session-page" hidden={keepPage} inert={keepPage}>
           <PermissionsProvider granted={granted}>{children}</PermissionsProvider>
         </div>

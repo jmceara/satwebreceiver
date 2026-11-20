@@ -120,12 +120,22 @@ resources answer `501 api.not_implemented`. Decisions: [authentication.md](../se
 
 | Method and path | Access | Request | Answer |
 |---|---|---|---|
-| `GET /api/v1/auth/session` | public | — | `200 {"authenticationActive": bool, "user": {"name", "role"} \| null}`; a cookie that names no session is cleared |
+| `GET /api/v1/auth/session` | public | — | `200 {"authenticationActive": bool, "user": {"name", "role", "mustChangePassword"} \| null, "permissions": […], "setup": {"open": true, "codeRequired": bool}}`; `setup` only while no administrator exists (`codeRequired` is false only for a request from the machine itself); a cookie that names no session is cleared |
+| `POST /api/v1/auth/setup` | public | `{"userName", "password", "setupCode"?}`, unknown fields refused | First access (task 173, [authentication.md](../security/authentication.md#first-access)): `200` as a sign-in with a new session cookie, the user being the new administrator; `403 auth.setup_code_invalid` (no, wrong, expired or used-up code from a request that is not local); `409 auth.setup_closed` once an administrator exists; `400 auth.invalid_user_name`, `400 auth.password_policy` (field `password`); `503 auth.busy` |
 | `POST /api/v1/auth/sign-in` | public | `{"userName", "password"}`, unknown fields refused | `200 {"user": {"name", "role"}}` and a new session cookie (a session the request's cookie still named ends, `renewed`); `401 auth.sign_in_failed` for an unknown user, a wrong password or a disabled user alike; `400 auth.invalid_request` for an empty field, a user name over 64 characters or a password over 128 characters (checked before any hashing); `503 auth.busy` when the hashing queue is full |
 | `POST /api/v1/auth/sign-out` | public | no body needed | `204`; the session is removed on the server and the cookie cleared (`Max-Age=0`), with or without a session |
 | `PUT /api/v1/auth/password` | session | `{"currentPassword", "newPassword"}` | `204` and a new session cookie: every session of the user ends and this client gets a new identifier (task 118); `400 auth.current_password_incorrect` (field `currentPassword`); `400 auth.password_policy` (field `newPassword`); `401 auth.not_authenticated` |
 | `POST /api/v1/auth/sign-out-everywhere` | session | no body needed | `204`; every session of the user ends, this one included, and the cookie is cleared (task 118) |
 
+- **First access and "local"** (task 173). A request is local when its peer address is loopback and it
+  carries none of `Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Real-IP`;
+  without connection information it is not local. Only the setup request and the `setup` member of the
+  session answer depend on it. Success and refusals are logged in the `Security` category with the client
+  address; the setup code never appears in an answer or a log line.
+- **Password change required** (task 173). The authorization layer refuses every request of a session
+  whose `mustChangePassword` is set, except `PUT /api/v1/auth/password` and
+  `POST /api/v1/auth/sign-out-everywhere` (the public ones need no session), with
+  `403 auth.password_change_required`.
 - **Cookie** (task 118). `swr_session=<64 hexadecimal digits>; Path=/; HttpOnly; SameSite=Strict;
   Max-Age=<lifetime>`, host-only, over plain HTTP; `__Host-swr_session=…; …; Secure` for a request
   that carries the `SecureTransport` extension (put there by the HTTPS listener or the trusted-proxy
@@ -153,6 +163,28 @@ resources answer `501 api.not_implemented`. Decisions: [authentication.md](../se
   refused`. Never a password, a token or a hash.
 - **Bodies.** Passwords are read into a type whose debug output is redacted and handed to `swr-auth`;
   the request body is never logged.
+
+### Administration (task 173)
+
+`src/users.rs`, over the same `Authenticator`. While no administrator exists every one of these answers `409
+auth.setup_required` (the first administrator is created only by the first-access flow). Every change is logged in
+the `Security` category with the acting user and the target, never a password. Access: [authorization.md](../security/authorization.md#routes).
+
+| Method and path | Access | Request | Answer |
+|---|---|---|---|
+| `GET /api/v1/users` | `administration.view` | — | `200 {"users": [{"id", "name", "role", "enabled", "createdAt", "lastSignInAt", "mustChangePassword", "sessions"}], "roles": ["viewer", "operator", "admin"]}`; `sessions` counts the live ones |
+| `POST /api/v1/users` | `users.manage` | `{"userName", "role", "password", "mustChangePassword"?}` (default `true`) | `201` with the user; `409 auth.user_exists`; `400 auth.invalid_user_name`, `auth.password_policy`, `auth.invalid_request` (field `role`, code `auth.invalid_role`) |
+| `PUT /api/v1/users/{id}/role` | `users.manage` | `{"role"}` | `204`; every session of the user ends; `409 auth.last_administrator`; `404 auth.user_not_found` |
+| `PUT /api/v1/users/{id}/enabled` | `users.manage` | `{"enabled"}` | `204`; disabling ends every session; `409 auth.last_administrator` |
+| `PUT /api/v1/users/{id}/password` | `users.manage` | `{"password"}` | `204`: a reset; the user must choose a new password at the next sign-in and every session of the user ends; `400 auth.password_policy` |
+| `DELETE /api/v1/users/{id}` | `users.manage` | — | `204`; `409 auth.last_administrator` |
+| `DELETE /api/v1/users/{id}/sessions` | `users.manage` | — | `200 {"revoked": n}` |
+| `GET /api/v1/sessions` | `administration.view` | — | `200 {"sessions": [{"id", "userId", "userName", "createdAt", "lastUsedAt", "expiresAt", "clientAddress", "userAgent", "current"}]}`: the live sessions, newest first; never a token or its hash; `current` marks the caller's own |
+| `DELETE /api/v1/sessions/{id}` | `users.manage` | — | `204`; `404 auth.session_not_found` when it is not live |
+| `DELETE /api/v1/sessions` | `users.manage` | — | `200 {"revoked": n}`: every live session except the caller's own |
+
+A revoked session is refused at once on REST (`401`) and at the WebSocket handshake; the open connections of the
+session are closed by task 120 on the `SessionEnded` event.
 
 ### `GET /api/v1/system/info`
 

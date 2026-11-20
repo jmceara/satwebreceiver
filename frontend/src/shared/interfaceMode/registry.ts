@@ -35,7 +35,8 @@ export const MODULE_MODES = {
   'system-monitor': 'advanced',
   logs: 'advanced',
   configuration: 'simple',
-  administration: 'advanced',
+  // Securing the station and its users is not an advanced task: it is in the Simple mode too.
+  administration: 'simple',
 } as const satisfies Record<string, InterfaceMode>;
 
 export type ModuleId = keyof typeof MODULE_MODES;

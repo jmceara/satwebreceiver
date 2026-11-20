@@ -350,6 +350,7 @@ mod tests {
             user_id: 1,
             name: "op".into(),
             role: Role::Operator,
+            must_change_password: false,
         }
     }
 

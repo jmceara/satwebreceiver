@@ -16,8 +16,8 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use swr_api::{
-    AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_EVERYWHERE_PATH,
-    AUTH_SIGN_OUT_PATH, Access,
+    AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SETUP_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_EVERYWHERE_PATH,
+    AUTH_SIGN_OUT_PATH, Access, SESSIONS_PATH,
     AccessPolicy, ApiContext, Asset, AssetSource, SystemStatus, api_routes, router,
 };
 use swr_auth::{
@@ -198,7 +198,7 @@ async fn sign_in_sets_an_http_only_strict_cookie_and_returns_the_user() {
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
     assert_eq!(
         reply.json(),
-        json!({"user": {"name": "admin", "role": "admin"}, "permissions": all_permissions()})
+        json!({"user": {"name": "admin", "role": "admin", "mustChangePassword": false}, "permissions": all_permissions()})
     );
     let cookie = reply.cookie.clone().unwrap();
     assert!(cookie.starts_with("swr_session="));
@@ -229,7 +229,7 @@ async fn sign_in_sets_an_http_only_strict_cookie_and_returns_the_user() {
         session.json(),
         json!({
             "authenticationActive": true,
-            "user": {"name": "admin", "role": "admin"},
+            "user": {"name": "admin", "role": "admin", "mustChangePassword": false},
             "permissions": all_permissions()
         })
     );
@@ -563,7 +563,12 @@ async fn without_an_administrator_nothing_is_checked() {
     let session = send(&f.app, Method::GET, AUTH_SESSION_PATH, None, None).await;
     assert_eq!(
         session.json(),
-        json!({"authenticationActive": false, "user": null, "permissions": all_permissions()})
+        json!({
+            "authenticationActive": false,
+            "user": null,
+            "permissions": all_permissions(),
+            "setup": {"open": true, "codeRequired": true}
+        })
     );
     assert_eq!(
         send(&f.app, Method::GET, "/api/v1/system/platform", None, None)
@@ -621,6 +626,7 @@ fn all_permissions() -> Vec<&'static str> {
 const PUBLIC: &[(&str, &str)] = &[
     ("GET", "/api/v1/system/info"),
     ("GET", AUTH_SESSION_PATH),
+    ("POST", AUTH_SETUP_PATH),
     ("POST", AUTH_SIGN_IN_PATH),
     ("POST", AUTH_SIGN_OUT_PATH),
 ];
@@ -706,8 +712,12 @@ async fn every_route_enforces_its_declared_access() {
     ];
     let routes = api_routes();
     for decl in routes.table().entries() {
-        // Signing out would end the session the next routes use.
-        if decl.path == AUTH_SIGN_OUT_PATH || decl.path == AUTH_SIGN_OUT_EVERYWHERE_PATH {
+        // Signing out, or revoking every other session, would end the sessions the next routes
+        // use (`tests/users.rs` covers the latter).
+        if decl.path == AUTH_SIGN_OUT_PATH
+            || decl.path == AUTH_SIGN_OUT_EVERYWHERE_PATH
+            || (decl.path == SESSIONS_PATH && decl.method == "DELETE")
+        {
             continue;
         }
         let method = Method::from_bytes(decl.method.as_bytes()).unwrap();

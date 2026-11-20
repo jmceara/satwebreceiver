@@ -3,10 +3,13 @@
 import { createContext, useContext } from 'react';
 
 import type { ApiClient } from '../api/client';
-import type { SessionUser, SignInRequest } from '../api/types';
+import type { PasswordChangeRequest, SessionUser, SetupRequest, SetupState, SignInRequest } from '../api/types';
 
 /** The part of the API client the session state uses; tests pass a simulated one. */
-export type SessionClient = Pick<ApiClient, 'getSession' | 'signIn' | 'signOut' | 'signOutEverywhere'>;
+export type SessionClient = Pick<
+  ApiClient,
+  'getSession' | 'signIn' | 'signOut' | 'signOutEverywhere' | 'setupAdministrator' | 'changePassword'
+>;
 
 /** The session of the interface (task 116), published by `SessionProvider`. */
 export interface Session {
@@ -19,6 +22,21 @@ export interface Session {
    * (expired or revoked, task 118). The page in use is kept, hidden, until someone signs in.
    */
   readonly ended: boolean;
+  /**
+   * The first-access flow (task 173): open while no enabled administrator exists, with whether the
+   * one-time setup code of the log is needed. `null` once an administrator exists.
+   */
+  readonly setup: SetupState | null;
+  /**
+   * Creates the first administrator and signs it in; authentication is active afterwards. Throws
+   * the `ApiClientError` of a failure.
+   */
+  readonly setupAdministrator: (request: SetupRequest) => Promise<void>;
+  /**
+   * Changes the password of the signed-in user, who gives the current one. The server renews the
+   * session; the user stays signed in. Throws the `ApiClientError` of a failure.
+   */
+  readonly changePassword: (change: PasswordChangeRequest) => Promise<void>;
   /** Signs in; on success the interface opens. Throws the `ApiClientError` of a failure. */
   readonly signIn: (credentials: SignInRequest) => Promise<void>;
   /** Ends the session on the server, then shows the sign-in screen. Throws the `ApiClientError` of a failure. */

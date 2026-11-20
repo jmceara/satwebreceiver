@@ -154,3 +154,84 @@ describe('a request without a session', () => {
     expect(onNotAuthenticated).not.toHaveBeenCalled();
   });
 });
+
+describe('the administration resources (task 173)', () => {
+  const user = {
+    id: 2,
+    name: 'bia',
+    role: 'operator',
+    enabled: true,
+    createdAt: '2026-11-20T10:00:00.000Z',
+    lastSignInAt: null,
+    mustChangePassword: true,
+    sessions: 0,
+  };
+
+  it('sends the first-access request with the code only when there is one', async () => {
+    const { client, fetchMock } = clientAnswering(() => reply(200, { user: { name: 'owner', role: 'admin' }, permissions: [] }));
+    await client.setupAdministrator({ userName: 'owner', password: 'a long enough password', setupCode: 'ABCDE-FGHIJ' });
+    await client.setupAdministrator({ userName: 'owner', password: 'a long enough password', setupCode: '' });
+    await client.setupAdministrator({ userName: 'owner', password: 'a long enough password' });
+    const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(init?.body as string) as unknown);
+    expect(bodies).toEqual([
+      { userName: 'owner', password: 'a long enough password', setupCode: 'ABCDE-FGHIJ' },
+      { userName: 'owner', password: 'a long enough password' },
+      { userName: 'owner', password: 'a long enough password' },
+    ]);
+    expect(fetchMock.mock.calls.every(([url, init]) => url === '/api/v1/auth/setup' && init?.method === 'POST')).toBe(true);
+  });
+
+  it('refuses a wrong setup code with the error of the server', async () => {
+    const { client } = clientAnswering(() => error(403, 'auth.setup_code_invalid', 'not_permitted'));
+    const failure = await failureOf(client.setupAdministrator({ userName: 'owner', password: 'x' }));
+    expect(failure.code).toBe('auth.setup_code_invalid');
+    expect(failure.status).toBe(403);
+  });
+
+  it('reads the users and the sessions', async () => {
+    const users = clientAnswering(() => reply(200, { users: [user], roles: ['viewer', 'operator', 'admin'] }));
+    await expect(users.client.getUsers()).resolves.toMatchObject({ users: [{ name: 'bia' }] });
+    expect(users.fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/users');
+    const sessions = clientAnswering(() => reply(200, { sessions: [] }));
+    await expect(sessions.client.getSessions()).resolves.toEqual({ sessions: [] });
+    expect(sessions.fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/sessions');
+    const bad = clientAnswering(() => reply(200, { users: [{ ...user, role: 'root' }], roles: [] }));
+    expect((await failureOf(bad.client.getUsers())).code).toBe('client.malformed_response');
+  });
+
+  it('sends each change to its own resource with only the members of the contract', async () => {
+    const { client, fetchMock } = clientAnswering(() => reply(204));
+    const none = clientAnswering(() => reply(200, { revoked: 3 }));
+    await client.setUserRole(7, 'viewer');
+    await client.setUserEnabled(7, false);
+    await client.resetUserPassword(7, 'a long enough password');
+    await client.deleteUser(7);
+    await client.revokeSession(11);
+    const calls = fetchMock.mock.calls.map(([url, init]) => [init?.method, url, init?.body === undefined ? null : (JSON.parse(init.body as string) as unknown)]);
+    expect(calls).toEqual([
+      ['PUT', '/api/v1/users/7/role', { role: 'viewer' }],
+      ['PUT', '/api/v1/users/7/enabled', { enabled: false }],
+      ['PUT', '/api/v1/users/7/password', { password: 'a long enough password' }],
+      ['DELETE', '/api/v1/users/7', null],
+      ['DELETE', '/api/v1/sessions/11', null],
+    ]);
+    await expect(none.client.revokeUserSessions(7)).resolves.toEqual({ revoked: 3 });
+    await expect(none.client.revokeOtherSessions()).resolves.toEqual({ revoked: 3 });
+    expect(none.fetchMock.mock.calls.map(([url, init]) => [init?.method, url])).toEqual([
+      ['DELETE', '/api/v1/users/7/sessions'],
+      ['DELETE', '/api/v1/sessions'],
+    ]);
+  });
+
+  it('creates a user with the four members and reads the created one', async () => {
+    const { client, fetchMock } = clientAnswering(() => reply(201, user));
+    const created = await client.createUser({ userName: 'bia', role: 'operator', password: 'a long enough password', mustChangePassword: true });
+    expect(created.name).toBe('bia');
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
+      userName: 'bia',
+      role: 'operator',
+      password: 'a long enough password',
+      mustChangePassword: true,
+    });
+  });
+});

@@ -62,6 +62,12 @@ written to the `Security` log. The authentication service (`AuthService`) is sta
 database, so it stops after the Web API; it writes the store events to the `Security` log and, at
 shutdown, stops the hashing threads and closes the store.
 
+**First access** (task 173). When the predicate is false at start-up, `auth::start` asks the service for a
+one-time setup code and prints it once in the `Security` log (`warn`, so it also reaches the console) with its
+validity; the text exists only in that line, the service keeps a SHA-256 and the expiry in memory. The periodic
+check of `AuthService` (every 15 minutes) issues and prints a new code only when the previous one expired, was
+used up or was withdrawn, so a code is never logged twice. Rules and the form: [authentication.md](../security/authentication.md#first-access).
+
 **Sessions** (task 118). The service starts with the expiry of the `security` section read at start-up
 (`SessionPolicy::from_config`). `AuthService` subscribes to the session bus (queue 256) and logs every ended
 session in the `Security` category — `session expired` or `session revoked`, with the session identifier, the
@@ -71,8 +77,8 @@ user identifier and the cause, never the token — and runs `Authenticator::purg
 **`create-admin`.** `satwebreceiver create-admin --user <NAME> [--config <PATH>] [--data-dir <PATH>]`
 creates an enabled administrator in the credential store of the configured data directory, the password
 read from the first line of standard input (at most 16 KiB read; never an argument, so it does not appear
-in the process list or the shell history). It is the only way to create the first administrator until the
-first-access flow of task 173; there is no default account. Run it while the server is stopped; the
+in the process list or the shell history). It is the way to create the first administrator on the host;
+the first-access flow of task 173 does it from the browser; there is no default account. Run it while the server is stopped; the
 server reads the predicate at start-up. Success writes `administrator account created` to the `Security`
 log and exits with 0; a refused name or password, or an unusable store, writes the reason (never the
 password) to standard error and the log and exits with 2.

@@ -65,6 +65,15 @@ Sign-in and sign-out are public (they create or end the request's own session); 
 everywhere need a session. Hashing runs on a bounded pool (`auth.busy`). Every sign-in failure is the same `401`.
 Responses carry no token, hash or password. Rate limiting is task 121.
 
+Task 173 adds `POST /auth/setup` (public: `SetupBody` with `deny_unknown_fields`; the setup code is compared as a SHA-256
+in constant time, bounded to 64 characters, single use, expires after an hour and is withdrawn after five wrong guesses;
+"local" is a loopback peer with no forwarding header, so a reverse proxy on the same host never grants it) and the
+administration resources of `src/users.rs`: identifiers in the path are parsed as positive integers (anything else is
+`404`), bodies refuse unknown fields, the role is checked against the closed list, passwords follow the policy and are
+never returned or logged, the list of sessions carries no token or hash, and every route answers `409 auth.setup_required`
+until the first administrator exists, so the first-access code cannot be bypassed. Authorization is `administration.view`
+(reads) and `users.manage` (changes).
+
 ### Monitoring, storage and quality
 
 `src/monitor.rs`, `src/storage.rs`, `src/quality.rs` (tasks 031, 087, 226). Read-only, answered from
@@ -161,10 +170,21 @@ Every route of the registry, with its access and section. Path parameters are op
 |---|---|---|---|---|
 | `GET` | `/api/v1/system/info` | `public` | — | [System and configuration](#system-and-configuration) |
 | `GET` | `/api/v1/auth/session` | `public` | — | [Authentication](#authentication) |
+| `POST` | `/api/v1/auth/setup` | `public` | — | [Authentication](#authentication) |
 | `POST` | `/api/v1/auth/sign-in` | `public` | — | [Authentication](#authentication) |
 | `POST` | `/api/v1/auth/sign-out` | `public` | — | [Authentication](#authentication) |
 | `PUT` | `/api/v1/auth/password` | `authenticated` | — | [Authentication](#authentication) |
 | `POST` | `/api/v1/auth/sign-out-everywhere` | `authenticated` | — | [Authentication](#authentication) |
+| `GET` | `/api/v1/users` | `administration.view` | — | [Authentication](#authentication) |
+| `POST` | `/api/v1/users` | `users.manage` | — | [Authentication](#authentication) |
+| `PUT` | `/api/v1/users/{id}/role` | `users.manage` | `id` | [Authentication](#authentication) |
+| `PUT` | `/api/v1/users/{id}/enabled` | `users.manage` | `id` | [Authentication](#authentication) |
+| `PUT` | `/api/v1/users/{id}/password` | `users.manage` | `id` | [Authentication](#authentication) |
+| `DELETE` | `/api/v1/users/{id}` | `users.manage` | `id` | [Authentication](#authentication) |
+| `DELETE` | `/api/v1/users/{id}/sessions` | `users.manage` | `id` | [Authentication](#authentication) |
+| `GET` | `/api/v1/sessions` | `administration.view` | — | [Authentication](#authentication) |
+| `DELETE` | `/api/v1/sessions` | `users.manage` | — | [Authentication](#authentication) |
+| `DELETE` | `/api/v1/sessions/{id}` | `users.manage` | `id` | [Authentication](#authentication) |
 | `GET` | `/api/v1/system/platform` | `monitor.view` | — | [System and configuration](#system-and-configuration) |
 | `GET` | `/api/v1/monitor/snapshot` | `monitor.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
 | `GET` | `/api/v1/monitor/history/{name}` | `monitor.view` | `name` | [Monitoring, storage and quality](#monitoring-storage-and-quality) |

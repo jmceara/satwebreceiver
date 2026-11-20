@@ -24,8 +24,8 @@ this crate calls.
 ## Current state
 
 `Available` since task 116 (authentication); task 117 adds authorization (`permission.rs`), task 118 the session life cycle
-(`session.rs`, below). Not yet: sign-in throttling (task 121), the first-access flow with a setup token and the
-administration screens that use the session contract (task 173).
+(`session.rs`, below); task 173 adds the first-access flow (`setup.rs`), the password reset and the change-required
+flag, and the administration resources and screens over this contract. Not yet: sign-in throttling (task 121).
 
 ## Contract
 
@@ -33,7 +33,7 @@ administration screens that use the session contract (task 173).
 
 | Item | Rule |
 |---|---|
-| `User` | `id`, `name` (as entered), `role`, `enabled`, `created_at`, `last_sign_in_at`. Never carries the hash |
+| `User` | `id`, `name` (as entered), `role`, `enabled`, `created_at`, `last_sign_in_at`, `must_change_password` (task 173). Never carries the hash |
 | User name | 3 to 32 characters, ASCII letters, digits, `.`, `-`, `_`, starting with a letter or a digit (`validate_user_name`). Compared without case: `name_key` is the ASCII lowercase form, unique in the store |
 | `Role` | `viewer`, `operator`, `admin` (`Role::name`, `Role::from_name`). `admin` decides the authentication-active predicate; `Role::permissions()` is the role → permission table |
 
@@ -96,20 +96,35 @@ acquisition or signal thread, ever hashes, and sign-in attempts cannot take unbo
 | `sign_in(name, password)` | Bounds first (`check_sign_in_input`: user name 1–64 characters, password 1–128 characters / 512 bytes, else `auth.invalid_request` naming the fields, before any lookup or hashing). Then one verification on the pool — against the stored hash, or a dummy hash of a random password with the current parameters for an unknown user — so unknown user, wrong password and disabled user all give `SignInFailed` after the same work. On success: re-hash with the current parameters when `needs_rehash`, record the sign-in time, store a new session (new token every time) |
 | `sign_in(name, password, client)` | As above; the new session records `client` and may end the oldest of the user (`limit`) |
 | `validate(token)` | `SessionCheck`: a live session gets its activity recorded; an expired one is revoked and reported at once |
-| `session(token)` | The `Principal` (`session_id`, `user_id`, `name`, `role`) of a valid session; `None` otherwise |
+| `session(token)` | The `Principal` (`session_id`, `user_id`, `name`, `role`, `must_change_password`) of a valid session; `None` otherwise |
 | `sign_out(token)`, `end_token(token, cause)` | Ends the session (cause `sign_out` or the one given); returns its user when it was live |
 | `sign_out_everywhere(token)` | Ends every session of the user, this one included; returns the user and the count |
 | `change_password(token, current, new, client)` | Needs a valid session and the current password; the new one follows the policy. Stores the new hash, ends every session of the user (others `password_changed`, this one `renewed`) and returns a `SignedIn` with a new token |
 | `list_sessions(user)`, `revoke_session(id)`, `revoke_user_sessions(user)` | The administration contract (task 173): sessions newest first, ended ones until purged; revoke one (`auth.session_not_found` when not live) or all of a user (`revoked`) |
 | `purge()` | Ends the expired sessions nobody used since (monotonic ages for those in memory, stored times for the others) and removes every ended row; returns `PurgeReport { expired, removed }` |
 | `policy()`, `session_events()` | The expiry policy; the session bus |
-| `create_user(name, role, password)` | Name form, policy, hash, store (`auth.user_exists` for a name taken, without case) |
+| `create_user(name, role, password)` | Name form, policy, hash, store (`auth.user_exists` for a name taken, without case). `create_user_with(…, must_change_password)` also sets the change-required flag (the administration screen's default) |
+| `reset_password(id, password)` | An administrator's reset (task 173): policy against the user's name, hash, store with `must_change_password` set, every session of the user ends (`password_changed`). `change_password` clears the flag |
+| `revoke_all_sessions_except(keep)` | Revokes every live session but `keep` (cause `revoked`); returns how many |
+| `setup_open()`, `issue_setup_code()`, `complete_setup(SetupRequest, client)` | First access (task 173, [setup.rs](#first-access-setuprs-task-173)) |
 | `set_enabled(id, enabled)`, `set_role(id, role)`, `delete_user(id)` | Disabling, a role change or removal ends every session of the user (`user_disabled`, `role_changed`, `user_deleted`). The last enabled administrator cannot be disabled, demoted or removed (`auth.last_administrator`) |
 | `list_users()` | Every user, by name, without hashes |
 | `shutdown(deadline)` | Stops the hashing threads; the store is closed by its owner |
 
 No error carries a password, a token or a hash. `SignInFailed { known_user }` names the stored user only for the
 security log of the API; its code, class and message are the same in every case.
+
+### First access (`setup.rs`, task 173)
+
+Rules: [authentication.md](../security/authentication.md#first-access). `issue_setup_code()` returns a `SetupCode`
+(redacted `Debug`, no `Display`; `expose()` is the only copy of the text, `valid_for()` its validity) only while no
+administrator exists **and** no usable code exists; the gate keeps the SHA-256 and the expiry (monotonic clock of the
+injected `Clock`) in memory, never the text. `complete_setup(SetupRequest { user_name, password, code, local }, client)`
+re-reads the predicate (`SetupClosed` when an administrator exists), allows one request at a time (`Busy`), checks the code
+unless `local` (`SetupCodeInvalid`: missing, wrong, expired or withdrawn after 5 wrong guesses; compared as hashes in
+constant time, input of at most 64 characters, case, spaces and `-` ignored), creates the `admin` user with the usual
+rules, uses the code up and returns a `SignedIn`. `local` is decided by the caller (`swr-api`: loopback peer, no forwarding
+header); this crate trusts it.
 
 ### Credential store (`swr_storage::credentials`, migration set of `auth.sqlite`)
 
@@ -121,7 +136,8 @@ rules of the data directory, [hardening](../security/hardening.md#file-permissio
 `user_agent`, `revoked_at`, `revoke_cause`; the sessions of version 1 are dropped (their users sign in again). Repository:
 `create_session(NewSession, max_per_user)` (revokes the oldest live sessions of the user beyond the bound, removes ended
 rows then the oldest live ones beyond 1 024, and reports both), `session_by_token_hash`, `list_sessions`, `touch_session`,
-`revoke_sessions`, `revoke_sessions_of`, `purge_sessions`, `set_role`. Bounds: 256 users, 1 024 sessions. A server backend (PostgreSQL, MariaDB) is `Not Implemented` like the metadata store: authentication is then
+`revoke_sessions`, `revoke_sessions_of`, `purge_sessions`, `set_role`. Version 3 (task 173) adds `users.must_change_password`
+(`set_password(id, hash, must_change)` sets hash and flag; `set_password_hash` leaves the flag, for a re-hash). Bounds: 256 users, 1 024 sessions. A server backend (PostgreSQL, MariaDB) is `Not Implemented` like the metadata store: authentication is then
 not active. The credential store is not part of the metadata snapshot; backup (task 030) excludes it by default.
 
 ## Errors
@@ -140,7 +156,11 @@ Error type `AuthError` (`src/error.rs`), convertible into `swr_core::Error` (fie
 | `auth.user_not_found` | `not_found` | No such user |
 | `auth.session_not_found` | `not_found` | No live session with this identifier (task 118) |
 | `auth.last_administrator` | `conflict` | The operation would leave no enabled administrator |
-| `auth.busy` | `temporarily_unavailable` | The hashing queue is full |
+| `auth.password_change_required` | `not_permitted` | The user must choose a new password first (task 173); sent by `swr-api` for every other request |
+| `auth.setup_required` | `conflict` | No administrator exists: create the first one through the first-access flow |
+| `auth.setup_closed` | `conflict` | The first-access flow is over (an administrator exists) |
+| `auth.setup_code_invalid` | `not_permitted` | The setup code is missing, wrong, expired or used up |
+| `auth.busy` | `temporarily_unavailable` | The hashing queue is full, or a first-access request is running |
 | `auth.unavailable` | `temporarily_unavailable` | The credential store cannot be used |
 | `auth.failed` | `internal` | Random source, hashing library or store failure |
 
@@ -152,11 +172,11 @@ Error type `AuthError` (`src/error.rs`), convertible into `swr_core::Error` (fie
   ([swr-api.md](swr-api.md#authentication)); the security log entries of the requests.
 - `app`: opens the store, starts the service with the `security` policy, reads the predicate for the listen address,
   logs every `SessionEnded`, runs the purge, and the `create-admin` command ([app.md](app.md#authentication)).
-- Task 120 (WebSocket) subscribes to `session_events()`; task 173 uses the list and revoke contract.
+- Task 120 (WebSocket) subscribes to `session_events()`; task 173 uses the list and revoke contract, the setup gate and the reset ([swr-api.md](swr-api.md#administration-task-173)).
 
 ## Tests
 
-`cargo test -p swr-auth` (42, plus 2 ignored measurements). Task 118, with an injected clock: inactivity and absolute
+`cargo test -p swr-auth` (56, plus 2 ignored measurements). Task 173: the setup code (format, randomness, case and spacing, expiry at its boundary, withdrawn after five wrong guesses, never in the store file or debug output), setup from the machine and with the code, single use and the closed flow, the reset with its forced change and effect on sessions, the creation flag, the revocation of every other session. Task 118, with an injected clock: inactivity and absolute
 expiry at their boundaries (activity extends only the idle window), the bounded activity writes, every invalidation cause
 ending exactly its sessions and publishing them once, the per-user bound, restart with the stored ages, wall-clock jumps
 forward and backward within a run and the fail-safe rule after a backward jump, the purge, the list without token or hash,

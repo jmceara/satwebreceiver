@@ -2,8 +2,8 @@
 
 //! Authentication in the composition root (task 116): the credential store (ADR-015) opened at
 //! start-up, the authentication service over it, the authentication-active predicate that decides
-//! the listen address, and the `create-admin` command that creates an administrator before the
-//! first-access flow of task 173 exists.
+//! the listen address, the one-time setup code of the first-access flow (task 173, printed in the
+//! log), and the `create-admin` command that creates an administrator on the host.
 //!
 //! The store never stops the application: when it cannot be used the predicate stays false, so
 //! the server listens on loopback only, and the authentication resources answer that the store is
@@ -100,16 +100,19 @@ pub fn start(
         }
     };
     match runtime.block_on(auth.refresh()) {
-        Ok(active) => swr_logging::security!(
-            info,
-            active,
-            "authentication {}",
-            if active {
-                "active: an enabled administrator exists"
-            } else {
-                "not active: no enabled administrator exists (create one with the create-admin command)"
-            }
-        ),
+        Ok(active) => {
+            swr_logging::security!(
+                info,
+                active,
+                "authentication {}",
+                if active {
+                    "active: an enabled administrator exists"
+                } else {
+                    "not active: no enabled administrator exists (create one in the web interface,                      or with the create-admin command)"
+                }
+            );
+            log_setup_code(&auth);
+        }
         Err(error) => swr_logging::security!(
             error,
             code = error.code(),
@@ -117,6 +120,26 @@ pub fn start(
         ),
     }
     Some(auth)
+}
+
+/// Issues a setup code when the first-access flow is open and none is usable, and prints it: this
+/// is the only place the text exists (task 173). Nothing is printed while a usable code exists, so a
+/// code is never logged twice.
+fn log_setup_code(auth: &Authenticator) {
+    match auth.issue_setup_code() {
+        Ok(Some(code)) => swr_logging::security!(
+            warn,
+            "first access: no administrator exists. From another computer, open the web interface and enter              this one-time setup code: {} (valid {} minutes, single use). On this computer no code is needed.",
+            code.expose(),
+            code.valid_for().as_secs() / 60
+        ),
+        Ok(None) => {}
+        Err(error) => swr_logging::security!(
+            error,
+            code = error.code(),
+            "the setup code could not be issued: {error}"
+        ),
+    }
 }
 
 fn log_session_end(event: &SessionEnded) {
@@ -222,6 +245,9 @@ impl Service for AuthService {
                     }
                     _ = purge.tick() => {
                         if let Some(auth) = auth.as_ref() {
+                            // An expired or withdrawn setup code is replaced (and printed) so a
+                            // station without an administrator is never left without a way in.
+                            log_setup_code(auth);
                             match auth.purge().await {
                                 Ok(report) if report.expired > 0 || report.removed > 0 => {
                                     swr_logging::security!(

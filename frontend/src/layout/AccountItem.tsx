@@ -2,6 +2,7 @@
 
 import { CircleUserRound, LogOut, MonitorX } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { presentApiError } from '../api/present';
 import type { UserRole } from '../api/types';
@@ -19,7 +20,8 @@ const ROLE_KEYS: Readonly<Record<UserRole, TranslationKey>> = {
 
 /**
  * Account item of the menu footer (task 116): the signed-in user, the role, *Sign out* and (task
- * 118) *Sign out everywhere*, which ends every session of the user on every device. Nothing is
+ * 118) *Sign out everywhere*, which ends every session of the user on every device. The name opens
+ * the Account page (task 173: change of the own password). Nothing is
  * shown while nobody is signed in, which is always the case while authentication is not active.
  */
 export function AccountItem({ collapsed }: { readonly collapsed: boolean }) {
@@ -34,6 +36,7 @@ export function AccountItem({ collapsed }: { readonly collapsed: boolean }) {
   const role = t(ROLE_KEYS[user.role]);
   const signOutLabel = t('session.account.signOut');
   const everywhereLabel = t('session.account.signOutEverywhere');
+  const accountLabel = t('session.account.open');
 
   function run(action: () => Promise<void>, failed: 'session.account.signOutFailed' | 'session.account.signOutEverywhereFailed') {
     if (busy) return;
@@ -47,7 +50,11 @@ export function AccountItem({ collapsed }: { readonly collapsed: boolean }) {
 
   return (
     <div className="account" role="group" aria-label={t('session.account.label')}>
-      <div className="account-row" title={collapsed ? `${user.name} · ${role}` : undefined}>
+      <Link
+        to="/account"
+        className="account-row account-link"
+        title={collapsed ? `${user.name} · ${role} · ${accountLabel}` : accountLabel}
+      >
         <span className="nav-icon accent-identity">
           <Icon icon={CircleUserRound} />
         </span>
@@ -55,7 +62,7 @@ export function AccountItem({ collapsed }: { readonly collapsed: boolean }) {
           <span className="account-name">{user.name}</span>
           <span className="account-role">{role}</span>
         </span>
-      </div>
+      </Link>
       <button
         type="button"
         className="nav-link sign-out"

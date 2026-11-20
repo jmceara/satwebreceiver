@@ -46,6 +46,7 @@ use crate::retention;
 use crate::enhanced_products;
 use crate::storage;
 use crate::system::{self, ApiContext};
+use crate::users;
 use crate::ws;
 
 /// Path of the system information endpoint.
@@ -74,8 +75,19 @@ pub fn api_routes() -> Routes {
         .get(auth::AUTH_SESSION_PATH, Access::Public(auth::SESSION_PUBLIC), auth::session)
         .post(auth::AUTH_SIGN_IN_PATH, Access::Public(auth::SIGN_IN_PUBLIC), auth::sign_in)
         .post(auth::AUTH_SIGN_OUT_PATH, Access::Public(auth::SIGN_OUT_PUBLIC), auth::sign_out)
+        .post(auth::AUTH_SETUP_PATH, Access::Public(auth::SETUP_PUBLIC), auth::setup)
         .put(auth::AUTH_PASSWORD_PATH, Access::Authenticated, auth::change_password)
         .post(auth::AUTH_SIGN_OUT_EVERYWHERE_PATH, Access::Authenticated, auth::sign_out_everywhere)
+        .get(users::USERS_PATH, P::AdministrationView, users::list)
+        .post(users::USERS_PATH, P::UsersManage, users::create)
+        .put(users::USER_ROLE_PATH, P::UsersManage, users::set_role)
+        .put(users::USER_ENABLED_PATH, P::UsersManage, users::set_enabled)
+        .put(users::USER_PASSWORD_PATH, P::UsersManage, users::reset_password)
+        .delete(users::USER_PATH, P::UsersManage, users::remove)
+        .delete(users::USER_SESSIONS_REVOKE_PATH, P::UsersManage, users::revoke_user_sessions)
+        .get(users::SESSIONS_PATH, P::AdministrationView, users::list_sessions)
+        .delete(users::SESSIONS_PATH, P::UsersManage, users::revoke_other_sessions)
+        .delete(users::SESSION_PATH, P::UsersManage, users::revoke_session)
         .get(SYSTEM_PLATFORM_PATH, P::MonitorView, platform::system_platform)
         .get(monitor::MONITOR_SNAPSHOT_PATH, P::MonitorView, monitor::snapshot)
         .get(monitor::MONITOR_HISTORY_PATH, P::MonitorView, monitor::history)

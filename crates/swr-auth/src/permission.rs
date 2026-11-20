@@ -224,6 +224,7 @@ mod tests {
             user_id: 1,
             name: "someone".to_owned(),
             role,
+            must_change_password: false,
         }
     }
 

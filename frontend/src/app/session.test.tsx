@@ -15,6 +15,7 @@ import { installMatchMedia } from '../test/matchMedia';
 import { fakeSocketClient, TestProviders } from '../test/providers';
 import { Providers } from './Providers';
 import { routes } from './routes';
+import { clientExtras, sessionExtras } from '../test/sessionStub';
 import { SessionContext, type Session, type SessionClient } from './session';
 import { SessionProvider } from './SessionProvider';
 
@@ -138,7 +139,7 @@ describe('the session gate', () => {
         new ApiClientError({ kind: 'network', code: 'client.network_error', message: 'unreachable', status: null }),
       )
       .mockResolvedValueOnce({ authenticationActive: false, user: null, permissions: [...PERMISSIONS] });
-    const client: SessionClient = { getSession, signIn: vi.fn(), signOut: vi.fn(), signOutEverywhere: vi.fn() };
+    const client: SessionClient = { getSession, signIn: vi.fn(), signOut: vi.fn(), signOutEverywhere: vi.fn(), ...clientExtras() };
     const user = userEvent.setup();
     render(
       <TestProviders language="en">
@@ -174,6 +175,7 @@ describe('a session that ended while the page was open (task 118)', () => {
       signIn: vi.fn<SessionClient['signIn']>().mockResolvedValue({ user: { name: signedInAs, role: 'operator' }, permissions: ['dashboard.view'] }),
       signOut: vi.fn(),
       signOutEverywhere: vi.fn(),
+      ...clientExtras(),
     };
     render(
       <TestProviders language="en">
@@ -231,6 +233,7 @@ describe('a session that ended while the page was open (task 118)', () => {
       signIn: vi.fn(),
       signOut: vi.fn(),
       signOutEverywhere: vi.fn(),
+      ...clientExtras(),
     };
     render(
       <TestProviders language="pt-BR">
@@ -276,7 +279,7 @@ describe('the account item', () => {
       Promise.reject(new ApiClientError({ kind: 'network', code: 'client.network_error', message: 'x', status: null })),
     );
     const user = userEvent.setup();
-    renderShell({ authenticationActive: true, user: { name: 'ana', role: 'viewer' }, ended: false, signIn: vi.fn(), signOut, signOutEverywhere: vi.fn() });
+    renderShell({ authenticationActive: true, user: { name: 'ana', role: 'viewer' }, ended: false, signIn: vi.fn(), signOut, signOutEverywhere: vi.fn(), ...sessionExtras() });
     expect(screen.getByText('Viewer')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalledTimes(1);
@@ -287,7 +290,7 @@ describe('the account item', () => {
   });
 
   it('has no automated accessibility violations in both themes', async () => {
-    const session: Session = { authenticationActive: true, user: { name: 'ana', role: 'operator' }, ended: false, signIn: vi.fn(), signOut: vi.fn(), signOutEverywhere: vi.fn() };
+    const session: Session = { authenticationActive: true, user: { name: 'ana', role: 'operator' }, ended: false, signIn: vi.fn(), signOut: vi.fn(), signOutEverywhere: vi.fn(), ...sessionExtras() };
     for (const theme of ['light', 'dark'] as const) {
       document.documentElement.dataset.theme = theme;
       const { unmount } = renderShell(session);
@@ -301,7 +304,7 @@ describe('the account item', () => {
     render(
       <TestProviders language="pt-BR">
         <SessionContext.Provider
-          value={{ authenticationActive: true, user: { name: 'ana', role: 'admin' }, ended: false, signIn: vi.fn(), signOut: vi.fn(), signOutEverywhere: vi.fn() }}
+          value={{ authenticationActive: true, user: { name: 'ana', role: 'admin' }, ended: false, signIn: vi.fn(), signOut: vi.fn(), signOutEverywhere: vi.fn(), ...sessionExtras() }}
         >
           <RouterProvider router={createMemoryRouter(routes)} />
         </SessionContext.Provider>

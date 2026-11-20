@@ -29,7 +29,8 @@ http://127.0.0.1:8790
 The application listens on every network interface (`0.0.0.0`), so from another computer on the
 local network open `http://<station address>:8790`. Until the first administrator exists the
 interface is open to everyone who can reach the port: create the administrator before exposing the
-station beyond the local network. To listen on this computer only, set `network.listenAddress` to
+station beyond the local network ([administration.md](administration.md#create-the-first-administrator): from this
+computer no code is needed; from another one use the setup code the application prints in its log at start-up). To listen on this computer only, set `network.listenAddress` to
 `127.0.0.1`.
 
 If the port is already in use, the application stops with a message in the window; stop the other

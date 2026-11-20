@@ -65,7 +65,13 @@ import type {
   ReceptionsChanged,
   TilesManifest,
   AuthSession,
+  SessionList,
+  SessionSummary,
   SessionUser,
+  RevokedSessions,
+  UserList,
+  UserSummary,
+  SetupState,
   SignedIn,
   ApiErrorBody,
   ConfigDocument,
@@ -2328,8 +2334,13 @@ function isSessionUser(value: unknown): value is SessionUser {
     isObject(value) &&
     typeof value['name'] === 'string' &&
     typeof value['role'] === 'string' &&
-    USER_ROLES.includes(value['role'])
+    USER_ROLES.includes(value['role']) &&
+    (value['mustChangePassword'] === undefined || typeof value['mustChangePassword'] === 'boolean')
   );
+}
+
+function isSetupState(value: unknown): value is SetupState {
+  return isObject(value) && typeof value['open'] === 'boolean' && typeof value['codeRequired'] === 'boolean';
 }
 
 export function isAuthSession(value: unknown): value is AuthSession {
@@ -2337,7 +2348,8 @@ export function isAuthSession(value: unknown): value is AuthSession {
     isObject(value) &&
     typeof value['authenticationActive'] === 'boolean' &&
     (value['user'] === null || isSessionUser(value['user'])) &&
-    isPermissionList(value['permissions'])
+    isPermissionList(value['permissions']) &&
+    (value['setup'] === undefined || isSetupState(value['setup']))
   );
 }
 
@@ -2352,4 +2364,60 @@ export function isSignedIn(value: unknown): value is SignedIn {
 /** A `204 No Content` answer: the client reads its empty body as `null`. */
 export function isNoContent(value: unknown): value is null {
   return value === null;
+}
+
+function isUserSummary(value: unknown): value is UserSummary {
+  return (
+    isObject(value) &&
+    typeof value['id'] === 'number' &&
+    typeof value['name'] === 'string' &&
+    typeof value['role'] === 'string' &&
+    USER_ROLES.includes(value['role']) &&
+    typeof value['enabled'] === 'boolean' &&
+    typeof value['createdAt'] === 'string' &&
+    (value['lastSignInAt'] === null || typeof value['lastSignInAt'] === 'string') &&
+    typeof value['mustChangePassword'] === 'boolean' &&
+    typeof value['sessions'] === 'number'
+  );
+}
+
+/** `GET /api/v1/users`. */
+export function isUserList(value: unknown): value is UserList {
+  return (
+    isObject(value) &&
+    Array.isArray(value['users']) &&
+    value['users'].every(isUserSummary) &&
+    Array.isArray(value['roles']) &&
+    value['roles'].every((role) => typeof role === 'string' && USER_ROLES.includes(role))
+  );
+}
+
+/** `POST /api/v1/users`: the created user. */
+export function isUserCreated(value: unknown): value is UserSummary {
+  return isUserSummary(value);
+}
+
+function isSessionSummary(value: unknown): value is SessionSummary {
+  return (
+    isObject(value) &&
+    typeof value['id'] === 'number' &&
+    typeof value['userId'] === 'number' &&
+    typeof value['userName'] === 'string' &&
+    typeof value['createdAt'] === 'string' &&
+    typeof value['lastUsedAt'] === 'string' &&
+    typeof value['expiresAt'] === 'string' &&
+    typeof value['clientAddress'] === 'string' &&
+    typeof value['userAgent'] === 'string' &&
+    typeof value['current'] === 'boolean'
+  );
+}
+
+/** `GET /api/v1/sessions`. */
+export function isSessionList(value: unknown): value is SessionList {
+  return isObject(value) && Array.isArray(value['sessions']) && value['sessions'].every(isSessionSummary);
+}
+
+/** `DELETE /api/v1/sessions` and `DELETE /api/v1/users/{id}/sessions`. */
+export function isRevokedSessions(value: unknown): value is RevokedSessions {
+  return isObject(value) && typeof value['revoked'] === 'number';
 }

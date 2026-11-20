@@ -14,6 +14,10 @@ import {
   isAnimationExportJob,
   isApiErrorBody,
   isAuthSession,
+  isRevokedSessions,
+  isSessionList,
+  isUserCreated,
+  isUserList,
   isNoContent,
   isSignedIn,
   isConfigDocument,
@@ -134,7 +138,14 @@ import type {
   SatelliteList,
   SatelliteProfileView,
   SatelliteSelected,
+  NewUserRequest,
   PasswordChangeRequest,
+  RevokedSessions,
+  SessionList,
+  SetupRequest,
+  UserList,
+  UserRole,
+  UserSummary,
   SignedIn,
   SignInRequest,
   SystemInfo,
@@ -213,6 +224,33 @@ export interface ApiClient {
    * `auth.unavailable` (503) a server that cannot check now.
    */
   signIn: (credentials: SignInRequest, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<SignedIn>;
+  /**
+   * `POST /api/v1/auth/setup` (public, task 173): creates the first administrator and signs it in
+   * (the session cookie is set). `auth.setup_code_invalid` (403) for a missing, wrong or expired
+   * code, `auth.setup_closed` (409) once an administrator exists, `auth.password_policy` and
+   * `auth.invalid_user_name` (400) for a value the rules refuse.
+   */
+  setupAdministrator: (request: SetupRequest, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<SignedIn>;
+  /** `GET /api/v1/users` (`administration.view`). */
+  getUsers: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<UserList>;
+  /** `POST /api/v1/users` (`users.manage`): 201 with the user; `auth.user_exists` (409), `auth.password_policy`. */
+  createUser: (request: NewUserRequest, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<UserSummary>;
+  /** `PUT /api/v1/users/{id}/role` (204): ends every session of the user; `auth.last_administrator` (409). */
+  setUserRole: (id: number, role: UserRole, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<null>;
+  /** `PUT /api/v1/users/{id}/enabled` (204): disabling ends every session; `auth.last_administrator` (409). */
+  setUserEnabled: (id: number, enabled: boolean, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<null>;
+  /** `PUT /api/v1/users/{id}/password` (204): a reset; the user must choose a new password at the next sign-in. */
+  resetUserPassword: (id: number, password: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<null>;
+  /** `DELETE /api/v1/users/{id}` (204); `auth.last_administrator` (409). */
+  deleteUser: (id: number, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<null>;
+  /** `DELETE /api/v1/users/{id}/sessions`: ends every session of one user. */
+  revokeUserSessions: (id: number, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<RevokedSessions>;
+  /** `GET /api/v1/sessions` (`administration.view`): the live sessions. */
+  getSessions: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<SessionList>;
+  /** `DELETE /api/v1/sessions/{id}` (204): revokes one session; `auth.session_not_found` (404) when it ended already. */
+  revokeSession: (id: number, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<null>;
+  /** `DELETE /api/v1/sessions`: revokes every session except the caller's own. */
+  revokeOtherSessions: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<RevokedSessions>;
   /** `POST /api/v1/auth/sign-out` (204): ends the session on the server and clears the cookie. */
   signOut: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<null>;
   /**
@@ -613,6 +651,43 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         // Only the two members of the contract: the server refuses unknown fields.
         body: { userName: credentials.userName, password: credentials.password },
       }),
+    setupAdministrator: (setup, requestOptions) =>
+      request('/api/v1/auth/setup', isSignedIn, {
+        ...requestOptions,
+        method: 'POST',
+        body: {
+          userName: setup.userName,
+          password: setup.password,
+          ...(setup.setupCode === undefined || setup.setupCode === '' ? {} : { setupCode: setup.setupCode }),
+        },
+      }),
+    getUsers: (requestOptions) => request('/api/v1/users', isUserList, requestOptions),
+    createUser: (user, requestOptions) =>
+      request('/api/v1/users', isUserCreated, {
+        ...requestOptions,
+        method: 'POST',
+        body: {
+          userName: user.userName,
+          role: user.role,
+          password: user.password,
+          mustChangePassword: user.mustChangePassword,
+        },
+      }),
+    setUserRole: (id, role, requestOptions) =>
+      request(`/api/v1/users/${String(id)}/role`, isNoContent, { ...requestOptions, method: 'PUT', body: { role } }),
+    setUserEnabled: (id, enabled, requestOptions) =>
+      request(`/api/v1/users/${String(id)}/enabled`, isNoContent, { ...requestOptions, method: 'PUT', body: { enabled } }),
+    resetUserPassword: (id, password, requestOptions) =>
+      request(`/api/v1/users/${String(id)}/password`, isNoContent, { ...requestOptions, method: 'PUT', body: { password } }),
+    deleteUser: (id, requestOptions) =>
+      request(`/api/v1/users/${String(id)}`, isNoContent, { ...requestOptions, method: 'DELETE' }),
+    revokeUserSessions: (id, requestOptions) =>
+      request(`/api/v1/users/${String(id)}/sessions`, isRevokedSessions, { ...requestOptions, method: 'DELETE' }),
+    getSessions: (requestOptions) => request('/api/v1/sessions', isSessionList, requestOptions),
+    revokeSession: (id, requestOptions) =>
+      request(`/api/v1/sessions/${String(id)}`, isNoContent, { ...requestOptions, method: 'DELETE' }),
+    revokeOtherSessions: (requestOptions) =>
+      request('/api/v1/sessions', isRevokedSessions, { ...requestOptions, method: 'DELETE' }),
     signOut: (requestOptions) =>
       request('/api/v1/auth/sign-out', isNoContent, { ...requestOptions, method: 'POST', body: {} }),
     signOutEverywhere: (requestOptions) =>

@@ -809,3 +809,214 @@ fn the_purge_ends_unseen_expired_sessions_and_removes_ended_ones() {
     assert!(!format!("{listed:?}").contains(&used.token.hash()));
     assert_eq!(s.check(&idle.token), SessionCheck::Missing, "purged");
 }
+
+// ---- First access and administration (task 173) ----
+
+fn setup_request(name: &str, code: Option<&str>, local: bool) -> SetupRequest {
+    SetupRequest {
+        user_name: name.to_owned(),
+        password: pw(PASSWORD),
+        code: code.map(str::to_owned),
+        local,
+    }
+}
+
+impl Station {
+    fn setup(&self, request: SetupRequest) -> Result<SignedIn, AuthError> {
+        self.rt.block_on(self.auth.complete_setup(request, &client()))
+    }
+}
+
+#[test]
+fn setup_from_the_machine_needs_no_code_and_signs_the_administrator_in() {
+    let s = station(FAST);
+    s.rt.block_on(s.auth.refresh()).unwrap();
+    assert!(s.auth.setup_open());
+    let signed = s.setup(setup_request("owner", None, true)).unwrap();
+    assert_eq!(signed.principal.role, Role::Admin);
+    assert!(!signed.principal.must_change_password);
+    assert!(s.auth.is_active());
+    assert!(!s.auth.setup_open());
+    assert!(is_valid(&s.check(&signed.token)));
+    assert_eq!(
+        s.setup(setup_request("second", None, true)).unwrap_err(),
+        AuthError::SetupClosed,
+        "setup is over once an administrator exists"
+    );
+}
+
+#[test]
+fn setup_from_elsewhere_needs_the_code_and_uses_it_up() {
+    let s = station(FAST);
+    let code = s.auth.issue_setup_code().unwrap().unwrap();
+    assert!(
+        s.auth.issue_setup_code().unwrap().is_none(),
+        "a usable code is not replaced"
+    );
+    assert_eq!(
+        s.setup(setup_request("owner", None, false)).unwrap_err(),
+        AuthError::SetupCodeInvalid
+    );
+    assert_eq!(
+        s.setup(setup_request("owner", Some("AAAAA-AAAAA-AAAAA-AAAAA-AAAAA"), false))
+            .unwrap_err(),
+        AuthError::SetupCodeInvalid
+    );
+    assert!(!s.auth.is_active());
+    // An input the policy refuses does not use the code up.
+    let mut weak = setup_request("owner", Some(code.expose()), false);
+    weak.password = pw("short");
+    assert!(matches!(
+        s.setup(weak).unwrap_err(),
+        AuthError::PasswordPolicy { .. }
+    ));
+    let signed = s
+        .setup(setup_request("owner", Some(&code.expose().to_lowercase()), false))
+        .unwrap();
+    assert_eq!(signed.principal.role, Role::Admin);
+    assert!(s.auth.is_active());
+    assert_eq!(
+        s.setup(setup_request("again", Some(code.expose()), false))
+            .unwrap_err(),
+        AuthError::SetupClosed
+    );
+    assert!(
+        s.auth.issue_setup_code().unwrap().is_none(),
+        "no code once the flow is closed"
+    );
+}
+
+#[test]
+fn the_setup_code_expires_and_is_replaced() {
+    let (s, clock) = timed_station();
+    let code = s.auth.issue_setup_code().unwrap().unwrap();
+    clock.advance(crate::setup::SETUP_CODE_VALIDITY - Duration::from_secs(1));
+    assert!(s.auth.issue_setup_code().unwrap().is_none());
+    clock.advance(Duration::from_secs(1));
+    assert_eq!(
+        s.setup(setup_request("owner", Some(code.expose()), false))
+            .unwrap_err(),
+        AuthError::SetupCodeInvalid,
+        "expired"
+    );
+    let fresh = s.auth.issue_setup_code().unwrap().unwrap();
+    assert_ne!(fresh.expose(), code.expose());
+    s.setup(setup_request("owner", Some(fresh.expose()), false))
+        .unwrap();
+}
+
+#[test]
+fn five_wrong_codes_withdraw_the_code() {
+    let s = station(FAST);
+    let code = s.auth.issue_setup_code().unwrap().unwrap();
+    for _ in 0..crate::setup::MAX_CODE_FAILURES {
+        assert_eq!(
+            s.setup(setup_request("owner", Some("ZZZZZ"), false))
+                .unwrap_err(),
+            AuthError::SetupCodeInvalid
+        );
+    }
+    assert_eq!(
+        s.setup(setup_request("owner", Some(code.expose()), false))
+            .unwrap_err(),
+        AuthError::SetupCodeInvalid,
+        "withdrawn: even the right code is refused"
+    );
+    let fresh = s.auth.issue_setup_code().unwrap().unwrap();
+    s.setup(setup_request("owner", Some(fresh.expose()), false))
+        .unwrap();
+}
+
+#[test]
+fn the_setup_code_is_never_stored() {
+    let s = station(FAST);
+    let code = s.auth.issue_setup_code().unwrap().unwrap();
+    let file = std::fs::read(s.dir.path().join(swr_storage::db::CREDENTIAL_FILE)).unwrap();
+    let text = String::from_utf8_lossy(&file);
+    assert!(!text.contains(code.expose()));
+    assert!(!text.contains(&code.expose().replace('-', "")));
+    assert!(!format!("{:?} {:?}", s.auth, code).contains(code.expose()));
+}
+
+#[test]
+fn a_reset_forces_a_new_password_and_ends_the_sessions() {
+    let s = station(FAST);
+    s.admin("admin");
+    let user = s.user("worker1", Role::Operator);
+    let first = s.sign_in("worker1", PASSWORD).unwrap();
+    let new = "another long password";
+    s.rt.block_on(s.auth.reset_password(user.id, pw(new))).unwrap();
+    assert_eq!(
+        s.rt.block_on(s.auth.validate(&first.token)).unwrap(),
+        SessionCheck::Revoked(EndCause::PasswordChanged)
+    );
+    assert!(s.sign_in("worker1", PASSWORD).is_err(), "the old password is gone");
+    let again = s.sign_in("worker1", new).unwrap();
+    assert!(again.principal.must_change_password);
+    let changed = s
+        .rt
+        .block_on(s.auth.change_password(
+            &again.token,
+            pw(new),
+            pw("a third long password"),
+            &client(),
+        ))
+        .unwrap();
+    assert!(!changed.principal.must_change_password);
+    assert!(
+        !s.sign_in("worker1", "a third long password")
+            .unwrap()
+            .principal
+            .must_change_password
+    );
+    assert_eq!(
+        s.rt.block_on(s.auth.reset_password(user.id, pw("short")))
+            .unwrap_err(),
+        AuthError::PasswordPolicy {
+            field: "password",
+            code: "auth.password_too_short"
+        }
+    );
+    assert_eq!(
+        s.rt.block_on(s.auth.reset_password(user.id + 99, pw(new)))
+            .unwrap_err(),
+        AuthError::UserNotFound
+    );
+}
+
+#[test]
+fn a_user_created_with_the_flag_must_change_the_password() {
+    let s = station(FAST);
+    s.admin("admin");
+    let user = s
+        .rt
+        .block_on(s.auth.create_user_with("fresh1", Role::Viewer, pw(PASSWORD), true))
+        .unwrap();
+    assert!(user.must_change_password);
+    assert!(s.sign_in("fresh1", PASSWORD).unwrap().principal.must_change_password);
+    let listed = s.rt.block_on(s.auth.list_users()).unwrap();
+    assert!(listed.iter().any(|u| u.name == "fresh1" && u.must_change_password));
+    assert!(listed.iter().any(|u| u.name == "admin" && !u.must_change_password));
+}
+
+#[test]
+fn revoking_every_session_keeps_only_the_given_one() {
+    let s = station(FAST);
+    s.admin("admin");
+    s.user("worker1", Role::Viewer);
+    let mine = s.sign_in("admin", PASSWORD).unwrap();
+    let other_admin = s.sign_in("admin", PASSWORD).unwrap();
+    let worker = s.sign_in("worker1", PASSWORD).unwrap();
+    let ended = s
+        .rt
+        .block_on(s.auth.revoke_all_sessions_except(Some(mine.principal.session_id)))
+        .unwrap();
+    assert_eq!(ended, 2);
+    assert!(is_valid(&s.check(&mine.token)));
+    assert_eq!(s.check(&other_admin.token), SessionCheck::Revoked(EndCause::Revoked));
+    assert_eq!(s.check(&worker.token), SessionCheck::Revoked(EndCause::Revoked));
+    assert_eq!(
+        s.rt.block_on(s.auth.revoke_all_sessions_except(None)).unwrap(),
+        1
+    );
+}

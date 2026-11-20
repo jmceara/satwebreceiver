@@ -50,6 +50,8 @@ describe('menu', () => {
       'Image Animation',
       'Product Catalog',
       'Configuration',
+      // Task 173: securing the station and its users is not an advanced task.
+      'Administration',
     ]);
     // A group with no simple module disappears.
     expect(within(menu()).queryByRole('button', { name: 'Processing' })).toBeNull();

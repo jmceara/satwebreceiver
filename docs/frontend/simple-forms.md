@@ -38,8 +38,8 @@ screen* banner. Never redirect it, and never remove it from the routes.
 
 | Mode | Modules |
 |---|---|
-| Simple | Dashboard, Antenna Alignment, Latest Images, Image Gallery, Image Viewer, Image Comparison, Image Animation, Product Catalog, Configuration |
-| Advanced | SDR Manager, Spectrum Analyzer, Waterfall, Reception History, Reception Quality, Satellite Manager, Plugin Manager, Pipeline Manager, Image Enhancement, System Monitor, Logs, Administration |
+| Simple | Dashboard, Antenna Alignment, Latest Images, Image Gallery, Image Viewer, Image Comparison, Image Animation, Product Catalog, Configuration, Administration |
+| Advanced | SDR Manager, Spectrum Analyzer, Waterfall, Reception History, Reception Quality, Satellite Manager, Plugin Manager, Pipeline Manager, Image Enhancement, System Monitor, Logs |
 
 Antenna Alignment is simple, with every page of the module (Station, Signal with its field mode, gain, AGC and
 Bias-T, and the tabs not delivered yet), by order of the owner (task 263): registering the station and pointing
@@ -48,8 +48,9 @@ only simple module of the *Reception* group; its links to the SDR Manager and Re
 the *Advanced screen* banner, and the Configuration section *Antenna* stays advanced.
 
 Reception History is advanced: the Dashboard and the simple *Reception* setup show whether the station
-receives, and the history is a record of runs and their statistics. Administration is advanced until
-its task (173) decides its content.
+receives, and the history is a record of runs and their statistics. Administration is simple (task 173): securing the station by
+creating its first administrator, and managing its users, is not an advanced task; only administrators see it
+in the menu.
 
 ### Configuration sections
 

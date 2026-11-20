@@ -33,6 +33,7 @@ use crate::password::{
     needs_rehash, verify_password,
 };
 use crate::pool::{DEFAULT_QUEUE, DEFAULT_WORKERS, HashPool};
+use crate::setup::{SetupCode, SetupGate};
 use crate::session::{
     ClientInfo, Clock, EndCause, Live, SessionCheck, SessionEnded, SessionInfo, SessionPolicy,
     SystemClock,
@@ -57,6 +58,22 @@ pub struct Principal {
     pub name: String,
     /// The role.
     pub role: Role,
+    /// The user must choose a new password before anything else (task 173).
+    pub must_change_password: bool,
+}
+
+/// What the first-access flow needs to create the first administrator.
+#[derive(Debug)]
+pub struct SetupRequest {
+    /// The user name of the administrator.
+    pub user_name: String,
+    /// The password.
+    pub password: Password,
+    /// The one-time setup code; ignored when `local`.
+    pub code: Option<String>,
+    /// The request came from the machine itself (loopback, not through a proxy): the code is not
+    /// needed.
+    pub local: bool,
 }
 
 /// A successful sign-in (or a renewal after a password change).
@@ -133,6 +150,10 @@ struct Inner {
     epoch: AtomicU64,
     /// Live sessions by token hash.
     sessions: Mutex<HashMap<String, Live>>,
+    /// The one-time setup code (task 173).
+    setup: Mutex<SetupGate>,
+    /// A first-access request is running.
+    setup_busy: AtomicBool,
 }
 
 /// The authentication service. Cheap to clone.
@@ -210,6 +231,7 @@ fn user_of(record: UserRecord) -> Result<User, AuthError> {
         enabled: record.enabled,
         created_at: record.created_at,
         last_sign_in_at: record.last_sign_in_at,
+        must_change_password: record.must_change_password,
     })
 }
 
@@ -286,6 +308,8 @@ impl Authenticator {
                 events: EventBus::new(),
                 epoch: AtomicU64::new(0),
                 sessions: Mutex::new(HashMap::new()),
+                setup: Mutex::new(SetupGate::default()),
+                setup_busy: AtomicBool::new(false),
             }),
         })
     }
@@ -433,6 +457,7 @@ impl Authenticator {
             user_id: user.id,
             name: user.name.clone(),
             role: user.role,
+            must_change_password: user.must_change_password,
         };
         let mut ended: Vec<(i64, i64)> = created.revoked.iter().map(|id| (*id, user.id)).collect();
         ended.extend(created.removed.iter().copied());
@@ -560,6 +585,7 @@ impl Authenticator {
                 user_id: user.id,
                 name: user.name,
                 role: user.role,
+                must_change_password: user.must_change_password,
             };
             let now = self.inner.clock.monotonic();
             let mut live = match Live::loaded(
@@ -754,6 +780,7 @@ impl Authenticator {
                 user_id: record.user_id,
                 name: String::new(),
                 role: Role::Viewer,
+                must_change_password: false,
             };
             if let Err(cause) = Live::loaded(
                 probe,
@@ -810,10 +837,11 @@ impl Authenticator {
             .run(move || verify_password(&current, &stored).then(|| hash_password(&new, params)))
             .await?
             .ok_or(AuthError::CurrentPasswordIncorrect)??;
-        credentials::set_password_hash(
+        credentials::set_password(
             &self.inner.database,
             principal.user_id,
             Sensitive::new(new_hash),
+            false,
         )
         .await?;
         self.end_sessions_of(
@@ -828,7 +856,8 @@ impl Authenticator {
             EndCause::Renewed,
         )
         .await?;
-        let user = user_of(record)?;
+        let mut user = user_of(record)?;
+        user.must_change_password = false;
         let (token, principal) = self.open_session(&user, client).await?;
         Ok(SignedIn {
             token,
@@ -848,6 +877,24 @@ impl Authenticator {
         role: Role,
         password: Password,
     ) -> Result<User, AuthError> {
+        self.create_user_with(user_name, role, password, false)
+            .await
+    }
+
+    /// [`Authenticator::create_user`] that also says whether the user must choose a new password at
+    /// the first sign-in (the administration screen sets it: the administrator knows the
+    /// password the user starts with).
+    ///
+    /// # Errors
+    ///
+    /// As [`Authenticator::create_user`].
+    pub async fn create_user_with(
+        &self,
+        user_name: &str,
+        role: Role,
+        password: Password,
+        must_change_password: bool,
+    ) -> Result<User, AuthError> {
         validate_user_name(user_name)?;
         check_policy(&password, user_name, "password")?;
         let params = self.inner.params;
@@ -866,6 +913,7 @@ impl Authenticator {
                 enabled: true,
                 password_hash: Sensitive::new(hash),
                 created_at,
+                must_change_password,
             },
         )
         .await?;
@@ -877,6 +925,7 @@ impl Authenticator {
             enabled: true,
             created_at,
             last_sign_in_at: None,
+            must_change_password,
         })
     }
 
@@ -954,6 +1003,135 @@ impl Authenticator {
         }
         self.refresh_quietly().await;
         Ok(())
+    }
+
+    /// Sets a new password for a user (an administrator's reset, task 173): the user must choose
+    /// their own at the next sign-in, and every session of the user ends (`password_changed`).
+    ///
+    /// # Errors
+    ///
+    /// `UserNotFound`, `PasswordPolicy`, store and pool errors.
+    pub async fn reset_password(&self, id: i64, password: Password) -> Result<(), AuthError> {
+        let record = credentials::user_by_id(&self.inner.database, id)
+            .await?
+            .ok_or(AuthError::UserNotFound)?;
+        check_policy(&password, &record.name, "password")?;
+        let params = self.inner.params;
+        let hash = self
+            .inner
+            .pool
+            .run(move || hash_password(&password, params))
+            .await??;
+        if !credentials::set_password(&self.inner.database, id, Sensitive::new(hash), true).await? {
+            return Err(AuthError::UserNotFound);
+        }
+        self.end_sessions_of(id, None, EndCause::PasswordChanged)
+            .await?;
+        Ok(())
+    }
+
+    /// Revokes every live session except `keep` (administration), and returns how many ended.
+    ///
+    /// # Errors
+    ///
+    /// The store error.
+    pub async fn revoke_all_sessions_except(&self, keep: Option<i64>) -> Result<usize, AuthError> {
+        let mut users: Vec<i64> = self
+            .list_sessions(None)
+            .await?
+            .into_iter()
+            .filter(|info| info.ended.is_none() && Some(info.id) != keep)
+            .map(|info| info.user_id)
+            .collect();
+        users.sort_unstable();
+        users.dedup();
+        let mut ended = 0;
+        for user_id in users {
+            ended += self
+                .end_sessions_of(user_id, keep, EndCause::Revoked)
+                .await?
+                .len();
+        }
+        Ok(ended)
+    }
+
+    // ---- First access (task 173) ----
+
+    /// Whether the first-access flow is open: no enabled administrator exists.
+    #[must_use]
+    pub fn setup_open(&self) -> bool {
+        !self.is_active()
+    }
+
+    /// Issues a setup code when the flow is open and there is none usable (never issued, expired,
+    /// used up or withdrawn). The returned text is the only copy: the caller prints it once.
+    /// `None` when the flow is closed or a usable code exists.
+    ///
+    /// # Errors
+    ///
+    /// `Failed` when the random source fails.
+    pub fn issue_setup_code(&self) -> Result<Option<SetupCode>, AuthError> {
+        if !self.setup_open() {
+            return Ok(None);
+        }
+        let now = self.inner.clock.monotonic();
+        let mut gate = lock(&self.inner.setup);
+        if gate.needs_code(now) {
+            gate.issue(now).map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Creates the first administrator and signs it in. From the machine itself (`local`) the
+    /// setup code is not needed; from anywhere else it must be the current one, which this
+    /// uses up. A wrong code counts; the fifth withdraws it ([`crate::setup`]).
+    ///
+    /// # Errors
+    ///
+    /// `SetupClosed` when an administrator exists; `SetupCodeInvalid`; `Busy` while another
+    /// first-access request runs; the errors of [`Authenticator::create_user`].
+    pub async fn complete_setup(
+        &self,
+        request: SetupRequest,
+        client: &ClientInfo,
+    ) -> Result<SignedIn, AuthError> {
+        if self.refresh().await? {
+            return Err(AuthError::SetupClosed);
+        }
+        if self
+            .inner
+            .setup_busy
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return Err(AuthError::Busy);
+        }
+        let outcome = self.setup_locked(request, client).await;
+        self.inner.setup_busy.store(false, Ordering::Release);
+        outcome
+    }
+
+    async fn setup_locked(
+        &self,
+        request: SetupRequest,
+        client: &ClientInfo,
+    ) -> Result<SignedIn, AuthError> {
+        if !request.local {
+            let now = self.inner.clock.monotonic();
+            lock(&self.inner.setup).check(request.code.as_deref().unwrap_or(""), now)?;
+        }
+        let user = self
+            .create_user(&request.user_name, Role::Admin, request.password)
+            .await?;
+        lock(&self.inner.setup).clear();
+        credentials::record_sign_in(&self.inner.database, user.id, self.inner.clock.wall()).await?;
+        let (token, principal) = self.open_session(&user, client).await?;
+        Ok(SignedIn {
+            token,
+            principal,
+            rehashed: false,
+        })
     }
 
     /// Every user, by name.

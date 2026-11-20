@@ -705,8 +705,10 @@ authentication is active and the server side are in [swr-auth.md](swr-auth.md) a
   `signOut()` (`POST /api/v1/auth/sign-out`, 204) and `changePassword({ currentPassword, newPassword })`
   (`PUT /api/v1/auth/password`, 204). The session token travels only in the `HttpOnly` cookie the
   server sets; the client never reads or stores it and relies on same-origin `fetch` credentials. The
-  password is passed to the request and kept nowhere else. The change-password screen belongs to
-  task 173; only the client function exists here.
+  password is passed to the request and kept nowhere else. Task 173 adds `setupAdministrator`
+  (`POST /api/v1/auth/setup`, the code sent only when there is one), `getUsers`, `createUser`, `setUserRole`,
+  `setUserEnabled`, `resetUserPassword`, `deleteUser`, `revokeUserSessions`, `getSessions`, `revokeSession` and
+  `revokeOtherSessions`, with their types (`UserSummary`, `UserList`, `SessionSummary`, `SetupState`, …) and guards.
 - **Ended session**: `ApiClientOptions.onNotAuthenticated` is called when any request answers
   `401 auth.not_authenticated` (`NOT_AUTHENTICATED_CODE`); the error is still thrown to the caller. The
   shared `api` passes `reportSessionEnded` (`src/api/sessionEvents.ts`), which the session state
@@ -736,6 +738,20 @@ authentication is active and the server side are in [swr-auth.md](swr-auth.md) a
   the first field with a problem, else the password. While waiting, the submit button is disabled and
   says *Signing in…* and the form has `aria-busy`. The focus starts on the user name; the document
   title is *Sign in · SatWebReceiver*.
+- **First access, password change and administration** (task 173, screens in
+  [navigation.md](../frontend/navigation.md#first-access-and-administration)). `SessionProvider` keeps `setup` (the
+  `setup` member of the session answer while the flow is open) and offers `setupAdministrator(request)` (signs the
+  new administrator in without remounting the page) and `changePassword(change)` (clears `mustChangePassword` of
+  the user); a user with `mustChangePassword` gets `PasswordChangeScreen` instead of the children.
+  `ChangePasswordForm` (`app/`) is shared by that screen and the Account page; `validateNewPassword` mirrors the
+  server rules (12 to 128 code points, not the user name, both entries equal). The module is
+  `src/modules/administration/`: `AdministrationPage` (first-access form, or the *Users* and *Sessions* tabs),
+  `FirstAccessPanel`, `UsersPanel`, `SessionsPanel`, the dialogs of `UserDialogs.tsx` and the rules of `userRules.ts`;
+  every panel takes its API as a prop (`AdministrationApi`) so tests use simulated clients. `layout/SetupBanner.tsx`
+  is the notice of every page; `modules/account/AccountPage.tsx` is the Account route (declared in `app/routes.tsx`
+  outside the module registry, so the registry keeps its twenty-one modules). Styles:
+  `styles/components/administration.css` (the tables reuse `.playback-table`). Texts: groups `administration`,
+  `account`, `password`, `layout.setupBanner`, `session.passwordChange`, `pages.accountTitle` and `errors.auth.*`.
 - **Account item** (`src/layout/AccountItem.tsx`, in `RailFooter`, styles in `rail.css`): a group named
   *Account* with the user name, the translated role (`session.role.*`) and *Sign out* in the error
   color; nothing is rendered without a signed-in user, which is always the case while authentication
@@ -743,6 +759,11 @@ authentication is active and the server side are in [swr-auth.md](swr-auth.md) a
 - **Texts**: group `session` (`signIn`, `account`, `role`) and `errors.auth.*`, in both catalogs. The
   reason `network.remote_requires_authentication` of the system `Warning` state is translated in
   `errors.network`.
+- **Tests of task 173**: `src/modules/administration/administration.test.tsx` (users and sessions tables, the add and
+  reset dialogs with their checks, confirmations, the last administrator, the first access with and without the code,
+  both languages, axe in both themes), `src/app/firstAccess.test.tsx` (password rules, the notice, the setup through
+  the provider, the forced change, the Account page, the menu entry), `src/api/auth.test.ts` (the new requests),
+  end-to-end `e2e/administration.spec.ts`.
 - **Tests**: `src/api/auth.test.ts` (request shape of the four functions, guards, generic failure,
   field problems, ended-session report and its absence for other refusals), `src/app/signIn.test.tsx`
   (labels and autocomplete, focus, client-side checks of empty and over-long values in code points, no

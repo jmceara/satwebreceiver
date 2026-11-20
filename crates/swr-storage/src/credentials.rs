@@ -42,6 +42,8 @@ pub struct NewUser {
     pub password_hash: Sensitive<String>,
     /// Creation time.
     pub created_at: SystemTime,
+    /// Whether the user must choose a new password at the first sign-in (task 173).
+    pub must_change_password: bool,
 }
 
 /// A stored user.
@@ -61,10 +63,12 @@ pub struct UserRecord {
     pub created_at: SystemTime,
     /// Last successful sign-in.
     pub last_sign_in_at: Option<SystemTime>,
+    /// Whether the user must choose a new password at the next sign-in (task 173).
+    pub must_change_password: bool,
 }
 
 const USER_COLUMNS: &str = "users.id, users.name, users.role, users.enabled, users.password_hash, users.created_at, \
-     users.last_sign_in_at";
+     users.last_sign_in_at, users.must_change_password";
 
 fn user_of(row: &[DbValue]) -> Result<UserRecord, DbError> {
     let text = |index: usize| {
@@ -85,6 +89,7 @@ fn user_of(row: &[DbValue]) -> Result<UserRecord, DbError> {
         password_hash: Sensitive::new(text(4)?),
         created_at: time_from_micros(integer(5).ok_or(DbError::Corrupt)?),
         last_sign_in_at: integer(6).map(time_from_micros),
+        must_change_password: integer(7).is_some_and(|value| value != 0),
     })
 }
 
@@ -125,8 +130,8 @@ pub async fn create_user(database: &Database, user: NewUser) -> Result<i64, DbEr
                 }
                 execute(
                     session,
-                    "INSERT INTO users (name, name_key, role, enabled, password_hash, created_at) \
-                     VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO users (name, name_key, role, enabled, password_hash, created_at, \
+                     must_change_password) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     &[
                         DbValue::text(user.name.clone()),
                         DbValue::text(user.name_key.clone()),
@@ -134,6 +139,7 @@ pub async fn create_user(database: &Database, user: NewUser) -> Result<i64, DbEr
                         DbValue::from_bool(user.enabled),
                         DbValue::text(user.password_hash.expose().clone()),
                         DbValue::from_time(user.created_at),
+                        DbValue::from_bool(user.must_change_password),
                     ],
                 )?;
                 let rows = query(
@@ -233,7 +239,40 @@ pub async fn count_enabled_admins(database: &Database) -> Result<u64, DbError> {
         .await
 }
 
-/// Replaces the password hash of a user; returns whether the user exists.
+/// Replaces the password hash and sets whether the user must choose a new password at the next
+/// sign-in (an administrator's reset sets it, the user's own change clears it); returns whether
+/// the user exists.
+///
+/// # Errors
+///
+/// `InvalidRequest` for a hash out of its limits; the database error.
+pub async fn set_password(
+    database: &Database,
+    id: i64,
+    hash: Sensitive<String>,
+    must_change: bool,
+) -> Result<bool, DbError> {
+    if !valid_hash(hash.expose()) {
+        return Err(DbError::InvalidRequest("password hash"));
+    }
+    database
+        .write(move |session| {
+            execute(
+                session,
+                "UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?",
+                &[
+                    DbValue::text(hash.expose().clone()),
+                    DbValue::from_bool(must_change),
+                    DbValue::Integer(id),
+                ],
+            )
+            .map(|changed| changed > 0)
+        })
+        .await
+}
+
+/// Replaces the password hash of a user, leaving the change-required flag as it is (a re-hash
+/// with new parameters); returns whether the user exists.
 ///
 /// # Errors
 ///

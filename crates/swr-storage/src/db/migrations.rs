@@ -203,6 +203,14 @@ pub const CREDENTIAL_MIGRATIONS: &[Migration] = &[
             include_str!("credential_migrations/sqlite/0002_session_lifecycle.sql"),
         )],
     },
+    Migration {
+        number: 3,
+        name: "must_change_password",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("credential_migrations/sqlite/0003_must_change_password.sql"),
+        )],
+    },
 ];
 
 /// Newest schema version this application knows.

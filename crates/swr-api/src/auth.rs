@@ -8,11 +8,21 @@
 //!   Every failure (unknown user, wrong password, disabled user) is the same `401
 //!   auth.sign_in_failed`; an empty or over-long field is `400 auth.invalid_request` before any
 //!   hashing.
+//! - `POST /api/v1/auth/setup` (public): creates the first administrator while none exists and
+//!   signs it in (task 173, below).
 //! - `POST /api/v1/auth/sign-out` (public): ends the session on the server and clears the cookie.
 //! - `PUT /api/v1/auth/password`: changes the password of the signed-in user, who gives the
 //!   current one. Every session of the user ends and this client gets a new cookie (task 118).
 //! - `POST /api/v1/auth/sign-out-everywhere`: ends every session of the signed-in user, this one
 //!   included, and clears the cookie (task 118).
+//!
+//! **First access** (task 173, ADR-031). While no enabled administrator exists, the session answer
+//! says `setup: {open: true, codeRequired}` and `POST /api/v1/auth/setup` (`userName`, `password`,
+//! optional `setupCode`) creates one. A request from the machine itself needs no code: its peer
+//! address is loopback and it carries no forwarding header (a reverse proxy on the same host would
+//! otherwise make every client look local). Any other request needs the one-time setup code the
+//! server printed in the log at start-up ([`swr_auth::setup`]). Once an administrator exists the
+//! resource answers `409 auth.setup_closed`.
 //!
 //! **Session check and permissions.** Done by the authorization layer of every request
 //! ([`crate::authorization`], task 117): the four public requests above answer without a
@@ -42,7 +52,8 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use swr_auth::{
-    AuthError, Authenticator, ClientInfo, EndCause, Password, Principal, SessionToken, Subject,
+    AuthError, Authenticator, ClientInfo, EndCause, Password, Principal, SessionToken,
+    SetupRequest, Subject,
 };
 
 use crate::error::ApiError;
@@ -54,6 +65,8 @@ use crate::system::ApiContext;
 pub const AUTH_SESSION_PATH: &str = "/api/v1/auth/session";
 /// Path of the sign-in.
 pub const AUTH_SIGN_IN_PATH: &str = "/api/v1/auth/sign-in";
+/// Path of the first-access setup.
+pub const AUTH_SETUP_PATH: &str = "/api/v1/auth/setup";
 /// Path of the sign-out.
 pub const AUTH_SIGN_OUT_PATH: &str = "/api/v1/auth/sign-out";
 /// Path of the password change.
@@ -75,6 +88,9 @@ pub struct SecureTransport;
 pub const SESSION_PUBLIC: &str = "whether authentication is active and who is signed in";
 /// Why the sign-in is public: it creates the session.
 pub const SIGN_IN_PUBLIC: &str = "creates the session";
+/// Why the setup is public: it creates the first administrator, only while none exists, and only
+/// from the machine itself or with the one-time setup code.
+pub const SETUP_PUBLIC: &str = "creates the first administrator while none exists; from loopback or with the one-time setup code";
 /// Why the sign-out is public: it only ends the session of the request's own cookie.
 pub const SIGN_OUT_PUBLIC: &str = "ends the session of the request's own cookie";
 
@@ -146,7 +162,7 @@ fn user_agent(headers: &HeaderMap) -> Option<&str> {
         .and_then(|value| value.to_str().ok())
 }
 
-fn failure(error: AuthError) -> ApiFailure {
+pub(crate) fn failure(error: AuthError) -> ApiFailure {
     ApiFailure::from(swr_core::Error::from(error))
 }
 
@@ -165,6 +181,8 @@ fn service(context: &ApiContext) -> Result<&Authenticator, ApiFailure> {
 struct UserBody {
     name: String,
     role: &'static str,
+    /// The user must choose a new password before anything else (an administrator set it).
+    must_change_password: bool,
 }
 
 impl From<Principal> for UserBody {
@@ -172,6 +190,7 @@ impl From<Principal> for UserBody {
         Self {
             name: principal.name,
             role: principal.role.name(),
+            must_change_password: principal.must_change_password,
         }
     }
 }
@@ -184,11 +203,44 @@ struct SessionBody {
     /// The permissions of the request's subject: every one while authentication is not active,
     /// none without a session, the role's otherwise (`authorization.md#roles`).
     permissions: Vec<&'static str>,
+    /// The first-access flow; absent when it is closed or there is no authentication service.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    setup: Option<SetupState>,
+}
+
+/// The first-access flow as the interface needs it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetupState {
+    open: bool,
+    /// The request must carry the setup code from the log: it does not come from the machine
+    /// itself.
+    code_required: bool,
+}
+
+/// Request headers a reverse proxy adds: a request that carries one did not come from the machine
+/// itself, whatever its peer address.
+const FORWARDING_HEADERS: [&str; 5] = [
+    "forwarded",
+    "x-forwarded-for",
+    "x-forwarded-host",
+    "x-forwarded-proto",
+    "x-real-ip",
+];
+
+/// Whether the request comes from the machine itself: the peer is loopback and no proxy forwarded
+/// it. Without connection information (a request that did not arrive on a socket) it is not.
+pub(crate) fn is_local(info: Option<&ConnectInfo<SocketAddr>>, headers: &HeaderMap) -> bool {
+    info.is_some_and(|info| info.0.ip().to_canonical().is_loopback())
+        && !FORWARDING_HEADERS
+            .iter()
+            .any(|name| headers.contains_key(*name))
 }
 
 /// `GET /api/v1/auth/session`.
 pub(crate) async fn session(
     State(context): State<ApiContext>,
+    info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
     transport: Option<Extension<SecureTransport>>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
@@ -199,6 +251,7 @@ pub(crate) async fn session(
                 authentication_active: false,
                 user: None,
                 permissions: Subject::Unrestricted.granted().names(),
+                setup: None,
             },
         ));
     };
@@ -219,6 +272,10 @@ pub(crate) async fn session(
             authentication_active: active,
             user: user.clone().map(UserBody::from),
             permissions,
+            setup: (!active).then(|| SetupState {
+                open: true,
+                code_required: !is_local(info.as_ref().map(|axum::Extension(info)| info), &headers),
+            }),
         },
     );
     // A cookie that names no session is cleared, so the browser stops sending it.
@@ -242,7 +299,7 @@ impl std::fmt::Debug for Secret {
 }
 
 impl Secret {
-    fn into_password(self) -> Password {
+    pub(crate) fn into_password(self) -> Password {
         Password::new(self.0)
     }
 }
@@ -322,6 +379,72 @@ pub(crate) async fn sign_in(
             Err(failure(AuthError::SignInFailed { known_user: None }))
         }
         Err(error) => Err(failure(error)),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SetupBody {
+    user_name: String,
+    password: Secret,
+    setup_code: Option<Secret>,
+}
+
+/// `POST /api/v1/auth/setup`: creates the first administrator and signs it in (see the module
+/// documentation).
+pub(crate) async fn setup(
+    State(context): State<ApiContext>,
+    info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
+    transport: Option<Extension<SecureTransport>>,
+    headers: HeaderMap,
+    JsonBody(body): JsonBody<SetupBody>,
+) -> Result<Response, ApiFailure> {
+    let auth = service(&context)?;
+    let connection = info.as_ref().map(|axum::Extension(info)| info);
+    let local = is_local(connection, &headers);
+    let address = client(connection);
+    let client_info = ClientInfo::new(&address, user_agent(&headers));
+    let request = SetupRequest {
+        user_name: body.user_name,
+        password: body.password.into_password(),
+        code: body.setup_code.map(|code| code.0),
+        local,
+    };
+    match auth.complete_setup(request, &client_info).await {
+        Ok(signed) => {
+            swr_logging::security!(
+                info,
+                user = signed.principal.name.as_str(),
+                client = address.as_str(),
+                local,
+                "first administrator created; authentication is now active"
+            );
+            let mut response = json_response(
+                StatusCode::OK,
+                &SignedInBody {
+                    permissions: signed.principal.role.permissions().names(),
+                    user: signed.principal.into(),
+                },
+            );
+            if let Some(cookie) = set_cookie(
+                &signed.token,
+                is_secure(transport.as_ref()),
+                auth.policy().lifetime,
+            ) {
+                response.headers_mut().insert(header::SET_COOKIE, cookie);
+            }
+            Ok(response)
+        }
+        Err(error) => {
+            if error == AuthError::SetupCodeInvalid {
+                swr_logging::security!(
+                    warn,
+                    client = address.as_str(),
+                    "first-access setup refused: the setup code is missing, wrong or expired"
+                );
+            }
+            Err(failure(error))
+        }
     }
 }
 
