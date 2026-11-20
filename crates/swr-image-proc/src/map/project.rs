@@ -3,7 +3,7 @@
 //! The projection of map lines into the pixels of an image (task 246), with clipping at the edge of
 //! the disk, simplification for a viewer, and a cache per navigation.
 
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::{Layer, Line, data, grid_lines};
 use crate::georef::Georeference;
@@ -150,9 +150,20 @@ struct Cache {
     entries: Vec<(Key, Arc<Vec<Polyline>>)>,
 }
 
+#[cfg(not(test))]
 fn cache() -> &'static Mutex<Cache> {
-    static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+    static CACHE: std::sync::OnceLock<Mutex<Cache>> = std::sync::OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(Cache::default()))
+}
+
+/// In tests each thread (each test) has its own cache, so tests running in parallel never clear or
+/// evict each other's entries. One small cache leaked per test thread.
+#[cfg(test)]
+fn cache() -> &'static Mutex<Cache> {
+    thread_local! {
+        static CACHE: &'static Mutex<Cache> = Box::leak(Box::default());
+    }
+    CACHE.with(|cache| *cache)
 }
 
 /// The lines of `layer` projected for `georef`, from the cache of the last navigations when it has them

@@ -471,7 +471,13 @@ describe('resolution on demand', () => {
 
   it('asks again after the delay while the pyramid is not ready, keeping the preview on screen', async () => {
     const notReady = new ApiClientError({ kind: 'api', code: 'image.rendition_not_ready', message: 'm', status: 503 });
-    const getTilesManifest = vi.fn().mockRejectedValueOnce(notReady).mockResolvedValue(manifest);
+    // The second answer waits for the test: with a 5 ms delay the notice could otherwise come and go
+    // before the test looks for it on a busy machine.
+    let release: (value: typeof manifest) => void = () => undefined;
+    const ready = new Promise<typeof manifest>((resolve) => {
+      release = resolve;
+    });
+    const getTilesManifest = vi.fn().mockRejectedValueOnce(notReady).mockReturnValue(ready);
     const loadTile = vi.fn(() => Promise.resolve({} as CanvasImageSource));
     const { user } = await show(<Harness tiles={{ id: ID, api: { getTilesManifest }, loadTile }} />, 2048);
     await user.click(screen.getByRole('button', { name: 'Actual size (100 %)' }));
@@ -480,10 +486,13 @@ describe('resolution on demand', () => {
     await waitFor(() => {
       expect(getTilesManifest).toHaveBeenCalledTimes(2);
     });
+    release(manifest);
     await waitFor(() => {
       expect(loadTile).toHaveBeenCalled();
     });
-    expect(screen.queryByText(/is being prepared/)).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByText(/is being prepared/)).toBeNull();
+    });
   });
 
   it('uses the preview only for an image that has no tiles, and does not ask again', async () => {
