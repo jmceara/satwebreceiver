@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088); the reception history resources and the `receptions.history` channel (task 170). Not delivered: authentication (116–118, 120), REST security
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088); the reception history resources and the `receptions.history` channel (task 170). Not delivered: WebSocket security (120), REST security
 hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
 
 ## Server
@@ -119,14 +119,17 @@ resources answer `501 api.not_implemented`. Decisions: [authentication.md](../se
 | Method and path | Access | Request | Answer |
 |---|---|---|---|
 | `GET /api/v1/auth/session` | public | — | `200 {"authenticationActive": bool, "user": {"name", "role"} \| null}`; a cookie that names no session is cleared |
-| `POST /api/v1/auth/sign-in` | public | `{"userName", "password"}`, unknown fields refused | `200 {"user": {"name", "role"}}` and the session cookie; `401 auth.sign_in_failed` for an unknown user, a wrong password or a disabled user alike; `400 auth.invalid_request` for an empty field, a user name over 64 characters or a password over 128 characters (checked before any hashing); `503 auth.busy` when the hashing queue is full |
+| `POST /api/v1/auth/sign-in` | public | `{"userName", "password"}`, unknown fields refused | `200 {"user": {"name", "role"}}` and a new session cookie (a session the request's cookie still named ends, `renewed`); `401 auth.sign_in_failed` for an unknown user, a wrong password or a disabled user alike; `400 auth.invalid_request` for an empty field, a user name over 64 characters or a password over 128 characters (checked before any hashing); `503 auth.busy` when the hashing queue is full |
 | `POST /api/v1/auth/sign-out` | public | no body needed | `204`; the session is removed on the server and the cookie cleared (`Max-Age=0`), with or without a session |
-| `PUT /api/v1/auth/password` | session | `{"currentPassword", "newPassword"}` | `204`; `400 auth.current_password_incorrect` (field `currentPassword`); `400 auth.password_policy` (field `newPassword`); `401 auth.not_authenticated`. The other sessions of the user end |
+| `PUT /api/v1/auth/password` | session | `{"currentPassword", "newPassword"}` | `204` and a new session cookie: every session of the user ends and this client gets a new identifier (task 118); `400 auth.current_password_incorrect` (field `currentPassword`); `400 auth.password_policy` (field `newPassword`); `401 auth.not_authenticated` |
+| `POST /api/v1/auth/sign-out-everywhere` | session | no body needed | `204`; every session of the user ends, this one included, and the cookie is cleared (task 118) |
 
-- **Cookie.** `swr_session=<64 hexadecimal digits>; Path=/; HttpOnly; SameSite=Strict`, host-only, no
-  `Max-Age` (expiry is task 118). `Secure` is set only for a request that arrived over HTTPS; this
-  version serves plain HTTP and trusts no proxy yet (task 124), so it is not set and
-  `http://localhost` keeps working. The token never appears in a body, a URL or the log.
+- **Cookie** (task 118). `swr_session=<64 hexadecimal digits>; Path=/; HttpOnly; SameSite=Strict;
+  Max-Age=<lifetime>`, host-only, over plain HTTP; `__Host-swr_session=…; …; Secure` for a request
+  that carries the `SecureTransport` extension (put there by the HTTPS listener or the trusted-proxy
+  layer of task 124; nothing sets it yet, so `http://localhost` keeps working). The secure name wins
+  when a request carries both. A refusal of a cookie that names no valid session clears it (the
+  error envelope keeps the `Set-Cookie`). The token never appears in a body, a URL or the log.
 - **Authorization** (task 117, `authorization.rs`). Routes are registered only through `Routes`
   (`get`/`post`/`put`/`delete` with an `Access`: a permission, `Access::Authenticated` or
   `Access::Public(reason)`); `api_routes()` is every endpoint with its access. One layer after
@@ -142,8 +145,8 @@ resources answer `501 api.not_implemented`. Decisions: [authentication.md](../se
   an `error` message `auth.forbidden`. The session and sign-in answers carry `permissions`. Refusals
   are logged in the `Security` category, at most `DENIAL_LOG_LIMIT` (20) per `DENIAL_LOG_WINDOW`
   (60 s). Full table: [authorization.md](../security/authorization.md).
-- **Security log** (`Security` category, with the client address): `sign-in succeeded` (user, and
-  whether the hash was renewed), `sign-in failed` (the user name only when the user exists; `sign-in
+- **Security log** (`Security` category, with the client address): `sign-in succeeded; session
+  created` (user, session identifier, and whether the hash was renewed), `signed out everywhere`, `sign-in failed` (the user name only when the user exists; `sign-in
   failed for an unknown user name` otherwise), `signed out`, `password changed`, `password change
   refused`. Never a password, a token or a hash.
 - **Bodies.** Passwords are read into a type whose debug output is redacted and handed to `swr-auth`;

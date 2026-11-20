@@ -30,7 +30,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, delete, get, post, put};
 use swr_auth::{AuthError, Permission, Principal, SessionToken, Subject, authorize};
 
-use crate::auth::token_of;
+use crate::auth::{SecureTransport, clear_cookie, has_session_cookie, token_of};
 use crate::middleware::is_api_path;
 use crate::response::ApiFailure;
 use crate::system::ApiContext;
@@ -235,6 +235,10 @@ pub(crate) async fn enforce(
         Ok(principal) => principal,
         Err(error) => return failure(error),
     };
+    // A cookie that names no valid session (expired, revoked, malformed) is cleared in the
+    // refusal, so the browser stops sending it (task 118).
+    let stale = principal.is_none() && active(&enforcer.context) && has_session_cookie(request.headers());
+    let secure = request.extensions().get::<SecureTransport>().is_some();
     let subject = match (&principal, active(&enforcer.context)) {
         (_, false) => Subject::Unrestricted,
         (Some(principal), true) => Subject::User(principal),
@@ -256,7 +260,13 @@ pub(crate) async fn enforce(
             permission,
             &format!("{} {}", request.method(), request.uri().path()),
         );
-        return failure(error);
+        let mut response = failure(error);
+        if stale {
+            response
+                .headers_mut()
+                .insert(axum::http::header::SET_COOKIE, clear_cookie(secure));
+        }
+        return response;
     }
     if let Some(principal) = principal {
         request.extensions_mut().insert(principal);

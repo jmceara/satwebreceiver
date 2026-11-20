@@ -216,6 +216,11 @@ export interface ApiClient {
   /** `POST /api/v1/auth/sign-out` (204): ends the session on the server and clears the cookie. */
   signOut: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<null>;
   /**
+   * `POST /api/v1/auth/sign-out-everywhere` (204, task 118): ends every session of the signed-in
+   * user, this one included, and clears the cookie.
+   */
+  signOutEverywhere: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<null>;
+  /**
    * `PUT /api/v1/auth/password` (204): changes the password of the signed-in user.
    * `auth.current_password_incorrect` (400, field `currentPassword`), `auth.password_policy` (400,
    * field `newPassword`), `auth.not_authenticated` (401).
@@ -610,6 +615,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }),
     signOut: (requestOptions) =>
       request('/api/v1/auth/sign-out', isNoContent, { ...requestOptions, method: 'POST', body: {} }),
+    signOutEverywhere: (requestOptions) =>
+      request('/api/v1/auth/sign-out-everywhere', isNoContent, { ...requestOptions, method: 'POST', body: {} }),
     changePassword: (change, requestOptions) =>
       request('/api/v1/auth/password', isNoContent, {
         ...requestOptions,

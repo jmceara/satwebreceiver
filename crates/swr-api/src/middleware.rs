@@ -76,6 +76,10 @@ fn complete(mut response: Response, path: &str, id: &RequestId) -> (Response, Op
     if let Some(allow) = response.headers().get(header::ALLOW) {
         rendered.headers_mut().insert(header::ALLOW, allow.clone());
     }
+    // A refusal that clears a stale session cookie (task 118) keeps its `Set-Cookie`.
+    if let Some(cookie) = response.headers().get(header::SET_COOKIE) {
+        rendered.headers_mut().insert(header::SET_COOKIE, cookie.clone());
+    }
     // A `416` states the size of the file in `Content-Range` (task 095); keep it.
     if let Some(range) = response.headers().get(header::CONTENT_RANGE) {
         rendered.headers_mut().insert(header::CONTENT_RANGE, range.clone());

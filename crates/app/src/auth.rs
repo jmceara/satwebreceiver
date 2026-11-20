@@ -8,12 +8,16 @@
 //! The store never stops the application: when it cannot be used the predicate stays false, so
 //! the server listens on loopback only, and the authentication resources answer that the store is
 //! not available.
+//!
+//! Sessions (task 118): the expiry comes from the `security` section read at start-up; the
+//! service logs the end of every session with its cause (`Security` category, never the token)
+//! and purges the ended and expired sessions every [`PURGE_INTERVAL`].
 
 use std::io::BufRead;
 use std::path::Path;
 use std::time::Duration;
 
-use swr_auth::{Authenticator, HashParams, Password, Role};
+use swr_auth::{AuthOptions, Authenticator, HashParams, Password, Role, SessionEnded, SessionPolicy};
 use swr_config::ConfigManager;
 use swr_core::{
     EventBus, Service, ServiceError, ShutdownSignal, StandardState, Subscription, ThreadManager,
@@ -26,6 +30,10 @@ use tokio::task::JoinHandle;
 const EVENT_QUEUE: usize = 16;
 /// Deadline of the store and hashing threads at shutdown.
 const STOP_DEADLINE: Duration = Duration::from_secs(5);
+/// Capacity of the subscription that carries the ended sessions to the log.
+const SESSION_EVENT_QUEUE: usize = 256;
+/// Interval of the purge of ended and expired sessions.
+pub const PURGE_INTERVAL: Duration = Duration::from_secs(15 * 60);
 
 /// Opens the credential store of the configuration read at startup: one reader is enough for a
 /// handful of users and their sessions.
@@ -66,6 +74,7 @@ pub fn start(
     database: &Database,
     threads: &ThreadManager,
     runtime: &Handle,
+    sessions: SessionPolicy,
 ) -> Option<Authenticator> {
     if let StandardState::Error(reason) = database.state() {
         swr_logging::security!(
@@ -75,7 +84,11 @@ pub fn start(
         );
         return None;
     }
-    let auth = match Authenticator::start(database.clone(), HashParams::DEFAULT, threads) {
+    let options = AuthOptions {
+        sessions,
+        ..AuthOptions::new(HashParams::DEFAULT)
+    };
+    let auth = match Authenticator::start_with_options(database.clone(), options, threads) {
         Ok(auth) => auth,
         Err(error) => {
             swr_logging::security!(
@@ -106,11 +119,34 @@ pub fn start(
     Some(auth)
 }
 
-/// Logs the events of the credential store and closes it, with the hashing threads, at shutdown.
+fn log_session_end(event: &SessionEnded) {
+    let cause = event.cause.name();
+    if event.cause.is_expiry() {
+        swr_logging::security!(
+            info,
+            session = event.session_id,
+            user_id = event.user_id,
+            cause,
+            "session expired"
+        );
+    } else {
+        swr_logging::security!(
+            info,
+            session = event.session_id,
+            user_id = event.user_id,
+            cause,
+            "session revoked"
+        );
+    }
+}
+
+/// Logs the events of the credential store and the ended sessions, purges the sessions
+/// periodically, and closes the store, with the hashing threads, at shutdown.
 pub struct AuthService {
     database: Database,
     auth: Option<Authenticator>,
     events: Option<Subscription<DatabaseEvent>>,
+    sessions: Option<Subscription<SessionEnded>>,
     task: Option<(Handle, JoinHandle<()>)>,
 }
 
@@ -122,10 +158,14 @@ impl AuthService {
         auth: Option<Authenticator>,
         events: Subscription<DatabaseEvent>,
     ) -> Self {
+        let sessions = auth
+            .as_ref()
+            .map(|auth| auth.session_events().subscribe(SESSION_EVENT_QUEUE));
         Self {
             database,
             auth,
             events: Some(events),
+            sessions,
             task: None,
         }
     }
@@ -144,7 +184,11 @@ impl Service for AuthService {
             .events
             .take()
             .ok_or_else(|| ServiceError::new("the authentication service is already started"))?;
+        let sessions = self.sessions.take();
+        let auth = self.auth.clone();
         let task = runtime.spawn(async move {
+            let mut purge = tokio::time::interval(PURGE_INTERVAL);
+            purge.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 tokio::select! {
                     biased;
@@ -152,11 +196,49 @@ impl Service for AuthService {
                         while let Some(delivery) = events.try_recv() {
                             log_event(&delivery.event);
                         }
+                        while let Some(delivery) = sessions.as_ref().and_then(Subscription::try_recv) {
+                            log_session_end(&delivery.event);
+                        }
                         return;
                     }
                     delivery = events.recv() => {
                         let Some(delivery) = delivery else { return };
                         log_event(&delivery.event);
+                    }
+                    Some(delivery) = async {
+                        match sessions.as_ref() {
+                            Some(sessions) => sessions.recv().await,
+                            None => std::future::pending().await,
+                        }
+                    } => {
+                        if delivery.dropped > 0 {
+                            swr_logging::security!(
+                                warn,
+                                dropped = delivery.dropped,
+                                "session end events lost to a full queue"
+                            );
+                        }
+                        log_session_end(&delivery.event);
+                    }
+                    _ = purge.tick() => {
+                        if let Some(auth) = auth.as_ref() {
+                            match auth.purge().await {
+                                Ok(report) if report.expired > 0 || report.removed > 0 => {
+                                    swr_logging::security!(
+                                        debug,
+                                        expired = report.expired,
+                                        removed = report.removed,
+                                        "sessions purged"
+                                    );
+                                }
+                                Ok(_) => {}
+                                Err(error) => swr_logging::security!(
+                                    warn,
+                                    code = error.code(),
+                                    "the session purge failed"
+                                ),
+                            }
+                        }
                     }
                 }
             }
@@ -318,10 +400,14 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
-        let auth = start(&database, &threads, runtime.handle()).unwrap();
+        let auth = start(&database, &threads, runtime.handle(), SessionPolicy::DEFAULT).unwrap();
         assert!(auth.is_active());
         let signed = runtime
-            .block_on(auth.sign_in("admin", Password::new("a long enough password".into())))
+            .block_on(auth.sign_in(
+                "admin",
+                Password::new("a long enough password".into()),
+                &swr_auth::ClientInfo::default(),
+            ))
             .unwrap();
         assert_eq!(signed.principal.role, Role::Admin);
         assert!(auth.shutdown(STOP_DEADLINE));

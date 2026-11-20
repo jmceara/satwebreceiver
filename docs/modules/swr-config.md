@@ -538,6 +538,14 @@ read from the file only; `restart_required: false`: the thumbnail worker reads i
 ([swr-image.md](swr-image.md#thumbnails)). Additive; the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`, the
 schema sample of the API.
 
+## Security options (task 118)
+
+`security.sessionIdleMinutes` (`u64`, default 480, 15 to 1 440, unit `min`) and `security.sessionLifetimeDays` (`u64`,
+default 7, 1 to 30, unit `d`): the session expiry, read by the composition root when the authentication service starts
+(`restart_required`), only from the file. Out-of-bound values are rejected by the validation, never clamped
+([authentication.md](../security/authentication.md#sessions)). Additive keys with defaults: no schema version change.
+The `security` section was an empty reserved section before; `schema/reserved.rs` is gone.
+
 ## Monitoring options (task 226)
 
 `monitoring.qualityHistory` (`QualityHistory`, `src/schema/monitoring.rs`; the section is no longer reserved): an object edited as a whole (`FieldKind::QualityHistory`, a map kind with no

@@ -18,6 +18,7 @@ pub const ERROR_CODES: &[&str] = &[
     "auth.invalid_user_name",
     "auth.user_exists",
     "auth.user_not_found",
+    "auth.session_not_found",
     "auth.last_administrator",
     "auth.busy",
     "auth.unavailable",
@@ -80,6 +81,9 @@ pub enum AuthError {
     /// No such user.
     #[error("no such user")]
     UserNotFound,
+    /// No live session with this identifier (task 118).
+    #[error("no such session")]
+    SessionNotFound,
     /// The operation would leave no enabled administrator.
     #[error("the last enabled administrator cannot be disabled, removed or demoted")]
     LastAdministrator,
@@ -108,6 +112,7 @@ impl AuthError {
             Self::InvalidUserName => "auth.invalid_user_name",
             Self::UserExists => "auth.user_exists",
             Self::UserNotFound => "auth.user_not_found",
+            Self::SessionNotFound => "auth.session_not_found",
             Self::LastAdministrator => "auth.last_administrator",
             Self::Busy => "auth.busy",
             Self::Unavailable => "auth.unavailable",
@@ -126,7 +131,7 @@ impl AuthError {
             Self::SignInFailed { .. } | Self::NotAuthenticated => ErrorClass::NotAuthenticated,
             Self::Forbidden => ErrorClass::NotPermitted,
             Self::UserExists | Self::LastAdministrator => ErrorClass::Conflict,
-            Self::UserNotFound => ErrorClass::NotFound,
+            Self::UserNotFound | Self::SessionNotFound => ErrorClass::NotFound,
             Self::Busy | Self::Unavailable => ErrorClass::TemporarilyUnavailable,
             Self::Failed(_) => ErrorClass::Internal,
         }
@@ -148,6 +153,7 @@ impl AuthError {
             }
             Self::UserExists => "A user with this name exists.",
             Self::UserNotFound => "The user does not exist.",
+            Self::SessionNotFound => "The session does not exist or has ended.",
             Self::LastAdministrator => {
                 "The last enabled administrator cannot be disabled, removed or demoted."
             }
@@ -230,6 +236,7 @@ mod tests {
             AuthError::InvalidUserName,
             AuthError::UserExists,
             AuthError::UserNotFound,
+            AuthError::SessionNotFound,
             AuthError::LastAdministrator,
             AuthError::Busy,
             AuthError::Unavailable,

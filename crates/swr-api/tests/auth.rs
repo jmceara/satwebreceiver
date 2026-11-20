@@ -16,10 +16,13 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use swr_api::{
-    AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_PATH, Access,
+    AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_EVERYWHERE_PATH,
+    AUTH_SIGN_OUT_PATH, Access,
     AccessPolicy, ApiContext, Asset, AssetSource, SystemStatus, api_routes, router,
 };
-use swr_auth::{Authenticator, HashParams, Password, Permission, PermissionSet, Role};
+use swr_auth::{
+    Authenticator, EndCause, HashParams, Password, Permission, PermissionSet, Role,
+};
 use swr_core::{
     BuildInfo, BuildKind, EventBus, OsFamily, Platform, PlatformDescription, PlatformInfo,
     ProfileOverrides, StandardState, ThreadManager,
@@ -346,11 +349,12 @@ async fn sign_out_ends_the_session_on_the_server_and_clears_the_cookie() {
         session.cookie.unwrap().contains("Max-Age=0"),
         "an unknown cookie is cleared"
     );
+    let stored = f.auth.list_sessions(None).await.unwrap();
+    assert_eq!(stored.len(), 1);
     assert_eq!(
-        swr_storage::credentials::count_sessions(&f.database)
-            .await
-            .unwrap(),
-        0
+        stored[0].ended,
+        Some(EndCause::SignOut),
+        "revoked in the store until the purge"
     );
     // Signing out again, or without a cookie, is harmless.
     assert_eq!(
@@ -416,6 +420,9 @@ async fn the_password_change_needs_the_current_password() {
     )
     .await;
     assert_eq!(done.status, StatusCode::NO_CONTENT, "{}", done.text);
+    let renewed = done.session_cookie();
+    assert_ne!(renewed, cookie, "a new identifier after the change");
+    assert!(done.cookie.as_deref().unwrap().contains("Max-Age="));
     assert_eq!(
         sign_in(&f.app, "admin", PASSWORD).await.status,
         StatusCode::UNAUTHORIZED
@@ -426,9 +433,83 @@ async fn the_password_change_needs_the_current_password() {
             .status,
         StatusCode::OK
     );
-    // The session that changed it stays.
-    let still = send(&f.app, Method::GET, AUTH_SESSION_PATH, None, Some(&cookie)).await;
+    // The session that changed it goes on under the new identifier; the old one is refused.
+    let still = send(&f.app, Method::GET, AUTH_SESSION_PATH, None, Some(&renewed)).await;
     assert_eq!(still.json()["user"]["name"], "admin");
+    let old = send(&f.app, Method::GET, "/api/v1/system/platform", None, Some(&cookie)).await;
+    assert_eq!(old.status, StatusCode::UNAUTHORIZED);
+    assert!(
+        old.cookie.as_deref().is_some_and(|c| c.contains("Max-Age=0")),
+        "the stale cookie is cleared in the refusal"
+    );
+}
+
+#[tokio::test]
+async fn sign_out_everywhere_ends_every_session_of_the_user_only() {
+    let f = fixture(true).await;
+    f.auth
+        .create_user("operator1", Role::Operator, Password::new(PASSWORD.into()))
+        .await
+        .unwrap();
+    let here = cookie_of(&f.app, "admin").await;
+    let elsewhere = cookie_of(&f.app, "admin").await;
+    let other_user = cookie_of(&f.app, "operator1").await;
+    let anonymous = send(&f.app, Method::POST, AUTH_SIGN_OUT_EVERYWHERE_PATH, Some(json!({})), None).await;
+    assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+    let out = send(
+        &f.app,
+        Method::POST,
+        AUTH_SIGN_OUT_EVERYWHERE_PATH,
+        Some(json!({})),
+        Some(&here),
+    )
+    .await;
+    assert_eq!(out.status, StatusCode::NO_CONTENT, "{}", out.text);
+    assert!(out.cookie.unwrap().contains("Max-Age=0"));
+    for cookie in [&here, &elsewhere] {
+        let reply = send(&f.app, Method::GET, AUTH_SESSION_PATH, None, Some(cookie)).await;
+        assert_eq!(reply.json()["user"], Value::Null);
+    }
+    let reply = send(&f.app, Method::GET, AUTH_SESSION_PATH, None, Some(&other_user)).await;
+    assert_eq!(reply.json()["user"]["name"], "operator1");
+}
+
+#[tokio::test]
+async fn a_new_sign_in_ends_the_session_the_browser_still_held() {
+    let f = fixture(true).await;
+    let first = cookie_of(&f.app, "admin").await;
+    let again = send(
+        &f.app,
+        Method::POST,
+        AUTH_SIGN_IN_PATH,
+        Some(json!({"userName": "admin", "password": PASSWORD})),
+        Some(&first),
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::OK);
+    assert_ne!(again.session_cookie(), first, "never the pre-sign-in identifier");
+    let sessions = f.auth.list_sessions(None).await.unwrap();
+    assert_eq!(
+        sessions.iter().filter(|s| s.ended.is_none()).count(),
+        1,
+        "the previous session ended (renewed)"
+    );
+    assert!(sessions.iter().any(|s| s.ended == Some(EndCause::Renewed)));
+}
+
+#[tokio::test]
+async fn no_response_body_carries_the_session_identifier() {
+    let f = fixture(true).await;
+    let signed = sign_in(&f.app, "admin", PASSWORD).await;
+    let cookie = signed.session_cookie();
+    let token = cookie.split_once('=').unwrap().1.to_owned();
+    let mut bodies = vec![signed.text.clone()];
+    for path in [AUTH_SESSION_PATH, "/api/v1/system/platform", "/api/v1/config"] {
+        bodies.push(send(&f.app, Method::GET, path, None, Some(&cookie)).await.text);
+    }
+    for body in bodies {
+        assert!(!body.contains(&token), "{body}");
+    }
 }
 
 #[tokio::test]
@@ -626,7 +707,7 @@ async fn every_route_enforces_its_declared_access() {
     let routes = api_routes();
     for decl in routes.table().entries() {
         // Signing out would end the session the next routes use.
-        if decl.path == AUTH_SIGN_OUT_PATH {
+        if decl.path == AUTH_SIGN_OUT_PATH || decl.path == AUTH_SIGN_OUT_EVERYWHERE_PATH {
             continue;
         }
         let method = Method::from_bytes(decl.method.as_bytes()).unwrap();

@@ -13,7 +13,7 @@ Users, password hashing, sessions and, from task 117, permissions. Conceptual co
 
 Layer 4. May depend on: `swr-core`, `swr-config`, `swr-storage`. The rule is enforced by the manifest and by the test
 `crates/app/tests/dependency_direction.rs`. External crates: `argon2`, `getrandom`, `sha2`, `async-channel`,
-`thiserror` ([dependencies](../development/dependencies.md)).
+`thiserror` ([dependencies](../development/dependencies.md)). The session bus is `swr_core::EventBus`.
 
 ## Exclusive resource
 
@@ -23,9 +23,9 @@ this crate calls.
 
 ## Current state
 
-`Available` since task 116 (authentication); task 117 adds authorization (`permission.rs`, below). Not yet: the complete session
-life cycle — expiry, renewal, revocation lists, client address and user agent of a session (task 118), sign-in throttling
-(task 121), the first-access flow with a setup token and the administration screens (task 173).
+`Available` since task 116 (authentication); task 117 adds authorization (`permission.rs`), task 118 the session life cycle
+(`session.rs`, below). Not yet: sign-in throttling (task 121), the first-access flow with a setup token and the
+administration screens that use the session contract (task 173).
 
 ## Contract
 
@@ -63,9 +63,29 @@ life cycle — expiry, renewal, revocation lists, client address and user agent 
 `SessionToken`: 32 bytes from `getrandom`, carried as 64 lowercase hexadecimal digits; `Debug` redacted. `parse`
 accepts only that form; `hash` is the SHA-256 in hexadecimal, the only form stored.
 
+### Sessions (`session.rs`, task 118)
+
+Rules and their reasons: [authentication.md](../security/authentication.md#sessions).
+
+| Item | Rule |
+|---|---|
+| `SessionPolicy` | `idle`, `lifetime`, `max_per_user`; `DEFAULT` (8 h, 7 days, 16) and `from_config(&swr_config::Security)` |
+| `Clock` | `wall()` and `monotonic()`; `SystemClock` in production, an injected clock in tests (`AuthOptions::clock`) |
+| `EndCause` | `sign_out`, `sign_out_everywhere`, `password_changed`, `renewed`, `user_disabled`, `user_deleted`, `role_changed`, `revoked`, `limit`, `idle_timeout`, `lifetime` (`name`, `from_name`, `is_expiry`); stored with the revoked session |
+| `SessionEnded` | `{ session_id, user_id, cause }`, published once per ended session on `Authenticator::session_events()` (an `EventBus`; subscribe with a bounded queue). Consumers: the `app` log, task 120 (WebSocket) |
+| `SessionCheck` | Answer of `validate`: `Valid(Principal)`, `Missing`, `Expired(cause)`, `Revoked(cause)` |
+| `ClientInfo` | Client address and user-agent summary (printable ASCII, at most 128 bytes) recorded at sign-in |
+| `SessionInfo` | A listed session: `id`, `user_id`, `created_at`, `last_used_at`, `expires_at`, `client_address`, `user_agent`, `ended: Option<EndCause>`. Never the token or its hash |
+
+**In memory.** The live sessions are kept in a map bounded by the store bound (1 024, the longest idle dropped when full),
+the source of their monotonic ages; the store is read only for a token not in the map (after a restart). A revocation
+removes the session from the map before it returns, and an epoch counter makes a concurrent store read retry, so a revoked
+session is never put back. Last activity is written to the store at most once per 60 s per session.
+
 ### Service (`Authenticator`, `service.rs`)
 
-Created by the composition root with `Authenticator::start(database, params, threads)` (makes the dummy hash, so call it
+Created by the composition root with `Authenticator::start_with_options(database, AuthOptions { params, workers, queue,
+sessions, clock }, threads)` (`start(database, params, threads)` uses the defaults; both make the dummy hash, so call them
 at start-up, outside the runtime). Cheap to clone. Every hash and verification runs on the `HashPool`: 2 `Service`
 threads (`swr-auth-hash-N`) fed by a queue of 8; a full queue answers `auth.busy` at once, so neither the runtime, nor an
 acquisition or signal thread, ever hashes, and sign-in attempts cannot take unbounded memory.
@@ -74,11 +94,17 @@ acquisition or signal thread, ever hashes, and sign-in attempts cannot take unbo
 |---|---|
 | `is_active()` / `refresh()` | The authentication-active predicate: at least one enabled `admin` exists. `refresh` reads it from the store; every change made through the service refreshes it |
 | `sign_in(name, password)` | Bounds first (`check_sign_in_input`: user name 1–64 characters, password 1–128 characters / 512 bytes, else `auth.invalid_request` naming the fields, before any lookup or hashing). Then one verification on the pool — against the stored hash, or a dummy hash of a random password with the current parameters for an unknown user — so unknown user, wrong password and disabled user all give `SignInFailed` after the same work. On success: re-hash with the current parameters when `needs_rehash`, record the sign-in time, store a new session (new token every time) |
-| `session(token)` | The `Principal` (`user_id`, `name`, `role`) of a valid session; `None` for an unknown token or a disabled or removed user. Sessions already checked are kept in a bounded in-memory map (1 024; emptied when full, and per user on every change) |
-| `sign_out(token)` | Removes the session from the store and the map; returns its user |
-| `change_password(token, current, new)` | Needs a valid session and the current password; the new one follows the policy. Stores the new hash and ends the other sessions of the user (this one stays) |
+| `sign_in(name, password, client)` | As above; the new session records `client` and may end the oldest of the user (`limit`) |
+| `validate(token)` | `SessionCheck`: a live session gets its activity recorded; an expired one is revoked and reported at once |
+| `session(token)` | The `Principal` (`session_id`, `user_id`, `name`, `role`) of a valid session; `None` otherwise |
+| `sign_out(token)`, `end_token(token, cause)` | Ends the session (cause `sign_out` or the one given); returns its user when it was live |
+| `sign_out_everywhere(token)` | Ends every session of the user, this one included; returns the user and the count |
+| `change_password(token, current, new, client)` | Needs a valid session and the current password; the new one follows the policy. Stores the new hash, ends every session of the user (others `password_changed`, this one `renewed`) and returns a `SignedIn` with a new token |
+| `list_sessions(user)`, `revoke_session(id)`, `revoke_user_sessions(user)` | The administration contract (task 173): sessions newest first, ended ones until purged; revoke one (`auth.session_not_found` when not live) or all of a user (`revoked`) |
+| `purge()` | Ends the expired sessions nobody used since (monotonic ages for those in memory, stored times for the others) and removes every ended row; returns `PurgeReport { expired, removed }` |
+| `policy()`, `session_events()` | The expiry policy; the session bus |
 | `create_user(name, role, password)` | Name form, policy, hash, store (`auth.user_exists` for a name taken, without case) |
-| `set_enabled(id, enabled)`, `delete_user(id)` | Disabling or removing ends the sessions of the user. The last enabled administrator cannot be disabled or removed (`auth.last_administrator`) |
+| `set_enabled(id, enabled)`, `set_role(id, role)`, `delete_user(id)` | Disabling, a role change or removal ends every session of the user (`user_disabled`, `role_changed`, `user_deleted`). The last enabled administrator cannot be disabled, demoted or removed (`auth.last_administrator`) |
 | `list_users()` | Every user, by name, without hashes |
 | `shutdown(deadline)` | Stops the hashing threads; the store is closed by its owner |
 
@@ -90,9 +116,12 @@ security log of the API; its code, class and message are the same in every case.
 Separate file `auth.sqlite` beside the metadata file, created owner-only (`0600` on Unix; on Windows it takes the access
 rules of the data directory, [hardening](../security/hardening.md#file-permissions)), with its own migrations
 (`CREDENTIAL_MIGRATIONS`, `src/db/credential_migrations/sqlite/`). Version 1: `users` (`name`, unique `name_key`, `role`,
-`enabled`, `password_hash`, times), `sessions` (`token_hash` primary key, `user_id`, `created_at`, `last_used_at`), and
-the bookkeeping tables of every store. Bounds: 256 users, 1 024 sessions (the oldest is removed when a new one would
-exceed it). A server backend (PostgreSQL, MariaDB) is `Not Implemented` like the metadata store: authentication is then
+`enabled`, `password_hash`, times) and the bookkeeping tables of every store. Version 2 (task 118) replaces `sessions`:
+`id` (autoincrement, never reused), unique `token_hash`, `user_id`, `created_at`, `last_used_at`, `client_address`,
+`user_agent`, `revoked_at`, `revoke_cause`; the sessions of version 1 are dropped (their users sign in again). Repository:
+`create_session(NewSession, max_per_user)` (revokes the oldest live sessions of the user beyond the bound, removes ended
+rows then the oldest live ones beyond 1 024, and reports both), `session_by_token_hash`, `list_sessions`, `touch_session`,
+`revoke_sessions`, `revoke_sessions_of`, `purge_sessions`, `set_role`. Bounds: 256 users, 1 024 sessions. A server backend (PostgreSQL, MariaDB) is `Not Implemented` like the metadata store: authentication is then
 not active. The credential store is not part of the metadata snapshot; backup (task 030) excludes it by default.
 
 ## Errors
@@ -109,6 +138,7 @@ Error type `AuthError` (`src/error.rs`), convertible into `swr_core::Error` (fie
 | `auth.invalid_user_name` | `invalid_input` | The user name does not have the allowed form |
 | `auth.user_exists` | `conflict` | A user with this name exists |
 | `auth.user_not_found` | `not_found` | No such user |
+| `auth.session_not_found` | `not_found` | No live session with this identifier (task 118) |
 | `auth.last_administrator` | `conflict` | The operation would leave no enabled administrator |
 | `auth.busy` | `temporarily_unavailable` | The hashing queue is full |
 | `auth.unavailable` | `temporarily_unavailable` | The credential store cannot be used |
@@ -118,19 +148,25 @@ Error type `AuthError` (`src/error.rs`), convertible into `swr_core::Error` (fie
 
 ## Consumers
 
-- `swr-api`: the authentication resources and the session check of every request
-  ([swr-api.md](swr-api.md#authentication)); the security log entries.
-- `app`: opens the store, starts the service, reads the predicate for the listen address, and the `create-admin`
-  command ([app.md](app.md#authentication)).
+- `swr-api`: the authentication resources, the session check of every request and the cookie per transport
+  ([swr-api.md](swr-api.md#authentication)); the security log entries of the requests.
+- `app`: opens the store, starts the service with the `security` policy, reads the predicate for the listen address,
+  logs every `SessionEnded`, runs the purge, and the `create-admin` command ([app.md](app.md#authentication)).
+- Task 120 (WebSocket) subscribes to `session_events()`; task 173 uses the list and revoke contract.
 
 ## Tests
 
-`cargo test -p swr-auth` (25, plus 2 ignored measurements): policy, user names, hashing (verify, distinct salts, stored
+`cargo test -p swr-auth` (42, plus 2 ignored measurements). Task 118, with an injected clock: inactivity and absolute
+expiry at their boundaries (activity extends only the idle window), the bounded activity writes, every invalidation cause
+ending exactly its sessions and publishing them once, the per-user bound, restart with the stored ages, wall-clock jumps
+forward and backward within a run and the fail-safe rule after a backward jump, the purge, the list without token or hash,
+the cause names and the user-agent summary. Task 116: policy, user names, hashing (verify, distinct salts, stored
 parameters, re-hash on raised parameters), redacted debug output, token form and hash, the hashing pool (refuses at once
 when full, stops), the service (predicate, identical failures for unknown, wrong and disabled, bounds checked before any
 hashing, re-hash at sign-in, sign-out seen by another service over the same store, new token per sign-in, password change
 and its effect on sessions, user creation rules, no password or token in debug output or in the store file, comparable time
-for unknown and known users with the real parameters). `cargo test -p swr-storage credentials` (5): separate owner-only
-file, user and session operations, bounds. Ignored: `measure_the_hash_time_with_the_default_parameters` (run with
+for unknown and known users with the real parameters). `cargo test -p swr-storage credentials` (6): separate owner-only
+file, user operations, session creation, lookup, activity, revocation and purge, the per-user bound and the total bound
+(ended rows first), refused texts. Ignored: `measure_the_hash_time_with_the_default_parameters` (run with
 `--release --ignored --nocapture` on the target) and `hw_measure_the_hash_time_on_a_raspberry_pi_3` (requires real
 hardware).

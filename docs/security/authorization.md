@@ -142,6 +142,7 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `POST` | `/api/v1/auth/sign-in` | `public` |
 | `POST` | `/api/v1/auth/sign-out` | `public` |
 | `PUT` | `/api/v1/auth/password` | `authenticated` |
+| `POST` | `/api/v1/auth/sign-out-everywhere` | `authenticated` |
 | `GET` | `/api/v1/system/platform` | `monitor.view` |
 | `GET` | `/api/v1/monitor/snapshot` | `monitor.view` |
 | `GET` | `/api/v1/monitor/history/{name}` | `monitor.view` |

@@ -220,6 +220,7 @@ mod tests {
 
     fn principal(role: Role) -> Principal {
         Principal {
+            session_id: 1,
             user_id: 1,
             name: "someone".to_owned(),
             role,

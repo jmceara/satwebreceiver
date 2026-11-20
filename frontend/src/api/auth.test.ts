@@ -110,6 +110,14 @@ describe('signOut and changePassword', () => {
     expect(init?.method).toBe('POST');
   });
 
+  it('signOutEverywhere posts to its resource and accepts 204', async () => {
+    const { client, fetchMock } = clientAnswering(() => reply(204));
+    await expect(client.signOutEverywhere()).resolves.toBeNull();
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe('/api/v1/auth/sign-out-everywhere');
+    expect(init?.method).toBe('POST');
+  });
+
   it('changePassword puts both passwords and accepts 204', async () => {
     const { client, fetchMock } = clientAnswering(() => reply(204));
     await expect(client.changePassword({ currentPassword: 'old password 1', newPassword: 'new password 22' })).resolves.toBeNull();

@@ -27,7 +27,7 @@ yields it. The complete default document, as the application writes it:
   "schemaVersion": 2,
   "general": { "dataDir": "data", "logLevel": "information" },
   "network": { "listenAddress": "127.0.0.1", "port": 8790, "allowedHosts": [] },
-  "interface": {}, "security": {},
+  "interface": {}, "security": { "sessionIdleMinutes": 480, "sessionLifetimeDays": 7 },
   "sdr": { "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false,
     "maxConnectedDevices": 1, "devices": {} },
   "satellites": {}, "antenna": {}, "pipelines": {},
@@ -47,7 +47,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `general` | Data directory and logging | `dataDir`, `logLevel` |
 | `network` | Listening address, port, accepted host names | `listenAddress`, `port`, `allowedHosts` |
 | `interface` | Web interface defaults | `language` |
-| `security` | Authentication and sessions (never secrets) | none yet |
+| `security` | Authentication and sessions (never secrets) | `sessionIdleMinutes`, `sessionLifetimeDays` |
 | `sdr` | Receivers and their parameters | `scanIntervalSeconds`, `simulatedDevicesEnabled`, `maxConnectedDevices`, `devices`, `playbackFiles` |
 | `satellites` | Satellite selection and frequency corrections | `selection`, `frequencyOverrides` |
 | `antenna` | Station and antenna alignment | none yet |
@@ -76,6 +76,8 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `network.listenAddress` | `127.0.0.1` | `SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS` | IPv4 or IPv6 address (not a host name). Any address is valid in the file; the server listens on an address that is not a loopback address only while authentication is active ([network-security.md](../security/network-security.md#listening-and-remote-access)) | yes | no |
 | `network.port` | `8790` | `SATWEBRECEIVER_NETWORK_PORT` | Integer 1 to 65535 (a JSON number in the file) | yes | no |
 | `network.allowedHosts` | none | `SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS` | List of host names (letters, digits, hyphens and dots, at most 253 bytes each) accepted in the `Host` header besides `localhost` and the loopback addresses: a JSON array of texts in the file, comma-separated in the variable, at most 64 entries. Needed to reach the server by a name, for example `receiver.local` | yes | no |
+| `security.sessionIdleMinutes` | `480` | none (only the file, or the Configuration page) | Integer 15 to 1440 (minutes): a session not used for this long ends ([authentication.md](../security/authentication.md#sessions)). A value outside is rejected, so expiry cannot be turned off | yes | no |
+| `security.sessionLifetimeDays` | `7` | none (only the file, or the Configuration page) | Integer 1 to 30 (days): a session ends this long after sign-in, used or not | yes | no |
 | `interface.language` | `en` | none (only the file, or the Configuration page) | `en` or `pt-BR` (any case). The language of the web interface, kept on the server so every browser that opens the station shows it; applies at once when saved from the interface | no | no |
 | `sdr.scanIntervalSeconds` | `3` | none (only the file, or the Configuration page) | Integer 1 to 60 (seconds, a JSON number): how often the device manager searches the receivers for plugged and removed devices | yes | no |
 | `sdr.simulatedDevicesEnabled` | `false` | none (only the file, or the Configuration page) | `true` or `false` (a JSON boolean). Lists the units of the simulated driver (demonstration and tests), always flagged as simulated | yes | no |

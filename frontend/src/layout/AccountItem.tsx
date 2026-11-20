@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { CircleUserRound, LogOut } from 'lucide-react';
+import { CircleUserRound, LogOut, MonitorX } from 'lucide-react';
 import { useState } from 'react';
 
 import { presentApiError } from '../api/present';
@@ -18,8 +18,9 @@ const ROLE_KEYS: Readonly<Record<UserRole, TranslationKey>> = {
 };
 
 /**
- * Account item of the menu footer (task 116): the signed-in user, the role and *Sign out*. Nothing
- * is shown while nobody is signed in, which is always the case while authentication is not active.
+ * Account item of the menu footer (task 116): the signed-in user, the role, *Sign out* and (task
+ * 118) *Sign out everywhere*, which ends every session of the user on every device. Nothing is
+ * shown while nobody is signed in, which is always the case while authentication is not active.
  */
 export function AccountItem({ collapsed }: { readonly collapsed: boolean }) {
   const i18n = useI18n();
@@ -29,17 +30,18 @@ export function AccountItem({ collapsed }: { readonly collapsed: boolean }) {
   const [busy, setBusy] = useState(false);
   if (session?.user == null) return null;
 
-  const { user, signOut } = session;
+  const { user, signOut, signOutEverywhere } = session;
   const role = t(ROLE_KEYS[user.role]);
   const signOutLabel = t('session.account.signOut');
+  const everywhereLabel = t('session.account.signOutEverywhere');
 
-  function onSignOut() {
+  function run(action: () => Promise<void>, failed: 'session.account.signOutFailed' | 'session.account.signOutEverywhereFailed') {
     if (busy) return;
     setBusy(true);
     // On success the session state shows the sign-in screen and this item goes away with the menu.
-    signOut().catch((error: unknown) => {
+    action().catch((error: unknown) => {
       setBusy(false);
-      toasts.notify({ role: 'error', message: t('session.account.signOutFailed', { reason: presentApiError(error, i18n).message }) });
+      toasts.notify({ role: 'error', message: t(failed, { reason: presentApiError(error, i18n).message }) });
     });
   }
 
@@ -57,7 +59,9 @@ export function AccountItem({ collapsed }: { readonly collapsed: boolean }) {
       <button
         type="button"
         className="nav-link sign-out"
-        onClick={onSignOut}
+        onClick={() => {
+          run(signOut, 'session.account.signOutFailed');
+        }}
         disabled={busy}
         title={collapsed ? signOutLabel : undefined}
       >
@@ -65,6 +69,20 @@ export function AccountItem({ collapsed }: { readonly collapsed: boolean }) {
           <Icon icon={LogOut} />
         </span>
         <span className="nav-label">{signOutLabel}</span>
+      </button>
+      <button
+        type="button"
+        className="nav-link sign-out"
+        onClick={() => {
+          run(signOutEverywhere, 'session.account.signOutEverywhereFailed');
+        }}
+        disabled={busy}
+        title={collapsed ? everywhereLabel : undefined}
+      >
+        <span className="nav-icon">
+          <Icon icon={MonitorX} />
+        </span>
+        <span className="nav-label">{everywhereLabel}</span>
       </button>
     </div>
   );

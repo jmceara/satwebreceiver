@@ -75,6 +75,7 @@ pub fn api_routes() -> Routes {
         .post(auth::AUTH_SIGN_IN_PATH, Access::Public(auth::SIGN_IN_PUBLIC), auth::sign_in)
         .post(auth::AUTH_SIGN_OUT_PATH, Access::Public(auth::SIGN_OUT_PUBLIC), auth::sign_out)
         .put(auth::AUTH_PASSWORD_PATH, Access::Authenticated, auth::change_password)
+        .post(auth::AUTH_SIGN_OUT_EVERYWHERE_PATH, Access::Authenticated, auth::sign_out_everywhere)
         .get(SYSTEM_PLATFORM_PATH, P::MonitorView, platform::system_platform)
         .get(monitor::MONITOR_SNAPSHOT_PATH, P::MonitorView, monitor::snapshot)
         .get(monitor::MONITOR_HISTORY_PATH, P::MonitorView, monitor::history)

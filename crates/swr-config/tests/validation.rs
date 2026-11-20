@@ -1802,3 +1802,29 @@ fn the_ffmpeg_path_of_the_animation_export_is_empty_or_absolute() {
         assert!(report.at("images.animationFfmpegPath").is_some(), "{bad}");
     }
 }
+
+/// The session expiry (task 118) is accepted within its bounds and refused outside them: never
+/// clamped, so expiry can never be turned off.
+#[test]
+fn session_expiry_bounds_are_enforced() {
+    let defaults = validator()
+        .validate(&json!({ "security": {} }))
+        .unwrap();
+    assert_eq!(defaults.settings.security.session_idle_minutes, 480);
+    assert_eq!(defaults.settings.security.session_lifetime_days, 7);
+    let edges = validator()
+        .validate(&json!({ "security": { "sessionIdleMinutes": 15, "sessionLifetimeDays": 30 } }))
+        .unwrap();
+    assert_eq!(edges.settings.security.session_idle_minutes, 15);
+    assert_eq!(edges.settings.security.session_lifetime_days, 30);
+    for bad in [json!(0), json!(14), json!(1441), json!(-1), json!("480"), json!(null)] {
+        let report = report_of(&json!({ "security": { "sessionIdleMinutes": bad } }));
+        assert!(report.at("security.sessionIdleMinutes").is_some(), "{bad}");
+    }
+    for bad in [json!(0), json!(31), json!(1.5)] {
+        let report = report_of(&json!({ "security": { "sessionLifetimeDays": bad } }));
+        assert!(report.at("security.sessionLifetimeDays").is_some(), "{bad}");
+    }
+    let report = report_of(&json!({ "security": { "sessionToken": "x" } }));
+    assert!(report.at("security.sessionToken").is_some());
+}

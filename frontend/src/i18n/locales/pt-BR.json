@@ -35,12 +35,14 @@
       "userNameTooLong": "O nome de usuário tem mais de {max} caracteres.",
       "passwordRequired": "Informe sua senha.",
       "passwordTooLong": "A senha tem mais de {max} caracteres.",
-      "ended": "Sua sessão terminou. Entre novamente para continuar."
+      "ended": "Sua sessão terminou. Entre novamente para continuar de onde parou; alterações ainda não salvas na página são mantidas."
     },
     "account": {
       "label": "Conta",
       "signOut": "Sair",
-      "signOutFailed": "Não foi possível sair. {reason}"
+      "signOutFailed": "Não foi possível sair. {reason}",
+      "signOutEverywhere": "Sair de todas as sessões",
+      "signOutEverywhereFailed": "Não foi possível sair de todas as sessões. {reason}"
     },
     "role": {
       "viewer": "Observador",
@@ -1171,6 +1173,10 @@
       "port": "Porta",
       "allowedHosts": "Nomes de host permitidos"
     },
+    "security": {
+      "sessionIdleMinutes": "Tempo de inatividade da sessão",
+      "sessionLifetimeDays": "Duração máxima da sessão"
+    },
     "processing": {
       "profileOverrides": "Ajustes do perfil de desempenho"
     },
@@ -1248,6 +1254,10 @@
       "listenAddress": "O endereço em que a interface web escuta. Um endereço local a mantém restrita a este computador.",
       "port": "A porta da interface web.",
       "allowedHosts": "Nomes de host adicionais pelos quais a interface pode ser acessada, um por entrada."
+    },
+    "security": {
+      "sessionIdleMinutes": "Uma sessão sem uso por esta quantidade de minutos termina e o usuário precisa entrar novamente (15 a 1440). Aplicado no próximo início.",
+      "sessionLifetimeDays": "Uma sessão termina esta quantidade de dias após a entrada, mesmo em uso (1 a 30). Aplicado no próximo início."
     },
     "processing": {
       "profileOverrides": "Substitui valores individuais do perfil de desempenho. Escolha um parâmetro e informe o valor; a unidade, a faixa aceita e o valor do perfil são mostrados."

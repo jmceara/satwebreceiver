@@ -21,6 +21,13 @@ type SessionState =
       readonly ended: boolean;
       /** The permission names of the session answer (task 117). */
       readonly permissions: readonly string[];
+      /**
+       * The user whose session ended while the interface was open (task 118). Their page stays
+       * mounted, hidden, until someone signs in: the same user gets it back as it was.
+       */
+      readonly kept: SessionUser | null;
+      /** Changes when the page must start afresh (another user signed in). */
+      readonly generation: number;
     };
 
 interface SessionProviderProps {
@@ -33,9 +40,14 @@ interface SessionProviderProps {
  * Holds the session of the interface (task 116). It asks the server once, before anything else is
  * rendered, whether authentication is active and who is signed in. While authentication is active
  * and nobody is signed in it shows the sign-in screen INSTEAD of its children, so no module request
- * and no WebSocket connection starts before sign-in. A request refused with
- * `401 auth.not_authenticated` (reported by the shared client) ends the session and brings the
- * sign-in screen back. With authentication not active the children render as before.
+ * and no WebSocket connection starts before sign-in. With authentication not active the children
+ * render as before.
+ *
+ * When a request is refused with `401 auth.not_authenticated` while a user was signed in (the
+ * session expired or was revoked, task 118), the sign-in screen comes back with a notice, and the
+ * page in use stays mounted behind it, hidden and inert, with its unsaved forms. Signing in again as
+ * the same user shows it as it was, at the same address; another user gets a fresh page, so nothing
+ * of the previous user leaks. A sign-out chosen by the user ends the page as before.
  */
 export function SessionProvider({ children, client = api }: SessionProviderProps) {
   const [state, setState] = useState<SessionState>({ status: 'loading' });
@@ -52,6 +64,8 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
           user: session.user,
           ended: false,
           permissions: session.permissions,
+          kept: null,
+          generation: 0,
         });
       },
       (error: unknown) => {
@@ -71,7 +85,8 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
           // Already on the sign-in screen: a late answer of the previous session changes nothing.
           if (previous.authenticationActive && previous.user === null) return previous;
           // The server asks for a session, so authentication is active even if it was not at start.
-          return { status: 'ready', authenticationActive: true, user: null, ended: true, permissions: [] };
+          // The permissions stay as they were, so the kept page does not change behind the screen.
+          return { ...previous, authenticationActive: true, user: null, ended: true, kept: previous.user };
         });
       }),
     [],
@@ -80,17 +95,42 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
   const signIn = useCallback(
     async (credentials: SignInRequest) => {
       const answer = await client.signIn(credentials);
-      setState({ status: 'ready', authenticationActive: true, user: answer.user, ended: false, permissions: answer.permissions });
+      setState((previous) => {
+        const kept = previous.status === 'ready' ? previous.kept : null;
+        const generation = previous.status === 'ready' ? previous.generation : 0;
+        const same = kept !== null && kept.name.toLowerCase() === answer.user.name.toLowerCase();
+        return {
+          status: 'ready',
+          authenticationActive: true,
+          user: answer.user,
+          ended: false,
+          permissions: answer.permissions,
+          kept: null,
+          // Another user, or nobody kept: the page starts afresh.
+          generation: same ? generation : generation + 1,
+        };
+      });
     },
     [client],
   );
 
+  const leave = useCallback(() => {
+    setState((previous) =>
+      previous.status === 'ready'
+        ? { ...previous, user: null, ended: false, permissions: [], kept: null, generation: previous.generation + 1 }
+        : previous,
+    );
+  }, []);
+
   const signOut = useCallback(async () => {
     await client.signOut();
-    setState((previous) =>
-      previous.status === 'ready' ? { ...previous, user: null, ended: false, permissions: [] } : previous,
-    );
-  }, [client]);
+    leave();
+  }, [client, leave]);
+
+  const signOutEverywhere = useCallback(async () => {
+    await client.signOutEverywhere();
+    leave();
+  }, [client, leave]);
 
   const retry = useCallback(() => {
     setState({ status: 'loading' });
@@ -100,9 +140,16 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
   const value = useMemo<Session | null>(
     () =>
       state.status === 'ready'
-        ? { authenticationActive: state.authenticationActive, user: state.user, ended: state.ended, signIn, signOut }
+        ? {
+            authenticationActive: state.authenticationActive,
+            user: state.user,
+            ended: state.ended,
+            signIn,
+            signOut,
+            signOutEverywhere,
+          }
         : null,
-    [state, signIn, signOut],
+    [state, signIn, signOut, signOutEverywhere],
   );
 
   const permissions = state.status === 'ready' ? state.permissions : null;
@@ -124,12 +171,15 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
       </main>
     );
   }
+  const signInNeeded = value.authenticationActive && value.user === null;
+  const keepPage = signInNeeded && state.kept !== null;
   return (
     <SessionContext.Provider value={value}>
-      {value.authenticationActive && value.user === null ? (
-        <SignInScreen />
-      ) : (
-        <PermissionsProvider granted={granted}>{children}</PermissionsProvider>
+      {signInNeeded && <SignInScreen />}
+      {(!signInNeeded || keepPage) && (
+        <div key={state.generation} className="session-page" hidden={keepPage} inert={keepPage}>
+          <PermissionsProvider granted={granted}>{children}</PermissionsProvider>
+        </div>
       )}
     </SessionContext.Provider>
   );

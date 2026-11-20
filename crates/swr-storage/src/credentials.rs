@@ -2,7 +2,7 @@
 
 //! The repository of the credential store (task 116, ADR-015; `auth.sqlite`, opened with
 //! [`Database::open_credentials`]): users with their Argon2id PHC hashes, and sessions keyed by
-//! the SHA-256 of their token. Only `swr-auth` calls it; the rules (user name form, password
+//! the SHA-256 of their token, with a public identifier, the client and the revocation (task 118). Only `swr-auth` calls it; the rules (user name form, password
 //! policy, hashing, the last administrator) are there. This module only stores, bounds and reads.
 //!
 //! Nothing here receives a password or a session token: only a hash of each. The hash text is
@@ -258,8 +258,8 @@ pub async fn set_password_hash(
         .await
 }
 
-/// Enables or disables a user; returns whether the user exists. Disabling also removes the
-/// sessions of the user.
+/// Enables or disables a user; returns whether the user exists. The sessions are ended by
+/// `swr-auth` ([`revoke_sessions_of`]), which also reports them.
 ///
 /// # Errors
 ///
@@ -267,21 +267,34 @@ pub async fn set_password_hash(
 pub async fn set_enabled(database: &Database, id: i64, enabled: bool) -> Result<bool, DbError> {
     database
         .write(move |session| {
-            transaction(session, |session| {
-                let changed = execute(
-                    session,
-                    "UPDATE users SET enabled = ? WHERE id = ?",
-                    &[DbValue::from_bool(enabled), DbValue::Integer(id)],
-                )?;
-                if !enabled {
-                    execute(
-                        session,
-                        "DELETE FROM sessions WHERE user_id = ?",
-                        &[DbValue::Integer(id)],
-                    )?;
-                }
-                Ok(changed > 0)
-            })
+            execute(
+                session,
+                "UPDATE users SET enabled = ? WHERE id = ?",
+                &[DbValue::from_bool(enabled), DbValue::Integer(id)],
+            )
+            .map(|changed| changed > 0)
+        })
+        .await
+}
+
+/// Changes the role of a user; returns whether the user exists.
+///
+/// # Errors
+///
+/// `InvalidRequest` for an unknown role; the database error.
+pub async fn set_role(database: &Database, id: i64, role: &str) -> Result<bool, DbError> {
+    if !matches!(role, "viewer" | "operator" | "admin") {
+        return Err(DbError::InvalidRequest("role"));
+    }
+    let role = role.to_owned();
+    database
+        .write(move |session| {
+            execute(
+                session,
+                "UPDATE users SET role = ? WHERE id = ?",
+                &[DbValue::text(role.clone()), DbValue::Integer(id)],
+            )
+            .map(|changed| changed > 0)
         })
         .await
 }
@@ -329,66 +342,216 @@ pub async fn record_sign_in(database: &Database, id: i64, at: SystemTime) -> Res
         .await
 }
 
-/// Stores a session of a user, under the SHA-256 of its token. When the store holds
-/// [`MAX_SESSIONS`] sessions, the oldest is removed first.
+/// Longest stored client address, in bytes.
+pub const MAX_CLIENT_ADDRESS_BYTES: usize = 64;
+/// Longest stored user-agent summary, in bytes.
+pub const MAX_USER_AGENT_BYTES: usize = 128;
+/// Longest revocation cause, in bytes.
+pub const MAX_CAUSE_BYTES: usize = 32;
+
+/// A session to store.
+#[derive(Clone, Debug)]
+pub struct NewSession {
+    /// The SHA-256 of the token, 64 lowercase hexadecimal digits.
+    pub token_hash: Sensitive<String>,
+    /// The user.
+    pub user_id: i64,
+    /// Creation time (also the first activity).
+    pub created_at: SystemTime,
+    /// Client address seen at sign-in.
+    pub client_address: String,
+    /// User-agent summary seen at sign-in.
+    pub user_agent: String,
+}
+
+/// A stored session. Never carries the token hash.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionRecord {
+    /// Public identifier, never reused.
+    pub id: i64,
+    /// The user.
+    pub user_id: i64,
+    /// Creation time.
+    pub created_at: SystemTime,
+    /// Last recorded activity (written at a bounded rate by `swr-auth`).
+    pub last_used_at: SystemTime,
+    /// Client address seen at sign-in.
+    pub client_address: String,
+    /// User-agent summary seen at sign-in.
+    pub user_agent: String,
+    /// When the session was revoked, if it was.
+    pub revoked_at: Option<SystemTime>,
+    /// Why it was revoked (a cause name of `swr-auth`).
+    pub revoke_cause: Option<String>,
+}
+
+/// What [`create_session`] did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CreatedSession {
+    /// The identifier of the new session.
+    pub id: i64,
+    /// Live sessions of the same user revoked (cause `limit`) to stay within the per-user bound.
+    pub revoked: Vec<i64>,
+    /// Live sessions removed, with their user, to stay within [`MAX_SESSIONS`] (revoked rows go
+    /// first).
+    pub removed: Vec<(i64, i64)>,
+}
+
+const SESSION_COLUMNS: &str = "sessions.id, sessions.user_id, sessions.created_at, \
+     sessions.last_used_at, sessions.client_address, sessions.user_agent, sessions.revoked_at, \
+     sessions.revoke_cause";
+
+/// Number of columns of [`SESSION_COLUMNS`].
+const SESSION_COLUMN_COUNT: usize = 8;
+
+fn session_of(row: &[DbValue]) -> Result<SessionRecord, DbError> {
+    let integer = |index: usize| row.get(index).and_then(DbValue::as_i64);
+    let text = |index: usize| row.get(index).and_then(DbValue::as_str).map(str::to_owned);
+    Ok(SessionRecord {
+        id: integer(0).ok_or(DbError::Corrupt)?,
+        user_id: integer(1).ok_or(DbError::Corrupt)?,
+        created_at: time_from_micros(integer(2).ok_or(DbError::Corrupt)?),
+        last_used_at: time_from_micros(integer(3).ok_or(DbError::Corrupt)?),
+        client_address: text(4).ok_or(DbError::Corrupt)?,
+        user_agent: text(5).ok_or(DbError::Corrupt)?,
+        revoked_at: integer(6).map(time_from_micros),
+        revoke_cause: text(7),
+    })
+}
+
+fn ids_of(rows: &[Vec<DbValue>]) -> Vec<i64> {
+    rows.iter()
+        .filter_map(|row| row.first().and_then(DbValue::as_i64))
+        .collect()
+}
+
+fn single_integer(rows: &[Vec<DbValue>]) -> Option<i64> {
+    rows.first()
+        .and_then(|r| r.first())
+        .and_then(DbValue::as_i64)
+}
+
+fn valid_cause(cause: &str) -> bool {
+    !cause.is_empty()
+        && cause.len() <= MAX_CAUSE_BYTES
+        && cause.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+}
+
+/// Stores a session of a user, under the SHA-256 of its token. When the user has
+/// `max_per_user` live sessions, the oldest are revoked (cause `limit`); when the store holds
+/// [`MAX_SESSIONS`] rows, the revoked rows go first, then the oldest live ones.
 ///
 /// # Errors
 ///
-/// `InvalidRequest` for a token hash that is not 64 lowercase hexadecimal digits; the database
-/// error.
+/// `InvalidRequest` for a token hash that is not 64 lowercase hexadecimal digits, a text over its
+/// limit or a zero bound; the database error.
 pub async fn create_session(
     database: &Database,
-    token_hash: String,
-    user_id: i64,
-    at: SystemTime,
-) -> Result<(), DbError> {
-    if !valid_token_hash(&token_hash) {
+    new: NewSession,
+    max_per_user: u32,
+) -> Result<CreatedSession, DbError> {
+    if !valid_token_hash(new.token_hash.expose())
+        || new.client_address.len() > MAX_CLIENT_ADDRESS_BYTES
+        || new.user_agent.len() > MAX_USER_AGENT_BYTES
+        || max_per_user == 0
+    {
         return Err(DbError::InvalidRequest("session"));
     }
     database
         .write(move |session| {
             transaction(session, |session| {
-                let count = query(session, "SELECT COUNT(*) FROM sessions", &[])?
-                    .rows
-                    .first()
-                    .and_then(|r| r.first())
-                    .and_then(DbValue::as_i64)
-                    .unwrap_or(0);
-                if count >= i64::from(MAX_SESSIONS) {
-                    let excess = count - i64::from(MAX_SESSIONS) + 1;
+                let user = DbValue::Integer(new.user_id);
+                let at = DbValue::from_time(new.created_at);
+                let live = query(
+                    session,
+                    "SELECT id FROM sessions WHERE user_id = ? AND revoked_at IS NULL \
+                     ORDER BY created_at, id",
+                    std::slice::from_ref(&user),
+                )?;
+                let live = ids_of(&live.rows);
+                let bound = usize::try_from(max_per_user).unwrap_or(usize::MAX);
+                let excess = (live.len() + 1).saturating_sub(bound);
+                let revoked: Vec<i64> = live.into_iter().take(excess).collect();
+                for id in &revoked {
                     execute(
                         session,
-                        "DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions \
-                         ORDER BY created_at, token_hash LIMIT ?)",
+                        "UPDATE sessions SET revoked_at = ?, revoke_cause = ? WHERE id = ?",
+                        &[at.clone(), DbValue::text("limit"), DbValue::Integer(*id)],
+                    )?;
+                }
+                let count = single_integer(
+                    &query(session, "SELECT COUNT(*) FROM sessions", &[])?.rows,
+                )
+                .unwrap_or(0);
+                let mut removed = Vec::new();
+                if count >= i64::from(MAX_SESSIONS) {
+                    let excess = count - i64::from(MAX_SESSIONS) + 1;
+                    let victims = query(
+                        session,
+                        "SELECT id, user_id, revoked_at FROM sessions \
+                         ORDER BY revoked_at IS NULL, created_at, id LIMIT ?",
                         &[DbValue::Integer(excess)],
                     )?;
+                    for row in &victims.rows {
+                        let id = row
+                            .first()
+                            .and_then(DbValue::as_i64)
+                            .ok_or(DbError::Corrupt)?;
+                        let owner = row
+                            .get(1)
+                            .and_then(DbValue::as_i64)
+                            .ok_or(DbError::Corrupt)?;
+                        if row.get(2).and_then(DbValue::as_i64).is_none() {
+                            removed.push((id, owner));
+                        }
+                        execute(
+                            session,
+                            "DELETE FROM sessions WHERE id = ?",
+                            &[DbValue::Integer(id)],
+                        )?;
+                    }
                 }
                 execute(
                     session,
-                    "INSERT INTO sessions (token_hash, user_id, created_at, last_used_at) \
-                     VALUES (?, ?, ?, ?)",
+                    "INSERT INTO sessions (token_hash, user_id, created_at, last_used_at, \
+                     client_address, user_agent) VALUES (?, ?, ?, ?, ?, ?)",
                     &[
-                        DbValue::text(token_hash.clone()),
-                        DbValue::Integer(user_id),
-                        DbValue::from_time(at),
-                        DbValue::from_time(at),
+                        DbValue::text(new.token_hash.expose().clone()),
+                        user,
+                        at.clone(),
+                        at,
+                        DbValue::text(new.client_address.clone()),
+                        DbValue::text(new.user_agent.clone()),
                     ],
+                )?;
+                let id = single_integer(
+                    &query(
+                        session,
+                        "SELECT id FROM sessions WHERE token_hash = ?",
+                        &[DbValue::text(new.token_hash.expose().clone())],
+                    )?
+                    .rows,
                 )
-                .map(drop)
+                .ok_or(DbError::Corrupt)?;
+                Ok(CreatedSession {
+                    id,
+                    revoked,
+                    removed,
+                })
             })
         })
         .await
 }
 
-/// The user of a session, by the SHA-256 of its token; `None` when no such session exists.
+/// A session and its user, by the SHA-256 of its token; `None` when no such session exists.
 ///
 /// # Errors
 ///
 /// The database error.
-pub async fn session_user(
+pub async fn session_by_token_hash(
     database: &Database,
     token_hash: &str,
-) -> Result<Option<UserRecord>, DbError> {
+) -> Result<Option<(SessionRecord, UserRecord)>, DbError> {
     if !valid_token_hash(token_hash) {
         return Ok(None);
     }
@@ -398,63 +561,177 @@ pub async fn session_user(
             let rows = query(
                 session,
                 &format!(
-                    "SELECT {USER_COLUMNS} FROM sessions JOIN users ON users.id = sessions.user_id \
-                     WHERE sessions.token_hash = ?"
+                    "SELECT {SESSION_COLUMNS}, {USER_COLUMNS} FROM sessions \
+                     JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ?"
                 ),
                 &[DbValue::text(hash)],
             )?;
-            rows.rows.first().map(|row| user_of(row)).transpose()
+            rows.rows
+                .first()
+                .map(|row| {
+                    Ok((
+                        session_of(row)?,
+                        user_of(row.get(SESSION_COLUMN_COUNT..).unwrap_or(&[]))?,
+                    ))
+                })
+                .transpose()
         })
         .await
 }
 
-/// Removes a session; returns whether it existed.
+/// The sessions of one user, or of every user, newest first (revoked ones until purged).
 ///
 /// # Errors
 ///
 /// The database error.
-pub async fn delete_session(database: &Database, token_hash: &str) -> Result<bool, DbError> {
-    if !valid_token_hash(token_hash) {
-        return Ok(false);
-    }
-    let hash = token_hash.to_owned();
+pub async fn list_sessions(
+    database: &Database,
+    user_id: Option<i64>,
+) -> Result<Vec<SessionRecord>, DbError> {
+    database
+        .read(move |session| {
+            let rows = match user_id {
+                Some(user) => query(
+                    session,
+                    &format!(
+                        "SELECT {SESSION_COLUMNS} FROM sessions WHERE user_id = ? \
+                         ORDER BY created_at DESC, id DESC"
+                    ),
+                    &[DbValue::Integer(user)],
+                )?,
+                None => query(
+                    session,
+                    &format!(
+                        "SELECT {SESSION_COLUMNS} FROM sessions ORDER BY created_at DESC, id DESC"
+                    ),
+                    &[],
+                )?,
+            };
+            rows.rows.iter().map(|row| session_of(row)).collect()
+        })
+        .await
+}
+
+/// Records the last activity of a live session.
+///
+/// # Errors
+///
+/// The database error.
+pub async fn touch_session(database: &Database, id: i64, at: SystemTime) -> Result<(), DbError> {
     database
         .write(move |session| {
             execute(
                 session,
-                "DELETE FROM sessions WHERE token_hash = ?",
-                &[DbValue::text(hash)],
+                "UPDATE sessions SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL",
+                &[DbValue::from_time(at), DbValue::Integer(id)],
             )
-            .map(|changed| changed > 0)
+            .map(drop)
         })
         .await
 }
 
-/// Removes the sessions of a user except `keep` (the SHA-256 of a token); returns how many.
+/// Revokes live sessions by identifier; returns the identifiers that were live.
 ///
 /// # Errors
 ///
-/// The database error.
-pub async fn delete_sessions_of(
+/// `InvalidRequest` for a cause that is not 1 to 32 lowercase letters and `_`; the database
+/// error.
+pub async fn revoke_sessions(
+    database: &Database,
+    ids: Vec<i64>,
+    at: SystemTime,
+    cause: &'static str,
+) -> Result<Vec<i64>, DbError> {
+    if !valid_cause(cause) {
+        return Err(DbError::InvalidRequest("cause"));
+    }
+    database
+        .write(move |session| {
+            transaction(session, |session| {
+                let mut revoked = Vec::new();
+                for id in &ids {
+                    let changed = execute(
+                        session,
+                        "UPDATE sessions SET revoked_at = ?, revoke_cause = ? \
+                         WHERE id = ? AND revoked_at IS NULL",
+                        &[
+                            DbValue::from_time(at),
+                            DbValue::text(cause),
+                            DbValue::Integer(*id),
+                        ],
+                    )?;
+                    if changed > 0 {
+                        revoked.push(*id);
+                    }
+                }
+                Ok(revoked)
+            })
+        })
+        .await
+}
+
+/// Revokes the live sessions of a user, except `keep`; returns their identifiers.
+///
+/// # Errors
+///
+/// As [`revoke_sessions`].
+pub async fn revoke_sessions_of(
     database: &Database,
     user_id: i64,
-    keep: Option<String>,
-) -> Result<u64, DbError> {
+    keep: Option<i64>,
+    at: SystemTime,
+    cause: &'static str,
+) -> Result<Vec<i64>, DbError> {
+    if !valid_cause(cause) {
+        return Err(DbError::InvalidRequest("cause"));
+    }
+    database
+        .write(move |session| {
+            transaction(session, |session| {
+                let rows = query(
+                    session,
+                    "SELECT id FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND id <> ?",
+                    &[
+                        DbValue::Integer(user_id),
+                        DbValue::Integer(keep.unwrap_or(-1)),
+                    ],
+                )?;
+                let ids = ids_of(&rows.rows);
+                for id in &ids {
+                    execute(
+                        session,
+                        "UPDATE sessions SET revoked_at = ?, revoke_cause = ? WHERE id = ?",
+                        &[
+                            DbValue::from_time(at),
+                            DbValue::text(cause),
+                            DbValue::Integer(*id),
+                        ],
+                    )?;
+                }
+                Ok(ids)
+            })
+        })
+        .await
+}
+
+/// Removes every revoked session; returns how many rows went.
+///
+/// # Errors
+///
+/// The database error.
+pub async fn purge_sessions(database: &Database) -> Result<u64, DbError> {
     database
         .write(move |session| {
             execute(
                 session,
-                "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?",
-                &[
-                    DbValue::Integer(user_id),
-                    DbValue::text(keep.clone().unwrap_or_default()),
-                ],
+                "DELETE FROM sessions WHERE revoked_at IS NOT NULL",
+                &[],
             )
         })
         .await
 }
 
-/// Number of stored sessions (tests and monitoring).
+/// Number of stored sessions, live and revoked (tests and monitoring).
 ///
 /// # Errors
 ///
@@ -463,13 +740,7 @@ pub async fn count_sessions(database: &Database) -> Result<u64, DbError> {
     database
         .read(move |session| {
             let rows = query(session, "SELECT COUNT(*) FROM sessions", &[])?;
-            let count = rows
-                .rows
-                .first()
-                .and_then(|r| r.first())
-                .and_then(DbValue::as_i64)
-                .unwrap_or(0);
-            Ok(u64::try_from(count).unwrap_or(0))
+            Ok(u64::try_from(single_integer(&rows.rows).unwrap_or(0)).unwrap_or(0))
         })
         .await
 }

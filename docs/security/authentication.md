@@ -46,14 +46,35 @@ Whoever can read a file on the host can create the administrator; nobody on the 
 
 ## Sessions
 
-- Created on sign-in: a 256-bit token from the operating system CSPRNG, sent in the cookie
-  `swr_session` with `HttpOnly`, `SameSite=Strict`, `Path=/` and `Secure` when the request arrived
-  over HTTPS. A new token on every sign-in (no fixation).
-- The store keeps only the SHA-256 of the token, with user, creation time, last use, client address
-  and user agent.
-- Expiration: 8 h idle, 7 days absolute (configurable within 15 min–24 h and 1–30 days).
-- Invalidation: sign-out; password change (all sessions of the user except the current one); role
-  change, disabling or removal of the user (all sessions); administrator action.
+- Created on sign-in: a 256-bit token from the operating system CSPRNG. A new token on every
+  sign-in and after every password change (no fixation); a session the browser still named at
+  sign-in ends (`renewed`).
+- Cookie: `HttpOnly`, `SameSite=Strict`, `Path=/`, host-only (no `Domain`), `Max-Age` equal to the
+  absolute lifetime. Over HTTPS (natively or through a trusted proxy, task 124) it is
+  `__Host-swr_session` with `Secure`; over plain HTTP `swr_session` without `Secure`. Cleared on
+  sign-out and in the answer that refuses a cookie naming no valid session.
+- The store keeps only the SHA-256 of the token, with a public session identifier (never reused),
+  user, creation time, last activity, client address, user-agent summary (printable ASCII, 128
+  bytes) and, once ended, the time and cause. Sessions are kept in the credential store and survive
+  a restart; ended and expired ones are purged every 15 minutes.
+- Expiration: 8 h idle, 7 days absolute (`security.sessionIdleMinutes` 15–1440 and
+  `security.sessionLifetimeDays` 1–30; a value outside is rejected, never clamped, so expiry cannot
+  be turned off). Activity extends only the idle window and is written to the store at most once a
+  minute per session.
+- Time: within one run the idle and absolute ages are measured on the monotonic clock, so setting
+  the wall clock (a station without a real-time clock at start-up or when network time arrives)
+  neither ends nor extends a session. A session read from the store after a restart takes its ages
+  from the stored wall-clock times; a stored time more than 5 minutes in the future (the clock went
+  back) counts as expired. Forward jumps across a restart can end sessions early; never late.
+- Bounds: 16 live sessions per user (a new sign-in ends the oldest, cause `limit`) and 1 024
+  stored in all (ended rows go first, then the oldest live ones).
+- Invalidation, each with its cause: sign-out (`sign_out`); sign out everywhere
+  (`sign_out_everywhere`, every session of the user); password change (the other sessions
+  `password_changed`, the current one `renewed` and replaced); role change (`role_changed`),
+  disabling (`user_disabled`) or removal (`user_deleted`) of the user (all sessions); administrator
+  revocation of one session or all of a user (`revoked`); expiry (`idle_timeout`, `lifetime`). Every
+  end is published once on the session bus (task 120 closes the WebSocket connections) and logged in
+  the `Security` category with the session identifier and cause, never the token.
 - CSRF: `SameSite=Strict`, the `Origin` check and the JSON content-type requirement
   ([network-security](network-security.md)); no separate CSRF token.
 
@@ -84,9 +105,10 @@ screen: [navigation](../frontend/navigation.md#sign-in-gate).
   created on the host with `satwebreceiver create-admin --user <name>`, the password read from
   standard input ([app](../modules/app.md#authentication)). Only someone with a shell on the host can
   do it; there is no default account or password.
-- **Sessions** follow the rules above for the token, its hash, the cookie and the invalidation on
-  sign-out, password change, disabling and removal. Expiry, the client address and user agent of a
-  session and the 60 s re-validation of the WebSocket are task 118; throttling is task 121.
+- **Sessions** follow the rules above (task 118: expiry, renewal, every invalidation cause, limits,
+  purge, the cookie per transport and the session-ended event; contract in
+  [swr-auth](../modules/swr-auth.md#sessions-sessionrs-task-118)). The 60 s re-validation of the
+  WebSocket and closing it on the event are task 120; throttling is task 121.
 - **Permissions** (task 117): [authorization.md](authorization.md).
 - **Hashing time** with the default parameters (m=19456 KiB, t=2, p=1), one hash or verification,
   release build, ignored tests `measure_the_hash_time_with_the_default_parameters` and

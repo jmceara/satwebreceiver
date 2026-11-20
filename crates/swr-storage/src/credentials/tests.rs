@@ -70,7 +70,7 @@ fn the_credential_store_is_a_separate_owner_only_file() {
     assert!(path.exists());
     assert_eq!(
         store.database.info().schema_version,
-        Some(1),
+        Some(2),
         "own migration set"
     );
     let rt = runtime();
@@ -151,6 +151,16 @@ fn users_are_created_found_listed_changed_and_removed() {
     assert!(rt.block_on(find_user(db, "admin")).unwrap().is_none());
 }
 
+fn new_session(n: u8, user_id: i64, at: SystemTime) -> NewSession {
+    NewSession {
+        token_hash: Sensitive::new(token(n)),
+        user_id,
+        created_at: at,
+        client_address: "192.0.2.7".to_owned(),
+        user_agent: "Firefox 140 on Linux".to_owned(),
+    }
+}
+
 #[test]
 fn invalid_texts_are_refused_before_the_store() {
     let store = open();
@@ -166,59 +176,160 @@ fn invalid_texts_are_refused_before_the_store() {
         rt.block_on(create_user(&store.database, bad)),
         Err(DbError::InvalidRequest(_))
     ));
+    let mut session = new_session(1, 1, SystemTime::now());
+    session.token_hash = Sensitive::new("abc".into());
     assert!(matches!(
-        rt.block_on(create_session(
-            &store.database,
-            "abc".into(),
-            1,
-            SystemTime::now()
-        )),
+        rt.block_on(create_session(&store.database, session, 4)),
+        Err(DbError::InvalidRequest(_))
+    ));
+    let mut session = new_session(1, 1, SystemTime::now());
+    session.user_agent = "a".repeat(MAX_USER_AGENT_BYTES + 1);
+    assert!(matches!(
+        rt.block_on(create_session(&store.database, session, 4)),
+        Err(DbError::InvalidRequest(_))
+    ));
+    assert!(matches!(
+        rt.block_on(create_session(&store.database, new_session(1, 1, SystemTime::now()), 0)),
+        Err(DbError::InvalidRequest(_))
+    ));
+    assert!(matches!(
+        rt.block_on(revoke_sessions(&store.database, vec![1], SystemTime::now(), "Bad Cause")),
         Err(DbError::InvalidRequest(_))
     ));
     assert!(
-        rt.block_on(session_user(&store.database, "ABC"))
+        rt.block_on(session_by_token_hash(&store.database, "ABC"))
             .unwrap()
             .is_none()
     );
+    assert!(matches!(
+        rt.block_on(set_role(&store.database, 1, "root")),
+        Err(DbError::InvalidRequest(_))
+    ));
 }
 
 #[test]
-fn sessions_resolve_to_their_user_and_end() {
+fn sessions_resolve_to_their_user_are_revoked_and_purged() {
     let store = open();
     let rt = runtime();
     let db = &store.database;
     let id = rt
         .block_on(create_user(db, user("op", "operator")))
         .unwrap();
+    let start = SystemTime::UNIX_EPOCH + Duration::from_secs(2_000_000_000);
+    let mut ids = Vec::new();
     for n in 1..=3 {
-        rt.block_on(create_session(db, token(n), id, SystemTime::now()))
+        let at = start + Duration::from_secs(u64::from(n));
+        let created = rt
+            .block_on(create_session(db, new_session(n, id, at), 8))
             .unwrap();
+        assert!(created.revoked.is_empty() && created.removed.is_empty());
+        ids.push(created.id);
     }
+    assert!(ids.windows(2).all(|w| w[0] < w[1]), "identifiers grow");
+    let (session, owner) = rt
+        .block_on(session_by_token_hash(db, &token(1)))
+        .unwrap()
+        .unwrap();
+    assert_eq!(owner.id, id);
+    assert_eq!(session.id, ids[0]);
+    assert_eq!(session.client_address, "192.0.2.7");
+    assert_eq!(session.user_agent, "Firefox 140 on Linux");
+    assert_eq!(session.created_at, start + Duration::from_secs(1));
+    assert_eq!(session.revoked_at, None);
+
+    let later = start + Duration::from_secs(100);
+    rt.block_on(touch_session(db, ids[0], later)).unwrap();
+    let (session, _) = rt
+        .block_on(session_by_token_hash(db, &token(1)))
+        .unwrap()
+        .unwrap();
+    assert_eq!(session.last_used_at, later);
+
     assert_eq!(
-        rt.block_on(session_user(db, &token(1)))
-            .unwrap()
-            .unwrap()
-            .id,
-        id
-    );
-    assert!(rt.block_on(delete_session(db, &token(1))).unwrap());
-    assert!(rt.block_on(session_user(db, &token(1))).unwrap().is_none());
-    assert_eq!(
-        rt.block_on(delete_sessions_of(db, id, Some(token(2))))
+        rt.block_on(revoke_sessions(db, vec![ids[0], 999], later, "sign_out"))
             .unwrap(),
-        1
+        vec![ids[0]]
     );
-    assert!(rt.block_on(session_user(db, &token(2))).unwrap().is_some());
+    assert!(
+        rt.block_on(revoke_sessions(db, vec![ids[0]], later, "sign_out"))
+            .unwrap()
+            .is_empty(),
+        "a revoked session is not revoked again"
+    );
+    let (session, _) = rt
+        .block_on(session_by_token_hash(db, &token(1)))
+        .unwrap()
+        .unwrap();
+    assert_eq!(session.revoked_at, Some(later));
+    assert_eq!(session.revoke_cause.as_deref(), Some("sign_out"));
+
+    assert_eq!(
+        rt.block_on(revoke_sessions_of(db, id, Some(ids[2]), later, "password_changed"))
+            .unwrap(),
+        vec![ids[1]]
+    );
+    let listed = rt.block_on(list_sessions(db, Some(id))).unwrap();
+    assert_eq!(
+        listed.iter().map(|s| s.id).collect::<Vec<_>>(),
+        vec![ids[2], ids[1], ids[0]],
+        "newest first"
+    );
+    assert_eq!(rt.block_on(list_sessions(db, None)).unwrap().len(), 3);
+    assert_eq!(rt.block_on(purge_sessions(db)).unwrap(), 2);
+    assert_eq!(rt.block_on(count_sessions(db)).unwrap(), 1);
+    assert!(
+        rt.block_on(session_by_token_hash(db, &token(1)))
+            .unwrap()
+            .is_none()
+    );
+
+    assert!(rt.block_on(set_role(db, id, "viewer")).unwrap());
+    assert_eq!(
+        rt.block_on(user_by_id(db, id)).unwrap().unwrap().role,
+        "viewer"
+    );
+    assert!(!rt.block_on(set_role(db, 999, "viewer")).unwrap());
     assert!(rt.block_on(set_enabled(db, id, false)).unwrap());
     assert_eq!(
         rt.block_on(count_sessions(db)).unwrap(),
-        0,
-        "disabling ends the sessions"
+        1,
+        "the service, not the store, ends the sessions of a disabled user"
     );
+    assert!(rt.block_on(delete_user(db, id)).unwrap());
+    assert_eq!(rt.block_on(count_sessions(db)).unwrap(), 0);
 }
 
 #[test]
-fn the_number_of_sessions_is_bounded_by_removing_the_oldest() {
+fn the_sessions_of_a_user_are_bounded_by_revoking_the_oldest() {
+    let store = open();
+    let rt = runtime();
+    let db = &store.database;
+    let id = rt
+        .block_on(create_user(db, user("op", "operator")))
+        .unwrap();
+    let start = SystemTime::UNIX_EPOCH + Duration::from_secs(2_000_000_000);
+    let mut ids = Vec::new();
+    for n in 1..=3 {
+        let at = start + Duration::from_secs(u64::from(n));
+        ids.push(
+            rt.block_on(create_session(db, new_session(n, id, at), 3))
+                .unwrap()
+                .id,
+        );
+    }
+    let created = rt
+        .block_on(create_session(db, new_session(4, id, start + Duration::from_secs(9)), 3))
+        .unwrap();
+    assert_eq!(created.revoked, vec![ids[0]], "the oldest live session");
+    let (session, _) = rt
+        .block_on(session_by_token_hash(db, &token(1)))
+        .unwrap()
+        .unwrap();
+    assert_eq!(session.revoke_cause.as_deref(), Some("limit"));
+}
+
+#[test]
+fn the_number_of_sessions_is_bounded_by_removing_revoked_then_oldest() {
     let store = open();
     let rt = runtime();
     let db = &store.database;
@@ -231,13 +342,19 @@ fn the_number_of_sessions_is_bounded_by_removing_the_oldest() {
             for n in 0..i64::from(MAX_SESSIONS) {
                 execute(
                     session,
-                    "INSERT INTO sessions (token_hash, user_id, created_at, last_used_at) \
-                     VALUES (?, ?, ?, ?)",
+                    "INSERT INTO sessions (token_hash, user_id, created_at, last_used_at, \
+                     client_address, user_agent, revoked_at) VALUES (?, ?, ?, ?, '', '', ?)",
                     &[
                         DbValue::text(format!("{n:064x}")),
                         DbValue::Integer(id),
                         DbValue::Integer(n),
                         DbValue::Integer(n),
+                        // One revoked row, in the middle.
+                        if n == 500 {
+                            DbValue::Integer(n)
+                        } else {
+                            DbValue::Null
+                        },
                     ],
                 )?;
             }
@@ -245,20 +362,32 @@ fn the_number_of_sessions_is_bounded_by_removing_the_oldest() {
         })
     }))
     .unwrap();
-    rt.block_on(create_session(db, token(0xee), id, start))
+    let created = rt
+        .block_on(create_session(db, new_session(0xee, id, start), u32::MAX))
         .unwrap();
+    assert!(created.removed.is_empty(), "the revoked row went first");
+    assert!(
+        rt.block_on(session_by_token_hash(db, &format!("{:064x}", 500)))
+            .unwrap()
+            .is_none()
+    );
+    let created = rt
+        .block_on(create_session(db, new_session(0xef, id, start), u32::MAX))
+        .unwrap();
+    assert_eq!(created.removed.len(), 1, "then the oldest live one");
+    assert_eq!(created.removed[0].1, id);
     assert_eq!(
         rt.block_on(count_sessions(db)).unwrap(),
         u64::from(MAX_SESSIONS)
     );
     assert!(
-        rt.block_on(session_user(db, &format!("{:064x}", 0)))
+        rt.block_on(session_by_token_hash(db, &format!("{:064x}", 0)))
             .unwrap()
             .is_none(),
         "the oldest went"
     );
     assert!(
-        rt.block_on(session_user(db, &token(0xee)))
+        rt.block_on(session_by_token_hash(db, &token(0xef)))
             .unwrap()
             .is_some()
     );

@@ -63,6 +63,10 @@ fn station(params: HashParams) -> Station {
     }
 }
 
+fn client() -> ClientInfo {
+    ClientInfo::new("192.0.2.10", Some("Test agent"))
+}
+
 fn pw(text: &str) -> Password {
     Password::new(text.to_owned())
 }
@@ -75,7 +79,8 @@ impl Station {
     }
 
     fn sign_in(&self, name: &str, password: &str) -> Result<SignedIn, AuthError> {
-        self.rt.block_on(self.auth.sign_in(name, pw(password)))
+        self.rt
+            .block_on(self.auth.sign_in(name, pw(password), &client()))
     }
 }
 
@@ -197,7 +202,7 @@ fn raised_parameters_rehash_the_password_at_the_next_sign_in() {
     };
     let stronger = Authenticator::start(s.database.clone(), raised, &s.threads).unwrap();
     let signed =
-        s.rt.block_on(stronger.sign_in("admin", pw(PASSWORD)))
+        s.rt.block_on(stronger.sign_in("admin", pw(PASSWORD), &client()))
             .unwrap();
     assert!(signed.rehashed);
     let stored =
@@ -206,7 +211,7 @@ fn raised_parameters_rehash_the_password_at_the_next_sign_in() {
             .unwrap();
     assert_eq!(stored_params(stored.password_hash.expose()), Some(raised));
     let again =
-        s.rt.block_on(stronger.sign_in("admin", pw(PASSWORD)))
+        s.rt.block_on(stronger.sign_in("admin", pw(PASSWORD), &client()))
             .unwrap();
     assert!(!again.rehashed, "already at the current parameters");
     // The old service, with the old parameters, still verifies the new hash.
@@ -244,13 +249,16 @@ fn every_sign_in_issues_a_new_token() {
 }
 
 #[test]
-fn changing_the_password_needs_the_current_one_and_ends_the_other_sessions() {
+fn changing_the_password_needs_the_current_one_and_renews_the_sessions() {
     let s = station(FAST);
     s.admin("admin");
     let here = s.sign_in("admin", PASSWORD).unwrap().token;
     let elsewhere = s.sign_in("admin", PASSWORD).unwrap().token;
     let change = |current: &str, new: &str| {
-        s.rt.block_on(s.auth.change_password(&here, pw(current), pw(new)))
+        s.rt.block_on(
+            s.auth
+                .change_password(&here, pw(current), pw(new), &client()),
+        )
     };
     assert_eq!(
         change("not the password", "a brand new password").unwrap_err(),
@@ -269,23 +277,36 @@ fn changing_the_password_needs_the_current_one_and_ends_the_other_sessions() {
             fields: vec![("currentPassword", "auth.required")]
         }
     );
-    change(PASSWORD, "a brand new password").unwrap();
+    let renewed = change(PASSWORD, "a brand new password").unwrap();
+    assert_ne!(renewed.token, here, "a new identifier after the change");
     assert!(
         s.sign_in("admin", PASSWORD).is_err(),
         "the old password stops working"
     );
     assert!(s.sign_in("admin", "a brand new password").is_ok());
-    assert!(s.rt.block_on(s.auth.session(&here)).unwrap().is_some());
+    assert_eq!(
+        s.rt.block_on(s.auth.validate(&here)).unwrap(),
+        SessionCheck::Revoked(EndCause::Renewed),
+        "the previous identifier is refused"
+    );
     assert!(
-        s.rt.block_on(s.auth.session(&elsewhere)).unwrap().is_none(),
+        s.rt.block_on(s.auth.session(&renewed.token))
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(
+        s.rt.block_on(s.auth.validate(&elsewhere)).unwrap(),
+        SessionCheck::Revoked(EndCause::PasswordChanged),
         "the other sessions end"
     );
     let unknown = SessionToken::generate().unwrap();
     assert_eq!(
-        s.rt.block_on(
-            s.auth
-                .change_password(&unknown, pw(PASSWORD), pw("another new password"))
-        )
+        s.rt.block_on(s.auth.change_password(
+            &unknown,
+            pw(PASSWORD),
+            pw("another new password"),
+            &client()
+        ))
         .unwrap_err(),
         AuthError::NotAuthenticated
     );
@@ -379,4 +400,412 @@ fn measure_the_hash_time_with_the_default_parameters() {
 #[ignore = "requires real hardware: Raspberry Pi 3"]
 fn hw_measure_the_hash_time_on_a_raspberry_pi_3() {
     measure_the_hash_time_with_the_default_parameters();
+}
+
+// ---- Session life cycle (task 118), time controlled by an injected clock ----
+
+/// Wall and monotonic clocks moved by the test.
+struct ManualClock {
+    state: Mutex<(std::time::SystemTime, Instant)>,
+}
+
+impl ManualClock {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            state: Mutex::new((
+                std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(2_000_000_000),
+                Instant::now(),
+            )),
+        })
+    }
+
+    /// Time passes: both clocks move.
+    fn advance(&self, by: Duration) {
+        let mut state = lock(&self.state);
+        state.0 += by;
+        state.1 += by;
+    }
+
+    /// The wall clock is set: only it moves.
+    fn jump_wall(&self, forward: bool, by: Duration) {
+        let mut state = lock(&self.state);
+        if forward {
+            state.0 += by;
+        } else {
+            state.0 -= by;
+        }
+    }
+}
+
+impl Clock for ManualClock {
+    fn wall(&self) -> std::time::SystemTime {
+        lock(&self.state).0
+    }
+
+    fn monotonic(&self) -> Instant {
+        lock(&self.state).1
+    }
+}
+
+const IDLE: Duration = Duration::from_secs(900);
+const LIFETIME: Duration = Duration::from_secs(3_600);
+
+const POLICY: SessionPolicy = SessionPolicy {
+    idle: IDLE,
+    lifetime: LIFETIME,
+    max_per_user: 3,
+};
+
+fn options(clock: &Arc<ManualClock>) -> AuthOptions {
+    AuthOptions {
+        sessions: POLICY,
+        clock: clock.clone(),
+        ..AuthOptions::new(FAST)
+    }
+}
+
+fn timed_station() -> (Station, Arc<ManualClock>) {
+    let clock = ManualClock::new();
+    let dir = tempfile::tempdir().unwrap();
+    let threads = ThreadManager::new();
+    let database = open_store(dir.path(), &threads);
+    let auth =
+        Authenticator::start_with_options(database.clone(), options(&clock), &threads).unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    (
+        Station {
+            auth,
+            database,
+            threads,
+            dir,
+            rt,
+        },
+        clock,
+    )
+}
+
+impl Station {
+    fn check(&self, token: &SessionToken) -> SessionCheck {
+        self.rt.block_on(self.auth.validate(token)).unwrap()
+    }
+
+    fn user(&self, name: &str, role: Role) -> User {
+        self.rt
+            .block_on(self.auth.create_user(name, role, pw(PASSWORD)))
+            .unwrap()
+    }
+
+    /// A second service over the same store: what a restart sees.
+    fn restarted(&self, clock: &Arc<ManualClock>) -> Authenticator {
+        Authenticator::start_with_options(self.database.clone(), options(clock), &self.threads)
+            .unwrap()
+    }
+}
+
+fn drain(events: &swr_core::Subscription<SessionEnded>) -> Vec<(i64, EndCause)> {
+    std::iter::from_fn(|| events.try_recv())
+        .map(|delivery| (delivery.event.session_id, delivery.event.cause))
+        .collect()
+}
+
+fn is_valid(check: &SessionCheck) -> bool {
+    matches!(check, SessionCheck::Valid(_))
+}
+
+#[test]
+fn inactivity_expires_at_its_boundary_and_activity_extends_only_it() {
+    let (s, clock) = timed_station();
+    s.admin("admin");
+    let events = s.auth.session_events().subscribe(16);
+    let one = s.sign_in("admin", PASSWORD).unwrap();
+    clock.advance(IDLE - Duration::from_secs(1));
+    assert!(
+        is_valid(&s.check(&one.token)),
+        "one second before the timeout"
+    );
+    // Each use restarts the inactivity window, but never the absolute one.
+    let mut used = IDLE - Duration::from_secs(1);
+    while used + IDLE - Duration::from_secs(1) < LIFETIME {
+        clock.advance(IDLE - Duration::from_secs(1));
+        used += IDLE - Duration::from_secs(1);
+        assert!(is_valid(&s.check(&one.token)), "used at {used:?}");
+    }
+    clock.advance(LIFETIME - used - Duration::from_secs(1));
+    assert!(
+        is_valid(&s.check(&one.token)),
+        "one second before the lifetime"
+    );
+    clock.advance(Duration::from_secs(1));
+    assert_eq!(
+        s.check(&one.token),
+        SessionCheck::Expired(EndCause::Lifetime)
+    );
+    assert_eq!(
+        s.check(&one.token),
+        SessionCheck::Expired(EndCause::Lifetime),
+        "stays expired, now from the store"
+    );
+
+    let two = s.sign_in("admin", PASSWORD).unwrap();
+    clock.advance(IDLE);
+    assert_eq!(
+        s.check(&two.token),
+        SessionCheck::Expired(EndCause::IdleTimeout),
+        "exactly at the timeout"
+    );
+    assert_eq!(
+        drain(&events),
+        vec![
+            (one.principal.session_id, EndCause::Lifetime),
+            (two.principal.session_id, EndCause::IdleTimeout)
+        ],
+        "each expiry is reported once"
+    );
+}
+
+#[test]
+fn activity_reaches_the_store_at_a_bounded_rate() {
+    let (s, clock) = timed_station();
+    s.admin("admin");
+    let signed = s.sign_in("admin", PASSWORD).unwrap();
+    let stored = |s: &Station| s.rt.block_on(s.auth.list_sessions(None)).unwrap()[0].last_used_at;
+    let created = stored(&s);
+    for _ in 0..50 {
+        clock.advance(Duration::from_secs(1));
+        assert!(is_valid(&s.check(&signed.token)));
+    }
+    assert_eq!(stored(&s), created, "50 requests in 50 s: no write");
+    clock.advance(Duration::from_secs(10));
+    assert!(is_valid(&s.check(&signed.token)));
+    assert_eq!(stored(&s), created + Duration::from_secs(60));
+}
+
+#[test]
+fn each_invalidation_ends_exactly_its_sessions_and_reports_them() {
+    let (s, _clock) = timed_station();
+    s.admin("admin");
+    let op = s.user("operator1", Role::Operator);
+    let viewer = s.user("viewer1", Role::Viewer);
+    let events = s.auth.session_events().subscribe(64);
+    let sign = |name: &str| s.sign_in(name, PASSWORD).unwrap();
+    let admin_session = sign("admin");
+
+    // Sign-out: that session only.
+    let op1 = sign("operator1");
+    let op2 = sign("operator1");
+    s.rt.block_on(s.auth.sign_out(&op1.token)).unwrap();
+    assert_eq!(
+        drain(&events),
+        vec![(op1.principal.session_id, EndCause::SignOut)]
+    );
+    assert_eq!(
+        s.check(&op1.token),
+        SessionCheck::Revoked(EndCause::SignOut)
+    );
+    assert!(is_valid(&s.check(&op2.token)));
+
+    // Sign out everywhere: every session of the user, this one included.
+    let op3 = sign("operator1");
+    let (who, count) =
+        s.rt.block_on(s.auth.sign_out_everywhere(&op3.token))
+            .unwrap();
+    assert_eq!((who.user_id, count), (op.id, 2));
+    let mut ended = drain(&events);
+    ended.sort_unstable();
+    assert_eq!(
+        ended,
+        vec![
+            (op2.principal.session_id, EndCause::SignOutEverywhere),
+            (op3.principal.session_id, EndCause::SignOutEverywhere)
+        ]
+    );
+
+    // Role change: every session of that user, nobody else's.
+    let op4 = sign("operator1");
+    let viewer1 = sign("viewer1");
+    s.rt.block_on(s.auth.set_role(op.id, Role::Viewer)).unwrap();
+    assert_eq!(
+        drain(&events),
+        vec![(op4.principal.session_id, EndCause::RoleChanged)]
+    );
+    s.rt.block_on(s.auth.set_role(op.id, Role::Viewer)).unwrap();
+    assert!(drain(&events).is_empty(), "the same role changes nothing");
+    assert!(is_valid(&s.check(&viewer1.token)));
+
+    // Administrative revoke of one session, then of every session of a user.
+    let op5 = sign("operator1");
+    let op6 = sign("operator1");
+    s.rt.block_on(s.auth.revoke_session(op5.principal.session_id))
+        .unwrap();
+    assert_eq!(
+        s.rt.block_on(s.auth.revoke_session(op5.principal.session_id)),
+        Err(AuthError::SessionNotFound)
+    );
+    assert_eq!(
+        s.rt.block_on(s.auth.revoke_user_sessions(op.id)).unwrap(),
+        1
+    );
+    assert_eq!(
+        drain(&events),
+        vec![
+            (op5.principal.session_id, EndCause::Revoked),
+            (op6.principal.session_id, EndCause::Revoked)
+        ]
+    );
+
+    // Disabling and removing.
+    s.rt.block_on(s.auth.set_enabled(viewer.id, false)).unwrap();
+    assert_eq!(
+        drain(&events),
+        vec![(viewer1.principal.session_id, EndCause::UserDisabled)]
+    );
+    let op7 = sign("operator1");
+    s.rt.block_on(s.auth.delete_user(op.id)).unwrap();
+    assert_eq!(
+        drain(&events),
+        vec![(op7.principal.session_id, EndCause::UserDeleted)]
+    );
+    assert_eq!(
+        s.check(&op7.token),
+        SessionCheck::Missing,
+        "removed with the user"
+    );
+
+    assert!(
+        is_valid(&s.check(&admin_session.token)),
+        "untouched throughout"
+    );
+    assert!(drain(&events).is_empty());
+}
+
+#[test]
+fn the_sessions_of_a_user_are_bounded() {
+    let (s, _clock) = timed_station();
+    s.admin("admin");
+    let events = s.auth.session_events().subscribe(16);
+    let first = s.sign_in("admin", PASSWORD).unwrap();
+    let others: Vec<SignedIn> = (0..POLICY.max_per_user)
+        .map(|_| s.sign_in("admin", PASSWORD).unwrap())
+        .collect();
+    assert_eq!(
+        s.check(&first.token),
+        SessionCheck::Revoked(EndCause::Limit)
+    );
+    assert_eq!(
+        drain(&events),
+        vec![(first.principal.session_id, EndCause::Limit)]
+    );
+    assert!(others.iter().all(|o| is_valid(&s.check(&o.token))));
+}
+
+#[test]
+fn sessions_survive_a_restart_with_their_ages() {
+    let (s, clock) = timed_station();
+    s.admin("admin");
+    let signed = s.sign_in("admin", PASSWORD).unwrap();
+    clock.advance(Duration::from_secs(120));
+    assert!(is_valid(&s.check(&signed.token)));
+    let restarted = s.restarted(&clock);
+    assert!(is_valid(
+        &s.rt.block_on(restarted.validate(&signed.token)).unwrap()
+    ));
+    // The age read from the store still counts toward the lifetime.
+    clock.advance(LIFETIME - Duration::from_secs(120));
+    let again = s.restarted(&clock);
+    assert_eq!(
+        s.rt.block_on(again.validate(&signed.token)).unwrap(),
+        SessionCheck::Expired(EndCause::Lifetime)
+    );
+    assert!(restarted.shutdown(Duration::from_secs(5)));
+    assert!(again.shutdown(Duration::from_secs(5)));
+}
+
+#[test]
+fn a_wall_clock_jump_neither_ends_nor_extends_a_session_within_a_run() {
+    let (s, clock) = timed_station();
+    s.admin("admin");
+    let signed = s.sign_in("admin", PASSWORD).unwrap();
+    clock.jump_wall(true, Duration::from_secs(30 * 86_400));
+    clock.advance(Duration::from_secs(1));
+    assert!(is_valid(&s.check(&signed.token)), "forward jump");
+    clock.jump_wall(false, Duration::from_secs(60 * 86_400));
+    clock.advance(Duration::from_secs(1));
+    assert!(is_valid(&s.check(&signed.token)), "backward jump");
+    // The monotonic ages still end it on time.
+    clock.advance(IDLE);
+    assert_eq!(
+        s.check(&signed.token),
+        SessionCheck::Expired(EndCause::IdleTimeout)
+    );
+}
+
+#[test]
+fn a_session_read_after_a_backward_jump_fails_safe() {
+    let (s, clock) = timed_station();
+    s.admin("admin");
+    let signed = s.sign_in("admin", PASSWORD).unwrap();
+    clock.jump_wall(false, Duration::from_secs(86_400));
+    let restarted = s.restarted(&clock);
+    assert_eq!(
+        s.rt.block_on(restarted.validate(&signed.token)).unwrap(),
+        SessionCheck::Expired(EndCause::Lifetime),
+        "created in the future: the clock went back, so the age is unknown"
+    );
+    let small = s.sign_in("admin", PASSWORD).unwrap();
+    clock.jump_wall(false, Duration::from_secs(60));
+    let again = s.restarted(&clock);
+    assert!(
+        is_valid(&s.rt.block_on(again.validate(&small.token)).unwrap()),
+        "a small correction is tolerated"
+    );
+    assert!(restarted.shutdown(Duration::from_secs(5)));
+    assert!(again.shutdown(Duration::from_secs(5)));
+}
+
+#[test]
+fn the_purge_ends_unseen_expired_sessions_and_removes_ended_ones() {
+    let (s, clock) = timed_station();
+    s.admin("admin");
+    let events = s.auth.session_events().subscribe(16);
+    let used = s.sign_in("admin", PASSWORD).unwrap();
+    let idle = s.sign_in("admin", PASSWORD).unwrap();
+    let out = s.sign_in("admin", PASSWORD).unwrap();
+    s.rt.block_on(s.auth.sign_out(&out.token)).unwrap();
+    // A session only the store knows (signed in before a restart, never used since).
+    let restarted = s.restarted(&clock);
+    let stored_only =
+        s.rt.block_on(restarted.sign_in("admin", pw(PASSWORD), &client()))
+            .unwrap();
+    assert!(restarted.shutdown(Duration::from_secs(5)));
+    drain(&events);
+    clock.advance(IDLE - Duration::from_secs(1));
+    assert!(is_valid(&s.check(&used.token)));
+    clock.advance(Duration::from_secs(1));
+    let report = s.rt.block_on(s.auth.purge()).unwrap();
+    assert_eq!(
+        report.expired, 2,
+        "the idle one and the one only the store knew"
+    );
+    let mut ended = drain(&events);
+    ended.sort_unstable();
+    let mut expected = vec![
+        (idle.principal.session_id, EndCause::IdleTimeout),
+        (stored_only.principal.session_id, EndCause::IdleTimeout),
+    ];
+    expected.sort_unstable();
+    assert_eq!(ended, expected);
+    let listed = s.rt.block_on(s.auth.list_sessions(None)).unwrap();
+    assert_eq!(
+        listed.iter().map(|i| i.id).collect::<Vec<_>>(),
+        vec![used.principal.session_id],
+        "only the live one stays"
+    );
+    assert_eq!(listed[0].client_address, "192.0.2.10");
+    assert_eq!(listed[0].user_agent, "Test agent");
+    assert_eq!(listed[0].expires_at, listed[0].created_at + LIFETIME);
+    assert_eq!(listed[0].ended, None);
+    assert!(!format!("{listed:?}").contains(&used.token.hash()));
+    assert_eq!(s.check(&idle.token), SessionCheck::Missing, "purged");
 }

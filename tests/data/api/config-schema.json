@@ -103,6 +103,42 @@
     },
     {
       "affectsReception": false,
+      "default": 480,
+      "descriptionKey": "config.security.sessionIdleMinutes",
+      "environment": null,
+      "items": null,
+      "key": "security.sessionIdleMinutes",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 1440,
+      "minimum": 15,
+      "restartRequired": true,
+      "secret": false,
+      "unit": "min"
+    },
+    {
+      "affectsReception": false,
+      "default": 7,
+      "descriptionKey": "config.security.sessionLifetimeDays",
+      "environment": null,
+      "items": null,
+      "key": "security.sessionLifetimeDays",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 30,
+      "minimum": 1,
+      "restartRequired": true,
+      "secret": false,
+      "unit": "d"
+    },
+    {
+      "affectsReception": false,
       "default": [],
       "descriptionKey": "config.network.allowedHosts",
       "environment": "SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS",

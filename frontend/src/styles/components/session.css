@@ -17,3 +17,9 @@
 .session-intro { font-size: 14px; color: var(--text-muted); margin: 0; }
 .session-form { display: flex; flex-direction: column; gap: var(--space-4); }
 .session-form .button .icon { width: 16px; height: 16px; }
+
+/* The page under the session gate (task 118): no box of its own while shown; hidden (and inert)
+   while the sign-in screen asks for a new session, so its unsaved forms are kept. */
+.session-page:not([hidden]) {
+  display: contents;
+}

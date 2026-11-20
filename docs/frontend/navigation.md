@@ -76,10 +76,13 @@ Task 116. Before the shell renders, the interface asks the server whether authen
   primary button; Enter submits. A failure shows one message that does not say which value was wrong,
   and the password is cleared.
 - **Signed in**: the shell opens on the requested address. The rail footer shows the account item
-  first: the user name, the role in words, and *Sign out* in the error color. Sign out returns to the
-  sign-in screen.
-- **Session ended**: when any request answers that there is no session, the sign-in screen comes back
-  with the notice *Your session ended. Sign in again to continue.*
+  first: the user name, the role in words, *Sign out* in the error color and *Sign out everywhere*
+  (task 118: ends every session of the user on every device). Both return to the sign-in screen.
+- **Session ended**: when any request answers that there is no session (expired or revoked, task 118),
+  the sign-in screen comes back with the notice *Your session ended. Sign in again to continue where
+  you were; changes not yet saved on the page are kept.* The page in use stays mounted behind it,
+  hidden and inert, at the same address: signing in again as the same user shows it as it was, with
+  its unsaved forms; another user gets a fresh page, so nothing of the previous user is shown.
 - **Session unknown**: when the server cannot be asked, the screen says so with *Try again* instead of
   opening the interface.
 

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The authentication service: users, sign-in, the minimal session contract of task 116 and the
-//! authentication-active predicate. Sessions get their complete life cycle (expiry, renewal,
-//! revocation lists) from task 118; authorization from task 117.
+//! The authentication service: users, sign-in, the session life cycle (task 118) and the
+//! authentication-active predicate; authorization is task 117.
 //!
 //! - **Uniform failure.** Unknown user, wrong password and disabled user give the same
 //!   [`AuthError::SignInFailed`] after the same work: an unknown user is verified against a hash
@@ -12,17 +11,20 @@
 //! - **Off the runtime.** Every hash and verification runs on the [`HashPool`].
 //! - **Re-hash.** A successful sign-in whose stored hash has other parameters than the current
 //!   ones stores a new hash made with them.
-//! - **Sessions.** A random token per sign-in (no fixation); the store keeps its SHA-256 only. A
-//!   small in-memory map of the sessions already checked saves a database read per request; it
-//!   is cleared whenever a user changes.
+//! - **Sessions.** A random token per sign-in and per password change (no fixation); the store
+//!   keeps its SHA-256 only. The live sessions are kept in a bounded in-memory map, the source of
+//!   their monotonic ages ([`crate::session`]); every revocation removes them from it
+//!   synchronously before it returns, and an epoch counter stops a concurrent store read from
+//!   putting one back. Each ended session is published once on
+//!   [`Authenticator::session_events`].
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant};
 
-use swr_core::{Sensitive, ThreadManager};
-use swr_storage::credentials::{self, NewUser, UserRecord};
+use swr_core::{EventBus, Sensitive, ThreadManager};
+use swr_storage::credentials::{self, NewSession, NewUser, UserRecord};
 use swr_storage::db::Database;
 
 use crate::error::{AuthError, FieldProblem};
@@ -31,15 +33,24 @@ use crate::password::{
     needs_rehash, verify_password,
 };
 use crate::pool::{DEFAULT_QUEUE, DEFAULT_WORKERS, HashPool};
+use crate::session::{
+    ClientInfo, Clock, EndCause, Live, SessionCheck, SessionEnded, SessionInfo, SessionPolicy,
+    SystemClock,
+};
 use crate::token::SessionToken;
 use crate::user::{MAX_SIGN_IN_NAME_CHARS, Role, User, name_key, validate_user_name};
 
-/// Most sessions kept in the in-memory map; a full map is emptied (the store stays the truth).
-const MAX_CACHED_SESSIONS: usize = 1_024;
+/// Most sessions kept in the in-memory map: as many as the store holds, so every live session of
+/// this run keeps its monotonic ages. A full map drops its longest idle entry.
+const MAX_CACHED_SESSIONS: usize = credentials::MAX_SESSIONS as usize;
+/// Store reads of one validation while revocations keep running.
+const LOAD_ATTEMPTS: usize = 4;
 
 /// Who a session belongs to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Principal {
+    /// Public identifier of the session (never the token; task 120 matches connections by it).
+    pub session_id: i64,
     /// Identifier of the user.
     pub user_id: i64,
     /// The name as entered when the user was created.
@@ -48,15 +59,64 @@ pub struct Principal {
     pub role: Role,
 }
 
-/// A successful sign-in.
+/// A successful sign-in (or a renewal after a password change).
 #[derive(Debug)]
 pub struct SignedIn {
     /// The new session token, for the cookie; the store has only its hash.
     pub token: SessionToken,
-    /// The user.
+    /// The user and the new session.
     pub principal: Principal,
     /// Whether the stored hash was replaced by one with the current parameters.
     pub rehashed: bool,
+}
+
+/// What [`Authenticator::purge`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PurgeReport {
+    /// Sessions found expired and ended.
+    pub expired: usize,
+    /// Ended sessions removed from the store.
+    pub removed: u64,
+}
+
+/// How the service starts.
+#[derive(Clone)]
+pub struct AuthOptions {
+    /// Parameters of new hashes.
+    pub params: HashParams,
+    /// Hashing threads.
+    pub workers: usize,
+    /// Hashes that may wait.
+    pub queue: usize,
+    /// Session expiry and bounds.
+    pub sessions: SessionPolicy,
+    /// The clocks of the sessions.
+    pub clock: Arc<dyn Clock>,
+}
+
+impl std::fmt::Debug for AuthOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthOptions")
+            .field("params", &self.params)
+            .field("workers", &self.workers)
+            .field("queue", &self.queue)
+            .field("sessions", &self.sessions)
+            .finish_non_exhaustive()
+    }
+}
+
+impl AuthOptions {
+    /// The default pool and session policy, the system clock, and these hash parameters.
+    #[must_use]
+    pub fn new(params: HashParams) -> Self {
+        Self {
+            params,
+            workers: DEFAULT_WORKERS,
+            queue: DEFAULT_QUEUE,
+            sessions: SessionPolicy::DEFAULT,
+            clock: Arc::new(SystemClock),
+        }
+    }
 }
 
 struct Inner {
@@ -66,7 +126,13 @@ struct Inner {
     /// Hash of a random password with the current parameters, verified for unknown users.
     dummy: Sensitive<String>,
     active: AtomicBool,
-    sessions: Mutex<HashMap<String, Principal>>,
+    policy: SessionPolicy,
+    clock: Arc<dyn Clock>,
+    events: EventBus<SessionEnded>,
+    /// Incremented by every revocation; see the module documentation.
+    epoch: AtomicU64,
+    /// Live sessions by token hash.
+    sessions: Mutex<HashMap<String, Live>>,
 }
 
 /// The authentication service. Cheap to clone.
@@ -79,6 +145,7 @@ impl std::fmt::Debug for Authenticator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Authenticator")
             .field("params", &self.inner.params)
+            .field("policy", &self.inner.policy)
             .field("active", &self.is_active())
             .finish_non_exhaustive()
     }
@@ -86,6 +153,20 @@ impl std::fmt::Debug for Authenticator {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn insert_bounded(sessions: &mut HashMap<String, Live>, hash: String, live: Live, now: Instant) {
+    if sessions.len() >= MAX_CACHED_SESSIONS && !sessions.contains_key(&hash) {
+        // The longest idle goes; it is read again from the store when used.
+        if let Some(oldest) = sessions
+            .iter()
+            .max_by_key(|(_, live)| live.idle(now))
+            .map(|(hash, _)| hash.clone())
+        {
+            sessions.remove(&oldest);
+        }
+    }
+    sessions.insert(hash, live);
 }
 
 /// Checks the bounds of a sign-in request, before any lookup or hashing.
@@ -132,10 +213,19 @@ fn user_of(record: UserRecord) -> Result<User, AuthError> {
     })
 }
 
+fn cause_of(record: &credentials::SessionRecord) -> EndCause {
+    record
+        .revoke_cause
+        .as_deref()
+        .and_then(EndCause::from_name)
+        .unwrap_or(EndCause::Revoked)
+}
+
 impl Authenticator {
-    /// Starts the service over the credential store with the default pool (2 threads, 8 waiting).
-    /// Makes the hash of the unknown users on the calling thread: call it at start-up, outside
-    /// the asynchronous runtime. The predicate is `false` until [`Authenticator::refresh`].
+    /// Starts the service over the credential store with the default pool (2 threads, 8 waiting)
+    /// and the default session policy. Makes the hash of the unknown users on the calling thread:
+    /// call it at start-up, outside the asynchronous runtime. The predicate is `false` until
+    /// [`Authenticator::refresh`].
     ///
     /// # Errors
     ///
@@ -145,7 +235,7 @@ impl Authenticator {
         params: HashParams,
         threads: &ThreadManager,
     ) -> Result<Self, AuthError> {
-        Self::start_with(database, params, threads, DEFAULT_WORKERS, DEFAULT_QUEUE)
+        Self::start_with_options(database, AuthOptions::new(params), threads)
     }
 
     /// [`Authenticator::start`] with another pool size.
@@ -160,16 +250,41 @@ impl Authenticator {
         workers: usize,
         queue: usize,
     ) -> Result<Self, AuthError> {
-        let pool = HashPool::start(threads, workers, queue)?;
+        Self::start_with_options(
+            database,
+            AuthOptions {
+                workers,
+                queue,
+                ..AuthOptions::new(params)
+            },
+            threads,
+        )
+    }
+
+    /// [`Authenticator::start`] with every option.
+    ///
+    /// # Errors
+    ///
+    /// As [`Authenticator::start`].
+    pub fn start_with_options(
+        database: Database,
+        options: AuthOptions,
+        threads: &ThreadManager,
+    ) -> Result<Self, AuthError> {
+        let pool = HashPool::start(threads, options.workers, options.queue)?;
         let random = SessionToken::generate()?;
-        let dummy = hash_password(&Password::new(random.expose().to_owned()), params)?;
+        let dummy = hash_password(&Password::new(random.expose().to_owned()), options.params)?;
         Ok(Self {
             inner: Arc::new(Inner {
                 database,
-                params,
+                params: options.params,
                 pool,
                 dummy: Sensitive::new(dummy),
                 active: AtomicBool::new(false),
+                policy: options.sessions,
+                clock: options.clock,
+                events: EventBus::new(),
+                epoch: AtomicU64::new(0),
                 sessions: Mutex::new(HashMap::new()),
             }),
         })
@@ -207,7 +322,7 @@ impl Authenticator {
 
     /// Signs a user in: checks the input bounds, verifies the password on the hashing threads
     /// (against a dummy hash for an unknown user), re-hashes with the current parameters when
-    /// needed, and stores a new session.
+    /// needed, and stores a new session with a new token.
     ///
     /// # Errors
     ///
@@ -217,6 +332,7 @@ impl Authenticator {
         &self,
         user_name: &str,
         password: Password,
+        client: &ClientInfo,
     ) -> Result<SignedIn, AuthError> {
         check_sign_in_input(user_name, &password)?;
         let record = credentials::find_user(&self.inner.database, &name_key(user_name)).await?;
@@ -252,16 +368,8 @@ impl Authenticator {
             }
             None => false,
         };
-        let now = SystemTime::now();
-        credentials::record_sign_in(&self.inner.database, user.id, now).await?;
-        let token = SessionToken::generate()?;
-        credentials::create_session(&self.inner.database, token.hash(), user.id, now).await?;
-        let principal = Principal {
-            user_id: user.id,
-            name: user.name,
-            role: user.role,
-        };
-        self.remember(token.hash(), principal.clone());
+        credentials::record_sign_in(&self.inner.database, user.id, self.inner.clock.wall()).await?;
+        let (token, principal) = self.open_session(&user, client).await?;
         Ok(SignedIn {
             token,
             principal,
@@ -269,61 +377,405 @@ impl Authenticator {
         })
     }
 
-    fn remember(&self, token_hash: String, principal: Principal) {
-        let mut sessions = lock(&self.inner.sessions);
-        if sessions.len() >= MAX_CACHED_SESSIONS {
-            sessions.clear();
+    // ---- Sessions (task 118) ----
+
+    /// The expiry policy.
+    #[must_use]
+    pub fn policy(&self) -> SessionPolicy {
+        self.inner.policy
+    }
+
+    /// The bus on which every ended session is published once ([`SessionEnded`]).
+    #[must_use]
+    pub fn session_events(&self) -> &EventBus<SessionEnded> {
+        &self.inner.events
+    }
+
+    fn publish(&self, ended: impl IntoIterator<Item = (i64, i64)>, cause: EndCause) {
+        for (session_id, user_id) in ended {
+            self.inner.events.publish(SessionEnded {
+                session_id,
+                user_id,
+                cause,
+            });
         }
-        sessions.insert(token_hash, principal);
     }
 
-    fn forget_user(&self, user_id: i64, keep: Option<&str>) {
-        lock(&self.inner.sessions)
-            .retain(|hash, principal| principal.user_id != user_id || Some(hash.as_str()) == keep);
+    /// Removes sessions from the in-memory map, synchronously; bumps the epoch so a concurrent
+    /// read from the store does not put one back.
+    fn forget(&self, matches: impl Fn(&Live) -> bool) {
+        let mut sessions = lock(&self.inner.sessions);
+        sessions.retain(|_, live| !matches(live));
+        self.inner.epoch.fetch_add(1, Ordering::AcqRel);
     }
 
-    /// The user of a session; `None` when the token names no session, or its user is disabled
-    /// or removed.
+    /// Stores a new session of a user and remembers it.
+    async fn open_session(
+        &self,
+        user: &User,
+        client: &ClientInfo,
+    ) -> Result<(SessionToken, Principal), AuthError> {
+        let token = SessionToken::generate()?;
+        let created = credentials::create_session(
+            &self.inner.database,
+            NewSession {
+                token_hash: Sensitive::new(token.hash()),
+                user_id: user.id,
+                created_at: self.inner.clock.wall(),
+                client_address: client.address.clone(),
+                user_agent: client.user_agent.clone(),
+            },
+            self.inner.policy.max_per_user,
+        )
+        .await?;
+        let principal = Principal {
+            session_id: created.id,
+            user_id: user.id,
+            name: user.name.clone(),
+            role: user.role,
+        };
+        let mut ended: Vec<(i64, i64)> = created.revoked.iter().map(|id| (*id, user.id)).collect();
+        ended.extend(created.removed.iter().copied());
+        if !ended.is_empty() {
+            self.forget(|live| ended.iter().any(|(id, _)| *id == live.principal.session_id));
+            self.publish(ended, EndCause::Limit);
+        }
+        let now = self.inner.clock.monotonic();
+        insert_bounded(
+            &mut lock(&self.inner.sessions),
+            token.hash(),
+            Live::new(principal.clone(), now),
+            now,
+        );
+        Ok((token, principal))
+    }
+
+    /// Revokes sessions in the store and the map, and reports those that were live.
+    async fn end_sessions(
+        &self,
+        ids: Vec<i64>,
+        user_id: i64,
+        cause: EndCause,
+    ) -> Result<Vec<i64>, AuthError> {
+        self.forget(|live| ids.contains(&live.principal.session_id));
+        let ended = credentials::revoke_sessions(
+            &self.inner.database,
+            ids,
+            self.inner.clock.wall(),
+            cause.name(),
+        )
+        .await?;
+        self.publish(ended.iter().map(|id| (*id, user_id)), cause);
+        Ok(ended)
+    }
+
+    /// Revokes the live sessions of a user except `keep`, and reports them.
+    async fn end_sessions_of(
+        &self,
+        user_id: i64,
+        keep: Option<i64>,
+        cause: EndCause,
+    ) -> Result<Vec<i64>, AuthError> {
+        self.forget(|live| {
+            live.principal.user_id == user_id && Some(live.principal.session_id) != keep
+        });
+        let ended = credentials::revoke_sessions_of(
+            &self.inner.database,
+            user_id,
+            keep,
+            self.inner.clock.wall(),
+            cause.name(),
+        )
+        .await?;
+        self.publish(ended.iter().map(|id| (*id, user_id)), cause);
+        Ok(ended)
+    }
+
+    /// Validates a session token: the principal of a live session (its activity recorded), or
+    /// why there is none. An expired session is revoked and reported at once.
+    ///
+    /// # Errors
+    ///
+    /// The store error.
+    pub async fn validate(&self, token: &SessionToken) -> Result<SessionCheck, AuthError> {
+        let hash = token.hash();
+        let now = self.inner.clock.monotonic();
+        let cached = {
+            let mut sessions = lock(&self.inner.sessions);
+            sessions
+                .get_mut(&hash)
+                .map(|live| match live.expiry(now, &self.inner.policy) {
+                    Some(cause) => Err((live.principal.clone(), cause)),
+                    None => Ok((live.principal.clone(), live.touch(now))),
+                })
+        };
+        match cached {
+            Some(Ok((principal, write))) => {
+                if write {
+                    // A failed write only makes the stored activity older; the map is the truth.
+                    let _ = credentials::touch_session(
+                        &self.inner.database,
+                        principal.session_id,
+                        self.inner.clock.wall(),
+                    )
+                    .await;
+                }
+                Ok(SessionCheck::Valid(principal))
+            }
+            Some(Err((principal, cause))) => {
+                self.end_sessions(vec![principal.session_id], principal.user_id, cause)
+                    .await?;
+                Ok(SessionCheck::Expired(cause))
+            }
+            None => self.load(hash).await,
+        }
+    }
+
+    /// Reads a session that is not in the map from the store.
+    async fn load(&self, hash: String) -> Result<SessionCheck, AuthError> {
+        for _ in 0..LOAD_ATTEMPTS {
+            let epoch = self.inner.epoch.load(Ordering::Acquire);
+            let Some((record, user)) =
+                credentials::session_by_token_hash(&self.inner.database, &hash).await?
+            else {
+                return Ok(SessionCheck::Missing);
+            };
+            if record.revoked_at.is_some() {
+                let cause = cause_of(&record);
+                return Ok(if cause.is_expiry() {
+                    SessionCheck::Expired(cause)
+                } else {
+                    SessionCheck::Revoked(cause)
+                });
+            }
+            if !user.enabled {
+                // Disabling revokes the sessions; this one was missed (a failed write).
+                self.end_sessions(vec![record.id], user.id, EndCause::UserDisabled)
+                    .await?;
+                return Ok(SessionCheck::Revoked(EndCause::UserDisabled));
+            }
+            let user = user_of(user)?;
+            let principal = Principal {
+                session_id: record.id,
+                user_id: user.id,
+                name: user.name,
+                role: user.role,
+            };
+            let now = self.inner.clock.monotonic();
+            let mut live = match Live::loaded(
+                principal.clone(),
+                record.created_at,
+                record.last_used_at,
+                self.inner.clock.wall(),
+                now,
+                &self.inner.policy,
+            ) {
+                Ok(live) => live,
+                Err(cause) => {
+                    self.end_sessions(vec![record.id], principal.user_id, cause)
+                        .await?;
+                    return Ok(SessionCheck::Expired(cause));
+                }
+            };
+            live.touch(now);
+            {
+                let mut sessions = lock(&self.inner.sessions);
+                if self.inner.epoch.load(Ordering::Acquire) != epoch {
+                    // A revocation ran meanwhile: read again.
+                    continue;
+                }
+                insert_bounded(&mut sessions, hash.clone(), live, now);
+            }
+            let _ = credentials::touch_session(
+                &self.inner.database,
+                principal.session_id,
+                self.inner.clock.wall(),
+            )
+            .await;
+            return Ok(SessionCheck::Valid(principal));
+        }
+        // Revocations kept running: refuse this request; the next one reads again.
+        Ok(SessionCheck::Missing)
+    }
+
+    /// The user of a valid session; `None` otherwise ([`Authenticator::validate`] says why).
     ///
     /// # Errors
     ///
     /// The store error.
     pub async fn session(&self, token: &SessionToken) -> Result<Option<Principal>, AuthError> {
-        let hash = token.hash();
-        if let Some(principal) = lock(&self.inner.sessions).get(&hash) {
-            return Ok(Some(principal.clone()));
-        }
-        let Some(record) = credentials::session_user(&self.inner.database, &hash).await? else {
-            return Ok(None);
-        };
-        if !record.enabled {
-            return Ok(None);
-        }
-        let user = user_of(record)?;
-        let principal = Principal {
-            user_id: user.id,
-            name: user.name,
-            role: user.role,
-        };
-        self.remember(hash, principal.clone());
-        Ok(Some(principal))
+        Ok(self.validate(token).await?.principal())
     }
 
-    /// Ends a session on the server; returns its user when it existed.
+    /// Ends the session of a token (sign-out); returns its user when it was live.
     ///
     /// # Errors
     ///
     /// The store error.
     pub async fn sign_out(&self, token: &SessionToken) -> Result<Option<Principal>, AuthError> {
-        let principal = self.session(token).await?;
-        let hash = token.hash();
-        lock(&self.inner.sessions).remove(&hash);
-        credentials::delete_session(&self.inner.database, &hash).await?;
-        Ok(principal)
+        self.end_token(token, EndCause::SignOut).await
     }
 
-    /// Changes the password of the user of a session, which must give its current password. The
-    /// other sessions of the user end; this one stays.
+    /// Ends the session of a token with a cause; returns its user when it was live.
+    ///
+    /// # Errors
+    ///
+    /// The store error.
+    pub async fn end_token(
+        &self,
+        token: &SessionToken,
+        cause: EndCause,
+    ) -> Result<Option<Principal>, AuthError> {
+        let Some(principal) = self.session(token).await? else {
+            return Ok(None);
+        };
+        self.end_sessions(vec![principal.session_id], principal.user_id, cause)
+            .await?;
+        Ok(Some(principal))
+    }
+
+    /// Ends every session of the user of a token, this one included ("sign out everywhere");
+    /// returns the user and how many sessions ended.
+    ///
+    /// # Errors
+    ///
+    /// `NotAuthenticated` without a valid session; the store error.
+    pub async fn sign_out_everywhere(
+        &self,
+        token: &SessionToken,
+    ) -> Result<(Principal, usize), AuthError> {
+        let principal = self
+            .session(token)
+            .await?
+            .ok_or(AuthError::NotAuthenticated)?;
+        let ended = self
+            .end_sessions_of(principal.user_id, None, EndCause::SignOutEverywhere)
+            .await?;
+        Ok((principal, ended.len()))
+    }
+
+    /// The sessions of one user, or of every user, newest first; ended ones until purged.
+    ///
+    /// # Errors
+    ///
+    /// The store error.
+    pub async fn list_sessions(&self, user_id: Option<i64>) -> Result<Vec<SessionInfo>, AuthError> {
+        let lifetime = self.inner.policy.lifetime;
+        Ok(credentials::list_sessions(&self.inner.database, user_id)
+            .await?
+            .into_iter()
+            .map(|record| SessionInfo {
+                id: record.id,
+                user_id: record.user_id,
+                created_at: record.created_at,
+                last_used_at: record.last_used_at,
+                expires_at: record.created_at + lifetime,
+                ended: record.revoked_at.map(|_| cause_of(&record)),
+                client_address: record.client_address,
+                user_agent: record.user_agent,
+            })
+            .collect())
+    }
+
+    /// Revokes one live session (administration); returns it as it was.
+    ///
+    /// # Errors
+    ///
+    /// `SessionNotFound` when no live session has this identifier; the store error.
+    pub async fn revoke_session(&self, session_id: i64) -> Result<SessionInfo, AuthError> {
+        let info = self
+            .list_sessions(None)
+            .await?
+            .into_iter()
+            .find(|info| info.id == session_id && info.ended.is_none())
+            .ok_or(AuthError::SessionNotFound)?;
+        if self
+            .end_sessions(vec![session_id], info.user_id, EndCause::Revoked)
+            .await?
+            .is_empty()
+        {
+            return Err(AuthError::SessionNotFound);
+        }
+        Ok(info)
+    }
+
+    /// Revokes every live session of a user (administration); returns how many.
+    ///
+    /// # Errors
+    ///
+    /// The store error.
+    pub async fn revoke_user_sessions(&self, user_id: i64) -> Result<usize, AuthError> {
+        Ok(self
+            .end_sessions_of(user_id, None, EndCause::Revoked)
+            .await?
+            .len())
+    }
+
+    /// Ends the expired sessions that nobody used since they expired, then removes every ended
+    /// session from the store. Run periodically by the composition root.
+    ///
+    /// # Errors
+    ///
+    /// The store error.
+    pub async fn purge(&self) -> Result<PurgeReport, AuthError> {
+        let now = self.inner.clock.monotonic();
+        let wall = self.inner.clock.wall();
+        let policy = self.inner.policy;
+        // Sessions in the map: their monotonic ages decide.
+        let (expired_live, known) = {
+            let sessions = lock(&self.inner.sessions);
+            let expired: Vec<(i64, i64, EndCause)> = sessions
+                .values()
+                .filter_map(|live| {
+                    live.expiry(now, &policy)
+                        .map(|cause| (live.principal.session_id, live.principal.user_id, cause))
+                })
+                .collect();
+            let known: Vec<i64> = sessions
+                .values()
+                .map(|live| live.principal.session_id)
+                .collect();
+            (expired, known)
+        };
+        let mut expired = 0;
+        for (session_id, user_id, cause) in expired_live {
+            expired += self
+                .end_sessions(vec![session_id], user_id, cause)
+                .await?
+                .len();
+        }
+        // The others: their stored wall-clock times decide.
+        for record in credentials::list_sessions(&self.inner.database, None).await? {
+            if record.revoked_at.is_some() || known.contains(&record.id) {
+                continue;
+            }
+            let probe = Principal {
+                session_id: record.id,
+                user_id: record.user_id,
+                name: String::new(),
+                role: Role::Viewer,
+            };
+            if let Err(cause) = Live::loaded(
+                probe,
+                record.created_at,
+                record.last_used_at,
+                wall,
+                now,
+                &policy,
+            ) {
+                expired += self
+                    .end_sessions(vec![record.id], record.user_id, cause)
+                    .await?
+                    .len();
+            }
+        }
+        let removed = credentials::purge_sessions(&self.inner.database).await?;
+        Ok(PurgeReport { expired, removed })
+    }
+
+    /// Changes the password of the user of a session, which must give its current password. Every
+    /// session of the user ends (the others with `password_changed`, this one with `renewed`) and
+    /// this client gets a new session with a new token.
     ///
     /// # Errors
     ///
@@ -335,7 +787,8 @@ impl Authenticator {
         token: &SessionToken,
         current: Password,
         new: Password,
-    ) -> Result<Principal, AuthError> {
+        client: &ClientInfo,
+    ) -> Result<SignedIn, AuthError> {
         let principal = self
             .session(token)
             .await?
@@ -363,15 +816,25 @@ impl Authenticator {
             Sensitive::new(new_hash),
         )
         .await?;
-        let keep = token.hash();
-        credentials::delete_sessions_of(
-            &self.inner.database,
+        self.end_sessions_of(
             principal.user_id,
-            Some(keep.clone()),
+            Some(principal.session_id),
+            EndCause::PasswordChanged,
         )
         .await?;
-        self.forget_user(principal.user_id, Some(&keep));
-        Ok(principal)
+        self.end_sessions(
+            vec![principal.session_id],
+            principal.user_id,
+            EndCause::Renewed,
+        )
+        .await?;
+        let user = user_of(record)?;
+        let (token, principal) = self.open_session(&user, client).await?;
+        Ok(SignedIn {
+            token,
+            principal,
+            rehashed: false,
+        })
     }
 
     /// Creates a user. The first enabled `admin` makes authentication active.
@@ -393,7 +856,7 @@ impl Authenticator {
             .pool
             .run(move || hash_password(&password, params))
             .await??;
-        let created_at = SystemTime::now();
+        let created_at = self.inner.clock.wall();
         let id = credentials::create_user(
             &self.inner.database,
             NewUser {
@@ -443,7 +906,36 @@ impl Authenticator {
         if !credentials::set_enabled(&self.inner.database, id, enabled).await? {
             return Err(AuthError::UserNotFound);
         }
-        self.forget_user(id, None);
+        if !enabled {
+            self.end_sessions_of(id, None, EndCause::UserDisabled)
+                .await?;
+        }
+        self.refresh_quietly().await;
+        Ok(())
+    }
+
+    /// Changes the role of a user and ends all its sessions. The last enabled administrator
+    /// cannot be given another role.
+    ///
+    /// # Errors
+    ///
+    /// `UserNotFound`, `LastAdministrator`, store errors.
+    pub async fn set_role(&self, id: i64, role: Role) -> Result<(), AuthError> {
+        let record = if role == Role::Admin {
+            credentials::user_by_id(&self.inner.database, id)
+                .await?
+                .ok_or(AuthError::UserNotFound)?
+        } else {
+            self.guard_last_admin(id).await?
+        };
+        if record.role == role.name() {
+            return Ok(());
+        }
+        if !credentials::set_role(&self.inner.database, id, role.name()).await? {
+            return Err(AuthError::UserNotFound);
+        }
+        self.end_sessions_of(id, None, EndCause::RoleChanged)
+            .await?;
         self.refresh_quietly().await;
         Ok(())
     }
@@ -455,10 +947,11 @@ impl Authenticator {
     /// `UserNotFound`, `LastAdministrator`, store errors.
     pub async fn delete_user(&self, id: i64) -> Result<(), AuthError> {
         self.guard_last_admin(id).await?;
+        self.end_sessions_of(id, None, EndCause::UserDeleted)
+            .await?;
         if !credentials::delete_user(&self.inner.database, id).await? {
             return Err(AuthError::UserNotFound);
         }
-        self.forget_user(id, None);
         self.refresh_quietly().await;
         Ok(())
     }

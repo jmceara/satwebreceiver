@@ -186,14 +186,24 @@ pub const MIGRATIONS: &[Migration] = &[
 
 /// The migrations of the credential store (`auth.sqlite`, task 116, ADR-015), a separate set
 /// with its own numbering: the credential database is never mixed with the metadata.
-pub const CREDENTIAL_MIGRATIONS: &[Migration] = &[Migration {
-    number: 1,
-    name: "credentials",
-    scripts: &[(
-        BackendKind::Sqlite,
-        include_str!("credential_migrations/sqlite/0001_credentials.sql"),
-    )],
-}];
+pub const CREDENTIAL_MIGRATIONS: &[Migration] = &[
+    Migration {
+        number: 1,
+        name: "credentials",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("credential_migrations/sqlite/0001_credentials.sql"),
+        )],
+    },
+    Migration {
+        number: 2,
+        name: "session_lifecycle",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("credential_migrations/sqlite/0002_session_lifecycle.sql"),
+        )],
+    },
+];
 
 /// Newest schema version this application knows.
 #[must_use]

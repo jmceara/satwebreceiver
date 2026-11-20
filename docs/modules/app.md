@@ -62,6 +62,12 @@ written to the `Security` log. The authentication service (`AuthService`) is sta
 database, so it stops after the Web API; it writes the store events to the `Security` log and, at
 shutdown, stops the hashing threads and closes the store.
 
+**Sessions** (task 118). The service starts with the expiry of the `security` section read at start-up
+(`SessionPolicy::from_config`). `AuthService` subscribes to the session bus (queue 256) and logs every ended
+session in the `Security` category — `session expired` or `session revoked`, with the session identifier, the
+user identifier and the cause, never the token — and runs `Authenticator::purge` at start and every 15 minutes
+(`PURGE_INTERVAL`).
+
 **`create-admin`.** `satwebreceiver create-admin --user <NAME> [--config <PATH>] [--data-dir <PATH>]`
 creates an enabled administrator in the credential store of the configured data directory, the password
 read from the first line of standard input (at most 16 KiB read; never an argument, so it does not appear

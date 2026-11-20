@@ -35,12 +35,14 @@
       "userNameTooLong": "The user name has more than {max} characters.",
       "passwordRequired": "Enter your password.",
       "passwordTooLong": "The password has more than {max} characters.",
-      "ended": "Your session ended. Sign in again to continue."
+      "ended": "Your session ended. Sign in again to continue where you were; changes not yet saved on the page are kept."
     },
     "account": {
       "label": "Account",
       "signOut": "Sign out",
-      "signOutFailed": "Could not sign out. {reason}"
+      "signOutFailed": "Could not sign out. {reason}",
+      "signOutEverywhere": "Sign out everywhere",
+      "signOutEverywhereFailed": "Could not sign out of every session. {reason}"
     },
     "role": {
       "viewer": "Viewer",
@@ -1171,6 +1173,10 @@
       "port": "Port",
       "allowedHosts": "Allowed host names"
     },
+    "security": {
+      "sessionIdleMinutes": "Session inactivity timeout",
+      "sessionLifetimeDays": "Session maximum lifetime"
+    },
     "processing": {
       "profileOverrides": "Performance profile overrides"
     },
@@ -1248,6 +1254,10 @@
       "listenAddress": "The address the web interface listens on. A local address keeps it private to this computer.",
       "port": "The port of the web interface.",
       "allowedHosts": "Extra host names the interface may be reached by, one per entry."
+    },
+    "security": {
+      "sessionIdleMinutes": "A session not used for this many minutes ends and its user must sign in again (15 to 1440). Applied at the next start.",
+      "sessionLifetimeDays": "A session ends this many days after sign-in, even while in use (1 to 30). Applied at the next start."
     },
     "processing": {
       "profileOverrides": "Replaces individual values of the performance profile. Choose a parameter and enter its value; the unit, the accepted range and the profile value are shown."

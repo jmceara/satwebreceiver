@@ -584,6 +584,22 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     };
     origins.push(("images.enhancementRules", origin(rules.is_some())));
 
+    // The `security` section (task 118): only from the file; its values were checked with the
+    // whole document.
+    let security = section(input.path, document.as_ref(), "security", &mut notes)?;
+    let idle = security
+        .and_then(|s| s.get("sessionIdleMinutes"))
+        .and_then(Value::as_u64);
+    settings.security.session_idle_minutes =
+        idle.unwrap_or(defaults.security.session_idle_minutes);
+    origins.push(("security.sessionIdleMinutes", origin(idle.is_some())));
+    let lifetime = security
+        .and_then(|s| s.get("sessionLifetimeDays"))
+        .and_then(Value::as_u64);
+    settings.security.session_lifetime_days =
+        lifetime.unwrap_or(defaults.security.session_lifetime_days);
+    origins.push(("security.sessionLifetimeDays", origin(lifetime.is_some())));
+
     // The `monitoring` section (task 226): only from the file; its shape was checked with the
     // whole document.
     let quality = section(input.path, document.as_ref(), "monitoring", &mut notes)?
@@ -952,6 +968,7 @@ fn reserved_sections(
                 | Section::Storage
                 | Section::Database
                 | Section::Monitoring
+                | Section::Security
         )
     }) {
         if document.contains_key(reserved.key()) {

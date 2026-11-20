@@ -25,6 +25,7 @@ function fakeClient(signIn: SessionClient['signIn'] = () => Promise.resolve(SIGN
     getSession: vi.fn<SessionClient['getSession']>(() => Promise.resolve({ authenticationActive: true, user: null, permissions: [] })),
     signIn: vi.fn<SessionClient['signIn']>(signIn),
     signOut: vi.fn<SessionClient['signOut']>(() => Promise.resolve(null)),
+    signOutEverywhere: vi.fn<SessionClient['signOutEverywhere']>(() => Promise.resolve(null)),
   };
 }
 
@@ -188,6 +189,7 @@ describe('the sign-in screen', () => {
       ended: true,
       signIn: () => Promise.reject(apiError(401, 'auth.sign_in_failed', 'not_authenticated')),
       signOut: () => Promise.resolve(),
+      signOutEverywhere: () => Promise.resolve(),
     };
     for (const theme of ['light', 'dark'] as const) {
       document.documentElement.dataset.theme = theme;

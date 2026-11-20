@@ -12,7 +12,7 @@ use swr_core::{Cidr, LimitError, Parameter, ParameterKind, ProfileOverrides};
 use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use crate::descriptor::{FieldDescriptor, FieldKind};
 use crate::loader::valid_host;
-use crate::schema::{Database, DatabaseBackend, TlsMode};
+use crate::schema::{Database, DatabaseBackend, Security, TlsMode};
 use crate::schema::{
     Antenna, General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
     Images, Monitoring, Pipelines, Plugins, Processing, Satellites, Sdr, Settings, Storage, is_identifier,
@@ -499,7 +499,6 @@ fn database_from_document(document: &Map<String, Value>) -> Option<Database> {
 /// treats as an error.
 #[allow(clippy::too_many_lines)] // one section after another
 pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Settings> {
-    let defaults = Settings::default();
     let text = |key: &str| lookup(document, key).map(Value::as_str);
     let mut general = General::default();
     if let Some(value) = text("general.dataDir") {
@@ -521,6 +520,13 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
             .iter()
             .map(|item| Some(item.as_str()?.to_ascii_lowercase()))
             .collect::<Option<Vec<_>>>()?;
+    }
+    let mut security = Security::default();
+    if let Some(value) = lookup(document, "security.sessionIdleMinutes") {
+        security.session_idle_minutes = value.as_u64()?;
+    }
+    if let Some(value) = lookup(document, "security.sessionLifetimeDays") {
+        security.session_lifetime_days = value.as_u64()?;
     }
     let mut antenna = Antenna::default();
     if let Some(value) = lookup(document, "antenna.station") {
@@ -592,6 +598,7 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
         general,
         network,
         interface,
+        security,
         sdr,
         satellites,
         pipelines,
@@ -602,6 +609,5 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
         monitoring: monitoring_from_document(document)?,
         database: database_from_document(document)?,
         plugins,
-        ..defaults
     })
 }

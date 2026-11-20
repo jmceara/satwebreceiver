@@ -6,7 +6,7 @@ import type { ApiClient } from '../api/client';
 import type { SessionUser, SignInRequest } from '../api/types';
 
 /** The part of the API client the session state uses; tests pass a simulated one. */
-export type SessionClient = Pick<ApiClient, 'getSession' | 'signIn' | 'signOut'>;
+export type SessionClient = Pick<ApiClient, 'getSession' | 'signIn' | 'signOut' | 'signOutEverywhere'>;
 
 /** The session of the interface (task 116), published by `SessionProvider`. */
 export interface Session {
@@ -14,12 +14,17 @@ export interface Session {
   readonly authenticationActive: boolean;
   /** The signed-in user; `null` without a session (always `null` while authentication is not active). */
   readonly user: SessionUser | null;
-  /** A request was refused for lack of a session while the interface was open: the session ended. */
+  /**
+   * A request was refused for lack of a session while the interface was open: the session ended
+   * (expired or revoked, task 118). The page in use is kept, hidden, until someone signs in.
+   */
   readonly ended: boolean;
   /** Signs in; on success the interface opens. Throws the `ApiClientError` of a failure. */
   readonly signIn: (credentials: SignInRequest) => Promise<void>;
   /** Ends the session on the server, then shows the sign-in screen. Throws the `ApiClientError` of a failure. */
   readonly signOut: () => Promise<void>;
+  /** Ends every session of the user (task 118), then shows the sign-in screen. Throws like `signOut`. */
+  readonly signOutEverywhere: () => Promise<void>;
 }
 
 export const SessionContext = createContext<Session | null>(null);

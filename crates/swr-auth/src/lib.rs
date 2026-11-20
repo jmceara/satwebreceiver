@@ -8,14 +8,16 @@
 //! and re-hash, the credential store of ADR-015 (through the repository of
 //! `swr-storage`), sign-in and sign-out with the minimal session contract, password change and
 //! the authentication-active predicate. Task 117 adds authorization: the permission catalog, the
-//! role → permission table and the decision function [`authorize`]. The complete session life
-//! cycle (task 118) is not part of it. Contract: `docs/modules/swr-auth.md`.
+//! role → permission table and the decision function [`authorize`]. Task 118 completes the
+//! session life cycle ([`session`]): expiry, renewal, revocation, limits, purge and the
+//! session-ended event. Contract: `docs/modules/swr-auth.md`.
 
 mod error;
 pub mod password;
 pub mod permission;
 mod pool;
 mod service;
+pub mod session;
 pub mod token;
 pub mod user;
 
@@ -23,7 +25,13 @@ pub use error::{AuthError, ERROR_CODES, FIELD_CODES, FieldProblem};
 pub use password::{HashParams, Password};
 pub use permission::{Permission, PermissionSet, Subject, authorize};
 pub use pool::{DEFAULT_QUEUE, DEFAULT_WORKERS, HashPool};
-pub use service::{Authenticator, Principal, SignedIn, check_sign_in_input};
+pub use service::{
+    AuthOptions, Authenticator, Principal, PurgeReport, SignedIn, check_sign_in_input,
+};
+pub use session::{
+    ClientInfo, Clock, EndCause, SessionCheck, SessionEnded, SessionInfo, SessionPolicy,
+    SystemClock,
+};
 pub use token::SessionToken;
 pub use user::{Role, User};
 

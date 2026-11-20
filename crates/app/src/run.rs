@@ -635,7 +635,12 @@ fn services(
     // decides the listen address: a non-loopback address only with an enabled administrator.
     let (credentials, credential_events) =
         crate::auth::open(configuration, &paths.data_dir, &threads);
-    let auth = crate::auth::start(&credentials, &threads, runtime);
+    let auth = crate::auth::start(
+        &credentials,
+        &threads,
+        runtime,
+        swr_auth::SessionPolicy::from_config(&configuration.startup().security),
+    );
     let authentication_active = auth.as_ref().is_some_and(swr_auth::Authenticator::is_active);
     let plan = swr_api::plan(&configuration.startup().network, authentication_active);
     status.set(plan.initial_state(), now);

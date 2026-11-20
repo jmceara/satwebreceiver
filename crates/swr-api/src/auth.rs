@@ -10,7 +10,9 @@
 //!   hashing.
 //! - `POST /api/v1/auth/sign-out` (public): ends the session on the server and clears the cookie.
 //! - `PUT /api/v1/auth/password`: changes the password of the signed-in user, who gives the
-//!   current one.
+//!   current one. Every session of the user ends and this client gets a new cookie (task 118).
+//! - `POST /api/v1/auth/sign-out-everywhere`: ends every session of the signed-in user, this one
+//!   included, and clears the cookie (task 118).
 //!
 //! **Session check and permissions.** Done by the authorization layer of every request
 //! ([`crate::authorization`], task 117): the four public requests above answer without a
@@ -18,22 +20,30 @@
 //! answer carries the permission set of the user, which the interface uses to show only what the
 //! user may use.
 //!
-//! **Cookie.** `swr_session`, the 64 hexadecimal digits of the token, `Path=/; HttpOnly;
-//! SameSite=Strict`, no `Max-Age` (expiry is task 118). `Secure` is set only when the request
-//! arrived over HTTPS; this version serves plain HTTP and trusts no proxy yet (task 124), so it is
-//! not set, which keeps `http://localhost` working.
+//! **Cookie** (task 118). The 64 hexadecimal digits of the token, `Path=/; HttpOnly;
+//! SameSite=Strict`, host-only (no `Domain`), `Max-Age` equal to the absolute lifetime of the
+//! session. Over HTTPS (a request that carries [`SecureTransport`], put there by the TLS listener
+//! or the trusted-proxy layer of task 124) it is `__Host-swr_session` with `Secure`; over plain
+//! HTTP it is `swr_session` without `Secure`, which keeps `http://localhost` working. A cookie
+//! that names no valid session is cleared in the answer that refuses it; sign-out clears it.
 //!
-//! **Security log.** Sign-in success and failure, sign-out and password change, in the `Security`
-//! category, with the client address: never a password, a token or a hash, and the user name of a
-//! failure only when the user exists.
+//! **Security log.** Sign-in success (with the session identifier) and failure, sign-out, sign-out
+//! everywhere and password change, in the `Security` category, with the client address: never a
+//! password, a token or a hash, and the user name of a failure only when the user exists. The end
+//! of every session, with its cause, is logged by the composition root from the session events.
 
 use std::net::SocketAddr;
 
+use std::time::Duration;
+
+use axum::Extension;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
-use swr_auth::{AuthError, Authenticator, Password, Principal, SessionToken, Subject};
+use swr_auth::{
+    AuthError, Authenticator, ClientInfo, EndCause, Password, Principal, SessionToken, Subject,
+};
 
 use crate::error::ApiError;
 use crate::json::JsonBody;
@@ -48,8 +58,18 @@ pub const AUTH_SIGN_IN_PATH: &str = "/api/v1/auth/sign-in";
 pub const AUTH_SIGN_OUT_PATH: &str = "/api/v1/auth/sign-out";
 /// Path of the password change.
 pub const AUTH_PASSWORD_PATH: &str = "/api/v1/auth/password";
-/// Name of the session cookie.
+/// Path of "sign out everywhere".
+pub const AUTH_SIGN_OUT_EVERYWHERE_PATH: &str = "/api/v1/auth/sign-out-everywhere";
+/// Name of the session cookie over plain HTTP.
 pub const SESSION_COOKIE: &str = "swr_session";
+/// Name of the session cookie over HTTPS: the `__Host-` prefix makes the browser refuse it unless
+/// it is `Secure`, host-only and for the root path.
+pub const SECURE_SESSION_COOKIE: &str = "__Host-swr_session";
+
+/// Request extension: the request reached the server over HTTPS (natively or through a trusted
+/// proxy, task 124). Without it the transport is plain HTTP.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SecureTransport;
 
 /// Why the session state is public: the interface asks it before sign-in.
 pub const SESSION_PUBLIC: &str = "whether authentication is active and who is signed in";
@@ -58,28 +78,72 @@ pub const SIGN_IN_PUBLIC: &str = "creates the session";
 /// Why the sign-out is public: it only ends the session of the request's own cookie.
 pub const SIGN_OUT_PUBLIC: &str = "ends the session of the request's own cookie";
 
-/// The session token of the request's cookie, when it has the form of one.
+/// The session token of the request's cookie, when it has the form of one. The secure name wins
+/// when both are present.
 pub(crate) fn token_of(headers: &HeaderMap) -> Option<SessionToken> {
+    let mut plain = None;
+    for (name, value) in headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+    {
+        if name == SECURE_SESSION_COOKIE {
+            return SessionToken::parse(value.trim());
+        }
+        if name == SESSION_COOKIE && plain.is_none() {
+            plain = SessionToken::parse(value.trim());
+        }
+    }
+    plain
+}
+
+/// Whether the request carries a session cookie at all (valid or not).
+pub(crate) fn has_session_cookie(headers: &HeaderMap) -> bool {
     headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
-        .find(|(name, _)| *name == SESSION_COOKIE)
-        .and_then(|(_, value)| SessionToken::parse(value.trim()))
+        .any(|(name, _)| name == SESSION_COOKIE || name == SECURE_SESSION_COOKIE)
 }
 
-fn set_cookie(token: &SessionToken) -> Option<HeaderValue> {
+/// The session cookie for the transport in use, living as long as the session may.
+pub(crate) fn set_cookie(token: &SessionToken, secure: bool, lifetime: Duration) -> Option<HeaderValue> {
+    let (name, secure) = if secure {
+        (SECURE_SESSION_COOKIE, "; Secure")
+    } else {
+        (SESSION_COOKIE, "")
+    };
     HeaderValue::from_str(&format!(
-        "{SESSION_COOKIE}={}; Path=/; HttpOnly; SameSite=Strict",
-        token.expose()
+        "{name}={}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}{secure}",
+        token.expose(),
+        lifetime.as_secs()
     ))
     .ok()
 }
 
-fn clear_cookie() -> HeaderValue {
-    HeaderValue::from_static("swr_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")
+/// The answer that removes the session cookie of the transport in use.
+pub(crate) fn clear_cookie(secure: bool) -> HeaderValue {
+    if secure {
+        HeaderValue::from_static(
+            "__Host-swr_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0; Secure",
+        )
+    } else {
+        HeaderValue::from_static("swr_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")
+    }
+}
+
+fn is_secure(transport: Option<&Extension<SecureTransport>>) -> bool {
+    transport.is_some()
+}
+
+fn user_agent(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::USER_AGENT)
+        .and_then(|value| value.to_str().ok())
 }
 
 fn failure(error: AuthError) -> ApiFailure {
@@ -125,6 +189,7 @@ struct SessionBody {
 /// `GET /api/v1/auth/session`.
 pub(crate) async fn session(
     State(context): State<ApiContext>,
+    transport: Option<Extension<SecureTransport>>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
     let Some(auth) = context.auth() else {
@@ -157,10 +222,10 @@ pub(crate) async fn session(
         },
     );
     // A cookie that names no session is cleared, so the browser stops sending it.
-    if user.is_none() && token_of(&headers).is_some() {
+    if user.is_none() && has_session_cookie(&headers) {
         response
             .headers_mut()
-            .insert(header::SET_COOKIE, clear_cookie());
+            .insert(header::SET_COOKIE, clear_cookie(is_secure(transport.as_ref())));
     }
     Ok(response)
 }
@@ -197,27 +262,41 @@ struct SignedInBody {
     permissions: Vec<&'static str>,
 }
 
-/// `POST /api/v1/auth/sign-in`.
+/// `POST /api/v1/auth/sign-in`. Always a new session; a session the request's cookie still named
+/// ends (`renewed`), so a browser never holds two.
 pub(crate) async fn sign_in(
     State(context): State<ApiContext>,
     info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
+    transport: Option<Extension<SecureTransport>>,
+    headers: HeaderMap,
     JsonBody(body): JsonBody<SignInBody>,
 ) -> Result<Response, ApiFailure> {
     let auth = service(&context)?;
     let address = client(info.as_ref().map(|axum::Extension(info)| info));
+    let client_info = ClientInfo::new(&address, user_agent(&headers));
     match auth
-        .sign_in(&body.user_name, body.password.into_password())
+        .sign_in(&body.user_name, body.password.into_password(), &client_info)
         .await
     {
         Ok(signed) => {
+            if let Some(previous) = token_of(&headers) {
+                auth.end_token(&previous, EndCause::Renewed)
+                    .await
+                    .map_err(failure)?;
+            }
             swr_logging::security!(
                 info,
                 user = signed.principal.name.as_str(),
                 client = address.as_str(),
+                session = signed.principal.session_id,
                 rehashed = signed.rehashed,
-                "sign-in succeeded"
+                "sign-in succeeded; session created"
             );
-            let cookie = set_cookie(&signed.token);
+            let cookie = set_cookie(
+                &signed.token,
+                is_secure(transport.as_ref()),
+                auth.policy().lifetime,
+            );
             let mut response = json_response(
                 StatusCode::OK,
                 &SignedInBody {
@@ -250,6 +329,7 @@ pub(crate) async fn sign_in(
 pub(crate) async fn sign_out(
     State(context): State<ApiContext>,
     info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
+    transport: Option<Extension<SecureTransport>>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
     let auth = service(&context)?;
@@ -261,13 +341,40 @@ pub(crate) async fn sign_out(
             info,
             user = principal.name.as_str(),
             client = address.as_str(),
+            session = principal.session_id,
             "signed out"
         );
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
     response
         .headers_mut()
-        .insert(header::SET_COOKIE, clear_cookie());
+        .insert(header::SET_COOKIE, clear_cookie(is_secure(transport.as_ref())));
+    Ok(response)
+}
+
+/// `POST /api/v1/auth/sign-out-everywhere`. Ends every session of the user, this one included;
+/// answers `204` and clears the cookie.
+pub(crate) async fn sign_out_everywhere(
+    State(context): State<ApiContext>,
+    info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
+    transport: Option<Extension<SecureTransport>>,
+    headers: HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let auth = service(&context)?;
+    let token = token_of(&headers).ok_or_else(|| failure(AuthError::NotAuthenticated))?;
+    let (principal, ended) = auth.sign_out_everywhere(&token).await.map_err(failure)?;
+    let address = client(info.as_ref().map(|axum::Extension(info)| info));
+    swr_logging::security!(
+        info,
+        user = principal.name.as_str(),
+        client = address.as_str(),
+        ended,
+        "signed out everywhere"
+    );
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    response
+        .headers_mut()
+        .insert(header::SET_COOKIE, clear_cookie(is_secure(transport.as_ref())));
     Ok(response)
 }
 
@@ -278,32 +385,44 @@ pub(crate) struct PasswordBody {
     new_password: Secret,
 }
 
-/// `PUT /api/v1/auth/password`.
+/// `PUT /api/v1/auth/password`. On success `204` with a new session cookie.
 pub(crate) async fn change_password(
     State(context): State<ApiContext>,
     info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
+    transport: Option<Extension<SecureTransport>>,
     headers: HeaderMap,
     JsonBody(body): JsonBody<PasswordBody>,
 ) -> Result<Response, ApiFailure> {
     let auth = service(&context)?;
     let token = token_of(&headers).ok_or_else(|| failure(AuthError::NotAuthenticated))?;
     let address = client(info.as_ref().map(|axum::Extension(info)| info));
+    let client_info = ClientInfo::new(&address, user_agent(&headers));
     match auth
         .change_password(
             &token,
             body.current_password.into_password(),
             body.new_password.into_password(),
+            &client_info,
         )
         .await
     {
-        Ok(principal) => {
+        Ok(signed) => {
             swr_logging::security!(
                 info,
-                user = principal.name.as_str(),
+                user = signed.principal.name.as_str(),
                 client = address.as_str(),
-                "password changed; the other sessions of the user ended"
+                session = signed.principal.session_id,
+                "password changed; every session of the user ended and this one was renewed"
             );
-            Ok(StatusCode::NO_CONTENT.into_response())
+            let mut response = StatusCode::NO_CONTENT.into_response();
+            if let Some(cookie) = set_cookie(
+                &signed.token,
+                is_secure(transport.as_ref()),
+                auth.policy().lifetime,
+            ) {
+                response.headers_mut().insert(header::SET_COOKIE, cookie);
+            }
+            Ok(response)
         }
         Err(AuthError::CurrentPasswordIncorrect) => {
             if let Ok(Some(principal)) = auth.session(&token).await {
@@ -335,26 +454,47 @@ mod tests {
     #[test]
     fn the_session_cookie_is_found_among_others() {
         let token = "ab".repeat(32);
+        let other = "cd".repeat(32);
         let found = token_of(&headers(&[&format!("a=b; swr_session={token}; c=d")]));
         assert_eq!(found.map(|t| t.expose().to_owned()), Some(token.clone()));
         assert!(token_of(&headers(&["a=b", &format!("swr_session={token}")])).is_some());
         assert!(token_of(&headers(&["swr_session=short"])).is_none());
+        assert!(has_session_cookie(&headers(&["swr_session=short"])));
         assert!(token_of(&headers(&[&format!("other_session={token}")])).is_none());
+        assert!(!has_session_cookie(&headers(&[&format!("other_session={token}")])));
         assert!(token_of(&headers(&[])).is_none());
+        let both = token_of(&headers(&[&format!(
+            "swr_session={token}; __Host-swr_session={other}"
+        )]));
+        assert_eq!(both.map(|t| t.expose().to_owned()), Some(other), "the secure one wins");
     }
 
     #[test]
-    fn the_cookie_attributes_follow_the_policy() {
+    fn the_cookie_attributes_follow_the_transport() {
         let token = SessionToken::parse(&"cd".repeat(32)).unwrap();
-        let value = set_cookie(&token).unwrap();
-        let text = value.to_str().unwrap();
-        assert!(text.starts_with("swr_session="));
-        for attribute in ["Path=/", "HttpOnly", "SameSite=Strict"] {
-            assert!(text.contains(attribute), "{attribute}");
+        let week = Duration::from_secs(7 * 86_400);
+        let plain = set_cookie(&token, false, week).unwrap();
+        let plain = plain.to_str().unwrap();
+        assert!(plain.starts_with("swr_session="));
+        for attribute in ["Path=/", "HttpOnly", "SameSite=Strict", "Max-Age=604800"] {
+            assert!(plain.contains(attribute), "{attribute}");
         }
-        assert!(!text.contains("Secure"), "plain HTTP in this version");
-        assert!(!text.contains("Domain"), "host-only");
-        assert!(clear_cookie().to_str().unwrap().contains("Max-Age=0"));
+        assert!(!plain.contains("Secure"), "plain HTTP");
+        assert!(!plain.contains("Domain"), "host-only");
+        let secure = set_cookie(&token, true, week).unwrap();
+        let secure = secure.to_str().unwrap();
+        assert!(secure.starts_with("__Host-swr_session="));
+        for attribute in ["Path=/", "HttpOnly", "SameSite=Strict", "Max-Age=604800", "; Secure"] {
+            assert!(secure.contains(attribute), "{attribute}");
+        }
+        assert!(!secure.contains("Domain"), "host-only");
+        for secure in [false, true] {
+            let cleared = clear_cookie(secure);
+            let cleared = cleared.to_str().unwrap();
+            assert!(cleared.contains("Max-Age=0"));
+            assert_eq!(cleared.starts_with("__Host-"), secure);
+            assert_eq!(cleared.contains("Secure"), secure);
+        }
     }
 
     #[test]

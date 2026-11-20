@@ -438,6 +438,27 @@ const SPECS: &[Spec] = &[
         ..Spec::new("network.port", FieldKind::Integer, "config.network.port")
     },
     Spec {
+        // Read when the authentication service starts (task 118).
+        minimum: Some(crate::schema::MIN_SESSION_IDLE_MINUTES.cast_signed()),
+        maximum: Some(crate::schema::MAX_SESSION_IDLE_MINUTES.cast_signed()),
+        unit: Some("min"),
+        ..Spec::new(
+            "security.sessionIdleMinutes",
+            FieldKind::Integer,
+            "config.security.sessionIdleMinutes",
+        )
+    },
+    Spec {
+        minimum: Some(crate::schema::MIN_SESSION_LIFETIME_DAYS.cast_signed()),
+        maximum: Some(crate::schema::MAX_SESSION_LIFETIME_DAYS.cast_signed()),
+        unit: Some("d"),
+        ..Spec::new(
+            "security.sessionLifetimeDays",
+            FieldKind::Integer,
+            "config.security.sessionLifetimeDays",
+        )
+    },
+    Spec {
         max_items: Some(MAX_LIST_ENTRIES),
         max_length: Some(MAX_HOST_BYTES),
         items: Some(list(ItemDescriptor {
@@ -1147,7 +1168,7 @@ mod tests {
         for field in fields() {
             assert_ne!(field.default, Value::Null, "{}", field.key);
             assert_eq!(field.description_key, format!("config.{}", field.key));
-            // Only the file sets the language, the satellite, pipeline, SDR, plugin and storage options: no
+            // Only the file sets the language, the satellite, pipeline, SDR, plugin, storage and security options: no
             // environment variable.
             assert!(
                 field
@@ -1163,6 +1184,7 @@ mod tests {
                     || field.key.starts_with("antenna.")
                     || field.key.starts_with("storage.")
                     || field.key.starts_with("database.")
+                    || field.key.starts_with("security.")
             );
             assert!(!field.secret, "{}", field.key);
         }

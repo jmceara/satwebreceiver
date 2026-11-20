@@ -18,10 +18,10 @@ mod network;
 mod pipelines;
 mod plugins;
 mod processing;
-mod reserved;
 mod retention;
 mod satellites;
 mod sdr;
+mod security;
 mod storage;
 
 use serde::Serialize;
@@ -91,7 +91,6 @@ pub use monitoring::{
     QualityHistory, is_quality_prefix,
 };
 pub(crate) use monitoring::quality_history_from_value;
-pub use reserved::Security;
 pub use satellites::{
     MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ, Satellites,
     is_identifier, override_key, split_override_key,
@@ -114,6 +113,10 @@ pub use retention::{
     RetentionPolicy, is_product_type,
 };
 pub(crate) use retention::policies_from_value;
+pub use security::{
+    DEFAULT_SESSION_IDLE_MINUTES, DEFAULT_SESSION_LIFETIME_DAYS, MAX_SESSION_IDLE_MINUTES,
+    MAX_SESSION_LIFETIME_DAYS, MIN_SESSION_IDLE_MINUTES, MIN_SESSION_LIFETIME_DAYS, Security,
+};
 pub use storage::{KeptKinds, MAX_MIN_FREE_MIB, Storage};
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments
@@ -365,6 +368,8 @@ mod tests {
                 serde_json::to_value(Antenna::default()).unwrap()
             } else if *section == Section::Monitoring {
                 serde_json::to_value(Monitoring::default()).unwrap()
+            } else if *section == Section::Security {
+                serde_json::json!({ "sessionIdleMinutes": 480, "sessionLifetimeDays": 7 })
             } else if *section == Section::Sdr {
                 serde_json::json!({
                     "scanIntervalSeconds": 3,

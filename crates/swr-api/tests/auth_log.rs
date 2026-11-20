@@ -143,7 +143,16 @@ async fn security_entries_carry_no_secret() {
     .await
     .unwrap();
     assert_eq!(changed.status(), 204);
-    let out = send(Method::POST, AUTH_SIGN_OUT_PATH, json!({}), Some(cookie))
+    // The change renews the session: sign out with the new cookie.
+    let renewed = changed.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let renewed_token = renewed.trim_start_matches("swr_session=").to_owned();
+    let out = send(Method::POST, AUTH_SIGN_OUT_PATH, json!({}), Some(renewed))
         .await
         .unwrap();
     assert_eq!(out.status(), 204);
@@ -179,6 +188,7 @@ async fn security_entries_carry_no_secret() {
         NEW_PASSWORD,
         "a wrong password",
         token.as_str(),
+        renewed_token.as_str(),
         "argon2",
     ] {
         assert!(!text.contains(secret), "{secret} found in the log");
