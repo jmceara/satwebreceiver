@@ -24,13 +24,30 @@ Deepened in milestones M8 (tasks 122, 124) and M10 (packaging, tasks 139–140).
 | Products, recordings, logs | `0640` files in `0750` directories | Same ACL |
 
 - Files are created with these modes (umask `077` for the credential store and keys); writes are
-  atomic (temporary file + rename in the same directory).
+  atomic (temporary file + rename in the same directory). The generated TLS keys
+  (`<dataDir>/tls/authority-key.pem`, `server-key.pem`, task 124) are created `0600` on Linux; on
+  Windows they take the access list of the data directory until task 122 applies the table above.
 - At start-up the service checks the credential store, the setup token and the TLS key; on Linux, a
   file readable by group or others stops the start-up with a message naming the file and the fix.
   The configuration file with wider permissions only produces a `Warning`, since it holds no
   secret.
+- The TLS key the operator provides (`network.privateKeyFile`) is only read. Until task 122 a key
+  file that group or others can read produces a `Warning` in the `Network` log at start-up (task
+  124); keys of public certificate authorities are often group-readable by design, which is why it
+  is not a refusal yet.
 - Paths from the configuration are canonicalized and must stay inside the configured data
   directories (FILE-1).
+
+## Network exposure (task 124)
+
+What the station listens on, how it speaks HTTPS and which proxies it believes are decided by
+`network.*` and described in [network-security](network-security.md): the listen address is
+`0.0.0.0` by default ([ADR-031](../architecture/decisions/ADR-031-open-network-access-by-default.md))
+and is always honored; HTTPS that is configured and cannot be served stops the start; forwarding
+headers are read only from `network.trustedProxies`; HSTS and the secure session cookie follow the
+transport the browser used. Operator guide:
+[remote-access](../user-guide/remote-access.md). Recommendation for a station that is reached from
+outside the local network: a VPN, or a reverse proxy with a certificate from a public authority.
 
 ## USB device access
 

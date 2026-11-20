@@ -1828,3 +1828,72 @@ fn session_expiry_bounds_are_enforced() {
     let report = report_of(&json!({ "security": { "sessionToken": "x" } }));
     assert!(report.at("security.sessionToken").is_some());
 }
+
+// ---- HTTPS and trusted proxies (task 124) -------------------------------------------------
+
+fn absolute_file(name: &str) -> String {
+    Path::new(&absolute_dir()).join(name).to_string_lossy().into_owned()
+}
+
+#[test]
+fn https_files_mode_needs_both_files_as_absolute_paths() {
+    let report = report_of(&json!({"network": {"https": "files"}}));
+    assert_eq!(code_at(&report, "network.certificateFile"), issue_code::REQUIRED);
+    assert_eq!(code_at(&report, "network.privateKeyFile"), issue_code::REQUIRED);
+    let report = report_of(&json!({"network": {
+        "https": "files", "certificateFile": "cert.pem", "privateKeyFile": absolute_file("key.pem")}}));
+    assert_eq!(code_at(&report, "network.certificateFile"), issue_code::PATH_NOT_ABSOLUTE);
+    assert!(report.at("network.privateKeyFile").is_none());
+    let report = report_of(&json!({"network": {
+        "https": "files",
+        "certificateFile": format!("{}/../x.pem", absolute_dir()),
+        "privateKeyFile": absolute_file("key.pem")}}));
+    assert_eq!(code_at(&report, "network.certificateFile"), issue_code::PATH_TRAVERSAL);
+    let report = report_of(&json!({"network": {
+        "https": "files",
+        "certificateFile": absolute_file("cert.pem"),
+        "privateKeyFile": absolute_file("key.pem")}}));
+    assert!(!report.has_errors(), "{report:?}");
+    // The generated mode and plain HTTP need no file.
+    for mode in ["off", "generated"] {
+        assert!(!report_of(&json!({"network": {"https": mode}})).has_errors());
+    }
+    let report = report_of(&json!({"network": {"https": "on"}}));
+    assert_eq!(code_at(&report, "network.https"), issue_code::NOT_ALLOWED_VALUE);
+}
+
+#[test]
+fn the_redirect_listener_needs_https_and_a_port_of_its_own() {
+    let report = report_of(&json!({"network": {"httpRedirectPort": 8080}}));
+    assert_eq!(
+        code_at(&report, "network.httpRedirectPort"),
+        issue_code::NOT_ALLOWED_VALUE
+    );
+    assert_eq!(report.at("network.httpRedirectPort").unwrap().params["reason"], "requires_https");
+    let report = report_of(&json!({"network": {"https": "generated", "port": 8443, "httpRedirectPort": 8443}}));
+    assert_eq!(report.at("network.httpRedirectPort").unwrap().params["reason"], "same_as_port");
+    assert!(!report_of(&json!({"network": {"https": "generated", "httpRedirectPort": 8080}})).has_errors());
+    assert_eq!(
+        code_at(&report_of(&json!({"network": {"httpRedirectPort": 70000}})), "network.httpRedirectPort"),
+        issue_code::OUT_OF_RANGE
+    );
+}
+
+#[test]
+fn trusted_proxies_are_networks_and_never_every_address() {
+    assert!(!report_of(&json!({"network": {"trustedProxies": ["127.0.0.1", "10.0.0.0/8", "::1", "fd00::/8"]}})).has_errors());
+    let report = report_of(&json!({"network": {"trustedProxies": ["proxy.lan"]}}));
+    assert_eq!(code_at(&report, "network.trustedProxies[0]"), issue_code::INVALID_FORMAT);
+    for every in ["0.0.0.0/0", "::/0"] {
+        let report = report_of(&json!({"network": {"trustedProxies": ["10.0.0.1", every]}}));
+        assert_eq!(
+            code_at(&report, "network.trustedProxies[1]"),
+            issue_code::NOT_ALLOWED_VALUE
+        );
+        assert_eq!(
+            report.at("network.trustedProxies[1]").unwrap().params["reason"],
+            "trusts_every_address"
+        );
+    }
+}
+

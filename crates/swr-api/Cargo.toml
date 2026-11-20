@@ -33,6 +33,9 @@ swr-device.workspace = true
 swr-sdr-hal.workspace = true
 swr-dsp.workspace = true
 swr-auth.workspace = true
+tokio-rustls.workspace = true
+rcgen.workspace = true
+sha2.workspace = true
 
 [dev-dependencies]
 # The test-only plugin of the conformance kit (task 164); never in the binary.

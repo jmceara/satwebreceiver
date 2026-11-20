@@ -79,6 +79,13 @@ The data is 309 KB in the binary and about 3.7 MB decoded on first use, a size t
 | Mozilla root certificates (`webpki-roots` 1.0.12, compiled into the binary by `ureq`'s `rustls` feature) | <https://github.com/rustls/webpki-roots> | CDLA-Permissive-2.0 (a permissive data license: use, modify and share the data, keep the license text when sharing it) | Linked; the license text goes with the binary notices (task 139) |
 | `ring` 0.17.14, `rustls` 0.23.46, `rustls-webpki` 0.103.17 | The TLS stack of `ureq` | Apache-2.0 AND ISC, Apache-2.0 OR ISC OR MIT, ISC | Linked; notices by task 139 |
 
+## Native HTTPS (task 124)
+
+| Item | Source | License found | Status |
+|---|---|---|---|
+| `tokio-rustls` 0.26.6, `rcgen` 0.14.10, `pem` 4.0.0, `yasna` 0.6.0 | <https://github.com/rustls/tokio-rustls>, <https://github.com/rustls/rcgen>, crates.io | MIT OR Apache-2.0 (`pem`: MIT; `yasna`: MIT OR Apache-2.0), read in `cargo metadata` on 2026-11-20 | Linked in `swr-api`; notices by task 139. The TLS stack (`rustls`, `ring`) is the one of the orbital data client above |
+| The certificate authority and server certificate of `network.https` `generated` | Created on the operator's computer at run time | Not third-party material: nothing is shipped or downloaded | Kept in `<dataDir>/tls/` |
+
 ## Image enhancement tables (task 103)
 
 The built-in lookup tables, colour maps and gradients of `swr-image-proc` ([../modules/swr-image-proc.md](../modules/swr-image-proc.md#tables-task-103)).

@@ -40,7 +40,7 @@ function document(): ConfigDocument {
     restartPending: [],
     settings: {
       general: { dataDir: 'data', logLevel: 'information' },
-      network: { listenAddress: '127.0.0.1', port: 8790, allowedHosts: [] },
+      network: { listenAddress: '127.0.0.1', port: 8790, allowedHosts: [], https: 'off', certificateFile: '', privateKeyFile: '', httpRedirectPort: 0, trustedProxies: [] },
       interface: { language: 'en' },
       storage: { productsDir: 'products', minFreeMib: 512, retentionPolicies: RETENTION_POLICIES, retentionIntervalMinutes: 60, ...KEPT },
       images: {

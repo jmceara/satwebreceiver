@@ -57,6 +57,8 @@ Rows marked "later phase" are pinned now and added by the task named.
 | `zune-jpeg` | 0.5.15 | MIT OR Apache-2.0 OR Zlib | JPEG decoding of the previews that the animation export reads back, in `swr-image` (task 222): the decoder paired with the `jpeg-encoder` that writes them | `std` only (default features off: the `x86` and `neon` features, the only ones with platform intrinsics, are not used, so only scalar code is built). Adds `zune-core` 0.5.3 (same license) |
 | `sgp4` | 2.4.0 | MIT | TLE and OMM (JSON) parsing and SGP4/SDP4 propagation in `swr-satellite::orbit` (task 110): a port of the reference implementation, used in its AFSPC compatibility mode and checked against the official verification vectors | `std` and `serde` (default features off, `alloc` implied). Adds `chrono` 0.4.45 (MIT OR Apache-2.0) and `num-traits` 0.2.19 (already in the graph) |
 | `ureq` | 3.5.2 | MIT OR Apache-2.0 | The HTTPS client of the orbital data refresh, in `app` only (task 110, [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)): one blocking `GET` per call on a low-priority thread, with a deadline, a body limit and at most three redirects | `rustls` (default features off, so no gzip): rustls 0.23.46 with the `ring` 0.17.14 provider (Apache-2.0 AND ISC) and the compiled-in Mozilla roots `webpki-roots` 1.0.12 (CDLA-Permissive-2.0). Adds `ureq-proto` 0.7.1, `rustls-pki-types` 1.16.0, `rustls-webpki` 0.103.17 (ISC), `untrusted` 0.9.0 (ISC), `subtle` 2.6.1 (BSD-3-Clause), `zeroize` 1.9.2, `base64` 0.23.1, `getrandom` 0.2.17, `utf8-zero` 0.8.1 and the `windows-sys` 0.52.0 target crates (all MIT or Apache-2.0) |
+| `tokio-rustls` | 0.26.6 | MIT OR Apache-2.0 | The asynchronous TLS acceptor of the native HTTPS of `swr-api` (task 124, [network-security](../security/network-security.md#native-https)): the handshake of each connection on the Tokio runtime, with the server configuration of `rustls` | `ring`, `tls12` (default features off: no `aws_lc_rs`, so no `aws-lc-sys` and no C++ toolchain, no `logging`). Adds only itself: `rustls` 0.23.46, `rustls-pki-types`, `rustls-webpki`, `ring`, `untrusted`, `subtle` and `zeroize` are the crates `ureq` already brought; `swr-api` now links them too |
+| `rcgen` | 0.14.10 | MIT OR Apache-2.0 | The local certificate authority and the server certificate the station generates for `network.https` `generated` (`swr-api`, task 124): X.509 DER and PEM with ECDSA P-256 through `ring`; the project writes no ASN.1 | `crypto`, `pem`, `ring` (the crate's defaults, listed explicitly; no `x509-parser`, no `aws_lc_rs`). Adds `pem` 4.0.0 (MIT), `yasna` 0.6.0 (MIT OR Apache-2.0) and `getrandom` 0.2.17 (already in the graph); `Cargo.lock` also records `x509-parser` 0.18.1, `asn1-rs`, `der-parser`, `oid-registry`, `nom` and a few small crates (all MIT or Apache-2.0) that the optional `x509-parser` feature would use: they are **not built** (`cargo tree` shows none) |
 
 ### Evaluation
 
@@ -118,6 +120,22 @@ in the table), all MIT OR Apache-2.0, a license already accepted, so `deny.toml`
 the release profile on the verification host (Intel Core i7-7700K, Windows 11): 21.6 ms per hash or verification with
 the parameters of `authentication.md`; 357 ms with the `dev` profile (no optimization). Measured on real hardware the same day: 195 ms on a
 Raspberry Pi 3 Model B+ and 90 ms on a Raspberry Pi 4 ([authentication](../security/authentication.md#implementation-state)).
+
+Task 124 notes (native HTTPS and generated certificates, evaluation of `standards.md#dependencies`, read on crates.io and
+in the crate source 2026-11-20): `tokio-rustls` 0.26.6 (rustls organization, MIT OR Apache-2.0, a release within the last 12
+months, `rust-version` 1.71) is the standard asynchronous acceptor over `rustls`, which the project already uses
+(`ureq`, task 110); one TLS library for both directions, no system OpenSSL and no `native-tls`, so Linux ARM64, Linux
+x86_64 and Windows x86_64 build the same code. The provider is `ring` 0.17.14, the one already compiled for `ureq`
+(`aws-lc-rs` was rejected: it needs `aws-lc-sys`, a C++ toolchain and `cmake` on the Pi targets), so no new C code is built;
+`tls12` is kept because Android 9 and older and iOS 12 browsers may not offer TLS 1.3. The TLS settings are the
+library's defaults (suites with forward secrecy, TLS 1.2 and 1.3 only). Certificate and key files are read with the PEM
+parser of `rustls-pki-types` (no `rustls-pemfile`, archived upstream). `rcgen` 0.14.10 (rustls organization, MIT OR
+Apache-2.0, `rust-version` 1.88 is below the MSRV 1.95) generates ECDSA P-256 certificates through `ring`; the
+alternative, hand-writing DER, is cryptographic code the project does not write. A certificate that was already issued
+is not parsed again (its names and expiry are kept in `state.json`), which is why `x509-parser` is not enabled. The
+SHA-256 fingerprint uses `sha2`, already a direct dependency of other crates. Licenses are all in the accepted list
+(`deny.toml` unchanged); `cargo deny` is not installed on the verification host, so the check runs in CI. Built and
+tested on Windows x86_64 only; the Linux targets build `ring` in CI exactly as they do for `ureq` (pending there).
 
 Task 084 notes (evaluation of `standards.md#dependencies`, read on crates.io and in the crate source
 2026-11-13): `miniz_oxide` 0.9.1 — MIT OR Zlib OR Apache-2.0; released 2026-03-13; maintained since 2017

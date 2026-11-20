@@ -12,7 +12,7 @@ use crate::schema::{
     MIN_CONNECT_TIMEOUT_SECONDS, TlsMode,
 };
 use crate::schema::{
-    InterfaceLanguage, LogLevel, MAX_DEVICE_ENTRIES, MAX_DEVICE_ID_BYTES, MAX_FREQUENCY_HZ,
+    HttpsMode, InterfaceLanguage, LogLevel, MAX_TLS_PATH_BYTES, MAX_DEVICE_ENTRIES, MAX_DEVICE_ID_BYTES, MAX_FREQUENCY_HZ,
     MAX_IDENTIFIER_BYTES, MAX_PLAYBACK_NAME_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ,
     Settings,
 };
@@ -320,6 +320,8 @@ impl Spec {
 pub(crate) const MAX_PATH_BYTES: usize = 4096;
 /// Most entries accepted in a list option.
 pub(crate) const MAX_LIST_ENTRIES: usize = 64;
+/// Longest network in CIDR notation accepted, in bytes (an IPv6 address, `/` and a prefix).
+pub(crate) const MAX_CIDR_BYTES: usize = 49;
 /// Longest host name accepted, in bytes.
 pub(crate) const MAX_HOST_BYTES: usize = 253;
 
@@ -470,6 +472,53 @@ const SPECS: &[Spec] = &[
             "network.allowedHosts",
             FieldKind::HostNameList,
             "config.network.allowedHosts",
+        )
+    },
+    Spec {
+        // Read once, when the server binds (task 124).
+        ..Spec::new(
+            "network.https",
+            FieldKind::Enumeration {
+                values: &HttpsMode::NAMES,
+            },
+            "config.network.https",
+        )
+    },
+    Spec {
+        max_length: Some(MAX_TLS_PATH_BYTES),
+        ..Spec::new(
+            "network.certificateFile",
+            FieldKind::Text,
+            "config.network.certificateFile",
+        )
+    },
+    Spec {
+        max_length: Some(MAX_TLS_PATH_BYTES),
+        ..Spec::new(
+            "network.privateKeyFile",
+            FieldKind::Text,
+            "config.network.privateKeyFile",
+        )
+    },
+    Spec {
+        minimum: Some(0),
+        maximum: Some(65535),
+        ..Spec::new(
+            "network.httpRedirectPort",
+            FieldKind::Integer,
+            "config.network.httpRedirectPort",
+        )
+    },
+    Spec {
+        max_items: Some(MAX_LIST_ENTRIES),
+        items: Some(list(ItemDescriptor {
+            max_length: Some(MAX_CIDR_BYTES),
+            ..ItemDescriptor::new(ItemKind::Cidr)
+        })),
+        ..Spec::new(
+            "network.trustedProxies",
+            FieldKind::NetworkList,
+            "config.network.trustedProxies",
         )
     },
     Spec {
@@ -1185,6 +1234,15 @@ mod tests {
                     || field.key.starts_with("storage.")
                     || field.key.starts_with("database.")
                     || field.key.starts_with("security.")
+                    // Certificates, redirect and proxies (task 124): only the file.
+                    || matches!(
+                        field.key,
+                        "network.https"
+                            | "network.certificateFile"
+                            | "network.privateKeyFile"
+                            | "network.httpRedirectPort"
+                            | "network.trustedProxies"
+                    )
             );
             assert!(!field.secret, "{}", field.key);
         }
@@ -1201,6 +1259,21 @@ mod tests {
             }
         );
         assert_eq!(field("database.host").unwrap().kind, FieldKind::Text);
+        // HTTPS is off and no proxy is trusted until the operator says so (task 124).
+        assert_eq!(field("network.https").unwrap().default, Value::from("off"));
+        assert_eq!(
+            field("network.https").unwrap().kind,
+            FieldKind::Enumeration {
+                values: &HttpsMode::NAMES
+            }
+        );
+        assert_eq!(
+            field("network.trustedProxies").unwrap().default,
+            serde_json::json!([])
+        );
+        assert_eq!(field("network.trustedProxies").unwrap().kind, FieldKind::NetworkList);
+        assert_eq!(field("network.httpRedirectPort").unwrap().default, Value::from(0));
+        assert_eq!(field("network.certificateFile").unwrap().default, Value::from(""));
         let port = field("network.port").unwrap();
         assert_eq!(port.default, Value::from(crate::DEFAULT_PORT));
         assert_eq!((port.minimum, port.maximum), (Some(1), Some(65535)));

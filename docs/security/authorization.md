@@ -96,6 +96,8 @@ pipeline and satellite endpoints.
 |---|---|
 | Interface files and client routes (paths outside `/api/`) | The sign-in screen must load |
 | `GET /api/v1/system/info` | Name, version and state for the sign-in and first-access screens; nothing sensitive |
+| `GET /api/v1/system/certificate` | The public certificate fingerprints of the native HTTPS (task 124); every client that connects receives the certificate |
+| `GET /api/v1/system/certificate/authority` | The public certificate of the station's own authority, which a device must install before it can trust the station (task 124) |
 | `GET /api/v1/auth/session` | Whether authentication is active and who is signed in |
 | `POST /api/v1/auth/setup` | Creates the first administrator while none exists; from loopback or with the one-time setup code |
 | `POST /api/v1/auth/sign-in` | Creates the session |
@@ -147,6 +149,8 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | Method | Path | Access |
 |---|---|---|
 | `GET` | `/api/v1/system/info` | `public` |
+| `GET` | `/api/v1/system/certificate` | `public` |
+| `GET` | `/api/v1/system/certificate/authority` | `public` |
 | `GET` | `/api/v1/auth/session` | `public` |
 | `POST` | `/api/v1/auth/setup` | `public` |
 | `POST` | `/api/v1/auth/sign-in` | `public` |

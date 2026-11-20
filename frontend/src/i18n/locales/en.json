@@ -1194,7 +1194,12 @@
     "network": {
       "listenAddress": "Listen address",
       "port": "Port",
-      "allowedHosts": "Allowed host names"
+      "allowedHosts": "Allowed host names",
+      "https": "HTTPS",
+      "certificateFile": "Certificate file",
+      "privateKeyFile": "Private key file",
+      "httpRedirectPort": "Redirect port (plain HTTP to HTTPS)",
+      "trustedProxies": "Trusted reverse proxies"
     },
     "security": {
       "sessionIdleMinutes": "Session inactivity timeout",
@@ -1276,7 +1281,12 @@
     "network": {
       "listenAddress": "The address the web interface listens on. A local address keeps it private to this computer.",
       "port": "The port of the web interface.",
-      "allowedHosts": "Extra host names the interface may be reached by, one per entry."
+      "allowedHosts": "Extra host names the interface may be reached by, one per entry.",
+      "https": "Whether the station itself speaks HTTPS: off (plain HTTP, the default; a reverse proxy in front may terminate HTTPS), files (your certificate and private key) or generated (the station creates its own certificate authority and certificate). Applied at the next start.",
+      "certificateFile": "Absolute path of the certificate chain (PEM) used when HTTPS is files.",
+      "privateKeyFile": "Absolute path of the private key (PEM) used when HTTPS is files. Keep the file readable only by the account that runs the station.",
+      "httpRedirectPort": "A port on which plain HTTP requests are sent to HTTPS; 0 turns it off. Needs HTTPS and a port other than the one above.",
+      "trustedProxies": "Addresses or networks (for example 127.0.0.1 or 10.0.0.0/24) of the reverse proxies whose forwarding headers (client address, scheme, host) are believed. Anything else is ignored. Leave empty when no reverse proxy is used."
     },
     "security": {
       "sessionIdleMinutes": "A session not used for this many minutes ends and its user must sign in again (15 to 1440). Applied at the next start.",

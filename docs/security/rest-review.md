@@ -48,7 +48,10 @@ below has been reviewed; no gap is open.
 ### System and configuration
 
 `src/system.rs`, `src/platform.rs`, `src/config.rs` (tasks 024, 034, 153). `GET /system/info` is
-public and carries the version and state only. Configuration: `section` path parameter checked against the closed
+public and carries the version and state only. `GET /system/certificate` and `/system/certificate/authority` (task 124)
+are public and take no input: the first answers the HTTPS mode and the fingerprints of the certificate (nothing secret: every
+client that connects receives the certificate), the second the PEM certificate of the station's own authority, `404` when
+the certificate is not a generated one; no private key is ever read by these handlers. Configuration: `section` path parameter checked against the closed
 section list; bodies are JSON values validated whole by `ConfigManager` (types, bounds, allowed values, unknown keys
 refused, every issue named); `PUT` needs `If-Match` with the revision (`428`/`412`). `ValidateRequest` and
 `RestartRequest` now refuse unknown fields (fixed in this review). Secrets come back as `{"set": bool}`. The
@@ -169,6 +172,8 @@ Every route of the registry, with its access and section. Path parameters are op
 | Method | Path | Access | Path parameters | Review |
 |---|---|---|---|---|
 | `GET` | `/api/v1/system/info` | `public` | — | [System and configuration](#system-and-configuration) |
+| `GET` | `/api/v1/system/certificate` | `public` | — | [System and configuration](#system-and-configuration) |
+| `GET` | `/api/v1/system/certificate/authority` | `public` | — | [System and configuration](#system-and-configuration) |
 | `GET` | `/api/v1/auth/session` | `public` | — | [Authentication](#authentication) |
 | `POST` | `/api/v1/auth/setup` | `public` | — | [Authentication](#authentication) |
 | `POST` | `/api/v1/auth/sign-in` | `public` | — | [Authentication](#authentication) |

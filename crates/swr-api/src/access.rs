@@ -6,15 +6,29 @@
 //! The server listens on the configured address, which defaults to every interface
 //! (`0.0.0.0`): a station runs headless on the local network. Access control does not depend on
 //! the address: while no administrator exists the API is open, and the first-access flow creates
-//! one (`docs/security/authentication.md`).
+//! one (`docs/security/authentication.md`, ADR-031).
+//!
+//! Task 124 adds the transport: native HTTPS ([`Tls`]), the trusted reverse proxies and the
+//! `Origin` scheme rule that follows from them (`docs/security/network-security.md`).
 
 use std::net::{IpAddr, SocketAddr};
+use std::path::Path;
+
+use swr_config::HttpsMode;
+
+use crate::route::TrustedProxies;
+use crate::tls::{Tls, TlsError, TlsRequest};
 
 /// What the server listens on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListenPlan {
     address: SocketAddr,
     access: AccessPolicy,
+    https: HttpsMode,
+    certificate_file: String,
+    private_key_file: String,
+    redirect_port: Option<u16>,
+    tls: Option<Tls>,
 }
 
 /// Decides the listen address and the access rules from the configuration.
@@ -22,6 +36,10 @@ pub struct ListenPlan {
 /// The configured address is always used. While it is not a loopback address, `Host` headers with
 /// an IP literal are accepted (DNS rebinding needs a name); a name must be in
 /// `network.allowedHosts`.
+///
+/// With `network.https` other than `off` the plan still has to be given its certificate
+/// ([`ListenPlan::prepare_tls`]); starting the server without it is an error, never a silent
+/// fallback to plain HTTP.
 #[must_use]
 pub fn plan(network: &swr_config::Network) -> ListenPlan {
     let ip = network.listen_address;
@@ -31,7 +49,22 @@ pub fn plan(network: &swr_config::Network) -> ListenPlan {
             allowed_hosts: network.allowed_hosts.clone(),
             allow_ip_literals: !ip.is_loopback(),
             listen_ip: Some(ip).filter(|ip| !ip.is_unspecified()),
+            proxies: TrustedProxies::new(&network.trusted_proxies),
+            native_tls: match network.https {
+                HttpsMode::Off => None,
+                // HSTS makes a browser refuse the station, with no way to click through, when the
+                // certificate is replaced: only an operator's certificate carries it.
+                mode => Some(NativeTls {
+                    hsts: mode == HttpsMode::Files,
+                }),
+            },
         },
+        https: network.https,
+        certificate_file: network.certificate_file.clone(),
+        private_key_file: network.private_key_file.clone(),
+        redirect_port: (network.https != HttpsMode::Off && network.http_redirect_port != 0)
+            .then_some(network.http_redirect_port),
+        tls: None,
     }
 }
 
@@ -53,14 +86,58 @@ impl ListenPlan {
     pub fn access(&self) -> &AccessPolicy {
         &self.access
     }
+
+    /// Whether the server itself speaks HTTPS.
+    #[must_use]
+    pub fn https(&self) -> HttpsMode {
+        self.https
+    }
+
+    /// The port of the plain HTTP listener that redirects to HTTPS, when there is one.
+    #[must_use]
+    pub fn redirect_port(&self) -> Option<u16> {
+        self.redirect_port
+    }
+
+    /// Reads the operator's certificate, or loads or creates the generated one in `directory`
+    /// (`<dataDir>/tls`), covering `names` (see [`crate::tls::default_names`]). Does nothing
+    /// while HTTPS is off.
+    pub fn prepare_tls(&mut self, directory: &Path, names: Vec<String>) -> Result<(), TlsError> {
+        if self.https == HttpsMode::Off {
+            return Ok(());
+        }
+        self.tls = Some(Tls::prepare(&TlsRequest {
+            mode: self.https,
+            certificate_file: self.certificate_file.clone().into(),
+            private_key_file: self.private_key_file.clone().into(),
+            directory: directory.to_path_buf(),
+            names,
+        })?);
+        Ok(())
+    }
+
+    /// The prepared HTTPS material, once [`ListenPlan::prepare_tls`] ran.
+    #[must_use]
+    pub fn tls(&self) -> Option<&Tls> {
+        self.tls.as_ref()
+    }
 }
 
-/// `Host` and `Origin` allow-lists.
+/// `Host` and `Origin` allow-lists, the transport and the trusted reverse proxies.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessPolicy {
     allowed_hosts: Vec<String>,
     allow_ip_literals: bool,
     listen_ip: Option<IpAddr>,
+    proxies: TrustedProxies,
+    native_tls: Option<NativeTls>,
+}
+
+/// The server speaks HTTPS itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct NativeTls {
+    /// `Strict-Transport-Security` is sent.
+    hsts: bool,
 }
 
 impl AccessPolicy {
@@ -71,6 +148,39 @@ impl AccessPolicy {
             allowed_hosts: Vec::new(),
             allow_ip_literals: false,
             listen_ip: None,
+            proxies: TrustedProxies::default(),
+            native_tls: None,
+        }
+    }
+
+    /// The same rules with these reverse proxies trusted (tests and tools; the plan reads them
+    /// from `network.trustedProxies`).
+    #[must_use]
+    pub fn with_trusted_proxies(mut self, proxies: TrustedProxies) -> Self {
+        self.proxies = proxies;
+        self
+    }
+
+    /// The reverse proxies whose forwarding headers are honored.
+    #[must_use]
+    pub fn trusted_proxies(&self) -> &TrustedProxies {
+        &self.proxies
+    }
+
+    /// Whether the server speaks HTTPS itself.
+    #[must_use]
+    pub fn native_tls(&self) -> bool {
+        self.native_tls.is_some()
+    }
+
+    /// Whether a response carries `Strict-Transport-Security`. `secure` is whether the request
+    /// reached the server over HTTPS: through a trusted proxy that said so, it is sent; natively,
+    /// only with the operator's certificate.
+    #[must_use]
+    pub fn hsts(&self, secure: bool) -> bool {
+        match self.native_tls {
+            Some(native) => native.hsts,
+            None => secure,
         }
     }
 
@@ -84,14 +194,41 @@ impl AccessPolicy {
         authority_host(header).is_some_and(|host| self.name_allowed(&host))
     }
 
-    /// Whether the value of an `Origin` header is allowed: `http` scheme (the connection is plain
-    /// HTTP) and an allowed host, with no path.
+    /// Whether the value of an `Origin` header is allowed on a plain HTTP connection: `http`
+    /// scheme and an allowed host, with no path.
     #[must_use]
     pub fn origin_allowed(&self, header: &str) -> bool {
-        let Some(authority) = header.strip_prefix("http://") else {
+        self.origin_allowed_for(header, false)
+    }
+
+    /// Whether the value of an `Origin` header is allowed on this transport: the scheme is the
+    /// one the browser used (`https` when the request reached the server over HTTPS, natively or
+    /// through a trusted proxy that said so; `http` otherwise), the host is an allowed one, and
+    /// there is no path.
+    #[must_use]
+    pub fn origin_allowed_for(&self, header: &str, secure: bool) -> bool {
+        let scheme = if secure { "https://" } else { "http://" };
+        let Some(authority) = header.strip_prefix(scheme) else {
             return false;
         };
         authority_host(authority).is_some_and(|host| self.name_allowed(&host))
+    }
+
+    /// The authority of the `https` address that a plain HTTP request whose `Host` is `header` is
+    /// redirected to, when the host is an allowed one: the host, and `port` unless it is 443.
+    #[must_use]
+    pub fn https_authority(&self, header: &str, port: u16) -> Option<String> {
+        let host = authority_host(header).filter(|host| self.name_allowed(host))?;
+        let host = if host.contains(':') {
+            format!("[{host}]")
+        } else {
+            host
+        };
+        Some(if port == 443 {
+            host
+        } else {
+            format!("{host}:{port}")
+        })
     }
 
     fn name_allowed(&self, host: &str) -> bool {

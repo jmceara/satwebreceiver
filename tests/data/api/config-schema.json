@@ -166,6 +166,111 @@
       "unit": null
     },
     {
+      "affectsReception": false,
+      "default": "off",
+      "descriptionKey": "config.network.https",
+      "environment": null,
+      "items": null,
+      "key": "network.https",
+      "kind": {
+        "type": "enumeration",
+        "values": [
+          "off",
+          "files",
+          "generated"
+        ]
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": "",
+      "descriptionKey": "config.network.certificateFile",
+      "environment": null,
+      "items": null,
+      "key": "network.certificateFile",
+      "kind": {
+        "type": "text"
+      },
+      "maxItems": null,
+      "maxLength": 4096,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": "",
+      "descriptionKey": "config.network.privateKeyFile",
+      "environment": null,
+      "items": null,
+      "key": "network.privateKeyFile",
+      "kind": {
+        "type": "text"
+      },
+      "maxItems": null,
+      "maxLength": 4096,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 0,
+      "descriptionKey": "config.network.httpRedirectPort",
+      "environment": null,
+      "items": null,
+      "key": "network.httpRedirectPort",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 65535,
+      "minimum": 0,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": [],
+      "descriptionKey": "config.network.trustedProxies",
+      "environment": null,
+      "items": {
+        "key": null,
+        "value": {
+          "choices": null,
+          "kind": "cidr",
+          "maxLength": 49,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "network.trustedProxies",
+      "kind": {
+        "type": "networkList"
+      },
+      "maxItems": 64,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
       "affectsReception": true,
       "default": {},
       "descriptionKey": "config.processing.profileOverrides",

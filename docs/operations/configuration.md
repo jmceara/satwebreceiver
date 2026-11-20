@@ -45,7 +45,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | Section | Purpose | Options in this version |
 |---|---|---|
 | `general` | Data directory and logging | `dataDir`, `logLevel` |
-| `network` | Listening address, port, accepted host names | `listenAddress`, `port`, `allowedHosts` |
+| `network` | Listening address, port, accepted host names, HTTPS, trusted reverse proxies | `listenAddress`, `port`, `allowedHosts`, `https`, `certificateFile`, `privateKeyFile`, `httpRedirectPort`, `trustedProxies` |
 | `interface` | Web interface defaults | `language` |
 | `security` | Authentication and sessions (never secrets) | `sessionIdleMinutes`, `sessionLifetimeDays` |
 | `sdr` | Receivers and their parameters | `scanIntervalSeconds`, `simulatedDevicesEnabled`, `maxConnectedDevices`, `devices`, `playbackFiles` |
@@ -75,7 +75,12 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `general.logLevel` | `information` | `SATWEBRECEIVER_GENERAL_LOG_LEVEL` | `error`, `warning`, `information`, `debug`, `trace` (any case) | yes | no |
 | `network.listenAddress` | `0.0.0.0` | `SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS` | IPv4 or IPv6 address (not a host name). Any address is valid in the file and is always used ([ADR-031](../architecture/decisions/ADR-031-open-network-access-by-default.md), [network-security.md](../security/network-security.md#listening-and-remote-access)) | yes | no |
 | `network.port` | `8790` | `SATWEBRECEIVER_NETWORK_PORT` | Integer 1 to 65535 (a JSON number in the file) | yes | no |
-| `network.allowedHosts` | none | `SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS` | List of host names (letters, digits, hyphens and dots, at most 253 bytes each) accepted in the `Host` header besides `localhost` and the loopback addresses: a JSON array of texts in the file, comma-separated in the variable, at most 64 entries. Needed to reach the server by a name, for example `receiver.local` | yes | no |
+| `network.allowedHosts` | none | `SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS` | List of host names (letters, digits, hyphens and dots, at most 253 bytes each) accepted in the `Host` header besides `localhost` and the loopback addresses: a JSON array of texts in the file, comma-separated in the variable, at most 64 entries. Needed to reach the server by a name, for example `receiver.local`; behind a reverse proxy, the public name. Also names the generated HTTPS certificate covers (names and IPv4 addresses) | yes | no |
+| `network.https` | `off` | none (only the file, or the Configuration page) | `off` (plain HTTP, the default), `files` (the certificate and key of `network.certificateFile` and `network.privateKeyFile`) or `generated` (the station creates and keeps its own certificate authority and server certificate in `<dataDir>/tls/`). HTTPS that is configured and cannot be served stops the start; there is no fallback to plain HTTP ([native HTTPS](../security/network-security.md#native-https)) | yes | no |
+| `network.certificateFile` | empty | none | Absolute path (at most 4096 bytes, no `..`) of the certificate chain in PEM, the server certificate first. Required when `network.https` is `files`, ignored otherwise | yes | no |
+| `network.privateKeyFile` | empty | none | Absolute path of the private key in PEM. Required when `network.https` is `files`, ignored otherwise. Never put the key in the configuration; keep the file readable by the station account only | yes | no |
+| `network.httpRedirectPort` | `0` (off) | none | Integer 0 to 65535. A port on the listen address where plain HTTP requests are answered with a redirect to HTTPS (`307`, only for an allowed host). Needs `network.https` other than `off` and a port different from `network.port` | yes | no |
+| `network.trustedProxies` | none | none | List (at most 64) of addresses or networks in CIDR notation of the reverse proxies whose forwarding headers are believed: `127.0.0.1`, `::1`, `10.0.0.0/24`. `0.0.0.0/0` and `::/0` are refused. Empty means no proxy is trusted and every forwarding header is ignored ([reverse proxy](../security/network-security.md#reverse-proxy)) | yes | no |
 | `security.sessionIdleMinutes` | `480` | none (only the file, or the Configuration page) | Integer 15 to 1440 (minutes): a session not used for this long ends ([authentication.md](../security/authentication.md#sessions)). A value outside is rejected, so expiry cannot be turned off | yes | no |
 | `security.sessionLifetimeDays` | `7` | none (only the file, or the Configuration page) | Integer 1 to 30 (days): a session ends this long after sign-in, used or not | yes | no |
 | `interface.language` | `en` | none (only the file, or the Configuration page) | `en` or `pt-BR` (any case). The language of the web interface, kept on the server so every browser that opens the station shows it; applies at once when saved from the interface | no | no |
@@ -189,6 +194,23 @@ server by a name, add the name to `allowedHosts`. Example:
 ```json
 { "network": { "listenAddress": "0.0.0.0", "allowedHosts": ["receiver.local"] } }
 ```
+
+**HTTPS and reverse proxy** (task 124; guide with examples: [remote-access](../user-guide/remote-access.md)).
+The station speaks HTTPS itself with a certificate it generates (and redirects plain HTTP on port 8080):
+
+```json
+{ "network": { "https": "generated", "httpRedirectPort": 8080, "allowedHosts": ["receiver.local"] } }
+```
+
+The station behind a reverse proxy on the same host, the proxy being the only client of the station:
+
+```json
+{ "network": { "listenAddress": "127.0.0.1", "allowedHosts": ["station.example.org"], "trustedProxies": ["127.0.0.1", "::1"] } }
+```
+
+The options are only in the file (no environment variable). Together they are checked by the
+validation: `https` `files` needs both files as absolute paths, `httpRedirectPort` needs HTTPS and its
+own port, and no trusted proxy entry may cover every address.
 
 ### Pipeline instances
 

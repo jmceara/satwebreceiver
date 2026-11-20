@@ -15,7 +15,7 @@ creates, connects, starts and stops them ([modules.md](../architecture/modules.m
    banner as log events: name, version, operating system, architecture (compile-time values), process
    identifier, configuration path, data directory, and every module with layer and state. No secret
    appears in it.
-4. Open the credential store and start the authentication service ([Authentication](#authentication)), then decide the listen plan from the network settings and the authentication-active predicate (`swr_api::plan`). A non-loopback address while authentication is not active is replaced by the loopback address on the same port: a `Security` log entry names the configured address and the state is `Warning` (NET-2).
+4. Open the credential store and start the authentication service ([Authentication](#authentication)), then build the listen plan from the network settings (`swr_api::plan`, `listen_plan` in `run.rs`). The configured address is always used (ADR-031); with `network.https` other than `off` the plan also prepares the certificate (the operator's files, or the generated one kept in `<dataDir>/tls`, task 124), and a certificate that cannot be prepared stops the start with the startup code (4) instead of serving plain HTTP.
 5. Start the Tokio runtime ([threading.md](../architecture/threading.md)); the I/O and time drivers are enabled.
 6. Register the termination signal handlers.
 8. Start the services in order, then log `ready`.
@@ -56,9 +56,8 @@ Task 116 (`crates/app/src/auth.rs`; contract in [swr-auth.md](swr-auth.md)). Bef
 start, the composition root opens the credential store (`auth.sqlite`,
 [ADR-015](../architecture/decisions/ADR-015-credential-storage.md)) with one reader, starts the
 `Authenticator` over it (2 hashing threads) and reads the authentication-active predicate (an enabled
-administrator exists), which decides the listen plan. A store that cannot be used never stops the
-application: authentication is then not active, the server listens on loopback only and the reason is
-written to the `Security` log. The authentication service (`AuthService`) is started second, after the
+administrator exists). A store that cannot be used never stops the
+application: authentication is then not active and the reason is written to the `Security` log. The authentication service (`AuthService`) is started second, after the
 database, so it stops after the Web API; it writes the store events to the `Security` log and, at
 shutdown, stops the hashing threads and closes the store.
 
@@ -328,8 +327,7 @@ threads follow the isolation rules of [data-flow.md](../architecture/data-flow.m
 (`tests/process.rs`: start and clean stop with the stop event in the log, defaults, environment
 override, a malformed configuration preserved byte for byte with the station started on the defaults
 and the recovery logged, `--version`, usage error,
-the API served on the configured port and released on stop, a non-loopback address without an administrator
-served on loopback in `Warning`, a busy port with exit code 4, `create-admin` activating authentication
+the API served on the configured port and released on stop, a busy port with exit code 4, `create-admin` activating authentication
 with the password absent from the log and the store file; each test gets a free port), and
 `tests/version_sync.rs` checks that `frontend/package.json` carries the workspace version,
 see [testing.md](../development/testing.md). Unit and integration tests: argument parsing, exit code uniqueness, data directory creation and

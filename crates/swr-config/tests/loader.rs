@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use swr_config::{
-    CommandLine, ConfigError, DEFAULT_PORT, Environment, LoadInput, Loaded, LogLevel, Origin,
+    CommandLine, ConfigError, DEFAULT_PORT, Environment, HttpsMode, LoadInput, Loaded, LogLevel, Origin,
     Severity, env_names, load, locate, read_file,
 };
 
@@ -462,6 +462,29 @@ fn accepted_hosts_have_an_environment_variable_that_wins_over_the_file() {
         loaded.origin("network.allowedHosts"),
         Some(Origin::Environment)
     );
+}
+
+#[test]
+fn https_and_trusted_proxies_default_to_off_and_come_only_from_the_file() {
+    let loaded = run(None, &CommandLine::default(), &Environment::default()).unwrap();
+    let network = &loaded.settings.network;
+    assert_eq!(network.https, HttpsMode::Off);
+    assert_eq!(network.http_redirect_port, 0);
+    assert!(network.trusted_proxies.is_empty());
+    assert_eq!(loaded.origin("network.https"), Some(Origin::Default));
+    let loaded = from_file(
+        r#"{"network": {"https": "files", "certificateFile": "/etc/swr/cert.pem",
+            "privateKeyFile": "/etc/swr/key.pem", "httpRedirectPort": 8080,
+            "trustedProxies": ["127.0.0.1", "10.0.0.0/24"]}}"#,
+    )
+    .unwrap();
+    let network = &loaded.settings.network;
+    assert_eq!(network.https, HttpsMode::Files);
+    assert_eq!(network.certificate_file, "/etc/swr/cert.pem");
+    assert_eq!(network.private_key_file, "/etc/swr/key.pem");
+    assert_eq!(network.http_redirect_port, 8080);
+    assert_eq!(network.trusted_proxies, ["127.0.0.1", "10.0.0.0/24"]);
+    assert_eq!(loaded.origin("network.trustedProxies"), Some(Origin::File));
 }
 
 #[test]

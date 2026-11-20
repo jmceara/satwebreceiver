@@ -68,7 +68,7 @@ pub use antenna_unit::{
 };
 pub use general::{DEFAULT_DATA_DIR, General, LogLevel};
 pub use interface::{Interface, InterfaceLanguage};
-pub use network::{DEFAULT_PORT, Network};
+pub use network::{DEFAULT_PORT, HttpsMode, MAX_TLS_PATH_BYTES, Network};
 pub(crate) use pipelines::instances_from_value;
 pub use pipelines::{
     MAX_INSTANCE_STAGES, MAX_PARAMETER_NAME_BYTES, MAX_PARAMETER_TEXT_BYTES,

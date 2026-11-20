@@ -23,8 +23,8 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088); the reception history resources and the `receptions.history` channel (task 170). Not delivered: WebSocket security (120)
-hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088); the reception history resources and the `receptions.history` channel (task 170). HTTPS, the trusted proxies and the certificate resources (124). Not delivered: WebSocket security (120),
+rate limiting (121), every other endpoint and channel.
 
 ## Server
 
@@ -38,6 +38,28 @@ services, so it stops first.
   headers with an IP literal are accepted. The exception of ADR-016 (opt-in, client network list,
   NET-8) was removed by task 116. The server passes the client address to the handlers
   (`ConnectInfo`) for the security log.
+- **Transport** (task 124). `ListenPlan::prepare_tls` reads the operator's certificate or loads or
+  creates the generated one (`src/tls.rs`, rustls with the `ring` provider, `rcgen` for the
+  certificates); with `network.https` other than `off` the server serves HTTPS on the listen port
+  through `TlsListener` (the handshake of each connection runs in its own task, with a 10 s limit and
+  at most 128 at once) and fails the start when the certificate was not prepared, never serving plain
+  HTTP instead. `network.httpRedirectPort` starts a second plain HTTP listener (`src/redirect.rs`) that
+  answers `307` to the `https` address of an allowed `Host` and `421` to any other. The
+  composition root prepares the plan before the services (`listen_plan` in `run.rs`): a failure exits
+  with the startup code (4). Details: [network-security](../security/network-security.md#native-https).
+- **Request route** (task 124, `src/route.rs`). `RequestRoute::resolve` reads the TCP peer and the
+  forwarding headers against `network.trustedProxies` (`TrustedProxies`), once per request, in the
+  outermost layer: client address (right to left over `X-Forwarded-For` or `Forwarded`, skipping
+  trusted proxies), scheme, forwarded host, and the "from the machine itself" verdict of first access.
+  The result is a request extension (`RequestRoute`) for the handlers, and a secure request also gets
+  the `SecureTransport` extension (session cookie name and `Secure`). Forwarding headers from a peer
+  that is not a trusted proxy are ignored
+  ([network-security](../security/network-security.md#reverse-proxy)).
+- **Certificate resources** (task 124, `src/certificate.rs`, public): `GET /api/v1/system/certificate`
+  (`https` `off`/`files`/`generated`, `secure` for this connection, `certificate` with `source`,
+  `fingerprintSha256`, `authorityFingerprintSha256`, `names`, `notAfter`, and `authorityDownload`) and
+  `GET /api/v1/system/certificate/authority` (the PEM of the authority as `satwebreceiver-authority.crt`,
+  `404 api.not_found` when the certificate is not a generated one). Neither reads a private key.
 - **Start failures.** A port already in use, an address not available on the computer or a port the
   user may not use fail the start with a message naming the port; the process exits with the startup
   code (4).
@@ -63,10 +85,13 @@ Every request, in this order (`src/middleware.rs`, `src/router.rs`):
    api.query_too_long` (task 119).
 4. **`Host` check** (NET-3): allowed are `localhost`, loopback addresses, the listen address, the names
    in `network.allowedHosts` and, while a non-loopback address is used, any IP literal; otherwise (also when absent or
-   repeated) `421 api.host_not_allowed`, before routing.
-5. **`Origin` check** (NET-4): `POST`, `PUT`, `PATCH` and `DELETE` need an `Origin` with the `http`
-   scheme and an allowed host; otherwise `403 api.origin_not_allowed`. No `Access-Control-*` header is
-   ever sent.
+   repeated) `421 api.host_not_allowed`, before routing. The name checked is the one a trusted proxy
+   forwards (`X-Forwarded-Host`, `Forwarded: host=`) when there is one, else `Host`.
+5. **`Origin` check** (NET-4): `POST`, `PUT`, `PATCH`, `DELETE` and the WebSocket handshake need an
+   `Origin` with the scheme of the connection (`https` when the server speaks HTTPS or a trusted proxy
+   says the request was HTTPS, `http` otherwise) and an allowed host; otherwise `403
+   api.origin_not_allowed`. No `Access-Control-*` header is ever sent. `Strict-Transport-Security` is
+   added to the response of a secure request when the transport allows it (task 124).
 6. **Body size and media type.** A declared body over 64 KiB answers `413 api.body_too_large` without
    being read; one without a declared length is cut at the limit by the body extractor. A `POST`,
    `PUT`, `PATCH` or `DELETE` with a body must be `application/json` (optionally `charset=utf-8`), else
@@ -138,8 +163,8 @@ resources answer `501 api.not_implemented`. Decisions: [authentication.md](../se
   `403 auth.password_change_required`.
 - **Cookie** (task 118). `swr_session=<64 hexadecimal digits>; Path=/; HttpOnly; SameSite=Strict;
   Max-Age=<lifetime>`, host-only, over plain HTTP; `__Host-swr_session=…; …; Secure` for a request
-  that carries the `SecureTransport` extension (put there by the HTTPS listener or the trusted-proxy
-  layer of task 124; nothing sets it yet, so `http://localhost` keeps working). The secure name wins
+  that carries the `SecureTransport` extension (put there by the outermost layer when the server speaks
+  HTTPS or a trusted proxy reports `https`, task 124; over plain HTTP, `http://localhost` keeps working). The secure name wins
   when a request carries both. A refusal of a cookie that names no valid session clears it (the
   error envelope keeps the `Set-Cookie`). The token never appears in a body, a URL or the log.
 - **Authorization** (task 117, `authorization.rs`). Routes are registered only through `Routes`
@@ -151,7 +176,8 @@ resources answer `501 api.not_implemented`. Decisions: [authentication.md](../se
   auth.not_authenticated`; no permission → `403 auth.forbidden`; an undeclared route → `403` and an
   error log entry, whatever the authentication state; an unknown API path or method needs a session
   before its `404`/`405`. Public: `GET /api/v1/auth/session`, `POST /api/v1/auth/sign-in`, `POST
-  /api/v1/auth/sign-out`, `GET /api/v1/system/info` and the interface files. The `Host` and
+  /api/v1/auth/sign-out`, `POST /api/v1/auth/setup`, `GET /api/v1/system/info`, `GET
+  /api/v1/system/certificate`, `GET /api/v1/system/certificate/authority` and the interface files. The `Host` and
   `Origin` checks run first. The WebSocket handshake needs a session; each channel declares its
   permission (`ChannelSpec::new(name, policy, permission)`) and a subscription without it answers
   an `error` message `auth.forbidden`. The session and sign-in answers carry `permissions`. Refusals
@@ -195,7 +221,7 @@ System information; read-only, from real data. Public. Response `200`:
 | `name` | text | Product name, `SatWebReceiver` |
 | `version` | text | `MAJOR.MINOR.PATCH`, the same value the interface shows (workspace version, mirrored in `frontend/package.json`; a test keeps them equal) |
 | `build` | object | `number` (integer), `revision` (short commit hash, `-dirty` when the tree had changes, `unknown` outside Git), `kind` (`ci` or `local`) |
-| `state` | object | Standard state of the system: `state` (exact name), `reason` (`{code, message}` or `null`), `since` (RFC 3339 UTC, milliseconds). `Running` normally; `Warning` with `network.unauthenticated_remote` while the opt-in is on |
+| `state` | object | Standard state of the system: `state` (exact name), `reason` (`{code, message}` or `null`), `since` (RFC 3339 UTC, milliseconds). `Running` normally |
 | `startTime` | text | RFC 3339 UTC with milliseconds |
 | `uptimeSeconds` | integer | Seconds since the start, from a monotonic clock |
 | `os` | object | `name` and `version`, each text or `null` |

@@ -37,6 +37,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-029](ADR-029-live-gain-of-a-pipeline-owned-device.md) | Live gain, AGC and Bias-T of a device a running pipeline reads: a station rule in the SDR control path, recorded with the reception, switches on the antenna alignment screen; frequency, rate and bandwidth stay refused | Accepted (revision 2, 2026-11-19) |
 | [ADR-030](ADR-030-orbital-data-sources-and-outbound-requests.md) | Orbital data: configured sources, the network fetch off by default and the only outbound HTTP of the application (`ureq` with rustls), the latest elements per satellite in SQLite, SGP4 in the AFSPC mode checked against the official vectors | Accepted within task 110, TLS dependency pending the owner's review |
 | [ADR-031](ADR-031-open-network-access-by-default.md) | Listen on `0.0.0.0` by default and always use the configured address: no loopback fallback while no administrator exists | Accepted |
+| [ADR-032](ADR-032-native-https-and-trusted-proxies.md) | Native HTTPS (`off`, `files`, `generated`: a local authority and a server certificate), one TLS stack (rustls, ring), HSTS rules, trusted reverse proxies and the request route; HTTPS that cannot be served stops the start | Accepted within task 124 |
 
 ## How to create an ADR
 

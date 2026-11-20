@@ -36,8 +36,8 @@ const byKey = (key: string): ConfigField => {
 };
 
 /**
- * No option of the current schema has the `networkList` kind (task 116 removed the last one), but the
- * kind stays part of the metadata contract: a field of that kind made for these tests.
+ * A field of the `networkList` kind made for these tests: the metadata contract keeps the kind, and
+ * `network.trustedProxies` (task 124) is the one option that has it.
  */
 const NETWORK_LIST: ConfigField = {
   ...byKey('network.allowedHosts'),
@@ -141,7 +141,7 @@ function configDocument(settings: Record<string, unknown> = {}): ConfigDocument 
     revision: '00ab-1',
     restartPending: [],
     settings: {
-      network: { listenAddress: '127.0.0.1', port: 8790, allowedHosts: [] },
+      network: { listenAddress: '127.0.0.1', port: 8790, allowedHosts: [], https: 'off', certificateFile: '', privateKeyFile: '', httpRedirectPort: 0, trustedProxies: [] },
       processing: { profileOverrides: { fftMaxSize: 4096 } },
       satellites: { selection: { default: 'example-geo-1' }, frequencyOverrides: { 'example-geo-1/main': 1_694_100_000 } },
       ...settings,
@@ -397,6 +397,15 @@ describe('the network lists', () => {
     fireEvent.click(within(hosts).getByRole('button', { name: 'Add an entry' }));
     fireEvent.change(within(hosts).getByRole('textbox', { name: 'Host name 1' }), { target: { value: ' station.local ' } });
     await save();
-    expect(h.save.mock.calls[0]?.[1]).toEqual({ listenAddress: '127.0.0.1', port: 8790, allowedHosts: ['station.local'] });
+    expect(h.save.mock.calls[0]?.[1]).toEqual({
+      listenAddress: '127.0.0.1',
+      port: 8790,
+      allowedHosts: ['station.local'],
+      https: 'off',
+      certificateFile: '',
+      privateKeyFile: '',
+      httpRedirectPort: 0,
+      trustedProxies: [],
+    });
   });
 });

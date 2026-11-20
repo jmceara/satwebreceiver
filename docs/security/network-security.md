@@ -1,8 +1,9 @@
 # Network security
 
-Initial version: listening, remote access, headers and cross-origin rules. Deepened in task 124.
-Implemented by task 024 in `swr-api` ([swr-api.md](../modules/swr-api.md#request-pipeline)); operator
-settings: [configuration.md](../operations/configuration.md#options).
+Listening, remote access, native HTTPS, reverse proxies, headers and cross-origin rules. Implemented
+by tasks 024 and 124 in `swr-api` ([swr-api.md](../modules/swr-api.md#request-pipeline)); operator
+settings: [configuration.md](../operations/configuration.md#options); how an operator reaches the
+station from outside: [../user-guide/remote-access.md](../user-guide/remote-access.md).
 Controls: [baseline](baseline.md#network).
 
 ## Listening and remote access
@@ -12,17 +13,121 @@ Controls: [baseline](baseline.md#network).
 | M1–M3 (no authentication) | Loopback by default; another address only with the opt-in of [ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md) (`network.allowUnauthenticatedRemote`, client network list). Removed by task 116 |
 | ADR-031 onward | The default is `0.0.0.0` and the configured address is always used. While no administrator exists the API is open to the network; the first administrator (task 173) activates authentication. Do not expose the station to the internet before that. To keep a station on loopback set `network.listenAddress` to `127.0.0.1` |
 
-On a non-loopback address the operator chooses one of:
+Task 124 checked this rule and changed nothing in it: there is no refusal at start-up for a
+non-loopback address and no fallback to loopback, with or without an administrator. What protects the
+station is what the first administrator activates (sessions, permissions) and the transport options
+below; an address that is reachable from the internet before the first administrator exists is the
+operator's to avoid.
 
-1. **VPN** (WireGuard or similar) to reach the host: recommended for access from the internet.
-2. **Reverse proxy** with TLS (nginx, Caddy…) in front of a loopback listener: the proxy addresses
-   are listed in `network.trustedProxies`; `X-Forwarded-For` and `X-Forwarded-Proto` are honored
-   only from them.
-3. **Native HTTPS** with a certificate and private key provided by the operator (paths in the
-   configuration, key file with owner-only permissions). Library and certificate handling are
-   decided in task 124.
-4. **Plain HTTP on the LAN**, only with the explicit setting `network.allowInsecureHttp`; the
-   interface shows a permanent warning. Never recommended for access from the internet.
+How the operator reaches the station, from the safest to the least (details and examples:
+[remote-access.md](../user-guide/remote-access.md)):
+
+1. **VPN** (WireGuard or similar) to the host or the local network, then any of the options below on
+   the private side: recommended for access from the internet. The station needs no setting.
+2. **SSH tunnel** to a loopback listener (`network.listenAddress` `127.0.0.1`): nothing else is
+   exposed.
+3. **Reverse proxy** that terminates HTTPS in front of the station, on the same host (the station on
+   loopback) or on another one (the station on a LAN address, authentication active): see
+   [Reverse proxy](#reverse-proxy). The proxy addresses are in `network.trustedProxies`.
+4. **Native HTTPS** with the operator's certificate and private key, or with a certificate the station
+   generates: see [Native HTTPS](#native-https).
+5. **Plain HTTP on the local network**: the default, with no setting, as decided by
+   [ADR-031](../architecture/decisions/ADR-031-open-network-access-by-default.md). There is no
+   `allowInsecureHttp` option: a station with none of the above speaks plain HTTP and the interface
+   does not claim otherwise. Never reach it from the internet this way.
+
+## Native HTTPS
+
+`network.https` is `off` (default), `files` or `generated`. It is read once, at start-up. A station
+that is asked for HTTPS and cannot serve it (file missing, key that does not fit the certificate, port
+taken) **does not start**: it never falls back to plain HTTP. HTTPS uses the same port plain HTTP would
+use; there is no second port unless `network.httpRedirectPort` is set.
+
+| Mode | Certificate | HSTS |
+|---|---|---|
+| `files` | The chain in `network.certificateFile` and the key in `network.privateKeyFile` (PEM, absolute paths), read at start-up; the first certificate of the file is the server's. Restart to renew | Sent |
+| `generated` | A local certificate authority and a server certificate signed by it, created on first use in `<dataDir>/tls/` and kept: `authority.pem`, `authority-key.pem`, `server.pem`, `server-key.pem`, `state.json` | Not sent |
+
+- **TLS settings** are those of `rustls` (the `ring` provider): TLS 1.3 and TLS 1.2, AEAD suites with
+  forward secrecy only, no TLS 1.0/1.1, no compression, no renegotiation, no client certificate, ALPN
+  `http/1.1`. The library's defaults are not widened.
+- **Generated certificate.** The authority (ECDSA P-256, CA, ten years) is what a device is made to
+  trust, once. The server certificate (ECDSA P-256, `serverAuth`, 825 days) covers `localhost`, the
+  loopback addresses, the listen address when it is a specific one, this computer's host name and
+  `<name>.local`, the address of this computer on its local network, and `network.allowedHosts`
+  (names and IPv4 addresses). It is issued again, under the same authority, 30 days before it expires
+  and whenever those names change: a device that trusts the authority keeps trusting the station. A
+  lost or unreadable authority key means a new authority (the devices must trust it again). The
+  authority fingerprint is the number a person compares.
+- **Fingerprints** (SHA-256 of the certificate, uppercase hexadecimal pairs) are written in the log at
+  every start (`Network` category, "HTTPS certificate") and served by `GET /api/v1/system/certificate`;
+  the authority certificate is served by `GET /api/v1/system/certificate/authority` (a `.crt` file).
+  Both are public: the certificate is public by nature (every client receives it) and a phone needs the
+  authority before it can trust the station. A device that downloads the authority over a connection it
+  does not yet trust must compare the fingerprint with the one in the log
+  ([how a phone trusts it](../user-guide/remote-access.md#trusting-the-certificate-on-a-phone)).
+- **Why no HSTS with the generated certificate.** A browser that remembered HSTS for a station refuses
+  it, with no way to click through, when the certificate changes; the generated certificate is replaced
+  by design (names, expiry, a lost authority). With the operator's certificate HSTS is sent:
+  `Strict-Transport-Security: max-age=31536000` (one year, no `includeSubDomains`, no `preload`).
+- **Private keys.** The generated keys are created readable by their owner only (`0600` on Linux; on
+  Windows they take the access list of the data directory until task 122 applies the file protection
+  rules of [hardening](hardening.md#file-permissions)). The operator's key is only read; a key file
+  that other users can read produces a `Warning` in the log (task 122 turns it into the refusal of
+  hardening). Keys and certificates are never in the configuration JSON, the API or the logs.
+- **Redirect.** `network.httpRedirectPort` (default `0`, off) opens a plain HTTP listener, on the same
+  address, whose only answer is a `307` to the `https` address of the `Host` the request named,
+  `no-store`. The target is built **only** for an allowed host (loopback names, the listen address,
+  `network.allowedHosts`); any other `Host` gets `421`, so it cannot be used as an open redirector. It
+  needs `network.https` other than `off` and a port different from `network.port`.
+- **Handshakes** are bounded: a connection that has not finished the TLS handshake in 10 seconds is
+  closed, at most 128 handshakes run at once, and a client that speaks plain HTTP to the HTTPS port is
+  dropped. A slow handshake never holds up the other clients.
+
+## Reverse proxy
+
+A station often runs without TLS of its own, behind a reverse proxy that terminates HTTPS (HAProxy,
+nginx, Caddy or similar), on the same host or on another. This is a first-class mode, with these rules.
+**Nothing here applies until the proxy addresses are in `network.trustedProxies`.**
+
+- **Trusted proxies.** `network.trustedProxies` is a list of addresses or networks in CIDR notation
+  (`127.0.0.1`, `::1`, `10.0.0.0/24`); `0.0.0.0/0` and `::/0` are refused by the validation. Forwarding
+  headers (`Forwarded`, `X-Forwarded-For`, `-Proto`, `-Host`) are read **only** when the TCP peer of the
+  request is a trusted proxy; from anyone else they are ignored. `X-Real-IP` is never read (it only
+  counts as a forwarding header).
+- **Client address** (the address of the `Security` log and the key of the sign-in throttling of task
+  121): the first address, reading `X-Forwarded-For` (or the `for=` of `Forwarded`) **from the right**,
+  that is not itself a trusted proxy. A client that writes its own `X-Forwarded-For` is read past,
+  because the proxy appended the real address after it. A hop that is not an address (`unknown`, an
+  obfuscated identifier) leaves the client unknown and the address of the proxy is used. At most 64 hops
+  are read. When the peer is not a trusted proxy the client is the peer.
+- **Scheme.** The last `proto` of `Forwarded`, or the last value of `X-Forwarded-Proto`, from a trusted
+  proxy: `https` makes the request secure. A secure request has its `Origin` checked with the `https`
+  scheme (a plain request with `http`), gets the `__Host-swr_session` cookie with `Secure`
+  ([authentication](authentication.md#sessions)) and `Strict-Transport-Security`. A proxy that
+  terminates HTTPS and does not send the scheme makes every sign-in answer `403
+  api.origin_not_allowed`: the proxy configuration must send it (see the examples).
+- **Host.** From a trusted proxy, the last `host` of `Forwarded` or value of `X-Forwarded-Host` is the
+  name the browser used and is the one checked against the host rules; the proxy's own `Host` is then
+  not checked. Without it, `Host` is checked. Either way the name must be allowed: put the public name
+  in `network.allowedHosts`.
+- **First access.** A request is "from the machine itself" (no setup code,
+  [authentication](authentication.md#first-access)) when its peer is loopback and it carries **no
+  forwarding header** (a proxy that is not trusted would make every client look local), or when its
+  peer is a trusted proxy that reported a client address and that address is loopback. A trusted proxy
+  that reports no client makes every client unknown, and none is local.
+- **WebSocket** (`/api/v1/ws`) goes through the proxy like any request: the handshake has the same
+  `Origin` rule, and the page uses `wss` when it is `https`. The proxy must pass the upgrade (`Upgrade`
+  and `Connection`) and keep an idle connection longer than the server's ping interval (20 s; an
+  unanswered ping closes the connection after 60 s): the read timeout of the proxy must be at least
+  90 s (the examples use one hour).
+- **PROXY protocol** (HAProxy `send-proxy`) is **not** implemented: `X-Forwarded-For` carries the same
+  information over HTTP, and a parser of a binary prefix in front of HTTP is attack surface that the
+  trusted-address check would have to guard anyway. It is reconsidered if a proxy that cannot add
+  headers (a TCP-only load balancer) has to be supported.
+- **The proxy** must overwrite, not append to, `X-Forwarded-Proto` and `X-Forwarded-Host`, and append
+  to `X-Forwarded-For` (the right-to-left reading expects it). It must not remove the security headers
+  of the station.
 
 ## Outbound requests (task 110)
 
@@ -44,7 +149,9 @@ Until task 110 the application made no outbound connection. It now has **one** k
   accepted, since DNS rebinding needs a name; a name must still be in `network.allowedHosts`. A request with another `Host` is refused with `421` before
   routing. This blocks DNS rebinding against the loopback server.
 - **Origin:** `POST`, `PUT`, `PATCH`, `DELETE` and the WebSocket handshake require an `Origin`
-  header whose host is in the allow-list and whose scheme matches the connection; otherwise `403`.
+  header whose host is in the allow-list and whose scheme matches the connection (`https` when the
+  station serves HTTPS or a trusted proxy says the request was HTTPS, `http` otherwise); otherwise
+  `403`.
 - **No CORS:** the server never sends `Access-Control-Allow-*`; the frontend is same-origin. A
   public API for third parties (M12) is decided separately.
 
@@ -62,7 +169,7 @@ On every response, from M1:
 | `Cross-Origin-Resource-Policy` | `same-origin` |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), usb=()` |
 | `Cache-Control` | `no-store` on `/api/`, except a handler that serves a validated private resource and sets its own (the product thumbnails, `private, max-age=300` with an `ETag`; the renditions and the image content, `private, max-age=86400` with an `ETag`); hashed static assets are cacheable |
-| `Strict-Transport-Security` | `max-age=31536000` only when served over HTTPS (native or declared by a trusted proxy) |
+| `Strict-Transport-Security` | `max-age=31536000` when the request is HTTPS through a trusted proxy that says so, or native HTTPS with the operator's certificate; never over plain HTTP and never with the generated certificate ([Native HTTPS](#native-https)) |
 
 The frontend therefore loads nothing from external hosts (fonts and icons are bundled,
 [ADR-005](../architecture/decisions/ADR-005-frontend-visual-identity.md)) and uses no inline

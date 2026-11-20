@@ -11,7 +11,7 @@ use super::ValidationContext;
 use super::errors::{ValidationIssue, ValidationReport, code};
 use crate::loader::valid_host;
 use crate::schema::{
-    DEFAULT_DATA_DIR, Database, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES, Settings,
+    DEFAULT_DATA_DIR, Database, HttpsMode, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES, Network, Settings,
     TILE_SIZES,
     is_database_identifier,
 };
@@ -25,9 +25,57 @@ pub(crate) fn check(
     check_data_dir(&settings.general.data_dir, context, report);
     check_products_dir(&settings.storage.products_dir, context, report);
     check_database(&settings.database, report);
+    check_network(&settings.network, report);
     check_tile_size(settings.images.tile_size, report);
     check_ffmpeg_path(&settings.images.animation_ffmpeg_path, report);
     super::retention::check_contradictions(&settings.storage.retention_policies, report);
+}
+
+/// The `network` options that depend on one another (task 124): the certificate files of the
+/// `files` mode are absolute paths, the redirect listener needs HTTPS and a port of its own, and
+/// no trusted proxy entry covers every address (it would make every client a proxy).
+fn check_network(network: &Network, report: &mut ValidationReport) {
+    if network.https == HttpsMode::Files {
+        for (key, value) in [
+            ("network.certificateFile", &network.certificate_file),
+            ("network.privateKeyFile", &network.private_key_file),
+        ] {
+            let text = value.trim();
+            if text.is_empty() {
+                report.push(ValidationIssue::error(key, code::REQUIRED).with("requires", "https=files"));
+            } else if !Path::new(text).is_absolute() {
+                report.push(ValidationIssue::error(key, code::PATH_NOT_ABSOLUTE));
+            } else if text.split(['/', '\\']).any(|part| part == "..") {
+                report.push(ValidationIssue::error(key, code::PATH_TRAVERSAL));
+            }
+        }
+    }
+    if network.http_redirect_port != 0 {
+        let reason = if network.https == HttpsMode::Off {
+            Some("requires_https")
+        } else if network.http_redirect_port == network.port {
+            Some("same_as_port")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            report.push(
+                ValidationIssue::error("network.httpRedirectPort", code::NOT_ALLOWED_VALUE)
+                    .with("reason", reason),
+            );
+        }
+    }
+    for (index, entry) in network.trusted_proxies.iter().enumerate() {
+        if entry.parse::<swr_core::Cidr>().is_ok_and(|cidr| cidr.prefix() == 0) {
+            report.push(
+                ValidationIssue::error(
+                    format!("network.trustedProxies[{index}]"),
+                    code::NOT_ALLOWED_VALUE,
+                )
+                .with("reason", "trusts_every_address"),
+            );
+        }
+    }
 }
 
 /// The program of the MP4 export (task 222) is named by an absolute path, so what runs never

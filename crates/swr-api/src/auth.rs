@@ -20,7 +20,9 @@
 //! says `setup: {open: true, codeRequired}` and `POST /api/v1/auth/setup` (`userName`, `password`,
 //! optional `setupCode`) creates one. A request from the machine itself needs no code: its peer
 //! address is loopback and it carries no forwarding header (a reverse proxy on the same host would
-//! otherwise make every client look local). Any other request needs the one-time setup code the
+//! otherwise make every client look local); behind a *trusted* proxy ([`crate::route`]) it is the
+//! client address the proxy reports that must be loopback, and a proxy that reports none makes
+//! every client unknown. Any other request needs the one-time setup code the
 //! server printed in the log at start-up ([`swr_auth::setup`]). Once an administrator exists the
 //! resource answers `409 auth.setup_closed`.
 //!
@@ -32,8 +34,8 @@
 //!
 //! **Cookie** (task 118). The 64 hexadecimal digits of the token, `Path=/; HttpOnly;
 //! SameSite=Strict`, host-only (no `Domain`), `Max-Age` equal to the absolute lifetime of the
-//! session. Over HTTPS (a request that carries [`SecureTransport`], put there by the TLS listener
-//! or the trusted-proxy layer of task 124) it is `__Host-swr_session` with `Secure`; over plain
+//! session. Over HTTPS (a request that carries [`SecureTransport`], put there by the outermost layer when
+//! the server speaks HTTPS or a trusted proxy reports it, task 124) it is `__Host-swr_session` with `Secure`; over plain
 //! HTTP it is `swr_session` without `Secure`, which keeps `http://localhost` working. A cookie
 //! that names no valid session is cleared in the answer that refuses it; sign-out clears it.
 //!
@@ -42,12 +44,10 @@
 //! password, a token or a hash, and the user name of a failure only when the user exists. The end
 //! of every session, with its cause, is logged by the composition root from the session events.
 
-use std::net::SocketAddr;
-
 use std::time::Duration;
 
 use axum::Extension;
-use axum::extract::{ConnectInfo, State};
+use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
@@ -59,6 +59,7 @@ use swr_auth::{
 use crate::error::ApiError;
 use crate::json::JsonBody;
 use crate::response::{ApiFailure, json_response};
+use crate::route::RequestRoute;
 use crate::system::ApiContext;
 
 /// Path of the session state.
@@ -166,8 +167,10 @@ pub(crate) fn failure(error: AuthError) -> ApiFailure {
     ApiFailure::from(swr_core::Error::from(error))
 }
 
-fn client(info: Option<&ConnectInfo<SocketAddr>>) -> String {
-    info.map_or_else(|| "unknown".to_owned(), |info| info.0.ip().to_string())
+/// The client address for the security log and the throttling key: the one a trusted proxy
+/// reported, else the address of the connection (task 124).
+fn client(route: Option<&RequestRoute>) -> String {
+    route.map_or_else(|| "unknown".to_owned(), RequestRoute::client_text)
 }
 
 fn service(context: &ApiContext) -> Result<&Authenticator, ApiFailure> {
@@ -218,29 +221,16 @@ struct SetupState {
     code_required: bool,
 }
 
-/// Request headers a reverse proxy adds: a request that carries one did not come from the machine
-/// itself, whatever its peer address.
-const FORWARDING_HEADERS: [&str; 5] = [
-    "forwarded",
-    "x-forwarded-for",
-    "x-forwarded-host",
-    "x-forwarded-proto",
-    "x-real-ip",
-];
-
-/// Whether the request comes from the machine itself: the peer is loopback and no proxy forwarded
-/// it. Without connection information (a request that did not arrive on a socket) it is not.
-pub(crate) fn is_local(info: Option<&ConnectInfo<SocketAddr>>, headers: &HeaderMap) -> bool {
-    info.is_some_and(|info| info.0.ip().to_canonical().is_loopback())
-        && !FORWARDING_HEADERS
-            .iter()
-            .any(|name| headers.contains_key(*name))
+/// Whether the request comes from the machine itself (`RequestRoute::is_local`): the first-access
+/// flow needs no setup code for it. Without route information it is not.
+pub(crate) fn is_local(route: Option<&RequestRoute>) -> bool {
+    route.is_some_and(RequestRoute::is_local)
 }
 
 /// `GET /api/v1/auth/session`.
 pub(crate) async fn session(
     State(context): State<ApiContext>,
-    info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
+    info: Option<axum::Extension<RequestRoute>>,
     transport: Option<Extension<SecureTransport>>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
@@ -274,7 +264,7 @@ pub(crate) async fn session(
             permissions,
             setup: (!active).then(|| SetupState {
                 open: true,
-                code_required: !is_local(info.as_ref().map(|axum::Extension(info)| info), &headers),
+                code_required: !is_local(info.as_ref().map(|axum::Extension(info)| info)),
             }),
         },
     );
@@ -323,7 +313,7 @@ struct SignedInBody {
 /// ends (`renewed`), so a browser never holds two.
 pub(crate) async fn sign_in(
     State(context): State<ApiContext>,
-    info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
+    info: Option<axum::Extension<RequestRoute>>,
     transport: Option<Extension<SecureTransport>>,
     headers: HeaderMap,
     JsonBody(body): JsonBody<SignInBody>,
@@ -394,14 +384,14 @@ pub(crate) struct SetupBody {
 /// documentation).
 pub(crate) async fn setup(
     State(context): State<ApiContext>,
-    info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
+    info: Option<axum::Extension<RequestRoute>>,
     transport: Option<Extension<SecureTransport>>,
     headers: HeaderMap,
     JsonBody(body): JsonBody<SetupBody>,
 ) -> Result<Response, ApiFailure> {
     let auth = service(&context)?;
     let connection = info.as_ref().map(|axum::Extension(info)| info);
-    let local = is_local(connection, &headers);
+    let local = is_local(connection);
     let address = client(connection);
     let client_info = ClientInfo::new(&address, user_agent(&headers));
     let request = SetupRequest {
@@ -451,7 +441,7 @@ pub(crate) async fn setup(
 /// `POST /api/v1/auth/sign-out`. Answers `204` with or without a session.
 pub(crate) async fn sign_out(
     State(context): State<ApiContext>,
-    info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
+    info: Option<axum::Extension<RequestRoute>>,
     transport: Option<Extension<SecureTransport>>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
@@ -479,7 +469,7 @@ pub(crate) async fn sign_out(
 /// answers `204` and clears the cookie.
 pub(crate) async fn sign_out_everywhere(
     State(context): State<ApiContext>,
-    info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
+    info: Option<axum::Extension<RequestRoute>>,
     transport: Option<Extension<SecureTransport>>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
@@ -511,7 +501,7 @@ pub(crate) struct PasswordBody {
 /// `PUT /api/v1/auth/password`. On success `204` with a new session cookie.
 pub(crate) async fn change_password(
     State(context): State<ApiContext>,
-    info: Option<axum::Extension<ConnectInfo<SocketAddr>>>,
+    info: Option<axum::Extension<RequestRoute>>,
     transport: Option<Extension<SecureTransport>>,
     headers: HeaderMap,
     JsonBody(body): JsonBody<PasswordBody>,

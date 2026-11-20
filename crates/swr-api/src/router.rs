@@ -17,6 +17,7 @@ use crate::assets;
 use crate::auth;
 use crate::authorization::{Access, Enforcer, Routes, enforce};
 use crate::catalog;
+use crate::certificate;
 use crate::compositions;
 use crate::config;
 use crate::compose;
@@ -72,6 +73,12 @@ pub fn api_routes() -> Routes {
     use Permission as P;
     Routes::new()
         .get(SYSTEM_INFO_PATH, Access::Public(SYSTEM_INFO_PUBLIC), system::system_info)
+        .get(certificate::CERTIFICATE_PATH, Access::Public(certificate::CERTIFICATE_PUBLIC), certificate::info)
+        .get(
+            certificate::CERTIFICATE_AUTHORITY_PATH,
+            Access::Public(certificate::CERTIFICATE_AUTHORITY_PUBLIC),
+            certificate::authority,
+        )
         .get(auth::AUTH_SESSION_PATH, Access::Public(auth::SESSION_PUBLIC), auth::session)
         .post(auth::AUTH_SIGN_IN_PATH, Access::Public(auth::SIGN_IN_PUBLIC), auth::sign_in)
         .post(auth::AUTH_SIGN_OUT_PATH, Access::Public(auth::SIGN_OUT_PUBLIC), auth::sign_out)

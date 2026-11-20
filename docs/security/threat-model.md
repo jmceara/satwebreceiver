@@ -59,6 +59,8 @@ host administrator is out of scope.
 | T24 | B1, B2 | Bias-T or gain enabled remotely on an incompatible setup damages equipment [Tampering] | API-2 (operator role), API-1 (capability check, [sdr-hal](../requirements/sdr-hal.md#bias-t)), HW-1 (off by default, explicit decision, audited) |
 | T25 | B1, B2 | Reference or recording file silently replaced, corrupting regression results [Tampering] | FILE-5 |
 | T26 | B1, B2 | Repudiation of administrative changes [Repudiation] | AUTH-6 |
+| T27 | B1, B2 | A client forges forwarding headers (client address, scheme, host) to evade throttling and log attribution, to pass as local at first access or to flip the `Origin` scheme rule [Spoofing, Elevation] | NET-10, NET-3, NET-4, AUTH-4 |
+| T28 | B1 | A device is made to trust a certificate authority an attacker supplied instead of the station's (the authority is downloaded over a connection that is not yet trusted) [Spoofing, Information disclosure] | NET-6 (fingerprint in the log and on the certificate resource, compared by the person; [how a phone trusts it](../user-guide/remote-access.md#trusting-the-certificate-on-a-phone)) |
 
 ## Cross-review
 
@@ -75,6 +77,12 @@ check in its execution log.
 - A user with administrator role is trusted with the host configuration of the service.
 - Radio jamming of the downlink is out of scope; the system reports signal loss, it cannot prevent
   it.
-- Plain HTTP on a LAN after M4 is possible only through an explicit setting
-  ([network-security](network-security.md#listening-and-remote-access)); the risk is shown in the
-  interface.
+- Plain HTTP on a LAN is the default ([ADR-031](../architecture/decisions/ADR-031-open-network-access-by-default.md)):
+  credentials and the session cookie cross the LAN in clear until the operator turns on native HTTPS or puts
+  a reverse proxy in front ([network-security](network-security.md#listening-and-remote-access)). Never
+  reach the station from the internet this way.
+- The generated certificate is trusted by the person who installs its authority on a device; the
+  authority private key sits in the data directory, readable by the account of the station and
+  Administrators/root only. Anyone who can read that key can issue certificates the devices that trust
+  the authority accept for any name: protect the data directory, and remove the authority from a device
+  that is no longer used.

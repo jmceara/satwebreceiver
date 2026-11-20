@@ -23,7 +23,8 @@ that milestone touching the area implements it, and later tasks may not regress 
 | NET-3 | `Host` header allow-list on every request (DNS rebinding protection) | M1 |
 | NET-4 | No CORS: no `Access-Control-Allow-*` headers; state-changing requests and the WebSocket handshake require an `Origin` from the allow-list | M1 |
 | NET-5 | Security headers on every response ([network-security](network-security.md#security-headers)) | M1 |
-| NET-6 | HTTPS: native TLS with an operator-provided certificate, or a reverse proxy; forwarded headers trusted only from configured proxies; HSTS only over HTTPS | M4 |
+| NET-6 | HTTPS: native TLS with an operator-provided or a generated certificate, or a reverse proxy that terminates it; a station asked for HTTPS that cannot serve it does not start (no fallback to plain HTTP); HSTS only over HTTPS and never with the generated certificate; secure session cookie and `https` `Origin` over HTTPS ([network-security](network-security.md#native-https)) | M4 (task 124) |
+| NET-10 | Forwarding headers (client address, scheme, host) are read only from the proxies in `network.trustedProxies`, the client address from the right of the chain; a proxy that is not trusted cannot make a request look local or secure ([network-security](network-security.md#reverse-proxy)) | M4 (task 124) |
 | NET-7 | No administrative interface or endpoint is exposed without authentication | M4 |
 | NET-9 | Outbound requests only to addresses the operator wrote in the configuration, off by default, bounded in number, size and time, carrying nothing about the station ([network-security](network-security.md#outbound-requests-task-110), [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)) | M7 (task 110) |
 

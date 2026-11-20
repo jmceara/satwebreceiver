@@ -12,7 +12,7 @@ use swr_core::{Cidr, LimitError, Parameter, ParameterKind, ProfileOverrides};
 use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use crate::descriptor::{FieldDescriptor, FieldKind};
 use crate::loader::valid_host;
-use crate::schema::{Database, DatabaseBackend, Security, TlsMode};
+use crate::schema::{Database, DatabaseBackend, HttpsMode, Security, TlsMode};
 use crate::schema::{
     Antenna, General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
     Images, Monitoring, Pipelines, Plugins, Processing, Satellites, Sdr, Settings, Storage, is_identifier,
@@ -519,6 +519,25 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
             .as_array()?
             .iter()
             .map(|item| Some(item.as_str()?.to_ascii_lowercase()))
+            .collect::<Option<Vec<_>>>()?;
+    }
+    if let Some(value) = text("network.https") {
+        network.https = HttpsMode::parse(value?)?;
+    }
+    if let Some(value) = text("network.certificateFile") {
+        value?.clone_into(&mut network.certificate_file);
+    }
+    if let Some(value) = text("network.privateKeyFile") {
+        value?.clone_into(&mut network.private_key_file);
+    }
+    if let Some(value) = lookup(document, "network.httpRedirectPort") {
+        network.http_redirect_port = u16::try_from(value.as_u64()?).ok()?;
+    }
+    if let Some(value) = lookup(document, "network.trustedProxies") {
+        network.trusted_proxies = value
+            .as_array()?
+            .iter()
+            .map(|item| Some(item.as_str()?.to_owned()))
             .collect::<Option<Vec<_>>>()?;
     }
     let mut security = Security::default();

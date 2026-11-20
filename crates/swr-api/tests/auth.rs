@@ -625,6 +625,8 @@ fn all_permissions() -> Vec<&'static str> {
 /// The documented public allow-list (`docs/security/authorization.md#public-allow-list`).
 const PUBLIC: &[(&str, &str)] = &[
     ("GET", "/api/v1/system/info"),
+    ("GET", "/api/v1/system/certificate"),
+    ("GET", "/api/v1/system/certificate/authority"),
     ("GET", AUTH_SESSION_PATH),
     ("POST", AUTH_SETUP_PATH),
     ("POST", AUTH_SIGN_IN_PATH),

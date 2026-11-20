@@ -512,10 +512,34 @@ fn start(paths: &Paths, platform: Platform, configuration: &Arc<ConfigManager>) 
             return ExitStatus::Startup;
         }
     };
-    let services = services(paths, platform, configuration, catalogs, runtime.handle());
+    // The listening plan and, with `network.https`, the certificate (task 124). HTTPS that cannot
+    // be served stops the start: the station never falls back to plain HTTP.
+    let plan = match listen_plan(paths, configuration) {
+        Ok(plan) => plan,
+        Err(error) => {
+            swr_logging::system!(error, %error, "HTTPS is configured but cannot be started");
+            return ExitStatus::Startup;
+        }
+    };
+    let services = services(paths, platform, configuration, catalogs, plan, runtime.handle());
     let status = runtime.block_on(supervise(services));
     runtime.shutdown_timeout(RUNTIME_GRACE);
     status
+}
+
+/// The listening plan of `network`; with HTTPS, the operator's certificate or the generated one
+/// kept in `<dataDir>/tls` (task 124).
+fn listen_plan(
+    paths: &Paths,
+    configuration: &Arc<ConfigManager>,
+) -> Result<ListenPlan, swr_api::TlsError> {
+    let network = &configuration.startup().network;
+    let mut plan = swr_api::plan(network);
+    plan.prepare_tls(
+        &paths.data_dir.join("tls"),
+        swr_api::default_names(network.listen_address, &network.allowed_hosts),
+    )?;
+    Ok(plan)
 }
 
 fn banner(paths: &Paths) {
@@ -588,6 +612,7 @@ fn services(
     platform: Platform,
     configuration: &Arc<ConfigManager>,
     catalogs: Arc<swr_image::CatalogSet>,
+    plan: ListenPlan,
     runtime: &tokio::runtime::Handle,
 ) -> Vec<Box<dyn Service>> {
     let now = SystemTime::now();
@@ -641,7 +666,6 @@ fn services(
         runtime,
         swr_auth::SessionPolicy::from_config(&configuration.startup().security),
     );
-    let plan = swr_api::plan(&configuration.startup().network);
     let connections = ConnectionManager::with_threads(
         devices.clone(),
         ConnectionSettings::from_config(&configuration.startup().sdr)
@@ -1199,6 +1223,10 @@ fn api_server(
     };
     let context = match resources.auth {
         Some(auth) => context.with_auth(auth),
+        None => context,
+    };
+    let context = match plan.tls() {
+        Some(tls) => context.with_certificate(tls.clone()),
         None => context,
     };
     // The scheduled refresh stops after the API (it uses the same context) and before the

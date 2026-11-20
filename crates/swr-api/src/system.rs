@@ -158,6 +158,7 @@ struct Inner {
     catalogs: Arc<swr_image::CatalogSet>,
     constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
     auth: Option<swr_auth::Authenticator>,
+    certificate: Option<crate::tls::Tls>,
 }
 
 impl ApiContext {
@@ -212,6 +213,7 @@ impl ApiContext {
                 catalogs: Arc::new(swr_image::CatalogSet::new()),
                 constellation: None,
                 auth: None,
+                certificate: None,
             }),
         }
     }
@@ -239,6 +241,17 @@ impl ApiContext {
 
     pub(crate) fn auth(&self) -> Option<&swr_auth::Authenticator> {
         self.inner.auth.as_ref()
+    }
+
+    /// The same context that serves the certificate information and the authority download of the
+    /// native HTTPS (task 124). Without it the resources say HTTPS is off.
+    #[must_use]
+    pub fn with_certificate(self, tls: crate::tls::Tls) -> Self {
+        self.rebuild(|inner| inner.certificate = Some(tls))
+    }
+
+    pub(crate) fn certificate(&self) -> Option<&crate::tls::Tls> {
+        self.inner.certificate.as_ref()
     }
 
     /// The same context with other limits.

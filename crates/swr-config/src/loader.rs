@@ -18,7 +18,7 @@ use crate::descriptor::{MAX_HOST_BYTES, MAX_LIST_ENTRIES, MAX_PATH_BYTES};
 use crate::error::ConfigError;
 use crate::migration::{self, OLDEST_VERSION};
 use crate::schema::{
-    DEFAULT_DATA_DIR, InterfaceLanguage, LogLevel, Network, Pipelines, SCHEMA_VERSION,
+    DEFAULT_DATA_DIR, HttpsMode, InterfaceLanguage, LogLevel, Network, Pipelines, SCHEMA_VERSION,
     SCHEMA_VERSION_KEY, Satellites, Sdr, Section, Settings,
 };
 use crate::settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
@@ -850,6 +850,33 @@ fn load_network(
     )?;
     network.allowed_hosts = value.unwrap_or_else(|| defaults.allowed_hosts.clone());
     origins.push(("network.allowedHosts", origin));
+
+    // HTTPS and the trusted proxies (task 124): only from the file; their type and limits were
+    // checked with the whole document, and `cross_field` checks them together.
+    let get = |key: &str| section.and_then(|n| n.get(key));
+    let text = |key: &str| get(key).and_then(Value::as_str).map(str::to_owned);
+    let mut mark = |key: &'static str, found: bool| {
+        origins.push((key, if found { Origin::File } else { Origin::Default }));
+    };
+    let https = text("https").and_then(|t| HttpsMode::parse(&t));
+    mark("network.https", https.is_some());
+    network.https = https.unwrap_or(defaults.https);
+    let certificate = text("certificateFile");
+    mark("network.certificateFile", certificate.is_some());
+    network.certificate_file = certificate.unwrap_or_else(|| defaults.certificate_file.clone());
+    let key_file = text("privateKeyFile");
+    mark("network.privateKeyFile", key_file.is_some());
+    network.private_key_file = key_file.unwrap_or_else(|| defaults.private_key_file.clone());
+    let redirect = get("httpRedirectPort")
+        .and_then(Value::as_u64)
+        .and_then(|port| u16::try_from(port).ok());
+    mark("network.httpRedirectPort", redirect.is_some());
+    network.http_redirect_port = redirect.unwrap_or(defaults.http_redirect_port);
+    let proxies = get("trustedProxies")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect());
+    mark("network.trustedProxies", proxies.is_some());
+    network.trusted_proxies = proxies.unwrap_or_else(|| defaults.trusted_proxies.clone());
     Ok(network)
 }
 

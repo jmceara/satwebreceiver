@@ -49,6 +49,7 @@ pre-migration files, recovery record, temporary files of a save
   local services); default address `0.0.0.0`.
 - The list setting `network.allowedHosts` is a JSON array of texts in the file and comma-separated texts in the environment; an empty list is valid, an empty entry is not, and the list has at most 64 entries. Host names are stored lowercase.
 - `network.listenAddress` accepts any IP address: the validation has no rule on loopback versus other addresses. The server always uses the configured address (ADR-031) ([network-security.md](../security/network-security.md#listening-and-remote-access)).
+- HTTPS and the trusted proxies (task 124) are read only from the file: `network.https` (`HttpsMode`: `off`, `files`, `generated`; default `off`), `network.certificateFile` and `network.privateKeyFile` (texts, empty by default, at most 4096 bytes), `network.httpRedirectPort` (0 to 65535, default 0 = off) and `network.trustedProxies` (a list of addresses or CIDR networks, at most 64, default empty; `swr_core::Cidr` is the type that reads them). Texts and lists are the typed `String` and `Vec<String>` of `Network`; the certificate and key files are read by `swr-api`, never here.
 - `Settings` is the whole document: one strongly typed structure per section (`General`, `Network`,
   `Interface`, `Security`, `Sdr`, `Satellites`, `Antenna`, `Pipelines`, `Processing`, `Storage`,
   `Images`, `Monitoring`, `Plugins`), each with `Default`. A section whose consumer does not exist is
@@ -181,6 +182,7 @@ limits are those of the validation (tests compare them with the constants):
 | Option | Key | Value |
 |---|---|---|
 | `network.allowedHosts` | — | `hostName`, 253 bytes |
+| `network.trustedProxies` | — | `cidr`, 49 bytes |
 | `processing.profileOverrides` | `text` from `profileParameters` | `parameterValue` from `profileParameters` |
 | `satellites.selection` | `identifier` (64) from `satellitePipelines` | `identifier` (64) from `satelliteProfiles` |
 | `satellites.frequencyOverrides` | `transmissionReference` (129) from `satelliteTransmissions` | `frequency`, 1 000 000 to 40 000 000 000 Hz |
@@ -227,6 +229,12 @@ the application), is not the file system root and is not the directory of the ex
 the composition root in `ValidationContext`, which keeps the validation free of I/O). The listening
 address has no cross-field rule (the rule of ADR-016 that required `network.allowUnauthenticatedRemote`
 for an address that is not a loopback address was removed with the option by task 116). The
+`network` options of task 124 have three: `network.https` = `files` needs `network.certificateFile` and
+`network.privateKeyFile`, both absolute with no `..` (`config.required`, `config.path_not_absolute`,
+`config.path_traversal`); `network.httpRedirectPort` other than 0 needs HTTPS and a port different from
+`network.port` (`config.not_allowed_value`, reason `requires_https` or `same_as_port`); no
+`network.trustedProxies` entry may have prefix 0 (`config.not_allowed_value`, reason
+`trusts_every_address`). The
 helpers `rules::thresholds_ordered` (warning reached before critical, either direction),
 `rules::unique_identifiers` and `rules::reference_exists` are the building blocks for the rules of
 sections that gain such options; no option uses them yet.

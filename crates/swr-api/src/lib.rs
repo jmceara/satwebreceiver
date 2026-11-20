@@ -35,13 +35,16 @@ mod products;
 mod alignment;
 mod auth;
 mod authorization;
+mod certificate;
 mod orbital;
 mod pointing;
 mod quality;
 mod receptions;
 mod recordings;
+mod redirect;
 mod response;
 mod retention;
+mod route;
 mod enhanced_products;
 mod router;
 mod satellites;
@@ -49,10 +52,14 @@ mod sdr;
 mod server;
 mod storage;
 mod system;
+mod tls;
 mod users;
 mod ws;
 
 pub use access::{AccessPolicy, ListenPlan, plan};
+pub use certificate::{CERTIFICATE_AUTHORITY_PATH, CERTIFICATE_PATH};
+pub use route::{RequestRoute, TrustedProxies};
+pub use tls::{CertificateInfo, CertificateSource, Tls, TlsError, TlsRequest, default_names, fingerprint};
 pub use auth::{
     AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SETUP_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_EVERYWHERE_PATH,
     AUTH_SIGN_OUT_PATH, SECURE_SESSION_COOKIE, SESSION_COOKIE, SecureTransport,

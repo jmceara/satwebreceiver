@@ -7,16 +7,19 @@
 //! 2. [`guard`]: header and query size, `Host`, `Origin`, body size and media type checks, before
 //!    routing.
 
+use std::net::SocketAddr;
 use std::time::Instant;
 
 use axum::body::HttpBody;
-use axum::extract::{Request, State};
+use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
+use crate::auth::SecureTransport;
 use crate::error::ApiError;
 use crate::response::{ApiFailure, RequestId, error_response};
+use crate::route::RequestRoute;
 use crate::system::ApiContext;
 
 /// Prefix of the paths that belong to the API; everything else belongs to the interface.
@@ -32,6 +35,10 @@ const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'; st
 img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; \
 base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
+/// `Strict-Transport-Security`: one year, without `includeSubDomains` (the station does not own
+/// the domain it is served under) and without `preload`.
+const HSTS: &str = "max-age=31536000";
+
 pub(crate) async fn envelope(
     State(context): State<ApiContext>,
     mut request: Request,
@@ -42,6 +49,18 @@ pub(crate) async fn envelope(
     let method = request.method().clone();
     let path = request.uri().path().to_owned();
     request.extensions_mut().insert(id.clone());
+    // How the request reached the server: the client address and the transport, read from the
+    // forwarding headers only when a trusted proxy sent them (task 124).
+    let peer = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(peer)| *peer);
+    let route = RequestRoute::resolve(context.access(), peer, request.headers());
+    let secure = route.secure();
+    if secure {
+        request.extensions_mut().insert(SecureTransport);
+    }
+    request.extensions_mut().insert(route);
 
     let limit = context.limits().request_timeout;
     let response = match tokio::time::timeout(limit, next.run(request)).await {
@@ -50,7 +69,11 @@ pub(crate) async fn envelope(
     };
     let (mut response, failure) = complete(response, &path, &id);
 
-    security_headers(response.headers_mut(), is_api_path(&path));
+    security_headers(
+        response.headers_mut(),
+        is_api_path(&path),
+        context.access().hsts(secure),
+    );
     response
         .headers_mut()
         .insert(HeaderName::from_static("x-request-id"), id.header_value());
@@ -116,7 +139,7 @@ fn failure_for_status(status: StatusCode) -> ApiFailure {
 
 /// Security headers of `docs/security/network-security.md#security-headers`. No CORS header is
 /// ever sent. `Cache-Control: no-store` on API responses; the interface sets its own.
-fn security_headers(headers: &mut HeaderMap, api: bool) {
+fn security_headers(headers: &mut HeaderMap, api: bool, hsts: bool) {
     const FIXED: [(&str, &str); 7] = [
         ("content-security-policy", CONTENT_SECURITY_POLICY),
         ("x-content-type-options", "nosniff"),
@@ -133,6 +156,13 @@ fn security_headers(headers: &mut HeaderMap, api: bool) {
         headers.insert(
             HeaderName::from_static(name),
             HeaderValue::from_static(value),
+        );
+    }
+    // Over HTTPS the browser is told to keep using it (one year, this host only).
+    if hsts {
+        headers.insert(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static(HSTS),
         );
     }
     // A handler that serves a validated, private resource (the thumbnails, task 089) sets its own.
@@ -210,24 +240,33 @@ fn check(context: &ApiContext, request: &Request) -> Result<(), ApiError> {
         return Err(ApiError::QueryTooLong);
     }
 
-    let host = single_header(headers, &header::HOST).or_else(|| {
-        request
-            .uri()
-            .authority()
-            .map(axum::http::uri::Authority::as_str)
-    });
+    // Behind a trusted reverse proxy the name the browser used is the one the proxy forwards
+    // (`X-Forwarded-Host`, `Forwarded: host=`); its own `Host` is then only the proxy's.
+    let route = request.extensions().get::<RequestRoute>();
+    let secure = route.is_some_and(RequestRoute::secure);
+    let host = route
+        .and_then(RequestRoute::forwarded_host)
+        .or_else(|| single_header(headers, &header::HOST))
+        .or_else(|| {
+            request
+                .uri()
+                .authority()
+                .map(axum::http::uri::Authority::as_str)
+        });
     if !host.is_some_and(|host| context.access().host_allowed(host)) {
         return Err(ApiError::HostNotAllowed);
     }
 
     // The WebSocket handshake is a GET that changes state on the server side (it opens a
-    // connection a page can drive), so it needs the same `Origin` as a state-changing request.
+    // connection a page can drive), so it needs the same `Origin` as a state-changing request. The
+    // scheme of the `Origin` is the one of the connection the browser used: `https` when the
+    // server speaks HTTPS or a trusted proxy says it did.
     if (matches!(
         *request.method(),
         Method::POST | Method::PUT | Method::PATCH | Method::DELETE
     ) || request.uri().path() == crate::ws::WS_PATH)
         && !single_header(headers, &header::ORIGIN)
-            .is_some_and(|origin| context.access().origin_allowed(origin))
+            .is_some_and(|origin| context.access().origin_allowed_for(origin, secure))
     {
         return Err(ApiError::OriginNotAllowed);
     }
@@ -387,7 +426,7 @@ mod tests {
     #[test]
     fn security_headers_are_complete_and_never_allow_cross_origin_access() {
         let mut map = HeaderMap::new();
-        security_headers(&mut map, true);
+        security_headers(&mut map, true, false);
         for name in [
             "content-security-policy",
             "x-content-type-options",
@@ -406,7 +445,16 @@ mod tests {
         );
         assert!(!map.contains_key("strict-transport-security"));
         let mut other = HeaderMap::new();
-        security_headers(&mut other, false);
+        security_headers(&mut other, false, false);
         assert!(!other.contains_key("cache-control"));
+    }
+
+    #[test]
+    fn strict_transport_security_is_sent_only_when_asked_for() {
+        let mut secure = HeaderMap::new();
+        security_headers(&mut secure, false, true);
+        assert_eq!(secure["strict-transport-security"], "max-age=31536000");
+        // The policy is also on the interface files, not only on the API.
+        assert!(secure.contains_key("content-security-policy"));
     }
 }

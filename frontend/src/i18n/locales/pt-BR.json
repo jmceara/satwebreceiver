@@ -1194,7 +1194,12 @@
     "network": {
       "listenAddress": "Endereço de escuta",
       "port": "Porta",
-      "allowedHosts": "Nomes de host permitidos"
+      "allowedHosts": "Nomes de host permitidos",
+      "https": "HTTPS",
+      "certificateFile": "Arquivo do certificado",
+      "privateKeyFile": "Arquivo da chave privada",
+      "httpRedirectPort": "Porta de redirecionamento (HTTP simples para HTTPS)",
+      "trustedProxies": "Proxies reversos confiáveis"
     },
     "security": {
       "sessionIdleMinutes": "Tempo de inatividade da sessão",
@@ -1276,7 +1281,12 @@
     "network": {
       "listenAddress": "O endereço em que a interface web escuta. Um endereço local a mantém restrita a este computador.",
       "port": "A porta da interface web.",
-      "allowedHosts": "Nomes de host adicionais pelos quais a interface pode ser acessada, um por entrada."
+      "allowedHosts": "Nomes de host adicionais pelos quais a interface pode ser acessada, um por entrada.",
+      "https": "Se a própria estação fala HTTPS: off (HTTP simples, o padrão; um proxy reverso na frente pode terminar o HTTPS), files (seu certificado e sua chave privada) ou generated (a estação cria a própria autoridade certificadora e o certificado). Aplicado na próxima inicialização.",
+      "certificateFile": "Caminho absoluto da cadeia de certificados (PEM) usada quando o HTTPS é files.",
+      "privateKeyFile": "Caminho absoluto da chave privada (PEM) usada quando o HTTPS é files. Deixe o arquivo legível apenas pela conta que executa a estação.",
+      "httpRedirectPort": "Uma porta em que requisições HTTP simples são enviadas ao HTTPS; 0 desliga. Exige HTTPS e uma porta diferente da acima.",
+      "trustedProxies": "Endereços ou redes (por exemplo 127.0.0.1 ou 10.0.0.0/24) dos proxies reversos cujos cabeçalhos de encaminhamento (endereço do cliente, esquema, host) são aceitos. Qualquer outro é ignorado. Deixe vazio quando não houver proxy reverso."
     },
     "security": {
       "sessionIdleMinutes": "Uma sessão sem uso por esta quantidade de minutos termina e o usuário precisa entrar novamente (15 a 1440). Aplicado no próximo início.",

@@ -30,7 +30,10 @@ exists; creating that administrator activates authentication.
 2. **From the station itself** (the peer address is loopback and the request carries none of
    `Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Real-IP`) no code is
    needed. A reverse proxy on the same host would otherwise make every remote client look local, so a
-   forwarded request is never local.
+   forwarded request is not local. Behind a **trusted** proxy (`network.trustedProxies`, task 124)
+   the rule follows the client address the proxy reports: it is local only when that address is
+   loopback; a trusted proxy that reports none makes every client unknown, and none is local
+   ([network-security](network-security.md#reverse-proxy)).
 3. **From anywhere else** the form needs the **one-time setup code**. At start-up, while no
    administrator exists, the server generates it (125 random bits, five groups of five characters of
    the base32 alphabet, for example `ABCDE-FGHIJ-KLMNO-PQRST-UVWXY`) and prints it **once** in the log
@@ -74,9 +77,11 @@ setup code protects the creation of the administrator, not the open state itself
   sign-in and after every password change (no fixation); a session the browser still named at
   sign-in ends (`renewed`).
 - Cookie: `HttpOnly`, `SameSite=Strict`, `Path=/`, host-only (no `Domain`), `Max-Age` equal to the
-  absolute lifetime. Over HTTPS (natively or through a trusted proxy, task 124) it is
-  `__Host-swr_session` with `Secure`; over plain HTTP `swr_session` without `Secure`. Cleared on
-  sign-out and in the answer that refuses a cookie naming no valid session.
+  absolute lifetime. Over HTTPS (natively, or through a trusted proxy that reports `https`, task 124)
+  it is `__Host-swr_session` with `Secure`; over plain HTTP `swr_session` without `Secure`. Cleared on
+  sign-out and in the answer that refuses a cookie naming no valid session. The client address stored
+  with the session and written in the `Security` log is the one the trusted proxy reports
+  ([network-security](network-security.md#reverse-proxy)).
 - The store keeps only the SHA-256 of the token, with a public session identifier (never reused),
   user, creation time, last activity, client address, user-agent summary (printable ASCII, 128
   bytes) and, once ended, the time and cause. Sessions are kept in the credential store and survive
