@@ -93,6 +93,8 @@ const settle = () =>
 
 /** What the canvas was asked to draw: every stroke with its style, in order. */
 const strokes: { style: string; width: number }[] = [];
+/** `strokes.length` at each `clearRect`: where each drawing starts. */
+const clears: number[] = [];
 const getContext = vi.fn(() => {
   const context = {
     lineWidth: 1,
@@ -101,7 +103,9 @@ const getContext = vi.fn(() => {
     lineJoin: 'miter',
     lineCap: 'butt',
     setTransform: vi.fn(),
-    clearRect: vi.fn(),
+    clearRect: vi.fn(() => {
+      clears.push(strokes.length);
+    }),
     beginPath: vi.fn(),
     moveTo: vi.fn(),
     lineTo: vi.fn(),
@@ -160,6 +164,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600));
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(getContext as never);
   strokes.length = 0;
+  clears.length = 0;
   getContext.mockClear();
 });
 
@@ -295,15 +300,15 @@ describe('the map layers control of the viewer', () => {
     expect(getOverlay).toHaveBeenLastCalledWith(ID, ['borders', 'grid'], 10, expect.anything());
     expect(search(router).get(LAYERS_PARAM)).toBe('borders,grid');
     strokes.length = 0;
+    clears.length = 0;
     await user.click(switchOf('Borders and coastlines'));
     await settle();
     // Graticule alone is the set already asked for: nothing new; the borders are no longer drawn.
+    // The last complete drawing (from the last clear) is the graticule alone: a halo, then the line.
+    // Waiting for it, not for the first stroke, ignores a redraw still in flight.
     await waitFor(() => {
-      expect(strokes.length).toBeGreaterThan(0);
+      expect(strokes.slice(clears.at(-1) ?? 0).map((stroke) => stroke.style)).toEqual(['#0B0E14', '#8FD3FF']);
     });
-    // The last drawing is the graticule alone (a halo, then the line); the white of the borders is gone.
-    expect(strokes.slice(-2).map((stroke) => stroke.style)).toEqual(['#0B0E14', '#8FD3FF']);
-    expect(strokes.some((stroke) => stroke.style === '#FFFFFF')).toBe(false);
   });
 
   it('is in the address, so a reload restores the layers and the spacing', async () => {

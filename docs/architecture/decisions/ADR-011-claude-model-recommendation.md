@@ -38,6 +38,20 @@ the task well, to save tokens.
 - The mapping is applied when tasks are created or reviewed; a review may override it for one task with a
   justification in the task.
 
+## Review of 2026-11-20 (task 267)
+
+The pending tasks were reviewed against the mapping, on the owner's request to spend fewer tokens:
+
+- `Opus high` is kept only for difficulty Very high; 208, 209 and 240 (difficulty High) become
+  `Opus medium`.
+- Tasks whose work is mainly running, measuring and reporting, or consolidating documents, with no
+  new algorithm or security design, move to Sonnet: 126, 128, 129, 130, 144, 145, 146 → `Sonnet
+  high`; 150, 152 → `Sonnet medium`. 257 (an interface editor over an existing rule model) →
+  `Sonnet high`. 127 and 131 (Very high), 147 (overload behaviour), 148 (security audit), 151 (fixes
+  of unknown cause) and the security tasks 118–121 stay on Opus.
+- Haiku is not used: tasks must follow the project rules across many files, and a failed attempt
+  costs more than the saving. A session that finds a task simpler lowers the effort, as above.
+
 ## Alternatives considered
 
 - Category only (ADR-008): requires each session to choose a model; rejected by the project owner.
