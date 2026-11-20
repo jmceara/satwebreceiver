@@ -2251,7 +2251,7 @@ export interface PointingQuery {
   source?: PointingSourceChoice;
 }
 
-/** Role of a user (`docs/security/authentication.md`); its permissions are task 117. */
+/** Role of a user (`docs/security/authentication.md`); its permissions: `docs/security/authorization.md`. */
 export type UserRole = 'viewer' | 'operator' | 'admin';
 
 /** The signed-in user, as the server describes the session. Never carries a secret. */
@@ -2267,6 +2267,11 @@ export interface SessionUser {
 export interface AuthSession {
   authenticationActive: boolean;
   user: SessionUser | null;
+  /**
+   * Permission names of the request's subject (task 117): every one while authentication is not
+   * active, none without a session, the role's otherwise. Convenience only: the server enforces.
+   */
+  permissions: string[];
 }
 
 /** Body of `POST /api/v1/auth/sign-in`. The password is sent once and never kept by the client. */
@@ -2278,6 +2283,8 @@ export interface SignInRequest {
 /** Answer of a successful sign-in; the session itself travels in an `HttpOnly` cookie. */
 export interface SignedIn {
   user: SessionUser;
+  /** Permission names of the user's role. */
+  permissions: string[];
 }
 
 /** Body of `PUT /api/v1/auth/password`. */

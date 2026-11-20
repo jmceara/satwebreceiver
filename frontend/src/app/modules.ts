@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { Permission } from './permissionCatalog';
 import {
   Activity,
   AudioWaveform,
@@ -74,8 +75,11 @@ export interface ModuleEntry {
   readonly group: GroupId;
   /** Position inside the group. */
   readonly order: number;
-  /** Permission needed to see the module; `null` while authentication does not exist. */
-  readonly permission: string | null;
+  /**
+   * Permission needed to see and open the module (`docs/security/authorization.md#menu`); `null` for a
+   * module anyone may open.
+   */
+  readonly permission: Permission | null;
   /** Provisional constant: later tasks replace it with the real state of the module. */
   readonly state: ModuleState;
   /** Whether the module has its own menu item (it keeps its route either way). */
@@ -95,6 +99,7 @@ function entry(
   group: GroupId,
   order: number,
 ): ModuleEntry {
+  const permission = MODULE_PERMISSIONS[id];
   return {
     id,
     path,
@@ -102,12 +107,37 @@ function entry(
     icon,
     group,
     order,
-    permission: null,
+    permission,
     state: 'notImplemented',
     inMenu: true,
     mode: MODULE_MODES[id],
   };
 }
+
+/** The permission of each module (`docs/security/authorization.md#menu`). */
+const MODULE_PERMISSIONS: Record<ModuleId, Permission> = {
+  dashboard: 'dashboard.view',
+  'sdr-manager': 'sdr.view',
+  'spectrum-analyzer': 'spectrum.view',
+  waterfall: 'spectrum.view',
+  'antenna-alignment': 'antenna.view',
+  'reception-history': 'receptions.view',
+  'reception-quality': 'receptions.view',
+  'satellite-manager': 'satellites.view',
+  'plugin-manager': 'plugins.view',
+  'pipeline-manager': 'pipelines.view',
+  'latest-images': 'images.view',
+  'image-gallery': 'images.view',
+  'image-viewer': 'images.view',
+  'image-comparison': 'images.view',
+  'image-animation': 'images.view',
+  'product-catalog': 'images.view',
+  'image-enhancement': 'images.process',
+  'system-monitor': 'monitor.view',
+  logs: 'logs.view',
+  configuration: 'config.view',
+  administration: 'administration.view',
+};
 
 export const MODULES: readonly ModuleEntry[] = [
   // The dashboard is delivered (task 023): its general information is real; its other blocks say so.

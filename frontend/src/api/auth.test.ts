@@ -36,9 +36,12 @@ async function failureOf(promise: Promise<unknown>): Promise<ApiClientError> {
 
 describe('the session guards', () => {
   it('accept the documented shapes', () => {
-    expect(isAuthSession({ authenticationActive: false, user: null })).toBe(true);
-    expect(isAuthSession({ authenticationActive: true, user: { name: 'ana', role: 'admin' } })).toBe(true);
-    expect(isSignedIn({ user: { name: 'ana', role: 'operator' } })).toBe(true);
+    expect(isAuthSession({ authenticationActive: false, user: null, permissions: ['dashboard.view'] })).toBe(true);
+    expect(isAuthSession({ authenticationActive: true, user: { name: 'ana', role: 'admin' }, permissions: [] })).toBe(true);
+    expect(isAuthSession({ authenticationActive: true, user: null })).toBe(false);
+    expect(isAuthSession({ authenticationActive: true, user: null, permissions: [1] })).toBe(false);
+    expect(isSignedIn({ user: { name: 'ana', role: 'operator' }, permissions: ['sdr.view'] })).toBe(true);
+    expect(isSignedIn({ user: { name: 'ana', role: 'operator' } })).toBe(false);
   });
 
   it('refuse an unknown role, a missing flag or a missing user', () => {
@@ -51,8 +54,8 @@ describe('the session guards', () => {
 
 describe('getSession', () => {
   it('asks the public session resource with a plain GET', async () => {
-    const { client, fetchMock } = clientAnswering(() => reply(200, { authenticationActive: true, user: null }));
-    await expect(client.getSession()).resolves.toEqual({ authenticationActive: true, user: null });
+    const { client, fetchMock } = clientAnswering(() => reply(200, { authenticationActive: true, user: null, permissions: [] }));
+    await expect(client.getSession()).resolves.toEqual({ authenticationActive: true, user: null, permissions: [] });
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe('/api/v1/auth/session');
     expect(init?.method).toBe('GET');
@@ -62,7 +65,7 @@ describe('getSession', () => {
 
 describe('signIn', () => {
   it('posts the user name and password as JSON, same origin, and returns the user', async () => {
-    const { client, fetchMock } = clientAnswering(() => reply(200, { user: { name: 'ana', role: 'admin' } }));
+    const { client, fetchMock } = clientAnswering(() => reply(200, { user: { name: 'ana', role: 'admin' }, permissions: [] }));
     const signedIn = await client.signIn({ userName: 'ana', password: 'correct horse battery' });
     expect(signedIn.user).toEqual({ name: 'ana', role: 'admin' });
     const [url, init] = fetchMock.mock.calls[0] ?? [];
@@ -74,7 +77,7 @@ describe('signIn', () => {
   });
 
   it('sends only the two members of the contract', async () => {
-    const { client, fetchMock } = clientAnswering(() => reply(200, { user: { name: 'ana', role: 'viewer' } }));
+    const { client, fetchMock } = clientAnswering(() => reply(200, { user: { name: 'ana', role: 'viewer' }, permissions: [] }));
     const extra = { userName: 'ana', password: 'secret value', remember: true };
     await client.signIn(extra);
     expect(Object.keys(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as object)).toEqual(['userName', 'password']);

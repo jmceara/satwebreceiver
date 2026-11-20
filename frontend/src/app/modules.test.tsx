@@ -7,9 +7,25 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { CATALOGS } from '../i18n/catalog';
 import { GROUPS, MODULES, entriesOfGroup, visibleModules, type ModuleEntry } from './modules';
+import { PERMISSIONS } from './permissions';
 import { routes } from './routes';
 import { MODULE_MODES, type InterfaceMode } from '../shared/interfaceMode';
 import { TestProviders } from '../test/providers';
+
+const ALL: ReadonlySet<string> = new Set<string>(PERMISSIONS);
+/** The permissions of the viewer role (`docs/security/authorization.md#roles`). */
+const VIEWER: ReadonlySet<string> = new Set([
+  'dashboard.view',
+  'sdr.view',
+  'spectrum.view',
+  'antenna.view',
+  'satellites.view',
+  'plugins.view',
+  'pipelines.view',
+  'images.view',
+  'receptions.view',
+  'monitor.view',
+]);
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -85,28 +101,36 @@ describe('module registry', () => {
 
 describe('permission filtering', () => {
   // In the Advanced mode the interface mode filters nothing, so these cases test the permissions alone.
-  const restricted: ModuleEntry = { ...(MODULES[1] as ModuleEntry), permission: 'admin' };
+  const open: ModuleEntry = { ...(MODULES[0] as ModuleEntry), permission: null };
   const hidden: ModuleEntry = { ...(MODULES[2] as ModuleEntry), inMenu: false };
-  const sample = [MODULES[0] as ModuleEntry, restricted, hidden];
+  const sample = [open, MODULES[1] as ModuleEntry, hidden];
 
-  it('hides an item whose permission is not granted and keeps public ones', () => {
+  it('gives every module a permission of the catalog (authorization.md#menu)', () => {
+    for (const module of MODULES) {
+      expect(PERMISSIONS, module.id).toContain(module.permission);
+    }
+  });
+
+  it('hides an item whose permission is not granted and keeps those without one', () => {
     expect(visibleModules(sample, new Set(), 'advanced').map((m) => m.id)).toEqual(['dashboard']);
   });
 
   it('shows the item once the permission is granted', () => {
-    expect(visibleModules(sample, new Set(['admin']), 'advanced').map((m) => m.id)).toEqual(['dashboard', 'sdr-manager']);
+    expect(visibleModules(sample, new Set(['sdr.view']), 'advanced').map((m) => m.id)).toEqual(['dashboard', 'sdr-manager']);
   });
 
   it('leaves out entries without a menu item', () => {
     // The image viewer is reached from the gallery and has no menu item (task 090).
-    expect(visibleModules(MODULES, new Set(), 'advanced')).toHaveLength(19);
-    expect(visibleModules(MODULES, new Set(), 'advanced').map((m) => m.id)).not.toContain('image-viewer');
-    expect(visibleModules([hidden], new Set(), 'advanced')).toEqual([]);
+    expect(visibleModules(MODULES, ALL, 'advanced')).toHaveLength(19);
+    expect(visibleModules(MODULES, ALL, 'advanced').map((m) => m.id)).not.toContain('image-viewer');
+    expect(visibleModules([hidden], ALL, 'advanced')).toEqual([]);
   });
 
   it('returns no entries for a group with nothing visible, and the others in order', () => {
-    expect(entriesOfGroup(visibleModules(sample, new Set(), 'advanced'), 'reception')).toEqual([]);
-    expect(entriesOfGroup(visibleModules(MODULES, new Set(), 'advanced'), 'system').map((m) => m.id)).toEqual([
+    expect(entriesOfGroup(visibleModules(MODULES, new Set(['dashboard.view']), 'advanced'), 'system')).toEqual([]);
+    // A viewer sees the system monitor, not the logs, the configuration or the administration.
+    expect(entriesOfGroup(visibleModules(MODULES, VIEWER, 'advanced'), 'system').map((m) => m.id)).toEqual(['system-monitor']);
+    expect(entriesOfGroup(visibleModules(MODULES, ALL, 'advanced'), 'system').map((m) => m.id)).toEqual([
       'system-monitor',
       'logs',
       'configuration',
@@ -125,7 +149,7 @@ describe('interface mode', () => {
   });
 
   it('lists only the simple modules in the menu of the Simple mode, and all of them in the Advanced one', () => {
-    expect(visibleModules(MODULES, new Set(), 'simple').map((m) => m.id)).toEqual([
+    expect(visibleModules(MODULES, ALL, 'simple').map((m) => m.id)).toEqual([
       'dashboard',
       // Task 263: the station and the antenna alignment are essential, so they are simple.
       'antenna-alignment',
@@ -135,7 +159,7 @@ describe('interface mode', () => {
       'product-catalog',
       'configuration',
     ]);
-    expect(visibleModules(MODULES, new Set(), 'advanced')).toHaveLength(19);
+    expect(visibleModules(MODULES, ALL, 'advanced')).toHaveLength(19);
   });
 
   function renderIn(path: string, mode: InterfaceMode) {

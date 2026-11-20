@@ -7,6 +7,7 @@ import { onSessionEnded } from '../api/sessionEvents';
 import type { SessionUser, SignInRequest } from '../api/types';
 import { ErrorBlock } from '../components/ErrorBlock';
 import { LoadingIndicator } from '../components/LoadingIndicator';
+import { PermissionsProvider } from './permissions';
 import { SessionContext, type Session, type SessionClient } from './session';
 import { SignInScreen } from './SignInScreen';
 
@@ -18,6 +19,8 @@ type SessionState =
       readonly authenticationActive: boolean;
       readonly user: SessionUser | null;
       readonly ended: boolean;
+      /** The permission names of the session answer (task 117). */
+      readonly permissions: readonly string[];
     };
 
 interface SessionProviderProps {
@@ -43,7 +46,13 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
     client.getSession({ signal: controller.signal }).then(
       (session) => {
         if (controller.signal.aborted) return;
-        setState({ status: 'ready', authenticationActive: session.authenticationActive, user: session.user, ended: false });
+        setState({
+          status: 'ready',
+          authenticationActive: session.authenticationActive,
+          user: session.user,
+          ended: false,
+          permissions: session.permissions,
+        });
       },
       (error: unknown) => {
         if (!controller.signal.aborted) setState({ status: 'failed', error });
@@ -62,7 +71,7 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
           // Already on the sign-in screen: a late answer of the previous session changes nothing.
           if (previous.authenticationActive && previous.user === null) return previous;
           // The server asks for a session, so authentication is active even if it was not at start.
-          return { status: 'ready', authenticationActive: true, user: null, ended: true };
+          return { status: 'ready', authenticationActive: true, user: null, ended: true, permissions: [] };
         });
       }),
     [],
@@ -71,7 +80,7 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
   const signIn = useCallback(
     async (credentials: SignInRequest) => {
       const answer = await client.signIn(credentials);
-      setState({ status: 'ready', authenticationActive: true, user: answer.user, ended: false });
+      setState({ status: 'ready', authenticationActive: true, user: answer.user, ended: false, permissions: answer.permissions });
     },
     [client],
   );
@@ -79,7 +88,7 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
   const signOut = useCallback(async () => {
     await client.signOut();
     setState((previous) =>
-      previous.status === 'ready' ? { ...previous, user: null, ended: false } : previous,
+      previous.status === 'ready' ? { ...previous, user: null, ended: false, permissions: [] } : previous,
     );
   }, [client]);
 
@@ -95,6 +104,9 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
         : null,
     [state, signIn, signOut],
   );
+
+  const permissions = state.status === 'ready' ? state.permissions : null;
+  const granted = useMemo<ReadonlySet<string>>(() => new Set(permissions ?? []), [permissions]);
 
   if (state.status === 'loading') {
     return (
@@ -114,7 +126,11 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
   }
   return (
     <SessionContext.Provider value={value}>
-      {value.authenticationActive && value.user === null ? <SignInScreen /> : children}
+      {value.authenticationActive && value.user === null ? (
+        <SignInScreen />
+      ) : (
+        <PermissionsProvider granted={granted}>{children}</PermissionsProvider>
+      )}
     </SessionContext.Provider>
   );
 }

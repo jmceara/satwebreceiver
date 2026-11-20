@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
 use axum::extract::ws::{CloseFrame, Message, WebSocket};
+use swr_auth::{AuthError, PermissionSet};
 use swr_core::ShutdownSignal;
 
 use crate::limits::WsLimits;
@@ -98,6 +99,34 @@ impl Exit {
     }
 }
 
+/// Who opened the connection, as the authorization of subscriptions needs it.
+#[derive(Debug, Clone)]
+pub(crate) struct WsSubject {
+    /// The permissions of the subject, resolved once at the handshake.
+    pub(crate) granted: PermissionSet,
+    /// The user name, for the security log; `None` while authentication is not active.
+    pub(crate) user: Option<String>,
+}
+
+impl WsSubject {
+    /// Refuses a subscription to a known channel whose permission the subject lacks, with the
+    /// `auth.forbidden` error (class `not_permitted`) and a security log entry. An unknown
+    /// channel is left to the subscription itself.
+    pub(crate) fn check(&self, client: &Client, channel: &str) -> Result<(), WsError> {
+        match client.channel_permission(channel) {
+            Some(permission) if !self.granted.contains(permission) => {
+                crate::authorization::log_denial(
+                    self.user.as_deref(),
+                    permission.name(),
+                    &format!("channel {channel}"),
+                );
+                Err(WsError::refused(&swr_core::Error::from(AuthError::Forbidden)))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 /// What to do after handling a frame.
 enum Flow {
     Continue,
@@ -107,6 +136,9 @@ enum Flow {
 pub(crate) struct Connection {
     socket: WebSocket,
     client: Client,
+    /// What the subject of the handshake may subscribe to; fixed for the connection (re-checks
+    /// after a session or role change are task 120).
+    subject: WsSubject,
     limits: WsLimits,
     request_id: RequestId,
     shutdown: ShutdownSignal,
@@ -117,6 +149,7 @@ impl Connection {
     pub(crate) fn new(
         socket: WebSocket,
         client: Client,
+        subject: WsSubject,
         limits: WsLimits,
         request_id: RequestId,
         shutdown: ShutdownSignal,
@@ -125,6 +158,7 @@ impl Connection {
         Self {
             socket,
             client,
+            subject,
             limits,
             request_id,
             shutdown,
@@ -236,7 +270,9 @@ impl Connection {
                 channel,
                 params,
             } => {
-                let answer = if channel == SPECTRUM_CHANNEL {
+                let answer = if let Err(error) = self.subject.check(&self.client, &channel) {
+                    Err(error)
+                } else if channel == SPECTRUM_CHANNEL {
                     // The one channel with parameters, which may wait for the device's worker.
                     self.client
                         .subscribe_spectrum(params.as_ref())

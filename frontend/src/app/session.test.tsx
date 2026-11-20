@@ -6,6 +6,7 @@ import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PERMISSIONS } from './permissions';
 import { ApiClientError } from '../api/errors';
 import type { AuthSession } from '../api/types';
 import { accessibilityViolations } from '../test/axe';
@@ -32,7 +33,7 @@ function backend(session: AuthSession, rest: (url: string) => Promise<Response> 
   const fetchMock = vi.fn<typeof fetch>((input) => {
     const url = input as string;
     if (url === '/api/v1/auth/session') return Promise.resolve(json(200, session));
-    if (url === '/api/v1/auth/sign-in') return Promise.resolve(json(200, { user: { name: 'ana', role: 'operator' } }));
+    if (url === '/api/v1/auth/sign-in') return Promise.resolve(json(200, { user: { name: 'ana', role: 'operator' }, permissions: ['dashboard.view'] }));
     if (url === '/api/v1/auth/sign-out') return Promise.resolve(new Response(null, { status: 204 }));
     return rest(url);
   });
@@ -67,7 +68,7 @@ afterEach(() => {
 
 describe('the session gate', () => {
   it('shows the interface as before while authentication is not active, with no account item', async () => {
-    const fetchMock = backend({ authenticationActive: false, user: null });
+    const fetchMock = backend({ authenticationActive: false, user: null, permissions: [...PERMISSIONS] });
     const { connect } = renderApplication();
     expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
     expect(connect).toHaveBeenCalled();
@@ -76,7 +77,7 @@ describe('the session gate', () => {
   });
 
   it('shows only the sign-in screen while authentication is active and nobody is signed in', async () => {
-    const fetchMock = backend({ authenticationActive: true, user: null });
+    const fetchMock = backend({ authenticationActive: true, user: null, permissions: [] });
     const { connect } = renderApplication();
     expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Main menu' })).toBeNull();
@@ -86,7 +87,7 @@ describe('the session gate', () => {
   });
 
   it('opens the interface after sign-in, with the account in the menu footer', async () => {
-    backend({ authenticationActive: true, user: null });
+    backend({ authenticationActive: true, user: null, permissions: [] });
     const user = userEvent.setup();
     const { connect } = renderApplication();
     await user.type(await screen.findByLabelText(/^User name/), 'ana');
@@ -99,14 +100,14 @@ describe('the session gate', () => {
   });
 
   it('opens the interface at once for a session that is still valid', async () => {
-    backend({ authenticationActive: true, user: { name: 'ana', role: 'admin' } });
+    backend({ authenticationActive: true, user: { name: 'ana', role: 'admin' }, permissions: [...PERMISSIONS] });
     renderApplication();
     expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: 'Account' })).getByText('Administrator')).toBeInTheDocument();
   });
 
   it('returns to the sign-in screen when a request answers that there is no session', async () => {
-    const fetchMock = backend({ authenticationActive: true, user: { name: 'ana', role: 'admin' } }, () =>
+    const fetchMock = backend({ authenticationActive: true, user: { name: 'ana', role: 'admin' }, permissions: [...PERMISSIONS] }, () =>
       Promise.resolve(json(401, NOT_AUTHENTICATED)),
     );
     renderApplication();
@@ -118,7 +119,7 @@ describe('the session gate', () => {
   });
 
   it('signs out from the menu footer and shows the sign-in screen', async () => {
-    const fetchMock = backend({ authenticationActive: true, user: { name: 'ana', role: 'admin' } });
+    const fetchMock = backend({ authenticationActive: true, user: { name: 'ana', role: 'admin' }, permissions: [...PERMISSIONS] });
     const user = userEvent.setup();
     renderApplication();
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
@@ -134,7 +135,7 @@ describe('the session gate', () => {
       .mockRejectedValueOnce(
         new ApiClientError({ kind: 'network', code: 'client.network_error', message: 'unreachable', status: null }),
       )
-      .mockResolvedValueOnce({ authenticationActive: false, user: null });
+      .mockResolvedValueOnce({ authenticationActive: false, user: null, permissions: [...PERMISSIONS] });
     const client: SessionClient = { getSession, signIn: vi.fn(), signOut: vi.fn() };
     const user = userEvent.setup();
     render(

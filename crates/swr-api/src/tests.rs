@@ -13,7 +13,6 @@ use axum::body::Body;
 use axum::extract::Path;
 use axum::http::{Request, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
 use serde_json::Value;
 use swr_core::{
     BuildInfo, BuildKind, ErrorClass, PlatformInfo, Service, ShutdownSignal, StandardState,
@@ -23,6 +22,7 @@ use tokio::net::TcpStream;
 use tower::ServiceExt;
 
 use crate::assets::testing::MemoryAssets;
+use crate::authorization::{Access, Routes};
 use crate::{
     ApiContext, ApiFailure, ApiLimits, ApiServer, JsonBody, SystemStatus, access, plan, router,
 };
@@ -104,12 +104,12 @@ async fn slow() -> &'static str {
     "done"
 }
 
-fn routes() -> Router<ApiContext> {
-    Router::new()
-        .route("/api/v1/test/echo", post(echo))
-        .route("/api/v1/test/fail/{class}", get(fail_with_class))
-        .route("/api/v1/test/invalid", get(invalid))
-        .route("/api/v1/test/slow", get(slow))
+fn routes() -> Routes {
+    Routes::new()
+        .post("/api/v1/test/echo", Access::Authenticated, echo)
+        .get("/api/v1/test/fail/{class}", Access::Authenticated, fail_with_class)
+        .get("/api/v1/test/invalid", Access::Authenticated, invalid)
+        .get("/api/v1/test/slow", Access::Authenticated, slow)
 }
 
 fn app(context: ApiContext) -> Router {
@@ -310,7 +310,7 @@ fn started(
     let context = context_for(&plan);
     let mut server = ApiServer::new(plan, context);
     if extra {
-        server = server.with_routes(routes());
+        server = server.with_routes(routes);
     }
     let shutdown = ShutdownSignal::new();
     server.start(shutdown.clone()).unwrap();
@@ -619,4 +619,30 @@ async fn a_recording_is_started_listed_and_stopped() {
     let (status, _, body) = call(&app, post_json(&stop_path).body(Body::empty()).unwrap()).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(body.contains("dsp.recording_not_found"), "{body}");
+}
+
+#[tokio::test]
+async fn a_route_without_a_declaration_is_refused_even_without_authentication() {
+    use axum::middleware::from_fn_with_state;
+
+    use crate::authorization::{Enforcer, enforce};
+
+    let context = context_for(&plan(&swr_config::Network::default(), false));
+    let (declared, table) = Routes::new()
+        .get("/api/v1/test/declared", Access::Authenticated, invalid)
+        .into_parts();
+    let app: Router = declared
+        .route("/api/v1/test/undeclared", axum::routing::get(invalid))
+        .layer(from_fn_with_state(
+            Enforcer {
+                context: context.clone(),
+                table: Arc::new(table),
+            },
+            enforce,
+        ))
+        .with_state(context);
+    let (status, _, _) = call(&app, get_request("/api/v1/test/undeclared")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _, _) = call(&app, get_request("/api/v1/test/declared")).await;
+    assert_ne!(status, StatusCode::FORBIDDEN);
 }

@@ -5,6 +5,7 @@
 | [baseline.md](baseline.md) | Mandatory controls with identifiers and the milestone from which each is required | In every task that exposes an API or handles files, credentials, network or logs |
 | [threat-model.md](threat-model.md) | Assets, trust boundaries, threats and the controls that answer them | When adding a boundary, an input source or a control |
 | [authentication.md](authentication.md) | Roles, first access, password hashing, sessions, WebSocket authentication | When designing endpoints and channels; in the authentication tasks (M4) |
+| [authorization.md](authorization.md) | Permission catalog, role table, public allow-list, route, channel and menu permissions | When adding or changing an endpoint, a channel or a menu item |
 | [network-security.md](network-security.md) | Listening, remote access, Host/Origin checks, CORS, security headers | When changing the server, its headers or its exposure |
 | [hardening.md](hardening.md) | Unprivileged execution, file permissions, USB access, service sandbox, resource limits | When creating files, packaging or accessing devices |
 

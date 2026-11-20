@@ -260,6 +260,8 @@
   },
   "pages": {
     "notAvailable": "Este módulo não está disponível nesta versão.",
+    "noPermissionTitle": "Sem permissão",
+    "noPermission": "Sua conta não tem permissão para usar este módulo. Um administrador pode alterar o seu papel.",
     "notFoundTitle": "Página não encontrada",
     "notFoundText": "Não existe página neste endereço."
   },

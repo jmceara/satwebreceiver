@@ -12,6 +12,7 @@ pub const ERROR_CODES: &[&str] = &[
     "auth.invalid_request",
     "auth.sign_in_failed",
     "auth.not_authenticated",
+    "auth.forbidden",
     "auth.current_password_incorrect",
     "auth.password_policy",
     "auth.invalid_user_name",
@@ -54,6 +55,10 @@ pub enum AuthError {
     /// No valid session.
     #[error("not authenticated")]
     NotAuthenticated,
+    /// The signed-in user's role does not grant the permission (task 117). Says nothing about
+    /// whether the resource exists.
+    #[error("not permitted")]
+    Forbidden,
     /// The current password given to change it is not correct.
     #[error("the current password is not correct")]
     CurrentPasswordIncorrect,
@@ -97,6 +102,7 @@ impl AuthError {
             Self::InvalidRequest { .. } => "auth.invalid_request",
             Self::SignInFailed { .. } => "auth.sign_in_failed",
             Self::NotAuthenticated => "auth.not_authenticated",
+            Self::Forbidden => "auth.forbidden",
             Self::CurrentPasswordIncorrect => "auth.current_password_incorrect",
             Self::PasswordPolicy { .. } => "auth.password_policy",
             Self::InvalidUserName => "auth.invalid_user_name",
@@ -118,6 +124,7 @@ impl AuthError {
             | Self::PasswordPolicy { .. }
             | Self::InvalidUserName => ErrorClass::InvalidInput,
             Self::SignInFailed { .. } | Self::NotAuthenticated => ErrorClass::NotAuthenticated,
+            Self::Forbidden => ErrorClass::NotPermitted,
             Self::UserExists | Self::LastAdministrator => ErrorClass::Conflict,
             Self::UserNotFound => ErrorClass::NotFound,
             Self::Busy | Self::Unavailable => ErrorClass::TemporarilyUnavailable,
@@ -130,6 +137,7 @@ impl AuthError {
             Self::InvalidRequest { .. } => "The request is not valid.",
             Self::SignInFailed { .. } => "The user name or password is not correct.",
             Self::NotAuthenticated => "Sign in to continue.",
+            Self::Forbidden => "You do not have permission for this operation.",
             Self::CurrentPasswordIncorrect => "The current password is not correct.",
             Self::PasswordPolicy { .. } => {
                 "The password must have 12 to 128 characters and differ from the user name."
@@ -213,6 +221,7 @@ mod tests {
             },
             AuthError::SignInFailed { known_user: None },
             AuthError::NotAuthenticated,
+            AuthError::Forbidden,
             AuthError::CurrentPasswordIncorrect,
             AuthError::PasswordPolicy {
                 field: "newPassword",

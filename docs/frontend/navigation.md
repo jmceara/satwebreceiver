@@ -83,7 +83,13 @@ Task 116. Before the shell renders, the interface asks the server whether authen
 - **Session unknown**: when the server cannot be asked, the screen says so with *Try again* instead of
   opening the interface.
 
-Roles and what each may do are task 117; the change of password and the account page are task 173.
+**Permissions** (task 117, [authorization.md](../security/authorization.md#menu)). `SessionProvider` puts the
+`permissions` of the session answer in `PermissionsProvider` (`app/permissions.tsx`). Every module of the registry has
+a permission; the menu shows only permitted items and hides a group with none; a module opened by its address
+without its permission shows the *No permission* state (`app/NoPermissionPage.tsx`, the empty-state component, both
+languages); `Can` and `useCan` render a control only with its permission. Outside a provider (component tests) every
+permission is granted, as on a server whose authentication is not active. Hiding is convenience only: the server
+enforces. The change of password and the account page are task 173.
 
 ## Installable web app
 

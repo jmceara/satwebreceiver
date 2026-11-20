@@ -21,7 +21,7 @@ mod status;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::{Extension, State};
-use axum::http::HeaderMap;
+use swr_auth::{PermissionSet, Principal, Subject};
 use axum::response::{IntoResponse, Response};
 
 use crate::error::ApiError;
@@ -54,7 +54,7 @@ pub use spectrum::{
 pub use stats::WsStats;
 pub(crate) use status::publish_system_status;
 
-use connection::Connection;
+use connection::{Connection, WsSubject};
 use hub::Refusal;
 
 /// Path of the WebSocket endpoint.
@@ -63,15 +63,30 @@ pub const WS_PATH: &str = "/api/v1/ws";
 /// Largest amount of outgoing data the transport buffers for one client before a write fails.
 const MAX_WRITE_BUFFER_BYTES: usize = 1024 * 1024;
 
-/// The handshake. Origin and `Host` were checked by the layers of the router; here come the
-/// authentication step (task 120), the connection limit and the upgrade.
+/// The handshake. Origin, `Host` and the session were checked by the layers of the router; here
+/// come the subject of the subscriptions, the connection limit and the upgrade.
 pub(crate) async fn upgrade(
     State(context): State<ApiContext>,
     Extension(request_id): Extension<RequestId>,
-    headers: HeaderMap,
+    principal: Option<Extension<Principal>>,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
 ) -> Result<Response, ApiFailure> {
-    authorize_handshake(&context, &headers)?;
+    // The authorization layer refused the handshake without a valid session while
+    // authentication is active; what remains is the subject each subscription is checked against.
+    let subject = match principal {
+        Some(Extension(principal)) => WsSubject {
+            granted: principal.role.permissions(),
+            user: Some(principal.name),
+        },
+        None => WsSubject {
+            granted: if crate::authorization::active(&context) {
+                PermissionSet::EMPTY
+            } else {
+                Subject::Unrestricted.granted()
+            },
+            user: None,
+        },
+    };
     let upgrade = upgrade.map_err(|_| ApiFailure::api(ApiError::WebSocketHandshakeInvalid))?;
     let hub = context.hub().clone();
     let client = hub.admit().map_err(|refusal| {
@@ -99,16 +114,8 @@ pub(crate) async fn upgrade(
         .max_frame_size(limits.max_message_bytes)
         .max_write_buffer_size(MAX_WRITE_BUFFER_BYTES)
         .on_upgrade(move |socket| {
-            Connection::new(socket, client, limits, request_id, shutdown, counters).run()
+            Connection::new(socket, client, subject, limits, request_id, shutdown, counters).run()
         })
         .into_response())
 }
 
-/// The place of the authentication step: task 120 validates the session cookie here, before the
-/// upgrade, and answers `401`/`403` without changing the message protocol. Until the
-/// authentication tasks exist every endpoint is public
-/// ([authentication.md](../../../../docs/security/authentication.md)).
-#[allow(clippy::unnecessary_wraps, clippy::needless_pass_by_value)]
-fn authorize_handshake(_context: &ApiContext, _headers: &HeaderMap) -> Result<(), ApiFailure> {
-    Ok(())
-}

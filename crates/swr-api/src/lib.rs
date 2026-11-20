@@ -34,6 +34,7 @@ mod plugins;
 mod products;
 mod alignment;
 mod auth;
+mod authorization;
 mod orbital;
 mod pointing;
 mod quality;
@@ -53,6 +54,9 @@ mod ws;
 pub use access::{AccessPolicy, ListenPlan, REMOTE_REQUIRES_AUTHENTICATION_REASON, plan};
 pub use auth::{
     AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_PATH, SESSION_COOKIE,
+};
+pub use authorization::{
+    Access, DENIAL_LOG_LIMIT, DENIAL_LOG_WINDOW, RouteDecl, RouteTable, Routes,
 };
 pub use animations::{ANIMATION_CAPABILITIES_PATH, ANIMATION_EXPORT_PATH, ANIMATION_EXPORTS_PATH};
 pub use compositions::ANIMATION_COMPOSITIONS_PATH;
@@ -102,7 +106,8 @@ pub use receptions::{
 pub use recordings::{RECORDING_STOP_PATH, RECORDINGS_PATH};
 pub use response::{ApiFailure, RequestId};
 pub use router::{
-    MONITOR_HISTORY_PATH, MONITOR_SNAPSHOT_PATH, SYSTEM_INFO_PATH, SYSTEM_PLATFORM_PATH, router,
+    MONITOR_HISTORY_PATH, MONITOR_SNAPSHOT_PATH, SYSTEM_INFO_PATH, SYSTEM_PLATFORM_PATH, api_routes,
+    router,
 };
 pub use satellites::{SATELLITE_PATH, SATELLITE_SELECTION_PATH, SATELLITES_PATH};
 pub use sdr::{

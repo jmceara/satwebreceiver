@@ -14,6 +14,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
+use swr_auth::Permission;
 use swr_api::{
     AccessPolicy, ApiContext, ApiLimits, ApiServer, Asset, AssetSource, ChannelRegistry, Clock,
     DropPolicy, WsLimits, plan,
@@ -61,10 +62,10 @@ impl Harness {
         network.port = 0;
         let plan = plan(&network, false);
         let registry = ChannelRegistry::standard()
-            .with_channel("test.one", DropPolicy::DropOldest)
-            .with_channel("test.two", DropPolicy::DropOldest)
-            .with_channel("test.three", DropPolicy::DropOldest)
-            .with_channel("test.state", DropPolicy::Latest);
+            .with_channel("test.one", DropPolicy::DropOldest, Permission::MonitorView)
+            .with_channel("test.two", DropPolicy::DropOldest, Permission::MonitorView)
+            .with_channel("test.three", DropPolicy::DropOldest, Permission::MonitorView)
+            .with_channel("test.state", DropPolicy::Latest, Permission::MonitorView);
         let context = ApiContext::new(
             BuildInfo::new("0.1.0", 1, "abc1234", BuildKind::Local, None),
             swr_core::Platform::from_description(

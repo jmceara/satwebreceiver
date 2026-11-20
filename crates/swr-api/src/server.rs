@@ -24,7 +24,7 @@ pub struct ApiServer {
     plan: ListenPlan,
     context: ApiContext,
     #[cfg(test)]
-    extra: Router<ApiContext>,
+    extra: fn() -> crate::authorization::Routes,
     running: Option<Running>,
 }
 
@@ -45,14 +45,14 @@ impl ApiServer {
             plan,
             context,
             #[cfg(test)]
-            extra: Router::new(),
+            extra: crate::authorization::Routes::new,
             running: None,
         }
     }
 
     /// Adds routes under the same layers as the API (tests).
     #[cfg(test)]
-    pub(crate) fn with_routes(mut self, routes: Router<ApiContext>) -> Self {
+    pub(crate) fn with_routes(mut self, routes: fn() -> crate::authorization::Routes) -> Self {
         self.extra = routes;
         self
     }
@@ -65,9 +65,9 @@ impl ApiServer {
 
     fn router(&self) -> Router {
         #[cfg(test)]
-        let extra = self.extra.clone();
+        let extra = (self.extra)();
         #[cfg(not(test))]
-        let extra = Router::new();
+        let extra = crate::authorization::Routes::new();
         router::build(self.context.clone(), extra)
     }
 }

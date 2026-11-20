@@ -3,16 +3,19 @@
 //! The router: the endpoints of `/api/v1`, the layers every request goes through, and the
 //! fallback that serves the web interface for paths outside `/api/`.
 
+use std::sync::Arc;
+
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::Method;
 use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post, put};
+use swr_auth::Permission;
 
 use crate::animations;
 use crate::assets;
 use crate::auth;
+use crate::authorization::{Access, Enforcer, Routes, enforce};
 use crate::catalog;
 use crate::compositions;
 use crate::config;
@@ -51,253 +54,183 @@ pub const SYSTEM_INFO_PATH: &str = "/api/v1/system/info";
 pub const SYSTEM_PLATFORM_PATH: &str = "/api/v1/system/platform";
 pub use crate::monitor::{MONITOR_HISTORY_PATH, MONITOR_SNAPSHOT_PATH};
 
-/// The complete router: endpoints, limits, host and origin checks, error format and security
-/// headers.
+/// Reason of the public system information route.
+pub const SYSTEM_INFO_PUBLIC: &str =
+    "name, version and state for the sign-in and first-access screens; nothing sensitive";
+
+/// The complete router: endpoints, limits, host and origin checks, authorization, error format
+/// and security headers.
 pub fn router(context: ApiContext) -> Router {
-    build(context, Router::new())
+    build(context, Routes::new())
 }
 
-/// Like [`router`], with more routes under the same layers (tests).
-pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
+/// Every endpoint of `/api/v1` with its access (`docs/security/authorization.md#routes`).
+#[must_use]
+#[allow(clippy::too_many_lines)]
+pub fn api_routes() -> Routes {
+    use Permission as P;
+    Routes::new()
+        .get(SYSTEM_INFO_PATH, Access::Public(SYSTEM_INFO_PUBLIC), system::system_info)
+        .get(auth::AUTH_SESSION_PATH, Access::Public(auth::SESSION_PUBLIC), auth::session)
+        .post(auth::AUTH_SIGN_IN_PATH, Access::Public(auth::SIGN_IN_PUBLIC), auth::sign_in)
+        .post(auth::AUTH_SIGN_OUT_PATH, Access::Public(auth::SIGN_OUT_PUBLIC), auth::sign_out)
+        .put(auth::AUTH_PASSWORD_PATH, Access::Authenticated, auth::change_password)
+        .get(SYSTEM_PLATFORM_PATH, P::MonitorView, platform::system_platform)
+        .get(monitor::MONITOR_SNAPSHOT_PATH, P::MonitorView, monitor::snapshot)
+        .get(monitor::MONITOR_HISTORY_PATH, P::MonitorView, monitor::history)
+        .get(storage::STORAGE_STATUS_PATH, P::MonitorView, storage::status)
+        .get(config::CONFIG_PATH, P::ConfigView, config::get_config)
+        .get(config::CONFIG_SCHEMA_PATH, P::ConfigView, config::get_schema)
+        .post(config::CONFIG_VALIDATE_PATH, P::ConfigView, config::validate)
+        .put(config::CONFIG_SECTION_PATH, P::ConfigChange, config::put_section)
+        .get(config::SYSTEM_RESTART_PATH, P::ConfigView, config::restart_capability)
+        .post(config::SYSTEM_RESTART_PATH, P::SystemRestart, config::restart)
+        .get(satellites::SATELLITES_PATH, P::SatellitesView, satellites::list)
+        .get(satellites::SATELLITE_PATH, P::SatellitesView, satellites::detail)
+        .put(satellites::SATELLITE_SELECTION_PATH, P::SatellitesManage, satellites::select)
+        .get(orbital::ORBITAL_PATH, P::SatellitesView, orbital::overview)
+        .post(orbital::ORBITAL_REFRESH_PATH, P::SatellitesManage, orbital::refresh)
+        .post(orbital::ORBITAL_UPLOAD_PATH, P::SatellitesManage, orbital::upload)
+        .get(orbital::ORBITAL_ELEMENTS_PATH, P::SatellitesView, orbital::elements)
+        .delete(orbital::ORBITAL_ELEMENTS_PATH, P::SatellitesManage, orbital::remove)
+        .get(orbital::ORBITAL_POSITION_PATH, P::SatellitesView, orbital::position)
+        .get(pipelines::PIPELINES_PATH, P::PipelinesView, pipelines::list)
+        .get(pipelines::PIPELINE_PATH, P::PipelinesView, pipelines::detail)
+        .post(pipelines::PIPELINE_START_PATH, P::PipelinesControl, pipelines::start)
+        .post(pipelines::PIPELINE_STOP_PATH, P::PipelinesControl, pipelines::stop)
+        .post(pipelines::PIPELINE_RESTART_PATH, P::PipelinesControl, pipelines::restart)
+        .put(pipelines::PIPELINE_PARAMETERS_PATH, P::PipelinesControl, pipelines::set_parameters)
+        .get(plugins::PLUGINS_PATH, P::PluginsView, plugins::list)
+        .get(plugins::PLUGIN_PATH, P::PluginsView, plugins::detail)
+        .get(sdr::SDR_DEVICES_PATH, P::SdrView, sdr::list)
+        .post(sdr::SDR_RESCAN_PATH, P::SdrControl, sdr::rescan)
+        .get(sdr::SDR_CAPABILITIES_PATH, P::SdrView, sdr::capabilities)
+        .post(sdr::SDR_PROBE_PATH, P::SdrControl, sdr::probe)
+        .get(sdr::SDR_DEVICE_PATH, P::SdrView, sdr::detail)
+        .get(sdr::SDR_STATUS_PATH, P::SdrView, sdr::status_get)
+        .post(sdr::SDR_CONNECT_PATH, P::SdrControl, sdr::connect)
+        .post(sdr::SDR_DISCONNECT_PATH, P::SdrControl, sdr::disconnect)
+        .put(sdr::SDR_SETTINGS_PATH, P::SdrControl, sdr::settings)
+        .get(sdr::SDR_SPECTRUM_PATH, P::SpectrumView, sdr::spectrum_get)
+        .put(sdr::SDR_SPECTRUM_PATH, P::SpectrumControl, sdr::spectrum_put)
+        .get(sdr::SDR_SIGNAL_QUALITY_PATH, P::SpectrumView, sdr::quality_get)
+        .put(sdr::SDR_SIGNAL_QUALITY_PATH, P::SpectrumControl, sdr::quality_put)
+        .delete(sdr::SDR_SIGNAL_QUALITY_PATH, P::SpectrumControl, sdr::quality_delete)
+        .get(recordings::RECORDINGS_PATH, P::ReceptionsView, recordings::list)
+        .post(recordings::RECORDINGS_PATH, P::SdrControl, recordings::start)
+        .post(recordings::RECORDING_STOP_PATH, P::SdrControl, recordings::stop)
+        .get(alignment::ALIGNMENT_SIGNAL_PATH, P::AntennaView, alignment::signal)
+        .get(alignment::ALIGNMENT_LOG_PATH, P::AntennaView, alignment::log)
+        .post(alignment::ALIGNMENT_LOG_PATH, P::AntennaManage, alignment::record)
+        .delete(alignment::ALIGNMENT_LOG_ENTRY_PATH, P::AntennaManage, alignment::remove)
+        .get(pointing::POINTING_PATH, P::AntennaView, pointing::current)
+        .get(quality::QUALITY_MEASUREMENTS_PATH, P::ReceptionsView, quality::measurements)
+        .get(quality::QUALITY_SERIES_PATH, P::ReceptionsView, quality::series)
+        .get(receptions::RECEPTIONS_PATH, P::ReceptionsView, receptions::list)
+        .get(receptions::RECEPTIONS_FACETS_PATH, P::ReceptionsView, receptions::facets)
+        .get(receptions::RECEPTION_SETTING_CHANGES_PATH, P::ReceptionsView, receptions::setting_changes)
+        .get(receptions::RECEPTION_PATH, P::ReceptionsView, receptions::detail)
+        .get(receptions::RECEPTION_PRODUCTS_PATH, P::ReceptionsView, receptions::products)
+        .get(retention::RETENTION_PATH, P::ConfigView, retention::status)
+        .put(retention::RETENTION_POLICY_PATH, P::StorageManage, retention::save)
+        .delete(retention::RETENTION_POLICY_PATH, P::StorageManage, retention::remove)
+        .get(retention::RETENTION_PREVIEW_PATH, P::ConfigView, retention::preview)
+        .post(retention::RETENTION_ENABLE_PATH, P::StorageManage, retention::enable)
+        .post(retention::RETENTION_DISABLE_PATH, P::StorageManage, retention::disable)
+        .post(retention::RETENTION_RUN_PATH, P::RetentionRun, retention::run)
+        .get(retention::RETENTION_RUNS_PATH, P::ConfigView, retention::runs)
+        .merge(image_routes())
+        .get(ws::WS_PATH, Access::Authenticated, ws::upgrade)
+}
+
+/// The image, product and animation endpoints.
+#[allow(clippy::too_many_lines)]
+fn image_routes() -> Routes {
+    use Permission as P;
+    use enhanced_products as ep;
+    Routes::new()
+        .post(animations::ANIMATION_EXPORTS_PATH, P::ImagesExport, animations::create)
+        .post(compositions::ANIMATION_COMPOSITIONS_PATH, P::ImagesExport, compositions::create)
+        .get(animations::ANIMATION_EXPORT_PATH, P::ImagesExport, animations::status)
+        .delete(animations::ANIMATION_EXPORT_PATH, P::ImagesExport, animations::cancel)
+        .get(animations::ANIMATION_CAPABILITIES_PATH, P::ImagesView, animations::capabilities)
+        .get(ep::ENHANCED_PRODUCTS_PATH, P::ImagesView, ep::state)
+        .put(ep::ENHANCED_PRODUCTS_ENABLED_PATH, P::ImagesProcess, ep::set_enabled)
+        .put(ep::ENHANCED_PRODUCTS_RULE_PATH, P::ImagesProcess, ep::save_rule)
+        .delete(ep::ENHANCED_PRODUCTS_RULE_PATH, P::ImagesProcess, ep::remove_rule)
+        .post(ep::ENHANCED_PRODUCTS_RESET_PATH, P::ImagesProcess, ep::reset)
+        .post(ep::ENHANCED_PRODUCTS_PREVIEW_PATH, P::ImagesProcess, ep::preview)
+        .get(ep::ENHANCED_PRODUCTS_BACKFILL_PATH, P::ImagesView, ep::backfill_count)
+        .post(ep::ENHANCED_PRODUCTS_BACKFILL_PATH, P::ImagesProcess, ep::start_backfill)
+        .delete(ep::ENHANCED_PRODUCTS_BACKFILL_CANCEL_PATH, P::ImagesProcess, ep::cancel_backfill)
+        .get(catalog::CATALOG_PATH, P::ImagesView, catalog::list)
+        .get(products::PRODUCTS_PATH, P::ImagesView, products::list)
+        .get(products::PRODUCTS_STATUS_PATH, P::ImagesView, products::status)
+        .get(products::PRODUCTS_LATEST_PATH, P::ImagesView, products::latest)
+        .get(products::PRODUCTS_SERIES_PATH, P::ImagesView, products::series)
+        .get(products::PRODUCTS_FACETS_PATH, P::ImagesView, products::facets)
+        .get(products::PRODUCTS_REINDEX_PATH, P::ImagesView, products::reindex_progress)
+        .post(products::PRODUCTS_REINDEX_PATH, P::StorageManage, products::reindex_start)
+        .post(products::PRODUCTS_REINDEX_CANCEL_PATH, P::StorageManage, products::reindex_cancel)
+        .get(products::PRODUCT_PATH, P::ImagesView, products::detail)
+        .get(products::PRODUCT_NEIGHBORS_PATH, P::ImagesView, products::neighbors)
+        .get(products::PRODUCT_METADATA_PATH, P::ImagesView, products::metadata)
+        .get(products::PRODUCT_COVERAGE_PATH, P::ImagesView, products::coverage)
+        .get(products::PRODUCT_PIXEL_PATH, P::ImagesView, products::pixel)
+        .get(enhance::IMAGE_OPERATIONS_PATH, P::ImagesView, enhance::operations)
+        .get(image_tables::IMAGE_TABLES_PATH, P::ImagesView, image_tables::list)
+        .post(image_tables::IMAGE_TABLES_PATH, P::ImagesProcess, image_tables::import)
+        .delete(image_tables::IMAGE_TABLE_PATH, P::ImagesProcess, image_tables::remove)
+        .get(image_tables2d::IMAGE_TABLES_2D_PATH, P::ImagesView, image_tables2d::list)
+        .post(image_tables2d::IMAGE_TABLES_2D_PATH, P::ImagesProcess, image_tables2d::import)
+        .delete(image_tables2d::IMAGE_TABLE_2D_PATH, P::ImagesProcess, image_tables2d::remove)
+        .get(enhance::PRODUCT_ENHANCEMENTS_PATH, P::ImagesView, enhance::list)
+        .post(enhance::PRODUCT_ENHANCEMENTS_PATH, P::ImagesProcess, enhance::save)
+        .delete(processing::PRODUCT_DERIVED_PATH, P::ImagesProcess, processing::delete_derived)
+        .get(processing::PRODUCT_PROCESSING_PATH, P::ImagesView, processing::history)
+        .get(processing::PRODUCT_PROCESSING_VERSION_PATH, P::ImagesView, processing::version)
+        .post(processing::PRODUCT_PROCESSING_REAPPLY_PATH, P::ImagesProcess, processing::reapply)
+        .post(enhance::PRODUCT_ENHANCEMENT_PREVIEW_PATH, P::ImagesProcess, enhance::preview)
+        .post(enhance::PRODUCT_ENHANCEMENT_HISTOGRAM_PATH, P::ImagesProcess, enhance::histogram)
+        .post(enhance::PRODUCT_ENHANCEMENT_LEGEND_PATH, P::ImagesProcess, enhance::legend)
+        .get(enhance::PRODUCT_ENHANCEMENT_IMAGE_PATH, P::ImagesView, enhance::picture)
+        .get(compose::IMAGE_COMPOSITIONS_PATH, P::ImagesView, compose::compositions)
+        .get(compose::PRODUCT_SCAN_SIBLINGS_PATH, P::ImagesView, compose::scan_siblings)
+        .post(compose::COMPOSITIONS_RESOLVE_PATH, P::ImagesProcess, compose::resolve)
+        .post(compose::COMPOSITIONS_PREVIEW_PATH, P::ImagesProcess, compose::preview)
+        .post(compose::COMPOSITIONS_PATH, P::ImagesProcess, compose::save)
+        .get(compose::COMPOSITION_RECIPES_PATH, P::ImagesView, compose::recipes)
+        .get(compose::COMPOSITION_RECIPE_PATH, P::ImagesView, compose::recipe)
+        .put(compose::COMPOSITION_RECIPE_PATH, P::ImagesProcess, compose::put_recipe)
+        .delete(compose::COMPOSITION_RECIPE_PATH, P::ImagesProcess, compose::delete_recipe)
+        .get(composite::IMAGE_COMPOSITES_PATH, P::ImagesView, composite::composites)
+        .post(composite::COMPOSITES_RESOLVE_PATH, P::ImagesProcess, composite::resolve)
+        .post(composite::COMPOSITES_PREVIEW_PATH, P::ImagesProcess, composite::preview)
+        .post(composite::COMPOSITES_PATH, P::ImagesProcess, composite::save)
+        .get(overlay::PRODUCT_OVERLAY_PATH, P::ImagesView, overlay::overlay)
+        .get(export::PRODUCT_EXPORTS_PATH, P::ImagesExport, export::list)
+        .get(export::PRODUCT_DOWNLOAD_PATH, P::ImagesExport, export::download_original)
+        .get(export::PRODUCT_VERSION_DOWNLOAD_PATH, P::ImagesExport, export::download_version)
+        .get(products::PRODUCT_HISTORY_PATH, P::ImagesView, products::history)
+        .get(products::PRODUCT_IMAGE_PATH, P::ImagesView, products::content)
+        .get(products::PRODUCT_THUMBNAIL_PATH, P::ImagesView, products::thumbnail)
+        .get(products::PRODUCT_PREVIEW_PATH, P::ImagesView, products::preview)
+        .get(products::PRODUCT_TILES_PATH, P::ImagesView, products::tiles)
+        .get(products::PRODUCT_TILE_PATH, P::ImagesView, products::tile)
+}
+
+/// Like [`router`], with more declared routes under the same layers (tests).
+pub(crate) fn build(context: ApiContext, extra: Routes) -> Router {
     let max_body = context.limits().max_body_bytes;
-    Router::new()
-        .route(SYSTEM_INFO_PATH, get(system::system_info))
-        .route(auth::AUTH_SESSION_PATH, get(auth::session))
-        .route(auth::AUTH_SIGN_IN_PATH, post(auth::sign_in))
-        .route(auth::AUTH_SIGN_OUT_PATH, post(auth::sign_out))
-        .route(auth::AUTH_PASSWORD_PATH, put(auth::change_password))
-        .route(SYSTEM_PLATFORM_PATH, get(platform::system_platform))
-        .route(monitor::MONITOR_SNAPSHOT_PATH, get(monitor::snapshot))
-        .route(monitor::MONITOR_HISTORY_PATH, get(monitor::history))
-        .route(config::CONFIG_PATH, get(config::get_config))
-        .route(config::CONFIG_SCHEMA_PATH, get(config::get_schema))
-        .route(config::CONFIG_VALIDATE_PATH, post(config::validate))
-        .route(config::CONFIG_SECTION_PATH, put(config::put_section))
-        .route(
-            config::SYSTEM_RESTART_PATH,
-            get(config::restart_capability).post(config::restart),
-        )
-        .route(satellites::SATELLITES_PATH, get(satellites::list))
-        .route(satellites::SATELLITE_PATH, get(satellites::detail))
-        .route(
-            satellites::SATELLITE_SELECTION_PATH,
-            put(satellites::select),
-        )
-        .route(pipelines::PIPELINES_PATH, get(pipelines::list))
-        .route(pipelines::PIPELINE_PATH, get(pipelines::detail))
-        .route(pipelines::PIPELINE_START_PATH, post(pipelines::start))
-        .route(pipelines::PIPELINE_STOP_PATH, post(pipelines::stop))
-        .route(pipelines::PIPELINE_RESTART_PATH, post(pipelines::restart))
-        .route(
-            pipelines::PIPELINE_PARAMETERS_PATH,
-            put(pipelines::set_parameters),
-        )
-        .route(sdr::SDR_DEVICES_PATH, get(sdr::list))
-        .route(sdr::SDR_RESCAN_PATH, post(sdr::rescan))
-        .route(sdr::SDR_CAPABILITIES_PATH, get(sdr::capabilities))
-        .route(sdr::SDR_PROBE_PATH, post(sdr::probe))
-        .route(sdr::SDR_DEVICE_PATH, get(sdr::detail))
-        .route(sdr::SDR_STATUS_PATH, get(sdr::status_get))
-        .route(sdr::SDR_CONNECT_PATH, post(sdr::connect))
-        .route(sdr::SDR_DISCONNECT_PATH, post(sdr::disconnect))
-        .route(sdr::SDR_SETTINGS_PATH, put(sdr::settings))
-        .route(
-            sdr::SDR_SPECTRUM_PATH,
-            get(sdr::spectrum_get).put(sdr::spectrum_put),
-        )
-        .route(
-            sdr::SDR_SIGNAL_QUALITY_PATH,
-            get(sdr::quality_get)
-                .put(sdr::quality_put)
-                .delete(sdr::quality_delete),
-        )
-        .route(
-            animations::ANIMATION_EXPORTS_PATH,
-            post(animations::create),
-        )
-        .route(
-            compositions::ANIMATION_COMPOSITIONS_PATH,
-            post(compositions::create),
-        )
-        .route(
-            animations::ANIMATION_EXPORT_PATH,
-            get(animations::status).delete(animations::cancel),
-        )
-        .route(
-            animations::ANIMATION_CAPABILITIES_PATH,
-            get(animations::capabilities),
-        )
-        .route(plugins::PLUGINS_PATH, get(plugins::list))
-        .route(plugins::PLUGIN_PATH, get(plugins::detail))
-        .route(
-            recordings::RECORDINGS_PATH,
-            get(recordings::list).post(recordings::start),
-        )
-        .route(recordings::RECORDING_STOP_PATH, post(recordings::stop))
-        .route(storage::STORAGE_STATUS_PATH, get(storage::status))
-        .route(retention::RETENTION_PATH, get(retention::status))
-        .route(
-            retention::RETENTION_POLICY_PATH,
-            put(retention::save).delete(retention::remove),
-        )
-        .route(retention::RETENTION_PREVIEW_PATH, get(retention::preview))
-        .route(retention::RETENTION_ENABLE_PATH, post(retention::enable))
-        .route(retention::RETENTION_DISABLE_PATH, post(retention::disable))
-        .route(retention::RETENTION_RUN_PATH, post(retention::run))
-        .route(retention::RETENTION_RUNS_PATH, get(retention::runs))
-        .route(
-            enhanced_products::ENHANCED_PRODUCTS_PATH,
-            get(enhanced_products::state),
-        )
-        .route(
-            enhanced_products::ENHANCED_PRODUCTS_ENABLED_PATH,
-            put(enhanced_products::set_enabled),
-        )
-        .route(
-            enhanced_products::ENHANCED_PRODUCTS_RULE_PATH,
-            put(enhanced_products::save_rule).delete(enhanced_products::remove_rule),
-        )
-        .route(
-            enhanced_products::ENHANCED_PRODUCTS_RESET_PATH,
-            post(enhanced_products::reset),
-        )
-        .route(
-            enhanced_products::ENHANCED_PRODUCTS_PREVIEW_PATH,
-            post(enhanced_products::preview),
-        )
-        .route(
-            enhanced_products::ENHANCED_PRODUCTS_BACKFILL_PATH,
-            get(enhanced_products::backfill_count).post(enhanced_products::start_backfill),
-        )
-        .route(
-            enhanced_products::ENHANCED_PRODUCTS_BACKFILL_CANCEL_PATH,
-            delete(enhanced_products::cancel_backfill),
-        )
-        .route(catalog::CATALOG_PATH, get(catalog::list))
-        .route(alignment::ALIGNMENT_SIGNAL_PATH, get(alignment::signal))
-        .route(
-            alignment::ALIGNMENT_LOG_PATH,
-            get(alignment::log).post(alignment::record),
-        )
-        .route(alignment::ALIGNMENT_LOG_ENTRY_PATH, delete(alignment::remove))
-        .route(pointing::POINTING_PATH, get(pointing::current))
-        .route(orbital::ORBITAL_PATH, get(orbital::overview))
-        .route(orbital::ORBITAL_REFRESH_PATH, post(orbital::refresh))
-        .route(orbital::ORBITAL_UPLOAD_PATH, post(orbital::upload))
-        .route(
-            orbital::ORBITAL_ELEMENTS_PATH,
-            get(orbital::elements).delete(orbital::remove),
-        )
-        .route(orbital::ORBITAL_POSITION_PATH, get(orbital::position))
-        .route(quality::QUALITY_MEASUREMENTS_PATH, get(quality::measurements))
-        .route(quality::QUALITY_SERIES_PATH, get(quality::series))
-        .route(receptions::RECEPTIONS_PATH, get(receptions::list))
-        .route(receptions::RECEPTIONS_FACETS_PATH, get(receptions::facets))
-        .route(
-            receptions::RECEPTION_SETTING_CHANGES_PATH,
-            get(receptions::setting_changes),
-        )
-        .route(receptions::RECEPTION_PATH, get(receptions::detail))
-        .route(receptions::RECEPTION_PRODUCTS_PATH, get(receptions::products))
-        .route(products::PRODUCTS_PATH, get(products::list))
-        .route(products::PRODUCTS_STATUS_PATH, get(products::status))
-        .route(products::PRODUCTS_LATEST_PATH, get(products::latest))
-        .route(products::PRODUCTS_SERIES_PATH, get(products::series))
-        .route(products::PRODUCTS_FACETS_PATH, get(products::facets))
-        .route(
-            products::PRODUCTS_REINDEX_PATH,
-            get(products::reindex_progress).post(products::reindex_start),
-        )
-        .route(
-            products::PRODUCTS_REINDEX_CANCEL_PATH,
-            post(products::reindex_cancel),
-        )
-        .route(products::PRODUCT_PATH, get(products::detail))
-        .route(products::PRODUCT_NEIGHBORS_PATH, get(products::neighbors))
-        .route(products::PRODUCT_METADATA_PATH, get(products::metadata))
-        .route(products::PRODUCT_COVERAGE_PATH, get(products::coverage))
-        .route(products::PRODUCT_PIXEL_PATH, get(products::pixel))
-        .route(enhance::IMAGE_OPERATIONS_PATH, get(enhance::operations))
-        .route(
-            image_tables::IMAGE_TABLES_PATH,
-            get(image_tables::list).post(image_tables::import),
-        )
-        .route(
-            image_tables::IMAGE_TABLE_PATH,
-            axum::routing::delete(image_tables::remove),
-        )
-        .route(
-            image_tables2d::IMAGE_TABLES_2D_PATH,
-            get(image_tables2d::list).post(image_tables2d::import),
-        )
-        .route(
-            image_tables2d::IMAGE_TABLE_2D_PATH,
-            axum::routing::delete(image_tables2d::remove),
-        )
-        .route(
-            enhance::PRODUCT_ENHANCEMENTS_PATH,
-            get(enhance::list).post(enhance::save),
-        )
-        .route(
-            processing::PRODUCT_DERIVED_PATH,
-            axum::routing::delete(processing::delete_derived),
-        )
-        .route(processing::PRODUCT_PROCESSING_PATH, get(processing::history))
-        .route(
-            processing::PRODUCT_PROCESSING_VERSION_PATH,
-            get(processing::version),
-        )
-        .route(
-            processing::PRODUCT_PROCESSING_REAPPLY_PATH,
-            post(processing::reapply),
-        )
-        .route(
-            enhance::PRODUCT_ENHANCEMENT_PREVIEW_PATH,
-            post(enhance::preview),
-        )
-        .route(
-            enhance::PRODUCT_ENHANCEMENT_HISTOGRAM_PATH,
-            post(enhance::histogram),
-        )
-        .route(
-            enhance::PRODUCT_ENHANCEMENT_LEGEND_PATH,
-            post(enhance::legend),
-        )
-        .route(
-            enhance::PRODUCT_ENHANCEMENT_IMAGE_PATH,
-            get(enhance::picture),
-        )
-        .route(compose::IMAGE_COMPOSITIONS_PATH, get(compose::compositions))
-        .route(compose::PRODUCT_SCAN_SIBLINGS_PATH, get(compose::scan_siblings))
-        .route(compose::COMPOSITIONS_RESOLVE_PATH, post(compose::resolve))
-        .route(compose::COMPOSITIONS_PREVIEW_PATH, post(compose::preview))
-        .route(compose::COMPOSITIONS_PATH, post(compose::save))
-        .route(compose::COMPOSITION_RECIPES_PATH, get(compose::recipes))
-        .route(
-            compose::COMPOSITION_RECIPE_PATH,
-            get(compose::recipe)
-                .put(compose::put_recipe)
-                .delete(compose::delete_recipe),
-        )
-        .route(composite::IMAGE_COMPOSITES_PATH, get(composite::composites))
-        .route(composite::COMPOSITES_RESOLVE_PATH, post(composite::resolve))
-        .route(composite::COMPOSITES_PREVIEW_PATH, post(composite::preview))
-        .route(composite::COMPOSITES_PATH, post(composite::save))
-        .route(overlay::PRODUCT_OVERLAY_PATH, get(overlay::overlay))
-        .route(export::PRODUCT_EXPORTS_PATH, get(export::list))
-        .route(export::PRODUCT_DOWNLOAD_PATH, get(export::download_original))
-        .route(export::PRODUCT_VERSION_DOWNLOAD_PATH, get(export::download_version))
-        .route(products::PRODUCT_HISTORY_PATH, get(products::history))
-        .route(products::PRODUCT_IMAGE_PATH, get(products::content))
-        .route(products::PRODUCT_THUMBNAIL_PATH, get(products::thumbnail))
-        .route(products::PRODUCT_PREVIEW_PATH, get(products::preview))
-        .route(products::PRODUCT_TILES_PATH, get(products::tiles))
-        .route(products::PRODUCT_TILE_PATH, get(products::tile))
-        .route(ws::WS_PATH, get(ws::upgrade))
-        .merge(extra)
+    let (routes, table) = api_routes().merge(extra).into_parts();
+    let enforcer = Enforcer {
+        context: context.clone(),
+        table: Arc::new(table),
+    };
+    routes
         .fallback(fallback)
         .layer(DefaultBodyLimit::max(max_body))
-        .layer(from_fn_with_state(context.clone(), auth::check_session))
+        .layer(from_fn_with_state(enforcer, enforce))
         .layer(from_fn_with_state(context.clone(), guard))
         .layer(from_fn_with_state(context.clone(), envelope))
         .with_state(context)

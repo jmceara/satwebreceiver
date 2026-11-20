@@ -5,6 +5,8 @@
 
 use std::sync::Arc;
 
+use swr_auth::Permission;
+
 /// Name of the first channel: system state and uptime.
 pub const SYSTEM_STATUS_CHANNEL: &str = "system.status";
 /// Name of the monitoring channel: the snapshot of every measurement.
@@ -81,26 +83,35 @@ pub struct ChannelSpec {
     name: Arc<str>,
     policy: DropPolicy,
     binary: bool,
+    permission: Permission,
 }
 
 impl ChannelSpec {
-    /// A channel with the given name and policy.
+    /// A channel with the given name, policy and the permission a subscription needs
+    /// (`docs/security/authorization.md#channels`).
     #[must_use]
-    pub fn new(name: &str, policy: DropPolicy) -> Self {
+    pub fn new(name: &str, policy: DropPolicy, permission: Permission) -> Self {
         Self {
             name: Arc::from(name),
             policy,
             binary: false,
+            permission,
         }
+    }
+
+    /// The permission a subscription needs.
+    #[must_use]
+    pub fn permission(&self) -> Permission {
+        self.permission
     }
 
     /// A channel of binary frames (`api-conventions.md#binary-frames`): its `subscribed` answer
     /// carries a `binaryId`.
     #[must_use]
-    pub fn binary(name: &str, policy: DropPolicy) -> Self {
+    pub fn binary(name: &str, policy: DropPolicy, permission: Permission) -> Self {
         Self {
             binary: true,
-            ..Self::new(name, policy)
+            ..Self::new(name, policy, permission)
         }
     }
 
@@ -137,16 +148,16 @@ impl ChannelRegistry {
     pub fn standard() -> Self {
         Self {
             channels: vec![
-                ChannelSpec::new(SYSTEM_STATUS_CHANNEL, DropPolicy::Latest),
-                ChannelSpec::new(MONITOR_CHANNEL, DropPolicy::Latest),
-                ChannelSpec::new(PIPELINES_CHANNEL, DropPolicy::Latest),
-                ChannelSpec::new(SDR_DEVICES_CHANNEL, DropPolicy::Latest),
-                ChannelSpec::new(SDR_STATUS_CHANNEL, DropPolicy::Latest),
-                ChannelSpec::binary(SPECTRUM_CHANNEL, DropPolicy::Latest),
-                ChannelSpec::new(CONSTELLATION_CHANNEL, DropPolicy::Latest),
-                ChannelSpec::new(PRODUCTS_CHANNEL, DropPolicy::DropOldest),
-                ChannelSpec::new(RECEPTIONS_CHANNEL, DropPolicy::DropOldest),
-                ChannelSpec::new(ANIMATION_EXPORT_CHANNEL, DropPolicy::DropOldest),
+                ChannelSpec::new(SYSTEM_STATUS_CHANNEL, DropPolicy::Latest, Permission::DashboardView),
+                ChannelSpec::new(MONITOR_CHANNEL, DropPolicy::Latest, Permission::MonitorView),
+                ChannelSpec::new(PIPELINES_CHANNEL, DropPolicy::Latest, Permission::PipelinesView),
+                ChannelSpec::new(SDR_DEVICES_CHANNEL, DropPolicy::Latest, Permission::SdrView),
+                ChannelSpec::new(SDR_STATUS_CHANNEL, DropPolicy::Latest, Permission::SdrView),
+                ChannelSpec::binary(SPECTRUM_CHANNEL, DropPolicy::Latest, Permission::SpectrumView),
+                ChannelSpec::new(CONSTELLATION_CHANNEL, DropPolicy::Latest, Permission::PipelinesView),
+                ChannelSpec::new(PRODUCTS_CHANNEL, DropPolicy::DropOldest, Permission::ImagesView),
+                ChannelSpec::new(RECEPTIONS_CHANNEL, DropPolicy::DropOldest, Permission::ReceptionsView),
+                ChannelSpec::new(ANIMATION_EXPORT_CHANNEL, DropPolicy::DropOldest, Permission::ImagesExport),
             ],
         }
     }
@@ -154,9 +165,9 @@ impl ChannelRegistry {
     /// The registry with one more channel; a name already present keeps its first definition.
     /// The name must be well formed.
     #[must_use]
-    pub fn with_channel(mut self, name: &str, policy: DropPolicy) -> Self {
+    pub fn with_channel(mut self, name: &str, policy: DropPolicy, permission: Permission) -> Self {
         if is_valid_channel_name(name) && self.get(name).is_none() {
-            self.channels.push(ChannelSpec::new(name, policy));
+            self.channels.push(ChannelSpec::new(name, policy, permission));
         }
         self
     }
@@ -258,9 +269,9 @@ mod tests {
     #[test]
     fn extra_channels_are_added_once_and_only_when_well_formed() {
         let registry = ChannelRegistry::standard()
-            .with_channel("test.log", DropPolicy::DropOldest)
-            .with_channel("test.log", DropPolicy::Latest)
-            .with_channel("Bad Name", DropPolicy::Latest);
+            .with_channel("test.log", DropPolicy::DropOldest, Permission::LogsView)
+            .with_channel("test.log", DropPolicy::Latest, Permission::LogsView)
+            .with_channel("Bad Name", DropPolicy::Latest, Permission::LogsView);
         assert_eq!(registry.channels().len(), 11);
         assert_eq!(
             registry.get("test.log").unwrap().policy(),

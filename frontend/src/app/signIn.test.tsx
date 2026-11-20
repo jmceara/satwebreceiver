@@ -4,6 +4,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PERMISSIONS } from './permissions';
 import { ApiClientError } from '../api/errors';
 import type { SignedIn } from '../api/types';
 import { I18nProvider } from '../i18n/I18nProvider';
@@ -13,7 +14,7 @@ import { SessionContext, type Session, type SessionClient } from './session';
 import { SessionProvider } from './SessionProvider';
 import { PASSWORD_MAX_LENGTH, SignInScreen, USER_NAME_MAX_LENGTH, validateSignIn } from './SignInScreen';
 
-const SIGNED_IN: SignedIn = { user: { name: 'ana', role: 'admin' } };
+const SIGNED_IN: SignedIn = { user: { name: 'ana', role: 'admin' }, permissions: [...PERMISSIONS] };
 
 function apiError(status: number, code: string, errorClass: string, fields: ApiClientError['fields'] = []) {
   return new ApiClientError({ kind: 'api', code, message: 'Refused.', status, errorClass, requestId: 'req-7', fields });
@@ -21,7 +22,7 @@ function apiError(status: number, code: string, errorClass: string, fields: ApiC
 
 function fakeClient(signIn: SessionClient['signIn'] = () => Promise.resolve(SIGNED_IN)) {
   return {
-    getSession: vi.fn<SessionClient['getSession']>(() => Promise.resolve({ authenticationActive: true, user: null })),
+    getSession: vi.fn<SessionClient['getSession']>(() => Promise.resolve({ authenticationActive: true, user: null, permissions: [] })),
     signIn: vi.fn<SessionClient['signIn']>(signIn),
     signOut: vi.fn<SessionClient['signOut']>(() => Promise.resolve(null)),
   };

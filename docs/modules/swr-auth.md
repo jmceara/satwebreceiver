@@ -23,7 +23,7 @@ this crate calls.
 
 ## Current state
 
-`Available` since task 116 (authentication). Not yet: permissions and their enforcement (task 117), the complete session
+`Available` since task 116 (authentication); task 117 adds authorization (`permission.rs`, below). Not yet: the complete session
 life cycle — expiry, renewal, revocation lists, client address and user agent of a session (task 118), sign-in throttling
 (task 121), the first-access flow with a setup token and the administration screens (task 173).
 
@@ -35,7 +35,17 @@ life cycle — expiry, renewal, revocation lists, client address and user agent 
 |---|---|
 | `User` | `id`, `name` (as entered), `role`, `enabled`, `created_at`, `last_sign_in_at`. Never carries the hash |
 | User name | 3 to 32 characters, ASCII letters, digits, `.`, `-`, `_`, starting with a letter or a digit (`validate_user_name`). Compared without case: `name_key` is the ASCII lowercase form, unique in the store |
-| `Role` | `viewer`, `operator`, `admin` (`Role::name`, `Role::from_name`). Task 116 stores it and uses `admin` for the predicate; task 117 maps roles to permissions |
+| `Role` | `viewer`, `operator`, `admin` (`Role::name`, `Role::from_name`). `admin` decides the authentication-active predicate; `Role::permissions()` is the role → permission table |
+
+### Authorization (`permission.rs`, task 117)
+
+| Item | Rule |
+|---|---|
+| `Permission` | Closed catalog of 27 permissions, `<area>.<action>` (`Permission::ALL`, `name`, `from_name`, `module`). Catalog and meaning: [authorization.md](../security/authorization.md#permissions) |
+| `PermissionSet` | Bit set (`contains` is one bit test); `all`, `EMPTY`, `of`, `iter`, `names` (catalog order) |
+| `Role::permissions` | The one role → permission table ([authorization.md](../security/authorization.md#roles)); each role has every permission of the lower ones |
+| `Subject` | `Unrestricted` (authentication not active: every permission), `Anonymous` (no valid session: none), `User(&Principal)` (the role's) |
+| `authorize(subject, permission)` | The single decision function: `Ok`, `AuthError::NotAuthenticated` for an anonymous subject, `AuthError::Forbidden` (`auth.forbidden`, class `not_permitted`) for a user without the permission. No code compares role names |
 
 ### Passwords (`password.rs`)
 

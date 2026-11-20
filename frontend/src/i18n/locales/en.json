@@ -260,6 +260,8 @@
   },
   "pages": {
     "notAvailable": "This module is not available in this version.",
+    "noPermissionTitle": "No permission",
+    "noPermission": "Your account does not have permission to use this module. An administrator can change your role.",
     "notFoundTitle": "Page not found",
     "notFoundText": "There is no page at this address."
   },

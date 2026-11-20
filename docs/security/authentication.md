@@ -86,8 +86,8 @@ screen: [navigation](../frontend/navigation.md#sign-in-gate).
   do it; there is no default account or password.
 - **Sessions** follow the rules above for the token, its hash, the cookie and the invalidation on
   sign-out, password change, disabling and removal. Expiry, the client address and user agent of a
-  session and the 60 s re-validation of the WebSocket are task 118; throttling is task 121;
-  permissions are task 117 (until then any valid session passes).
+  session and the 60 s re-validation of the WebSocket are task 118; throttling is task 121.
+- **Permissions** (task 117): [authorization.md](authorization.md).
 - **Hashing time** with the default parameters (m=19456 KiB, t=2, p=1), one hash or verification,
   release build, ignored tests `measure_the_hash_time_with_the_default_parameters` and
   `hw_measure_the_hash_time_on_a_raspberry_pi_3` of `swr-auth`, three runs each, 2026-11-20:

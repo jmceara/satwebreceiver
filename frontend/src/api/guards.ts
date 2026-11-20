@@ -2336,12 +2336,17 @@ export function isAuthSession(value: unknown): value is AuthSession {
   return (
     isObject(value) &&
     typeof value['authenticationActive'] === 'boolean' &&
-    (value['user'] === null || isSessionUser(value['user']))
+    (value['user'] === null || isSessionUser(value['user'])) &&
+    isPermissionList(value['permissions'])
   );
 }
 
+function isPermissionList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((name) => typeof name === 'string');
+}
+
 export function isSignedIn(value: unknown): value is SignedIn {
-  return isObject(value) && isSessionUser(value['user']);
+  return isObject(value) && isSessionUser(value['user']) && isPermissionList(value['permissions']);
 }
 
 /** A `204 No Content` answer: the client reads its empty body as `null`. */

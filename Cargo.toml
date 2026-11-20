@@ -52,7 +52,7 @@ swr-storage = { path = "crates/swr-storage" }
 async-channel = "=2.5.0"
 concurrent-queue = { version = "=2.5.0", default-features = false, features = ["std"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["std", "sink"] }
-axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio", "ws"] }
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "matched-path", "tokio", "ws"] }
 rustfft = { version = "=6.4.1", default-features = false, features = ["avx", "sse", "neon"] }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 # Raw DEFLATE of the EMWIN ZIP members (swr-plugin-goes-hrit, task 084); `with-alloc` is the default set, listed explicitly.

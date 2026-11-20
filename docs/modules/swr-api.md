@@ -127,13 +127,21 @@ resources answer `501 api.not_implemented`. Decisions: [authentication.md](../se
   `Max-Age` (expiry is task 118). `Secure` is set only for a request that arrived over HTTPS; this
   version serves plain HTTP and trusts no proxy yet (task 124), so it is not set and
   `http://localhost` keeps working. The token never appears in a body, a URL or the log.
-- **Session check.** While authentication is active (an enabled administrator exists), every `/api/`
-  request needs a valid session except the public ones: `GET /api/v1/auth/session`, `POST
-  /api/v1/auth/sign-in`, `POST /api/v1/auth/sign-out` and `GET /api/v1/system/info`. The
-  interface files (paths outside `/api`) stay public. Any valid session passes until task 117 adds
-  permissions. While authentication is not active nothing is checked, and the server listens on
-  loopback only. The `Host` and `Origin` checks run first, so sign-in and sign-out also need an
-  allowed `Origin`.
+- **Authorization** (task 117, `authorization.rs`). Routes are registered only through `Routes`
+  (`get`/`post`/`put`/`delete` with an `Access`: a permission, `Access::Authenticated` or
+  `Access::Public(reason)`); `api_routes()` is every endpoint with its access. One layer after
+  routing looks up the matched path and method, resolves the subject (unrestricted while
+  authentication is not active, anonymous without a valid session, the user otherwise), calls
+  `swr_auth::authorize` and puts the `Principal` in the request extensions. No session → `401
+  auth.not_authenticated`; no permission → `403 auth.forbidden`; an undeclared route → `403` and an
+  error log entry, whatever the authentication state; an unknown API path or method needs a session
+  before its `404`/`405`. Public: `GET /api/v1/auth/session`, `POST /api/v1/auth/sign-in`, `POST
+  /api/v1/auth/sign-out`, `GET /api/v1/system/info` and the interface files. The `Host` and
+  `Origin` checks run first. The WebSocket handshake needs a session; each channel declares its
+  permission (`ChannelSpec::new(name, policy, permission)`) and a subscription without it answers
+  an `error` message `auth.forbidden`. The session and sign-in answers carry `permissions`. Refusals
+  are logged in the `Security` category, at most `DENIAL_LOG_LIMIT` (20) per `DENIAL_LOG_WINDOW`
+  (60 s). Full table: [authorization.md](../security/authorization.md).
 - **Security log** (`Security` category, with the client address): `sign-in succeeded` (user, and
   whether the hash was renewed), `sign-in failed` (the user name only when the user exists; `sign-in
   failed for an unknown user name` otherwise), `signed out`, `password changed`, `password change

@@ -12,11 +12,11 @@
 //! - `PUT /api/v1/auth/password`: changes the password of the signed-in user, who gives the
 //!   current one.
 //!
-//! **Session check.** While authentication is active (an enabled administrator exists), every
-//! `/api/` request outside [`is_public`] needs a valid session, or answers `401
-//! auth.not_authenticated`; the WebSocket handshake included. Until task 117 adds permissions,
-//! any valid session passes. While authentication is not active nothing is checked: the server
-//! then listens on loopback only ([`crate::access::plan`]).
+//! **Session check and permissions.** Done by the authorization layer of every request
+//! ([`crate::authorization`], task 117): the four public requests above answer without a
+//! session; every other one needs a session whose role grants the route's permission. The session
+//! answer carries the permission set of the user, which the interface uses to show only what the
+//! user may use.
 //!
 //! **Cookie.** `swr_session`, the 64 hexadecimal digits of the token, `Path=/; HttpOnly;
 //! SameSite=Strict`, no `Max-Age` (expiry is task 118). `Secure` is set only when the request
@@ -29,16 +29,14 @@
 
 use std::net::SocketAddr;
 
-use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
-use axum::middleware::Next;
+use axum::extract::{ConnectInfo, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
-use swr_auth::{AuthError, Authenticator, Password, Principal, SessionToken};
+use swr_auth::{AuthError, Authenticator, Password, Principal, SessionToken, Subject};
 
 use crate::error::ApiError;
 use crate::json::JsonBody;
-use crate::middleware::is_api_path;
 use crate::response::{ApiFailure, json_response};
 use crate::system::ApiContext;
 
@@ -53,19 +51,15 @@ pub const AUTH_PASSWORD_PATH: &str = "/api/v1/auth/password";
 /// Name of the session cookie.
 pub const SESSION_COOKIE: &str = "swr_session";
 
-/// The requests answered without a session while authentication is active: the authentication
-/// resources themselves and the system information (`authentication.md#first-access`).
-#[must_use]
-pub fn is_public(method: &Method, path: &str) -> bool {
-    matches!(
-        (method.as_str(), path),
-        ("GET", AUTH_SESSION_PATH | crate::router::SYSTEM_INFO_PATH)
-            | ("POST", AUTH_SIGN_IN_PATH | AUTH_SIGN_OUT_PATH)
-    )
-}
+/// Why the session state is public: the interface asks it before sign-in.
+pub const SESSION_PUBLIC: &str = "whether authentication is active and who is signed in";
+/// Why the sign-in is public: it creates the session.
+pub const SIGN_IN_PUBLIC: &str = "creates the session";
+/// Why the sign-out is public: it only ends the session of the request's own cookie.
+pub const SIGN_OUT_PUBLIC: &str = "ends the session of the request's own cookie";
 
 /// The session token of the request's cookie, when it has the form of one.
-fn token_of(headers: &HeaderMap) -> Option<SessionToken> {
+pub(crate) fn token_of(headers: &HeaderMap) -> Option<SessionToken> {
     headers
         .get_all(header::COOKIE)
         .iter()
@@ -96,33 +90,6 @@ fn client(info: Option<&ConnectInfo<SocketAddr>>) -> String {
     info.map_or_else(|| "unknown".to_owned(), |info| info.0.ip().to_string())
 }
 
-/// The session check of every request (see the module documentation). A request that passes
-/// with a session carries its [`Principal`] in its extensions.
-pub(crate) async fn check_session(
-    State(context): State<ApiContext>,
-    mut request: Request,
-    next: Next,
-) -> Response {
-    let Some(auth) = context.auth() else {
-        return next.run(request).await;
-    };
-    let path = request.uri().path();
-    if !is_api_path(path) || !auth.is_active() || is_public(request.method(), path) {
-        return next.run(request).await;
-    }
-    let Some(token) = token_of(request.headers()) else {
-        return failure(AuthError::NotAuthenticated).into_response();
-    };
-    match auth.session(&token).await {
-        Ok(Some(principal)) => {
-            request.extensions_mut().insert(principal);
-            next.run(request).await
-        }
-        Ok(None) => failure(AuthError::NotAuthenticated).into_response(),
-        Err(error) => failure(error).into_response(),
-    }
-}
-
 fn service(context: &ApiContext) -> Result<&Authenticator, ApiFailure> {
     context
         .auth()
@@ -150,6 +117,9 @@ impl From<Principal> for UserBody {
 struct SessionBody {
     authentication_active: bool,
     user: Option<UserBody>,
+    /// The permissions of the request's subject: every one while authentication is not active,
+    /// none without a session, the role's otherwise (`authorization.md#roles`).
+    permissions: Vec<&'static str>,
 }
 
 /// `GET /api/v1/auth/session`.
@@ -163,6 +133,7 @@ pub(crate) async fn session(
             &SessionBody {
                 authentication_active: false,
                 user: None,
+                permissions: Subject::Unrestricted.granted().names(),
             },
         ));
     };
@@ -170,11 +141,19 @@ pub(crate) async fn session(
         Some(token) => auth.session(&token).await.map_err(failure)?,
         None => None,
     };
+    let active = auth.is_active();
+    let subject = match (&user, active) {
+        (_, false) => Subject::Unrestricted,
+        (Some(principal), true) => Subject::User(principal),
+        (None, true) => Subject::Anonymous,
+    };
+    let permissions = subject.granted().names();
     let mut response = json_response(
         StatusCode::OK,
         &SessionBody {
-            authentication_active: auth.is_active(),
+            authentication_active: active,
             user: user.clone().map(UserBody::from),
+            permissions,
         },
     );
     // A cookie that names no session is cleared, so the browser stops sending it.
@@ -214,6 +193,8 @@ pub(crate) struct SignInBody {
 #[serde(rename_all = "camelCase")]
 struct SignedInBody {
     user: UserBody,
+    /// The permissions of the role, as in the session answer.
+    permissions: Vec<&'static str>,
 }
 
 /// `POST /api/v1/auth/sign-in`.
@@ -240,6 +221,7 @@ pub(crate) async fn sign_in(
             let mut response = json_response(
                 StatusCode::OK,
                 &SignedInBody {
+                    permissions: signed.principal.role.permissions().names(),
                     user: signed.principal.into(),
                 },
             );
@@ -373,18 +355,6 @@ mod tests {
         assert!(!text.contains("Secure"), "plain HTTP in this version");
         assert!(!text.contains("Domain"), "host-only");
         assert!(clear_cookie().to_str().unwrap().contains("Max-Age=0"));
-    }
-
-    #[test]
-    fn the_public_requests_are_the_documented_ones() {
-        assert!(is_public(&Method::GET, AUTH_SESSION_PATH));
-        assert!(is_public(&Method::POST, AUTH_SIGN_IN_PATH));
-        assert!(is_public(&Method::POST, AUTH_SIGN_OUT_PATH));
-        assert!(is_public(&Method::GET, "/api/v1/system/info"));
-        assert!(!is_public(&Method::PUT, AUTH_PASSWORD_PATH));
-        assert!(!is_public(&Method::GET, AUTH_SIGN_IN_PATH));
-        assert!(!is_public(&Method::GET, "/api/v1/config"));
-        assert!(!is_public(&Method::GET, "/api/v1/ws"));
     }
 
     #[test]

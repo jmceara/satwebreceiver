@@ -16,10 +16,10 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use swr_api::{
-    AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_PATH, AccessPolicy,
-    ApiContext, Asset, AssetSource, SystemStatus, router,
+    AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_PATH, Access,
+    AccessPolicy, ApiContext, Asset, AssetSource, SystemStatus, api_routes, router,
 };
-use swr_auth::{Authenticator, HashParams, Password, Role};
+use swr_auth::{Authenticator, HashParams, Password, Permission, PermissionSet, Role};
 use swr_core::{
     BuildInfo, BuildKind, EventBus, OsFamily, Platform, PlatformDescription, PlatformInfo,
     ProfileOverrides, StandardState, ThreadManager,
@@ -195,7 +195,7 @@ async fn sign_in_sets_an_http_only_strict_cookie_and_returns_the_user() {
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
     assert_eq!(
         reply.json(),
-        json!({"user": {"name": "admin", "role": "admin"}})
+        json!({"user": {"name": "admin", "role": "admin"}, "permissions": all_permissions()})
     );
     let cookie = reply.cookie.clone().unwrap();
     assert!(cookie.starts_with("swr_session="));
@@ -224,7 +224,11 @@ async fn sign_in_sets_an_http_only_strict_cookie_and_returns_the_user() {
     .await;
     assert_eq!(
         session.json(),
-        json!({"authenticationActive": true, "user": {"name": "admin", "role": "admin"}})
+        json!({
+            "authenticationActive": true,
+            "user": {"name": "admin", "role": "admin"},
+            "permissions": all_permissions()
+        })
     );
 }
 
@@ -478,7 +482,7 @@ async fn without_an_administrator_nothing_is_checked() {
     let session = send(&f.app, Method::GET, AUTH_SESSION_PATH, None, None).await;
     assert_eq!(
         session.json(),
-        json!({"authenticationActive": false, "user": null})
+        json!({"authenticationActive": false, "user": null, "permissions": all_permissions()})
     );
     assert_eq!(
         send(&f.app, Method::GET, "/api/v1/system/platform", None, None)
@@ -505,7 +509,7 @@ async fn without_the_service_the_resources_say_not_implemented() {
     let session = send(&app, Method::GET, AUTH_SESSION_PATH, None, None).await;
     assert_eq!(
         session.json(),
-        json!({"authenticationActive": false, "user": null})
+        json!({"authenticationActive": false, "user": null, "permissions": all_permissions()})
     );
     let reply = sign_in(&app, "admin", PASSWORD).await;
     assert_eq!(reply.status, StatusCode::NOT_IMPLEMENTED);
@@ -526,4 +530,170 @@ async fn sign_in_requires_an_allowed_origin() {
         .unwrap();
     let response = f.app.clone().oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+fn all_permissions() -> Vec<&'static str> {
+    PermissionSet::all().names()
+}
+
+/// The documented public allow-list (`docs/security/authorization.md#public-allow-list`).
+const PUBLIC: &[(&str, &str)] = &[
+    ("GET", "/api/v1/system/info"),
+    ("GET", AUTH_SESSION_PATH),
+    ("POST", AUTH_SIGN_IN_PATH),
+    ("POST", AUTH_SIGN_OUT_PATH),
+];
+
+#[test]
+fn the_public_routes_are_exactly_the_allow_list() {
+    let routes = api_routes();
+    let mut public: Vec<(&str, &str)> = routes
+        .table()
+        .entries()
+        .iter()
+        .filter(|d| matches!(d.access, Access::Public(reason) if !reason.is_empty()))
+        .map(|d| (d.method, d.path))
+        .collect();
+    public.sort_unstable();
+    let mut expected = PUBLIC.to_vec();
+    expected.sort_unstable();
+    assert_eq!(public, expected);
+}
+
+#[test]
+fn the_documented_route_table_matches_the_router() {
+    let doc = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/security/authorization.md"
+    ))
+    .unwrap();
+    let routes = api_routes();
+    let entries = routes.table().entries();
+    for decl in entries {
+        let row = format!("| `{}` | `{}` | `{}` |", decl.method, decl.path, decl.access.name());
+        assert!(doc.contains(&row), "missing from authorization.md: {row}");
+    }
+    let rows = doc
+        .lines()
+        .filter(|l| l.starts_with("| `GET`") || l.starts_with("| `POST`") || l.starts_with("| `PUT`") || l.starts_with("| `DELETE`"))
+        .count();
+    assert_eq!(rows, entries.len(), "authorization.md lists routes the router does not have");
+}
+
+/// A request path for a registered path: every `{parameter}` becomes `x`.
+fn concrete(path: &str) -> String {
+    let mut out = String::new();
+    let mut in_param = false;
+    for c in path.chars() {
+        match c {
+            '{' => {
+                in_param = true;
+                out.push('x');
+            }
+            '}' => in_param = false,
+            _ if !in_param => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn is_auth_refusal(reply: &Reply) -> bool {
+    reply.status == StatusCode::UNAUTHORIZED
+        || reply.text.contains("\"auth.forbidden\"")
+}
+
+async fn cookie_of(app: &Router, name: &str) -> String {
+    let reply = sign_in(app, name, PASSWORD).await;
+    assert_eq!(reply.status, StatusCode::OK, "{name}");
+    reply.session_cookie()
+}
+
+#[tokio::test]
+async fn every_route_enforces_its_declared_access() {
+    let f = fixture(true).await;
+    for (name, role) in [("viewer2", Role::Viewer), ("operator1", Role::Operator)] {
+        f.auth
+            .create_user(name, role, Password::new(PASSWORD.into()))
+            .await
+            .unwrap();
+    }
+    let subjects = [
+        ("viewer2", Role::Viewer, cookie_of(&f.app, "viewer2").await),
+        ("operator1", Role::Operator, cookie_of(&f.app, "operator1").await),
+        ("admin", Role::Admin, cookie_of(&f.app, "admin").await),
+    ];
+    let routes = api_routes();
+    for decl in routes.table().entries() {
+        // Signing out would end the session the next routes use.
+        if decl.path == AUTH_SIGN_OUT_PATH {
+            continue;
+        }
+        let method = Method::from_bytes(decl.method.as_bytes()).unwrap();
+        let path = concrete(decl.path);
+        let body = (method != Method::GET && method != Method::DELETE).then(|| json!({}));
+        let anonymous = send(&f.app, method.clone(), &path, body.clone(), None).await;
+        match decl.access {
+            Access::Public(_) => assert!(!is_auth_refusal(&anonymous) || decl.path == AUTH_SIGN_IN_PATH),
+            _ => {
+                assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED, "{} {}", decl.method, decl.path);
+                assert!(anonymous.text.contains("auth.not_authenticated"));
+            }
+        }
+        for (name, role, cookie) in &subjects {
+            let reply = send(&f.app, method.clone(), &path, body.clone(), Some(cookie)).await;
+            let allowed = match decl.access {
+                Access::Public(_) | Access::Authenticated => true,
+                Access::Permission(permission) => role.permissions().contains(permission),
+            };
+            if allowed {
+                assert!(
+                    reply.status != StatusCode::UNAUTHORIZED && !reply.text.contains("auth.forbidden"),
+                    "{name} refused on {} {}: {}",
+                    decl.method,
+                    decl.path,
+                    reply.text
+                );
+            } else {
+                assert_eq!(reply.status, StatusCode::FORBIDDEN, "{name} {} {}", decl.method, decl.path);
+                assert!(reply.text.contains("auth.forbidden"));
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn unknown_api_paths_need_a_session_before_saying_not_found() {
+    let f = fixture(true).await;
+    let anonymous = send(&f.app, Method::GET, "/api/v1/nothing/here", None, None).await;
+    assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+    let cookie = cookie_of(&f.app, "admin").await;
+    let signed = send(&f.app, Method::GET, "/api/v1/nothing/here", None, Some(&cookie)).await;
+    assert_eq!(signed.status, StatusCode::NOT_FOUND);
+    // A method the route does not have: the same rule.
+    let anonymous = send(&f.app, Method::DELETE, "/api/v1/config", None, None).await;
+    assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn the_session_answer_carries_the_permissions_of_the_role() {
+    let f = fixture(true).await;
+    f.auth
+        .create_user("viewer2", Role::Viewer, Password::new(PASSWORD.into()))
+        .await
+        .unwrap();
+    let anonymous = send(&f.app, Method::GET, AUTH_SESSION_PATH, None, None).await;
+    assert_eq!(anonymous.json()["permissions"], json!([]));
+    let cookie = cookie_of(&f.app, "viewer2").await;
+    let session = send(&f.app, Method::GET, AUTH_SESSION_PATH, None, Some(&cookie)).await;
+    let names: Vec<&str> = Role::Viewer.permissions().names();
+    assert_eq!(session.json()["permissions"], json!(names));
+    assert!(!names.contains(&Permission::ConfigChange.name()));
+}
+
+#[tokio::test]
+async fn the_websocket_handshake_needs_a_session() {
+    let f = fixture(true).await;
+    let reply = send(&f.app, Method::GET, "/api/v1/ws", None, None).await;
+    assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
 }

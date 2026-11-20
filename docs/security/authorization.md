@@ -1,0 +1,277 @@
+# Authorization
+
+Who may use each endpoint, WebSocket channel and menu item (task 117). Users, roles and sessions:
+[authentication.md](authentication.md). Code: `swr-auth::permission` (catalog, role table, decision
+function) and `swr-api::authorization` (route declarations, enforcement layer).
+
+## Rules
+
+- **Permissions, never role names.** Code asks the single decision function
+  `swr_auth::authorize(subject, permission)`; the role → permission table is one table in
+  `swr-auth`.
+- **Deny by default.** Routes are registered only through `swr_api::Routes`, which takes the access
+  of every method and path: a permission, `authenticated` (any signed-in user) or `public` with a
+  documented reason. A matched route without a declaration is refused with `403 auth.forbidden`,
+  whatever the authentication state (test
+  `a_route_without_a_declaration_is_refused_even_without_authentication`). A WebSocket channel
+  cannot be defined without its permission (`ChannelSpec::new` takes it).
+- **Errors.** No valid session → `401 auth.not_authenticated`. Signed in without the permission →
+  `403 auth.forbidden` (class `not_permitted`). An unknown API path or a method a route does not
+  have needs a session before it answers `404`/`405`, so neither error reveals whether a resource
+  exists.
+- **Authentication not active** (no enabled administrator yet): the subject is *unrestricted* and
+  every permission is granted; the server then listens on loopback only
+  ([authentication.md](authentication.md#implementation-state)). This lives in the decision
+  function (`Subject::Unrestricted`), nowhere else.
+- **Interface.** The session answer (`GET /api/v1/auth/session`) carries `permissions`: every name
+  while authentication is not active, none without a session, the role's otherwise. The menu hides
+  items (and empty groups) without permission; a route opened directly shows the *No permission*
+  state; controls for operations the user cannot perform are not rendered. This is convenience
+  only: the backend always enforces.
+- **Security log.** Each refusal is logged in the `Security` category with user, permission and
+  `METHOD path` or `channel <name>`: at most 20 per 60 s; the rest are counted and reported in one
+  entry when the next window starts. An undeclared route is logged as an error.
+- **Cost.** A check is a hash lookup and one bit test; WebSocket permissions are checked at
+  subscription, never per message.
+- **Contract.** Changing a route's or channel's access is an API contract change: update this
+  table in the same change. The test `the_documented_route_table_matches_the_router` fails when the
+  table and the router differ.
+
+## Permissions
+
+| Permission | Module | Lowest role |
+|---|---|---|
+| `dashboard.view` | Dashboard | viewer |
+| `sdr.view` | SDR | viewer |
+| `sdr.control` | SDR (connect, settings, probe, rescan, recordings) | operator |
+| `spectrum.view` | Spectrum | viewer |
+| `spectrum.control` | Spectrum (analyzer settings, signal quality) | operator |
+| `antenna.view` | Antenna | viewer |
+| `antenna.manage` | Antenna (alignment log) | operator |
+| `satellites.view` | Satellites | viewer |
+| `satellites.manage` | Satellites (selection, orbital elements) | operator |
+| `plugins.view` | Plugins | viewer |
+| `pipelines.view` | Pipelines | viewer |
+| `pipelines.control` | Pipelines (start, stop, parameters) | operator |
+| `images.view` | Images | viewer |
+| `images.process` | Images (enhancement, compositions, tables, derived products) | operator |
+| `images.export` | Images (downloads, animation export) — file export | operator |
+| `receptions.view` | Reception History | viewer |
+| `monitor.view` | System Monitor | viewer |
+| `logs.view` | Logs | operator |
+| `logs.security` | Logs of the `Security` category | admin |
+| `config.view` | Configuration | operator |
+| `config.change` | Configuration change | admin |
+| `system.restart` | Application restart | admin |
+| `storage.manage` | Retention policies, re-indexing | admin |
+| `retention.run` | Retention execution | admin |
+| `backup.manage` | Backup and restore (task 030) | admin |
+| `administration.view` | Administration | admin |
+| `users.manage` | User administration (task 173) | admin |
+
+## Roles
+
+Each role has every permission of the lower roles.
+
+| Role | Permissions |
+|---|---|
+| `viewer` | `dashboard.view`, `sdr.view`, `spectrum.view`, `antenna.view`, `satellites.view`, `plugins.view`, `pipelines.view`, `images.view`, `receptions.view`, `monitor.view` |
+| `operator` | viewer + `sdr.control`, `spectrum.control`, `antenna.manage`, `satellites.manage`, `pipelines.control`, `images.process`, `images.export`, `logs.view`, `config.view` |
+| `admin` | every permission |
+
+Configuration changes are `admin` only in this version: the configuration endpoint changes whole
+sections, network and storage paths among them. Operators change reception through the SDR,
+pipeline and satellite endpoints.
+
+## Public allow-list
+
+| Route | Reason |
+|---|---|
+| Interface files and client routes (paths outside `/api/`) | The sign-in screen must load |
+| `GET /api/v1/system/info` | Name, version and state for the sign-in and first-access screens; nothing sensitive |
+| `GET /api/v1/auth/session` | Whether authentication is active and who is signed in |
+| `POST /api/v1/auth/sign-in` | Creates the session |
+| `POST /api/v1/auth/sign-out` | Ends the session of the request's own cookie |
+
+## Channels
+
+The handshake `GET /api/v1/ws` needs a session (`authenticated`); each subscription is checked
+against the channel's permission and refused with an `error` message `auth.forbidden`, class
+`not_permitted`.
+
+| Channel | Permission |
+|---|---|
+| `system.status` | `dashboard.view` |
+| `monitor.snapshot` | `monitor.view` |
+| `pipelines.state` | `pipelines.view` |
+| `pipelines.constellation` | `pipelines.view` |
+| `sdr.devices` | `sdr.view` |
+| `sdr.status` | `sdr.view` |
+| `spectrum.frames` | `spectrum.view` |
+| `products.indexed` | `images.view` |
+| `receptions.history` | `receptions.view` |
+| `animation.export` | `images.export` |
+
+## Menu
+
+| Module | Permission |
+|---|---|
+| Dashboard | `dashboard.view` |
+| SDR Manager | `sdr.view` |
+| Spectrum Analyzer, Waterfall | `spectrum.view` |
+| Antenna Alignment | `antenna.view` |
+| Reception History, Reception Quality | `receptions.view` |
+| Satellite Manager | `satellites.view` |
+| Plugin Manager | `plugins.view` |
+| Pipeline Manager | `pipelines.view` |
+| Latest Images, Image Gallery, Image Viewer, Image Comparison, Image Animation, Product Catalog | `images.view` |
+| Image Enhancement | `images.process` |
+| System Monitor | `monitor.view` |
+| Logs | `logs.view` |
+| Configuration | `config.view` |
+| Administration | `administration.view` |
+
+## Routes
+
+Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
+
+| Method | Path | Access |
+|---|---|---|
+| `GET` | `/api/v1/system/info` | `public` |
+| `GET` | `/api/v1/auth/session` | `public` |
+| `POST` | `/api/v1/auth/sign-in` | `public` |
+| `POST` | `/api/v1/auth/sign-out` | `public` |
+| `PUT` | `/api/v1/auth/password` | `authenticated` |
+| `GET` | `/api/v1/system/platform` | `monitor.view` |
+| `GET` | `/api/v1/monitor/snapshot` | `monitor.view` |
+| `GET` | `/api/v1/monitor/history/{name}` | `monitor.view` |
+| `GET` | `/api/v1/storage/status` | `monitor.view` |
+| `GET` | `/api/v1/config` | `config.view` |
+| `GET` | `/api/v1/config/schema` | `config.view` |
+| `POST` | `/api/v1/config/validate` | `config.view` |
+| `PUT` | `/api/v1/config/sections/{section}` | `config.change` |
+| `GET` | `/api/v1/system/restart` | `config.view` |
+| `POST` | `/api/v1/system/restart` | `system.restart` |
+| `GET` | `/api/v1/satellites` | `satellites.view` |
+| `GET` | `/api/v1/satellites/{id}` | `satellites.view` |
+| `PUT` | `/api/v1/satellites/selection/{pipeline}` | `satellites.manage` |
+| `GET` | `/api/v1/antenna/orbital` | `satellites.view` |
+| `POST` | `/api/v1/antenna/orbital/refresh` | `satellites.manage` |
+| `POST` | `/api/v1/antenna/orbital/upload` | `satellites.manage` |
+| `GET` | `/api/v1/antenna/orbital/{noradId}` | `satellites.view` |
+| `DELETE` | `/api/v1/antenna/orbital/{noradId}` | `satellites.manage` |
+| `GET` | `/api/v1/antenna/orbital/{noradId}/position` | `satellites.view` |
+| `GET` | `/api/v1/pipelines` | `pipelines.view` |
+| `GET` | `/api/v1/pipelines/{name}` | `pipelines.view` |
+| `POST` | `/api/v1/pipelines/{name}/start` | `pipelines.control` |
+| `POST` | `/api/v1/pipelines/{name}/stop` | `pipelines.control` |
+| `POST` | `/api/v1/pipelines/{name}/restart` | `pipelines.control` |
+| `PUT` | `/api/v1/pipelines/{name}/parameters` | `pipelines.control` |
+| `GET` | `/api/v1/plugins` | `plugins.view` |
+| `GET` | `/api/v1/plugins/{id}` | `plugins.view` |
+| `GET` | `/api/v1/sdr/devices` | `sdr.view` |
+| `POST` | `/api/v1/sdr/devices/rescan` | `sdr.control` |
+| `GET` | `/api/v1/sdr/devices/{id}/capabilities` | `sdr.view` |
+| `POST` | `/api/v1/sdr/devices/{id}/probe` | `sdr.control` |
+| `GET` | `/api/v1/sdr/devices/{id}` | `sdr.view` |
+| `GET` | `/api/v1/sdr/devices/{id}/status` | `sdr.view` |
+| `POST` | `/api/v1/sdr/devices/{id}/connect` | `sdr.control` |
+| `POST` | `/api/v1/sdr/devices/{id}/disconnect` | `sdr.control` |
+| `PUT` | `/api/v1/sdr/devices/{id}/settings` | `sdr.control` |
+| `GET` | `/api/v1/sdr/devices/{id}/spectrum` | `spectrum.view` |
+| `PUT` | `/api/v1/sdr/devices/{id}/spectrum` | `spectrum.control` |
+| `GET` | `/api/v1/sdr/devices/{id}/signal-quality` | `spectrum.view` |
+| `PUT` | `/api/v1/sdr/devices/{id}/signal-quality` | `spectrum.control` |
+| `DELETE` | `/api/v1/sdr/devices/{id}/signal-quality` | `spectrum.control` |
+| `GET` | `/api/v1/recordings` | `receptions.view` |
+| `POST` | `/api/v1/recordings` | `sdr.control` |
+| `POST` | `/api/v1/recordings/{id}/stop` | `sdr.control` |
+| `GET` | `/api/v1/antenna/alignment/signal` | `antenna.view` |
+| `GET` | `/api/v1/antenna/alignment/log` | `antenna.view` |
+| `POST` | `/api/v1/antenna/alignment/log` | `antenna.manage` |
+| `DELETE` | `/api/v1/antenna/alignment/log/{id}` | `antenna.manage` |
+| `GET` | `/api/v1/antenna/pointing` | `antenna.view` |
+| `GET` | `/api/v1/quality/measurements` | `receptions.view` |
+| `GET` | `/api/v1/quality/series` | `receptions.view` |
+| `GET` | `/api/v1/receptions` | `receptions.view` |
+| `GET` | `/api/v1/receptions/facets` | `receptions.view` |
+| `GET` | `/api/v1/receptions/setting-changes` | `receptions.view` |
+| `GET` | `/api/v1/receptions/{id}` | `receptions.view` |
+| `GET` | `/api/v1/receptions/{id}/products` | `receptions.view` |
+| `GET` | `/api/v1/storage/retention` | `config.view` |
+| `PUT` | `/api/v1/storage/retention/policies/{id}` | `storage.manage` |
+| `DELETE` | `/api/v1/storage/retention/policies/{id}` | `storage.manage` |
+| `GET` | `/api/v1/storage/retention/policies/{id}/preview` | `config.view` |
+| `POST` | `/api/v1/storage/retention/policies/{id}/enable` | `storage.manage` |
+| `POST` | `/api/v1/storage/retention/policies/{id}/disable` | `storage.manage` |
+| `POST` | `/api/v1/storage/retention/policies/{id}/run` | `retention.run` |
+| `GET` | `/api/v1/storage/retention/runs` | `config.view` |
+| `POST` | `/api/v1/animations/exports` | `images.export` |
+| `POST` | `/api/v1/animations/compositions` | `images.export` |
+| `GET` | `/api/v1/animations/exports/{id}` | `images.export` |
+| `DELETE` | `/api/v1/animations/exports/{id}` | `images.export` |
+| `GET` | `/api/v1/animations/capabilities` | `images.view` |
+| `GET` | `/api/v1/images/enhanced-products` | `images.view` |
+| `PUT` | `/api/v1/images/enhanced-products/enabled` | `images.process` |
+| `PUT` | `/api/v1/images/enhanced-products/rules/{id}` | `images.process` |
+| `DELETE` | `/api/v1/images/enhanced-products/rules/{id}` | `images.process` |
+| `POST` | `/api/v1/images/enhanced-products/reset` | `images.process` |
+| `POST` | `/api/v1/images/enhanced-products/preview` | `images.process` |
+| `GET` | `/api/v1/images/enhanced-products/rules/{id}/backfill` | `images.view` |
+| `POST` | `/api/v1/images/enhanced-products/rules/{id}/backfill` | `images.process` |
+| `DELETE` | `/api/v1/images/enhanced-products/backfill` | `images.process` |
+| `GET` | `/api/v1/catalog` | `images.view` |
+| `GET` | `/api/v1/products` | `images.view` |
+| `GET` | `/api/v1/products/status` | `images.view` |
+| `GET` | `/api/v1/products/latest` | `images.view` |
+| `GET` | `/api/v1/products/series` | `images.view` |
+| `GET` | `/api/v1/products/facets` | `images.view` |
+| `GET` | `/api/v1/products/reindex` | `images.view` |
+| `POST` | `/api/v1/products/reindex` | `storage.manage` |
+| `POST` | `/api/v1/products/reindex/cancel` | `storage.manage` |
+| `GET` | `/api/v1/products/{id}` | `images.view` |
+| `GET` | `/api/v1/products/{id}/neighbors` | `images.view` |
+| `GET` | `/api/v1/products/{id}/metadata` | `images.view` |
+| `GET` | `/api/v1/products/{id}/coverage` | `images.view` |
+| `GET` | `/api/v1/products/{id}/pixel` | `images.view` |
+| `GET` | `/api/v1/image-operations` | `images.view` |
+| `GET` | `/api/v1/image-tables` | `images.view` |
+| `POST` | `/api/v1/image-tables` | `images.process` |
+| `DELETE` | `/api/v1/image-tables/{id}` | `images.process` |
+| `GET` | `/api/v1/image-tables-2d` | `images.view` |
+| `POST` | `/api/v1/image-tables-2d` | `images.process` |
+| `DELETE` | `/api/v1/image-tables-2d/{id}` | `images.process` |
+| `GET` | `/api/v1/products/{id}/enhancements` | `images.view` |
+| `POST` | `/api/v1/products/{id}/enhancements` | `images.process` |
+| `DELETE` | `/api/v1/products/{id}/enhancements/{version}` | `images.process` |
+| `GET` | `/api/v1/products/{id}/processing` | `images.view` |
+| `GET` | `/api/v1/products/{id}/processing/{version}` | `images.view` |
+| `POST` | `/api/v1/products/{id}/processing/{version}/reapply` | `images.process` |
+| `POST` | `/api/v1/products/{id}/enhancements/preview` | `images.process` |
+| `POST` | `/api/v1/products/{id}/enhancements/histogram` | `images.process` |
+| `POST` | `/api/v1/products/{id}/enhancements/legend` | `images.process` |
+| `GET` | `/api/v1/products/{id}/enhancements/{version}/image` | `images.view` |
+| `GET` | `/api/v1/image-compositions` | `images.view` |
+| `GET` | `/api/v1/products/{id}/scan-siblings` | `images.view` |
+| `POST` | `/api/v1/compositions/resolve` | `images.process` |
+| `POST` | `/api/v1/compositions/preview` | `images.process` |
+| `POST` | `/api/v1/compositions` | `images.process` |
+| `GET` | `/api/v1/composition-recipes` | `images.view` |
+| `GET` | `/api/v1/composition-recipes/{id}` | `images.view` |
+| `PUT` | `/api/v1/composition-recipes/{id}` | `images.process` |
+| `DELETE` | `/api/v1/composition-recipes/{id}` | `images.process` |
+| `GET` | `/api/v1/image-composites` | `images.view` |
+| `POST` | `/api/v1/composites/resolve` | `images.process` |
+| `POST` | `/api/v1/composites/preview` | `images.process` |
+| `POST` | `/api/v1/composites` | `images.process` |
+| `GET` | `/api/v1/products/{id}/overlay` | `images.view` |
+| `GET` | `/api/v1/products/{id}/exports` | `images.export` |
+| `GET` | `/api/v1/products/{id}/download` | `images.export` |
+| `GET` | `/api/v1/products/{id}/exports/{version}/download` | `images.export` |
+| `GET` | `/api/v1/products/{id}/history` | `images.view` |
+| `GET` | `/api/v1/products/{id}/image` | `images.view` |
+| `GET` | `/api/v1/products/{id}/thumbnail` | `images.view` |
+| `GET` | `/api/v1/products/{id}/preview` | `images.view` |
+| `GET` | `/api/v1/products/{id}/tiles` | `images.view` |
+| `GET` | `/api/v1/products/{id}/tiles/{z}/{x}/{y}` | `images.view` |
+| `GET` | `/api/v1/ws` | `authenticated` |

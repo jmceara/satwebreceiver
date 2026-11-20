@@ -6,7 +6,7 @@ import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { PermissionsProvider } from '../app/permissions';
+import { Can, PermissionsProvider } from '../app/permissions';
 import { routes } from '../app/routes';
 import { applyTheme } from '../app/theme';
 import { accessibilityViolations } from '../test/axe';
@@ -169,13 +169,47 @@ describe('collapse', () => {
 });
 
 describe('permissions', () => {
-  it('shows every module while none requires a permission and none is granted', async () => {
+  it('shows every module when every permission is granted', async () => {
     const user = userEvent.setup();
-    renderAt('/sdr-manager', new Set());
+    renderAt('/sdr-manager');
     for (const group of ['Processing', 'Images', 'System']) {
       await user.click(within(menu()).getByRole('button', { name: group }));
     }
     expect(within(menu()).getAllByRole('link')).toHaveLength(19);
+  });
+
+  it('shows only the permitted modules and hides a group with none', async () => {
+    const user = userEvent.setup();
+    renderAt('/', new Set(['dashboard.view', 'monitor.view']));
+    for (const group of ['Reception', 'Processing', 'Images']) {
+      expect(within(menu()).queryByRole('button', { name: group })).toBeNull();
+    }
+    await user.click(within(menu()).getByRole('button', { name: 'System' }));
+    expect(within(menu()).getAllByRole('link').map((link) => link.textContent)).toEqual(['Dashboard', 'System Monitor']);
+  });
+
+  it('shows the No permission state on a module opened by its address without the permission', async () => {
+    renderAt('/configuration', new Set(['dashboard.view']));
+    expect(await screen.findByText('No permission')).toBeInTheDocument();
+    expect(screen.getByText(/does not have permission to use this module/)).toBeInTheDocument();
+    expect(await accessibilityViolations(document.documentElement)).toEqual([]);
+  });
+
+  it('renders a control only with its permission', () => {
+    render(
+      <TestProviders>
+        <PermissionsProvider granted={new Set(['sdr.view'])}>
+          <Can permission="sdr.control">
+            <button type="button">Connect</button>
+          </Can>
+          <Can permission="sdr.view">
+            <button type="button">Details</button>
+          </Can>
+        </PermissionsProvider>
+      </TestProviders>,
+    );
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Details' })).toBeInTheDocument();
   });
 });
 

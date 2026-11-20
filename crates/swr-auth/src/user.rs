@@ -17,8 +17,8 @@ pub const MAX_USER_NAME_CHARS: usize = 32;
 /// than the rule, so an existing user is never refused by the format alone; it bounds the input.
 pub const MAX_SIGN_IN_NAME_CHARS: usize = 64;
 
-/// The role of a user. Authorization (task 117) maps roles to permissions; this task only
-/// stores the role and uses `Admin` for the authentication-active predicate.
+/// The role of a user. `Admin` decides the authentication-active predicate; the permissions of
+/// each role are [`Role::permissions`] (task 117).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Role {
     /// Reads dashboards, images, history and status.

@@ -313,6 +313,11 @@ impl Client {
     }
 
     /// Subscribes to a channel. A state-like channel sends its last value (the snapshot) first.
+    /// The permission a subscription to `channel` needs; `None` for an unknown channel.
+    pub(crate) fn channel_permission(&self, channel: &str) -> Option<swr_auth::Permission> {
+        self.hub.registry.get(channel).map(crate::ws::channels::ChannelSpec::permission)
+    }
+
     pub(crate) fn subscribe(&self, channel: &str) -> Result<(), WsError> {
         let hub = &self.hub;
         let spec = hub.registry.get(channel).ok_or(WsError::UnknownChannel)?;
@@ -468,7 +473,11 @@ mod tests {
 
     fn hub_with(limits: WsLimits) -> (Hub, EventBus<ChannelEvent>) {
         let bus = EventBus::new();
-        let registry = ChannelRegistry::standard().with_channel("test.log", DropPolicy::DropOldest);
+        let registry = ChannelRegistry::standard().with_channel(
+            "test.log",
+            DropPolicy::DropOldest,
+            swr_auth::Permission::LogsView,
+        );
         (Hub::new(bus.clone(), registry, limits), bus)
     }
 
@@ -695,4 +704,38 @@ mod tests {
         drop(client);
         assert!(hub.wait_idle(Duration::from_millis(30)).await);
     }
+
+    #[test]
+    fn a_subscription_needs_the_permission_of_its_channel() {
+        use crate::ws::connection::WsSubject;
+        use swr_auth::Role;
+        let (hub, _bus) = hub_with(WsLimits::default());
+        let client = hub.admit().unwrap();
+        let viewer = WsSubject {
+            granted: Role::Viewer.permissions(),
+            user: Some("viewer".to_owned()),
+        };
+        assert_eq!(viewer.check(&client, "system.status"), Ok(()));
+        let refused = viewer.check(&client, "animation.export").unwrap_err();
+        assert_eq!(refused.code(), "auth.forbidden");
+        assert_eq!(refused.class(), swr_core::ErrorClass::NotPermitted);
+        assert_eq!(viewer.check(&client, "test.log").unwrap_err().code(), "auth.forbidden");
+        // An unknown channel is left to the subscription, which answers `unknown_channel`.
+        assert_eq!(viewer.check(&client, "no.channel"), Ok(()));
+        let operator = WsSubject {
+            granted: Role::Operator.permissions(),
+            user: None,
+        };
+        assert_eq!(operator.check(&client, "animation.export"), Ok(()));
+        assert_eq!(operator.check(&client, "test.log"), Ok(()));
+    }
+
+    #[test]
+    fn every_standard_channel_declares_a_permission() {
+        for channel in ChannelRegistry::standard().channels() {
+            let permission = channel.permission();
+            assert!(swr_auth::Permission::ALL.contains(&permission), "{}", channel.name());
+        }
+    }
+
 }

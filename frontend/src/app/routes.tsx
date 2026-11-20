@@ -6,6 +6,7 @@ import { useSearchParams, type RouteObject } from 'react-router';
 import type { RouteHandle } from '../layout/pageMeta';
 import { AppLayout } from './AppLayout';
 import { ModulePage } from './ModulePage';
+import { PermissionGate } from './NoPermissionPage';
 import { AntennaAlignmentPage } from '../modules/antenna-alignment/AntennaAlignmentPage';
 import { ConfigurationPage } from '../modules/configuration/ConfigurationPage';
 import { DashboardPage } from '../modules/dashboard/DashboardPage';
@@ -91,7 +92,11 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
 function moduleRoute(module: ModuleEntry): RouteObject {
   const screen = SCREENS[module.id];
   // An advanced module keeps its route in the Simple mode: its address opens it under a banner.
-  const element = <ModeGate mode={module.mode}>{screen === undefined ? <ModulePage module={module} /> : screen()}</ModeGate>;
+  const element = (
+    <PermissionGate module={module}>
+      <ModeGate mode={module.mode}>{screen === undefined ? <ModulePage module={module} /> : screen()}</ModeGate>
+    </PermissionGate>
+  );
   const handle = moduleHandle(module);
   // The dashboard is the index route of the layout; every other module has its own path.
   return module.path === '/' ? { index: true, element, handle } : { path: module.path.slice(1), element, handle };
